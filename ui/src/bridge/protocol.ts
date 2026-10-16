@@ -4,6 +4,8 @@
 /** Commands the UI sends. Each one gets exactly one reply. */
 export type Command =
   | { type: "app.info" }
+  /** Sent once the first render is committed; the window then reveals the WebView. */
+  | { type: "ui.ready" }
   | { type: "tone.set"; on: boolean };
 
 export type AudioDeviceInfo = {
@@ -17,6 +19,7 @@ export type AudioDeviceInfo = {
 /** Successful reply payload for each command type. */
 export type Replies = {
   "app.info": { name: string; version: string; audio: AudioDeviceInfo | null };
+  "ui.ready": Record<string, never>;
   "tone.set": { on: boolean };
 };
 

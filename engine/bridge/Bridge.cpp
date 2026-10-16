@@ -60,6 +60,14 @@ juce::var Bridge::handle (const juce::var& command)
                              { "audio", describeAudioDevice() } });
     }
 
+    if (type == "ui.ready")
+    {
+        if (onUiReady)
+            onUiReady();
+
+        return makeObject ({ { "ok", true } });
+    }
+
     if (type == "tone.set")
     {
         tone.setEnabled ((bool) command["on"]);

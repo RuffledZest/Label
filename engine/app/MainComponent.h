@@ -29,6 +29,18 @@ private:
     Bridge bridge { deviceManager, tone };
     std::unique_ptr<juce::WebBrowserComponent> webView;
 
+    /** Launch without a white flash. Two things paint white while WebView2 starts:
+        JUCE's placeholder for the browser, and Chromium's first frame. So the WebView
+        stays hidden behind a solid cover until the UI says it has rendered. */
+    struct StartupCover final : juce::Component
+    {
+        StartupCover();
+        void paint (juce::Graphics&) override;
+    };
+
+    StartupCover startupCover;
+    void revealWebView();
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };
 

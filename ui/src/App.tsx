@@ -20,6 +20,9 @@ export function App() {
 
   useEffect(() => {
     if (!connected) return;
+    // The app keeps the WebView hidden until this, so the first thing you see is a finished UI.
+    // (Not rAF: a hidden WebView doesn't run animation frames.)
+    void send({ type: "ui.ready" });
     send({ type: "app.info" }).then((reply) => {
       if (reply.ok) setInfo(reply);
       else setError(reply.error);

@@ -31,6 +31,9 @@ public:
     /** Call once the WebView exists; events are emitted to it from then on. */
     void attach (juce::WebBrowserComponent& browser);
 
+    /** Called when the UI reports that its first render is done. */
+    std::function<void()> onUiReady;
+
 private:
     juce::var handle (const juce::var& command);
     juce::var describeAudioDevice() const;

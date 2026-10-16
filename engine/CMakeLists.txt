@@ -9,6 +9,7 @@ juce_add_gui_app(LabelApp
 target_sources(LabelApp PRIVATE
     app/Main.cpp
     app/MainComponent.cpp
+    app/NativeWindow.cpp
     bridge/Bridge.cpp
     bridge/EmbeddedUI.cpp
     dsp/TestTone.cpp)

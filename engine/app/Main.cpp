@@ -1,6 +1,8 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include "app/MainComponent.h"
+#include "app/NativeWindow.h"
+#include "app/Theme.h"
 
 namespace label
 {
@@ -9,13 +11,18 @@ class MainWindow final : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (const juce::String& name)
-        : DocumentWindow (name, juce::Colour (0xff0c0c0e), DocumentWindow::allButtons)
+        : DocumentWindow (name, theme::surface0, DocumentWindow::allButtons)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (new MainComponent(), true);
         setResizable (true, true);
         setResizeLimits (960, 600, 10000, 10000);
         centreWithSize (getWidth(), getHeight());
+
+        // Create the native window hidden, colour its title bar, then show it,
+        // so it never appears with the default light title bar.
+        addToDesktop();
+        native::setTitleBarColours (*this, theme::surface1, theme::text);
         setVisible (true);
     }
 

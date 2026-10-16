@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
     <title>Label</title>
+    <!-- Inline so the very first paint is already the app background (--surface-0), before CSS loads. -->
+    <style>html { background: #0c0c0e; }</style>
   </head>
   <body>
     <div id="root"></div>
