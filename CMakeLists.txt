@@ -34,6 +34,23 @@ foreach(patch IN LISTS label_juce_patches)
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
             RESULT_VARIABLE apply_failed)
         if(apply_failed)
+            # Say why, so a failure on another machine or CI can be fixed from the log alone.
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" --version
+                COMMAND_ECHO STDOUT
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE")
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" log -1 --format=%H
+                COMMAND_ECHO STDOUT
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE")
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" status --porcelain
+                COMMAND_ECHO STDOUT
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE")
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" apply --check --verbose "${patch}"
+                COMMAND_ECHO STDOUT
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE")
             message(FATAL_ERROR "Could not apply ${patch} to external/JUCE. If JUCE was updated, refresh the patch.")
         endif()
         message(STATUS "Applied JUCE patch: ${patch}")
