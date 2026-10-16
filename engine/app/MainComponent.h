@@ -24,6 +24,9 @@ public:
         about unsaved work and will confirm the quit itself. */
     bool requestQuit();
 
+    /** Opens a song named on the command line (e.g. "Label.exe "C:\Songs\My Song.label""). */
+    void openFromCommandLine (const juce::String& commandLine);
+
 private:
     // C++ destroys members bottom-to-top: the WebView (which calls into the
     // bridge and session) goes first, the audio engine last.

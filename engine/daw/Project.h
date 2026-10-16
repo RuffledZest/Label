@@ -52,6 +52,10 @@ public:
                                                  tracktion::TimePosition start,
                                                  juce::StringArray& errors);
 
+    /** If a clip's audio lives outside this bundle (e.g. pasted from another song),
+        copies it into audio/ and repoints the clip. */
+    void adoptClipAudio (te::Clip&);
+
     /** Colour for the next new track, cycling through a fixed palette. */
     juce::Colour nextTrackColour() const;
 

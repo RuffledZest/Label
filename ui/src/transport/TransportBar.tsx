@@ -2,21 +2,54 @@ import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { ProjectState } from "../bridge/protocol";
 import { formatBars, formatClock, type Grid } from "../arrange/time";
+import { Menu } from "../components/Menu";
+import type { Actions } from "../state/actions";
 import { transport, useIsPlaying } from "../state/transport";
 import { MasterMeter } from "./MasterMeter";
 import "./transport.css";
 
 type Props = {
   project: ProjectState;
-  onCommand: (type: "project.import" | "project.save" | "edit.undo" | "edit.redo") => void;
+  actions: Actions;
+  hasSelection: boolean;
 };
 
-export function TransportBar({ project, onCommand }: Props) {
+export function TransportBar({ project, actions, hasSelection }: Props) {
   const playing = useIsPlaying();
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature };
 
   return (
     <header className="transport-bar">
+      <nav className="menus" aria-label="Menus">
+        <Menu
+          label="File"
+          items={[
+            { label: "New Song", shortcut: "Ctrl+N", onSelect: actions.newSong },
+            { label: "Open Song…", shortcut: "Ctrl+O", onSelect: actions.open },
+            { separator: true },
+            { label: "Save", shortcut: "Ctrl+S", onSelect: actions.save },
+            { label: "Save As…", shortcut: "Ctrl+Shift+S", onSelect: actions.saveAs },
+            { separator: true },
+            { label: "Import Audio…", shortcut: "Ctrl+I", onSelect: actions.importAudio },
+          ]}
+        />
+        <Menu
+          label="Edit"
+          items={[
+            { label: project.canUndo ? `Undo ${project.undoName}` : "Undo", shortcut: "Ctrl+Z", disabled: !project.canUndo, onSelect: actions.undo },
+            { label: project.canRedo ? `Redo ${project.redoName}` : "Redo", shortcut: "Ctrl+Shift+Z", disabled: !project.canRedo, onSelect: actions.redo },
+            { separator: true },
+            { label: "Cut", shortcut: "Ctrl+X", disabled: !hasSelection, onSelect: actions.cut },
+            { label: "Copy", shortcut: "Ctrl+C", disabled: !hasSelection, onSelect: actions.copy },
+            { label: "Paste", shortcut: "Ctrl+V", disabled: !project.canPaste, onSelect: actions.paste },
+            { label: "Duplicate", shortcut: "Ctrl+D", disabled: !hasSelection, onSelect: actions.duplicate },
+            { separator: true },
+            { label: "Split at Playhead", shortcut: "S", disabled: !hasSelection, onSelect: actions.split },
+            { label: "Delete", shortcut: "Del", disabled: !hasSelection, onSelect: actions.deleteClip },
+          ]}
+        />
+      </nav>
+
       <div className="song">
         <span className="song-name" title={project.path ?? "Not saved yet"}>
           {project.name}
@@ -25,20 +58,14 @@ export function TransportBar({ project, onCommand }: Props) {
       </div>
 
       <div className="transport-controls" role="group" aria-label="Transport">
-        <IconButton
-          label="Go to start (Home)"
-          onClick={() => {
-            transport.setLocal({ position: 0 });
-            send({ type: "transport.seek", time: 0 });
-          }}
-        >
+        <IconButton label="Go to start (Home)" onClick={actions.goToStart}>
           <path d="M3 3v10M13 3L6 8l7 5z" />
         </IconButton>
         <IconButton
           label={playing ? "Stop (Space)" : "Play (Space)"}
           pressed={playing}
           className="play-button"
-          onClick={() => send({ type: "transport.toggle" })}
+          onClick={actions.togglePlay}
         >
           {playing ? <rect x="4" y="4" width="8" height="8" rx="1" /> : <path d="M5 3l8 5-8 5z" />}
         </IconButton>
@@ -56,21 +83,21 @@ export function TransportBar({ project, onCommand }: Props) {
         <IconButton
           label={project.canUndo ? `Undo ${project.undoName} (Ctrl+Z)` : "Nothing to undo"}
           disabled={!project.canUndo}
-          onClick={() => onCommand("edit.undo")}
+          onClick={actions.undo}
         >
           <path d="M6 4L3 7l3 3M3 7h6.5a3.5 3.5 0 010 7H7" />
         </IconButton>
         <IconButton
           label={project.canRedo ? `Redo ${project.redoName} (Ctrl+Shift+Z)` : "Nothing to redo"}
           disabled={!project.canRedo}
-          onClick={() => onCommand("edit.redo")}
+          onClick={actions.redo}
         >
           <path d="M10 4l3 3-3 3M13 7H6.5a3.5 3.5 0 000 7H9" />
         </IconButton>
-        <button type="button" className="text-button" onClick={() => onCommand("project.import")} title="Import audio (Ctrl+I)">
+        <button type="button" className="text-button" onClick={actions.importAudio} title="Import audio (Ctrl+I)">
           Import
         </button>
-        <button type="button" className="text-button" onClick={() => onCommand("project.save")} title="Save (Ctrl+S)">
+        <button type="button" className="text-button" onClick={actions.save} title="Save (Ctrl+S)">
           Save
         </button>
       </div>

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
-import type { AudioDeviceInfo, Command, ProjectState } from "./bridge/protocol";
+import type { AudioDeviceInfo } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Dialog, Notice } from "./components/Dialog";
+import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
-import { transport } from "./state/transport";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
 
-type Pending = { kind: "switch"; command: Extract<Command, { type: "project.new" | "project.open" }> } | { kind: "quit" };
+type Pending = { kind: "switch"; command: SwitchCommand } | { kind: "quit" };
 
 export function App() {
   const connected = isConnected();
@@ -21,6 +21,23 @@ export function App() {
 
   useDesktopBehaviour();
 
+  const report = useCallback((reply: { ok: boolean; error?: string; warnings?: string[] }) => {
+    if (!reply.ok) setNotice(reply.error ?? "Something went wrong.");
+    else if (reply.warnings?.length) setNotice(reply.warnings.join("\n"));
+  }, []);
+
+  /** New / Open: ask about unsaved changes first if the engine says there are any. */
+  const switchSong = useCallback(
+    async (command: SwitchCommand) => {
+      const reply = await send(command);
+      if (!reply.ok && reply.code === "unsaved") setPending({ kind: "switch", command });
+      else report(reply);
+    },
+    [report],
+  );
+
+  const actions = useActions({ project, selectedClipId, setSelectedClipId, report, switchSong });
+
   useEffect(() => {
     if (!connected) return;
     // The app keeps the WebView hidden until this, so the first thing you see is a finished UI.
@@ -31,39 +48,21 @@ export function App() {
       on("audio.device", setAudio),
       on("app.notice", ({ message }) => setNotice(message)),
       on("app.quitRequested", () => setPending({ kind: "quit" })),
+      on("app.openRequested", ({ path }) => switchSong({ type: "project.open", path })),
     ];
     return () => offs.forEach((off) => off());
-  }, [connected]);
+  }, [connected, switchSong]);
 
-  const report = useCallback((reply: { ok: boolean; error?: string; warnings?: string[] }) => {
-    if (!reply.ok) setNotice(reply.error ?? "Something went wrong.");
-    else if (reply.warnings?.length) setNotice(reply.warnings.join("\n"));
-  }, []);
+  useShortcuts(actions, selectedClipId, setSelectedClipId);
 
-  /** New / Open: ask about unsaved changes first if the engine says there are any. */
-  const switchSong = useCallback(
-    async (command: Extract<Command, { type: "project.new" | "project.open" }>) => {
-      const reply = await send(command);
-      if (!reply.ok && reply.code === "unsaved") setPending({ kind: "switch", command });
-      else report(reply);
-    },
-    [report],
-  );
-
-  const run = useCallback(
-    async (type: "project.import" | "project.save" | "project.saveAs" | "edit.undo" | "edit.redo") => {
-      report(await send({ type }));
-    },
-    [report],
-  );
-
-  useShortcuts({ project, selectedClipId, setSelectedClipId, run, switchSong, report });
-
-  // Selection of a clip that no longer exists (deleted, undone) is meaningless.
+  // Selection of a clip that no longer exists (deleted, undone) is meaningless. Checked only when a
+  // new song state arrives: a paste selects its clip from the reply, before the state that contains it.
+  const selectedRef = useRef(selectedClipId);
+  selectedRef.current = selectedClipId;
   useEffect(() => {
-    if (selectedClipId && project && !project.tracks.some((t) => t.clips.some((c) => c.id === selectedClipId)))
-      setSelectedClipId(null);
-  }, [project, selectedClipId]);
+    const id = selectedRef.current;
+    if (id && project && !project.tracks.some((t) => t.clips.some((c) => c.id === id))) setSelectedClipId(null);
+  }, [project]);
 
   if (!connected) {
     return (
@@ -94,7 +93,7 @@ export function App() {
 
   return (
     <div className="shell">
-      <TransportBar project={project} onCommand={run} />
+      <TransportBar project={project} actions={actions} hasSelection={selectedClipId !== null} />
 
       <Arrange project={project} selectedClipId={selectedClipId} onSelectClip={setSelectedClipId} onNotice={setNotice} />
 
@@ -102,7 +101,7 @@ export function App() {
         <span className="status-dot" data-ok={audio !== null} aria-hidden="true" />
         <span>{describeAudio(audio)}</span>
         <span className="status-spacer" />
-        <span className="status-hint">Space play · S split · Del delete · Ctrl+scroll zoom · Alt free move</span>
+        <span className="status-hint">Space play · S split · Ctrl+C/V copy, paste · Ctrl+D duplicate · Ctrl+scroll zoom · Alt free move</span>
       </footer>
 
       {project.recovery && !recoveryHandled && (
@@ -160,70 +159,47 @@ function describeAudio(audio: AudioDeviceInfo | null) {
   return `${device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms`;
 }
 
-type ShortcutDeps = {
-  project: ProjectState | null;
-  selectedClipId: string | null;
-  setSelectedClipId: (id: string | null) => void;
-  run: (type: "project.import" | "project.save" | "project.saveAs" | "edit.undo" | "edit.redo") => void;
-  switchSong: (command: Extract<Command, { type: "project.new" | "project.open" }>) => void;
-  report: (reply: { ok: boolean; error?: string }) => void;
-};
-
-function useShortcuts(deps: ShortcutDeps) {
-  const ref = useRef(deps);
-  ref.current = deps;
+function useShortcuts(actions: Actions, selectedClipId: string | null, setSelectedClipId: (id: string | null) => void) {
+  const ref = useRef({ selectedClipId, setSelectedClipId });
+  ref.current = { selectedClipId, setSelectedClipId };
 
   useEffect(() => {
-    const onKey = async (e: KeyboardEvent) => {
-      const { project, selectedClipId, setSelectedClipId, run, switchSong, report } = ref.current;
-      if (!project || e.defaultPrevented) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const target = e.target as HTMLElement;
-      if (target.closest("input, textarea, [contenteditable='true'], dialog")) return;
+      if (target.closest("input, textarea, [contenteditable='true'], dialog, [role=menu]")) return;
 
       const ctrl = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
-      const handled = () => e.preventDefault();
+      const hasSelection = ref.current.selectedClipId !== null;
+      const handle = (fn: () => void) => {
+        e.preventDefault();
+        fn();
+      };
 
       if (ctrl) {
-        if (key === "z" && !e.shiftKey) return handled(), run("edit.undo");
-        if ((key === "z" && e.shiftKey) || key === "y") return handled(), run("edit.redo");
-        if (key === "s") return handled(), run(e.shiftKey ? "project.saveAs" : "project.save");
-        if (key === "o") return handled(), switchSong({ type: "project.open" });
-        if (key === "n") return handled(), switchSong({ type: "project.new" });
-        if (key === "i") return handled(), run("project.import");
+        if (key === "z" && !e.shiftKey) return handle(actions.undo);
+        if ((key === "z" && e.shiftKey) || key === "y") return handle(actions.redo);
+        if (key === "s") return handle(e.shiftKey ? actions.saveAs : actions.save);
+        if (key === "o") return handle(actions.open);
+        if (key === "n") return handle(actions.newSong);
+        if (key === "i") return handle(actions.importAudio);
+        if (key === "x" && hasSelection) return handle(actions.cut);
+        if (key === "c" && hasSelection) return handle(actions.copy);
+        if (key === "v") return handle(actions.paste);
+        if (key === "d" && hasSelection) return handle(actions.duplicate);
         return;
       }
 
       if (e.altKey) return;
-
-      if (e.code === "Space") {
-        handled();
-        report(await send({ type: "transport.toggle" }));
-        return;
-      }
-
-      if (e.key === "Home" || e.key === "Enter") {
-        handled();
-        transport.setLocal({ position: 0 });
-        send({ type: "transport.seek", time: 0 });
-        return;
-      }
-
-      if (e.key === "Escape") return setSelectedClipId(null);
-
-      if (selectedClipId && (e.key === "Delete" || e.key === "Backspace")) {
-        handled();
-        report(await send({ type: "clip.delete", id: selectedClipId }));
-        return;
-      }
-
-      if (selectedClipId && key === "s" && !e.shiftKey) {
-        handled();
-        report(await send({ type: "clip.split", id: selectedClipId, time: transport.positionNow() }));
-      }
+      if (e.code === "Space") return handle(actions.togglePlay);
+      if (e.key === "Home" || e.key === "Enter") return handle(actions.goToStart);
+      if (e.key === "Escape") return ref.current.setSelectedClipId(null);
+      if (hasSelection && (e.key === "Delete" || e.key === "Backspace")) return handle(actions.deleteClip);
+      if (hasSelection && key === "s" && !e.shiftKey) return handle(actions.split);
     };
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [actions]);
 }

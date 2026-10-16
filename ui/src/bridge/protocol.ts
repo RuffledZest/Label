@@ -36,6 +36,13 @@ export type Command =
   | { type: "clip.trim"; id: Id; start: number; length: number; offset: number }
   | { type: "clip.split"; id: Id; time: number }
   | { type: "clip.delete"; id: Id }
+  /** Copy/cut put the clip's full state on the engine's clipboard. */
+  | { type: "clip.copy"; id: Id }
+  | { type: "clip.cut"; id: Id }
+  /** Without trackId: the track it was copied from. Without start: the playhead. */
+  | { type: "clip.paste"; trackId?: Id; start?: number }
+  /** Places a copy right after the clip. */
+  | { type: "clip.duplicate"; id: Id }
   // Undo
   | { type: "edit.undo" }
   | { type: "edit.redo" };
@@ -82,6 +89,8 @@ export type ProjectState = {
   dirty: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  /** A clip is on the clipboard. */
+  canPaste: boolean;
   undoName: string;
   redoName: string;
   bpm: number;
@@ -105,6 +114,8 @@ export type Replies = {
   "transport.toggle": { playing: boolean };
   "track.add": { id: Id };
   "clip.split": { id: Id };
+  "clip.paste": { id: Id };
+  "clip.duplicate": { id: Id };
 };
 
 type ReplyPayload<T extends Command["type"]> = T extends keyof Replies ? Replies[T] : Record<string, never>;
@@ -121,6 +132,8 @@ export type Events = {
   "transport.tick": { playing: boolean; position: number; peakDb: [number, number] };
   /** The output device changed (system default switched, device unplugged, settings changed). */
   "audio.device": AudioDeviceInfo | null;
+  /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */
+  "app.openRequested": { path: string };
   /** The user tried to close the window with unsaved changes. */
   "app.quitRequested": Record<string, never>;
   /** Something worth telling the user that isn't a reply to a command (e.g. a drop that failed). */

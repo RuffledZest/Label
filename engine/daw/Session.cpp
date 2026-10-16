@@ -207,20 +207,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (openProject (Project::createUntitled (daw.getEngine())));
         }
 
-        if (c["path"].isString())
-        {
-            juce::String error;
-            juce::StringArray warnings;
-
-            if (auto opened = Project::open (daw.getEngine(), juce::File (c["path"].toString()), error, warnings))
-            {
-                recovery::clear();
-                openProject (std::move (opened));
-                return reply (ok ({ { "warnings", warnings } }));
-            }
-
-            return reply (fail (error));
-        }
+        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
+            return reply (openSong (juce::File (c["path"].toString())));
 
         return chooseAndOpen (std::move (reply));
     }
@@ -247,6 +235,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (auto result = project->saveAs (juce::File (c["path"].toString())); result.failed())
             return reply (fail (result.getErrorMessage()));
 
+        rememberFolder (project->getBundle());
         recovery::clear();
         lastRecoveryText.clear();
         triggerAsyncUpdate();
@@ -338,12 +327,83 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     }
 
     // ---- Clips -------------------------------------------------------------
+    if (type == "clip.paste")
+    {
+        if (! clipboard.has_value())
+            return reply (fail ("Copy a clip first."));
+
+        // Target: the given track, else where the clip was copied from, else the first track, else a new one.
+        auto* track = c["trackId"].isVoid() ? nullptr : findTrack (c["trackId"]);
+
+        if (track == nullptr && ! clipboardTrackId.isVoid())
+            track = findTrack (clipboardTrackId);
+
+        if (track == nullptr && ! te::getAudioTracks (edit).isEmpty())
+            track = te::getAudioTracks (edit).getFirst();
+
+        beginEdit ("Paste Clip");
+
+        if (track == nullptr)
+        {
+            const auto colour = project->nextTrackColour();
+
+            if (auto newTrack = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr))
+            {
+                newTrack->setName ("Audio 1");
+                newTrack->setColour (colour);
+                track = newTrack.get();
+            }
+        }
+
+        if (track == nullptr)
+            return reply (fail ("Couldn't create a track to paste into."));
+
+        if (auto* pasted = te::insertClipCopy (*track, clipboard->withNewItemID (edit)))
+        {
+            project->adoptClipAudio (*pasted);
+            pasted->setStart (seconds (c["start"], transport.getPosition().inSeconds()), false, true);
+            return reply (ok ({ { "id", idOf (*pasted) } }));
+        }
+
+        return reply (fail ("Couldn't paste the clip."));
+    }
+
     if (type.startsWith ("clip."))
     {
         auto* clip = findClip (c["id"]);
 
         if (clip == nullptr)
             return reply (fail ("That clip no longer exists."));
+
+        if (type == "clip.copy" || type == "clip.cut")
+        {
+            // The clipboard holds the clip's whole state, so a cut clip can still be pasted.
+            clipboard = te::ClipCopy::fromClip (*clip);
+            clipboardTrackId = clip->getTrack() != nullptr ? juce::var (idOf (*clip->getTrack())) : juce::var();
+
+            if (type == "clip.cut")
+            {
+                beginEdit ("Cut Clip");
+                clip->removeFromParent();
+            }
+
+            triggerAsyncUpdate(); // canPaste changed
+            return reply (ok());
+        }
+
+        if (type == "clip.duplicate")
+        {
+            const auto end = clip->getPosition().getEnd();
+            beginEdit ("Duplicate Clip");
+
+            if (auto copy = te::duplicateClip (*clip))
+            {
+                copy->setStart (end, false, true);
+                return reply (ok ({ { "id", idOf (*copy) } }));
+            }
+
+            return reply (fail ("Couldn't duplicate the clip."));
+        }
 
         if (type == "clip.delete")
         {
@@ -427,36 +487,85 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 }
 
 //==============================================================================
+juce::File Session::songBundleFor (const juce::File& f)
+{
+    if (f.isDirectory() && f.getChildFile ("project.json").existsAsFile())
+        return f;
+
+    if (f.existsAsFile() && f.getFileName() == "project.json")
+        return f.getParentDirectory();
+
+    return {};
+}
+
+juce::File Session::lastFolder() const
+{
+    const juce::File saved (daw.getSettings().getValue ("lastSongFolder"));
+    return saved.isDirectory() ? saved : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+}
+
+void Session::rememberFolder (const juce::File& song)
+{
+    daw.getSettings().setValue ("lastSongFolder", song.getParentDirectory().getFullPathName());
+}
+
+juce::var Session::openSong (const juce::File& path)
+{
+    const auto bundle = songBundleFor (path);
+
+    if (bundle == juce::File())
+        return fail (path.getFileName() + " isn't a " LABEL_PRODUCT_NAME " song. Choose a ." LABEL_PROJECT_EXTENSION
+                     " folder (or the project.json inside it).");
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto opened = Project::open (daw.getEngine(), bundle, error, warnings);
+
+    if (opened == nullptr)
+        return fail (error);
+
+    recovery::clear();
+    openProject (std::move (opened));
+
+    if (! project->isUntitled())
+        rememberFolder (bundle);
+
+    return ok ({ { "warnings", warnings } });
+}
+
+void Session::requestOpen (const juce::File& path)
+{
+    if (! hasUnsavedChanges())
+    {
+        if (const auto result = openSong (path); ! (bool) result["ok"])
+            emit ("app.notice", object ({ { "message", result["error"] } }));
+
+        return;
+    }
+
+    emit ("app.openRequested", object ({ { "path", path.getFullPathName() } }));
+}
+
 void Session::chooseAndOpen (Reply reply)
 {
-    chooser = std::make_unique<juce::FileChooser> ("Open song", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory));
+    // A song is a folder, so the dialog picks folders: select "My Song.label" and press Select Folder.
+    chooser = std::make_unique<juce::FileChooser> ("Open song: choose its ." LABEL_PROJECT_EXTENSION " folder", lastFolder());
 
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                           [this, reply] (const juce::FileChooser& fc)
     {
-        const auto bundle = fc.getResult();
+        const auto chosen = fc.getResult();
 
-        if (bundle == juce::File())
+        if (chosen == juce::File())
             return reply (ok ({ { "cancelled", true } }));
 
-        juce::String error;
-        juce::StringArray warnings;
-
-        if (auto opened = Project::open (daw.getEngine(), bundle, error, warnings))
-        {
-            recovery::clear();
-            openProject (std::move (opened));
-            return reply (ok ({ { "warnings", warnings } }));
-        }
-
-        reply (fail (error));
+        reply (openSong (chosen));
     });
 }
 
 void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
 {
-    const auto startFolder = project->isUntitled() ? juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                                                    : project->getBundle().getParentDirectory();
+    const auto startFolder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
 
     chooser = std::make_unique<juce::FileChooser> ("Save song as", startFolder.getChildFile ("My Song"), "*." LABEL_PROJECT_EXTENSION);
 
@@ -471,6 +580,7 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
         if (auto result = project->saveAs (target); result.failed())
             return reply (fail (result.getErrorMessage()));
 
+        rememberFolder (project->getBundle());
         recovery::clear();
         lastRecoveryText.clear();
         lastSnapshotText.clear();
@@ -522,10 +632,22 @@ juce::var Session::importFiles (const juce::Array<juce::File>& files, te::AudioT
 
 void Session::handleDrop (const juce::var& payload)
 {
-    const auto files = filesFrom (payload["__juce__files"]);
+    auto files = filesFrom (payload["__juce__files"]);
+
+    // A dropped song opens instead of importing.
+    for (const auto& f : files)
+    {
+        if (songBundleFor (f) != juce::File())
+            return requestOpen (f);
+    }
+
+    files.removeIf ([] (const juce::File& f) { return f.isDirectory(); });
 
     if (files.isEmpty())
+    {
+        emit ("app.notice", object ({ { "message", "Drop audio files to import them, or a ." LABEL_PROJECT_EXTENSION " song folder to open it." } }));
         return;
+    }
 
     auto* track = payload["trackId"].isVoid() ? nullptr : findTrack (payload["trackId"]);
     const auto result = importFiles (files, track, seconds (payload["time"]));
@@ -587,6 +709,7 @@ juce::var Session::snapshot()
                      { "dirty", hasUnsavedChanges() },
                      { "canUndo", um.canUndo() },
                      { "canRedo", um.canRedo() },
+                     { "canPaste", clipboard.has_value() },
                      { "undoName", um.getUndoDescription() },
                      { "redoName", um.getRedoDescription() },
                      { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },

@@ -20,6 +20,9 @@ public:
     ~DawEngine() override;
 
     te::Engine& getEngine() noexcept                    { return engine; }
+
+    /** Label's own preferences (%APPDATA%/Label/Preferences.xml): last folder, device choice, ... */
+    juce::PropertiesFile& getSettings() noexcept        { return *settings; }
     juce::AudioDeviceManager& getDeviceManager() noexcept { return engine.getDeviceManager().deviceManager; }
 
     /** Current output device as a bridge-ready object (null var if none). */
@@ -32,6 +35,7 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void followSystemDefaultOutput();
 
+    std::unique_ptr<juce::PropertiesFile> settings;
     te::Engine engine;
     bool followSystemOutput = true;
     juce::String lastDescribedDevice;

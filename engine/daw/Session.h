@@ -33,8 +33,16 @@ public:
         Some replies are async (they wait for a file dialog). */
     void handle (const juce::String& type, const juce::var& command, Reply reply);
 
-    /** Files dropped on the timeline (paths from the WebView patch). */
+    /** Files dropped on the timeline (paths from the WebView patch). Audio is imported;
+        a dropped song (.label folder or its project.json) is opened. */
     void handleDrop (const juce::var& payload);
+
+    /** Opens a song from outside the UI (command line, drop, second launch).
+        With unsaved changes, the UI is asked first ("app.openRequested"). */
+    void requestOpen (const juce::File& songOrProjectFile);
+
+    /** The .label folder for a path that is one, or is its project.json; otherwise {}. */
+    static juce::File songBundleFor (const juce::File&);
 
     /** Called ~30 times a second: playhead + master meter, or null var when idle. */
     juce::var tick();
@@ -64,6 +72,9 @@ private:
     void chooseAndImport (te::AudioTrack*, tracktion::TimePosition, Reply);
     juce::var importFiles (const juce::Array<juce::File>&, te::AudioTrack*, tracktion::TimePosition);
     juce::var recover (bool restore);
+    juce::var openSong (const juce::File& path);
+    juce::File lastFolder() const;
+    void rememberFolder (const juce::File& song);
 
     te::AudioTrack* findTrack (const juce::var& id) const;
     Clip* findClip (const juce::var& id) const;
@@ -89,6 +100,8 @@ private:
     std::unique_ptr<Project> project;
     std::optional<recovery::Snapshot> pendingRecovery;
     std::unique_ptr<juce::FileChooser> chooser;
+    std::optional<te::ClipCopy> clipboard;
+    juce::var clipboardTrackId;
     juce::File bundleToDeleteOnExit;
 
     juce::String lastSnapshotText, lastRecoveryText;

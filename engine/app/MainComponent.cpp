@@ -76,6 +76,17 @@ MainComponent::~MainComponent()
     bridge.setSession (nullptr);
 }
 
+void MainComponent::openFromCommandLine (const juce::String& commandLine)
+{
+    for (auto arg : juce::StringArray::fromTokens (commandLine, true))
+    {
+        arg = arg.unquoted().trim();
+
+        if (juce::File::isAbsolutePath (arg) && Session::songBundleFor (juce::File (arg)) != juce::File())
+            return session.requestOpen (juce::File (arg));
+    }
+}
+
 bool MainComponent::requestQuit()
 {
     if (! session.hasUnsavedChanges())

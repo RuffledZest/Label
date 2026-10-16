@@ -12,6 +12,17 @@ namespace
         bool shouldOpenAudioInputByDefault() override { return false; }
     };
 
+    std::unique_ptr<juce::PropertiesFile> openSettings()
+    {
+        juce::PropertiesFile::Options options;
+        options.applicationName = "Preferences";
+        options.folderName = LABEL_PRODUCT_NAME;
+        options.filenameSuffix = ".xml";
+        options.storageFormat = juce::PropertiesFile::storeAsXML;
+        options.millisecondsBeforeSaving = 500;
+        return std::make_unique<juce::PropertiesFile> (options);
+    }
+
     juce::var makeObject (std::initializer_list<std::pair<const char*, juce::var>> fields)
     {
         auto* object = new juce::DynamicObject();
@@ -24,7 +35,8 @@ namespace
 }
 
 DawEngine::DawEngine()
-    : engine (LABEL_PRODUCT_NAME, nullptr, std::make_unique<LabelEngineBehaviour>())
+    : settings (openSettings()),
+      engine (LABEL_PRODUCT_NAME, nullptr, std::make_unique<LabelEngineBehaviour>())
 {
    #if JUCE_WINDOWS
     // Settings from an earlier run may name another driver; Label uses WASAPI until ASIO lands (M5).
@@ -40,6 +52,7 @@ DawEngine::~DawEngine()
 {
     getDeviceManager().removeChangeListener (this);
     engine.getDeviceManager().saveSettings();
+    settings->saveIfNeeded();
 }
 
 juce::var DawEngine::describeOutputDevice()

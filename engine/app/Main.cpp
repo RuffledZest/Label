@@ -42,7 +42,28 @@ public:
     const juce::String getApplicationVersion() override    { return LABEL_PRODUCT_VERSION; }
     bool moreThanOneInstanceAllowed() override             { return false; }
 
-    void initialise (const juce::String&) override         { mainWindow = std::make_unique<MainWindow> (getApplicationName()); }
+    void initialise (const juce::String& commandLine) override
+    {
+        mainWindow = std::make_unique<MainWindow> (getApplicationName());
+
+        if (auto* content = getContent())
+            content->openFromCommandLine (commandLine);
+    }
+
+    /** Label is single-instance: opening a song while it runs comes here. */
+    void anotherInstanceStarted (const juce::String& commandLine) override
+    {
+        if (mainWindow == nullptr)
+            return;
+
+        if (mainWindow->isMinimised())
+            mainWindow->setMinimised (false);
+
+        mainWindow->toFront (true);
+
+        if (auto* content = getContent())
+            content->openFromCommandLine (commandLine);
+    }
     void shutdown() override
     {
         // Hide first: tearing down the WebView while the window is on screen
@@ -54,13 +75,18 @@ public:
     }
     void systemRequestedQuit() override
     {
-        auto* content = mainWindow != nullptr ? dynamic_cast<MainComponent*> (mainWindow->getContentComponent()) : nullptr;
+        auto* content = getContent();
 
         if (content == nullptr || content->requestQuit())
             quit();
     }
 
 private:
+    MainComponent* getContent() const
+    {
+        return mainWindow != nullptr ? dynamic_cast<MainComponent*> (mainWindow->getContentComponent()) : nullptr;
+    }
+
     std::unique_ptr<MainWindow> mainWindow;
 };
 

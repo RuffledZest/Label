@@ -189,6 +189,24 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
     return juce::Result::ok();
 }
 
+void Project::adoptClipAudio (te::Clip& clip)
+{
+    auto* wave = dynamic_cast<te::WaveAudioClip*> (&clip);
+
+    if (wave == nullptr)
+        return;
+
+    const auto source = wave->getSourceFileReference().getFile();
+
+    if (! source.existsAsFile() || source.isAChildOf (bundle))
+        return;
+
+    const auto copy = getAudioFolder().getNonexistentChildFile (source.getFileNameWithoutExtension(), source.getFileExtension(), false);
+
+    if (source.copyFileTo (copy))
+        wave->getSourceFileReference().setToFile (copy, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
+}
+
 juce::Colour Project::nextTrackColour() const
 {
     const auto index = (size_t) te::getAudioTracks (*edit).size() % std::size (trackPalette);
