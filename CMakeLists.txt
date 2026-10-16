@@ -25,12 +25,12 @@ find_package(Git REQUIRED)
 file(GLOB label_juce_patches "${CMAKE_CURRENT_SOURCE_DIR}/patches/juce/*.patch")
 foreach(patch IN LISTS label_juce_patches)
     execute_process(
-        COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${patch}"
+        COMMAND "${GIT_EXECUTABLE}" apply --reverse --check --ignore-whitespace "${patch}"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
         RESULT_VARIABLE already_applied OUTPUT_QUIET ERROR_QUIET)
     if(NOT already_applied EQUAL 0)
         execute_process(
-            COMMAND "${GIT_EXECUTABLE}" apply --whitespace=nowarn "${patch}"
+            COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace --whitespace=nowarn "${patch}"
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
             RESULT_VARIABLE apply_failed)
         if(apply_failed)
@@ -48,7 +48,7 @@ foreach(patch IN LISTS label_juce_patches)
                 COMMAND_ECHO STDOUT
                 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE")
             execute_process(
-                COMMAND "${GIT_EXECUTABLE}" apply --check --verbose "${patch}"
+                COMMAND "${GIT_EXECUTABLE}" apply --check --verbose --ignore-whitespace "${patch}"
                 COMMAND_ECHO STDOUT
                 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE")
             message(FATAL_ERROR "Could not apply ${patch} to external/JUCE. If JUCE was updated, refresh the patch.")

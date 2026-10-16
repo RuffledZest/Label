@@ -2,3 +2,5 @@
 *.wav binary
 *.png binary
 *.zip binary
+# Patches must keep LF line endings on every OS, or git apply fails on Linux.
+*.patch text eol=lf
