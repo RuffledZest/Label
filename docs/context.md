@@ -1,0 +1,85 @@
+# Planning context (from the claude.ai conversation, 16 Oct 2026)
+
+Claude Code did not see the planning conversation. This file is its record:
+what the owner wants, what was decided, and what was ruled out.
+
+## Owner
+- Goes by RuffledZest. Strong in HTML, CSS, JavaScript, TypeScript, React.
+  Some C++ (mostly data-structures/algorithms practice). Learns fast and
+  wants to steer, not just receive code.
+- Develops on Windows.
+
+## Why Label exists
+- Tired of trialware and feature-locked editions (time limits, "pay to
+  unlock edit/sound/instrument options") in DAWs and vocal synths.
+- Wants one professional tool to make full songs with synthesized vocals,
+  for daily personal use; will publish it open source.
+- Bar: "not another toy". Professionals should be able to use it and get
+  release-quality results.
+
+## What "reverse engineering" means here
+The owner wants to study professional tools' FEATURES and WORKFLOWS (from
+using them, manuals, tutorials) so nothing important is missed. It does NOT
+mean decompiling, cracking trials, extracting voice models or copying
+assets. Everything is written in-house. This is a hard rule.
+
+## Voices
+- Two engine families: sample-based/concatenative (UTAU, older VOCALOID:
+  a folder of recorded syllables + oto.ini) and AI/neural (Synthesizer V AI,
+  VOCALOID6, DiffSinger: trained model files).
+- In scope: UTAU voicebanks (e.g. Kasane Teto UTAU, Adachi Rei UTAU) and
+  DiffSinger voicebanks (e.g. Adachi Rei DS, released May 2025).
+- Out of scope: Hatsune Miku, Kagamine Rin/Len (Crypton's closed Piapro
+  engine / Yamaha VOCALOID), GUMI (commercial VOCALOID / Synthesizer V).
+  Loading closed-engine voices would mean breaking encryption.
+- Bring-your-own-voice: the app is open source; users supply voices they
+  have rights to and follow each voicebank's terms. Label never ships voices.
+
+## Product structure (decided)
+- ONE app, ONE project format — not separate "vocal" and "music" programs.
+- Vocal is a track type in the DAW, routed through the same mixer,
+  effects and automation as any instrument.
+- Two workspaces in one project: Arrange/Mix (the DAW) and a full-screen
+  Vocal Editor (opened by double-clicking a vocal clip), at Synthesizer V
+  depth: piano roll, lyrics, phonemes, pitch curves, vibrato, tension,
+  breathiness, etc.
+- Start screen offers templates: Song, Vocal only, Beat/Instrumental.
+- Later: vocal engine also ships as a VST3/CLAP plugin for other DAWs.
+
+## Technology decisions and why
+- Native, not browser: pro audio needs low-latency drivers, plugin hosting,
+  32-bit float processing and fast offline rendering.
+- C++ over Rust/Go/Java: Go and Java have garbage-collection pauses
+  (audible dropouts on the audio thread). Rust is capable but its plugin
+  hosting, cross-platform DAW UI and driver tooling are far less mature.
+  C++/JUCE is the industry standard.
+- JUCE 8 WebView UI: lets the owner build the UI the way he builds websites
+  (React) while seeing it in a desktop app.
+- Tracktion Engine: open DAW engine behind the Waveform DAW, as a JUCE
+  module. Chosen because the owner wants a strong, complete tool; it gives
+  tempo/signature curves, time-stretch, MIDI, plugin hosting, automation,
+  recording + comping and rendering, saving years. Consequence: the app is
+  GPLv3/AGPLv3, which fits the open-source plan.
+
+## User research (Grok, X posts 2023 – Oct 2026, EN + JP)
+Approximate signal, not verified tallies. Top findings:
+1. Vocal-synth plugins crash or corrupt DAW sessions; work gets lost (most
+   frequent). -> autosave + crash recovery in v1, plugin crash isolation in Pro.
+2. UI freezes, slow renders, regressions after updates. -> worker-thread
+   rendering + cache; golden-audio regression tests.
+3. Tuning (調声) takes too long; Synthesizer V default pitch has strong
+   quirks (mostly JP). -> auto-pitch strength control from flat to expressive.
+4. AI output too clean to add lively expression (mostly EN). -> manual
+   curves always override the engine.
+5. Lyric edits disturb neighbouring words; slow lyric entry. -> edits touch
+   only selected notes; paste lyrics to auto-create notes (Piapro-style).
+6. MIDI import ignores tempo changes. -> import tempo/signature maps.
+7. OS updates, Mac Rosetta and Linux break tools. -> native builds + CI.
+8. Voicebanks costly, commercial rights limited. -> free editor, open formats.
+9. OpenUtau: can't hear notes while dragging. -> continuous audition.
+Loved and must keep: natural quality, deep editable curves, open voicebank
+ecosystem, standalone + plugin modes.
+
+## Open later
+- Final app name ("Label" is the working name; it is generic and shares a
+  word with other products, so keep it easy to change).

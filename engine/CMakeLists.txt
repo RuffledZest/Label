@@ -1,0 +1,43 @@
+juce_add_gui_app(LabelApp
+    PRODUCT_NAME "${LABEL_PRODUCT_name}"
+    VERSION "${LABEL_PRODUCT_version}"
+    COMPANY_NAME "${LABEL_PRODUCT_company}"
+    BUNDLE_ID "${LABEL_PRODUCT_bundleId}"
+    NEEDS_WEB_BROWSER TRUE
+    NEEDS_WEBVIEW2 TRUE)
+
+target_sources(LabelApp PRIVATE
+    app/Main.cpp
+    app/MainComponent.cpp
+    bridge/Bridge.cpp
+    bridge/EmbeddedUI.cpp
+    dsp/TestTone.cpp)
+
+target_include_directories(LabelApp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+
+target_compile_definitions(LabelApp PRIVATE
+    LABEL_PRODUCT_NAME="${LABEL_PRODUCT_name}"
+    LABEL_PRODUCT_ID="${LABEL_PRODUCT_id}"
+    LABEL_PRODUCT_VERSION="${LABEL_PRODUCT_version}"
+    LABEL_PROJECT_EXTENSION="${LABEL_PRODUCT_projectExtension}"
+    JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:LabelApp,JUCE_PRODUCT_NAME>"
+    JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:LabelApp,JUCE_VERSION>"
+    JUCE_WEB_BROWSER=1
+    JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
+    JUCE_USE_CURL=0
+    JUCE_DISPLAY_SPLASH_SCREEN=0)
+
+if(LABEL_UI_DEV_SERVER)
+    target_compile_definitions(LabelApp PRIVATE LABEL_UI_DEV_SERVER_URL="${LABEL_UI_DEV_SERVER_URL}")
+else()
+    target_link_libraries(LabelApp PRIVATE LabelUIData)
+endif()
+
+target_link_libraries(LabelApp
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags)
