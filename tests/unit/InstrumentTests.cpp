@@ -1,0 +1,158 @@
+#include "TestHelpers.h"
+#include "daw/Instruments.h"
+#include "daw/Project.h"
+#include "daw/ProjectFormat.h"
+
+using namespace label;
+using namespace label::test;
+
+namespace
+{
+    /** An instrument track playing a C major chord for one beat, from 1 s. */
+    std::unique_ptr<Project> makeInstrumentSong (const juce::String& preset = "keys")
+    {
+        auto song = Project::createUntitled (engine());
+        auto& edit = song->getEdit();
+        auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+        REQUIRE (track != nullptr);
+        track->setName ("Keys");
+        instruments::setKind (*track, "instrument");
+        instruments::appendUserPlugin (*track, instruments::create (edit, preset));
+
+        auto clip = track->insertMIDIClip ("Chord", { tracktion::TimePosition::fromSeconds (1.0), tracktion::TimePosition::fromSeconds (3.0) }, nullptr);
+        REQUIRE (clip != nullptr);
+        for (int pitch : { 60, 64, 67 })
+            clip->getSequence().addNote (pitch, tracktion::BeatPosition::fromBeats (0.0), tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+
+        return song;
+    }
+}
+
+TEST_CASE ("every built-in preset creates a 4OSC instrument")
+{
+    auto song = Project::createUntitled (engine());
+
+    for (const auto& preset : instruments::presets())
+    {
+        auto plugin = instruments::create (song->getEdit(), preset.id);
+        REQUIRE (plugin != nullptr);
+        CHECK (dynamic_cast<te::FourOscPlugin*> (plugin.get()) != nullptr);
+    }
+}
+
+TEST_CASE ("user plugins exclude the track's own volume/pan and meter, and sit before them")
+{
+    auto song = makeInstrumentSong();
+    auto* track = te::getAudioTracks (song->getEdit())[0];
+
+    const auto plugins = instruments::userPlugins (*track);
+    REQUIRE (plugins.size() == 1);
+    CHECK (track->pluginList[0] == plugins[0]); // instrument first, volume/pan after
+    CHECK (instruments::kindOf (*track) == "instrument");
+}
+
+TEST_CASE ("instrument tracks, MIDI notes and synth settings survive save and reopen")
+{
+    auto song = makeInstrumentSong ("bass");
+    const auto json = song->toJson();
+
+    const auto& t = json["tracks"][0];
+    CHECK (t["kind"].toString() == "instrument");
+    REQUIRE (t["plugins"].size() == 1);
+    CHECK (t["plugins"][0]["type"].toString() == "4osc");
+    CHECK (t["plugins"][0]["state"].toString().contains ("waveShape1=\"4\"")); // the bass preset's saw
+
+    const auto& clip = t["clips"][0];
+    CHECK (clip["kind"].toString() == "midi");
+    REQUIRE (clip["notes"].size() == 3);
+    CHECK ((int) clip["notes"][1]["pitch"] == 64);
+    CHECK ((double) clip["notes"][1]["length"] == doctest::Approx (1.0));
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto reopened = Project::open (engine(), song->getBundle(), error, warnings, &json);
+    REQUIRE (reopened != nullptr);
+    CHECK (warnings.isEmpty());
+    CHECK (juce::JSON::toString (reopened->toJson()) == juce::JSON::toString (json));
+}
+
+TEST_CASE ("a version 1 project is migrated and opens")
+{
+    TempFolder temp;
+    const auto audio = writeSine (temp.dir.getChildFile ("Old Song.label/audio/Drums.wav"), 1.0);
+    const auto bundle = temp.dir.getChildFile ("Old Song.label");
+
+    // Exactly what Label 0.0.1 wrote (format version 1).
+    bundle.getChildFile ("project.json").replaceWithText (R"({
+      "format": "label-project", "version": 1, "savedWith": "Label 0.0.1",
+      "tempo": { "bpm": 128.0, "timeSignature": [4, 4] }, "master": { "volumeDb": 0.0 },
+      "tracks": [ { "type": "audio", "name": "Drums", "colour": "#5B8DEF", "mute": false, "solo": false,
+                    "volumeDb": -2.0, "pan": 0.0,
+                    "clips": [ { "name": "Drums", "source": "audio/Drums.wav", "start": 0.5, "length": 1.0, "offset": 0.0, "gainDb": 0.0 } ] } ]
+    })");
+
+    juce::var v1;
+    REQUIRE (juce::JSON::parse (bundle.getChildFile ("project.json").loadFileAsString(), v1).wasOk());
+    REQUIRE (format::migrate (v1).wasOk());
+    CHECK ((int) v1["version"] == 2);
+    CHECK (v1["tracks"][0]["kind"].toString() == "audio");
+    CHECK (v1["tracks"][0]["type"].isVoid());
+    CHECK (v1["tracks"][0]["clips"][0]["kind"].toString() == "audio");
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto song = Project::open (engine(), bundle, error, warnings);
+    REQUIRE (song != nullptr);
+    CHECK (warnings.isEmpty());
+
+    auto tracks = te::getAudioTracks (song->getEdit());
+    REQUIRE (tracks.size() == 1);
+    CHECK (tracks[0]->getName() == "Drums");
+    CHECK (tracks[0]->getClips().size() == 1);
+    CHECK (song->getEdit().tempoSequence.getTempo (0)->getBpm() == doctest::Approx (128.0));
+
+    SUBCASE ("and saves back as version 2")
+    {
+        REQUIRE (song->save().wasOk());
+        juce::var saved;
+        REQUIRE (juce::JSON::parse (bundle.getChildFile ("project.json").loadFileAsString(), saved).wasOk());
+        CHECK ((int) saved["version"] == 2);
+        CHECK (saved["tracks"][0]["kind"].toString() == "audio");
+    }
+}
+
+TEST_CASE ("every preset plays a chord at a healthy level (audible, with headroom)")
+{
+    for (const auto& preset : instruments::presets())
+    {
+        TempFolder temp;
+        auto song = makeInstrumentSong (preset.id);
+        const auto out = temp.dir.getChildFile ("preset.wav");
+        REQUIRE (te::Renderer::renderToFile (song->getEdit(), out, false));
+
+        const auto audio = readAudio (out);
+        const auto peakDb = juce::Decibels::gainToDecibels (audio.getMagnitude (0, audio.getNumSamples()));
+        MESSAGE (juce::String (preset.id).toStdString() << " peak " << peakDb << " dBFS");
+        CHECK (peakDb > -24.0f);
+        CHECK (peakDb < -3.0f);
+    }
+}
+
+TEST_CASE ("an instrument track makes sound where its notes are")
+{
+    TempFolder temp;
+    auto song = makeInstrumentSong();
+    const auto out = temp.dir.getChildFile ("synth.wav");
+    REQUIRE (te::Renderer::renderToFile (song->getEdit(), out, false));
+
+    double rate = 0;
+    const auto audio = readAudio (out, &rate);
+    REQUIRE (audio.getNumSamples() > (int) (1.2 * rate));
+
+    const auto beforeNotes = audio.getMagnitude (0, (int) (0.9 * rate));
+    const auto duringNotes = audio.getMagnitude ((int) (1.05 * rate), (int) (0.4 * rate));
+
+    CHECK (beforeNotes < 1.0e-4f); // silence until the clip starts at 1 s
+    CHECK (duringNotes > 0.05f);   // the chord is clearly audible
+    CHECK (duringNotes < 1.0f);    // and not clipping
+}

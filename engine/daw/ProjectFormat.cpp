@@ -1,4 +1,5 @@
 #include "daw/ProjectFormat.h"
+#include "daw/Instruments.h"
 
 namespace label::format
 {
@@ -35,11 +36,12 @@ namespace
         return juce::File::isAbsolutePath (path) ? juce::File (path) : bundleDir.getChildFile (path);
     }
 
-    juce::var writeClip (te::WaveAudioClip& clip, const juce::File& bundleDir)
+    juce::var writeAudioClip (te::WaveAudioClip& clip, const juce::File& bundleDir)
     {
         const auto position = clip.getPosition();
 
         auto c = object();
+        set (c, "kind", "audio");
         set (c, "name", clip.getName());
         set (c, "source", sourcePathFor (clip.getSourceFileReference().getFile(), bundleDir));
         set (c, "start", position.getStart().inSeconds());
@@ -49,10 +51,51 @@ namespace
         return c;
     }
 
+    juce::var writeMidiClip (te::MidiClip& clip)
+    {
+        const auto position = clip.getPosition();
+
+        auto c = object();
+        set (c, "kind", "midi");
+        set (c, "name", clip.getName());
+        set (c, "start", position.getStart().inSeconds());
+        set (c, "length", position.getLength().inSeconds());
+        set (c, "offset", position.getOffset().inSeconds());
+
+        // Notes are in beats from the clip start, so they follow tempo changes.
+        juce::Array<juce::var> notes;
+        for (auto* note : clip.getSequence().getNotes())
+        {
+            auto n = object();
+            set (n, "pitch", note->getNoteNumber());
+            set (n, "start", note->getStartBeat().inBeats());
+            set (n, "length", note->getLengthBeats().inBeats());
+            set (n, "velocity", note->getVelocity());
+            notes.add (n);
+        }
+
+        set (c, "notes", notes);
+        return c;
+    }
+
+    /** A plugin as { type, name, enabled, state }. "state" is the plugin's own settings
+        (Tracktion's XML for it, which wraps a VST3's data): opaque by design. */
+    juce::var writePlugin (te::Plugin& plugin)
+    {
+        plugin.flushPluginStateToValueTree();
+
+        auto p = object();
+        set (p, "type", plugin.getPluginType());
+        set (p, "name", plugin.getName());
+        set (p, "enabled", plugin.isEnabled());
+        set (p, "state", plugin.state.toXmlString (juce::XmlElement::TextFormat().singleLine()));
+        return p;
+    }
+
     juce::var writeTrack (te::AudioTrack& track, const juce::File& bundleDir)
     {
         auto t = object();
-        set (t, "type", "audio");
+        set (t, "kind", instruments::kindOf (track));
         set (t, "name", track.getName());
         set (t, "colour", "#" + track.getColour().toDisplayString (false));
         set (t, "mute", track.isMuted (false));
@@ -64,11 +107,20 @@ namespace
             set (t, "pan", vp->getPan());
         }
 
+        juce::Array<juce::var> plugins;
+        for (auto* plugin : instruments::userPlugins (track))
+            plugins.add (writePlugin (*plugin));
+        set (t, "plugins", plugins);
+
         juce::Array<juce::var> clips;
 
         for (auto* clip : track.getClips())
+        {
             if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
-                clips.add (writeClip (*wave, bundleDir));
+                clips.add (writeAudioClip (*wave, bundleDir));
+            else if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+                clips.add (writeMidiClip (*midi));
+        }
 
         set (t, "clips", clips);
         return t;
@@ -118,8 +170,33 @@ juce::Result migrate (juce::var& project)
         return juce::Result::fail ("This project was saved by a newer version of " LABEL_PRODUCT_NAME
                                    ". Update the app to open it.");
 
-    // Migration steps go here, oldest first, each one bumping "version" by one. For example:
-    //   if ((int) project["version"] == 1) { ...rename fields...; set (project, "version", 2); }
+    // Migration steps, oldest first; each moves the file up exactly one version.
+
+    // v1 -> v2: a track's "type" becomes "kind" and it gains "plugins"; clips gain "kind".
+    if ((int) project["version"] == 1)
+    {
+        if (auto* tracks = project["tracks"].getArray())
+        {
+            for (auto& t : *tracks)
+            {
+                if (auto* o = t.getDynamicObject())
+                {
+                    // Copy first: getProperty returns a reference into storage that setProperty may move.
+                    const juce::var kind = o->getProperty ("type");
+                    o->setProperty ("kind", kind);
+                    o->removeProperty ("type");
+                    o->setProperty ("plugins", juce::Array<juce::var>());
+
+                    if (auto* clips = o->getProperty ("clips").getArray())
+                        for (auto& clip : *clips)
+                            if (auto* co = clip.getDynamicObject())
+                                co->setProperty ("kind", "audio");
+                }
+            }
+        }
+
+        set (project, "version", 2);
+    }
 
     return juce::Result::ok();
 }
@@ -148,13 +225,46 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
     {
         for (const auto& t : *tracks)
         {
-            if (t["type"].toString() != "audio")
+            const auto kind = t["kind"].toString();
+
+            if (kind != "audio" && kind != "instrument")
+            {
+                warnings.add ("Skipped a track of an unknown kind: " + kind);
                 continue;
+            }
 
             auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
 
             if (track == nullptr)
                 return juce::Result::fail ("Couldn't create a track.");
+
+            instruments::setKind (*track, kind);
+
+            if (auto* plugins = t["plugins"].getArray())
+            {
+                for (const auto& p : *plugins)
+                {
+                    auto state = juce::ValueTree::fromXml (p["state"].toString());
+
+                    if (! state.isValid())
+                    {
+                        warnings.add ("Couldn't read the settings of " + p["name"].toString() + " on " + t["name"].toString());
+                        continue;
+                    }
+
+                    te::EditItemID::remapIDs (state, nullptr, edit); // fresh ids for this edit
+
+                    if (auto plugin = edit.getPluginCache().createNewPlugin (state))
+                    {
+                        instruments::appendUserPlugin (*track, plugin);
+                        plugin->setEnabled (flag (p, "enabled", true));
+                    }
+                    else
+                    {
+                        warnings.add (p["name"].toString() + " isn't available, so " + t["name"].toString() + " plays without it.");
+                    }
+                }
+            }
 
             track->setName (t["name"].toString());
 
@@ -175,14 +285,31 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
             {
                 for (const auto& c : *clips)
                 {
+                    const auto start = tracktion::TimePosition::fromSeconds (number (c, "start", 0.0));
+                    const auto length = tracktion::TimeDuration::fromSeconds (juce::jmax (0.001, number (c, "length", 1.0)));
+                    const auto offset = tracktion::TimeDuration::fromSeconds (juce::jmax (0.0, number (c, "offset", 0.0)));
+
+                    if (c["kind"].toString() == "midi")
+                    {
+                        if (auto clip = track->insertMIDIClip (c["name"].toString(), { start, start + length }, nullptr))
+                        {
+                            clip->setOffset (offset);
+
+                            if (auto* notes = c["notes"].getArray())
+                                for (const auto& n : *notes)
+                                    clip->getSequence().addNote (juce::jlimit (0, 127, (int) n["pitch"]),
+                                                                 tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number (n, "start", 0.0))),
+                                                                 tracktion::BeatDuration::fromBeats (juce::jmax (0.001, number (n, "length", 1.0))),
+                                                                 juce::jlimit (1, 127, (int) number (n, "velocity", 100.0)), 0, nullptr);
+                        }
+
+                        continue;
+                    }
+
                     const auto source = resolveSource (c["source"].toString(), bundleDir);
 
                     if (! source.existsAsFile())
                         warnings.addIfNotAlreadyThere ("Missing audio file: " + c["source"].toString());
-
-                    const auto start = tracktion::TimePosition::fromSeconds (number (c, "start", 0.0));
-                    const auto length = tracktion::TimeDuration::fromSeconds (juce::jmax (0.001, number (c, "length", 1.0)));
-                    const auto offset = tracktion::TimeDuration::fromSeconds (juce::jmax (0.0, number (c, "offset", 0.0)));
 
                     auto clip = track->insertWaveClip (c["name"].toString(), source,
                                                        { { start, start + length }, offset }, false);

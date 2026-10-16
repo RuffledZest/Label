@@ -16,6 +16,10 @@
 
     Version history:
       1  Tempo + time signature, master volume, audio tracks with clips.
+      2  Tracks have a "kind" ("audio" | "instrument", was "type") and "plugins"
+         ({ type, name, enabled, state }; state is the plugin's own opaque settings).
+         Clips have a "kind": "audio" as before, or "midi" with "notes"
+         ({ pitch, start, length in beats from the clip start, velocity }).
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -26,7 +30,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 1;
+constexpr int currentVersion = 2;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

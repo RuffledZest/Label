@@ -1,4 +1,5 @@
 #include "daw/Session.h"
+#include "daw/Instruments.h"
 
 namespace label
 {
@@ -290,16 +291,58 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     // ---- Tracks ------------------------------------------------------------
     if (type == "track.add")
     {
-        beginEdit ("Add Track");
+        const auto instrument = c["kind"].toString() == "instrument";
+        beginEdit (instrument ? "Add Instrument Track" : "Add Track");
         const auto colour = project->nextTrackColour();
         auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
 
         if (track == nullptr)
             return reply (fail ("Couldn't add a track."));
 
-        track->setName ("Audio " + juce::String (te::getAudioTracks (edit).size()));
         track->setColour (colour);
+
+        if (instrument)
+        {
+            const auto presetId = c["preset"].toString();
+            auto plugin = instruments::create (edit, presetId);
+
+            if (plugin == nullptr)
+                return reply (fail ("Couldn't create the instrument."));
+
+            instruments::setKind (*track, "instrument");
+            instruments::appendUserPlugin (*track, plugin);
+
+            juce::String name = "Instrument";
+            for (const auto& p : instruments::presets())
+                if (presetId == p.id)
+                    name = p.name;
+
+            track->setName (name);
+        }
+        else
+        {
+            track->setName ("Audio " + juce::String (te::getAudioTracks (edit).size()));
+        }
+
         return reply (ok ({ { "id", idOf (*track) } }));
+    }
+
+    if (type == "clip.addMidi")
+    {
+        auto* track = findTrack (c["trackId"]);
+
+        if (track == nullptr)
+            return reply (fail ("That track no longer exists."));
+
+        const auto start = seconds (c["start"]);
+        const auto length = tracktion::TimeDuration::fromSeconds (juce::jmax (0.05, number (c["length"], 2.0)));
+
+        beginEdit ("Add MIDI Clip");
+
+        if (auto clip = track->insertMIDIClip ("MIDI", { start, start + length }, nullptr))
+            return reply (ok ({ { "id", idOf (*clip) } }));
+
+        return reply (fail ("Couldn't create the clip."));
     }
 
     if (type.startsWith ("track."))
@@ -403,6 +446,29 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             }
 
             return reply (fail ("Couldn't duplicate the clip."));
+        }
+
+        if (type == "clip.setNotes")
+        {
+            auto* midi = dynamic_cast<te::MidiClip*> (clip);
+
+            if (midi == nullptr)
+                return reply (fail ("Only MIDI clips have notes."));
+
+            // The whole note list in one step: one gesture in the piano roll is one undo.
+            beginEdit (c["action"].isString() ? c["action"].toString() : juce::String ("Edit Notes"));
+            auto& um = undo();
+            auto& sequence = midi->getSequence();
+            sequence.clear (&um);
+
+            if (auto* notes = c["notes"].getArray())
+                for (const auto& n : *notes)
+                    sequence.addNote (juce::jlimit (0, 127, (int) n["pitch"]),
+                                      tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number (n["start"], 0.0))),
+                                      tracktion::BeatDuration::fromBeats (juce::jmax (0.001, number (n["length"], 1.0))),
+                                      juce::jlimit (1, 127, (int) number (n["velocity"], 100.0)), 0, &um);
+
+            return reply (ok());
         }
 
         if (type == "clip.delete")
@@ -670,6 +736,27 @@ juce::var Session::snapshot()
 
         for (auto* clip : track->getClips())
         {
+            if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+            {
+                const auto pos = midi->getPosition();
+                juce::Array<juce::var> notes;
+
+                for (auto* note : midi->getSequence().getNotes())
+                    notes.add (object ({ { "pitch", note->getNoteNumber() },
+                                         { "start", note->getStartBeat().inBeats() },
+                                         { "length", note->getLengthBeats().inBeats() },
+                                         { "velocity", note->getVelocity() } }));
+
+                clips.add (object ({ { "id", idOf (*midi) },
+                                     { "kind", "midi" },
+                                     { "name", midi->getName() },
+                                     { "start", pos.getStart().inSeconds() },
+                                     { "length", pos.getLength().inSeconds() },
+                                     { "offset", pos.getOffset().inSeconds() },
+                                     { "notes", notes } }));
+                continue;
+            }
+
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
             if (wave == nullptr)
@@ -680,6 +767,7 @@ juce::var Session::snapshot()
             const auto peakKey = peaks.request (wave->getSourceFileReference().getFile(), project->getCacheFolder(), peaksReady);
 
             clips.add (object ({ { "id", idOf (*wave) },
+                                 { "kind", "audio" },
                                  { "name", wave->getName() },
                                  { "start", pos.getStart().inSeconds() },
                                  { "length", pos.getLength().inSeconds() },
@@ -691,7 +779,16 @@ juce::var Session::snapshot()
         }
 
         auto* vp = track->getVolumePlugin();
+        juce::Array<juce::var> plugins;
+        for (auto* plugin : instruments::userPlugins (*track))
+            plugins.add (object ({ { "id", idOf (*plugin) },
+                                   { "type", plugin->getPluginType() },
+                                   { "name", plugin->getName() },
+                                   { "enabled", plugin->isEnabled() } }));
+
         tracks.add (object ({ { "id", idOf (*track) },
+                              { "kind", instruments::kindOf (*track) },
+                              { "plugins", plugins },
                               { "name", track->getName() },
                               { "colour", "#" + track->getColour().toDisplayString (false) },
                               { "mute", track->isMuted (false) },
@@ -776,9 +873,13 @@ void Session::handleAsyncUpdate()
 
 void Session::timerCallback()
 {
-    // Autosave a moment after the last edit, not during a burst of them.
-    if (juce::Time::getMillisecondCounter() - lastChangeTime >= autosaveDelayMs)
+    // Autosave a moment after the last edit, not during a burst of them, and only once per
+    // burst: building the snapshot asks every plugin for its state, which can be heavy.
+    if (lastChangeTime != lastAutosavedChange && juce::Time::getMillisecondCounter() - lastChangeTime >= autosaveDelayMs)
+    {
+        lastAutosavedChange = lastChangeTime;
         writeRecoveryIfNeeded();
+    }
 }
 
 void Session::writeRecoveryIfNeeded()

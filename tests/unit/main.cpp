@@ -103,6 +103,13 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
 
+    // A crash in a test should say where, not just "SIGSEGV".
+    juce::SystemStats::setApplicationCrashHandler ([] (void*)
+    {
+        std::fputs (("\nCrash. Stack:\n" + juce::SystemStats::getStackBacktrace() + "\n").toRawUTF8(), stderr);
+        std::fflush (stderr);
+    });
+
     // Start from a clean slate: this build's data folder is LabelTests, never the real app's.
     label::localDataFolder().deleteRecursively();
 

@@ -105,7 +105,7 @@ private:
     juce::File bundleToDeleteOnExit;
 
     juce::String lastSnapshotText, lastRecoveryText;
-    juce::uint32 lastChangeTime = 0;
+    juce::uint32 lastChangeTime = 0, lastAutosavedChange = 0;
     bool wasPlaying = false;
 
     te::LevelMeasurer::Client meterClient;

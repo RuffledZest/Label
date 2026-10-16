@@ -43,6 +43,8 @@ type Drag = {
 export function Clip(props: Props) {
   const { clip, trackIndex, colour, pxPerSecond, selected, preview, viewLeft, viewWidth } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // MIDI clips have no audio file: no waveform, no source-length limit, never "missing".
+  const audio = clip.kind === "audio" ? clip : null;
   const drag = useRef<Drag | null>(null);
 
   // Drag maths always uses the saved clip (`clip`); the preview is only drawn.
@@ -58,9 +60,9 @@ export function Clip(props: Props) {
   const canvasWidth = Math.max(0, visibleTo - visibleFrom);
 
   useEffect(() => {
-    if (!clip.peaks.ready || canvasWidth <= 0) return;
+    if (!audio?.peaks.ready || canvasWidth <= 0) return;
     let cancelled = false;
-    loadPeaks(clip.peaks.key).then((peaks) => {
+    loadPeaks(audio.peaks.key).then((peaks) => {
       if (cancelled || !peaks || !canvasRef.current) return;
       const from = shown.offset + visibleFrom / pxPerSecond;
       const to = shown.offset + visibleTo / pxPerSecond;
@@ -69,7 +71,7 @@ export function Clip(props: Props) {
     return () => {
       cancelled = true;
     };
-  }, [clip.peaks.key, clip.peaks.ready, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
+  }, [audio?.peaks.key, audio?.peaks.ready, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
 
   const editFrom = (e: React.PointerEvent, d: Drag): ClipEdit => {
     const dx = (e.clientX - d.pointerX) / pxPerSecond;
@@ -85,7 +87,7 @@ export function Clip(props: Props) {
     }
 
     if (d.kind === "trim-end") {
-      const maxEnd = clip.start + (clip.sourceLength - clip.offset);
+      const maxEnd = audio ? clip.start + (audio.sourceLength - clip.offset) : Infinity;
       const newEnd = Math.min(maxEnd, Math.max(clip.start + MIN_CLIP_LENGTH, props.snapTo(end + dx, free)));
       return { clipId: clip.id, trackIndex, start: clip.start, length: newEnd - clip.start, offset: clip.offset };
     }
@@ -111,7 +113,7 @@ export function Clip(props: Props) {
       className="clip"
       data-clip-id={clip.id}
       data-selected={selected}
-      data-missing={clip.missing}
+      data-missing={audio?.missing ?? false}
       data-dragging={preview !== null}
       style={{ transform: `translate(${left}px, ${laneShift}px)`, width, "--clip-colour": colour } as React.CSSProperties}
       aria-label={`Clip ${clip.name}`}
@@ -149,7 +151,7 @@ export function Clip(props: Props) {
         props.onPreview(null);
       }}
     >
-      <div className="clip-name">{clip.missing ? `${clip.name} (missing file)` : clip.name}</div>
+      <div className="clip-name">{audio?.missing ? `${clip.name} (missing file)` : clip.name}</div>
       {canvasWidth > 0 && (
         <canvas ref={canvasRef} className="clip-wave" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
       )}

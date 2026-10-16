@@ -1,5 +1,6 @@
 #include "bridge/Bridge.h"
 #include "daw/DawEngine.h"
+#include "daw/Instruments.h"
 #include "daw/Session.h"
 
 namespace label
@@ -77,10 +78,15 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
 
     if (type == "app.info")
     {
+        juce::Array<juce::var> presets;
+        for (const auto& p : instruments::presets())
+            presets.add (makeObject ({ { "id", p.id }, { "name", p.name } }));
+
         return reply (makeObject ({ { "ok", true },
                                     { "name", LABEL_PRODUCT_NAME },
                                     { "version", LABEL_PRODUCT_VERSION },
-                                    { "audio", daw.describeOutputDevice() } }));
+                                    { "audio", daw.describeOutputDevice() },
+                                    { "instrumentPresets", presets } }));
     }
 
     if (type == "audio.options")

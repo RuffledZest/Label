@@ -28,7 +28,11 @@ export type Command =
   | { type: "transport.seek"; time: number }
   | { type: "tempo.set"; bpm: number }
   // Tracks
-  | { type: "track.add" }
+  /** kind "instrument" creates the track with a built-in sound (preset id from app.info). */
+  | { type: "track.add"; kind?: "audio" | "instrument"; preset?: string }
+  | { type: "clip.addMidi"; trackId: Id; start: number; length: number }
+  /** Replaces all notes of a MIDI clip; one undo step named by `action`. */
+  | { type: "clip.setNotes"; id: Id; notes: Note[]; action?: string }
   | { type: "track.delete"; id: Id }
   | { type: "track.rename"; id: Id; name: string }
   | { type: "track.setMute"; id: Id; on: boolean }
@@ -72,13 +76,18 @@ export type AudioOptions = {
   current: AudioDeviceInfo | null;
 };
 
-export type ClipState = {
+type ClipBase = {
   id: Id;
   name: string;
+  /** Timeline position in seconds. */
   start: number;
   length: number;
-  /** Where in the source file the clip begins. */
+  /** Seconds of content skipped at the clip's start (trimming the left edge). */
   offset: number;
+};
+
+export type AudioClipState = ClipBase & {
+  kind: "audio";
   /** Full length of the source file; trims can't go past it. */
   sourceLength: number;
   gainDb: number;
@@ -86,8 +95,26 @@ export type ClipState = {
   peaks: { key: string; ready: boolean };
 };
 
+/** A note. Times are in beats from the clip's content start (before offset). */
+export type Note = { pitch: number; start: number; length: number; velocity: number };
+
+export type MidiClipState = ClipBase & {
+  kind: "midi";
+  notes: Note[];
+};
+
+export type ClipState = AudioClipState | MidiClipState;
+
+export type PluginState = { id: Id; type: string; name: string; enabled: boolean };
+
+export type InstrumentPreset = { id: string; name: string };
+
 export type TrackState = {
   id: Id;
+  /** "instrument" tracks play MIDI clips through their first plugin. */
+  kind: "audio" | "instrument";
+  /** Instruments and effects the user added, in processing order. */
+  plugins: PluginState[];
   name: string;
   colour: string;
   mute: boolean;
@@ -119,7 +146,7 @@ export type ProjectState = {
 
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
-  "app.info": { name: string; version: string; audio: AudioDeviceInfo | null };
+  "app.info": { name: string; version: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[] };
   "audio.options": { options: AudioOptions };
   "project.state": { state: ProjectState };
   "project.open": { warnings?: string[]; cancelled?: boolean };
@@ -129,6 +156,7 @@ export type Replies = {
   "project.recover": { warnings?: string[] };
   "transport.toggle": { playing: boolean };
   "track.add": { id: Id };
+  "clip.addMidi": { id: Id };
   "clip.split": { id: Id };
   "clip.paste": { id: Id };
   "clip.duplicate": { id: Id };

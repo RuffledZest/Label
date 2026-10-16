@@ -10,7 +10,9 @@ target_sources(LabelTests PRIVATE
     unit/ProjectTests.cpp
     unit/RecoveryAndPeaksTests.cpp
     unit/RenderTests.cpp
+    unit/InstrumentTests.cpp
     # Engine code under test
+    ${CMAKE_SOURCE_DIR}/engine/daw/Instruments.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/PeakCache.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/ProjectFormat.cpp
@@ -29,7 +31,10 @@ target_compile_definitions(LabelTests PRIVATE
     JUCE_USE_CURL=0
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1
-    JUCE_PLUGINHOST_VST3=0)
+    JUCE_PLUGINHOST_VST3=0
+    # Let JUCE's crash handler print a stack trace instead of doctest swallowing the crash.
+    DOCTEST_CONFIG_NO_WINDOWS_SEH
+    DOCTEST_CONFIG_NO_POSIX_SIGNALS)
 
 target_link_libraries(LabelTests
     PRIVATE
