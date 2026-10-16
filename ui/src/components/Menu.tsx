@@ -9,7 +9,13 @@ export type MenuItem =
  * A menu button with a dropdown list. Keyboard: Enter/Space/↓ opens, ↑↓ move,
  * Home/End jump, Enter selects, Escape closes and returns focus to the button.
  */
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+export function Menu({ label, items, buttonClassName = "menu-button", buttonContent }: {
+  label: string;
+  items: MenuItem[];
+  /** Style the trigger like another button (e.g. the "+ Track" button). */
+  buttonClassName?: string;
+  buttonContent?: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -37,7 +43,7 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
       <button
         ref={buttonRef}
         type="button"
-        className="menu-button"
+        className={buttonClassName}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -56,7 +62,7 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
           }
         }}
       >
-        {label}
+        {buttonContent ?? label}
       </button>
 
       {open && (

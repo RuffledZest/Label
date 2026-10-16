@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send, sendDroppedFiles } from "../bridge/client";
-import type { ProjectState } from "../bridge/protocol";
+import type { InstrumentPreset, ProjectState } from "../bridge/protocol";
+import { Menu } from "../components/Menu";
 import { transport } from "../state/transport";
 import { Clip, type ClipEdit } from "./Clip";
 import {
@@ -22,11 +23,12 @@ type Props = {
   selectedClipId: string | null;
   onSelectClip: (id: string | null) => void;
   onNotice: (message: string) => void;
+  instrumentPresets: InstrumentPreset[];
 };
 
 type DropTarget = { trackIndex: number; time: number };
 
-export function Arrange({ project, selectedClipId, onSelectClip, onNotice }: Props) {
+export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instrumentPresets }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
   const [view, setView] = useState({ left: 0, width: 800 });
@@ -166,12 +168,26 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice }: Pro
         }
       >
         <div className="arrange-corner">
-          <button type="button" className="add-track" onClick={() => send({ type: "track.add" })}>
-            <svg viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M6 2v8M2 6h8" />
-            </svg>
-            Track
-          </button>
+          <Menu
+            label="Add track"
+            buttonClassName="add-track"
+            buttonContent={
+              <>
+                <svg viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M6 2v8M2 6h8" />
+                </svg>
+                Track
+              </>
+            }
+            items={[
+              { label: "Audio Track", onSelect: () => send({ type: "track.add", kind: "audio" }) },
+              { separator: true },
+              ...instrumentPresets.map((p) => ({
+                label: `Instrument: ${p.name}`,
+                onSelect: () => send({ type: "track.add", kind: "instrument", preset: p.id }),
+              })),
+            ]}
+          />
         </div>
 
         <div className="arrange-ruler">
@@ -199,7 +215,19 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice }: Pro
               className="lane"
               data-drop={drop?.trackIndex === trackIndex}
               data-muted={track.mute}
+              data-kind={track.kind}
               style={{ "--track-colour": track.colour } as React.CSSProperties}
+              onDoubleClick={(e) => {
+                // Instrument tracks: double-click empty space for a one-bar MIDI clip there.
+                if (track.kind !== "instrument" || e.target !== e.currentTarget) return;
+                const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+                const bar = barSeconds(grid);
+                const start = Math.floor(x / pxPerSecond / bar) * bar;
+                send({ type: "clip.addMidi", trackId: track.id, start, length: bar }).then((r) => {
+                  if (r.ok) onSelectClip(r.id);
+                  else onNotice(r.error);
+                });
+              }}
             >
               {track.clips.map((clip) => (
                 <Clip
@@ -209,6 +237,7 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice }: Pro
                   trackCount={tracks.length}
                   colour={track.colour}
                   pxPerSecond={pxPerSecond}
+                  secondsPerBeat={beatSeconds(grid)}
                   selected={clip.id === selectedClipId}
                   preview={preview?.clipId === clip.id ? preview : null}
                   viewLeft={view.left}
@@ -226,7 +255,9 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice }: Pro
         <div className="arrange-footer-header" />
         <div className="arrange-footer" data-drop={drop?.trackIndex === tracks.length}>
           <p className="drop-hint" style={{ left: Math.max(0, view.left) + 16 }}>
-            {tracks.length === 0 ? "Drop audio files here, or use Import (Ctrl+I)" : "Drop audio here to add tracks"}
+            {tracks.length === 0
+              ? "Drop audio files here, use Import (Ctrl+I), or add an instrument track with + Track"
+              : "Drop audio here to add tracks · double-click an instrument track to add a MIDI clip"}
           </p>
         </div>
 

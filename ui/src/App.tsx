@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
-import type { AudioDeviceInfo } from "./bridge/protocol";
+import type { AudioDeviceInfo, InstrumentPreset } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Dialog, Notice } from "./components/Dialog";
 import { AudioSettings } from "./settings/AudioSettings";
@@ -15,6 +15,7 @@ export function App() {
   const connected = isConnected();
   const project = useProject();
   const [audio, setAudio] = useState<AudioDeviceInfo | null>(null);
+  const [presets, setPresets] = useState<InstrumentPreset[]>([]);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -46,7 +47,11 @@ export function App() {
     // The app keeps the WebView hidden until this, so the first thing you see is a finished UI.
     // (Not rAF: a hidden WebView doesn't run animation frames.)
     void send({ type: "ui.ready" });
-    send({ type: "app.info" }).then((reply) => reply.ok && setAudio(reply.audio));
+    send({ type: "app.info" }).then((reply) => {
+      if (!reply.ok) return;
+      setAudio(reply.audio);
+      setPresets(reply.instrumentPresets);
+    });
     const offs = [
       on("audio.device", setAudio),
       on("app.notice", ({ message }) => setNotice(message)),
@@ -98,7 +103,7 @@ export function App() {
     <div className="shell">
       <TransportBar project={project} actions={actions} hasSelection={selectedClipId !== null} />
 
-      <Arrange project={project} selectedClipId={selectedClipId} onSelectClip={setSelectedClipId} onNotice={setNotice} />
+      <Arrange project={project} selectedClipId={selectedClipId} onSelectClip={setSelectedClipId} onNotice={setNotice} instrumentPresets={presets} />
 
       <footer className="status-bar">
         <button type="button" className="status-device" onClick={openAudioSettings} title="Audio Settings (Ctrl+,)">

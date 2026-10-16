@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { ClipState } from "../bridge/protocol";
 import { MIN_CLIP_LENGTH, TRACK_HEIGHT } from "./layout";
+import { drawNotes } from "./notes";
 import { drawPeaks, loadPeaks } from "./peaks";
 
 /** What a drag would do if released now. */
@@ -18,6 +19,8 @@ type Props = {
   trackCount: number;
   colour: string;
   pxPerSecond: number;
+  /** For placing MIDI notes, which are stored in beats. */
+  secondsPerBeat: number;
   selected: boolean;
   /** The in-progress drag for this clip, drawn instead of its saved position. */
   preview: ClipEdit | null;
@@ -72,6 +75,18 @@ export function Clip(props: Props) {
       cancelled = true;
     };
   }, [audio?.peaks.key, audio?.peaks.ready, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
+
+  // MIDI clips: a mini piano roll of their notes.
+  const notes = clip.kind === "midi" ? clip.notes : null;
+  useEffect(() => {
+    if (!notes || canvasWidth <= 0 || !canvasRef.current) return;
+    drawNotes(canvasRef.current, notes, {
+      secondsPerBeat: props.secondsPerBeat,
+      pxPerSecond,
+      offset: shown.offset,
+      fromPx: visibleFrom,
+    });
+  }, [notes, props.secondsPerBeat, pxPerSecond, shown.offset, visibleFrom, visibleTo, canvasWidth]);
 
   const editFrom = (e: React.PointerEvent, d: Drag): ClipEdit => {
     const dx = (e.clientX - d.pointerX) / pxPerSecond;

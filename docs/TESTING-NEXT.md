@@ -20,9 +20,12 @@ Build first: `cmake --build --preset windows-debug`, then run
 - [ ] Open a song you saved before today (e.g. `Downloads\LabelOutputFiles\My Song.label`). It should open
       exactly as before. Saving it upgrades the file to version 2 (it then won't open in older builds).
 
-## In progress (engine done, UI coming next)
-- Instrument tracks with built-in sounds (Keys, Bass, Lead, Pad) and MIDI clips with notes.
-  The engine plays them and the tests check the sound; the UI to add them and draw notes is next.
+### Instrument tracks (new)
+- [ ] **+ Track** → pick "Instrument: Keys / Bass / Lead / Pad". A track with that sound appears.
+- [ ] Double-click empty space on that track: a one-bar MIDI clip appears at that bar.
+- [ ] Move, trim, copy/paste and split MIDI clips like audio clips.
+- [ ] (Notes can only be added by the piano roll, which is being built next. Until then MIDI clips are empty.)
+- [ ] Save, close and reopen a song with instrument tracks: the sound and clips come back.
 
 ## Notes for you
 - Bug found and fixed tonight: preset sound settings weren't being applied (they were written
