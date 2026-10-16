@@ -1,0 +1,79 @@
+import { fileURLToPath } from "node:url";
+// Engine round-trip test: import -> arrange -> save -> reopen -> compare -> play.
+import fs from "node:fs";
+import path from "node:path";
+import { connect, sleep } from "./cdp.mjs";
+
+const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
+const media = path.join(scratch, "media");
+const out = path.join(scratch, "test-out");
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(out, { recursive: true });
+
+const app = await connect();
+const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
+const stateOf = async () => (await app.send({ type: "project.state" })).state;
+
+// Collect ticks.
+await app.evaluate(`window.__ticks = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__ticks.push(t)); true`);
+
+let s = await stateOf();
+check("starts untitled and empty", s.untitled && s.tracks.length === 0, `name=${s.name}`);
+
+const imp = await app.send({ type: "project.import", paths: [path.join(media, "Drums.wav"), path.join(media, "Chord.wav")], start: 0 });
+check("import two WAVs", imp.ok && imp.clipIds.length === 2, JSON.stringify(imp.error ?? ""));
+
+s = await stateOf();
+check("two tracks named after files", s.tracks.map((t) => t.name).join(",") === "Drums,Chord", s.tracks.map((t) => t.name).join(","));
+const [drums, chord] = s.tracks;
+check("clip lengths match files", Math.abs(drums.clips[0].length - 4) < 0.001 && Math.abs(chord.clips[0].length - 6) < 0.001,
+      `${drums.clips[0].length}, ${chord.clips[0].length}`);
+check("dirty after import", s.dirty === true);
+
+// Arrange: move the chord to 2 s, trim the drums to 3 s, set tempo.
+check("move clip", (await app.send({ type: "clip.move", id: chord.clips[0].id, start: 2 })).ok);
+check("trim clip", (await app.send({ type: "clip.trim", id: drums.clips[0].id, start: 0, length: 3, offset: 0 })).ok);
+check("tempo 128", (await app.send({ type: "tempo.set", bpm: 128 })).ok);
+check("undo tempo", (await app.send({ type: "edit.undo" })).ok && (await stateOf()).bpm === 120);
+check("redo tempo", (await app.send({ type: "edit.redo" })).ok && (await stateOf()).bpm === 128);
+
+// Peaks become available.
+await sleep(800);
+s = await stateOf();
+check("peaks computed", s.tracks.every((t) => t.clips.every((c) => c.peaks.ready)));
+const peakBytes = await app.evaluate(`fetch("https://juce.backend/peaks/${s.tracks[0].clips[0].peaks.key}.bin").then(r => r.arrayBuffer()).then(b => { const f = new Float32Array(b); return [b.byteLength, f[0], f[1], f[2], f[3]]; }).catch(e => String(e))`);
+check("peaks served to the page", Array.isArray(peakBytes) && peakBytes[1] === 1 && peakBytes[2] === 48000, JSON.stringify(peakBytes));
+
+// Save as, then reopen.
+const bundle = path.join(out, "Round Trip.label");
+const saved = await app.send({ type: "project.saveAs", path: bundle });
+check("save as", saved.ok, saved.error ?? "");
+const json = JSON.parse(fs.readFileSync(path.join(bundle, "project.json"), "utf8"));
+check("project.json is versioned", json.format === "label-project" && json.version === 1);
+check("audio copied into bundle", fs.existsSync(path.join(bundle, "audio", "Drums.wav")) && json.tracks[0].clips[0].source === "audio/Drums.wav",
+      json.tracks[0].clips[0].source);
+const before = await stateOf();
+check("clean after save", before.dirty === false && before.untitled === false && before.name === "Round Trip");
+
+check("new song", (await app.send({ type: "project.new" })).ok && (await stateOf()).tracks.length === 0);
+const opened = await app.send({ type: "project.open", path: bundle });
+check("reopen", opened.ok, opened.error ?? "");
+const after = await stateOf();
+// Ids are per session and peak readiness is cache state; everything else must match.
+const strip = (st) => JSON.stringify(st.tracks.map((t) => ({ ...t, id: 0, clips: t.clips.map((c) => ({ ...c, id: 0, peaks: 0 })) })).concat([st.bpm, st.timeSignature]));
+check("reopened song is identical", strip(before) === strip(after));
+check("clean after reopen", after.dirty === false);
+
+// Play: the playhead moves and the master meter sees signal.
+await app.send({ type: "transport.seek", time: 0 });
+await app.send({ type: "transport.play" });
+await sleep(1500);
+await app.send({ type: "transport.stop" });
+const ticks = await app.evaluate("window.__ticks");
+const positions = ticks.filter((t) => t.playing).map((t) => t.position);
+const loudest = Math.max(...ticks.map((t) => Math.max(...t.peakDb)));
+check("playhead advanced", positions.length > 20 && positions.at(-1) > 1.2, `ticks=${positions.length} last=${positions.at(-1)?.toFixed(2)}`);
+check("master meter saw audio", loudest > -20, `peak ${loudest.toFixed(1)} dBFS`);
+
+console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
+app.close();

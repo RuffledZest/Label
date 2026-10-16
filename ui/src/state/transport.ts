@@ -1,0 +1,58 @@
+// Live transport values (playhead, meters) arrive ~30×/s. They live in this small
+// store instead of React state so the playhead and meters can update every frame
+// without re-rendering the arrange view.
+
+import { useSyncExternalStore } from "react";
+import { on } from "../bridge/client";
+
+export type TransportSnapshot = {
+  playing: boolean;
+  position: number;
+  /** performance.now() of the last update, for smooth interpolation between ticks. */
+  at: number;
+  peakDb: [number, number];
+};
+
+let current: TransportSnapshot = { playing: false, position: 0, at: 0, peakDb: [-100, -100] };
+const frameListeners = new Set<(t: TransportSnapshot) => void>();
+const playingListeners = new Set<() => void>();
+
+function update(next: Omit<TransportSnapshot, "at">) {
+  const wasPlaying = current.playing;
+  current = { ...next, at: performance.now() };
+  frameListeners.forEach((fn) => fn(current));
+  if (wasPlaying !== current.playing) playingListeners.forEach((fn) => fn());
+}
+
+on("transport.tick", (t) => update(t));
+
+export const transport = {
+  get: () => current,
+
+  /** Estimated playhead now: last tick plus elapsed time while playing. */
+  positionNow(): number {
+    return current.playing ? current.position + (performance.now() - current.at) / 1000 : current.position;
+  },
+
+  /** Called on every tick. */
+  subscribe(fn: (t: TransportSnapshot) => void) {
+    frameListeners.add(fn);
+    return () => void frameListeners.delete(fn);
+  },
+
+  /** For seeks and stops the UI initiates: show the result before the engine's next tick. */
+  setLocal(patch: Partial<Omit<TransportSnapshot, "at">>) {
+    update({ ...current, ...patch });
+  },
+};
+
+/** React hook for the one transport value the layout needs: are we playing? */
+export function useIsPlaying(): boolean {
+  return useSyncExternalStore(
+    (fn) => {
+      playingListeners.add(fn);
+      return () => void playingListeners.delete(fn);
+    },
+    () => current.playing,
+  );
+}

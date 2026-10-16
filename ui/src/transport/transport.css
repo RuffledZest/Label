@@ -1,0 +1,260 @@
+.transport-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: 48px;
+  padding: 0 0.75rem 0 1rem;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+
+/* ── Song name ───────────────────────────────────────── */
+
+.song {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  width: 200px;
+}
+
+.song-name {
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-edited {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+}
+
+/* ── Buttons ─────────────────────────────────────────── */
+
+.transport-controls,
+.bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bar-actions {
+  margin-left: auto;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out),
+    transform 100ms var(--ease-out);
+}
+
+.icon-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.play-button svg {
+  fill: currentColor;
+}
+
+.play-button {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.play-button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--signal-ok) 16%, var(--surface-2));
+  border-color: color-mix(in oklab, var(--signal-ok) 55%, transparent);
+}
+
+@media (hover: hover) {
+  .icon-button:hover:not(:disabled),
+  .text-button:hover {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+}
+
+.icon-button:active:not(:disabled),
+.text-button:active {
+  transform: scale(0.95);
+}
+
+.icon-button:disabled {
+  color: var(--text-faint);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.text-button {
+  height: 30px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out),
+    transform 100ms var(--ease-out);
+}
+
+/* ── Position, tempo ─────────────────────────────────── */
+
+.position {
+  display: grid;
+  min-width: 7.5rem;
+  padding: 2px 10px;
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.position-bars {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.position-clock {
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+}
+
+.tempo {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+}
+
+.tempo input {
+  width: 4.25rem;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: text;
+}
+
+.tempo input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.time-signature {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Master meter ────────────────────────────────────── */
+
+.master-meter {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  width: 140px;
+  padding-right: 10px;
+}
+
+.master-meter-track {
+  position: relative;
+  height: 5px;
+  border-radius: 1px;
+  overflow: hidden;
+  background: var(--surface-0);
+}
+
+/* Fixed to position like hardware meters: green to −12 dB, amber to −3, red above. */
+.master-meter-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    var(--signal-ok) 0 80%,
+    var(--signal-warn) 80% 95%,
+    var(--signal-clip) 95%
+  );
+}
+
+.master-meter-cover {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-0);
+  transform-origin: right center;
+  transform: scaleX(1);
+  will-change: transform;
+}
+
+.master-meter-hold {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.master-meter-hold::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 2px;
+  background: var(--text);
+}
+
+.master-meter-clip {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  border-radius: 1px;
+  background: var(--surface-3);
+}
+
+.master-meter-clip[data-on="true"] {
+  background: var(--signal-clip);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-button:active:not(:disabled),
+  .text-button:active {
+    transform: none;
+  }
+}

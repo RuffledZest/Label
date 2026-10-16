@@ -11,6 +11,9 @@
   --text-muted: #9b9ba4;
   --text-faint: #6c6c75;
 
+  /* Interaction accent: selection, drop targets, solo */
+  --accent: #4f8ff7;
+
   /* Signal colours, used for meaning only */
   --signal-ok: #3ccf7a;
   --signal-warn: #e8b931;
@@ -64,301 +67,84 @@ dd {
 
 .shell {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
 }
 
-.titlebar {
+.shell-message {
+  place-items: center;
+  padding: 2rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.status-bar {
   display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
-}
-
-.wordmark {
-  font-weight: 650;
-  font-size: 0.9375rem;
-  letter-spacing: -0.01em;
-}
-
-.version {
-  font-size: 0.75rem;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.status {
-  margin-left: auto;
-  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.75rem;
-  letter-spacing: 0.01em;
-  color: var(--text-muted);
+  height: 26px;
+  padding: 0 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .status-dot {
+  flex-shrink: 0;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--text-faint);
-  align-self: center;
+  background: var(--signal-clip);
 }
 
-.status[data-connected="true"] .status-dot {
+.status-dot[data-ok="true"] {
   background: var(--signal-ok);
 }
 
-.stage {
-  display: grid;
-  place-items: center;
-  padding: 1.5rem;
+.status-spacer {
+  flex: 1;
 }
 
-/* ── Panel ─────────────────────────────────────────────── */
+.status-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-.panel {
-  width: min(40rem, 100%);
-  display: grid;
-  gap: 1.5rem;
-  padding: 1.5rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
+/* Quiet scrollbars that match the surfaces. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: var(--surface-1);
 }
 
-.panel-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
+::-webkit-scrollbar-thumb {
+  border: 2px solid var(--surface-1);
+  border-radius: 6px;
+  background: var(--surface-3);
 }
 
-h1 {
-  font-size: 1.25rem;
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+::-webkit-scrollbar-thumb:hover {
+  background: #3a3a41;
 }
 
-.subtle {
-  margin-top: 0.25rem;
-  font-size: 0.875rem;
-  color: var(--text-muted);
+::-webkit-scrollbar-button {
+  display: none;
 }
 
-/* ── Tone button ───────────────────────────────────────── */
-
-.tone-button {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 8.5rem;
-  justify-content: center;
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-s);
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 550;
-  cursor: pointer;
-  transition:
-    background-color 150ms var(--ease-out),
-    border-color 150ms var(--ease-out),
-    transform 100ms var(--ease-out);
-}
-
-@media (hover: hover) {
-  .tone-button:hover:not(:disabled) {
-    background: var(--surface-3);
-  }
-}
-
-/* Feedback on press, not on release */
-.tone-button:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.tone-button[aria-pressed="true"] {
-  border-color: color-mix(in oklab, var(--signal-ok) 55%, transparent);
-  background: color-mix(in oklab, var(--signal-ok) 12%, var(--surface-2));
-}
-
-.tone-button:disabled {
-  cursor: not-allowed;
-  color: var(--text-faint);
-}
-
-/* Play triangle ↔ stop square, drawn with clip-path so they morph in place */
-.tone-icon {
-  width: 10px;
-  height: 10px;
-  background: currentColor;
-  clip-path: polygon(0 0, 100% 50%, 100% 50%, 0 100%);
-  transition: clip-path 160ms var(--ease-out);
-}
-
-.tone-icon[data-playing="true"] {
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
-}
-
-/* ── Meter ─────────────────────────────────────────────── */
-
-.meter {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.meter-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-
-.meter-label {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.meter-readout {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.25rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.meter-readout output {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  min-width: 3.5ch;
-  text-align: right;
-}
-
-.meter-unit {
-  font-size: 0.6875rem;
-  color: var(--text-faint);
-}
-
-.meter-track {
-  position: relative;
-  height: 10px;
-  border-radius: 3px;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  background: var(--surface-0);
-}
-
-/* Outline drawn above the fill and cover so the track edge stays crisp at any level. */
-.meter-track::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--border);
-  pointer-events: none;
-}
-
-/* Colour is fixed to position (like hardware meters): green to −12, amber to −3, red above. */
-.meter-fill {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to right,
-    var(--signal-ok) 0%,
-    var(--signal-ok) 80%,
-    var(--signal-warn) 80%,
-    var(--signal-warn) 95%,
-    var(--signal-clip) 95%
-  );
-}
-
-/* Unlit part of the meter, scaled from the right. Transform only, so it stays on the compositor. */
-.meter-cover {
-  position: absolute;
-  inset: 0;
-  background: var(--surface-0);
-  transform-origin: right center;
-  transform: scaleX(1);
-  will-change: transform;
-}
-
-.meter-hold {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  will-change: transform;
-}
-
-.meter-hold::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 2px;
-  background: var(--text);
-}
-
-.meter-scale {
-  position: relative;
-  height: 1rem;
-  font-size: 0.6875rem;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.meter-scale span {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-}
-
-.meter-scale span:first-child {
-  transform: none;
-}
-
-.meter-scale span:last-child {
-  transform: translateX(-100%);
-}
-
-/* ── Device line ───────────────────────────────────────── */
-
-.device {
-  display: flex;
-  gap: 0.75rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-  font-size: 0.8125rem;
-}
-
-.device dt {
-  color: var(--text-faint);
-}
-
-.device dd {
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-}
-
-.error {
-  font-size: 0.8125rem;
-  color: var(--signal-clip);
-}
-
-/* ── Preferences ───────────────────────────────────────── */
-
-@media (prefers-reduced-motion: reduce) {
-  .tone-button,
-  .tone-icon {
-    transition: none;
-  }
-
-  .tone-button:active:not(:disabled) {
-    transform: none;
-  }
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @media (prefers-contrast: more) {

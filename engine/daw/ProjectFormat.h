@@ -1,0 +1,44 @@
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+
+/** project.json: Label's on-disk project format.
+
+    Label edits a Tracktion Edit in memory, but never saves Tracktion's own file
+    format. Instead this file writes and reads a small, documented JSON schema
+    that we control, so:
+      - project files stay readable and diff-friendly,
+      - a Tracktion update can never silently change the file format,
+      - every change to the schema gets an explicit version bump + migration.
+
+    Times are seconds (double). Audio sources inside the bundle are stored
+    relative to it ("audio/kick.wav"); anything else is stored absolute.
+
+    Version history:
+      1  Tempo + time signature, master volume, audio tracks with clips.
+
+    Adding an optional field with a sensible default does not need a version
+    bump. Renaming, removing or changing the meaning of a field does: bump
+    currentVersion and add a step to migrate() in ProjectFormat.cpp.
+*/
+namespace label::format
+{
+
+namespace te = tracktion::engine;
+
+constexpr int currentVersion = 1;
+constexpr const char* formatName = "label-project";
+
+/** Serialises the edit into a project.json object. */
+juce::var write (te::Edit&, const juce::File& bundleDir);
+
+/** Rebuilds the edit from a project.json object. The edit should be empty
+    (no tracks). Older versions are migrated first; newer ones are refused.
+    Problems that don't stop the project opening (e.g. a missing audio file)
+    are added to warnings. */
+juce::Result read (const juce::var& project, te::Edit&, const juce::File& bundleDir, juce::StringArray& warnings);
+
+/** Upgrades an older project.json object to currentVersion in place. */
+juce::Result migrate (juce::var& project);
+
+} // namespace label::format

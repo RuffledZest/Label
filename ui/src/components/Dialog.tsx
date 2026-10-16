@@ -1,0 +1,78 @@
+import { useEffect, useRef } from "react";
+import "./dialog.css";
+
+export type DialogAction = {
+  label: string;
+  onClick: () => void;
+  kind?: "primary" | "default" | "danger";
+};
+
+type Props = {
+  title: string;
+  children: React.ReactNode;
+  actions: DialogAction[];
+  /** Escape / click outside. Omit to make the dialog require a choice. */
+  onCancel?: () => void;
+};
+
+/** Modal built on the native <dialog>: focus is trapped and returned by the browser. */
+export function Dialog({ title, children, actions, onCancel }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current!;
+    if (!dialog.open) dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-labelledby="dialog-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel?.();
+      }}
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) onCancel?.(); // backdrop
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <h2 id="dialog-title">{title}</h2>
+      <div className="dialog-body">{children}</div>
+      <div className="dialog-actions">
+        {actions.map((a, i) => (
+          <button
+            key={a.label}
+            type="button"
+            className={`dialog-button dialog-button-${a.kind ?? "default"}`}
+            autoFocus={a.kind === "primary" || (i === actions.length - 1 && !actions.some((x) => x.kind === "primary"))}
+            onClick={a.onClick}
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
+    </dialog>
+  );
+}
+
+/** Brief message at the bottom of the window; announced to screen readers. */
+export function Notice({ message, onDone }: { message: string; onDone: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, 5000);
+    return () => clearTimeout(t);
+  }, [message, onDone]);
+
+  return (
+    <div className="notice" role="status">
+      <span>{message}</span>
+      <button type="button" className="notice-close" aria-label="Dismiss" onClick={onDone}>
+        <svg viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M3 3l6 6M9 3l-6 6" />
+        </svg>
+      </button>
+    </div>
+  );
+}

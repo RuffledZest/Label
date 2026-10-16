@@ -1,13 +1,13 @@
 #include "bridge/Bridge.h"
 #include "daw/DawEngine.h"
-#include "dsp/TestTone.h"
+#include "daw/Session.h"
 
 namespace label
 {
 
 namespace
 {
-    constexpr int meterRateHz = 30;
+    constexpr int tickRateHz = 30;
 
     juce::var makeObject (std::initializer_list<std::pair<const char*, juce::var>> fields)
     {
@@ -25,14 +25,10 @@ namespace
     }
 }
 
-Bridge::Bridge (DawEngine& d, TestTone& t)
-    : daw (d), tone (t)
+Bridge::Bridge (DawEngine& d)
+    : daw (d)
 {
-    daw.onOutputDeviceChanged = [this]
-    {
-        if (webView != nullptr)
-            webView->emitEventIfBrowserIsVisible ("audio.device", daw.describeOutputDevice());
-    };
+    daw.onOutputDeviceChanged = [this] { emit ("audio.device", daw.describeOutputDevice()); };
 }
 
 Bridge::~Bridge()
@@ -41,59 +37,75 @@ Bridge::~Bridge()
     stopTimer();
 }
 
+void Bridge::setSession (Session* s)
+{
+    session = s;
+}
+
 juce::WebBrowserComponent::Options Bridge::addTo (juce::WebBrowserComponent::Options options)
 {
-    return options.withNativeFunction ("label_invoke", [this] (const juce::Array<juce::var>& args, auto complete)
-    {
-        complete (args.isEmpty() ? error ("missing command") : handle (args.getReference (0)));
-    });
+    return options
+        .withNativeFunction ("label_invoke", [this] (const juce::Array<juce::var>& args, auto complete)
+        {
+            if (args.isEmpty())
+                return complete (error ("missing command"));
+
+            handle (args.getReference (0), std::move (complete));
+        })
+        .withEventListener ("label.drop", [this] (const juce::var& payload)
+        {
+            if (session != nullptr)
+                session->handleDrop (payload);
+        });
 }
 
 void Bridge::attach (juce::WebBrowserComponent& browser)
 {
     webView = &browser;
-    startTimerHz (meterRateHz);
+    startTimerHz (tickRateHz);
 }
 
-juce::var Bridge::handle (const juce::var& command)
+void Bridge::emit (const juce::Identifier& event, const juce::var& payload)
+{
+    if (webView != nullptr)
+        webView->emitEventIfBrowserIsVisible (event, payload);
+}
+
+void Bridge::handle (const juce::var& command, std::function<void (juce::var)> reply)
 {
     const auto type = command["type"].toString();
 
     if (type == "app.info")
     {
-        return makeObject ({ { "ok", true },
-                             { "name", LABEL_PRODUCT_NAME },
-                             { "version", LABEL_PRODUCT_VERSION },
-                             { "audio", daw.describeOutputDevice() } });
+        return reply (makeObject ({ { "ok", true },
+                                    { "name", LABEL_PRODUCT_NAME },
+                                    { "version", LABEL_PRODUCT_VERSION },
+                                    { "audio", daw.describeOutputDevice() } }));
     }
 
     if (type == "ui.ready")
     {
+        uiReady = true;
+
         if (onUiReady)
             onUiReady();
 
-        return makeObject ({ { "ok", true } });
+        return reply (makeObject ({ { "ok", true } }));
     }
 
-    if (type == "tone.set")
-    {
-        tone.setEnabled ((bool) command["on"]);
-        return makeObject ({ { "ok", true }, { "on", tone.isEnabled() } });
-    }
+    if (session == nullptr)
+        return reply (error ("The engine isn't ready yet."));
 
-    return error ("unknown command: " + type);
+    session->handle (type, command, std::move (reply));
 }
 
 void Bridge::timerCallback()
 {
-    const auto peak = tone.takePeak();
-
-    // Stay quiet while silent; send one final zero so the meter can fall to rest.
-    if (webView == nullptr || (peak == 0.0f && lastSentPeak == 0.0f))
+    if (session == nullptr)
         return;
 
-    lastSentPeak = peak;
-    webView->emitEventIfBrowserIsVisible ("label.meter", makeObject ({ { "peak", peak } }));
+    if (auto tick = session->tick(); ! tick.isVoid())
+        emit ("transport.tick", tick);
 }
 
 } // namespace label

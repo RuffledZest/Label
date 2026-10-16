@@ -48,13 +48,13 @@ function listenForCompletions(b: JuceBackend) {
   });
 }
 
-/** Send a command to the engine and await its reply. Never throws. */
-export function send<C extends Command>(command: C): Promise<Reply<C["type"]>> {
-  const b = backend();
-  if (!b || !isConnected()) {
-    return Promise.resolve({ ok: false, error: "Not running inside the app" });
-  }
+// The window keeps the WebView hidden until the UI sends "ui.ready", and JUCE drops
+// anything it sends to a hidden WebView, replies included. So every other command
+// waits until "ui.ready" has been answered (by then the WebView is visible).
+let markReady: () => void = () => {};
+const uiReady = new Promise<void>((resolve) => (markReady = resolve));
 
+function invoke<C extends Command>(b: JuceBackend, command: C): Promise<Reply<C["type"]>> {
   listenForCompletions(b);
   const resultId = nextPromiseId++;
 
@@ -62,6 +62,37 @@ export function send<C extends Command>(command: C): Promise<Reply<C["type"]>> {
     pending.set(resultId, (result) => resolve(result as Reply<C["type"]>));
     b.emitEvent("__juce__invoke", { name: INVOKE_FUNCTION, params: [command], resultId });
   });
+}
+
+/** Send a command to the engine and await its reply. Never throws. */
+export async function send<C extends Command>(command: C): Promise<Reply<C["type"]>> {
+  const b = backend();
+  if (!b || !isConnected()) {
+    return { ok: false, error: "Not running inside the app" };
+  }
+
+  if (command.type === "ui.ready") {
+    const reply = await invoke(b, command);
+    markReady();
+    return reply;
+  }
+
+  await uiReady;
+  return invoke(b, command);
+}
+
+type WebView2 = { postMessageWithAdditionalObjects?: (message: string, objects: unknown) => void };
+
+/**
+ * Hands files dropped from Explorer to the engine. WebView2 attaches the File objects
+ * to the message and the JUCE patch (patches/juce) turns them into disk paths.
+ * Returns false when not available (plain browser).
+ */
+export function sendDroppedFiles(files: FileList, payload: { trackId?: string; time: number }): boolean {
+  const webview = (window as unknown as { chrome?: { webview?: WebView2 } }).chrome?.webview;
+  if (!webview?.postMessageWithAdditionalObjects || !isConnected()) return false;
+  webview.postMessageWithAdditionalObjects(JSON.stringify({ eventId: "label.drop", payload }), files);
+  return true;
 }
 
 /** Subscribe to an engine event. Returns an unsubscribe function. */

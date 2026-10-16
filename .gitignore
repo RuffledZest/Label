@@ -19,3 +19,6 @@ Thumbs.db
 
 # TypeScript incremental cache
 *.tsbuildinfo
+
+# End-to-end test output
+tests/e2e/.work/

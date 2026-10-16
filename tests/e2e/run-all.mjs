@@ -1,0 +1,65 @@
+// End-to-end tests: drive the real app through the WebView2 DevTools protocol.
+//
+//   node tests/e2e/run-all.mjs [path/to/Label.exe]
+//
+// They close any running Label and clear its recovery file, so don't run them
+// while you have unsaved work open. Generated audio and saved songs go in tests/e2e/.work.
+import { execSync, spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, "..", "..");
+const exe = path.resolve(process.argv[2] ?? path.join(repo, "build", "windows", "engine", "LabelApp_artefacts", "Debug", "Label.exe"));
+const work = path.join(here, ".work");
+const recovery = path.join(process.env.LOCALAPPDATA, "Label", "Recovery");
+
+const labelRunning = () => execSync('tasklist /FI "IMAGENAME eq Label.exe"').toString().includes("Label.exe");
+const kill = () => spawnSync("taskkill", ["/F", "/IM", "Label.exe"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+if (!fs.existsSync(exe)) {
+  console.error(`No app at ${exe}. Build it first (cmake --build --preset windows-debug).`);
+  process.exit(2);
+}
+if (labelRunning() && !process.argv.includes("--force")) {
+  console.error("Label is running. Close it first (the tests would discard its unsaved work), or pass --force.");
+  process.exit(2);
+}
+
+fs.rmSync(work, { recursive: true, force: true });
+spawnSync(process.execPath, [path.join(here, "makewav.mjs"), path.join(work, "media")], { stdio: "ignore" });
+fs.rmSync(recovery, { recursive: true, force: true });
+
+const output = [];
+const run = (script, ...args) => {
+  const r = spawnSync(process.execPath, [path.join(here, script), ...args], { encoding: "utf8" });
+  const text = (r.stdout ?? "") + (r.stderr ?? "");
+  console.log(`\n── ${script}\n${text.trim()}`);
+  output.push(text);
+};
+
+// Suites that share one running app.
+const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" };
+kill();
+await sleep(1000);
+spawn(exe, [], { env, detached: true, stdio: "ignore" }).unref();
+await sleep(8000);
+run("engine-test.mjs");
+run("ui-test.mjs");
+kill();
+await sleep(1000);
+
+// Suites that launch and kill the app themselves.
+run("crash-test.mjs", exe);
+run("dialog-test.mjs", exe);
+kill();
+fs.rmSync(recovery, { recursive: true, force: true });
+
+const all = output.join("\n");
+const passed = (all.match(/^PASS/gm) ?? []).length;
+const failed = (all.match(/^FAIL/gm) ?? []).length;
+const crashed = /^(Error|TypeError|.*Exception)/m.test(all);
+console.log(`\n${passed} passed, ${failed} failed${crashed ? ", a suite crashed" : ""}`);
+process.exit(failed || crashed ? 1 : 0);

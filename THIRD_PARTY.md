@@ -4,9 +4,17 @@ Every dependency Label uses, with its licence. Add a row whenever a dependency i
 
 | Component | Used for | Licence | Source |
 | --- | --- | --- | --- |
-| JUCE 8 (8.0.13+, pinned to Tracktion's tested commit) | App framework, audio I/O, WebView | AGPLv3 | `external/JUCE` · https://github.com/juce-framework/JUCE |
-| Tracktion Engine (`develop`) | DAW engine (wired in from M1) | GPLv3 | `external/tracktion_engine` · https://github.com/Tracktion/tracktion_engine |
+| JUCE 8 (8.0.13+, pinned to Tracktion's tested commit) | App framework, audio I/O, WebView | AGPLv3 | `external/JUCE` · https://github.com/juce-framework/JUCE · local patch in `patches/juce` |
+| Tracktion Engine (`develop`) | DAW engine: edit model, playback, transport, undo | GPLv3 | `external/tracktion_engine` · https://github.com/Tracktion/tracktion_engine |
+| ↳ choc | Utilities used inside Tracktion | ISC | bundled with Tracktion (`modules/3rd_party/choc`) |
+| ↳ crill | Lock-free utilities used inside Tracktion | Boost 1.0 | bundled with Tracktion |
+| ↳ expected | `tl::expected` used inside Tracktion | CC0 | bundled with Tracktion |
+| ↳ libsamplerate | Sample-rate conversion inside Tracktion | BSD-2-Clause | bundled with Tracktion |
+| ↳ magic_enum, rigtorp, doctest | Utilities / tests inside Tracktion | MIT | bundled with Tracktion |
+| ↳ rpmalloc | Allocator inside Tracktion | Public domain / MIT | bundled with Tracktion |
 | Microsoft WebView2 SDK 1.0.3485.44 | Headers + static loader for the Windows WebView (build-time) | BSD-3-Clause | NuGet `Microsoft.Web.WebView2` |
 | React 19 / React DOM | UI | MIT | npm |
 | Vite 8, @vitejs/plugin-react | UI build tooling (not shipped) | MIT | npm |
 | TypeScript 7 | UI type checking (not shipped) | Apache-2.0 | npm |
+
+Tracktion's optional SoundTouch (LGPL), Ableton Link and REX support are switched off.

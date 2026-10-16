@@ -1,0 +1,128 @@
+import { useEffect, useRef, useState } from "react";
+import { send } from "../bridge/client";
+import type { TrackState } from "../bridge/protocol";
+
+const MIN_DB = -60;
+const MAX_DB = 6;
+
+const formatDb = (db: number) => (db <= MIN_DB ? "−∞" : `${db > 0 ? "+" : db < 0 ? "−" : ""}${Math.abs(db).toFixed(1)}`);
+
+export function TrackHeader({ track }: { track: TrackState }) {
+  const [renaming, setRenaming] = useState(false);
+  // While the fader is held, show the local value; send once on release (one undo step).
+  const [volume, setVolume] = useState<number | null>(null);
+  const shownVolume = volume ?? Math.max(MIN_DB, track.volumeDb);
+
+  return (
+    <div className="track-header" style={{ "--track-colour": track.colour } as React.CSSProperties}>
+      <span className="track-colour" aria-hidden="true" />
+
+      <div className="track-title">
+        {renaming ? (
+          <RenameField
+            initial={track.name}
+            onDone={(name) => {
+              setRenaming(false);
+              if (name !== null && name.trim() && name !== track.name) send({ type: "track.rename", id: track.id, name });
+            }}
+          />
+        ) : (
+          <button type="button" className="track-name" title="Double-click to rename" onDoubleClick={() => setRenaming(true)}>
+            {track.name}
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="track-delete"
+          aria-label={`Delete track ${track.name}`}
+          title="Delete track (undo with Ctrl+Z)"
+          onClick={() => send({ type: "track.delete", id: track.id })}
+        >
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M3 3l6 6M9 3l-6 6" />
+          </svg>
+        </button>
+      </div>
+
+      <div className="track-controls">
+        <button
+          type="button"
+          className="toggle toggle-mute"
+          aria-pressed={track.mute}
+          aria-label={`Mute ${track.name}`}
+          title="Mute"
+          onClick={() => send({ type: "track.setMute", id: track.id, on: !track.mute })}
+        >
+          M
+        </button>
+        <button
+          type="button"
+          className="toggle toggle-solo"
+          aria-pressed={track.solo}
+          aria-label={`Solo ${track.name}`}
+          title="Solo"
+          onClick={() => send({ type: "track.setSolo", id: track.id, on: !track.solo })}
+        >
+          S
+        </button>
+
+        <label className="track-volume">
+          <span className="sr-only">Volume for {track.name}</span>
+          <input
+            type="range"
+            min={MIN_DB}
+            max={MAX_DB}
+            step={0.1}
+            value={shownVolume}
+            onChange={(e) => setVolume(Number(e.target.value))}
+            onPointerUp={() => commitVolume()}
+            onKeyUp={() => commitVolume()}
+            onDoubleClick={() => send({ type: "track.setVolume", id: track.id, db: 0 })}
+            title="Double-click for 0 dB"
+          />
+          <output className="track-volume-value">{formatDb(shownVolume)}</output>
+        </label>
+      </div>
+    </div>
+  );
+
+  function commitVolume() {
+    if (volume === null) return;
+    const db = volume <= MIN_DB ? -100 : volume;
+    setVolume(null);
+    if (Math.abs(db - track.volumeDb) > 0.01) send({ type: "track.setVolume", id: track.id, db });
+  }
+}
+
+function RenameField({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+
+  const finish = (name: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(name);
+  };
+
+  return (
+    <input
+      ref={ref}
+      className="track-rename"
+      defaultValue={initial}
+      aria-label="Track name"
+      maxLength={100}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") finish(e.currentTarget.value);
+        if (e.key === "Escape") finish(null);
+        e.stopPropagation(); // typing here must not trigger shortcuts
+      }}
+      onBlur={(e) => finish(e.currentTarget.value)}
+    />
+  );
+}

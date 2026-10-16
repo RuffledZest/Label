@@ -19,6 +19,28 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(LABEL_UI_DEV_SERVER "Load the UI from the Vite dev server instead of embedding it" OFF)
 set(LABEL_UI_DEV_SERVER_URL "http://localhost:5173" CACHE STRING "Vite dev server URL")
 
+# Small local fixes to JUCE live in patches/juce and are applied to the submodule here,
+# once per clone. Each patch says why it exists; drop it when JUCE ships the fix.
+find_package(Git REQUIRED)
+file(GLOB label_juce_patches "${CMAKE_CURRENT_SOURCE_DIR}/patches/juce/*.patch")
+foreach(patch IN LISTS label_juce_patches)
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${patch}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
+        RESULT_VARIABLE already_applied OUTPUT_QUIET ERROR_QUIET)
+    if(NOT already_applied EQUAL 0)
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" apply --whitespace=nowarn "${patch}"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
+            RESULT_VARIABLE apply_failed)
+        if(apply_failed)
+            message(FATAL_ERROR "Could not apply ${patch} to external/JUCE. If JUCE was updated, refresh the patch.")
+        endif()
+        message(STATUS "Applied JUCE patch: ${patch}")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
+endforeach()
+
 add_subdirectory(external/JUCE)
 add_subdirectory(external/tracktion_engine/modules)
 add_subdirectory(ui)

@@ -6,42 +6,49 @@ namespace label
 {
 
 class DawEngine;
-class TestTone;
+class Session;
 
 /** The only way the React UI talks to the engine.
 
     Wire format (mirrored in ui/src/bridge/protocol.ts — keep the two in sync):
       - Commands in:  JS calls the native function "label_invoke" with
                       { type: string, ...fields } and awaits a reply object.
-      - Events out:   C++ emits named events ("label.meter", ...) that the
-                      UI subscribes to.
+                      Replies may arrive later (e.g. after a file dialog).
+      - Events out:   C++ emits named events ("project.state", "transport.tick", ...).
+      - Drops in:     JS posts "label.drop" with the dropped File objects attached;
+                      the JUCE patch in patches/juce adds their paths.
 
-    Everything here runs on the message (UI) thread. The audio thread is never
-    touched directly; values cross over via atomics owned by the DSP classes.
+    Everything here runs on the message (UI) thread.
 */
 class Bridge final : private juce::Timer
 {
 public:
-    Bridge (DawEngine&, TestTone&);
+    explicit Bridge (DawEngine&);
     ~Bridge() override;
 
-    /** Adds Label's native function to the WebView options. */
-    juce::WebBrowserComponent::Options addTo (juce::WebBrowserComponent::Options) ;
+    void setSession (Session*);
+
+    /** Adds Label's native function and event listeners to the WebView options. */
+    juce::WebBrowserComponent::Options addTo (juce::WebBrowserComponent::Options);
 
     /** Call once the WebView exists; events are emitted to it from then on. */
     void attach (juce::WebBrowserComponent& browser);
 
+    void emit (const juce::Identifier& event, const juce::var& payload);
+
     /** Called when the UI reports that its first render is done. */
     std::function<void()> onUiReady;
 
+    bool isUiReady() const noexcept     { return uiReady; }
+
 private:
-    juce::var handle (const juce::var& command);
+    void handle (const juce::var& command, std::function<void (juce::var)> reply);
     void timerCallback() override;
 
     DawEngine& daw;
-    TestTone& tone;
+    Session* session = nullptr;
     juce::WebBrowserComponent* webView = nullptr;
-    float lastSentPeak = 0.0f;
+    bool uiReady = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Bridge)
 };

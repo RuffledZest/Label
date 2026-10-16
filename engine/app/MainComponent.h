@@ -5,7 +5,7 @@
 #include "bridge/Bridge.h"
 #include "bridge/EmbeddedUI.h"
 #include "daw/DawEngine.h"
-#include "dsp/TestTone.h"
+#include "daw/Session.h"
 
 namespace label
 {
@@ -20,13 +20,17 @@ public:
 
     void resized() override;
 
+    /** Returns true if the app can quit now. Otherwise the UI is asking the user
+        about unsaved work and will confirm the quit itself. */
+    bool requestQuit();
+
 private:
-    // C++ destroys members bottom-to-top, so the WebView (which calls into the
-    // bridge) goes first and the audio device (which calls into the tone) last.
+    // C++ destroys members bottom-to-top: the WebView (which calls into the
+    // bridge and session) goes first, the audio engine last.
     DawEngine daw;
-    TestTone tone;
     EmbeddedUI embeddedUI;
-    Bridge bridge { daw, tone };
+    Bridge bridge { daw };
+    Session session { daw, [this] (const juce::Identifier& event, const juce::var& payload) { bridge.emit (event, payload); } };
     std::unique_ptr<juce::WebBrowserComponent> webView;
 
     /** Launch without a white flash. Two things paint white while WebView2 starts:

@@ -1,93 +1,229 @@
-import { useEffect, useState } from "react";
-import product from "../../product.json";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
-import type { Replies } from "./bridge/protocol";
-import { LevelMeter } from "./components/LevelMeter";
+import type { AudioDeviceInfo, Command, ProjectState } from "./bridge/protocol";
+import { Arrange } from "./arrange/Arrange";
+import { Dialog, Notice } from "./components/Dialog";
+import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
+import { transport } from "./state/transport";
+import { useProject } from "./state/useProject";
+import { TransportBar } from "./transport/TransportBar";
 
-type AppInfo = Replies["app.info"];
-
-function formatDevice(audio: AppInfo["audio"]) {
-  if (!audio) return "No audio device";
-  const rate = `${(audio.sampleRate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
-  const device = audio.followsSystem ? `${audio.device} (Windows default)` : audio.device;
-  return `${audio.driver} · ${device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms`;
-}
+type Pending = { kind: "switch"; command: Extract<Command, { type: "project.new" | "project.open" }> } | { kind: "quit" };
 
 export function App() {
   const connected = isConnected();
-  const [info, setInfo] = useState<AppInfo | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const project = useProject();
+  const [audio, setAudio] = useState<AudioDeviceInfo | null>(null);
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [recoveryHandled, setRecoveryHandled] = useState(false);
+
+  useDesktopBehaviour();
 
   useEffect(() => {
     if (!connected) return;
     // The app keeps the WebView hidden until this, so the first thing you see is a finished UI.
     // (Not rAF: a hidden WebView doesn't run animation frames.)
     void send({ type: "ui.ready" });
-    send({ type: "app.info" }).then((reply) => {
-      if (reply.ok) setInfo(reply);
-      else setError(reply.error);
-    });
-    return on("audio.device", (audio) => setInfo((prev) => (prev ? { ...prev, audio } : prev)));
+    send({ type: "app.info" }).then((reply) => reply.ok && setAudio(reply.audio));
+    const offs = [
+      on("audio.device", setAudio),
+      on("app.notice", ({ message }) => setNotice(message)),
+      on("app.quitRequested", () => setPending({ kind: "quit" })),
+    ];
+    return () => offs.forEach((off) => off());
   }, [connected]);
 
-  async function toggleTone() {
-    const next = !playing;
-    setPlaying(next); // optimistic: the button answers instantly, the engine confirms
-    const reply = await send({ type: "tone.set", on: next });
-    if (reply.ok) {
-      setPlaying(reply.on);
-      setError(null);
-    } else {
-      setPlaying(!next);
-      setError(reply.error);
-    }
+  const report = useCallback((reply: { ok: boolean; error?: string; warnings?: string[] }) => {
+    if (!reply.ok) setNotice(reply.error ?? "Something went wrong.");
+    else if (reply.warnings?.length) setNotice(reply.warnings.join("\n"));
+  }, []);
+
+  /** New / Open: ask about unsaved changes first if the engine says there are any. */
+  const switchSong = useCallback(
+    async (command: Extract<Command, { type: "project.new" | "project.open" }>) => {
+      const reply = await send(command);
+      if (!reply.ok && reply.code === "unsaved") setPending({ kind: "switch", command });
+      else report(reply);
+    },
+    [report],
+  );
+
+  const run = useCallback(
+    async (type: "project.import" | "project.save" | "project.saveAs" | "edit.undo" | "edit.redo") => {
+      report(await send({ type }));
+    },
+    [report],
+  );
+
+  useShortcuts({ project, selectedClipId, setSelectedClipId, run, switchSong, report });
+
+  // Selection of a clip that no longer exists (deleted, undone) is meaningless.
+  useEffect(() => {
+    if (selectedClipId && project && !project.tracks.some((t) => t.clips.some((c) => c.id === selectedClipId)))
+      setSelectedClipId(null);
+  }, [project, selectedClipId]);
+
+  if (!connected) {
+    return (
+      <div className="shell shell-message">
+        <p>Open this page inside the {document.title} app; the engine isn't reachable from a browser tab.</p>
+      </div>
+    );
   }
+
+  if (!project) return <div className="shell" />;
+
+  const resolvePending = async (choice: "save" | "discard" | "cancel") => {
+    const p = pending;
+    setPending(null);
+    if (!p || choice === "cancel") return;
+
+    if (p.kind === "quit") {
+      report(await send({ type: "app.quit", save: choice === "save" }));
+      return;
+    }
+
+    if (choice === "save") {
+      const saved = await send({ type: "project.save" });
+      if (!saved.ok || saved.cancelled) return report(saved);
+    }
+    report(await send({ ...p.command, discardChanges: true }));
+  };
 
   return (
     <div className="shell">
-      <header className="titlebar">
-        <span className="wordmark">{product.name}</span>
-        <span className="version">{info?.version ?? product.version}</span>
-        <span className="status" data-connected={connected}>
-          <span className="status-dot" aria-hidden="true" />
-          {connected ? "Engine connected" : "Browser preview: engine not connected"}
-        </span>
-      </header>
+      <TransportBar project={project} onCommand={run} />
 
-      <main className="stage">
-        <section className="panel" aria-labelledby="tone-title">
-          <div className="panel-head">
-            <div>
-              <h1 id="tone-title">Audio check</h1>
-              <p className="subtle">440 Hz sine at −12 dBFS, straight to your output device.</p>
-            </div>
-            <button
-              type="button"
-              className="tone-button"
-              aria-pressed={playing}
-              disabled={!connected}
-              onClick={toggleTone}
-            >
-              <span className="tone-icon" aria-hidden="true" data-playing={playing} />
-              {playing ? "Stop tone" : "Play tone"}
-            </button>
-          </div>
+      <Arrange project={project} selectedClipId={selectedClipId} onSelectClip={setSelectedClipId} onNotice={setNotice} />
 
-          <LevelMeter />
+      <footer className="status-bar">
+        <span className="status-dot" data-ok={audio !== null} aria-hidden="true" />
+        <span>{describeAudio(audio)}</span>
+        <span className="status-spacer" />
+        <span className="status-hint">Space play · S split · Del delete · Ctrl+scroll zoom · Alt free move</span>
+      </footer>
 
-          <dl className="device">
-            <dt>Output</dt>
-            <dd>{connected ? (info ? formatDevice(info.audio) : "Asking the engine…") : "Open in the app to use audio"}</dd>
-          </dl>
+      {project.recovery && !recoveryHandled && (
+        <Dialog
+          title="Restore unsaved work?"
+          actions={[
+            {
+              label: "Discard",
+              kind: "danger",
+              onClick: async () => {
+                setRecoveryHandled(true);
+                report(await send({ type: "project.recover", restore: false }));
+              },
+            },
+            {
+              label: "Restore",
+              kind: "primary",
+              onClick: async () => {
+                setRecoveryHandled(true);
+                report(await send({ type: "project.recover", restore: true }));
+              },
+            },
+          ]}
+        >
+          <p>
+            {document.title} closed before “{project.recovery.name}” was saved. Your changes up to{" "}
+            {new Date(project.recovery.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} were kept.
+          </p>
+        </Dialog>
+      )}
 
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-        </section>
-      </main>
+      {pending && (
+        <Dialog
+          title={`Save changes to “${project.name}”?`}
+          onCancel={() => resolvePending("cancel")}
+          actions={[
+            { label: "Cancel", onClick: () => resolvePending("cancel") },
+            { label: "Don't Save", kind: "danger", onClick: () => resolvePending("discard") },
+            { label: "Save", kind: "primary", onClick: () => resolvePending("save") },
+          ]}
+        >
+          <p>Your changes will be lost if you don't save them.</p>
+        </Dialog>
+      )}
+
+      {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>
   );
+}
+
+function describeAudio(audio: AudioDeviceInfo | null) {
+  if (!audio) return "No audio output";
+  const rate = `${(audio.sampleRate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
+  const device = audio.followsSystem ? `${audio.device} (Windows default)` : audio.device;
+  return `${device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms`;
+}
+
+type ShortcutDeps = {
+  project: ProjectState | null;
+  selectedClipId: string | null;
+  setSelectedClipId: (id: string | null) => void;
+  run: (type: "project.import" | "project.save" | "project.saveAs" | "edit.undo" | "edit.redo") => void;
+  switchSong: (command: Extract<Command, { type: "project.new" | "project.open" }>) => void;
+  report: (reply: { ok: boolean; error?: string }) => void;
+};
+
+function useShortcuts(deps: ShortcutDeps) {
+  const ref = useRef(deps);
+  ref.current = deps;
+
+  useEffect(() => {
+    const onKey = async (e: KeyboardEvent) => {
+      const { project, selectedClipId, setSelectedClipId, run, switchSong, report } = ref.current;
+      if (!project || e.defaultPrevented) return;
+      const target = e.target as HTMLElement;
+      if (target.closest("input, textarea, [contenteditable='true'], dialog")) return;
+
+      const ctrl = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const handled = () => e.preventDefault();
+
+      if (ctrl) {
+        if (key === "z" && !e.shiftKey) return handled(), run("edit.undo");
+        if ((key === "z" && e.shiftKey) || key === "y") return handled(), run("edit.redo");
+        if (key === "s") return handled(), run(e.shiftKey ? "project.saveAs" : "project.save");
+        if (key === "o") return handled(), switchSong({ type: "project.open" });
+        if (key === "n") return handled(), switchSong({ type: "project.new" });
+        if (key === "i") return handled(), run("project.import");
+        return;
+      }
+
+      if (e.altKey) return;
+
+      if (e.code === "Space") {
+        handled();
+        report(await send({ type: "transport.toggle" }));
+        return;
+      }
+
+      if (e.key === "Home" || e.key === "Enter") {
+        handled();
+        transport.setLocal({ position: 0 });
+        send({ type: "transport.seek", time: 0 });
+        return;
+      }
+
+      if (e.key === "Escape") return setSelectedClipId(null);
+
+      if (selectedClipId && (e.key === "Delete" || e.key === "Backspace")) {
+        handled();
+        report(await send({ type: "clip.delete", id: selectedClipId }));
+        return;
+      }
+
+      if (selectedClipId && key === "s" && !e.shiftKey) {
+        handled();
+        report(await send({ type: "clip.split", id: selectedClipId, time: transport.positionNow() }));
+      }
+    };
+
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 }

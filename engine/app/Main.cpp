@@ -52,7 +52,13 @@ public:
 
         mainWindow = nullptr;
     }
-    void systemRequestedQuit() override                    { quit(); }
+    void systemRequestedQuit() override
+    {
+        auto* content = mainWindow != nullptr ? dynamic_cast<MainComponent*> (mainWindow->getContentComponent()) : nullptr;
+
+        if (content == nullptr || content->requestQuit())
+            quit();
+    }
 
 private:
     std::unique_ptr<MainWindow> mainWindow;

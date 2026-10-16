@@ -17,8 +17,12 @@ namespace
 
 MainComponent::MainComponent()
 {
-    // Tracktion owns the device; the test tone rides along as a second callback (JUCE mixes them).
-    daw.getDeviceManager().addAudioCallback (&tone);
+    bridge.setSession (&session);
+    session.onQuitConfirmed = [this]
+    {
+        session.prepareToQuit (false);
+        juce::JUCEApplication::getInstance()->quit();
+    };
 
     using Options = juce::WebBrowserComponent::Options;
 
@@ -33,7 +37,17 @@ MainComponent::MainComponent()
                                                     .withStatusBarDisabled())
                        .withNativeIntegrationEnabled()
                        .withKeepPageLoadedWhenBrowserIsHidden()
-                       .withResourceProvider ([this] (const juce::String& url) { return embeddedUI.get (url); });
+                       .withResourceProvider ([this] (const juce::String& url)
+                                              {
+                                                  if (auto resource = session.getResource (url))
+                                                      return resource;
+
+                                                  return embeddedUI.get (url);
+                                              }
+                                             #if defined (LABEL_UI_DEV_SERVER_URL)
+                                              , juce::String (LABEL_UI_DEV_SERVER_URL) // the Vite page fetches peaks cross-origin
+                                             #endif
+                                              );
 
     webView = std::make_unique<juce::WebBrowserComponent> (bridge.addTo (options));
     bridge.attach (*webView);
@@ -59,7 +73,26 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
-    daw.getDeviceManager().removeAudioCallback (&tone);
+    bridge.setSession (nullptr);
+}
+
+bool MainComponent::requestQuit()
+{
+    if (! session.hasUnsavedChanges())
+    {
+        session.prepareToQuit (false);
+        return true;
+    }
+
+    // No working UI to ask with: keep the work in the recovery file and quit.
+    if (! bridge.isUiReady())
+    {
+        session.prepareToQuit (true);
+        return true;
+    }
+
+    bridge.emit ("app.quitRequested", juce::var (new juce::DynamicObject()));
+    return false;
 }
 
 void MainComponent::resized()

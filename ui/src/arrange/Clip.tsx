@@ -1,0 +1,158 @@
+import { useEffect, useRef } from "react";
+import type { ClipState } from "../bridge/protocol";
+import { MIN_CLIP_LENGTH, TRACK_HEIGHT } from "./layout";
+import { drawPeaks, loadPeaks } from "./peaks";
+
+/** What a drag would do if released now. */
+export type ClipEdit = {
+  clipId: string;
+  trackIndex: number;
+  start: number;
+  length: number;
+  offset: number;
+};
+
+type Props = {
+  clip: ClipState;
+  trackIndex: number;
+  trackCount: number;
+  colour: string;
+  pxPerSecond: number;
+  selected: boolean;
+  /** The in-progress drag for this clip, drawn instead of its saved position. */
+  preview: ClipEdit | null;
+  /** Visible content range in pixels; only that part of the waveform is drawn. */
+  viewLeft: number;
+  viewWidth: number;
+  snapTo: (seconds: number, free: boolean) => number;
+  onSelect: (id: string) => void;
+  onPreview: (edit: ClipEdit | null) => void;
+  onCommit: (edit: ClipEdit, kind: "move" | "trim") => void;
+};
+
+const EDGE_PX = 6;          // grab zone for trimming
+const DRAG_THRESHOLD_PX = 3; // movement before a press becomes a drag
+
+type Drag = {
+  kind: "move" | "trim-start" | "trim-end";
+  pointerX: number;
+  pointerY: number;
+  started: boolean;
+};
+
+export function Clip(props: Props) {
+  const { clip, trackIndex, colour, pxPerSecond, selected, preview, viewLeft, viewWidth } = props;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const drag = useRef<Drag | null>(null);
+
+  // Drag maths always uses the saved clip (`clip`); the preview is only drawn.
+  const shown = preview ?? { start: clip.start, length: clip.length, offset: clip.offset, trackIndex };
+  const left = shown.start * pxPerSecond;
+  const width = Math.max(2, shown.length * pxPerSecond);
+  const laneShift = (shown.trackIndex - trackIndex) * TRACK_HEIGHT;
+
+  // Draw only the on-screen slice (plus a margin) of long clips: canvases have a size limit.
+  const margin = 200;
+  const visibleFrom = Math.max(0, viewLeft - margin - left);
+  const visibleTo = Math.min(width, viewLeft + viewWidth + margin - left);
+  const canvasWidth = Math.max(0, visibleTo - visibleFrom);
+
+  useEffect(() => {
+    if (!clip.peaks.ready || canvasWidth <= 0) return;
+    let cancelled = false;
+    loadPeaks(clip.peaks.key).then((peaks) => {
+      if (cancelled || !peaks || !canvasRef.current) return;
+      const from = shown.offset + visibleFrom / pxPerSecond;
+      const to = shown.offset + visibleTo / pxPerSecond;
+      drawPeaks(canvasRef.current, peaks, from, to, "rgb(255 255 255 / 0.62)");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [clip.peaks.key, clip.peaks.ready, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
+
+  const editFrom = (e: React.PointerEvent, d: Drag): ClipEdit => {
+    const dx = (e.clientX - d.pointerX) / pxPerSecond;
+    const free = e.altKey;
+    const end = clip.start + clip.length;
+
+    if (d.kind === "move") {
+      // Moving by the pointer's delta keeps the grab point under the pointer; the start snaps.
+      const lanes = Math.round((e.clientY - d.pointerY) / TRACK_HEIGHT);
+      const start = Math.max(0, props.snapTo(clip.start + dx, free));
+      const trackIndexNow = Math.min(props.trackCount - 1, Math.max(0, trackIndex + lanes));
+      return { clipId: clip.id, trackIndex: trackIndexNow, start, length: clip.length, offset: clip.offset };
+    }
+
+    if (d.kind === "trim-end") {
+      const maxEnd = clip.start + (clip.sourceLength - clip.offset);
+      const newEnd = Math.min(maxEnd, Math.max(clip.start + MIN_CLIP_LENGTH, props.snapTo(end + dx, free)));
+      return { clipId: clip.id, trackIndex, start: clip.start, length: newEnd - clip.start, offset: clip.offset };
+    }
+
+    // trim-start: the right edge stays put; the source slides under the clip.
+    const minStart = Math.max(0, clip.start - clip.offset);
+    const newStart = Math.min(end - MIN_CLIP_LENGTH, Math.max(minStart, props.snapTo(clip.start + dx, free)));
+    const delta = newStart - clip.start;
+    return { clipId: clip.id, trackIndex, start: newStart, length: clip.length - delta, offset: clip.offset + delta };
+  };
+
+  const kindAt = (e: React.PointerEvent): Drag["kind"] => {
+    const x = e.clientX - (e.currentTarget as HTMLElement).getBoundingClientRect().left;
+    if (width > EDGE_PX * 4) {
+      if (x <= EDGE_PX) return "trim-start";
+      if (x >= width - EDGE_PX) return "trim-end";
+    }
+    return "move";
+  };
+
+  return (
+    <div
+      className="clip"
+      data-clip-id={clip.id}
+      data-selected={selected}
+      data-missing={clip.missing}
+      data-dragging={preview !== null}
+      style={{ transform: `translate(${left}px, ${laneShift}px)`, width, "--clip-colour": colour } as React.CSSProperties}
+      aria-label={`Clip ${clip.name}`}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        props.onSelect(clip.id); // feedback on press, not on release
+        drag.current = { kind: kindAt(e), pointerX: e.clientX, pointerY: e.clientY, started: false };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) {
+          // Hover: show which edit a press would start.
+          const k = kindAt(e);
+          e.currentTarget.style.cursor = k === "move" ? "" : "ew-resize";
+          return;
+        }
+        if (!d.started && Math.hypot(e.clientX - d.pointerX, e.clientY - d.pointerY) < DRAG_THRESHOLD_PX) return;
+        d.started = true;
+        props.onPreview(editFrom(e, d));
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        drag.current = null;
+        if (!d?.started) return;
+        const edit = editFrom(e, d);
+        const changed =
+          edit.start !== clip.start || edit.length !== clip.length || edit.offset !== clip.offset || edit.trackIndex !== trackIndex;
+        if (changed) props.onCommit(edit, d.kind === "move" ? "move" : "trim");
+        else props.onPreview(null);
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        props.onPreview(null);
+      }}
+    >
+      <div className="clip-name">{clip.missing ? `${clip.name} (missing file)` : clip.name}</div>
+      {canvasWidth > 0 && (
+        <canvas ref={canvasRef} className="clip-wave" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
+      )}
+    </div>
+  );
+}

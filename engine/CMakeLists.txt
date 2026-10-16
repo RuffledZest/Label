@@ -13,7 +13,11 @@ target_sources(LabelApp PRIVATE
     bridge/Bridge.cpp
     bridge/EmbeddedUI.cpp
     daw/DawEngine.cpp
-    dsp/TestTone.cpp)
+    daw/PeakCache.cpp
+    daw/Project.cpp
+    daw/ProjectFormat.cpp
+    daw/Recovery.cpp
+    daw/Session.cpp)
 
 target_include_directories(LabelApp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
@@ -31,8 +35,7 @@ target_compile_definitions(LabelApp PRIVATE
     # Tracktion Engine
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1
-    JUCE_PLUGINHOST_VST3=0 # plugin hosting arrives in M2
-    TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1)
+    JUCE_PLUGINHOST_VST3=0) # plugin hosting arrives in M2
 
 if(LABEL_UI_DEV_SERVER)
     target_compile_definitions(LabelApp PRIVATE LABEL_UI_DEV_SERVER_URL="${LABEL_UI_DEV_SERVER_URL}")

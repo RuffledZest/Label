@@ -1,0 +1,746 @@
+#include "daw/Session.h"
+
+namespace label
+{
+
+using namespace tracktion::literals;
+
+namespace
+{
+    constexpr int tickRateHz = 30;
+    constexpr juce::uint32 autosaveDelayMs = 1500;   // after the last edit
+    constexpr float meterFloorDb = -100.0f;
+
+    juce::var object (std::initializer_list<std::pair<const char*, juce::var>> fields)
+    {
+        auto* o = new juce::DynamicObject();
+        for (const auto& [key, value] : fields)
+            o->setProperty (key, value);
+        return juce::var (o);
+    }
+
+    juce::var ok (std::initializer_list<std::pair<const char*, juce::var>> fields = {})
+    {
+        auto result = object (fields);
+        result.getDynamicObject()->setProperty ("ok", true);
+        return result;
+    }
+
+    juce::var fail (const juce::String& message, const juce::String& code = {})
+    {
+        auto result = object ({ { "ok", false }, { "error", message } });
+        if (code.isNotEmpty())
+            result.getDynamicObject()->setProperty ("code", code);
+        return result;
+    }
+
+    double number (const juce::var& v, double fallback)
+    {
+        return (v.isDouble() || v.isInt() || v.isInt64()) ? (double) v : fallback;
+    }
+
+    tracktion::TimePosition seconds (const juce::var& v, double fallback = 0.0)
+    {
+        return tracktion::TimePosition::fromSeconds (juce::jmax (0.0, number (v, fallback)));
+    }
+
+    juce::String idOf (const te::EditItem& item)    { return item.itemID.toString(); }
+
+    juce::Array<juce::File> filesFrom (const juce::var& paths)
+    {
+        juce::Array<juce::File> files;
+
+        if (auto* array = paths.getArray())
+            for (const auto& p : *array)
+                if (juce::File::isAbsolutePath (p.toString()))
+                    files.add (juce::File (p.toString()));
+
+        return files;
+    }
+
+    /** Leaves only the newest untitled bundle the recovery file points to; untitled
+        songs from earlier sessions that weren't kept are just clutter. */
+    void cleanUpUntitledBundles (const std::optional<recovery::Snapshot>& keep)
+    {
+        for (const auto& dir : Project::untitledFolder().findChildFiles (juce::File::findDirectories, false, "*." LABEL_PROJECT_EXTENSION))
+            if (! keep.has_value() || dir != keep->bundle)
+                dir.deleteRecursively();
+    }
+}
+
+//==============================================================================
+Session::Session (DawEngine& d, Emit e)
+    : daw (d),
+      emit (std::move (e)),
+      peaks (d.getEngine().getAudioFileFormatManager().readFormatManager)
+{
+    pendingRecovery = recovery::find();
+    cleanUpUntitledBundles (pendingRecovery);
+
+    peaks.onReady = [this] (const juce::String&) { triggerAsyncUpdate(); };
+
+    openProject (Project::createUntitled (daw.getEngine()));
+    startTimer (500);
+}
+
+Session::~Session()
+{
+    stopTimer();
+    cancelPendingUpdate();
+
+    if (project != nullptr)
+    {
+        detachMeter();
+        project->getEdit().getTransport().removeListener (this);
+        project->getEdit().state.removeListener (this);
+        project.reset();
+    }
+
+    if (bundleToDeleteOnExit != juce::File())
+        bundleToDeleteOnExit.deleteRecursively();
+}
+
+//==============================================================================
+juce::var Session::openProject (std::unique_ptr<Project> newProject)
+{
+    if (project != nullptr)
+    {
+        detachMeter();
+        project->getEdit().getTransport().removeListener (this);
+        project->getEdit().state.removeListener (this);
+
+        if (project->isUntitled() && project->getBundle() != newProject->getBundle())
+        {
+            const auto oldBundle = project->getBundle();
+            project.reset();
+            oldBundle.deleteRecursively();
+        }
+    }
+
+    project = std::move (newProject);
+
+    auto& edit = project->getEdit();
+    edit.state.addListener (this);
+    edit.getTransport().addListener (this);
+    edit.getTransport().ensureContextAllocated();
+    attachMeter();
+
+    lastSnapshotText.clear();
+    lastRecoveryText.clear();
+    triggerAsyncUpdate();
+    return ok();
+}
+
+juce::var Session::describeRecovery() const
+{
+    if (! pendingRecovery.has_value())
+        return {};
+
+    return object ({ { "name", pendingRecovery->untitled ? juce::String ("Untitled")
+                                                          : pendingRecovery->bundle.getFileNameWithoutExtension() },
+                     { "savedAt", pendingRecovery->savedAt.toISO8601 (true) } });
+}
+
+juce::var Session::recover (bool restore)
+{
+    if (! pendingRecovery.has_value())
+        return fail ("There's nothing to recover.");
+
+    auto snapshot = std::move (*pendingRecovery);
+    pendingRecovery.reset();
+
+    if (! restore)
+    {
+        recovery::clear();
+
+        if (snapshot.untitled)
+            snapshot.bundle.deleteRecursively();
+
+        triggerAsyncUpdate();
+        return ok();
+    }
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto recovered = Project::open (daw.getEngine(), snapshot.bundle, error, warnings, &snapshot.project);
+
+    if (recovered == nullptr)
+        return fail ("Couldn't recover the project: " + error);
+
+    openProject (std::move (recovered));
+    return ok ({ { "warnings", warnings } });
+}
+
+//==============================================================================
+te::AudioTrack* Session::findTrack (const juce::var& id) const
+{
+    return dynamic_cast<te::AudioTrack*> (te::findTrackForID (project->getEdit(), te::EditItemID::fromVar (id)));
+}
+
+te::Clip* Session::findClip (const juce::var& id) const
+{
+    return te::findClipForID (project->getEdit(), te::EditItemID::fromVar (id));
+}
+
+void Session::beginEdit (const juce::String& name)
+{
+    undo().beginNewTransaction (name);
+}
+
+void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
+{
+    auto& edit = project->getEdit();
+    auto& transport = edit.getTransport();
+
+    // ---- Project -----------------------------------------------------------
+    if (type == "project.state")      return reply (ok ({ { "state", snapshot() } }));
+    if (type == "project.recover")    return reply (recover ((bool) c["restore"]));
+
+    if (type == "project.new" || type == "project.open")
+    {
+        if (hasUnsavedChanges() && ! (bool) c["discardChanges"])
+            return reply (fail ("The current song has unsaved changes.", "unsaved"));
+
+        if (type == "project.new")
+        {
+            recovery::clear();
+            return reply (openProject (Project::createUntitled (daw.getEngine())));
+        }
+
+        if (c["path"].isString())
+        {
+            juce::String error;
+            juce::StringArray warnings;
+
+            if (auto opened = Project::open (daw.getEngine(), juce::File (c["path"].toString()), error, warnings))
+            {
+                recovery::clear();
+                openProject (std::move (opened));
+                return reply (ok ({ { "warnings", warnings } }));
+            }
+
+            return reply (fail (error));
+        }
+
+        return chooseAndOpen (std::move (reply));
+    }
+
+    if (type == "project.save")
+    {
+        if (project->isUntitled())
+            return chooseAndSaveAs (std::move (reply));
+
+        if (auto result = project->save(); result.failed())
+            return reply (fail (result.getErrorMessage()));
+
+        recovery::clear();
+        lastRecoveryText.clear();
+        triggerAsyncUpdate();
+        return reply (ok());
+    }
+
+    if (type == "project.saveAs")
+    {
+        if (! c["path"].isString() || ! juce::File::isAbsolutePath (c["path"].toString()))
+            return chooseAndSaveAs (std::move (reply));
+
+        if (auto result = project->saveAs (juce::File (c["path"].toString())); result.failed())
+            return reply (fail (result.getErrorMessage()));
+
+        recovery::clear();
+        lastRecoveryText.clear();
+        triggerAsyncUpdate();
+        return reply (ok());
+    }
+
+    if (type == "project.import")
+    {
+        const auto start = seconds (c["start"], transport.getPosition().inSeconds());
+        auto* track = c["trackId"].isVoid() ? nullptr : findTrack (c["trackId"]);
+        const auto files = filesFrom (c["paths"]);
+
+        if (files.isEmpty())
+            return chooseAndImport (track, start, std::move (reply));
+
+        return reply (importFiles (files, track, start));
+    }
+
+    // ---- Transport ---------------------------------------------------------
+    if (type == "transport.play")     { transport.play (false); return reply (ok()); }
+    if (type == "transport.stop")     { transport.stop (false, false); return reply (ok()); }
+
+    if (type == "transport.toggle")
+    {
+        if (transport.isPlaying())
+            transport.stop (false, false);
+        else
+            transport.play (false);
+
+        return reply (ok ({ { "playing", transport.isPlaying() } }));
+    }
+
+    if (type == "transport.seek")
+    {
+        transport.setPosition (seconds (c["time"]));
+        return reply (ok());
+    }
+
+    // ---- Tempo -------------------------------------------------------------
+    if (type == "tempo.set")
+    {
+        const auto bpm = number (c["bpm"], 0.0);
+
+        if (bpm < 20.0 || bpm > 999.0)
+            return reply (fail ("Tempo must be between 20 and 999 BPM."));
+
+        beginEdit ("Change Tempo");
+        edit.tempoSequence.getTempo (0)->setBpm (bpm);
+        return reply (ok());
+    }
+
+    // ---- Tracks ------------------------------------------------------------
+    if (type == "track.add")
+    {
+        beginEdit ("Add Track");
+        const auto colour = project->nextTrackColour();
+        auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+
+        if (track == nullptr)
+            return reply (fail ("Couldn't add a track."));
+
+        track->setName ("Audio " + juce::String (te::getAudioTracks (edit).size()));
+        track->setColour (colour);
+        return reply (ok ({ { "id", idOf (*track) } }));
+    }
+
+    if (type.startsWith ("track."))
+    {
+        auto* track = findTrack (c["id"]);
+
+        if (track == nullptr)
+            return reply (fail ("That track no longer exists."));
+
+        if (type == "track.delete")      { beginEdit ("Delete Track"); edit.deleteTrack (track); return reply (ok()); }
+        if (type == "track.rename")      { beginEdit ("Rename Track"); track->setName (c["name"].toString().trim().substring (0, 100)); return reply (ok()); }
+        if (type == "track.setMute")     { beginEdit ("Mute"); track->setMute ((bool) c["on"]); return reply (ok()); }
+        if (type == "track.setSolo")     { beginEdit ("Solo"); track->setSolo ((bool) c["on"]); return reply (ok()); }
+
+        if (type == "track.setVolume")
+        {
+            if (auto* vp = track->getVolumePlugin())
+            {
+                beginEdit ("Track Volume");
+                vp->setVolumeDb ((float) juce::jlimit (-100.0, 12.0, number (c["db"], 0.0)));
+            }
+
+            return reply (ok());
+        }
+    }
+
+    // ---- Clips -------------------------------------------------------------
+    if (type.startsWith ("clip."))
+    {
+        auto* clip = findClip (c["id"]);
+
+        if (clip == nullptr)
+            return reply (fail ("That clip no longer exists."));
+
+        if (type == "clip.delete")
+        {
+            beginEdit ("Delete Clip");
+            clip->removeFromParent();
+            return reply (ok());
+        }
+
+        if (type == "clip.move")
+        {
+            beginEdit ("Move Clip");
+
+            if (! c["trackId"].isVoid())
+                if (auto* target = findTrack (c["trackId"]); target != nullptr && target != clip->getTrack())
+                    clip->moveTo (*target);
+
+            clip->setStart (seconds (c["start"]), false, true);
+            return reply (ok());
+        }
+
+        if (type == "clip.trim")
+        {
+            const auto start = seconds (c["start"]);
+            const auto length = tracktion::TimeDuration::fromSeconds (juce::jmax (0.01, number (c["length"], 0.01)));
+            const auto offset = tracktion::TimeDuration::fromSeconds (juce::jmax (0.0, number (c["offset"], 0.0)));
+
+            beginEdit ("Trim Clip");
+            clip->setPosition ({ { start, start + length }, offset });
+            return reply (ok());
+        }
+
+        if (type == "clip.split")
+        {
+            const auto at = seconds (c["time"]);
+
+            if (! clip->getPosition().time.contains (at) || at == clip->getPosition().getStart())
+                return reply (fail ("Place the playhead inside the clip to split it."));
+
+            if (auto* track = dynamic_cast<te::ClipTrack*> (clip->getTrack()))
+            {
+                beginEdit ("Split Clip");
+
+                if (auto* newClip = track->splitClip (*clip, at))
+                    return reply (ok ({ { "id", idOf (*newClip) } }));
+            }
+
+            return reply (fail ("Couldn't split the clip."));
+        }
+    }
+
+    // ---- Undo --------------------------------------------------------------
+    if (type == "edit.undo")   { undo().undo(); return reply (ok()); }
+    if (type == "edit.redo")   { undo().redo(); return reply (ok()); }
+
+    // ---- Quit --------------------------------------------------------------
+    if (type == "app.quit")
+    {
+        if ((bool) c["save"])
+        {
+            auto quitAfterSave = [this] { if (onQuitConfirmed) onQuitConfirmed(); };
+
+            if (project->isUntitled())
+                return chooseAndSaveAs (std::move (reply), quitAfterSave);
+
+            if (auto result = project->save(); result.failed())
+                return reply (fail (result.getErrorMessage()));
+
+            reply (ok());
+            return quitAfterSave();
+        }
+
+        reply (ok());
+
+        if (onQuitConfirmed)
+            onQuitConfirmed();
+
+        return;
+    }
+
+    reply (fail ("Unknown command: " + type));
+}
+
+//==============================================================================
+void Session::chooseAndOpen (Reply reply)
+{
+    chooser = std::make_unique<juce::FileChooser> ("Open song", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory));
+
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [this, reply] (const juce::FileChooser& fc)
+    {
+        const auto bundle = fc.getResult();
+
+        if (bundle == juce::File())
+            return reply (ok ({ { "cancelled", true } }));
+
+        juce::String error;
+        juce::StringArray warnings;
+
+        if (auto opened = Project::open (daw.getEngine(), bundle, error, warnings))
+        {
+            recovery::clear();
+            openProject (std::move (opened));
+            return reply (ok ({ { "warnings", warnings } }));
+        }
+
+        reply (fail (error));
+    });
+}
+
+void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
+{
+    const auto startFolder = project->isUntitled() ? juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                                                    : project->getBundle().getParentDirectory();
+
+    chooser = std::make_unique<juce::FileChooser> ("Save song as", startFolder.getChildFile ("My Song"), "*." LABEL_PROJECT_EXTENSION);
+
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [this, reply, afterSave] (const juce::FileChooser& fc)
+    {
+        const auto target = fc.getResult();
+
+        if (target == juce::File())
+            return reply (ok ({ { "cancelled", true } }));
+
+        if (auto result = project->saveAs (target); result.failed())
+            return reply (fail (result.getErrorMessage()));
+
+        recovery::clear();
+        lastRecoveryText.clear();
+        lastSnapshotText.clear();
+        triggerAsyncUpdate();
+        reply (ok());
+
+        if (afterSave)
+            afterSave();
+    });
+}
+
+void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
+{
+    const auto patterns = daw.getEngine().getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats();
+    chooser = std::make_unique<juce::FileChooser> ("Import audio", juce::File::getSpecialLocation (juce::File::userMusicDirectory), patterns);
+
+    const auto trackId = track != nullptr ? juce::var (idOf (*track)) : juce::var();
+
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::canSelectMultipleItems,
+                          [this, reply, trackId, start] (const juce::FileChooser& fc)
+    {
+        const auto files = fc.getResults();
+
+        if (files.isEmpty())
+            return reply (ok ({ { "cancelled", true } }));
+
+        // The track may have been deleted while the dialog was open.
+        reply (importFiles (files, trackId.isVoid() ? nullptr : findTrack (trackId), start));
+    });
+}
+
+juce::var Session::importFiles (const juce::Array<juce::File>& files, te::AudioTrack* track, tracktion::TimePosition start)
+{
+    beginEdit (files.size() == 1 ? "Import " + files.getFirst().getFileName() : "Import Audio");
+
+    juce::StringArray errors;
+    const auto clips = project->importAudio (files, track, start, errors);
+
+    juce::Array<juce::var> ids;
+    for (auto* clip : clips)
+        ids.add (idOf (*clip));
+
+    if (clips.isEmpty())
+        return fail (errors.isEmpty() ? juce::String ("Nothing was imported.") : errors.joinIntoString ("\n"));
+
+    return ok ({ { "clipIds", ids }, { "warnings", errors } });
+}
+
+void Session::handleDrop (const juce::var& payload)
+{
+    const auto files = filesFrom (payload["__juce__files"]);
+
+    if (files.isEmpty())
+        return;
+
+    auto* track = payload["trackId"].isVoid() ? nullptr : findTrack (payload["trackId"]);
+    const auto result = importFiles (files, track, seconds (payload["time"]));
+
+    if (! (bool) result["ok"] || result["warnings"].size() > 0)
+        emit ("app.notice", object ({ { "message", (bool) result["ok"] ? result["warnings"][0] : result["error"] } }));
+}
+
+//==============================================================================
+juce::var Session::snapshot()
+{
+    auto& edit = project->getEdit();
+    auto& um = undo();
+
+    juce::Array<juce::var> tracks;
+
+    for (auto* track : te::getAudioTracks (edit))
+    {
+        juce::Array<juce::var> clips;
+
+        for (auto* clip : track->getClips())
+        {
+            auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
+
+            if (wave == nullptr)
+                continue;
+
+            const auto pos = wave->getPosition();
+            bool peaksReady = false;
+            const auto peakKey = peaks.request (wave->getSourceFileReference().getFile(), project->getCacheFolder(), peaksReady);
+
+            clips.add (object ({ { "id", idOf (*wave) },
+                                 { "name", wave->getName() },
+                                 { "start", pos.getStart().inSeconds() },
+                                 { "length", pos.getLength().inSeconds() },
+                                 { "offset", pos.getOffset().inSeconds() },
+                                 { "sourceLength", wave->getSourceLength().inSeconds() },
+                                 { "gainDb", wave->getGainDB() },
+                                 { "missing", ! wave->getSourceFileReference().getFile().existsAsFile() },
+                                 { "peaks", object ({ { "key", peakKey }, { "ready", peaksReady } }) } }));
+        }
+
+        auto* vp = track->getVolumePlugin();
+        tracks.add (object ({ { "id", idOf (*track) },
+                              { "name", track->getName() },
+                              { "colour", "#" + track->getColour().toDisplayString (false) },
+                              { "mute", track->isMuted (false) },
+                              { "solo", track->isSolo (false) },
+                              { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
+                              { "pan", vp != nullptr ? vp->getPan() : 0.0f },
+                              { "clips", clips } }));
+    }
+
+    auto* timeSig = edit.tempoSequence.getTimeSig (0);
+
+    return object ({ { "name", project->getName() },
+                     { "path", project->isUntitled() ? juce::var() : juce::var (project->getBundle().getFullPathName()) },
+                     { "untitled", project->isUntitled() },
+                     { "dirty", hasUnsavedChanges() },
+                     { "canUndo", um.canUndo() },
+                     { "canRedo", um.canRedo() },
+                     { "undoName", um.getUndoDescription() },
+                     { "redoName", um.getRedoDescription() },
+                     { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },
+                     { "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() } },
+                     { "length", edit.getLength().inSeconds() },
+                     { "recovery", describeRecovery() },
+                     { "tracks", tracks } });
+}
+
+bool Session::hasUnsavedChanges()
+{
+    // An untitled song that was never touched has nothing worth asking about.
+    if (project->isUntitled() && te::getAudioTracks (project->getEdit()).isEmpty())
+        return false;
+
+    return project->hasUnsavedChanges();
+}
+
+void Session::prepareToQuit (bool keepUnsavedChanges)
+{
+    stopTimer();
+
+    if (keepUnsavedChanges)
+    {
+        writeRecoveryIfNeeded();
+        return;
+    }
+
+    recovery::clear();
+
+    // An untitled song the user chose not to keep: delete it once the Edit has let go of its files.
+    if (project != nullptr && project->isUntitled())
+        bundleToDeleteOnExit = project->getBundle();
+}
+
+//==============================================================================
+void Session::valueTreeChanged()
+{
+    lastChangeTime = juce::Time::getMillisecondCounter();
+    triggerAsyncUpdate();
+}
+
+void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier&)
+{
+    // The transport updates its state constantly while playing; that isn't a song change.
+    for (auto t = tree; t.isValid(); t = t.getParent())
+        if (t.hasType (te::IDs::TRANSPORT))
+            return;
+
+    valueTreeChanged();
+}
+
+void Session::handleAsyncUpdate()
+{
+    const auto state = snapshot();
+    const auto text = juce::JSON::toString (state, true);
+
+    if (text != lastSnapshotText)
+    {
+        lastSnapshotText = text;
+        emit ("project.state", state);
+    }
+}
+
+void Session::timerCallback()
+{
+    // Autosave a moment after the last edit, not during a burst of them.
+    if (juce::Time::getMillisecondCounter() - lastChangeTime >= autosaveDelayMs)
+        writeRecoveryIfNeeded();
+}
+
+void Session::writeRecoveryIfNeeded()
+{
+    if (project == nullptr || ! hasUnsavedChanges())
+        return;
+
+    const auto json = project->toJson();
+    const auto text = juce::JSON::toString (json, true);
+
+    if (text == lastRecoveryText)
+        return;
+
+    recovery::Snapshot s;
+    s.bundle = project->getBundle();
+    s.untitled = project->isUntitled();
+    s.savedAt = juce::Time::getCurrentTime();
+    s.project = json;
+
+    if (recovery::write (s).wasOk())
+        lastRecoveryText = text;
+}
+
+//==============================================================================
+void Session::attachMeter()
+{
+    detachMeter();
+
+    if (auto* context = project->getEdit().getTransport().getCurrentPlaybackContext())
+    {
+        context->masterLevels.addClient (meterClient);
+        meteredContext = context;
+    }
+}
+
+void Session::detachMeter()
+{
+    if (meteredContext != nullptr)
+        meteredContext->masterLevels.removeClient (meterClient);
+
+    meteredContext = nullptr;
+}
+
+void Session::playbackContextChanged()
+{
+    attachMeter();
+}
+
+juce::var Session::tick()
+{
+    if (project == nullptr)
+        return {};
+
+    auto& transport = project->getEdit().getTransport();
+    const auto playing = transport.isPlaying();
+
+    const auto left = meterClient.getAndClearAudioLevel (0).dB;
+    const auto right = meterClient.getNumChannelsUsed() > 1 ? meterClient.getAndClearAudioLevel (1).dB : left;
+    const auto audible = left > meterFloorDb || right > meterFloorDb;
+
+    if (! playing && ! wasPlaying && ! audible)
+        return {};
+
+    wasPlaying = playing;
+
+    return object ({ { "playing", playing },
+                     { "position", transport.getPosition().inSeconds() },
+                     { "peakDb", juce::Array<juce::var> { juce::jmax (meterFloorDb, left), juce::jmax (meterFloorDb, right) } } });
+}
+
+std::optional<juce::WebBrowserComponent::Resource> Session::getResource (const juce::String& path)
+{
+    if (! path.startsWith ("/peaks/") || project == nullptr)
+        return std::nullopt;
+
+    const auto key = path.fromLastOccurrenceOf ("/", false, false).upToFirstOccurrenceOf (".", false, false);
+    const auto file = peaks.fileFor (key, project->getCacheFolder());
+
+    juce::MemoryBlock data;
+
+    if (file == juce::File() || ! file.loadFileAsData (data))
+        return std::nullopt;
+
+    const auto* bytes = static_cast<const std::byte*> (data.getData());
+    return juce::WebBrowserComponent::Resource { { bytes, bytes + data.getSize() }, "application/octet-stream" };
+}
+
+} // namespace label

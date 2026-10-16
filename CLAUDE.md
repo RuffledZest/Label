@@ -51,7 +51,20 @@ and why. Then docs/feature-spec.md and docs/architecture.md.
   GPL-compatible.
 
 ## Current milestone
-M0 Skeleton: add JUCE and Tracktion Engine as git submodules under
-external/, write the CMake build, open a JUCE window hosting the React UI
-in a WebView. A button in React plays a test tone through WASAPI and a
-level meter in React moves. Then stop and report.
+M0 Skeleton: done (Oct 2026).
+
+M1 DAW playback: built, waiting for the owner's review. Tracktion Engine
+owns audio (follows the Windows default output live); Session handles every
+UI command; project.json (engine/daw/ProjectFormat.h) is the versioned save
+format; autosave + crash recovery via engine/daw/Recovery.h; arrange view in
+ui/src/arrange. Drag-and-drop file paths need patches/juce (applied at
+configure). End-to-end tests: node tests/e2e/run-all.mjs (45 checks).
+
+Known gaps to pick up: device settings panel (choose a specific output,
+buffer size), C++ unit tests + CI (planned once M1 is accepted), import copies
+files on the message thread (fine for typical files; move to a worker for
+very large imports).
+
+Decisions made in M1 (owner-approved):
+- Small JUCE patch for drag-and-drop paths (patches/juce, documented there).
+- Imported audio is copied into the song's audio/ folder by default.
