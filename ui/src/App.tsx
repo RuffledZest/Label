@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import product from "../../product.json";
-import { isConnected, send } from "./bridge/client";
+import { isConnected, on, send } from "./bridge/client";
 import type { Replies } from "./bridge/protocol";
 import { LevelMeter } from "./components/LevelMeter";
 
@@ -9,7 +9,8 @@ type AppInfo = Replies["app.info"];
 function formatDevice(audio: AppInfo["audio"]) {
   if (!audio) return "No audio device";
   const rate = `${(audio.sampleRate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
-  return `${audio.driver} · ${audio.device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms`;
+  const device = audio.followsSystem ? `${audio.device} (Windows default)` : audio.device;
+  return `${audio.driver} · ${device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms`;
 }
 
 export function App() {
@@ -27,6 +28,7 @@ export function App() {
       if (reply.ok) setInfo(reply);
       else setError(reply.error);
     });
+    return on("audio.device", (audio) => setInfo((prev) => (prev ? { ...prev, audio } : prev)));
   }, [connected]);
 
   async function toggleTone() {

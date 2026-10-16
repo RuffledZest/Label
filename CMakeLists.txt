@@ -20,5 +20,6 @@ option(LABEL_UI_DEV_SERVER "Load the UI from the Vite dev server instead of embe
 set(LABEL_UI_DEV_SERVER_URL "http://localhost:5173" CACHE STRING "Vite dev server URL")
 
 add_subdirectory(external/JUCE)
+add_subdirectory(external/tracktion_engine/modules)
 add_subdirectory(ui)
 add_subdirectory(engine)

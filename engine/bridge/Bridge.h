@@ -1,11 +1,11 @@
 #pragma once
 
-#include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 
 namespace label
 {
 
+class DawEngine;
 class TestTone;
 
 /** The only way the React UI talks to the engine.
@@ -22,7 +22,7 @@ class TestTone;
 class Bridge final : private juce::Timer
 {
 public:
-    Bridge (juce::AudioDeviceManager&, TestTone&);
+    Bridge (DawEngine&, TestTone&);
     ~Bridge() override;
 
     /** Adds Label's native function to the WebView options. */
@@ -36,10 +36,9 @@ public:
 
 private:
     juce::var handle (const juce::var& command);
-    juce::var describeAudioDevice() const;
     void timerCallback() override;
 
-    juce::AudioDeviceManager& deviceManager;
+    DawEngine& daw;
     TestTone& tone;
     juce::WebBrowserComponent* webView = nullptr;
     float lastSentPeak = 0.0f;

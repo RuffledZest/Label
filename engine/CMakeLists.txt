@@ -12,6 +12,7 @@ target_sources(LabelApp PRIVATE
     app/NativeWindow.cpp
     bridge/Bridge.cpp
     bridge/EmbeddedUI.cpp
+    daw/DawEngine.cpp
     dsp/TestTone.cpp)
 
 target_include_directories(LabelApp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -26,7 +27,12 @@ target_compile_definitions(LabelApp PRIVATE
     JUCE_WEB_BROWSER=1
     JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
     JUCE_USE_CURL=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0)
+    JUCE_DISPLAY_SPLASH_SCREEN=0
+    # Tracktion Engine
+    JUCE_MODAL_LOOPS_PERMITTED=1
+    JUCE_STRICT_REFCOUNTEDPOINTER=1
+    JUCE_PLUGINHOST_VST3=0 # plugin hosting arrives in M2
+    TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1)
 
 if(LABEL_UI_DEV_SERVER)
     target_compile_definitions(LabelApp PRIVATE LABEL_UI_DEV_SERVER_URL="${LABEL_UI_DEV_SERVER_URL}")
@@ -36,6 +42,9 @@ endif()
 
 target_link_libraries(LabelApp
     PRIVATE
+        tracktion::tracktion_core
+        tracktion::tracktion_engine
+        tracktion::tracktion_graph
         juce::juce_audio_utils
         juce::juce_gui_extra
     PUBLIC

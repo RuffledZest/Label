@@ -14,6 +14,8 @@ export type AudioDeviceInfo = {
   sampleRate: number;
   bufferSize: number;
   outputLatencyMs: number;
+  /** True when Label follows the Windows default output instead of a chosen device. */
+  followsSystem: boolean;
 };
 
 /** Successful reply payload for each command type. */
@@ -31,4 +33,6 @@ export type Reply<T extends Command["type"]> =
 export type Events = {
   /** Output peak since the previous meter event, linear 0..1. Sent ~30×/s while there is signal. */
   "label.meter": { peak: number };
+  /** The output device changed (system default switched, device unplugged, settings changed). */
+  "audio.device": AudioDeviceInfo | null;
 };

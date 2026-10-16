@@ -17,12 +17,8 @@ namespace
 
 MainComponent::MainComponent()
 {
-    // Audio: no inputs yet, stereo out. On Windows "Windows Audio" is WASAPI (shared mode).
-    deviceManager.initialiseWithDefaultDevices (0, 2);
-   #if JUCE_WINDOWS
-    deviceManager.setCurrentAudioDeviceType ("Windows Audio", true);
-   #endif
-    deviceManager.addAudioCallback (&tone);
+    // Tracktion owns the device; the test tone rides along as a second callback (JUCE mixes them).
+    daw.getDeviceManager().addAudioCallback (&tone);
 
     using Options = juce::WebBrowserComponent::Options;
 
@@ -63,8 +59,7 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
-    deviceManager.removeAudioCallback (&tone);
-    deviceManager.closeAudioDevice();
+    daw.getDeviceManager().removeAudioCallback (&tone);
 }
 
 void MainComponent::resized()

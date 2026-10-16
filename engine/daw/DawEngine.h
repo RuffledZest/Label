@@ -1,0 +1,42 @@
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+
+namespace label
+{
+
+namespace te = tracktion::engine;
+
+/** Owns Tracktion Engine and the audio device it plays through.
+
+    Device policy: unless the user picks a specific output (device settings, later
+    in M1), Label follows the Windows default output live, like a media player:
+    switch speakers to headphones in Windows and Label moves with you.
+*/
+class DawEngine final : private juce::ChangeListener
+{
+public:
+    DawEngine();
+    ~DawEngine() override;
+
+    te::Engine& getEngine() noexcept                    { return engine; }
+    juce::AudioDeviceManager& getDeviceManager() noexcept { return engine.getDeviceManager().deviceManager; }
+
+    /** Current output device as a bridge-ready object (null var if none). */
+    juce::var describeOutputDevice();
+
+    /** Called on the message thread whenever the output device or its settings change. */
+    std::function<void()> onOutputDeviceChanged;
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void followSystemDefaultOutput();
+
+    te::Engine engine;
+    bool followSystemOutput = true;
+    juce::String lastDescribedDevice;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DawEngine)
+};
+
+} // namespace label

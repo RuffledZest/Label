@@ -1,17 +1,17 @@
 #pragma once
 
-#include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include "bridge/Bridge.h"
 #include "bridge/EmbeddedUI.h"
+#include "daw/DawEngine.h"
 #include "dsp/TestTone.h"
 
 namespace label
 {
 
 /** Fills the main window with the WebView that hosts the React UI, and owns
-    the audio device for now (M1 hands that job to Tracktion Engine). */
+    the engine behind it. */
 class MainComponent final : public juce::Component
 {
 public:
@@ -23,10 +23,10 @@ public:
 private:
     // C++ destroys members bottom-to-top, so the WebView (which calls into the
     // bridge) goes first and the audio device (which calls into the tone) last.
-    juce::AudioDeviceManager deviceManager;
+    DawEngine daw;
     TestTone tone;
     EmbeddedUI embeddedUI;
-    Bridge bridge { deviceManager, tone };
+    Bridge bridge { daw, tone };
     std::unique_ptr<juce::WebBrowserComponent> webView;
 
     /** Launch without a white flash. Two things paint white while WebView2 starts:

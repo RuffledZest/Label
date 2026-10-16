@@ -1,4 +1,5 @@
 #include "bridge/Bridge.h"
+#include "daw/DawEngine.h"
 #include "dsp/TestTone.h"
 
 namespace label
@@ -24,13 +25,19 @@ namespace
     }
 }
 
-Bridge::Bridge (juce::AudioDeviceManager& dm, TestTone& t)
-    : deviceManager (dm), tone (t)
+Bridge::Bridge (DawEngine& d, TestTone& t)
+    : daw (d), tone (t)
 {
+    daw.onOutputDeviceChanged = [this]
+    {
+        if (webView != nullptr)
+            webView->emitEventIfBrowserIsVisible ("audio.device", daw.describeOutputDevice());
+    };
 }
 
 Bridge::~Bridge()
 {
+    daw.onOutputDeviceChanged = nullptr;
     stopTimer();
 }
 
@@ -57,7 +64,7 @@ juce::var Bridge::handle (const juce::var& command)
         return makeObject ({ { "ok", true },
                              { "name", LABEL_PRODUCT_NAME },
                              { "version", LABEL_PRODUCT_VERSION },
-                             { "audio", describeAudioDevice() } });
+                             { "audio", daw.describeOutputDevice() } });
     }
 
     if (type == "ui.ready")
@@ -75,23 +82,6 @@ juce::var Bridge::handle (const juce::var& command)
     }
 
     return error ("unknown command: " + type);
-}
-
-juce::var Bridge::describeAudioDevice() const
-{
-    auto* device = deviceManager.getCurrentAudioDevice();
-
-    if (device == nullptr)
-        return {};
-
-    const auto sampleRate = device->getCurrentSampleRate();
-    const auto latencySamples = device->getOutputLatencyInSamples() + device->getCurrentBufferSizeSamples();
-
-    return makeObject ({ { "driver", device->getTypeName() },
-                         { "device", device->getName() },
-                         { "sampleRate", sampleRate },
-                         { "bufferSize", device->getCurrentBufferSizeSamples() },
-                         { "outputLatencyMs", sampleRate > 0 ? 1000.0 * latencySamples / sampleRate : 0.0 } });
 }
 
 void Bridge::timerCallback()
