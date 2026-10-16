@@ -6,6 +6,9 @@ type Id = string;
 /** Commands the UI sends. Each one gets exactly one reply. */
 export type Command =
   | { type: "app.info" }
+  // Audio device settings. Changes apply immediately and persist.
+  | { type: "audio.options" }
+  | { type: "audio.set"; driver?: string; followSystem?: boolean; device?: string; sampleRate?: number; bufferSize?: number }
   /** Sent once the first render is committed; the window then reveals the WebView. */
   | { type: "ui.ready" }
   /** The user answered the "save before quitting?" question. */
@@ -57,6 +60,18 @@ export type AudioDeviceInfo = {
   followsSystem: boolean;
 };
 
+export type AudioOptions = {
+  /** Driver names, e.g. "Windows Audio", "Windows Audio (Exclusive Mode)". */
+  drivers: string[];
+  driver: string;
+  outputs: string[];
+  /** The device Windows currently uses as its default output. */
+  systemDefault: string;
+  sampleRates: number[];
+  bufferSizes: number[];
+  current: AudioDeviceInfo | null;
+};
+
 export type ClipState = {
   id: Id;
   name: string;
@@ -105,6 +120,7 @@ export type ProjectState = {
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
   "app.info": { name: string; version: string; audio: AudioDeviceInfo | null };
+  "audio.options": { options: AudioOptions };
   "project.state": { state: ProjectState };
   "project.open": { warnings?: string[]; cancelled?: boolean };
   "project.save": { cancelled?: boolean };

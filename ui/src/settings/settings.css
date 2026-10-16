@@ -1,0 +1,68 @@
+.settings-form {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  min-width: min(28rem, calc(100vw - 4rem));
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.625rem;
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+
+.settings-row select {
+  min-width: 0;
+  height: 30px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-row select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.settings-row select:disabled {
+  color: var(--text-faint);
+}
+
+.settings-note {
+  margin: 0;
+  padding-left: 7.75rem;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+
+.settings-status {
+  margin-top: 1rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.settings-error {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  color: var(--signal-clip);
+}
+
+.settings-loading {
+  font-size: 0.8125rem;
+}
+
+/* The settings dialog is wider than the confirm dialogs. */
+.dialog:has(.settings-form) {
+  width: min(34rem, calc(100vw - 2rem));
+}

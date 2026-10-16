@@ -3,6 +3,7 @@ import { isConnected, on, send } from "./bridge/client";
 import type { AudioDeviceInfo } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Dialog, Notice } from "./components/Dialog";
+import { AudioSettings } from "./settings/AudioSettings";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
@@ -18,6 +19,7 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [recoveryHandled, setRecoveryHandled] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useDesktopBehaviour();
 
@@ -36,7 +38,8 @@ export function App() {
     [report],
   );
 
-  const actions = useActions({ project, selectedClipId, setSelectedClipId, report, switchSong });
+  const openAudioSettings = useCallback(() => setSettingsOpen(true), []);
+  const actions = useActions({ project, selectedClipId, setSelectedClipId, report, switchSong, openAudioSettings });
 
   useEffect(() => {
     if (!connected) return;
@@ -98,8 +101,10 @@ export function App() {
       <Arrange project={project} selectedClipId={selectedClipId} onSelectClip={setSelectedClipId} onNotice={setNotice} />
 
       <footer className="status-bar">
-        <span className="status-dot" data-ok={audio !== null} aria-hidden="true" />
-        <span>{describeAudio(audio)}</span>
+        <button type="button" className="status-device" onClick={openAudioSettings} title="Audio Settings (Ctrl+,)">
+          <span className="status-dot" data-ok={audio !== null} aria-hidden="true" />
+          {describeAudio(audio)}
+        </button>
         <span className="status-spacer" />
         <span className="status-hint">Space play · S split · Ctrl+C/V copy, paste · Ctrl+D duplicate · Ctrl+scroll zoom · Alt free move</span>
       </footer>
@@ -147,6 +152,8 @@ export function App() {
         </Dialog>
       )}
 
+      {settingsOpen && <AudioSettings onClose={() => setSettingsOpen(false)} />}
+
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>
   );
@@ -188,6 +195,7 @@ function useShortcuts(actions: Actions, selectedClipId: string | null, setSelect
         if (key === "c" && hasSelection) return handle(actions.copy);
         if (key === "v") return handle(actions.paste);
         if (key === "d" && hasSelection) return handle(actions.duplicate);
+        if (key === ",") return handle(actions.audioSettings);
         return;
       }
 

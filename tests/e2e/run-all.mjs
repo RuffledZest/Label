@@ -55,6 +55,7 @@ await sleep(1000);
 // Suites that launch and kill the app themselves.
 run("crash-test.mjs", exe);
 run("dialog-test.mjs", exe);
+run("settings-test.mjs", exe);
 kill();
 fs.rmSync(recovery, { recursive: true, force: true });
 

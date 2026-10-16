@@ -28,6 +28,13 @@ public:
     /** Current output device as a bridge-ready object (null var if none). */
     juce::var describeOutputDevice();
 
+    /** Everything the device settings panel shows: drivers, outputs, rates, buffer sizes. */
+    juce::var describeDeviceOptions();
+
+    /** Applies a settings change from the panel: { driver?, followSystem?, device?, sampleRate?, bufferSize? }.
+        Returns { ok } or { ok: false, error }. Settings persist across launches. */
+    juce::var applyDeviceSettings (const juce::var& change);
+
     /** Called on the message thread whenever the output device or its settings change. */
     std::function<void()> onOutputDeviceChanged;
 

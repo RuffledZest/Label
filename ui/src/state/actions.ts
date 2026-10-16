@@ -12,6 +12,7 @@ type Deps = {
   report: (reply: { ok: boolean; error?: string; warnings?: string[] }) => void;
   /** New/Open go through the unsaved-changes check. */
   switchSong: (command: SwitchCommand) => void;
+  openAudioSettings: () => void;
 };
 
 /** Everything the menus and keyboard shortcuts can do, in one place so they never drift apart. */
@@ -31,6 +32,7 @@ export function useActions(deps: Deps) {
       save: () => run({ type: "project.save" }),
       saveAs: () => run({ type: "project.saveAs" }),
       importAudio: () => run({ type: "project.import" }),
+      audioSettings: () => d().openAudioSettings(),
       undo: () => run({ type: "edit.undo" }),
       redo: () => run({ type: "edit.redo" }),
 

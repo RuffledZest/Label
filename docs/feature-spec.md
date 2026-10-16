@@ -71,6 +71,14 @@ The target is Synthesizer V Studio 2 Pro: a parameter panel with Pitch Deviation
 | Rendering | Background render with progress per note group, cache rendered audio | GPU rendering for AI voices, render quality setting | Real-time preview rendering |
 | Audio to notes | — | Import a vocal recording and transcribe it to notes | Pitch and timing copied from a reference singer |
 
+## AI assistant (Later)
+
+Owner's idea (Oct 2026): a chat panel inside Label where a musician can ask an AI agent to help, for example "why is the vocal clipping", "tighten these drums to the grid", "add a second verse using the chorus vocal", or "fix the tuning on bar 12".
+
+- **How it fits the architecture:** every action in Label is already a typed command handled by the engine's `Session` (the same commands the UI and the end-to-end tests send). The agent gets those commands as tools plus read access to the project state, so it can only do what a user could do. Each agent action is an undo step, and the user sees changes happen live.
+- **Must keep:** the user stays in control. Proposed multi-step changes are previewed and confirmed, everything is undoable, nothing leaves the machine without consent, and it works with no account for people who don't want AI.
+- **Not before:** the core DAW and Vocal Editor are solid (after M4 at the earliest).
+
 ## Voice engines
 
 Both engines sit behind one interface: notes + lyrics + parameter curves in, audio out.

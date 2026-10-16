@@ -31,6 +31,8 @@ export function TransportBar({ project, actions, hasSelection }: Props) {
             { label: "Save As…", shortcut: "Ctrl+Shift+S", onSelect: actions.saveAs },
             { separator: true },
             { label: "Import Audio…", shortcut: "Ctrl+I", onSelect: actions.importAudio },
+            { separator: true },
+            { label: "Audio Settings…", shortcut: "Ctrl+,", onSelect: actions.audioSettings },
           ]}
         />
         <Menu

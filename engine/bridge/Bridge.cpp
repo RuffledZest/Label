@@ -83,6 +83,12 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
                                     { "audio", daw.describeOutputDevice() } }));
     }
 
+    if (type == "audio.options")
+        return reply (makeObject ({ { "ok", true }, { "options", daw.describeDeviceOptions() } }));
+
+    if (type == "audio.set")
+        return reply (daw.applyDeviceSettings (command));
+
     if (type == "ui.ready")
     {
         uiReady = true;
