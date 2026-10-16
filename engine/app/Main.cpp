@@ -43,7 +43,15 @@ public:
     bool moreThanOneInstanceAllowed() override             { return false; }
 
     void initialise (const juce::String&) override         { mainWindow = std::make_unique<MainWindow> (getApplicationName()); }
-    void shutdown() override                               { mainWindow = nullptr; }
+    void shutdown() override
+    {
+        // Hide first: tearing down the WebView while the window is on screen
+        // exposes JUCE's white placeholder for a frame or two.
+        if (mainWindow != nullptr)
+            mainWindow->setVisible (false);
+
+        mainWindow = nullptr;
+    }
     void systemRequestedQuit() override                    { quit(); }
 
 private:
