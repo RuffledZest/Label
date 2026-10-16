@@ -1,4 +1,5 @@
 #include "daw/Recovery.h"
+#include "daw/AppFolders.h"
 
 namespace label::recovery
 {
@@ -10,9 +11,7 @@ namespace
 
 juce::File folder()
 {
-    return juce::File::getSpecialLocation (juce::File::windowsLocalAppData)
-               .getChildFile (LABEL_PRODUCT_NAME)
-               .getChildFile ("Recovery");
+    return localDataFolder().getChildFile ("Recovery");
 }
 
 juce::Result write (const Snapshot& snapshot)

@@ -1,0 +1,102 @@
+#include "TestHelpers.h"
+#include "daw/PeakCache.h"
+#include "daw/Recovery.h"
+
+using namespace label;
+using namespace label::test;
+
+TEST_CASE ("recovery snapshot: write, find, clear")
+{
+    recovery::clear();
+    CHECK_FALSE (recovery::find().has_value());
+
+    recovery::Snapshot s;
+    s.bundle = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Some Song.label");
+    s.untitled = false;
+    s.savedAt = juce::Time (2026, 9, 17, 1, 59);
+    auto* project = new juce::DynamicObject();
+    project->setProperty ("format", "label-project");
+    s.project = juce::var (project);
+
+    REQUIRE (recovery::write (s).wasOk());
+    CHECK (recovery::folder().getChildFile ("recovery.json").existsAsFile());
+
+    const auto found = recovery::find();
+    REQUIRE (found.has_value());
+    CHECK (found->bundle == s.bundle);
+    CHECK_FALSE (found->untitled);
+    CHECK (found->savedAt == s.savedAt);
+    CHECK (found->project["format"].toString() == "label-project");
+
+    recovery::clear();
+    CHECK_FALSE (recovery::find().has_value());
+}
+
+TEST_CASE ("a damaged recovery file is ignored, not trusted")
+{
+    recovery::folder().createDirectory();
+    recovery::folder().getChildFile ("recovery.json").replaceWithText ("{ \"bundle\": ");
+    CHECK_FALSE (recovery::find().has_value());
+    recovery::clear();
+}
+
+TEST_CASE ("waveform peaks")
+{
+    TempFolder temp;
+    const auto audio = writeSine (temp.dir.getChildFile ("sine.wav"), 1.0, 440.0, 0.5f);
+    const auto cache = temp.dir.getChildFile ("cache");
+
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    PeakCache peaks (formats);
+
+    juce::String readyKey;
+    peaks.onReady = [&] (const juce::String& key) { readyKey = key; };
+
+    bool ready = true;
+    const auto key = peaks.request (audio, cache, ready);
+    CHECK_FALSE (ready); // computed in the background
+    REQUIRE (waitFor ([&] { return readyKey == key; }));
+
+    peaks.request (audio, cache, ready);
+    CHECK (ready);
+
+    juce::MemoryBlock block;
+    REQUIRE (peaks.fileFor (key, cache).loadFileAsData (block));
+    const auto* data = static_cast<const float*> (block.getData());
+    const auto numFloats = block.getSize() / sizeof (float);
+
+    SUBCASE ("header: version, rate, bin size, bin count")
+    {
+        CHECK (data[0] == 1.0f);
+        CHECK (data[1] == 48000.0f);
+        CHECK (data[2] == (float) PeakCache::samplesPerBin);
+        CHECK (data[3] == (float) ((48000 + PeakCache::samplesPerBin - 1) / PeakCache::samplesPerBin));
+        CHECK (numFloats == 4 + 2 * (size_t) data[3]);
+    }
+
+    SUBCASE ("values follow the signal (a 0.5 sine)")
+    {
+        float lo = 0, hi = 0;
+        for (size_t i = 4; i < numFloats; i += 2)
+        {
+            lo = std::min (lo, data[i]);
+            hi = std::max (hi, data[i + 1]);
+        }
+        CHECK (hi == doctest::Approx (0.5).epsilon (0.01));
+        CHECK (lo == doctest::Approx (-0.5).epsilon (0.01));
+    }
+
+    SUBCASE ("keys can't escape the cache folder")
+    {
+        CHECK (peaks.fileFor ("../../evil", cache) == juce::File());
+    }
+
+    SUBCASE ("changing the file changes its key")
+    {
+        juce::Thread::sleep (1100); // file times have 1 s resolution on some systems
+        writeSine (audio, 0.5);
+        bool r = false;
+        CHECK (peaks.request (audio, cache, r) != key);
+    }
+}

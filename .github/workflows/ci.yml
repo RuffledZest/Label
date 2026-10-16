@@ -1,0 +1,79 @@
+# Builds the app and runs the C++ unit tests on Windows, macOS and Linux.
+# (The end-to-end tests in tests/e2e need a real audio device and a desktop, so they run locally.)
+#
+# Minutes: the repo is private for now, where macOS minutes count 10x and Windows 2x
+# against the free allowance. So pushes and PRs build Windows + Linux; macOS runs
+# weekly and on demand (Actions > CI > Run workflow). Once the repo is public,
+# minutes are free and macOS can join every run.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1" # Mondays 03:00 UTC
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON((github.event_name == 'push' || github.event_name == 'pull_request')
+          && '[{"name":"Windows","os":"windows-2025","preset":"ci-windows"},{"name":"Linux","os":"ubuntu-24.04","preset":"ci-unix"}]'
+          || '[{"name":"Windows","os":"windows-2025","preset":"ci-windows"},{"name":"Linux","os":"ubuntu-24.04","preset":"ci-unix"},{"name":"macOS","os":"macos-15","preset":"ci-unix"}]') }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true # JUCE and Tracktion Engine (not Tracktion's own nested JUCE)
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build \
+            libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libgtk-3-dev libwebkit2gtk-4.1-dev xvfb
+
+      - name: macOS tools
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: WebView2 SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = '1.0.3485.44'
+          $dst = "$env:USERPROFILE\AppData\Local\PackageManagement\NuGet\Packages\Microsoft.Web.WebView2.$v"
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$v" -OutFile webview2.zip
+          Expand-Archive webview2.zip $dst -Force
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }} --parallel
+
+      - name: Unit tests
+        if: runner.os != 'Linux'
+        run: ctest --preset ${{ matrix.preset }}
+
+      - name: Unit tests (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a ctest --preset ${{ matrix.preset }}

@@ -1,6 +1,7 @@
 #include "app/MainComponent.h"
 #include "app/NativeWindow.h"
 #include "app/Theme.h"
+#include "daw/AppFolders.h"
 
 namespace label
 {
@@ -9,9 +10,7 @@ namespace
 {
     juce::File webViewDataFolder()
     {
-        return juce::File::getSpecialLocation (juce::File::windowsLocalAppData)
-                   .getChildFile (LABEL_PRODUCT_NAME)
-                   .getChildFile ("WebView");
+        return localDataFolder().getChildFile ("WebView");
     }
 }
 

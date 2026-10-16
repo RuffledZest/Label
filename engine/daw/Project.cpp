@@ -1,5 +1,6 @@
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
+#include "daw/AppFolders.h"
 
 namespace label
 {
@@ -17,9 +18,7 @@ namespace
 
 juce::File Project::untitledFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::windowsLocalAppData)
-               .getChildFile (LABEL_PRODUCT_NAME)
-               .getChildFile ("Untitled");
+    return localDataFolder().getChildFile ("Untitled");
 }
 
 std::unique_ptr<te::Edit> Project::createEmptyEdit (te::Engine& engine, std::shared_ptr<juce::File> bundleLocation)

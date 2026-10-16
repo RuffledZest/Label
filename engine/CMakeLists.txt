@@ -43,6 +43,10 @@ else()
     target_link_libraries(LabelApp PRIVATE LabelUIData)
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(LabelApp PRIVATE atomic) # Tracktion Engine needs libatomic on Linux
+endif()
+
 target_link_libraries(LabelApp
     PRIVATE
         tracktion::tracktion_core

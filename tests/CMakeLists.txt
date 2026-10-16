@@ -1,0 +1,48 @@
+# C++ unit tests (doctest, which Tracktion Engine already bundles).
+# Built as their own console app with a different product name, so tests use
+# their own data folders and never touch a real user's songs or settings.
+
+juce_add_console_app(LabelTests PRODUCT_NAME "LabelTests")
+
+target_sources(LabelTests PRIVATE
+    unit/main.cpp
+    unit/ProjectFormatTests.cpp
+    unit/ProjectTests.cpp
+    unit/RecoveryAndPeaksTests.cpp
+    unit/RenderTests.cpp
+    # Engine code under test
+    ${CMAKE_SOURCE_DIR}/engine/daw/PeakCache.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/ProjectFormat.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/Recovery.cpp)
+
+target_include_directories(LabelTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/engine"
+    "${CMAKE_SOURCE_DIR}/external/tracktion_engine/modules/3rd_party/doctest")
+
+target_compile_definitions(LabelTests PRIVATE
+    LABEL_PRODUCT_NAME="LabelTests"
+    LABEL_PRODUCT_ID="labeltests"
+    LABEL_PRODUCT_VERSION="${LABEL_PRODUCT_version}"
+    LABEL_PROJECT_EXTENSION="${LABEL_PRODUCT_projectExtension}"
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_MODAL_LOOPS_PERMITTED=1
+    JUCE_STRICT_REFCOUNTEDPOINTER=1
+    JUCE_PLUGINHOST_VST3=0)
+
+target_link_libraries(LabelTests
+    PRIVATE
+        tracktion::tracktion_core
+        tracktion::tracktion_engine
+        tracktion::tracktion_graph
+        juce::juce_audio_utils
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(LabelTests PRIVATE atomic) # Tracktion Engine needs libatomic on Linux
+endif()
+
+add_test(NAME unit COMMAND LabelTests)

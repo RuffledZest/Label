@@ -15,12 +15,34 @@
       "displayName": "Windows (Vite dev server, hot reload)",
       "inherits": "windows",
       "binaryDir": "${sourceDir}/build/windows-dev",
-      "cacheVariables": { "LABEL_UI_DEV_SERVER": "ON" }
+      "cacheVariables": { "LABEL_UI_DEV_SERVER": "ON", "LABEL_BUILD_TESTS": "OFF" }
+    },
+    {
+      "name": "ci-windows",
+      "displayName": "CI: Windows (newest Visual Studio on the machine)",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/ci",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "ci-unix",
+      "displayName": "CI: macOS / Linux (Ninja)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/ci",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" },
+      "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" }
     }
   ],
   "buildPresets": [
     { "name": "windows-debug", "configurePreset": "windows", "configuration": "Debug" },
     { "name": "windows-release", "configurePreset": "windows", "configuration": "Release" },
-    { "name": "windows-dev", "configurePreset": "windows-dev", "configuration": "Debug" }
+    { "name": "windows-dev", "configurePreset": "windows-dev", "configuration": "Debug" },
+    { "name": "ci-windows", "configurePreset": "ci-windows", "configuration": "Debug" },
+    { "name": "ci-unix", "configurePreset": "ci-unix" }
+  ],
+  "testPresets": [
+    { "name": "windows", "configurePreset": "windows", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "ci-windows", "configurePreset": "ci-windows", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "ci-unix", "configurePreset": "ci-unix", "output": { "outputOnFailure": true } }
   ]
 }

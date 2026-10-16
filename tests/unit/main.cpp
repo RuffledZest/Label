@@ -1,0 +1,115 @@
+// Label unit tests (doctest). Run: LabelTests[.exe], or ctest from the build folder.
+#define DOCTEST_CONFIG_IMPLEMENT
+#include "TestHelpers.h"
+#include "daw/AppFolders.h"
+
+namespace label::test
+{
+
+namespace
+{
+    struct HeadlessBehaviour final : te::EngineBehaviour
+    {
+        bool autoInitialiseDeviceManager() override    { return false; }
+        bool shouldOpenAudioInputByDefault() override   { return false; }
+    };
+
+    std::unique_ptr<te::Engine> sharedEngine;
+}
+
+te::Engine& engine()
+{
+    if (sharedEngine == nullptr)
+        sharedEngine = std::make_unique<te::Engine> (LABEL_PRODUCT_NAME, nullptr, std::make_unique<HeadlessBehaviour>());
+
+    return *sharedEngine;
+}
+
+void destroyEngine()
+{
+    sharedEngine.reset();
+}
+
+TempFolder::TempFolder()
+    : dir (juce::File::getSpecialLocation (juce::File::tempDirectory)
+               .getNonexistentChildFile (LABEL_PRODUCT_NAME "-", {}, false))
+{
+    dir.createDirectory();
+}
+
+TempFolder::~TempFolder()
+{
+    dir.deleteRecursively();
+}
+
+juce::File writeSine (const juce::File& file, double seconds, double hz, float amplitude)
+{
+    constexpr double rate = 48000.0;
+    const auto numSamples = (int) std::lround (seconds * rate);
+
+    juce::AudioBuffer<float> buffer (2, numSamples);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const auto v = amplitude * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / rate);
+        buffer.setSample (0, i, v);
+        buffer.setSample (1, i, v);
+    }
+
+    file.getParentDirectory().createDirectory();
+    file.deleteFile();
+
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
+    auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (24));
+    REQUIRE (writer != nullptr);
+    writer->writeFromAudioSampleBuffer (buffer, 0, numSamples);
+    return file;
+}
+
+juce::AudioBuffer<float> readAudio (const juce::File& file, double* sampleRate)
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    REQUIRE (reader != nullptr);
+
+    juce::AudioBuffer<float> buffer ((int) reader->numChannels, (int) reader->lengthInSamples);
+    reader->read (&buffer, 0, (int) reader->lengthInSamples, 0, true, true);
+
+    if (sampleRate != nullptr)
+        *sampleRate = reader->sampleRate;
+
+    return buffer;
+}
+
+bool waitFor (std::function<bool()> condition, int timeoutMs)
+{
+    const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) timeoutMs;
+
+    while (! condition())
+    {
+        if (juce::Time::getMillisecondCounter() > end)
+            return false;
+
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+    }
+
+    return true;
+}
+
+} // namespace label::test
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+
+    // Start from a clean slate: this build's data folder is LabelTests, never the real app's.
+    label::localDataFolder().deleteRecursively();
+
+    doctest::Context context (argc, argv);
+    const auto result = context.run();
+
+    label::test::destroyEngine();
+    label::localDataFolder().deleteRecursively();
+    return result;
+}

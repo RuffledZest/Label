@@ -53,17 +53,22 @@ and why. Then docs/feature-spec.md and docs/architecture.md.
 ## Current milestone
 M0 Skeleton: done (Oct 2026).
 
-M1 DAW playback: built, waiting for the owner's review. Tracktion Engine
+M1 DAW playback: done and accepted by the owner (Oct 2026). Tracktion Engine
 owns audio (follows the Windows default output live); Session handles every
 UI command; project.json (engine/daw/ProjectFormat.h) is the versioned save
 format; autosave + crash recovery via engine/daw/Recovery.h; arrange view in
 ui/src/arrange. Drag-and-drop file paths need patches/juce (applied at
-configure). End-to-end tests: node tests/e2e/run-all.mjs (45 checks).
+configure). Tests: ctest --preset windows (unit), node tests/e2e/run-all.mjs
+(64 end-to-end checks).
 
-Known gaps to pick up: device settings panel (choose a specific output,
-buffer size), C++ unit tests + CI (planned once M1 is accepted), import copies
-files on the message thread (fine for typical files; move to a worker for
-very large imports).
+Since then (owner-reviewed M1): clipboard + File/Edit menus + open by
+drop/command line; audio settings panel (driver, device, rate, buffer;
+never leaves the user silent); C++ unit tests (tests/unit, doctest, 14 cases
+incl. a bit-identical render after save/reopen) and GitHub Actions CI
+(Windows + Linux per push, macOS weekly while the repo is private).
+
+Known gaps: import copies files on the message thread (fine for typical
+files; move to a worker for very large imports). Next: M2.
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).
