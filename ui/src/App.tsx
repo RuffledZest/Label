@@ -4,6 +4,7 @@ import type { AudioDeviceInfo, InstrumentPreset } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Dialog, Notice } from "./components/Dialog";
 import { AudioSettings } from "./settings/AudioSettings";
+import { PianoRoll } from "./pianoroll/PianoRoll";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
@@ -21,6 +22,8 @@ export function App() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [recoveryHandled, setRecoveryHandled] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [editorClipId, setEditorClipId] = useState<string | null>(null);
+  const closeEditor = useCallback(() => setEditorClipId(null), []);
 
   useDesktopBehaviour();
 
@@ -100,10 +103,17 @@ export function App() {
   };
 
   return (
-    <div className="shell">
+    <div className="shell" data-editor={editorClipId !== null}>
       <TransportBar project={project} actions={actions} hasSelection={selectedClipId !== null} />
 
-      <Arrange project={project} selectedClipId={selectedClipId} onSelectClip={setSelectedClipId} onNotice={setNotice} instrumentPresets={presets} />
+      <Arrange project={project} selectedClipId={selectedClipId} onSelectClip={setSelectedClipId} onNotice={setNotice} instrumentPresets={presets}
+        onOpenEditor={(id) => {
+          setSelectedClipId(id);
+          setEditorClipId(id);
+        }}
+      />
+
+      {editorClipId && <PianoRoll project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice} />}
 
       <footer className="status-bar">
         <button type="button" className="status-device" onClick={openAudioSettings} title="Audio Settings (Ctrl+,)">

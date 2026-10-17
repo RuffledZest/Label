@@ -31,6 +31,8 @@ type Props = {
   onSelect: (id: string) => void;
   onPreview: (edit: ClipEdit | null) => void;
   onCommit: (edit: ClipEdit, kind: "move" | "trim") => void;
+  /** Double-click a MIDI clip to edit its notes. */
+  onOpen?: (id: string) => void;
 };
 
 const EDGE_PX = 6;          // grab zone for trimming
@@ -160,6 +162,10 @@ export function Clip(props: Props) {
           edit.start !== clip.start || edit.length !== clip.length || edit.offset !== clip.offset || edit.trackIndex !== trackIndex;
         if (changed) props.onCommit(edit, d.kind === "move" ? "move" : "trim");
         else props.onPreview(null);
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        if (clip.kind === "midi") props.onOpen?.(clip.id);
       }}
       onPointerCancel={() => {
         drag.current = null;

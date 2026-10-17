@@ -101,6 +101,7 @@ private:
     std::optional<recovery::Snapshot> pendingRecovery;
     std::unique_ptr<juce::FileChooser> chooser;
     std::optional<te::ClipCopy> clipboard;
+    te::MPESourceID auditionSource = te::createUniqueMPESourceID();
     juce::var clipboardTrackId;
     juce::File bundleToDeleteOnExit;
 

@@ -71,6 +71,11 @@ dd {
   height: 100%;
 }
 
+/* With the piano roll open, it takes the lower part of the window. */
+.shell[data-editor="true"] {
+  grid-template-rows: auto minmax(120px, 1fr) minmax(220px, 46vh) auto;
+}
+
 .shell-message {
   place-items: center;
   padding: 2rem;

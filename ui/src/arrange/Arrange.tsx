@@ -24,11 +24,12 @@ type Props = {
   onSelectClip: (id: string | null) => void;
   onNotice: (message: string) => void;
   instrumentPresets: InstrumentPreset[];
+  onOpenEditor: (clipId: string) => void;
 };
 
 type DropTarget = { trackIndex: number; time: number };
 
-export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instrumentPresets }: Props) {
+export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instrumentPresets, onOpenEditor }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
   const [view, setView] = useState({ left: 0, width: 800 });
@@ -246,6 +247,7 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
                   onSelect={onSelectClip}
                   onPreview={setPreview}
                   onCommit={commit}
+                  onOpen={onOpenEditor}
                 />
               ))}
             </div>

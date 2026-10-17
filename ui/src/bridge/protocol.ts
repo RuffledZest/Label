@@ -31,6 +31,8 @@ export type Command =
   /** kind "instrument" creates the track with a built-in sound (preset id from app.info). */
   | { type: "track.add"; kind?: "audio" | "instrument"; preset?: string }
   | { type: "clip.addMidi"; trackId: Id; start: number; length: number }
+  /** Plays a note through the track's instrument (piano-roll feedback); not an edit. */
+  | { type: "track.audition"; id: Id; pitch: number; velocity?: number; durationMs?: number }
   /** Replaces all notes of a MIDI clip; one undo step named by `action`. */
   | { type: "clip.setNotes"; id: Id; notes: Note[]; action?: string }
   | { type: "track.delete"; id: Id }

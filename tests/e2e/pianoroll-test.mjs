@@ -1,0 +1,90 @@
+import { fileURLToPath } from "node:url";
+// Piano roll: open by double-click, draw notes, move, resize, velocity, delete, undo, render.
+// Usage: node pianoroll-test.mjs   (expects the app already running with the DevTools port)
+import path from "node:path";
+import { connect, sleep } from "./cdp.mjs";
+
+void fileURLToPath; void path;
+const app = await connect();
+const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
+const state = async () => (await app.send({ type: "project.state" })).state;
+const rect = (sel) => app.evaluate(`JSON.stringify(document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+const mouse = (type, x, y, buttons, clickCount = 1, modifiers = 0) =>
+  app.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount, modifiers });
+const click = async (x, y, clickCount = 1) => { await mouse("mousePressed", x, y, 1, clickCount); await mouse("mouseReleased", x, y, 0, clickCount); await sleep(250); };
+async function drag(x1, y1, x2, y2) {
+  await mouse("mousePressed", x1, y1, 1);
+  for (let i = 1; i <= 6; i++) await mouse("mouseMoved", x1 + ((x2 - x1) * i) / 6, y1 + ((y2 - y1) * i) / 6, 1);
+  await mouse("mouseReleased", x2, y2, 0);
+  await sleep(350);
+}
+const key = async (k, code, vk, modifiers = 0) => {
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await sleep(350);
+};
+const notesOf = (s) => s.tracks[0].clips[0].notes;
+
+await app.send({ type: "project.new", discardChanges: true });
+const t = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+const c = await app.send({ type: "clip.addMidi", trackId: t.id, start: 0, length: 8 });
+await sleep(400);
+
+// Double-click the clip: the piano roll opens.
+const clipBox = await rect(`[data-clip-id="${c.id}"]`);
+await click(clipBox.left + 40, clipBox.top + 40, 2);
+await sleep(500);
+check("double-clicking a MIDI clip opens the piano roll", (await rect(".piano-roll")) !== null);
+
+// Geometry from the page: grid origin, beat width, row height 14.
+const grid = await rect(".pr-grid");
+const pxPerBeat = await app.evaluate(`parseFloat(getComputedStyle(document.querySelector('.pr-grid')).getPropertyValue('--beat'))`);
+const yOf = (pitch) => grid.top + (127 - pitch) * 14 + 7;
+const xOf = (beat) => grid.left + beat * pxPerBeat;
+
+// The grid is scrolled to middle C on open; draw C4 at beat 0 and E4 at beat 1 (default length 1 beat).
+await click(xOf(0) + 2, yOf(60));
+await click(xOf(1) + 2, yOf(64));
+let s = await state();
+check("clicking empty grid adds notes", notesOf(s).length === 2 && notesOf(s)[0].pitch === 60 && notesOf(s)[1].pitch === 64,
+      JSON.stringify(notesOf(s).map((n) => [n.pitch, n.start, n.length])));
+
+// Drag the E up two semitones to F#4 and right one beat.
+await drag(xOf(1) + 10, yOf(64), xOf(2) + 10, yOf(66));
+s = await state();
+const moved = notesOf(s).find((n) => n.pitch === 66);
+check("dragging a note moves it in time and pitch (snapped)", moved && moved.start === 2, JSON.stringify(moved));
+
+// Resize the C from 1 beat to 2 beats by its right edge.
+await drag(xOf(1) - 2, yOf(60), xOf(2) - 2, yOf(60));
+s = await state();
+const c4 = notesOf(s).find((n) => n.pitch === 60);
+check("dragging a note's right edge resizes it", c4 && c4.length === 2, JSON.stringify(c4));
+
+// Velocity lane: drag the C's bar down.
+const bars = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.pr-velocity-bar')].map(b => b.getBoundingClientRect()))`).then(JSON.parse);
+const lane = await rect(".pr-velocity-track");
+const c4Bar = bars.reduce((a, b) => (b.left < a.left ? b : a));
+await drag(c4Bar.left + 2, c4Bar.top + 4, c4Bar.left + 2, lane.top + lane.height * 0.6);
+s = await state();
+const c4v = notesOf(s).find((n) => n.pitch === 60);
+check("the velocity lane changes velocity", c4v && c4v.velocity < 70, `velocity=${c4v?.velocity}`);
+
+// Select the F# and delete it with the Delete key; the clip itself must stay.
+await click(xOf(2) + 10, yOf(66));
+await key("Delete", "Delete", 46);
+s = await state();
+check("Delete removes the selected note, not the clip", s.tracks[0].clips.length === 1 && notesOf(s).length === 1, `${notesOf(s).length} notes`);
+
+// Undo brings it back.
+await key("z", "KeyZ", 90, 2);
+s = await state();
+check("Ctrl+Z undoes the note edit", notesOf(s).length === 2);
+
+// Escape closes (first clears selection, then closes).
+await key("Escape", "Escape", 27);
+await key("Escape", "Escape", 27);
+check("Escape closes the piano roll", (await rect(".piano-roll")) === null);
+
+console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
+app.close();

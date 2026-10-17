@@ -24,7 +24,11 @@ Build first: `cmake --build --preset windows-debug`, then run
 - [ ] **+ Track** → pick "Instrument: Keys / Bass / Lead / Pad". A track with that sound appears.
 - [ ] Double-click empty space on that track: a one-bar MIDI clip appears at that bar.
 - [ ] Move, trim, copy/paste and split MIDI clips like audio clips.
-- [ ] (Notes can only be added by the piano roll, which is being built next. Until then MIDI clips are empty.)
+- [ ] **Piano roll:** double-click a MIDI clip. Click to add a note (you hear it), drag to move
+      (snaps; Alt for free), drag its right edge to resize, Shift-click to select several,
+      Delete, ↑/↓ transpose (Shift = octave), Q quantize, Ctrl+A, Ctrl+scroll to zoom.
+      Click piano keys to hear them. Drag bars in the Velocity lane. Esc closes.
+- [ ] Press Space with the piano roll open: the notes play with the instrument.
 - [ ] Save, close and reopen a song with instrument tracks: the sound and clips come back.
 
 ## Notes for you

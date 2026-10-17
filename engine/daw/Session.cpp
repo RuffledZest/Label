@@ -123,6 +123,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     auto& edit = project->getEdit();
     edit.state.addListener (this);
     edit.getTransport().addListener (this);
+    edit.playInStopEnabled = true; // keep the graph running when stopped, so notes can be auditioned
     edit.getTransport().ensureContextAllocated();
     attachMeter();
 
@@ -325,6 +326,30 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         return reply (ok ({ { "id", idOf (*track) } }));
+    }
+
+    if (type == "track.audition")
+    {
+        // Plays a note through the track's instrument (piano-roll feedback). Not an edit: no undo.
+        auto* track = findTrack (c["id"]);
+
+        if (track == nullptr)
+            return reply (fail ("That track no longer exists."));
+
+        const auto pitch = juce::jlimit (0, 127, (int) c["pitch"]);
+        const auto velocity = (juce::uint8) juce::jlimit (1, 127, (int) number (c["velocity"], 100.0));
+        const auto durationMs = juce::jlimit (30, 2000, (int) number (c["durationMs"], 250.0));
+
+        track->injectLiveMidiMessage (juce::MidiMessage::noteOn (1, pitch, velocity), auditionSource);
+
+        // Weak reference (Tracktion supports them via Selectable): the track may be deleted meanwhile.
+        juce::Timer::callAfterDelay (durationMs, [safe = juce::WeakReference<te::Selectable> (track), pitch, source = auditionSource]
+        {
+            if (auto* t = dynamic_cast<te::AudioTrack*> (safe.get()))
+                t->injectLiveMidiMessage (juce::MidiMessage::noteOff (1, pitch), source);
+        });
+
+        return reply (ok());
     }
 
     if (type == "clip.addMidi")
