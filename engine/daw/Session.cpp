@@ -414,7 +414,26 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (instrument)
         {
             const auto presetId = c["preset"].toString();
-            auto plugin = instruments::create (edit, presetId);
+            te::Plugin::Ptr plugin;
+            juce::String externalName;
+
+            if (c["plugin"].isString())
+            {
+                juce::String error;
+                plugin = pluginLibrary.create (edit, c["plugin"].toString(), error);
+
+                if (plugin == nullptr)
+                {
+                    edit.deleteTrack (track.get());
+                    return reply (fail (error));
+                }
+
+                externalName = plugin->getName();
+            }
+            else
+            {
+                plugin = instruments::create (edit, presetId);
+            }
 
             if (plugin == nullptr)
                 return reply (fail ("Couldn't create the instrument."));
@@ -422,7 +441,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             instruments::setKind (*track, "instrument");
             instruments::appendUserPlugin (*track, plugin);
 
-            juce::String name = "Instrument";
+            juce::String name = externalName.isNotEmpty() ? externalName : juce::String ("Instrument");
             for (const auto& p : instruments::presets())
                 if (presetId == p.id)
                     name = p.name;
@@ -438,12 +457,97 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     }
 
     // ---- Effects and the master channel --------------------------------------
+    if (type == "plugins.list")
+        return reply (ok ({ { "plugins", pluginLibrary.describeAll() }, { "scanning", pluginLibrary.isScanning() } }));
+
+    if (type == "plugins.addFolder")
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Add a plugin folder", juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory));
+
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                              [this, reply] (const juce::FileChooser& fc)
+        {
+            const auto folder = fc.getResult();
+
+            if (folder == juce::File())
+                return reply (ok ({ { "cancelled", true } }));
+
+            auto saved = juce::StringArray::fromTokens (daw.getSettings().getValue ("pluginFolders"), ";", {});
+            saved.addIfNotAlreadyThere (folder.getFullPathName());
+            daw.getSettings().setValue ("pluginFolders", saved.joinIntoString (";"));
+            reply (ok ({ { "folder", folder.getFullPathName() } }));
+        });
+        return;
+    }
+
+    if (type == "plugins.forget")
+    {
+        // Removes a plugin from the list (e.g. one that was uninstalled); songs using it are untouched.
+        if (const auto d = pluginLibrary.find (c["id"].toString()))
+            daw.getEngine().getPluginManager().knownPluginList.removeType (*d);
+
+        return reply (ok ({ { "plugins", pluginLibrary.describeAll() } }));
+    }
+
+    if (type == "plugins.folders")
+    {
+        juce::Array<juce::var> list;
+        const auto defaults = PluginLibrary::defaultFolders();
+        for (int i = 0; i < defaults.getNumPaths(); ++i)
+            list.add (defaults[i].getFullPathName());
+        for (const auto& f : juce::StringArray::fromTokens (daw.getSettings().getValue ("pluginFolders"), ";", {}))
+            list.add (f);
+        return reply (ok ({ { "folders", list } }));
+    }
+
+    if (type == "plugins.scan")
+    {
+        if (pluginLibrary.isScanning())
+            return reply (fail ("A scan is already running."));
+
+        auto folders = PluginLibrary::defaultFolders();
+
+        // Folders the user added in the Plugins dialog.
+        for (const auto& f : juce::StringArray::fromTokens (daw.getSettings().getValue ("pluginFolders"), ";", {}))
+            if (juce::File::isAbsolutePath (f))
+                folders.add (juce::File (f));
+
+        if (auto* extra = c["folders"].getArray())
+            for (const auto& f : *extra)
+                if (juce::File::isAbsolutePath (f.toString()))
+                    folders.add (juce::File (f.toString()));
+
+        pluginLibrary.scan (folders,
+                            [this] (const juce::String& name, float progress)
+                            {
+                                emit ("plugins.scanProgress", object ({ { "name", name }, { "progress", progress } }));
+                            },
+                            [this, reply] (int count)
+                            {
+                                reply (ok ({ { "count", count }, { "plugins", pluginLibrary.describeAll() } }));
+                            });
+        return;
+    }
+
     if (type == "plugin.add")
     {
-        auto plugin = effects::create (edit, c["effect"].toString());
+        te::Plugin::Ptr plugin;
 
-        if (plugin == nullptr)
-            return reply (fail ("Unknown effect: " + c["effect"].toString()));
+        if (c["plugin"].isString())
+        {
+            juce::String error;
+            plugin = pluginLibrary.create (edit, c["plugin"].toString(), error);
+
+            if (plugin == nullptr)
+                return reply (fail (error));
+        }
+        else
+        {
+            plugin = effects::create (edit, c["effect"].toString());
+
+            if (plugin == nullptr)
+                return reply (fail ("Unknown effect: " + c["effect"].toString()));
+        }
 
         beginEdit ("Add " + effects::describe (*plugin)["name"].toString());
 
@@ -472,6 +576,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("That effect no longer exists."));
 
         const auto name = effects::describe (*plugin)["name"].toString();
+
+        if (type == "plugin.openEditor")
+        {
+            if (! pluginWindows.open (*plugin))
+                return reply (fail (name + " has no window of its own."));
+
+            return reply (ok());
+        }
 
         if (type == "plugin.remove")
         {
@@ -1114,6 +1226,8 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
 
 void Session::handleAsyncUpdate()
 {
+    pluginWindows.closeOrphans();
+
     const auto state = snapshot();
     const auto text = juce::JSON::toString (state, true);
 

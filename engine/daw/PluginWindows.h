@@ -1,0 +1,31 @@
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+
+namespace label
+{
+
+namespace te = tracktion::engine;
+
+/** Native windows for third-party plugins' own editors (VST3 interfaces are native
+    UI, not web pages). One window per plugin; closing the plugin closes its window. */
+class PluginWindows final
+{
+public:
+    PluginWindows();   // defined in the .cpp, where Window is a complete type
+    ~PluginWindows();
+
+    /** Opens (or brings forward) the plugin's editor. Returns false if it has none. */
+    bool open (te::Plugin&);
+
+    /** Closes windows whose plugin was removed or deleted (call after every change to the song). */
+    void closeOrphans();
+
+    void closeAll();
+
+private:
+    struct Window;
+    std::vector<std::unique_ptr<Window>> windows;
+};
+
+} // namespace label

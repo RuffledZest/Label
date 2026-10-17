@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { send } from "../bridge/client";
-import type { EffectType, Gesture, PluginState, ProjectState, TrackState } from "../bridge/protocol";
+import type { EffectType, Gesture, KnownPlugin, PluginState, ProjectState, TrackState } from "../bridge/protocol";
 import { Menu } from "../components/Menu";
 import { ChannelMeter } from "./ChannelMeter";
 import { EffectEditor } from "./EffectEditor";
@@ -14,12 +14,21 @@ const formatPan = (pan: number) => (Math.abs(pan) < 0.005 ? "C" : `${pan < 0 ? "
 type Props = {
   project: ProjectState;
   effects: EffectType[];
+  /** Third-party effects (VST3). */
+  plugins: KnownPlugin[];
   onClose: () => void;
+  onNotice: (message: string) => void;
 };
 
+type InsertProps = { effects: EffectType[]; plugins: KnownPlugin[]; onEdit: (p: PluginState) => void; onNotice: (m: string) => void };
+
 /** The mixer: one strip per track plus the master, under the arrange view. */
-export function Mixer({ project, effects, onClose }: Props) {
+export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
+  // Built-in effects open Label's editor; third-party plugins open their own window.
+  const onEdit = (p: PluginState) =>
+    p.external ? send({ type: "plugin.openEditor", id: p.id }).then((r) => !r.ok && onNotice(r.error)) : setEditing(p.id);
+  const insertProps: InsertProps = { effects, plugins, onEdit, onNotice };
   const allPlugins = [...project.tracks.flatMap((t) => t.plugins), ...project.master.plugins];
   const editingPlugin = allPlugins.find((p) => p.id === editing) ?? null;
 
@@ -37,9 +46,9 @@ export function Mixer({ project, effects, onClose }: Props) {
 
       <div className="mixer-strips">
         {project.tracks.map((track) => (
-          <TrackStrip key={track.id} track={track} effects={effects} onEdit={setEditing} />
+          <TrackStrip key={track.id} track={track} inserts={insertProps} />
         ))}
-        <MasterStrip project={project} effects={effects} onEdit={setEditing} />
+        <MasterStrip project={project} inserts={insertProps} />
       </div>
 
       {editingPlugin && <EffectEditor plugin={editingPlugin} onClose={() => setEditing(null)} />}
@@ -47,14 +56,14 @@ export function Mixer({ project, effects, onClose }: Props) {
   );
 }
 
-function TrackStrip({ track, effects, onEdit }: { track: TrackState; effects: EffectType[]; onEdit: (id: string) => void }) {
+function TrackStrip({ track, inserts }: { track: TrackState; inserts: InsertProps }) {
   return (
     <div className="strip" style={{ "--track-colour": track.colour } as React.CSSProperties}>
       <div className="strip-name" title={track.name}>
         {track.name}
       </div>
 
-      <Inserts plugins={track.plugins} target={track.id} effects={effects} onEdit={onEdit} />
+      <Inserts slots={track.plugins} target={track.id} {...inserts} />
 
       <Knob
         label={`Pan for ${track.name}`}
@@ -97,11 +106,11 @@ function TrackStrip({ track, effects, onEdit }: { track: TrackState; effects: Ef
   );
 }
 
-function MasterStrip({ project, effects, onEdit }: { project: ProjectState; effects: EffectType[]; onEdit: (id: string) => void }) {
+function MasterStrip({ project, inserts }: { project: ProjectState; inserts: InsertProps }) {
   return (
     <div className="strip strip-master">
       <div className="strip-name">Master</div>
-      <Inserts plugins={project.master.plugins} target="master" effects={effects} onEdit={onEdit} />
+      <Inserts slots={project.master.plugins} target="master" {...inserts} />
       <div className="strip-spacer" />
       <FaderWithMeter
         label="Master volume"
@@ -114,10 +123,10 @@ function MasterStrip({ project, effects, onEdit }: { project: ProjectState; effe
   );
 }
 
-function Inserts({ plugins, target, effects, onEdit }: { plugins: PluginState[]; target: string; effects: EffectType[]; onEdit: (id: string) => void }) {
+function Inserts({ slots, target, effects, plugins, onEdit, onNotice }: { slots: PluginState[]; target: string } & InsertProps) {
   return (
     <div className="inserts">
-      {plugins.map((p) => (
+      {slots.map((p) => (
         <div key={p.id} className="insert" data-bypassed={!p.enabled}>
           <button
             type="button"
@@ -127,7 +136,7 @@ function Inserts({ plugins, target, effects, onEdit }: { plugins: PluginState[];
             title={p.enabled ? "Bypass" : "Turn on"}
             onClick={() => send({ type: "plugin.setEnabled", id: p.id, on: !p.enabled })}
           />
-          <button type="button" className="insert-name" onClick={() => onEdit(p.id)} title={`Edit ${p.name}`}>
+          <button type="button" className="insert-name" onClick={() => onEdit(p)} title={p.external ? `Open ${p.name}` : `Edit ${p.name}`}>
             {p.name}
           </button>
           <button type="button" className="insert-remove" aria-label={`Remove ${p.name}`} title="Remove" onClick={() => send({ type: "plugin.remove", id: p.id })}>
@@ -139,7 +148,14 @@ function Inserts({ plugins, target, effects, onEdit }: { plugins: PluginState[];
         label="Add effect"
         buttonClassName="insert-add"
         buttonContent="+ Effect"
-        items={effects.map((e) => ({ label: e.name, onSelect: () => send({ type: "plugin.add", target, effect: e.id }) }))}
+        items={[
+          ...effects.map((e) => ({ label: e.name, onSelect: () => send({ type: "plugin.add", target, effect: e.id }) })),
+          ...(plugins.length ? [{ separator: true as const }] : []),
+          ...plugins.map((p) => ({
+            label: p.name,
+            onSelect: () => send({ type: "plugin.add", target, plugin: p.id }).then((r) => !r.ok && onNotice(r.error)),
+          })),
+        ]}
       />
     </div>
   );

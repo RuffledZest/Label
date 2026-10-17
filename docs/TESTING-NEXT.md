@@ -45,6 +45,17 @@ Build first: `cmake --build --preset windows-debug`, then run
 - [ ] Put a **Limiter** on the Master, turn tracks up, export: the file never goes over -1 dB.
 - [ ] Meters move per track while playing.
 
+### VST3 plugins (new)
+You have no VST3 plugins installed yet (the standard folder `C:\Program Files\Common Files\VST3` does not exist).
+Free ones to try: **Surge XT** (synth), **Vital** (synth), **TDR Nova** (EQ), **Valhalla Supermassive**
+(reverb). Their installers put them in the standard folder.
+- [ ] **File → Plugins… → Scan for Plugins.** A progress bar shows each file, then they're listed.
+- [ ] **+ Track** lists VST3 instruments under the built-in ones. Pick one, add notes, press Space.
+- [ ] In the mixer, **+ Effect** lists VST3 effects under a divider. Clicking one opens the plugin's own window.
+- [ ] Save, close and reopen: the plugin and its settings come back.
+- [ ] If a plugin crashes Label during a scan, the next scan skips it (Label remembers).
+- [ ] **Add Folder…** for plugins installed somewhere else.
+
 ## Notes for you
 - Tonight's biggest catch: undo had never covered volume, pan or effect changes (Tracktion writes those
   values back with undo switched off). Every one of them is undoable now, a whole drag as one step.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send, sendDroppedFiles } from "../bridge/client";
-import type { InstrumentPreset, ProjectState } from "../bridge/protocol";
+import type { InstrumentPreset, KnownPlugin, ProjectState } from "../bridge/protocol";
 import { Menu } from "../components/Menu";
 import { transport } from "../state/transport";
 import { Clip, type ClipEdit } from "./Clip";
@@ -24,12 +24,14 @@ type Props = {
   onSelectClip: (id: string | null) => void;
   onNotice: (message: string) => void;
   instrumentPresets: InstrumentPreset[];
+  /** Third-party instruments (VST3) for the + Track menu. */
+  instrumentPlugins: KnownPlugin[];
   onOpenEditor: (clipId: string) => void;
 };
 
 type DropTarget = { trackIndex: number; time: number };
 
-export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instrumentPresets, onOpenEditor }: Props) {
+export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
   const [view, setView] = useState({ left: 0, width: 800 });
@@ -186,6 +188,14 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
               ...instrumentPresets.map((p) => ({
                 label: `Instrument: ${p.name}`,
                 onSelect: () => send({ type: "track.add", kind: "instrument", preset: p.id }),
+              })),
+              ...(instrumentPlugins.length ? [{ separator: true as const }] : []),
+              ...instrumentPlugins.map((p) => ({
+                label: `${p.name} (${p.vendor || p.format})`,
+                onSelect: () =>
+                  send({ type: "track.add", kind: "instrument", plugin: p.id }).then((r) => {
+                    if (!r.ok) onNotice(r.error);
+                  }),
               })),
             ]}
           />

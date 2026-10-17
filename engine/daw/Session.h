@@ -3,6 +3,8 @@
 #include "daw/DawEngine.h"
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
+#include "daw/PluginLibrary.h"
+#include "daw/PluginWindows.h"
 #include "daw/PeakCache.h"
 #include "daw/Project.h"
 #include "daw/Recovery.h"
@@ -114,6 +116,8 @@ private:
     std::optional<recovery::Snapshot> pendingRecovery;
     std::unique_ptr<juce::FileChooser> chooser;
     Exporter exporter;
+    PluginLibrary pluginLibrary { daw.getEngine() };
+    PluginWindows pluginWindows;
     std::optional<te::ClipCopy> clipboard;
     te::MPESourceID auditionSource = te::createUniqueMPESourceID();
     juce::var clipboardTrackId;

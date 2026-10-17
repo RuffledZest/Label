@@ -17,6 +17,8 @@ target_sources(LabelApp PRIVATE
     daw/Exporter.cpp
     daw/Instruments.cpp
     daw/PeakCache.cpp
+    daw/PluginLibrary.cpp
+    daw/PluginWindows.cpp
     daw/Project.cpp
     daw/ProjectFormat.cpp
     daw/Recovery.cpp
@@ -39,7 +41,7 @@ target_compile_definitions(LabelApp PRIVATE
     # Tracktion Engine
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1
-    JUCE_PLUGINHOST_VST3=0) # plugin hosting arrives in M2
+    JUCE_PLUGINHOST_VST3=1)
 
 if(LABEL_UI_DEV_SERVER)
     target_compile_definitions(LabelApp PRIVATE LABEL_UI_DEV_SERVER_URL="${LABEL_UI_DEV_SERVER_URL}")

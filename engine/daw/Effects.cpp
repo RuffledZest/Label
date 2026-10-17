@@ -81,7 +81,11 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& id)
 juce::var describe (te::Plugin& plugin)
 {
     juce::Array<juce::var> params;
+    const auto external = dynamic_cast<te::ExternalPlugin*> (&plugin) != nullptr;
 
+    // Third-party plugins can have hundreds of parameters and come with their own window,
+    // so only built-in effects list their parameters for Label's generic editor.
+    if (! external)
     for (auto* p : plugin.getAutomatableParameters())
     {
         const auto range = p->getValueRange();
@@ -99,6 +103,7 @@ juce::var describe (te::Plugin& plugin)
                      { "type", plugin.getPluginType() },
                      { "name", labelName.isNotEmpty() ? labelName : plugin.getName() },
                      { "enabled", plugin.isEnabled() },
+                     { "external", external },
                      { "params", params } });
 }
 

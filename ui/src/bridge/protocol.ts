@@ -37,7 +37,7 @@ export type Command =
   | { type: "tempo.set"; bpm: number }
   // Tracks
   /** kind "instrument" creates the track with a built-in sound (preset id from app.info). */
-  | { type: "track.add"; kind?: "audio" | "instrument"; preset?: string }
+  | { type: "track.add"; kind?: "audio" | "instrument"; preset?: string; plugin?: string }
   | { type: "clip.addMidi"; trackId: Id; start: number; length: number }
   /** Plays a note through the track's instrument (piano-roll feedback); not an edit. */
   | { type: "track.audition"; id: Id; pitch: number; velocity?: number; durationMs?: number }
@@ -51,7 +51,19 @@ export type Command =
   /** -1 (left) .. 1 (right). gesture: a drag sends start, updates, end (one undo step). */
   | { type: "track.setPan"; id: Id; pan: number; gesture?: Gesture }
   // Effects (target: a track id or "master") and the master channel
-  | { type: "plugin.add"; target: Id | "master"; effect: string }
+  /** A built-in effect (effect id) or a third-party plugin (plugin id from plugins.list). */
+  | { type: "plugin.add"; target: Id | "master"; effect?: string; plugin?: string }
+  /** Opens a third-party plugin's own window. */
+  | { type: "plugin.openEditor"; id: Id }
+  // Third-party plugins (VST3)
+  | { type: "plugins.list" }
+  /** Scans the system plugin folders plus the user's; replies when finished. */
+  | { type: "plugins.scan"; folders?: string[] }
+  /** Asks for a folder to include in scans (remembered). */
+  | { type: "plugins.addFolder" }
+  | { type: "plugins.folders" }
+  /** Removes a plugin from the list (songs using it are untouched). */
+  | { type: "plugins.forget"; id: string }
   | { type: "plugin.remove"; id: Id }
   | { type: "plugin.setEnabled"; id: Id; on: boolean }
   | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
@@ -125,7 +137,10 @@ export type ClipState = AudioClipState | MidiClipState;
 
 export type PluginParam = { id: string; name: string; value: number; min: number; max: number; text: string };
 
-export type PluginState = { id: Id; type: string; name: string; enabled: boolean; params: PluginParam[] };
+/** external: a third-party plugin with its own window (params is empty for those). */
+export type PluginState = { id: Id; type: string; name: string; enabled: boolean; external: boolean; params: PluginParam[] };
+
+export type KnownPlugin = { id: string; name: string; vendor: string; instrument: boolean; format: string };
 
 export type EffectType = { id: string; name: string };
 
@@ -181,6 +196,11 @@ export type Replies = {
   "transport.toggle": { playing: boolean };
   "track.add": { id: Id };
   "plugin.add": { id: Id };
+  "plugins.list": { plugins: KnownPlugin[]; scanning: boolean };
+  "plugins.scan": { count: number; plugins: KnownPlugin[] };
+  "plugins.addFolder": { folder?: string; cancelled?: boolean };
+  "plugins.folders": { folders: string[] };
+  "plugins.forget": { plugins: KnownPlugin[] };
   "clip.addMidi": { id: Id };
   "clip.split": { id: Id };
   "clip.paste": { id: Id };
@@ -203,6 +223,8 @@ export type Events = {
   "audio.device": AudioDeviceInfo | null;
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */
   "app.openRequested": { path: string };
+  /** Plugin scan progress: the file being scanned and 0..1. */
+  "plugins.scanProgress": { name: string; progress: number };
   /** Export progress, 0..1, about 10 times a second while rendering. */
   "export.progress": { progress: number };
   /** The user tried to close the window with unsaved changes. */

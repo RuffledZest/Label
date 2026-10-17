@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
-import type { AudioDeviceInfo, EffectType, InstrumentPreset } from "./bridge/protocol";
+import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Dialog, Notice } from "./components/Dialog";
 import { AudioSettings } from "./settings/AudioSettings";
 import { ExportDialog } from "./settings/ExportDialog";
+import { PluginsDialog } from "./settings/PluginsDialog";
 import { PianoRoll } from "./pianoroll/PianoRoll";
 import { Mixer } from "./mixer/Mixer";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
@@ -29,6 +30,9 @@ export function App() {
   const [editorClipId, setEditorClipId] = useState<string | null>(null);
   const [mixerOpen, setMixerOpen] = useState(false);
   const [effectTypes, setEffectTypes] = useState<EffectType[]>([]);
+  const [knownPlugins, setKnownPlugins] = useState<KnownPlugin[]>([]);
+  const [pluginsOpen, setPluginsOpen] = useState(false);
+  const openPlugins = useCallback(() => setPluginsOpen(true), []);
   const toggleMixer = useCallback(() => {
     setEditorClipId(null);
     setMixerOpen((m) => !m);
@@ -53,7 +57,7 @@ export function App() {
   );
 
   const openAudioSettings = useCallback(() => setSettingsOpen(true), []);
-  const actions = useActions({ project, selectedClipId, setSelectedClipId, report, switchSong, openAudioSettings, openExport, toggleMixer });
+  const actions = useActions({ project, selectedClipId, setSelectedClipId, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins });
 
   useEffect(() => {
     if (!connected) return;
@@ -66,6 +70,7 @@ export function App() {
       setPresets(reply.instrumentPresets);
       setEffectTypes(reply.effects);
     });
+    send({ type: "plugins.list" }).then((reply) => reply.ok && setKnownPlugins(reply.plugins));
     const offs = [
       on("audio.device", setAudio),
       on("app.notice", ({ message }) => setNotice(message)),
@@ -118,6 +123,7 @@ export function App() {
       <TransportBar project={project} actions={actions} hasSelection={selectedClipId !== null} mixerOpen={mixerOpen} />
 
       <Arrange project={project} selectedClipId={selectedClipId} onSelectClip={setSelectedClipId} onNotice={setNotice} instrumentPresets={presets}
+        instrumentPlugins={knownPlugins.filter((p) => p.instrument)}
         onOpenEditor={(id) => {
           setSelectedClipId(id);
           setMixerOpen(false);
@@ -126,7 +132,7 @@ export function App() {
       />
 
       {editorClipId && <PianoRoll project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice} />}
-      {mixerOpen && !editorClipId && <Mixer project={project} effects={effectTypes} onClose={() => setMixerOpen(false)} />}
+      {mixerOpen && !editorClipId && <Mixer project={project} effects={effectTypes} plugins={knownPlugins.filter((p) => !p.instrument)} onClose={() => setMixerOpen(false)} onNotice={setNotice} />}
 
       <footer className="status-bar">
         <button type="button" className="status-device" onClick={openAudioSettings} title="Audio Settings (Ctrl+,)">
@@ -181,6 +187,7 @@ export function App() {
       )}
 
       {settingsOpen && <AudioSettings onClose={() => setSettingsOpen(false)} />}
+      {pluginsOpen && <PluginsDialog plugins={knownPlugins} onPluginsChanged={setKnownPlugins} onClose={() => setPluginsOpen(false)} />}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} />}
 
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}

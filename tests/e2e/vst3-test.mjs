@@ -1,0 +1,106 @@
+import { fileURLToPath } from "node:url";
+// VST3 hosting in the app with the test plugins from tests/fixtures: scan, add an effect from
+// the mixer menu, open its own window, add a VST3 instrument track from + Track, export, and
+// clean up (the test plugins are removed from the user's plugin list afterwards).
+// Usage: node vst3-test.mjs   (app running with the DevTools port)
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { connect, sleep } from "./cdp.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const scratch = path.join(here, ".work");
+const fixtures = path.resolve(here, "..", "..", "build", "windows", "tests", "fixtures");
+const app = await connect();
+const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
+const hasWindow = (title) =>
+  execSync(`powershell -NoProfile -File "${path.join(here, "has-window.ps1")}" "${title}"`).toString().trim() === "True";
+
+if (!fs.existsSync(fixtures)) {
+  console.log("FAIL  test plugins not built (cmake --build --preset windows-debug builds them)");
+  process.exit(0);
+}
+
+await app.send({ type: "project.new", discardChanges: true });
+
+// Scan the test-plugin folder (plus the system folders).
+const scan = await app.send({ type: "plugins.scan", folders: [fixtures] });
+const gain = scan.plugins?.find((p) => p.name === "Label Test Gain");
+const synth = scan.plugins?.find((p) => p.name === "Label Test Synth");
+check("scanning finds the test VST3s", scan.ok && gain && synth, scan.error ?? scan.plugins?.map((p) => p.name).join(", "));
+
+// Reload so the menus know the new plugins (the UI fetches the list at start).
+await app.evaluate("location.reload(), true");
+await sleep(3000);
+app.close();
+const app2 = await connect();
+const box2 = (js) => app2.evaluate(`JSON.stringify((${js})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+const click2 = async (b) => {
+  for (const type of ["mousePressed", "mouseReleased"])
+    await app2.call("Input.dispatchMouseEvent", { type, x: b.left + b.width / 2, y: b.top + b.height / 2, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+  await sleep(400);
+};
+// Waits up to 5 s for an element to exist (the reloaded page fetches the plugin list after start).
+const waitBox = async (js) => {
+  for (let i = 0; i < 50; i++) {
+    const b = await box2(js);
+    if (b) return b;
+    await sleep(100);
+  }
+  return null;
+};
+const state2 = async () => (await app2.send({ type: "project.state" })).state;
+
+// + Track: the VST3 instrument is in the menu.
+await sleep(1000); // plugins.list reply
+await click2(await waitBox(`document.querySelector(".add-track")`));
+const synthItem = await waitBox(`[...document.querySelectorAll("[role=menuitem]")].find(e => e.textContent.startsWith("Label Test Synth"))`);
+check("+ Track lists the VST3 instrument", synthItem !== null);
+if (!synthItem) process.exit(0);
+await click2(synthItem);
+let s = await state2();
+const track = s.tracks.find((t) => t.name === "Label Test Synth");
+check("choosing it creates an instrument track with the plugin", track && track.kind === "instrument" && track.plugins[0]?.external, JSON.stringify(track?.plugins));
+
+// Notes, then the VST3 effect from the mixer's + Effect menu.
+const clip = await app2.send({ type: "clip.addMidi", trackId: track.id, start: 0, length: 2 });
+await app2.send({ type: "clip.setNotes", id: clip.id, notes: [{ pitch: 69, start: 0, length: 3, velocity: 100 }] });
+await app2.call("Input.dispatchKeyEvent", { type: "keyDown", key: "x", code: "KeyX", windowsVirtualKeyCode: 88 });
+await app2.call("Input.dispatchKeyEvent", { type: "keyUp", key: "x", code: "KeyX", windowsVirtualKeyCode: 88 });
+await sleep(500);
+await click2(await box2(`document.querySelector(".strip:not(.strip-master) .insert-add")`));
+await click2(await waitBox(`[...document.querySelectorAll("[role=menuitem]")].find(e => e.textContent === "Label Test Gain")`));
+s = await state2();
+const fx = s.tracks[0].plugins.find((p) => p.name === "Label Test Gain");
+check("+ Effect lists and adds the VST3 effect", !!fx);
+
+// Clicking it opens the plugin's own window.
+await click2(await box2(`[...document.querySelectorAll(".insert-name")].find(e => e.textContent === "Label Test Gain")`));
+await sleep(800);
+check("clicking a VST3 effect opens its own window", hasWindow("Label Test Gain"));
+
+// Removing the plugin closes its window without crashing.
+await app2.send({ type: "plugin.remove", id: fx.id });
+await sleep(800);
+check("removing the plugin closes its window", !hasWindow("Label Test Gain"));
+check("the app is still running", (await app2.send({ type: "project.state" })).ok);
+
+// Export: the VST3 synth is heard.
+const out = path.join(scratch, "vst3.wav");
+fs.rmSync(out, { force: true });
+const exp = await app2.send({ type: "project.export", format: "wav", bitDepth: 32, sampleRate: 48000, path: out });
+let peak = 0;
+if (exp.ok) {
+  const buf = fs.readFileSync(out);
+  for (let i = buf.indexOf("data") + 8; i + 4 <= buf.length; i += 4) peak = Math.max(peak, Math.abs(buf.readFloatLE(i)));
+}
+check("an export plays the VST3 instrument", exp.ok && peak > 0.2, `peak ${peak.toFixed(3)}`);
+
+// Clean up: take the test plugins off the user's plugin list.
+await app2.send({ type: "project.new", discardChanges: true });
+for (const p of [gain, synth]) if (p) await app2.send({ type: "plugins.forget", id: p.id });
+const after = await app2.send({ type: "plugins.list" });
+check("test plugins removed from the plugin list again", !after.plugins.some((p) => p.name.startsWith("Label Test")));
+
+console.log(app2.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
+app2.close();

@@ -35,6 +35,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen }: Prop
             { label: "Export…", shortcut: "Ctrl+E", onSelect: actions.exportSong },
             { separator: true },
             { label: "Audio Settings…", shortcut: "Ctrl+,", onSelect: actions.audioSettings },
+            { label: "Plugins…", onSelect: actions.plugins },
           ]}
         />
         <Menu
