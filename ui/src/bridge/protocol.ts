@@ -35,6 +35,15 @@ export type Command =
   | { type: "transport.toggle" }
   | { type: "transport.seek"; time: number }
   | { type: "tempo.set"; bpm: number }
+  /** Beats per bar (1..16) and the beat's note value (2, 4, 8 or 16). */
+  | { type: "timeSignature.set"; numerator: number; denominator: number }
+  /** Looping on: playback goes back to the start at the song's end. Off: it stops there. */
+  | { type: "transport.setLoop"; on: boolean }
+  /** The click on every beat while playing (not exported). */
+  | { type: "metronome.set"; on: boolean }
+  /** The end marker, in seconds; null makes it automatic again (4 s after the last clip).
+      A drag sends a gesture (one undo step). */
+  | { type: "song.setEnd"; time: number | null; gesture?: Gesture }
   // Tracks
   /** kind "instrument" creates the track with a built-in sound (preset id from app.info) or a
       plugin; kind "bus" creates a bus (effects only, fed by sends), optionally with a built-in effect. */
@@ -258,6 +267,12 @@ export type ProjectState = {
   timeSignature: [number, number];
   /** End of the last clip, in seconds. */
   length: number;
+  /** Where the song ends (seconds): playback loops or stops there, exports stop there. */
+  end: number;
+  /** True while the end follows the song (4 s after the last clip) rather than where the user put it. */
+  endAuto: boolean;
+  loop: boolean;
+  metronome: boolean;
   master: { volumeDb: number; plugins: PluginState[] };
   /** Unsaved work left by a session that ended unexpectedly. */
   recovery: { name: string; savedAt: string } | null;

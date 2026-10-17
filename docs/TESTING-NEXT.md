@@ -6,6 +6,36 @@ Build first: `cmake --build --preset windows-debug`, then run
 
 ## Ready now
 
+### M4 review fixes (18 Oct) — waiting for your review
+**Listen first:** `Downloads\LabelOutputFiles\M4 review fixes\` has both demo songs rebuilt with the
+fixes. The old WAVs are still one folder up, so you can compare.
+
+- [ ] **The rough "sore throat / radio static" sound is gone.** It came from Label's analysis of
+      Teto's recordings, not from her: on some sounds (すぃ si, うぃ wi, ずぃ zi, the ones English uses
+      most) a step in the WORLD vocoder decided the vowel was noise and replaced it with a whisper. The
+      last "see" of Amazing Grace was almost entirely noise; it's now a clean note. Across all 1,245 of Teto's sounds
+      only her breath and whisper sounds still measure as noise, as they should. Listen for any word
+      that still sounds hoarse and tell me which.
+- [ ] **Clearer English.** Final consonants are now just the consonant ("that" = da-t, not
+      da-to; "sweet" = s-wee-t), and "th" in "the/that" is a d. It still has a Japanese accent: Teto
+      only ever recorded Japanese sounds. Native English needs an English voicebank (see below).
+- [ ] **End marker.** The yellow **End** flag in the ruler is where the song ends. Until you move it,
+      it sits 4 seconds after the last clip and follows the song. Drag it anywhere (snaps to the grid,
+      Alt for free); everything after it is dimmed, doesn't play and isn't exported. Double-click it to
+      make it automatic again. Arrow keys move it by a bar when it's focused.
+- [ ] **Loop** (the ⟳ button next to Play, or L): on by default, playback goes back to the start at
+      the End flag. Off: it stops there.
+- [ ] **Metronome** (the metronome button next to the tempo, or K): a click on every beat while
+      playing. It's never in exports.
+- [ ] **Time signature:** click 4/4 next to the tempo for 3/4, 6/8, etc. Amazing Grace is now in 3/4,
+      so its grid matches the music.
+- [ ] **New song screen:** an empty song now shows how to start (an instrument, a vocal, or audio).
+
+**English with an English voice (your call, later):** Label can already load any UTAU voicebank,
+but only sings it the Japanese way. Supporting English voicebanks (ARPAsing first, it uses the same
+dictionary) would give native English with a voice recorded in English. DiffSinger (M6) English
+voices would be better still.
+
 ### M4: Vocal Editor (new, 17 Oct) — waiting for your review
 **Listen first:** `Downloads\LabelOutputFiles\M4 Sakura (Teto).wav` (Japanese) and
 `M4 Amazing Grace (Teto, English).wav` (English), both public-domain songs with drums, bass, keys,

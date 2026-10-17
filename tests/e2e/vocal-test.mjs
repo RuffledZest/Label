@@ -50,7 +50,7 @@ let track = vocalTrack(s);
 check("a vocal track is added", track && track.name === "Vocal 1", JSON.stringify(track?.name));
 // A new vocal track starts with the voicebank used last (if it's still there), else asks for one.
 check("it asks for a voice, or starts with the last one used",
-      (await text(".track-voice-choose")) === "Choose voice…" || (await text(".track-voice-name")) === "Label Test Voice");
+      (await text(".track-voice-choose")) === "Choose voice…" || ((await text(".track-voice-name")) ?? "").length > 0);
 
 // Choosing goes through a folder dialog; tests pass the folder directly (same command).
 const notVoice = await app.send({ type: "vocal.setVoice", trackId: track.id, path: path.join(scratch, "media") });

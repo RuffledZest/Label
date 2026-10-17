@@ -13,6 +13,7 @@ struct Unit
     const OtoEntry* oto = nullptr;  // nullptr: the bank has nothing for this lyric (silent)
     juce::String alias;
     size_t firstNote = 0, lastNote = 0;
+    bool consonantOnly = false;     // see VocalNote::consonantOnly
 };
 
 /** The Japanese phonemizer: picks a voicebank sound for each note of a phrase.
@@ -24,6 +25,9 @@ struct Unit
     The lyric as typed is tried before its kana form, so banks with romaji or
     English aliases work too. CV banks only have the "か" form; VCV banks sound
     smoother because each sound already contains the join from the previous vowel.
+
+    A consonant-only note (English) leaves no vowel behind, so the sound after it starts
+    fresh ("- た"), not from a vowel that wasn't sung.
 
     If nothing matches, it falls back to the lyric's plain vowel ("あ") so the line
     keeps going, and adds the lyric to `missing`. */

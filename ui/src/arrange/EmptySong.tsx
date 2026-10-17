@@ -1,0 +1,65 @@
+import { send } from "../bridge/client";
+import type { InstrumentPreset } from "../bridge/protocol";
+
+type Props = {
+  presets: InstrumentPreset[];
+  onImport: () => void;
+  onOpen: () => void;
+  onNotice: (message: string) => void;
+};
+
+/** What an empty song shows: the ways to start, and where the song's basics live. */
+export function EmptySong({ presets, onImport, onOpen, onNotice }: Props) {
+  const add = (command: Parameters<typeof send>[0]) =>
+    send(command).then((r) => {
+      if (!r.ok) onNotice(r.error);
+    });
+
+  return (
+    <section className="empty-song" aria-labelledby="empty-song-title">
+      <h2 id="empty-song-title">Start a song</h2>
+
+      <div className="empty-song-options">
+        <div className="empty-song-option">
+          <h3>Play an instrument</h3>
+          <p>A track of notes you draw in the piano roll.</p>
+          <div className="empty-song-chips">
+            {presets.map((p) => (
+              <button key={p.id} type="button" className="chip" onClick={() => add({ type: "track.add", kind: "instrument", preset: p.id })}>
+                {p.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="empty-song-option">
+          <h3>Write a vocal</h3>
+          <p>Notes with lyrics, sung by a UTAU voicebank you have.</p>
+          <div className="empty-song-chips">
+            <button type="button" className="chip" onClick={() => add({ type: "track.add", kind: "vocal" })}>
+              Vocal track
+            </button>
+          </div>
+        </div>
+
+        <div className="empty-song-option">
+          <h3>Use recordings</h3>
+          <p>Audio files: loops, drums, stems. Or drop them on the timeline.</p>
+          <div className="empty-song-chips">
+            <button type="button" className="chip" onClick={onImport}>
+              Import audio… <kbd>Ctrl+I</kbd>
+            </button>
+            <button type="button" className="chip" onClick={onOpen}>
+              Open a song… <kbd>Ctrl+O</kbd>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p className="empty-song-tips">
+        Set the tempo and time signature at the top. <kbd>K</kbd> turns the click on, <kbd>L</kbd> loops at the song's
+        end (the End flag in the ruler), <kbd>Space</kbd> plays.
+      </p>
+    </section>
+  );
+}

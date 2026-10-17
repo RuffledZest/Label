@@ -17,15 +17,18 @@ target_sources(LabelTests PRIVATE
     unit/EffectsTests.cpp
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
+    unit/SongEndTests.cpp
     unit/TestVoice.cpp
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp
+    unit/VoiceDiagnosis.cpp
     # Engine code under test
     ${CMAKE_SOURCE_DIR}/engine/daw/Effects.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Exporter.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Instruments.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Sends.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/SongEnd.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/PeakCache.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/PluginLibrary.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp

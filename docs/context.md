@@ -109,3 +109,21 @@ ecosystem, standalone + plugin modes.
 - Pitch curves are stored as cents relative to the automatic line, so a drawn scoop follows its
   notes when they move. Curves belong to the clip, in beats, like notes.
 - Gender: positive = deeper (formants down), as UTAU's g flag; the lane says "Younger ↔ Deeper".
+
+## M4 review (18 Oct 2026)
+- The owner heard both demo songs: English was barely recognisable ("that" sounded like "dousaa")
+  and many syllables had a hoarse, radio-static sound. Cause of the static (measured, not guessed,
+  with tests/unit/VoiceDiagnosis.cpp on Teto): WORLD's D4C "LoveTrain" voicing test turned voiced
+  vowels of some sounds (すぃ, うぃ, ずぃ) into pure noise. Label now runs that test on the
+  consonant part of each sound only (switching it off entirely made consonant bursts buzz and clip). The final "see" went from periodicity 0.22 to 0.955.
+- English research (Reddit/UTAU wiki/OpenUtau): a Japanese voicebank always sings English with a
+  Japanese accent; OpenUtau's "EN to JA" phonemizer works the same way as ours. Done now: final and
+  cluster consonants sung as consonants only (VocalNote::consonantOnly), "th" as d. Native English
+  needs English voicebanks (ARPAsing/VCCV/CVVC, Pro) or DiffSinger English voices (M6).
+- Song end marker (owner's request): every song has an end; automatic = 4 s after the last clip
+  until dragged; playback loops back to the start there by default (the owner asked for repeat),
+  or stops there with looping off; the part after it is dimmed and not exported. Stored in
+  project.json "playback" (optional fields, no version bump), on the edit so it is undoable.
+- The owner found the app empty on first open and missed a metronome: added a start panel for empty
+  songs, a metronome toggle (K, never exported) and a time-signature menu.
+- Later (owner's idea): a GarageBand-style instrument browser you can play (feature-spec.md, Pro).

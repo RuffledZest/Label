@@ -1,6 +1,7 @@
 #include "daw/Session.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
+#include "daw/SongEnd.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -421,6 +422,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("An export is already running."));
 
         Exporter::Settings settings;
+        settings.endSeconds = songend::manualEnd (edit);
         settings.format = c["format"].isString() ? c["format"].toString() : juce::String ("wav");
         settings.bitDepth = (int) number (c["bitDepth"], 24.0);
         settings.sampleRate = number (c["sampleRate"], 48000.0);
@@ -478,7 +480,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     }
 
     // ---- Transport ---------------------------------------------------------
-    if (type == "transport.play")     { transport.play (false); return reply (ok()); }
+    // Play from where the playhead is; from the start if it is at or past the song's end.
+    const auto play = [&]
+    {
+        songend::sync (edit);
+
+        if (transport.getPosition().inSeconds() >= songend::effectiveEnd (edit) - 0.01)
+            transport.setPosition (tracktion::TimePosition());
+
+        transport.play (false);
+    };
+
+    if (type == "transport.play")     { play(); return reply (ok()); }
     if (type == "transport.stop")     { transport.stop (false, false); return reply (ok()); }
 
     if (type == "transport.toggle")
@@ -486,7 +499,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (transport.isPlaying())
             transport.stop (false, false);
         else
-            transport.play (false);
+            play();
 
         return reply (ok ({ { "playing", transport.isPlaying() } }));
     }
@@ -497,7 +510,55 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    if (type == "transport.setLoop")
+    {
+        songend::setLooping (edit, (bool) c["on"]);
+        songend::sync (edit);
+        return reply (ok());
+    }
+
+    if (type == "metronome.set")
+    {
+        songend::setMetronome (edit, (bool) c["on"]);
+        return reply (ok());
+    }
+
+    // The end marker: a time in seconds, or null to make it automatic again. A drag sends
+    // a gesture (one undo step).
+    if (type == "song.setEnd")
+    {
+        const auto gesture = c["gesture"].toString();
+
+        if (gesture.isEmpty())
+            beginEdit (c["time"].isVoid() ? "Reset Song End" : "Move Song End");
+        else
+            beginGesture ("song/end", gesture, "Move Song End");
+
+        if (c["time"].isVoid() || c["time"].isUndefined())
+            songend::setManualEnd (edit, std::nullopt, &undo());
+        else
+            songend::setManualEnd (edit, number (c["time"], 0.0), &undo());
+
+        songend::sync (edit);
+        return reply (ok());
+    }
+
     // ---- Tempo -------------------------------------------------------------
+    if (type == "timeSignature.set")
+    {
+        const auto numerator = (int) number (c["numerator"], 0.0);
+        const auto denominator = (int) number (c["denominator"], 0.0);
+
+        if (numerator < 1 || numerator > 16 || ! (denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16))
+            return reply (fail ("Time signatures go from 1 to 16 beats of a half, quarter, eighth or sixteenth note."));
+
+        beginEdit ("Change Time Signature");
+        auto* timeSig = edit.tempoSequence.getTimeSig (0);
+        timeSig->numerator = numerator;
+        timeSig->denominator = denominator;
+        return reply (ok());
+    }
+
     if (type == "tempo.set")
     {
         const auto bpm = number (c["bpm"], 0.0);
@@ -1852,6 +1913,10 @@ juce::var Session::snapshot()
                      { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },
                      { "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() } },
                      { "length", edit.getLength().inSeconds() },
+                     { "end", songend::effectiveEnd (edit) },
+                     { "endAuto", ! songend::manualEnd (edit).has_value() },
+                     { "loop", songend::isLooping (edit) },
+                     { "metronome", songend::isMetronomeOn (edit) },
                      { "recovery", describeRecovery() },
                      { "master", [&]
                        {
@@ -1913,6 +1978,7 @@ void Session::handleAsyncUpdate()
 {
     pluginWindows.closeOrphans();
     updateVocals();
+    songend::sync (project->getEdit());
 
     const auto state = snapshot();
     const auto text = juce::JSON::toString (state, true);
@@ -1988,6 +2054,7 @@ juce::var Session::tick()
     if (project == nullptr)
         return {};
 
+    songend::enforce (project->getEdit());
     auto& transport = project->getEdit().getTransport();
     const auto playing = transport.isPlaying();
 

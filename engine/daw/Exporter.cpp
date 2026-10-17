@@ -41,8 +41,9 @@ void Exporter::start (te::Edit& edit, const Settings& s, const juce::File& desti
     params.bitDepth = s.bitDepth;
     params.sampleRateForAudio = s.sampleRate;
     // The renderer doesn't extend the range itself; add the tail here so reverbs finish.
-    const auto tail = tracktion::TimeDuration::fromSeconds (s.tailSeconds);
-    params.time = { tracktion::TimePosition(), edit.getLength() + tail };
+    const auto tail = tracktion::TimeDuration::fromSeconds (s.endSeconds.has_value() ? 0.0 : s.tailSeconds);
+    const auto end = s.endSeconds.has_value() ? tracktion::TimePosition::fromSeconds (*s.endSeconds) : tracktion::toPosition (edit.getLength() + tail);
+    params.time = { tracktion::TimePosition(), end };
     params.endAllowance = tail;
     params.tracksToDo = te::toBitSet (te::getAllTracks (edit));
     params.usePlugins = true;

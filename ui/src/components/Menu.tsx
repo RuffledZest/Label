@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import "./menu.css";
 
 export type MenuItem =
-  | { label: string; shortcut?: string; disabled?: boolean; onSelect: () => void }
+  /** checked: one of a set of choices (a ✓ marks the current one). */
+  | { label: string; shortcut?: string; disabled?: boolean; checked?: boolean; onSelect: () => void }
   | { separator: true };
 
 /**
@@ -23,7 +24,7 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
   const listRef = useRef<HTMLDivElement>(null);
   const id = useId();
 
-  const entries = () => [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
+  const entries = () => [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not(:disabled)") ?? [])];
 
   useEffect(() => {
     if (!open) return;
@@ -97,7 +98,8 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
               <button
                 key={item.label}
                 type="button"
-                role="menuitem"
+                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-checked={item.checked}
                 className="menu-item"
                 disabled={item.disabled}
                 onClick={() => {
@@ -107,6 +109,11 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
               >
                 <span>{item.label}</span>
                 {item.shortcut && <kbd>{item.shortcut}</kbd>}
+                {item.checked && (
+                  <svg className="menu-check" viewBox="0 0 12 12" aria-hidden="true">
+                    <path d="M2.5 6.5l2.5 2.5 4.5-5.5" />
+                  </svg>
+                )}
               </button>
             ),
           )}

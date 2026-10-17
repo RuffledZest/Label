@@ -189,11 +189,45 @@
   outline-offset: 0;
 }
 
+.tempo-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .time-signature {
+  height: 30px;
+  min-width: 2.75rem;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  color: var(--text-muted);
+  font: inherit;
   font-size: 0.875rem;
   font-weight: 600;
-  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+}
+
+.time-signature:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+@media (hover: hover) {
+  .time-signature:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+}
+
+/* Loop and metronome: lit in the accent colour while on. */
+.toggle-button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  color: color-mix(in oklab, var(--accent) 70%, var(--text));
 }
 
 /* ── Master meter ────────────────────────────────────── */

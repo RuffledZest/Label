@@ -128,6 +128,8 @@ export function App() {
 
       <Arrange project={project} selection={selection} onSelect={setSelection} onNotice={setNotice} instrumentPresets={presets}
         instrumentPlugins={knownPlugins.filter((p) => p.instrument)}
+        onImport={actions.importAudio}
+        onOpenSong={actions.open}
         onOpenEditor={(id) => {
           setSelection([id]);
           setMixerOpen(false);
@@ -257,6 +259,8 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       if (e.key === "Home" || e.key === "Enter") return handle(actions.goToStart);
       if (e.key === "Escape") return ref.current.setSelection([]);
       if (key === "x") return handle(actions.toggleMixer);
+      if (key === "l") return handle(actions.toggleLoop);
+      if (key === "k") return handle(actions.toggleMetronome);
       if (hasSelection && (e.key === "Delete" || e.key === "Backspace")) return handle(actions.deleteClip);
       if (hasSelection && key === "s" && !e.shiftKey) return handle(actions.split);
     };

@@ -101,6 +101,7 @@ function shape(notes) {
 async function makeSong(song) {
   await must({ type: "project.new", discardChanges: true });
   await must({ type: "tempo.set", bpm: song.bpm });
+  await must({ type: "timeSignature.set", numerator: song.beatsPerBar, denominator: 4 });
   const beat = 60 / song.bpm;
   const bar = song.beatsPerBar * beat;
   const media = path.join(outDir, `${song.name} media`);
@@ -195,7 +196,7 @@ const sakuraMelody = sakuraLines.flatMap((line) => {
   return [...line.slice(0, -1), [last[0], last[1] - 0.5, last[2]], [null, 0.5]];
 });
 await makeSong({
-  name: "M4 Sakura (Teto)",
+  name: "Sakura (Teto)",
   language: "ja",
   bpm: 72,
   beatsPerBar: 4,
@@ -227,7 +228,7 @@ const grace = [
   [G4, 6, "see"],
 ];
 await makeSong({
-  name: "M4 Amazing Grace (Teto, English)",
+  name: "Amazing Grace (Teto, English)",
   language: "en",
   bpm: 76,
   beatsPerBar: 3,

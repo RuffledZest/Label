@@ -543,3 +543,180 @@
     transform: none;
   }
 }
+
+/* ── Song end ────────────────────────────────────────── */
+
+/* The flag hangs left of the line, so the dimmed area after it never covers it. */
+.end-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  z-index: 2;
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.end-marker::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--signal-warn);
+}
+
+.end-marker-flag {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  padding: 0 6px;
+  border-radius: 4px 0 0 4px;
+  background: var(--signal-warn);
+  color: #1a1505;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  user-select: none;
+  transition: background-color 120ms var(--ease-out), transform 100ms var(--ease-out);
+}
+
+/* Automatic: quieter, so a placed end reads as a decision. */
+.end-marker[data-auto="true"] .end-marker-flag {
+  background: color-mix(in oklab, var(--signal-warn) 55%, var(--surface-2));
+}
+
+.end-marker[data-auto="true"]::after {
+  background: color-mix(in oklab, var(--signal-warn) 55%, transparent);
+}
+
+.end-marker[data-dragging="true"] .end-marker-flag,
+.end-marker:active .end-marker-flag {
+  transform: scale(1.05);
+}
+
+.end-marker:focus-visible .end-marker-flag {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Past the end: dimmed and faintly hatched. It doesn't play or export. */
+.past-end {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background:
+    repeating-linear-gradient(135deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 9px),
+    rgb(0 0 0 / 0.5);
+  pointer-events: none;
+}
+
+/* ── Empty song ──────────────────────────────────────── */
+
+.empty-song-place {
+  position: absolute;
+  top: 0;
+  width: min(100%, 52rem);
+  padding: 2rem 1.5rem;
+}
+
+.empty-song {
+  cursor: default;
+}
+
+.empty-song h2 {
+  margin: 0 0 1rem;
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.empty-song-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+}
+
+.empty-song-option {
+  padding: 0.875rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-1);
+}
+
+.empty-song-option h3 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.empty-song-option p {
+  margin: 0.125rem 0 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+.empty-song-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out), transform 100ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .chip:hover {
+    background: var(--surface-3);
+  }
+}
+
+.chip:active {
+  transform: scale(0.97);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.empty-song kbd {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.6875rem;
+}
+
+.empty-song-tips {
+  margin: 1rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .end-marker-flag {
+    transition: none;
+  }
+}

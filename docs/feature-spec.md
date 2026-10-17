@@ -50,7 +50,7 @@ All processing in 32-bit float; export defaults to 24-bit WAV at the project sam
 | --- | --- | --- | --- |
 | Mixer | Channel strips: fader, pan, mute/solo, meters, insert slots, sends to buses, master bus | Sidechain routing, pre/post sends, phase invert, LUFS metering | Surround/immersive mixing |
 | Built-in effects | EQ, compressor, reverb, delay, limiter, gain | De-esser, gate, saturation, chorus/flanger, vocal pitch correction | Channel-strip presets, linked macro controls (like Smart Controls) |
-| Instruments | Basic subtractive synth, sampler, drum sampler | Wavetable synth, multi-sample instruments, drum machine with patterns | Generative drummer / session players |
+| Instruments | Basic subtractive synth, sampler, drum sampler | Wavetable synth, multi-sample instruments, drum machine with patterns; an instrument browser you can play (GarageBand-style: sounds by category, on-screen keyboard and pads, a few big controls per sound; owner asked, 18 Oct 2026) | Generative drummer / session players |
 | Plugin hosting | VST3 (Windows), plugin scan + blocklist | CLAP and AU (macOS), plugin delay compensation, sandboxed scanning, plugin crash isolation per process | — |
 | Automation | Volume, pan, plugin parameters; draw and edit points | Read/write/touch/latch modes, curve shapes | Modulators (LFO, envelope) on any parameter |
 | Export | Mixdown to WAV/FLAC (16/24/32-bit, 44.1–192 kHz), MP3 | Stem export per track or bus, export a range, normalize/dither | Batch export, loudness targets per platform |
@@ -90,6 +90,7 @@ Both engines sit behind one interface: notes + lyrics + parameter curves in, aud
 - **Render pipeline (same as UTAU/OpenUtau):** phonemizer turns notes + lyrics into sample units → resampler loads each sample, changes its pitch and duration, applies flags → wavtool joins the slices with overlaps into one audio stream.
 - **Our resampler:** built in, using the WORLD vocoder (analyses pitch, spectral envelope and aperiodicity, then resynthesises at the new pitch). This mirrors OpenUtau's built-in WORLDLINE-R approach, which fuses resampler and wavtool and enables smoother pitch curves than classic external resamplers.
 - **Phonemizers needed first:** Japanese CV (Teto, Rei), Japanese VCV, CVVC; English (ARPAsing) in Pro.
+- **English with Japanese voicebanks (built in M4):** words from the CMU dictionary, sung with the nearest Japanese sounds; final and cluster consonants are sung as consonants only ("that" = da-t, not da-to), the way OpenUtau's "EN to JA" phonemizer and UTAU English covers do it. It always keeps a Japanese accent: the voice was never recorded saying English sounds (th, r, æ, final consonants). Native-sounding English needs a voicebank recorded in English: ARPAsing (CMU phonemes directly), VCCV English or CVVC English banks for UTAU (Pro), or an English DiffSinger voice (best, M6). Owner review, 18 Oct 2026.
 - **Text encoding:** many older voicebanks store oto.ini and character.txt in Shift-JIS; detect and decode it.
 
 ### DiffSinger (neural), Pro

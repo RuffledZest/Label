@@ -1,4 +1,5 @@
 #include "daw/ProjectFormat.h"
+#include "daw/SongEnd.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
 #include "daw/Vocals.h"
@@ -209,6 +210,14 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
     set (tempo, "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() });
     set (project, "tempo", tempo);
 
+    // The end marker (absent = automatic), looping and the metronome.
+    auto playback = object();
+    if (const auto end = songend::manualEnd (edit))
+        set (playback, "end", *end);
+    set (playback, "loop", songend::isLooping (edit));
+    set (playback, "metronome", songend::isMetronomeOn (edit));
+    set (project, "playback", playback);
+
     auto master = object();
     if (auto mv = edit.getMasterVolumePlugin())
         set (master, "volumeDb", mv->getVolumeDb());
@@ -315,6 +324,11 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         timeSig->numerator = juce::jlimit (1, 32, (int) sig->getReference (0));
         timeSig->denominator = juce::jlimit (1, 32, (int) sig->getReference (1));
     }
+
+    const auto& playback = project["playback"];
+    songend::setManualEnd (edit, playback.hasProperty ("end") ? std::optional<double> (number (playback, "end", 0.0)) : std::nullopt, nullptr);
+    songend::setLooping (edit, playback.hasProperty ("loop") ? (bool) playback["loop"] : true);
+    songend::setMetronome (edit, (bool) playback["metronome"]);
 
     if (auto mv = edit.getMasterVolumePlugin())
         mv->setVolumeDb ((float) number (project["master"], "volumeDb", 0.0));

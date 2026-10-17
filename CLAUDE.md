@@ -116,6 +116,14 @@ up in the CMU Pronouncing Dictionary (external/cmudict, embedded via cmake/cmudi
 the voicebank's Japanese sounds (engine/vocal/english, applied in vocals::updateRenderer).
 project.json is version 6. Demo songs: tools/demos/make-demo-songs.mjs (public-domain songs only).
 
+M4 review (18 Oct 2026, owner listened to the demos): fixed the hoarse/static sound (WORLD D4C's
+voicing test now runs on consonants only, AnalysisCache::analyse in Synthesizer.cpp; measure voices with tests/unit/VoiceDiagnosis.cpp,
+LABEL_DIAGNOSE_VOICE=<bank>), clearer English (consonant-only finals/clusters,
+VocalNote::consonantOnly), song end marker + loop + metronome + time signature (daw/SongEnd.h,
+ui/src/arrange/SongEnd.tsx; project.json "playback"), start panel for empty songs. Rebuilt demos in
+Downloads\LabelOutputFiles\M4 review fixes. Waiting for the owner's review. Native English needs
+English voicebanks (ARPAsing, Pro) or DiffSinger (M6).
+
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).
 - Imported audio is copied into the song's audio/ folder by default.

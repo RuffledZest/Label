@@ -86,6 +86,14 @@ export function useActions(deps: Deps) {
       selectAll: () => d().setSelection(d().project?.tracks.flatMap((t) => t.clips.map((c) => c.id)) ?? []),
 
       togglePlay: () => run({ type: "transport.toggle" }),
+      toggleLoop: () => {
+        const project = d().project;
+        if (project) run({ type: "transport.setLoop", on: !project.loop });
+      },
+      toggleMetronome: () => {
+        const project = d().project;
+        if (project) run({ type: "metronome.set", on: !project.metronome });
+      },
       goToStart: () => {
         transport.setLocal({ position: 0 });
         send({ type: "transport.seek", time: 0 });

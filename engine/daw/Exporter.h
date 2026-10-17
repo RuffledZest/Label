@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tracktion_engine/tracktion_engine.h>
+#include <optional>
 
 namespace label
 {
@@ -18,6 +19,9 @@ public:
         int bitDepth = 24;              // 16, 24, or 32 (WAV only: 32-bit float)
         double sampleRate = 48000.0;
         double tailSeconds = 3.0;       // let reverbs and releases ring out past the last clip
+        /** The end marker, when the user placed one: the export stops exactly there (no tail).
+            Otherwise it runs to the last clip's end plus the tail. */
+        std::optional<double> endSeconds;
     };
 
     ~Exporter() override;

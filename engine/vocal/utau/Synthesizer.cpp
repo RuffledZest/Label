@@ -132,9 +132,24 @@ std::shared_ptr<const SoundAnalysis> AnalysisCache::analyse (const OtoEntry& oto
 
     CheapTrick (x.data(), length, fs, times.data(), f0.data(), allFrames, &cheapTrick, spectrumRows.data());
 
+    // D4C's own voiced/unvoiced test ("LoveTrain") turns a whole frame into pure noise when it
+    // decides the frame isn't voiced. In the consonant that is right (an "s" or "k" burst that
+    // the pitch tracker wrongly calls voiced would otherwise buzz). In the vowel it can be badly
+    // wrong: on some sounds (Teto's すぃ, うぃ, ずぃ) it decided that across a clearly voiced
+    // vowel, which then sang as a hoarse whisper. So the test runs on the consonant's frames only
+    // and is switched off (threshold 0, WORLD's documented way) for the rest.
     D4COption d4c;
     InitializeD4COption (&d4c);
-    D4C (x.data(), length, fs, times.data(), f0.data(), allFrames, fftSize, &d4c, aperiodicityRows.data());
+    const auto vowelFrame = juce::jlimit (0, allFrames, (int) std::ceil ((leadMs + oto.consonant) / framePeriodMs));
+
+    if (vowelFrame > 0)
+        D4C (x.data(), length, fs, times.data(), f0.data(), vowelFrame, fftSize, &d4c, aperiodicityRows.data());
+
+    d4c.threshold = 0.0;
+
+    if (vowelFrame < allFrames)
+        D4C (x.data(), length, fs, times.data() + vowelFrame, f0.data() + vowelFrame, allFrames - vowelFrame, fftSize, &d4c,
+             aperiodicityRows.data() + vowelFrame);
 
     // Keep only the frames of the sound itself (drop the context margins).
     const auto firstFrame = juce::jlimit (0, allFrames - 1, (int) std::lround (leadMs / framePeriodMs));
@@ -343,12 +358,22 @@ namespace
         size_t firstNote = 0, lastNote = 0;
     };
 
+    /** How long a consonant-only sound goes on past the point where its vowel would start. */
+    constexpr double consonantTail = 0.03;
+
     std::vector<Placement> place (const Phrase& phrase, const std::vector<Unit>& units, AnalysisCache& cache)
     {
         std::vector<Placement> placed;
 
+        // Each sound's anchor is where its vowel starts: its note's start (UTAU's convention).
+        // A consonant-only sound stops just after it.
+        std::vector<double> anchor;
+        for (const auto& unit : units)
+            anchor.push_back (phrase[unit.firstNote].start);
+
         // Preutterance and overlap as UTAU uses them, shortened when the previous note is
-        // too short to give its time away (fast passages).
+        // too short to give its time away (fast passages). After a consonant-only sound, the
+        // whole gap since it can be used: it was placed to stop where this one's consonant starts.
         struct Timing { double pre, overlap; };
         std::vector<Timing> timing;
 
@@ -360,8 +385,12 @@ namespace
 
             if (u > 0)
             {
-                const auto previousLength = phrase[units[u].firstNote].start - phrase[units[u - 1].firstNote].start;
-                const auto maxPre = 0.5 * previousLength;
+                const auto previousLength = anchor[u] - anchor[u - 1];
+                // (A consonant-only sound right before may also be cut short: a final "t"
+                // before the next word's consonant is barely released, as in speech.)
+                const auto maxPre = units[u - 1].consonantOnly
+                                      ? std::max (previousLength, 0.5 * (anchor[u] - (anchor[u - 1] - timing[u - 1].pre)))
+                                      : 0.5 * previousLength;
 
                 if (pre > maxPre && pre > 0)
                 {
@@ -381,13 +410,13 @@ namespace
             p.sound = units[u].oto != nullptr ? cache.get (*units[u].oto) : nullptr;
             p.consonant = units[u].oto != nullptr ? units[u].oto->consonant / 1000.0 : 0.0;
 
-            const auto start = phrase[p.firstNote].start;
+            const auto start = anchor[u];
             p.begin = start - timing[u].pre;
             p.fadeIn = std::max (0.005, timing[u].overlap);
 
             if (u + 1 < units.size())
             {
-                const auto nextBegin = phrase[units[u + 1].firstNote].start - timing[u + 1].pre;
+                const auto nextBegin = anchor[u + 1] - timing[u + 1].pre;
                 p.fadeOut = std::max (0.005, timing[u + 1].overlap);
                 p.end = nextBegin + p.fadeOut;
             }
@@ -397,7 +426,18 @@ namespace
                 p.end = phrase[p.lastNote].end + releaseSeconds * 0.5;
             }
 
-            p.end = std::max ({ p.end, start + 0.02, p.begin + 0.03 });
+            if (units[u].consonantOnly)
+            {
+                // Stop just after the consonant, fading out over the start of the vowel.
+                p.end = std::min (p.end, start + consonantTail);
+                p.fadeOut = std::min (p.fadeOut, consonantTail);
+                p.end = std::max (p.end, p.begin + 0.01);
+            }
+            else
+            {
+                p.end = std::max ({ p.end, start + 0.02, p.begin + 0.03 });
+            }
+
             placed.push_back (std::move (p));
         }
 

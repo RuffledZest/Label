@@ -24,6 +24,7 @@ target_sources(LabelApp PRIVATE
     daw/ProjectFormat.cpp
     daw/Recovery.cpp
     daw/Session.cpp
+    daw/SongEnd.cpp
     dsp/Limiter.cpp
     daw/Vocals.cpp
     vocal/core/VocalNotes.cpp

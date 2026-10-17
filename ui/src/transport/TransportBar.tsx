@@ -15,6 +15,9 @@ type Props = {
   mixerOpen: boolean;
 };
 
+/** The time signatures offered: the common ones, in the order musicians reach for them. */
+const timeSignatures: [number, number][] = [[4, 4], [3, 4], [2, 4], [6, 8], [5, 4], [7, 8], [12, 8], [9, 8], [2, 2]];
+
 export function TransportBar({ project, actions, hasSelection, mixerOpen }: Props) {
   const playing = useIsPlaying();
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature };
@@ -76,13 +79,38 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen }: Prop
         >
           {playing ? <rect x="4" y="4" width="8" height="8" rx="1" /> : <path d="M5 3l8 5-8 5z" />}
         </IconButton>
+        <IconButton
+          label={project.loop ? "Looping: plays back to the start at the song's end (L)" : "Loop off: stops at the song's end (L)"}
+          pressed={project.loop}
+          className="toggle-button"
+          onClick={actions.toggleLoop}
+        >
+          <path d="M3 7V6a2 2 0 012-2h7M10 2l2 2-2 2M13 9v1a2 2 0 01-2 2H4M6 14l-2-2 2-2" />
+        </IconButton>
       </div>
 
       <Position grid={grid} />
-      <Tempo bpm={project.bpm} />
-      <span className="time-signature" title="Time signature">
-        {project.timeSignature[0]}/{project.timeSignature[1]}
-      </span>
+      <div className="tempo-group">
+        <Tempo bpm={project.bpm} />
+        <Menu
+          label="Time signature"
+          buttonClassName="time-signature"
+          buttonContent={`${project.timeSignature[0]}/${project.timeSignature[1]}`}
+          items={timeSignatures.map(([n, d]) => ({
+            label: `${n}/${d}`,
+            checked: n === project.timeSignature[0] && d === project.timeSignature[1],
+            onSelect: () => send({ type: "timeSignature.set", numerator: n, denominator: d }),
+          }))}
+        />
+        <IconButton
+          label={project.metronome ? "Metronome on (K)" : "Metronome off (K)"}
+          pressed={project.metronome}
+          className="toggle-button"
+          onClick={actions.toggleMetronome}
+        >
+          <path d="M6.5 2h3l2.5 12H4zM8 10.5l4.5-6.5M5.5 10.5h5" />
+        </IconButton>
+      </div>
 
       <MasterMeter />
 

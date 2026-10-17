@@ -27,6 +27,11 @@ struct VocalNote
     float velocity = 1.0f;     // 0..~1.3, from the MIDI velocity (100 = 1.0)
     NoteExpression expression;
     int source = -1;           // which note of the track this came from (for reporting back; not part of the sound)
+    /** Sing only the consonant of this note's sound: it finishes at the note's start, where its
+        vowel would begin, and the rest of the note is the room before the next sound. For an
+        English final consonant ("t" of "that") or the first consonant of a cluster ("s" of
+        "sweet"), which Japanese would otherwise give a vowel ("to", "su"). */
+    bool consonantOnly = false;
 
     double length() const      { return end - start; }
     bool operator== (const VocalNote&) const = default;

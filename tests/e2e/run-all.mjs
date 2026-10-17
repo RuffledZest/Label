@@ -62,6 +62,7 @@ run("m2-beat-test.mjs");
 run("m3-song-test.mjs");
 run("m4-editor-test.mjs");
 run("english-test.mjs");
+run("song-end-test.mjs");
 run("vst3-test.mjs");
 kill();
 await sleep(1000);

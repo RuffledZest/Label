@@ -25,6 +25,11 @@
       4  Tracks can be of kind "vocal": MIDI clips whose notes have a "lyric", and
          "voice": the voicebank folder (absolute path; voicebanks live outside songs).
 
+      5  The Vocal Editor: note expression, clip curves, a track's auto-pitch strength.
+      6  Vocal tracks' lyrics language ("ja" | "en").
+         Optional since 6 (absent = the default, no bump needed): "playback": { end (seconds;
+         absent = automatic, 4 s after the last clip), loop (default true), metronome }.
+
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
     currentVersion and add a step to migrate() in ProjectFormat.cpp.

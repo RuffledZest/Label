@@ -123,9 +123,11 @@ std::vector<Unit> phonemize (const Voicebank& bank, const Phrase& phrase, juce::
             }
         }
 
-        units.push_back ({ found, alias, i, i });
+        units.push_back ({ found, alias, i, i, note.consonantOnly });
 
-        if (vowel.isNotEmpty())
+        if (note.consonantOnly)
+            previousVowel = {};
+        else if (vowel.isNotEmpty())
             previousVowel = vowel;
     }
 

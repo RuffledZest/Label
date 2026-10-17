@@ -25,7 +25,7 @@ namespace
     {
         juce::String oto;
         for (const char* alias : { "あ", "い", "う", "え", "お", "か", "く", "ぐ", "さ", "し", "す", "せ", "と", "な", "ん", "ら", "れ", "ろ",
-                                   "ま", "め", "うぃ", "てぃ", "ざ", "ず", "ぜ", "は", "へ", "ほ", "ど", "じ" })
+                                   "ま", "め", "うぃ", "てぃ", "ざ", "ず", "ぜ", "は", "へ", "ほ", "ど", "じ", "だ" })
             oto << juce::String::fromUTF8 (alias) << ".wav=" << juce::String::fromUTF8 (alias) << ",0,0,0,0,0\n";
         return Voicebank::fromOto (oto, juce::File::getCurrentWorkingDirectory());
     }
@@ -76,16 +76,30 @@ TEST_CASE ("an English note becomes the Japanese sounds that sing it, in time")
 {
     const auto bank = japaneseBank();
 
-    SUBCASE ("sweet: s, then wee on the beat, then a short t")
+    SUBCASE ("sweet: s just before the beat, wee on it, then a t without a vowel")
     {
         const auto out = english::toJapanese ({ note (1.0, 2.0, 60, "sweet") }, *bank);
         CHECK (lyricsOf (out) == u8 ("す うぃ と"));
         REQUIRE (out.size() == 3);
-        CHECK (out.front().start == doctest::Approx (1.0));
+        CHECK (out.front().start < 1.0);
+        CHECK (out[1].start == doctest::Approx (1.0));
         CHECK (out.back().end == doctest::Approx (2.0));
         for (size_t i = 1; i < out.size(); ++i)
             CHECK (out[i].start == doctest::Approx (out[i - 1].end)); // no gaps
         CHECK (out[1].length() > 0.7); // the vowel gets most of the note
+
+        // The s and the t are consonants only ("s-wee-t", not "su-wee-to").
+        CHECK (out[0].consonantOnly);
+        CHECK_FALSE (out[1].consonantOnly);
+        CHECK (out[2].consonantOnly);
+    }
+
+    SUBCASE ("that: a d sound, and a final t without a vowel; nasals are still sung")
+    {
+        const auto out = english::toJapanese ({ note (0.0, 1.0, 60, "that"), note (1.0, 2.0, 60, "sound") }, *bank);
+        CHECK (lyricsOf (out).startsWith (u8 ("だ と")));
+        CHECK (out[1].consonantOnly);
+        CHECK_FALSE (std::any_of (out.begin(), out.end(), [] (const auto& n) { return n.lyric == u8 ("ん") && n.consonantOnly; }));
     }
 
     SUBCASE ("a leading consonant borrows time from the sound before, so the vowel is on the beat")

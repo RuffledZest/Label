@@ -12,8 +12,10 @@ import {
   RULER_HEIGHT,
   TRACK_HEIGHT,
 } from "./layout";
+import { EmptySong } from "./EmptySong";
 import { Playhead } from "./Playhead";
 import { Ruler } from "./Ruler";
+import { EndMarker, PastEnd } from "./SongEnd";
 import { barSeconds, beatSeconds, snap, snapStep } from "./time";
 import { TrackHeader } from "./TrackHeader";
 import "./arrange.css";
@@ -28,6 +30,8 @@ type Props = {
   /** Third-party instruments (VST3) for the + Track menu. */
   instrumentPlugins: KnownPlugin[];
   onOpenEditor: (clipId: string) => void;
+  onImport: () => void;
+  onOpenSong: () => void;
 };
 
 type DropTarget = { trackIndex: number; time: number };
@@ -37,7 +41,7 @@ type Marquee = { x0: number; y0: number; x1: number; y1: number; base: string[];
 
 const MAGNET_PX = 10; // a dragged edge this close to another clip's edge sticks to it
 
-export function Arrange({ project, selection, onSelect, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor }: Props) {
+export function Arrange({ project, selection, onSelect, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
   const [view, setView] = useState({ left: 0, width: 800 });
@@ -49,7 +53,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
 
   const grid = { bpm: project.bpm, timeSignature: project.timeSignature };
   const tracks = project.tracks;
-  const contentWidth = Math.max(view.width + 1, (project.length + 60) * pxPerSecond);
+  const contentWidth = Math.max(view.width + 1, (Math.max(project.length, project.end) + 60) * pxPerSecond);
 
   // A new song state means the engine has applied (or rejected) the drag; drop the preview.
   useEffect(() => setPreviews({}), [project]);
@@ -308,6 +312,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
 
         <div className="arrange-ruler">
           <Ruler grid={grid} pxPerSecond={pxPerSecond} viewLeft={view.left} viewWidth={view.width} onSeek={seek} />
+          <EndMarker end={project.end} auto={project.endAuto} loop={project.loop} grid={grid} pxPerSecond={pxPerSecond} step={step} onSeek={seek} />
         </div>
 
         <div className="arrange-headers">
@@ -408,14 +413,19 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
 
         <div className="arrange-footer-header" />
         <div className="arrange-footer" data-drop={drop?.trackIndex === tracks.length}>
-          <p className="drop-hint" style={{ left: Math.max(0, view.left) + 16 }}>
-            {tracks.length === 0
-              ? "Drop audio files here, use Import (Ctrl+I), or add an instrument track with + Track"
-              : "Drop audio here to add tracks · double-click an instrument or vocal track to add a clip · drag a clip's edge to resize it"}
-          </p>
+          {tracks.length === 0 ? (
+            <div className="empty-song-place" style={{ left: Math.max(0, view.left) }}>
+              <EmptySong presets={instrumentPresets} onImport={onImport} onOpen={onOpenSong} onNotice={onNotice} />
+            </div>
+          ) : (
+            <p className="drop-hint" style={{ left: Math.max(0, view.left) + 16 }}>
+              Drop audio here to add tracks · double-click an instrument or vocal track to add a clip · drag a clip's edge to resize it
+            </p>
+          )}
         </div>
 
         <div className="arrange-overlay">
+          {tracks.length > 0 && <PastEnd end={project.end} pxPerSecond={pxPerSecond} width={contentWidth} />}
           {drop && <div className="drop-line" style={{ transform: `translateX(${drop.time * pxPerSecond}px)` }} />}
           <Playhead pxPerSecond={pxPerSecond} scroller={scroller} headerWidth={HEADER_WIDTH} />
         </div>

@@ -194,7 +194,7 @@ namespace
             { "S",  { "さ", "すぃ|し", "す", "せ", "そ" } },
             { "TH", { "さ", "すぃ|し", "す", "せ", "そ" } },
             { "Z",  { "ざ", "ずぃ|じ", "ず", "ぜ", "ぞ" } },
-            { "DH", { "ざ", "でぃ|ずぃ|じ", "ず", "ぜ", "ぞ" } },
+            { "DH", { "だ", "でぃ|じ", "どぅ|ず", "で", "ど" } },
             { "SH", { "しゃ", "し", "しゅ", "しぇ|せ", "しょ" } },
             { "ZH", { "じゃ", "じ", "じゅ", "じぇ|ぜ", "じょ" } },
             { "JH", { "じゃ", "じ", "じゅ", "じぇ|ぜ", "じょ" } },
@@ -226,6 +226,16 @@ namespace
                 return true;
 
         return false;
+    }
+
+    /** How long before its vowel a sound sung from silence ("- か") starts its consonant. */
+    double leadOf (const Voicebank& bank, const juce::String& kana)
+    {
+        for (const auto& alias : { juce::String::fromUTF8 ("- ") + kana, kana })
+            if (const auto* oto = bank.find (alias))
+                return juce::jlimit (0.02, 0.25, oto->preutterance / 1000.0);
+
+        return 0.08;
     }
 
     /** The kana for a consonant and Japanese vowel: the first choice the bank has. */
@@ -268,104 +278,125 @@ namespace
         const VocalNote* note;
     };
 
-    VocalNote piece (const VocalNote& from, double start, double end, const juce::String& lyric)
+    VocalNote piece (const VocalNote& from, double start, double end, const juce::String& lyric, bool consonantOnly = false)
     {
         auto n = from;
         n.start = start;
         n.end = end;
         n.lyric = lyric;
+        n.consonantOnly = consonantOnly;
         return n;
     }
+
+    bool isNasal (const std::string& c)     { return c == "N" || c == "M" || c == "NG"; }
 
     void singSyllable (const Syllable& syllable, const std::vector<Span>& spans, const Voicebank& bank, std::vector<VocalNote>& out)
     {
         const auto& first = spans.front();
         const auto& last = spans.back();
-        const auto firstLength = first.end - first.start;
         const auto lastLength = last.end - last.start;
         const auto vowel = japaneseVowel (syllable.vowel);
+        const auto mainKana = kanaFor (bank, syllable.onset.empty() ? std::string() : syllable.onset.back(), vowel);
 
-        // Before the vowel: the cluster's leading consonants ("s" of "sweet"), short.
+        // Before the vowel: a cluster's leading consonants ("s" of "sweet"), sung as consonants
+        // only, one after the other, so the last ends where the main sound's consonant starts.
         std::vector<juce::String> before;
         for (size_t i = 0; i + 1 < syllable.onset.size(); ++i)
             before.push_back (loneConsonant (bank, syllable.onset[i]));
 
         // After it: the diphthong's second vowel, then the final consonants (an "r" is not sung,
-        // as in non-rhotic English; at most two).
-        std::vector<std::pair<juce::String, double>> after;
+        // as in non-rhotic English; at most two). Nasals are sung (ん); a final "l" becomes a
+        // short う ("feel" = fi-u); the rest are consonants only ("that" = da-t, not da-to).
+        struct After { juce::String kana; double length; bool consonantOnly; };
+        std::vector<After> after;
 
         if (const auto* tail = diphthongTail (syllable.vowel))
-            after.push_back ({ juce::String::fromUTF8 (tail), std::min (0.12, 0.25 * lastLength) });
+            after.push_back ({ juce::String::fromUTF8 (tail), std::min (0.12, 0.25 * lastLength), false });
 
         bool nasal = false;
         int consonants = 0;
 
         for (const auto& c : syllable.coda)
         {
-            if (c == "R" || consonants >= 2)
+            if (c == "R" || consonants >= 2 || (isNasal (c) && nasal))
                 continue;
 
-            const auto isNasal = c == "N" || c == "M" || c == "NG";
-
-            if (isNasal && nasal)
-                continue;
-
-            nasal = nasal || isNasal;
+            nasal = nasal || isNasal (c);
             ++consonants;
-            after.push_back ({ loneConsonant (bank, c), isNasal ? std::min (0.15, 0.3 * lastLength) : std::min (0.07, 0.15 * lastLength) });
+
+            if (isNasal (c))
+                after.push_back ({ loneConsonant (bank, c), std::min (0.15, 0.3 * lastLength), false });
+            else if (c == "L")
+                after.push_back ({ juce::String::fromUTF8 ("う"), std::min (0.1, 0.2 * lastLength), false });
+            else
+                after.push_back ({ loneConsonant (bank, c), std::min (0.07, 0.15 * lastLength), true });
         }
 
         // The vowel keeps at least 40% of the last note.
         double afterTotal = 0;
-        for (const auto& [kana, length] : after)
-            afterTotal += length;
+        for (const auto& a : after)
+            afterTotal += a.length;
 
         if (afterTotal > 0.6 * lastLength)
-            for (auto& entry : after)
-                entry.second *= 0.6 * lastLength / afterTotal;
+            for (auto& a : after)
+                a.length *= 0.6 * lastLength / afterTotal;
 
         afterTotal = std::min (afterTotal, 0.6 * lastLength);
 
-        // The leading consonants go just before the beat when the sound before has time to
-        // give (so the vowel lands on it, as a singer does), else at the start of the note.
-        const auto each = std::min (0.06, 0.12 * firstLength);
-        const auto beforeTotal = each * (double) before.size();
-        auto t = first.start;
+        // Lay the leading consonants out backwards from the main sound. A consonant-only note's
+        // consonant finishes at its start, and the note lasts until the next one's consonant
+        // begins (that sound's lead before its vowel), so they follow one another.
+        auto vowelStart = first.start;
 
         if (! before.empty())
         {
-            const auto contiguous = ! out.empty() && std::abs (out.back().end - first.start) < 1e-6;
-
-            if (contiguous && out.back().length() > beforeTotal + 0.08)
-            {
-                out.back().end -= beforeTotal;
-                t = first.start - beforeTotal;
-            }
-
+            std::vector<double> leads;
             for (const auto& kana : before)
+                leads.push_back (leadOf (bank, kana));
+
+            const auto mainLead = leadOf (bank, mainKana);
+            auto span = mainLead;
+            for (size_t k = 1; k < leads.size(); ++k)
+                span += leads[k];
+
+            // They go before the beat, taking time from the sound before (as a singer does),
+            // unless it is too short to give it: then the vowel comes a little late.
+            const auto contiguous = ! out.empty() && std::abs (out.back().end - first.start) < 1e-6;
+            const auto earliestAllowed = contiguous ? out.back().start + 0.08 : (out.empty() ? 0.0 : out.back().end);
+            vowelStart = first.start + std::max (0.0, earliestAllowed - (first.start - span));
+            vowelStart = std::min (vowelStart, first.start + 0.5 * (first.end - first.start));
+
+            if (contiguous)
+                out.back().end = std::max (out.back().start + 0.01, vowelStart - span);
+
+            auto end = vowelStart;
+            auto nextLead = mainLead;
+            std::vector<VocalNote> pieces;
+
+            for (size_t k = before.size(); k-- > 0;)
             {
-                out.push_back (piece (*first.note, t, t + each, kana));
-                t += each;
+                pieces.push_back (piece (*first.note, end - nextLead, end, before[k], true));
+                end -= nextLead;
+                nextLead = leads[k];
             }
 
-            t = std::max (t, first.start);
+            for (auto it = pieces.rbegin(); it != pieces.rend(); ++it)
+                out.push_back (*it);
         }
 
         // The vowel: the main kana on the first note, held ("+") over the others.
-        const auto mainKana = kanaFor (bank, syllable.onset.empty() ? std::string() : syllable.onset.back(), vowel);
-
         for (size_t s = 0; s < spans.size(); ++s)
         {
-            const auto start = s == 0 ? t : spans[s].start;
+            const auto start = s == 0 ? vowelStart : spans[s].start;
             const auto end = s + 1 == spans.size() ? last.end - afterTotal : spans[s].end;
             out.push_back (piece (*spans[s].note, start, std::max (end, start + 0.01), s == 0 ? mainKana : juce::String ("+")));
         }
 
         auto at = last.end - afterTotal;
-        for (const auto& [kana, length] : after)
+        for (const auto& a : after)
         {
-            out.push_back (piece (*last.note, at, at + length, kana));
-            at += length;
+            out.push_back (piece (*last.note, at, at + a.length, a.kana, a.consonantOnly));
+            at += a.length;
         }
     }
 }
