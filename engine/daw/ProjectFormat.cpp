@@ -1,6 +1,7 @@
 #include "daw/ProjectFormat.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
+#include "daw/Vocals.h"
 
 namespace label::format
 {
@@ -72,6 +73,10 @@ namespace
             set (n, "start", note->getStartBeat().inBeats());
             set (n, "length", note->getLengthBeats().inBeats());
             set (n, "velocity", note->getVelocity());
+
+            if (const auto lyric = note->state.getProperty ("lyric").toString(); lyric.isNotEmpty())
+                set (n, "lyric", lyric);
+
             notes.add (n);
         }
 
@@ -122,6 +127,9 @@ namespace
 
         if (sends::isBus (track))
             set (t, "bus", sends::busNumberOf (track));
+
+        if (auto* vocal = vocals::pluginOf (track))
+            set (t, "voice", vocal->getVoiceFolder() == juce::File() ? juce::var() : juce::var (vocal->getVoiceFolder().getFullPathName()));
 
         juce::Array<juce::var> trackSends;
         for (auto* send : sends::sendsOf (track))
@@ -235,6 +243,11 @@ juce::Result migrate (juce::var& project)
         set (project, "version", 3);
     }
 
+    // v3 -> v4: vocal tracks arrive. Nothing in an older file changes; the bump keeps
+    // older builds (which would drop vocal tracks) from opening newer songs.
+    if ((int) project["version"] == 3)
+        set (project, "version", 4);
+
     return juce::Result::ok();
 }
 
@@ -291,7 +304,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         {
             const auto kind = t["kind"].toString();
 
-            if (kind != "audio" && kind != "instrument" && kind != "bus")
+            if (kind != "audio" && kind != "instrument" && kind != "bus" && kind != "vocal")
             {
                 warnings.add ("Skipped a track of an unknown kind: " + kind);
                 continue;
@@ -316,6 +329,24 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 }
 
                 sends::makeBus (*track, bus);
+            }
+
+            if (kind == "vocal")
+            {
+                if (auto plugin = vocals::create (edit))
+                {
+                    track->pluginList.insertPlugin (plugin, 0, nullptr);
+
+                    if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()); vocal != nullptr && t["voice"].isString())
+                    {
+                        const juce::File folder (t["voice"].toString());
+                        vocal->setVoiceFolder (folder, nullptr);
+
+                        if (! folder.isDirectory())
+                            warnings.addIfNotAlreadyThere ("The voicebank for " + t["name"].toString() + " isn't at " + folder.getFullPathName()
+                                                           + " any more. Choose it again from the track.");
+                    }
+                }
             }
 
             if (auto* plugins = t["plugins"].getArray())
@@ -385,11 +416,18 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                             clip->setOffset (offset);
 
                             if (auto* notes = c["notes"].getArray())
+                            {
                                 for (const auto& n : *notes)
-                                    clip->getSequence().addNote (juce::jlimit (0, 127, (int) n["pitch"]),
-                                                                 tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number (n, "start", 0.0))),
-                                                                 tracktion::BeatDuration::fromBeats (juce::jmax (0.001, number (n, "length", 1.0))),
-                                                                 juce::jlimit (1, 127, (int) number (n, "velocity", 100.0)), 0, nullptr);
+                                {
+                                    auto* note = clip->getSequence().addNote (juce::jlimit (0, 127, (int) n["pitch"]),
+                                                                              tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number (n, "start", 0.0))),
+                                                                              tracktion::BeatDuration::fromBeats (juce::jmax (0.001, number (n, "length", 1.0))),
+                                                                              juce::jlimit (1, 127, (int) number (n, "velocity", 100.0)), 0, nullptr);
+
+                                    if (note != nullptr && n["lyric"].isString())
+                                        vocals::setLyric (*note, n["lyric"].toString(), nullptr);
+                                }
+                            }
                         }
 
                         continue;

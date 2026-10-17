@@ -1,4 +1,5 @@
 #include "TestVoice.h"
+#include "TestHelpers.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
 namespace label::test
@@ -197,6 +198,13 @@ juce::File makeTestVoicebank (const juce::File& folder)
     folder.getChildFile ("oto.ini").replaceWithData (oto.getData(), oto.getDataSize());
     folder.getChildFile ("character.txt").replaceWithText ("name=Label Test Voice\r\nauthor=Label tests\r\n");
     return folder;
+}
+
+const juce::File& sharedTestVoicebank()
+{
+    static TempFolder folder;
+    static const auto bank = makeTestVoicebank (folder.dir.getChildFile ("Label Test Voice"));
+    return bank;
 }
 
 } // namespace label::test

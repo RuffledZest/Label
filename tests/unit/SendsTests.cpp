@@ -137,7 +137,7 @@ TEST_CASE ("buses and sends survive save and reopen")
     s.bus->setName ("Reverb Bus");
 
     const auto json = s.song->toJson();
-    CHECK ((int) json["version"] == 3);
+    CHECK ((int) json["version"] == format::currentVersion);
     CHECK (json["tracks"][1]["kind"].toString() == "bus");
     CHECK ((int) json["tracks"][1]["bus"] == 0);
     CHECK (json["tracks"][1]["clips"].size() == 0);
@@ -160,7 +160,7 @@ TEST_CASE ("buses and sends survive save and reopen")
     CHECK (sends::sendsOf (*tracks[0])[0]->getGainDb() == doctest::Approx (-9.0f).epsilon (0.01));
 }
 
-TEST_CASE ("version 2 projects migrate to version 3 with empty send lists")
+TEST_CASE ("version 2 projects gain empty send lists when migrated")
 {
     auto* track = new juce::DynamicObject();
     track->setProperty ("kind", "audio");
@@ -174,7 +174,7 @@ TEST_CASE ("version 2 projects migrate to version 3 with empty send lists")
     juce::var json (o);
 
     REQUIRE (format::migrate (json).wasOk());
-    CHECK ((int) json["version"] == 3);
+    CHECK ((int) json["version"] == format::currentVersion);
     CHECK (json["tracks"][0]["sends"].isArray());
     CHECK (json["tracks"][0]["sends"].size() == 0);
 }

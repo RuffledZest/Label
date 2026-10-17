@@ -23,13 +23,7 @@ namespace
         return { start, end, pitch, u8 (lyric), 1.0f };
     }
 
-    /** The test voicebank, generated once per test run. */
-    const juce::File& testVoiceFolder()
-    {
-        static TempFolder folder;
-        static const auto bank = makeTestVoicebank (folder.dir.getChildFile ("Label Test Voice"));
-        return bank;
-    }
+    const juce::File& testVoiceFolder()   { return sharedTestVoicebank(); }
 
     std::shared_ptr<const Voicebank> testVoice()
     {

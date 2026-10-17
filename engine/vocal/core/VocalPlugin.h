@@ -1,0 +1,54 @@
+#pragma once
+
+#include "vocal/core/VocalRenderer.h"
+#include <tracktion_engine/tracktion_engine.h>
+
+namespace label
+{
+
+namespace te = tracktion::engine;
+
+/** The sound source of a Vocal track: plays the track's rendered voice in time with the
+    song. It sits where an instrument would, so the track's fader, pan, effects and sends
+    all apply to the voice.
+
+    It doesn't synthesise anything itself: Session tells its renderer what to sing
+    (Vocals.h), worker threads render phrases ahead of time, and applyToBuffer() only
+    copies finished audio (see TrackRenderer for why that is safe on the audio thread).
+
+    Its state holds the voicebank folder ("voice"), so changing voices is undoable. */
+class VocalPlugin final : public te::Plugin
+{
+public:
+    static const char* xmlTypeName;
+    static const char* getPluginName()      { return "Voice"; }
+
+    explicit VocalPlugin (te::PluginCreationInfo);
+    ~VocalPlugin() override;
+
+    juce::String getName() const override                   { return getPluginName(); }
+    juce::String getPluginType() override                   { return xmlTypeName; }
+    juce::String getSelectableDescription() override        { return getName(); }
+    BusLayout getBusses() const override                    { return BusLayout::singleStereoInOut(); }
+    bool takesMidiInput() override                          { return true; }
+    bool isSynth() override                                 { return true; }
+    bool producesAudioWhenNoAudioInput() override           { return true; }
+    bool canBeAddedToClip() override                        { return false; }
+    bool canBeAddedToRack() override                        { return false; }
+
+    void initialise (const te::PluginInitialisationInfo&) override;
+    void deinitialise() override {}
+    void applyToBuffer (const te::PluginRenderContext&) override;
+
+    /** The voicebank folder ("" if none chosen yet). */
+    juce::File getVoiceFolder() const;
+    void setVoiceFolder (const juce::File&, juce::UndoManager*);
+
+    vocal::TrackRenderer& getRenderer() noexcept            { return renderer; }
+
+private:
+    vocal::TrackRenderer renderer;
+    std::atomic<double> sampleRate { 48000.0 };
+};
+
+} // namespace label

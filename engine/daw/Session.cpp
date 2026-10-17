@@ -1,6 +1,7 @@
 #include "daw/Session.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
+#include "vocal/utau/Kana.h"
 
 namespace label
 {
@@ -583,6 +584,46 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    if (type == "track.add" && c["kind"].toString() == "vocal")
+    {
+        beginEdit ("Add Vocal Track");
+        const auto colour = project->nextTrackColour();
+        auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+        auto plugin = vocals::create (edit);
+
+        if (track == nullptr || plugin == nullptr)
+            return reply (fail ("Couldn't add a vocal track."));
+
+        int vocalTracks = 0;
+        for (auto* t : te::getAudioTracks (edit))
+            vocalTracks += vocals::isVocal (*t) ? 1 : 0;
+
+        instruments::setKind (*track, "vocal");
+        track->pluginList.insertPlugin (plugin, 0, nullptr);
+        track->setColour (colour);
+        track->setName ("Vocal " + juce::String (vocalTracks + 1));
+
+        // Start with the voicebank used last, if it's still there.
+        if (const juce::File last (daw.getSettings().getValue ("lastVoicebank")); juce::File::isAbsolutePath (last.getFullPathName()) && last.isDirectory())
+            if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()))
+                vocal->setVoiceFolder (last, &undo());
+
+        return reply (ok ({ { "id", idOf (*track) } }));
+    }
+
+    if (type == "vocal.setVoice")
+    {
+        auto* track = findTrack (c["trackId"]);
+
+        if (track == nullptr || vocals::pluginOf (*track) == nullptr)
+            return reply (fail ("That vocal track no longer exists."));
+
+        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
+            return reply (setVoice (*track, juce::File (c["path"].toString())));
+
+        return chooseVoice (c["trackId"], std::move (reply));
+    }
+
     if (type == "track.add")
     {
         const auto instrument = c["kind"].toString() == "instrument";
@@ -1068,11 +1109,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             sequence.clear (&um);
 
             if (auto* notes = c["notes"].getArray())
+            {
                 for (const auto& n : *notes)
-                    sequence.addNote (juce::jlimit (0, 127, (int) n["pitch"]),
-                                      tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number (n["start"], 0.0))),
-                                      tracktion::BeatDuration::fromBeats (juce::jmax (0.001, number (n["length"], 1.0))),
-                                      juce::jlimit (1, 127, (int) number (n["velocity"], 100.0)), 0, &um);
+                {
+                    auto* note = sequence.addNote (juce::jlimit (0, 127, (int) n["pitch"]),
+                                                   tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number (n["start"], 0.0))),
+                                                   tracktion::BeatDuration::fromBeats (juce::jmax (0.001, number (n["length"], 1.0))),
+                                                   juce::jlimit (1, 127, (int) number (n["velocity"], 100.0)), 0, &um);
+
+                    if (note != nullptr && n["lyric"].isString())
+                        vocals::setLyric (*note, n["lyric"].toString(), &um);
+                }
+            }
 
             if (const auto length = number (c["length"], 0.0); length > 0.0)
             {
@@ -1081,6 +1129,46 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             }
 
             return reply (ok());
+        }
+
+        if (type == "clip.setLyrics")
+        {
+            // A typed lyric line, one syllable per note in time order: from note index "from"
+            // (default the first), or onto the notes listed in "indices".
+            auto* midi = dynamic_cast<te::MidiClip*> (clip);
+
+            if (midi == nullptr)
+                return reply (fail ("Only vocal clips have lyrics."));
+
+            const auto syllables = vocal::kana::splitLyrics (c["text"].toString());
+
+            if (syllables.isEmpty())
+                return reply (fail ("Type some lyrics first."));
+
+            juce::Array<te::MidiNote*> targets;
+            const auto& all = midi->getSequence().getNotes();
+
+            if (auto* indices = c["indices"].getArray())
+            {
+                for (const auto& i : *indices)
+                    if (auto* n = all[(int) i])
+                        targets.addIfNotAlreadyThere (n);
+            }
+            else
+            {
+                for (int i = juce::jmax (0, (int) number (c["from"], 0.0)); i < all.size(); ++i)
+                    targets.add (all[i]);
+            }
+
+            std::stable_sort (targets.begin(), targets.end(), [] (auto* a, auto* b) { return a->getStartBeat() < b->getStartBeat(); });
+
+            beginEdit ("Enter Lyrics");
+            const auto count = juce::jmin (targets.size(), syllables.size());
+
+            for (int i = 0; i < count; ++i)
+                vocals::setLyric (*targets[i], syllables[i], &undo());
+
+            return reply (ok ({ { "assigned", count }, { "unused", syllables.size() - count } }));
         }
 
         if (type == "clip.move")
@@ -1267,6 +1355,38 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
 {
     emit ("export.progress", object ({ { "progress", 0.0 } }));
 
+    // Vocals still rendering would export as silence: wait for them first (the UI stays
+    // responsive; checked every 100 ms, up to two minutes).
+    updateVocals();
+    auto vocalsReady = [this]
+    {
+        for (auto* track : te::getAudioTracks (project->getEdit()))
+            if (auto* vocal = vocals::pluginOf (*track); vocal != nullptr && ! vocal->getRenderer().getStatus().isReady())
+                return false;
+        return true;
+    };
+
+    if (! vocalsReady())
+    {
+        const auto started = juce::Time::getMillisecondCounter();
+        auto check = std::make_shared<std::function<void()>>();
+        *check = [this, settings, target, reply, vocalsReady, started, check, edit = &project->getEdit()]
+        {
+            if (project == nullptr || &project->getEdit() != edit)
+                return reply (fail ("The song was closed before its vocals finished rendering."));
+
+            if (vocalsReady())
+                return startExport (settings, target, reply);
+
+            if (juce::Time::getMillisecondCounter() - started > 120000)
+                return reply (fail ("The vocals took too long to render, so the export was stopped."));
+
+            juce::Timer::callAfterDelay (100, [check] { (*check)(); });
+        };
+        juce::Timer::callAfterDelay (100, [check] { (*check)(); });
+        return;
+    }
+
     exporter.start (project->getEdit(), settings, target,
                     [this] (float progress) { emit ("export.progress", object ({ { "progress", progress } })); },
                     [this, reply] (juce::Result result, juce::File file)
@@ -1347,6 +1467,101 @@ void Session::handleDrop (const juce::var& payload)
 }
 
 //==============================================================================
+void Session::updateVocals()
+{
+    if (project == nullptr)
+        return;
+
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+    {
+        auto* vocal = vocals::pluginOf (*track);
+
+        if (vocal == nullptr)
+            continue;
+
+        if (! vocal->getRenderer().onStatusChanged)
+            vocal->getRenderer().onStatusChanged = [this] { triggerAsyncUpdate(); };
+
+        voiceErrors[idOf (*track)] = vocals::updateRenderer (*track);
+    }
+}
+
+juce::var Session::describeVocal (te::AudioTrack& track)
+{
+    auto* vocal = vocals::pluginOf (track);
+
+    if (vocal == nullptr)
+        return {};
+
+    const auto folder = vocal->getVoiceFolder();
+    juce::var voice;
+
+    if (folder != juce::File())
+    {
+        juce::String error = voiceErrors[idOf (track)];
+        auto bank = error.isEmpty() ? vocalEngine->getVoicebank (folder, error) : nullptr;
+        voice = object ({ { "path", folder.getFullPathName() },
+                          { "name", bank != nullptr ? bank->getName() : folder.getFileName() },
+                          { "error", error.isNotEmpty() ? juce::var (error) : juce::var() } });
+    }
+
+    const auto status = vocal->getRenderer().getStatus();
+    juce::Array<juce::var> missing;
+    for (const auto& lyric : status.missing)
+        missing.add (lyric);
+
+    return object ({ { "voice", voice },
+                     { "phrases", status.phrases },
+                     { "rendered", status.rendered },
+                     { "missing", missing } });
+}
+
+juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder)
+{
+    juce::String error;
+    auto bank = vocalEngine->getVoicebank (folder, error);
+
+    if (bank == nullptr)
+        return fail (error);
+
+    auto* vocal = vocals::pluginOf (track);
+
+    if (vocal == nullptr)
+        return fail ("That vocal track no longer exists.");
+
+    // The bank may have been found inside the chosen folder.
+    beginEdit ("Choose Voice");
+    vocal->setVoiceFolder (bank->getFolder(), &undo());
+    daw.getSettings().setValue ("lastVoicebank", bank->getFolder().getFullPathName());
+    return ok ({ { "name", bank->getName() } });
+}
+
+void Session::chooseVoice (const juce::var& trackId, Reply reply)
+{
+    const juce::File last (daw.getSettings().getValue ("lastVoicebank"));
+    const auto start = juce::File::isAbsolutePath (last.getFullPathName()) && last.isDirectory()
+                         ? last.getParentDirectory() : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    chooser = std::make_unique<juce::FileChooser> ("Choose a voicebank folder (the one with oto.ini)", start);
+
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [this, reply, trackId] (const juce::FileChooser& fc)
+    {
+        const auto folder = fc.getResult();
+
+        if (folder == juce::File())
+            return reply (ok ({ { "cancelled", true } }));
+
+        // The track may have been deleted while the dialog was open.
+        auto* track = findTrack (trackId);
+
+        if (track == nullptr || vocals::pluginOf (*track) == nullptr)
+            return reply (fail ("That vocal track no longer exists."));
+
+        reply (setVoice (*track, folder));
+    });
+}
+
+//==============================================================================
 juce::var Session::snapshot()
 {
     auto& edit = project->getEdit();
@@ -1365,11 +1580,20 @@ juce::var Session::snapshot()
                 const auto pos = midi->getPosition();
                 juce::Array<juce::var> notes;
 
+                const auto vocal = vocals::isVocal (*track);
+
                 for (auto* note : midi->getSequence().getNotes())
-                    notes.add (object ({ { "pitch", note->getNoteNumber() },
-                                         { "start", note->getStartBeat().inBeats() },
-                                         { "length", note->getLengthBeats().inBeats() },
-                                         { "velocity", note->getVelocity() } }));
+                {
+                    auto n = object ({ { "pitch", note->getNoteNumber() },
+                                       { "start", note->getStartBeat().inBeats() },
+                                       { "length", note->getLengthBeats().inBeats() },
+                                       { "velocity", note->getVelocity() } });
+
+                    if (vocal)
+                        n.getDynamicObject()->setProperty ("lyric", vocals::lyricOf (*note));
+
+                    notes.add (n);
+                }
 
                 clips.add (object ({ { "id", idOf (*midi) },
                                      { "kind", "midi" },
@@ -1416,7 +1640,7 @@ juce::var Session::snapshot()
         for (auto* plugin : instruments::userPlugins (*track))
             plugins.add (effects::describe (*plugin));
 
-        tracks.add (object ({ { "id", idOf (*track) },
+        auto description = object ({ { "id", idOf (*track) },
                               { "kind", instruments::kindOf (*track) },
                               { "plugins", plugins },
                               { "sends", trackSends },
@@ -1426,7 +1650,12 @@ juce::var Session::snapshot()
                               { "solo", track->isSolo (false) },
                               { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
                               { "pan", vp != nullptr ? vp->getPan() : 0.0f },
-                              { "clips", clips } }));
+                              { "clips", clips } });
+
+        if (vocals::isVocal (*track))
+            description.getDynamicObject()->setProperty ("vocal", describeVocal (*track));
+
+        tracks.add (description);
     }
 
     auto* timeSig = edit.tempoSequence.getTimeSig (0);
@@ -1503,6 +1732,7 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
 void Session::handleAsyncUpdate()
 {
     pluginWindows.closeOrphans();
+    updateVocals();
 
     const auto state = snapshot();
     const auto text = juce::JSON::toString (state, true);

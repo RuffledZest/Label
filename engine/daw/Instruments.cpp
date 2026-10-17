@@ -1,4 +1,5 @@
 #include "daw/Instruments.h"
+#include "vocal/core/VocalPlugin.h"
 
 namespace label::instruments
 {
@@ -87,7 +88,8 @@ juce::Array<te::Plugin*> userPlugins (te::AudioTrack& track)
 
     for (auto* plugin : track.pluginList)
         if (dynamic_cast<te::VolumeAndPanPlugin*> (plugin) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (plugin) == nullptr
-            && dynamic_cast<te::AuxSendPlugin*> (plugin) == nullptr && dynamic_cast<te::AuxReturnPlugin*> (plugin) == nullptr)
+            && dynamic_cast<te::AuxSendPlugin*> (plugin) == nullptr && dynamic_cast<te::AuxReturnPlugin*> (plugin) == nullptr
+            && dynamic_cast<VocalPlugin*> (plugin) == nullptr)
             result.add (plugin);
 
     return result;

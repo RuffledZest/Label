@@ -19,6 +19,7 @@ target_sources(LabelTests PRIVATE
     unit/SendsTests.cpp
     unit/TestVoice.cpp
     unit/VocalTests.cpp
+    unit/VocalTrackTests.cpp
     # Engine code under test
     ${CMAKE_SOURCE_DIR}/engine/daw/Effects.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Exporter.cpp
@@ -30,6 +31,9 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/daw/ProjectFormat.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Recovery.cpp
     ${CMAKE_SOURCE_DIR}/engine/dsp/Limiter.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/Vocals.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalPlugin.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalRenderer.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Kana.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Phonemizer.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Synthesizer.cpp

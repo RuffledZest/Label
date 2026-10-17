@@ -1,5 +1,6 @@
 #include "daw/Effects.h"
 #include "dsp/Limiter.h"
+#include "vocal/core/VocalPlugin.h"
 
 namespace label::effects
 {
@@ -41,6 +42,7 @@ namespace
 void registerBuiltIns (te::Engine& engine)
 {
     engine.getPluginManager().createBuiltInType<LimiterPlugin>();
+    engine.getPluginManager().createBuiltInType<VocalPlugin>(); // a Vocal track's voice (Vocals.h)
 }
 
 const std::vector<EffectType>& list()

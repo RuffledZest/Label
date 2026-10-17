@@ -22,6 +22,8 @@
          ({ pitch, start, length in beats from the clip start, velocity }).
       3  Tracks can be of kind "bus" (with "bus": its bus number 0..31, no clips), and
          every track has "sends" ({ bus, levelDb }: post-fader sends to that bus).
+      4  Tracks can be of kind "vocal": MIDI clips whose notes have a "lyric", and
+         "voice": the voicebank folder (absolute path; voicebanks live outside songs).
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -32,7 +34,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 3;
+constexpr int currentVersion = 4;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

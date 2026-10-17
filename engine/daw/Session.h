@@ -8,6 +8,7 @@
 #include "daw/PeakCache.h"
 #include "daw/Project.h"
 #include "daw/Recovery.h"
+#include "daw/Vocals.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -90,6 +91,13 @@ private:
     /** Adds a bus track (named "Bus N", optionally starting with a built-in effect) inside
         the current undo step. nullptr if all bus numbers are taken. */
     te::AudioTrack* addBus (const juce::String& effect);
+
+    /** Vocal tracks: hands each renderer its notes and voicebank (cheap when nothing changed). */
+    void updateVocals();
+    juce::var describeVocal (te::AudioTrack&);
+    /** Loads a voicebank for a vocal track (one undo step). Replies { name } or the reason it isn't one. */
+    juce::var setVoice (te::AudioTrack&, const juce::File& folder);
+    void chooseVoice (const juce::var& trackId, Reply);
     Clip* findClip (const juce::var& id) const;
     juce::UndoManager& undo() const                   { return project->getEdit().getUndoManager(); }
     void beginEdit (const juce::String& name);
@@ -150,6 +158,8 @@ private:
     void copyToClipboard (const juce::Array<Clip*>&, bool cut);
 
     te::MPESourceID auditionSource = te::createUniqueMPESourceID();
+    juce::SharedResourcePointer<vocal::VocalEngine> vocalEngine; // render threads + voice caches
+    std::map<juce::String, juce::String> voiceErrors;               // track id -> why its voicebank didn't load
     juce::File bundleToDeleteOnExit;
 
     juce::String lastSnapshotText, lastRecoveryText;

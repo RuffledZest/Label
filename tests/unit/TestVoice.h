@@ -17,4 +17,7 @@ namespace label::test
     Returns the bank's folder. */
 juce::File makeTestVoicebank (const juce::File& folder);
 
+/** The test voicebank, generated once per test run in a temporary folder. */
+const juce::File& sharedTestVoicebank();
+
 } // namespace label::test

@@ -16,7 +16,8 @@ struct EffectType
 
 const std::vector<EffectType>& list();
 
-/** Registers Label's own plugin types with the engine. Call once at startup. */
+/** Registers Label's own plugin types (the Limiter, and the VocalPlugin of Vocal tracks)
+    with the engine. Call once at startup. */
 void registerBuiltIns (te::Engine&);
 
 /** Creates a built-in effect (nullptr for an unknown id). */
