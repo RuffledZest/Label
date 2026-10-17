@@ -6,6 +6,23 @@ Build first: `cmake --build --preset windows-debug`, then run
 
 ## Ready now
 
+### Fixed after your M2 review (17 Oct)
+- [ ] **Paste no longer piles up.** Ctrl+V pastes at the playhead. Press it again without moving the
+      playhead and the next copy goes right after the last one (copy → V V V lays clips end to end).
+      Holding Ctrl+V no longer fires repeated pastes.
+- [ ] **Select several clips:** Ctrl-click or Shift-click adds/removes a clip; drag a box from empty
+      space to select everything it touches (Ctrl/Shift + box adds); Ctrl+A selects all.
+      Drag any selected clip to move them all; Delete, Ctrl+C/X/V and Ctrl+D work on the whole
+      selection, each as one undo step. A paste keeps the clips' spacing and their tracks.
+- [ ] **Clips snap to each other:** drag a clip near another clip's edge and it butts up against it
+      (within 10 px), instead of only snapping to the grid. Alt still moves freely.
+- [ ] **Longer MIDI clips:** hover a clip and grips appear on its edges; drag the right edge. In the
+      piano roll, drag the ▸ marker in the ruler, or just draw a note past the end (the clip grows
+      to that bar).
+- [ ] **Q quantize** now snaps note starts *and* ends, works on all notes when none are selected, and
+      tells you what it did ("Quantized 3 notes to 1/16", or "already on the grid"). The grid size is
+      shown in the piano roll's header and gets finer as you zoom in (Ctrl+scroll).
+
 **M2 is built and waiting for your review.** Start by listening to `Downloads\LabelOutputFiles\M2 Beat.wav`.
 The M2 "done when" test made it: drums (audio loops), the built-in Bass, and a VST3 synth sent to a reverb bus,
 with a Limiter on the Master, exported as a 24-bit WAV. The synth is a plain test sine, so it sounds basic.

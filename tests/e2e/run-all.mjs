@@ -49,6 +49,7 @@ await sleep(8000);
 run("engine-test.mjs");
 run("ui-test.mjs");
 run("edit-test.mjs", exe);
+run("selection-test.mjs");
 run("pianoroll-test.mjs");
 run("export-test.mjs");
 run("mixer-test.mjs");

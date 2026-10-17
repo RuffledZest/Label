@@ -51,6 +51,8 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen }: Prop
             { separator: true },
             { label: "Split at Playhead", shortcut: "S", disabled: !hasSelection, onSelect: actions.split },
             { label: "Delete", shortcut: "Del", disabled: !hasSelection, onSelect: actions.deleteClip },
+            { separator: true },
+            { label: "Select All Clips", shortcut: "Ctrl+A", onSelect: actions.selectAll },
           ]}
         />
       </nav>

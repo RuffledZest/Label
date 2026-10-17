@@ -125,9 +125,31 @@ private:
     Exporter exporter;
     PluginLibrary pluginLibrary { daw.getEngine() };
     PluginWindows pluginWindows;
-    std::optional<te::ClipCopy> clipboard;
+    /** Copied clips, earliest first. Times and tracks are relative to the group, so a
+        paste keeps the clips' spacing and their arrangement across tracks. */
+    struct ClipboardItem
+    {
+        te::ClipCopy copy;
+        juce::var trackId;   // where it came from (the default paste target)
+        int trackOffset = 0; // tracks below the group's top track
+        double offset = 0;   // seconds after the group's start
+    };
+    std::vector<ClipboardItem> clipboard;
+    double clipboardLength = 0;
+
+    /** Repeated pastes without moving the playhead go end to end instead of piling up
+        on one spot: pasteNext is where that next paste goes, pasteMarker the playhead
+        position it applies to. */
+    std::optional<double> pasteNext;
+    double pasteMarker = 0;
+
+    /** The clips a command names, by "ids" (array) or "id". Missing ones are skipped. */
+    juce::Array<Clip*> clipsIn (const juce::var& command) const;
+    /** Tracks that can hold clips (not buses), top to bottom. */
+    juce::Array<te::AudioTrack*> clipTracks() const;
+    void copyToClipboard (const juce::Array<Clip*>&, bool cut);
+
     te::MPESourceID auditionSource = te::createUniqueMPESourceID();
-    juce::var clipboardTrackId;
     juce::File bundleToDeleteOnExit;
 
     juce::String lastSnapshotText, lastRecoveryText;

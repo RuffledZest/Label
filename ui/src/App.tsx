@@ -20,7 +20,7 @@ export function App() {
   const project = useProject();
   const [audio, setAudio] = useState<AudioDeviceInfo | null>(null);
   const [presets, setPresets] = useState<InstrumentPreset[]>([]);
-  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [recoveryHandled, setRecoveryHandled] = useState(false);
@@ -57,7 +57,7 @@ export function App() {
   );
 
   const openAudioSettings = useCallback(() => setSettingsOpen(true), []);
-  const actions = useActions({ project, selectedClipId, setSelectedClipId, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins });
 
   useEffect(() => {
     if (!connected) return;
@@ -80,15 +80,17 @@ export function App() {
     return () => offs.forEach((off) => off());
   }, [connected, switchSong]);
 
-  useShortcuts(actions, selectedClipId, setSelectedClipId);
+  useShortcuts(actions, selection, setSelection);
 
-  // Selection of a clip that no longer exists (deleted, undone) is meaningless. Checked only when a
-  // new song state arrives: a paste selects its clip from the reply, before the state that contains it.
-  const selectedRef = useRef(selectedClipId);
-  selectedRef.current = selectedClipId;
+  // Selected clips that no longer exist (deleted, undone) drop out. Checked only when a new song
+  // state arrives: a paste selects its clips from the reply, before the state that contains them.
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
   useEffect(() => {
-    const id = selectedRef.current;
-    if (id && project && !project.tracks.some((t) => t.clips.some((c) => c.id === id))) setSelectedClipId(null);
+    if (!project || !selectionRef.current.length) return;
+    const live = new Set(project.tracks.flatMap((t) => t.clips.map((c) => c.id)));
+    const kept = selectionRef.current.filter((id) => live.has(id));
+    if (kept.length !== selectionRef.current.length) setSelection(kept);
   }, [project]);
 
   if (!connected) {
@@ -120,12 +122,12 @@ export function App() {
 
   return (
     <div className="shell" data-editor={editorClipId !== null || mixerOpen}>
-      <TransportBar project={project} actions={actions} hasSelection={selectedClipId !== null} mixerOpen={mixerOpen} />
+      <TransportBar project={project} actions={actions} hasSelection={selection.length > 0} mixerOpen={mixerOpen} />
 
-      <Arrange project={project} selectedClipId={selectedClipId} onSelectClip={setSelectedClipId} onNotice={setNotice} instrumentPresets={presets}
+      <Arrange project={project} selection={selection} onSelect={setSelection} onNotice={setNotice} instrumentPresets={presets}
         instrumentPlugins={knownPlugins.filter((p) => p.instrument)}
         onOpenEditor={(id) => {
-          setSelectedClipId(id);
+          setSelection([id]);
           setMixerOpen(false);
           setEditorClipId(id);
         }}
@@ -140,7 +142,7 @@ export function App() {
           {describeAudio(audio)}
         </button>
         <span className="status-spacer" />
-        <span className="status-hint">Space play · S split · Ctrl+C/V copy, paste · Ctrl+D duplicate · Ctrl+scroll zoom · Alt free move</span>
+        <span className="status-hint">Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+C/V copy, paste · Ctrl+D duplicate · Ctrl+scroll zoom · Alt free move</span>
       </footer>
 
       {project.recovery && !recoveryHandled && (
@@ -202,9 +204,9 @@ function describeAudio(audio: AudioDeviceInfo | null) {
   return `${device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms`;
 }
 
-function useShortcuts(actions: Actions, selectedClipId: string | null, setSelectedClipId: (id: string | null) => void) {
-  const ref = useRef({ selectedClipId, setSelectedClipId });
-  ref.current = { selectedClipId, setSelectedClipId };
+function useShortcuts(actions: Actions, selection: string[], setSelection: (ids: string[]) => void) {
+  const ref = useRef({ selection, setSelection });
+  ref.current = { selection, setSelection };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -218,15 +220,19 @@ function useShortcuts(actions: Actions, selectedClipId: string | null, setSelect
 
       const ctrl = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
-      const hasSelection = ref.current.selectedClipId !== null;
+      const hasSelection = ref.current.selection.length > 0;
       const handle = (fn: () => void) => {
         e.preventDefault();
         fn();
       };
 
       if (ctrl) {
+        // Holding undo/redo repeats them. Nothing else repeats: a held Ctrl+V used to paste
+        // several copies onto one spot.
         if (key === "z" && !e.shiftKey) return handle(actions.undo);
         if ((key === "z" && e.shiftKey) || key === "y") return handle(actions.redo);
+        if (e.repeat) return e.preventDefault();
+        if (key === "a") return handle(actions.selectAll);
         if (key === "s") return handle(e.shiftKey ? actions.saveAs : actions.save);
         if (key === "o") return handle(actions.open);
         if (key === "n") return handle(actions.newSong);
@@ -241,9 +247,10 @@ function useShortcuts(actions: Actions, selectedClipId: string | null, setSelect
       }
 
       if (e.altKey) return;
+      if (e.repeat && e.key !== "Delete" && e.key !== "Backspace") return e.preventDefault();
       if (e.code === "Space") return handle(actions.togglePlay);
       if (e.key === "Home" || e.key === "Enter") return handle(actions.goToStart);
-      if (e.key === "Escape") return ref.current.setSelectedClipId(null);
+      if (e.key === "Escape") return ref.current.setSelection([]);
       if (key === "x") return handle(actions.toggleMixer);
       if (hasSelection && (e.key === "Delete" || e.key === "Backspace")) return handle(actions.deleteClip);
       if (hasSelection && key === "s" && !e.shiftKey) return handle(actions.split);

@@ -227,6 +227,78 @@ te::Clip* Session::findClip (const juce::var& id) const
     return te::findClipForID (project->getEdit(), te::EditItemID::fromVar (id));
 }
 
+juce::Array<te::Clip*> Session::clipsIn (const juce::var& command) const
+{
+    juce::Array<Clip*> clips;
+
+    if (auto* ids = command["ids"].getArray())
+    {
+        for (const auto& id : *ids)
+            if (auto* clip = findClip (id))
+                clips.addIfNotAlreadyThere (clip);
+    }
+    else if (auto* clip = findClip (command["id"]))
+    {
+        clips.add (clip);
+    }
+
+    return clips;
+}
+
+juce::Array<te::AudioTrack*> Session::clipTracks() const
+{
+    juce::Array<te::AudioTrack*> tracks;
+
+    for (auto* t : te::getAudioTracks (project->getEdit()))
+        if (! sends::isBus (*t))
+            tracks.add (t);
+
+    return tracks;
+}
+
+void Session::copyToClipboard (const juce::Array<Clip*>& clips, bool cut)
+{
+    const auto tracks = clipTracks();
+    auto from = clips.getFirst()->getPosition().getStart().inSeconds();
+    auto to = clips.getFirst()->getPosition().getEnd().inSeconds();
+    int top = std::numeric_limits<int>::max();
+
+    for (auto* clip : clips)
+    {
+        from = std::min (from, clip->getPosition().getStart().inSeconds());
+        to = std::max (to, clip->getPosition().getEnd().inSeconds());
+
+        if (const auto index = tracks.indexOf (dynamic_cast<te::AudioTrack*> (clip->getTrack())); index >= 0)
+            top = std::min (top, index);
+    }
+
+    // The clipboard holds each clip's whole state, so cut clips can still be pasted.
+    clipboard.clear();
+
+    for (auto* clip : clips)
+    {
+        auto* track = clip->getTrack();
+        const auto index = tracks.indexOf (dynamic_cast<te::AudioTrack*> (track));
+        clipboard.push_back ({ te::ClipCopy::fromClip (*clip),
+                               track != nullptr ? juce::var (idOf (*track)) : juce::var(),
+                               index >= 0 && top != std::numeric_limits<int>::max() ? index - top : 0,
+                               clip->getPosition().getStart().inSeconds() - from });
+    }
+
+    std::stable_sort (clipboard.begin(), clipboard.end(), [] (const auto& a, const auto& b)
+                      { return a.trackOffset != b.trackOffset ? a.trackOffset < b.trackOffset : a.offset < b.offset; });
+
+    clipboardLength = to - from;
+
+    // Paste without moving the playhead: a copy goes right after the originals, a cut back in place.
+    pasteNext = cut ? from : to;
+    pasteMarker = project->getEdit().getTransport().getPosition().inSeconds();
+
+    if (cut)
+        for (auto* clip : clips)
+            clip->removeFromParent();
+}
+
 void Session::beginEdit (const juce::String& name)
 {
     activeGesture.clear();
@@ -836,22 +908,23 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     // ---- Clips -------------------------------------------------------------
     if (type == "clip.paste")
     {
-        if (! clipboard.has_value())
+        if (clipboard.empty())
             return reply (fail ("Copy a clip first."));
 
-        // Target: the given track, else where the clip was copied from, else the first track, else a new one.
-        auto* track = findClipTrack (c["trackId"]);
+        // Target for the group's top track: the given track, else where it was copied from,
+        // else the first track, else a new one. The other clips keep their tracks below it.
+        auto tracks = clipTracks();
+        auto* target = findClipTrack (c["trackId"]);
 
-        if (track == nullptr)
-            track = findClipTrack (clipboardTrackId);
+        if (target == nullptr)
+            target = findClipTrack (clipboard.front().trackId);
 
-        for (auto* t : te::getAudioTracks (edit))
-            if (track == nullptr && ! sends::isBus (*t))
-                track = t;
+        if (target == nullptr && ! tracks.isEmpty())
+            target = tracks.getFirst();
 
-        beginEdit ("Paste Clip");
+        beginEdit (clipboard.size() > 1 ? "Paste Clips" : "Paste Clip");
 
-        if (track == nullptr)
+        if (target == nullptr)
         {
             const auto colour = project->nextTrackColour();
 
@@ -859,21 +932,119 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             {
                 newTrack->setName ("Audio 1");
                 newTrack->setColour (colour);
-                track = newTrack.get();
+                target = newTrack.get();
+                tracks.add (target);
             }
         }
 
-        if (track == nullptr)
+        if (target == nullptr)
             return reply (fail ("Couldn't create a track to paste into."));
 
-        if (auto* pasted = te::insertClipCopy (*track, clipboard->withNewItemID (edit)))
+        const auto playhead = juce::jmax (0.0, number (c["start"], transport.getPosition().inSeconds()));
+        const auto at = pasteNext.has_value() && std::abs (playhead - pasteMarker) < 0.005 ? *pasteNext : playhead;
+        const auto top = tracks.indexOf (target);
+        juce::Array<juce::var> ids;
+
+        for (const auto& item : clipboard)
         {
-            project->adoptClipAudio (*pasted);
-            pasted->setStart (seconds (c["start"], transport.getPosition().inSeconds()), false, true);
-            return reply (ok ({ { "id", idOf (*pasted) } }));
+            auto* track = tracks[juce::jlimit (0, tracks.size() - 1, top + item.trackOffset)];
+
+            if (auto* pasted = te::insertClipCopy (*track, item.copy.withNewItemID (edit)))
+            {
+                project->adoptClipAudio (*pasted);
+                pasted->setStart (tracktion::TimePosition::fromSeconds (at + item.offset), false, true);
+                ids.add (idOf (*pasted));
+            }
         }
 
-        return reply (fail ("Couldn't paste the clip."));
+        if (ids.isEmpty())
+            return reply (fail ("Couldn't paste the clip."));
+
+        pasteNext = at + clipboardLength;
+        pasteMarker = playhead;
+        return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
+    }
+
+    // ---- Commands on a group of clips (the selection) ----------------------
+    if (type == "clip.copy" || type == "clip.cut" || type == "clip.delete" || type == "clip.duplicate"
+        || (type == "clip.move" && c["moves"].isArray()))
+    {
+        if (type == "clip.move")
+        {
+            // Every clip of a group drag in one undo step.
+            beginEdit (c["moves"].size() > 1 ? "Move Clips" : "Move Clip");
+
+            for (const auto& m : *c["moves"].getArray())
+            {
+                auto* clip = findClip (m["id"]);
+
+                if (clip == nullptr)
+                    continue;
+
+                if (! m["trackId"].isVoid())
+                    if (auto* target = findClipTrack (m["trackId"]); target != nullptr && target != clip->getTrack())
+                        clip->moveTo (*target);
+
+                clip->setStart (seconds (m["start"]), false, true);
+            }
+
+            return reply (ok());
+        }
+
+        const auto clips = clipsIn (c);
+
+        if (clips.isEmpty())
+            return reply (fail ("That clip no longer exists."));
+
+        const auto plural = clips.size() > 1;
+
+        if (type == "clip.copy" || type == "clip.cut")
+        {
+            if (type == "clip.cut")
+                beginEdit (plural ? "Cut Clips" : "Cut Clip");
+
+            copyToClipboard (clips, type == "clip.cut");
+            triggerAsyncUpdate(); // canPaste changed
+            return reply (ok());
+        }
+
+        if (type == "clip.delete")
+        {
+            beginEdit (plural ? "Delete Clips" : "Delete Clip");
+
+            for (auto* clip : clips)
+                clip->removeFromParent();
+
+            return reply (ok());
+        }
+
+        // Duplicate: the group's copy goes right after the group, each clip on its own track.
+        auto from = clips.getFirst()->getPosition().getStart(), to = clips.getFirst()->getPosition().getEnd();
+
+        for (auto* clip : clips)
+        {
+            from = std::min (from, clip->getPosition().getStart());
+            to = std::max (to, clip->getPosition().getEnd());
+        }
+
+        beginEdit (plural ? "Duplicate Clips" : "Duplicate Clip");
+        juce::Array<juce::var> ids;
+
+        for (auto* clip : clips)
+        {
+            const auto start = clip->getPosition().getStart() + (to - from);
+
+            if (auto copy = te::duplicateClip (*clip))
+            {
+                copy->setStart (start, false, true);
+                ids.add (idOf (*copy));
+            }
+        }
+
+        if (ids.isEmpty())
+            return reply (fail ("Couldn't duplicate the clip."));
+
+        return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
     }
 
     if (type.startsWith ("clip."))
@@ -882,36 +1053,6 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (clip == nullptr)
             return reply (fail ("That clip no longer exists."));
-
-        if (type == "clip.copy" || type == "clip.cut")
-        {
-            // The clipboard holds the clip's whole state, so a cut clip can still be pasted.
-            clipboard = te::ClipCopy::fromClip (*clip);
-            clipboardTrackId = clip->getTrack() != nullptr ? juce::var (idOf (*clip->getTrack())) : juce::var();
-
-            if (type == "clip.cut")
-            {
-                beginEdit ("Cut Clip");
-                clip->removeFromParent();
-            }
-
-            triggerAsyncUpdate(); // canPaste changed
-            return reply (ok());
-        }
-
-        if (type == "clip.duplicate")
-        {
-            const auto end = clip->getPosition().getEnd();
-            beginEdit ("Duplicate Clip");
-
-            if (auto copy = te::duplicateClip (*clip))
-            {
-                copy->setStart (end, false, true);
-                return reply (ok ({ { "id", idOf (*copy) } }));
-            }
-
-            return reply (fail ("Couldn't duplicate the clip."));
-        }
 
         if (type == "clip.setNotes")
         {
@@ -933,13 +1074,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                                       tracktion::BeatDuration::fromBeats (juce::jmax (0.001, number (n["length"], 1.0))),
                                       juce::jlimit (1, 127, (int) number (n["velocity"], 100.0)), 0, &um);
 
-            return reply (ok());
-        }
+            if (const auto length = number (c["length"], 0.0); length > 0.0)
+            {
+                const auto position = midi->getPosition();
+                midi->setPosition ({ { position.getStart(), tracktion::TimeDuration::fromSeconds (length) }, position.getOffset() });
+            }
 
-        if (type == "clip.delete")
-        {
-            beginEdit ("Delete Clip");
-            clip->removeFromParent();
             return reply (ok());
         }
 
@@ -1297,7 +1437,7 @@ juce::var Session::snapshot()
                      { "dirty", hasUnsavedChanges() },
                      { "canUndo", um.canUndo() },
                      { "canRedo", um.canRedo() },
-                     { "canPaste", clipboard.has_value() },
+                     { "canPaste", ! clipboard.empty() },
                      { "undoName", um.getUndoDescription() },
                      { "redoName", um.getRedoDescription() },
                      { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },

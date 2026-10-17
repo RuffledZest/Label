@@ -7,8 +7,9 @@ export type SwitchCommand = Extract<Command, { type: "project.new" | "project.op
 
 type Deps = {
   project: ProjectState | null;
-  selectedClipId: string | null;
-  setSelectedClipId: (id: string | null) => void;
+  /** Selected clips, the most recently clicked last. */
+  selection: string[];
+  setSelection: (ids: string[]) => void;
   report: (reply: { ok: boolean; error?: string; warnings?: string[] }) => void;
   /** New/Open go through the unsaved-changes check. */
   switchSong: (command: SwitchCommand) => void;
@@ -25,8 +26,12 @@ export function useActions(deps: Deps) {
 
   return useMemo(() => {
     const d = () => ref.current;
-    const trackOf = (clipId: string | null) =>
-      clipId ? d().project?.tracks.find((t) => t.clips.some((c) => c.id === clipId))?.id : undefined;
+    /** The top track holding a selected clip: a paste lands there. */
+    const topSelectedTrack = () => {
+      const ids = new Set(d().selection);
+      return d().project?.tracks.find((t) => t.clips.some((c) => ids.has(c.id)))?.id;
+    };
+    const selected = () => (d().selection.length ? { ids: [...d().selection] } : null);
     const run = async (command: Command) => d().report(await send(command));
 
     return {
@@ -43,34 +48,42 @@ export function useActions(deps: Deps) {
       redo: () => run({ type: "edit.redo" }),
 
       cut: () => {
-        const id = d().selectedClipId;
-        if (id) run({ type: "clip.cut", id });
+        const ids = selected();
+        if (ids) run({ type: "clip.cut", ...ids });
       },
       copy: () => {
-        const id = d().selectedClipId;
-        if (id) run({ type: "clip.copy", id });
+        const ids = selected();
+        if (ids) run({ type: "clip.copy", ...ids });
       },
-      /** At the playhead, on the selected clip's track (else where it was copied from). */
+      /** At the playhead, on the selected clips' top track (else where they were copied from). */
       paste: async () => {
-        const reply = await send({ type: "clip.paste", trackId: trackOf(d().selectedClipId), start: transport.positionNow() });
-        if (reply.ok) d().setSelectedClipId(reply.id);
+        const reply = await send({ type: "clip.paste", trackId: topSelectedTrack(), start: transport.positionNow() });
+        if (reply.ok) d().setSelection(reply.ids);
         d().report(reply);
       },
       duplicate: async () => {
-        const id = d().selectedClipId;
-        if (!id) return;
-        const reply = await send({ type: "clip.duplicate", id });
-        if (reply.ok) d().setSelectedClipId(reply.id);
+        const ids = selected();
+        if (!ids) return;
+        const reply = await send({ type: "clip.duplicate", ...ids });
+        if (reply.ok) d().setSelection(reply.ids);
         d().report(reply);
       },
       deleteClip: () => {
-        const id = d().selectedClipId;
-        if (id) run({ type: "clip.delete", id });
+        const ids = selected();
+        if (ids) run({ type: "clip.delete", ...ids });
       },
-      split: () => {
-        const id = d().selectedClipId;
-        if (id) run({ type: "clip.split", id, time: transport.positionNow() });
+      /** Splits every selected clip under the playhead. */
+      split: async () => {
+        const time = transport.positionNow();
+        const clips = d().project?.tracks.flatMap((t) => t.clips) ?? [];
+        const under = d().selection.filter((id) => {
+          const c = clips.find((clip) => clip.id === id);
+          return c && time > c.start && time < c.start + c.length;
+        });
+        if (!under.length) return d().report({ ok: false, error: "Place the playhead inside the clip to split it." });
+        for (const id of under) await run({ type: "clip.split", id, time });
       },
+      selectAll: () => d().setSelection(d().project?.tracks.flatMap((t) => t.clips.map((c) => c.id)) ?? []),
 
       togglePlay: () => run({ type: "transport.toggle" }),
       goToStart: () => {

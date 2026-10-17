@@ -43,7 +43,8 @@ export type Command =
   /** Plays a note through the track's instrument (piano-roll feedback); not an edit. */
   | { type: "track.audition"; id: Id; pitch: number; velocity?: number; durationMs?: number }
   /** Replaces all notes of a MIDI clip; one undo step named by `action`. */
-  | { type: "clip.setNotes"; id: Id; notes: Note[]; action?: string }
+  /** With length (seconds), the clip is resized in the same undo step (notes drawn past its end). */
+  | { type: "clip.setNotes"; id: Id; notes: Note[]; action?: string; length?: number }
   | { type: "track.delete"; id: Id }
   | { type: "track.rename"; id: Id; name: string }
   | { type: "track.setMute"; id: Id; on: boolean }
@@ -76,19 +77,26 @@ export type Command =
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
   | { type: "clip.move"; id: Id; start: number; trackId?: Id }
+  /** A group drag: every clip in one undo step. */
+  | { type: "clip.move"; moves: ClipMove[] }
   | { type: "clip.trim"; id: Id; start: number; length: number; offset: number }
   | { type: "clip.split"; id: Id; time: number }
-  | { type: "clip.delete"; id: Id }
-  /** Copy/cut put the clip's full state on the engine's clipboard. */
-  | { type: "clip.copy"; id: Id }
-  | { type: "clip.cut"; id: Id }
-  /** Without trackId: the track it was copied from. Without start: the playhead. */
+  // The selection commands take one clip (id) or several (ids), always as one undo step.
+  | ({ type: "clip.delete" } & ClipTargets)
+  /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
+  | ({ type: "clip.copy" } & ClipTargets)
+  | ({ type: "clip.cut" } & ClipTargets)
+  /** The group's top clip goes on trackId (else where it was copied from), at start (else the
+      playhead). Pasting again without moving the playhead goes right after the last paste. */
   | { type: "clip.paste"; trackId?: Id; start?: number }
-  /** Places a copy right after the clip. */
-  | { type: "clip.duplicate"; id: Id }
+  /** Places a copy of the clips right after them. */
+  | ({ type: "clip.duplicate" } & ClipTargets)
   // Undo
   | { type: "edit.undo" }
   | { type: "edit.redo" };
+
+export type ClipTargets = { id: Id; ids?: undefined } | { ids: Id[]; id?: undefined };
+export type ClipMove = { id: Id; start: number; trackId?: Id };
 
 export type AudioDeviceInfo = {
   driver: string;
@@ -220,8 +228,8 @@ export type Replies = {
   "plugins.forget": { plugins: KnownPlugin[] };
   "clip.addMidi": { id: Id };
   "clip.split": { id: Id };
-  "clip.paste": { id: Id };
-  "clip.duplicate": { id: Id };
+  "clip.paste": { id: Id; ids: Id[] };
+  "clip.duplicate": { id: Id; ids: Id[] };
 };
 
 type ReplyPayload<T extends Command["type"]> = T extends keyof Replies ? Replies[T] : Record<string, never>;

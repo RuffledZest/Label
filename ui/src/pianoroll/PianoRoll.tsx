@@ -23,13 +23,22 @@ const noteName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12
 
 type Drag =
   | { kind: "move" | "resize"; x0: number; y0: number; origin: Note[]; indices: number[]; started: boolean; auditioned: number; created?: boolean }
-  | { kind: "velocity"; index: number; laneTop: number };
+  | { kind: "velocity"; index: number; laneTop: number }
+  /** Ctrl/Shift-drag on empty space: a box that selects the notes it touches. */
+  | { kind: "box"; beat0: number; pitch0: number; base: Set<number> };
+
+type Box = { beat0: number; pitch0: number; beat1: number; pitch1: number };
 
 /** Finest musical step whose grid lines are at least 10 px apart. */
 function gridStep(pxPerBeat: number) {
   for (const step of [1 / 8, 1 / 4, 1 / 2, 1]) if (step * pxPerBeat >= 10) return step;
   return 4;
 }
+
+/** A step in beats as musicians name it: 1/4 beat is "1/16". */
+const gridName = (step: number) => (step >= 4 ? "1 bar" : `1/${Math.round(4 / step)}`);
+
+const EPSILON = 1e-6;
 
 export function PianoRoll({ project, clipId, onClose, onNotice }: Props) {
   const found = useMemo(() => {
@@ -54,12 +63,16 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
   const [pxPerBeat, setPxPerBeat] = useState(64);
   const drag = useRef<Drag | null>(null);
   const lastLength = useRef(1);
+  const [box, setBox] = useState<Box | null>(null);
+  /** The clip end while its handle is dragged, in beats. */
+  const [endPreview, setEndPreview] = useState<number | null>(null);
 
   const secondsPerBeat = 60 / project.bpm;
   const beatsPerBar = project.timeSignature[0] * (4 / project.timeSignature[1]);
   // The clip plays the notes between these beats (offset trims its start).
   const regionStart = clip.offset / secondsPerBeat;
-  const regionEnd = regionStart + clip.length / secondsPerBeat;
+  const savedEnd = regionStart + clip.length / secondsPerBeat;
+  const regionEnd = endPreview ?? savedEnd;
   const contentBeats = Math.max(regionEnd, ...notes.map((n) => n.start + n.length)) + beatsPerBar * 4;
   const step = gridStep(pxPerBeat);
 
@@ -83,7 +96,12 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
 
   const commit = async (next: Note[], action: string) => {
     setNotes(next);
-    const reply = await send({ type: "clip.setNotes", id: clip.id, notes: next, action });
+    // Notes drawn or moved past the clip's end make the clip longer (to the end of that bar),
+    // in the same undo step. The clip never shrinks on its own.
+    const lastEnd = Math.max(0, ...next.map((n) => n.start + n.length));
+    const length =
+      lastEnd > savedEnd + EPSILON ? (Math.ceil(lastEnd / beatsPerBar - EPSILON) * beatsPerBar - regionStart) * secondsPerBeat : undefined;
+    const reply = await send({ type: "clip.setNotes", id: clip.id, notes: next, action, length });
     if (!reply.ok) {
       onNotice(reply.error);
       setNotes(clip.notes);
@@ -91,6 +109,53 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
   };
 
   const snapBeat = (beat: number, free: boolean) => (free ? Math.max(0, beat) : Math.max(0, Math.round(beat / step) * step));
+
+  /** Q: snaps starts and ends to the grid, for the selected notes (or all of them), and says what it did. */
+  const quantize = () => {
+    const targets = selected.size ? selected : new Set(notes.map((_, i) => i));
+    if (!targets.size) return;
+    let changed = 0;
+    const next = notes.map((n, i) => {
+      if (!targets.has(i)) return n;
+      const start = Math.max(0, Math.round(n.start / step) * step);
+      const end = Math.max(start + step, Math.round((n.start + n.length) / step) * step);
+      if (Math.abs(start - n.start) > EPSILON || Math.abs(end - start - n.length) > EPSILON) changed++;
+      return { ...n, start, length: end - start };
+    });
+    const scope = selected.size ? "selected notes are" : "notes are";
+    if (!changed) return onNotice(`The ${scope} already on the ${gridName(step)} grid. Zoom in for a finer grid.`);
+    commit(next, "Quantize");
+    onNotice(`Quantized ${changed} note${changed > 1 ? "s" : ""} to ${gridName(step)}.`);
+  };
+
+  // ---- Clip length: drag the end marker in the ruler -------------------------
+  const onEndDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setEndPreview(savedEnd);
+  };
+  const endFrom = (e: React.PointerEvent) => {
+    const { beat } = pointToNote(e);
+    return Math.max(regionStart + (e.altKey ? MIN_LENGTH : step), snapBeat(beat, e.altKey));
+  };
+  const onEndMove = (e: React.PointerEvent) => {
+    if (endPreview !== null) setEndPreview(endFrom(e));
+  };
+  const onEndUp = async (e: React.PointerEvent) => {
+    if (endPreview === null) return;
+    const end = endFrom(e);
+    setEndPreview(null);
+    if (Math.abs(end - savedEnd) < EPSILON) return;
+    const reply = await send({
+      type: "clip.trim",
+      id: clip.id,
+      start: clip.start,
+      length: (end - regionStart) * secondsPerBeat,
+      offset: clip.offset,
+    });
+    if (!reply.ok) onNotice(reply.error);
+  };
 
   const pointToNote = (e: { clientX: number; clientY: number }) => {
     const rect = scroller.current!.getBoundingClientRect();
@@ -121,6 +186,11 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
         setSelected(new Set(notes.map((_, i) => i)));
         return;
       }
+      if (e.key.toLowerCase() === "q" && !ctrl && !e.altKey) {
+        handled();
+        if (!e.repeat) quantize();
+        return;
+      }
       // While editing notes, Delete must never fall through and delete the whole clip.
       if (!sel.length) {
         if (e.key === "Delete" || e.key === "Backspace") handled();
@@ -137,9 +207,6 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
         const next = notes.map((n, i) => (selected.has(i) ? { ...n, pitch: Math.max(0, Math.min(127, n.pitch + by)) } : n));
         audition(next[sel[0]].pitch);
         commit(next, "Transpose");
-      } else if (e.key.toLowerCase() === "q" && !ctrl) {
-        handled();
-        commit(notes.map((n, i) => (selected.has(i) ? { ...n, start: Math.round(n.start / step) * step } : n)), "Quantize");
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -152,6 +219,14 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
     const target = e.target as HTMLElement;
     const index = target.dataset.note !== undefined ? Number(target.dataset.note) : -1;
     e.currentTarget.setPointerCapture(e.pointerId);
+
+    if (index < 0 && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+      // Ctrl/Shift on empty space: drag a box to select notes (adding to the selection).
+      const { beat, pitch } = pointToNote(e);
+      drag.current = { kind: "box", beat0: beat, pitch0: pitch, base: new Set(selected) };
+      setBox({ beat0: beat, pitch0: pitch, beat1: beat, pitch1: pitch });
+      return;
+    }
 
     if (index < 0) {
       // Empty space: add a note (last used length), then dragging right sets its length.
@@ -167,7 +242,7 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
     }
 
     let nextSelected = selected;
-    if (e.shiftKey) {
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
       nextSelected = new Set(selected);
       if (nextSelected.has(index)) nextSelected.delete(index);
       else nextSelected.add(index);
@@ -215,6 +290,19 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
 
   const onGridPointerMove = (e: React.PointerEvent) => {
     const d = drag.current;
+    if (d?.kind === "box") {
+      const { beat, pitch } = pointToNote(e);
+      const next = { beat0: d.beat0, pitch0: d.pitch0, beat1: beat, pitch1: pitch };
+      setBox(next);
+      const [from, to] = [Math.min(next.beat0, next.beat1), Math.max(next.beat0, next.beat1)];
+      const [low, high] = [Math.min(next.pitch0, next.pitch1), Math.max(next.pitch0, next.pitch1)];
+      const hit = new Set(d.base);
+      notes.forEach((n, i) => {
+        if (n.pitch >= low && n.pitch <= high && n.start < to && n.start + n.length > from) hit.add(i);
+      });
+      setSelected(hit);
+      return;
+    }
     if (!d || d.kind === "velocity") {
       const t = e.target as HTMLElement;
       if (t.dataset.note !== undefined) {
@@ -240,6 +328,7 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
   const onGridPointerUp = (e: React.PointerEvent) => {
     const d = drag.current;
     drag.current = null;
+    if (d?.kind === "box") return setBox(null);
     if (!d || d.kind === "velocity") return;
 
     const final = d.started ? applyDrag(d, e) : d.origin;
@@ -305,12 +394,16 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
         <span className="piano-roll-title">
           {clip.name} <span>· {track.name}</span>
         </span>
-        <span className="piano-roll-hint">Click to add · drag to move · edge to resize · Shift-click to select more · Q quantize · ↑↓ transpose · Alt free</span>
+        <span className="piano-roll-hint">
+          Click to add · drag to move · edge to resize · Ctrl/Shift-click or -drag to select · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip
+        </span>
+        <span className="piano-roll-grid" title="Snap grid (zoom with Ctrl+scroll to change it)">Grid {gridName(step)}</span>
         <button
           type="button"
           className="text-button"
-          disabled={!selected.size}
-          onClick={() => commit(notes.map((n, i) => (selected.has(i) ? { ...n, start: Math.round(n.start / step) * step } : n)), "Quantize")}
+          disabled={!notes.length}
+          onClick={quantize}
+          title={selected.size ? "Snap the selected notes to the grid (Q)" : "Snap all notes to the grid (Q)"}
         >
           Quantize
         </button>
@@ -330,6 +423,19 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
                 {b + 1}
               </span>
             ))}
+            <div
+              className="pr-clip-end"
+              role="slider"
+              aria-label="Clip end"
+              aria-valuenow={Math.round(regionEnd * 100) / 100}
+              data-dragging={endPreview !== null}
+              style={{ transform: `translateX(${regionEnd * pxPerBeat}px)` }}
+              title="Drag to make the clip longer or shorter"
+              onPointerDown={onEndDown}
+              onPointerMove={onEndMove}
+              onPointerUp={onEndUp}
+              onPointerCancel={() => setEndPreview(null)}
+            />
           </div>
           <div className="pr-corner" />
 
@@ -379,6 +485,18 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
             ))}
             <div className="pr-outside" style={{ width: regionStart * pxPerBeat }} />
             <div className="pr-outside" style={{ left: regionEnd * pxPerBeat, right: 0 }} />
+            <div className="pr-end-line" style={{ transform: `translateX(${regionEnd * pxPerBeat}px)` }} />
+            {box && (
+              <div
+                className="pr-box"
+                style={{
+                  left: Math.min(box.beat0, box.beat1) * pxPerBeat,
+                  width: Math.abs(box.beat1 - box.beat0) * pxPerBeat,
+                  top: (127 - Math.max(box.pitch0, box.pitch1)) * ROW,
+                  height: (Math.abs(box.pitch1 - box.pitch0) + 1) * ROW,
+                }}
+              />
+            )}
             {notes.map((n, i) => (
               <div
                 key={i}

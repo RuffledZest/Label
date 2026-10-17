@@ -27,15 +27,21 @@ type Props = {
   /** Visible content range in pixels; only that part of the waveform is drawn. */
   viewLeft: number;
   viewWidth: number;
-  snapTo: (seconds: number, free: boolean) => number;
-  onSelect: (id: string) => void;
-  onPreview: (edit: ClipEdit | null) => void;
+  /** Snaps a moved clip's start: to the grid, or to a neighbouring clip's edge when close. */
+  snapMove: (clipId: string, start: number, length: number, trackIndex: number, free: boolean) => number;
+  /** Snaps a trimmed edge the same way. */
+  snapEdge: (clipId: string, time: number, trackIndex: number, free: boolean) => number;
+  /** Press on the clip. toggle: Ctrl/Shift-click. Returns false if no drag should follow. */
+  onPress: (id: string, toggle: boolean) => boolean;
+  /** A plain click (no drag) on a clip that was already selected: select it alone. */
+  onClick: (id: string) => void;
+  onPreview: (edit: ClipEdit | null, kind: "move" | "trim") => void;
   onCommit: (edit: ClipEdit, kind: "move" | "trim") => void;
   /** Double-click a MIDI clip to edit its notes. */
   onOpen?: (id: string) => void;
 };
 
-const EDGE_PX = 6;          // grab zone for trimming
+const EDGE_PX = 8;          // grab zone for trimming
 const DRAG_THRESHOLD_PX = 3; // movement before a press becomes a drag
 
 type Drag = {
@@ -43,6 +49,8 @@ type Drag = {
   pointerX: number;
   pointerY: number;
   started: boolean;
+  /** Pressed an already-selected clip: a click without a drag selects it alone. */
+  narrowOnClick: boolean;
 };
 
 export function Clip(props: Props) {
@@ -98,20 +106,20 @@ export function Clip(props: Props) {
     if (d.kind === "move") {
       // Moving by the pointer's delta keeps the grab point under the pointer; the start snaps.
       const lanes = Math.round((e.clientY - d.pointerY) / TRACK_HEIGHT);
-      const start = Math.max(0, props.snapTo(clip.start + dx, free));
       const trackIndexNow = Math.min(props.trackCount - 1, Math.max(0, trackIndex + lanes));
+      const start = Math.max(0, props.snapMove(clip.id, clip.start + dx, clip.length, trackIndexNow, free));
       return { clipId: clip.id, trackIndex: trackIndexNow, start, length: clip.length, offset: clip.offset };
     }
 
     if (d.kind === "trim-end") {
       const maxEnd = audio ? clip.start + (audio.sourceLength - clip.offset) : Infinity;
-      const newEnd = Math.min(maxEnd, Math.max(clip.start + MIN_CLIP_LENGTH, props.snapTo(end + dx, free)));
+      const newEnd = Math.min(maxEnd, Math.max(clip.start + MIN_CLIP_LENGTH, props.snapEdge(clip.id, end + dx, trackIndex, free)));
       return { clipId: clip.id, trackIndex, start: clip.start, length: newEnd - clip.start, offset: clip.offset };
     }
 
     // trim-start: the right edge stays put; the source slides under the clip.
     const minStart = Math.max(0, clip.start - clip.offset);
-    const newStart = Math.min(end - MIN_CLIP_LENGTH, Math.max(minStart, props.snapTo(clip.start + dx, free)));
+    const newStart = Math.min(end - MIN_CLIP_LENGTH, Math.max(minStart, props.snapEdge(clip.id, clip.start + dx, trackIndex, free)));
     const delta = newStart - clip.start;
     return { clipId: clip.id, trackIndex, start: newStart, length: clip.length - delta, offset: clip.offset + delta };
   };
@@ -132,14 +140,24 @@ export function Clip(props: Props) {
       data-selected={selected}
       data-missing={audio?.missing ?? false}
       data-dragging={preview !== null}
+      data-narrow={width <= EDGE_PX * 4}
       style={{ transform: `translate(${left}px, ${laneShift}px)`, width, "--clip-colour": colour } as React.CSSProperties}
       aria-label={`Clip ${clip.name}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
+        // Selection changes on press (instant feedback), not on release.
+        const toggle = e.ctrlKey || e.metaKey || e.shiftKey;
+        const wasSelected = selected;
+        if (!props.onPress(clip.id, toggle)) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        props.onSelect(clip.id); // feedback on press, not on release
-        drag.current = { kind: kindAt(e), pointerX: e.clientX, pointerY: e.clientY, started: false };
+        drag.current = {
+          kind: kindAt(e),
+          pointerX: e.clientX,
+          pointerY: e.clientY,
+          started: false,
+          narrowOnClick: wasSelected && !toggle,
+        };
       }}
       onPointerMove={(e) => {
         const d = drag.current;
@@ -151,17 +169,22 @@ export function Clip(props: Props) {
         }
         if (!d.started && Math.hypot(e.clientX - d.pointerX, e.clientY - d.pointerY) < DRAG_THRESHOLD_PX) return;
         d.started = true;
-        props.onPreview(editFrom(e, d));
+        props.onPreview(editFrom(e, d), d.kind === "move" ? "move" : "trim");
       }}
       onPointerUp={(e) => {
         const d = drag.current;
         drag.current = null;
-        if (!d?.started) return;
+        if (!d) return;
+        if (!d.started) {
+          if (d.narrowOnClick) props.onClick(clip.id);
+          return;
+        }
         const edit = editFrom(e, d);
+        const kind = d.kind === "move" ? "move" : "trim";
         const changed =
           edit.start !== clip.start || edit.length !== clip.length || edit.offset !== clip.offset || edit.trackIndex !== trackIndex;
-        if (changed) props.onCommit(edit, d.kind === "move" ? "move" : "trim");
-        else props.onPreview(null);
+        if (changed) props.onCommit(edit, kind);
+        else props.onPreview(null, kind);
       }}
       onDoubleClick={(e) => {
         e.stopPropagation();
@@ -169,9 +192,12 @@ export function Clip(props: Props) {
       }}
       onPointerCancel={() => {
         drag.current = null;
-        props.onPreview(null);
+        props.onPreview(null, "move");
       }}
     >
+      {/* Grips that show where to drag to resize (the whole edge zone works). */}
+      <span className="clip-grip" data-edge="start" aria-hidden="true" />
+      <span className="clip-grip" data-edge="end" aria-hidden="true" />
       <div className="clip-name">{audio?.missing ? `${clip.name} (missing file)` : clip.name}</div>
       {canvasWidth > 0 && (
         <canvas ref={canvasRef} className="clip-wave" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />

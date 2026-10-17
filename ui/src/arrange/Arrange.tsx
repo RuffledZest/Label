@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send, sendDroppedFiles } from "../bridge/client";
-import type { InstrumentPreset, KnownPlugin, ProjectState } from "../bridge/protocol";
+import type { ClipState, InstrumentPreset, KnownPlugin, ProjectState } from "../bridge/protocol";
 import { Menu } from "../components/Menu";
 import { transport } from "../state/transport";
 import { Clip, type ClipEdit } from "./Clip";
@@ -20,8 +20,9 @@ import "./arrange.css";
 
 type Props = {
   project: ProjectState;
-  selectedClipId: string | null;
-  onSelectClip: (id: string | null) => void;
+  /** Selected clip ids, the most recently clicked last. */
+  selection: string[];
+  onSelect: (ids: string[]) => void;
   onNotice: (message: string) => void;
   instrumentPresets: InstrumentPreset[];
   /** Third-party instruments (VST3) for the + Track menu. */
@@ -31,11 +32,18 @@ type Props = {
 
 type DropTarget = { trackIndex: number; time: number };
 
-export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor }: Props) {
+/** A drag-to-select box in lane coordinates (px). `base` is the selection it adds to. */
+type Marquee = { x0: number; y0: number; x1: number; y1: number; base: string[]; pointerId: number; active: boolean };
+
+const MAGNET_PX = 10; // a dragged edge this close to another clip's edge sticks to it
+
+export function Arrange({ project, selection, onSelect, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
   const [view, setView] = useState({ left: 0, width: 800 });
-  const [preview, setPreview] = useState<ClipEdit | null>(null);
+  // The drag in progress, per clip: one entry, or one per selected clip for a group move.
+  const [previews, setPreviews] = useState<Record<string, ClipEdit>>({});
+  const [marquee, setMarquee] = useState<Marquee | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const zoomAnchor = useRef<{ time: number; screenX: number } | null>(null);
 
@@ -44,7 +52,7 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
   const contentWidth = Math.max(view.width + 1, (project.length + 60) * pxPerSecond);
 
   // A new song state means the engine has applied (or rejected) the drag; drop the preview.
-  useEffect(() => setPreview(null), [project]);
+  useEffect(() => setPreviews({}), [project]);
 
   // Track the visible range, so only on-screen waveforms and ruler marks are drawn.
   useEffect(() => {
@@ -93,7 +101,82 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
   }, [pxPerSecond]);
 
   const step = snapStep(grid, pxPerSecond);
-  const snapTo = useCallback((seconds: number, free: boolean) => (free ? Math.max(0, seconds) : snap(seconds, step)), [step]);
+  const selected = new Set(selection);
+
+  // Where each clip lives, for group drags.
+  const located = new Map<string, { clip: ClipState; trackIndex: number }>();
+  tracks.forEach((t, trackIndex) => t.clips.forEach((clip) => located.set(clip.id, { clip, trackIndex })));
+
+  /** The clips that move with this one: the whole selection, if it's part of it. */
+  const groupOf = (clipId: string) => (selected.has(clipId) && selection.length > 1 ? selection : [clipId]);
+
+  /** Edges of the clips on a track that aren't being dragged: what a dragged edge sticks to. */
+  const edgesOn = (trackIndex: number, moving: Set<string>) =>
+    (tracks[trackIndex]?.clips ?? []).filter((c) => !moving.has(c.id)).flatMap((c) => [c.start, c.start + c.length]);
+
+  /** A moved clip's start: within MAGNET_PX of a neighbour's edge it butts up against it, else the grid. */
+  const snapMove = (clipId: string, start: number, length: number, trackIndex: number, free: boolean) => {
+    if (free) return Math.max(0, start);
+    let best = snap(start, step);
+    let bestDistance = MAGNET_PX / pxPerSecond;
+    for (const edge of edgesOn(trackIndex, new Set(groupOf(clipId))))
+      for (const candidate of [edge, edge - length]) {
+        const distance = Math.abs(start - candidate);
+        if (distance < bestDistance && candidate >= 0) [best, bestDistance] = [candidate, distance];
+      }
+    return best;
+  };
+
+  /** A trimmed edge: the same rule. */
+  const snapEdge = (clipId: string, time: number, trackIndex: number, free: boolean) => {
+    if (free) return Math.max(0, time);
+    let best = snap(time, step);
+    let bestDistance = MAGNET_PX / pxPerSecond;
+    for (const edge of edgesOn(trackIndex, new Set([clipId]))) {
+      const distance = Math.abs(time - edge);
+      if (distance < bestDistance) [best, bestDistance] = [edge, distance];
+    }
+    return best;
+  };
+
+  /** One clip's drag applied to its whole group: the same time and lane shift, kept in range. */
+  const groupEdits = (lead: ClipEdit): ClipEdit[] => {
+    const origin = located.get(lead.clipId);
+    const ids = groupOf(lead.clipId);
+    if (!origin || ids.length === 1) return [lead];
+    const members = ids.map((id) => located.get(id)).filter((m) => m !== undefined);
+    const dt = Math.max(lead.start - origin.clip.start, -Math.min(...members.map((m) => m.clip.start)));
+    let lanes = lead.trackIndex - origin.trackIndex;
+    lanes = Math.max(lanes, -Math.min(...members.map((m) => m.trackIndex)));
+    lanes = Math.min(lanes, tracks.length - 1 - Math.max(...members.map((m) => m.trackIndex)));
+    return members.map(({ clip, trackIndex }) => ({
+      clipId: clip.id,
+      trackIndex: trackIndex + lanes,
+      start: clip.start + dt,
+      length: clip.length,
+      offset: clip.offset,
+    }));
+  };
+
+  const showPreview = (edit: ClipEdit | null, kind: "move" | "trim") => {
+    if (!edit) return setPreviews({});
+    const edits = kind === "move" ? groupEdits(edit) : [edit];
+    setPreviews(Object.fromEntries(edits.map((e) => [e.clipId, e])));
+  };
+
+  /** Press on a clip. Plain: select it (keeping the group it's in, so the group can be dragged). Ctrl/Shift: toggle. */
+  const pressClip = (id: string, toggle: boolean) => {
+    if (toggle) {
+      if (selected.has(id)) {
+        onSelect(selection.filter((s) => s !== id));
+        return false; // just deselected: nothing to drag
+      }
+      onSelect([...selection, id]);
+      return true;
+    }
+    if (!selected.has(id)) onSelect([id]);
+    return true;
+  };
 
   const seek = (time: number) => {
     transport.setLocal({ position: time });
@@ -101,21 +184,40 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
   };
 
   const commit = async (edit: ClipEdit, kind: "move" | "trim") => {
-    setPreview(edit);
-    const original = tracks.findIndex((t) => t.clips.some((c) => c.id === edit.clipId));
+    const edits = kind === "move" ? groupEdits(edit) : [edit];
+    setPreviews(Object.fromEntries(edits.map((e) => [e.clipId, e])));
     const reply =
       kind === "move"
         ? await send({
             type: "clip.move",
-            id: edit.clipId,
-            start: edit.start,
-            trackId: edit.trackIndex !== original ? tracks[edit.trackIndex]?.id : undefined,
+            moves: edits.map((e) => ({
+              id: e.clipId,
+              start: e.start,
+              trackId: e.trackIndex !== located.get(e.clipId)?.trackIndex ? tracks[e.trackIndex]?.id : undefined,
+            })),
           })
         : await send({ type: "clip.trim", id: edit.clipId, start: edit.start, length: edit.length, offset: edit.offset });
     if (!reply.ok) {
-      setPreview(null);
+      setPreviews({});
       onNotice(reply.error);
     }
+  };
+
+  // ---- Drag to select --------------------------------------------------------
+  const laneCoords = (e: React.PointerEvent, lanes: HTMLElement) => {
+    const rect = lanes.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  const clipsInBox = (m: Marquee) => {
+    const [left, right] = [Math.min(m.x0, m.x1) / pxPerSecond, Math.max(m.x0, m.x1) / pxPerSecond];
+    const [top, bottom] = [Math.min(m.y0, m.y1), Math.max(m.y0, m.y1)];
+    const ids: string[] = [];
+    tracks.forEach((t, i) => {
+      if ((i + 1) * TRACK_HEIGHT <= top || i * TRACK_HEIGHT >= bottom) return;
+      for (const c of t.clips) if (c.start < right && c.start + c.length > left) ids.push(c.id);
+    });
+    return ids;
   };
 
   // ---- Drag and drop from Explorer -------------------------------------------------
@@ -217,10 +319,26 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
           className="arrange-lanes"
           onPointerDown={(e) => {
             if (e.button !== 0) return;
-            onSelectClip(null);
-            const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+            // Empty space moves the playhead; dragging from there draws a box that selects the
+            // clips it touches (with Ctrl/Shift, adding to the selection).
+            const add = e.ctrlKey || e.metaKey || e.shiftKey;
+            if (!add) onSelect([]);
+            const { x, y } = laneCoords(e, e.currentTarget);
             seek(e.altKey ? x / pxPerSecond : snap(x / pxPerSecond, step));
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setMarquee({ x0: x, y0: y, x1: x, y1: y, base: add ? selection : [], pointerId: e.pointerId, active: false });
           }}
+          onPointerMove={(e) => {
+            if (!marquee || e.pointerId !== marquee.pointerId) return;
+            const { x, y } = laneCoords(e, e.currentTarget);
+            const active = marquee.active || Math.hypot(x - marquee.x0, y - marquee.y0) >= 4;
+            if (!active) return;
+            const next = { ...marquee, x1: Math.max(0, x), y1: Math.max(0, y), active };
+            setMarquee(next);
+            onSelect([...new Set([...next.base, ...clipsInBox(next)])]);
+          }}
+          onPointerUp={() => setMarquee(null)}
+          onPointerCancel={() => setMarquee(null)}
         >
           {tracks.map((track, trackIndex) => (
             <div
@@ -237,7 +355,7 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
                 const bar = barSeconds(grid);
                 const start = Math.floor(x / pxPerSecond / bar) * bar;
                 send({ type: "clip.addMidi", trackId: track.id, start, length: bar }).then((r) => {
-                  if (r.ok) onSelectClip(r.id);
+                  if (r.ok) onSelect([r.id]);
                   else onNotice(r.error);
                 });
               }}
@@ -254,19 +372,33 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
                   colour={track.colour}
                   pxPerSecond={pxPerSecond}
                   secondsPerBeat={beatSeconds(grid)}
-                  selected={clip.id === selectedClipId}
-                  preview={preview?.clipId === clip.id ? preview : null}
+                  selected={selected.has(clip.id)}
+                  preview={previews[clip.id] ?? null}
                   viewLeft={view.left}
                   viewWidth={view.width}
-                  snapTo={snapTo}
-                  onSelect={onSelectClip}
-                  onPreview={setPreview}
+                  snapMove={snapMove}
+                  snapEdge={snapEdge}
+                  onPress={pressClip}
+                  onClick={(id) => onSelect([id])}
+                  onPreview={showPreview}
                   onCommit={commit}
                   onOpen={onOpenEditor}
                 />
               ))}
             </div>
           ))}
+          {marquee?.active && (
+            <div
+              className="marquee"
+              style={{
+                left: Math.min(marquee.x0, marquee.x1),
+                top: Math.min(marquee.y0, marquee.y1),
+                width: Math.abs(marquee.x1 - marquee.x0),
+                height: Math.abs(marquee.y1 - marquee.y0),
+              }}
+              aria-hidden="true"
+            />
+          )}
         </div>
 
         <div className="arrange-footer-header" />
@@ -274,7 +406,7 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
           <p className="drop-hint" style={{ left: Math.max(0, view.left) + 16 }}>
             {tracks.length === 0
               ? "Drop audio files here, use Import (Ctrl+I), or add an instrument track with + Track"
-              : "Drop audio here to add tracks · double-click an instrument track to add a MIDI clip"}
+              : "Drop audio here to add tracks · double-click an instrument track to add a MIDI clip · drag a clip's edge to resize it"}
           </p>
         </div>
 
