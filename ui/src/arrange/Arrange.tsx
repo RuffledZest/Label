@@ -286,6 +286,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
             }
             items={[
               { label: "Audio Track", onSelect: () => send({ type: "track.add", kind: "audio" }) },
+              { label: "Vocal Track", onSelect: () => send({ type: "track.add", kind: "vocal" }) },
               { label: "Bus", onSelect: () => send({ type: "track.add", kind: "bus" }) },
               { label: "Reverb Bus", onSelect: () => send({ type: "track.add", kind: "bus", effect: "reverb" }) },
               { separator: true },
@@ -311,7 +312,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
 
         <div className="arrange-headers">
           {tracks.map((track) => (
-            <TrackHeader key={track.id} track={track} />
+            <TrackHeader key={track.id} track={track} onNotice={onNotice} />
           ))}
         </div>
 
@@ -325,14 +326,16 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
             if (!add) onSelect([]);
             const { x, y } = laneCoords(e, e.currentTarget);
             seek(e.altKey ? x / pxPerSecond : snap(x / pxPerSecond, step));
-            e.currentTarget.setPointerCapture(e.pointerId);
             setMarquee({ x0: x, y0: y, x1: x, y1: y, base: add ? selection : [], pointerId: e.pointerId, active: false });
           }}
           onPointerMove={(e) => {
-            if (!marquee || e.pointerId !== marquee.pointerId) return;
+            if (!marquee || e.pointerId !== marquee.pointerId || !(e.buttons & 1)) return;
             const { x, y } = laneCoords(e, e.currentTarget);
             const active = marquee.active || Math.hypot(x - marquee.x0, y - marquee.y0) >= 4;
             if (!active) return;
+            // Capture only once it's a drag: capturing on press would take the double-click
+            // (new clip on an instrument or vocal lane) away from the lane.
+            if (!marquee.active) e.currentTarget.setPointerCapture(e.pointerId);
             const next = { ...marquee, x1: Math.max(0, x), y1: Math.max(0, y), active };
             setMarquee(next);
             onSelect([...new Set([...next.base, ...clipsInBox(next)])]);
@@ -349,8 +352,8 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
               data-kind={track.kind}
               style={{ "--track-colour": track.colour } as React.CSSProperties}
               onDoubleClick={(e) => {
-                // Instrument tracks: double-click empty space for a one-bar MIDI clip there.
-                if (track.kind !== "instrument" || e.target !== e.currentTarget) return;
+                // Instrument and vocal tracks: double-click empty space for a one-bar clip there.
+                if ((track.kind !== "instrument" && track.kind !== "vocal") || e.target !== e.currentTarget) return;
                 const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
                 const bar = barSeconds(grid);
                 const start = Math.floor(x / pxPerSecond / bar) * bar;
@@ -372,6 +375,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                   colour={track.colour}
                   pxPerSecond={pxPerSecond}
                   secondsPerBeat={beatSeconds(grid)}
+                  vocal={track.kind === "vocal"}
                   selected={selected.has(clip.id)}
                   preview={previews[clip.id] ?? null}
                   viewLeft={view.left}
@@ -406,7 +410,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
           <p className="drop-hint" style={{ left: Math.max(0, view.left) + 16 }}>
             {tracks.length === 0
               ? "Drop audio files here, use Import (Ctrl+I), or add an instrument track with + Track"
-              : "Drop audio here to add tracks · double-click an instrument track to add a MIDI clip · drag a clip's edge to resize it"}
+              : "Drop audio here to add tracks · double-click an instrument or vocal track to add a clip · drag a clip's edge to resize it"}
           </p>
         </div>
 

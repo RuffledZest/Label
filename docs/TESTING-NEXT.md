@@ -6,6 +6,40 @@ Build first: `cmake --build --preset windows-debug`, then run
 
 ## Ready now
 
+### M3: First singing (new, 17 Oct) — waiting for your review
+**Get a voice first.** Label never ships or downloads voices. Download Kasane Teto's UTAU voicebank
+from her official site (kasaneteto.jp, "UTAU音源" / voicebank download) and unzip it anywhere, e.g.
+`Documents\Voicebanks`. Any Japanese CV or VCV UTAU voicebank works the same way.
+
+Listen first: `Downloads\LabelOutputFiles\M3 Song.wav` is the done-when test's song: the M2-style beat
+with Label's built-in *test* voice singing "さくら さくら そらに さくら". The test voice is synthetic
+(a buzzy robot on purpose, made by the tests); open `M3 Song.label`, click the voice name on the
+Vocal track and choose Teto's folder to hear the same song sung by her.
+
+- [ ] **+ Track → Vocal Track.** The header says "Choose voice…": pick the folder you unzipped (the one
+      with oto.ini, or the folder above it). The header then shows the voice's name.
+- [ ] Double-click the vocal lane for a clip, double-click the clip for the piano roll, click to add
+      notes. New notes sing "a".
+- [ ] **Lyrics…** (piano roll header): type a line, e.g. `さくら さくら` or `sakura sakura`, Enter.
+      It fills the selected notes (or all of them) one syllable per note. Small kana stay together
+      (きゃ), ー or + holds the previous note's sound.
+- [ ] Double-click a note to type its lyric; Tab moves to the next note, Esc cancels. Typing several
+      words into one note ("sa ku ra") fills that note and the ones after it.
+- [ ] Press Space. While phrases render, the header says "Rendering 2/5"; a phrase is silent until it's
+      ready (usually well under a second). Edit one note: only its phrase renders again.
+- [ ] A lyric the voicebank has no sound for shows "1 lyric missing" (hover for which); it's sung on
+      its vowel.
+- [ ] The vocal track has a fader, mute/solo, effects and sends in the mixer like any track
+      (try + Send → New Reverb Bus).
+- [ ] Export (Ctrl+E): it waits for the vocals, and they're in the file.
+- [ ] Save, close, reopen: the voice and lyrics come back. Move the voicebank folder and reopen: Label
+      warns and the track is silent until you choose the voice again.
+
+What M3 doesn't do yet (M4, the Vocal Editor): pitch curve drawing, vibrato/expression controls,
+hearing notes while you drag them, phoneme display, English phonemizers. Today's default expression
+is a short glide into each note and a gentle vibrato on long notes. A note at exactly 0:00 loses the
+start of its consonant (it would have to begin before the song does), so leave a beat of lead-in.
+
 ### Fixed after your M2 review (17 Oct)
 - [ ] **Paste no longer piles up.** Ctrl+V pastes at the playhead. Press it again without moving the
       playhead and the next copy goes right after the last one (copy → V V V lays clips end to end).

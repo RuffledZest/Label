@@ -38,11 +38,16 @@ export type Command =
   // Tracks
   /** kind "instrument" creates the track with a built-in sound (preset id from app.info) or a
       plugin; kind "bus" creates a bus (effects only, fed by sends), optionally with a built-in effect. */
-  | { type: "track.add"; kind?: "audio" | "instrument" | "bus"; preset?: string; plugin?: string; effect?: string }
+  | { type: "track.add"; kind?: "audio" | "instrument" | "vocal" | "bus"; preset?: string; plugin?: string; effect?: string }
+  /** A vocal track's voicebank: the folder at path, or (without path) one the user picks. */
+  | { type: "vocal.setVoice"; trackId: Id; path?: string }
   | { type: "clip.addMidi"; trackId: Id; start: number; length: number }
   /** Plays a note through the track's instrument (piano-roll feedback); not an edit. */
   | { type: "track.audition"; id: Id; pitch: number; velocity?: number; durationMs?: number }
   /** Replaces all notes of a MIDI clip; one undo step named by `action`. */
+  /** A typed lyric line, split into one syllable per note (kana by mora, romaji converted):
+      onto the notes at `indices`, else onto every note from index `from` (default 0), in time order. */
+  | { type: "clip.setLyrics"; id: Id; text: string; from?: number; indices?: number[] }
   /** With length (seconds), the clip is resized in the same undo step (notes drawn past its end). */
   | { type: "clip.setNotes"; id: Id; notes: Note[]; action?: string; length?: number }
   | { type: "track.delete"; id: Id }
@@ -139,8 +144,9 @@ export type AudioClipState = ClipBase & {
   peaks: { key: string; ready: boolean };
 };
 
-/** A note. Times are in beats from the clip's content start (before offset). */
-export type Note = { pitch: number; start: number; length: number; velocity: number };
+/** A note. Times are in beats from the clip's content start (before offset).
+    On vocal tracks every note has a lyric (in kana, romaji, or "+" to hold the previous sound). */
+export type Note = { pitch: number; start: number; length: number; velocity: number; lyric?: string };
 
 export type MidiClipState = ClipBase & {
   kind: "midi";
@@ -169,9 +175,12 @@ export type SendState = {
 
 export type TrackState = {
   id: Id;
-  /** "instrument" tracks play MIDI clips through their first plugin; "bus" tracks hold
-      effects (no clips) and play what other tracks send them. */
-  kind: "audio" | "instrument" | "bus";
+  /** "instrument" tracks play MIDI clips through their first plugin; "vocal" tracks sing
+      their MIDI clips' notes with a voicebank; "bus" tracks hold effects (no clips) and play
+      what other tracks send them. */
+  kind: "audio" | "instrument" | "vocal" | "bus";
+  /** Vocal tracks only. */
+  vocal?: VocalState;
   /** Instruments and effects the user added, in processing order. */
   plugins: PluginState[];
   /** Post-fader sends to buses (always empty on a bus). */
@@ -183,6 +192,17 @@ export type TrackState = {
   volumeDb: number;
   pan: number;
   clips: ClipState[];
+};
+
+export type VocalState = {
+  /** The chosen voicebank (null until one is chosen). error: why it couldn't be loaded. */
+  voice: { path: string; name: string; error: string | null } | null;
+  /** Phrases (notes sung without a break) and how many are rendered; playback is
+      silent for a phrase until it is. */
+  phrases: number;
+  rendered: number;
+  /** Lyrics the voicebank has no sound for (sung on their vowel instead). */
+  missing: string[];
 };
 
 export type ProjectState = {
@@ -229,6 +249,8 @@ export type Replies = {
   "clip.addMidi": { id: Id };
   "clip.split": { id: Id };
   "clip.paste": { id: Id; ids: Id[] };
+  "clip.setLyrics": { assigned: number; unused: number };
+  "vocal.setVoice": { name?: string; cancelled?: boolean };
   "clip.duplicate": { id: Id; ids: Id[] };
 };
 

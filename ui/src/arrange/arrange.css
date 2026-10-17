@@ -355,6 +355,89 @@
   }
 }
 
+/* Vocal tracks: a third row with the voicebank and render status. */
+.track-header[data-kind="vocal"] {
+  grid-template-rows: auto auto auto;
+  gap: 4px;
+}
+
+.track-voice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: 0.6875rem;
+  line-height: 16px;
+}
+
+.track-voice-name,
+.track-voice-choose {
+  min-width: 0;
+  max-width: 60%;
+  padding: 0 4px;
+  margin-left: -4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.track-voice-choose {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.track-voice-name[data-error="true"] {
+  color: var(--signal-clip);
+}
+
+@media (hover: hover) {
+  .track-voice-name:hover,
+  .track-voice-choose:hover {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+}
+
+.track-voice-status {
+  flex: none;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.track-voice-status[data-warning="true"] {
+  color: var(--signal-warn);
+  cursor: help;
+}
+
+/* A slow breathing dot while phrases render. */
+.track-voice-status[data-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+  animation: voice-busy 1.2s ease-in-out infinite;
+}
+
+@keyframes voice-busy {
+  50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track-voice-status[data-busy="true"]::before { animation: none; }
+}
+
 .track-controls {
   display: flex;
   align-items: center;

@@ -30,6 +30,9 @@ if (labelRunning() && !process.argv.includes("--force")) {
 
 fs.rmSync(work, { recursive: true, force: true });
 spawnSync(process.execPath, [path.join(here, "makewav.mjs"), path.join(work, "media")], { stdio: "ignore" });
+// The synthetic test voicebank (Label never ships real voices), written by the unit-test app.
+const unitTests = path.join(path.dirname(exe), "..", "..", "..", "tests", "LabelTests_artefacts", path.basename(path.dirname(exe)), "LabelTests.exe");
+spawnSync(unitTests, ["--make-test-voice", path.join(work, "voice", "Label Test Voice")], { stdio: "ignore" });
 fs.rmSync(recovery, { recursive: true, force: true });
 
 const output = [];
@@ -50,11 +53,13 @@ run("engine-test.mjs");
 run("ui-test.mjs");
 run("edit-test.mjs", exe);
 run("selection-test.mjs");
+run("vocal-test.mjs");
 run("pianoroll-test.mjs");
 run("export-test.mjs");
 run("mixer-test.mjs");
 run("sends-test.mjs");
 run("m2-beat-test.mjs");
+run("m3-song-test.mjs");
 run("vst3-test.mjs");
 kill();
 await sleep(1000);

@@ -21,6 +21,8 @@ type Props = {
   pxPerSecond: number;
   /** For placing MIDI notes, which are stored in beats. */
   secondsPerBeat: number;
+  /** A vocal clip: its notes show their lyrics. */
+  vocal?: boolean;
   selected: boolean;
   /** The in-progress drag for this clip, drawn instead of its saved position. */
   preview: ClipEdit | null;
@@ -95,8 +97,9 @@ export function Clip(props: Props) {
       pxPerSecond,
       offset: shown.offset,
       fromPx: visibleFrom,
+      lyrics: props.vocal,
     });
-  }, [notes, props.secondsPerBeat, pxPerSecond, shown.offset, visibleFrom, visibleTo, canvasWidth]);
+  }, [notes, props.secondsPerBeat, props.vocal, pxPerSecond, shown.offset, visibleFrom, visibleTo, canvasWidth]);
 
   const editFrom = (e: React.PointerEvent, d: Drag): ClipEdit => {
     const dx = (e.clientX - d.pointerX) / pxPerSecond;

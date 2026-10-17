@@ -305,6 +305,110 @@
   pointer-events: none;
 }
 
+/* Vocal clips: each note shows its lyric. */
+.pr-lyric {
+  display: block;
+  padding: 0 3px;
+  overflow: hidden;
+  font-size: 0.6875rem;
+  line-height: 13px;
+  color: rgb(0 0 0 / 0.78);
+  white-space: nowrap;
+  text-overflow: clip;
+  pointer-events: none;
+}
+
+.pr-lyric-field {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--surface-1);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.75rem;
+  outline: none;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.4);
+}
+
+/* The Lyrics popover: drops from its button at the bar's right, over the grid. */
+.piano-roll {
+  position: relative;
+}
+
+.pr-lyrics {
+  position: absolute;
+  top: 40px;
+  right: 8px;
+  z-index: 10;
+  display: grid;
+  gap: 8px;
+  width: min(440px, calc(100% - 16px));
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  transform-origin: top right;
+  transition:
+    transform 160ms var(--ease-out),
+    opacity 160ms var(--ease-out);
+}
+
+@starting-style {
+  .pr-lyrics {
+    transform: scale(0.97) translateY(-4px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pr-lyrics { transition: opacity 120ms ease; }
+  @starting-style { .pr-lyrics { transform: none; } }
+}
+
+.pr-lyrics-text {
+  width: 100%;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.pr-lyrics-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.pr-lyrics .text-button[data-primary="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.pr-lyrics .text-button[data-primary="true"]:disabled {
+  opacity: 0.45;
+}
+
+.pr-lyrics-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pr-lyrics-target {
+  flex: 1;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+
 .piano-roll-grid {
   flex: none;
   font-size: 0.75rem;

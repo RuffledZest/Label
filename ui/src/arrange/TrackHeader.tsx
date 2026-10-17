@@ -7,14 +7,14 @@ const MAX_DB = 6;
 
 const formatDb = (db: number) => (db <= MIN_DB ? "−∞" : `${db > 0 ? "+" : db < 0 ? "−" : ""}${Math.abs(db).toFixed(1)}`);
 
-export function TrackHeader({ track }: { track: TrackState }) {
+export function TrackHeader({ track, onNotice }: { track: TrackState; onNotice: (message: string) => void }) {
   const [renaming, setRenaming] = useState(false);
   // While the fader is held, show the local value; send once on release (one undo step).
   const [volume, setVolume] = useState<number | null>(null);
   const shownVolume = volume ?? Math.max(MIN_DB, track.volumeDb);
 
   return (
-    <div className="track-header" style={{ "--track-colour": track.colour } as React.CSSProperties}>
+    <div className="track-header" data-kind={track.kind} style={{ "--track-colour": track.colour } as React.CSSProperties}>
       <span className="track-colour" aria-hidden="true" />
 
       <div className="track-title">
@@ -84,6 +84,8 @@ export function TrackHeader({ track }: { track: TrackState }) {
           <output className="track-volume-value">{formatDb(shownVolume)}</output>
         </label>
       </div>
+
+      {track.kind === "vocal" && track.vocal && <VoiceRow track={track} onNotice={onNotice} />}
     </div>
   );
 
@@ -93,6 +95,52 @@ export function TrackHeader({ track }: { track: TrackState }) {
     setVolume(null);
     if (Math.abs(db - track.volumeDb) > 0.01) send({ type: "track.setVolume", id: track.id, db });
   }
+}
+
+/** A vocal track's voicebank, and how its rendering is going. */
+function VoiceRow({ track, onNotice }: { track: TrackState; onNotice: (message: string) => void }) {
+  const vocal = track.vocal!;
+  const choose = () =>
+    send({ type: "vocal.setVoice", trackId: track.id }).then((r) => {
+      if (!r.ok) onNotice(r.error);
+    });
+
+  if (!vocal.voice) {
+    return (
+      <div className="track-voice">
+        <button type="button" className="track-voice-choose" onClick={choose} title="Choose the folder of a UTAU voicebank (the one with oto.ini)">
+          Choose voice…
+        </button>
+      </div>
+    );
+  }
+
+  const rendering = vocal.rendered < vocal.phrases;
+  const missing = vocal.missing.length;
+
+  return (
+    <div className="track-voice">
+      <button
+        type="button"
+        className="track-voice-name"
+        data-error={vocal.voice.error !== null}
+        onClick={choose}
+        title={vocal.voice.error ?? `${vocal.voice.path}\nClick to choose another voice`}
+      >
+        {vocal.voice.error ? `${vocal.voice.name} (not found)` : vocal.voice.name}
+      </button>
+      {!vocal.voice.error && rendering && (
+        <span className="track-voice-status" role="status" data-busy="true">
+          Rendering {vocal.rendered}/{vocal.phrases}
+        </span>
+      )}
+      {!vocal.voice.error && !rendering && missing > 0 && (
+        <span className="track-voice-status" data-warning="true" title={`No sound in this voicebank for: ${vocal.missing.join(", ")}. Sung on its vowel instead.`}>
+          {missing} lyric{missing > 1 ? "s" : ""} missing
+        </span>
+      )}
+    </div>
+  );
 }
 
 function RenameField({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {

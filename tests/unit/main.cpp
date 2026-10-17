@@ -1,6 +1,7 @@
 // Label unit tests (doctest). Run: LabelTests[.exe], or ctest from the build folder.
 #define DOCTEST_CONFIG_IMPLEMENT
 #include "TestHelpers.h"
+#include "TestVoice.h"
 #include "daw/AppFolders.h"
 #include "daw/Effects.h"
 
@@ -106,6 +107,15 @@ bool waitFor (std::function<bool()> condition, int timeoutMs)
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
+
+    // "LabelTests --make-test-voice <folder>": writes the synthetic test voicebank for the
+    // end-to-end tests (so both test suites sing with the same voice) and exits.
+    if (argc == 3 && juce::String (argv[1]) == "--make-test-voice")
+    {
+        const auto folder = label::test::makeTestVoicebank (juce::File (juce::String::fromUTF8 (argv[2])));
+        std::puts (folder.getFullPathName().toRawUTF8());
+        return 0;
+    }
 
     // A crash in a test should say where, not just "SIGSEGV".
     juce::SystemStats::setApplicationCrashHandler ([] (void*)

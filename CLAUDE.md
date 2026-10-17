@@ -80,7 +80,24 @@ try is docs/TESTING-NEXT.md.
 Known gaps: import copies files on the message thread (fine for typical
 files; move to a worker for very large imports). VST3 plugins run in Label's
 process (a crashing plugin takes Label down; isolation is M5). No drum
-instrument yet: drums are audio clips. Next, after the owner's review: M3.
+instrument yet: drums are audio clips.
+
+M2 reviewed by the owner (17 Oct 2026); fixes from the review landed: multi-clip
+selection (Ctrl/Shift-click, drag a box) with group move/copy/paste/delete, paste
+that doesn't pile up, magnetic clip edges, quantize that does something, longer MIDI
+clips. Owner said to go ahead with M3.
+
+M3 First singing: built 17 Oct 2026, waiting for the owner's review. Vocal track
+kind; UTAU voicebanks (engine/vocal/utau: Shift-JIS text, oto.ini, prefix.map),
+Japanese CV/VCV phonemizer and kana/romaji lyrics, a WORLD-based renderer
+(resampler + wavtool in one pass, WORLD at external/World built optimised in
+cmake/world), per-phrase render cache on worker threads (engine/vocal/core),
+VocalPlugin as the track's sound source, daw/Vocals.h. project.json is version 4.
+UI: + Track → Vocal Track, voice row in the track header, lyrics in the piano roll
+(double-click a note, or Lyrics… for a line). Tests sing with a generated voicebank
+(tests/unit/TestVoice; LabelTests --make-test-voice <dir> for e2e); golden audio in
+tests/golden. Done-when check: tests/e2e/m3-song-test.mjs. The owner needs to download
+Kasane Teto himself (we never download voices). Next, after review: M4 Vocal Editor.
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

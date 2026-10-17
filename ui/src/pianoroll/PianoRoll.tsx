@@ -66,6 +66,10 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
   const [box, setBox] = useState<Box | null>(null);
   /** The clip end while its handle is dragged, in beats. */
   const [endPreview, setEndPreview] = useState<number | null>(null);
+  // Vocal clips: notes carry lyrics, typed into a note (double-click) or as a whole line.
+  const vocal = track.kind === "vocal";
+  const [editingLyric, setEditingLyric] = useState<number | null>(null);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
 
   const secondsPerBeat = 60 / project.bpm;
   const beatsPerBar = project.timeSignature[0] * (4 / project.timeSignature[1]);
@@ -91,8 +95,36 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
     // Only when opening this clip.
   }, []);
 
+  // Vocal tracks have no instrument to audition with (M4 adds sung audition).
   const audition = (pitch: number, velocity = 100) =>
-    send({ type: "track.audition", id: track.id, pitch, velocity, durationMs: 220 });
+    vocal ? undefined : send({ type: "track.audition", id: track.id, pitch, velocity, durationMs: 220 });
+
+  /** Notes in time order, as indices into `notes` (Tab moves through them). */
+  const byTime = () => notes.map((_, i) => i).sort((a, b) => notes[a].start - notes[b].start || notes[a].pitch - notes[b].pitch);
+
+  /** A lyric typed into one note. Several words ("sa ku ra") fill that note and the ones after it. */
+  const commitLyric = async (index: number, text: string) => {
+    const value = text.trim();
+    if (!value || value === notes[index]?.lyric) return;
+    if (/\s/.test(value)) {
+      const order = byTime();
+      const reply = await send({ type: "clip.setLyrics", id: clip.id, text: value, indices: order.slice(order.indexOf(index)) });
+      if (!reply.ok) onNotice(reply.error);
+      else if (reply.unused > 0) onNotice(`${reply.unused} syllable${reply.unused > 1 ? "s" : ""} left over: add more notes for them.`);
+      return;
+    }
+    commit(notes.map((n, i) => (i === index ? { ...n, lyric: value } : n)), "Edit Lyric");
+  };
+
+  /** The Lyrics panel: a whole line onto the selected notes (or all of them), one syllable each. */
+  const applyLyrics = async (text: string) => {
+    const order = byTime();
+    const indices = selected.size ? order.filter((i) => selected.has(i)) : order;
+    const reply = await send({ type: "clip.setLyrics", id: clip.id, text, indices });
+    if (!reply.ok) return onNotice(reply.error);
+    setLyricsOpen(false);
+    if (reply.unused > 0) onNotice(`${reply.unused} syllable${reply.unused > 1 ? "s" : ""} left over: add more notes for them.`);
+  };
 
   const commit = async (next: Note[], action: string) => {
     setNotes(next);
@@ -232,7 +264,7 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
       // Empty space: add a note (last used length), then dragging right sets its length.
       const { beat, pitch } = pointToNote(e);
       const start = e.altKey ? Math.max(0, beat) : Math.floor(beat / step) * step;
-      const note: Note = { pitch, start, length: lastLength.current, velocity: 100 };
+      const note: Note = { pitch, start, length: lastLength.current, velocity: 100, ...(vocal ? { lyric: "a" } : {}) };
       const next = [...notes, note];
       setNotes(next);
       setSelected(new Set([next.length - 1]));
@@ -395,9 +427,17 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
           {clip.name} <span>· {track.name}</span>
         </span>
         <span className="piano-roll-hint">
-          Click to add · drag to move · edge to resize · Ctrl/Shift-click or -drag to select · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip
+          {vocal
+            ? "Double-click a note to type its lyric (Tab: next note) · Lyrics… for a whole line · click to add · drag to move · edge to resize"
+            : "Click to add · drag to move · edge to resize · Ctrl/Shift-click or -drag to select · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip"}
         </span>
         <span className="piano-roll-grid" title="Snap grid (zoom with Ctrl+scroll to change it)">Grid {gridName(step)}</span>
+        {vocal && (
+          <button type="button" className="text-button" aria-expanded={lyricsOpen} onClick={() => setLyricsOpen((o) => !o)}
+            title="Type a lyric line: one syllable per note">
+            Lyrics…
+          </button>
+        )}
         <button
           type="button"
           className="text-button"
@@ -413,6 +453,10 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
           </svg>
         </button>
       </header>
+
+      {vocal && lyricsOpen && (
+        <LyricsPanel selectedCount={selected.size} noteCount={notes.length} onApply={applyLyrics} onClose={() => setLyricsOpen(false)} />
+      )}
 
       <div ref={scroller} className="piano-roll-scroll">
         <div className="piano-roll-canvas" style={{ width: KEYS_WIDTH + width, height: RULER_HEIGHT + height }}>
@@ -475,6 +519,13 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
             onPointerDown={onGridPointerDown}
             onPointerMove={onGridPointerMove}
             onPointerUp={onGridPointerUp}
+            onDoubleClick={(e) => {
+              // By position, not event target: the press captured the pointer to the grid.
+              if (!vocal) return;
+              const { beat, pitch } = pointToNote(e);
+              const index = notes.findIndex((n) => n.pitch === pitch && beat >= n.start && beat < n.start + n.length);
+              if (index >= 0) setEditingLyric(index);
+            }}
             onPointerCancel={() => {
               drag.current = null;
               setNotes(clip.notes);
@@ -508,9 +559,27 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
                   width: Math.max(3, n.length * pxPerBeat - 1),
                   opacity: 0.45 + 0.55 * (n.velocity / 127),
                 }}
-                title={`${noteName(n.pitch)} · velocity ${n.velocity}`}
-              />
+                title={vocal ? `${n.lyric ?? ""} · ${noteName(n.pitch)} · double-click to edit the lyric` : `${noteName(n.pitch)} · velocity ${n.velocity}`}
+              >
+                {vocal && <span className="pr-lyric">{n.lyric}</span>}
+              </div>
             ))}
+            {vocal && editingLyric !== null && notes[editingLyric] && (
+              <LyricField
+                key={editingLyric}
+                note={notes[editingLyric]}
+                pxPerBeat={pxPerBeat}
+                onDone={(text, move) => {
+                  const index = editingLyric;
+                  if (text !== null) commitLyric(index, text);
+                  if (move === 0 || text === null) return setEditingLyric(null);
+                  const order = byTime();
+                  const next = order[order.indexOf(index) + move];
+                  setEditingLyric(next ?? null);
+                  if (next !== undefined) setSelected(new Set([next]));
+                }}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -527,6 +596,88 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
         onUp={onVelocityUp}
       />
     </section>
+  );
+}
+
+/** Types one note's lyric in place. Enter keeps it, Tab / Shift+Tab keep it and move to the next /
+    previous note, Escape cancels. */
+function LyricField({ note, pxPerBeat, onDone }: { note: Note; pxPerBeat: number; onDone: (text: string | null, move: number) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+
+  const finish = (text: string | null, move: number) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(text, move);
+  };
+
+  return (
+    <input
+      ref={ref}
+      className="pr-lyric-field"
+      defaultValue={note.lyric ?? ""}
+      aria-label="Lyric"
+      spellCheck={false}
+      autoComplete="off"
+      style={{
+        transform: `translate(${note.start * pxPerBeat}px, ${(127 - note.pitch) * ROW - 3}px)`,
+        width: Math.max(56, note.length * pxPerBeat),
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation(); // typing here must not trigger shortcuts
+        if (e.key === "Enter") finish(e.currentTarget.value, 0);
+        else if (e.key === "Escape") finish(null, 0);
+        else if (e.key === "Tab") {
+          e.preventDefault();
+          finish(e.currentTarget.value, e.shiftKey ? -1 : 1);
+        }
+      }}
+      onBlur={(e) => finish(e.currentTarget.value, 0)}
+    />
+  );
+}
+
+/** A lyric line for many notes at once ("さくら さくら", "sakura sakura", "ka ra o ke"). */
+function LyricsPanel(props: { selectedCount: number; noteCount: number; onApply: (text: string) => void; onClose: () => void }) {
+  const [text, setText] = useState("");
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  const target = props.selectedCount > 0 ? `the ${props.selectedCount} selected note${props.selectedCount > 1 ? "s" : ""}` : `all ${props.noteCount} notes`;
+
+  return (
+    <div className="pr-lyrics" role="group" aria-label="Lyrics">
+      <textarea
+        ref={ref}
+        className="pr-lyrics-text"
+        rows={2}
+        value={text}
+        placeholder="Type or paste lyrics: kana (さくら) or romaji (sakura). One syllable per note; + holds a note."
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter" && (e.ctrlKey || !e.shiftKey)) {
+            e.preventDefault();
+            if (text.trim()) props.onApply(text);
+          }
+          if (e.key === "Escape") props.onClose();
+        }}
+      />
+      <div className="pr-lyrics-actions">
+        <span className="pr-lyrics-target">Fills {target}, in time order</span>
+        <button type="button" className="text-button" onClick={props.onClose}>
+          Cancel
+        </button>
+        <button type="button" className="text-button" data-primary="true" disabled={!text.trim()} onClick={() => props.onApply(text)}>
+          Apply
+        </button>
+      </div>
+    </div>
   );
 }
 

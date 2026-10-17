@@ -904,7 +904,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         beginEdit ("Add MIDI Clip");
 
-        if (auto clip = track->insertMIDIClip ("MIDI", { start, start + length }, nullptr))
+        if (auto clip = track->insertMIDIClip (vocals::isVocal (*track) ? "Vocal" : "MIDI", { start, start + length }, nullptr))
             return reply (ok ({ { "id", idOf (*clip) } }));
 
         return reply (fail ("Couldn't create the clip."));
