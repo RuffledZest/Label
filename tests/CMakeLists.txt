@@ -32,6 +32,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/daw/Recovery.cpp
     ${CMAKE_SOURCE_DIR}/engine/dsp/Limiter.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Vocals.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalNotes.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalPlugin.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalRenderer.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Kana.cpp

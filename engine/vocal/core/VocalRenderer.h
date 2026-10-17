@@ -17,6 +17,8 @@ public:
     ~VocalEngine();
 
     juce::ThreadPool& getPool()                 { return pool; }
+    /** One thread for auditions, so a note sung while dragging never waits behind phrase renders. */
+    juce::ThreadPool& getAuditionPool()         { return auditionPool; }
     AnalysisCache& getAnalysis()                { return analysis; }
 
     /** The voicebank in this folder, loaded once and shared (reloaded if its oto.ini changed).
@@ -25,6 +27,7 @@ public:
 
 private:
     juce::ThreadPool pool;
+    juce::ThreadPool auditionPool;
     AnalysisCache analysis;
 
     struct Loaded { std::shared_ptr<const Voicebank> bank; juce::Time otoTime; };
@@ -52,8 +55,9 @@ public:
     TrackRenderer();
     ~TrackRenderer() override;
 
-    /** Message thread. What to sing; starts rendering whatever isn't cached. */
-    void setScore (std::shared_ptr<const Voicebank>, std::vector<VocalNote>);
+    /** Message thread. What to sing and how (the track's curves and auto-pitch strength);
+        starts rendering whatever isn't cached. */
+    void setScore (std::shared_ptr<const Voicebank>, std::vector<VocalNote>, const Expression& = {});
 
     /** Audio thread. Adds the voice for the timeline range starting at `startSeconds`
         into channels [0, numChannels), samples [startSample, startSample + numSamples). */
@@ -63,6 +67,7 @@ public:
     {
         int phrases = 0, rendered = 0;
         juce::StringArray missing;     // lyrics the voicebank has no sound for
+        int generation = 0;            // changes whenever the rendered audio does (see getView)
         bool isReady() const           { return rendered >= phrases; }
     };
 
@@ -76,12 +81,44 @@ public:
     /** Called on the message thread when rendering progresses. */
     std::function<void()> onStatusChanged;
 
+    /** Which voicebank sound each rendered note starts, by VocalNote::source. */
+    struct NotePhoneme
+    {
+        int source = -1;
+        juce::String alias;     // empty: the bank had nothing for the lyric
+        double begin = 0;       // timeline seconds where the sound starts (before its note)
+    };
+
+    /** Message thread. The phonemes of every rendered phrase. */
+    const std::vector<NotePhoneme>& getPhonemes() const     { return phonemes; }
+
+    /** Message thread. What the Vocal Editor draws for the rendered phrases, as float32s:
+
+            [0] format version (1)
+            [1] number of phrases
+            then per phrase: [start (timeline seconds), frames], followed by `frames` x 4 values:
+                base pitch, sung pitch (MIDI note numbers), waveform min, max (-1..1)
+
+        one frame every framePeriodMs from start. */
+    juce::MemoryBlock getView() const;
+
+    /** Message thread. Sings one note on its own, right away, while the song is stopped
+        (the piano roll's feedback while placing and dragging notes). A newer audition
+        replaces one still playing. */
+    void audition (std::shared_ptr<const Voicebank>, int pitch, const juce::String& lyric, double seconds);
+    void stopAudition();
+
+    /** Audio thread, while stopped: adds the current audition, if any. */
+    void renderAudition (double sampleRate, juce::AudioBuffer<float>&, int startSample, int numSamples) noexcept;
+
 private:
     struct PhraseAudio
     {
         double offset = 0;  // audio start relative to the phrase's first note
         juce::AudioBuffer<float> audio;
         juce::StringArray missing;
+        std::vector<SungPhoneme> phonemes;          // begin relative to the phrase's first note
+        std::vector<float> basePitch, pitch, peaks; // per frame from the audio start (peaks: min, max)
     };
 
     struct Segment
@@ -104,14 +141,25 @@ private:
         std::map<std::string, std::shared_ptr<const PhraseAudio>> done;
         std::map<std::string, std::shared_ptr<std::atomic<bool>>> pending; // key -> cancel flag
         TrackRenderer* owner = nullptr;
+
+        int auditionRequested = 0;                     // the newest audition asked for
+        std::unique_ptr<juce::AudioBuffer<float>> auditionReady; // its audio, once rendered
+        int auditionReadyId = 0;
     };
 
-    struct Wanted { std::string key; double start; Phrase phrase; };
+    struct Wanted { std::string key; double start; Phrase phrase; Expression expression; };
+
+    struct AuditionClip
+    {
+        int id = 0;
+        juce::AudioBuffer<float> audio;
+    };
 
     void handleAsyncUpdate() override;
     void publish();
     void retireOldPlaylists();
-    static std::string keyFor (const Voicebank&, const Phrase&);
+    void takeAudition();
+    static std::string keyFor (const Voicebank&, const Phrase&, const Expression&);
 
     juce::SharedResourcePointer<VocalEngine> engine;
     std::shared_ptr<Core> core = std::make_shared<Core>();
@@ -121,6 +169,16 @@ private:
     std::atomic<const Playlist*> current { nullptr };
     std::atomic<const Playlist*> inUse { nullptr };
     std::vector<std::unique_ptr<const Playlist>> playlists; // current and retired, owned here
+    std::vector<NotePhoneme> phonemes;
+    int generation = 0;
+
+    // Auditions use the same hand-over as playlists: the message thread swaps a pointer,
+    // the audio thread marks the one it reads, old ones are deleted when unmarked.
+    std::atomic<const AuditionClip*> auditionNext { nullptr };
+    std::atomic<const AuditionClip*> auditionInUse { nullptr };
+    std::vector<std::unique_ptr<const AuditionClip>> auditionClips;
+    int auditionPlayingId = 0;       // audio thread only
+    double auditionPosition = 0;     // audio thread only: samples into the clip (voice rate)
 
     mutable std::mutex statusLock;
     Status status;

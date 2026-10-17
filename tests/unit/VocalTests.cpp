@@ -353,4 +353,253 @@ TEST_CASE ("golden audio: a fixed phrase renders the same as the reference")
     CHECK (snrDb > 50.0);
 }
 
+//==============================================================================
+// The Vocal Editor's controls (M4)
+
+namespace
+{
+    /** Where the energy of the audio between two times sits, in Hz (higher = brighter). */
+    double spectralCentroid (const RenderedPhrase& r, double from, double to)
+    {
+        const auto first = (int) ((from - r.start) * voiceSampleRate);
+        const auto count = (int) ((to - from) * voiceSampleRate);
+        const auto* x = r.audio.getReadPointer (0) + first;
+        double weighted = 0, total = 0;
+
+        for (double hz = 100; hz <= 8000; hz += 25)
+        {
+            // Goertzel: the power at one frequency, Hann-windowed.
+            const auto coefficient = 2.0 * std::cos (juce::MathConstants<double>::twoPi * hz / voiceSampleRate);
+            double s1 = 0, s2 = 0;
+
+            for (int i = 0; i < count; ++i)
+            {
+                const auto window = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / (count - 1));
+                const auto s0 = x[i] * window + coefficient * s1 - s2;
+                s2 = s1;
+                s1 = s0;
+            }
+
+            const auto power = s1 * s1 + s2 * s2 - coefficient * s1 * s2;
+            weighted += hz * power;
+            total += power;
+        }
+
+        return total > 0 ? weighted / total : 0;
+    }
+
+    /** How periodic (voiced, not breathy) the audio is: the best normalised
+        autocorrelation at a lag of one pitch period. 1 = perfectly periodic. */
+    double periodicity (const RenderedPhrase& r, double from, double to, int midiNote)
+    {
+        const auto first = (int) ((from - r.start) * voiceSampleRate);
+        const auto count = (int) ((to - from) * voiceSampleRate);
+        const auto* x = r.audio.getReadPointer (0) + first;
+        const auto period = voiceSampleRate / (440.0 * std::pow (2.0, (midiNote - 69) / 12.0));
+        double best = 0;
+
+        for (auto lag = (int) (period * 0.95); lag <= (int) (period * 1.05) + 1; ++lag)
+        {
+            double xy = 0, xx = 0, yy = 0;
+            for (int i = 0; i + lag < count; ++i)
+            {
+                xy += x[i] * x[i + lag];
+                xx += x[i] * x[i];
+                yy += x[i + lag] * x[i + lag];
+            }
+
+            best = std::max (best, xy / std::sqrt (std::max (xx * yy, 1e-30)));
+        }
+
+        return best;
+    }
+
+    /** A long held あ at C4 from 0.5 s to 2.0 s, with the given expression. */
+    RenderedPhrase singLongA (const Expression& expression, AnalysisCache& cache)
+    {
+        juce::StringArray missing;
+        return renderPhrase (*testVoice(), { note (0.5, 2.0, 60, "a") }, expression, cache, missing);
+    }
+
+    Expression flatCurve (Param p, float value)
+    {
+        Expression e;
+        e[p].points = { { 0.0, value }, { 3.0, value } };
+        return e;
+    }
+}
+
+TEST_CASE ("curves are straight lines between their points, and 0 outside them")
+{
+    Curve c;
+    c.points = { { 1.0, 0.0f }, { 2.0, 1.0f }, { 3.0, -1.0f } };
+
+    CHECK (c.valueAt (0.5) == 0.0f);
+    CHECK (c.valueAt (1.5) == doctest::Approx (0.5));
+    CHECK (c.valueAt (2.0) == doctest::Approx (1.0));
+    CHECK (c.valueAt (2.75) == doctest::Approx (-0.5));
+    CHECK (c.valueAt (3.5) == 0.0f);
+
+    // A slice keeps the points either side of the range, so values inside it don't change.
+    const auto s = c.slice (1.6, 1.8);
+    CHECK (s.points.size() == 2);
+    CHECK (s.valueAt (1.7) == doctest::Approx (c.valueAt (1.7)));
+    CHECK (c.slice (5.0, 6.0).isEmpty());
+    CHECK (c.slice (0.0, 0.5).isEmpty());
+}
+
+TEST_CASE ("auto-pitch strength: 0 sings flat steps, 1 is the default, 2 exaggerates")
+{
+    const Phrase phrase { note (0.0, 0.5, 60, "a"), note (0.5, 1.5, 64, "a") };
+
+    // Flat: no glide and no vibrato; exactly the note's pitch everywhere.
+    CHECK (pitchAt (phrase, 0.49, 0.0f) == 60.0);
+    CHECK (pitchAt (phrase, 0.5, 0.0f) == 64.0);
+    CHECK (pitchAt (phrase, 1.3, 0.0f) == 64.0);
+
+    // Default: the glide has begun before the note and the long note has vibrato.
+    CHECK (pitchAt (phrase, 0.49, 1.0f) > 60.0);
+    double widest1 = 0, widest2 = 0;
+    for (double t = 1.0; t < 1.4; t += 0.005)
+    {
+        widest1 = std::max (widest1, std::abs (pitchAt (phrase, t, 1.0f) - 64.0));
+        widest2 = std::max (widest2, std::abs (pitchAt (phrase, t, 2.0f) - 64.0));
+    }
+
+    CHECK (widest1 == doctest::Approx (0.22).epsilon (0.05));
+    CHECK (widest2 == doctest::Approx (0.44).epsilon (0.05));
+}
+
+TEST_CASE ("note expression sets vibrato depth, rate and delay, and the glide into a note")
+{
+    auto shortNote = note (0.5, 0.8, 64, "a");    // too short for automatic vibrato
+    Phrase phrase { note (0.0, 0.5, 60, "a"), shortNote };
+    CHECK (pitchAt (phrase, 0.7) == doctest::Approx (64.0));
+
+    SUBCASE ("vibrato on a short note, starting at once")
+    {
+        phrase[1].expression.vibratoDepth = 1.0f;
+        phrase[1].expression.vibratoRate = 8.0f;
+        phrase[1].expression.vibratoDelay = 0.0f;
+
+        double widest = 0;
+        int crossings = 0;
+        auto previous = 0.0;
+        for (double t = 0.6; t < 0.74; t += 0.001)
+        {
+            const auto deviation = pitchAt (phrase, t) - basePitchAt (phrase, t);
+            widest = std::max (widest, std::abs (deviation));
+            crossings += (deviation > 0) != (previous > 0) ? 1 : 0;
+            previous = deviation;
+        }
+
+        CHECK (widest > 0.6);
+        CHECK (crossings >= 2); // 8 Hz: about two zero crossings in 0.14 s
+    }
+
+    SUBCASE ("no vibrato on a long note")
+    {
+        Phrase longNote { note (0.0, 2.0, 60, "a") };
+        longNote[0].expression.vibratoDepth = 0.0f;
+        for (double t = 0.0; t < 2.0; t += 0.01)
+            CHECK (pitchAt (longNote, t) == 60.0);
+    }
+
+    SUBCASE ("a slow glide")
+    {
+        phrase[1].expression.glide = 0.26f; // 0.1 s before the note, 0.16 s after
+        CHECK (basePitchAt (phrase, 0.39) == 60.0);
+        CHECK (basePitchAt (phrase, 0.5) > 60.5);
+        CHECK (basePitchAt (phrase, 0.5) < 63.5);
+        CHECK (basePitchAt (phrase, 0.67) == 64.0);
+    }
+}
+
+TEST_CASE ("a drawn pitch curve moves the sung pitch by its cents")
+{
+    AnalysisCache cache;
+    Expression zero;
+    zero.strength = 0.0f; // no vibrato, so the measurement is steady
+    auto up = flatCurve (Param::pitch, 100.0f);
+    up.strength = 0.0f;
+
+    const auto plain = singLongA (zero, cache);
+    const auto raised = singLongA (up, cache);
+
+    CHECK (std::abs (cents (measuredPitch (plain, 0.8, 1.6), 60)) < 20);
+    CHECK (std::abs (cents (measuredPitch (raised, 0.8, 1.6), 61)) < 20);
+
+    // The editor gets the same lines it should draw.
+    const auto frame = (size_t) ((1.0 - raised.start) / (framePeriodMs / 1000.0));
+    CHECK (raised.basePitch[frame] == doctest::Approx (60.0));
+    CHECK (raised.pitch[frame] == doctest::Approx (61.0));
+}
+
+TEST_CASE ("volume, gender, tension and breath change the sound the way they say")
+{
+    AnalysisCache cache;
+    const auto plain = singLongA ({}, cache);
+    const auto from = 0.8, to = 1.6;
+
+    SUBCASE ("volume -6 dB halves the level")
+    {
+        const auto quieter = singLongA (flatCurve (Param::volume, -6.0f), cache);
+        CHECK (rms (quieter, from, to) / rms (plain, from, to) == doctest::Approx (0.5).epsilon (0.05));
+    }
+
+    SUBCASE ("gender moves the formants: deeper is darker, younger brighter; the pitch stays")
+    {
+        const auto deeper = singLongA (flatCurve (Param::gender, 0.8f), cache);
+        const auto younger = singLongA (flatCurve (Param::gender, -0.8f), cache);
+        const auto centroid = spectralCentroid (plain, from, to);
+        INFO ("centroids: plain " << centroid << ", deeper " << spectralCentroid (deeper, from, to) << ", younger " << spectralCentroid (younger, from, to));
+
+        CHECK (spectralCentroid (deeper, from, to) < centroid * 0.92);
+        CHECK (spectralCentroid (younger, from, to) > centroid * 1.08);
+        CHECK (std::abs (cents (measuredPitch (deeper, from, to), 60)) < 30);
+    }
+
+    SUBCASE ("tension: pressed is brighter, soft is darker, at about the same loudness")
+    {
+        const auto pressed = singLongA (flatCurve (Param::tension, 0.8f), cache);
+        const auto soft = singLongA (flatCurve (Param::tension, -0.8f), cache);
+        const auto centroid = spectralCentroid (plain, from, to);
+
+        CHECK (spectralCentroid (pressed, from, to) > centroid * 1.1);
+        CHECK (spectralCentroid (soft, from, to) < centroid * 0.9);
+        CHECK (rms (pressed, from, to) / rms (plain, from, to) == doctest::Approx (1.0).epsilon (0.5));
+    }
+
+    SUBCASE ("breath makes the voice noisier")
+    {
+        const auto breathy = singLongA (flatCurve (Param::breath, 0.9f), cache);
+        INFO ("periodicity: plain " << periodicity (plain, from, to, 60) << ", breathy " << periodicity (breathy, from, to, 60));
+        CHECK (periodicity (breathy, from, to, 60) < periodicity (plain, from, to, 60) - 0.05);
+    }
+
+    SUBCASE ("a curve only changes the time it is drawn over")
+    {
+        Expression e;
+        e[Param::volume].points = { { 1.2, -20.0f }, { 1.6, -20.0f } };
+        const auto partly = singLongA (e, cache);
+        CHECK (rms (partly, 0.8, 1.1) == doctest::Approx (rms (plain, 0.8, 1.1)).epsilon (0.01));
+        CHECK (rms (partly, 1.3, 1.5) < rms (plain, 1.3, 1.5) * 0.2);
+    }
+}
+
+TEST_CASE ("a rendered phrase reports which sound each note starts, and where")
+{
+    AnalysisCache cache;
+    juce::StringArray missing;
+    const auto r = renderPhrase (*testVoice(), { note (1.0, 1.5, 60, "a"), note (1.5, 2.0, 64, "ka"), note (2.0, 2.5, 64, "+") }, cache, missing);
+
+    REQUIRE (r.phonemes.size() == 2); // "+" extends か
+    CHECK (r.phonemes[0].note == 0);
+    CHECK (r.phonemes[1].note == 1);
+    CHECK (r.phonemes[1].alias == u8 ("か"));
+    CHECK (r.phonemes[1].begin < 1.5); // the consonant starts before the note
+    CHECK (r.pitch.size() == r.basePitch.size());
+    CHECK ((double) r.pitch.size() == doctest::Approx (r.audio.getNumSamples() / (voiceSampleRate * framePeriodMs / 1000.0)).epsilon (0.01));
+}
+
 } // namespace label::test

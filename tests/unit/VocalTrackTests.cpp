@@ -124,7 +124,7 @@ TEST_CASE ("vocal tracks, their voicebank and lyrics survive save and reopen")
 {
     auto s = makeVocalSong();
     const auto json = s.song->toJson();
-    CHECK ((int) json["version"] == 4);
+    CHECK ((int) json["version"] == format::currentVersion);
 
     const auto& t = json["tracks"][0];
     CHECK (t["kind"].toString() == "vocal");
@@ -162,7 +162,7 @@ TEST_CASE ("a song whose voicebank moved opens with a warning")
     CHECK (vocals::updateRenderer (*track).isNotEmpty());
 }
 
-TEST_CASE ("version 3 projects migrate to version 4 unchanged")
+TEST_CASE ("version 3 and 4 projects migrate to the current version unchanged")
 {
     auto* o = new juce::DynamicObject();
     o->setProperty ("format", format::formatName);
@@ -171,6 +171,143 @@ TEST_CASE ("version 3 projects migrate to version 4 unchanged")
     juce::var json (o);
 
     REQUIRE (format::migrate (json).wasOk());
-    CHECK ((int) json["version"] == 4);
+    CHECK ((int) json["version"] == format::currentVersion);
     CHECK (json["tracks"].size() == 0);
+}
+
+//==============================================================================
+// The Vocal Editor's data (M4)
+
+TEST_CASE ("note expression and clip curves survive save and reopen")
+{
+    auto s = makeVocalSong();
+    auto* first = s.clip->getSequence().getNotes()[0];
+    vocals::setExpression (*first, { 0.5f, 6.5f, 0.1f, 0.2f }, nullptr);
+    vocals::setCurve (*s.clip, vocal::Param::gender, { { 0.0, 0.25f }, { 2.0, -0.5f } }, nullptr);
+    vocals::setCurve (*s.clip, vocal::Param::pitch, { { 1.0, 5000.0f } }, nullptr); // clamped to ±1200 cents
+    s.vocal->setExpressionStrength (0.5f, nullptr);
+
+    CHECK (vocals::expressionOf (*first) == vocal::NoteExpression { 0.5f, 6.5f, 0.1f, 0.2f });
+    CHECK (vocals::expressionOf (*s.clip->getSequence().getNotes()[1]) == vocal::NoteExpression{}); // untouched: automatic
+    CHECK (vocals::curveOf (*s.clip, vocal::Param::pitch)[0].second == 1200.0f);
+
+    const auto json = s.song->toJson();
+    const auto& t = json["tracks"][0];
+    CHECK ((float) t["expression"] == 0.5f);
+    CHECK ((float) t["clips"][0]["notes"][0]["vibratoRate"] == 6.5f);
+    CHECK_FALSE (t["clips"][0]["notes"][1].hasProperty ("vibratoRate"));
+    CHECK (t["clips"][0]["curves"]["gender"].size() == 4);
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto reopened = Project::open (engine(), s.song->getBundle(), error, warnings, &json);
+    REQUIRE (reopened != nullptr);
+    CHECK (juce::JSON::toString (reopened->toJson()) == juce::JSON::toString (json));
+}
+
+TEST_CASE ("a clip's curves reach the renderer on the timeline, cut to the clip")
+{
+    auto s = makeVocalSong(); // the clip spans 1..3 s at 120 bpm (2 beats per second)
+
+    // Beats from the clip's content start: beat 1 = 1.5 s. A point past the clip's end is cut.
+    vocals::setCurve (*s.clip, vocal::Param::volume, { { 1.0, -6.0f }, { 2.0, -12.0f }, { 10.0, -12.0f } }, nullptr);
+    const auto e = vocals::expressionOf (*s.track);
+    const auto& volume = e[vocal::Param::volume];
+
+    CHECK (volume.valueAt (1.5) == doctest::Approx (-6.0));
+    CHECK (volume.valueAt (2.0) == doctest::Approx (-12.0));
+    CHECK (volume.valueAt (2.9) == doctest::Approx (-12.0));
+    CHECK (volume.valueAt (3.1) == 0.0f);   // after the clip
+    CHECK (volume.valueAt (0.5) == 0.0f);   // before it
+    CHECK (e[vocal::Param::pitch].isEmpty());
+    CHECK (e.strength == 1.0f);
+
+    // Moving the clip moves its curve.
+    s.clip->setStart (tracktion::TimePosition::fromSeconds (5.0), false, true);
+    CHECK (vocals::expressionOf (*s.track)[vocal::Param::volume].valueAt (5.5) == doctest::Approx (-6.0));
+}
+
+TEST_CASE ("drawing a curve renders again only the phrase it touches")
+{
+    auto s = makeVocalSong();
+    auto& renderer = s.vocal->getRenderer();
+    vocals::updateRenderer (*s.track);
+    REQUIRE (waitFor ([&] { return renderer.getStatus().isReady(); }, 30000));
+    const auto before = renderer.getStatus().generation;
+
+    // A curve after the phrase has faded out changes nothing.
+    vocals::setCurve (*s.clip, vocal::Param::tension, { { 3.5, 0.5f }, { 3.9, 0.5f } }, nullptr);
+    vocals::updateRenderer (*s.track);
+    CHECK (renderer.getStatus().isReady());
+
+    // One over the notes renders the phrase again, and the editor's view changes.
+    vocals::setCurve (*s.clip, vocal::Param::tension, { { 0.5, 0.5f }, { 2.0, 0.5f } }, nullptr);
+    vocals::updateRenderer (*s.track);
+    CHECK_FALSE (renderer.getStatus().isReady());
+    REQUIRE (waitFor ([&] { return renderer.getStatus().isReady(); }, 30000));
+    CHECK (renderer.getStatus().generation != before);
+}
+
+TEST_CASE ("the editor's view: pitch lines, waveform and phonemes of the rendered notes")
+{
+    auto s = makeVocalSong();
+    auto& renderer = s.vocal->getRenderer();
+    vocals::updateRenderer (*s.track);
+    REQUIRE (waitFor ([&] { return renderer.getStatus().isReady(); }, 30000));
+
+    const auto view = renderer.getView();
+    const auto* f = static_cast<const float*> (view.getData());
+    REQUIRE (view.getSize() > 4 * sizeof (float));
+    CHECK (f[0] == 1.0f);                      // format version
+    CHECK (f[1] == 1.0f);                      // one phrase
+    CHECK (f[2] < 1.0f);                       // starts just before the first note (1 s)
+    CHECK (f[2] > 0.8f);
+    const auto frames = (size_t) f[3];
+    CHECK (view.getSize() == (4 + frames * 4) * sizeof (float));
+
+    // In the middle of く (B4, 1.5..2 s): base line at 71, and a waveform.
+    const auto k = (size_t) ((1.75 - f[2]) / 0.005);
+    CHECK (f[4 + k * 4] == doctest::Approx (71.0).epsilon (0.001));
+    CHECK (f[4 + k * 4 + 3] > 0.05f);
+
+    // Each note's sound, by its source (clip order, note order).
+    const auto& phonemes = renderer.getPhonemes();
+    REQUIRE (phonemes.size() == 3);
+    CHECK (phonemes[1].alias == juce::String::fromUTF8 ("く"));
+    const auto ref = vocals::sourceOf (*s.track, phonemes[1].source);
+    CHECK (ref.clip == s.clip);
+    CHECK (ref.index == 1);
+}
+
+TEST_CASE ("a vocal track auditions a sung note while stopped")
+{
+    auto s = makeVocalSong();
+    auto& renderer = s.vocal->getRenderer();
+    juce::String error;
+    juce::SharedResourcePointer<vocal::VocalEngine> engineShared;
+    auto bank = engineShared->getVoicebank (sharedTestVoicebank(), error);
+    REQUIRE (bank != nullptr);
+
+    renderer.audition (bank, 64, juce::String::fromUTF8 ("か"), 0.4);
+
+    // Pull audio the way the plugin does while stopped, until the note arrives and ends.
+    juce::AudioBuffer<float> block (2, 512);
+    float loudest = 0;
+    int blocks = 0;
+
+    REQUIRE (waitFor ([&]
+    {
+        block.clear();
+        renderer.renderAudition (48000.0, block, 0, block.getNumSamples());
+        loudest = std::max (loudest, block.getMagnitude (0, 0, block.getNumSamples()));
+        blocks += loudest > 0 ? 1 : 0;
+        return blocks > 100; // ~1 s of audio after it started
+    }, 10000));
+
+    CHECK (loudest > 0.05f);
+
+    // Played once: silent afterwards.
+    block.clear();
+    renderer.renderAudition (48000.0, block, 0, block.getNumSamples());
+    CHECK (block.getMagnitude (0, 0, block.getNumSamples()) == 0.0f);
 }

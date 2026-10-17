@@ -3,16 +3,86 @@
 namespace label::vocal
 {
 
+namespace
+{
+    /** The stretch of timeline a phrase's sound can cover: its first sound starts before the
+        first note (by its preutterance, well under a second), and it fades out just after the
+        last note. Curves only matter inside it. */
+    double phraseRenderStart (const Phrase& phrase)  { return phrase.front().start - 1.0; }
+    double phraseRenderEnd (const Phrase& phrase)    { return phrase.back().end + 0.1; }
+
+    /** Adds `in` (mono, voice rate) into every channel of `buffer`, reading from `position`
+        (samples into `in`) and stepping `step` samples per output sample: 4-point (cubic
+        Hermite) interpolation from the voice's 44.1 kHz to the device rate. Returns the
+        position after the last output sample. */
+    double addResampled (const float* in, int length, double position, double step,
+                         juce::AudioBuffer<float>& buffer, int startSample, int numSamples) noexcept
+    {
+        const auto channels = buffer.getNumChannels();
+
+        for (int i = 0; i < numSamples; ++i, position += step)
+        {
+            const auto index = (int) std::floor (position);
+
+            if (index < 1 || index >= length - 2)
+            {
+                if (index >= length - 2)
+                    return position + (numSamples - i) * step;
+
+                continue;
+            }
+
+            const auto t = (float) (position - index);
+            const auto y0 = in[index - 1], y1 = in[index], y2 = in[index + 1], y3 = in[index + 2];
+            const auto c1 = 0.5f * (y2 - y0);
+            const auto c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
+            const auto c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+            const auto v = ((c3 * t + c2) * t + c1) * t + y1;
+
+            for (int ch = 0; ch < channels; ++ch)
+                buffer.addSample (ch, startSample + i, v);
+        }
+
+        return position;
+    }
+
+    /** Min and max of the audio in each frame, for drawing its waveform. */
+    std::vector<float> framePeaks (const juce::AudioBuffer<float>& audio, size_t frames)
+    {
+        std::vector<float> peaks (frames * 2, 0.0f);
+        const auto samplesPerFrame = voiceSampleRate * framePeriodMs / 1000.0;
+
+        for (size_t k = 0; k < frames; ++k)
+        {
+            const auto first = juce::jlimit (0, audio.getNumSamples(), (int) std::lround ((double) k * samplesPerFrame));
+            const auto last = juce::jlimit (first, audio.getNumSamples(), (int) std::lround ((double) (k + 1) * samplesPerFrame));
+
+            if (last > first)
+            {
+                const auto range = audio.findMinMax (0, first, last - first);
+                peaks[k * 2] = range.getStart();
+                peaks[k * 2 + 1] = range.getEnd();
+            }
+        }
+
+        return peaks;
+    }
+}
+
 VocalEngine::VocalEngine()
     : pool (juce::ThreadPoolOptions{}
                 .withThreadName ("Vocal render")
                 .withNumberOfThreads (juce::jmax (1, juce::SystemStats::getNumCpus() - 1))
-                .withDesiredThreadPriority (juce::Thread::Priority::low))
+                .withDesiredThreadPriority (juce::Thread::Priority::low)),
+      auditionPool (juce::ThreadPoolOptions{}
+                        .withThreadName ("Vocal audition")
+                        .withNumberOfThreads (1))
 {
 }
 
 VocalEngine::~VocalEngine()
 {
+    auditionPool.removeAllJobs (true, 10000);
     pool.removeAllJobs (true, 10000);
 }
 
@@ -59,34 +129,77 @@ TrackRenderer::~TrackRenderer()
 
     // The audio thread may still be inside render(); wait for it to let go.
     current.store (nullptr);
-    for (int i = 0; i < 1000 && inUse.load() != nullptr; ++i)
+    auditionNext.store (nullptr);
+    for (int i = 0; i < 1000 && (inUse.load() != nullptr || auditionInUse.load() != nullptr); ++i)
         juce::Thread::sleep (1);
 }
 
-std::string TrackRenderer::keyFor (const Voicebank& bank, const Phrase& phrase)
+std::string TrackRenderer::keyFor (const Voicebank& bank, const Phrase& phrase, const Expression& expression)
 {
     // Everything that changes the sound, with times relative to the phrase's first note
     // (so a phrase moved in time is the same phrase). Rounded to 0.1 ms.
     juce::String key = bank.getFolder().getFullPathName();
     const auto origin = phrase.front().start;
     const auto ms = [] (double seconds) { return juce::String (juce::roundToInt (seconds * 10000.0)); };
+    const auto milli = [] (float v) { return juce::String (juce::roundToInt (v * 1000.0f)); };
 
     for (const auto& n : phrase)
+    {
         key << "|" << ms (n.start - origin) << "," << ms (n.end - origin) << "," << n.pitch << ","
             << juce::roundToInt (n.velocity * 1000.0f) << "," << n.lyric;
+
+        const auto& e = n.expression;
+        if (e != NoteExpression{})
+            key << ",v" << milli (e.vibratoDepth) << "," << milli (e.vibratoRate) << "," << milli (e.vibratoDelay) << ",g" << milli (e.glide);
+    }
+
+    if (expression.strength != 1.0f)
+        key << "|s" << milli (expression.strength);
+
+    // Curves: the values the render will read, frame by frame over the phrase (a point
+    // outside it changes nothing heard, so it must not force a new render).
+    const auto from = phraseRenderStart (phrase), to = phraseRenderEnd (phrase);
+
+    for (size_t c = 0; c < expression.curves.size(); ++c)
+    {
+        const auto& curve = expression.curves[c];
+
+        if (curve.isEmpty())
+            continue;
+
+        juce::String values;
+        bool any = false;
+
+        for (auto t = from; t <= to; t += framePeriodMs / 1000.0)
+        {
+            const auto v = curve.valueAt (t);
+            any = any || v != 0.0f;
+            values << milli (v) << ",";
+        }
+
+        if (any)
+            key << "|c" << (int) c << ":" << ms (from - origin) << ":" << juce::String::toHexString (values.hashCode64());
+    }
 
     return key.toStdString();
 }
 
-void TrackRenderer::setScore (std::shared_ptr<const Voicebank> bank, std::vector<VocalNote> notes)
+void TrackRenderer::setScore (std::shared_ptr<const Voicebank> bank, std::vector<VocalNote> notes, const Expression& expression)
 {
     JUCE_ASSERT_MESSAGE_THREAD
     voicebank = std::move (bank);
     wanted.clear();
 
     if (voicebank != nullptr)
+    {
         for (auto& phrase : splitPhrases (std::move (notes)))
-            wanted.push_back ({ keyFor (*voicebank, phrase), phrase.front().start, std::move (phrase) });
+        {
+            auto around = expression.slice (phraseRenderStart (phrase), phraseRenderEnd (phrase));
+            auto key = keyFor (*voicebank, phrase, around);
+            const auto start = phrase.front().start;
+            wanted.push_back ({ std::move (key), start, std::move (phrase), std::move (around) });
+        }
+    }
 
     std::set<std::string> keys;
     for (const auto& w : wanted)
@@ -122,20 +235,28 @@ void TrackRenderer::setScore (std::shared_ptr<const Voicebank> bank, std::vector
             core->pending.emplace (w.key, cancel);
 
             // The engine waits for its jobs before it goes away, so its analysis cache outlives them.
-            engine->getPool().addJob ([shared = core, key = w.key, phrase = w.phrase, bank = voicebank, cancel,
+            engine->getPool().addJob ([shared = core, key = w.key, phrase = w.phrase, expression = w.expression, bank = voicebank, cancel,
                                        analysis = &engine->getAnalysis()]
             {
                 if (cancel->load())
                     return;
 
                 auto result = std::make_shared<PhraseAudio>();
-                auto rendered = renderPhrase (*bank, phrase, *analysis, result->missing, cancel.get());
+                auto rendered = renderPhrase (*bank, phrase, expression, *analysis, result->missing, cancel.get());
 
                 if (cancel->load())
                     return;
 
-                result->offset = rendered.start - phrase.front().start;
+                const auto origin = phrase.front().start;
+                result->offset = rendered.start - origin;
                 result->audio = std::move (rendered.audio);
+                result->basePitch = std::move (rendered.basePitch);
+                result->pitch = std::move (rendered.pitch);
+                result->peaks = framePeaks (result->audio, result->pitch.size());
+                result->phonemes = std::move (rendered.phonemes);
+
+                for (auto& p : result->phonemes)
+                    p.begin -= origin;
 
                 const std::scoped_lock sl (shared->lock);
 
@@ -157,11 +278,13 @@ void TrackRenderer::setScore (std::shared_ptr<const Voicebank> bank, std::vector
 void TrackRenderer::handleAsyncUpdate()
 {
     publish();
+    takeAudition();
 }
 
 void TrackRenderer::publish()
 {
     auto playlist = std::make_unique<Playlist>();
+    std::vector<NotePhoneme> nextPhonemes;
     Status next;
     next.phrases = (int) wanted.size();
 
@@ -179,11 +302,27 @@ void TrackRenderer::publish()
 
                 for (const auto& lyric : audio->missing)
                     next.missing.addIfNotAlreadyThere (lyric);
+
+                for (const auto& p : audio->phonemes)
+                    if (p.note < w.phrase.size())
+                        nextPhonemes.push_back ({ w.phrase[p.note].source, p.alias, w.start + p.begin });
             }
         }
     }
 
     std::sort (playlist->segments.begin(), playlist->segments.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
+
+    // The editor redraws only when what is heard changed.
+    const auto* previous = current.load();
+    const auto sameAudio = previous != nullptr && previous->segments.size() == playlist->segments.size()
+                        && std::equal (previous->segments.begin(), previous->segments.end(), playlist->segments.begin(),
+                                       [] (const auto& a, const auto& b) { return a.audio == b.audio && std::abs (a.start - b.start) < 1e-9; });
+
+    if (! sameAudio)
+        ++generation;
+
+    next.generation = generation;
+    phonemes = std::move (nextPhonemes);
 
     current.store (playlist.get());
     playlists.push_back (std::move (playlist));
@@ -193,7 +332,8 @@ void TrackRenderer::publish()
 
     {
         const std::scoped_lock sl (statusLock);
-        changed = next.phrases != status.phrases || next.rendered != status.rendered || next.missing != status.missing;
+        changed = next.phrases != status.phrases || next.rendered != status.rendered || next.missing != status.missing
+               || next.generation != status.generation;
         status = std::move (next);
     }
 
@@ -225,6 +365,147 @@ bool TrackRenderer::waitUntilReady (int timeoutMs) const
     return readyCondition.wait_for (ul, std::chrono::milliseconds (timeoutMs), [this] { return status.isReady(); });
 }
 
+juce::MemoryBlock TrackRenderer::getView() const
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    std::vector<float> data { 1.0f, 0.0f };
+
+    if (const auto* playlist = current.load())
+    {
+        data[1] = (float) playlist->segments.size();
+
+        for (const auto& segment : playlist->segments)
+        {
+            const auto& a = *segment.audio;
+            const auto frames = std::min (a.pitch.size(), a.basePitch.size());
+            data.push_back ((float) segment.start);
+            data.push_back ((float) frames);
+
+            for (size_t k = 0; k < frames; ++k)
+            {
+                data.push_back (a.basePitch[k]);
+                data.push_back (a.pitch[k]);
+                data.push_back (k * 2 + 1 < a.peaks.size() ? a.peaks[k * 2] : 0.0f);
+                data.push_back (k * 2 + 1 < a.peaks.size() ? a.peaks[k * 2 + 1] : 0.0f);
+            }
+        }
+    }
+
+    return { data.data(), data.size() * sizeof (float) };
+}
+
+//==============================================================================
+void TrackRenderer::audition (std::shared_ptr<const Voicebank> bank, int pitch, const juce::String& lyric, double seconds)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+
+    if (bank == nullptr)
+        return;
+
+    int id = 0;
+    {
+        const std::scoped_lock sl (core->lock);
+        id = ++core->auditionRequested;
+    }
+
+    // The note starts half a second in, leaving room for its consonant (preutterance).
+    constexpr double lead = 0.5;
+    const Phrase phrase { VocalNote { lead, lead + juce::jlimit (0.1, 2.0, seconds), juce::jlimit (0, 127, pitch), lyric, 1.0f } };
+
+    engine->getAuditionPool().addJob ([shared = core, bank = std::move (bank), phrase, id, analysis = &engine->getAnalysis()]
+    {
+        {
+            const std::scoped_lock sl (shared->lock);
+            if (id != shared->auditionRequested)
+                return; // a newer audition was asked for while this one waited
+        }
+
+        juce::StringArray missing;
+        auto rendered = renderPhrase (*bank, phrase, *analysis, missing);
+        auto audio = std::make_unique<juce::AudioBuffer<float>> (std::move (rendered.audio));
+
+        const std::scoped_lock sl (shared->lock);
+
+        if (id == shared->auditionRequested && audio->getNumSamples() > 0)
+        {
+            shared->auditionReady = std::move (audio);
+            shared->auditionReadyId = id;
+
+            if (shared->owner != nullptr)
+                shared->owner->triggerAsyncUpdate();
+        }
+    });
+}
+
+void TrackRenderer::takeAudition()
+{
+    std::unique_ptr<juce::AudioBuffer<float>> audio;
+    int id = 0;
+
+    {
+        const std::scoped_lock sl (core->lock);
+        audio = std::move (core->auditionReady);
+        id = core->auditionReadyId;
+    }
+
+    if (audio != nullptr)
+    {
+        auto clip = std::make_unique<AuditionClip>();
+        clip->id = id;
+        clip->audio = std::move (*audio);
+        auditionNext.store (clip.get());
+        auditionClips.push_back (std::move (clip));
+    }
+
+    const auto* live = auditionNext.load();
+    const auto* reading = auditionInUse.load();
+    auditionClips.erase (std::remove_if (auditionClips.begin(), auditionClips.end(),
+                                         [&] (const auto& c) { return c.get() != live && c.get() != reading; }),
+                         auditionClips.end());
+}
+
+void TrackRenderer::stopAudition()
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+
+    {
+        const std::scoped_lock sl (core->lock);
+        ++core->auditionRequested; // a render still in flight is no longer wanted
+        core->auditionReady.reset();
+    }
+
+    auditionNext.store (nullptr);
+    takeAudition();
+}
+
+void TrackRenderer::renderAudition (double sampleRate, juce::AudioBuffer<float>& buffer, int startSample, int numSamples) noexcept
+{
+    const AuditionClip* clip = nullptr;
+    do
+    {
+        clip = auditionNext.load();
+        auditionInUse.store (clip);
+    }
+    while (clip != auditionNext.load());
+
+    if (clip != nullptr && sampleRate > 0)
+    {
+        if (clip->id != auditionPlayingId)
+        {
+            auditionPlayingId = clip->id;
+            auditionPosition = 1.0;
+        }
+
+        const auto length = clip->audio.getNumSamples();
+
+        if (auditionPosition < length - 2)
+            auditionPosition = addResampled (clip->audio.getReadPointer (0), length, auditionPosition, voiceSampleRate / sampleRate,
+                                             buffer, startSample, numSamples);
+    }
+
+    auditionInUse.store (nullptr);
+}
+
 void TrackRenderer::render (double startSeconds, double sampleRate, juce::AudioBuffer<float>& buffer, int startSample, int numSamples) noexcept
 {
     // Claim the current list: re-check after marking it in use, so a swap in between
@@ -240,8 +521,6 @@ void TrackRenderer::render (double startSeconds, double sampleRate, juce::AudioB
     if (playlist != nullptr && sampleRate > 0)
     {
         const auto endSeconds = startSeconds + numSamples / sampleRate;
-        const auto step = voiceSampleRate / sampleRate;
-        const auto channels = buffer.getNumChannels();
 
         for (const auto& segment : playlist->segments)
         {
@@ -254,33 +533,9 @@ void TrackRenderer::render (double startSeconds, double sampleRate, juce::AudioB
             if (length < 4 || segment.start + length / voiceSampleRate <= startSeconds)
                 continue;
 
-            // Each output sample reads the phrase at its own time: 4-point (cubic Hermite)
-            // interpolation from the voice's 44.1 kHz to the device rate.
-            const auto* in = audio.getReadPointer (0);
-            auto position = (startSeconds - segment.start) * voiceSampleRate;
-
-            for (int i = 0; i < numSamples; ++i, position += step)
-            {
-                const auto index = (int) std::floor (position);
-
-                if (index < 1 || index >= length - 2)
-                {
-                    if (index >= length - 2)
-                        break;
-
-                    continue;
-                }
-
-                const auto t = (float) (position - index);
-                const auto y0 = in[index - 1], y1 = in[index], y2 = in[index + 1], y3 = in[index + 2];
-                const auto c1 = 0.5f * (y2 - y0);
-                const auto c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
-                const auto c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
-                const auto v = ((c3 * t + c2) * t + c1) * t + y1;
-
-                for (int ch = 0; ch < channels; ++ch)
-                    buffer.addSample (ch, startSample + i, v);
-            }
+            // Each output sample reads the phrase at its own time.
+            addResampled (audio.getReadPointer (0), length, (startSeconds - segment.start) * voiceSampleRate,
+                          voiceSampleRate / sampleRate, buffer, startSample, numSamples);
         }
     }
 

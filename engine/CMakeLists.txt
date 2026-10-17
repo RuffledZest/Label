@@ -26,6 +26,7 @@ target_sources(LabelApp PRIVATE
     daw/Session.cpp
     dsp/Limiter.cpp
     daw/Vocals.cpp
+    vocal/core/VocalNotes.cpp
     vocal/core/VocalPlugin.cpp
     vocal/core/VocalRenderer.cpp
     vocal/utau/Kana.cpp

@@ -52,7 +52,8 @@ public:
     /** Called ~30 times a second: playhead + master meter, or null var when idle. */
     juce::var tick();
 
-    /** Serves /peaks/<key>.bin to the WebView. */
+    /** Serves /peaks/<key>.bin (audio waveforms) and /vocal/<track id>/<n>.bin (the Vocal
+        Editor's pitch lines and waveform) to the WebView. */
     std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& path);
 
     /** True if quitting now would lose work (the UI then asks the user). */

@@ -8,6 +8,7 @@ const char* VocalPlugin::xmlTypeName = "labelVocal";
 namespace
 {
     const juce::Identifier voiceProperty ("voice");
+    const juce::Identifier expressionProperty ("expression");
 }
 
 VocalPlugin::VocalPlugin (te::PluginCreationInfo info)
@@ -32,9 +33,12 @@ void VocalPlugin::applyToBuffer (const te::PluginRenderContext& fc)
 
     fc.destBuffer->clear (fc.bufferStartSample, fc.bufferNumSamples);
 
-    // Stopped: silence. Playing or exporting: the rendered voice for this stretch of the song.
+    // Playing or exporting: the rendered voice for this stretch of the song.
+    // Stopped: only a note being auditioned in the editor.
     if (fc.isPlaying || fc.isRendering)
         renderer.render (fc.editTime.getStart().inSeconds(), sampleRate.load(), *fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
+    else
+        renderer.renderAudition (sampleRate.load(), *fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
 }
 
 juce::File VocalPlugin::getVoiceFolder() const
@@ -46,6 +50,16 @@ juce::File VocalPlugin::getVoiceFolder() const
 void VocalPlugin::setVoiceFolder (const juce::File& folder, juce::UndoManager* um)
 {
     state.setProperty (voiceProperty, folder.getFullPathName(), um);
+}
+
+float VocalPlugin::getExpressionStrength() const
+{
+    return juce::jlimit (0.0f, 2.0f, (float) state.getProperty (expressionProperty, 1.0f));
+}
+
+void VocalPlugin::setExpressionStrength (float strength, juce::UndoManager* um)
+{
+    state.setProperty (expressionProperty, juce::jlimit (0.0f, 2.0f, strength), um);
 }
 
 } // namespace label

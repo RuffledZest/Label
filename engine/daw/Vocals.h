@@ -8,7 +8,10 @@
     A Vocal track is an audio track of kind "vocal" (see Instruments.h) whose sound
     source is a VocalPlugin. Its notes are ordinary MIDI clips (so moving, trimming,
     copying and the piano roll work as for instruments); each note's lyric is a
-    "lyric" property on the note. */
+    "lyric" property on the note, and its expression (vibrato, glide) more properties
+    beside it. The curves drawn in the Vocal Editor (pitch, volume, gender, tension,
+    breath) belong to the clip, in beats like its notes, so they move, copy and split
+    with it. */
 namespace label::vocals
 {
 
@@ -28,11 +31,36 @@ VocalPlugin* pluginOf (te::AudioTrack&);
 juce::String lyricOf (const te::MidiNote&);
 void setLyric (te::MidiNote&, const juce::String&, juce::UndoManager*);
 
+vocal::NoteExpression expressionOf (const te::MidiNote&);
+void setExpression (te::MidiNote&, const vocal::NoteExpression&, juce::UndoManager*);
+
+/** The curves' names in project.json and the UI: "pitch", "volume", "gender", "tension", "breath". */
+const char* nameOf (vocal::Param);
+std::optional<vocal::Param> paramNamed (const juce::String&);
+
+/** The value range a curve is kept in: pitch ±1200 cents, volume -48..+12 dB, the rest -1..1. */
+juce::Range<float> rangeOf (vocal::Param);
+
+/** A clip's curve: (beat from the clip's content start, value) points, sorted. */
+using BeatCurve = std::vector<std::pair<double, float>>;
+BeatCurve curveOf (const te::MidiClip&, vocal::Param);
+/** Replaces a clip's curve (sorted and clamped to its range; empty removes it). */
+void setCurve (te::MidiClip&, vocal::Param, BeatCurve, juce::UndoManager*);
+
 /** Every note of the track's MIDI clips on the timeline, as the renderer wants them:
-    seconds, cut to each clip's visible range. */
+    seconds, cut to each clip's visible range. Each note's `source` counts the track's
+    notes clip by clip (in the track's clip order), note by note (see sourceOf). */
 std::vector<vocal::VocalNote> notesOf (te::AudioTrack&);
 
-/** Gives the track's renderer its current notes and voicebank. Cheap when nothing
+/** Which clip and note index a VocalNote::source refers to. */
+struct NoteRef { te::MidiClip* clip = nullptr; int index = -1; };
+NoteRef sourceOf (te::AudioTrack&, int source);
+
+/** The track's curves on the timeline (each clip's, cut to its visible range) and its
+    auto-pitch strength. */
+vocal::Expression expressionOf (te::AudioTrack&);
+
+/** Gives the track's renderer its current notes, curves and voicebank. Cheap when nothing
     changed (phrases are cached by content). Returns the voicebank error, if any. */
 juce::String updateRenderer (te::AudioTrack&);
 

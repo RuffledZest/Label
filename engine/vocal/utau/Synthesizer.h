@@ -76,6 +76,14 @@ private:
     size_t total = 0, limit;
 };
 
+/** One sound of a rendered phrase, for showing under its note. */
+struct SungPhoneme
+{
+    size_t note = 0;        // index into the phrase
+    juce::String alias;     // the voicebank sound ("- か", "a き"); empty if the bank had nothing
+    double begin = 0;       // where the sound starts on the timeline (before the note by its preutterance)
+};
+
 /** A rendered phrase: mono audio at voiceSampleRate, whose first sample plays at `start`
     (seconds on the timeline; it begins a little before the first note, by the first
     sound's preutterance). */
@@ -83,15 +91,31 @@ struct RenderedPhrase
 {
     double start = 0;
     juce::AudioBuffer<float> audio;
+    std::vector<SungPhoneme> phonemes;
+
+    /** One value per frame (framePeriodMs) from `start`, in MIDI note numbers:
+        basePitch is the automatic line (notes and glides, no vibrato), the line pitch
+        curves are drawn relative to; pitch is what is sung (with vibrato and the
+        drawn pitch curve). */
+    std::vector<float> basePitch, pitch;
 };
 
-/** The pitch the melody asks for at time t (MIDI note number, fractional), with Label's
-    default expression: a short glide into each new note and a gentle vibrato that
-    fades in on long notes. M4's Vocal Editor will let the user shape all of it. */
-double pitchAt (const Phrase&, double t);
+/** The automatic pitch line at time t (MIDI note number, fractional): each note's pitch
+    with a short glide into it (the singer anticipates and settles). `strength` scales
+    the glides (0 = steps). A note's own glide time replaces the automatic one. */
+double basePitchAt (const Phrase&, double t, float strength = 1.0f);
 
-/** Sings one phrase. Lyrics the bank has no sound for are added to `missing`.
-    Returns an empty buffer if `cancel` becomes true. */
+/** basePitchAt plus vibrato: automatic on long notes (fades in after the note settles),
+    or as the note's expression sets it. */
+double pitchAt (const Phrase&, double t, float strength = 1.0f);
+
+/** Sings one phrase with the track's expression (curves and auto-pitch strength).
+    Lyrics the bank has no sound for are added to `missing`. Returns an empty buffer if
+    `cancel` becomes true. */
+RenderedPhrase renderPhrase (const Voicebank&, const Phrase&, const Expression&, AnalysisCache&, juce::StringArray& missing,
+                             const std::atomic<bool>* cancel = nullptr);
+
+/** As above, with the default expression. */
 RenderedPhrase renderPhrase (const Voicebank&, const Phrase&, AnalysisCache&, juce::StringArray& missing,
                              const std::atomic<bool>* cancel = nullptr);
 

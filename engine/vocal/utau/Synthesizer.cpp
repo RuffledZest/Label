@@ -237,17 +237,25 @@ size_t AnalysisCache::bytesUsed() const
 }
 
 //==============================================================================
-double pitchAt (const Phrase& phrase, double t)
+namespace
+{
+    /** The note sounding at t (before the first note: the first; after the last: the last). */
+    size_t noteAt (const Phrase& phrase, double t)
+    {
+        size_t index = 0;
+        while (index + 1 < phrase.size() && phrase[index + 1].start <= t)
+            ++index;
+
+        return index;
+    }
+}
+
+double basePitchAt (const Phrase& phrase, double t, float strength)
 {
     if (phrase.empty())
         return 60.0;
 
-    // The note sounding at t (before the first note: the first; after the last: the last).
-    size_t index = 0;
-    while (index + 1 < phrase.size() && phrase[index + 1].start <= t)
-        ++index;
-
-    auto pitch = (double) phrase[index].pitch;
+    auto pitch = (double) phrase[noteAt (phrase, t)].pitch;
 
     // Glide into a new note: starts a little before it (the singer anticipates) and settles after.
     for (size_t j = 1; j < phrase.size(); ++j)
@@ -258,26 +266,53 @@ double pitchAt (const Phrase& phrase, double t)
         if (before.pitch == note.pitch)
             continue;
 
-        const auto lead = std::min (0.05, 0.3 * before.length());
-        const auto settle = std::min (0.08, 0.3 * note.length());
+        double lead, settle;
+
+        if (note.expression.glide >= 0)
+        {
+            // The note's own glide time, split the way the automatic one is (5 : 8).
+            lead = std::min ((double) note.expression.glide * 5.0 / 13.0, before.length());
+            settle = std::min ((double) note.expression.glide * 8.0 / 13.0, note.length());
+        }
+        else
+        {
+            lead = std::min (0.05, 0.3 * before.length()) * strength;
+            settle = std::min (0.08, 0.3 * note.length()) * strength;
+        }
+
         const auto from = note.start - lead, to = note.start + settle;
 
-        if (t >= from && t < to)
+        if (to > from && t >= from && t < to)
             pitch = before.pitch + (note.pitch - before.pitch) * smoothstep ((t - from) / (to - from));
     }
 
-    // Vibrato on long notes: begins after the note has settled, fades in, rate 5.6 Hz, ±0.22 semitones.
-    const auto& note = phrase[index];
+    return pitch;
+}
 
-    if (note.length() >= 0.45 && t >= note.start && t < note.end)
+double pitchAt (const Phrase& phrase, double t, float strength)
+{
+    auto pitch = basePitchAt (phrase, t, strength);
+
+    if (phrase.empty())
+        return pitch;
+
+    // Vibrato: automatic on long notes (begins after the note has settled, fades in, 5.6 Hz,
+    // ±0.22 semitones), or as the note sets it.
+    const auto& note = phrase[noteAt (phrase, t)];
+    const auto& e = note.expression;
+    const auto automatic = e.vibratoDepth < 0;
+
+    if ((automatic && note.length() < 0.45) || ! (t >= note.start && t < note.end))
+        return pitch;
+
+    const auto onset = note.start + (e.vibratoDelay >= 0 ? (double) e.vibratoDelay : std::min (0.3, 0.5 * note.length()));
+    const auto rate = e.vibratoRate > 0 ? (double) e.vibratoRate : 5.6;
+    const auto maxDepth = automatic ? 0.22 * strength : (double) e.vibratoDepth;
+
+    if (t > onset && maxDepth > 0)
     {
-        const auto onset = note.start + std::min (0.3, 0.5 * note.length());
-
-        if (t > onset)
-        {
-            const auto depth = 0.22 * smoothstep ((t - onset) / 0.2) * smoothstep ((note.end - t) / 0.06);
-            pitch += depth * std::sin (juce::MathConstants<double>::twoPi * 5.6 * (t - onset));
-        }
+        const auto depth = maxDepth * smoothstep ((t - onset) / 0.2) * smoothstep ((note.end - t) / 0.06);
+        pitch += depth * std::sin (juce::MathConstants<double>::twoPi * rate * (t - onset));
     }
 
     return pitch;
@@ -378,8 +413,99 @@ namespace
     }
 }
 
+namespace
+{
+    constexpr double lnPerDb = 0.230258509299404568; // ln (10) / 10: dB to natural-log power
+
+    /** Applies the drawn expression to one frame (log power spectrum and aperiodicity,
+        both per FFT bin). Each control is skipped when it is 0, so an undrawn curve
+        leaves the sound exactly as it was.
+
+        Plain terms:
+        - volume scales the level (dB).
+        - gender stretches the spectral envelope along the frequency axis: the vowel's
+          resonances (formants) move down for a deeper voice, up for a younger one, while
+          the sung pitch stays put. 1 = a quarter of an octave.
+        - tension tilts the spectrum: more high frequencies (pressed, bright) or fewer
+          (soft, dark), at up to 6 dB per octave around 1 kHz, keeping the loudness.
+        - breath turns more of the voice into noise (aperiodicity), mostly in the highs,
+          or less of it for a cleaner tone. */
+    void shapeFrame (std::vector<double>& logPower, std::vector<double>& aperiodicity, std::vector<double>& scratch,
+                     int fftSize, float volumeDb, float gender, float tension, float breath)
+    {
+        const auto bins = (int) logPower.size();
+        const auto hzPerBin = voiceSampleRate / fftSize;
+
+        if (gender != 0.0f)
+        {
+            const auto ratio = std::pow (2.0, 0.25 * juce::jlimit (-1.0f, 1.0f, gender));
+
+            for (auto* v : { &logPower, &aperiodicity })
+            {
+                for (int b = 0; b < bins; ++b)
+                {
+                    const auto source = std::min (b * ratio, (double) (bins - 1));
+                    const auto i0 = (int) source;
+                    const auto i1 = std::min (bins - 1, i0 + 1);
+                    scratch[(size_t) b] = (*v)[(size_t) i0] + (source - i0) * ((*v)[(size_t) i1] - (*v)[(size_t) i0]);
+                }
+
+                std::copy (scratch.begin(), scratch.end(), v->begin());
+            }
+        }
+
+        if (tension != 0.0f)
+        {
+            const auto amount = (double) juce::jlimit (-1.0f, 1.0f, tension);
+            double before = 0, after = 0;
+
+            for (int b = 1; b < bins; ++b)
+            {
+                const auto octaves = juce::jlimit (-3.0, 3.0, std::log2 (b * hzPerBin / 1000.0));
+                before += std::exp (logPower[(size_t) b]);
+                logPower[(size_t) b] += amount * 6.0 * octaves * lnPerDb;
+                after += std::exp (logPower[(size_t) b]);
+            }
+
+            const auto keepLoudness = after > 0 && before > 0 ? std::log (before / after) : 0.0;
+
+            for (auto& v : logPower)
+                v += keepLoudness;
+
+            // A pressed voice is also a little less breathy; a soft one a little more.
+            for (auto& a : aperiodicity)
+                a = amount > 0 ? a * (1.0 - 0.4 * amount) : a + (-amount) * 0.25 * (1.0 - a);
+        }
+
+        if (breath != 0.0f)
+        {
+            const auto amount = (double) juce::jlimit (-1.0f, 1.0f, breath);
+
+            for (int b = 0; b < bins; ++b)
+            {
+                auto& a = aperiodicity[(size_t) b];
+
+                if (amount > 0)
+                    a += amount * (1.0 - a) * (0.35 + 0.65 * smoothstep ((b * hzPerBin - 500.0) / 3000.0));
+                else
+                    a *= 1.0 + 0.8 * amount;
+            }
+        }
+
+        if (volumeDb != 0.0f)
+            for (auto& v : logPower)
+                v += juce::jlimit (-48.0f, 24.0f, volumeDb) * lnPerDb;
+    }
+}
+
 RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, AnalysisCache& cache, juce::StringArray& missing,
                              const std::atomic<bool>* cancel)
+{
+    return renderPhrase (bank, phrase, Expression{}, cache, missing, cancel);
+}
+
+RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, const Expression& expression, AnalysisCache& cache,
+                             juce::StringArray& missing, const std::atomic<bool>* cancel)
 {
     RenderedPhrase result;
 
@@ -388,6 +514,9 @@ RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, Analys
 
     const auto units = phonemize (bank, phrase, missing);
     const auto placed = place (phrase, units, cache);
+
+    for (size_t u = 0; u < units.size(); ++u)
+        result.phonemes.push_back ({ units[u].firstNote, units[u].oto != nullptr ? units[u].alias : juce::String(), placed[u].begin });
 
     int bins = 0, fftSize = 0;
     for (const auto& p : placed)
@@ -409,6 +538,11 @@ RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, Analys
     std::vector<double> spectrumData ((size_t) frames * (size_t) bins), aperiodicityData ((size_t) frames * (size_t) bins);
     std::vector<double*> spectrumRows ((size_t) frames), aperiodicityRows ((size_t) frames);
     std::vector<double> logMix ((size_t) bins), apMix ((size_t) bins);
+    std::vector<double> logFrame ((size_t) bins), apFrame ((size_t) bins), warped ((size_t) bins);
+    const auto strength = expression.strength;
+
+    result.basePitch.resize ((size_t) frames);
+    result.pitch.resize ((size_t) frames);
 
     for (int k = 0; k < frames; ++k)
     {
@@ -416,6 +550,11 @@ RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, Analys
             return {};
 
         const auto t = begin + k * frameSeconds;
+        const auto drawnPitch = expression[Param::pitch].valueAt (t) / 100.0;
+        const auto sungPitch = pitchAt (phrase, t, strength) + drawnPitch;
+        result.basePitch[(size_t) k] = (float) basePitchAt (phrase, t, strength);
+        result.pitch[(size_t) k] = (float) sungPitch;
+
         auto* sp = spectrumRows[(size_t) k] = spectrumData.data() + (size_t) k * (size_t) bins;
         auto* ap = aperiodicityRows[(size_t) k] = aperiodicityData.data() + (size_t) k * (size_t) bins;
 
@@ -464,7 +603,7 @@ RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, Analys
 
                 // Half of the recording's own wobble around its pitch keeps it alive.
                 if (s.medianF0 > 0)
-                    deviation += weight * 0.5 * juce::jlimit (-1.0, 1.0, 12.0 * std::log2 (sourceF0 / s.medianF0));
+                    deviation += weight * 0.5 * strength * juce::jlimit (-1.0, 1.0, 12.0 * std::log2 (sourceF0 / s.medianF0));
             }
 
             weightSum += weight;
@@ -483,12 +622,22 @@ RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, Analys
 
         for (int b = 0; b < bins; ++b)
         {
-            sp[b] = std::exp (logMix[(size_t) b] / weightSum + level);
-            ap[b] = juce::jlimit (0.0, 1.0, apMix[(size_t) b] / weightSum);
+            logFrame[(size_t) b] = logMix[(size_t) b] / weightSum + level;
+            apFrame[(size_t) b] = juce::jlimit (0.0, 1.0, apMix[(size_t) b] / weightSum);
+        }
+
+        shapeFrame (logFrame, apFrame, warped, fftSize,
+                    expression[Param::volume].valueAt (t), expression[Param::gender].valueAt (t),
+                    expression[Param::tension].valueAt (t), expression[Param::breath].valueAt (t));
+
+        for (int b = 0; b < bins; ++b)
+        {
+            sp[b] = std::exp (logFrame[(size_t) b]);
+            ap[b] = apFrame[(size_t) b];
         }
 
         if (voicedWeight >= 0.5 * weightSum)
-            f0[(size_t) k] = midiToHz (pitchAt (phrase, t) + deviation / voicedWeight);
+            f0[(size_t) k] = midiToHz (sungPitch + deviation / voicedWeight);
     }
 
     if (cancel != nullptr && cancel->load())

@@ -77,10 +77,44 @@ namespace
             if (const auto lyric = note->state.getProperty ("lyric").toString(); lyric.isNotEmpty())
                 set (n, "lyric", lyric);
 
+            // Vocal expression: only what the user set (absent = automatic).
+            const auto e = vocals::expressionOf (*note);
+            const std::pair<const char*, float> fields[] { { "vibratoDepth", e.vibratoDepth }, { "vibratoRate", e.vibratoRate },
+                                                           { "vibratoDelay", e.vibratoDelay }, { "glide", e.glide } };
+            for (const auto& [name, value] : fields)
+                if (value >= 0)
+                    set (n, name, value);
+
             notes.add (n);
         }
 
         set (c, "notes", notes);
+
+        // Vocal Editor curves, as flat [beat, value, beat, value, ...] arrays.
+        auto curves = object();
+        bool anyCurve = false;
+
+        for (int p = 0; p < (int) vocal::Param::count; ++p)
+        {
+            const auto curve = vocals::curveOf (clip, (vocal::Param) p);
+
+            if (curve.empty())
+                continue;
+
+            juce::Array<juce::var> flat;
+            for (const auto& [beat, value] : curve)
+            {
+                flat.add (beat);
+                flat.add (value);
+            }
+
+            set (curves, vocals::nameOf ((vocal::Param) p), flat);
+            anyCurve = true;
+        }
+
+        if (anyCurve)
+            set (c, "curves", curves);
+
         return c;
     }
 
@@ -129,7 +163,10 @@ namespace
             set (t, "bus", sends::busNumberOf (track));
 
         if (auto* vocal = vocals::pluginOf (track))
+        {
             set (t, "voice", vocal->getVoiceFolder() == juce::File() ? juce::var() : juce::var (vocal->getVoiceFolder().getFullPathName()));
+            set (t, "expression", vocal->getExpressionStrength());
+        }
 
         juce::Array<juce::var> trackSends;
         for (auto* send : sends::sendsOf (track))
@@ -248,6 +285,11 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 3)
         set (project, "version", 4);
 
+    // v4 -> v5: the Vocal Editor adds note expression, clip curves and a track's auto-pitch
+    // strength. All optional (absent = automatic), so older files need no changes.
+    if ((int) project["version"] == 4)
+        set (project, "version", 5);
+
     return juce::Result::ok();
 }
 
@@ -336,6 +378,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 if (auto plugin = vocals::create (edit))
                 {
                     track->pluginList.insertPlugin (plugin, 0, nullptr);
+
+                    if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()); vocal != nullptr && t.hasProperty ("expression"))
+                        vocal->setExpressionStrength ((float) number (t, "expression", 1.0), nullptr);
 
                     if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()); vocal != nullptr && t["voice"].isString())
                     {
@@ -426,6 +471,27 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
                                     if (note != nullptr && n["lyric"].isString())
                                         vocals::setLyric (*note, n["lyric"].toString(), nullptr);
+
+                                    if (note != nullptr)
+                                        vocals::setExpression (*note, { (float) number (n, "vibratoDepth", -1.0), (float) number (n, "vibratoRate", -1.0),
+                                                                        (float) number (n, "vibratoDelay", -1.0), (float) number (n, "glide", -1.0) }, nullptr);
+                                }
+                            }
+
+                            if (auto* curves = c["curves"].getDynamicObject())
+                            {
+                                for (const auto& [name, flat] : curves->getProperties())
+                                {
+                                    const auto param = vocals::paramNamed (name.toString());
+
+                                    if (! param.has_value() || ! flat.isArray())
+                                        continue;
+
+                                    vocals::BeatCurve curve;
+                                    for (int i = 0; i + 1 < flat.size(); i += 2)
+                                        curve.emplace_back ((double) flat[i], (float) (double) flat[i + 1]);
+
+                                    vocals::setCurve (*clip, *param, std::move (curve), nullptr);
                                 }
                             }
                         }

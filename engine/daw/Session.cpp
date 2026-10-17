@@ -611,6 +611,20 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "id", idOf (*track) } }));
     }
 
+    if (type == "vocal.setExpression")
+    {
+        // Auto-pitch strength; a slider drag is one undo step.
+        auto* track = findTrack (c["trackId"]);
+        auto* vocal = track != nullptr ? vocals::pluginOf (*track) : nullptr;
+
+        if (vocal == nullptr)
+            return reply (fail ("That vocal track no longer exists."));
+
+        beginGesture ("expression:" + idOf (*track), c["gesture"].toString(), "Change Auto Pitch");
+        vocal->setExpressionStrength ((float) number (c["strength"], 1.0), &undo());
+        return reply (ok());
+    }
+
     if (type == "vocal.setVoice")
     {
         auto* track = findTrack (c["trackId"]);
@@ -877,6 +891,20 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         const auto velocity = (juce::uint8) juce::jlimit (1, 127, (int) number (c["velocity"], 100.0));
         const auto durationMs = juce::jlimit (30, 2000, (int) number (c["durationMs"], 250.0));
 
+        // A vocal track sings the note (its lyric) instead.
+        if (auto* vocal = vocals::pluginOf (*track))
+        {
+            juce::String error;
+            auto bank = vocal->getVoiceFolder() != juce::File() ? vocalEngine->getVoicebank (vocal->getVoiceFolder(), error) : nullptr;
+
+            if (bank == nullptr)
+                return reply (fail ("Choose a voice for this track first."));
+
+            const auto lyric = c["lyric"].toString().trim();
+            vocal->getRenderer().audition (bank, pitch, lyric.isNotEmpty() ? lyric : juce::String (vocals::defaultLyric), durationMs / 1000.0);
+            return reply (ok());
+        }
+
         track->injectLiveMidiMessage (juce::MidiMessage::noteOn (1, pitch, velocity), auditionSource);
 
         // Weak reference (Tracktion supports them via Selectable): the track may be deleted meanwhile.
@@ -1119,6 +1147,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
                     if (note != nullptr && n["lyric"].isString())
                         vocals::setLyric (*note, n["lyric"].toString(), &um);
+
+                    if (note != nullptr)
+                        vocals::setExpression (*note, { (float) number (n["vibratoDepth"], -1.0), (float) number (n["vibratoRate"], -1.0),
+                                                        (float) number (n["vibratoDelay"], -1.0), (float) number (n["glide"], -1.0) }, &um);
                 }
             }
 
@@ -1168,7 +1200,66 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             for (int i = 0; i < count; ++i)
                 vocals::setLyric (*targets[i], syllables[i], &undo());
 
-            return reply (ok ({ { "assigned", count }, { "unused", syllables.size() - count } }));
+            // "create": syllables left over become new notes after the last one, each as long
+            // as it and at its pitch (a pasted verse lays itself out, ready to be shaped).
+            int created = 0;
+
+            if ((bool) c["create"] && syllables.size() > count)
+            {
+                auto& sequence = midi->getSequence();
+                const te::MidiNote* latest = nullptr; // the clip's last note: new ones go after it
+
+                for (auto* n : sequence.getNotes())
+                    if (latest == nullptr || n->getEndBeat() > latest->getEndBeat())
+                        latest = n;
+
+                const auto* model = targets.isEmpty() ? latest : targets.getLast(); // their length and pitch
+                auto start = latest != nullptr ? latest->getEndBeat() : midi->getContentBeatAtTime (midi->getPosition().getStart());
+                const auto length = model != nullptr ? model->getLengthBeats() : tracktion::BeatDuration::fromBeats (1.0);
+                const auto pitch = model != nullptr ? model->getNoteNumber() : 60;
+
+                for (int i = count; i < syllables.size(); ++i, start = start + length)
+                {
+                    if (auto* note = sequence.addNote (pitch, start, length, 100, 0, &undo()))
+                    {
+                        vocals::setLyric (*note, syllables[i], &undo());
+                        ++created;
+                    }
+                }
+
+                // Make room: the clip grows to the end of the bar holding the last new note.
+                const auto end = midi->getTimeOfContentBeat (start);
+
+                if (end > midi->getPosition().getEnd())
+                {
+                    const auto& tempo = edit.tempoSequence;
+                    const auto bar = tempo.toBarsAndBeats (end);
+                    const auto barEnd = tempo.toTime (tracktion::tempo::BarsAndBeats { bar.bars + (bar.beats.inBeats() > 1.0e-6 ? 1 : 0), {} });
+                    const auto position = midi->getPosition();
+                    midi->setPosition ({ { position.getStart(), barEnd }, position.getOffset() });
+                }
+            }
+
+            return reply (ok ({ { "assigned", count }, { "unused", syllables.size() - count - created }, { "created", created } }));
+        }
+
+        if (type == "clip.setCurve")
+        {
+            // One Vocal Editor curve, replaced whole: one stroke is one undo step.
+            auto* midi = dynamic_cast<te::MidiClip*> (clip);
+            const auto param = vocals::paramNamed (c["param"].toString());
+
+            if (midi == nullptr || ! param.has_value())
+                return reply (fail ("Only vocal clips have curves."));
+
+            vocals::BeatCurve curve;
+            if (auto* flat = c["points"].getArray())
+                for (int i = 0; i + 1 < flat->size(); i += 2)
+                    curve.emplace_back ((double) (*flat)[i], (float) (double) (*flat)[i + 1]);
+
+            beginEdit (c["action"].isString() ? c["action"].toString() : juce::String ("Draw Curve"));
+            vocals::setCurve (*midi, *param, std::move (curve), &undo());
+            return reply (ok());
         }
 
         if (type == "clip.move")
@@ -1505,15 +1596,43 @@ juce::var Session::describeVocal (te::AudioTrack& track)
                           { "error", error.isNotEmpty() ? juce::var (error) : juce::var() } });
     }
 
-    const auto status = vocal->getRenderer().getStatus();
+    const auto& renderer = vocal->getRenderer();
+    const auto status = renderer.getStatus();
     juce::Array<juce::var> missing;
     for (const auto& lyric : status.missing)
         missing.add (lyric);
 
+    // The sound each note starts, per clip and note index ({ alias, lead }; lead: seconds the
+    // sound begins before its note). Notes not rendered yet have none.
+    std::map<te::MidiClip*, juce::Array<juce::var>> byClip;
+
+    for (const auto& p : renderer.getPhonemes())
+    {
+        const auto ref = vocals::sourceOf (track, p.source);
+        auto* note = ref.clip != nullptr ? ref.clip->getSequence().getNotes()[ref.index] : nullptr;
+
+        if (note == nullptr)
+            continue;
+
+        auto& list = byClip[ref.clip];
+        while (list.size() < ref.clip->getSequence().getNotes().size())
+            list.add (juce::var());
+
+        const auto noteStart = note->getEditTimeRange (*ref.clip).getStart().inSeconds();
+        list.set (ref.index, object ({ { "alias", p.alias }, { "lead", juce::jmax (0.0, noteStart - p.begin) } }));
+    }
+
+    auto phonemes = object ({});
+    for (auto& [clip, list] : byClip)
+        phonemes.getDynamicObject()->setProperty (idOf (*clip), list);
+
     return object ({ { "voice", voice },
                      { "phrases", status.phrases },
                      { "rendered", status.rendered },
-                     { "missing", missing } });
+                     { "missing", missing },
+                     { "expression", vocal->getExpressionStrength() },
+                     { "view", idOf (track) + "/" + juce::String (status.generation) },
+                     { "phonemes", phonemes } });
 }
 
 juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bool rememberAsLast)
@@ -1592,18 +1711,48 @@ juce::var Session::snapshot()
                                        { "velocity", note->getVelocity() } });
 
                     if (vocal)
+                    {
                         n.getDynamicObject()->setProperty ("lyric", vocals::lyricOf (*note));
+
+                        const auto e = vocals::expressionOf (*note);
+                        const std::pair<const char*, float> fields[] { { "vibratoDepth", e.vibratoDepth }, { "vibratoRate", e.vibratoRate },
+                                                                       { "vibratoDelay", e.vibratoDelay }, { "glide", e.glide } };
+                        for (const auto& [name, value] : fields)
+                            if (value >= 0)
+                                n.getDynamicObject()->setProperty (name, value);
+                    }
 
                     notes.add (n);
                 }
 
-                clips.add (object ({ { "id", idOf (*midi) },
-                                     { "kind", "midi" },
-                                     { "name", midi->getName() },
-                                     { "start", pos.getStart().inSeconds() },
-                                     { "length", pos.getLength().inSeconds() },
-                                     { "offset", pos.getOffset().inSeconds() },
-                                     { "notes", notes } }));
+                auto description = object ({ { "id", idOf (*midi) },
+                                             { "kind", "midi" },
+                                             { "name", midi->getName() },
+                                             { "start", pos.getStart().inSeconds() },
+                                             { "length", pos.getLength().inSeconds() },
+                                             { "offset", pos.getOffset().inSeconds() },
+                                             { "notes", notes } });
+
+                if (vocal)
+                {
+                    auto curves = object ({});
+
+                    for (int p = 0; p < (int) vocal::Param::count; ++p)
+                    {
+                        juce::Array<juce::var> flat;
+                        for (const auto& [beat, value] : vocals::curveOf (*midi, (vocal::Param) p))
+                        {
+                            flat.add (beat);
+                            flat.add (value);
+                        }
+
+                        curves.getDynamicObject()->setProperty (vocals::nameOf ((vocal::Param) p), flat);
+                    }
+
+                    description.getDynamicObject()->setProperty ("curves", curves);
+                }
+
+                clips.add (description);
                 continue;
             }
 
@@ -1862,7 +2011,24 @@ juce::var Session::trackLevels()
 
 std::optional<juce::WebBrowserComponent::Resource> Session::getResource (const juce::String& path)
 {
-    if (! path.startsWith ("/peaks/") || project == nullptr)
+    if (project == nullptr)
+        return std::nullopt;
+
+    // /vocal/<track id>/<generation>.bin: what the Vocal Editor draws (TrackRenderer::getView).
+    if (path.startsWith ("/vocal/"))
+    {
+        auto* track = findTrack (path.fromFirstOccurrenceOf ("/vocal/", false, false).upToFirstOccurrenceOf ("/", false, false));
+        auto* vocal = track != nullptr ? vocals::pluginOf (*track) : nullptr;
+
+        if (vocal == nullptr)
+            return std::nullopt;
+
+        const auto data = vocal->getRenderer().getView();
+        const auto* bytes = static_cast<const std::byte*> (data.getData());
+        return juce::WebBrowserComponent::Resource { { bytes, bytes + data.getSize() }, "application/octet-stream" };
+    }
+
+    if (! path.startsWith ("/peaks/"))
         return std::nullopt;
 
     const auto key = path.fromLastOccurrenceOf ("/", false, false).upToFirstOccurrenceOf (".", false, false);
