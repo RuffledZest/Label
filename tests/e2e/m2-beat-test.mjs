@@ -150,6 +150,6 @@ if (keepAt) {
 // Clean up: new song, take the test plugins off the user's list.
 await app.send({ type: "project.new", discardChanges: true });
 for (const p of scan.plugins ?? []) if (p.name.startsWith("Label Test")) await app.send({ type: "plugins.forget", id: p.id });
-await sleep(100);
+await sleep(3000); // settings are written 2 s after a change
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();

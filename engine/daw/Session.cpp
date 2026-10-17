@@ -619,7 +619,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("That vocal track no longer exists."));
 
         if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
-            return reply (setVoice (*track, juce::File (c["path"].toString())));
+            return reply (setVoice (*track, juce::File (c["path"].toString()), false)); // scripted (tests): not the user's pick
 
         return chooseVoice (c["trackId"], std::move (reply));
     }
@@ -1516,7 +1516,7 @@ juce::var Session::describeVocal (te::AudioTrack& track)
                      { "missing", missing } });
 }
 
-juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder)
+juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bool rememberAsLast)
 {
     juce::String error;
     auto bank = vocalEngine->getVoicebank (folder, error);
@@ -1532,7 +1532,9 @@ juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder)
     // The bank may have been found inside the chosen folder.
     beginEdit ("Choose Voice");
     vocal->setVoiceFolder (bank->getFolder(), &undo());
-    daw.getSettings().setValue ("lastVoicebank", bank->getFolder().getFullPathName());
+    // New vocal tracks start with the voice the user last picked in the folder chooser.
+    if (rememberAsLast)
+        daw.getSettings().setValue ("lastVoicebank", bank->getFolder().getFullPathName());
     return ok ({ { "name", bank->getName() } });
 }
 
@@ -1557,7 +1559,7 @@ void Session::chooseVoice (const juce::var& trackId, Reply reply)
         if (track == nullptr || vocals::pluginOf (*track) == nullptr)
             return reply (fail ("That vocal track no longer exists."));
 
-        reply (setVoice (*track, folder));
+        reply (setVoice (*track, folder, true));
     });
 }
 

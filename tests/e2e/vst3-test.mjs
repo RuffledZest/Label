@@ -99,6 +99,8 @@ check("an export plays the VST3 instrument", exp.ok && peak > 0.2, `peak ${peak.
 // Clean up: take the test plugins off the user's plugin list.
 await app2.send({ type: "project.new", discardChanges: true });
 for (const p of [gain, synth]) if (p) await app2.send({ type: "plugins.forget", id: p.id });
+// Settings are written 2 s after a change; the runner force-closes the app right after this test.
+await sleep(3000);
 const after = await app2.send({ type: "plugins.list" });
 check("test plugins removed from the plugin list again", !after.plugins.some((p) => p.name.startsWith("Label Test")));
 
