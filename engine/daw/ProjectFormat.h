@@ -20,6 +20,8 @@
          ({ type, name, enabled, state }; state is the plugin's own opaque settings).
          Clips have a "kind": "audio" as before, or "midi" with "notes"
          ({ pitch, start, length in beats from the clip start, velocity }).
+      3  Tracks can be of kind "bus" (with "bus": its bus number 0..31, no clips), and
+         every track has "sends" ({ bus, levelDb }: post-fader sends to that bus).
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -30,7 +32,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 2;
+constexpr int currentVersion = 3;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

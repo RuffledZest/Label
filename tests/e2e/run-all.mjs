@@ -52,6 +52,8 @@ run("edit-test.mjs", exe);
 run("pianoroll-test.mjs");
 run("export-test.mjs");
 run("mixer-test.mjs");
+run("sends-test.mjs");
+run("m2-beat-test.mjs");
 run("vst3-test.mjs");
 kill();
 await sleep(1000);

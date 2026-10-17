@@ -67,8 +67,20 @@ never leaves the user silent); C++ unit tests (tests/unit, doctest, 14 cases
 incl. a bit-identical render after save/reopen) and GitHub Actions CI
 (Windows + Linux per push, macOS weekly while the repo is private).
 
+M2 MIDI and mixer: built overnight 17 Oct 2026, waiting for the owner's review.
+Instrument tracks (4OSC presets in engine/daw/Instruments) and MIDI clips; piano
+roll (ui/src/pianoroll); export to WAV/FLAC in the background (engine/daw/Exporter);
+mixer with built-in effects (engine/daw/Effects, Label's own limiter in
+engine/dsp/Limiter); VST3 hosting (engine/daw/PluginLibrary, PluginWindows; test
+plugins in tests/fixtures); buses and post-fader sends (engine/daw/Sends).
+project.json is version 3. Done-when check: tests/e2e/m2-beat-test.mjs (drums,
+bass and a VST3 synth exported as a 24-bit WAV). The owner's list of things to
+try is docs/TESTING-NEXT.md.
+
 Known gaps: import copies files on the message thread (fine for typical
-files; move to a worker for very large imports). Next: M2.
+files; move to a worker for very large imports). VST3 plugins run in Label's
+process (a crashing plugin takes Label down; isolation is M5). No drum
+instrument yet: drums are audio clips. Next, after the owner's review: M3.
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

@@ -20,12 +20,13 @@ const std::vector<Preset>& presets();
 /** Creates the instrument plugin for a preset id ("keys", "bass", ...). Falls back to "keys". */
 te::Plugin::Ptr create (te::Edit&, const juce::String& presetId);
 
-/** Label's track kind, stored on the Tracktion track: "audio" or "instrument". */
+/** Label's track kind, stored on the Tracktion track: "audio", "instrument" or "bus". */
 juce::String kindOf (const te::Track&);
 void setKind (te::Track&, const juce::String& kind);
 
 /** Plugins the user added (instruments and effects), in order, excluding the
-    track's own volume/pan and meter, which Label shows as the track's controls. */
+    track's own volume/pan and meter (shown as the track's controls) and a bus's
+    return / a track's sends (shown in the strip's Sends section, see Sends.h). */
 juce::Array<te::Plugin*> userPlugins (te::AudioTrack&);
 
 /** Inserts a user plugin after the existing user plugins (before volume/pan). */

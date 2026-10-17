@@ -83,6 +83,13 @@ private:
 
     te::AudioTrack* findTrack (const juce::var& id) const;
     te::Plugin* findPlugin (const juce::var& id) const;
+
+    /** A track that can hold clips (not a bus), or nullptr. */
+    te::AudioTrack* findClipTrack (const juce::var& id) const;
+
+    /** Adds a bus track (named "Bus N", optionally starting with a built-in effect) inside
+        the current undo step. nullptr if all bus numbers are taken. */
+    te::AudioTrack* addBus (const juce::String& effect);
     Clip* findClip (const juce::var& id) const;
     juce::UndoManager& undo() const                   { return project->getEdit().getUndoManager(); }
     void beginEdit (const juce::String& name);

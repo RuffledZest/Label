@@ -16,6 +16,7 @@ target_sources(LabelApp PRIVATE
     daw/Effects.cpp
     daw/Exporter.cpp
     daw/Instruments.cpp
+    daw/Sends.cpp
     daw/PeakCache.cpp
     daw/PluginLibrary.cpp
     daw/PluginWindows.cpp

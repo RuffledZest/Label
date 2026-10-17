@@ -210,7 +210,11 @@ function useShortcuts(actions: Actions, selectedClipId: string | null, setSelect
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const target = e.target as HTMLElement;
-      if (target.closest("input, textarea, [contenteditable='true'], dialog, [role=menu]")) return;
+      // Text fields keep their keys. Sliders don't: after dragging a fader it keeps focus, and
+      // Space / Ctrl+Z must still work. (Home stays with a focused slider: it jumps to its minimum.)
+      const slider = target instanceof HTMLInputElement && target.type === "range";
+      if (!slider && target.closest("input, textarea, [contenteditable='true'], dialog, [role=menu]")) return;
+      if (slider && (target.closest("dialog") || e.key === "Home" || e.key === "End")) return;
 
       const ctrl = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();

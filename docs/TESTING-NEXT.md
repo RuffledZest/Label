@@ -6,6 +6,12 @@ Build first: `cmake --build --preset windows-debug`, then run
 
 ## Ready now
 
+**M2 is built and waiting for your review.** Start by listening to `Downloads\LabelOutputFiles\M2 Beat.wav`.
+The M2 "done when" test made it: drums (audio loops), the built-in Bass, and a VST3 synth sent to a reverb bus,
+with a Limiter on the Master, exported as a 24-bit WAV. The synth is a plain test sine, so it sounds basic.
+The `M2 Beat.label` song next to it opens, but its synth is a test plugin that isn't in your plugin list,
+so that track may be silent. Build your own beat with Surge XT instead (see VST3 below).
+
 ### Audio settings (File → Audio Settings…, or Ctrl+,)
 - [ ] Switch Output between "Windows default" and a specific device while a song plays.
 - [ ] Try each Driver. Exclusive may not work with the CMF Buds (Bluetooth). It should explain and keep playing on the previous driver.
@@ -45,6 +51,16 @@ Build first: `cmake --build --preset windows-debug`, then run
 - [ ] Put a **Limiter** on the Master, turn tracks up, export: the file never goes over -1 dB.
 - [ ] Meters move per track while playing.
 
+### Buses and sends (new)
+- [ ] In the mixer, **+ Send** on a track → **New Reverb Bus**. A "Bus 1" track with a Reverb appears;
+      the send starts at -6 dB. Drag the send slider while playing: more or less reverb.
+- [ ] Send a second track to the same bus (+ Send → Bus 1).
+- [ ] **+ Track → Bus** makes an empty bus; put any effect on it.
+- [ ] Mute a track: its reverb goes too. Pull its fader down: the send follows (post-fader).
+- [ ] Delete the bus: the sends to it go too; one Ctrl+Z brings everything back.
+- [ ] Save, close, reopen: buses, their effects and the send levels come back.
+- [ ] Songs saved before today still open (the file format is now version 3).
+
 ### VST3 plugins (new)
 You have no VST3 plugins installed yet (the standard folder `C:\Program Files\Common Files\VST3` does not exist).
 Free ones to try: **Surge XT** (synth), **Vital** (synth), **TDR Nova** (EQ), **Valhalla Supermassive**
@@ -57,6 +73,12 @@ Free ones to try: **Surge XT** (synth), **Vital** (synth), **TDR Nova** (EQ), **
 - [ ] **Add Folder…** for plugins installed somewhere else.
 
 ## Notes for you
+- Two undo bugs found while building sends, both fixed with tests:
+  1. Every save and autosave of a song with a built-in instrument left an invisible step on the undo
+     stack (Tracktion's synth rewrote part of its settings through undo). So the first Ctrl+Z after an
+     autosave or export seemed to do nothing, and redo history was lost.
+  2. After dragging any fader or slider, Space and Ctrl+Z stopped working until you clicked elsewhere
+     (the slider kept keyboard focus, and shortcuts ignored focused inputs). Now only text fields keep keys.
 - Tonight's biggest catch: undo had never covered volume, pan or effect changes (Tracktion writes those
   values back with undo switched off). Every one of them is undoable now, a whole drag as one step.
 - The Limiter is Label's own (a look-ahead peak limiter); Tracktion's compressor let peaks through.

@@ -11,6 +11,9 @@ namespace
     {
         // Nothing records until M5; opening inputs would also prompt for the microphone.
         bool shouldOpenAudioInputByDefault() override { return false; }
+
+        // A muted track is silent everywhere, including the buses it sends to.
+        bool shouldProcessAuxSendWhenTrackIsMuted (te::AuxSendPlugin&) override { return false; }
     };
 
     std::unique_ptr<juce::PropertiesFile> openSettings()

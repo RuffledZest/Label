@@ -1,5 +1,6 @@
 #include "daw/ProjectFormat.h"
 #include "daw/Instruments.h"
+#include "daw/Sends.h"
 
 namespace label::format
 {
@@ -82,7 +83,14 @@ namespace
         (Tracktion's XML for it, which wraps a VST3's data): opaque by design. */
     juce::var writePlugin (te::Plugin& plugin)
     {
-        plugin.flushPluginStateToValueTree();
+        // 4OSC's own flush rewrites its modulation matrix (unused by Label) through the undo
+        // manager every time, which left a nameless step on the undo stack after each save and
+        // autosave (so Ctrl+Z seemed to do nothing, and redo history was lost). Its parameters
+        // are saved by the base class flush, which only records actual changes.
+        if (dynamic_cast<te::FourOscPlugin*> (&plugin) != nullptr)
+            plugin.te::Plugin::flushPluginStateToValueTree();
+        else
+            plugin.flushPluginStateToValueTree();
 
         auto p = object();
         set (p, "type", plugin.getPluginType());
@@ -111,6 +119,19 @@ namespace
         for (auto* plugin : instruments::userPlugins (track))
             plugins.add (writePlugin (*plugin));
         set (t, "plugins", plugins);
+
+        if (sends::isBus (track))
+            set (t, "bus", sends::busNumberOf (track));
+
+        juce::Array<juce::var> trackSends;
+        for (auto* send : sends::sendsOf (track))
+        {
+            auto s = object();
+            set (s, "bus", send->getBusNumber());
+            set (s, "levelDb", send->getGainDb());
+            trackSends.add (s);
+        }
+        set (t, "sends", trackSends);
 
         juce::Array<juce::var> clips;
 
@@ -203,6 +224,17 @@ juce::Result migrate (juce::var& project)
         set (project, "version", 2);
     }
 
+    // v2 -> v3: buses arrive; every track gains an (empty) "sends" list.
+    if ((int) project["version"] == 2)
+    {
+        if (auto* tracks = project["tracks"].getArray())
+            for (auto& t : *tracks)
+                if (auto* o = t.getDynamicObject())
+                    o->setProperty ("sends", juce::Array<juce::var>());
+
+        set (project, "version", 3);
+    }
+
     return juce::Result::ok();
 }
 
@@ -259,7 +291,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         {
             const auto kind = t["kind"].toString();
 
-            if (kind != "audio" && kind != "instrument")
+            if (kind != "audio" && kind != "instrument" && kind != "bus")
             {
                 warnings.add ("Skipped a track of an unknown kind: " + kind);
                 continue;
@@ -271,6 +303,20 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 return juce::Result::fail ("Couldn't create a track.");
 
             instruments::setKind (*track, kind);
+
+            if (kind == "bus")
+            {
+                const auto bus = (int) number (t, "bus", -1.0);
+
+                if (bus < 0 || bus >= sends::maxBuses || sends::findBus (edit, bus) != nullptr)
+                {
+                    warnings.add ("Skipped a bus with an invalid number: " + t["name"].toString());
+                    edit.deleteTrack (track.get());
+                    continue;
+                }
+
+                sends::makeBus (*track, bus);
+            }
 
             if (auto* plugins = t["plugins"].getArray())
             {
@@ -313,7 +359,18 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 vp->setPan ((float) number (t, "pan", 0.0));
             }
 
-            if (auto* clips = t["clips"].getArray())
+            if (auto* trackSends = t["sends"].getArray(); trackSends != nullptr && kind != "bus")
+            {
+                for (const auto& s : *trackSends)
+                {
+                    const auto bus = (int) number (s, "bus", -1.0);
+
+                    if (bus >= 0 && bus < sends::maxBuses && sends::findSend (*track, bus) == nullptr)
+                        sends::addSend (*track, bus, (float) juce::jlimit (-100.0, 6.0, number (s, "levelDb", 0.0)));
+                }
+            }
+
+            if (auto* clips = t["clips"].getArray(); clips != nullptr && kind != "bus")
             {
                 for (const auto& c : *clips)
                 {

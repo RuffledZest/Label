@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { send } from "../bridge/client";
-import type { EffectType, Gesture, KnownPlugin, PluginState, ProjectState, TrackState } from "../bridge/protocol";
+import type { EffectType, Gesture, KnownPlugin, PluginState, ProjectState, SendState, TrackState } from "../bridge/protocol";
 import { Menu } from "../components/Menu";
 import { ChannelMeter } from "./ChannelMeter";
 import { EffectEditor } from "./EffectEditor";
@@ -31,12 +31,13 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   const insertProps: InsertProps = { effects, plugins, onEdit, onNotice };
   const allPlugins = [...project.tracks.flatMap((t) => t.plugins), ...project.master.plugins];
   const editingPlugin = allPlugins.find((p) => p.id === editing) ?? null;
+  const buses = project.tracks.filter((t) => t.kind === "bus");
 
   return (
     <section className="mixer" aria-label="Mixer">
       <header className="mixer-bar">
         <span className="mixer-title">Mixer</span>
-        <span className="mixer-hint">Click an effect to edit it · double-click a fader for 0 dB · X toggles the mixer</span>
+        <span className="mixer-hint">Click an effect to edit it · double-click a fader or send for its default · X toggles the mixer</span>
         <button type="button" className="icon-button" aria-label="Close mixer (X)" title="Close (X)" onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />
@@ -46,7 +47,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
 
       <div className="mixer-strips">
         {project.tracks.map((track) => (
-          <TrackStrip key={track.id} track={track} inserts={insertProps} />
+          <TrackStrip key={track.id} track={track} buses={buses} inserts={insertProps} />
         ))}
         <MasterStrip project={project} inserts={insertProps} />
       </div>
@@ -56,14 +57,20 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   );
 }
 
-function TrackStrip({ track, inserts }: { track: TrackState; inserts: InsertProps }) {
+function TrackStrip({ track, buses, inserts }: { track: TrackState; buses: TrackState[]; inserts: InsertProps }) {
   return (
-    <div className="strip" style={{ "--track-colour": track.colour } as React.CSSProperties}>
+    <div className="strip" data-kind={track.kind} style={{ "--track-colour": track.colour } as React.CSSProperties}>
       <div className="strip-name" title={track.name}>
         {track.name}
       </div>
 
       <Inserts slots={track.plugins} target={track.id} {...inserts} />
+
+      {track.kind === "bus" ? (
+        <div className="sends sends-bus">Bus</div>
+      ) : (
+        <Sends track={track} buses={buses} onNotice={inserts.onNotice} />
+      )}
 
       <Knob
         label={`Pan for ${track.name}`}
@@ -112,6 +119,7 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
       <div className="strip-name">Master</div>
       <Inserts slots={project.master.plugins} target="master" {...inserts} />
       <div className="strip-spacer" />
+      <div className="strip-spacer" />
       <FaderWithMeter
         label="Master volume"
         db={project.master.volumeDb}
@@ -156,6 +164,79 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice }: { slots:
             onSelect: () => send({ type: "plugin.add", target, plugin: p.id }).then((r) => !r.ok && onNotice(r.error)),
           })),
         ]}
+      />
+    </div>
+  );
+}
+
+/** Post-fader sends: one row per bus this track feeds, plus a menu to add more. */
+function Sends({ track, buses, onNotice }: { track: TrackState; buses: TrackState[]; onNotice: (m: string) => void }) {
+  const fed = new Set(track.sends.map((s) => s.busId));
+  const report = (r: { ok: boolean; error?: string }) => !r.ok && r.error && onNotice(r.error);
+
+  return (
+    <div className="sends">
+      {track.sends.map((s) => (
+        <SendRow key={s.id} send={s} busName={buses.find((b) => b.id === s.busId)?.name ?? "Missing bus"} trackName={track.name} />
+      ))}
+      <Menu
+        label={`Add a send from ${track.name}`}
+        buttonClassName="insert-add"
+        buttonContent="+ Send"
+        items={[
+          ...buses.filter((b) => !fed.has(b.id)).map((b) => ({
+            label: b.name,
+            onSelect: () => send({ type: "send.add", trackId: track.id, busId: b.id }).then(report),
+          })),
+          ...(buses.some((b) => !fed.has(b.id)) ? [{ separator: true as const }] : []),
+          { label: "New Bus", onSelect: () => send({ type: "send.add", trackId: track.id, newBus: true }).then(report) },
+          { label: "New Reverb Bus", onSelect: () => send({ type: "send.add", trackId: track.id, newBus: true, effect: "reverb" }).then(report) },
+        ]}
+      />
+    </div>
+  );
+}
+
+const SEND_DEFAULT_DB = -6;
+
+function SendRow({ send: s, busName, trackName }: { send: SendState; busName: string; trackName: string }) {
+  const [dragging, setDragging] = useState<number | null>(null);
+  const shown = dragging ?? Math.max(MIN_DB, s.levelDb);
+  const set = (db: number, gesture: Gesture) => send({ type: "send.setLevel", id: s.id, db: db <= MIN_DB ? -100 : db, gesture });
+
+  return (
+    <div className="send">
+      <div className="send-top">
+        <span className="send-name" title={busName}>
+          {busName}
+        </span>
+        <span className="send-value">{formatDb(shown)}</span>
+        <button type="button" className="insert-remove send-remove" aria-label={`Remove the send to ${busName}`} title="Remove" onClick={() => send({ type: "send.remove", id: s.id })}>
+          ×
+        </button>
+      </div>
+      <input
+        type="range"
+        className="send-level"
+        aria-label={`Send from ${trackName} to ${busName}`}
+        min={MIN_DB}
+        max={MAX_DB}
+        step={0.1}
+        value={shown}
+        onPointerDown={() => {
+          setDragging(shown);
+          set(shown, "start");
+        }}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          setDragging(v);
+          set(v, "update");
+        }}
+        onPointerUp={(e) => {
+          set(Number((e.target as HTMLInputElement).value), "end");
+          setDragging(null);
+        }}
+        onDoubleClick={() => set(SEND_DEFAULT_DB, "start")}
       />
     </div>
   );

@@ -36,8 +36,9 @@ export type Command =
   | { type: "transport.seek"; time: number }
   | { type: "tempo.set"; bpm: number }
   // Tracks
-  /** kind "instrument" creates the track with a built-in sound (preset id from app.info). */
-  | { type: "track.add"; kind?: "audio" | "instrument"; preset?: string; plugin?: string }
+  /** kind "instrument" creates the track with a built-in sound (preset id from app.info) or a
+      plugin; kind "bus" creates a bus (effects only, fed by sends), optionally with a built-in effect. */
+  | { type: "track.add"; kind?: "audio" | "instrument" | "bus"; preset?: string; plugin?: string; effect?: string }
   | { type: "clip.addMidi"; trackId: Id; start: number; length: number }
   /** Plays a note through the track's instrument (piano-roll feedback); not an edit. */
   | { type: "track.audition"; id: Id; pitch: number; velocity?: number; durationMs?: number }
@@ -50,6 +51,11 @@ export type Command =
   | { type: "track.setVolume"; id: Id; db: number; gesture?: Gesture }
   /** -1 (left) .. 1 (right). gesture: a drag sends start, updates, end (one undo step). */
   | { type: "track.setPan"; id: Id; pan: number; gesture?: Gesture }
+  // Sends (post-fader) from a track to a bus
+  /** To an existing bus (busId), or to a new one (newBus, optionally starting with a built-in effect). */
+  | { type: "send.add"; trackId: Id; busId?: Id; newBus?: boolean; effect?: string; db?: number }
+  | { type: "send.setLevel"; id: Id; db: number; gesture?: Gesture }
+  | { type: "send.remove"; id: Id }
   // Effects (target: a track id or "master") and the master channel
   /** A built-in effect (effect id) or a third-party plugin (plugin id from plugins.list). */
   | { type: "plugin.add"; target: Id | "master"; effect?: string; plugin?: string }
@@ -146,12 +152,22 @@ export type EffectType = { id: string; name: string };
 
 export type InstrumentPreset = { id: string; name: string };
 
+export type SendState = {
+  id: Id;
+  /** The bus track it feeds (null if that bus is gone). */
+  busId: Id | null;
+  levelDb: number;
+};
+
 export type TrackState = {
   id: Id;
-  /** "instrument" tracks play MIDI clips through their first plugin. */
-  kind: "audio" | "instrument";
+  /** "instrument" tracks play MIDI clips through their first plugin; "bus" tracks hold
+      effects (no clips) and play what other tracks send them. */
+  kind: "audio" | "instrument" | "bus";
   /** Instruments and effects the user added, in processing order. */
   plugins: PluginState[];
+  /** Post-fader sends to buses (always empty on a bus). */
+  sends: SendState[];
   name: string;
   colour: string;
   mute: boolean;
@@ -195,6 +211,7 @@ export type Replies = {
   "project.export": { path?: string; cancelled?: boolean };
   "transport.toggle": { playing: boolean };
   "track.add": { id: Id };
+  "send.add": { id: Id; busId: Id };
   "plugin.add": { id: Id };
   "plugins.list": { plugins: KnownPlugin[]; scanning: boolean };
   "plugins.scan": { count: number; plugins: KnownPlugin[] };

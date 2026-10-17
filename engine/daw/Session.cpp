@@ -1,5 +1,6 @@
 #include "daw/Session.h"
 #include "daw/Instruments.h"
+#include "daw/Sends.h"
 
 namespace label
 {
@@ -181,7 +182,44 @@ te::AudioTrack* Session::findTrack (const juce::var& id) const
 
 te::Plugin* Session::findPlugin (const juce::var& id) const
 {
-    return project->getEdit().getPluginCache().getPluginFor (te::EditItemID::fromVar (id)).get();
+    // The cache keeps removed plugins alive for undo; only plugins still in the song count.
+    auto plugin = project->getEdit().getPluginCache().getPluginFor (te::EditItemID::fromVar (id));
+    return plugin != nullptr && plugin->state.getParent().isValid() ? plugin.get() : nullptr;
+}
+
+te::AudioTrack* Session::findClipTrack (const juce::var& id) const
+{
+    auto* track = id.isVoid() ? nullptr : findTrack (id);
+    return track != nullptr && ! sends::isBus (*track) ? track : nullptr;
+}
+
+te::AudioTrack* Session::addBus (const juce::String& effect)
+{
+    auto& edit = project->getEdit();
+    const auto number = sends::nextFreeBus (edit);
+
+    if (number < 0)
+        return nullptr;
+
+    int buses = 0;
+    for (auto* t : te::getAudioTracks (edit))
+        buses += sends::isBus (*t) ? 1 : 0;
+
+    const auto colour = project->nextTrackColour();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+
+    if (track == nullptr)
+        return nullptr;
+
+    track->setColour (colour);
+    track->setName ("Bus " + juce::String (buses + 1));
+    sends::makeBus (*track, number);
+
+    if (effect.isNotEmpty())
+        if (auto plugin = effects::create (edit, effect))
+            instruments::appendUserPlugin (*track, plugin);
+
+    return track.get();
 }
 
 te::Clip* Session::findClip (const juce::var& id) const
@@ -356,7 +394,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "project.import")
     {
         const auto start = seconds (c["start"], transport.getPosition().inSeconds());
-        auto* track = c["trackId"].isVoid() ? nullptr : findTrack (c["trackId"]);
+        auto* track = findClipTrack (c["trackId"]);
         const auto files = filesFrom (c["paths"]);
 
         if (files.isEmpty())
@@ -399,6 +437,80 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     }
 
     // ---- Tracks ------------------------------------------------------------
+    if (type == "track.add" && c["kind"].toString() == "bus")
+    {
+        beginEdit ("Add Bus");
+        auto* bus = addBus (c["effect"].toString());
+
+        if (bus == nullptr)
+            return reply (fail ("Label supports up to " + juce::String (sends::maxBuses) + " buses."));
+
+        return reply (ok ({ { "id", idOf (*bus) } }));
+    }
+
+    // ---- Sends -------------------------------------------------------------
+    if (type == "send.add")
+    {
+        // { trackId, busId } sends to an existing bus; { trackId, newBus: true, effect? } makes one first.
+        auto* track = findTrack (c["trackId"]);
+
+        if (track == nullptr)
+            return reply (fail ("That track no longer exists."));
+
+        if (sends::isBus (*track))
+            return reply (fail ("Buses can't send to other buses."));
+
+        beginEdit ("Add Send");
+        te::AudioTrack* bus = nullptr;
+
+        if ((bool) c["newBus"])
+        {
+            bus = addBus (c["effect"].toString());
+
+            if (bus == nullptr)
+                return reply (fail ("Label supports up to " + juce::String (sends::maxBuses) + " buses."));
+        }
+        else
+        {
+            bus = findTrack (c["busId"]);
+
+            if (bus == nullptr || ! sends::isBus (*bus))
+                return reply (fail ("That bus no longer exists."));
+        }
+
+        const auto busNumber = sends::busNumberOf (*bus);
+
+        if (sends::findSend (*track, busNumber) != nullptr)
+            return reply (fail (track->getName() + " already sends to " + bus->getName() + "."));
+
+        auto* send = sends::addSend (*track, busNumber, (float) juce::jlimit (-100.0, 6.0, number (c["db"], -6.0)));
+
+        if (send == nullptr)
+            return reply (fail ("Couldn't add the send."));
+
+        return reply (ok ({ { "id", send->itemID.toString() }, { "busId", idOf (*bus) } }));
+    }
+
+    if (type == "send.setLevel" || type == "send.remove")
+    {
+        auto* send = dynamic_cast<te::AuxSendPlugin*> (findPlugin (c["id"]));
+
+        if (send == nullptr)
+            return reply (fail ("That send no longer exists."));
+
+        if (type == "send.remove")
+        {
+            beginEdit ("Remove Send");
+            send->deleteFromParent();
+            return reply (ok());
+        }
+
+        setParameter (*send->gain, te::decibelsToVolumeFaderPosition ((float) juce::jlimit (-100.0, 6.0, number (c["db"], 0.0))),
+                      send->itemID.toString() + "/level", c["gesture"].isString() ? c["gesture"].toString() : juce::String ("start"),
+                      "Send Level");
+        return reply (ok());
+    }
+
     if (type == "track.add")
     {
         const auto instrument = c["kind"].toString() == "instrument";
@@ -671,6 +783,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (track == nullptr)
             return reply (fail ("That track no longer exists."));
 
+        if (sends::isBus (*track))
+            return reply (fail ("Buses hold effects, not clips."));
+
         const auto start = seconds (c["start"]);
         const auto length = tracktion::TimeDuration::fromSeconds (juce::jmax (0.05, number (c["length"], 2.0)));
 
@@ -689,7 +804,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (track == nullptr)
             return reply (fail ("That track no longer exists."));
 
-        if (type == "track.delete")      { beginEdit ("Delete Track"); edit.deleteTrack (track); return reply (ok()); }
+        if (type == "track.delete")
+        {
+            beginEdit ("Delete Track");
+
+            // A deleted bus takes the sends feeding it along (one undo step brings both back).
+            if (const auto bus = sends::busNumberOf (*track); bus >= 0)
+                sends::removeSendsTo (edit, bus);
+
+            edit.deleteTrack (track);
+            return reply (ok());
+        }
         if (type == "track.rename")      { beginEdit ("Rename Track"); track->setName (c["name"].toString().trim().substring (0, 100)); return reply (ok()); }
         if (type == "track.setMute")     { beginEdit ("Mute"); track->setMute ((bool) c["on"]); return reply (ok()); }
         if (type == "track.setSolo")     { beginEdit ("Solo"); track->setSolo ((bool) c["on"]); return reply (ok()); }
@@ -715,13 +840,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Copy a clip first."));
 
         // Target: the given track, else where the clip was copied from, else the first track, else a new one.
-        auto* track = c["trackId"].isVoid() ? nullptr : findTrack (c["trackId"]);
+        auto* track = findClipTrack (c["trackId"]);
 
-        if (track == nullptr && ! clipboardTrackId.isVoid())
-            track = findTrack (clipboardTrackId);
+        if (track == nullptr)
+            track = findClipTrack (clipboardTrackId);
 
-        if (track == nullptr && ! te::getAudioTracks (edit).isEmpty())
-            track = te::getAudioTracks (edit).getFirst();
+        for (auto* t : te::getAudioTracks (edit))
+            if (track == nullptr && ! sends::isBus (*t))
+                track = t;
 
         beginEdit ("Paste Clip");
 
@@ -822,7 +948,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             beginEdit ("Move Clip");
 
             if (! c["trackId"].isVoid())
-                if (auto* target = findTrack (c["trackId"]); target != nullptr && target != clip->getTrack())
+                if (auto* target = findClipTrack (c["trackId"]); target != nullptr && target != clip->getTrack())
                     clip->moveTo (*target);
 
             clip->setStart (seconds (c["start"]), false, true);
@@ -1033,7 +1159,7 @@ void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition st
             return reply (ok ({ { "cancelled", true } }));
 
         // The track may have been deleted while the dialog was open.
-        reply (importFiles (files, trackId.isVoid() ? nullptr : findTrack (trackId), start));
+        reply (importFiles (files, findClipTrack (trackId), start));
     });
 }
 
@@ -1073,7 +1199,7 @@ void Session::handleDrop (const juce::var& payload)
         return;
     }
 
-    auto* track = payload["trackId"].isVoid() ? nullptr : findTrack (payload["trackId"]);
+    auto* track = findClipTrack (payload["trackId"]);
     const auto result = importFiles (files, track, seconds (payload["time"]));
 
     if (! (bool) result["ok"] || result["warnings"].size() > 0)
@@ -1136,6 +1262,15 @@ juce::var Session::snapshot()
                                  { "peaks", object ({ { "key", peakKey }, { "ready", peaksReady } }) } }));
         }
 
+        juce::Array<juce::var> trackSends;
+        for (auto* send : sends::sendsOf (*track))
+        {
+            auto* bus = sends::findBus (edit, send->getBusNumber());
+            trackSends.add (object ({ { "id", send->itemID.toString() },
+                                      { "busId", bus != nullptr ? juce::var (idOf (*bus)) : juce::var() },
+                                      { "levelDb", send->getGainDb() } }));
+        }
+
         auto* vp = track->getVolumePlugin();
         juce::Array<juce::var> plugins;
         for (auto* plugin : instruments::userPlugins (*track))
@@ -1144,6 +1279,7 @@ juce::var Session::snapshot()
         tracks.add (object ({ { "id", idOf (*track) },
                               { "kind", instruments::kindOf (*track) },
                               { "plugins", plugins },
+                              { "sends", trackSends },
                               { "name", track->getName() },
                               { "colour", "#" + track->getColour().toDisplayString (false) },
                               { "mute", track->isMuted (false) },

@@ -94,7 +94,7 @@ TEST_CASE ("a version 1 project is migrated and opens")
     juce::var v1;
     REQUIRE (juce::JSON::parse (bundle.getChildFile ("project.json").loadFileAsString(), v1).wasOk());
     REQUIRE (format::migrate (v1).wasOk());
-    CHECK ((int) v1["version"] == 2);
+    CHECK ((int) v1["version"] == format::currentVersion);
     CHECK (v1["tracks"][0]["kind"].toString() == "audio");
     CHECK (v1["tracks"][0]["type"].isVoid());
     CHECK (v1["tracks"][0]["clips"][0]["kind"].toString() == "audio");
@@ -111,12 +111,12 @@ TEST_CASE ("a version 1 project is migrated and opens")
     CHECK (tracks[0]->getClips().size() == 1);
     CHECK (song->getEdit().tempoSequence.getTempo (0)->getBpm() == doctest::Approx (128.0));
 
-    SUBCASE ("and saves back as version 2")
+    SUBCASE ("and saves back as the current version")
     {
         REQUIRE (song->save().wasOk());
         juce::var saved;
         REQUIRE (juce::JSON::parse (bundle.getChildFile ("project.json").loadFileAsString(), saved).wasOk());
-        CHECK ((int) saved["version"] == 2);
+        CHECK ((int) saved["version"] == format::currentVersion);
         CHECK (saved["tracks"][0]["kind"].toString() == "audio");
     }
 }
@@ -155,4 +155,22 @@ TEST_CASE ("an instrument track makes sound where its notes are")
     CHECK (beforeNotes < 1.0e-4f); // silence until the clip starts at 1 s
     CHECK (duringNotes > 0.05f);   // the chord is clearly audible
     CHECK (duringNotes < 1.0f);    // and not clipping
+}
+
+TEST_CASE ("saving a song with instruments adds nothing to the undo history")
+{
+    // Regression: each save/autosave left a nameless undo step (4OSC rewrote its modulation
+    // matrix through the undo manager), so Ctrl+Z after an autosave did nothing visible.
+    auto song = makeInstrumentSong();
+    auto& um = song->getEdit().getUndoManager();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (500); // let Tracktion settle
+    um.clearUndoHistory();
+
+    for (int i = 0; i < 3; ++i)
+    {
+        juce::ignoreUnused (song->toJson());
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (400); // past Tracktion's 350 ms transaction timer
+    }
+
+    CHECK_FALSE (um.canUndo());
 }

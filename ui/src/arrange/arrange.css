@@ -159,6 +159,22 @@
   background: repeating-linear-gradient(-45deg, var(--surface-2) 0 6px, var(--surface-1) 6px 12px);
 }
 
+/* Buses hold no clips: a quiet lane that says what it is for. */
+.lane[data-kind="bus"] {
+  background-color: color-mix(in oklab, var(--track-colour) 5%, transparent);
+}
+
+.lane-note {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  transform: translateY(-50%);
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 .lane[data-muted="true"] .clip {
   filter: saturate(0.2) brightness(0.75);
 }

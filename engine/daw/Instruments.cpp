@@ -86,7 +86,8 @@ juce::Array<te::Plugin*> userPlugins (te::AudioTrack& track)
     juce::Array<te::Plugin*> result;
 
     for (auto* plugin : track.pluginList)
-        if (dynamic_cast<te::VolumeAndPanPlugin*> (plugin) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (plugin) == nullptr)
+        if (dynamic_cast<te::VolumeAndPanPlugin*> (plugin) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (plugin) == nullptr
+            && dynamic_cast<te::AuxSendPlugin*> (plugin) == nullptr && dynamic_cast<te::AuxReturnPlugin*> (plugin) == nullptr)
             result.add (plugin);
 
     return result;

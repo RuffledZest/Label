@@ -184,6 +184,8 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
             }
             items={[
               { label: "Audio Track", onSelect: () => send({ type: "track.add", kind: "audio" }) },
+              { label: "Bus", onSelect: () => send({ type: "track.add", kind: "bus" }) },
+              { label: "Reverb Bus", onSelect: () => send({ type: "track.add", kind: "bus", effect: "reverb" }) },
               { separator: true },
               ...instrumentPresets.map((p) => ({
                 label: `Instrument: ${p.name}`,
@@ -240,6 +242,9 @@ export function Arrange({ project, selectedClipId, onSelectClip, onNotice, instr
                 });
               }}
             >
+              {track.kind === "bus" && (
+                <span className="lane-note">Bus · tracks send here from the mixer (X)</span>
+              )}
               {track.clips.map((clip) => (
                 <Clip
                   key={clip.id}

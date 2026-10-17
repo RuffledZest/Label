@@ -16,10 +16,12 @@ target_sources(LabelTests PRIVATE
     unit/ExportTests.cpp
     unit/EffectsTests.cpp
     unit/PluginHostTests.cpp
+    unit/SendsTests.cpp
     # Engine code under test
     ${CMAKE_SOURCE_DIR}/engine/daw/Effects.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Exporter.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Instruments.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/Sends.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/PeakCache.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/PluginLibrary.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp
