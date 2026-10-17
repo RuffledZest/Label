@@ -7,14 +7,14 @@ Build first: `cmake --build --preset windows-debug`, then run
 ## Ready now
 
 ### M3: First singing (new, 17 Oct) — waiting for your review
-**Get a voice first.** Label never ships or downloads voices. Download Kasane Teto's UTAU voicebank
-from her official site (kasaneteto.jp, "UTAU音源" / voicebank download) and unzip it anywhere, e.g.
-`Documents\Voicebanks`. Any Japanese CV or VCV UTAU voicebank works the same way.
+**Teto is downloaded** (official site, terms checked: free for personal and doujin use, even paid
+streaming; never redistribute the voicebank itself). She's at
+`Downloads\Voicebanks\重音テト音声ライブラリー` (CV + VCV + extras, 1,245 sounds), unzipped with
+the Japanese file names intact (Windows' own unzip garbles them in these old zips).
 
-Listen first: `Downloads\LabelOutputFiles\M3 Song.wav` is the done-when test's song: the M2-style beat
-with Label's built-in *test* voice singing "さくら さくら そらに さくら". The test voice is synthetic
-(a buzzy robot on purpose, made by the tests); open `M3 Song.label`, click the voice name on the
-Vocal track and choose Teto's folder to hear the same song sung by her.
+Listen: `Downloads\LabelOutputFiles\M3 Song (Teto).wav` is the done-when song sung by Teto.
+`M3 Song.wav` is the same song with the built-in synthetic test voice (robotic on purpose).
+`M3 Song.label` now uses Teto.
 
 - [ ] **+ Track → Vocal Track.** The header says "Choose voice…": pick the folder you unzipped (the one
       with oto.ini, or the folder above it). The header then shows the voice's name.

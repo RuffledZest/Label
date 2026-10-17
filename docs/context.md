@@ -83,3 +83,16 @@ ecosystem, standalone + plugin modes.
 ## Open later
 - Final app name ("Label" is the working name; it is generic and shares a
   word with other products, so keep it easy to change).
+
+## Voicebank terms (checked 17 Oct 2026, Kasane Teto's official 音源利用規約 and Q&A)
+- Individuals may use Teto freely for non-commercial and doujin work: posting songs, selling
+  doujin CDs, paid streaming via distributors, ad revenue. Company-led use (labels, games,
+  ads, merchandise) needs a licence via Crypton. Voice-only use without her name or image
+  needs no permission even commercially. Synthesizer V AI Lite may not be monetised at all.
+- Forbidden: redistributing the voice library (whole, part, modified, or AI-trained models
+  of it), misattributing its author, harmful/illegal works. Edited oto.ini/frq may be shared.
+- What this means for Label: never commit, bundle, upload or test in CI with a real
+  voicebank (tests use the generated test voice). Anything derived from a voicebank's
+  recordings (e.g. a future on-disk analysis cache) must live outside song bundles, so
+  sharing a .label song never redistributes voice data. Other banks have their own terms;
+  Label should show a bank's readme/terms file from the voice row (later).
