@@ -53,6 +53,12 @@
   }
 }
 
+.menu-list[data-align="right"] {
+  left: auto;
+  right: 0;
+  transform-origin: top right;
+}
+
 .menu-item {
   display: flex;
   align-items: center;

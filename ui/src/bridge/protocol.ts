@@ -3,6 +3,9 @@
 
 type Id = string;
 
+/** Continuous controls: "start" begins one undo step, "update"s join it, "end" closes it. */
+export type Gesture = "start" | "update" | "end";
+
 /** Commands the UI sends. Each one gets exactly one reply. */
 export type Command =
   | { type: "app.info" }
@@ -44,7 +47,15 @@ export type Command =
   | { type: "track.rename"; id: Id; name: string }
   | { type: "track.setMute"; id: Id; on: boolean }
   | { type: "track.setSolo"; id: Id; on: boolean }
-  | { type: "track.setVolume"; id: Id; db: number }
+  | { type: "track.setVolume"; id: Id; db: number; gesture?: Gesture }
+  /** -1 (left) .. 1 (right). gesture: a drag sends start, updates, end (one undo step). */
+  | { type: "track.setPan"; id: Id; pan: number; gesture?: Gesture }
+  // Effects (target: a track id or "master") and the master channel
+  | { type: "plugin.add"; target: Id | "master"; effect: string }
+  | { type: "plugin.remove"; id: Id }
+  | { type: "plugin.setEnabled"; id: Id; on: boolean }
+  | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
+  | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
   | { type: "clip.move"; id: Id; start: number; trackId?: Id }
   | { type: "clip.trim"; id: Id; start: number; length: number; offset: number }
@@ -112,7 +123,11 @@ export type MidiClipState = ClipBase & {
 
 export type ClipState = AudioClipState | MidiClipState;
 
-export type PluginState = { id: Id; type: string; name: string; enabled: boolean };
+export type PluginParam = { id: string; name: string; value: number; min: number; max: number; text: string };
+
+export type PluginState = { id: Id; type: string; name: string; enabled: boolean; params: PluginParam[] };
+
+export type EffectType = { id: string; name: string };
 
 export type InstrumentPreset = { id: string; name: string };
 
@@ -146,6 +161,7 @@ export type ProjectState = {
   timeSignature: [number, number];
   /** End of the last clip, in seconds. */
   length: number;
+  master: { volumeDb: number; plugins: PluginState[] };
   /** Unsaved work left by a session that ended unexpectedly. */
   recovery: { name: string; savedAt: string } | null;
   tracks: TrackState[];
@@ -153,7 +169,7 @@ export type ProjectState = {
 
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
-  "app.info": { name: string; version: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[] };
+  "app.info": { name: string; version: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[]; effects: EffectType[] };
   "audio.options": { options: AudioOptions };
   "project.state": { state: ProjectState };
   "project.open": { warnings?: string[]; cancelled?: boolean };
@@ -164,6 +180,7 @@ export type Replies = {
   "project.export": { path?: string; cancelled?: boolean };
   "transport.toggle": { playing: boolean };
   "track.add": { id: Id };
+  "plugin.add": { id: Id };
   "clip.addMidi": { id: Id };
   "clip.split": { id: Id };
   "clip.paste": { id: Id };
@@ -181,7 +198,7 @@ export type Events = {
   /** The whole song, sent whenever anything in it changes. */
   "project.state": ProjectState;
   /** ~30×/s while playing or while there is signal. */
-  "transport.tick": { playing: boolean; position: number; peakDb: [number, number] };
+  "transport.tick": { playing: boolean; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]> };
   /** The output device changed (system default switched, device unplugged, settings changed). */
   "audio.device": AudioDeviceInfo | null;
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */

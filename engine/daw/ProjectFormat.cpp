@@ -145,6 +145,11 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
     auto master = object();
     if (auto mv = edit.getMasterVolumePlugin())
         set (master, "volumeDb", mv->getVolumeDb());
+
+    juce::Array<juce::var> masterPlugins;
+    for (auto* plugin : edit.getMasterPluginList())
+        masterPlugins.add (writePlugin (*plugin));
+    set (master, "plugins", masterPlugins);
     set (project, "master", master);
 
     juce::Array<juce::var> tracks;
@@ -220,6 +225,33 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
     if (auto mv = edit.getMasterVolumePlugin())
         mv->setVolumeDb ((float) number (project["master"], "volumeDb", 0.0));
+
+    if (auto* masterPlugins = project["master"]["plugins"].getArray())
+    {
+        for (const auto& p : *masterPlugins)
+        {
+            auto state = juce::ValueTree::fromXml (p["state"].toString());
+
+            if (! state.isValid())
+            {
+                warnings.add ("Couldn't read the settings of " + p["name"].toString() + " on the master");
+                continue;
+            }
+
+            te::EditItemID::remapIDs (state, nullptr, edit);
+
+            if (auto plugin = edit.getPluginCache().createNewPlugin (state))
+            {
+                auto& list = edit.getMasterPluginList();
+                list.insertPlugin (plugin, list.size(), nullptr);
+                plugin->setEnabled (flag (p, "enabled", true));
+            }
+            else
+            {
+                warnings.add (p["name"].toString() + " isn't available, so the master plays without it.");
+            }
+        }
+    }
 
     if (auto* tracks = project["tracks"].getArray())
     {

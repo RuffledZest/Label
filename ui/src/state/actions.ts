@@ -14,6 +14,7 @@ type Deps = {
   switchSong: (command: SwitchCommand) => void;
   openAudioSettings: () => void;
   openExport: () => void;
+  toggleMixer: () => void;
 };
 
 /** Everything the menus and keyboard shortcuts can do, in one place so they never drift apart. */
@@ -35,6 +36,7 @@ export function useActions(deps: Deps) {
       importAudio: () => run({ type: "project.import" }),
       audioSettings: () => d().openAudioSettings(),
       exportSong: () => d().openExport(),
+      toggleMixer: () => d().toggleMixer(),
       undo: () => run({ type: "edit.undo" }),
       redo: () => run({ type: "edit.redo" }),
 

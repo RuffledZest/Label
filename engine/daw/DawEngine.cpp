@@ -1,4 +1,5 @@
 #include "daw/DawEngine.h"
+#include "daw/Effects.h"
 
 namespace label
 {
@@ -61,6 +62,7 @@ DawEngine::DawEngine()
       engine (LABEL_PRODUCT_NAME, nullptr, std::make_unique<LabelEngineBehaviour>())
 {
     followSystemOutput = settings->getBoolValue ("followSystemOutput", true);
+    effects::registerBuiltIns (engine);
 
    #if JUCE_WINDOWS
     // Settings from an earlier run may name another driver (e.g. DirectSound); keep to WASAPI.

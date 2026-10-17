@@ -13,13 +13,15 @@ target_sources(LabelApp PRIVATE
     bridge/Bridge.cpp
     bridge/EmbeddedUI.cpp
     daw/DawEngine.cpp
+    daw/Effects.cpp
     daw/Exporter.cpp
     daw/Instruments.cpp
     daw/PeakCache.cpp
     daw/Project.cpp
     daw/ProjectFormat.cpp
     daw/Recovery.cpp
-    daw/Session.cpp)
+    daw/Session.cpp
+    dsp/Limiter.cpp)
 
 target_include_directories(LabelApp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 

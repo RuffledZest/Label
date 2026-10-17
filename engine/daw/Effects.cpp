@@ -1,0 +1,117 @@
+#include "daw/Effects.h"
+#include "dsp/Limiter.h"
+
+namespace label::effects
+{
+
+namespace
+{
+    struct Definition
+    {
+        EffectType type;
+        const char* tracktionType;
+        std::vector<std::pair<const char*, float>> settings; // parameter id -> value
+    };
+
+    const std::vector<Definition>& definitions()
+    {
+        static const std::vector<Definition> list {
+            { { "eq", "EQ" }, te::EqualiserPlugin::xmlTypeName, {} },
+            { { "compressor", "Compressor" }, te::CompressorPlugin::xmlTypeName, {} },
+            // Label's own look-ahead peak limiter (Tracktion's compressor reacts to average level, so peaks pass).
+            { { "limiter", "Limiter" }, LimiterPlugin::xmlTypeName, {} },
+            { { "reverb", "Reverb" }, te::ReverbPlugin::xmlTypeName, {} },
+            { { "delay", "Delay" }, te::DelayPlugin::xmlTypeName, {} },
+            // Chorus and Phaser are left out until they expose automatable parameters the UI can control.
+            { { "filter", "Filter" }, te::LowPassPlugin::xmlTypeName, {} },
+            { { "pitch", "Pitch Shift" }, te::PitchShiftPlugin::xmlTypeName, {} },
+        };
+        return list;
+    }
+
+    juce::var object (std::initializer_list<std::pair<const char*, juce::var>> fields)
+    {
+        auto* o = new juce::DynamicObject();
+        for (const auto& [key, value] : fields)
+            o->setProperty (key, value);
+        return juce::var (o);
+    }
+}
+
+void registerBuiltIns (te::Engine& engine)
+{
+    engine.getPluginManager().createBuiltInType<LimiterPlugin>();
+}
+
+const std::vector<EffectType>& list()
+{
+    static const std::vector<EffectType> types = []
+    {
+        std::vector<EffectType> t;
+        for (const auto& d : definitions())
+            t.push_back (d.type);
+        return t;
+    }();
+    return types;
+}
+
+te::Plugin::Ptr create (te::Edit& edit, const juce::String& id)
+{
+    for (const auto& d : definitions())
+    {
+        if (id != d.type.id)
+            continue;
+
+        auto plugin = edit.getPluginCache().createNewPlugin (d.tracktionType, {});
+
+        if (plugin == nullptr)
+            return {};
+
+        for (const auto& [param, value] : d.settings)
+            setParameter (*plugin, param, value);
+
+        // Label's name for the effect (e.g. "Limiter" rather than "Compressor").
+        plugin->state.setProperty ("labelName", d.type.name, nullptr);
+        return plugin;
+    }
+
+    return {};
+}
+
+juce::var describe (te::Plugin& plugin)
+{
+    juce::Array<juce::var> params;
+
+    for (auto* p : plugin.getAutomatableParameters())
+    {
+        const auto range = p->getValueRange();
+        params.add (object ({ { "id", p->paramID },
+                              { "name", p->getParameterName() },
+                              { "value", p->getCurrentValue() },
+                              { "min", range.getStart() },
+                              { "max", range.getEnd() },
+                              { "text", p->getCurrentValueAsStringWithLabel() } }));
+    }
+
+    const auto labelName = plugin.state.getProperty ("labelName").toString();
+
+    return object ({ { "id", plugin.itemID.toString() },
+                     { "type", plugin.getPluginType() },
+                     { "name", labelName.isNotEmpty() ? labelName : plugin.getName() },
+                     { "enabled", plugin.isEnabled() },
+                     { "params", params } });
+}
+
+bool setParameter (te::Plugin& plugin, const juce::String& paramId, float value)
+{
+    if (auto param = plugin.getAutomatableParameterByID (paramId))
+    {
+        const auto range = param->getValueRange();
+        param->setParameter (juce::jlimit (range.getStart(), range.getEnd(), value), juce::sendNotificationSync);
+        return true;
+    }
+
+    return false;
+}
+
+} // namespace label::effects

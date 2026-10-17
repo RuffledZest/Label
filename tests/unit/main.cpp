@@ -2,6 +2,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include "TestHelpers.h"
 #include "daw/AppFolders.h"
+#include "daw/Effects.h"
 
 namespace label::test
 {
@@ -20,7 +21,10 @@ namespace
 te::Engine& engine()
 {
     if (sharedEngine == nullptr)
+    {
         sharedEngine = std::make_unique<te::Engine> (LABEL_PRODUCT_NAME, nullptr, std::make_unique<HeadlessBehaviour>());
+        effects::registerBuiltIns (*sharedEngine);
+    }
 
     return *sharedEngine;
 }

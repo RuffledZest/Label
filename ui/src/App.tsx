@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
-import type { AudioDeviceInfo, InstrumentPreset } from "./bridge/protocol";
+import type { AudioDeviceInfo, EffectType, InstrumentPreset } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Dialog, Notice } from "./components/Dialog";
 import { AudioSettings } from "./settings/AudioSettings";
 import { ExportDialog } from "./settings/ExportDialog";
 import { PianoRoll } from "./pianoroll/PianoRoll";
+import { Mixer } from "./mixer/Mixer";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
@@ -26,6 +27,12 @@ export function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const openExport = useCallback(() => setExportOpen(true), []);
   const [editorClipId, setEditorClipId] = useState<string | null>(null);
+  const [mixerOpen, setMixerOpen] = useState(false);
+  const [effectTypes, setEffectTypes] = useState<EffectType[]>([]);
+  const toggleMixer = useCallback(() => {
+    setEditorClipId(null);
+    setMixerOpen((m) => !m);
+  }, []);
   const closeEditor = useCallback(() => setEditorClipId(null), []);
 
   useDesktopBehaviour();
@@ -46,7 +53,7 @@ export function App() {
   );
 
   const openAudioSettings = useCallback(() => setSettingsOpen(true), []);
-  const actions = useActions({ project, selectedClipId, setSelectedClipId, report, switchSong, openAudioSettings, openExport });
+  const actions = useActions({ project, selectedClipId, setSelectedClipId, report, switchSong, openAudioSettings, openExport, toggleMixer });
 
   useEffect(() => {
     if (!connected) return;
@@ -57,6 +64,7 @@ export function App() {
       if (!reply.ok) return;
       setAudio(reply.audio);
       setPresets(reply.instrumentPresets);
+      setEffectTypes(reply.effects);
     });
     const offs = [
       on("audio.device", setAudio),
@@ -106,17 +114,19 @@ export function App() {
   };
 
   return (
-    <div className="shell" data-editor={editorClipId !== null}>
-      <TransportBar project={project} actions={actions} hasSelection={selectedClipId !== null} />
+    <div className="shell" data-editor={editorClipId !== null || mixerOpen}>
+      <TransportBar project={project} actions={actions} hasSelection={selectedClipId !== null} mixerOpen={mixerOpen} />
 
       <Arrange project={project} selectedClipId={selectedClipId} onSelectClip={setSelectedClipId} onNotice={setNotice} instrumentPresets={presets}
         onOpenEditor={(id) => {
           setSelectedClipId(id);
+          setMixerOpen(false);
           setEditorClipId(id);
         }}
       />
 
       {editorClipId && <PianoRoll project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice} />}
+      {mixerOpen && !editorClipId && <Mixer project={project} effects={effectTypes} onClose={() => setMixerOpen(false)} />}
 
       <footer className="status-bar">
         <button type="button" className="status-device" onClick={openAudioSettings} title="Audio Settings (Ctrl+,)">
@@ -223,6 +233,7 @@ function useShortcuts(actions: Actions, selectedClipId: string | null, setSelect
       if (e.code === "Space") return handle(actions.togglePlay);
       if (e.key === "Home" || e.key === "Enter") return handle(actions.goToStart);
       if (e.key === "Escape") return ref.current.setSelectedClipId(null);
+      if (key === "x") return handle(actions.toggleMixer);
       if (hasSelection && (e.key === "Delete" || e.key === "Backspace")) return handle(actions.deleteClip);
       if (hasSelection && key === "s" && !e.shiftKey) return handle(actions.split);
     };

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "daw/DawEngine.h"
+#include "daw/Effects.h"
 #include "daw/Exporter.h"
 #include "daw/PeakCache.h"
 #include "daw/Project.h"
@@ -79,9 +80,19 @@ private:
     void rememberFolder (const juce::File& song);
 
     te::AudioTrack* findTrack (const juce::var& id) const;
+    te::Plugin* findPlugin (const juce::var& id) const;
     Clip* findClip (const juce::var& id) const;
     juce::UndoManager& undo() const                   { return project->getEdit().getUndoManager(); }
     void beginEdit (const juce::String& name);
+    bool beginGesture (const juce::String& control, const juce::String& gesture, const juce::String& name);
+
+    /** Sets a plugin parameter as an undoable change. Tracktion writes parameter values
+        back to the edit asynchronously with undo disabled, so without this, undo would
+        skip effect, volume and pan changes. A whole drag is one undo step. */
+    void setParameter (te::AutomatableParameter&, float value, const juce::String& control,
+                       const juce::String& gesture, const juce::String& undoName);
+    struct ParameterChange;
+    ParameterChange* openParameterChange = nullptr; // owned by the UndoManager while its gesture is open
 
     // State broadcasting + autosave
     void valueTreeChanged();
@@ -110,10 +121,21 @@ private:
 
     juce::String lastSnapshotText, lastRecoveryText;
     juce::uint32 lastChangeTime = 0, lastAutosavedChange = 0;
+    juce::String activeGesture; // the control whose continuous change is one open undo step
     bool wasPlaying = false;
 
     te::LevelMeasurer::Client meterClient;
     juce::WeakReference<te::LevelMeasurer> meteredLevels;
+
+    /** One meter client per track, keyed by track id (weak: tracks come and go). */
+    struct TrackMeter
+    {
+        te::LevelMeasurer::Client client;
+        juce::WeakReference<te::LevelMeasurer> measurer;
+        ~TrackMeter()   { if (auto* m = measurer.get()) m->removeClient (client); }
+    };
+    std::map<juce::String, std::unique_ptr<TrackMeter>> trackMeters;
+    juce::var trackLevels();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Session)
 };

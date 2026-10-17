@@ -1,0 +1,100 @@
+import { fileURLToPath } from "node:url";
+// Mixer: open with X, add/edit/bypass/remove effects, one undo step per drag, master limiter
+// on export, per-track meters. Usage: node mixer-test.mjs (app running with the DevTools port)
+import fs from "node:fs";
+import path from "node:path";
+import { connect, sleep } from "./cdp.mjs";
+
+const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
+const app = await connect();
+const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
+const state = async () => (await app.send({ type: "project.state" })).state;
+const box = (js) => app.evaluate(`JSON.stringify((${js})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+const click = async (b) => {
+  for (const type of ["mousePressed", "mouseReleased"])
+    await app.call("Input.dispatchMouseEvent", { type, x: b.left + b.width / 2, y: b.top + b.height / 2, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+  await sleep(350);
+};
+const key = async (k, code, vk, modifiers = 0) => {
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await sleep(350);
+};
+
+// A hot instrument track: chord at +6 dB on the track.
+await app.send({ type: "project.new", discardChanges: true });
+const t = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+const c = await app.send({ type: "clip.addMidi", trackId: t.id, start: 0, length: 3 });
+await app.send({ type: "clip.setNotes", id: c.id, notes: [48, 55, 60, 64, 67].map((pitch) => ({ pitch, start: 0, length: 5, velocity: 127 })) });
+await app.send({ type: "track.setVolume", id: t.id, db: 12 });
+
+// X opens the mixer.
+await key("x", "KeyX", 88);
+check("X opens the mixer", (await box(`document.querySelector(".mixer")`)) !== null);
+
+// Add an EQ from the strip's "+ Effect" menu.
+await click(await box(`document.querySelector(".strip:not(.strip-master) .insert-add")`));
+await click(await box(`[...document.querySelectorAll("[role=menuitem]")].find(e => e.textContent === "EQ")`));
+let s = await state();
+check("+ Effect adds an EQ to the track", s.tracks[0].plugins.some((p) => p.name === "EQ"), s.tracks[0].plugins.map((p) => p.name).join(","));
+const eq = s.tracks[0].plugins.find((p) => p.name === "EQ");
+
+// Edit it: click the insert, drag the first slider (start/update/end), then undo once.
+await click(await box(`[...document.querySelectorAll(".insert-name")].find(e => e.textContent === "EQ")`));
+check("clicking an effect opens its editor", (await app.evaluate(`document.querySelector("dialog[open] h2")?.textContent`)) === "EQ");
+const before = eq.params[0].value;
+const slider = await box(`document.querySelector("dialog[open] .effect-param input")`);
+const y = slider.top + slider.height / 2;
+await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x: slider.left + 4, y, button: "left", buttons: 1, clickCount: 1 });
+for (let i = 1; i <= 5; i++)
+  await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: slider.left + 4 + (slider.width * 0.8 * i) / 5, y, button: "left", buttons: 1 });
+await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: slider.left + slider.width * 0.8, y, button: "left", buttons: 0, clickCount: 1 });
+await sleep(400);
+s = await state();
+const after = s.tracks[0].plugins.find((p) => p.id === eq.id).params[0].value;
+check("dragging a parameter changes it", Math.abs(after - before) > 1e-6, `${before} -> ${after}`);
+await key("Escape", "Escape", 27);
+await key("z", "KeyZ", 90, 2);
+s = await state();
+const undone = s.tracks[0].plugins.find((p) => p.id === eq.id)?.params[0].value;
+check("one Ctrl+Z undoes the whole drag", Math.abs(undone - before) < 1e-6, `${undone}`);
+
+// Bypass and remove.
+// (The first slot on an instrument track is the synth itself; bypass the EQ.)
+await click(await box(`[...document.querySelectorAll(".strip:not(.strip-master) .insert")].find(e => e.textContent.includes("EQ")).querySelector(".insert-power")`));
+s = await state();
+check("the power button bypasses the effect", s.tracks[0].plugins.find((p) => p.id === eq.id)?.enabled === false);
+await app.send({ type: "plugin.remove", id: eq.id });
+s = await state();
+check("removing an effect", !s.tracks[0].plugins.some((p) => p.id === eq.id));
+
+// Master limiter keeps the hot mix under -1 dBFS in an export.
+await click(await box(`document.querySelector(".strip-master .insert-add")`));
+await click(await box(`[...document.querySelectorAll("[role=menuitem]")].find(e => e.textContent === "Limiter")`));
+s = await state();
+check("+ Effect on the master adds a Limiter", s.master.plugins.some((p) => p.name === "Limiter"));
+const out = path.join(scratch, "limited.wav");
+fs.rmSync(out, { force: true });
+const r = await app.send({ type: "project.export", format: "wav", bitDepth: 32, sampleRate: 48000, path: out });
+check("export with a master limiter", r.ok, r.error ?? "");
+const buf = fs.readFileSync(out);
+let dataAt = buf.indexOf("data") + 8, peak = 0;
+for (let i = dataAt; i + 4 <= buf.length; i += 4) peak = Math.max(peak, Math.abs(buf.readFloatLE(i)));
+const peakDb = 20 * Math.log10(peak);
+check("exported peak stays at or under the -1 dB ceiling", peakDb <= -0.99, `${peakDb.toFixed(2)} dBFS`);
+
+// Per-track meters move during playback.
+await app.evaluate(`window.__ticks = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__ticks.push(t)); true`);
+await app.send({ type: "transport.seek", time: 0 });
+await app.send({ type: "transport.play" });
+await sleep(1000);
+await app.send({ type: "transport.stop" });
+const ticks = await app.evaluate("window.__ticks");
+const trackPeak = Math.max(-100, ...ticks.map((tk) => Math.max(...(tk.levels?.[t.id] ?? [-100]))));
+check("per-track levels arrive while playing", trackPeak > -30, `${trackPeak.toFixed(1)} dB`);
+
+await key("x", "KeyX", 88);
+check("X closes the mixer", (await box(`document.querySelector(".mixer")`)) === null);
+
+console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
+app.close();

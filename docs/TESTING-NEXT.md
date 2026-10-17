@@ -37,7 +37,18 @@ Build first: `cmake --build --preset windows-debug`, then run
 - [ ] Export the same song twice to the same file name (overwrite): the second file must play correctly.
 - [ ] After exporting, press Space: playback still works.
 
+### Mixer and effects (new)
+- [ ] Press **X** (or the Mixer button): a strip per track plus Master.
+- [ ] **+ Effect** on a strip: EQ, Compressor, Limiter, Reverb, Delay, Filter, Pitch Shift. Click an effect to
+      open its controls; drag sliders while playing and listen. The dot bypasses it, × removes it.
+- [ ] Drag a fader or pan while playing, then Ctrl+Z: one undo puts the whole drag back.
+- [ ] Put a **Limiter** on the Master, turn tracks up, export: the file never goes over -1 dB.
+- [ ] Meters move per track while playing.
+
 ## Notes for you
+- Tonight's biggest catch: undo had never covered volume, pan or effect changes (Tracktion writes those
+  values back with undo switched off). Every one of them is undoable now, a whole drag as one step.
+- The Limiter is Label's own (a look-ahead peak limiter); Tracktion's compressor let peaks through.
 - Bug found and fixed tonight: preset sound settings weren't being applied (they were written
   where the synth didn't read them), and two memory-safety bugs in brand-new code were caught by
   the new tests before they reached you.

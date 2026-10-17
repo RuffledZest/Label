@@ -1,0 +1,322 @@
+/* Mixer: a panel under the arrange view, like the piano roll. */
+
+.mixer {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border-top: 1px solid var(--border-strong);
+  background: var(--surface-0);
+  transition:
+    transform 220ms var(--ease-out),
+    opacity 220ms var(--ease-out);
+}
+
+@starting-style {
+  .mixer {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+.mixer-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 36px;
+  padding: 0 0.5rem 0 0.75rem;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.mixer-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.mixer-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+}
+
+.mixer-strips {
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--surface-0);
+}
+
+/* ── Channel strip ───────────────────────────────────── */
+
+.strip {
+  flex: 0 0 104px;
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  gap: 6px;
+  min-height: 0;
+  padding: 0 6px 8px;
+  border-right: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+.strip-master {
+  margin-left: auto;
+  border-left: 1px solid var(--border-strong);
+  background: var(--surface-2);
+}
+
+.strip-name {
+  margin: 0 -6px;
+  padding: 6px 8px 5px;
+  border-top: 3px solid var(--track-colour, var(--text-muted));
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.strip-spacer {
+  height: 0;
+}
+
+/* ── Inserts ─────────────────────────────────────────── */
+
+.inserts {
+  display: grid;
+  gap: 2px;
+}
+
+.insert {
+  display: grid;
+  grid-template-columns: 14px 1fr 16px;
+  align-items: center;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--surface-0);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.insert[data-bypassed="true"] .insert-name {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.insert-power {
+  justify-self: center;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text-faint);
+  cursor: pointer;
+}
+
+.insert-power[aria-pressed="true"] {
+  background: var(--signal-ok);
+}
+
+.insert-name {
+  min-width: 0;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.6875rem;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.insert-remove {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.insert:hover .insert-remove,
+.insert-remove:focus-visible {
+  opacity: 1;
+}
+
+.insert-add {
+  width: 100%;
+  height: 22px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 0.6875rem;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .insert-add:hover {
+    color: var(--text);
+    border-color: var(--text-faint);
+  }
+}
+
+/* ── Pan knob ────────────────────────────────────────── */
+
+.knob {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+}
+
+.knob input {
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--text-muted);
+}
+
+.knob-value {
+  font-size: 0.625rem;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Fader and meter ─────────────────────────────────── */
+
+.fader-area {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 4px;
+  min-height: 0;
+}
+
+.fader-value {
+  text-align: center;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fader-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+}
+
+.fader {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 22px;
+  height: 100%;
+  min-height: 80px;
+  margin: 0;
+  accent-color: var(--text);
+  cursor: pointer;
+}
+
+.channel-meter {
+  display: flex;
+  gap: 2px;
+  height: 100%;
+  min-height: 80px;
+}
+
+.channel-meter-bar {
+  position: relative;
+  width: 5px;
+  border-radius: 1px;
+  overflow: hidden;
+  background: var(--surface-0);
+}
+
+/* Fixed to height like hardware: green to -12 dB, amber to -3, red above. */
+.channel-meter-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--signal-ok) 0 80%, var(--signal-warn) 80% 95%, var(--signal-clip) 95%);
+}
+
+.channel-meter-cover {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-0);
+  transform-origin: top center;
+  transform: scaleY(1);
+  will-change: transform;
+}
+
+.strip-toggles {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  min-height: 20px;
+}
+
+/* ── Effect editor (dialog) ──────────────────────────── */
+
+.effect-params {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.effect-params[data-bypassed="true"] {
+  opacity: 0.55;
+}
+
+.effect-param {
+  display: grid;
+  grid-template-columns: 8rem 1fr 4.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--text);
+}
+
+.effect-param input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.effect-param-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.effect-param-value {
+  text-align: right;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dialog:has(.effect-params) {
+  width: min(32rem, calc(100vw - 2rem));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mixer {
+    transition: opacity 150ms ease;
+  }
+
+  @starting-style {
+    .mixer {
+      transform: none;
+    }
+  }
+}

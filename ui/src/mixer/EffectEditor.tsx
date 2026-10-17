@@ -1,0 +1,60 @@
+import { useEffect, useState } from "react";
+import { send } from "../bridge/client";
+import type { Gesture, PluginState } from "../bridge/protocol";
+import { Dialog } from "../components/Dialog";
+
+/**
+ * Generic editor for any effect: one slider per parameter, so built-in effects
+ * and (later) VST3 plugins work without custom panels. A drag is one undo step.
+ */
+export function EffectEditor({ plugin, onClose }: { plugin: PluginState; onClose: () => void }) {
+  // Local values while dragging; the engine's state wins otherwise.
+  const [local, setLocal] = useState<Record<string, number>>({});
+
+  useEffect(() => setLocal({}), [plugin]);
+
+  const setParam = (param: string, value: number, gesture: Gesture) => {
+    setLocal((l) => ({ ...l, [param]: value }));
+    send({ type: "plugin.setParam", id: plugin.id, param, value, gesture });
+  };
+
+  return (
+    <Dialog
+      title={plugin.name}
+      onCancel={onClose}
+      actions={[
+        {
+          label: plugin.enabled ? "Bypass" : "Turn On",
+          onClick: () => send({ type: "plugin.setEnabled", id: plugin.id, on: !plugin.enabled }),
+        },
+        { label: "Done", kind: "primary", onClick: onClose },
+      ]}
+    >
+      <div className="effect-params" data-bypassed={!plugin.enabled}>
+        {plugin.params.map((p) => {
+          const value = local[p.id] ?? p.value;
+          return (
+            <label key={p.id} className="effect-param">
+              <span className="effect-param-name">{p.name}</span>
+              <input
+                type="range"
+                min={p.min}
+                max={p.max}
+                step={(p.max - p.min) / 1000 || 0.001}
+                value={value}
+                onPointerDown={() => setParam(p.id, value, "start")}
+                onChange={(e) => setParam(p.id, Number(e.target.value), "update")}
+                onPointerUp={(e) => setParam(p.id, Number((e.target as HTMLInputElement).value), "end")}
+              />
+              <span className="effect-param-value">{local[p.id] === undefined ? p.text : formatNumber(value)}</span>
+            </label>
+          );
+        })}
+      </div>
+    </Dialog>
+  );
+}
+
+function formatNumber(v: number) {
+  return Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
+}

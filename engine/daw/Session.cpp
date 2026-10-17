@@ -179,6 +179,11 @@ te::AudioTrack* Session::findTrack (const juce::var& id) const
     return dynamic_cast<te::AudioTrack*> (te::findTrackForID (project->getEdit(), te::EditItemID::fromVar (id)));
 }
 
+te::Plugin* Session::findPlugin (const juce::var& id) const
+{
+    return project->getEdit().getPluginCache().getPluginFor (te::EditItemID::fromVar (id)).get();
+}
+
 te::Clip* Session::findClip (const juce::var& id) const
 {
     return te::findClipForID (project->getEdit(), te::EditItemID::fromVar (id));
@@ -186,7 +191,61 @@ te::Clip* Session::findClip (const juce::var& id) const
 
 void Session::beginEdit (const juce::String& name)
 {
+    activeGesture.clear();
+    openParameterChange = nullptr;
     undo().beginNewTransaction (name);
+}
+
+struct Session::ParameterChange final : juce::UndoableAction
+{
+    ParameterChange (te::AutomatableParameter& p, float from, float to)
+        : param (&p), before (from), after (to) {}
+
+    bool perform() override   { param->setParameter (after, juce::sendNotificationSync); return true; }
+    bool undo() override      { param->setParameter (before, juce::sendNotificationSync); return true; }
+    int getSizeInUnits() override { return 1; }
+
+    te::AutomatableParameter::Ptr param;
+    float before, after;
+};
+
+void Session::setParameter (te::AutomatableParameter& param, float value, const juce::String& control,
+                            const juce::String& gesture, const juce::String& undoName)
+{
+    const auto range = param.getValueRange();
+    value = juce::jlimit (range.getStart(), range.getEnd(), value);
+
+    if (beginGesture (control, gesture, undoName) && openParameterChange != nullptr && openParameterChange->param == &param)
+    {
+        // Continuing a drag: move the open change's end point instead of adding steps.
+        openParameterChange->after = value;
+        param.setParameter (value, juce::sendNotificationSync);
+        triggerAsyncUpdate();
+        return;
+    }
+
+    auto* change = new ParameterChange (param, param.getCurrentValue(), value);
+    undo().perform (change);
+    openParameterChange = change;
+    triggerAsyncUpdate(); // parameter changes don't touch the edit's tree synchronously
+}
+
+bool Session::beginGesture (const juce::String& control, const juce::String& gesture, const juce::String& name)
+{
+    // Only an "update" (or "end") of the control whose gesture is open joins it. Anything else
+    // starts a new undo step, so a stray update can never fold into an unrelated action.
+    // The gesture stays open after "end" until another action: browsers send one last
+    // change event after the pointer is released, and it belongs to the same drag.
+    const auto continues = (gesture == "update" || gesture == "end") && control == activeGesture;
+
+    if (! continues)
+    {
+        undo().beginNewTransaction (name);
+        activeGesture = control;
+        openParameterChange = nullptr;
+    }
+
+    return continues;
 }
 
 void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
@@ -378,6 +437,97 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "id", idOf (*track) } }));
     }
 
+    // ---- Effects and the master channel --------------------------------------
+    if (type == "plugin.add")
+    {
+        auto plugin = effects::create (edit, c["effect"].toString());
+
+        if (plugin == nullptr)
+            return reply (fail ("Unknown effect: " + c["effect"].toString()));
+
+        beginEdit ("Add " + effects::describe (*plugin)["name"].toString());
+
+        if (c["target"].toString() == "master")
+        {
+            auto& list = edit.getMasterPluginList();
+            list.insertPlugin (plugin, list.size(), nullptr);
+        }
+        else if (auto* track = findTrack (c["target"]))
+        {
+            instruments::appendUserPlugin (*track, plugin);
+        }
+        else
+        {
+            return reply (fail ("That track no longer exists."));
+        }
+
+        return reply (ok ({ { "id", plugin->itemID.toString() } }));
+    }
+
+    if (type.startsWith ("plugin."))
+    {
+        auto* plugin = findPlugin (c["id"]);
+
+        if (plugin == nullptr)
+            return reply (fail ("That effect no longer exists."));
+
+        const auto name = effects::describe (*plugin)["name"].toString();
+
+        if (type == "plugin.remove")
+        {
+            beginEdit ("Remove " + name);
+            plugin->deleteFromParent();
+            return reply (ok());
+        }
+
+        if (type == "plugin.setEnabled")
+        {
+            beginEdit ((bool) c["on"] ? "Turn On " + name : "Bypass " + name);
+            plugin->setEnabled ((bool) c["on"]);
+            return reply (ok());
+        }
+
+        if (type == "plugin.setParam")
+        {
+            // A knob drag sends "start", then "update"s, then "end": one undo step for the gesture.
+            auto param = plugin->getAutomatableParameterByID (c["param"].toString());
+
+            if (param == nullptr)
+                return reply (fail ("Unknown parameter: " + c["param"].toString()));
+
+            setParameter (*param, (float) number (c["value"], 0.0), plugin->itemID.toString() + "/" + param->paramID,
+                          c["gesture"].toString(), "Change " + name);
+            return reply (ok());
+        }
+    }
+
+    if (type == "master.setVolume")
+    {
+        if (auto mv = edit.getMasterVolumePlugin())
+        {
+            setParameter (*mv->volParam, te::decibelsToVolumeFaderPosition ((float) juce::jlimit (-100.0, 12.0, number (c["db"], 0.0))),
+                          "master/volume", c["gesture"].toString(), "Master Volume");
+        }
+
+        return reply (ok());
+    }
+
+    if (type == "track.setPan")
+    {
+        auto* track = findTrack (c["id"]);
+
+        if (track == nullptr)
+            return reply (fail ("That track no longer exists."));
+
+        if (auto* vp = track->getVolumePlugin())
+        {
+            auto pan = (float) juce::jlimit (-1.0, 1.0, number (c["pan"], 0.0));
+            setParameter (*vp->panParam, std::abs (pan) < 0.005f ? 0.0f : pan, idOf (*track) + "/pan", c["gesture"].toString(), "Pan");
+        }
+
+        return reply (ok());
+    }
+
     if (type == "track.audition")
     {
         // Plays a note through the track's instrument (piano-roll feedback). Not an edit: no undo.
@@ -436,8 +586,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             if (auto* vp = track->getVolumePlugin())
             {
-                beginEdit ("Track Volume");
-                vp->setVolumeDb ((float) juce::jlimit (-100.0, 12.0, number (c["db"], 0.0)));
+                // Without a gesture (the arrange view's slider sends once on release) it's its own step.
+                setParameter (*vp->volParam, te::decibelsToVolumeFaderPosition ((float) juce::jlimit (-100.0, 12.0, number (c["db"], 0.0))),
+                              idOf (*track) + "/volume", c["gesture"].isString() ? c["gesture"].toString() : juce::String ("start"),
+                              "Track Volume");
             }
 
             return reply (ok());
@@ -875,10 +1027,7 @@ juce::var Session::snapshot()
         auto* vp = track->getVolumePlugin();
         juce::Array<juce::var> plugins;
         for (auto* plugin : instruments::userPlugins (*track))
-            plugins.add (object ({ { "id", idOf (*plugin) },
-                                   { "type", plugin->getPluginType() },
-                                   { "name", plugin->getName() },
-                                   { "enabled", plugin->isEnabled() } }));
+            plugins.add (effects::describe (*plugin));
 
         tracks.add (object ({ { "id", idOf (*track) },
                               { "kind", instruments::kindOf (*track) },
@@ -907,6 +1056,16 @@ juce::var Session::snapshot()
                      { "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() } },
                      { "length", edit.getLength().inSeconds() },
                      { "recovery", describeRecovery() },
+                     { "master", [&]
+                       {
+                           juce::Array<juce::var> masterPlugins;
+                           for (auto* plugin : edit.getMasterPluginList())
+                               masterPlugins.add (effects::describe (*plugin));
+
+                           auto mv = edit.getMasterVolumePlugin();
+                           return object ({ { "volumeDb", mv != nullptr ? mv->getVolumeDb() : 0.0f },
+                                            { "plugins", masterPlugins } });
+                       }() },
                      { "tracks", tracks } });
 }
 
@@ -1042,8 +1201,41 @@ juce::var Session::tick()
     wasPlaying = playing;
 
     return object ({ { "playing", playing },
+                     { "levels", trackLevels() },
                      { "position", transport.getPosition().inSeconds() },
                      { "peakDb", juce::Array<juce::var> { juce::jmax (meterFloorDb, left), juce::jmax (meterFloorDb, right) } } });
+}
+
+juce::var Session::trackLevels()
+{
+    auto* levels = new juce::DynamicObject();
+    std::map<juce::String, std::unique_ptr<TrackMeter>> live;
+
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+    {
+        auto* meterPlugin = track->getLevelMeterPlugin();
+
+        if (meterPlugin == nullptr)
+            continue;
+
+        const auto id = idOf (*track);
+        auto meter = std::move (trackMeters[id]);
+
+        if (meter == nullptr || meter->measurer.get() != &meterPlugin->measurer)
+        {
+            meter = std::make_unique<TrackMeter>();
+            meterPlugin->measurer.addClient (meter->client);
+            meter->measurer = &meterPlugin->measurer;
+        }
+
+        const auto left = meter->client.getAndClearAudioLevel (0).dB;
+        const auto right = meter->client.getNumChannelsUsed() > 1 ? meter->client.getAndClearAudioLevel (1).dB : left;
+        levels->setProperty (id, juce::Array<juce::var> { juce::jmax (meterFloorDb, left), juce::jmax (meterFloorDb, right) });
+        live[id] = std::move (meter);
+    }
+
+    trackMeters = std::move (live); // meters of deleted tracks are released here
+    return juce::var (levels);
 }
 
 std::optional<juce::WebBrowserComponent::Resource> Session::getResource (const juce::String& path)

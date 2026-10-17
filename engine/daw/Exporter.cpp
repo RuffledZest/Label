@@ -46,6 +46,7 @@ void Exporter::start (te::Edit& edit, const Settings& s, const juce::File& desti
     params.endAllowance = tail;
     params.tracksToDo = te::toBitSet (te::getAllTracks (edit));
     params.usePlugins = true;
+    params.useMasterPlugins = true; // off by default in Tracktion: exports would skip master effects
     params.ditheringEnabled = s.bitDepth < 32; // dither when reducing to integer samples
 
     // The writer opens files without truncating them: re-exporting over an existing file

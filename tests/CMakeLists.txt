@@ -12,13 +12,16 @@ target_sources(LabelTests PRIVATE
     unit/RenderTests.cpp
     unit/InstrumentTests.cpp
     unit/ExportTests.cpp
+    unit/EffectsTests.cpp
     # Engine code under test
+    ${CMAKE_SOURCE_DIR}/engine/daw/Effects.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Exporter.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Instruments.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/PeakCache.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/ProjectFormat.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Recovery.cpp)
+    ${CMAKE_SOURCE_DIR}/engine/daw/Recovery.cpp
+    ${CMAKE_SOURCE_DIR}/engine/dsp/Limiter.cpp)
 
 target_include_directories(LabelTests PRIVATE
     "${CMAKE_SOURCE_DIR}/engine"

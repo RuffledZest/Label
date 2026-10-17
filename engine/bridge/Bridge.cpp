@@ -1,5 +1,6 @@
 #include "bridge/Bridge.h"
 #include "daw/DawEngine.h"
+#include "daw/Effects.h"
 #include "daw/Instruments.h"
 #include "daw/Session.h"
 
@@ -82,7 +83,12 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
         for (const auto& p : instruments::presets())
             presets.add (makeObject ({ { "id", p.id }, { "name", p.name } }));
 
+        juce::Array<juce::var> effectTypes;
+        for (const auto& e : effects::list())
+            effectTypes.add (makeObject ({ { "id", e.id }, { "name", e.name } }));
+
         return reply (makeObject ({ { "ok", true },
+                                    { "effects", effectTypes },
                                     { "name", LABEL_PRODUCT_NAME },
                                     { "version", LABEL_PRODUCT_VERSION },
                                     { "audio", daw.describeOutputDevice() },

@@ -17,6 +17,8 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
   buttonContent?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Near the right edge of the window, open leftward so the list stays on screen.
+  const [alignRight, setAlignRight] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -52,6 +54,8 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
           // Open on press, like native menus.
           if (e.button !== 0) return;
           e.preventDefault();
+          const r = e.currentTarget.getBoundingClientRect();
+          setAlignRight(r.left + 260 > window.innerWidth);
           setOpen((o) => !o);
         }}
         onKeyDown={(e) => {
@@ -70,6 +74,7 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
           ref={listRef}
           id={id}
           className="menu-list"
+          data-align={alignRight ? "right" : "left"}
           role="menu"
           aria-label={label}
           onKeyDown={(e) => {

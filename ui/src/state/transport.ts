@@ -11,9 +11,11 @@ export type TransportSnapshot = {
   /** performance.now() of the last update, for smooth interpolation between ticks. */
   at: number;
   peakDb: [number, number];
+  /** Per-track peaks in dB, by track id. */
+  levels: Record<string, [number, number]>;
 };
 
-let current: TransportSnapshot = { playing: false, position: 0, at: 0, peakDb: [-100, -100] };
+let current: TransportSnapshot = { playing: false, position: 0, at: 0, peakDb: [-100, -100], levels: {} };
 const frameListeners = new Set<(t: TransportSnapshot) => void>();
 const playingListeners = new Set<() => void>();
 
@@ -24,7 +26,7 @@ function update(next: Omit<TransportSnapshot, "at">) {
   if (wasPlaying !== current.playing) playingListeners.forEach((fn) => fn());
 }
 
-on("transport.tick", (t) => update(t));
+on("transport.tick", (t) => update({ ...t, levels: t.levels ?? {} }));
 
 export const transport = {
   get: () => current,

@@ -12,9 +12,10 @@ type Props = {
   project: ProjectState;
   actions: Actions;
   hasSelection: boolean;
+  mixerOpen: boolean;
 };
 
-export function TransportBar({ project, actions, hasSelection }: Props) {
+export function TransportBar({ project, actions, hasSelection, mixerOpen }: Props) {
   const playing = useIsPlaying();
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature };
 
@@ -97,6 +98,9 @@ export function TransportBar({ project, actions, hasSelection }: Props) {
         >
           <path d="M10 4l3 3-3 3M13 7H6.5a3.5 3.5 0 000 7H9" />
         </IconButton>
+        <button type="button" className="text-button" aria-pressed={mixerOpen} onClick={actions.toggleMixer} title="Mixer (X)">
+          Mixer
+        </button>
         <button type="button" className="text-button" onClick={actions.importAudio} title="Import audio (Ctrl+I)">
           Import
         </button>
