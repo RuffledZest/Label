@@ -27,6 +27,7 @@ target_sources(LabelApp PRIVATE
     dsp/Limiter.cpp
     daw/Vocals.cpp
     vocal/core/VocalNotes.cpp
+    vocal/english/English.cpp
     vocal/core/VocalPlugin.cpp
     vocal/core/VocalRenderer.cpp
     vocal/utau/Kana.cpp
@@ -70,6 +71,7 @@ endif()
 target_link_libraries(LabelApp
     PRIVATE
         label_world
+        LabelEnglishData
         tracktion::tracktion_core
         tracktion::tracktion_engine
         tracktion::tracktion_graph

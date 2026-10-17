@@ -70,6 +70,25 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
     <aside className="pr-inspector" aria-label="Vocal settings">
       <section>
         <h3>Track</h3>
+        <div className="pr-language">
+          <span className="pr-slider-label">Lyrics</span>
+          <div className="pr-segmented" role="radiogroup" aria-label="Lyrics language">
+            {(["ja", "en"] as const).map((language) => (
+              <button
+                key={language}
+                type="button"
+                role="radio"
+                aria-checked={(track.vocal?.language ?? "ja") === language}
+                onClick={() => send({ type: "vocal.setLanguage", trackId: track.id, language })}
+              >
+                {language === "ja" ? "Japanese" : "English"}
+              </button>
+            ))}
+          </div>
+          {track.vocal?.language === "en" && (
+            <span className="pr-slider-hint">One word per note; “+” notes carry its further syllables. Sung with the voice's Japanese sounds.</span>
+          )}
+        </div>
         <StrengthSlider trackId={track.id} value={strength} />
       </section>
 

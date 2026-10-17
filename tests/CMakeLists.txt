@@ -18,6 +18,7 @@ target_sources(LabelTests PRIVATE
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
     unit/TestVoice.cpp
+    unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp
     # Engine code under test
@@ -33,6 +34,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/dsp/Limiter.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Vocals.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalNotes.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/english/English.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalPlugin.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalRenderer.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Kana.cpp
@@ -64,6 +66,7 @@ target_compile_definitions(LabelTests PRIVATE
 target_link_libraries(LabelTests
     PRIVATE
         label_world
+        LabelEnglishData
         tracktion::tracktion_core
         tracktion::tracktion_engine
         tracktion::tracktion_graph

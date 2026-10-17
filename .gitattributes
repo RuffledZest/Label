@@ -4,3 +4,5 @@
 *.zip binary
 # Patches must keep LF line endings on every OS, or git apply fails on Linux.
 *.patch text eol=lf
+# The pronunciation dictionary is embedded byte for byte: same on every OS.
+external/cmudict/cmudict.dict text eol=lf

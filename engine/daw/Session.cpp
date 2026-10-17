@@ -1,6 +1,7 @@
 #include "daw/Session.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
+#include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
 namespace label
@@ -625,6 +626,20 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    if (type == "vocal.setLanguage")
+    {
+        auto* track = findTrack (c["trackId"]);
+        auto* vocal = track != nullptr ? vocals::pluginOf (*track) : nullptr;
+
+        if (vocal == nullptr)
+            return reply (fail ("That vocal track no longer exists."));
+
+        const auto english = c["language"].toString() == "en";
+        beginEdit (english ? "Sing in English" : "Sing in Japanese");
+        vocal->setLanguage (english ? "en" : "ja", &undo());
+        return reply (ok());
+    }
+
     if (type == "vocal.setVoice")
     {
         auto* track = findTrack (c["trackId"]);
@@ -1172,7 +1187,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (midi == nullptr)
                 return reply (fail ("Only vocal clips have lyrics."));
 
-            const auto syllables = vocal::kana::splitLyrics (c["text"].toString());
+            // Japanese lines split by mora; English ones by word (a "+" per further syllable).
+            auto* lyricTrack = dynamic_cast<te::AudioTrack*> (midi->getTrack());
+            auto* lyricVoice = lyricTrack != nullptr ? vocals::pluginOf (*lyricTrack) : nullptr;
+            const auto syllables = lyricVoice != nullptr && lyricVoice->getLanguage() == "en"
+                                     ? vocal::english::splitLyrics (c["text"].toString())
+                                     : vocal::kana::splitLyrics (c["text"].toString());
 
             if (syllables.isEmpty())
                 return reply (fail ("Type some lyrics first."));
@@ -1618,6 +1638,14 @@ juce::var Session::describeVocal (te::AudioTrack& track)
         while (list.size() < ref.clip->getSequence().getNotes().size())
             list.add (juce::var());
 
+        // An English note sings several sounds ("す うぃ と"): they are listed together, and the
+        // lead is the first one's.
+        if (auto* existing = list[ref.index].getDynamicObject())
+        {
+            existing->setProperty ("alias", existing->getProperty ("alias").toString() + " " + (p.alias.isNotEmpty() ? p.alias : "?"));
+            continue;
+        }
+
         const auto noteStart = note->getEditTimeRange (*ref.clip).getStart().inSeconds();
         list.set (ref.index, object ({ { "alias", p.alias }, { "lead", juce::jmax (0.0, noteStart - p.begin) } }));
     }
@@ -1631,6 +1659,7 @@ juce::var Session::describeVocal (te::AudioTrack& track)
                      { "rendered", status.rendered },
                      { "missing", missing },
                      { "expression", vocal->getExpressionStrength() },
+                     { "language", vocal->getLanguage() },
                      { "view", idOf (track) + "/" + juce::String (status.generation) },
                      { "phonemes", phonemes } });
 }

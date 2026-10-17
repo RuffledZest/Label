@@ -111,6 +111,10 @@ vibrato/glide and per-track auto-pitch strength (inspector), sung audition while
 maths in tests/ui. Label writes a crash backtrace to %LOCALAPPDATA%\Label\Crashes. Rule learned:
 never call JUCE file methods on a juce::File shared across threads (toWideCharPointer writes into
 the shared string); use a private copy (privateCopy in Synthesizer.cpp).
+English lyrics (owner asked, 17 Oct): a vocal track's language can be English; words are looked
+up in the CMU Pronouncing Dictionary (external/cmudict, embedded via cmake/cmudict) and sung with
+the voicebank's Japanese sounds (engine/vocal/english, applied in vocals::updateRenderer).
+project.json is version 6. Demo songs: tools/demos/make-demo-songs.mjs (public-domain songs only).
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

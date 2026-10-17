@@ -550,7 +550,7 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
       </header>
 
       {vocal && lyricsOpen && (
-        <LyricsPanel selectedCount={selected.size} noteCount={notes.length} onApply={applyLyrics} onClose={() => setLyricsOpen(false)} />
+        <LyricsPanel selectedCount={selected.size} noteCount={notes.length} english={track.vocal?.language === "en"} onApply={applyLyrics} onClose={() => setLyricsOpen(false)} />
       )}
 
       <div className="pr-body">
@@ -839,7 +839,7 @@ function LyricField({ note, pxPerBeat, onDone }: { note: Note; pxPerBeat: number
 }
 
 /** A lyric line for many notes at once ("さくら さくら", "sakura sakura", "ka ra o ke"). */
-function LyricsPanel(props: { selectedCount: number; noteCount: number; onApply: (text: string, create: boolean) => void; onClose: () => void }) {
+function LyricsPanel(props: { selectedCount: number; noteCount: number; english: boolean; onApply: (text: string, create: boolean) => void; onClose: () => void }) {
   const [text, setText] = useState("");
   const [create, setCreate] = useState(true);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -853,7 +853,11 @@ function LyricsPanel(props: { selectedCount: number; noteCount: number; onApply:
         className="pr-lyrics-text"
         rows={2}
         value={text}
-        placeholder="Type or paste lyrics: kana (さくら) or romaji (sakura). One syllable per note; + holds a note."
+        placeholder={
+          props.english
+            ? "Type or paste English lyrics: one word per note, and a note for each further syllable (amazing = 3 notes)."
+            : "Type or paste lyrics: kana (さくら) or romaji (sakura). One syllable per note; + holds a note."
+        }
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           e.stopPropagation();

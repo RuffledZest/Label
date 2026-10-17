@@ -9,6 +9,7 @@ namespace
 {
     const juce::Identifier voiceProperty ("voice");
     const juce::Identifier expressionProperty ("expression");
+    const juce::Identifier languageProperty ("language");
 }
 
 VocalPlugin::VocalPlugin (te::PluginCreationInfo info)
@@ -50,6 +51,16 @@ juce::File VocalPlugin::getVoiceFolder() const
 void VocalPlugin::setVoiceFolder (const juce::File& folder, juce::UndoManager* um)
 {
     state.setProperty (voiceProperty, folder.getFullPathName(), um);
+}
+
+juce::String VocalPlugin::getLanguage() const
+{
+    return state.getProperty (languageProperty).toString() == "en" ? "en" : "ja";
+}
+
+void VocalPlugin::setLanguage (const juce::String& language, juce::UndoManager* um)
+{
+    state.setProperty (languageProperty, language == "en" ? "en" : "ja", um);
 }
 
 float VocalPlugin::getExpressionStrength() const

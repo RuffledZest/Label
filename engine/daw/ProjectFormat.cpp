@@ -166,6 +166,7 @@ namespace
         {
             set (t, "voice", vocal->getVoiceFolder() == juce::File() ? juce::var() : juce::var (vocal->getVoiceFolder().getFullPathName()));
             set (t, "expression", vocal->getExpressionStrength());
+            set (t, "language", vocal->getLanguage());
         }
 
         juce::Array<juce::var> trackSends;
@@ -290,6 +291,11 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 4)
         set (project, "version", 5);
 
+    // v5 -> v6: vocal tracks get a lyrics language ("ja" or "en"). Absent = Japanese, which is
+    // what older files are, so nothing changes.
+    if ((int) project["version"] == 5)
+        set (project, "version", 6);
+
     return juce::Result::ok();
 }
 
@@ -381,6 +387,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
                     if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()); vocal != nullptr && t.hasProperty ("expression"))
                         vocal->setExpressionStrength ((float) number (t, "expression", 1.0), nullptr);
+
+                    if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()); vocal != nullptr && t["language"].isString())
+                        vocal->setLanguage (t["language"].toString(), nullptr);
 
                     if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()); vocal != nullptr && t["voice"].isString())
                     {

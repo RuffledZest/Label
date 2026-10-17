@@ -316,3 +316,43 @@
   margin: 0;
   accent-color: var(--accent);
 }
+
+/* ── Lyrics language (inspector) ──────────────────────── */
+
+.pr-language {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.75rem;
+}
+
+.pr-language .pr-slider-hint {
+  grid-column: 1 / -1;
+}
+
+.pr-segmented {
+  display: flex;
+  justify-self: end;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.pr-segmented button {
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.pr-segmented button[aria-checked="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+}

@@ -49,7 +49,7 @@ const bundle = path.join(out, "Round Trip.label");
 const saved = await app.send({ type: "project.saveAs", path: bundle });
 check("save as", saved.ok, saved.error ?? "");
 const json = JSON.parse(fs.readFileSync(path.join(bundle, "project.json"), "utf8"));
-check("project.json is versioned", json.format === "label-project" && json.version === 5);
+check("project.json is versioned", json.format === "label-project" && json.version === 6);
 check("audio copied into bundle", fs.existsSync(path.join(bundle, "audio", "Drums.wav")) && json.tracks[0].clips[0].source === "audio/Drums.wav",
       json.tracks[0].clips[0].source);
 const before = await stateOf();

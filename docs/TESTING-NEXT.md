@@ -7,7 +7,18 @@ Build first: `cmake --build --preset windows-debug`, then run
 ## Ready now
 
 ### M4: Vocal Editor (new, 17 Oct) — waiting for your review
+**Listen first:** `Downloads\LabelOutputFiles\M4 Sakura (Teto).wav` (Japanese) and
+`M4 Amazing Grace (Teto, English).wav` (English), both public-domain songs with drums, bass, keys,
+pad and Teto shaped with the editor's tools. Their `.label` songs are next to them: open one and
+double-click Teto's clip to see how it's tuned. (Built by `tools/demos/make-demo-songs.mjs`.)
+
 Open a vocal clip (double-click it). The piano roll of a vocal track is now the Vocal Editor.
+
+- [ ] **English lyrics:** in the inspector, set **Lyrics** to English. Type one word per note; a word
+      with more syllables takes the following notes as "+" (Lyrics… does that for you: paste
+      "amazing grace how sweet the sound" onto one note). She sings English with her Japanese sounds
+      ("sweet" = す うぃ と), so it has a Japanese accent, like UTAU English covers. The sounds each
+      note sings are shown above it.
 
 - [ ] **See what she sings.** A white line over the notes is the pitch she actually sings (glides,
       vibrato). Behind the notes along the bottom is her waveform. Above each note is the sound it

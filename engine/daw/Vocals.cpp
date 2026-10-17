@@ -1,5 +1,6 @@
 #include "daw/Vocals.h"
 #include "daw/Instruments.h"
+#include "vocal/english/English.h"
 
 namespace label::vocals
 {
@@ -287,8 +288,15 @@ juce::String updateRenderer (te::AudioTrack& track)
         bank = engine->getVoicebank (folder, error);
     }
 
+    // English lyrics are sung with the bank's Japanese sounds: converted here, so the renderer
+    // and its cache only ever see what is actually sung.
+    auto notes = notesOf (track);
+
+    if (bank != nullptr && plugin->getLanguage() == "en")
+        notes = vocal::english::toJapanese (std::move (notes), *bank);
+
     // A muted track still renders: unmuting it should be instant.
-    plugin->getRenderer().setScore (bank, notesOf (track), expressionOf (track));
+    plugin->getRenderer().setScore (bank, std::move (notes), expressionOf (track));
     return error;
 }
 

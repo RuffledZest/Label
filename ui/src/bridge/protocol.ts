@@ -41,6 +41,8 @@ export type Command =
   | { type: "track.add"; kind?: "audio" | "instrument" | "vocal" | "bus"; preset?: string; plugin?: string; effect?: string }
   /** A vocal track's voicebank: the folder at path, or (without path) one the user picks. */
   | { type: "vocal.setVoice"; trackId: Id; path?: string }
+  /** The lyrics' language: Japanese, or English sung with the voicebank's Japanese sounds. */
+  | { type: "vocal.setLanguage"; trackId: Id; language: "ja" | "en" }
   /** Auto-pitch strength, 0 (flat) .. 1 (default) .. 2. A slider drag sends a gesture. */
   | { type: "vocal.setExpression"; trackId: Id; strength: number; gesture?: Gesture }
   /** Replaces one Vocal Editor curve of a clip (one undo step named by `action`). */
@@ -232,6 +234,8 @@ export type VocalState = {
   missing: string[];
   /** Auto-pitch strength, 0..2 (1 = default). */
   expression: number;
+  /** "en": lyrics are English words (one per note, "+" for each further syllable). */
+  language: "ja" | "en";
   /** Key of the rendered pitch lines and waveform (ui/src/vocal/view.ts); changes when they do. */
   view: string;
   /** Per clip id, per note index: the voicebank sound the note starts and how many seconds

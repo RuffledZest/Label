@@ -16,8 +16,8 @@ namespace te = tracktion::engine;
     (Vocals.h), worker threads render phrases ahead of time, and applyToBuffer() only
     copies finished audio (see TrackRenderer for why that is safe on the audio thread).
 
-    Its state holds the voicebank folder ("voice") and the auto-pitch strength
-    ("expression"), so changing them is undoable. */
+    Its state holds the voicebank folder ("voice"), the lyrics' language ("language") and the
+    auto-pitch strength ("expression"), so changing them is undoable. */
 class VocalPlugin final : public te::Plugin
 {
 public:
@@ -44,6 +44,11 @@ public:
     /** The voicebank folder ("" if none chosen yet). */
     juce::File getVoiceFolder() const;
     void setVoiceFolder (const juce::File&, juce::UndoManager*);
+
+    /** The language its lyrics are in: "ja" (Japanese, the default) or "en" (English, sung
+        with the voicebank's Japanese sounds, see vocal/english/English.h). */
+    juce::String getLanguage() const;
+    void setLanguage (const juce::String&, juce::UndoManager*);
 
     /** Auto-pitch strength, 0..2 (see vocal::Expression::strength). */
     float getExpressionStrength() const;
