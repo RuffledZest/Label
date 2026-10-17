@@ -50,6 +50,7 @@ run("engine-test.mjs");
 run("ui-test.mjs");
 run("edit-test.mjs", exe);
 run("pianoroll-test.mjs");
+run("export-test.mjs");
 kill();
 await sleep(1000);
 

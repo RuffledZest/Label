@@ -13,6 +13,7 @@ type Deps = {
   /** New/Open go through the unsaved-changes check. */
   switchSong: (command: SwitchCommand) => void;
   openAudioSettings: () => void;
+  openExport: () => void;
 };
 
 /** Everything the menus and keyboard shortcuts can do, in one place so they never drift apart. */
@@ -33,6 +34,7 @@ export function useActions(deps: Deps) {
       saveAs: () => run({ type: "project.saveAs" }),
       importAudio: () => run({ type: "project.import" }),
       audioSettings: () => d().openAudioSettings(),
+      exportSong: () => d().openExport(),
       undo: () => run({ type: "edit.undo" }),
       redo: () => run({ type: "edit.redo" }),
 

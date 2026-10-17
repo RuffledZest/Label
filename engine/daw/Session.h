@@ -1,6 +1,7 @@
 #pragma once
 
 #include "daw/DawEngine.h"
+#include "daw/Exporter.h"
 #include "daw/PeakCache.h"
 #include "daw/Project.h"
 #include "daw/Recovery.h"
@@ -70,6 +71,7 @@ private:
     void chooseAndOpen (Reply);
     void chooseAndSaveAs (Reply, std::function<void()> afterSave = {});
     void chooseAndImport (te::AudioTrack*, tracktion::TimePosition, Reply);
+    void startExport (const Exporter::Settings&, const juce::File&, Reply);
     juce::var importFiles (const juce::Array<juce::File>&, te::AudioTrack*, tracktion::TimePosition);
     juce::var recover (bool restore);
     juce::var openSong (const juce::File& path);
@@ -100,6 +102,7 @@ private:
     std::unique_ptr<Project> project;
     std::optional<recovery::Snapshot> pendingRecovery;
     std::unique_ptr<juce::FileChooser> chooser;
+    Exporter exporter;
     std::optional<te::ClipCopy> clipboard;
     te::MPESourceID auditionSource = te::createUniqueMPESourceID();
     juce::var clipboardTrackId;
@@ -110,7 +113,7 @@ private:
     bool wasPlaying = false;
 
     te::LevelMeasurer::Client meterClient;
-    te::EditPlaybackContext* meteredContext = nullptr;
+    juce::WeakReference<te::LevelMeasurer> meteredLevels;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Session)
 };

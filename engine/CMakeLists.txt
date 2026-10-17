@@ -13,6 +13,7 @@ target_sources(LabelApp PRIVATE
     bridge/Bridge.cpp
     bridge/EmbeddedUI.cpp
     daw/DawEngine.cpp
+    daw/Exporter.cpp
     daw/Instruments.cpp
     daw/PeakCache.cpp
     daw/Project.cpp

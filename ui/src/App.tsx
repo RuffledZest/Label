@@ -4,6 +4,7 @@ import type { AudioDeviceInfo, InstrumentPreset } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Dialog, Notice } from "./components/Dialog";
 import { AudioSettings } from "./settings/AudioSettings";
+import { ExportDialog } from "./settings/ExportDialog";
 import { PianoRoll } from "./pianoroll/PianoRoll";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
@@ -22,6 +23,8 @@ export function App() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [recoveryHandled, setRecoveryHandled] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const openExport = useCallback(() => setExportOpen(true), []);
   const [editorClipId, setEditorClipId] = useState<string | null>(null);
   const closeEditor = useCallback(() => setEditorClipId(null), []);
 
@@ -43,7 +46,7 @@ export function App() {
   );
 
   const openAudioSettings = useCallback(() => setSettingsOpen(true), []);
-  const actions = useActions({ project, selectedClipId, setSelectedClipId, report, switchSong, openAudioSettings });
+  const actions = useActions({ project, selectedClipId, setSelectedClipId, report, switchSong, openAudioSettings, openExport });
 
   useEffect(() => {
     if (!connected) return;
@@ -168,6 +171,7 @@ export function App() {
       )}
 
       {settingsOpen && <AudioSettings onClose={() => setSettingsOpen(false)} />}
+      {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} />}
 
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>
@@ -211,6 +215,7 @@ function useShortcuts(actions: Actions, selectedClipId: string | null, setSelect
         if (key === "v") return handle(actions.paste);
         if (key === "d" && hasSelection) return handle(actions.duplicate);
         if (key === ",") return handle(actions.audioSettings);
+        if (key === "e") return handle(actions.exportSong);
         return;
       }
 

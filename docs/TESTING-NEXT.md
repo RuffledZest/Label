@@ -31,6 +31,12 @@ Build first: `cmake --build --preset windows-debug`, then run
 - [ ] Press Space with the piano roll open: the notes play with the instrument.
 - [ ] Save, close and reopen a song with instrument tracks: the sound and clips come back.
 
+### Export (new)
+- [ ] **File → Export…** (Ctrl+E): try WAV 24-bit and FLAC. A progress bar shows while it renders and you
+      can keep working. "Show in Folder" opens Explorer at the file.
+- [ ] Export the same song twice to the same file name (overwrite): the second file must play correctly.
+- [ ] After exporting, press Space: playback still works.
+
 ## Notes for you
 - Bug found and fixed tonight: preset sound settings weren't being applied (they were written
   where the synth didn't read them), and two memory-safety bugs in brand-new code were caught by

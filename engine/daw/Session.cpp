@@ -244,6 +244,56 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    if (type == "project.export")
+    {
+        if (exporter.isBusy())
+            return reply (fail ("An export is already running."));
+
+        Exporter::Settings settings;
+        settings.format = c["format"].isString() ? c["format"].toString() : juce::String ("wav");
+        settings.bitDepth = (int) number (c["bitDepth"], 24.0);
+        settings.sampleRate = number (c["sampleRate"], 48000.0);
+
+        if (const auto problem = Exporter::validate (settings); problem.isNotEmpty())
+            return reply (fail (problem));
+
+        if (te::getAudioTracks (edit).isEmpty() || edit.getLength() <= tracktion::TimeDuration())
+            return reply (fail ("There's nothing to export yet."));
+
+        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
+            return startExport (settings, juce::File (c["path"].toString()), std::move (reply));
+
+        const auto folder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
+        const auto extension = "." + settings.format;
+        chooser = std::make_unique<juce::FileChooser> ("Export song", folder.getChildFile (project->getName() + extension), "*" + extension);
+
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, settings, extension, reply] (const juce::FileChooser& fc)
+        {
+            const auto target = fc.getResult();
+
+            if (target == juce::File())
+                return reply (ok ({ { "cancelled", true } }));
+
+            startExport (settings, target.withFileExtension (extension), reply);
+        });
+        return;
+    }
+
+    if (type == "project.cancelExport")
+    {
+        exporter.cancel();
+        return reply (ok());
+    }
+
+    if (type == "app.reveal")
+    {
+        if (const juce::File f (c["path"].toString()); juce::File::isAbsolutePath (c["path"].toString()) && f.exists())
+            f.revealToUser();
+
+        return reply (ok());
+    }
+
     if (type == "project.import")
     {
         const auto start = seconds (c["start"], transport.getPosition().inSeconds());
@@ -683,6 +733,25 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
     });
 }
 
+void Session::startExport (const Exporter::Settings& settings, const juce::File& target, Reply reply)
+{
+    emit ("export.progress", object ({ { "progress", 0.0 } }));
+
+    exporter.start (project->getEdit(), settings, target,
+                    [this] (float progress) { emit ("export.progress", object ({ { "progress", progress } })); },
+                    [this, reply] (juce::Result result, juce::File file)
+                    {
+                        // The background render freed the live playback graph without
+                        // rebuilding it; bring playback (and the meters) back.
+                        project->getEdit().getTransport().ensureContextAllocated();
+
+                        if (result.failed())
+                            return reply (fail (result.getErrorMessage()));
+
+                        reply (ok ({ { "path", file.getFullPathName() } }));
+                    });
+}
+
 void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
 {
     const auto patterns = daw.getEngine().getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats();
@@ -936,16 +1005,18 @@ void Session::attachMeter()
     if (auto* context = project->getEdit().getTransport().getCurrentPlaybackContext())
     {
         context->masterLevels.addClient (meterClient);
-        meteredContext = context;
+        meteredLevels = &context->masterLevels;
     }
 }
 
 void Session::detachMeter()
 {
-    if (meteredContext != nullptr)
-        meteredContext->masterLevels.removeClient (meterClient);
+    // Weak reference: the playback context (and its meter) may already be gone, e.g. when
+    // an export frees it. Touching it then was undefined behaviour and froze the app.
+    if (auto* levels = meteredLevels.get())
+        levels->removeClient (meterClient);
 
-    meteredContext = nullptr;
+    meteredLevels = nullptr;
 }
 
 void Session::playbackContextChanged()

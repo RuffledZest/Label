@@ -21,6 +21,11 @@ export type Command =
   | { type: "project.saveAs"; path?: string }
   | { type: "project.import"; paths?: string[]; trackId?: Id; start?: number }
   | { type: "project.recover"; restore: boolean }
+  /** Renders the song to a file (asks where unless path is given); replies when finished. */
+  | { type: "project.export"; format: "wav" | "flac"; bitDepth: number; sampleRate: number; path?: string }
+  | { type: "project.cancelExport" }
+  /** Shows a file in Explorer. */
+  | { type: "app.reveal"; path: string }
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
@@ -156,6 +161,7 @@ export type Replies = {
   "project.saveAs": { cancelled?: boolean };
   "project.import": { clipIds?: Id[]; warnings?: string[]; cancelled?: boolean };
   "project.recover": { warnings?: string[] };
+  "project.export": { path?: string; cancelled?: boolean };
   "transport.toggle": { playing: boolean };
   "track.add": { id: Id };
   "clip.addMidi": { id: Id };
@@ -180,6 +186,8 @@ export type Events = {
   "audio.device": AudioDeviceInfo | null;
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */
   "app.openRequested": { path: string };
+  /** Export progress, 0..1, about 10 times a second while rendering. */
+  "export.progress": { progress: number };
   /** The user tried to close the window with unsaved changes. */
   "app.quitRequested": Record<string, never>;
   /** Something worth telling the user that isn't a reply to a command (e.g. a drop that failed). */

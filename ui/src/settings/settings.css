@@ -66,3 +66,27 @@
 .dialog:has(.settings-form) {
   width: min(34rem, calc(100vw - 2rem));
 }
+
+/* ── Export ──────────────────────────────────────────── */
+
+.export-progress {
+  position: relative;
+  height: 6px;
+  margin-top: 1rem;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--surface-0);
+}
+
+.export-progress-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform 120ms linear;
+}
+
+.export-note {
+  padding-left: 0;
+  margin-top: 0.5rem;
+}

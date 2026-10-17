@@ -11,7 +11,9 @@ target_sources(LabelTests PRIVATE
     unit/RecoveryAndPeaksTests.cpp
     unit/RenderTests.cpp
     unit/InstrumentTests.cpp
+    unit/ExportTests.cpp
     # Engine code under test
+    ${CMAKE_SOURCE_DIR}/engine/daw/Exporter.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Instruments.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/PeakCache.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp
