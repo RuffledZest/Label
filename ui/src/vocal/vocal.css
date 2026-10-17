@@ -1,0 +1,318 @@
+/* The Vocal Editor: the piano roll of a vocal track (pianoroll.css has the shared parts). */
+
+/* ── Tools (header) ───────────────────────────────────── */
+
+.pr-tools {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.pr-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.pr-tools button:hover {
+  color: var(--text);
+}
+
+.pr-tools button[aria-checked="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.pr-tools svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 0;
+}
+
+.pr-tools svg path {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+/* ── Over the grid: pitch line, waveform, pitch pen ───── */
+
+.pr-vocal-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.pr-vocal-canvas[data-part="over"] {
+  z-index: 2;
+}
+
+.pr-pitch-surface {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* While the pitch pen is out, the notes step back so the line reads first. */
+.pr-grid:has(.pr-pitch-surface) .pr-note {
+  filter: saturate(0.6) brightness(0.8);
+}
+
+/* The sound a note starts, above it, beginning where its consonant does. The bar under the
+   label spans the consonant: the part sung before the note's start. */
+.pr-phoneme {
+  position: absolute;
+  bottom: 100%;
+  left: calc(-1 * var(--lead));
+  padding: 0 2px 1px;
+  font-size: 0.625rem;
+  line-height: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pr-phoneme::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: var(--lead);
+  height: 12px;
+  border-radius: 3px 0 0 3px;
+  background: color-mix(in oklab, var(--track-colour) 18%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in oklab, var(--track-colour) 60%, transparent);
+}
+
+.pr-phoneme[data-missing="true"] {
+  color: var(--signal-warn);
+}
+
+/* ── Lanes (under the grid) ───────────────────────────── */
+
+.pr-lane-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 8px 0 68px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+.pr-lane-tabs button {
+  height: 20px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 0.6875rem;
+  cursor: pointer;
+}
+
+.pr-lane-tabs button:hover {
+  color: var(--text);
+}
+
+.pr-lane-tabs button[aria-selected="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.pr-lane-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+}
+
+.pr-lane-body {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  height: 88px;
+  background: var(--surface-1);
+}
+
+.pr-lane-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-right: 1px solid var(--border);
+  font-size: 0.625rem;
+  color: var(--text-faint);
+}
+
+.pr-lane-track {
+  position: relative;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.pr-lane-track canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pr-lane-readout {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  pointer-events: none;
+}
+
+/* ── Inspector (right) ────────────────────────────────── */
+
+.pr-inspector {
+  width: 232px;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+.pr-inspector section {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pr-inspector h3 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pr-inspector-empty {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+
+.pr-slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 2px;
+  font-size: 0.75rem;
+}
+
+.pr-slider-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+
+.pr-auto {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  font-size: 0.625rem;
+  color: var(--text-faint);
+}
+
+.pr-slider-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.pr-slider[data-auto="true"] .pr-slider-value {
+  color: var(--text-faint);
+}
+
+.pr-slider input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--track-colour);
+}
+
+.pr-slider[data-auto="true"] input[type="range"] {
+  accent-color: var(--text-faint);
+}
+
+.pr-slider-reset {
+  height: 18px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 0.625rem;
+  cursor: pointer;
+}
+
+.pr-slider-reset:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.pr-slider-hint {
+  grid-column: 1 / -1;
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+}
+
+.pr-inspector-reset {
+  justify-self: start;
+}
+
+.pr-inspector-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── Lyrics popover extras ────────────────────────────── */
+
+.pr-lyrics-create {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.pr-lyrics-create input {
+  margin: 0;
+  accent-color: var(--accent);
+}

@@ -60,9 +60,21 @@ namespace
         return { mono.begin(), mono.end() };
     }
 
+    /** The same path in a string no other thread holds.
+
+        Voicebank entries are shared by every render thread, and JUCE's file calls are not
+        safe on a shared path: turning it into Windows text (toWideCharPointer) writes that
+        text into the string's own memory. Two threads doing it at once corrupt the heap.
+        So file work on a voicebank sound always goes through a private copy. */
+    juce::File privateCopy (const juce::File& file)
+    {
+        return juce::File (juce::String::fromUTF8 (file.getFullPathName().toRawUTF8()));
+    }
+
     std::string keyFor (const OtoEntry& oto)
     {
-        return (oto.file.getFullPathName() + "|" + juce::String (oto.file.getLastModificationTime().toMilliseconds())
+        const auto file = privateCopy (oto.file);
+        return (file.getFullPathName() + "|" + juce::String (file.getLastModificationTime().toMilliseconds())
                 + "|" + juce::String (oto.offset) + "|" + juce::String (oto.cutoff)).toStdString();
     }
 }
@@ -72,8 +84,9 @@ std::shared_ptr<const SoundAnalysis> AnalysisCache::analyse (const OtoEntry& oto
 {
     // First learn the file's length (a positive cutoff counts from the end), then read the
     // sound with a little context either side.
+    const auto file = privateCopy (oto.file);
     double fileLengthMs = 0;
-    readMono (oto.file, 0, 0, &fileLengthMs); // reads nothing; sets the length if the file opens
+    readMono (file, 0, 0, &fileLengthMs); // reads nothing; sets the length if the file opens
 
     if (fileLengthMs <= 0)
         return nullptr;
@@ -85,7 +98,7 @@ std::shared_ptr<const SoundAnalysis> AnalysisCache::analyse (const OtoEntry& oto
 
     const auto readStart = std::max (0.0, oto.offset - marginMs);
     const auto leadMs = oto.offset - readStart;
-    auto x = readMono (oto.file, readStart, oto.offset + lengthMs + marginMs, &fileLengthMs);
+    auto x = readMono (file, readStart, oto.offset + lengthMs + marginMs, &fileLengthMs);
 
     if (x.size() < 64)
         return nullptr;

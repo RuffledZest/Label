@@ -29,6 +29,8 @@ export function App() {
   const openExport = useCallback(() => setExportOpen(true), []);
   const [editorClipId, setEditorClipId] = useState<string | null>(null);
   const [mixerOpen, setMixerOpen] = useState(false);
+  /** The note editor fills the window (the arrangement hides). Remembered while the app runs. */
+  const [editorExpanded, setEditorExpanded] = useState(false);
   const [effectTypes, setEffectTypes] = useState<EffectType[]>([]);
   const [knownPlugins, setKnownPlugins] = useState<KnownPlugin[]>([]);
   const [pluginsOpen, setPluginsOpen] = useState(false);
@@ -121,7 +123,7 @@ export function App() {
   };
 
   return (
-    <div className="shell" data-editor={editorClipId !== null || mixerOpen}>
+    <div className="shell" data-editor={editorClipId !== null || mixerOpen} data-editor-expanded={editorClipId !== null && editorExpanded}>
       <TransportBar project={project} actions={actions} hasSelection={selection.length > 0} mixerOpen={mixerOpen} />
 
       <Arrange project={project} selection={selection} onSelect={setSelection} onNotice={setNotice} instrumentPresets={presets}
@@ -133,7 +135,10 @@ export function App() {
         }}
       />
 
-      {editorClipId && <PianoRoll project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice} />}
+      {editorClipId && (
+        <PianoRoll project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice}
+          expanded={editorExpanded} onToggleExpanded={() => setEditorExpanded((x) => !x)} />
+      )}
       {mixerOpen && !editorClipId && <Mixer project={project} effects={effectTypes} plugins={knownPlugins.filter((p) => !p.instrument)} onClose={() => setMixerOpen(false)} onNotice={setNotice} />}
 
       <footer className="status-bar">

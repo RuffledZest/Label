@@ -376,6 +376,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                   pxPerSecond={pxPerSecond}
                   secondsPerBeat={beatSeconds(grid)}
                   vocal={track.kind === "vocal"}
+                  vocalView={track.vocal?.view}
                   selected={selected.has(clip.id)}
                   preview={previews[clip.id] ?? null}
                   viewLeft={view.left}

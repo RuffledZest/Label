@@ -3,6 +3,7 @@
 #include "app/MainComponent.h"
 #include "app/NativeWindow.h"
 #include "app/Theme.h"
+#include "daw/AppFolders.h"
 
 namespace label
 {
@@ -44,6 +45,17 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+        // If Label ever crashes, leave a note saying where (Crashes\<time>.txt in Label's data
+        // folder), so the owner can send it in. Unsaved work is covered by crash recovery.
+        juce::SystemStats::setApplicationCrashHandler ([] (void*)
+        {
+            const auto folder = localDataFolder().getChildFile ("Crashes");
+            folder.createDirectory();
+            folder.getChildFile (juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S") + ".txt")
+                  .replaceWithText (juce::String (LABEL_PRODUCT_NAME " " LABEL_PRODUCT_VERSION " crashed.\n\n")
+                                    + juce::SystemStats::getStackBacktrace());
+        });
+
         mainWindow = std::make_unique<MainWindow> (getApplicationName());
 
         if (auto* content = getContent())

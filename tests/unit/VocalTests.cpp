@@ -266,6 +266,34 @@ TEST_CASE ("analysis finds the recorded pitch, and is shared between users")
     CHECK (cache.bytesUsed() == first->bytes());
 }
 
+TEST_CASE ("many threads can ask for the same voicebank sounds at once")
+{
+    // Phrase renders and auditions run on several threads and often need the same sound at the
+    // same moment. (This once corrupted memory: JUCE's file calls write into a shared path string.)
+    const auto bank = testVoice();
+    std::vector<const OtoEntry*> sounds;
+    for (const char* alias : { "あ", "か", "さ", "た", "な", "ま", "ら" })
+        sounds.push_back (bank->find (u8 (alias)));
+
+    AnalysisCache cache;
+    std::atomic<int> failures { 0 };
+    std::vector<std::thread> threads;
+
+    for (int t = 0; t < 8; ++t)
+        threads.emplace_back ([&]
+        {
+            for (int round = 0; round < 300; ++round)
+                for (const auto* sound : sounds)
+                    if (cache.get (*sound) == nullptr)
+                        ++failures;
+        });
+
+    for (auto& thread : threads)
+        thread.join();
+
+    CHECK (failures == 0);
+}
+
 TEST_CASE ("a rendered phrase sings each note at its pitch, on time")
 {
     const auto bank = testVoice();

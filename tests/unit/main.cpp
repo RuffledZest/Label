@@ -1,5 +1,8 @@
 // Label unit tests (doctest). Run: LabelTests[.exe], or ctest from the build folder.
 #define DOCTEST_CONFIG_IMPLEMENT
+#if defined (_WIN32)
+ #include <crtdbg.h>
+#endif
 #include "TestHelpers.h"
 #include "TestVoice.h"
 #include "daw/AppFolders.h"
@@ -106,6 +109,17 @@ bool waitFor (std::function<bool()> condition, int timeoutMs)
 
 int main (int argc, char** argv)
 {
+   #if JUCE_WINDOWS && JUCE_DEBUG
+    // A debug-runtime error (heap corruption, a failed CRT check) prints and fails the run instead
+    // of opening a dialog that waits for a click, which would hang CI and scripted runs.
+    for (auto type : { _CRT_ERROR, _CRT_ASSERT })
+    {
+        _CrtSetReportMode (type, _CRTDBG_MODE_FILE);
+        _CrtSetReportFile (type, _CRTDBG_FILE_STDERR);
+    }
+    _set_abort_behavior (0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+   #endif
+
     juce::ScopedJuceInitialiser_GUI juce;
 
     // "LabelTests --make-test-voice <folder>": writes the synthetic test voicebank for the

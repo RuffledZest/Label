@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..", "..");
-const exe = path.resolve(process.argv[2] ?? path.join(repo, "build", "windows", "engine", "LabelApp_artefacts", "Debug", "Label.exe"));
+const exe = path.resolve(process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(repo, "build", "windows", "engine", "LabelApp_artefacts", "Debug", "Label.exe"));
 const work = path.join(here, ".work");
 const recovery = path.join(process.env.LOCALAPPDATA, "Label", "Recovery");
 
@@ -60,6 +60,7 @@ run("mixer-test.mjs");
 run("sends-test.mjs");
 run("m2-beat-test.mjs");
 run("m3-song-test.mjs");
+run("m4-editor-test.mjs");
 run("vst3-test.mjs");
 kill();
 await sleep(1000);

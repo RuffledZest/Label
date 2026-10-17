@@ -1,13 +1,24 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { send } from "../bridge/client";
-import type { MidiClipState, Note, ProjectState, TrackState } from "../bridge/protocol";
+import type { CurveName, MidiClipState, Note, ProjectState, TrackState } from "../bridge/protocol";
+import { toFlat, toPoints, type Point } from "../vocal/curves";
+import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
+import { VocalInspector } from "../vocal/VocalInspector";
+import { VocalLayer } from "../vocal/VocalLayer";
+import { useVocalView } from "../vocal/view";
+import { transport } from "../state/transport";
+import { EditorPlayhead } from "./EditorPlayhead";
 import "./pianoroll.css";
+import "../vocal/vocal.css";
 
 type Props = {
   project: ProjectState;
   clipId: string;
   onClose: () => void;
   onNotice: (message: string) => void;
+  /** The editor fills the window (the arrangement hides) until toggled back. */
+  expanded: boolean;
+  onToggleExpanded: () => void;
 };
 
 const ROW = 14;            // px per semitone row
@@ -40,7 +51,8 @@ const gridName = (step: number) => (step >= 4 ? "1 bar" : `1/${Math.round(4 / st
 
 const EPSILON = 1e-6;
 
-export function PianoRoll({ project, clipId, onClose, onNotice }: Props) {
+export function PianoRoll(props: Props) {
+  const { project, clipId, onClose, onNotice } = props;
   const found = useMemo(() => {
     for (const track of project.tracks)
       for (const clip of track.clips) if (clip.id === clipId && clip.kind === "midi") return { track, clip };
@@ -53,10 +65,11 @@ export function PianoRoll({ project, clipId, onClose, onNotice }: Props) {
   }, [found, onClose]);
 
   if (!found) return null;
-  return <Editor key={clipId} track={found.track} clip={found.clip} project={project} onClose={onClose} onNotice={onNotice} />;
+  return <Editor key={clipId} track={found.track} clip={found.clip} project={project} onClose={onClose} onNotice={onNotice}
+    expanded={props.expanded} onToggleExpanded={props.onToggleExpanded} />;
 }
 
-function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState; clip: MidiClipState } & Omit<Props, "clipId">) {
+function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExpanded }: { track: TrackState; clip: MidiClipState } & Omit<Props, "clipId">) {
   const scroller = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState<Note[]>(clip.notes);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -95,9 +108,53 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
     // Only when opening this clip.
   }, []);
 
-  // Vocal tracks have no instrument to audition with (M4 adds sung audition).
-  const audition = (pitch: number, velocity = 100) =>
-    vocal ? undefined : send({ type: "track.audition", id: track.id, pitch, velocity, durationMs: 220 });
+  // When the editor grows or shrinks (expanding it, resizing the window), keep the same pitches
+  // in the middle of the view, rather than pinning the top edge and pushing the notes out of sight.
+  useEffect(() => {
+    const el = scroller.current!;
+    let height = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      el.scrollTop += (height - el.clientHeight) / 2;
+      height = el.clientHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // ---- Vocal Editor ---------------------------------------------------------
+  /** "pitch": the grid draws the pitch line instead of notes. */
+  const [tool, setTool] = useState<"notes" | "pitch">("notes");
+  const [lane, setLane] = useState<LaneParam | "velocity">(vocal ? "volume" : "velocity");
+  const view = useVocalView(vocal ? track.vocal?.view : undefined);
+  // The grid's x axis is the clip's content beats; the rendered view is in timeline seconds.
+  const toBeat = useCallback((seconds: number) => (seconds - clip.start) / secondsPerBeat + regionStart, [clip.start, secondsPerBeat, regionStart]);
+  const toSeconds = useCallback((beat: number) => clip.start + (beat - regionStart) * secondsPerBeat, [clip.start, secondsPerBeat, regionStart]);
+  // Parsed once per song state, so a lane's drawn stroke stays until the curve really changes.
+  const curves = useMemo(() => {
+    const names: CurveName[] = ["pitch", "volume", "gender", "tension", "breath"];
+    return Object.fromEntries(names.map((n) => [n, toPoints(clip.curves?.[n])])) as Record<CurveName, Point[]>;
+  }, [clip.curves]);
+  const curve = (name: CurveName) => curves[name];
+  // Clicking or dragging in the ruler moves the playhead (snapped to the grid; Alt for free),
+  // so you can listen from any note without going back to the arrangement.
+  const seekTo = (e: React.PointerEvent) => {
+    const { beat } = pointToNote(e);
+    const seconds = Math.max(0, toSeconds(e.altKey ? beat : Math.round(beat / step) * step));
+    transport.setLocal({ position: seconds });
+    send({ type: "transport.seek", time: seconds });
+  };
+  const playheadX = useCallback((seconds: number) => KEYS_WIDTH + toBeat(seconds) * pxPerBeat, [toBeat, pxPerBeat]);
+
+  const commitCurve = async (name: CurveName, points: Point[], action: string) => {
+    const reply = await send({ type: "clip.setCurve", id: clip.id, param: name, points: toFlat(points), action });
+    if (!reply.ok) onNotice(reply.error);
+  };
+  // Which sound each note starts; only while the notes on screen are the song's (indices match).
+  const phonemes = vocal && notes === clip.notes ? track.vocal?.phonemes[clip.id] : undefined;
+
+  /** Feedback while placing and dragging notes: an instrument plays the note, a voice sings it. */
+  const audition = (pitch: number, velocity = 100, lyric?: string) =>
+    send({ type: "track.audition", id: track.id, pitch, velocity, durationMs: vocal ? 420 : 220, ...(vocal ? { lyric: lyric ?? "a" } : {}) });
 
   /** Notes in time order, as indices into `notes` (Tab moves through them). */
   const byTime = () => notes.map((_, i) => i).sort((a, b) => notes[a].start - notes[b].start || notes[a].pitch - notes[b].pitch);
@@ -117,13 +174,14 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
   };
 
   /** The Lyrics panel: a whole line onto the selected notes (or all of them), one syllable each. */
-  const applyLyrics = async (text: string) => {
+  const applyLyrics = async (text: string, create: boolean) => {
     const order = byTime();
     const indices = selected.size ? order.filter((i) => selected.has(i)) : order;
-    const reply = await send({ type: "clip.setLyrics", id: clip.id, text, indices });
+    const reply = await send({ type: "clip.setLyrics", id: clip.id, text, indices, create });
     if (!reply.ok) return onNotice(reply.error);
     setLyricsOpen(false);
-    if (reply.unused > 0) onNotice(`${reply.unused} syllable${reply.unused > 1 ? "s" : ""} left over: add more notes for them.`);
+    if (reply.created > 0) onNotice(`Added ${reply.created} note${reply.created > 1 ? "s" : ""} for the extra syllables. Drag them into place.`);
+    else if (reply.unused > 0) onNotice(`${reply.unused} syllable${reply.unused > 1 ? "s" : ""} left over: add more notes for them.`);
   };
 
   const commit = async (next: Note[], action: string) => {
@@ -223,6 +281,12 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
         if (!e.repeat) quantize();
         return;
       }
+      // Vocal Editor tools: N notes, P pitch pen.
+      if (vocal && !ctrl && !e.altKey && (e.key.toLowerCase() === "n" || e.key.toLowerCase() === "p")) {
+        handled();
+        setTool(e.key.toLowerCase() === "p" ? "pitch" : "notes");
+        return;
+      }
       // While editing notes, Delete must never fall through and delete the whole clip.
       if (!sel.length) {
         if (e.key === "Delete" || e.key === "Backspace") handled();
@@ -237,7 +301,7 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
         handled();
         const by = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 12 : 1);
         const next = notes.map((n, i) => (selected.has(i) ? { ...n, pitch: Math.max(0, Math.min(127, n.pitch + by)) } : n));
-        audition(next[sel[0]].pitch);
+        audition(next[sel[0]].pitch, 100, next[sel[0]].lyric);
         commit(next, "Transpose");
       }
     };
@@ -285,7 +349,7 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
 
     const rect = target.getBoundingClientRect();
     const resize = e.clientX > rect.right - EDGE && rect.width > EDGE * 2;
-    audition(notes[index].pitch, notes[index].velocity);
+    audition(notes[index].pitch, notes[index].velocity, notes[index].lyric);
     drag.current = {
       kind: resize ? "resize" : "move",
       x0: e.clientX,
@@ -350,7 +414,7 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
     const leadPitch = next[d.indices[0]].pitch;
     if (d.kind === "move" && leadPitch !== d.auditioned) {
       d.auditioned = leadPitch;
-      audition(leadPitch);
+      audition(leadPitch, 100, next[d.indices[0]].lyric);
     }
     setNotes(next);
   };
@@ -426,9 +490,28 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
         <span className="piano-roll-title">
           {clip.name} <span>· {track.name}</span>
         </span>
+        {vocal && (
+          <div className="pr-tools" role="radiogroup" aria-label="Tool">
+            <button type="button" role="radio" aria-checked={tool === "notes"} onClick={() => setTool("notes")} title="Notes: add, move and resize notes (N)">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="2" y="5" width="8" height="3.5" rx="1" />
+                <rect x="7" y="9.5" width="7" height="3.5" rx="1" />
+              </svg>
+              Notes
+            </button>
+            <button type="button" role="radio" aria-checked={tool === "pitch"} onClick={() => setTool("pitch")} title="Pitch pen: draw the pitch line (P)">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1.5 11c2-5 3.5-5 5-1.5S10 13 14.5 5" />
+              </svg>
+              Pitch
+            </button>
+          </div>
+        )}
         <span className="piano-roll-hint">
           {vocal
-            ? "Double-click a note to type its lyric (Tab: next note) · Lyrics… for a whole line · click to add · drag to move · edge to resize"
+            ? tool === "pitch"
+              ? "Drag to draw the pitch line · Alt-drag or right-drag to make it automatic again · N back to notes"
+              : "Double-click a note to type its lyric (Tab: next note) · Lyrics… for a whole line · click to add · drag to move · P pitch pen"
             : "Click to add · drag to move · edge to resize · Ctrl/Shift-click or -drag to select · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip"}
         </span>
         <span className="piano-roll-grid" title="Snap grid (zoom with Ctrl+scroll to change it)">Grid {gridName(step)}</span>
@@ -447,6 +530,18 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
         >
           Quantize
         </button>
+        <button
+          type="button"
+          className="icon-button"
+          aria-pressed={expanded}
+          aria-label={expanded ? "Show the arrangement again" : "Expand the editor to the whole window"}
+          title={expanded ? "Restore (show the arrangement)" : "Expand to the whole window"}
+          onClick={onToggleExpanded}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            {expanded ? <path d="M6 2v4H2M10 14v-4h4M6 6L2 2M10 10l4 4" /> : <path d="M2 6V2h4M14 10v4h-4M2 2l4 4M14 14l-4-4" />}
+          </svg>
+        </button>
         <button type="button" className="icon-button" aria-label="Close piano roll (Esc)" title="Close (Esc)" onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />
@@ -458,10 +553,24 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
         <LyricsPanel selectedCount={selected.size} noteCount={notes.length} onApply={applyLyrics} onClose={() => setLyricsOpen(false)} />
       )}
 
+      <div className="pr-body">
+      <div className="pr-main">
       <div ref={scroller} className="piano-roll-scroll">
         <div className="piano-roll-canvas" style={{ width: KEYS_WIDTH + width, height: RULER_HEIGHT + height }}>
           {/* Ruler */}
-          <div className="pr-ruler" style={{ marginLeft: KEYS_WIDTH, width }}>
+          <div
+            className="pr-ruler"
+            style={{ marginLeft: KEYS_WIDTH, width }}
+            title="Click to move the playhead here"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              seekTo(e);
+            }}
+            onPointerMove={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) seekTo(e);
+            }}
+          >
             {bars.map((b) => (
               <span key={b} style={{ transform: `translateX(${b * beatsPerBar * pxPerBeat}px)` }}>
                 {b + 1}
@@ -482,6 +591,7 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
             />
           </div>
           <div className="pr-corner" />
+          <EditorPlayhead xOf={playheadX} height={RULER_HEIGHT + height} scroller={scroller} insetLeft={KEYS_WIDTH} />
 
           {/* Keyboard */}
           <div className="pr-keys" style={{ height }}>
@@ -548,6 +658,25 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
                 }}
               />
             )}
+            {vocal && (
+              <VocalLayer
+                part="under"
+                view={view}
+                toBeat={toBeat}
+                toSeconds={toSeconds}
+                pxPerBeat={pxPerBeat}
+                row={ROW}
+                width={width}
+                height={height}
+                scroller={scroller}
+                insetLeft={KEYS_WIDTH}
+                insetTop={RULER_HEIGHT}
+                colour={track.colour}
+                tool={tool}
+                pitch={curve("pitch")}
+                onCommitPitch={(points, action) => commitCurve("pitch", points, action)}
+              />
+            )}
             {notes.map((n, i) => (
               <div
                 key={i}
@@ -562,8 +691,37 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
                 title={vocal ? `${n.lyric ?? ""} · ${noteName(n.pitch)} · double-click to edit the lyric` : `${noteName(n.pitch)} · velocity ${n.velocity}`}
               >
                 {vocal && <span className="pr-lyric">{n.lyric}</span>}
+                {phonemes?.[i] && (
+                  // The sound this note starts: its consonant begins `lead` seconds before the note.
+                  <span
+                    className="pr-phoneme"
+                    data-missing={phonemes[i]!.alias === ""}
+                    style={{ "--lead": `${(phonemes[i]!.lead / secondsPerBeat) * pxPerBeat}px` } as React.CSSProperties}
+                  >
+                    {phonemes[i]!.alias || "?"}
+                  </span>
+                )}
               </div>
             ))}
+            {vocal && (
+              <VocalLayer
+                part="over"
+                view={view}
+                toBeat={toBeat}
+                toSeconds={toSeconds}
+                pxPerBeat={pxPerBeat}
+                row={ROW}
+                width={width}
+                height={height}
+                scroller={scroller}
+                insetLeft={KEYS_WIDTH}
+                insetTop={RULER_HEIGHT}
+                colour={track.colour}
+                tool={tool}
+                pitch={curve("pitch")}
+                onCommitPitch={(points, action) => commitCurve("pitch", points, action)}
+              />
+            )}
             {vocal && editingLyric !== null && notes[editingLyric] && (
               <LyricField
                 key={editingLyric}
@@ -584,17 +742,54 @@ function Editor({ track, clip, project, onClose, onNotice }: { track: TrackState
         </div>
       </div>
 
-      {/* Velocity lane, scrolled with the grid */}
-      <VelocityLane
-        notes={notes}
-        selected={selected}
-        pxPerBeat={pxPerBeat}
-        width={width}
-        scroller={scroller}
-        onDown={onVelocityDown}
-        onMove={onVelocityMove}
-        onUp={onVelocityUp}
-      />
+      {/* Lanes under the grid, scrolled with it: velocity, and on vocal tracks the expression curves */}
+      {vocal && (
+        <div className="pr-lane-tabs" role="tablist" aria-label="Lane">
+          {(["volume", "gender", "tension", "breath", "velocity"] as const).map((name) => (
+            <button key={name} type="button" role="tab" aria-selected={lane === name} onClick={() => setLane(name)}>
+              {name === "velocity" ? "Velocity" : LANES[name].name}
+            </button>
+          ))}
+          <span className="pr-lane-hint">{lane === "velocity" ? "Drag a bar to set a note's loudness" : "Drag to draw · Alt-drag or right-drag to reset"}</span>
+        </div>
+      )}
+      {lane === "velocity" ? (
+        <VelocityLane
+          notes={notes}
+          selected={selected}
+          pxPerBeat={pxPerBeat}
+          width={width}
+          scroller={scroller}
+          onDown={onVelocityDown}
+          onMove={onVelocityMove}
+          onUp={onVelocityUp}
+        />
+      ) : (
+        <ParamLane
+          key={lane}
+          param={lane}
+          points={curve(lane)}
+          notes={notes}
+          pxPerBeat={pxPerBeat}
+          width={width}
+          colour={track.colour}
+          scroller={scroller}
+          onCommit={(points, action) => commitCurve(lane, points, action)}
+        />
+      )}
+      </div>
+
+      {vocal && (
+        <VocalInspector
+          track={track}
+          notes={notes}
+          selected={selected}
+          secondsPerBeat={secondsPerBeat}
+          onPreview={setNotes}
+          onCommit={(next, action) => commit(next, action)}
+        />
+      )}
+      </div>
     </section>
   );
 }
@@ -644,8 +839,9 @@ function LyricField({ note, pxPerBeat, onDone }: { note: Note; pxPerBeat: number
 }
 
 /** A lyric line for many notes at once ("さくら さくら", "sakura sakura", "ka ra o ke"). */
-function LyricsPanel(props: { selectedCount: number; noteCount: number; onApply: (text: string) => void; onClose: () => void }) {
+function LyricsPanel(props: { selectedCount: number; noteCount: number; onApply: (text: string, create: boolean) => void; onClose: () => void }) {
   const [text, setText] = useState("");
+  const [create, setCreate] = useState(true);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => ref.current?.focus(), []);
   const target = props.selectedCount > 0 ? `the ${props.selectedCount} selected note${props.selectedCount > 1 ? "s" : ""}` : `all ${props.noteCount} notes`;
@@ -663,17 +859,21 @@ function LyricsPanel(props: { selectedCount: number; noteCount: number; onApply:
           e.stopPropagation();
           if (e.key === "Enter" && (e.ctrlKey || !e.shiftKey)) {
             e.preventDefault();
-            if (text.trim()) props.onApply(text);
+            if (text.trim()) props.onApply(text, create);
           }
           if (e.key === "Escape") props.onClose();
         }}
       />
       <div className="pr-lyrics-actions">
         <span className="pr-lyrics-target">Fills {target}, in time order</span>
+        <label className="pr-lyrics-create" title="Syllables beyond the last note get new notes after it">
+          <input type="checkbox" checked={create} onChange={(e) => setCreate(e.currentTarget.checked)} />
+          Add notes for extra syllables
+        </label>
         <button type="button" className="text-button" onClick={props.onClose}>
           Cancel
         </button>
-        <button type="button" className="text-button" data-primary="true" disabled={!text.trim()} onClick={() => props.onApply(text)}>
+        <button type="button" className="text-button" data-primary="true" disabled={!text.trim()} onClick={() => props.onApply(text, create)}>
           Apply
         </button>
       </div>

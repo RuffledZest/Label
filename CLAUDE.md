@@ -97,7 +97,20 @@ UI: + Track → Vocal Track, voice row in the track header, lyrics in the piano 
 (double-click a note, or Lyrics… for a line). Tests sing with a generated voicebank
 (tests/unit/TestVoice; LabelTests --make-test-voice <dir> for e2e); golden audio in
 tests/golden. Done-when check: tests/e2e/m3-song-test.mjs. The owner needs to download
-Kasane Teto himself (we never download voices). Next, after review: M4 Vocal Editor.
+Kasane Teto himself (we never download voices). M3 accepted by the owner (17 Oct 2026, Teto
+singing).
+
+M4 Vocal Editor: built 17 Oct 2026, waiting for the owner's review. The piano roll of a vocal
+track: rendered pitch line + waveform (TrackRenderer::getView, served as /vocal/<track>/<n>.bin,
+ui/src/vocal/view.ts), phonemes above notes, pitch pen (curves stored relative to the automatic
+line), Volume/Gender/Tension/Breath lanes (engine/vocal/utau/Synthesizer.cpp shapeFrame), per-note
+vibrato/glide and per-track auto-pitch strength (inspector), sung audition while dragging
+(TrackRenderer::audition, own thread), lyrics that create notes, expand-to-window, editor playhead
++ ruler seek, vocal waveforms on arrange clips. Curves live on the MIDI clip in beats
+(daw/Vocals.h). project.json is version 5. Done-when check: tests/e2e/m4-editor-test.mjs; curve
+maths in tests/ui. Label writes a crash backtrace to %LOCALAPPDATA%\Label\Crashes. Rule learned:
+never call JUCE file methods on a juce::File shared across threads (toWideCharPointer writes into
+the shared string); use a private copy (privateCopy in Synthesizer.cpp).
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

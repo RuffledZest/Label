@@ -77,3 +77,6 @@ jobs:
       - name: Unit tests (Linux, virtual display)
         if: runner.os == 'Linux'
         run: xvfb-run -a ctest --preset ${{ matrix.preset }}
+
+      - name: UI logic tests
+        run: node --experimental-strip-types --test tests/ui/curves.test.ts

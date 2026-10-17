@@ -3,6 +3,7 @@ import type { ClipState } from "../bridge/protocol";
 import { MIN_CLIP_LENGTH, TRACK_HEIGHT } from "./layout";
 import { drawNotes } from "./notes";
 import { drawPeaks, loadPeaks } from "./peaks";
+import { FRAME_SECONDS, useVocalView } from "../vocal/view";
 
 /** What a drag would do if released now. */
 export type ClipEdit = {
@@ -23,6 +24,8 @@ type Props = {
   secondsPerBeat: number;
   /** A vocal clip: its notes show their lyrics. */
   vocal?: boolean;
+  /** Vocal clips: the track's rendered view (pitch lines and waveform), drawn behind the notes. */
+  vocalView?: string;
   selected: boolean;
   /** The in-progress drag for this clip, drawn instead of its saved position. */
   preview: ClipEdit | null;
@@ -87,6 +90,37 @@ export function Clip(props: Props) {
       cancelled = true;
     };
   }, [audio?.peaks.key, audio?.peaks.ready, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
+
+  // Vocal clips: what the voice sings here, as a waveform behind the notes (like an audio clip's).
+  const voiceCanvas = useRef<HTMLCanvasElement>(null);
+  const view = useVocalView(props.vocalView);
+  useEffect(() => {
+    const c = voiceCanvas.current;
+    if (!c || !view || canvasWidth <= 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(c.clientWidth * dpr));
+    const h = Math.max(1, Math.round(c.clientHeight * dpr));
+    if (c.width !== w) c.width = w;
+    if (c.height !== h) c.height = h;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    // The audio belongs to the saved clip position, so a dragged clip carries its waveform along.
+    const from = clip.start + visibleFrom / pxPerSecond;
+    const to = clip.start + visibleTo / pxPerSecond;
+    const framePx = Math.max(dpr, FRAME_SECONDS * pxPerSecond * dpr);
+    ctx.fillStyle = "rgb(255 255 255 / 0.16)";
+    for (const p of view) {
+      for (let k = 0; k < p.frames; k++) {
+        const t = p.start + k * FRAME_SECONDS;
+        if (t < from || t > to) continue;
+        const x = (t - from) * pxPerSecond * dpr;
+        const lo = p.data[k * 4 + 2];
+        const hi = p.data[k * 4 + 3];
+        ctx.fillRect(x, h / 2 - hi * (h / 2), framePx, Math.max(dpr, (hi - lo) * (h / 2)));
+      }
+    }
+  }, [view, clip.start, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
 
   // MIDI clips: a mini piano roll of their notes.
   const notes = clip.kind === "midi" ? clip.notes : null;
@@ -202,6 +236,9 @@ export function Clip(props: Props) {
       <span className="clip-grip" data-edge="start" aria-hidden="true" />
       <span className="clip-grip" data-edge="end" aria-hidden="true" />
       <div className="clip-name">{audio?.missing ? `${clip.name} (missing file)` : clip.name}</div>
+      {canvasWidth > 0 && props.vocalView && (
+        <canvas ref={voiceCanvas} className="clip-wave clip-voice" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
+      )}
       {canvasWidth > 0 && (
         <canvas ref={canvasRef} className="clip-wave" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
       )}

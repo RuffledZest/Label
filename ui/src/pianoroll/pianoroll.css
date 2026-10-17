@@ -2,7 +2,7 @@
 
 .piano-roll {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
   border-top: 1px solid var(--border-strong);
   background: var(--surface-0);
@@ -66,6 +66,20 @@
   cursor: default;
 }
 
+/* Grid and lanes on the left; vocal tracks add the inspector on the right. */
+.pr-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.pr-main {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  min-width: 0;
+  min-height: 0;
+}
+
 .piano-roll-scroll {
   position: relative;
   overflow: auto;
@@ -82,6 +96,7 @@
   position: sticky;
   top: 0;
   z-index: 3;
+  cursor: pointer;
   height: 22px;
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);
@@ -414,4 +429,16 @@
   font-size: 0.75rem;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
+}
+
+/* The playhead, over the grid and ruler, under the sticky keyboard. */
+.pr-playhead {
+  position: absolute;
+  top: 0;
+  left: -1px;
+  z-index: 3;
+  width: 2px;
+  background: var(--text);
+  pointer-events: none;
+  will-change: transform;
 }

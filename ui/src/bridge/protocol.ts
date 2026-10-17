@@ -41,13 +41,19 @@ export type Command =
   | { type: "track.add"; kind?: "audio" | "instrument" | "vocal" | "bus"; preset?: string; plugin?: string; effect?: string }
   /** A vocal track's voicebank: the folder at path, or (without path) one the user picks. */
   | { type: "vocal.setVoice"; trackId: Id; path?: string }
+  /** Auto-pitch strength, 0 (flat) .. 1 (default) .. 2. A slider drag sends a gesture. */
+  | { type: "vocal.setExpression"; trackId: Id; strength: number; gesture?: Gesture }
+  /** Replaces one Vocal Editor curve of a clip (one undo step named by `action`). */
+  | { type: "clip.setCurve"; id: Id; param: CurveName; points: number[]; action?: string }
   | { type: "clip.addMidi"; trackId: Id; start: number; length: number }
-  /** Plays a note through the track's instrument (piano-roll feedback); not an edit. */
-  | { type: "track.audition"; id: Id; pitch: number; velocity?: number; durationMs?: number }
+  /** Plays a note through the track's instrument (piano-roll feedback); not an edit.
+      Vocal tracks sing it, with `lyric`. */
+  | { type: "track.audition"; id: Id; pitch: number; velocity?: number; durationMs?: number; lyric?: string }
   /** Replaces all notes of a MIDI clip; one undo step named by `action`. */
   /** A typed lyric line, split into one syllable per note (kana by mora, romaji converted):
-      onto the notes at `indices`, else onto every note from index `from` (default 0), in time order. */
-  | { type: "clip.setLyrics"; id: Id; text: string; from?: number; indices?: number[] }
+      onto the notes at `indices`, else onto every note from index `from` (default 0), in time order.
+      With `create`, syllables left over become new notes after the clip's last note. */
+  | { type: "clip.setLyrics"; id: Id; text: string; from?: number; indices?: number[]; create?: boolean }
   /** With length (seconds), the clip is resized in the same undo step (notes drawn past its end). */
   | { type: "clip.setNotes"; id: Id; notes: Note[]; action?: string; length?: number }
   | { type: "track.delete"; id: Id }
@@ -145,12 +151,33 @@ export type AudioClipState = ClipBase & {
 };
 
 /** A note. Times are in beats from the clip's content start (before offset).
-    On vocal tracks every note has a lyric (in kana, romaji, or "+" to hold the previous sound). */
-export type Note = { pitch: number; start: number; length: number; velocity: number; lyric?: string };
+    On vocal tracks every note has a lyric (in kana, romaji, or "+" to hold the previous sound),
+    and may set how it is sung; an absent value is automatic. */
+export type Note = {
+  pitch: number;
+  start: number;
+  length: number;
+  velocity: number;
+  lyric?: string;
+  /** Semitones either side (0 = none). */
+  vibratoDepth?: number;
+  /** Wobbles per second. */
+  vibratoRate?: number;
+  /** Seconds after the note starts. */
+  vibratoDelay?: number;
+  /** Seconds the pitch takes to move into this note. */
+  glide?: number;
+};
+
+/** The Vocal Editor's curves. pitch: cents added to the automatic pitch line; volume: dB;
+    the others -1..1 (gender: negative younger/brighter, positive deeper). */
+export type CurveName = "pitch" | "volume" | "gender" | "tension" | "breath";
 
 export type MidiClipState = ClipBase & {
   kind: "midi";
   notes: Note[];
+  /** Vocal clips: flat [beat, value, beat, value, ...] per curve, beats as for notes. */
+  curves?: Record<CurveName, number[]>;
 };
 
 export type ClipState = AudioClipState | MidiClipState;
@@ -203,6 +230,13 @@ export type VocalState = {
   rendered: number;
   /** Lyrics the voicebank has no sound for (sung on their vowel instead). */
   missing: string[];
+  /** Auto-pitch strength, 0..2 (1 = default). */
+  expression: number;
+  /** Key of the rendered pitch lines and waveform (ui/src/vocal/view.ts); changes when they do. */
+  view: string;
+  /** Per clip id, per note index: the voicebank sound the note starts and how many seconds
+      before the note it begins. Missing until the note's phrase has rendered. */
+  phonemes: Record<Id, ({ alias: string; lead: number } | null)[]>;
 };
 
 export type ProjectState = {
@@ -249,7 +283,7 @@ export type Replies = {
   "clip.addMidi": { id: Id };
   "clip.split": { id: Id };
   "clip.paste": { id: Id; ids: Id[] };
-  "clip.setLyrics": { assigned: number; unused: number };
+  "clip.setLyrics": { assigned: number; unused: number; created: number };
   "vocal.setVoice": { name?: string; cancelled?: boolean };
   "clip.duplicate": { id: Id; ids: Id[] };
 };

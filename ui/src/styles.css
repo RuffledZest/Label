@@ -76,6 +76,16 @@ dd {
   grid-template-rows: auto minmax(120px, 1fr) minmax(220px, 46vh) auto;
 }
 
+/* Expanded: the editor takes the arrangement's space too (the arrangement stays mounted, hidden). */
+.shell[data-editor-expanded="true"] {
+  grid-template-rows: auto 0 minmax(0, 1fr) auto;
+}
+
+.shell[data-editor-expanded="true"] > .arrange {
+  visibility: hidden;
+  overflow: hidden;
+}
+
 .shell-message {
   place-items: center;
   padding: 2rem;

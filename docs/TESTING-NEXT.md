@@ -6,7 +6,42 @@ Build first: `cmake --build --preset windows-debug`, then run
 
 ## Ready now
 
-### M3: First singing (new, 17 Oct) — waiting for your review
+### M4: Vocal Editor (new, 17 Oct) — waiting for your review
+Open a vocal clip (double-click it). The piano roll of a vocal track is now the Vocal Editor.
+
+- [ ] **See what she sings.** A white line over the notes is the pitch she actually sings (glides,
+      vibrato). Behind the notes along the bottom is her waveform. Above each note is the sound it
+      starts ("a く"); the tinted bar before a note is its consonant, sung just before the beat.
+- [ ] **Waveforms in the arrangement:** vocal clips now show the sung waveform behind their notes
+      (it appears once a phrase has rendered).
+- [ ] **Playhead in the editor:** it's the same playhead as the main timeline. Click or drag in the
+      editor's ruler to move it (snaps to the grid; Alt for free), then press Space.
+- [ ] **Hear notes while you drag them:** click a note, drag it up and down; she sings each pitch.
+      New notes and the keyboard sing too.
+- [ ] **Pitch pen (P, or the Pitch button):** drag over the notes to draw the pitch line (a scoop up
+      into a note, a fall at the end of a phrase). The dashed line is Label's automatic line. Alt-drag
+      (or right-drag) makes a stretch automatic again. N goes back to notes.
+- [ ] **Lanes under the grid:** Volume, Gender (younger ↔ deeper), Tension (soft ↔ pressed), Breath
+      (clean ↔ breathy). Drag to draw, Alt-drag to reset. Velocity is the last tab.
+- [ ] **Inspector (right):** Auto pitch for the whole track (0% flat, 100% default, 200% very
+      expressive). Select notes to set their Vibrato depth, rate, delay and Glide in. Values marked
+      "Auto" are Label's choice; "Auto" next to a value you set puts it back.
+- [ ] **Lyrics… now adds notes:** paste a whole verse onto one note and the extra syllables become
+      notes after it (untick "Add notes for extra syllables" to keep the old behaviour).
+- [ ] **Expand** (⤢ in the editor's header) gives the editor the whole window; again to restore.
+- [ ] Every stroke and slider drag is one undo step (Ctrl+Z). Save, reopen: it all comes back.
+
+Things to listen for and tell me: does the gender range go far enough, does breath sound like breath
+or like noise, is the default vibrato too much or too little, does a drawn scoop sound natural.
+
+Not in M4: editing phoneme timing by hand, English lyrics, splitting/merging notes, more than one clip
+in the editor at once (Pro features, see feature-spec.md).
+
+If Label ever crashes, it now leaves a note at `%LOCALAPPDATA%\Label\Crashes` saying where; send it
+to me. (M4 found and fixed one: two render threads reading the same voicebank sound could corrupt
+memory, more likely while dragging notes.)
+
+### M3: First singing (17 Oct) — reviewed, accepted
 **Teto is downloaded** (official site, terms checked: free for personal and doujin use, even paid
 streaming; never redistribute the voicebank itself). She's at
 `Downloads\Voicebanks\重音テト音声ライブラリー` (CV + VCV + extras, 1,245 sounds), unzipped with

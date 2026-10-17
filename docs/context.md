@@ -96,3 +96,16 @@ ecosystem, standalone + plugin modes.
   recordings (e.g. a future on-disk analysis cache) must live outside song bundles, so
   sharing a .label song never redistributes voice data. Other banks have their own terms;
   Label should show a bank's readme/terms file from the voice row (later).
+
+## Vocal Editor decisions (M4, 17 Oct 2026)
+- The owner shared a video of his own Synthesizer V workflow (a Teto song). Ideas taken from how he
+  works, never from SynthV's code or assets: the sung pitch line drawn over the notes, phonemes
+  above notes, the waveform behind them, the editor docked under the arrangement with tools on top
+  and settings at the side.
+- The editor stays docked under the arrangement (as he uses SynthV) and can expand to the whole
+  window. The architecture's "full-screen editor" is that expand button.
+- The editor's playhead is the song's playhead: the owner asked to see it and move it from the
+  editor's ruler instead of going back to the main timeline.
+- Pitch curves are stored as cents relative to the automatic line, so a drawn scoop follows its
+  notes when they move. Curves belong to the clip, in beats, like notes.
+- Gender: positive = deeper (formants down), as UTAU's g flag; the lane says "Younger ↔ Deeper".

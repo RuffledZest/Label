@@ -1,0 +1,224 @@
+import { useEffect, useRef, useState } from "react";
+import { send } from "../bridge/client";
+import type { Note, TrackState } from "../bridge/protocol";
+
+type Props = {
+  track: TrackState;
+  notes: Note[];
+  /** Indices of the selected notes. */
+  selected: Set<number>;
+  secondsPerBeat: number;
+  /** Shows a change while a slider moves (not saved yet). */
+  onPreview: (notes: Note[]) => void;
+  onCommit: (notes: Note[], action: string) => void;
+};
+
+type Field = "vibratoDepth" | "vibratoRate" | "vibratoDelay" | "glide";
+
+/** Label's automatic values (engine/vocal/utau/Synthesizer.cpp: basePitchAt, pitchAt), shown when a
+    note doesn't set its own. */
+function automatic(field: Field, note: Note, previous: Note | undefined, secondsPerBeat: number, strength: number) {
+  const length = note.length * secondsPerBeat;
+  switch (field) {
+    case "vibratoDepth":
+      return length >= 0.45 ? 0.22 * strength : 0;
+    case "vibratoRate":
+      return 5.6;
+    case "vibratoDelay":
+      return Math.min(0.3, 0.5 * length);
+    case "glide": {
+      if (!previous || previous.pitch === note.pitch) return 0;
+      return (Math.min(0.05, 0.3 * previous.length * secondsPerBeat) + Math.min(0.08, 0.3 * length)) * strength;
+    }
+  }
+}
+
+const FIELDS: { field: Field; label: string; min: number; max: number; step: number; format: (v: number) => string }[] = [
+  { field: "vibratoDepth", label: "Vibrato depth", min: 0, max: 1.5, step: 0.01, format: (v) => `±${v.toFixed(2)} st` },
+  { field: "vibratoRate", label: "Vibrato rate", min: 3, max: 9, step: 0.1, format: (v) => `${v.toFixed(1)} Hz` },
+  { field: "vibratoDelay", label: "Vibrato delay", min: 0, max: 1.5, step: 0.01, format: (v) => `${Math.round(v * 1000)} ms` },
+  { field: "glide", label: "Glide in", min: 0, max: 0.5, step: 0.005, format: (v) => `${Math.round(v * 1000)} ms` },
+];
+
+/**
+ * The Vocal Editor's side panel: the track's auto-pitch strength, and how the selected notes are
+ * sung (vibrato and the glide into each note). A value the user hasn't set shows Label's
+ * automatic choice, marked "Auto".
+ */
+export function VocalInspector({ track, notes, selected, secondsPerBeat, onPreview, onCommit }: Props) {
+  const strength = track.vocal?.expression ?? 1;
+  const indices = [...selected].filter((i) => notes[i]).sort((a, b) => notes[a].start - notes[b].start);
+  const byTime = notes.map((_, i) => i).sort((a, b) => notes[a].start - notes[b].start);
+  const previousOf = (i: number) => {
+    const at = byTime.indexOf(i);
+    return at > 0 ? notes[byTime[at - 1]] : undefined;
+  };
+
+  /** The selection with one field set (undefined: back to automatic). */
+  const withField = (field: Field, value: number | undefined) =>
+    notes.map((n, i) => {
+      if (!selected.has(i)) return n;
+      const next = { ...n };
+      if (value === undefined) delete next[field];
+      else next[field] = value;
+      return next;
+    });
+
+  const anySet = indices.some((i) => FIELDS.some(({ field }) => notes[i][field] !== undefined));
+
+  return (
+    <aside className="pr-inspector" aria-label="Vocal settings">
+      <section>
+        <h3>Track</h3>
+        <StrengthSlider trackId={track.id} value={strength} />
+      </section>
+
+      <section>
+        <h3>{indices.length === 0 ? "Note" : indices.length === 1 ? `Note “${notes[indices[0]].lyric ?? ""}”` : `${indices.length} notes`}</h3>
+        {indices.length === 0 ? (
+          <p className="pr-inspector-empty">Select notes to shape their vibrato and glide.</p>
+        ) : (
+          <>
+            {FIELDS.map(({ field, label, min, max, step, format }) => {
+              const own = indices.map((i) => notes[i][field]);
+              const isAuto = own.every((v) => v === undefined);
+              const lead = indices[0];
+              const value = own.find((v) => v !== undefined) ?? automatic(field, notes[lead], previousOf(lead), secondsPerBeat, strength);
+              const mixed = new Set(own.map((v, k) => v ?? automatic(field, notes[indices[k]], previousOf(indices[k]), secondsPerBeat, strength).toFixed(3))).size > 1;
+              return (
+                <Slider
+                  key={field}
+                  label={label}
+                  min={min}
+                  max={max}
+                  step={step}
+                  value={value}
+                  text={mixed ? "Mixed" : format(value)}
+                  auto={isAuto}
+                  onInput={(v) => onPreview(withField(field, v))}
+                  onCommit={(v) => onCommit(withField(field, v), `Change ${label}`)}
+                  onReset={isAuto ? undefined : () => onCommit(withField(field, undefined), `Automatic ${label}`)}
+                />
+              );
+            })}
+            <button
+              type="button"
+              className="text-button pr-inspector-reset"
+              disabled={!anySet}
+              onClick={() => onCommit(FIELDS.reduce((acc, { field }) => acc.map((n, i) => {
+                if (!selected.has(i)) return n;
+                const next = { ...n };
+                delete next[field];
+                return next;
+              }), notes), "Automatic Expression")}
+            >
+              Reset to automatic
+            </button>
+          </>
+        )}
+      </section>
+    </aside>
+  );
+}
+
+/** A labelled range input that previews while dragging and commits once on release. */
+function Slider(props: {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  text: string;
+  auto: boolean;
+  onInput: (value: number) => void;
+  onCommit: (value: number) => void;
+  onReset?: () => void;
+}) {
+  const [live, setLive] = useState<number | null>(null);
+  const pending = useRef<number | null>(null);
+  const commit = () => {
+    if (pending.current === null) return;
+    props.onCommit(pending.current);
+    pending.current = null;
+    setLive(null);
+  };
+
+  return (
+    <label className="pr-slider" data-auto={props.auto && live === null}>
+      <span className="pr-slider-label">
+        {props.label}
+        {props.auto && live === null && <span className="pr-auto">Auto</span>}
+      </span>
+      <span className="pr-slider-value">{live === null ? props.text : props.text === "Mixed" ? "" : props.text}</span>
+      <input
+        type="range"
+        min={props.min}
+        max={props.max}
+        step={props.step}
+        value={live ?? props.value}
+        onChange={(e) => {
+          const v = Number(e.currentTarget.value);
+          pending.current = v;
+          setLive(v);
+          props.onInput(v);
+        }}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+        onKeyDown={(e) => e.stopPropagation()}
+      />
+      {props.onReset && (
+        <button type="button" className="pr-slider-reset" title="Back to automatic" aria-label={`${props.label}: back to automatic`} onClick={(e) => {
+          e.preventDefault();
+          props.onReset!();
+        }}>
+          Auto
+        </button>
+      )}
+    </label>
+  );
+}
+
+/** Auto-pitch strength: 0% flat steps, 100% Label's default, 200% exaggerated. One drag is one undo step. */
+function StrengthSlider({ trackId, value }: { trackId: string; value: number }) {
+  const [live, setLive] = useState<number | null>(null);
+  const dragging = useRef(false);
+  const started = useRef(false); // a drag's first change opens the undo step, the rest join it
+  useEffect(() => {
+    if (!dragging.current) setLive(null);
+  }, [value]);
+  const shown = live ?? value;
+
+  const sendValue = (strength: number, gesture: "start" | "update" | "end") => send({ type: "vocal.setExpression", trackId, strength, gesture });
+
+  return (
+    <label className="pr-slider">
+      <span className="pr-slider-label">Auto pitch</span>
+      <span className="pr-slider-value">{Math.round(shown * 100)}%</span>
+      <input
+        type="range"
+        min={0}
+        max={2}
+        step={0.05}
+        value={shown}
+        aria-valuetext={`${Math.round(shown * 100)}%: ${shown < 0.05 ? "flat" : shown < 0.95 ? "subtle" : shown <= 1.05 ? "default" : "expressive"}`}
+        onPointerDown={() => {
+          dragging.current = true;
+          started.current = false;
+        }}
+        onChange={(e) => {
+          const v = Number(e.currentTarget.value);
+          setLive(v);
+          sendValue(v, dragging.current && started.current ? "update" : "start");
+          started.current = dragging.current;
+        }}
+        onPointerUp={(e) => {
+          dragging.current = false;
+          if (started.current) sendValue(Number(e.currentTarget.value), "end");
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+      />
+      <span className="pr-slider-hint">Glides, vibrato and natural wobble: 0% sings flat steps.</span>
+    </label>
+  );
+}

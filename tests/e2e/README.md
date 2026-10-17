@@ -15,6 +15,10 @@ node tests/e2e/run-all.mjs
 | `ui-test.mjs` | Drag (snaps to grid), drag between tracks, trim, ruler seek + S to split, Delete, Ctrl+Z, dropping a file from disk, Space. |
 | `crash-test.mjs` | Edit, hard-kill, relaunch, recover: the work and tempo come back. |
 | `dialog-test.mjs` | Closing with unsaved work asks first; Don't Save quits cleanly; the crash-recovery dialog restores. |
+| `m2-beat-test.mjs`, `m3-song-test.mjs` | The M2 and M3 "done when" checks (a beat exported as 24-bit WAV; a typed lyric line sung in time with it). |
+| `m4-editor-test.mjs` | The M4 "done when": a verse pasted, shaped and tuned entirely in the Vocal Editor (note drags with sung audition, ruler seek, pitch pen, volume/gender lanes, Alt-drag reset, per-note vibrato, auto pitch, undo/redo, expand), then saved, reopened and exported with all of it intact. |
+
+Other suites (`edit-test`, `selection-test`, `vocal-test`, `pianoroll-test`, `export-test`, `mixer-test`, `sends-test`, `vst3-test`, `settings-test`) cover the features their names say. The curve maths of the Vocal Editor has fast logic tests in `tests/ui` (`node --test tests/ui/curves.test.ts`, also run in CI).
 
 Window-level checks (PowerShell, screen sampling):
 
