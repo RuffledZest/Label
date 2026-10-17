@@ -6,3 +6,6 @@
 	path = external/JUCE
 	url = https://github.com/juce-framework/JUCE.git
 	ignore = dirty
+[submodule "external/World"]
+	path = external/World
+	url = https://github.com/mmorise/World.git

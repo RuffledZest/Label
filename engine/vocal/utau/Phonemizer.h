@@ -1,0 +1,32 @@
+#pragma once
+
+#include "vocal/core/VocalNotes.h"
+#include "vocal/utau/Voicebank.h"
+
+namespace label::vocal
+{
+
+/** One sound from the voicebank, sung over one or more notes (a "+" lyric extends
+    the sound before it onto the next note, which then only changes the pitch). */
+struct Unit
+{
+    const OtoEntry* oto = nullptr;  // nullptr: the bank has nothing for this lyric (silent)
+    juce::String alias;
+    size_t firstNote = 0, lastNote = 0;
+};
+
+/** The Japanese phonemizer: picks a voicebank sound for each note of a phrase.
+
+    For a lyric (converted to hiragana, see Kana.h) it tries, in order:
+      - VCV, joined to the previous vowel: "a か" (or "- か" at a phrase's start),
+      - CV: "か",
+    each first with the bank's prefix.map text for the note's pitch, then without.
+    The lyric as typed is tried before its kana form, so banks with romaji or
+    English aliases work too. CV banks only have the "か" form; VCV banks sound
+    smoother because each sound already contains the join from the previous vowel.
+
+    If nothing matches, it falls back to the lyric's plain vowel ("あ") so the line
+    keeps going, and adds the lyric to `missing`. */
+std::vector<Unit> phonemize (const Voicebank&, const Phrase&, juce::StringArray& missing);
+
+} // namespace label::vocal

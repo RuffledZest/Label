@@ -24,7 +24,12 @@ target_sources(LabelApp PRIVATE
     daw/ProjectFormat.cpp
     daw/Recovery.cpp
     daw/Session.cpp
-    dsp/Limiter.cpp)
+    dsp/Limiter.cpp
+    vocal/utau/Kana.cpp
+    vocal/utau/Phonemizer.cpp
+    vocal/utau/Synthesizer.cpp
+    vocal/utau/TextEncoding.cpp
+    vocal/utau/Voicebank.cpp)
 
 target_include_directories(LabelApp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
@@ -54,8 +59,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(LabelApp PRIVATE atomic) # Tracktion Engine needs libatomic on Linux
 endif()
 
+if(APPLE)
+    target_link_libraries(LabelApp PRIVATE iconv) # Shift-JIS voicebank text (vocal/utau/TextEncoding)
+endif()
+
 target_link_libraries(LabelApp
     PRIVATE
+        label_world
         tracktion::tracktion_core
         tracktion::tracktion_engine
         tracktion::tracktion_graph
@@ -65,3 +75,8 @@ target_link_libraries(LabelApp
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# Source files are UTF-8 (the vocal code has Japanese kana in string literals).
+if(MSVC)
+    target_compile_options(LabelApp PRIVATE /utf-8)
+endif()

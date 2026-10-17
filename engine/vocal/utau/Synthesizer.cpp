@@ -1,0 +1,516 @@
+#include "vocal/utau/Synthesizer.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+
+#include <world/cheaptrick.h>
+#include <world/d4c.h>
+#include <world/harvest.h>
+#include <world/synthesis.h>
+
+namespace label::vocal
+{
+
+namespace
+{
+    constexpr double frameSeconds = framePeriodMs / 1000.0;
+    constexpr double marginMs = 30.0;          // extra audio read around a sound, so analysis has context
+    constexpr double releaseSeconds = 0.06;    // fade after a phrase's last note
+    constexpr double silentLogPower = -36.0;   // ln of a power spectrum value that is effectively silence
+
+    double midiToHz (double note)               { return 440.0 * std::pow (2.0, (note - 69.0) / 12.0); }
+    double smoothstep (double x)                { x = juce::jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); }
+
+    /** Reads [startMs, endMs) of a file as mono at voiceSampleRate. */
+    std::vector<double> readMono (const juce::File& file, double startMs, double endMs, double* fileLengthMs)
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+
+        if (reader == nullptr || reader->sampleRate <= 0)
+            return {};
+
+        const auto rate = reader->sampleRate;
+        *fileLengthMs = (double) reader->lengthInSamples / rate * 1000.0;
+
+        const auto first = juce::jlimit<juce::int64> (0, reader->lengthInSamples, (juce::int64) std::floor (startMs / 1000.0 * rate));
+        const auto last = juce::jlimit<juce::int64> (first, reader->lengthInSamples, (juce::int64) std::ceil (endMs / 1000.0 * rate));
+        const auto count = (int) (last - first);
+
+        if (count <= 0)
+            return {};
+
+        juce::AudioBuffer<float> buffer ((int) reader->numChannels, count);
+        reader->read (&buffer, 0, count, first, true, true);
+
+        std::vector<float> mono ((size_t) count, 0.0f);
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            juce::FloatVectorOperations::addWithMultiply (mono.data(), buffer.getReadPointer (ch), 1.0f / (float) buffer.getNumChannels(), count);
+
+        if (std::abs (rate - voiceSampleRate) > 0.5)
+        {
+            // Resample to the render rate (a few banks are recorded at 48 or 96 kHz).
+            const auto ratio = rate / voiceSampleRate;
+            const auto outCount = (int) std::floor (count / ratio);
+            std::vector<float> resampled ((size_t) juce::jmax (0, outCount));
+            juce::Interpolators::WindowedSinc interpolator;
+            interpolator.process (ratio, mono.data(), resampled.data(), outCount);
+            mono = std::move (resampled);
+        }
+
+        return { mono.begin(), mono.end() };
+    }
+
+    std::string keyFor (const OtoEntry& oto)
+    {
+        return (oto.file.getFullPathName() + "|" + juce::String (oto.file.getLastModificationTime().toMilliseconds())
+                + "|" + juce::String (oto.offset) + "|" + juce::String (oto.cutoff)).toStdString();
+    }
+}
+
+//==============================================================================
+std::shared_ptr<const SoundAnalysis> AnalysisCache::analyse (const OtoEntry& oto)
+{
+    // First learn the file's length (a positive cutoff counts from the end), then read the
+    // sound with a little context either side.
+    double fileLengthMs = 0;
+    readMono (oto.file, 0, 0, &fileLengthMs); // reads nothing; sets the length if the file opens
+
+    if (fileLengthMs <= 0)
+        return nullptr;
+
+    const auto lengthMs = oto.lengthMs (fileLengthMs);
+
+    if (lengthMs < framePeriodMs * 2)
+        return nullptr;
+
+    const auto readStart = std::max (0.0, oto.offset - marginMs);
+    const auto leadMs = oto.offset - readStart;
+    auto x = readMono (oto.file, readStart, oto.offset + lengthMs + marginMs, &fileLengthMs);
+
+    if (x.size() < 64)
+        return nullptr;
+
+    const auto fs = (int) voiceSampleRate;
+    const auto length = (int) x.size();
+
+    HarvestOption harvest;
+    InitializeHarvestOption (&harvest);
+    harvest.frame_period = framePeriodMs;
+    harvest.f0_floor = 70.0;
+    harvest.f0_ceil = 1000.0;
+
+    const auto allFrames = GetSamplesForHarvest (fs, length, framePeriodMs);
+    std::vector<double> times ((size_t) allFrames), f0 ((size_t) allFrames);
+    Harvest (x.data(), length, fs, &harvest, times.data(), f0.data());
+
+    CheapTrickOption cheapTrick;
+    InitializeCheapTrickOption (fs, &cheapTrick);
+    const auto fftSize = cheapTrick.fft_size;
+    const auto bins = fftSize / 2 + 1;
+
+    std::vector<double> spectrumData ((size_t) allFrames * (size_t) bins), aperiodicityData ((size_t) allFrames * (size_t) bins);
+    std::vector<double*> spectrumRows ((size_t) allFrames), aperiodicityRows ((size_t) allFrames);
+
+    for (int i = 0; i < allFrames; ++i)
+    {
+        spectrumRows[(size_t) i] = spectrumData.data() + (size_t) i * (size_t) bins;
+        aperiodicityRows[(size_t) i] = aperiodicityData.data() + (size_t) i * (size_t) bins;
+    }
+
+    CheapTrick (x.data(), length, fs, times.data(), f0.data(), allFrames, &cheapTrick, spectrumRows.data());
+
+    D4COption d4c;
+    InitializeD4COption (&d4c);
+    D4C (x.data(), length, fs, times.data(), f0.data(), allFrames, fftSize, &d4c, aperiodicityRows.data());
+
+    // Keep only the frames of the sound itself (drop the context margins).
+    const auto firstFrame = juce::jlimit (0, allFrames - 1, (int) std::lround (leadMs / framePeriodMs));
+    const auto frames = juce::jlimit (1, allFrames - firstFrame, (int) std::ceil (lengthMs / framePeriodMs) + 1);
+
+    auto result = std::make_shared<SoundAnalysis>();
+    result->frames = frames;
+    result->bins = bins;
+    result->fftSize = fftSize;
+    result->lengthMs = lengthMs;
+    result->f0.assign (f0.begin() + firstFrame, f0.begin() + firstFrame + frames);
+    result->logSpectrum.resize ((size_t) frames * (size_t) bins);
+    result->aperiodicity.resize ((size_t) frames * (size_t) bins);
+
+    for (int i = 0; i < frames; ++i)
+    {
+        const auto* sp = spectrumRows[(size_t) (firstFrame + i)];
+        const auto* ap = aperiodicityRows[(size_t) (firstFrame + i)];
+        auto* logOut = result->logSpectrum.data() + (size_t) i * (size_t) bins;
+        auto* apOut = result->aperiodicity.data() + (size_t) i * (size_t) bins;
+
+        for (int b = 0; b < bins; ++b)
+        {
+            logOut[b] = (float) std::log (std::max (sp[b], 1e-16));
+            apOut[b] = (float) ap[b];
+        }
+    }
+
+    std::vector<double> voiced;
+    for (auto hz : result->f0)
+        if (hz > 0)
+            voiced.push_back (hz);
+
+    if (! voiced.empty())
+    {
+        std::nth_element (voiced.begin(), voiced.begin() + (std::ptrdiff_t) (voiced.size() / 2), voiced.end());
+        result->medianF0 = voiced[voiced.size() / 2];
+    }
+
+    return result;
+}
+
+std::shared_ptr<const SoundAnalysis> AnalysisCache::get (const OtoEntry& oto)
+{
+    const auto key = keyFor (oto);
+    std::promise<std::shared_ptr<const SoundAnalysis>> promise;
+    std::shared_future<std::shared_ptr<const SoundAnalysis>> future;
+    bool mine = false;
+
+    {
+        const std::scoped_lock sl (lock);
+
+        if (auto it = slots.find (key); it != slots.end())
+        {
+            recent.splice (recent.begin(), recent, it->second.lru);
+            future = it->second.result;
+        }
+        else
+        {
+            future = promise.get_future().share();
+            recent.push_front (key);
+            slots.emplace (key, Slot { future, 0, false, recent.begin() });
+            mine = true;
+        }
+    }
+
+    if (! mine)
+        return future.get();
+
+    std::shared_ptr<const SoundAnalysis> result;
+
+    try
+    {
+        result = analyse (oto);
+    }
+    catch (...)
+    {
+        result = nullptr;
+    }
+
+    promise.set_value (result);
+
+    const std::scoped_lock sl (lock);
+
+    if (auto it = slots.find (key); it != slots.end())
+    {
+        it->second.ready = true;
+        it->second.bytes = result != nullptr ? result->bytes() : 0;
+        total += it->second.bytes;
+    }
+
+    // Over the limit: forget the least recently used finished analyses.
+    for (auto it = recent.end(); total > limit && it != recent.begin();)
+    {
+        --it;
+        auto slot = slots.find (*it);
+
+        if (slot == slots.end() || ! slot->second.ready || *it == key)
+            continue;
+
+        total -= slot->second.bytes;
+        slots.erase (slot);
+        it = recent.erase (it);
+    }
+
+    return result;
+}
+
+size_t AnalysisCache::bytesUsed() const
+{
+    const std::scoped_lock sl (lock);
+    return total;
+}
+
+//==============================================================================
+double pitchAt (const Phrase& phrase, double t)
+{
+    if (phrase.empty())
+        return 60.0;
+
+    // The note sounding at t (before the first note: the first; after the last: the last).
+    size_t index = 0;
+    while (index + 1 < phrase.size() && phrase[index + 1].start <= t)
+        ++index;
+
+    auto pitch = (double) phrase[index].pitch;
+
+    // Glide into a new note: starts a little before it (the singer anticipates) and settles after.
+    for (size_t j = 1; j < phrase.size(); ++j)
+    {
+        const auto& before = phrase[j - 1];
+        const auto& note = phrase[j];
+
+        if (before.pitch == note.pitch)
+            continue;
+
+        const auto lead = std::min (0.05, 0.3 * before.length());
+        const auto settle = std::min (0.08, 0.3 * note.length());
+        const auto from = note.start - lead, to = note.start + settle;
+
+        if (t >= from && t < to)
+            pitch = before.pitch + (note.pitch - before.pitch) * smoothstep ((t - from) / (to - from));
+    }
+
+    // Vibrato on long notes: begins after the note has settled, fades in, rate 5.6 Hz, ±0.22 semitones.
+    const auto& note = phrase[index];
+
+    if (note.length() >= 0.45 && t >= note.start && t < note.end)
+    {
+        const auto onset = note.start + std::min (0.3, 0.5 * note.length());
+
+        if (t > onset)
+        {
+            const auto depth = 0.22 * smoothstep ((t - onset) / 0.2) * smoothstep ((note.end - t) / 0.06);
+            pitch += depth * std::sin (juce::MathConstants<double>::twoPi * 5.6 * (t - onset));
+        }
+    }
+
+    return pitch;
+}
+
+namespace
+{
+    /** Where one sound sits in a phrase (seconds on the timeline) and how it fades. */
+    struct Placement
+    {
+        std::shared_ptr<const SoundAnalysis> sound;
+        double begin = 0, end = 0;      // the stretch of timeline it covers
+        double fadeIn = 0, fadeOut = 0; // crossfade lengths at either end
+        double consonant = 0;           // seconds that play unstretched
+        size_t firstNote = 0, lastNote = 0;
+    };
+
+    std::vector<Placement> place (const Phrase& phrase, const std::vector<Unit>& units, AnalysisCache& cache)
+    {
+        std::vector<Placement> placed;
+
+        // Preutterance and overlap as UTAU uses them, shortened when the previous note is
+        // too short to give its time away (fast passages).
+        struct Timing { double pre, overlap; };
+        std::vector<Timing> timing;
+
+        for (size_t u = 0; u < units.size(); ++u)
+        {
+            const auto* oto = units[u].oto;
+            auto pre = oto != nullptr ? oto->preutterance / 1000.0 : 0.0;
+            auto overlap = oto != nullptr ? oto->overlap / 1000.0 : 0.0;
+
+            if (u > 0)
+            {
+                const auto previousLength = phrase[units[u].firstNote].start - phrase[units[u - 1].firstNote].start;
+                const auto maxPre = 0.5 * previousLength;
+
+                if (pre > maxPre && pre > 0)
+                {
+                    overlap *= maxPre / pre;
+                    pre = maxPre;
+                }
+            }
+
+            timing.push_back ({ std::max (0.0, pre), std::max (0.0, overlap) });
+        }
+
+        for (size_t u = 0; u < units.size(); ++u)
+        {
+            Placement p;
+            p.firstNote = units[u].firstNote;
+            p.lastNote = units[u].lastNote;
+            p.sound = units[u].oto != nullptr ? cache.get (*units[u].oto) : nullptr;
+            p.consonant = units[u].oto != nullptr ? units[u].oto->consonant / 1000.0 : 0.0;
+
+            const auto start = phrase[p.firstNote].start;
+            p.begin = start - timing[u].pre;
+            p.fadeIn = std::max (0.005, timing[u].overlap);
+
+            if (u + 1 < units.size())
+            {
+                const auto nextBegin = phrase[units[u + 1].firstNote].start - timing[u + 1].pre;
+                p.fadeOut = std::max (0.005, timing[u + 1].overlap);
+                p.end = nextBegin + p.fadeOut;
+            }
+            else
+            {
+                p.fadeOut = releaseSeconds;
+                p.end = phrase[p.lastNote].end + releaseSeconds * 0.5;
+            }
+
+            p.end = std::max ({ p.end, start + 0.02, p.begin + 0.03 });
+            placed.push_back (std::move (p));
+        }
+
+        return placed;
+    }
+
+    /** Which point of the recording plays at `t`: the consonant 1:1, then the rest
+        stretched (never squeezed) to fill the placement. */
+    double sourceSeconds (const Placement& p, double t)
+    {
+        const auto available = p.sound->lengthMs / 1000.0;
+        const auto into = t - p.begin;
+        const auto consonant = std::min (p.consonant, available);
+        const auto needed = p.end - p.begin;
+
+        double source = into;
+
+        if (into > consonant && needed > consonant)
+        {
+            const auto stretchable = std::max (frameSeconds, available - consonant);
+            const auto toFill = needed - consonant;
+            source = consonant + (into - consonant) * std::min (1.0, stretchable / toFill);
+        }
+
+        return juce::jlimit (0.0, std::max (0.0, available - frameSeconds), source);
+    }
+}
+
+RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, AnalysisCache& cache, juce::StringArray& missing,
+                             const std::atomic<bool>* cancel)
+{
+    RenderedPhrase result;
+
+    if (phrase.empty())
+        return result;
+
+    const auto units = phonemize (bank, phrase, missing);
+    const auto placed = place (phrase, units, cache);
+
+    int bins = 0, fftSize = 0;
+    for (const auto& p : placed)
+        if (p.sound != nullptr)
+            bins = p.sound->bins, fftSize = p.sound->fftSize;
+
+    if (bins == 0 || (cancel != nullptr && cancel->load()))
+        return result;
+
+    auto begin = phrase.front().start, end = phrase.back().end;
+    for (const auto& p : placed)
+        begin = std::min (begin, p.begin), end = std::max (end, p.end);
+
+    begin -= 0.01;
+    end += 0.01;
+
+    const auto frames = (int) std::ceil ((end - begin) / frameSeconds) + 1;
+    std::vector<double> f0 ((size_t) frames, 0.0);
+    std::vector<double> spectrumData ((size_t) frames * (size_t) bins), aperiodicityData ((size_t) frames * (size_t) bins);
+    std::vector<double*> spectrumRows ((size_t) frames), aperiodicityRows ((size_t) frames);
+    std::vector<double> logMix ((size_t) bins), apMix ((size_t) bins);
+
+    for (int k = 0; k < frames; ++k)
+    {
+        if (cancel != nullptr && (k & 255) == 0 && cancel->load())
+            return {};
+
+        const auto t = begin + k * frameSeconds;
+        auto* sp = spectrumRows[(size_t) k] = spectrumData.data() + (size_t) k * (size_t) bins;
+        auto* ap = aperiodicityRows[(size_t) k] = aperiodicityData.data() + (size_t) k * (size_t) bins;
+
+        std::fill (logMix.begin(), logMix.end(), 0.0);
+        std::fill (apMix.begin(), apMix.end(), 0.0);
+        double weightSum = 0, voicedWeight = 0, deviation = 0;
+
+        for (const auto& p : placed)
+        {
+            if (p.sound == nullptr || t < p.begin || t >= p.end)
+                continue;
+
+            const auto weight = std::min (1.0, (t - p.begin) / p.fadeIn) * std::min (1.0, (p.end - t) / p.fadeOut);
+
+            if (weight <= 0)
+                continue;
+
+            const auto& s = *p.sound;
+            const auto position = sourceSeconds (p, t) / frameSeconds;
+            const auto i0 = juce::jlimit (0, s.frames - 1, (int) std::floor (position));
+            const auto i1 = std::min (s.frames - 1, i0 + 1);
+            const auto frac = (float) juce::jlimit (0.0, 1.0, position - i0);
+
+            // The note being sung at t gives the loudness (MIDI velocity).
+            auto noteIndex = p.firstNote;
+            while (noteIndex < p.lastNote && phrase[noteIndex + 1].start <= t)
+                ++noteIndex;
+            const auto logGain = 2.0 * std::log (std::max (0.01f, phrase[noteIndex].velocity));
+
+            const auto* l0 = s.logSpectrum.data() + (size_t) i0 * (size_t) s.bins;
+            const auto* l1 = s.logSpectrum.data() + (size_t) i1 * (size_t) s.bins;
+            const auto* a0 = s.aperiodicity.data() + (size_t) i0 * (size_t) s.bins;
+            const auto* a1 = s.aperiodicity.data() + (size_t) i1 * (size_t) s.bins;
+
+            for (int b = 0; b < bins; ++b)
+            {
+                logMix[(size_t) b] += weight * (l0[b] + frac * (l1[b] - l0[b]) + logGain);
+                apMix[(size_t) b] += weight * (a0[b] + frac * (a1[b] - a0[b]));
+            }
+
+            const auto sourceF0 = s.f0[(size_t) (frac < 0.5f ? i0 : i1)];
+
+            if (sourceF0 > 0)
+            {
+                voicedWeight += weight;
+
+                // Half of the recording's own wobble around its pitch keeps it alive.
+                if (s.medianF0 > 0)
+                    deviation += weight * 0.5 * juce::jlimit (-1.0, 1.0, 12.0 * std::log2 (sourceF0 / s.medianF0));
+            }
+
+            weightSum += weight;
+        }
+
+        if (weightSum <= 1e-9)
+        {
+            std::fill (sp, sp + bins, std::exp (silentLogPower));
+            std::fill (ap, ap + bins, 1.0);
+            continue;
+        }
+
+        // Blend in the log domain (a crossfade between two vowels passes through the shapes in
+        // between); a fade from silence lowers the level instead.
+        const auto level = 2.0 * std::log (std::min (1.0, weightSum));
+
+        for (int b = 0; b < bins; ++b)
+        {
+            sp[b] = std::exp (logMix[(size_t) b] / weightSum + level);
+            ap[b] = juce::jlimit (0.0, 1.0, apMix[(size_t) b] / weightSum);
+        }
+
+        if (voicedWeight >= 0.5 * weightSum)
+            f0[(size_t) k] = midiToHz (pitchAt (phrase, t) + deviation / voicedWeight);
+    }
+
+    if (cancel != nullptr && cancel->load())
+        return {};
+
+    const auto fs = (int) voiceSampleRate;
+    const auto outLength = (int) ((frames - 1) * frameSeconds * fs) + 1;
+    std::vector<double> y ((size_t) outLength, 0.0);
+    Synthesis (f0.data(), frames, spectrumRows.data(), aperiodicityRows.data(), fftSize, framePeriodMs, fs, outLength, y.data());
+
+    result.start = begin;
+    result.audio.setSize (1, outLength);
+    auto* out = result.audio.getWritePointer (0);
+
+    for (int i = 0; i < outLength; ++i)
+        out[i] = (float) y[(size_t) i];
+
+    // Never start or end on a click.
+    const auto edge = std::min (outLength / 2, (int) (0.005 * fs));
+    result.audio.applyGainRamp (0, edge, 0.0f, 1.0f);
+    result.audio.applyGainRamp (outLength - edge, edge, 1.0f, 0.0f);
+    return result;
+}
+
+} // namespace label::vocal

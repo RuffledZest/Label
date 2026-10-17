@@ -17,6 +17,8 @@ target_sources(LabelTests PRIVATE
     unit/EffectsTests.cpp
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
+    unit/TestVoice.cpp
+    unit/VocalTests.cpp
     # Engine code under test
     ${CMAKE_SOURCE_DIR}/engine/daw/Effects.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Exporter.cpp
@@ -27,7 +29,12 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/ProjectFormat.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Recovery.cpp
-    ${CMAKE_SOURCE_DIR}/engine/dsp/Limiter.cpp)
+    ${CMAKE_SOURCE_DIR}/engine/dsp/Limiter.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Kana.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Phonemizer.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Synthesizer.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/utau/TextEncoding.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Voicebank.cpp)
 
 target_include_directories(LabelTests PRIVATE
     "${CMAKE_SOURCE_DIR}/engine"
@@ -44,12 +51,14 @@ target_compile_definitions(LabelTests PRIVATE
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     JUCE_PLUGINHOST_VST3=1
     LABEL_TEST_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/fixtures"
+    LABEL_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
     # Let JUCE's crash handler print a stack trace instead of doctest swallowing the crash.
     DOCTEST_CONFIG_NO_WINDOWS_SEH
     DOCTEST_CONFIG_NO_POSIX_SIGNALS)
 
 target_link_libraries(LabelTests
     PRIVATE
+        label_world
         tracktion::tracktion_core
         tracktion::tracktion_engine
         tracktion::tracktion_graph
@@ -62,5 +71,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(LabelTests PRIVATE atomic) # Tracktion Engine needs libatomic on Linux
 endif()
 
+if(APPLE)
+    target_link_libraries(LabelTests PRIVATE iconv)
+endif()
+
 add_dependencies(LabelTests LabelTestGain_VST3 LabelTestSynth_VST3)
 add_test(NAME unit COMMAND LabelTests)
+
+if(MSVC)
+    target_compile_options(LabelTests PRIVATE /utf-8) # sources are UTF-8 (kana in literals)
+endif()

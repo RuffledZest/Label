@@ -60,6 +60,7 @@ endforeach()
 
 add_subdirectory(external/JUCE)
 add_subdirectory(external/tracktion_engine/modules)
+add_subdirectory(cmake/world)
 add_subdirectory(ui)
 add_subdirectory(engine)
 

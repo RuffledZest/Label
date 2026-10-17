@@ -13,6 +13,7 @@ Every dependency Label uses, with its licence. Add a row whenever a dependency i
 | ↳ magic_enum, rigtorp, doctest | Utilities / tests inside Tracktion | MIT | bundled with Tracktion |
 | ↳ rpmalloc | Allocator inside Tracktion | Public domain / MIT | bundled with Tracktion |
 | Steinberg VST3 SDK 3.8.0 | Hosting VST3 plugins; also builds the test-only plugins in `tests/fixtures` | MIT | bundled with JUCE (`juce_audio_processors_headless/format_types/VST3_SDK`) · "VST" is a Steinberg trademark; see its usage guidelines before using the logo |
+| WORLD (M. Morise) | Voice analysis and resynthesis in Label's UTAU resampler (pitch, spectral envelope, aperiodicity) | Modified BSD (3-clause) | `external/World` · https://github.com/mmorise/World |
 | Microsoft WebView2 SDK 1.0.3485.44 | Headers + static loader for the Windows WebView (build-time) | BSD-3-Clause | NuGet `Microsoft.Web.WebView2` |
 | React 19 / React DOM | UI | MIT | npm |
 | Vite 8, @vitejs/plugin-react | UI build tooling (not shipped) | MIT | npm |
