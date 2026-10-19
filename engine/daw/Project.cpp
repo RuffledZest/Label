@@ -237,36 +237,64 @@ juce::Array<te::WaveAudioClip*> Project::importAudio (const juce::Array<juce::Fi
                                                       tracktion::TimePosition start,
                                                       juce::StringArray& errors)
 {
-    juce::Array<te::WaveAudioClip*> created;
-    auto& formats = edit->engine.getAudioFileFormatManager().readFormatManager;
+    return placeImport (prepareImport (files, getAudioFolder(), bundle, edit->engine.getAudioFileFormatManager().readFormatManager),
+                        targetTrack, start, errors);
+}
+
+std::vector<Project::PreparedImport> Project::prepareImport (const juce::Array<juce::File>& files, const juce::File& audioFolder,
+                                                             const juce::File& bundle, juce::AudioFormatManager& formats)
+{
+    std::vector<PreparedImport> prepared;
 
     for (const auto& file : files)
     {
+        PreparedImport item { file, file, 0.0, {} };
         std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
 
         if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0)
         {
-            errors.add (file.getFileName() + " isn't an audio file " LABEL_PRODUCT_NAME " can read.");
+            item.error = file.getFileName() + " isn't an audio file " LABEL_PRODUCT_NAME " can read.";
+            prepared.push_back (item);
             continue;
         }
 
-        const auto length = tracktion::TimeDuration::fromSeconds ((double) reader->lengthInSamples / reader->sampleRate);
+        item.seconds = (double) reader->lengthInSamples / reader->sampleRate;
         reader.reset();
 
         // Copy into the bundle so the song never depends on files elsewhere on disk.
-        auto source = file;
-
         if (! file.isAChildOf (bundle))
         {
-            source = getAudioFolder().getNonexistentChildFile (file.getFileNameWithoutExtension(), file.getFileExtension(), false);
+            item.source = audioFolder.getNonexistentChildFile (file.getFileNameWithoutExtension(), file.getFileExtension(), false);
 
-            if (! file.copyFileTo (source))
+            if (! file.copyFileTo (item.source))
             {
-                errors.add ("Couldn't copy " + file.getFileName() + " into the project.");
-                continue;
+                item.source.deleteFile(); // a partial copy (disk full)
+                item.error = "Couldn't copy " + file.getFileName() + " into the project.";
             }
         }
 
+        prepared.push_back (item);
+    }
+
+    return prepared;
+}
+
+juce::Array<te::WaveAudioClip*> Project::placeImport (const std::vector<PreparedImport>& prepared, te::AudioTrack* targetTrack,
+                                                      tracktion::TimePosition start, juce::StringArray& errors)
+{
+    juce::Array<te::WaveAudioClip*> created;
+
+    for (const auto& item : prepared)
+    {
+        if (item.error.isNotEmpty())
+        {
+            errors.add (item.error);
+            continue;
+        }
+
+        const auto& file = item.original;
+        const auto& source = item.source;
+        const auto length = tracktion::TimeDuration::fromSeconds (item.seconds);
         auto* track = targetTrack;
 
         if (track == nullptr)

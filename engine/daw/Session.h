@@ -80,7 +80,11 @@ private:
     void chooseAndSaveAs (Reply, std::function<void()> afterSave = {});
     void chooseAndImport (te::AudioTrack*, tracktion::TimePosition, Reply);
     void startExport (const Exporter::Settings&, const juce::File&, Reply);
-    juce::var importFiles (const juce::Array<juce::File>&, te::AudioTrack*, tracktion::TimePosition);
+    /** Copies the files into the song on the import thread, then places them (one undo step) and
+        replies { clipIds, warnings } or the reason nothing was imported. */
+    void importFiles (const juce::Array<juce::File>&, te::AudioTrack*, tracktion::TimePosition, Reply);
+    juce::ThreadPool importThread { juce::ThreadPoolOptions().withThreadName ("Label import").withNumberOfThreads (1) };
+    std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     juce::var recover (bool restore);
     juce::var openSong (const juce::File& path);
     juce::File lastFolder() const;

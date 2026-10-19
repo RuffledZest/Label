@@ -1,6 +1,8 @@
 #include "TestHelpers.h"
 #include "daw/Project.h"
 
+#include <thread>
+
 using namespace label;
 using namespace label::test;
 
@@ -139,4 +141,38 @@ TEST_CASE ("audio from another song is copied in when adopted (paste across song
 
     CHECK (clip->getSourceFileReference().getFile() == song->getAudioFolder().getChildFile ("Elsewhere.wav"));
     CHECK (song->getAudioFolder().getChildFile ("Elsewhere.wav").existsAsFile());
+}
+
+TEST_CASE ("importing copies on a worker thread and places the clips afterwards")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    const auto tone = writeSine (temp.dir.getChildFile ("Long tone.wav"), 3.0);
+    const auto text = temp.dir.getChildFile ("notes.wav");
+    text.replaceWithText ("not audio");
+
+    // The slow half off the message thread, as Session does it.
+    std::vector<Project::PreparedImport> prepared;
+    auto& formats = engine().getAudioFileFormatManager().readFormatManager;
+    std::thread worker ([&] { prepared = Project::prepareImport ({ tone, text }, song->getAudioFolder(), song->getBundle(), formats); });
+    worker.join();
+
+    REQUIRE (prepared.size() == 2);
+    CHECK (prepared[0].error.isEmpty());
+    CHECK (prepared[0].source.isAChildOf (song->getAudioFolder()));
+    CHECK (prepared[0].source.getSize() == tone.getSize());
+    CHECK (prepared[0].seconds == doctest::Approx (3.0).epsilon (0.001));
+    CHECK (prepared[1].error.contains ("notes.wav"));
+    CHECK_FALSE (song->getAudioFolder().getChildFile ("notes.wav").exists()); // not copied
+
+    // Nothing is in the song until it's placed.
+    CHECK (te::getAudioTracks (song->getEdit()).isEmpty());
+
+    juce::StringArray errors;
+    const auto clips = song->placeImport (prepared, nullptr, tracktion::TimePosition::fromSeconds (1.0), errors);
+    REQUIRE (clips.size() == 1);
+    CHECK (errors.size() == 1);
+    CHECK (clips[0]->getPosition().getStart().inSeconds() == doctest::Approx (1.0));
+    CHECK (clips[0]->getPosition().getLength().inSeconds() == doctest::Approx (3.0).epsilon (0.001));
+    CHECK (clips[0]->getTrack()->getName() == "Long tone");
 }

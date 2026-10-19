@@ -46,11 +46,30 @@ public:
     juce::Result saveAs (const juce::File& newBundle);
 
     /** Copies each file into audio/ and adds it as a clip. With no target track,
-        each file gets a new track named after it. Returns the clips created. */
+        each file gets a new track named after it. Returns the clips created.
+        (prepareImport then placeImport, both on this thread.) */
     juce::Array<te::WaveAudioClip*> importAudio (const juce::Array<juce::File>& files,
                                                  te::AudioTrack* targetTrack,
                                                  tracktion::TimePosition start,
                                                  juce::StringArray& errors);
+
+    /** A file ready to place: checked as audio and copied into the song (or why not). */
+    struct PreparedImport
+    {
+        juce::File original, source;
+        double seconds = 0;
+        juce::String error;
+    };
+
+    /** The slow half of an import, safe on a worker thread (large files take a while to copy):
+        reads each file's length and copies it into audioFolder unless it is already inside
+        bundle. Give it private copies of the files (see Session::importFiles). */
+    static std::vector<PreparedImport> prepareImport (const juce::Array<juce::File>& files, const juce::File& audioFolder,
+                                                      const juce::File& bundle, juce::AudioFormatManager&);
+
+    /** The quick half, on the message thread: tracks and clips for the prepared files. */
+    juce::Array<te::WaveAudioClip*> placeImport (const std::vector<PreparedImport>&, te::AudioTrack* targetTrack,
+                                                 tracktion::TimePosition start, juce::StringArray& errors);
 
     /** If a clip's audio lives outside this bundle (e.g. pasted from another song),
         copies it into audio/ and repoints the clip. */

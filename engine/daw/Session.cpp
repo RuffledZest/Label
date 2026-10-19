@@ -103,6 +103,8 @@ Session::Session (DawEngine& d, Emit e)
 
 Session::~Session()
 {
+    *alive = false;
+    importThread.removeAllJobs (false, 30000); // let a copy in progress finish (no half-copied files)
     stopTimer();
     cancelPendingUpdate();
 
@@ -669,7 +671,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (files.isEmpty())
             return chooseAndImport (track, start, std::move (reply));
 
-        return reply (importFiles (files, track, start));
+        return importFiles (files, track, start, std::move (reply));
     }
 
     // ---- Transport ---------------------------------------------------------
@@ -2029,25 +2031,69 @@ void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition st
             return reply (ok ({ { "cancelled", true } }));
 
         // The track may have been deleted while the dialog was open.
-        reply (importFiles (files, findClipTrack (trackId), start));
+        importFiles (files, findClipTrack (trackId), start, reply);
     });
 }
 
-juce::var Session::importFiles (const juce::Array<juce::File>& files, te::AudioTrack* track, tracktion::TimePosition start)
+void Session::importFiles (const juce::Array<juce::File>& files, te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
 {
-    beginEdit (files.size() == 1 ? "Import " + files.getFirst().getFileName() : "Import Audio");
+    // Copying a big file takes a while: it happens on the import thread, and the clips are placed
+    // (one undo step) once it's done. Paths are handed over as private copies: juce::File paths
+    // share their text between copies, and reading one as wide characters writes into it.
+    const auto privateCopy = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
+    juce::Array<juce::File> copies;
+    juce::int64 bytes = 0;
 
-    juce::StringArray errors;
-    const auto clips = project->importAudio (files, track, start, errors);
+    for (const auto& f : files)
+    {
+        copies.add (privateCopy (f));
+        bytes += f.getSize();
+    }
 
-    juce::Array<juce::var> ids;
-    for (auto* clip : clips)
-        ids.add (idOf (*clip));
+    if (bytes > 100 * 1024 * 1024)
+        emit ("app.notice", object ({ { "message", "Copying " + (files.size() == 1 ? files.getFirst().getFileName() : juce::String (files.size()) + " files")
+                                                   + " into the song..." } }));
 
-    if (clips.isEmpty())
-        return fail (errors.isEmpty() ? juce::String ("Nothing was imported.") : errors.joinIntoString ("\n"));
+    const auto name = files.size() == 1 ? "Import " + files.getFirst().getFileName() : juce::String ("Import Audio");
+    const auto trackId = track != nullptr ? juce::var (idOf (*track)) : juce::var();
+    auto* edit = &project->getEdit();
+    const auto audioFolder = privateCopy (project->getAudioFolder());
+    const auto bundle = privateCopy (project->getBundle());
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
 
-    return ok ({ { "clipIds", ids }, { "warnings", errors } });
+    importThread.addJob ([this, alive = alive, copies, audioFolder, bundle, &formats, name, trackId, start, edit, reply]
+    {
+        auto prepared = Project::prepareImport (copies, audioFolder, bundle, formats);
+
+        juce::MessageManager::callAsync ([this, alive, prepared = std::move (prepared), name, trackId, start, edit, reply]
+        {
+            if (! *alive)
+                return;
+
+            // The song was closed meanwhile: the copies belong to nothing.
+            if (project == nullptr || &project->getEdit() != edit)
+            {
+                for (const auto& item : prepared)
+                    if (item.source != item.original)
+                        item.source.deleteFile();
+
+                return reply (fail ("The song was closed before the import finished."));
+            }
+
+            beginEdit (name);
+            juce::StringArray errors;
+            const auto clips = project->placeImport (prepared, trackId.isVoid() ? nullptr : findClipTrack (trackId), start, errors);
+
+            juce::Array<juce::var> ids;
+            for (auto* clip : clips)
+                ids.add (idOf (*clip));
+
+            if (clips.isEmpty())
+                return reply (fail (errors.isEmpty() ? juce::String ("Nothing was imported.") : errors.joinIntoString ("\n")));
+
+            reply (ok ({ { "clipIds", ids }, { "warnings", errors } }));
+        });
+    });
 }
 
 void Session::handleDrop (const juce::var& payload)
@@ -2070,10 +2116,12 @@ void Session::handleDrop (const juce::var& payload)
     }
 
     auto* track = findClipTrack (payload["trackId"]);
-    const auto result = importFiles (files, track, seconds (payload["time"]));
 
-    if (! (bool) result["ok"] || result["warnings"].size() > 0)
-        emit ("app.notice", object ({ { "message", (bool) result["ok"] ? result["warnings"][0] : result["error"] } }));
+    importFiles (files, track, seconds (payload["time"]), [this] (juce::var result)
+    {
+        if (! (bool) result["ok"] || result["warnings"].size() > 0)
+            emit ("app.notice", object ({ { "message", (bool) result["ok"] ? result["warnings"][0] : result["error"] } }));
+    });
 }
 
 //==============================================================================

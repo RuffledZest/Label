@@ -77,8 +77,7 @@ project.json is version 3. Done-when check: tests/e2e/m2-beat-test.mjs (drums,
 bass and a VST3 synth exported as a 24-bit WAV). The owner's list of things to
 try is docs/TESTING-NEXT.md.
 
-Known gaps: import copies files on the message thread (fine for typical
-files; move to a worker for very large imports). VST3 plugins run in Label's
+Known gaps: VST3 plugins run in Label's
 process (a crashing plugin takes Label down; isolation is M5). No drum
 instrument yet: drums are audio clips.
 
@@ -163,7 +162,8 @@ portals (a list inside the mixer or track headers got clipped).
 Step 6 ASIO built 19 Oct 2026, waiting for the owner's review: JUCE_ASIO (headers shipped with JUCE,
 GPLv3 option), DawEngine (single-device drivers, all inputs open, main output pair routed through
 Tracktion's default wave output), Audio Settings UI. Tests: tests/e2e/asio-test.mjs (the laptop has
-Realtek ASIO), settings-test output pairs. Rule learned: e2e tests that touch audio settings must
+Realtek ASIO), settings-test output pairs.
+Imports copy files on a worker thread (Session::importFiles, Project::prepareImport/placeImport). Rule learned: e2e tests that touch audio settings must
 put back exactly what they found (they're the owner's real settings).
 
 Decisions made in M1 (owner-approved):

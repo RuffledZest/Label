@@ -87,9 +87,9 @@ const footer = await rect(".arrange-footer");
 const data = { items: [], files: [path.join(scratch, "media", "Drums.wav")], dragOperationsMask: 1 };
 for (const type of ["dragEnter", "dragOver", "drop"])
   await app.call("Input.dispatchDragEvent", { type, x: xAt(2), y: footer.top + 30, data });
-await sleep(800);
+// The file is copied into the song in the background; wait for its track.
 const tracksBefore = s.tracks.length;
-s = await state();
+for (let i = 0; i < 50 && (s = await state()).tracks.length === tracksBefore; i++) await sleep(100);
 check("dropping a WAV adds a track at the drop point", s.tracks.length === tracksBefore + 1 && Math.abs(s.tracks.at(-1).clips[0]?.start - 2) < 1e-9,
       `tracks=${s.tracks.length} start=${s.tracks.at(-1)?.clips[0]?.start}`);
 
