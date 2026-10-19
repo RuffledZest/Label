@@ -289,6 +289,42 @@ juce::Array<te::Clip*> Session::clipsIn (const juce::var& command) const
     return clips;
 }
 
+juce::StringArray Session::foldersIn (const juce::var& command) const
+{
+    juce::StringArray folders;
+    auto& edit = project->getEdit();
+
+    const auto add = [&] (const juce::var& id)
+    {
+        if (takes::findFolder (edit, id.toString()).has_value())
+            folders.addIfNotAlreadyThere (id.toString());
+    };
+
+    if (auto* ids = command["ids"].getArray())
+        for (const auto& id : *ids)
+            add (id);
+    else
+        add (command["id"]);
+
+    return folders;
+}
+
+void Session::adoptFolderAudio (takes::Folder& folder)
+{
+    const auto bundle = project->getBundle();
+
+    for (auto& take : folder.takes)
+    {
+        if (! take.file.existsAsFile() || take.file.isAChildOf (bundle))
+            continue;
+
+        const auto copy = project->getAudioFolder().getNonexistentChildFile (take.file.getFileNameWithoutExtension(), take.file.getFileExtension(), false);
+
+        if (take.file.copyFileTo (copy))
+            take.file = copy;
+    }
+}
+
 juce::Array<te::AudioTrack*> Session::clipTracks() const
 {
     juce::Array<te::AudioTrack*> tracks;
@@ -300,33 +336,59 @@ juce::Array<te::AudioTrack*> Session::clipTracks() const
     return tracks;
 }
 
-void Session::copyToClipboard (const juce::Array<Clip*>& clips, bool cut)
+void Session::copyToClipboard (const juce::Array<Clip*>& clips, const juce::StringArray& folders, bool cut)
 {
+    auto& edit = project->getEdit();
     const auto tracks = clipTracks();
-    auto from = clips.getFirst()->getPosition().getStart().inSeconds();
-    auto to = clips.getFirst()->getPosition().getEnd().inSeconds();
-    int top = std::numeric_limits<int>::max();
+
+    // Clips and take folders alike: where each lies, and on which track.
+    struct Item { double start, end; te::AudioTrack* track; Clip* clip; std::optional<takes::Folder> folder; };
+    std::vector<Item> items;
 
     for (auto* clip : clips)
-    {
-        from = std::min (from, clip->getPosition().getStart().inSeconds());
-        to = std::max (to, clip->getPosition().getEnd().inSeconds());
+        items.push_back ({ clip->getPosition().getStart().inSeconds(), clip->getPosition().getEnd().inSeconds(),
+                           dynamic_cast<te::AudioTrack*> (clip->getTrack()), clip, std::nullopt });
 
-        if (const auto index = tracks.indexOf (dynamic_cast<te::AudioTrack*> (clip->getTrack())); index >= 0)
+    for (const auto& id : folders)
+    {
+        te::AudioTrack* track = nullptr;
+
+        if (auto folder = takes::findFolder (edit, id, &track))
+            items.push_back ({ folder->start, folder->end, track, nullptr, folder });
+    }
+
+    if (items.empty())
+        return;
+
+    auto from = items.front().start, to = items.front().end;
+    int top = std::numeric_limits<int>::max();
+
+    for (const auto& item : items)
+    {
+        from = std::min (from, item.start);
+        to = std::max (to, item.end);
+
+        if (const auto index = tracks.indexOf (item.track); index >= 0)
             top = std::min (top, index);
     }
 
     // The clipboard holds each clip's whole state, so cut clips can still be pasted.
     clipboard.clear();
 
-    for (auto* clip : clips)
+    for (const auto& item : items)
     {
-        auto* track = clip->getTrack();
-        const auto index = tracks.indexOf (dynamic_cast<te::AudioTrack*> (track));
-        clipboard.push_back ({ te::ClipCopy::fromClip (*clip),
-                               track != nullptr ? juce::var (idOf (*track)) : juce::var(),
-                               index >= 0 && top != std::numeric_limits<int>::max() ? index - top : 0,
-                               clip->getPosition().getStart().inSeconds() - from });
+        const auto index = tracks.indexOf (item.track);
+        ClipboardItem entry;
+
+        if (item.clip != nullptr)
+            entry.copy = te::ClipCopy::fromClip (*item.clip);
+        else
+            entry.folder = takes::toState (*item.folder);
+
+        entry.trackId = item.track != nullptr ? juce::var (idOf (*item.track)) : juce::var();
+        entry.trackOffset = index >= 0 && top != std::numeric_limits<int>::max() ? index - top : 0;
+        entry.offset = item.start - from;
+        clipboard.push_back (std::move (entry));
     }
 
     std::stable_sort (clipboard.begin(), clipboard.end(), [] (const auto& a, const auto& b)
@@ -336,11 +398,16 @@ void Session::copyToClipboard (const juce::Array<Clip*>& clips, bool cut)
 
     // Paste without moving the playhead: a copy goes right after the originals, a cut back in place.
     pasteNext = cut ? from : to;
-    pasteMarker = project->getEdit().getTransport().getPosition().inSeconds();
+    pasteMarker = edit.getTransport().getPosition().inSeconds();
 
     if (cut)
+    {
         for (auto* clip : clips)
             clip->removeFromParent();
+
+        for (const auto& id : folders)
+            takes::remove (edit, id, &undo());
+    }
 }
 
 void Session::beginEdit (const juce::String& name)
@@ -533,12 +600,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     };
 
     if (type == "transport.play")     { play(); return reply (ok()); }
-    if (type == "transport.stop")     { transport.stop (false, false); return reply (ok()); }
+    if (type == "transport.stop")     { stopTransport(); return reply (ok()); }
 
     if (type == "transport.toggle")
     {
         if (transport.isPlaying())
-            transport.stop (false, false);
+            stopTransport();
         else
             play();
 
@@ -560,6 +627,36 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "transport.record")
         return reply (record());
+
+    if (type == "transport.setRange")
+    {
+        // { start, end } in seconds; without them the range goes.
+        if (c.hasProperty ("start") && c.hasProperty ("end"))
+        {
+            const auto from = juce::jmax (0.0, number (c["start"], 0.0)), to = number (c["end"], 0.0);
+
+            if (to - from < songend::minimumRange)
+                return reply (fail ("A range needs to be longer than that."));
+
+            songend::setRange (edit, juce::Range<double> (from, to));
+        }
+        else
+        {
+            songend::setRange (edit, std::nullopt);
+        }
+
+        songend::sync (edit);
+        triggerAsyncUpdate();
+        return reply (ok());
+    }
+
+    if (type == "transport.setPunch")
+    {
+        songend::setPunch (edit, (bool) c["on"]);
+        songend::sync (edit);
+        triggerAsyncUpdate();
+        return reply (ok());
+    }
 
     if (type == "transport.setCountIn")
     {
@@ -1167,7 +1264,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             auto* track = tracks[juce::jlimit (0, tracks.size() - 1, top + item.trackOffset)];
 
-            if (auto* pasted = te::insertClipCopy (*track, item.copy.withNewItemID (edit)))
+            if (item.folder.isValid())
+            {
+                auto folder = takes::fromState (item.folder);
+                folder.id = takes::newId (edit);
+                folder = takes::shifted (folder, at + item.offset - folder.start);
+                adoptFolderAudio (folder);
+                takes::store (*track, folder, &undo());
+                ids.add (folder.id);
+                continue;
+            }
+
+            if (auto* pasted = te::insertClipCopy (*track, item.copy->withNewItemID (edit)))
             {
                 project->adoptClipAudio (*pasted);
                 pasted->setStart (tracktion::TimePosition::fromSeconds (at + item.offset), false, true);
@@ -1194,6 +1302,15 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
             for (const auto& m : *c["moves"].getArray())
             {
+                te::AudioTrack* owner = nullptr;
+
+                if (auto folder = takes::findFolder (edit, m["id"].toString(), &owner))
+                {
+                    auto* target = m["trackId"].isVoid() ? owner : findClipTrack (m["trackId"]);
+                    takes::store (target != nullptr ? *target : *owner, takes::shifted (*folder, number (m["start"], folder->start) - folder->start), &undo());
+                    continue;
+                }
+
                 auto* clip = findClip (m["id"]);
 
                 if (clip == nullptr)
@@ -1210,18 +1327,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         const auto clips = clipsIn (c);
+        const auto folders = foldersIn (c);
 
-        if (clips.isEmpty())
+        if (clips.isEmpty() && folders.isEmpty())
             return reply (fail ("That clip no longer exists."));
 
-        const auto plural = clips.size() > 1;
+        const auto plural = clips.size() + folders.size() > 1;
 
         if (type == "clip.copy" || type == "clip.cut")
         {
             if (type == "clip.cut")
                 beginEdit (plural ? "Cut Clips" : "Cut Clip");
 
-            copyToClipboard (clips, type == "clip.cut");
+            copyToClipboard (clips, folders, type == "clip.cut");
             triggerAsyncUpdate(); // canPaste changed
             return reply (ok());
         }
@@ -1233,11 +1351,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             for (auto* clip : clips)
                 clip->removeFromParent();
 
+            for (const auto& id : folders)
+                takes::remove (edit, id, &undo());
+
             return reply (ok());
         }
 
         // Duplicate: the group's copy goes right after the group, each clip on its own track.
-        auto from = clips.getFirst()->getPosition().getStart(), to = clips.getFirst()->getPosition().getEnd();
+        std::vector<std::pair<takes::Folder, te::AudioTrack*>> folderCopies;
+
+        for (const auto& id : folders)
+        {
+            te::AudioTrack* owner = nullptr;
+
+            if (auto folder = takes::findFolder (edit, id, &owner))
+                folderCopies.emplace_back (*folder, owner);
+        }
+
+        auto from = tracktion::TimePosition::fromSeconds (1.0e9), to = tracktion::TimePosition();
 
         for (auto* clip : clips)
         {
@@ -1245,8 +1376,21 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             to = std::max (to, clip->getPosition().getEnd());
         }
 
+        for (const auto& [folder, owner] : folderCopies)
+        {
+            from = std::min (from, tracktion::TimePosition::fromSeconds (folder.start));
+            to = std::max (to, tracktion::TimePosition::fromSeconds (folder.end));
+        }
+
         beginEdit (plural ? "Duplicate Clips" : "Duplicate Clip");
         juce::Array<juce::var> ids;
+
+        for (auto [folder, owner] : folderCopies)
+        {
+            folder.id = takes::newId (edit);
+            takes::store (*owner, takes::shifted (folder, (to - from).inSeconds()), &undo());
+            ids.add (folder.id);
+        }
 
         for (auto* clip : clips)
         {
@@ -1263,6 +1407,89 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Couldn't duplicate the clip."));
 
         return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
+    }
+
+    // Take folders: moved, trimmed and split as one, like a clip.
+    if (type == "clip.move" || type == "clip.trim" || type == "clip.split")
+    {
+        te::AudioTrack* owner = nullptr;
+
+        if (auto folder = takes::findFolder (edit, c["id"].toString(), &owner))
+        {
+            if (type == "clip.move")
+            {
+                beginEdit ("Move Clip");
+                auto* target = c["trackId"].isVoid() ? owner : findClipTrack (c["trackId"]);
+                takes::store (target != nullptr ? *target : *owner, takes::shifted (*folder, number (c["start"], folder->start) - folder->start), &undo());
+                return reply (ok());
+            }
+
+            if (type == "clip.trim")
+            {
+                const auto start = number (c["start"], folder->start);
+                beginEdit ("Trim Clip");
+                takes::store (*owner, takes::trimmed (*folder, start, start + juce::jmax (0.01, number (c["length"], 0.01))), &undo());
+                return reply (ok());
+            }
+
+            const auto at = number (c["time"], 0.0);
+
+            if (at <= folder->start + 0.01 || at >= folder->end - 0.01)
+                return reply (fail ("Place the playhead inside the clip to split it."));
+
+            beginEdit ("Split Clip");
+            auto right = takes::trimmed (*folder, at, folder->end);
+            right.id = takes::newId (edit);
+            takes::store (*owner, takes::trimmed (*folder, folder->start, at), &undo());
+            takes::store (*owner, right, &undo());
+            return reply (ok ({ { "id", right.id } }));
+        }
+    }
+
+    // ---- Takes and comping -------------------------------------------------
+    if (type.startsWith ("takes."))
+    {
+        te::AudioTrack* owner = nullptr;
+        auto folder = takes::findFolder (edit, c["id"].toString(), &owner);
+
+        if (! folder.has_value())
+            return reply (fail ("That take folder no longer exists."));
+
+        if (type == "takes.comp")
+        {
+            // A swipe across a take: it plays there. One swipe is one undo step.
+            const auto take = (int) number (c["take"], -1.0);
+
+            if (folder->find (take) == nullptr)
+                return reply (fail ("That take no longer exists."));
+
+            beginEdit ("Comp Takes");
+            takes::swipe (*folder, take, number (c["from"], folder->start), number (c["to"], folder->end));
+            takes::store (*owner, *folder, &undo());
+            return reply (ok());
+        }
+
+        if (type == "takes.removeTake")
+        {
+            beginEdit ("Delete Take");
+            takes::removeTake (*folder, (int) number (c["take"], -1.0));
+
+            if (folder->takes.empty())
+                takes::remove (edit, folder->id, &undo());
+            else
+                takes::store (*owner, *folder, &undo());
+
+            return reply (ok());
+        }
+
+        if (type == "takes.flatten")
+        {
+            beginEdit ("Flatten Takes");
+            takes::flatten (edit, folder->id, &undo());
+            return reply (ok());
+        }
+
+        return reply (fail ("Unknown takes command: " + type));
     }
 
     if (type.startsWith ("clip."))
@@ -1856,9 +2083,47 @@ juce::var Session::snapshot()
     for (auto* track : te::getAudioTracks (edit))
     {
         juce::Array<juce::var> clips;
+        juce::StringArray folderIds;
+
+        // A take folder shows as one clip, with its takes and comp for the Takes editor.
+        for (const auto& folder : takes::foldersOf (*track))
+        {
+            folderIds.add (folder.id);
+            juce::Array<juce::var> folderTakes, comp;
+            bool missing = false;
+
+            for (const auto& take : folder.takes)
+            {
+                bool ready = false;
+                const auto key = peaks.request (take.file, project->getCacheFolder(), ready);
+                const auto gone = ! take.file.existsAsFile();
+                missing = missing || gone;
+                folderTakes.add (object ({ { "id", take.id }, { "name", take.name }, { "start", take.start }, { "end", take.end },
+                                           { "offset", take.offset }, { "missing", gone },
+                                           { "peaks", object ({ { "key", key }, { "ready", ready } }) } }));
+            }
+
+            for (const auto& segment : folder.comp)
+                comp.add (object ({ { "start", segment.start }, { "end", segment.end }, { "take", segment.take } }));
+
+            const auto extent = folder.extent();
+            clips.add (object ({ { "id", folder.id },
+                                 { "kind", "takes" },
+                                 { "name", folder.name },
+                                 { "start", folder.start },
+                                 { "length", folder.end - folder.start },
+                                 { "offset", folder.start - extent.getStart() },
+                                 { "sourceLength", extent.getLength() },
+                                 { "missing", missing },
+                                 { "takes", folderTakes },
+                                 { "comp", comp } }));
+        }
 
         for (auto* clip : track->getClips())
         {
+            if (folderIds.contains (takes::folderIdOf (*clip)))
+                continue;
+
             if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
             {
                 const auto pos = midi->getPosition();
@@ -2000,6 +2265,12 @@ juce::var Session::snapshot()
                      { "loop", songend::isLooping (edit) },
                      { "metronome", songend::isMetronomeOn (edit) },
                      { "countIn", songend::isCountInOn (edit) },
+                     { "range", [&]
+                       {
+                           const auto range = songend::rangeOf (edit);
+                           return range.has_value() ? object ({ { "start", range->getStart() }, { "end", range->getEnd() } }) : juce::var();
+                       }() },
+                     { "punch", songend::isPunchOn (edit) },
                      { "recording", edit.getTransport().isRecording() },
                      { "inputs", recording::describeInputs (edit) },
                      { "recovery", describeRecovery() },
@@ -2061,6 +2332,9 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
 
 void Session::handleAsyncUpdate()
 {
+    if (! recordedClips.empty())
+        foldRecordings();
+
     pluginWindows.closeOrphans();
     updateVocals();
     songend::sync (project->getEdit());
@@ -2223,7 +2497,7 @@ juce::var Session::record()
 
     if (transport.isRecording())
     {
-        transport.stop (false, false);
+        stopTransport();
         return ok ({ { "recording", false } });
     }
 
@@ -2234,8 +2508,26 @@ juce::var Session::record()
     if (! anyArmed)
         return fail ("Arm a track first: the round button on its header.", "nothingArmed");
 
-    // Recording runs past the song's end instead of looping back (songend::sync keeps it so).
-    transport.looping = false;
+    const auto range = songend::rangeOf (edit);
+
+    if (songend::isLoopRecording (edit))
+    {
+        // Loop recording: from the range's start, a take per pass.
+        if (range->getLength() < songend::minimumLoopRecordRange)
+            return fail ("Loop recording needs a range of at least 2 seconds. Make the range longer, or turn looping off.", "rangeTooShort");
+
+        // Takes split at the passes, counted from the range's start: never start mid-pass.
+        if (transport.isPlaying())
+            transport.stop (false, false);
+    }
+    else if (songend::isPunchOn (edit) && ! range.has_value())
+    {
+        return fail ("Punch records inside the range: drag on the ruler to set one.", "noRange");
+    }
+
+    // Without a range, recording runs past the song's end instead of looping back.
+    songend::sync (edit);
+    transport.looping = songend::isLoopRecording (edit);
     transport.record (false);
     return ok ({ { "recording", transport.isRecording() } });
 }
@@ -2261,14 +2553,46 @@ void Session::recordingFinished (te::InputDeviceInstance&, te::EditItemID target
 
     // Named like their files ("Vocal Take 2"), not Tracktion's "Vocal Recording 2".
     for (auto* clip : clips)
+    {
         if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
+        {
             wave->setName (wave->getSourceFileReference().getFile().getFileNameWithoutExtension());
+
+            if (auto* track = dynamic_cast<te::AudioTrack*> (wave->getTrack()))
+                recordedClips.emplace_back (track->itemID, wave->itemID);
+        }
+    }
 
     // The take is a clip in the song now; it is safe once the recovery snapshot holds it.
     writeRecoveryIfNeeded (true);
     writeTakesJournal();
     songend::sync (project->getEdit());
     triggerAsyncUpdate();
+}
+
+void Session::stopTransport()
+{
+    auto& transport = project->getEdit().getTransport();
+
+    if (transport.isRecording())
+        beginEdit ("Record");
+
+    transport.stop (false, false);
+}
+
+void Session::foldRecordings()
+{
+    auto& edit = project->getEdit();
+    const auto pending = std::exchange (recordedClips, {});
+
+    for (const auto& [trackId, clipId] : pending)
+    {
+        auto* track = dynamic_cast<te::AudioTrack*> (te::findTrackForID (edit, trackId));
+        auto* clip = dynamic_cast<te::WaveAudioClip*> (te::findClipForID (edit, clipId));
+
+        if (track != nullptr && clip != nullptr && clip->getTrack() == track)
+            (void) takes::addRecording (*track, *clip, &undo());
+    }
 }
 
 void Session::writeTakesJournal()
@@ -2298,20 +2622,20 @@ juce::var Session::liveTakes()
         auto& thumb = *take.thumbnail->thumb;
         const auto length = thumb.getTotalLength();
         const auto points = (int) (length * pointsPerSecond);
-        juce::Array<juce::var> peaks;
+        juce::Array<juce::var> levels;
 
         for (int i = take.peaksSent; i < points; ++i)
         {
             float low = 0, high = 0;
             thumb.getApproximateMinMax (i / pointsPerSecond, (i + 1) / pointsPerSecond, 0, low, high);
-            peaks.add (juce::jmin (1.0f, juce::jmax (std::abs (low), std::abs (high))));
+            levels.add (juce::jmin (1.0f, juce::jmax (std::abs (low), std::abs (high))));
         }
 
         takes.add (object ({ { "track", take.track.toString() },
                              { "start", take.thumbnail->punchInTime.inSeconds() },
                              { "length", length },
                              { "from", take.peaksSent },
-                             { "peaks", peaks } }));
+                             { "peaks", levels } }));
         take.peaksSent = juce::jmax (take.peaksSent, points);
     }
 

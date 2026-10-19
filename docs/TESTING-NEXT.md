@@ -6,7 +6,33 @@ Build first: `cmake --build --preset windows-debug`, then run
 
 ## Ready now
 
-### M5 step 1: Recording (19 Oct) — ready to try
+### M5 step 2: Takes and comping (19 Oct) — ready to try
+Record several takes of a part, then build the best one from them. All with the laptop microphone.
+- [ ] **Set a range.** Drag along the thin strip at the very top of the ruler (above the bar
+      numbers): a band appears. Drag its middle to move it, an edge to resize it; click it to turn
+      looping on or off (blue = looping it); double-click to remove it. With looping on, playback
+      repeats the range instead of the whole song.
+- [ ] **Loop recording.** With a range of a few bars and looping on, arm a track and press **R**: it
+      records from the range's start and goes round and round; the lane says "Recording take 2",
+      "take 3"... Stop when you're done. You get one clip with a stack icon, "Audio 1 · 3 takes": a
+      take folder. The newest take plays.
+- [ ] **Comp.** Double-click the folder: the Takes editor opens below (like the piano roll). Top row
+      is the comp (what plays); below it, every take, newest first. Drag across a take where it sang
+      a line best: that part of the take lights up and plays. Click a take to use it for the phrase
+      under the pointer; drag a join in the comp row to move it; click a take's name to use all of
+      it. Joins crossfade (10 ms), so there are no clicks. Undo works on every swipe.
+- [ ] **Punch in.** Turn looping off, set a range over a mistake in a clip, press the punch button
+      (the brackets right of count-in; the range turns red), start a little before the range and
+      press **R**: Label only records inside the range. The clip becomes a take folder: your old
+      recording is still there as a take (nothing gets overwritten), and the new bit plays inside
+      the range.
+- [ ] **Folders are clips.** Move, trim, split (S), copy/paste, duplicate and delete a folder like
+      any clip. **Flatten** in the Takes editor turns it into ordinary clips that play the comp.
+- [ ] Recording over audio that's already on the track (without punch) also makes a folder, so an
+      earlier take is never lost.
+- Not yet: comping MIDI or vocal tracks (audio takes only), choosing the crossfade length.
+
+### M5 step 1: Recording (19 Oct) — accepted 19 Oct ("checked it works")
 Recording works with the laptop's microphone (or headphones with a mic); no interface needed.
 - [ ] **Record a vocal over a beat.** Open a song (e.g. `M2 Beat.label`), add an Audio Track, click
       the round button on its header (the first time, Label opens your Windows default microphone;

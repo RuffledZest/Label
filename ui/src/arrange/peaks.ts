@@ -35,25 +35,39 @@ export function loadPeaks(key: string): Promise<Peaks | null> {
  * Each pixel column shows the min/max of all bins it covers.
  */
 export function drawPeaks(canvas: HTMLCanvasElement, peaks: Peaks, fromSec: number, toSec: number, colour: string) {
+  const ctx = prepareCanvas(canvas);
+  if (!ctx) return;
+  drawPeaksSpan(ctx, peaks, fromSec, toSec, 0, canvas.width, colour);
+}
+
+/** Sizes a canvas to its CSS box (device pixels) and clears it. */
+export function prepareCanvas(canvas: HTMLCanvasElement) {
   const dpr = window.devicePixelRatio || 1;
   const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
   const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
   if (canvas.width !== width) canvas.width = width;
   if (canvas.height !== height) canvas.height = height;
-
   const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  ctx.clearRect(0, 0, width, height);
+  ctx?.clearRect(0, 0, width, height);
+  return ctx;
+}
+
+/** Draws the source from `fromSec` to `toSec` between canvas columns x0 and x1 (device pixels). */
+export function drawPeaksSpan(ctx: CanvasRenderingContext2D, peaks: Peaks, fromSec: number, toSec: number, x0: number, x1: number, colour: string) {
+  const height = ctx.canvas.height;
+  const width = x1 - x0;
+  if (width <= 0) return;
   ctx.fillStyle = colour;
 
   const binsPerSecond = peaks.sampleRate / peaks.samplesPerBin;
   const binsPerPx = ((toSec - fromSec) * binsPerSecond) / width;
   const mid = height / 2;
 
-  for (let x = 0; x < width; x++) {
-    const first = Math.floor(fromSec * binsPerSecond + x * binsPerPx);
-    const last = Math.max(first + 1, Math.floor(fromSec * binsPerSecond + (x + 1) * binsPerPx));
+  for (let x = Math.max(0, Math.floor(x0)); x < Math.min(ctx.canvas.width, Math.ceil(x1)); x++) {
+    const first = Math.floor(fromSec * binsPerSecond + (x - x0) * binsPerPx);
+    const last = Math.max(first + 1, Math.floor(fromSec * binsPerSecond + (x - x0 + 1) * binsPerPx));
     if (first >= peaks.bins) break;
+    if (last <= 0) continue;
     let lo = 0;
     let hi = 0;
     for (let b = Math.max(0, first); b < Math.min(last, peaks.bins); b++) {

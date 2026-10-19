@@ -20,9 +20,22 @@ lands with tests, and is pushed. Order: what a daily user feels first, and what 
    Found on the way: Tracktion names recorded takes with a path one folder off from where it
    looks for them (fixed in Project's filePathResolver), and JUCE's WAV reader can crash on a
    take cut off by a crash (so recovery repairs takes before anything opens them).
-2. **Takes and comping.** Loop recording makes one take per pass; punch in/out on a range (moved
-   here from step 1: both are about several takes of one part); a clip shows its takes as lanes;
-   swipe across lanes to pick the best part of each (quick comping), crossfaded at the joins.
+   Accepted by the owner 19 Oct 2026.
+2. **Takes and comping.** Built 19 Oct 2026. A range on the ruler (drag its top strip; click it
+   to loop, double-click to remove) that looping plays; loop recording over it makes one take per
+   pass; punch records only inside it. Takes pile up in a take folder (engine/daw/Takes.h): one
+   clip on the track that holds its takes and the comp, made whenever a recording overlaps audio
+   already there (punch in, loop passes, recording over a clip), so an earlier take is never lost.
+   The Takes editor (double-click a folder; docked like the piano roll, ui/src/takes) shows the
+   comp and every take: swipe across a take to use it there, click for a phrase, drag a join,
+   click a name for the whole take; joins crossfade (10 ms, equal power). Folders move, trim,
+   split, copy and delete like clips; Flatten makes ordinary clips. Tracktion's own take/comp
+   system needs its project database, which Label doesn't use, so the folder is Label's: it lives
+   on the track's state (undoable) and plays as ordinary clips, one per comp segment, rebuilt
+   from the folder after every change. project.json version 7 ("takeFolders"; "playback.range",
+   "punch"). Tests: tests/unit/TakesTests.cpp (comp maths, crossfades, a comp's sound, save,
+   undo, punch over a clip, loop recording through Tracktion), tests/ui/comp.test.ts,
+   tests/e2e/takes-test.mjs.
 3. **Automation.** Lanes under each track for volume, pan, sends and plugin parameters; draw and
    edit points, curve shapes; read/write/touch/latch modes recorded live from the mixer. Tracktion
    provides the curves and modes; the work is UI and tests.

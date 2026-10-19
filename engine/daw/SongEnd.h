@@ -41,7 +41,26 @@ void setMetronome (te::Edit&, bool);
 bool isCountInOn (const te::Edit&);
 void setCountIn (te::Edit&, bool);
 
-/** Makes the transport loop [0, end] (or not; never while recording). Cheap when nothing changed. */
+/** A range on the ruler (seconds): looping plays it instead of the whole song, recording with
+    looping on records one take per pass through it, and punch records only inside it. Saved
+    with the song. */
+std::optional<juce::Range<double>> rangeOf (const te::Edit&);
+void setRange (te::Edit&, std::optional<juce::Range<double>>);
+
+/** Shortest range, and shortest one loop recording takes (Tracktion's limit). */
+constexpr double minimumRange = 0.25;
+constexpr double minimumLoopRecordRange = 2.0;
+
+/** Punch in/out: recording only inside the range (with looping off; with looping on, every
+    pass is a take anyway). Saved with the song. */
+bool isPunchOn (const te::Edit&);
+void setPunch (te::Edit&, bool);
+
+/** Recording now would loop over the range, one take per pass. */
+bool isLoopRecording (const te::Edit&);
+
+/** Makes the transport loop the range, or [0, end] without one (or not at all; recording never
+    loops back over the whole song). Cheap when nothing changed. */
 void sync (te::Edit&);
 
 /** Called about 30 times a second while playing: with looping off, stops at the end and goes

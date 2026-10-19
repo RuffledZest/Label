@@ -7,6 +7,7 @@ import { AudioSettings } from "./settings/AudioSettings";
 import { ExportDialog } from "./settings/ExportDialog";
 import { PluginsDialog } from "./settings/PluginsDialog";
 import { PianoRoll } from "./pianoroll/PianoRoll";
+import { TakesEditor } from "./takes/TakesEditor";
 import { Mixer } from "./mixer/Mixer";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
@@ -137,10 +138,14 @@ export function App() {
         }}
       />
 
-      {editorClipId && (
-        <PianoRoll project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice}
-          expanded={editorExpanded} onToggleExpanded={() => setEditorExpanded((x) => !x)} />
-      )}
+      {editorClipId &&
+        (project.tracks.some((t) => t.clips.some((c) => c.id === editorClipId && c.kind === "takes")) ? (
+          <TakesEditor project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice}
+            expanded={editorExpanded} onToggleExpanded={() => setEditorExpanded((x) => !x)} />
+        ) : (
+          <PianoRoll project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice}
+            expanded={editorExpanded} onToggleExpanded={() => setEditorExpanded((x) => !x)} />
+        ))}
       {mixerOpen && !editorClipId && <Mixer project={project} effects={effectTypes} plugins={knownPlugins.filter((p) => !p.instrument)} onClose={() => setMixerOpen(false)} onNotice={setNotice} />}
 
       <footer className="status-bar">

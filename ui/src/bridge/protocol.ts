@@ -46,6 +46,11 @@ export type Command =
   | { type: "transport.record" }
   /** A bar of clicks before recording starts. */
   | { type: "transport.setCountIn"; on: boolean }
+  /** The range on the ruler (seconds): looping plays it, recording with looping on records a take
+      per pass through it, punch records only inside it. Without start/end it is removed. */
+  | { type: "transport.setRange"; start?: number; end?: number }
+  /** Punch in/out: recording only inside the range. */
+  | { type: "transport.setPunch"; on: boolean }
   /** The end marker, in seconds; null makes it automatic again (4 s after the last clip).
       A drag sends a gesture (one undo step). */
   | { type: "song.setEnd"; time: number | null; gesture?: Gesture }
@@ -125,6 +130,13 @@ export type Command =
   | { type: "clip.paste"; trackId?: Id; start?: number }
   /** Places a copy of the clips right after them. */
   | ({ type: "clip.duplicate" } & ClipTargets)
+  // Take folders (a clip of kind "takes"; move, trim, split, copy and delete them as clips)
+  /** Makes a take play from `from` to `to` (a swipe in the Takes editor); one undo step. */
+  | { type: "takes.comp"; id: Id; take: number; from: number; to: number }
+  /** Takes a take out of the folder; where it played, the newest other take plays instead. */
+  | { type: "takes.removeTake"; id: Id; take: number }
+  /** Turns the folder into ordinary clips playing its comp, and drops its takes. */
+  | { type: "takes.flatten"; id: Id }
   // Undo
   | { type: "edit.undo" }
   | { type: "edit.redo" };
@@ -208,7 +220,34 @@ export type MidiClipState = ClipBase & {
   curves?: Record<CurveName, number[]>;
 };
 
-export type ClipState = AudioClipState | MidiClipState;
+/** One recording in a take folder, where it was recorded on the timeline. */
+export type TakeState = {
+  /** Stable within its folder. */
+  id: number;
+  name: string;
+  start: number;
+  end: number;
+  /** Where `start` is in its file (seconds). */
+  offset: number;
+  missing: boolean;
+  peaks: { key: string; ready: boolean };
+};
+
+/** Which take plays from start to end (take -1: silence). Segments cover the folder. */
+export type CompSegment = { start: number; end: number; take: number };
+
+/** A take folder: several takes of one part and the comp made from them. On the timeline it
+    behaves like an audio clip; `offset` and `sourceLength` describe how far its takes reach. */
+export type TakesClipState = ClipBase & {
+  kind: "takes";
+  sourceLength: number;
+  missing: boolean;
+  /** Oldest first. */
+  takes: TakeState[];
+  comp: CompSegment[];
+};
+
+export type ClipState = AudioClipState | MidiClipState | TakesClipState;
 
 export type PluginParam = { id: string; name: string; value: number; min: number; max: number; text: string };
 
@@ -304,6 +343,10 @@ export type ProjectState = {
   metronome: boolean;
   /** A bar of clicks before recording starts. */
   countIn: boolean;
+  /** The range on the ruler, if one is set (seconds). */
+  range: { start: number; end: number } | null;
+  /** Punch in/out: recording only inside the range (with looping off). */
+  punch: boolean;
   recording: boolean;
   inputs: InputState[];
   master: { volumeDb: number; plugins: PluginState[] };
@@ -346,8 +389,9 @@ type ReplyPayload<T extends Command["type"]> = T extends keyof Replies ? Replies
 export type Reply<T extends Command["type"]> =
   | ({ ok: true } & ReplyPayload<T>)
   /** code: "unsaved" (asks first), "noInput" (no microphone/input to record from),
-      "nothingArmed" (record pressed with no armed track). */
-  | { ok: false; error: string; code?: "unsaved" | "noInput" | "nothingArmed" };
+      "nothingArmed" (record pressed with no armed track), "noRange" (punch without a range),
+      "rangeTooShort" (loop recording over a range under 2 s). */
+  | { ok: false; error: string; code?: "unsaved" | "noInput" | "nothingArmed" | "noRange" | "rangeTooShort" };
 
 /** Events the engine pushes to the UI. */
 export type Events = {

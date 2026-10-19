@@ -92,6 +92,10 @@ export function useActions(deps: Deps) {
         const project = d().project;
         if (project) run({ type: "transport.setCountIn", on: !project.countIn });
       },
+      togglePunch: () => {
+        const project = d().project;
+        if (project) run({ type: "transport.setPunch", on: !project.punch });
+      },
       toggleLoop: () => {
         const project = d().project;
         if (project) run({ type: "transport.setLoop", on: !project.loop });

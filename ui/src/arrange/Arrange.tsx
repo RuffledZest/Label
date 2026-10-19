@@ -18,6 +18,7 @@ import { Ruler } from "./Ruler";
 import { EndMarker, PastEnd } from "./SongEnd";
 import { barSeconds, beatSeconds, snap, snapStep } from "./time";
 import { LiveTake } from "./LiveTake";
+import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
 import "./arrange.css";
 
@@ -313,6 +314,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
 
         <div className="arrange-ruler">
           <Ruler grid={grid} pxPerSecond={pxPerSecond} viewLeft={view.left} viewWidth={view.width} onSeek={seek} />
+          <RangeBar range={project.range} loop={project.loop} punch={project.punch} grid={grid} pxPerSecond={pxPerSecond} step={step} onSeek={seek} onNotice={onNotice} />
           <EndMarker end={project.end} auto={project.endAuto} loop={project.loop} grid={grid} pxPerSecond={pxPerSecond} step={step} onSeek={seek} />
         </div>
 
@@ -396,7 +398,9 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                   onOpen={onOpenEditor}
                 />
               ))}
-              {track.kind === "audio" && track.armed && <LiveTake trackId={track.id} pxPerSecond={pxPerSecond} />}
+              {track.kind === "audio" && track.armed && (
+                <LiveTake trackId={track.id} pxPerSecond={pxPerSecond} loopRange={project.loop ? project.range : null} />
+              )}
             </div>
           ))}
           {marquee?.active && (
@@ -428,6 +432,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
 
         <div className="arrange-overlay">
           {tracks.length > 0 && <PastEnd end={project.end} pxPerSecond={pxPerSecond} width={contentWidth} />}
+          <RangeShade range={project.range} loop={project.loop} punch={project.punch} pxPerSecond={pxPerSecond} />
           {drop && <div className="drop-line" style={{ transform: `translateX(${drop.time * pxPerSecond}px)` }} />}
           <Playhead pxPerSecond={pxPerSecond} scroller={scroller} headerWidth={HEADER_WIDTH} />
         </div>

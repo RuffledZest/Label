@@ -9,6 +9,7 @@
 #include "daw/Project.h"
 #include "daw/Recording.h"
 #include "daw/Recovery.h"
+#include "daw/Takes.h"
 #include "daw/Vocals.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -134,6 +135,12 @@ private:
     /** Takes in progress for the UI: where each starts, and its waveform since the last tick. */
     juce::var liveTakes();
     void writeTakesJournal();
+    /** Stops the transport; a recording's takes land in their own undo step ("Record"). */
+    void stopTransport();
+    /** Takes just recorded become take folders where they overlap audio (takes::addRecording).
+        Done after Tracktion's recording callback returns, not inside it. */
+    void foldRecordings();
+    std::vector<std::pair<te::EditItemID, te::EditItemID>> recordedClips; // track, clip
 
     struct LiveTake
     {
@@ -160,7 +167,8 @@ private:
         paste keeps the clips' spacing and their arrangement across tracks. */
     struct ClipboardItem
     {
-        te::ClipCopy copy;
+        std::optional<te::ClipCopy> copy; // a clip, or
+        juce::ValueTree folder;           // a take folder (takes::toState)
         juce::var trackId;   // where it came from (the default paste target)
         int trackOffset = 0; // tracks below the group's top track
         double offset = 0;   // seconds after the group's start
@@ -176,9 +184,13 @@ private:
 
     /** The clips a command names, by "ids" (array) or "id". Missing ones are skipped. */
     juce::Array<Clip*> clipsIn (const juce::var& command) const;
+    /** The take folders a command names (the same way). */
+    juce::StringArray foldersIn (const juce::var& command) const;
     /** Tracks that can hold clips (not buses), top to bottom. */
     juce::Array<te::AudioTrack*> clipTracks() const;
-    void copyToClipboard (const juce::Array<Clip*>&, bool cut);
+    void copyToClipboard (const juce::Array<Clip*>&, const juce::StringArray& folders, bool cut);
+    /** A take folder's recordings copied into this song's audio folder, if they are elsewhere. */
+    void adoptFolderAudio (takes::Folder&);
 
     te::MPESourceID auditionSource = te::createUniqueMPESourceID();
     juce::SharedResourcePointer<vocal::VocalEngine> vocalEngine; // render threads + voice caches

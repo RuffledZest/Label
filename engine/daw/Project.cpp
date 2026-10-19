@@ -1,5 +1,6 @@
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
+#include "daw/Takes.h"
 #include "daw/AppFolders.h"
 
 namespace label
@@ -186,6 +187,8 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
                 if (const auto source = wave->getSourceFileReference().getFile(); source.isAChildOf (oldBundle))
                     wave->getSourceFileReference().setToFile (newBundle.getChildFile (source.getRelativePathFrom (oldBundle)),
                                                               te::SourceFileReference::PathStyle::alwaysAbsolute, false);
+
+    takes::relocate (*edit, oldBundle, newBundle);
 
     bundle = newBundle;
     *bundleLocation = newBundle;

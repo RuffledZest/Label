@@ -30,6 +30,11 @@
          Optional since 6 (absent = the default, no bump needed): "playback": { end (seconds;
          absent = automatic, 4 s after the last clip), loop (default true), metronome,
          countIn (a bar of clicks before recording; absent = off) }.
+      7  Audio tracks can have "takeFolders": { name, start, end, nextTake (the next "Take N"), takes: [{ id, name, source,
+         start, end, offset, gainDb }], comp: [{ start, end, take (a take id, -1 = silent) }] }.
+         The clips that play a folder aren't in "clips"; they are rebuilt from the comp.
+         Optional since 7: "playback": { range: { start, end } (the ruler range: loops,
+         loop recording, punch), punch (default false) }.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -40,7 +45,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 6;
+constexpr int currentVersion = 7;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

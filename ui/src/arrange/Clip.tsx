@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { ClipState } from "../bridge/protocol";
 import { MIN_CLIP_LENGTH, TRACK_HEIGHT } from "./layout";
 import { drawNotes } from "./notes";
-import { drawPeaks, loadPeaks } from "./peaks";
+import { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } from "./peaks";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
 
 /** What a drag would do if released now. */
@@ -42,7 +42,7 @@ type Props = {
   onClick: (id: string) => void;
   onPreview: (edit: ClipEdit | null, kind: "move" | "trim") => void;
   onCommit: (edit: ClipEdit, kind: "move" | "trim") => void;
-  /** Double-click a MIDI clip to edit its notes. */
+  /** Double-click a MIDI clip to edit its notes, a take folder to comp its takes. */
   onOpen?: (id: string) => void;
 };
 
@@ -60,9 +60,13 @@ type Drag = {
 
 export function Clip(props: Props) {
   const { clip, trackIndex, colour, pxPerSecond, selected, preview, viewLeft, viewWidth } = props;
+  const label = clip.kind === "takes" ? `Take folder ${clip.name}, ${clip.takes.length} takes (double-click to comp)` : `Clip ${clip.name}`;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // MIDI clips have no audio file: no waveform, no source-length limit, never "missing".
   const audio = clip.kind === "audio" ? clip : null;
+  // Take folders trim like audio, as far as their takes reach.
+  const sourced = clip.kind === "audio" || clip.kind === "takes" ? clip : null;
+  const folder = clip.kind === "takes" ? clip : null;
   const drag = useRef<Drag | null>(null);
 
   // Drag maths always uses the saved clip (`clip`); the preview is only drawn.
@@ -90,6 +94,37 @@ export function Clip(props: Props) {
       cancelled = true;
     };
   }, [audio?.peaks.key, audio?.peaks.ready, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
+
+  // Take folders: the comp, each segment from its take's waveform.
+  const compKey = folder ? JSON.stringify([folder.comp, folder.takes.map((t) => [t.id, t.peaks.key, t.peaks.ready, t.start, t.offset])]) : "";
+  useEffect(() => {
+    if (!folder || canvasWidth <= 0) return;
+    let cancelled = false;
+    const loads = folder.takes.map((t) => (t.peaks.ready ? loadPeaks(t.peaks.key) : Promise.resolve(null)));
+    Promise.all(loads).then((all) => {
+      const c = canvasRef.current;
+      if (cancelled || !c) return;
+      const g = prepareCanvas(c);
+      if (!g) return;
+      const dpr = window.devicePixelRatio || 1;
+      // The folder's time at the canvas's left edge, following a trim preview.
+      const from = clip.start + (shown.offset - clip.offset) + visibleFrom / pxPerSecond;
+      const x = (t: number) => (t - from) * pxPerSecond * dpr;
+      for (const s of folder.comp) {
+        const i = folder.takes.findIndex((t) => t.id === s.take);
+        const take = folder.takes[i];
+        const peaks = all[i];
+        if (!take || !peaks) continue;
+        drawPeaksSpan(g, peaks, take.offset + (s.start - take.start), take.offset + (s.end - take.start), x(s.start), x(s.end), "rgb(255 255 255 / 0.62)");
+        g.fillStyle = "rgb(255 255 255 / 0.35)";
+        if (s.start > clip.start + 1e-6) g.fillRect(x(s.start), 0, dpr, g.canvas.height);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compKey, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
 
   // Vocal clips: what the voice sings here, as a waveform behind the notes (like an audio clip's).
   const voiceCanvas = useRef<HTMLCanvasElement>(null);
@@ -149,7 +184,7 @@ export function Clip(props: Props) {
     }
 
     if (d.kind === "trim-end") {
-      const maxEnd = audio ? clip.start + (audio.sourceLength - clip.offset) : Infinity;
+      const maxEnd = sourced ? clip.start + (sourced.sourceLength - clip.offset) : Infinity;
       const newEnd = Math.min(maxEnd, Math.max(clip.start + MIN_CLIP_LENGTH, props.snapEdge(clip.id, end + dx, trackIndex, free)));
       return { clipId: clip.id, trackIndex, start: clip.start, length: newEnd - clip.start, offset: clip.offset };
     }
@@ -175,11 +210,12 @@ export function Clip(props: Props) {
       className="clip"
       data-clip-id={clip.id}
       data-selected={selected}
-      data-missing={audio?.missing ?? false}
+      data-missing={sourced?.missing ?? false}
+      data-kind={clip.kind}
       data-dragging={preview !== null}
       data-narrow={width <= EDGE_PX * 4}
       style={{ transform: `translate(${left}px, ${laneShift}px)`, width, "--clip-colour": colour } as React.CSSProperties}
-      aria-label={`Clip ${clip.name}`}
+      aria-label={label}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
@@ -225,7 +261,7 @@ export function Clip(props: Props) {
       }}
       onDoubleClick={(e) => {
         e.stopPropagation();
-        if (clip.kind === "midi") props.onOpen?.(clip.id);
+        if (clip.kind === "midi" || clip.kind === "takes") props.onOpen?.(clip.id);
       }}
       onPointerCancel={() => {
         drag.current = null;
@@ -235,7 +271,16 @@ export function Clip(props: Props) {
       {/* Grips that show where to drag to resize (the whole edge zone works). */}
       <span className="clip-grip" data-edge="start" aria-hidden="true" />
       <span className="clip-grip" data-edge="end" aria-hidden="true" />
-      <div className="clip-name">{audio?.missing ? `${clip.name} (missing file)` : clip.name}</div>
+      <div className="clip-name">
+        {folder && (
+          <svg className="clip-takes-icon" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2 3.5h8M2 6h8M2 8.5h5" />
+          </svg>
+        )}
+        {clip.name}
+        {folder && <span className="clip-takes"> · {folder.takes.length} takes</span>}
+        {sourced?.missing && " (missing file)"}
+      </div>
       {canvasWidth > 0 && props.vocalView && (
         <canvas ref={voiceCanvas} className="clip-wave clip-voice" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
       )}

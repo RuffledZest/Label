@@ -133,3 +133,22 @@ ecosystem, standalone + plugin modes.
   leftover lead-in of the VCV sound "i ずぃ" (an extra "i", then the "z") landed on the new note and
   its pitch jump. Now the start of the recording is skipped by the amount cut, as OpenUtau does, so
   the vowel stays on the beat. This affects every fast passage, not only this word. M4 accepted.
+
+## M5 Pro DAW (from 19 Oct 2026)
+- Step 1 (recording) accepted by the owner ("checked it works", 19 Oct); go-ahead for step 2.
+- Takes and comping, decided in step 2:
+  - One range on the ruler serves looping, loop recording and punch (Tracktion uses its loop range
+    for all three). Without a range, looping still covers the whole song as before. Logic has
+    separate punch locators; one range keeps it simple, and pre-roll still works (punch with
+    looping off, start before the range).
+  - Takes collect in a take folder whenever a recording overlaps audio on the track, including
+    punching in over an ordinary clip: the old clip becomes take 1 instead of being cut, so a punch
+    never destroys the earlier performance (a known complaint about punch in other DAWs: the
+    pre-roll part of a clip gets overwritten). A lone take on empty space stays an ordinary clip.
+  - Label's own folder model instead of Tracktion's comp system (that one depends on Tracktion's
+    project database). What plays is ordinary clips, so playback, export, waveforms and crash
+    recovery work as for any clip.
+  - The newest take plays where it has audio (as in Logic); joins crossfade over 10 ms, equal power.
+  - The Takes editor is docked under the arrangement like the piano roll, not lanes inside the
+    track: every track in the arrangement has one height today, and a docked editor gives the
+    takes room to swipe in.

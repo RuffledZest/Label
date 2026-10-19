@@ -72,6 +72,7 @@ run("crash-test.mjs", exe);
 run("dialog-test.mjs", exe);
 run("settings-test.mjs", exe);
 run("record-test.mjs", exe);
+run("takes-test.mjs", exe);
 kill();
 fs.rmSync(recovery, { recursive: true, force: true });
 

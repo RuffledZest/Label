@@ -135,7 +135,16 @@ settings opens at launch), ui/src/arrange/LiveTake.tsx. Tests: tests/unit/Record
 Rules learned: never let JUCE read a crash-cut WAV before recording::repairWav (its reader parses
 the audio as chunks and can crash); Tracktion's relative paths for recorded files are one folder
 off (Project's filePathResolver handles both); with no input open Tracktion still lists
-placeholder inputs that record silence (recording::hasOpenInput).
+placeholder inputs that record silence (recording::hasOpenInput). Step 1 accepted by the owner
+(19 Oct 2026).
+Step 2 Takes and comping built 19 Oct 2026, waiting for the owner's review: the ruler range
+(songend::rangeOf, loop/punch; ui/src/arrange/Range.tsx), loop recording (a take per pass) and
+punch, take folders (engine/daw/Takes: Label's own model, kept on the track state and played as
+ordinary crossfaded clips rebuilt from the comp; Session folds new recordings in after Tracktion's
+callback), the Takes editor (ui/src/takes). project.json is version 7. Tests:
+tests/unit/TakesTests.cpp, tests/ui/comp.test.ts, tests/e2e/takes-test.mjs. Rules learned:
+Tracktion's take/comp classes need its project database (not usable here); Tracktion refuses to
+loop and punch at once and lists a loop recording's first file twice in its takes.
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

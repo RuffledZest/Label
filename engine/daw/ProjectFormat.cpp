@@ -2,6 +2,7 @@
 #include "daw/SongEnd.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
+#include "daw/Takes.h"
 #include "daw/Vocals.h"
 
 namespace label::format
@@ -180,10 +181,52 @@ namespace
         }
         set (t, "sends", trackSends);
 
-        juce::Array<juce::var> clips;
+        juce::Array<juce::var> clips, folders;
+        const auto takeFolders = takes::foldersOf (track);
+
+        for (const auto& f : takeFolders)
+        {
+            auto folder = object();
+            set (folder, "name", f.name);
+            set (folder, "start", f.start);
+            set (folder, "end", f.end);
+            set (folder, "nextTake", f.nextTakeNumber);
+
+            juce::Array<juce::var> folderTakes, comp;
+            for (const auto& take : f.takes)
+            {
+                auto o = object();
+                set (o, "id", take.id);
+                set (o, "name", take.name);
+                set (o, "source", sourcePathFor (take.file, bundleDir));
+                set (o, "start", take.start);
+                set (o, "end", take.end);
+                set (o, "offset", take.offset);
+                set (o, "gainDb", take.gainDb);
+                folderTakes.add (o);
+            }
+
+            for (const auto& segment : f.comp)
+            {
+                auto o = object();
+                set (o, "start", segment.start);
+                set (o, "end", segment.end);
+                set (o, "take", segment.take);
+                comp.add (o);
+            }
+
+            set (folder, "takes", folderTakes);
+            set (folder, "comp", comp);
+            folders.add (folder);
+        }
 
         for (auto* clip : track.getClips())
         {
+            // A take folder's clips are rebuilt from the folder when the song opens.
+            if (const auto folder = takes::folderIdOf (*clip);
+                folder.isNotEmpty() && std::any_of (takeFolders.begin(), takeFolders.end(), [&] (const auto& f) { return f.id == folder; }))
+                continue;
+
             if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
                 clips.add (writeAudioClip (*wave, bundleDir));
             else if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
@@ -191,6 +234,10 @@ namespace
         }
 
         set (t, "clips", clips);
+
+        if (! folders.isEmpty())
+            set (t, "takeFolders", folders);
+
         return t;
     }
 }
@@ -219,6 +266,17 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
 
     if (songend::isCountInOn (edit))
         set (playback, "countIn", true);
+
+    if (const auto range = songend::rangeOf (edit))
+    {
+        auto r = object();
+        set (r, "start", range->getStart());
+        set (r, "end", range->getEnd());
+        set (playback, "range", r);
+    }
+
+    if (songend::isPunchOn (edit))
+        set (playback, "punch", true);
     set (project, "playback", playback);
 
     auto master = object();
@@ -308,6 +366,10 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 5)
         set (project, "version", 6);
 
+    // v6 -> v7: audio tracks can hold "takeFolders" (nothing to convert).
+    if ((int) project["version"] == 6)
+        set (project, "version", 7);
+
     return juce::Result::ok();
 }
 
@@ -333,6 +395,10 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
     songend::setLooping (edit, playback.hasProperty ("loop") ? (bool) playback["loop"] : true);
     songend::setMetronome (edit, (bool) playback["metronome"]);
     songend::setCountIn (edit, (bool) playback["countIn"]);
+    songend::setPunch (edit, (bool) playback["punch"]);
+
+    if (const auto& range = playback["range"]; range.isObject())
+        songend::setRange (edit, juce::Range<double> (number (range, "start", 0.0), number (range, "end", 0.0)));
 
     if (auto mv = edit.getMasterVolumePlugin())
         mv->setVolumeDb ((float) number (project["master"], "volumeDb", 0.0));
@@ -539,6 +605,42 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         clip->getSourceFileReference().setToFile (source, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
                         clip->setGainDB ((float) number (c, "gainDb", 0.0));
                     }
+                }
+            }
+
+            if (auto* folders = t["takeFolders"].getArray(); folders != nullptr && kind == "audio")
+            {
+                for (const auto& folder : *folders)
+                {
+                    takes::Folder f;
+                    f.id = takes::newId (edit);
+                    f.name = folder["name"].toString();
+                    f.start = number (folder, "start", 0.0);
+                    f.end = number (folder, "end", 0.0);
+
+                    if (auto* list = folder["takes"].getArray())
+                    {
+                        for (const auto& take : *list)
+                        {
+                            const auto source = resolveSource (take["source"].toString(), bundleDir);
+
+                            if (! source.existsAsFile())
+                                warnings.addIfNotAlreadyThere ("Missing audio file: " + take["source"].toString());
+
+                            f.takes.push_back ({ (int) number (take, "id", 0.0), take["name"].toString(), source,
+                                                 number (take, "start", 0.0), number (take, "end", 0.0),
+                                                 number (take, "offset", 0.0), number (take, "gainDb", 0.0) });
+                        }
+                    }
+
+                    if (auto* list = folder["comp"].getArray())
+                        for (const auto& segment : *list)
+                            f.comp.push_back ({ number (segment, "start", 0.0), number (segment, "end", 0.0), (int) number (segment, "take", -1.0) });
+
+                    f.nextTakeNumber = std::max ((int) number (folder, "nextTake", 1.0), (int) f.takes.size() + 1);
+
+                    if (! f.takes.empty() && f.end > f.start)
+                        takes::store (*track, f, nullptr);
                 }
             }
         }

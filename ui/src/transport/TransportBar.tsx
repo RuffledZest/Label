@@ -88,7 +88,13 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen }: Prop
           <circle cx="8" cy="8" r="4.5" />
         </IconButton>
         <IconButton
-          label={project.loop ? "Looping: plays back to the start at the song's end (L)" : "Loop off: stops at the song's end (L)"}
+          label={
+            project.loop
+              ? project.range
+                ? "Looping the range on the ruler; recording records a take per pass (L)"
+                : "Looping: plays back to the start at the song's end (L)"
+              : "Loop off: stops at the song's end (L)"
+          }
           pressed={project.loop}
           className="toggle-button"
           onClick={actions.toggleLoop}
@@ -125,6 +131,22 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen }: Prop
           onClick={actions.toggleCountIn}
         >
           <path d="M2 6v4M5 6v4M8 6v4M10.5 8a2 2 0 104 0a2 2 0 10-4 0" />
+        </IconButton>
+        <IconButton
+          label={
+            project.punch
+              ? project.range
+                ? project.loop
+                  ? "Punch on, but looping records the range pass by pass (turn looping off to punch)"
+                  : "Punch on: recording happens only inside the range"
+                : "Punch on: drag on the ruler's top strip to set the range to record in"
+              : "Punch off: recording starts where you press record"
+          }
+          pressed={project.punch}
+          className="toggle-button punch"
+          onClick={actions.togglePunch}
+        >
+          <path d="M5 3H3v10h2M11 3h2v10h-2M6.5 8a1.5 1.5 0 103 0a1.5 1.5 0 10-3 0" />
         </IconButton>
       </div>
 

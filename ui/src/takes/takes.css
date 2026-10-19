@@ -1,0 +1,162 @@
+/* Takes editor: a take folder's comp and takes, docked like the piano roll (it reuses its panel,
+   bar and ruler styles). */
+
+.takes-scroll {
+  min-height: 0;
+}
+
+.takes-content {
+  position: relative;
+}
+
+.takes-ruler {
+  width: 100%;
+}
+
+/* Covers the ruler's left end, above the take names. */
+.takes-corner {
+  position: sticky;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  width: 140px;
+  height: 22px;
+  margin-top: -22px;
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.takes-canvas {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* No z-index of its own: the names stay above the playhead, the lanes below it. */
+.takes-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  border-bottom: 1px solid var(--border);
+}
+
+.takes-row[data-comp="true"] {
+  border-bottom-color: var(--border-strong);
+}
+
+.takes-name {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 10px;
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
+}
+
+.takes-name-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.takes-name-button {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out);
+}
+
+/* A take the comp plays somewhere: brighter, with a dot in the track's colour. */
+.takes-name-button[data-playing="true"] {
+  color: var(--text);
+}
+
+.takes-name-button[data-playing="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--track-colour);
+  vertical-align: 1px;
+}
+
+.takes-name-button:hover {
+  background: var(--surface-3);
+}
+
+.takes-name-button:active {
+  background: var(--surface-2);
+}
+
+.takes-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out), background-color 120ms var(--ease-out);
+}
+
+.takes-row:hover .takes-remove,
+.takes-remove:focus-visible {
+  opacity: 1;
+}
+
+.takes-remove:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.takes-remove svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.takes-lane {
+  position: relative;
+  z-index: 1;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.takes-row[data-comp="true"] .takes-lane {
+  cursor: text;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .takes-name-button,
+  .takes-remove {
+    transition: none;
+  }
+}
