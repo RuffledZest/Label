@@ -19,6 +19,12 @@ export async function connect(port = 9222) {
   });
   const call = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   await call("Runtime.enable");
+  // Wait for the page's bridge, so a slow start doesn't fail the first command.
+  for (let i = 0; i < 100; i++) {
+    const r = await call("Runtime.evaluate", { expression: "!!window.__JUCE__?.backend", returnByValue: true });
+    if (r.result?.result?.value) break;
+    await new Promise((res) => setTimeout(res, 100));
+  }
   const evaluate = async (expression) => {
     const r = await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text);

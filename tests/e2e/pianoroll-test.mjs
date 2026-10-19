@@ -28,10 +28,12 @@ const notesOf = (s) => s.tracks[0].clips[0].notes;
 await app.send({ type: "project.new", discardChanges: true });
 const t = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
 const c = await app.send({ type: "clip.addMidi", trackId: t.id, start: 0, length: 8 });
-await sleep(400);
-
-// Double-click the clip: the piano roll opens.
-const clipBox = await rect(`[data-clip-id="${c.id}"]`);
+// Double-click the clip: the piano roll opens (once the clip is on screen).
+let clipBox = null;
+for (let i = 0; i < 50 && !clipBox; i++) {
+  await sleep(100);
+  clipBox = await rect(`[data-clip-id="${c.id}"]`);
+}
 await click(clipBox.left + 40, clipBox.top + 40, 2);
 await sleep(500);
 check("double-clicking a MIDI clip opens the piano roll", (await rect(".piano-roll")) !== null);
