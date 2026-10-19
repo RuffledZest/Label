@@ -202,7 +202,7 @@ export function App() {
 
       {settingsOpen && <AudioSettings onClose={() => setSettingsOpen(false)} />}
       {pluginsOpen && <PluginsDialog plugins={knownPlugins} onPluginsChanged={setKnownPlugins} onClose={() => setPluginsOpen(false)} />}
-      {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} />}
+      {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} range={project?.range ?? null} />}
 
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>

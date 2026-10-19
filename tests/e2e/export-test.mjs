@@ -1,5 +1,8 @@
 import { fileURLToPath } from "node:url";
-// Export: the dialog opens with Ctrl+E; a song exports to WAV in the background with progress.
+// Export: the dialog opens with Ctrl+E (the range choice only with a range set); a song exports to
+// WAV in the background with progress and a loudness report; a range exports exactly; normalising
+// hits -14 LUFS; stems give a file per track and bus that sounds, leave mutes and the saved state
+// alone.
 // Usage: node export-test.mjs   (expects the app already running with the DevTools port)
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +21,17 @@ await app.send({ type: "clip.setNotes", id: c.id, notes: [57, 60, 64].map((pitch
 await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "e", code: "KeyE", windowsVirtualKeyCode: 69, modifiers: 2 });
 await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "e", code: "KeyE", windowsVirtualKeyCode: 69, modifiers: 2 });
 await sleep(500);
-check("Ctrl+E opens Export Song", (await app.evaluate("document.querySelector('dialog[open] h2')?.textContent")) === "Export Song");
+check("Ctrl+E opens Export", (await app.evaluate("document.querySelector('dialog[open] h2')?.textContent")) === "Export");
+const rangeOption = () => app.evaluate(`[...document.querySelectorAll("dialog[open] option")].find(o => o.value === "range")?.disabled`);
+check("…exporting the range needs a range", (await rangeOption()) === true);
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+await sleep(300);
+await app.send({ type: "transport.setRange", start: 1, end: 3 });
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "e", code: "KeyE", windowsVirtualKeyCode: 69, modifiers: 2 });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "e", code: "KeyE", windowsVirtualKeyCode: 69, modifiers: 2 });
+await sleep(500);
+check("…and offers it once one is set", (await rangeOption()) === false);
+check("…with the loudness targets", (await app.evaluate(`[...document.querySelectorAll("dialog[open] option")].some(o => o.textContent.includes("−14 LUFS"))`)) === true);
 await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
 await sleep(300);
 
@@ -31,6 +44,47 @@ check("export finishes", reply.ok && reply.path === out, reply.error ?? "");
 check("the WAV file is written", fs.existsSync(out) && fs.statSync(out).size > 48000 * 6 * 4, `${fs.existsSync(out) ? fs.statSync(out).size : 0} bytes`);
 const progress = await app.evaluate("window.__progress");
 check("progress events arrive", progress.length >= 1, `${progress.length} events`);
+const measured = reply.files?.[0];
+check("the reply reports the file's loudness", measured && typeof measured.lufs === "number" && measured.lufs < -5 && measured.lufs > -40 && typeof measured.truePeak === "number",
+  JSON.stringify(measured));
+
+// The range, exactly: 2 s of 24-bit stereo at 48 kHz.
+const rangeOut = path.join(scratch, "Pad range.wav");
+fs.rmSync(rangeOut, { force: true });
+const ranged = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: rangeOut, what: "range" });
+const dataBytes = ranged.ok ? fs.statSync(rangeOut).size - 44 : 0;
+check("exporting the range writes exactly the range", ranged.ok && Math.abs(dataBytes / (48000 * 6) - 2) < 0.01, `${(dataBytes / (48000 * 6)).toFixed(3)} s`);
+
+// Normalised for streaming.
+const loudOut = path.join(scratch, "Pad streaming.wav");
+fs.rmSync(loudOut, { force: true });
+const normalised = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: loudOut, loudness: -14, truePeak: -1 });
+const n = normalised.files?.[0];
+check("normalising for streaming gives -14 LUFS (or the -1 dBTP ceiling)", normalised.ok && n && (Math.abs(n.lufs + 14) < 0.3 || Math.abs(n.truePeak + 1) < 0.3) && n.truePeak <= -0.9,
+  JSON.stringify(n));
+
+// Stems: a second track and a bus fed by the first; a muted and an empty track get no stem.
+const t2 = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+const c2 = await app.send({ type: "clip.addMidi", trackId: t2.id, start: 0, length: 2 });
+await app.send({ type: "clip.setNotes", id: c2.id, notes: [{ pitch: 72, start: 0, length: 2, velocity: 100 }] });
+const t3 = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+const c3 = await app.send({ type: "clip.addMidi", trackId: t3.id, start: 0, length: 2 });
+await app.send({ type: "clip.setNotes", id: c3.id, notes: [{ pitch: 48, start: 0, length: 2, velocity: 100 }] });
+await app.send({ type: "track.setMute", id: t3.id, on: true });
+await app.send({ type: "track.add", kind: "audio" });
+await app.send({ type: "send.add", trackId: t.id, newBus: true, effect: "reverb" });
+const song = path.join(scratch, "Stems song.label");
+fs.rmSync(song, { recursive: true, force: true });
+await app.send({ type: "project.saveAs", path: song });
+const stemsDir = path.join(scratch, "Pad Stems");
+fs.rmSync(stemsDir, { recursive: true, force: true });
+const stems = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: stemsDir, what: "stems" });
+const names = (stems.files ?? []).map((f) => f.name);
+check("stems: a file per track and bus that sounds", stems.ok && names.length === 3 && fs.readdirSync(stemsDir).length === 3, JSON.stringify(names));
+check("…each one measured", (stems.files ?? []).every((f) => typeof f.lufs === "number"));
+let st = (await app.send({ type: "project.state" })).state;
+check("…mutes are as they were afterwards", st.tracks.map((x) => x.mute).join() === "false,false,true,false,false", st.tracks.map((x) => x.mute).join());
+check("…and the saved song is still saved", st.dirty === false);
 
 // Playback still works after exporting (the render frees the live graph).
 await app.evaluate(`window.__ticks = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__ticks.push(t)); true`);

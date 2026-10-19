@@ -1,15 +1,25 @@
 #pragma once
 
 #include <tracktion_engine/tracktion_engine.h>
+#include <atomic>
+#include <map>
+#include <mutex>
+#include <set>
 #include <optional>
+#include <thread>
 
 namespace label
 {
 
 namespace te = tracktion::engine;
 
-/** Renders the song to an audio file on a background thread (the UI keeps working),
-    reporting progress, and can be cancelled. One export at a time. */
+/** Renders the song to audio files on a background thread (the UI keeps working),
+    reporting progress, and can be cancelled. One export at a time.
+
+    Tracktion does the rendering (te::RenderSpecification, te::RenderQueue): the whole song,
+    or a range of it, or one file per track and bus ("stems"), optionally normalised to a
+    loudness target. Afterwards each file is measured (te::analyseAudioFile: EBU R128 loudness,
+    loudness range and true peak, ITU-R BS.1770-4) for the report the UI shows. */
 class Exporter final : private juce::Timer
 {
 public:
@@ -22,6 +32,25 @@ public:
         /** The end marker, when the user placed one: the export stops exactly there (no tail).
             Otherwise it runs to the last clip's end plus the tail. */
         std::optional<double> endSeconds;
+        /** Only this part of the song (seconds), exactly (no tail): e.g. the ruler range. */
+        std::optional<juce::Range<double>> range;
+        /** Normalise to this integrated loudness (LUFS). The gain is held back so the true peak
+            stays at or below truePeakCeilingDb, so a dynamic song can land quieter. */
+        std::optional<double> loudnessTarget;
+        double truePeakCeilingDb = -1.0;
+        /** One file per track and bus, into the destination folder. A track's stem is its own
+            sound (its effects, volume, pan and automation; not its sends); a bus's stem is what
+            the tracks send it, through its effects. The master's effects aren't on stems. */
+        bool stems = false;
+    };
+
+    /** What was written: one entry per file. Loudness values are null when the file is
+        silent (or too short to measure). */
+    struct Written
+    {
+        juce::String name;              // the track's name for a stem, else the file's
+        juce::File file;
+        juce::var integratedLufs, truePeakDb, loudnessRangeLu, maxShortTermLufs;
     };
 
     ~Exporter() override;
@@ -29,19 +58,48 @@ public:
     /** Checks the settings; empty string if fine, otherwise why not. */
     static juce::String validate (const Settings&);
 
-    /** Starts rendering. onDone gets the written file, or an error message. */
+    /** Starts rendering. destination is a file, or a folder for stems (created if needed).
+        onDone gets the destination, or an error message; files() then lists what was written. */
     void start (te::Edit&, const Settings&, const juce::File& destination,
                 std::function<void (float progress)> onProgress,
                 std::function<void (juce::Result, juce::File)> onDone);
 
     void cancel();
-    bool isBusy() const noexcept    { return handle != nullptr; }
+    bool isBusy() const noexcept    { return queue != nullptr || analysing; }
+
+    /** The files the last export wrote, with their loudness. */
+    const std::vector<Written>& files() const noexcept    { return written; }
+
+    /** While stems render, Tracktion mutes the tracks that feed a bus (so only the bus is heard)
+        and restores them afterwards. This gives a track's mute as the user left it. */
+    std::optional<bool> userMute (const te::Track&) const;
+    bool isRenderingStems() const noexcept  { return queue != nullptr && ! mutesBefore.empty(); }
+
+    /** The tracks that get a stem: those with clips (or recordings), and buses something sends
+        to; never muted ones. */
+    static juce::Array<te::AudioTrack*> stemTracks (te::Edit&);
+
+    /** Label's rule for sends (te::EngineBehaviour::shouldProcessAuxSendWhenTrackIsMuted): a
+        muted track is silent everywhere, buses included, except while a stem render mutes it
+        so that a bus's stem gets what the track sends without the track itself being heard. */
+    static bool sendsWhileMuted (te::AuxSendPlugin&);
 
 private:
     void timerCallback() override;
+    void finishRendering();
+    void analyse();
 
-    std::shared_ptr<te::EditRenderer::Handle> handle;
+    te::Edit* edit = nullptr;
+    std::unique_ptr<te::RenderQueue> queue;
+    std::vector<juce::String> jobNames;
+    juce::File destination;
     std::function<void (float)> progressCallback;
+    std::function<void (juce::Result, juce::File)> doneCallback;
+    std::map<te::EditItemID, bool> mutesBefore;
+    std::vector<Written> written;
+
+    std::thread analysis;
+    std::atomic<bool> analysing { false }, abortAnalysis { false };
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 };
 

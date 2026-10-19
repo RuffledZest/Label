@@ -1,18 +1,35 @@
 import { useEffect, useState } from "react";
 import { on, send } from "../bridge/client";
+import type { ExportedFile } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
+import { formatClock } from "../arrange/time";
+import { advice, formatLufs, TARGETS, TRUE_PEAK_CEILING } from "./loudness";
 import "./settings.css";
 
-type Phase = { kind: "settings" } | { kind: "running"; progress: number } | { kind: "done"; path: string } | { kind: "error"; message: string };
+type What = "song" | "range" | "stems";
+
+type Phase =
+  | { kind: "settings" }
+  | { kind: "running"; progress: number }
+  | { kind: "done"; path: string; files: ExportedFile[]; stems: boolean }
+  | { kind: "error"; message: string };
 
 const RATES = [44100, 48000, 88200, 96000];
 const kHz = (rate: number) => `${(rate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
 
-/** File → Export: render the song to a WAV or FLAC file in the background. */
-export function ExportDialog({ onClose, deviceRate }: { onClose: () => void; deviceRate: number | null }) {
+/** File → Export: render the song, its range, or stems to WAV or FLAC in the background, then
+    report how loud each file came out. */
+export function ExportDialog({ onClose, deviceRate, range }: {
+  onClose: () => void;
+  deviceRate: number | null;
+  /** The ruler range, if one is set (seconds). */
+  range: { start: number; end: number } | null;
+}) {
+  const [what, setWhat] = useState<What>("song");
   const [format, setFormat] = useState<"wav" | "flac">("wav");
   const [bitDepth, setBitDepth] = useState(24);
   const [sampleRate, setSampleRate] = useState(deviceRate && RATES.includes(deviceRate) ? deviceRate : 48000);
+  const [target, setTarget] = useState<string>("none");
   const [phase, setPhase] = useState<Phase>({ kind: "settings" });
 
   useEffect(() => on("export.progress", ({ progress }) => setPhase((p) => (p.kind === "running" ? { kind: "running", progress } : p))), []);
@@ -22,12 +39,26 @@ export function ExportDialog({ onClose, deviceRate }: { onClose: () => void; dev
     if (format === "flac" && bitDepth === 32) setBitDepth(24);
   }, [format, bitDepth]);
 
+  // The range can go away while the dialog is open.
+  useEffect(() => {
+    if (what === "range" && !range) setWhat("song");
+  }, [what, range]);
+
   const start = async () => {
     setPhase({ kind: "running", progress: 0 });
-    const reply = await send({ type: "project.export", format, bitDepth, sampleRate });
+    // Stems keep the mix's levels: normalised one by one, they wouldn't add up to the song.
+    const lufs = what === "stems" ? undefined : TARGETS.find((t) => t.id === target)?.lufs;
+    const reply = await send({
+      type: "project.export",
+      format,
+      bitDepth,
+      sampleRate,
+      what,
+      ...(lufs !== undefined ? { loudness: lufs, truePeak: TRUE_PEAK_CEILING } : {}),
+    });
     if (!reply.ok) setPhase({ kind: "error", message: reply.error });
     else if (reply.cancelled || !reply.path) setPhase({ kind: "settings" });
-    else setPhase({ kind: "done", path: reply.path });
+    else setPhase({ kind: "done", path: reply.path, files: reply.files ?? [], stems: what === "stems" });
   };
 
   if (phase.kind === "running") {
@@ -41,34 +72,34 @@ export function ExportDialog({ onClose, deviceRate }: { onClose: () => void; dev
     );
   }
 
-  if (phase.kind === "done") {
-    const name = phase.path.split(/[\\/]/).pop();
-    return (
-      <Dialog
-        title="Export finished"
-        onCancel={onClose}
-        actions={[
-          { label: "Show in Folder", onClick: () => send({ type: "app.reveal", path: phase.path }) },
-          { label: "Done", kind: "primary", onClick: onClose },
-        ]}
-      >
-        <p>
-          Saved <strong>{name}</strong>.
-        </p>
-      </Dialog>
-    );
-  }
+  if (phase.kind === "done") return <Report phase={phase} onClose={onClose} />;
 
   return (
     <Dialog
-      title="Export Song"
+      title="Export"
       onCancel={onClose}
       actions={[
         { label: "Cancel", onClick: onClose },
-        { label: "Export…", kind: "primary", onClick: start },
+        { label: what === "stems" ? "Choose Folder…" : "Export…", kind: "primary", onClick: start },
       ]}
     >
       <div className="settings-form">
+        <label className="settings-row">
+          <span>Export</span>
+          <select value={what} onChange={(e) => setWhat(e.target.value as What)}>
+            <option value="song">The whole song</option>
+            <option value="range" disabled={!range}>
+              {range ? `The range (${formatClock(range.start)} – ${formatClock(range.end)})` : "The range (set one on the ruler first)"}
+            </option>
+            <option value="stems">Stems: a file per track and bus</option>
+          </select>
+        </label>
+        <p className="settings-note">
+          {what === "song" && "Up to the end marker, or 3 seconds past the last clip so reverbs and note releases finish."}
+          {what === "range" && "Exactly the range on the ruler."}
+          {what === "stems" &&
+            "Each track's own sound (not its sends) and each bus, without the master's effects. Played together they make the song. They go in a new folder."}
+        </p>
         <label className="settings-row">
           <span>Format</span>
           <select value={format} onChange={(e) => setFormat(e.target.value as "wav" | "flac")}>
@@ -94,12 +125,88 @@ export function ExportDialog({ onClose, deviceRate }: { onClose: () => void; dev
             ))}
           </select>
         </label>
-        <p className="settings-note">The whole song, plus 3 seconds so reverbs and note releases finish.</p>
+        <label className="settings-row">
+          <span>Loudness</span>
+          <select value={what === "stems" ? "none" : target} disabled={what === "stems"} onChange={(e) => setTarget(e.target.value)}>
+            <option value="none">As mixed</option>
+            {TARGETS.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="settings-note">
+          {what === "stems"
+            ? "Stems keep the levels of the mix, so together they still make the song."
+            : target === "none"
+              ? "The level you mixed at. The report afterwards shows how loud it is."
+              : `Turned up or down to the level ${TARGETS.find((t) => t.id === target)?.where} play at. Peaks stay under −1 dBTP, so a very dynamic song can come out a little quieter.`}
+        </p>
         {phase.kind === "error" && (
           <p className="settings-error" role="alert">
             {phase.message}
           </p>
         )}
+      </div>
+    </Dialog>
+  );
+}
+
+/** After an export: what was written and how loud it is. */
+function Report({ phase, onClose }: { phase: Extract<Phase, { kind: "done" }>; onClose: () => void }) {
+  const name = phase.path.split(/[\\/]/).pop();
+  const single = !phase.stems && phase.files.length === 1 ? phase.files[0] : null;
+
+  return (
+    <Dialog
+      title="Export finished"
+      onCancel={onClose}
+      actions={[
+        { label: "Show in Folder", onClick: () => send({ type: "app.reveal", path: phase.path }) },
+        { label: "Done", kind: "primary", onClick: onClose },
+      ]}
+    >
+      <div className="settings-form export-report">
+        <p>
+          {phase.stems ? (
+            <>
+              Saved {phase.files.length} stems in <strong>{name}</strong>.
+            </>
+          ) : (
+            <>
+              Saved <strong>{name}</strong>.
+            </>
+          )}
+        </p>
+        {phase.files.length > 0 && (
+          <table className="loudness-table">
+            <thead>
+              <tr>
+                {phase.stems && <th scope="col">Stem</th>}
+                <th scope="col" title="Integrated loudness: how loud it sounds overall (EBU R128)">Loudness</th>
+                <th scope="col" title="The highest point of the waveform, between samples too">True peak</th>
+                <th scope="col" title="How much the loudness varies (EBU Tech 3342)">Range</th>
+              </tr>
+            </thead>
+            <tbody>
+              {phase.files.map((f) => (
+                <tr key={f.path}>
+                  {phase.stems && <th scope="row">{f.name}</th>}
+                  <td>{formatLufs(f.lufs)} LUFS</td>
+                  <td data-warn={f.truePeak !== null && f.truePeak > TRUE_PEAK_CEILING}>{formatLufs(f.truePeak)} dBTP</td>
+                  <td>{f.range === null ? "—" : `${f.range.toFixed(1)} LU`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {single &&
+          advice(single.lufs, single.truePeak).map((line) => (
+            <p key={line} className="settings-note export-note">
+              {line}
+            </p>
+          ))}
       </div>
     </Dialog>
   );

@@ -21,7 +21,9 @@ node tests/e2e/run-all.mjs
 | `m2-beat-test.mjs`, `m3-song-test.mjs` | The M2 and M3 "done when" checks (a beat exported as 24-bit WAV; a typed lyric line sung in time with it). |
 | `m4-editor-test.mjs` | The M4 "done when": a verse pasted, shaped and tuned entirely in the Vocal Editor (note drags with sung audition, ruler seek, pitch pen, volume/gender lanes, Alt-drag reset, per-note vibrato, auto pitch, undo/redo, expand), then saved, reopened and exported with all of it intact. |
 
-Other suites (`song-end-test`, `edit-test`, `selection-test`, `vocal-test`, `pianoroll-test`, `export-test`, `mixer-test`, `sends-test`, `vst3-test`, `settings-test`) cover the features their names say. The curve maths of the Vocal Editor has fast logic tests in `tests/ui` (`node --test tests/ui/curves.test.ts tests/ui/comp.test.ts tests/ui/automation.test.ts`, also run in CI).
+| `export-test.mjs` | Export: Ctrl+E opens the dialog (the range choice only with a range set, the loudness targets), a background export with progress and a loudness report, the range exactly, normalising to -14 LUFS, stems (a file per sounding track and bus, mutes and the saved state untouched), playback after exporting. |
+
+Other suites (`song-end-test`, `edit-test`, `selection-test`, `vocal-test`, `pianoroll-test`, `mixer-test`, `sends-test`, `vst3-test`, `settings-test`) cover the features their names say. The curve maths of the Vocal Editor has fast logic tests in `tests/ui` (`node --test tests/ui/curves.test.ts tests/ui/comp.test.ts tests/ui/automation.test.ts`, also run in CI).
 
 Window-level checks (PowerShell, screen sampling):
 

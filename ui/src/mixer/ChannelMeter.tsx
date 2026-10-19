@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { transport, type TransportSnapshot } from "../state/transport";
 
 const FLOOR_DB = -60;
@@ -15,7 +15,9 @@ export function ChannelMeter({ read }: { read: (t: TransportSnapshot) => [number
   const readRef = useRef(read);
   readRef.current = read;
 
-  useEffect(() => {
+  // A layout effect: its cleanup runs in the same commit that removes the meter. A passive
+  // effect's cleanup runs later, and a frame drawn in between found the bars already gone.
+  useLayoutEffect(() => {
     const level = [FLOOR_DB, FLOOR_DB];
     let lastFrame = 0;
     let frame = 0;
@@ -28,9 +30,11 @@ export function ChannelMeter({ read }: { read: (t: TransportSnapshot) => [number
       let resting = true;
 
       for (let ch = 0; ch < 2; ch++) {
+        const cover = covers[ch].current;
+        if (!cover) return; // unmounted
         const target = Math.max(FLOOR_DB, peaks?.[ch] ?? FLOOR_DB);
         level[ch] = target >= level[ch] ? target : Math.max(target, level[ch] - RELEASE_DB_PER_S * dt);
-        covers[ch].current!.style.transform = `scaleY(${1 - toPosition(level[ch])})`;
+        cover.style.transform = `scaleY(${1 - toPosition(level[ch])})`;
         if (level[ch] > FLOOR_DB) resting = false;
       }
 

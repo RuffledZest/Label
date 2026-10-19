@@ -26,7 +26,12 @@ export type Command =
   | { type: "project.import"; paths?: string[]; trackId?: Id; start?: number }
   | { type: "project.recover"; restore: boolean }
   /** Renders the song to a file (asks where unless path is given); replies when finished. */
-  | { type: "project.export"; format: "wav" | "flac"; bitDepth: number; sampleRate: number; path?: string }
+  /** what: the song (default), the ruler range, or stems (a file per track and bus that makes
+      sound, into a new "<song> Stems" folder, or into path). loudness: normalise to this many LUFS,
+      the gain held back so the true peak stays at or under truePeak (dBTP, default -1); not for
+      stems, which keep the mix's levels so they add up to the song. */
+  | { type: "project.export"; format: "wav" | "flac"; bitDepth: number; sampleRate: number; path?: string;
+      what?: "song" | "range" | "stems"; loudness?: number; truePeak?: number }
   | { type: "project.cancelExport" }
   /** Shows a file in Explorer. */
   | { type: "app.reveal"; path: string }
@@ -148,6 +153,8 @@ export type Command =
   // Undo
   | { type: "edit.undo" }
   | { type: "edit.redo" };
+
+export type ExportedFile = { name: string; path: string; lufs: number | null; truePeak: number | null; range: number | null; shortTermMax: number | null };
 
 export type ClipTargets = { id: Id; ids?: undefined } | { ids: Id[]; id?: undefined };
 export type ClipMove = { id: Id; start: number; trackId?: Id };
@@ -406,7 +413,10 @@ export type Replies = {
   "project.saveAs": { cancelled?: boolean };
   "project.import": { clipIds?: Id[]; warnings?: string[]; cancelled?: boolean };
   "project.recover": { warnings?: string[] };
-  "project.export": { path?: string; cancelled?: boolean };
+  /** path: the file, or the stems folder. files: each file written and how loud it came out
+      (null when silent): integrated loudness (LUFS), true peak (dBTP), loudness range (LU) and the
+      loudest 3 seconds (LUFS). */
+  "project.export": { path?: string; cancelled?: boolean; files?: ExportedFile[] };
   "transport.toggle": { playing: boolean };
   "transport.record": { recording: boolean };
   "track.add": { id: Id };

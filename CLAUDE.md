@@ -154,6 +154,12 @@ Tests: tests/unit/AutomationTests.cpp, tests/ui/automation.test.ts, tests/e2e/au
 Rules learned: Tracktion writes curve-driven values back into plugin state during playback, so save
 the user's value (automation::stableStateOf) or every Play marks the song unsaved; a plugin's state
 property for a parameter can't be guessed from its id or value (find it with automation::propertyOf).
+Step 4 Export built 19 Oct 2026, waiting for the owner's review: range, stems, loudness targets and
+a loudness report (engine/daw/Exporter over Tracktion's RenderSpecification/RenderQueue and
+analyseAudioFile; ui/src/settings/ExportDialog.tsx, loudness.ts). Rules learned: muted tracks feed no
+buses in Label (DawEngine's behaviour) except tracks a stem render mutes (Exporter::sendsWhileMuted);
+the unit-test engine must mirror the app's EngineBehaviour or tests miss what users hit; menus are
+portals (a list inside the mixer or track headers got clipped).
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

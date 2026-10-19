@@ -1,6 +1,9 @@
 #include "TestHelpers.h"
 #include "daw/Exporter.h"
 #include "daw/Project.h"
+#include "daw/Effects.h"
+#include "daw/Instruments.h"
+#include "daw/Sends.h"
 
 using namespace label;
 using namespace label::test;
@@ -109,4 +112,156 @@ TEST_CASE ("exporting writes the song in the chosen format, with a tail")
         // 2.5 s song + 3 s default tail, 16-bit stereo: ~0.97 MB. Leftover 32-bit/96 kHz data would be ~4.2 MB.
         CHECK (dest.getSize() < 1100000);
     }
+}
+
+TEST_CASE ("exporting a range writes exactly that part of the song")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 4.0, 220.0, 0.5f) },
+                                nullptr, tracktion::TimePosition(), errors).size() == 1);
+
+    Exporter exporter;
+    Exporter::Settings s;
+    s.bitDepth = 32;
+    s.range = juce::Range<double> (1.0, 2.5);
+    const auto file = exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("range.wav"));
+
+    double rate = 0;
+    const auto audio = readAudio (file, &rate);
+    CHECK ((double) audio.getNumSamples() / rate == doctest::Approx (1.5).epsilon (0.002));
+    CHECK (audio.getMagnitude (0, audio.getNumSamples()) == doctest::Approx (0.5).epsilon (0.05));
+
+    s.range = juce::Range<double> (1.0, 1.01);
+    CHECK (Exporter::validate (s).isNotEmpty());
+}
+
+TEST_CASE ("exports are measured, and can be normalised to a loudness under a peak ceiling")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    // A stereo 1 kHz tone 26 dB below full scale reads about -26 LUFS.
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 6.0, 1000.0, 0.05f) },
+                                nullptr, tracktion::TimePosition(), errors).size() == 1);
+    Exporter exporter;
+    Exporter::Settings s;
+    s.endSeconds = 6.0;
+
+    exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("plain.wav"));
+    REQUIRE (exporter.files().size() == 1);
+    const auto plain = exporter.files()[0];
+    CHECK (plain.file == temp.dir.getChildFile ("plain.wav"));
+    REQUIRE (plain.integratedLufs.isDouble());
+    CHECK ((double) plain.integratedLufs == doctest::Approx (-26.0).epsilon (0.02));
+    CHECK ((double) plain.truePeakDb == doctest::Approx (-26.0).epsilon (0.02));
+
+    // To -14 LUFS: 12 dB up, the peak (-14 dBTP) stays under the -1 ceiling.
+    s.loudnessTarget = -14.0;
+    s.truePeakCeilingDb = -1.0;
+    exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("streaming.wav"));
+    REQUIRE (exporter.files().size() == 1);
+    CHECK ((double) exporter.files()[0].integratedLufs == doctest::Approx (-14.0).epsilon (0.02));
+
+    // To -5 LUFS under a -6 dBTP ceiling: the ceiling wins, the song lands quieter than asked.
+    s.loudnessTarget = -5.0;
+    s.truePeakCeilingDb = -6.0;
+    exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("ceiling.wav"));
+    REQUIRE (exporter.files().size() == 1);
+    CHECK ((double) exporter.files()[0].truePeakDb <= -5.9);
+    CHECK ((double) exporter.files()[0].integratedLufs == doctest::Approx (-6.0).epsilon (0.03));
+
+    s.loudnessTarget = -60.0;
+    CHECK (Exporter::validate (s).contains ("LUFS"));
+}
+
+TEST_CASE ("stems: a file per track and bus that makes sound, mutes left as they were")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Low.wav"), 1.0, 220.0, 0.5f),
+                                  writeSine (temp.dir.getChildFile ("High.wav"), 1.0, 880.0, 0.25f),
+                                  writeSine (temp.dir.getChildFile ("Muted.wav"), 1.0, 440.0, 0.5f) },
+                                nullptr, tracktion::TimePosition(), errors).size() == 3);
+    auto tracks = te::getAudioTracks (edit);
+    REQUIRE (tracks.size() == 3);
+    auto* low = tracks[0];
+    auto* high = tracks[1];
+    auto* muted = tracks[2];
+    muted->setMute (true);
+
+    // An empty track, and a reverb bus fed only by the low tone.
+    edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr)->setName ("Empty");
+    auto bus = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    sends::makeBus (*bus, 0);
+    bus->setName ("Echo Bus");
+    instruments::appendUserPlugin (*bus, effects::create (edit, "delay"));
+    REQUIRE (sends::addSend (*low, 0, 0.0f) != nullptr);
+    REQUIRE (sends::addSend (*muted, 0, 0.0f) != nullptr); // muted: feeds the bus nothing
+
+    const auto stems = Exporter::stemTracks (edit);
+    REQUIRE (stems.size() == 3);
+    CHECK (stems[0] == low);
+    CHECK (stems[1] == high);
+    CHECK (stems[2] == bus.get());
+
+    Exporter exporter;
+    Exporter::Settings s;
+    s.stems = true;
+    s.bitDepth = 32;
+    s.endSeconds = 2.0;
+    const auto folder = temp.dir.getChildFile ("Song Stems");
+    exportAndWait (exporter, edit, s, folder);
+
+    REQUIRE (exporter.files().size() == 3);
+    CHECK (exporter.files()[0].name == low->getName());
+    CHECK (exporter.files()[2].name == "Echo Bus");
+    CHECK (exporter.files()[2].file == folder.getChildFile ("Echo Bus.wav"));
+    CHECK (folder.findChildFiles (juce::File::findFiles, false).size() == 3);
+
+    // The low stem is the dry tone only (its send goes to the bus stem): silent after the clip.
+    const auto lowAudio = readAudio (exporter.files()[0].file);
+    CHECK (lowAudio.getMagnitude (0, 24000) == doctest::Approx (0.5).epsilon (0.05));
+    CHECK (lowAudio.getMagnitude (60000, 30000) < 0.001f);
+
+    // The high stem has only the high tone (not the low one).
+    const auto highAudio = readAudio (exporter.files()[1].file);
+    CHECK (highAudio.getMagnitude (0, 24000) == doctest::Approx (0.25).epsilon (0.05));
+
+    // The bus stem: the delay's echoes of the low tone, ringing on after the clip ends.
+    const auto busAudio = readAudio (exporter.files()[2].file);
+    CHECK (busAudio.getMagnitude (55000, 30000) > 0.01f);
+
+    // Together the stems are the song: the mix is their sum (times the master volume, which
+    // stems leave out), with nothing missing or counted twice.
+    const auto files = exporter.files();
+    Exporter::Settings whole;
+    whole.bitDepth = 32;
+    whole.endSeconds = 2.0;
+    const auto mix = readAudio (exportAndWait (exporter, edit, whole, temp.dir.getChildFile ("mix.wav")));
+    double cross = 0, sumSquares = 0, mixSquares = 0;
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < std::min (mix.getNumSamples(), lowAudio.getNumSamples()); ++i)
+        {
+            const double sum = (double) lowAudio.getSample (c, i) + highAudio.getSample (c, i) + busAudio.getSample (c, i);
+            cross += sum * mix.getSample (c, i);
+            sumSquares += sum * sum;
+            mixSquares += (double) mix.getSample (c, i) * mix.getSample (c, i);
+        }
+    const auto gain = cross / sumSquares;
+    const auto residual = mixSquares - gain * cross; // energy the stems don't explain
+    CHECK (residual < mixSquares * 1e-4);
+    CHECK (gain > 0.1);
+
+    // Every stem was measured.
+    for (const auto& f : files)
+        CHECK (f.integratedLufs.isDouble());
+
+    // Mutes are back as they were.
+    CHECK_FALSE (low->isMuted (false));
+    CHECK (muted->isMuted (false));
+    CHECK_FALSE (exporter.isRenderingStems());
 }

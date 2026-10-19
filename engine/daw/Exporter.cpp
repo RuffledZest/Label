@@ -1,13 +1,41 @@
 #include "daw/Exporter.h"
 
+#include "daw/Sends.h"
+
 namespace label
 {
+
+namespace
+{
+    /** Tracks a stem render may mute (the ones the user left unmuted), for sendsWhileMuted.
+        Read while render graphs are built, which can be off the message thread. */
+    std::mutex stemMutesLock;
+    std::set<te::EditItemID> tracksMutedForStems;
+
+    void setTracksMutedForStems (std::set<te::EditItemID> tracks)
+    {
+        const std::scoped_lock lock (stemMutesLock);
+        tracksMutedForStems = std::move (tracks);
+    }
+
+    /** Loudness results from te::analyseAudioFile: under "levels" (or at the top level). */
+    juce::var levelsOf (const juce::var& analysis)
+    {
+        return analysis["levels"].isObject() ? analysis["levels"] : analysis;
+    }
+}
 
 Exporter::~Exporter()
 {
     *alive = false;
     stopTimer();
-    handle.reset(); // deleting the handle cancels and joins the render thread
+    abortAnalysis = true;
+
+    if (analysis.joinable())
+        analysis.join();
+
+    queue.reset(); // cancels and joins a render in progress, and restores muted tracks
+    setTracksMutedForStems ({});
 }
 
 juce::String Exporter::validate (const Settings& s)
@@ -24,69 +52,303 @@ juce::String Exporter::validate (const Settings& s)
     if (s.sampleRate < 22050.0 || s.sampleRate > 192000.0)
         return "Sample rate must be between 22.05 and 192 kHz.";
 
+    if (s.range.has_value() && s.range->getLength() < 0.05)
+        return "The range is too short to export.";
+
+    if (s.loudnessTarget.has_value() && (*s.loudnessTarget < -40.0 || *s.loudnessTarget > -5.0))
+        return "Choose a loudness between -40 and -5 LUFS.";
+
+    if (s.truePeakCeilingDb > 0.0 || s.truePeakCeilingDb < -12.0)
+        return "Choose a peak ceiling between -12 and 0 dBTP.";
+
     return {};
 }
 
-void Exporter::start (te::Edit& edit, const Settings& s, const juce::File& destination,
+juce::Array<te::AudioTrack*> Exporter::stemTracks (te::Edit& edit)
+{
+    juce::Array<te::AudioTrack*> tracks;
+    std::set<int> fedBuses;
+
+    for (auto* t : te::getAudioTracks (edit))
+        if (! t->isMuted (false))
+            for (auto* send : sends::sendsOf (*t))
+                fedBuses.insert (send->getBusNumber());
+
+    for (auto* t : te::getAudioTracks (edit))
+    {
+        if (t->isMuted (false))
+            continue;
+
+        if (sends::isBus (*t) ? fedBuses.count (sends::busNumberOf (*t)) > 0 : ! t->getClips().isEmpty())
+            tracks.add (t);
+    }
+
+    return tracks;
+}
+
+bool Exporter::sendsWhileMuted (te::AuxSendPlugin& send)
+{
+    auto* track = send.getOwnerTrack();
+    const std::scoped_lock lock (stemMutesLock);
+    return track != nullptr && tracksMutedForStems.count (track->itemID) > 0;
+}
+
+std::optional<bool> Exporter::userMute (const te::Track& track) const
+{
+    if (const auto found = mutesBefore.find (track.itemID); found != mutesBefore.end())
+        return found->second;
+
+    return std::nullopt;
+}
+
+void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
                       std::function<void (float)> onProgress,
                       std::function<void (juce::Result, juce::File)> onDone)
 {
     jassert (! isBusy());
 
-    auto& formats = edit.engine.getAudioFileFormatManager();
-
-    te::Renderer::Parameters params (edit);
-    params.destFile = destination;
-    params.audioFormat = s.format == "flac" ? formats.getFlacFormat() : formats.getWavFormat();
-    params.bitDepth = s.bitDepth;
-    params.sampleRateForAudio = s.sampleRate;
-    // The renderer doesn't extend the range itself; add the tail here so reverbs finish.
-    const auto tail = tracktion::TimeDuration::fromSeconds (s.endSeconds.has_value() ? 0.0 : s.tailSeconds);
-    const auto end = s.endSeconds.has_value() ? tracktion::TimePosition::fromSeconds (*s.endSeconds) : tracktion::toPosition (edit.getLength() + tail);
-    params.time = { tracktion::TimePosition(), end };
-    params.endAllowance = tail;
-    params.tracksToDo = te::toBitSet (te::getAllTracks (edit));
-    params.usePlugins = true;
-    params.useMasterPlugins = true; // off by default in Tracktion: exports would skip master effects
-    params.ditheringEnabled = s.bitDepth < 32; // dither when reducing to integer samples
-
-    // The writer opens files without truncating them: re-exporting over an existing file
-    // (already confirmed in the save dialog) would leave the old header and data behind.
-    destination.getParentDirectory().createDirectory();
-    destination.deleteFile();
+    edit = &e;
+    destination = dest;
     progressCallback = std::move (onProgress);
+    doneCallback = std::move (onDone);
+    written.clear();
+    jobNames.clear();
+    mutesBefore.clear();
 
-    handle = te::EditRenderer::render (params, [this, alive = alive, onDone = std::move (onDone)] (tl::expected<juce::File, std::string> result)
+    const auto fail = [this] (const juce::String& message)
     {
-        // Called on the render thread when finished: hop to the message thread.
-        juce::MessageManager::callAsync ([this, alive, onDone, result]
+        juce::MessageManager::callAsync ([alive = alive, done = doneCallback, message]
         {
-            if (! *alive)
-                return;
-
-            stopTimer();
-            handle.reset();
-
-            if (result.has_value())
-                onDone (juce::Result::ok(), *result);
-            else
-                onDone (juce::Result::fail (result.error().empty() ? std::string ("The export was cancelled.") : result.error()), {});
+            if (*alive)
+                done (juce::Result::fail (message), {});
         });
-    });
+    };
 
+    te::RenderSpecification base;
+    base.format = s.format == "flac" ? te::RenderFormat::flac : te::RenderFormat::wav;
+    base.sampleRate = s.sampleRate;
+    base.bitDepth = s.bitDepth;
+    base.dither = s.bitDepth < 32;      // dither when reducing to integer samples
+    base.includeTails = false;          // Label sets the length itself (below)
+    base.usePlugins = true;
+    base.useMasterPlugins = ! s.stems;  // stems: the master's effects are for the whole mix
+    base.channelLayout = "stereo";
+
+    // The whole song with its tail (reverbs, note releases), or up to the end marker exactly,
+    // or exactly the range.
+    if (s.range.has_value())
+        base.time = tracktion::TimeRange (tracktion::TimePosition::fromSeconds (s.range->getStart()),
+                                          tracktion::TimePosition::fromSeconds (s.range->getEnd()));
+    else
+        base.time = tracktion::TimeRange (tracktion::TimePosition(),
+                                          s.endSeconds.has_value() ? tracktion::TimePosition::fromSeconds (*s.endSeconds)
+                                                                   : tracktion::toPosition (e.getLength() + tracktion::TimeDuration::fromSeconds (s.tailSeconds)));
+
+    if (s.loudnessTarget.has_value())
+    {
+        base.normaliseByLUFS = true;
+        base.normaliseToLevelDb = (float) *s.loudnessTarget;
+        base.limitTruePeak = true;
+        base.truePeakCeilingDb = (float) s.truePeakCeilingDb;
+    }
+
+    std::vector<te::PlannedRenderJob> jobs;
+    const auto extension = s.format == "flac" ? ".flac" : ".wav";
+
+    if (s.stems)
+    {
+        if (! destination.createDirectory())
+            return fail ("Couldn't create the folder " + destination.getFullPathName());
+
+        const auto tracks = stemTracks (e);
+
+        if (tracks.isEmpty())
+            return fail ("There's nothing to export: no track has clips.");
+
+        for (auto* track : tracks)
+        {
+            auto spec = base;
+            spec.tracks = { track->itemID };
+            spec.includeSourceTracks = true; // a bus's senders play into it, unheard
+
+            auto name = juce::File::createLegalFileName (track->getName()).trim();
+            if (name.isEmpty())
+                name = "Track";
+
+            spec.destination = destination.getNonexistentChildFile (name, extension, false);
+
+            if (auto job = te::createRenderJob (e, spec))
+            {
+                jobNames.push_back (track->getName());
+                jobs.push_back (std::move (*job));
+            }
+            else
+            {
+                return fail ("Couldn't export " + track->getName() + ": " + te::validateRenderSpecification (e, spec).getErrorMessage());
+            }
+        }
+
+        // Remember how the user left each track muted: renders mute bus senders for a while.
+        std::set<te::EditItemID> unmuted;
+        for (auto* track : te::getAudioTracks (e))
+        {
+            mutesBefore[track->itemID] = track->isMuted (false);
+            if (! track->isMuted (false))
+                unmuted.insert (track->itemID);
+        }
+        setTracksMutedForStems (std::move (unmuted));
+    }
+    else
+    {
+        // The writer opens files without truncating them: re-exporting over an existing file
+        // (already confirmed in the save dialog) would leave the old header and data behind.
+        destination.getParentDirectory().createDirectory();
+        destination.deleteFile();
+
+        auto spec = base;
+        spec.destination = destination;
+
+        auto job = te::createRenderJob (e, spec);
+
+        if (! job.has_value())
+            return fail ("Couldn't export: " + te::validateRenderSpecification (e, spec).getErrorMessage());
+
+        jobNames.push_back (destination.getFileNameWithoutExtension());
+        jobs.push_back (std::move (*job));
+    }
+
+    queue = std::make_unique<te::RenderQueue>();
+    queue->addJobs (std::move (jobs));
+    queue->onFinished = [this] { finishRendering(); };
+    queue->start();
     startTimerHz (10);
 }
 
 void Exporter::cancel()
 {
-    if (handle != nullptr)
-        handle->cancel();
+    if (queue != nullptr)
+        queue->cancelAll();
+
+    abortAnalysis = true;
 }
 
 void Exporter::timerCallback()
 {
-    if (handle != nullptr && progressCallback)
-        progressCallback (handle->getProgress());
+    if (! progressCallback)
+        return;
+
+    if (queue != nullptr)
+    {
+        // Rendering is 90 % of the work, measuring the files the rest.
+        const auto& jobs = queue->getJobs();
+        float done = 0;
+
+        for (const auto& job : jobs)
+            done += job->getState() == te::RenderQueue::Job::State::active ? job->getProgress()
+                  : job->getState() == te::RenderQueue::Job::State::pending ? 0.0f : 1.0f;
+
+        progressCallback (0.9f * done / (float) std::max<size_t> (1, jobs.size()));
+    }
+}
+
+void Exporter::finishRendering()
+{
+    // Called on the message thread once every job has finished, failed or been cancelled.
+    stopTimer();
+
+    juce::String error;
+    bool cancelled = false;
+
+    for (size_t i = 0; i < queue->getJobs().size(); ++i)
+    {
+        const auto& job = queue->getJobs()[i];
+
+        switch (job->getState())
+        {
+            case te::RenderQueue::Job::State::completed:
+                written.push_back ({ i < jobNames.size() ? jobNames[i] : job->getName(), job->getFile(), {}, {}, {}, {} });
+                break;
+            case te::RenderQueue::Job::State::cancelled:
+                cancelled = true;
+                break;
+            default:
+                if (error.isEmpty())
+                    error = job->getError().isNotEmpty() ? job->getError() : juce::String ("The export failed.");
+                break;
+        }
+    }
+
+    // Deleting the queue releases its jobs, which unmutes any track a stem render muted.
+    juce::MessageManager::callAsync ([this, alive = alive, cancelled, error]
+    {
+        if (! *alive)
+            return;
+
+        queue.reset();
+        mutesBefore.clear();
+        setTracksMutedForStems ({});
+
+        if (cancelled || error.isNotEmpty())
+        {
+            written.clear();
+            return doneCallback (juce::Result::fail (cancelled ? juce::String ("The export was cancelled.") : error), {});
+        }
+
+        analyse();
+    });
+}
+
+void Exporter::analyse()
+{
+    // Measuring reads every file again: on a thread of its own, so the UI stays responsive.
+    if (analysis.joinable())
+        analysis.join();
+
+    analysing = true;
+    abortAnalysis = false;
+
+    auto files = written;
+    auto& engine = edit->engine;
+
+    analysis = std::thread ([this, files, &engine, alive = alive]() mutable
+    {
+        te::AudioAnalysisOptions options;
+        options.spectrum = options.envelope = options.stereo = options.spectrogram = false;
+        options.shouldAbort = [this] { return abortAnalysis.load(); };
+
+        for (auto& f : files)
+        {
+            if (abortAnalysis)
+                break;
+
+            if (auto result = te::analyseAudioFile (engine, f.file, options))
+            {
+                const auto levels = levelsOf (*result);
+                f.integratedLufs = levels["integratedLufs"];
+                f.truePeakDb = levels["truePeakDb"];
+                f.loudnessRangeLu = levels["loudnessRangeLu"];
+                f.maxShortTermLufs = levels["maxShortTermLufs"];
+            }
+        }
+
+        juce::MessageManager::callAsync ([this, files, alive]
+        {
+            if (! *alive)
+                return;
+
+            if (analysis.joinable())
+                analysis.join();
+
+            analysing = false;
+            const auto cancelled = abortAnalysis.load();
+            written = cancelled ? std::vector<Written>() : files;
+
+            if (progressCallback && ! cancelled)
+                progressCallback (1.0f);
+
+            doneCallback (cancelled ? juce::Result::fail ("The export was cancelled.") : juce::Result::ok(), cancelled ? juce::File() : destination);
+        });
+    });
 }
 
 } // namespace label

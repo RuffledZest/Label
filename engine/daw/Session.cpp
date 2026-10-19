@@ -578,14 +578,56 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         settings.bitDepth = (int) number (c["bitDepth"], 24.0);
         settings.sampleRate = number (c["sampleRate"], 48000.0);
 
+        // What: the song, the ruler range, or a file per track and bus.
+        const auto what = c["what"].toString();
+        settings.stems = what == "stems";
+
+        if (what == "range")
+        {
+            const auto range = songend::rangeOf (edit);
+
+            if (! range.has_value())
+                return reply (fail ("Set a range first: drag along the top of the ruler.", "noRange"));
+
+            settings.range = *range;
+        }
+
+        // Stems keep the mix's levels: normalised one by one they wouldn't add up to the song.
+        if ((c["loudness"].isDouble() || c["loudness"].isInt()) && ! settings.stems)
+            settings.loudnessTarget = number (c["loudness"], -14.0);
+
+        settings.truePeakCeilingDb = number (c["truePeak"], -1.0);
+
         if (const auto problem = Exporter::validate (settings); problem.isNotEmpty())
             return reply (fail (problem));
 
         if (te::getAudioTracks (edit).isEmpty() || edit.getLength() <= tracktion::TimeDuration())
             return reply (fail ("There's nothing to export yet."));
 
+        if (settings.stems && Exporter::stemTracks (edit).isEmpty())
+            return reply (fail ("There's nothing to export: every track is empty or muted."));
+
         if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
             return startExport (settings, juce::File (c["path"].toString()), std::move (reply));
+
+        if (settings.stems)
+        {
+            // Stems go in a new folder, "<song> Stems", inside the folder the user picks.
+            const auto folder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
+            chooser = std::make_unique<juce::FileChooser> ("Choose where to put the stems", folder);
+
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                                  [this, settings, reply] (const juce::FileChooser& fc)
+            {
+                const auto parent = fc.getResult();
+
+                if (parent == juce::File())
+                    return reply (ok ({ { "cancelled", true } }));
+
+                startExport (settings, parent.getNonexistentChildFile (project->getName() + " Stems", {}, false), reply);
+            });
+            return;
+        }
 
         const auto folder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
         const auto extension = "." + settings.format;
@@ -1945,6 +1987,7 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
         return;
     }
 
+    dirtyBeforeStems = hasUnsavedChanges();
     exporter.start (project->getEdit(), settings, target,
                     [this] (float progress) { emit ("export.progress", object ({ { "progress", progress } })); },
                     [this, reply] (juce::Result result, juce::File file)
@@ -1953,10 +1996,19 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
                         // rebuilding it; bring playback (and the meters) back.
                         project->getEdit().getTransport().ensureContextAllocated();
 
+                        triggerAsyncUpdate(); // stems: the tracks they muted for a while play again
+
                         if (result.failed())
                             return reply (fail (result.getErrorMessage()));
 
-                        reply (ok ({ { "path", file.getFullPathName() } }));
+                        // Each file and how loud it came out (null: silent).
+                        juce::Array<juce::var> files;
+                        for (const auto& w : exporter.files())
+                            files.add (object ({ { "name", w.name }, { "path", w.file.getFullPathName() },
+                                                 { "lufs", w.integratedLufs }, { "truePeak", w.truePeakDb },
+                                                 { "range", w.loudnessRangeLu }, { "shortTermMax", w.maxShortTermLufs } }));
+
+                        reply (ok ({ { "path", file.getFullPathName() }, { "files", files } }));
                     });
 }
 
@@ -2312,7 +2364,7 @@ juce::var Session::snapshot()
                               { "sends", trackSends },
                               { "name", track->getName() },
                               { "colour", "#" + track->getColour().toDisplayString (false) },
-                              { "mute", track->isMuted (false) },
+                              { "mute", exporter.userMute (*track).value_or (track->isMuted (false)) },
                               { "solo", track->isSolo (false) },
                               { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
                               { "pan", vp != nullptr ? vp->getPan() : 0.0f },
@@ -2377,6 +2429,10 @@ juce::var Session::snapshot()
 
 bool Session::hasUnsavedChanges()
 {
+    // Stem renders mute bus senders for a while; that isn't the user changing the song.
+    if (exporter.isRenderingStems())
+        return dirtyBeforeStems;
+
     // An untitled song that was never touched has nothing worth asking about.
     if (project->isUntitled() && te::getAudioTracks (project->getEdit()).isEmpty())
         return false;
@@ -2455,6 +2511,10 @@ void Session::timerCallback()
 void Session::writeRecoveryIfNeeded (bool force)
 {
     if (project == nullptr || (! force && ! hasUnsavedChanges()))
+        return;
+
+    // Not with a stem render's temporary mutes in it: recovery would bring them back.
+    if (exporter.isRenderingStems() && ! force)
         return;
 
     const auto json = project->toJson();

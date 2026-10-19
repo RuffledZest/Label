@@ -7,6 +7,7 @@
 #include "TestVoice.h"
 #include "daw/AppFolders.h"
 #include "daw/Effects.h"
+#include "daw/Exporter.h"
 #include "daw/Recording.h"
 
 namespace label::test
@@ -19,6 +20,8 @@ namespace
         bool autoInitialiseDeviceManager() override    { return false; }
         bool shouldOpenAudioInputByDefault() override   { return false; }
         juce::String getDefaultAudioRecordingFilePattern() override { return recording::takeFilePattern(); }
+        // As in the app (DawEngine.cpp): muted tracks feed no buses, but for stem renders.
+        bool shouldProcessAuxSendWhenTrackIsMuted (te::AuxSendPlugin& send) override { return Exporter::sendsWhileMuted (send); }
     };
 
     std::unique_ptr<te::Engine> sharedEngine;

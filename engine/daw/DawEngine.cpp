@@ -1,5 +1,6 @@
 #include "daw/DawEngine.h"
 #include "daw/Effects.h"
+#include "daw/Exporter.h"
 #include "daw/Recording.h"
 
 namespace label
@@ -17,8 +18,9 @@ namespace
         // Takes go into the song's audio/ folder.
         juce::String getDefaultAudioRecordingFilePattern() override { return recording::takeFilePattern(); }
 
-        // A muted track is silent everywhere, including the buses it sends to.
-        bool shouldProcessAuxSendWhenTrackIsMuted (te::AuxSendPlugin&) override { return false; }
+        // A muted track is silent everywhere, including the buses it sends to (except while a
+        // stem render mutes it to hear only what it sends).
+        bool shouldProcessAuxSendWhenTrackIsMuted (te::AuxSendPlugin& send) override { return Exporter::sendsWhileMuted (send); }
     };
 
     std::unique_ptr<juce::PropertiesFile> openSettings()

@@ -167,6 +167,7 @@ private:
     std::optional<recovery::Snapshot> pendingRecovery;
     std::unique_ptr<juce::FileChooser> chooser;
     Exporter exporter;
+    bool dirtyBeforeStems = false; // what "unsaved changes" was when a stem render started
     PluginLibrary pluginLibrary { daw.getEngine() };
     PluginWindows pluginWindows;
     /** Copied clips, earliest first. Times and tracks are relative to the group, so a

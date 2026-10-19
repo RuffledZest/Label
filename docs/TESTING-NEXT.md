@@ -4,10 +4,36 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Decision needed
+
+- [ ] **Plugin crash isolation (M5 step 5).** Read `docs/design-plugin-isolation.md` (2 minutes) and
+      answer its three questions: how plugins share helper processes, whether live instruments get a
+      "run inside Label" switch, and isolation-before-CLAP. I'm doing ASIO and the macOS/Linux work
+      meanwhile, so nothing waits on this.
+
 ## Ready now
 
 Ticked boxes below were checked by Label's own tests (unit + end-to-end, driving the real app);
 open boxes need your ears, eyes or hands.
+
+### M5 step 4: Export, more (19 Oct) — ready to try
+File → Export (Ctrl+E) now has **Export**: the whole song, the range on the ruler, or stems; and
+**Loudness**: as mixed, or normalised for streaming (−14 LUFS), Apple Music (−16) or broadcast (−23).
+- [x] **Range.** Set a range on the ruler, choose "The range": the file is exactly that part.
+      *(checked by tests)*
+- [x] **Stems.** Choose "Stems", pick a folder: Label makes "<song> Stems" in it with a file per track
+      that has clips and per bus that something sends to (muted and empty tracks are left out). A
+      track's stem is its own sound without its sends; a bus's stem is what the tracks send it,
+      through its effects. Played together they add up to the song (without the master's effects).
+      Your mutes are untouched afterwards. *(checked by tests: the stems sum to the mix)*
+- [ ] Drop the stems into another DAW (or back into Label) and play them together: does it sound
+      like the song?
+- [x] **Normalise.** Choose "Streaming, −14 LUFS": the export measures −14 LUFS (or less, if its peaks
+      would go over −1 dBTP). *(checked by tests)*
+- [ ] **The report.** After every export: how loud the file is (LUFS), its true peak (dBTP, yellow if
+      above −1) and its loudness range, plus a line on what Spotify/YouTube will do with it (turn it
+      down by so much, or it'll sound quieter than other songs). Does it read clearly?
+- Not yet: MP3/AAC, choosing which tracks get stems, master effects on stems.
 
 ### M5 step 3: Automation (19 Oct) — ready to try
 Volume, pan, sends and effect/instrument settings that change over the song.

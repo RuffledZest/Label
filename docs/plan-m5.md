@@ -51,9 +51,19 @@ lands with tests, and is pushed. Order: what a daily user feels first, and what 
    a reverb's on/off switch in testing). Not yet: VST3 parameters, the master channel, automation
    that moves with clips. Tests: tests/unit/AutomationTests.cpp, tests/ui/automation.test.ts,
    tests/e2e/automation-test.mjs.
-4. **Export, more.** Stems (one file per track or bus), export a range, normalise and dither, and a
-   loudness report after every export (LUFS integrated and true peak, ITU-R BS.1770),
-   with targets for streaming platforms.
+4. **Export, more.** Built 19 Oct 2026. The Export dialog chooses the song, the ruler range
+   (exactly), or stems (a file per track with clips and per bus something sends to, into a new
+   "<song> Stems" folder; a track's stem is its own sound without its sends, a bus's is what is
+   sent to it; together they add up to the mix, checked in ExportTests.cpp), and a loudness:
+   as mixed or normalised to -14 / -16 / -23 LUFS with true peak held under -1 dBTP (not for
+   stems, which keep the mix's levels). Dither below 32-bit as before. After every export each
+   file is measured (integrated LUFS, true peak, loudness range; EBU R128 / ITU-R BS.1770) and
+   the dialog reports it with what streaming services will do with it. All of it is Tracktion's:
+   te::RenderSpecification + RenderQueue render (Label's Exporter fills them in), te::analyseAudioFile
+   measures. Found on the way: Label silences a muted track's sends (engine behaviour), which also
+   silenced the tracks a stem render mutes to feed a bus; Exporter::sendsWhileMuted lets only those
+   through, and the unit-test engine now uses the same rule as the app. Tests: ExportTests.cpp,
+   tests/ui/export.test.ts, tests/e2e/export-test.mjs.
 5. **Plugin crash isolation.** Third-party plugins run in a helper process (one per plugin, or
    shared, setting per plugin); audio crosses via shared memory with a fixed buffer, so the audio
    thread never waits on a lock. A crashing plugin goes silent with a message and can be reloaded;
