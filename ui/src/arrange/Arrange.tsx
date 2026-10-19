@@ -11,7 +11,10 @@ import {
   MIN_PX_PER_SECOND,
   RULER_HEIGHT,
   TRACK_HEIGHT,
+  trackIndexAt,
+  trackRows,
 } from "./layout";
+import { AutomationHeader, AutomationLane } from "../automation/AutomationLane";
 import { EmptySong } from "./EmptySong";
 import { Playhead } from "./Playhead";
 import { Ruler } from "./Ruler";
@@ -55,6 +58,9 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
 
   const grid = { bpm: project.bpm, timeSignature: project.timeSignature };
   const tracks = project.tracks;
+  // Rows: each track, then the automation lanes open under it.
+  const rows = trackRows(tracks);
+  const busNames = new Map(tracks.filter((t) => t.kind === "bus").map((t) => [t.id, t.name]));
   const contentWidth = Math.max(view.width + 1, (Math.max(project.length, project.end) + 60) * pxPerSecond);
 
   // A new song state means the engine has applied (or rejected) the drag; drop the preview.
@@ -220,7 +226,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
     const [top, bottom] = [Math.min(m.y0, m.y1), Math.max(m.y0, m.y1)];
     const ids: string[] = [];
     tracks.forEach((t, i) => {
-      if ((i + 1) * TRACK_HEIGHT <= top || i * TRACK_HEIGHT >= bottom) return;
+      if (rows.tops[i] + TRACK_HEIGHT <= top || rows.tops[i] >= bottom) return;
       for (const c of t.clips) if (c.start < right && c.start + c.length > left) ids.push(c.id);
     });
     return ids;
@@ -232,13 +238,13 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
     const rect = el.getBoundingClientRect();
     const x = e.clientX - rect.left + el.scrollLeft - HEADER_WIDTH;
     const y = e.clientY - rect.top + el.scrollTop - RULER_HEIGHT;
-    const trackIndex = Math.max(0, Math.min(tracks.length, Math.floor(y / TRACK_HEIGHT)));
+    const trackIndex = trackIndexAt(rows.tops, rows.total, Math.max(0, y));
     return { trackIndex, time: e.altKey ? Math.max(0, x / pxPerSecond) : snap(x / pxPerSecond, step) };
   };
 
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
 
-  const lanesHeight = tracks.length * TRACK_HEIGHT;
+  const lanesHeight = rows.total;
 
   return (
     <div
@@ -320,7 +326,14 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
 
         <div className="arrange-headers">
           {tracks.map((track) => (
-            <TrackHeader key={track.id} track={track} inputs={project.inputs} onNotice={onNotice} />
+            <div key={track.id} className="track-rows">
+              <TrackHeader track={track} inputs={project.inputs} onNotice={onNotice} />
+              {track.automation.lanes
+                .filter((lane) => lane.shown)
+                .map((lane, i) => (
+                  <AutomationHeader key={lane.key} track={track} lane={lane} busNames={busNames} first={i === 0} onNotice={onNotice} />
+                ))}
+            </div>
           ))}
         </div>
 
@@ -352,8 +365,8 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
           onPointerCancel={() => setMarquee(null)}
         >
           {tracks.map((track, trackIndex) => (
+            <div key={track.id} className="track-rows">
             <div
-              key={track.id}
               className="lane"
               data-drop={drop?.trackIndex === trackIndex}
               data-muted={track.mute}
@@ -379,7 +392,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                   key={clip.id}
                   clip={clip}
                   trackIndex={trackIndex}
-                  trackCount={tracks.length}
+                  trackTops={rows.tops}
                   colour={track.colour}
                   pxPerSecond={pxPerSecond}
                   secondsPerBeat={beatSeconds(grid)}
@@ -401,6 +414,21 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
               {track.kind === "audio" && track.armed && (
                 <LiveTake trackId={track.id} pxPerSecond={pxPerSecond} loopRange={project.loop ? project.range : null} />
               )}
+            </div>
+            {track.automation.lanes
+              .filter((lane) => lane.shown)
+              .map((lane) => (
+                <AutomationLane
+                  key={lane.key}
+                  lane={lane}
+                  colour={track.colour}
+                  pxPerSecond={pxPerSecond}
+                  step={step}
+                  viewLeft={view.left}
+                  viewWidth={view.width}
+                  onNotice={onNotice}
+                />
+              ))}
             </div>
           ))}
           {marquee?.active && (

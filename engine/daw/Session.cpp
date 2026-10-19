@@ -1170,7 +1170,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (track == nullptr || param == nullptr || param->getTrack() != track)
             return reply (fail ("That parameter no longer exists."));
 
-        automation::setShown (*track, c["key"].toString(), (bool) c["on"]);
+        automation::setShown (*track, c["key"].toString(), (bool) c["on"], c["replace"].toString());
         return reply (ok());
     }
 

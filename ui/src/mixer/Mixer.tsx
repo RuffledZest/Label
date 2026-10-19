@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { send } from "../bridge/client";
-import type { EffectType, Gesture, KnownPlugin, PluginState, ProjectState, SendState, TrackState } from "../bridge/protocol";
+import type { AutomationMode, EffectType, Gesture, KnownPlugin, PluginState, ProjectState, SendState, TrackState } from "../bridge/protocol";
+import { faderToDb } from "../automation/curve";
+import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
 import { Menu } from "../components/Menu";
 import { ChannelMeter } from "./ChannelMeter";
 import { EffectEditor } from "./EffectEditor";
@@ -58,11 +60,28 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
 }
 
 function TrackStrip({ track, buses, inserts }: { track: TrackState; buses: TrackState[]; inserts: InsertProps }) {
+  // While playing, automated controls follow their curves.
+  const liveVolume = useAutomatedValue(automatedLane(track, track.automation.volume));
+  const livePan = useAutomatedValue(automatedLane(track, track.automation.pan));
+
   return (
     <div className="strip" data-kind={track.kind} style={{ "--track-colour": track.colour } as React.CSSProperties}>
       <div className="strip-name" title={track.name}>
         {track.name}
       </div>
+
+      <label className="strip-automation" data-mode={track.automation.mode} title="Automation: Read plays the curves; Touch, Latch and Write record the controls you move while playing">
+        <span className="sr-only">Automation mode for {track.name}</span>
+        <select
+          value={track.automation.mode}
+          onChange={(e) => send({ type: "automation.setMode", trackId: track.id, mode: e.target.value as AutomationMode }).then((r) => !r.ok && inserts.onNotice(r.error))}
+        >
+          <option value="read">Read</option>
+          <option value="touch">Touch</option>
+          <option value="latch">Latch</option>
+          <option value="write">Write</option>
+        </select>
+      </label>
 
       <Inserts slots={track.plugins} target={track.id} {...inserts} />
 
@@ -74,7 +93,7 @@ function TrackStrip({ track, buses, inserts }: { track: TrackState; buses: Track
 
       <Knob
         label={`Pan for ${track.name}`}
-        value={track.pan}
+        value={livePan ?? track.pan}
         min={-1}
         max={1}
         reset={0}
@@ -84,7 +103,7 @@ function TrackStrip({ track, buses, inserts }: { track: TrackState; buses: Track
 
       <FaderWithMeter
         label={`Volume for ${track.name}`}
-        db={track.volumeDb}
+        db={liveVolume !== undefined ? faderToDb(liveVolume) : track.volumeDb}
         onChange={(db, gesture) => send({ type: "track.setVolume", id: track.id, db, gesture })}
         read={(t) => t.levels[track.id]}
       />
@@ -117,6 +136,7 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
   return (
     <div className="strip strip-master">
       <div className="strip-name">Master</div>
+      <div className="strip-spacer" />
       <Inserts slots={project.master.plugins} target="master" {...inserts} />
       <div className="strip-spacer" />
       <div className="strip-spacer" />
@@ -177,7 +197,7 @@ function Sends({ track, buses, onNotice }: { track: TrackState; buses: TrackStat
   return (
     <div className="sends">
       {track.sends.map((s) => (
-        <SendRow key={s.id} send={s} busName={buses.find((b) => b.id === s.busId)?.name ?? "Missing bus"} trackName={track.name} />
+        <SendRow key={s.id} send={s} track={track} busName={buses.find((b) => b.id === s.busId)?.name ?? "Missing bus"} trackName={track.name} />
       ))}
       <Menu
         label={`Add a send from ${track.name}`}
@@ -199,9 +219,10 @@ function Sends({ track, buses, onNotice }: { track: TrackState; buses: TrackStat
 
 const SEND_DEFAULT_DB = -6;
 
-function SendRow({ send: s, busName, trackName }: { send: SendState; busName: string; trackName: string }) {
+function SendRow({ send: s, track, busName, trackName }: { send: SendState; track: TrackState; busName: string; trackName: string }) {
   const [dragging, setDragging] = useState<number | null>(null);
-  const shown = dragging ?? Math.max(MIN_DB, s.levelDb);
+  const live = useAutomatedValue(automatedLane(track, s.key));
+  const shown = dragging ?? Math.max(MIN_DB, live !== undefined ? faderToDb(live) : s.levelDb);
   const set = (db: number, gesture: Gesture) => send({ type: "send.setLevel", id: s.id, db: db <= MIN_DB ? -100 : db, gesture });
 
   return (

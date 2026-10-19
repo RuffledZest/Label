@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ClipState } from "../bridge/protocol";
-import { MIN_CLIP_LENGTH, TRACK_HEIGHT } from "./layout";
+import { MIN_CLIP_LENGTH, TRACK_HEIGHT, trackIndexAt } from "./layout";
 import { drawNotes } from "./notes";
 import { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } from "./peaks";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
@@ -17,7 +17,8 @@ export type ClipEdit = {
 type Props = {
   clip: ClipState;
   trackIndex: number;
-  trackCount: number;
+  /** Where each track's row starts (rows grow when automation lanes open under them). */
+  trackTops: number[];
   colour: string;
   pxPerSecond: number;
   /** For placing MIDI notes, which are stored in beats. */
@@ -73,7 +74,7 @@ export function Clip(props: Props) {
   const shown = preview ?? { start: clip.start, length: clip.length, offset: clip.offset, trackIndex };
   const left = shown.start * pxPerSecond;
   const width = Math.max(2, shown.length * pxPerSecond);
-  const laneShift = (shown.trackIndex - trackIndex) * TRACK_HEIGHT;
+  const laneShift = (props.trackTops[shown.trackIndex] ?? 0) - (props.trackTops[trackIndex] ?? 0);
 
   // Draw only the on-screen slice (plus a margin) of long clips: canvases have a size limit.
   const margin = 200;
@@ -177,8 +178,10 @@ export function Clip(props: Props) {
 
     if (d.kind === "move") {
       // Moving by the pointer's delta keeps the grab point under the pointer; the start snaps.
-      const lanes = Math.round((e.clientY - d.pointerY) / TRACK_HEIGHT);
-      const trackIndexNow = Math.min(props.trackCount - 1, Math.max(0, trackIndex + lanes));
+      // The track whose row the clip's middle is over (automation lanes count as their track's).
+      const tops = props.trackTops;
+      const middle = tops[trackIndex] + TRACK_HEIGHT / 2 + (e.clientY - d.pointerY);
+      const trackIndexNow = Math.min(tops.length - 1, trackIndexAt(tops, Infinity, Math.max(0, middle)));
       const start = Math.max(0, props.snapMove(clip.id, clip.start + dx, clip.length, trackIndexNow, free));
       return { clipId: clip.id, trackIndex: trackIndexNow, start, length: clip.length, offset: clip.offset };
     }

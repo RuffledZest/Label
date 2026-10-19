@@ -36,9 +36,21 @@ lands with tests, and is pushed. Order: what a daily user feels first, and what 
    "punch"). Tests: tests/unit/TakesTests.cpp (comp maths, crossfades, a comp's sound, save,
    undo, punch over a clip, loop recording through Tracktion), tests/ui/comp.test.ts,
    tests/e2e/takes-test.mjs.
-3. **Automation.** Lanes under each track for volume, pan, sends and plugin parameters; draw and
-   edit points, curve shapes; read/write/touch/latch modes recorded live from the mixer. Tracktion
-   provides the curves and modes; the work is UI and tests.
+3. **Automation.** Built 19 Oct 2026. Lanes under each track (A, or the curve button on the track
+   header) for volume, pan, sends and every built-in effect and instrument parameter; click to add
+   a point, drag to move, double-click or Delete to remove, Shift-drag a line to bend it (Tracktion's
+   curve shapes; ui/src/automation/curve.ts is a port of its maths, checked against it in
+   AutomationTests.cpp so a lane draws what plays). Read/touch/latch/write per track, from the lane
+   header or the mixer strip; a control moved while playing is recorded by Tracktion's
+   AutomationRecordManager (Session::setParameter hands it the gesture). Faders and knobs follow
+   their curves. engine/daw/Automation.h holds the lane model. project.json: an optional
+   "automation" per track (no version bump). Found on the way: during playback Tracktion writes
+   automated values back into the song's state, which made a song look unsaved after just playing;
+   Label now saves the value the user set, finding each parameter's state property by asking
+   Tracktion's parameter itself (its property names don't follow parameter ids, so guessing broke
+   a reverb's on/off switch in testing). Not yet: VST3 parameters, the master channel, automation
+   that moves with clips. Tests: tests/unit/AutomationTests.cpp, tests/ui/automation.test.ts,
+   tests/e2e/automation-test.mjs.
 4. **Export, more.** Stems (one file per track or bus), export a range, normalise and dither, and a
    loudness report after every export (LUFS integrated and true peak, ITU-R BS.1770),
    with targets for streaming platforms.

@@ -13,9 +13,11 @@ export type TransportSnapshot = {
   peakDb: [number, number];
   /** Per-track peaks in dB, by track id. */
   levels: Record<string, [number, number]>;
+  /** While playing: automated parameters' values, by automation key. */
+  automation: Record<string, number>;
 };
 
-let current: TransportSnapshot = { playing: false, position: 0, at: 0, peakDb: [-100, -100], levels: {} };
+let current: TransportSnapshot = { playing: false, position: 0, at: 0, peakDb: [-100, -100], levels: {}, automation: {} };
 const frameListeners = new Set<(t: TransportSnapshot) => void>();
 const playingListeners = new Set<() => void>();
 
@@ -26,7 +28,7 @@ function update(next: Omit<TransportSnapshot, "at">) {
   if (wasPlaying !== current.playing) playingListeners.forEach((fn) => fn());
 }
 
-on("transport.tick", (t) => update({ ...t, levels: t.levels ?? {} }));
+on("transport.tick", (t) => update({ ...t, levels: t.levels ?? {}, automation: t.automation ?? {} }));
 
 export const transport = {
   get: () => current,

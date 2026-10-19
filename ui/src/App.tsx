@@ -266,6 +266,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       if (key === "x") return handle(actions.toggleMixer);
       if (key === "l") return handle(actions.toggleLoop);
       if (key === "k") return handle(actions.toggleMetronome);
+      if (key === "a") return handle(actions.toggleAutomation);
       if (key === "r") return handle(actions.record);
       if (hasSelection && (e.key === "Delete" || e.key === "Backspace")) return handle(actions.deleteClip);
       if (hasSelection && key === "s" && !e.shiftKey) return handle(actions.split);

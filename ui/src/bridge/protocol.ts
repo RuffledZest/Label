@@ -140,8 +140,9 @@ export type Command =
   // Automation (lanes are named by parameter key, see AutomationLane)
   /** Replaces a lane's points (flat [seconds, value, curve, ...]); one undo step named by `action`. */
   | { type: "automation.setPoints"; key: string; points: number[]; action?: string }
-  /** Opens or closes a lane under its track (a view: not undoable). */
-  | { type: "automation.show"; trackId: Id; key: string; on: boolean }
+  /** Opens or closes a lane under its track (a view: not undoable). With `replace` (an open lane's
+      key), the lane opens in that one's place and it closes. */
+  | { type: "automation.show"; trackId: Id; key: string; on: boolean; replace?: string }
   /** How the track's controls write automation while playing. */
   | { type: "automation.setMode"; trackId: Id; mode: AutomationMode }
   // Undo

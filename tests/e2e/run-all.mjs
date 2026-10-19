@@ -58,6 +58,7 @@ run("pianoroll-test.mjs");
 run("export-test.mjs");
 run("mixer-test.mjs");
 run("sends-test.mjs");
+run("automation-test.mjs");
 run("m2-beat-test.mjs");
 run("m3-song-test.mjs");
 run("m4-editor-test.mjs");

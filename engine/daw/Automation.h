@@ -49,8 +49,8 @@ bool setPoints (te::AutomatableParameter&, const juce::var& flatPoints, juce::Un
 
 juce::var pointsOf (te::AutomatableParameter&);
 
-/** Opens or closes a lane. */
-void setShown (te::AudioTrack&, const juce::String& key, bool shown);
+/** Opens or closes a lane. Opening one `instead` of an open lane puts it in that lane's place. */
+void setShown (te::AudioTrack&, const juce::String& key, bool shown, const juce::String& instead = {});
 juce::StringArray shownLanes (te::AudioTrack&);
 
 te::AutomationMode modeOf (te::AudioTrack&);

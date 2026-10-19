@@ -195,12 +195,14 @@ juce::StringArray shownLanes (te::AudioTrack& track)
     return juce::StringArray::fromLines (track.state.getProperty (lanesProperty).toString());
 }
 
-void setShown (te::AudioTrack& track, const juce::String& key, bool shown)
+void setShown (te::AudioTrack& track, const juce::String& key, bool shown, const juce::String& instead)
 {
     auto lanes = shownLanes (track);
     lanes.removeEmptyStrings();
 
-    if (shown)
+    if (shown && instead.isNotEmpty() && lanes.contains (instead) && ! lanes.contains (key))
+        lanes.set (lanes.indexOf (instead), key);
+    else if (shown)
         lanes.addIfNotAlreadyThere (key);
     else
         lanes.removeString (key);

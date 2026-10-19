@@ -16,11 +16,12 @@ node tests/e2e/run-all.mjs
 | `crash-test.mjs` | Edit, hard-kill, relaunch, recover: the work and tempo come back. |
 | `record-test.mjs` | Recording (needs a microphone): arm opens the default input, R records, the take grows on its lane, stop keeps it; a hard kill mid-take, then recovery puts the cut-off take back; disarming closes the microphone. |
 | `takes-test.mjs` | Takes and comping (needs a microphone): punch in over a clip makes a take folder (the clip stays a take), the Takes editor (swipe across a take, drag a join, click a take's name, undo, Esc), loop recording makes a take per pass, split and move a folder, save and reopen, flatten, and the ruler range (drag, click, double-click). |
+| `automation-test.mjs` | Automation: A opens a Volume lane; click adds points, drag moves one (one undo step), Shift-drag bends a line, double-click deletes; the lane menu switches to Pan in place; + opens another lane; the export follows a curve; the mixer fader follows it while playing; Touch mode records the fader moved during playback; playing leaves a saved song saved; save and reopen. |
 | `dialog-test.mjs` | Closing with unsaved work asks first; Don't Save quits cleanly; the crash-recovery dialog restores. |
 | `m2-beat-test.mjs`, `m3-song-test.mjs` | The M2 and M3 "done when" checks (a beat exported as 24-bit WAV; a typed lyric line sung in time with it). |
 | `m4-editor-test.mjs` | The M4 "done when": a verse pasted, shaped and tuned entirely in the Vocal Editor (note drags with sung audition, ruler seek, pitch pen, volume/gender lanes, Alt-drag reset, per-note vibrato, auto pitch, undo/redo, expand), then saved, reopened and exported with all of it intact. |
 
-Other suites (`song-end-test`, `edit-test`, `selection-test`, `vocal-test`, `pianoroll-test`, `export-test`, `mixer-test`, `sends-test`, `vst3-test`, `settings-test`) cover the features their names say. The curve maths of the Vocal Editor has fast logic tests in `tests/ui` (`node --test tests/ui/curves.test.ts`, also run in CI).
+Other suites (`song-end-test`, `edit-test`, `selection-test`, `vocal-test`, `pianoroll-test`, `export-test`, `mixer-test`, `sends-test`, `vst3-test`, `settings-test`) cover the features their names say. The curve maths of the Vocal Editor has fast logic tests in `tests/ui` (`node --test tests/ui/curves.test.ts tests/ui/comp.test.ts tests/ui/automation.test.ts`, also run in CI).
 
 Window-level checks (PowerShell, screen sampling):
 

@@ -145,6 +145,15 @@ callback), the Takes editor (ui/src/takes). project.json is version 7. Tests:
 tests/unit/TakesTests.cpp, tests/ui/comp.test.ts, tests/e2e/takes-test.mjs. Rules learned:
 Tracktion's take/comp classes need its project database (not usable here); Tracktion refuses to
 loop and punch at once and lists a loop recording's first file twice in its takes.
+Step 3 Automation built 19 Oct 2026, waiting for the owner's review: lanes under tracks (A key;
+ui/src/automation, curve maths ported from Tracktion and checked against it), engine/daw/Automation
+(lanes keyed "<plugin id>/<param id>", per-track read/touch/latch/write via Tracktion's
+AutomationRecordManager; Session::setParameter hands it the gesture while playing), mixer strips
+show the mode and follow curves. project.json: optional "automation" per track (still version 7).
+Tests: tests/unit/AutomationTests.cpp, tests/ui/automation.test.ts, tests/e2e/automation-test.mjs.
+Rules learned: Tracktion writes curve-driven values back into plugin state during playback, so save
+the user's value (automation::stableStateOf) or every Play marks the song unsaved; a plugin's state
+property for a parameter can't be guessed from its id or value (find it with automation::propertyOf).
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

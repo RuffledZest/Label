@@ -100,6 +100,25 @@ export function useActions(deps: Deps) {
         const project = d().project;
         if (project) run({ type: "transport.setLoop", on: !project.loop });
       },
+      /** Like Logic's A: closes every open automation lane, or opens the lanes that have curves
+          (else Volume on the selected clips' track, or on every track when nothing is selected). */
+      toggleAutomation: async () => {
+        const project = d().project;
+        if (!project) return;
+        const open = project.tracks.flatMap((t) => t.automation.lanes.filter((l) => l.shown).map((l) => ({ track: t.id, key: l.key })));
+        if (open.length) {
+          for (const o of open) await send({ type: "automation.show", trackId: o.track, key: o.key, on: false });
+          return;
+        }
+        let toOpen = project.tracks.flatMap((t) => t.automation.lanes.filter((l) => l.points.length).map((l) => ({ track: t.id, key: l.key })));
+        if (!toOpen.length) {
+          const selectedTrack = topSelectedTrack();
+          toOpen = project.tracks
+            .filter((t) => (selectedTrack ? t.id === selectedTrack : true))
+            .map((t) => ({ track: t.id, key: t.automation.volume }));
+        }
+        for (const o of toOpen) d().report(await send({ type: "automation.show", trackId: o.track, key: o.key, on: true }));
+      },
       toggleMetronome: () => {
         const project = d().project;
         if (project) run({ type: "metronome.set", on: !project.metronome });

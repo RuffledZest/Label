@@ -6,6 +6,38 @@ Build first: `cmake --build --preset windows-debug`, then run
 
 ## Ready now
 
+Ticked boxes below were checked by Label's own tests (unit + end-to-end, driving the real app);
+open boxes need your ears, eyes or hands.
+
+### M5 step 3: Automation (19 Oct) — ready to try
+Volume, pan, sends and effect/instrument settings that change over the song.
+- [x] **Open a lane.** Press **A** (or the little curve button next to S on a track): a Volume lane
+      opens under the track. A again closes every lane; the button keeps a blue dot when a track
+      has automation you can't see. *(checked by tests)*
+- [x] **Draw.** Click in the lane to add a point (it snaps to the grid; hold Alt for anywhere),
+      drag a point to move it, double-click a point (or click it and press Delete) to remove it,
+      ↑/↓ nudge the selected point. Shift-drag a line between two points to bend it. Every edit is
+      one Ctrl+Z. *(checked by tests)*
+- [x] **Choose what it controls.** Click the lane's name: Volume, Pan, each send, and every
+      setting of the track's built-in effects and instrument (a • marks the ones with a curve).
+      **+** opens another lane, the bin clears the lane, × closes it (the curve stays and keeps
+      playing). *(checked by tests)*
+- [ ] **Hear it.** Draw a fade-in on Volume, or sweep the Filter's frequency on a synth, and play:
+      does it sound smooth (no steps or clicks)? The export follows it too *(checked by tests)*.
+- [x] **Record it live.** Set the track's mode to **Touch** (in the first lane's header, or at the
+      top of the track's mixer strip), play, and move the mixer fader or pan: what you do is
+      written into the curve from where you grabbed the fader until you let go. **Latch** keeps
+      writing the last value until you stop; **Write** writes from the start of playback (then
+      turns into Latch, as in Logic). Read just plays the curves. *(Touch checked by tests.)*
+- [ ] Try Latch and Write by hand, and record over an earlier pass: does it replace just the
+      part you moved?
+- [x] While playing, the faders, pan knobs and send levels follow their curves; stopped, they
+      show the value at the playhead. *(checked by tests)*
+- [x] Playing a saved song never makes it "Edited", and lanes, curves and modes come back when
+      you reopen it. *(checked by tests)*
+- Not yet: automating third-party (VST3) plugin settings, the master channel, automation that
+  moves along when you move clips, and selecting several points at once.
+
 ### M5 step 2: Takes and comping (19 Oct) — ready to try
 Record several takes of a part, then build the best one from them. All with the laptop microphone.
 - [ ] **Set a range.** Drag along the thin strip at the very top of the ruler (above the bar

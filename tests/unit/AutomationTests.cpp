@@ -335,3 +335,32 @@ TEST_CASE ("moving a control while playing in touch mode writes it into the curv
     CHECK (curve.getValueAt (tracktion::TimePosition::fromSeconds (0.75), 0.0f) == doctest::Approx (0.5f).epsilon (0.15));
     CHECK ((automation::modeOf (*s.track) == te::AutomationMode::touch));
 }
+
+TEST_CASE ("bent curves play the values the lane draws (the same samples as tests/ui/automation.test.ts)")
+{
+    ToneSong s;
+    auto& volume = s.volume();
+
+    struct Case { double curve, from, to; std::array<double, 5> expected; };
+    const Case cases[] {
+        { 0.0,  0.2, 0.9, { 0.2, 0.34, 0.55, 0.795, 0.9 } },
+        { 0.25, 0.2, 0.9, { 0.2, 0.255794, 0.384752, 0.666732, 0.9 } },
+        { 0.25, 0.9, 0.1, { 0.9, 0.836235, 0.688854, 0.366592, 0.1 } },
+        { -0.4, 0.2, 0.9, { 0.2, 0.606543, 0.795547, 0.883659, 0.9 } },
+        { 0.8,  0.2, 0.9, { 0.2, 0.2, 0.2, 0.242071, 0.9 } },
+        { 0.8,  0.9, 0.1, { 0.9, 0.9, 0.9, 0.851918, 0.1 } },
+        { -0.9, 0.9, 0.1, { 0.9, 0.1, 0.1, 0.1, 0.1 } },
+    };
+    const double times[] { 0.4, 0.9, 1.5, 2.2, 3.0 };
+
+    for (const auto& c : cases)
+    {
+        REQUIRE (automation::setPoints (volume, flat ({ 0.5, c.from, c.curve, 2.5, c.to, 0.0 }), nullptr));
+
+        for (size_t i = 0; i < 5; ++i)
+        {
+            INFO ("curve " << c.curve << " from " << c.from << " at " << times[i]);
+            CHECK (volume.getCurve().getValueAt (tracktion::TimePosition::fromSeconds (times[i]), -1.0f) == doctest::Approx (c.expected[i]).epsilon (0.0001));
+        }
+    }
+}
