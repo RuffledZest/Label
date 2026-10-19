@@ -16,6 +16,21 @@ Build first: `cmake --build --preset windows-debug`, then run
 Ticked boxes below were checked by Label's own tests (unit + end-to-end, driving the real app);
 open boxes need your ears, eyes or hands.
 
+### M5 step 6: ASIO (19 Oct) — ready to try
+Audio Settings (Ctrl+,) now offers **ASIO (audio interfaces)**, the low-latency driver interfaces
+come with. Your laptop has one (Realtek ASIO), so you can try it without an interface.
+- [x] Choose ASIO: Label plays through the interface (there's no "Windows default" to follow), with
+      the driver's own rates and buffer sizes, and a "<driver> settings…" button opens the driver's
+      own window. *(checked by tests, with Realtek ASIO)*
+- [x] Arm an audio track: the interface's inputs open (all of them; each track picks one or a stereo
+      pair under its name) and recording works. *(checked by tests)*
+- [x] **Main outputs** (devices with more than two outputs): the pair the song plays through.
+      Your laptop speakers report six channels, so you'll see it there too: leave it on 1-2.
+      *(checked by tests: 3-4 plays and back)*
+- [ ] With an audio interface: do all its inputs show on a track's input menu, and do the main
+      outputs you pick come out of the right sockets?
+- Note: while Label uses ASIO, other apps may lose sound on that device (that's how ASIO works).
+
 ### M5 step 4: Export, more (19 Oct) — ready to try
 File → Export (Ctrl+E) now has **Export**: the whole song, the range on the ruler, or stems; and
 **Loudness**: as mixed, or normalised for streaming (−14 LUFS), Apple Music (−16) or broadcast (−23).

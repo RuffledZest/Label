@@ -12,7 +12,10 @@ export type Command =
   // Audio device settings. Changes apply immediately and persist.
   | { type: "audio.options" }
   /** input: the device to record from ("" closes it; opening one may ask for microphone access). */
-  | { type: "audio.set"; driver?: string; followSystem?: boolean; device?: string; input?: string; sampleRate?: number; bufferSize?: number }
+  /** outputPair: the pair of outputs the master plays through (0 = 1-2, 1 = 3-4, ...). */
+  | { type: "audio.set"; driver?: string; followSystem?: boolean; device?: string; input?: string; sampleRate?: number; bufferSize?: number; outputPair?: number }
+  /** Opens the driver's own settings window (ASIO drivers have one). */
+  | { type: "audio.showPanel" }
   /** Sent once the first render is committed; the window then reveals the WebView. */
   | { type: "ui.ready" }
   /** The user answered the "save before quitting?" question. */
@@ -169,6 +172,11 @@ export type AudioDeviceInfo = {
   followsSystem: boolean;
   /** The input device open for recording, or null. */
   input: string | null;
+  /** The device's outputs in pairs ("1-2 (Out 1 / Out 2)", ...) and the one the master plays through. */
+  outputPairs: string[];
+  outputPair: number;
+  /** The driver has a settings window of its own (ASIO). */
+  hasControlPanel: boolean;
 };
 
 export type AudioOptions = {

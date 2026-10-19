@@ -17,7 +17,7 @@ const options = async () => (await app.send({ type: "audio.options" })).options;
 const original = await options();
 const restore = original.current
   ? { driver: original.driver, followSystem: original.current.followsSystem, device: original.current.device,
-      sampleRate: original.current.sampleRate, bufferSize: original.current.bufferSize }
+      sampleRate: original.current.sampleRate, bufferSize: original.current.bufferSize, outputPair: original.current.outputPair ?? 0 }
   : { driver: original.driver, followSystem: true };
 
 try {
@@ -52,6 +52,29 @@ try {
   now = await options();
   check("the choice survives a relaunch", now.current?.device === specific && now.current?.followsSystem === false,
         `${now.current?.device} follows=${now.current?.followsSystem}`);
+
+  // A device with more than two outputs: the song plays through the pair chosen as main outputs.
+  // (On the original device: it may have more outputs than the one chosen above.)
+  if (original.current) await app.send({ type: "audio.set", ...restore });
+  now = await options();
+  if (now.current?.outputPairs.length > 1) {
+    const r = await app.send({ type: "audio.set", outputPair: 1 });
+    await app.send({ type: "project.new", discardChanges: true });
+    const t = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+    const c = await app.send({ type: "clip.addMidi", trackId: t.id, start: 0, length: 2 });
+    await app.send({ type: "clip.setNotes", id: c.id, notes: [{ pitch: 60, start: 0, length: 4, velocity: 110 }] });
+    await app.evaluate(`window.__pairTicks = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__pairTicks.push(t)); true`);
+    await app.send({ type: "transport.seek", time: 0 });
+    await app.send({ type: "transport.play" });
+    await sleep(1200);
+    await app.send({ type: "transport.stop" });
+    const ticks = await app.evaluate("window.__pairTicks");
+    const peak = Math.max(-100, ...ticks.map((x) => Math.max(...x.peakDb)));
+    check("main outputs 3-4: the song plays through them", r.ok && (await options()).current?.outputPair === 1 && peak > -40, `peak ${peak.toFixed(1)} dB`);
+    const back = await app.send({ type: "audio.set", outputPair: 0 });
+    check("…and back to 1-2", back.ok && (await options()).current?.outputPair === 0);
+    await app.send({ type: "project.new", discardChanges: true });
+  }
 
   // Exclusive mode, then back.
   const exclusive = original.drivers.find((d) => d.includes("Exclusive"));

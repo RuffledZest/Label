@@ -101,6 +101,10 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
     if (type == "audio.set")
         return reply (daw.applyDeviceSettings (command));
 
+    if (type == "audio.showPanel")
+        return reply (daw.showControlPanel() ? makeObject ({ { "ok", true } })
+                                             : error ("This driver has no settings window of its own."));
+
     if (type == "ui.ready")
     {
         uiReady = true;

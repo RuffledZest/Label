@@ -69,8 +69,13 @@ lands with tests, and is pushed. Order: what a daily user feels first, and what 
    thread never waits on a lock. A crashing plugin goes silent with a message and can be reloaded;
    Label and the song keep going. Sandboxed scanning (a plugin that crashes the scan is
    blocklisted). The biggest step; design note to the owner before coding.
-6. **ASIO.** Steinberg's ASIO SDK (GPLv3 since 2025, so it fits Label's AGPLv3) through JUCE's
-   ASIO support; multiple inputs and outputs in the audio settings.
+6. **ASIO.** Built 19 Oct 2026. JUCE_ASIO with the SDK headers JUCE already ships (ASIO SDK 2.3.4,
+   Steinberg's dual licence, used under its GPLv3 option; THIRD_PARTY.md). Audio Settings offers
+   ASIO next to the WASAPI modes; one interface is input and output (no Windows default to follow),
+   all its inputs open so each track can take one, "Main outputs" picks the pair the master plays
+   through (any device with more than two outputs; Tracktion's default wave output follows it), and
+   the driver's own settings window opens from the dialog. Tested with the laptop's Realtek ASIO
+   driver: tests/e2e/asio-test.mjs (skips without an ASIO driver), output pairs in settings-test.
 7. **CLAP.** Neither JUCE 8 nor Tracktion hosts CLAP, so Label adds a CLAP host (headers MIT) as a
    Tracktion plugin type, inside the same isolation as VST3.
 8. **macOS and Linux builds.** Both already compile in CI; this step makes them run: CoreAudio and

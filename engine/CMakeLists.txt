@@ -56,7 +56,10 @@ target_compile_definitions(LabelApp PRIVATE
     # Tracktion Engine
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1
-    JUCE_PLUGINHOST_VST3=1)
+    JUCE_PLUGINHOST_VST3=1
+    # ASIO (Windows): Steinberg's SDK headers ship with JUCE (juce_audio_devices/native/asio),
+    # used under their GPLv3 option, which fits Label's AGPLv3 (THIRD_PARTY.md).
+    JUCE_ASIO=1)
 
 if(LABEL_UI_DEV_SERVER)
     target_compile_definitions(LabelApp PRIVATE LABEL_UI_DEV_SERVER_URL="${LABEL_UI_DEV_SERVER_URL}")

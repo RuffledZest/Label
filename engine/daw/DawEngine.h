@@ -36,6 +36,10 @@ public:
         Returns { ok } or { ok: false, error }. Settings persist across launches. */
     juce::var applyDeviceSettings (const juce::var& change);
 
+    /** Opens the driver's own settings window (ASIO drivers have one: buffer size, clock, routing).
+        False if the device has none. */
+    bool showControlPanel();
+
     /** Opens the system's default input (microphone) if no input is open. False if there is none
         or it couldn't be opened. */
     bool openDefaultInput();
@@ -46,6 +50,7 @@ public:
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void followSystemDefaultOutput();
+    void routeMasterToOutputPair (int pair);
 
     std::unique_ptr<juce::PropertiesFile> settings;
     te::Engine engine;

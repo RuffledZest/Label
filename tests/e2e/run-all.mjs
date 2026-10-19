@@ -65,6 +65,7 @@ run("m4-editor-test.mjs");
 run("english-test.mjs");
 run("song-end-test.mjs");
 run("vst3-test.mjs");
+run("asio-test.mjs");
 kill();
 await sleep(1000);
 

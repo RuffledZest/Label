@@ -160,6 +160,11 @@ analyseAudioFile; ui/src/settings/ExportDialog.tsx, loudness.ts). Rules learned:
 buses in Label (DawEngine's behaviour) except tracks a stem render mutes (Exporter::sendsWhileMuted);
 the unit-test engine must mirror the app's EngineBehaviour or tests miss what users hit; menus are
 portals (a list inside the mixer or track headers got clipped).
+Step 6 ASIO built 19 Oct 2026, waiting for the owner's review: JUCE_ASIO (headers shipped with JUCE,
+GPLv3 option), DawEngine (single-device drivers, all inputs open, main output pair routed through
+Tracktion's default wave output), Audio Settings UI. Tests: tests/e2e/asio-test.mjs (the laptop has
+Realtek ASIO), settings-test output pairs. Rule learned: e2e tests that touch audio settings must
+put back exactly what they found (they're the owner's real settings).
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

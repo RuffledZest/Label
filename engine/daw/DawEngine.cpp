@@ -47,15 +47,33 @@ namespace
 
 namespace
 {
-    /** Drivers offered in settings. On Windows: the three WASAPI modes (ASIO arrives in M5). */
+    /** Drivers offered in settings. On Windows: the three WASAPI modes and ASIO (audio
+        interfaces' own low-latency drivers). */
     bool isSupportedDriver (const juce::String& typeName)
     {
        #if JUCE_WINDOWS
-        return typeName.startsWith ("Windows Audio");
+        return typeName.startsWith ("Windows Audio") || typeName == "ASIO";
        #else
         juce::ignoreUnused (typeName);
         return true;
        #endif
+    }
+
+    /** ASIO and other drivers where one device is both input and output, and there is no
+        "Windows default" to follow. */
+    bool isSingleDeviceDriver (juce::AudioIODeviceType* type)
+    {
+        return type != nullptr && ! type->hasSeparateInputsAndOutputs();
+    }
+
+    /** All of an interface's inputs open with it, so each can feed a track (JUCE ignores channels
+        a device doesn't have). */
+    constexpr int maxInputChannels = 64;
+
+    /** The output pair the master plays through: index 0 = channels 1-2, 1 = 3-4, ... */
+    int outputPairOf (const juce::AudioDeviceManager::AudioDeviceSetup& setup)
+    {
+        return setup.useDefaultOutputChannels ? 0 : std::max (0, setup.outputChannels.findNextSetBit (0) / 2);
     }
 
     juce::var ok()                                { return makeObject ({ { "ok", true } }); }
@@ -115,6 +133,13 @@ juce::var DawEngine::describeOutputDevice()
     const auto latencySamples = device->getOutputLatencyInSamples() + bufferSize;
     const auto setup = getDeviceManager().getAudioDeviceSetup();
     const auto inputOpen = device->getActiveInputChannels().countNumberOfSetBits() > 0;
+    const auto singleDevice = isSingleDeviceDriver (getDeviceManager().getCurrentDeviceTypeObject());
+
+    // Output pairs, for interfaces with more than two outputs: "1-2", "3-4", ...
+    juce::Array<juce::var> pairs;
+    const auto outputs = device->getOutputChannelNames();
+    for (int i = 0; i + 1 < outputs.size(); i += 2)
+        pairs.add (juce::String (i + 1) + "-" + juce::String (i + 2) + " (" + outputs[i] + " / " + outputs[i + 1] + ")");
 
     return makeObject ({ { "driver", device->getTypeName() },
                          { "device", device->getName() },
@@ -122,7 +147,10 @@ juce::var DawEngine::describeOutputDevice()
                          { "sampleRate", sampleRate },
                          { "bufferSize", bufferSize },
                          { "outputLatencyMs", sampleRate > 0 ? 1000.0 * latencySamples / sampleRate : 0.0 },
-                         { "followsSystem", followSystemOutput } });
+                         { "followsSystem", followSystemOutput && ! singleDevice },
+                         { "outputPairs", pairs },
+                         { "outputPair", outputPairOf (setup) },
+                         { "hasControlPanel", device->hasControlPanel() } });
 }
 
 juce::var DawEngine::describeDeviceOptions()
@@ -177,6 +205,37 @@ juce::var DawEngine::describeDeviceOptions()
                          { "sampleRates", rates },
                          { "bufferSizes", buffers },
                          { "current", describeOutputDevice() } });
+}
+
+void DawEngine::routeMasterToOutputPair (int pair)
+{
+    auto& devices = engine.getDeviceManager();
+    devices.rescanWaveDeviceList();
+
+    for (auto* output : devices.getWaveOutputDevices())
+    {
+        const auto& channels = output->getChannels();
+
+        if (output->isEnabled() && channels.getNumChannels() > 0 && channels[0].indexInDevice == pair * 2)
+        {
+            devices.setDefaultWaveOutDevice (output->getDeviceID());
+            return;
+        }
+    }
+}
+
+bool DawEngine::showControlPanel()
+{
+    auto* device = getDeviceManager().getCurrentAudioDevice();
+
+    if (device == nullptr || ! device->hasControlPanel())
+        return false;
+
+    // Drivers may change the buffer size or rate in their panel: reopen with what they chose.
+    if (device->showControlPanel())
+        getDeviceManager().restartLastAudioDevice();
+
+    return true;
 }
 
 bool DawEngine::openDefaultInput()
@@ -237,8 +296,9 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
     }
 
     auto setup = dm.getAudioDeviceSetup();
+    auto* currentType = dm.getCurrentDeviceTypeObject();
 
-    if (followSystemOutput)
+    if (followSystemOutput && ! isSingleDeviceDriver (currentType))
     {
         if (auto* type = dm.getCurrentDeviceTypeObject())
         {
@@ -271,7 +331,7 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
         setup.inputChannels.clear();
 
         if (setup.inputDeviceName.isNotEmpty())
-            setup.inputChannels.setRange (0, 2, true);
+            setup.inputChannels.setRange (0, maxInputChannels, true);
 
         // Remembered only when the user picks it (not when arming opens the default one).
         if (! (bool) change["automatic"])
@@ -284,10 +344,27 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
     if (auto size = number (change["bufferSize"]); ! size.isVoid())
         setup.bufferSize = (int) size;
 
-    setup.useDefaultOutputChannels = true;
+    // ASIO: one device is the input and the output (JUCE refuses two different ones).
+    if (isSingleDeviceDriver (currentType) && setup.inputDeviceName.isNotEmpty())
+        setup.inputDeviceName = setup.outputDeviceName;
+
+    // The output pair: kept unless the device changes or the user picks another.
+    if (auto pair = number (change["outputPair"]); ! pair.isVoid() && (int) pair > 0)
+    {
+        setup.useDefaultOutputChannels = false;
+        setup.outputChannels.clear();
+        setup.outputChannels.setRange ((int) pair * 2, 2, true);
+    }
+    else if (! pair.isVoid() || setup.outputDeviceName != previousSetup.outputDeviceName || dm.getCurrentAudioDeviceType() != previousDriver)
+    {
+        setup.useDefaultOutputChannels = true;
+    }
 
     if (const auto error = dm.setAudioDeviceSetup (setup, true); error.isNotEmpty() || dm.getCurrentAudioDevice() == nullptr)
         return revert (error.isNotEmpty() ? error : juce::String ("That output couldn't be opened, so Label kept the previous one."));
+
+    // The master plays through the chosen pair: Tracktion's default output is a device per pair.
+    routeMasterToOutputPair (outputPairOf (dm.getAudioDeviceSetup()));
 
     // Persist now, not only at exit or on Tracktion's 2 s timer, so a crash doesn't forget the choice.
     engine.getDeviceManager().saveSettings();
@@ -325,7 +402,8 @@ void DawEngine::followSystemDefaultOutput()
     auto& dm = getDeviceManager();
     auto* type = dm.getCurrentDeviceTypeObject();
 
-    if (type == nullptr)
+    // ASIO has no Windows default to follow: the user picks the interface.
+    if (type == nullptr || isSingleDeviceDriver (type))
         return;
 
     type->scanForDevices();
