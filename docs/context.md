@@ -127,3 +127,9 @@ ecosystem, standalone + plugin modes.
 - The owner found the app empty on first open and missed a metronome: added a start panel for empty
   songs, a metronome toggle (K, never exported) and a time-signature menu.
 - Later (owner's idea): a GarageBand-style instrument browser you can play (feature-spec.md, Pro).
+- 19 Oct: the owner accepted the fixes ("rest is fine") except one crack: "amazing" sang as
+  "ama-is-ing". Cause: when a sound's preutterance is shortened because the note before is short
+  (here the 0.12 s "i" glide of "may"), Label still played the recording from its start, so the
+  leftover lead-in of the VCV sound "i ずぃ" (an extra "i", then the "z") landed on the new note and
+  its pitch jump. Now the start of the recording is skipped by the amount cut, as OpenUtau does, so
+  the vowel stays on the beat. This affects every fast passage, not only this word. M4 accepted.

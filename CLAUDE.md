@@ -123,6 +123,10 @@ VocalNote::consonantOnly), song end marker + loop + metronome + time signature (
 ui/src/arrange/SongEnd.tsx; project.json "playback"), start panel for empty songs. Rebuilt demos in
 Downloads\LabelOutputFiles\M4 review fixes. Waiting for the owner's review. Native English needs
 English voicebanks (ARPAsing, Pro) or DiffSinger (M6).
+M4 accepted by the owner (19 Oct 2026) after one more fix: a sound whose preutterance is shortened
+skips the start of its recording (place() in Synthesizer.cpp), so "amazing" no longer sings
+"ama-is-ing". Demos: Downloads\LabelOutputFiles\Amazing fix (19 Oct).
+Next: M5 Pro DAW, plan in docs/plan-m5.md.
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

@@ -326,6 +326,29 @@ TEST_CASE ("a rendered phrase sings each note at its pitch, on time")
     CHECK (rms (r, 1.46, 1.48) < rms (r, 1.6, 1.8));
 }
 
+TEST_CASE ("after a very short note, a sound's vowel still starts on its note")
+{
+    // さ's preutterance (130 ms: the "s" before the vowel) doesn't fit after a 100 ms note, so
+    // it is shortened. The start of the recording is skipped to match: the vowel lands on the
+    // note as it does after a long note. (Before 19 Oct 2026 the recording played from its
+    // start, so a VCV sound sang its leftover lead-in on the new note: "amazing" became
+    // "ama-i-zing".)
+    const auto bank = testVoice();
+    AnalysisCache cache;
+    juce::StringArray missing;
+
+    const auto shortBefore = renderPhrase (*bank, { note (1.0, 1.5, 60, "a"), note (1.5, 1.6, 60, "i"), note (1.6, 2.2, 60, "sa") }, cache, missing);
+    const auto longBefore = renderPhrase (*bank, { note (1.0, 1.1, 60, "a"), note (1.1, 1.6, 60, "i"), note (1.6, 2.2, 60, "sa") }, cache, missing);
+    REQUIRE (missing.isEmpty());
+
+    // The vowel is already sounding 20-70 ms into the note, as loud as after the long note.
+    const auto vowelShort = rms (shortBefore, 1.62, 1.67), vowelLong = rms (longBefore, 1.62, 1.67);
+    CHECK (vowelLong > 0.05);
+    CHECK (vowelShort > 0.8 * vowelLong);
+    CHECK (vowelShort < 1.25 * vowelLong);
+    CHECK (std::abs (cents (measuredPitch (shortBefore, 1.62, 1.72), 60)) < 25);
+}
+
 TEST_CASE ("rendering can be cancelled")
 {
     const auto bank = testVoice();

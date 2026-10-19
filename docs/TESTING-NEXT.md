@@ -6,7 +6,13 @@ Build first: `cmake --build --preset windows-debug`, then run
 
 ## Ready now
 
-### M4 review fixes (18 Oct) — waiting for your review
+### "Amazing" crack (19 Oct) — fixed
+**Listen:** `Downloads\LabelOutputFiles\Amazing fix (19 Oct)\Amazing Grace (Teto, English).wav`.
+- [ ] The first "amazing" is "a-may-zing", with no extra "i" and no crack where the voice jumps up
+      to "zing". The same fix applies to every fast note in any song: a sound squeezed after a
+      short note now still starts its vowel on the beat.
+
+### M4 review fixes (18 Oct) — accepted 19 Oct
 **Listen first:** `Downloads\LabelOutputFiles\M4 review fixes\` has both demo songs rebuilt with the
 fixes. The old WAVs are still one folder up, so you can compare.
 

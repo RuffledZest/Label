@@ -355,6 +355,7 @@ namespace
         double begin = 0, end = 0;      // the stretch of timeline it covers
         double fadeIn = 0, fadeOut = 0; // crossfade lengths at either end
         double consonant = 0;           // seconds that play unstretched
+        double skip = 0;                // seconds of the recording left out at its start
         size_t firstNote = 0, lastNote = 0;
     };
 
@@ -374,7 +375,11 @@ namespace
         // Preutterance and overlap as UTAU uses them, shortened when the previous note is
         // too short to give its time away (fast passages). After a consonant-only sound, the
         // whole gap since it can be used: it was placed to stop where this one's consonant starts.
-        struct Timing { double pre, overlap; };
+        // A shortened sound skips the start of its recording (as OpenUtau does), so its vowel
+        // still lands on the note. Played from the start instead, the lead-in left over (the
+        // previous vowel of a VCV sound such as "i ずぃ") would be sung on this note's pitch:
+        // "amazing" came out as "ama-i-zing" with a crack on the extra "i".
+        struct Timing { double pre, overlap, skip; };
         std::vector<Timing> timing;
 
         for (size_t u = 0; u < units.size(); ++u)
@@ -382,6 +387,7 @@ namespace
             const auto* oto = units[u].oto;
             auto pre = oto != nullptr ? oto->preutterance / 1000.0 : 0.0;
             auto overlap = oto != nullptr ? oto->overlap / 1000.0 : 0.0;
+            double skip = 0;
 
             if (u > 0)
             {
@@ -395,11 +401,12 @@ namespace
                 if (pre > maxPre && pre > 0)
                 {
                     overlap *= maxPre / pre;
+                    skip = pre - std::max (0.0, maxPre);
                     pre = maxPre;
                 }
             }
 
-            timing.push_back ({ std::max (0.0, pre), std::max (0.0, overlap) });
+            timing.push_back ({ std::max (0.0, pre), std::max (0.0, overlap), skip });
         }
 
         for (size_t u = 0; u < units.size(); ++u)
@@ -408,7 +415,8 @@ namespace
             p.firstNote = units[u].firstNote;
             p.lastNote = units[u].lastNote;
             p.sound = units[u].oto != nullptr ? cache.get (*units[u].oto) : nullptr;
-            p.consonant = units[u].oto != nullptr ? units[u].oto->consonant / 1000.0 : 0.0;
+            p.skip = p.sound != nullptr ? std::min (timing[u].skip, std::max (0.0, p.sound->lengthMs / 1000.0 - 2 * frameSeconds)) : 0.0;
+            p.consonant = std::max (0.0, (units[u].oto != nullptr ? units[u].oto->consonant / 1000.0 : 0.0) - p.skip);
 
             const auto start = anchor[u];
             p.begin = start - timing[u].pre;
@@ -444,11 +452,12 @@ namespace
         return placed;
     }
 
-    /** Which point of the recording plays at `t`: the consonant 1:1, then the rest
-        stretched (never squeezed) to fill the placement. */
+    /** Which point of the recording plays at `t`: after the skipped start, the consonant 1:1,
+        then the rest stretched (never squeezed) to fill the placement. */
     double sourceSeconds (const Placement& p, double t)
     {
-        const auto available = p.sound->lengthMs / 1000.0;
+        const auto length = p.sound->lengthMs / 1000.0;
+        const auto available = length - p.skip;
         const auto into = t - p.begin;
         const auto consonant = std::min (p.consonant, available);
         const auto needed = p.end - p.begin;
@@ -462,7 +471,7 @@ namespace
             source = consonant + (into - consonant) * std::min (1.0, stretchable / toFill);
         }
 
-        return juce::jlimit (0.0, std::max (0.0, available - frameSeconds), source);
+        return juce::jlimit (0.0, std::max (0.0, length - frameSeconds), p.skip + source);
     }
 }
 
