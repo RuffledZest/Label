@@ -30,7 +30,11 @@ namespace recording
     juce::String takeFilePattern();
 
     //==============================================================================
-    /** The audio inputs a track can record from: [{ id, name, channels }]. */
+    /** True if the audio device has an input open (a microphone or an interface's inputs). */
+    bool hasOpenInput (te::Engine&);
+
+    /** The audio inputs a track can record from: [{ id, name, channels }]. Empty while no input
+        device is open: Tracktion lists placeholder inputs even then, and they record silence. */
     juce::var describeInputs (te::Edit&);
 
     /** The id of the input assigned to the track, or "" for none. */

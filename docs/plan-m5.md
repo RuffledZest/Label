@@ -5,15 +5,23 @@ crash isolation, macOS and Linux builds with CI. Each step ends with something t
 lands with tests, and is pushed. Order: what a daily user feels first, and what protects work
 (the #1 complaint, feature-spec.md) before what only widens compatibility.
 
-1. **Recording.** Arm a track, pick its input (mono/stereo, from the audio settings device),
-   input monitoring, record button + R key, count-in (uses the metronome), punch in/out on the loop
-   range, a waveform that grows while recording. Tracktion Engine records (WaveInputDevice); Label
-   wires it to Session, the UI and project.json. Takes are written into the song's audio/ folder.
-   Crash-safe takes: after a kill mid-take, recovery finds the take and repairs its WAV header so
-   nothing recorded is lost. Tested with a loopback input in unit tests (no microphone in CI).
-   Done when: record a vocal over the M2 beat with the laptop mic, kill Label mid-take, reopen,
-   and the take is there.
-2. **Takes and comping.** Loop recording makes one take per pass; a clip shows its takes as lanes;
+1. **Recording.** Built 19 Oct 2026. Arm a track (the round button; the first time opens the
+   Windows default microphone and gives the track a free input), its input and monitor switch in
+   the header, Audio Settings > Input, record button + R key, count-in (a bar of clicks, saved with
+   the song), a red take that grows on its lane while recording. Recording runs past the song's
+   end marker instead of looping back. Takes are written into the song's audio/ folder and named
+   like their files ("Audio 1 Take 2"). Crash-safe takes: while recording, a journal next to the
+   recovery snapshot lists each take; after a crash, recovery repairs the take's WAV header and
+   puts it back on its track where it was recorded. Privacy: a microphone opened for arming
+   closes again when nothing is armed, and only an input chosen in Audio Settings opens at launch.
+   Not saved with the song: a track's input (device names belong to one computer; arming picks
+   one again) and arming. Tests: tests/unit/RecordingTests.cpp (real recording through Tracktion
+   with a simulated input), tests/e2e/record-test.mjs (the laptop microphone, a hard kill mid-take).
+   Found on the way: Tracktion names recorded takes with a path one folder off from where it
+   looks for them (fixed in Project's filePathResolver), and JUCE's WAV reader can crash on a
+   take cut off by a crash (so recovery repairs takes before anything opens them).
+2. **Takes and comping.** Loop recording makes one take per pass; punch in/out on a range (moved
+   here from step 1: both are about several takes of one part); a clip shows its takes as lanes;
    swipe across lanes to pick the best part of each (quick comping), crossfaded at the joins.
 3. **Automation.** Lanes under each track for volume, pan, sends and plugin parameters; draw and
    edit points, curve shapes; read/write/touch/latch modes recorded live from the mixer. Tracktion

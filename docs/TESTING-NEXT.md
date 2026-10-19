@@ -6,6 +6,24 @@ Build first: `cmake --build --preset windows-debug`, then run
 
 ## Ready now
 
+### M5 step 1: Recording (19 Oct) — ready to try
+Recording works with the laptop's microphone (or headphones with a mic); no interface needed.
+- [ ] **Record a vocal over a beat.** Open a song (e.g. `M2 Beat.label`), add an Audio Track, click
+      the round button on its header (the first time, Label opens your Windows default microphone;
+      the track shows it below its name), put the playhead where you want, press **R**, sing, and
+      press **R** (or Space) to stop. The take grows in red on the track while you record and
+      becomes a normal clip named "Audio 1 Take 1".
+- [ ] **Count-in:** the button right of the metronome (three ticks and a dot) gives a bar of clicks
+      before recording starts.
+- [ ] **Monitoring:** the headphone button on the track: on, you hear yourself while armed; turn
+      it off if you hear yourself twice (some headsets already do it). Use headphones, or the
+      speakers feed back into the mic.
+- [ ] **Nothing lost in a crash:** while recording, end Label from Task Manager. Start it again,
+      click Restore: the take is back on its track, up to the moment Label died.
+- [ ] **Privacy:** disarm the track and Windows' microphone-in-use icon goes away; Label never
+      opens the microphone at launch unless you chose an input in Audio Settings.
+- Not yet: punch in/out, loop recording with several takes, comping (step 2).
+
 ### "Amazing" crack (19 Oct) — fixed
 **Listen:** `Downloads\LabelOutputFiles\Amazing fix (19 Oct)\Amazing Grace (Teto, English).wav`.
 - [ ] The first "amazing" is "a-may-zing", with no extra "i" and no crack where the voice jumps up

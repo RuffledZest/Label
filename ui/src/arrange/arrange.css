@@ -720,3 +720,102 @@
     transition: none;
   }
 }
+
+/* ── Recording ───────────────────────────────────────── */
+
+/* Audio tracks with an input: a third row with it and the monitor switch. */
+.track-header[data-recording-row="true"] {
+  grid-template-rows: auto auto auto;
+  gap: 4px;
+}
+
+.toggle svg {
+  width: 10px;
+  height: 10px;
+  vertical-align: -1px;
+}
+
+.toggle-arm svg {
+  fill: currentColor;
+}
+
+.toggle-arm[aria-pressed="true"] {
+  background: var(--signal-clip);
+  border-color: var(--signal-clip);
+  color: #1f0504;
+}
+
+.toggle-monitor {
+  flex: none;
+}
+
+.toggle-monitor svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+.toggle-monitor[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.track-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.track-input-choice {
+  flex: 1;
+  min-width: 0;
+}
+
+.track-input-choice select {
+  width: 100%;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.6875rem;
+  text-overflow: ellipsis;
+}
+
+.track-input-choice select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The take being recorded: red, growing to the right as audio comes in. */
+.live-take {
+  position: absolute;
+  top: 3px;
+  height: calc(var(--track-height) - 7px);
+  border-radius: 4px;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--signal-clip) 22%, var(--surface-1));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--signal-clip) 65%, transparent);
+  color: color-mix(in oklab, var(--signal-clip) 80%, var(--text));
+  pointer-events: none;
+}
+
+.live-take canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.live-take-label {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  z-index: 1;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}

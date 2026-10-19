@@ -61,6 +61,16 @@ void setMetronome (te::Edit& edit, bool on)
     edit.clickTrackEnabled = on;
 }
 
+bool isCountInOn (const te::Edit& edit)
+{
+    return edit.getCountInMode() != te::Edit::CountIn::none;
+}
+
+void setCountIn (te::Edit& edit, bool on)
+{
+    edit.setCountInMode (on ? te::Edit::CountIn::oneBar : te::Edit::CountIn::none);
+}
+
 void sync (te::Edit& edit)
 {
     auto& transport = edit.getTransport();
@@ -70,15 +80,16 @@ void sync (te::Edit& edit)
         || transport.getLoopRange().getStart() != range.getStart())
         transport.setLoopRange (range);
 
-    if (transport.looping.get() != isLooping (edit))
-        transport.looping = isLooping (edit);
+    // A take is never cut off or looped by the end marker: recording is how a song gets longer.
+    if (const auto loop = isLooping (edit) && ! transport.isRecording(); transport.looping.get() != loop)
+        transport.looping = loop;
 }
 
 void enforce (te::Edit& edit)
 {
     auto& transport = edit.getTransport();
 
-    if (! transport.isPlaying() || isLooping (edit))
+    if (! transport.isPlaying() || isLooping (edit) || transport.isRecording())
         return;
 
     if (transport.getPosition().inSeconds() >= effectiveEnd (edit))

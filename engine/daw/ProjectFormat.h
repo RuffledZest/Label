@@ -28,7 +28,8 @@
       5  The Vocal Editor: note expression, clip curves, a track's auto-pitch strength.
       6  Vocal tracks' lyrics language ("ja" | "en").
          Optional since 6 (absent = the default, no bump needed): "playback": { end (seconds;
-         absent = automatic, 4 s after the last clip), loop (default true), metronome }.
+         absent = automatic, 4 s after the last clip), loop (default true), metronome,
+         countIn (a bar of clicks before recording; absent = off) }.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

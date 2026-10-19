@@ -64,11 +64,12 @@ TEST_CASE ("the song's end follows the last clip until it is placed")
         CHECK_FALSE (transport.looping.get());
     }
 
-    SUBCASE ("end, loop and metronome are saved with the song")
+    SUBCASE ("end, loop, metronome and count-in are saved with the song")
     {
         songend::setManualEnd (edit, 5.25, nullptr);
         songend::setLooping (edit, false);
         songend::setMetronome (edit, true);
+        songend::setCountIn (edit, true);
 
         const auto saved = song->toJson();
         CHECK ((double) saved["playback"]["end"] == doctest::Approx (5.25));
@@ -80,6 +81,7 @@ TEST_CASE ("the song's end follows the last clip until it is placed")
         CHECK (songend::manualEnd (reopened->getEdit()).value_or (0) == doctest::Approx (5.25));
         CHECK_FALSE (songend::isLooping (reopened->getEdit()));
         CHECK (songend::isMetronomeOn (reopened->getEdit()));
+        CHECK (songend::isCountInOn (reopened->getEdit()));
     }
 
     SUBCASE ("older songs (no playback settings) get an automatic end, looping, no metronome")
@@ -94,6 +96,7 @@ TEST_CASE ("the song's end follows the last clip until it is placed")
         CHECK_FALSE (songend::manualEnd (reopened->getEdit()).has_value());
         CHECK (songend::isLooping (reopened->getEdit()));
         CHECK_FALSE (songend::isMetronomeOn (reopened->getEdit()));
+        CHECK_FALSE (songend::isCountInOn (reopened->getEdit()));
     }
 }
 

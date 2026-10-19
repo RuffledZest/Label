@@ -11,7 +11,8 @@ export type Command =
   | { type: "app.info" }
   // Audio device settings. Changes apply immediately and persist.
   | { type: "audio.options" }
-  | { type: "audio.set"; driver?: string; followSystem?: boolean; device?: string; sampleRate?: number; bufferSize?: number }
+  /** input: the device to record from ("" closes it; opening one may ask for microphone access). */
+  | { type: "audio.set"; driver?: string; followSystem?: boolean; device?: string; input?: string; sampleRate?: number; bufferSize?: number }
   /** Sent once the first render is committed; the window then reveals the WebView. */
   | { type: "ui.ready" }
   /** The user answered the "save before quitting?" question. */
@@ -41,6 +42,10 @@ export type Command =
   | { type: "transport.setLoop"; on: boolean }
   /** The click on every beat while playing (not exported). */
   | { type: "metronome.set"; on: boolean }
+  /** Starts recording into every armed track, or stops (keeping the takes) if recording. */
+  | { type: "transport.record" }
+  /** A bar of clicks before recording starts. */
+  | { type: "transport.setCountIn"; on: boolean }
   /** The end marker, in seconds; null makes it automatic again (4 s after the last clip).
       A drag sends a gesture (one undo step). */
   | { type: "song.setEnd"; time: number | null; gesture?: Gesture }
@@ -71,6 +76,13 @@ export type Command =
   | { type: "track.rename"; id: Id; name: string }
   | { type: "track.setMute"; id: Id; on: boolean }
   | { type: "track.setSolo"; id: Id; on: boolean }
+  // Recording (audio tracks)
+  /** Arming a track without an input opens the default microphone and gives it a free input. */
+  | { type: "track.setArm"; id: Id; on: boolean }
+  /** An input id from ProjectState.inputs, or "" for none. An input feeds one track at a time. */
+  | { type: "track.setInput"; id: Id; input: string }
+  /** Hear the input while the track is armed (on by default). */
+  | { type: "track.setMonitor"; id: Id; on: boolean }
   | { type: "track.setVolume"; id: Id; db: number; gesture?: Gesture }
   /** -1 (left) .. 1 (right). gesture: a drag sends start, updates, end (one undo step). */
   | { type: "track.setPan"; id: Id; pan: number; gesture?: Gesture }
@@ -128,6 +140,8 @@ export type AudioDeviceInfo = {
   outputLatencyMs: number;
   /** True when Label follows the Windows default output instead of a chosen device. */
   followsSystem: boolean;
+  /** The input device open for recording, or null. */
+  input: string | null;
 };
 
 export type AudioOptions = {
@@ -137,6 +151,9 @@ export type AudioOptions = {
   outputs: string[];
   /** The device Windows currently uses as its default output. */
   systemDefault: string;
+  /** Input devices (microphones, interfaces) and Windows' default one. */
+  inputs: string[];
+  systemDefaultInput: string;
   sampleRates: number[];
   bufferSizes: number[];
   current: AudioDeviceInfo | null;
@@ -230,7 +247,19 @@ export type TrackState = {
   volumeDb: number;
   pan: number;
   clips: ClipState[];
+  /** Audio tracks only: the input it records from (an id from ProjectState.inputs, or null),
+      whether it is armed, and whether the input is heard while armed. */
+  input?: Id | null;
+  armed?: boolean;
+  monitor?: boolean;
 };
+
+/** An audio input a track can record from: a microphone, or channels of an interface. */
+export type InputState = { id: Id; name: string; channels: number };
+
+/** A take while it records: where it starts, how long it is so far, and its waveform points
+    (20 a second, 0..1) from index `from`; earlier points came in earlier ticks. */
+export type LiveTake = { track: Id; start: number; length: number; from: number; peaks: number[] };
 
 export type VocalState = {
   /** The chosen voicebank (null until one is chosen). error: why it couldn't be loaded. */
@@ -273,6 +302,10 @@ export type ProjectState = {
   endAuto: boolean;
   loop: boolean;
   metronome: boolean;
+  /** A bar of clicks before recording starts. */
+  countIn: boolean;
+  recording: boolean;
+  inputs: InputState[];
   master: { volumeDb: number; plugins: PluginState[] };
   /** Unsaved work left by a session that ended unexpectedly. */
   recovery: { name: string; savedAt: string } | null;
@@ -291,6 +324,7 @@ export type Replies = {
   "project.recover": { warnings?: string[] };
   "project.export": { path?: string; cancelled?: boolean };
   "transport.toggle": { playing: boolean };
+  "transport.record": { recording: boolean };
   "track.add": { id: Id };
   "send.add": { id: Id; busId: Id };
   "plugin.add": { id: Id };
@@ -311,14 +345,16 @@ type ReplyPayload<T extends Command["type"]> = T extends keyof Replies ? Replies
 
 export type Reply<T extends Command["type"]> =
   | ({ ok: true } & ReplyPayload<T>)
-  | { ok: false; error: string; code?: "unsaved" };
+  /** code: "unsaved" (asks first), "noInput" (no microphone/input to record from),
+      "nothingArmed" (record pressed with no armed track). */
+  | { ok: false; error: string; code?: "unsaved" | "noInput" | "nothingArmed" };
 
 /** Events the engine pushes to the UI. */
 export type Events = {
   /** The whole song, sent whenever anything in it changes. */
   "project.state": ProjectState;
   /** ~30×/s while playing or while there is signal. */
-  "transport.tick": { playing: boolean; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]> };
+  "transport.tick": { playing: boolean; recording?: boolean; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]> };
   /** The output device changed (system default switched, device unplugged, settings changed). */
   "audio.device": AudioDeviceInfo | null;
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */

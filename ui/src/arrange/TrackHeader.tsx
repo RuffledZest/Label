@@ -1,20 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
-import type { TrackState } from "../bridge/protocol";
+import type { InputState, TrackState } from "../bridge/protocol";
 
 const MIN_DB = -60;
 const MAX_DB = 6;
 
 const formatDb = (db: number) => (db <= MIN_DB ? "−∞" : `${db > 0 ? "+" : db < 0 ? "−" : ""}${Math.abs(db).toFixed(1)}`);
 
-export function TrackHeader({ track, onNotice }: { track: TrackState; onNotice: (message: string) => void }) {
+export function TrackHeader({ track, inputs, onNotice }: { track: TrackState; inputs: InputState[]; onNotice: (message: string) => void }) {
   const [renaming, setRenaming] = useState(false);
   // While the fader is held, show the local value; send once on release (one undo step).
   const [volume, setVolume] = useState<number | null>(null);
   const shownVolume = volume ?? Math.max(MIN_DB, track.volumeDb);
 
   return (
-    <div className="track-header" data-kind={track.kind} style={{ "--track-colour": track.colour } as React.CSSProperties}>
+    <div
+      className="track-header"
+      data-kind={track.kind}
+      data-recording-row={track.kind === "audio" && (track.armed || !!track.input)}
+      style={{ "--track-colour": track.colour } as React.CSSProperties}
+    >
       <span className="track-colour" aria-hidden="true" />
 
       <div className="track-title">
@@ -46,6 +51,24 @@ export function TrackHeader({ track, onNotice }: { track: TrackState; onNotice: 
       </div>
 
       <div className="track-controls">
+        {track.kind === "audio" && (
+          <button
+            type="button"
+            className="toggle toggle-arm"
+            aria-pressed={!!track.armed}
+            aria-label={`Arm ${track.name} for recording`}
+            title={track.armed ? "Armed: records when you press Record (R)" : "Arm for recording"}
+            onClick={() =>
+              send({ type: "track.setArm", id: track.id, on: !track.armed }).then((r) => {
+                if (!r.ok) onNotice(r.error);
+              })
+            }
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <circle cx="6" cy="6" r="3.5" />
+            </svg>
+          </button>
+        )}
         <button
           type="button"
           className="toggle toggle-mute"
@@ -86,6 +109,7 @@ export function TrackHeader({ track, onNotice }: { track: TrackState; onNotice: 
       </div>
 
       {track.kind === "vocal" && track.vocal && <VoiceRow track={track} onNotice={onNotice} />}
+      {track.kind === "audio" && (track.armed || !!track.input) && <InputRow track={track} inputs={inputs} onNotice={onNotice} />}
     </div>
   );
 
@@ -95,6 +119,42 @@ export function TrackHeader({ track, onNotice }: { track: TrackState; onNotice: 
     setVolume(null);
     if (Math.abs(db - track.volumeDb) > 0.01) send({ type: "track.setVolume", id: track.id, db });
   }
+}
+
+/** An audio track's input and whether it is heard while armed. */
+function InputRow({ track, inputs, onNotice }: { track: TrackState; inputs: InputState[]; onNotice: (message: string) => void }) {
+  const report = (r: { ok: boolean; error?: string }) => {
+    if (!r.ok && r.error) onNotice(r.error);
+  };
+
+  return (
+    <div className="track-input">
+      <label className="track-input-choice">
+        <span className="sr-only">Input for {track.name}</span>
+        <select value={track.input ?? ""} onChange={(e) => send({ type: "track.setInput", id: track.id, input: e.target.value }).then(report)}>
+          <option value="">No input</option>
+          {inputs.map((input) => (
+            <option key={input.id} value={input.id}>
+              {input.name}
+              {input.channels === 2 ? " (stereo)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        className="toggle toggle-monitor"
+        aria-pressed={!!track.monitor}
+        aria-label={`Hear the input of ${track.name} while armed`}
+        title={track.monitor ? "Monitoring: you hear the input while armed" : "Not monitoring (use this if you listen through your interface)"}
+        onClick={() => send({ type: "track.setMonitor", id: track.id, on: !track.monitor }).then(report)}
+      >
+        <svg viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M2 8V6.5a4 4 0 018 0V8M2 8h1.5v2.5H2zM8.5 8H10v2.5H8.5z" />
+        </svg>
+      </button>
+    </div>
+  );
 }
 
 /** A vocal track's voicebank, and how its rendering is going. */

@@ -126,7 +126,16 @@ English voicebanks (ARPAsing, Pro) or DiffSinger (M6).
 M4 accepted by the owner (19 Oct 2026) after one more fix: a sound whose preutterance is shortened
 skips the start of its recording (place() in Synthesizer.cpp), so "amazing" no longer sings
 "ama-is-ing". Demos: Downloads\LabelOutputFiles\Amazing fix (19 Oct).
-Next: M5 Pro DAW, plan in docs/plan-m5.md.
+M5 Pro DAW (plan: docs/plan-m5.md). Step 1 Recording built 19 Oct 2026, waiting for the owner's
+review: engine/daw/Recording (inputs, arming, monitoring, crash-safe takes: a journal while
+recording + WAV header repair in recovery), Session (transport.record, track.setArm/setInput/
+setMonitor, live take waveforms in the tick), DawEngine input device (only an input chosen in
+settings opens at launch), ui/src/arrange/LiveTake.tsx. Tests: tests/unit/RecordingTests.cpp
+(Tracktion's EnginePlayer feeds a simulated input), tests/e2e/record-test.mjs (needs a microphone).
+Rules learned: never let JUCE read a crash-cut WAV before recording::repairWav (its reader parses
+the audio as chunks and can crash); Tracktion's relative paths for recorded files are one folder
+off (Project's filePathResolver handles both); with no input open Tracktion still lists
+placeholder inputs that record silence (recording::hasOpenInput).
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

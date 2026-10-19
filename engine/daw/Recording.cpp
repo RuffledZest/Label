@@ -48,16 +48,32 @@ juce::String takeFilePattern()
 }
 
 //==============================================================================
+bool hasOpenInput (te::Engine& engine)
+{
+    auto* device = engine.getDeviceManager().deviceManager.getCurrentAudioDevice();
+    return device != nullptr && device->getActiveInputChannels().countNumberOfSetBits() > 0;
+}
+
 juce::var describeInputs (te::Edit& edit)
 {
     juce::Array<juce::var> list;
 
-    for (auto* instance : audioInputs (edit))
+    if (! hasOpenInput (edit.engine))
+        return list;
+
+    // Named after the device ("Microphone Array (Realtek(R) Audio)"); an interface with several
+    // inputs adds Tracktion's channel name ("... · Input channel 3 + 4").
+    const auto deviceName = edit.engine.getDeviceManager().deviceManager.getAudioDeviceSetup().inputDeviceName;
+    const auto inputs = audioInputs (edit);
+
+    for (auto* instance : inputs)
     {
         auto& device = instance->getInputDevice();
         auto* object = new juce::DynamicObject();
         object->setProperty ("id", device.getDeviceID());
-        object->setProperty ("name", device.getName());
+        object->setProperty ("name", deviceName.isEmpty() ? device.getName()
+                                     : inputs.size() == 1 ? deviceName
+                                                          : deviceName + juce::String::fromUTF8 (" \xc2\xb7 ") + device.getName());
 
         if (auto* wave = dynamic_cast<te::WaveInputDevice*> (&device))
             object->setProperty ("channels", wave->getChannels().getNumChannels());
@@ -70,6 +86,10 @@ juce::var describeInputs (te::Edit& edit)
 
 juce::String inputOf (te::AudioTrack& track)
 {
+    // With no input open, Tracktion's placeholder inputs (which record silence) don't count.
+    if (! hasOpenInput (track.edit.engine))
+        return {};
+
     if (auto* instance = inputFor (track))
         return instance->getInputDevice().getDeviceID();
 

@@ -14,6 +14,7 @@ node tests/e2e/run-all.mjs
 | `engine-test.mjs` | Import two WAVs, arrange, tempo undo/redo, waveform peaks, Save As, reopen identically, playback and master meter (the M1 "done when"). |
 | `ui-test.mjs` | Drag (snaps to grid), drag between tracks, trim, ruler seek + S to split, Delete, Ctrl+Z, dropping a file from disk, Space. |
 | `crash-test.mjs` | Edit, hard-kill, relaunch, recover: the work and tempo come back. |
+| `record-test.mjs` | Recording (needs a microphone): arm opens the default input, R records, the take grows on its lane, stop keeps it; a hard kill mid-take, then recovery puts the cut-off take back; disarming closes the microphone. |
 | `dialog-test.mjs` | Closing with unsaved work asks first; Don't Save quits cleanly; the crash-recovery dialog restores. |
 | `m2-beat-test.mjs`, `m3-song-test.mjs` | The M2 and M3 "done when" checks (a beat exported as 24-bit WAV; a typed lyric line sung in time with it). |
 | `m4-editor-test.mjs` | The M4 "done when": a verse pasted, shaped and tuned entirely in the Vocal Editor (note drags with sung audition, ruler seek, pitch pen, volume/gender lanes, Alt-drag reset, per-note vibrato, auto pitch, undo/redo, expand), then saved, reopened and exported with all of it intact. |

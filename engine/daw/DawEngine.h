@@ -31,9 +31,14 @@ public:
     /** Everything the device settings panel shows: drivers, outputs, rates, buffer sizes. */
     juce::var describeDeviceOptions();
 
-    /** Applies a settings change from the panel: { driver?, followSystem?, device?, sampleRate?, bufferSize? }.
+    /** Applies a settings change from the panel: { driver?, followSystem?, device?, input?, sampleRate?, bufferSize? }.
+        An input set with { automatic: true } (arming a track) isn't remembered for the next launch.
         Returns { ok } or { ok: false, error }. Settings persist across launches. */
     juce::var applyDeviceSettings (const juce::var& change);
+
+    /** Opens the system's default input (microphone) if no input is open. False if there is none
+        or it couldn't be opened. */
+    bool openDefaultInput();
 
     /** Called on the message thread whenever the output device or its settings change. */
     std::function<void()> onOutputDeviceChanged;

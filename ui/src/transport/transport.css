@@ -304,3 +304,27 @@
     transform: none;
   }
 }
+
+/* Record: a red dot, filled and glowing softly while recording. */
+.record-button svg {
+  fill: color-mix(in oklab, var(--signal-clip) 75%, var(--text-muted));
+  stroke: none;
+}
+
+.record-button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--signal-clip) 18%, var(--surface-2));
+  border-color: color-mix(in oklab, var(--signal-clip) 60%, transparent);
+}
+
+.record-button[aria-pressed="true"] svg {
+  fill: var(--signal-clip);
+  animation: record-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes record-pulse {
+  50% { opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-button[aria-pressed="true"] svg { animation: none; }
+}

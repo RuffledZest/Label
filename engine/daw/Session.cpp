@@ -82,6 +82,19 @@ Session::Session (DawEngine& d, Emit e)
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
 
+    // Takes cut off by a crash are repaired first, whatever happens to the song: an unrepaired
+    // take can crash anything that opens it (see Recording.h).
+    if (! pendingRecovery.has_value())
+    {
+        for (const auto& take : recording::readJournal())
+        {
+            juce::int64 frames = 0;
+            (void) recording::repairWav (take.file, frames);
+        }
+
+        recording::clearJournal();
+    }
+
     peaks.onReady = [this] (const juce::String&) { triggerAsyncUpdate(); };
 
     openProject (Project::createUntitled (daw.getEngine()));
@@ -110,6 +123,9 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
 {
     if (project != nullptr)
     {
+        if (project->getEdit().getTransport().isRecording())
+            project->getEdit().getTransport().stop (false, true);
+
         detachMeter();
         project->getEdit().getTransport().removeListener (this);
         project->getEdit().state.removeListener (this);
@@ -155,9 +171,18 @@ juce::var Session::recover (bool restore)
     auto snapshot = std::move (*pendingRecovery);
     pendingRecovery.reset();
 
+    const auto takes = recording::readJournal();
+
+    for (const auto& take : takes)
+    {
+        juce::int64 frames = 0;
+        (void) recording::repairWav (take.file, frames);
+    }
+
     if (! restore)
     {
         recovery::clear();
+        recording::clearJournal();
 
         if (snapshot.untitled)
             snapshot.bundle.deleteRecursively();
@@ -174,6 +199,22 @@ juce::var Session::recover (bool restore)
         return fail ("Couldn't recover the project: " + error);
 
     openProject (std::move (recovered));
+
+    // Takes that were still recording when Label stopped go back on their tracks.
+    if (! takes.empty())
+    {
+        beginEdit ("Recover Recording");
+
+        for (const auto& take : takes)
+        {
+            juce::String takeError;
+
+            if (recording::restoreTake (project->getEdit(), take, takeError) == nullptr)
+                warnings.add (takeError);
+        }
+    }
+
+    recording::clearJournal();
     return ok ({ { "warnings", warnings } });
 }
 
@@ -514,6 +555,16 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         songend::setLooping (edit, (bool) c["on"]);
         songend::sync (edit);
+        return reply (ok());
+    }
+
+    if (type == "transport.record")
+        return reply (record());
+
+    if (type == "transport.setCountIn")
+    {
+        songend::setCountIn (edit, (bool) c["on"]);
+        triggerAsyncUpdate();
         return reply (ok());
     }
 
@@ -1034,6 +1085,28 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
         if (type == "track.rename")      { beginEdit ("Rename Track"); track->setName (c["name"].toString().trim().substring (0, 100)); return reply (ok()); }
         if (type == "track.setMute")     { beginEdit ("Mute"); track->setMute ((bool) c["on"]); return reply (ok()); }
+        if (type == "track.setArm")      return reply (armTrack (*track, (bool) c["on"]));
+
+        if (type == "track.setInput")
+        {
+            if (instruments::kindOf (*track) != "audio")
+                return reply (fail ("Only audio tracks record for now."));
+
+            beginEdit ("Choose Input");
+
+            if (! recording::setInput (*track, c["input"].toString()))
+                return reply (fail ("That input isn't available. Check Audio Settings."));
+
+            return reply (ok());
+        }
+
+        if (type == "track.setMonitor")
+        {
+            recording::setMonitoring (*track, (bool) c["on"]);
+            triggerAsyncUpdate();
+            return reply (ok());
+        }
+
         if (type == "track.setSolo")     { beginEdit ("Solo"); track->setSolo ((bool) c["on"]); return reply (ok()); }
 
         if (type == "track.setVolume")
@@ -1893,6 +1966,15 @@ juce::var Session::snapshot()
                               { "pan", vp != nullptr ? vp->getPan() : 0.0f },
                               { "clips", clips } });
 
+        if (instruments::kindOf (*track) == "audio")
+        {
+            auto* d = description.getDynamicObject();
+            const auto input = recording::inputOf (*track);
+            d->setProperty ("input", input.isNotEmpty() ? juce::var (input) : juce::var());
+            d->setProperty ("armed", recording::isArmed (*track));
+            d->setProperty ("monitor", recording::isMonitoring (*track));
+        }
+
         if (vocals::isVocal (*track))
             description.getDynamicObject()->setProperty ("vocal", describeVocal (*track));
 
@@ -1917,6 +1999,9 @@ juce::var Session::snapshot()
                      { "endAuto", ! songend::manualEnd (edit).has_value() },
                      { "loop", songend::isLooping (edit) },
                      { "metronome", songend::isMetronomeOn (edit) },
+                     { "countIn", songend::isCountInOn (edit) },
+                     { "recording", edit.getTransport().isRecording() },
+                     { "inputs", recording::describeInputs (edit) },
                      { "recovery", describeRecovery() },
                      { "master", [&]
                        {
@@ -2001,15 +2086,15 @@ void Session::timerCallback()
     }
 }
 
-void Session::writeRecoveryIfNeeded()
+void Session::writeRecoveryIfNeeded (bool force)
 {
-    if (project == nullptr || ! hasUnsavedChanges())
+    if (project == nullptr || (! force && ! hasUnsavedChanges()))
         return;
 
     const auto json = project->toJson();
     const auto text = juce::JSON::toString (json, true);
 
-    if (text == lastRecoveryText)
+    if (text == lastRecoveryText && ! force)
         return;
 
     recovery::Snapshot s;
@@ -2049,6 +2134,190 @@ void Session::playbackContextChanged()
     attachMeter();
 }
 
+//==============================================================================
+juce::var Session::armTrack (te::AudioTrack& track, bool on)
+{
+    if (! on)
+    {
+        recording::setArmed (track, false);
+
+        // The microphone Label opened for arming closes again once nothing is armed (Windows
+        // shows it as in use while open). One chosen in Audio Settings stays open.
+        bool anyArmed = false;
+        for (auto* other : te::getAudioTracks (project->getEdit()))
+            anyArmed = anyArmed || recording::isArmed (*other);
+
+        if (! anyArmed && openedInputForArming && ! project->getEdit().getTransport().isRecording())
+        {
+            auto* close = new juce::DynamicObject();
+            close->setProperty ("input", juce::String());
+            close->setProperty ("automatic", true);
+            daw.applyDeviceSettings (juce::var (close));
+            openedInputForArming = false;
+            triggerAsyncUpdate();
+        }
+
+        return ok();
+    }
+
+    if (instruments::kindOf (track) != "audio")
+        return fail ("Only audio tracks record for now. Add an audio track to record into.");
+
+    auto& edit = project->getEdit();
+
+    // The first time: open the computer's default input.
+    if (! recording::hasOpenInput (daw.getEngine()))
+    {
+        if (! daw.openDefaultInput() || ! recording::hasOpenInput (daw.getEngine()))
+            return fail ("Label couldn't open a microphone or audio input. Check that one is connected and "
+                         "that Windows allows apps to use the microphone, then choose it in Audio Settings.", "noInput");
+
+        openedInputForArming = true;
+
+        auto& devices = daw.getEngine().getDeviceManager();
+        devices.rescanWaveDeviceList();
+        devices.dispatchPendingUpdates();
+        edit.dispatchPendingUpdatesSynchronously();
+    }
+
+    // Give the track a free input if it has none (or one that isn't really there).
+    const auto available = recording::describeInputs (edit);
+    const auto current = recording::inputOf (track);
+    bool currentIsReal = false;
+
+    if (auto* inputs = available.getArray())
+        for (const auto& input : *inputs)
+            currentIsReal = currentIsReal || input["id"].toString() == current;
+
+    if (! currentIsReal)
+    {
+        juce::StringArray taken;
+        for (auto* other : te::getAudioTracks (edit))
+            if (other != &track)
+                taken.add (recording::inputOf (*other));
+
+        juce::String chosen;
+
+        if (auto* inputs = available.getArray())
+            for (const auto& input : *inputs)
+                if (chosen.isEmpty() && ! taken.contains (input["id"].toString()))
+                    chosen = input["id"].toString();
+
+        if (chosen.isEmpty())
+            return fail ("Every input is already used by another track. Choose one for this track in its input menu.", "noInput");
+
+        beginEdit ("Choose Input");
+
+        if (! recording::setInput (track, chosen))
+            return fail ("That input isn't available. Check Audio Settings.", "noInput");
+    }
+
+    recording::setArmed (track, true);
+    return ok();
+}
+
+juce::var Session::record()
+{
+    auto& edit = project->getEdit();
+    auto& transport = edit.getTransport();
+
+    if (transport.isRecording())
+    {
+        transport.stop (false, false);
+        return ok ({ { "recording", false } });
+    }
+
+    bool anyArmed = false;
+    for (auto* track : te::getAudioTracks (edit))
+        anyArmed = anyArmed || recording::isArmed (*track);
+
+    if (! anyArmed)
+        return fail ("Arm a track first: the round button on its header.", "nothingArmed");
+
+    // Recording runs past the song's end instead of looping back (songend::sync keeps it so).
+    transport.looping = false;
+    transport.record (false);
+    return ok ({ { "recording", transport.isRecording() } });
+}
+
+void Session::recordingAboutToStart (te::InputDeviceInstance& input, te::EditItemID target)
+{
+    const auto file = input.getRecordingFile (target);
+
+    if (file == juce::File())
+        return;
+
+    recordingTakes.push_back ({ target, file, daw.getEngine().getRecordingThumbnailManager().getThumbnailFor (file), 0 });
+    writeTakesJournal();
+
+    // The song as it is now must be recoverable too, or the take would have nowhere to go back to.
+    writeRecoveryIfNeeded (true);
+    triggerAsyncUpdate();
+}
+
+void Session::recordingFinished (te::InputDeviceInstance&, te::EditItemID target, const juce::ReferenceCountedArray<te::Clip>& clips)
+{
+    std::erase_if (recordingTakes, [&] (const LiveTake& take) { return take.track == target; });
+
+    // Named like their files ("Vocal Take 2"), not Tracktion's "Vocal Recording 2".
+    for (auto* clip : clips)
+        if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
+            wave->setName (wave->getSourceFileReference().getFile().getFileNameWithoutExtension());
+
+    // The take is a clip in the song now; it is safe once the recovery snapshot holds it.
+    writeRecoveryIfNeeded (true);
+    writeTakesJournal();
+    songend::sync (project->getEdit());
+    triggerAsyncUpdate();
+}
+
+void Session::writeTakesJournal()
+{
+    const auto tracks = te::getAudioTracks (project->getEdit());
+    std::vector<recording::Take> takes;
+
+    for (const auto& take : recordingTakes)
+        for (int i = 0; i < tracks.size(); ++i)
+            if (tracks[i]->itemID == take.track)
+                takes.push_back ({ i, take.file });
+
+    (void) recording::writeJournal (takes);
+}
+
+juce::var Session::liveTakes()
+{
+    // A waveform point every 50 ms, as the loudest sample in it (0..1).
+    constexpr double pointsPerSecond = 20.0;
+    juce::Array<juce::var> takes;
+
+    for (auto& take : recordingTakes)
+    {
+        if (take.thumbnail == nullptr)
+            continue;
+
+        auto& thumb = *take.thumbnail->thumb;
+        const auto length = thumb.getTotalLength();
+        const auto points = (int) (length * pointsPerSecond);
+        juce::Array<juce::var> peaks;
+
+        for (int i = take.peaksSent; i < points; ++i)
+        {
+            float low = 0, high = 0;
+            thumb.getApproximateMinMax (i / pointsPerSecond, (i + 1) / pointsPerSecond, 0, low, high);
+            peaks.add (juce::jmin (1.0f, juce::jmax (std::abs (low), std::abs (high))));
+        }
+
+        takes.add (object ({ { "track", take.track.toString() },
+                             { "start", take.thumbnail->punchInTime.inSeconds() },
+                             { "length", length },
+                             { "from", take.peaksSent },
+                             { "peaks", peaks } }));
+        take.peaksSent = juce::jmax (take.peaksSent, points);
+    }
+
+    return takes;
+}
+
 juce::var Session::tick()
 {
     if (project == nullptr)
@@ -2062,12 +2331,14 @@ juce::var Session::tick()
     const auto right = meterClient.getNumChannelsUsed() > 1 ? meterClient.getAndClearAudioLevel (1).dB : left;
     const auto audible = left > meterFloorDb || right > meterFloorDb;
 
-    if (! playing && ! wasPlaying && ! audible)
+    if (! playing && ! wasPlaying && ! audible && recordingTakes.empty())
         return {};
 
     wasPlaying = playing;
 
     return object ({ { "playing", playing },
+                     { "recording", transport.isRecording() },
+                     { "takes", liveTakes() },
                      { "levels", trackLevels() },
                      { "position", transport.getPosition().inSeconds() },
                      { "peakDb", juce::Array<juce::var> { juce::jmax (meterFloorDb, left), juce::jmax (meterFloorDb, right) } } });

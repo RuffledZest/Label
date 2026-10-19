@@ -80,6 +80,14 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen }: Prop
           {playing ? <rect x="4" y="4" width="8" height="8" rx="1" /> : <path d="M5 3l8 5-8 5z" />}
         </IconButton>
         <IconButton
+          label={project.recording ? "Stop recording (R or Space)" : "Record into armed tracks (R)"}
+          pressed={project.recording}
+          className="record-button"
+          onClick={actions.record}
+        >
+          <circle cx="8" cy="8" r="4.5" />
+        </IconButton>
+        <IconButton
           label={project.loop ? "Looping: plays back to the start at the song's end (L)" : "Loop off: stops at the song's end (L)"}
           pressed={project.loop}
           className="toggle-button"
@@ -109,6 +117,14 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen }: Prop
           onClick={actions.toggleMetronome}
         >
           <path d="M6.5 2h3l2.5 12H4zM8 10.5l4.5-6.5M5.5 10.5h5" />
+        </IconButton>
+        <IconButton
+          label={project.countIn ? "Count-in on: a bar of clicks before recording" : "Count-in off: recording starts right away"}
+          pressed={project.countIn}
+          className="toggle-button count-in"
+          onClick={actions.toggleCountIn}
+        >
+          <path d="M2 6v4M5 6v4M8 6v4M10.5 8a2 2 0 104 0a2 2 0 10-4 0" />
         </IconButton>
       </div>
 

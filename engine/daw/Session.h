@@ -7,6 +7,7 @@
 #include "daw/PluginWindows.h"
 #include "daw/PeakCache.h"
 #include "daw/Project.h"
+#include "daw/Recording.h"
 #include "daw/Recovery.h"
 #include "daw/Vocals.h"
 
@@ -120,8 +121,29 @@ private:
     void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override         { valueTreeChanged(); }
     void handleAsyncUpdate() override;
     void timerCallback() override;
-    void writeRecoveryIfNeeded();
+    /** Writes the recovery snapshot if the song has unsaved changes (or always, with force:
+        a take being recorded must be recoverable even in a song saved a moment ago). */
+    void writeRecoveryIfNeeded (bool force = false);
     void playbackContextChanged() override;
+
+    // Recording
+    juce::var record();
+    juce::var armTrack (te::AudioTrack&, bool on);
+    void recordingAboutToStart (te::InputDeviceInstance&, te::EditItemID) override;
+    void recordingFinished (te::InputDeviceInstance&, te::EditItemID, const juce::ReferenceCountedArray<te::Clip>&) override;
+    /** Takes in progress for the UI: where each starts, and its waveform since the last tick. */
+    juce::var liveTakes();
+    void writeTakesJournal();
+
+    struct LiveTake
+    {
+        te::EditItemID track;
+        juce::File file;
+        te::RecordingThumbnailManager::Thumbnail::Ptr thumbnail;
+        int peaksSent = 0;
+    };
+    std::vector<LiveTake> recordingTakes;
+    bool openedInputForArming = false; // closed again when nothing is armed
     void attachMeter();
     void detachMeter();
 

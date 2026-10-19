@@ -216,6 +216,9 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
         set (playback, "end", *end);
     set (playback, "loop", songend::isLooping (edit));
     set (playback, "metronome", songend::isMetronomeOn (edit));
+
+    if (songend::isCountInOn (edit))
+        set (playback, "countIn", true);
     set (project, "playback", playback);
 
     auto master = object();
@@ -329,6 +332,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
     songend::setManualEnd (edit, playback.hasProperty ("end") ? std::optional<double> (number (playback, "end", 0.0)) : std::nullopt, nullptr);
     songend::setLooping (edit, playback.hasProperty ("loop") ? (bool) playback["loop"] : true);
     songend::setMetronome (edit, (bool) playback["metronome"]);
+    songend::setCountIn (edit, (bool) playback["countIn"]);
 
     if (auto mv = edit.getMasterVolumePlugin())
         mv->setVolumeDb ((float) number (project["master"], "volumeDb", 0.0));

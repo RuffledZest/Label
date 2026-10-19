@@ -2,6 +2,7 @@
 #include "TestHelpers.h"
 #include "daw/Project.h"
 #include "daw/Recording.h"
+#include "daw/SongEnd.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <tracktion_engine/testing/tracktion_EnginePlayer.h>
 
@@ -198,9 +199,29 @@ TEST_CASE ("an armed track records its input into the song's audio folder")
     CHECK (! recording::isMonitoring (vocal));
     edit.dispatchPendingUpdatesSynchronously();
 
+    // The song ends at 0.5 s and loops there, but a take runs past the end instead of looping
+    // back or stopping (Session::record turns the loop off; songend leaves it off while recording).
+    songend::setManualEnd (edit, 0.5, nullptr);
+    songend::setLooping (edit, true);
+    songend::sync (edit);
+    REQUIRE (transport.looping.get());
+
     auto audio = tone (1, 1.0);
+    transport.looping = false;
     transport.record (false);
-    hosted.player.process (audio);
+    REQUIRE (transport.isRecording());
+
+    for (int block = 0; block < audio.getNumSamples(); block += 4410)
+    {
+        juce::AudioBuffer<float> part (1, 4410);
+        part.copyFrom (0, 0, audio, 0, block, 4410);
+        hosted.player.process (part);
+        songend::sync (edit);
+        songend::enforce (edit);
+        CHECK_FALSE (transport.looping.get());
+        CHECK (transport.isRecording());
+    }
+
     transport.stop (false, true);
 
     REQUIRE (vocal.getClips().size() == 1);

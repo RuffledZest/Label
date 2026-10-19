@@ -71,6 +71,7 @@ await sleep(1000);
 run("crash-test.mjs", exe);
 run("dialog-test.mjs", exe);
 run("settings-test.mjs", exe);
+run("record-test.mjs", exe);
 kill();
 fs.rmSync(recovery, { recursive: true, force: true });
 

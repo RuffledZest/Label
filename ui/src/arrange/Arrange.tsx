@@ -17,6 +17,7 @@ import { Playhead } from "./Playhead";
 import { Ruler } from "./Ruler";
 import { EndMarker, PastEnd } from "./SongEnd";
 import { barSeconds, beatSeconds, snap, snapStep } from "./time";
+import { LiveTake } from "./LiveTake";
 import { TrackHeader } from "./TrackHeader";
 import "./arrange.css";
 
@@ -317,7 +318,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
 
         <div className="arrange-headers">
           {tracks.map((track) => (
-            <TrackHeader key={track.id} track={track} onNotice={onNotice} />
+            <TrackHeader key={track.id} track={track} inputs={project.inputs} onNotice={onNotice} />
           ))}
         </div>
 
@@ -395,6 +396,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                   onOpen={onOpenEditor}
                 />
               ))}
+              {track.kind === "audio" && track.armed && <LiveTake trackId={track.id} pxPerSecond={pxPerSecond} />}
             </div>
           ))}
           {marquee?.active && (

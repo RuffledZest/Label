@@ -37,12 +37,16 @@ void setLooping (te::Edit&, bool);
 bool isMetronomeOn (const te::Edit&);
 void setMetronome (te::Edit&, bool);
 
-/** Makes the transport loop [0, end] (or not). Cheap when nothing changed. */
+/** A bar of metronome clicks before recording starts. Saved with the song. */
+bool isCountInOn (const te::Edit&);
+void setCountIn (te::Edit&, bool);
+
+/** Makes the transport loop [0, end] (or not; never while recording). Cheap when nothing changed. */
 void sync (te::Edit&);
 
 /** Called about 30 times a second while playing: with looping off, stops at the end and goes
     back to the start; with looping on, brings a playhead that was put past the end back
-    into the song. */
+    into the song. Does nothing while recording. */
 void enforce (te::Edit&);
 
 } // namespace label::songend

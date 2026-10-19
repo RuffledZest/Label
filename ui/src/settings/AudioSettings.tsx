@@ -95,6 +95,22 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
           </p>
 
           <label className="settings-row">
+            <span>Input</span>
+            <select value={current?.input ?? ""} disabled={busy || !current} onChange={(e) => apply({ input: e.target.value })}>
+              <option value="">None</option>
+              {options.inputs.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                  {name === options.systemDefaultInput ? " (Windows default)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="settings-note">
+            What tracks record from. Arming a track picks the Windows default microphone if none is chosen.
+          </p>
+
+          <label className="settings-row">
             <span>Sample rate</span>
             <select value={current?.sampleRate ?? ""} disabled={busy || !current} onChange={(e) => apply({ sampleRate: Number(e.target.value) })}>
               {options.sampleRates.map((rate) => (

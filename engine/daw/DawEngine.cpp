@@ -80,6 +80,18 @@ DawEngine::DawEngine()
 
     getDeviceManager().addChangeListener (this);
     followSystemDefaultOutput();
+
+    // Tracktion remembers the whole device setup, inputs included. Only an input the user chose
+    // in Audio Settings opens at launch; one opened for arming a track doesn't (Windows shows
+    // the microphone as in use while it is open).
+    if (const auto setup = getDeviceManager().getAudioDeviceSetup();
+        setup.inputDeviceName.isNotEmpty() && setup.inputDeviceName != settings->getValue ("chosenInput"))
+    {
+        auto* close = new juce::DynamicObject();
+        close->setProperty ("input", juce::String());
+        close->setProperty ("automatic", true);
+        applyDeviceSettings (juce::var (close));
+    }
 }
 
 DawEngine::~DawEngine()
@@ -99,9 +111,12 @@ juce::var DawEngine::describeOutputDevice()
     const auto sampleRate = device->getCurrentSampleRate();
     const auto bufferSize = device->getCurrentBufferSizeSamples();
     const auto latencySamples = device->getOutputLatencyInSamples() + bufferSize;
+    const auto setup = getDeviceManager().getAudioDeviceSetup();
+    const auto inputOpen = device->getActiveInputChannels().countNumberOfSetBits() > 0;
 
     return makeObject ({ { "driver", device->getTypeName() },
                          { "device", device->getName() },
+                         { "input", inputOpen ? juce::var (setup.inputDeviceName) : juce::var() },
                          { "sampleRate", sampleRate },
                          { "bufferSize", bufferSize },
                          { "outputLatencyMs", sampleRate > 0 ? 1000.0 * latencySamples / sampleRate : 0.0 },
@@ -117,8 +132,8 @@ juce::var DawEngine::describeDeviceOptions()
         if (isSupportedDriver (type->getTypeName()))
             drivers.add (type->getTypeName());
 
-    juce::Array<juce::var> outputs;
-    juce::String systemDefault;
+    juce::Array<juce::var> outputs, inputs;
+    juce::String systemDefault, systemDefaultInput;
 
     if (auto* type = dm.getCurrentDeviceTypeObject())
     {
@@ -130,6 +145,14 @@ juce::var DawEngine::describeDeviceOptions()
 
         if (const auto index = type->getDefaultDeviceIndex (false); juce::isPositiveAndBelow (index, names.size()))
             systemDefault = names[index];
+
+        const auto inputNames = type->getDeviceNames (true);
+
+        for (const auto& name : inputNames)
+            inputs.add (name);
+
+        if (const auto index = type->getDefaultDeviceIndex (true); juce::isPositiveAndBelow (index, inputNames.size()))
+            systemDefaultInput = inputNames[index];
     }
 
     juce::Array<juce::var> rates, buffers;
@@ -147,9 +170,34 @@ juce::var DawEngine::describeDeviceOptions()
                          { "driver", dm.getCurrentAudioDeviceType() },
                          { "outputs", outputs },
                          { "systemDefault", systemDefault },
+                         { "inputs", inputs },
+                         { "systemDefaultInput", systemDefaultInput },
                          { "sampleRates", rates },
                          { "bufferSizes", buffers },
                          { "current", describeOutputDevice() } });
+}
+
+bool DawEngine::openDefaultInput()
+{
+    auto* type = getDeviceManager().getCurrentDeviceTypeObject();
+
+    if (type == nullptr)
+        return false;
+
+    if (auto* device = getDeviceManager().getCurrentAudioDevice(); device != nullptr && device->getActiveInputChannels().countNumberOfSetBits() > 0)
+        return true;
+
+    type->scanForDevices();
+    const auto names = type->getDeviceNames (true);
+    const auto index = type->getDefaultDeviceIndex (true);
+
+    if (! juce::isPositiveAndBelow (index, names.size()))
+        return false;
+
+    auto change = new juce::DynamicObject();
+    change->setProperty ("input", names[index]);
+    change->setProperty ("automatic", true);
+    return (bool) applyDeviceSettings (juce::var (change))["ok"];
 }
 
 juce::var DawEngine::applyDeviceSettings (const juce::var& change)
@@ -208,6 +256,24 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
         // A new driver opens its default device; stay on the one the user chose if this driver has it.
         if (auto* type = dm.getCurrentDeviceTypeObject(); type != nullptr && type->getDeviceNames (false).contains (previousSetup.outputDeviceName))
             setup.outputDeviceName = previousSetup.outputDeviceName;
+    }
+
+    // The input to record from ("" closes it). Opening one may ask for microphone access.
+    if (change["input"].isString())
+    {
+        // Channels named explicitly: JUCE's "default" input channels are as many as the engine
+        // asked for at startup, which is none. Two covers a mono or stereo microphone; an
+        // interface's further inputs arrive with ASIO (M5).
+        setup.inputDeviceName = change["input"].toString();
+        setup.useDefaultInputChannels = false;
+        setup.inputChannels.clear();
+
+        if (setup.inputDeviceName.isNotEmpty())
+            setup.inputChannels.setRange (0, 2, true);
+
+        // Remembered only when the user picks it (not when arming opens the default one).
+        if (! (bool) change["automatic"])
+            settings->setValue ("chosenInput", setup.inputDeviceName);
     }
 
     if (auto rate = number (change["sampleRate"]); ! rate.isVoid())
