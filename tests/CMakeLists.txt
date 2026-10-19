@@ -10,6 +10,7 @@ target_sources(LabelTests PRIVATE
     unit/main.cpp
     unit/ProjectFormatTests.cpp
     unit/ProjectTests.cpp
+    unit/RecordingTests.cpp
     unit/RecoveryAndPeaksTests.cpp
     unit/RenderTests.cpp
     unit/InstrumentTests.cpp
@@ -33,6 +34,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/daw/PluginLibrary.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/ProjectFormat.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/Recording.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Recovery.cpp
     ${CMAKE_SOURCE_DIR}/engine/dsp/Limiter.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Vocals.cpp

@@ -1,0 +1,221 @@
+// Recording: inputs, arming, takes in the song's audio/ folder, and takes that survive a crash.
+#include "TestHelpers.h"
+#include "daw/Project.h"
+#include "daw/Recording.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <tracktion_engine/testing/tracktion_EnginePlayer.h>
+
+namespace label::test
+{
+
+namespace
+{
+    /** A 440 Hz test tone, `seconds` long, at 44.1 kHz. */
+    juce::AudioBuffer<float> tone (int channels, double seconds)
+    {
+        juce::AudioBuffer<float> buffer (channels, (int) (seconds * 44100.0));
+
+        for (int c = 0; c < channels; ++c)
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+                buffer.setSample (c, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / 44100.0));
+
+        return buffer;
+    }
+
+    /** Writes `audio` as a 24-bit WAV the way Tracktion records a take (with its start time in the
+        broadcast-WAV header), and copies the file as it is on disk while the writer is still open:
+        what a crash mid-take leaves behind. Returns the copy; `finished` is the closed file. */
+    juce::File writeCutOffTake (const juce::File& folder, const juce::AudioBuffer<float>& audio, juce::int64 startSample,
+                                juce::File& finished)
+    {
+        finished = folder.getChildFile ("Vocal Take 1.wav");
+        const auto cutOff = folder.getChildFile ("Vocal Take 1 (crash).wav");
+        std::unordered_map<juce::String, juce::String> metadata { { juce::WavAudioFormat::bwavTimeReference, juce::String (startSample) } };
+
+        juce::WavAudioFormat wav;
+        auto* stream = new juce::FileOutputStream (finished);
+        std::unique_ptr<juce::OutputStream> owned (stream);
+        auto writer = wav.createWriterFor (owned, juce::AudioFormatWriterOptions{}.withSampleRate (44100.0)
+                                                                                  .withNumChannels (audio.getNumChannels())
+                                                                                  .withBitsPerSample (24)
+                                                                                  .withMetadataValues (metadata));
+        REQUIRE (writer != nullptr);
+        writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+        stream->flush(); // the audio is on disk; the header still says "no audio"
+        REQUIRE (finished.copyFileTo (cutOff));
+        writer.reset();
+        return cutOff;
+    }
+
+    /** The audio size a WAV's header declares (the "data" chunk's size field). */
+    juce::int64 declaredDataBytes (const juce::File& file)
+    {
+        juce::MemoryBlock bytes;
+        file.loadFileAsData (bytes);
+        const auto* data = static_cast<const juce::uint8*> (bytes.getData());
+
+        for (size_t i = 12; i + 8 <= juce::jmin ((size_t) 4096, bytes.getSize()); ++i)
+            if (std::memcmp (data + i, "data", 4) == 0)
+                return (juce::int64) juce::ByteOrder::littleEndianInt (data + i + 4);
+
+        return -1;
+    }
+
+    juce::int64 lengthOf (const juce::File& file)
+    {
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (file.createInputStream().release(), true));
+        return reader != nullptr ? reader->lengthInSamples : -1;
+    }
+
+    struct HostedAudio
+    {
+        HostedAudio (int inputChannels)
+            : player (engine(), { .sampleRate = 44100.0, .blockSize = 512, .inputChannels = inputChannels, .outputChannels = 2,
+                                  .inputNames = {}, .outputNames = {} })
+        {}
+
+        te::test_utilities::EnginePlayer player;
+    };
+}
+
+TEST_CASE ("a take cut off by a crash is repaired to hold all its audio")
+{
+    TempFolder temp;
+    const auto audio = tone (2, 1.5);
+    juce::File finished;
+    const auto cutOff = writeCutOffTake (temp.dir, audio, 44100 * 3, finished);
+
+    // As left by the crash, the header says the file holds no audio although 1.5 s is in it.
+    // (Never let JUCE read such a file: its reader then parses the audio as header chunks and
+    // can crash, which is why recovery repairs takes before anything opens them.)
+    CHECK (declaredDataBytes (cutOff) == 0);
+    CHECK (cutOff.getSize() > audio.getNumSamples() * 3);
+
+    juce::int64 frames = 0;
+    REQUIRE (recording::repairWav (cutOff, frames).wasOk());
+    CHECK (frames == audio.getNumSamples());
+    CHECK (lengthOf (cutOff) == audio.getNumSamples());
+
+    // The audio reads back as recorded.
+    const auto repaired = readAudio (cutOff);
+    REQUIRE (repaired.getNumSamples() == audio.getNumSamples());
+    for (int i = 0; i < audio.getNumSamples(); i += 997)
+        CHECK (repaired.getSample (1, i) == doctest::Approx (audio.getSample (1, i)).epsilon (0.001));
+
+    // A finished file is left exactly as it is, and repairing twice changes nothing.
+    juce::MemoryBlock before, after;
+    finished.loadFileAsData (before);
+    REQUIRE (recording::repairWav (finished, frames).wasOk());
+    CHECK (frames == audio.getNumSamples());
+    finished.loadFileAsData (after);
+    CHECK (before == after);
+    REQUIRE (recording::repairWav (cutOff, frames).wasOk());
+    CHECK (lengthOf (cutOff) == audio.getNumSamples());
+
+    // Files that aren't WAVs are refused, not damaged.
+    const auto text = temp.dir.getChildFile ("notes.wav");
+    text.replaceWithText ("not audio");
+    CHECK (recording::repairWav (text, frames).failed());
+    CHECK (text.loadFileAsString() == "not audio");
+}
+
+TEST_CASE ("the takes journal round-trips and can be cleared")
+{
+    recording::clearJournal();
+    CHECK (recording::readJournal().empty());
+
+    TempFolder temp;
+    const std::vector<recording::Take> takes { { 0, temp.dir.getChildFile ("a.wav") }, { 2, temp.dir.getChildFile ("b.wav") } };
+    REQUIRE (recording::writeJournal (takes).wasOk());
+
+    const auto read = recording::readJournal();
+    REQUIRE (read.size() == 2);
+    CHECK (read[1].track == 2);
+    CHECK (read[1].file == takes[1].file);
+
+    recording::clearJournal();
+    CHECK (recording::readJournal().empty());
+    CHECK (! recording::journalFile().exists());
+}
+
+TEST_CASE ("a crashed take goes back on its track, where it was recorded")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    edit.ensureNumberOfAudioTracks (2);
+
+    juce::File finished;
+    const auto audio = tone (1, 2.0);
+    const auto cutOff = writeCutOffTake (song->getAudioFolder(), audio, 44100 * 4, finished);
+
+    juce::String error;
+    auto* clip = recording::restoreTake (edit, { 1, cutOff }, error);
+    REQUIRE_MESSAGE (clip != nullptr, error);
+    CHECK (clip->getTrack() == te::getAudioTracks (edit)[1]);
+    CHECK (clip->getPosition().getStart().inSeconds() == doctest::Approx (4.0));
+    CHECK (clip->getPosition().getLength().inSeconds() == doctest::Approx (2.0).epsilon (0.001));
+
+    // A take whose track is gone is reported, not guessed at.
+    CHECK (recording::restoreTake (edit, { 7, cutOff }, error) == nullptr);
+    CHECK (error.isNotEmpty());
+}
+
+TEST_CASE ("an armed track records its input into the song's audio folder")
+{
+    HostedAudio hosted (1);
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    edit.ensureNumberOfAudioTracks (2);
+    auto& transport = edit.getTransport();
+    transport.ensureContextAllocated();
+    edit.dispatchPendingUpdatesSynchronously();
+
+    auto& vocal = *te::getAudioTracks (edit)[1];
+    const auto inputs = recording::describeInputs (edit);
+    REQUIRE (inputs.size() >= 1);
+    const auto inputId = inputs[0]["id"].toString();
+
+    // No input yet: nothing to arm.
+    CHECK (recording::inputOf (vocal).isEmpty());
+    CHECK (! recording::setArmed (vocal, true));
+
+    REQUIRE (recording::setInput (vocal, inputId));
+    CHECK (recording::inputOf (vocal) == inputId);
+    CHECK (! recording::setInput (vocal, "no such input"));
+
+    // An input feeds one track: giving it to another track takes it from this one.
+    auto& other = *te::getAudioTracks (edit)[0];
+    REQUIRE (recording::setInput (other, inputId));
+    CHECK (recording::inputOf (vocal).isEmpty());
+    REQUIRE (recording::setInput (vocal, inputId));
+    CHECK (recording::inputOf (other).isEmpty());
+
+    REQUIRE (recording::setArmed (vocal, true));
+    CHECK (recording::isArmed (vocal));
+    CHECK (recording::isMonitoring (vocal));
+    recording::setMonitoring (vocal, false);
+    CHECK (! recording::isMonitoring (vocal));
+    edit.dispatchPendingUpdatesSynchronously();
+
+    auto audio = tone (1, 1.0);
+    transport.record (false);
+    hosted.player.process (audio);
+    transport.stop (false, true);
+
+    REQUIRE (vocal.getClips().size() == 1);
+    auto* take = dynamic_cast<te::WaveAudioClip*> (vocal.getClips()[0]);
+    REQUIRE (take != nullptr);
+    const auto file = take->getSourceFileReference().getFile();
+    CHECK (file.getParentDirectory() == song->getAudioFolder());
+    CHECK (file.getFileName().contains ("Take"));
+    CHECK (lengthOf (file) == audio.getNumSamples());
+    CHECK (other.getClips().isEmpty());
+
+    recording::setArmed (vocal, false);
+    CHECK (! recording::isArmed (vocal));
+    REQUIRE (recording::setInput (vocal, {}));
+    CHECK (recording::inputOf (vocal).isEmpty());
+}
+
+} // namespace label::test

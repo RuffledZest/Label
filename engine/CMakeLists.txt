@@ -22,6 +22,7 @@ target_sources(LabelApp PRIVATE
     daw/PluginWindows.cpp
     daw/Project.cpp
     daw/ProjectFormat.cpp
+    daw/Recording.cpp
     daw/Recovery.cpp
     daw/Session.cpp
     daw/SongEnd.cpp

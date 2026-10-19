@@ -7,6 +7,7 @@
 #include "TestVoice.h"
 #include "daw/AppFolders.h"
 #include "daw/Effects.h"
+#include "daw/Recording.h"
 
 namespace label::test
 {
@@ -17,6 +18,7 @@ namespace
     {
         bool autoInitialiseDeviceManager() override    { return false; }
         bool shouldOpenAudioInputByDefault() override   { return false; }
+        juce::String getDefaultAudioRecordingFilePattern() override { return recording::takeFilePattern(); }
     };
 
     std::unique_ptr<te::Engine> sharedEngine;

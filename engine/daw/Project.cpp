@@ -29,6 +29,23 @@ std::unique_ptr<te::Edit> Project::createEmptyEdit (te::Engine& engine, std::sha
     // Tracktion keeps temporary files next to its "edit file"; point that inside cache/,
     // following the bundle if Save As moves it.
     options.editFileRetriever = [bundleLocation] { return bundleLocation->getChildFile ("cache").getChildFile ("engine.edit"); };
+
+    // Label stores clip files as absolute paths, but Tracktion names recorded takes with a path
+    // relative to the edit file, and it measures that path from the edit file as if it were a
+    // folder ("../../audio/x.wav" from cache/engine.edit) while its own lookup starts from the
+    // folder the file is in, one level off: the take would point outside the song. Resolve
+    // relative paths the way they are written, and the other way too in case Tracktion fixes it.
+    options.filePathResolver = [bundleLocation] (const juce::String& path) -> juce::File
+    {
+        if (juce::File::isAbsolutePath (path))
+            return juce::File (path);
+
+        const auto editFile = bundleLocation->getChildFile ("cache").getChildFile ("engine.edit");
+        const auto asWritten = editFile.getChildFile (path);
+        const auto fromFolder = editFile.getSiblingFile (path);
+        return asWritten.existsAsFile() || ! fromFolder.existsAsFile() ? asWritten : fromFolder;
+    };
+
     return te::Edit::createEdit (std::move (options));
 }
 

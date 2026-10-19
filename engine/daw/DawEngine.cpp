@@ -1,5 +1,6 @@
 #include "daw/DawEngine.h"
 #include "daw/Effects.h"
+#include "daw/Recording.h"
 
 namespace label
 {
@@ -9,8 +10,12 @@ namespace
     /** Engine-wide behaviour switches for Label. */
     struct LabelEngineBehaviour final : te::EngineBehaviour
     {
-        // Nothing records until M5; opening inputs would also prompt for the microphone.
+        // Inputs open only when the user picks one in audio settings (opening one can prompt
+        // for microphone access).
         bool shouldOpenAudioInputByDefault() override { return false; }
+
+        // Takes go into the song's audio/ folder.
+        juce::String getDefaultAudioRecordingFilePattern() override { return recording::takeFilePattern(); }
 
         // A muted track is silent everywhere, including the buses it sends to.
         bool shouldProcessAuxSendWhenTrackIsMuted (te::AuxSendPlugin&) override { return false; }
