@@ -3,6 +3,7 @@ import { send } from "../bridge/client";
 import type { AutomationMode, EffectType, Gesture, KnownPlugin, PluginState, ProjectState, SendState, TrackState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
+import { AutomationToggle, masterOwner } from "../automation/AutomationLane";
 import { Menu } from "../components/Menu";
 import { ChannelMeter } from "./ChannelMeter";
 import { EffectEditor } from "./EffectEditor";
@@ -133,6 +134,9 @@ function TrackStrip({ track, buses, inserts }: { track: TrackState; buses: Track
 }
 
 function MasterStrip({ project, inserts }: { project: ProjectState; inserts: InsertProps }) {
+  const master = masterOwner(project);
+  const liveVolume = useAutomatedValue(automatedLane(master, master.automation.volume));
+
   return (
     <div className="strip strip-master">
       <div className="strip-name">Master</div>
@@ -142,11 +146,13 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
       <div className="strip-spacer" />
       <FaderWithMeter
         label="Master volume"
-        db={project.master.volumeDb}
+        db={liveVolume !== undefined ? faderToDb(liveVolume) : project.master.volumeDb}
         onChange={(db, gesture) => send({ type: "master.setVolume", db, gesture })}
         read={(t) => t.peakDb}
       />
-      <div className="strip-toggles" />
+      <div className="strip-toggles">
+        <AutomationToggle track={master} onNotice={inserts.onNotice} />
+      </div>
     </div>
   );
 }

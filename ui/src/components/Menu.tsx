@@ -56,9 +56,13 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
     const close = (e: PointerEvent) => {
       if (!listRef.current?.contains(e.target as Node) && !buttonRef.current?.contains(e.target as Node)) setOpen(false);
     };
-    // The list stays where it opened: if what's under it scrolls or the window resizes, close it.
+    // The list stays where it opened: if its button moves (what it sits in scrolls) or the window
+    // resizes, close it. Other scrolling (the arrange view paging along during playback) doesn't.
+    const anchor = buttonRef.current!.getBoundingClientRect();
     const closeOnScroll = (e: Event) => {
-      if (!listRef.current?.contains(e.target as Node)) setOpen(false);
+      if (listRef.current?.contains(e.target as Node)) return;
+      const now = buttonRef.current?.getBoundingClientRect();
+      if (!now || Math.abs(now.left - anchor.left) > 1 || Math.abs(now.top - anchor.top) > 1) setOpen(false);
     };
     const closeNow = () => setOpen(false);
     window.addEventListener("pointerdown", close, true);

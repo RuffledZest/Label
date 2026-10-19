@@ -10,11 +10,12 @@ import {
   MAX_PX_PER_SECOND,
   MIN_PX_PER_SECOND,
   RULER_HEIGHT,
+  AUTOMATION_HEIGHT,
   TRACK_HEIGHT,
   trackIndexAt,
   trackRows,
 } from "./layout";
-import { AutomationHeader, AutomationLane } from "../automation/AutomationLane";
+import { AutomationHeader, AutomationLane, masterOwner } from "../automation/AutomationLane";
 import { EmptySong } from "./EmptySong";
 import { Playhead } from "./Playhead";
 import { Ruler } from "./Ruler";
@@ -244,7 +245,10 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
 
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
 
-  const lanesHeight = rows.total;
+  // The master's open lanes, under the tracks.
+  const master = masterOwner(project);
+  const masterLanes = project.master.automation.lanes.filter((lane) => lane.shown);
+  const lanesHeight = rows.total + masterLanes.length * AUTOMATION_HEIGHT;
 
   return (
     <div
@@ -335,6 +339,13 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                 ))}
             </div>
           ))}
+          {masterLanes.length > 0 && (
+            <div className="track-rows master-rows">
+              {masterLanes.map((lane, i) => (
+                <AutomationHeader key={lane.key} track={master} lane={lane} busNames={busNames} first={i === 0} onNotice={onNotice} />
+              ))}
+            </div>
+          )}
         </div>
 
         <div
@@ -431,6 +442,22 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
               ))}
             </div>
           ))}
+          {masterLanes.length > 0 && (
+            <div className="track-rows master-rows">
+              {masterLanes.map((lane) => (
+                <AutomationLane
+                  key={lane.key}
+                  lane={lane}
+                  colour={master.colour}
+                  pxPerSecond={pxPerSecond}
+                  step={step}
+                  viewLeft={view.left}
+                  viewWidth={view.width}
+                  onNotice={onNotice}
+                />
+              ))}
+            </div>
+          )}
           {marquee?.active && (
             <div
               className="marquee"

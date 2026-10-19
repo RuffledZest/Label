@@ -149,7 +149,7 @@ export type Command =
   /** Replaces a lane's points (flat [seconds, value, curve, ...]); one undo step named by `action`. */
   | { type: "automation.setPoints"; key: string; points: number[]; action?: string }
   /** Opens or closes a lane under its track (a view: not undoable). With `replace` (an open lane's
-      key), the lane opens in that one's place and it closes. */
+      key), the lane opens in that one's place and it closes. trackId "master": the master's lanes. */
   | { type: "automation.show"; trackId: Id; key: string; on: boolean; replace?: string }
   /** How the track's controls write automation while playing. */
   | { type: "automation.setMode"; trackId: Id; mode: AutomationMode }
@@ -405,7 +405,8 @@ export type ProjectState = {
   punch: boolean;
   recording: boolean;
   inputs: InputState[];
-  master: { volumeDb: number; plugins: PluginState[] };
+  /** automation: the master's lanes (drawn and played; its mode is always "read"). */
+  master: { volumeDb: number; plugins: PluginState[]; automation: TrackAutomation };
   /** Unsaved work left by a session that ended unexpectedly. */
   recovery: { name: string; savedAt: string } | null;
   tracks: TrackState[];

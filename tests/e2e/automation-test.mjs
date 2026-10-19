@@ -214,6 +214,52 @@ s = await state();
 check("A closes the lanes", lanes(s).every((l) => !l.shown) && (await box(`document.querySelector(".automation-lane")`)) === null);
 check("…and the automation button says the track has curves", (await app.evaluate(`document.querySelector(".toggle-automation").dataset.hasCurves`)) === "true");
 
+// The master: a fade-out drawn on its Volume lane (opened from the mixer's master strip).
+await app.send({ type: "project.new", discardChanges: true });
+const m = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+const mc = await app.send({ type: "clip.addMidi", trackId: m.id, start: 0, length: 4 });
+await app.send({ type: "clip.setNotes", id: mc.id, notes: [60, 64, 67].map((pitch) => ({ pitch, start: 0, length: 8, velocity: 110 })) });
+for (let i = 0; i < 3 && (await box(`document.querySelector(".mixer")`)) === null; i++) {
+  await key("x", "KeyX", 88);
+  await waitBox(`document.querySelector(".mixer")`);
+}
+await sleep(600);
+const masterToggle = await waitBox(`document.querySelector(".strip-master .toggle-automation")`);
+await mouse("mousePressed", masterToggle.left + masterToggle.width / 2, masterToggle.top + masterToggle.height / 2);
+await mouse("mouseReleased", masterToggle.left + masterToggle.width / 2, masterToggle.top + masterToggle.height / 2);
+await sleep(400);
+s = await state();
+const masterVolume = s.master.automation.volume;
+check("the master strip's button opens the master's Volume lane under the tracks",
+  s.master.automation.lanes.some((l) => l.key === masterVolume && l.shown) && (await box(`document.querySelector(".master-rows .automation-lane")`)) !== null);
+const masterLane = await waitBox(`document.querySelector(".master-rows .automation-lane")`);
+p = at(masterLane, 2.0, unity);
+await click(p.x, p.y);
+p = at(masterLane, 4.0, 0);
+await click(p.x, p.y);
+s = await state();
+const masterPoints = s.master.automation.lanes.find((l) => l.key === masterVolume)?.points ?? [];
+check("clicking the master lane draws a fade-out", masterPoints.length === 6 && masterPoints[1] > 0.4 && masterPoints[4] < 0.05, JSON.stringify(masterPoints));
+const fadeOut = path.join(scratch, "master-fade.wav");
+fs.rmSync(fadeOut, { force: true });
+const fe = await app.send({ type: "project.export", format: "wav", bitDepth: 32, sampleRate: 48000, path: fadeOut });
+const early2 = fe.ok ? energy(fadeOut, 0.5, 1.5) : -1;
+const late2 = fe.ok ? energy(fadeOut, 3.7, 3.95) : -1;
+check("the export fades out with the master curve", fe.ok && late2 < early2 * 0.05, `${early2.toExponential(2)} → ${late2.toExponential(2)}`);
+const masterSong = path.join(scratch, "Master fade.label");
+fs.rmSync(masterSong, { recursive: true, force: true });
+await app.send({ type: "project.saveAs", path: masterSong });
+await app.send({ type: "transport.seek", time: 0 });
+await app.send({ type: "transport.play" });
+await sleep(1500);
+await app.send({ type: "transport.stop" });
+await sleep(600);
+check("playing the master's fade leaves the song saved", (await state()).dirty === false);
+await app.send({ type: "project.open", path: masterSong, discardChanges: true });
+s = await state();
+check("the master's lane and curve come back when the song opens",
+  s.master.automation.lanes.some((l) => l.shown && l.points.length === 6));
+
 if ((await box(`document.querySelector(".mixer")`)) !== null) await key("x", "KeyX", 88);
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

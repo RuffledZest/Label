@@ -105,12 +105,13 @@ export function useActions(deps: Deps) {
       toggleAutomation: async () => {
         const project = d().project;
         if (!project) return;
-        const open = project.tracks.flatMap((t) => t.automation.lanes.filter((l) => l.shown).map((l) => ({ track: t.id, key: l.key })));
+        const owners = [...project.tracks, { id: "master", automation: project.master.automation }];
+        const open = owners.flatMap((t) => t.automation.lanes.filter((l) => l.shown).map((l) => ({ track: t.id, key: l.key })));
         if (open.length) {
           for (const o of open) await send({ type: "automation.show", trackId: o.track, key: o.key, on: false });
           return;
         }
-        let toOpen = project.tracks.flatMap((t) => t.automation.lanes.filter((l) => l.points.length).map((l) => ({ track: t.id, key: l.key })));
+        let toOpen = owners.flatMap((t) => t.automation.lanes.filter((l) => l.points.length).map((l) => ({ track: t.id, key: l.key })));
         if (!toOpen.length) {
           const selectedTrack = topSelectedTrack();
           toOpen = project.tracks

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
-import type { AutomationLane as Lane, AutomationMode, TrackState } from "../bridge/protocol";
+import type { AutomationLane as Lane, AutomationMode, ProjectState, TrackState } from "../bridge/protocol";
 import { Menu, type MenuItem } from "../components/Menu";
 import { AUTOMATION_HEIGHT } from "../arrange/layout";
 import { snap } from "../arrange/time";
@@ -223,8 +223,23 @@ const MODES: { mode: AutomationMode; label: string; hint: string }[] = [
   { mode: "write", label: "Write", hint: "Writes from the start of playback (then Latch)" },
 ];
 
+/** What lanes belong to: a track, or the master (id "master"; no sends, and no mode to choose:
+    its lanes are drawn, not recorded). */
+export type AutomationOwner = Pick<TrackState, "id" | "name" | "colour" | "automation" | "sends" | "plugins">;
+
+export const MASTER_COLOUR = "#9b9ba4";
+
+export const masterOwner = (project: ProjectState): AutomationOwner => ({
+  id: "master",
+  name: "Master",
+  colour: MASTER_COLOUR,
+  automation: project.master.automation,
+  sends: [],
+  plugins: project.master.plugins,
+});
+
 /** Everything on a track that can have a lane: volume, pan, sends, built-in effect parameters. */
-export function automatableOf(track: TrackState, busNames: Map<string, string>): { key: string; label: string }[] {
+export function automatableOf(track: AutomationOwner, busNames: Map<string, string>): { key: string; label: string }[] {
   const list = [
     { key: track.automation.volume, label: "Volume" },
     { key: track.automation.pan, label: "Pan" },
@@ -236,7 +251,7 @@ export function automatableOf(track: TrackState, busNames: Map<string, string>):
 
 /** The left side of a lane: what it controls (a menu to switch), the track's mode, add/clear/close. */
 export function AutomationHeader({ track, lane, busNames, first, onNotice }: {
-  track: TrackState;
+  track: AutomationOwner;
   lane: Lane;
   busNames: Map<string, string>;
   /** The track's first open lane carries the track's automation mode. */
@@ -293,7 +308,9 @@ export function AutomationHeader({ track, lane, busNames, first, onNotice }: {
         </button>
       </div>
       <div className="automation-header-bottom">
-        {first ? (
+        {first && track.id === "master" ? (
+          <span className="automation-owner">Master</span>
+        ) : first ? (
           <label className="automation-mode" data-mode={track.automation.mode} title={MODES.find((m) => m.mode === track.automation.mode)?.hint}>
             <span className="sr-only">Automation mode for {track.name}</span>
             <select
@@ -336,5 +353,41 @@ export function AutomationHeader({ track, lane, busNames, first, onNotice }: {
         </button>
       </div>
     </div>
+  );
+}
+
+/** Opens the lanes that have curves (else Volume), or closes them all: on a track header and on
+    the mixer's master strip. */
+export function AutomationToggle({ track, onNotice }: { track: AutomationOwner; onNotice: (message: string) => void }) {
+  const lanes = track.automation.lanes;
+  const open = lanes.filter((l) => l.shown);
+  const curves = lanes.filter((l) => l.points.length > 0);
+  const report = (r: { ok: boolean; error?: string }) => {
+    if (!r.ok && r.error) onNotice(r.error);
+  };
+
+  const toggle = async () => {
+    if (open.length) {
+      for (const l of open) report(await send({ type: "automation.show", trackId: track.id, key: l.key, on: false }));
+      return;
+    }
+    const keys = curves.length ? curves.map((l) => l.key) : [track.automation.volume];
+    for (const key of keys) report(await send({ type: "automation.show", trackId: track.id, key, on: true }));
+  };
+
+  return (
+    <button
+      type="button"
+      className="toggle toggle-automation"
+      aria-pressed={open.length > 0}
+      data-has-curves={open.length === 0 && curves.length > 0}
+      aria-label={`${open.length ? "Hide" : "Show"} automation of ${track.name}`}
+      title={open.length ? "Hide automation (A)" : curves.length ? "Show automation (A): it has some" : "Show automation (A)"}
+      onClick={toggle}
+    >
+      <svg viewBox="0 0 12 12" aria-hidden="true">
+        <path d="M1.5 9C4 9 4 3 6 3s2 4 4.5 4" />
+      </svg>
+    </button>
   );
 }

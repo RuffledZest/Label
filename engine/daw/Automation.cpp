@@ -10,6 +10,30 @@ namespace
 {
     const juce::Identifier lanesProperty ("labelLanes");
 
+    /** Shown lanes as a list on a tree's property (one key per line). */
+    juce::StringArray lanesOn (const juce::ValueTree& state)
+    {
+        return juce::StringArray::fromLines (state.getProperty (lanesProperty).toString());
+    }
+
+    void setLanesOn (juce::ValueTree state, const juce::String& key, bool shown, const juce::String& instead)
+    {
+        auto lanes = lanesOn (state);
+        lanes.removeEmptyStrings();
+
+        if (shown && instead.isNotEmpty() && lanes.contains (instead) && ! lanes.contains (key))
+            lanes.set (lanes.indexOf (instead), key);
+        else if (shown)
+            lanes.addIfNotAlreadyThere (key);
+        else
+            lanes.removeString (key);
+
+        if (lanes.isEmpty())
+            state.removeProperty (lanesProperty, nullptr);
+        else
+            state.setProperty (lanesProperty, lanes.joinIntoString ("\n"), nullptr);
+    }
+
     juce::var object (std::initializer_list<std::pair<const char*, juce::var>> fields)
     {
         auto* o = new juce::DynamicObject();
@@ -107,6 +131,29 @@ juce::Array<te::AutomatableParameter*> parametersOf (te::AudioTrack& track)
     return params;
 }
 
+juce::Array<te::AutomatableParameter*> masterParameters (te::Edit& edit)
+{
+    juce::Array<te::AutomatableParameter*> params;
+
+    if (auto mv = edit.getMasterVolumePlugin())
+    {
+        params.add (mv->volParam.get());
+        params.add (mv->panParam.get());
+    }
+
+    for (auto* plugin : edit.getMasterPluginList())
+        if (dynamic_cast<te::ExternalPlugin*> (plugin) == nullptr)
+            for (auto* p : plugin->getAutomatableParameters())
+                params.add (p);
+
+    return params;
+}
+
+bool isMasterParameter (te::Edit& edit, te::AutomatableParameter& param)
+{
+    return masterParameters (edit).contains (&param);
+}
+
 te::AutomatableParameter* find (te::Edit& edit, const juce::String& key)
 {
     const auto pluginId = key.upToFirstOccurrenceOf ("/", false, false);
@@ -114,6 +161,11 @@ te::AutomatableParameter* find (te::Edit& edit, const juce::String& key)
 
     if (pluginId.isEmpty() || paramId.isEmpty())
         return nullptr;
+
+    // The master's volume isn't in the plugin cache.
+    for (auto* p : masterParameters (edit))
+        if (keyOf (*p) == key)
+            return p;
 
     // The cache keeps removed plugins alive for undo; only plugins still in the song count.
     auto plugin = edit.getPluginCache().getPluginFor (te::EditItemID::fromVar (pluginId));
@@ -192,25 +244,24 @@ bool setPoints (te::AutomatableParameter& param, const juce::var& flatPoints, ju
 
 juce::StringArray shownLanes (te::AudioTrack& track)
 {
-    return juce::StringArray::fromLines (track.state.getProperty (lanesProperty).toString());
+    return lanesOn (track.state);
 }
 
 void setShown (te::AudioTrack& track, const juce::String& key, bool shown, const juce::String& instead)
 {
-    auto lanes = shownLanes (track);
-    lanes.removeEmptyStrings();
+    setLanesOn (track.state, key, shown, instead);
+}
 
-    if (shown && instead.isNotEmpty() && lanes.contains (instead) && ! lanes.contains (key))
-        lanes.set (lanes.indexOf (instead), key);
-    else if (shown)
-        lanes.addIfNotAlreadyThere (key);
-    else
-        lanes.removeString (key);
+juce::StringArray shownMasterLanes (te::Edit& edit)
+{
+    auto mv = edit.getMasterVolumePlugin();
+    return mv != nullptr ? lanesOn (mv->state) : juce::StringArray();
+}
 
-    if (lanes.isEmpty())
-        track.state.removeProperty (lanesProperty, nullptr);
-    else
-        track.state.setProperty (lanesProperty, lanes.joinIntoString ("\n"), nullptr);
+void setMasterShown (te::Edit& edit, const juce::String& key, bool shown, const juce::String& instead)
+{
+    if (auto mv = edit.getMasterVolumePlugin())
+        setLanesOn (mv->state, key, shown, instead);
 }
 
 te::AutomationMode modeOf (te::AudioTrack& track)
@@ -234,12 +285,30 @@ void setMode (te::AudioTrack& track, te::AutomationMode mode)
     track.state.setProperty (te::IDs::automationMode, te::toString (mode), nullptr);
 }
 
+namespace
+{
+    juce::var describeLanes (const juce::Array<te::AutomatableParameter*>& params, const juce::StringArray& shown, const juce::String& mode,
+                             te::VolumeAndPanPlugin* vp);
+}
+
 juce::var describe (te::AudioTrack& track)
 {
-    const auto params = parametersOf (track);
+    return describeLanes (parametersOf (track), shownLanes (track), modeName (modeOf (track)), track.getVolumePlugin());
+}
+
+juce::var describeMaster (te::Edit& edit)
+{
+    return describeLanes (masterParameters (edit), shownMasterLanes (edit), "read", edit.getMasterVolumePlugin().get());
+}
+
+namespace
+{
+juce::var describeLanes (const juce::Array<te::AutomatableParameter*>& params, const juce::StringArray& shown, const juce::String& mode,
+                         te::VolumeAndPanPlugin* vp)
+{
     juce::Array<te::AutomatableParameter*> lanes;
 
-    for (const auto& key : shownLanes (track))
+    for (const auto& key : shown)
         for (auto* p : params)
             if (keyOf (*p) == key)
                 lanes.addIfNotAlreadyThere (p);
@@ -266,11 +335,11 @@ juce::var describe (te::AudioTrack& track)
                                  { "points", pointsOf (*p) } }));
     }
 
-    auto* vp = track.getVolumePlugin();
-    return object ({ { "mode", modeName (modeOf (track)) },
+    return object ({ { "mode", mode },
                      { "volume", vp != nullptr ? keyOf (*vp->volParam) : juce::String() },
                      { "pan", vp != nullptr ? keyOf (*vp->panParam) : juce::String() },
                      { "lanes", described } });
+}
 }
 
 bool isAutomated (te::AutomatableParameter& param)
@@ -355,7 +424,11 @@ bool isPlaybackChange (te::Edit& edit, const juce::ValueTree& tree, const juce::
     if (! tree.hasType (te::IDs::PLUGIN))
         return false;
 
-    auto plugin = edit.getPluginCache().getPluginFor (tree);
+    // The master's volume isn't in the plugin cache.
+    te::Plugin::Ptr plugin = edit.getMasterVolumePlugin();
+
+    if (plugin == nullptr || plugin->state != tree)
+        plugin = edit.getPluginCache().getPluginFor (tree);
 
     if (plugin == nullptr)
         return false;
@@ -375,6 +448,10 @@ juce::var liveValues (te::Edit& edit)
         for (auto* p : parametersOf (*track))
             if (isAutomated (*p))
                 values->setProperty (keyOf (*p), p->getCurrentValue());
+
+    for (auto* p : masterParameters (edit))
+        if (isAutomated (*p))
+            values->setProperty (keyOf (*p), p->getCurrentValue());
 
     return juce::var (values);
 }

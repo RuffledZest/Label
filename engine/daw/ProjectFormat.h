@@ -41,6 +41,8 @@
          open), points: [seconds, value, curve, ...] }] }. Values are the parameter's own (volume
          and send level: fader position 0..1). An automated parameter's "volumeDb", "pan",
          "levelDb" or plugin "state" value is the one the user set, not the curve's.
+         The master can have "automation": { lanes } the same way (targets "volume", "pan",
+         "plugin": an index into the master's "plugins"; no mode: the master's lanes are drawn).
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

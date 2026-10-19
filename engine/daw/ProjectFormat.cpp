@@ -143,28 +143,22 @@ namespace
         return p;
     }
 
-    /** A track's automation: { mode, lanes: [{ target, bus | plugin + param, shown, points }] }, or
-        void when there is none. Lanes name their parameter by what it belongs to (plugin ids
-        change every time a song opens): target "volume", "pan", "send" (with its bus) or
-        "plugin" (an index into the track's "plugins", and the parameter's id). */
-    juce::var writeAutomation (te::AudioTrack& track)
+    /** Lanes as saved: [{ target, bus | plugin + param, shown, points }]. Lanes name their parameter
+        by what it belongs to (plugin ids change every time a song opens): target "volume", "pan",
+        "send" (with its bus) or "plugin" (an index into the owner's "plugins", and the
+        parameter's id). Open lanes first, then the other automated parameters. */
+    juce::Array<juce::var> writeLanes (te::Edit& edit, const juce::Array<te::AutomatableParameter*>& params,
+                                       const juce::StringArray& shown, const juce::Array<te::Plugin*>& plugins)
     {
-        const auto plugins = instruments::userPlugins (track);
-        const auto shown = automation::shownLanes (track);
         juce::Array<te::AutomatableParameter*> lanes;
 
         for (const auto& key : shown)
-            if (auto* p = automation::find (track.edit, key); p != nullptr && p->getTrack() == &track)
+            if (auto* p = automation::find (edit, key); p != nullptr && params.contains (p))
                 lanes.addIfNotAlreadyThere (p);
 
-        for (auto* p : automation::parametersOf (track))
+        for (auto* p : params)
             if (automation::isAutomated (*p))
                 lanes.addIfNotAlreadyThere (p);
-
-        const auto mode = automation::modeOf (track);
-
-        if (lanes.isEmpty() && mode == te::AutomationMode::read)
-            return {};
 
         juce::Array<juce::var> described;
 
@@ -194,9 +188,49 @@ namespace
             described.add (lane);
         }
 
+        return described;
+    }
+
+    /** The parameter a saved lane names, or nullptr. track: for sends (nullptr on the master). */
+    te::AutomatableParameter* laneParameter (const juce::var& lane, te::VolumeAndPanPlugin* vp, te::AudioTrack* track,
+                                             const std::vector<te::Plugin*>& plugins)
+    {
+        const auto target = lane["target"].toString();
+
+        if (target == "volume" && vp != nullptr)
+            return vp->volParam.get();
+
+        if (target == "pan" && vp != nullptr)
+            return vp->panParam.get();
+
+        if (target == "send" && track != nullptr)
+            if (auto* send = sends::findSend (*track, (int) number (lane, "bus", -1.0)))
+                return send->gain.get();
+
+        if (target == "plugin")
+        {
+            const auto index = (int) number (lane, "plugin", -1.0);
+
+            if (index >= 0 && index < (int) plugins.size() && plugins[(size_t) index] != nullptr)
+                return plugins[(size_t) index]->getAutomatableParameterByID (lane["param"].toString()).get();
+        }
+
+        return nullptr;
+    }
+
+    /** A track's automation: { mode, lanes } (see writeLanes), or void when there is none. */
+    juce::var writeAutomation (te::AudioTrack& track)
+    {
+        const auto lanes = writeLanes (track.edit, automation::parametersOf (track), automation::shownLanes (track),
+                                       instruments::userPlugins (track));
+        const auto mode = automation::modeOf (track);
+
+        if (lanes.isEmpty() && mode == te::AutomationMode::read)
+            return {};
+
         auto a = object();
         set (a, "mode", automation::modeName (mode));
-        set (a, "lanes", described);
+        set (a, "lanes", lanes);
         return a;
     }
 
@@ -210,41 +244,18 @@ namespace
         if (const auto mode = automation::modeFromString (a["mode"].toString()))
             automation::setMode (track, *mode);
 
-        auto* lanes = a["lanes"].getArray();
-
-        if (lanes == nullptr)
-            return;
-
-        for (const auto& lane : *lanes)
+        if (auto* lanes = a["lanes"].getArray())
         {
-            te::AutomatableParameter* param = nullptr;
-            const auto target = lane["target"].toString();
-            auto* vp = track.getVolumePlugin();
-
-            if (target == "volume" && vp != nullptr)
-                param = vp->volParam.get();
-            else if (target == "pan" && vp != nullptr)
-                param = vp->panParam.get();
-            else if (target == "send")
+            for (const auto& lane : *lanes)
             {
-                if (auto* send = sends::findSend (track, (int) number (lane, "bus", -1.0)))
-                    param = send->gain.get();
+                if (auto* param = laneParameter (lane, track.getVolumePlugin(), &track, plugins))
+                {
+                    automation::setPoints (*param, lane["points"], nullptr);
+
+                    if (flag (lane, "shown", false))
+                        automation::setShown (track, automation::keyOf (*param), true);
+                }
             }
-            else if (target == "plugin")
-            {
-                const auto index = (int) number (lane, "plugin", -1.0);
-
-                if (index >= 0 && index < (int) plugins.size() && plugins[(size_t) index] != nullptr)
-                    param = plugins[(size_t) index]->getAutomatableParameterByID (lane["param"].toString()).get();
-            }
-
-            if (param == nullptr)
-                continue;
-
-            automation::setPoints (*param, lane["points"], nullptr);
-
-            if (flag (lane, "shown", false))
-                automation::setShown (track, automation::keyOf (*param), true);
         }
     }
 
@@ -391,12 +402,25 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
 
     auto master = object();
     if (auto mv = edit.getMasterVolumePlugin())
-        set (master, "volumeDb", mv->getVolumeDb());
+        set (master, "volumeDb", te::volumeFaderPositionToDB (automation::userValueOf (*mv->volParam)));
 
     juce::Array<juce::var> masterPlugins;
+    juce::Array<te::Plugin*> masterPluginList;
     for (auto* plugin : edit.getMasterPluginList())
+    {
         masterPlugins.add (writePlugin (*plugin));
+        masterPluginList.add (plugin);
+    }
     set (master, "plugins", masterPlugins);
+
+    if (const auto lanes = writeLanes (edit, automation::masterParameters (edit), automation::shownMasterLanes (edit), masterPluginList);
+        ! lanes.isEmpty())
+    {
+        auto a = object();
+        set (a, "lanes", lanes);
+        set (master, "automation", a);
+    }
+
     set (project, "master", master);
 
     juce::Array<juce::var> tracks;
@@ -513,10 +537,13 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
     if (auto mv = edit.getMasterVolumePlugin())
         mv->setVolumeDb ((float) number (project["master"], "volumeDb", 0.0));
 
+    std::vector<te::Plugin*> loadedMasterPlugins; // by index in "plugins", nullptr where one failed
+
     if (auto* masterPlugins = project["master"]["plugins"].getArray())
     {
         for (const auto& p : *masterPlugins)
         {
+            loadedMasterPlugins.push_back (nullptr);
             auto state = juce::ValueTree::fromXml (p["state"].toString());
 
             if (! state.isValid())
@@ -532,10 +559,25 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 auto& list = edit.getMasterPluginList();
                 list.insertPlugin (plugin, list.size(), nullptr);
                 plugin->setEnabled (flag (p, "enabled", true));
+                loadedMasterPlugins.back() = plugin.get();
             }
             else
             {
                 warnings.add (p["name"].toString() + " isn't available, so the master plays without it.");
+            }
+        }
+    }
+
+    if (auto* lanes = project["master"]["automation"]["lanes"].getArray())
+    {
+        for (const auto& lane : *lanes)
+        {
+            if (auto* param = laneParameter (lane, edit.getMasterVolumePlugin().get(), nullptr, loadedMasterPlugins))
+            {
+                automation::setPoints (*param, lane["points"], nullptr);
+
+                if (flag (lane, "shown", false))
+                    automation::setMasterShown (edit, automation::keyOf (*param), true);
             }
         }
     }

@@ -266,3 +266,16 @@
     transition: none;
   }
 }
+
+/* The master's lanes, under the tracks: a line sets them apart. */
+.master-rows {
+  border-top: 2px solid var(--border-strong);
+}
+
+.automation-owner {
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}

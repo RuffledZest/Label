@@ -10,6 +10,9 @@ Build first: `cmake --build --preset windows-debug`, then run
       answer its three questions: how plugins share helper processes, whether live instruments get a
       "run inside Label" switch, and isolation-before-CLAP. I'm doing ASIO and the macOS/Linux work
       meanwhile, so nothing waits on this.
+- [ ] **MP3 export (small).** Tracktion can write MP3 through LAME, a separate encoder program
+      (LGPL, compatible with Label's licence) that would ship next to Label.exe. Add it? Without it,
+      exports stay WAV/FLAC (what streaming services and distributors take anyway).
 
 ## Ready now
 
@@ -76,8 +79,12 @@ Volume, pan, sends and effect/instrument settings that change over the song.
       show the value at the playhead. *(checked by tests)*
 - [x] Playing a saved song never makes it "Edited", and lanes, curves and modes come back when
       you reopen it. *(checked by tests)*
-- Not yet: automating third-party (VST3) plugin settings, the master channel, automation that
-  moves along when you move clips, and selecting several points at once.
+- [x] **The master.** The curve button on the mixer's master strip (or A, when the master has curves)
+      opens the master's lanes under the tracks: draw a fade-out on its Volume, or automate its
+      pan and built-in effects. They play and export; the master's lanes are drawn, not recorded
+      from the faders. *(checked by tests: a drawn fade-out exports faded, survives reopening)*
+- Not yet: automating third-party (VST3) plugin settings, automation that moves along when you
+  move clips, recording the master's fader live, and selecting several points at once.
 
 ### M5 step 2: Takes and comping (19 Oct) — ready to try
 Record several takes of a part, then build the best one from them. All with the laptop microphone.

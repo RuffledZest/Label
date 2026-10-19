@@ -48,9 +48,11 @@ lands with tests, and is pushed. Order: what a daily user feels first, and what 
    automated values back into the song's state, which made a song look unsaved after just playing;
    Label now saves the value the user set, finding each parameter's state property by asking
    Tracktion's parameter itself (its property names don't follow parameter ids, so guessing broke
-   a reverb's on/off switch in testing). Not yet: VST3 parameters, the master channel, automation
-   that moves with clips. Tests: tests/unit/AutomationTests.cpp, tests/ui/automation.test.ts,
-   tests/e2e/automation-test.mjs.
+   a reverb's on/off switch in testing). The master has lanes too (volume, pan, built-in effects;
+   drawn, not recorded: Tracktion keeps the master's volume and effects outside any track, so no
+   track's mode applies), under the tracks, opened from the mixer's master strip. Not yet: VST3
+   parameters, automation that moves with clips. Tests: tests/unit/AutomationTests.cpp,
+   tests/ui/automation.test.ts, tests/e2e/automation-test.mjs.
 4. **Export, more.** Built 19 Oct 2026. The Export dialog chooses the song, the ruler range
    (exactly), or stems (a file per track with clips and per bus something sends to, into a new
    "<song> Stems" folder; a track's stem is its own sound without its sends, a bus's is what is

@@ -3,6 +3,7 @@ import { send } from "../bridge/client";
 import type { InputState, TrackState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
+import { AutomationToggle } from "../automation/AutomationLane";
 
 const MIN_DB = -60;
 const MAX_DB = 6;
@@ -124,41 +125,6 @@ export function TrackHeader({ track, inputs, onNotice }: { track: TrackState; in
     setVolume(null);
     if (Math.abs(db - track.volumeDb) > 0.01) send({ type: "track.setVolume", id: track.id, db });
   }
-}
-
-/** Opens the track's automation lanes (those with curves, else Volume), or closes them all. */
-function AutomationToggle({ track, onNotice }: { track: TrackState; onNotice: (message: string) => void }) {
-  const lanes = track.automation.lanes;
-  const open = lanes.filter((l) => l.shown);
-  const curves = lanes.filter((l) => l.points.length > 0);
-  const report = (r: { ok: boolean; error?: string }) => {
-    if (!r.ok && r.error) onNotice(r.error);
-  };
-
-  const toggle = async () => {
-    if (open.length) {
-      for (const l of open) report(await send({ type: "automation.show", trackId: track.id, key: l.key, on: false }));
-      return;
-    }
-    const keys = curves.length ? curves.map((l) => l.key) : [track.automation.volume];
-    for (const key of keys) report(await send({ type: "automation.show", trackId: track.id, key, on: true }));
-  };
-
-  return (
-    <button
-      type="button"
-      className="toggle toggle-automation"
-      aria-pressed={open.length > 0}
-      data-has-curves={open.length === 0 && curves.length > 0}
-      aria-label={`${open.length ? "Hide" : "Show"} automation of ${track.name}`}
-      title={open.length ? "Hide automation (A)" : curves.length ? "Show automation (A): this track has some" : "Show automation (A)"}
-      onClick={toggle}
-    >
-      <svg viewBox="0 0 12 12" aria-hidden="true">
-        <path d="M1.5 9C4 9 4 3 6 3s2 4 4.5 4" />
-      </svg>
-    </button>
-  );
 }
 
 /** An audio track's input and whether it is heard while armed. */

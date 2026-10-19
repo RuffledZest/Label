@@ -1208,8 +1208,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "automation.show")
     {
-        auto* track = findTrack (c["trackId"]);
         auto* param = automation::find (edit, c["key"].toString());
+
+        // The master's lanes (trackId "master").
+        if (c["trackId"].toString() == "master")
+        {
+            if (param == nullptr || ! automation::isMasterParameter (edit, *param))
+                return reply (fail ("That parameter no longer exists."));
+
+            automation::setMasterShown (edit, c["key"].toString(), (bool) c["on"], c["replace"].toString());
+            return reply (ok());
+        }
+
+        auto* track = findTrack (c["trackId"]);
 
         if (track == nullptr || param == nullptr || param->getTrack() != track)
             return reply (fail ("That parameter no longer exists."));
@@ -2470,7 +2481,8 @@ juce::var Session::snapshot()
 
                            auto mv = edit.getMasterVolumePlugin();
                            return object ({ { "volumeDb", mv != nullptr ? mv->getVolumeDb() : 0.0f },
-                                            { "plugins", masterPlugins } });
+                                            { "plugins", masterPlugins },
+                                            { "automation", automation::describeMaster (edit) } });
                        }() },
                      { "tracks", tracks } });
 }

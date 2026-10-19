@@ -21,8 +21,11 @@
     Which lanes are open is kept on the track's state (not undoable: it is a view, like
     scrolling), and saved with the song.
 
-    Not yet: third-party (VST3) plugin parameters, the master channel, and automation that
-    moves with clips.
+    The master channel has lanes too (its volume, pan and built-in effects), drawn and played
+    but not recorded live: Tracktion keeps the master's volume and effects outside any track, so
+    no track mode applies to them.
+
+    Not yet: third-party (VST3) plugin parameters, and automation that moves with clips.
 */
 namespace label::automation
 {
@@ -38,10 +41,16 @@ juce::String keyOf (te::AutomatableParameter&);
     then the track's built-in effects and instrument. */
 juce::Array<te::AutomatableParameter*> parametersOf (te::AudioTrack&);
 
+/** The master's parameters that can have a lane: volume, pan, then its built-in effects. */
+juce::Array<te::AutomatableParameter*> masterParameters (te::Edit&);
+
 /** { mode, volume, pan, lanes: [{ key, name, kind, min, max, value, shown, points }] }: the
     keys of the track's volume and pan, and the lanes that are open or have points, open ones
     first in the order they were opened. */
 juce::var describe (te::AudioTrack&);
+
+/** The same for the master (mode is always "read": its lanes are drawn, not recorded). */
+juce::var describeMaster (te::Edit&);
 
 /** Replaces a curve's points (flat [seconds, value, curve, ...]); values are clamped to the
     parameter's range, points sorted by time. Returns false for malformed input. */
@@ -52,6 +61,13 @@ juce::var pointsOf (te::AutomatableParameter&);
 /** Opens or closes a lane. Opening one `instead` of an open lane puts it in that lane's place. */
 void setShown (te::AudioTrack&, const juce::String& key, bool shown, const juce::String& instead = {});
 juce::StringArray shownLanes (te::AudioTrack&);
+
+/** The master's open lanes (kept on the edit's master volume state). */
+void setMasterShown (te::Edit&, const juce::String& key, bool shown, const juce::String& instead = {});
+juce::StringArray shownMasterLanes (te::Edit&);
+
+/** True if the key names one of the master's parameters. */
+bool isMasterParameter (te::Edit&, te::AutomatableParameter&);
 
 te::AutomationMode modeOf (te::AudioTrack&);
 std::optional<te::AutomationMode> modeFromString (const juce::String&);

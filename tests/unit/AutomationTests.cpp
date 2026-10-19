@@ -364,3 +364,52 @@ TEST_CASE ("bent curves play the values the lane draws (the same samples as test
         }
     }
 }
+
+TEST_CASE ("the master has lanes too: a fade-out plays, saves, and playback leaves the song saved")
+{
+    ToneSong s;
+    auto& edit = s.song->getEdit();
+    auto mv = edit.getMasterVolumePlugin();
+    REQUIRE (mv != nullptr);
+    mv->setVolumeDb (0.0f);
+    auto eq = effects::create (edit, "eq");
+    edit.getMasterPluginList().insertPlugin (eq, 0, nullptr);
+
+    const auto params = automation::masterParameters (edit);
+    REQUIRE (params.size() == 2 + eq->getAutomatableParameters().size());
+    CHECK (params[0] == mv->volParam.get());
+    CHECK (automation::find (edit, automation::keyOf (*mv->volParam)) == mv->volParam.get());
+    CHECK (automation::find (edit, automation::keyOf (*eq->getAutomatableParameters()[0])) == eq->getAutomatableParameters()[0]);
+    CHECK (automation::isMasterParameter (edit, *mv->volParam));
+    CHECK_FALSE (automation::isMasterParameter (edit, s.volume()));
+
+    // A fade-out over the second half: full until 1 s, silent at 2 s.
+    REQUIRE (automation::setPoints (*mv->volParam, flat ({ 1.0, unity, 0.0, 2.0, 0.0, 0.0 }), nullptr));
+    automation::setMasterShown (edit, automation::keyOf (*mv->volParam), true);
+    const auto faded = s.render();
+    CHECK (peakBetween (faded, 0.2, 0.8) == doctest::Approx (0.25f).epsilon (0.06));
+    CHECK (peakBetween (faded, 1.9, 1.99) < 0.03f);
+
+    const auto described = automation::describeMaster (edit);
+    CHECK (described["mode"] == "read");
+    REQUIRE (described["lanes"].size() == 1);
+    CHECK ((bool) described["lanes"][0]["shown"]);
+    CHECK (described["lanes"][0]["name"] == "Volume");
+
+    // Playback moves the master volume; the song saves the user's 0 dB, so it stays saved.
+    mv->volParam->updateToFollowCurve (tracktion::TimePosition());
+    const auto json = format::write (edit, s.temp.dir);
+    mv->volParam->updateToFollowCurve (tracktion::TimePosition::fromSeconds (1.8));
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+    CHECK (juce::JSON::toString (format::write (edit, s.temp.dir)) == juce::JSON::toString (json));
+    CHECK ((double) json["master"]["volumeDb"] == doctest::Approx (0.0).epsilon (0.001));
+    CHECK (automation::isPlaybackChange (edit, mv->state, te::IDs::volume));
+
+    // And it reopens with the curve and the open lane.
+    auto copy = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (json, copy->getEdit(), s.temp.dir, warnings).wasOk());
+    auto copyMv = copy->getEdit().getMasterVolumePlugin();
+    CHECK (juce::JSON::toString (automation::pointsOf (*copyMv->volParam)) == juce::JSON::toString (automation::pointsOf (*mv->volParam)));
+    CHECK (automation::shownMasterLanes (copy->getEdit()).size() == 1);
+}
