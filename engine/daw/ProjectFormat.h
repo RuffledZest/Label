@@ -35,6 +35,12 @@
          The clips that play a folder aren't in "clips"; they are rebuilt from the comp.
          Optional since 7: "playback": { range: { start, end } (the ruler range: loops,
          loop recording, punch), punch (default false) }.
+         Optional since 7: a track's "automation": { mode ("read" | "touch" | "latch" | "write"),
+         lanes: [{ target ("volume" | "pan" | "send" with "bus" | "plugin" with "plugin", an
+         index into the track's "plugins", and "param", the parameter's id), shown (the lane is
+         open), points: [seconds, value, curve, ...] }] }. Values are the parameter's own (volume
+         and send level: fader position 0..1). An automated parameter's "volumeDb", "pan",
+         "levelDb" or plugin "state" value is the one the user set, not the curve's.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

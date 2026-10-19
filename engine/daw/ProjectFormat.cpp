@@ -1,4 +1,5 @@
 #include "daw/ProjectFormat.h"
+#include "daw/Automation.h"
 #include "daw/SongEnd.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
@@ -137,8 +138,114 @@ namespace
         set (p, "type", plugin.getPluginType());
         set (p, "name", plugin.getName());
         set (p, "enabled", plugin.isEnabled());
-        set (p, "state", plugin.state.toXmlString (juce::XmlElement::TextFormat().singleLine()));
+        // Automated parameters save the value the user set, not wherever playback left them.
+        set (p, "state", automation::stableStateOf (plugin).toXmlString (juce::XmlElement::TextFormat().singleLine()));
         return p;
+    }
+
+    /** A track's automation: { mode, lanes: [{ target, bus | plugin + param, shown, points }] }, or
+        void when there is none. Lanes name their parameter by what it belongs to (plugin ids
+        change every time a song opens): target "volume", "pan", "send" (with its bus) or
+        "plugin" (an index into the track's "plugins", and the parameter's id). */
+    juce::var writeAutomation (te::AudioTrack& track)
+    {
+        const auto plugins = instruments::userPlugins (track);
+        const auto shown = automation::shownLanes (track);
+        juce::Array<te::AutomatableParameter*> lanes;
+
+        for (const auto& key : shown)
+            if (auto* p = automation::find (track.edit, key); p != nullptr && p->getTrack() == &track)
+                lanes.addIfNotAlreadyThere (p);
+
+        for (auto* p : automation::parametersOf (track))
+            if (automation::isAutomated (*p))
+                lanes.addIfNotAlreadyThere (p);
+
+        const auto mode = automation::modeOf (track);
+
+        if (lanes.isEmpty() && mode == te::AutomationMode::read)
+            return {};
+
+        juce::Array<juce::var> described;
+
+        for (auto* p : lanes)
+        {
+            auto lane = object();
+            auto* plugin = p->getPlugin();
+
+            if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (plugin))
+            {
+                set (lane, "target", p == vp->panParam.get() ? "pan" : "volume");
+            }
+            else if (auto* send = dynamic_cast<te::AuxSendPlugin*> (plugin))
+            {
+                set (lane, "target", "send");
+                set (lane, "bus", send->getBusNumber());
+            }
+            else
+            {
+                set (lane, "target", "plugin");
+                set (lane, "plugin", plugins.indexOf (plugin));
+                set (lane, "param", p->paramID);
+            }
+
+            set (lane, "shown", shown.contains (automation::keyOf (*p)));
+            set (lane, "points", automation::pointsOf (*p));
+            described.add (lane);
+        }
+
+        auto a = object();
+        set (a, "mode", automation::modeName (mode));
+        set (a, "lanes", described);
+        return a;
+    }
+
+    /** Restores what writeAutomation wrote, once the track's plugins and sends exist.
+        plugins: the track's "plugins" entries in order (nullptr where one couldn't load). */
+    void readAutomation (te::AudioTrack& track, const juce::var& a, const std::vector<te::Plugin*>& plugins)
+    {
+        if (! a.isObject())
+            return;
+
+        if (const auto mode = automation::modeFromString (a["mode"].toString()))
+            automation::setMode (track, *mode);
+
+        auto* lanes = a["lanes"].getArray();
+
+        if (lanes == nullptr)
+            return;
+
+        for (const auto& lane : *lanes)
+        {
+            te::AutomatableParameter* param = nullptr;
+            const auto target = lane["target"].toString();
+            auto* vp = track.getVolumePlugin();
+
+            if (target == "volume" && vp != nullptr)
+                param = vp->volParam.get();
+            else if (target == "pan" && vp != nullptr)
+                param = vp->panParam.get();
+            else if (target == "send")
+            {
+                if (auto* send = sends::findSend (track, (int) number (lane, "bus", -1.0)))
+                    param = send->gain.get();
+            }
+            else if (target == "plugin")
+            {
+                const auto index = (int) number (lane, "plugin", -1.0);
+
+                if (index >= 0 && index < (int) plugins.size() && plugins[(size_t) index] != nullptr)
+                    param = plugins[(size_t) index]->getAutomatableParameterByID (lane["param"].toString()).get();
+            }
+
+            if (param == nullptr)
+                continue;
+
+            automation::setPoints (*param, lane["points"], nullptr);
+
+            if (flag (lane, "shown", false))
+                automation::setShown (track, automation::keyOf (*param), true);
+        }
     }
 
     juce::var writeTrack (te::AudioTrack& track, const juce::File& bundleDir)
@@ -152,8 +259,8 @@ namespace
 
         if (auto* vp = track.getVolumePlugin())
         {
-            set (t, "volumeDb", vp->getVolumeDb());
-            set (t, "pan", vp->getPan());
+            set (t, "volumeDb", te::volumeFaderPositionToDB (automation::userValueOf (*vp->volParam)));
+            set (t, "pan", automation::userValueOf (*vp->panParam));
         }
 
         juce::Array<juce::var> plugins;
@@ -176,7 +283,7 @@ namespace
         {
             auto s = object();
             set (s, "bus", send->getBusNumber());
-            set (s, "levelDb", send->getGainDb());
+            set (s, "levelDb", te::volumeFaderPositionToDB (automation::userValueOf (*send->gain)));
             trackSends.add (s);
         }
         set (t, "sends", trackSends);
@@ -237,6 +344,9 @@ namespace
 
         if (! folders.isEmpty())
             set (t, "takeFolders", folders);
+
+        if (auto a = writeAutomation (track); a.isObject())
+            set (t, "automation", a);
 
         return t;
     }
@@ -487,10 +597,13 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 }
             }
 
+            std::vector<te::Plugin*> loadedPlugins; // by index in "plugins", nullptr where one failed
+
             if (auto* plugins = t["plugins"].getArray())
             {
                 for (const auto& p : *plugins)
                 {
+                    loadedPlugins.push_back (nullptr);
                     auto state = juce::ValueTree::fromXml (p["state"].toString());
 
                     if (! state.isValid())
@@ -505,6 +618,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                     {
                         instruments::appendUserPlugin (*track, plugin);
                         plugin->setEnabled (flag (p, "enabled", true));
+                        loadedPlugins.back() = plugin.get();
                     }
                     else
                     {
@@ -538,6 +652,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         sends::addSend (*track, bus, (float) juce::jlimit (-100.0, 6.0, number (s, "levelDb", 0.0)));
                 }
             }
+
+            readAutomation (*track, t["automation"], loadedPlugins);
 
             if (auto* clips = t["clips"].getArray(); clips != nullptr && kind != "bus")
             {

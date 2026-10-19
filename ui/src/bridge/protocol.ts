@@ -137,6 +137,13 @@ export type Command =
   | { type: "takes.removeTake"; id: Id; take: number }
   /** Turns the folder into ordinary clips playing its comp, and drops its takes. */
   | { type: "takes.flatten"; id: Id }
+  // Automation (lanes are named by parameter key, see AutomationLane)
+  /** Replaces a lane's points (flat [seconds, value, curve, ...]); one undo step named by `action`. */
+  | { type: "automation.setPoints"; key: string; points: number[]; action?: string }
+  /** Opens or closes a lane under its track (a view: not undoable). */
+  | { type: "automation.show"; trackId: Id; key: string; on: boolean }
+  /** How the track's controls write automation while playing. */
+  | { type: "automation.setMode"; trackId: Id; mode: AutomationMode }
   // Undo
   | { type: "edit.undo" }
   | { type: "edit.redo" };
@@ -262,6 +269,8 @@ export type InstrumentPreset = { id: string; name: string };
 
 export type SendState = {
   id: Id;
+  /** The automation key of its level. */
+  key: string;
   /** The bus track it feeds (null if that bus is gone). */
   busId: Id | null;
   levelDb: number;
@@ -291,6 +300,37 @@ export type TrackState = {
   input?: Id | null;
   armed?: boolean;
   monitor?: boolean;
+  automation: TrackAutomation;
+};
+
+/** read: curves play. touch: a control held while playing writes until it is let go. latch: from
+    the first touch until playback stops. write: from the start of playback (then latch). */
+export type AutomationMode = "read" | "touch" | "latch" | "write";
+
+/** A parameter's automation. key: "<plugin id>/<param id>". Values are the parameter's own: kind
+    "volume" is a fader position 0..1 (dB = 20·ln(v) + 6, ui/src/automation/curve.ts), "pan" -1..1.
+    points: flat [seconds, value, curve, ...]; curve shapes the segment after a point (0 straight,
+    -1..1 bent, Tracktion's maths). */
+export type AutomationLane = {
+  key: string;
+  name: string;
+  kind: "volume" | "pan" | "param";
+  min: number;
+  max: number;
+  /** The current value (where the curve is at the playhead, when there is one). */
+  value: number;
+  /** Open under the track; lanes with points are listed even when closed. */
+  shown: boolean;
+  points: number[];
+};
+
+export type TrackAutomation = {
+  mode: AutomationMode;
+  /** Keys of the track's volume and pan (for live values while playing). */
+  volume: string;
+  pan: string;
+  /** Open lanes first, in the order they were opened, then closed lanes that have points. */
+  lanes: AutomationLane[];
 };
 
 /** An audio input a track can record from: a microphone, or channels of an interface. */
@@ -398,7 +438,7 @@ export type Events = {
   /** The whole song, sent whenever anything in it changes. */
   "project.state": ProjectState;
   /** ~30×/s while playing or while there is signal. */
-  "transport.tick": { playing: boolean; recording?: boolean; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]> };
+  "transport.tick": { playing: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]> };
   /** The output device changed (system default switched, device unplugged, settings changed). */
   "audio.device": AudioDeviceInfo | null;
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */

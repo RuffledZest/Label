@@ -1,5 +1,6 @@
 #pragma once
 
+#include "daw/Automation.h"
 #include "daw/DawEngine.h"
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
@@ -113,6 +114,11 @@ private:
                        const juce::String& gesture, const juce::String& undoName);
     struct ParameterChange;
     ParameterChange* openParameterChange = nullptr; // owned by the UndoManager while its gesture is open
+
+    /** A control held while playing on a track that writes automation: Tracktion records its
+        moves into the curve between these (touch mode punches out at the end). */
+    te::AutomatableParameter::Ptr writingParameter;
+    void endAutomationGesture();
 
     // State broadcasting + autosave
     void valueTreeChanged();

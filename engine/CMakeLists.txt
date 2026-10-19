@@ -12,6 +12,7 @@ target_sources(LabelApp PRIVATE
     app/NativeWindow.cpp
     bridge/Bridge.cpp
     bridge/EmbeddedUI.cpp
+    daw/Automation.cpp
     daw/DawEngine.cpp
     daw/Effects.cpp
     daw/Exporter.cpp

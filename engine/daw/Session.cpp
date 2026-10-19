@@ -108,6 +108,7 @@ Session::~Session()
 
     if (project != nullptr)
     {
+        writingParameter = nullptr; // before its song goes
         detachMeter();
         project->getEdit().getTransport().removeListener (this);
         project->getEdit().state.removeListener (this);
@@ -121,6 +122,8 @@ Session::~Session()
 //==============================================================================
 juce::var Session::openProject (std::unique_ptr<Project> newProject)
 {
+    endAutomationGesture(); // a control held in the previous song
+
     if (project != nullptr)
     {
         if (project->getEdit().getTransport().isRecording())
@@ -141,6 +144,10 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     project = std::move (newProject);
 
     auto& edit = project->getEdit();
+
+    // Curves always play; tracks whose mode isn't "read" write them (Tracktion checks the mode).
+    edit.getAutomationRecordManager().setReadingAutomation (true);
+    edit.getAutomationRecordManager().setWritingAutomation (true);
     edit.state.addListener (this);
     edit.getTransport().addListener (this);
     edit.playInStopEnabled = true; // keep the graph running when stopped, so notes can be auditioned
@@ -430,11 +437,47 @@ struct Session::ParameterChange final : juce::UndoableAction
     float before, after;
 };
 
+void Session::endAutomationGesture()
+{
+    if (auto param = std::exchange (writingParameter, nullptr))
+        param->parameterChangeGestureEnd();
+}
+
 void Session::setParameter (te::AutomatableParameter& param, float value, const juce::String& control,
                             const juce::String& gesture, const juce::String& undoName)
 {
     const auto range = param.getValueRange();
     value = juce::jlimit (range.getStart(), range.getEnd(), value);
+
+    // Playing, on a track that writes automation: the move goes into the curve (Tracktion
+    // records it; undo takes back the written stretch), not into an undoable value change.
+    auto* track = dynamic_cast<te::AudioTrack*> (param.getTrack());
+
+    if (track != nullptr && project->getEdit().getTransport().isPlaying()
+        && automation::modeOf (*track) != te::AutomationMode::read
+        && automation::parametersOf (*track).contains (&param))
+    {
+        if (! beginGesture (control, gesture, "Write Automation"))
+        {
+            endAutomationGesture();
+
+            // A held control (touch keeps writing until it is let go); a single change without
+            // a gesture is written too, and Tracktion lets go of it after a moment.
+            if (gesture == "start")
+            {
+                param.parameterChangeGestureBegin();
+                writingParameter = &param;
+            }
+        }
+
+        param.setParameter (value, juce::sendNotificationSync);
+
+        if (gesture == "end" && writingParameter.get() == &param)
+            endAutomationGesture();
+
+        triggerAsyncUpdate();
+        return;
+    }
 
     if (beginGesture (control, gesture, undoName) && openParameterChange != nullptr && openParameterChange->param == &param)
     {
@@ -789,7 +832,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         setParameter (*send->gain, te::decibelsToVolumeFaderPosition ((float) juce::jlimit (-100.0, 6.0, number (c["db"], 0.0))),
-                      send->itemID.toString() + "/level", c["gesture"].isString() ? c["gesture"].toString() : juce::String ("start"),
+                      send->itemID.toString() + "/level", c["gesture"].toString(),
                       "Send Level");
         return reply (ok());
     }
@@ -1103,6 +1146,49 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    // ---- Automation ----------------------------------------------------------
+    if (type == "automation.setPoints")
+    {
+        auto* param = automation::find (edit, c["key"].toString());
+
+        if (param == nullptr)
+            return reply (fail ("That parameter no longer exists."));
+
+        beginEdit (c["action"].isString() ? c["action"].toString() : juce::String ("Edit Automation"));
+
+        if (! automation::setPoints (*param, c["points"], &undo()))
+            return reply (fail ("Those automation points aren't valid."));
+
+        return reply (ok());
+    }
+
+    if (type == "automation.show")
+    {
+        auto* track = findTrack (c["trackId"]);
+        auto* param = automation::find (edit, c["key"].toString());
+
+        if (track == nullptr || param == nullptr || param->getTrack() != track)
+            return reply (fail ("That parameter no longer exists."));
+
+        automation::setShown (*track, c["key"].toString(), (bool) c["on"]);
+        return reply (ok());
+    }
+
+    if (type == "automation.setMode")
+    {
+        auto* track = findTrack (c["trackId"]);
+        const auto mode = automation::modeFromString (c["mode"].toString());
+
+        if (track == nullptr)
+            return reply (fail ("That track no longer exists."));
+
+        if (! mode.has_value())
+            return reply (fail ("Unknown automation mode: " + c["mode"].toString()));
+
+        automation::setMode (*track, *mode);
+        return reply (ok());
+    }
+
     if (type == "track.audition")
     {
         // Plays a note through the track's instrument (piano-roll feedback). Not an edit: no undo.
@@ -1212,7 +1298,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             {
                 // Without a gesture (the arrange view's slider sends once on release) it's its own step.
                 setParameter (*vp->volParam, te::decibelsToVolumeFaderPosition ((float) juce::jlimit (-100.0, 12.0, number (c["db"], 0.0))),
-                              idOf (*track) + "/volume", c["gesture"].isString() ? c["gesture"].toString() : juce::String ("start"),
+                              idOf (*track) + "/volume", c["gesture"].toString(),
                               "Track Volume");
             }
 
@@ -2210,6 +2296,7 @@ juce::var Session::snapshot()
         {
             auto* bus = sends::findBus (edit, send->getBusNumber());
             trackSends.add (object ({ { "id", send->itemID.toString() },
+                                      { "key", automation::keyOf (*send->gain) },
                                       { "busId", bus != nullptr ? juce::var (idOf (*bus)) : juce::var() },
                                       { "levelDb", send->getGainDb() } }));
         }
@@ -2243,6 +2330,7 @@ juce::var Session::snapshot()
         if (vocals::isVocal (*track))
             description.getDynamicObject()->setProperty ("vocal", describeVocal (*track));
 
+        description.getDynamicObject()->setProperty ("automation", automation::describe (*track));
         tracks.add (description);
     }
 
@@ -2320,12 +2408,16 @@ void Session::valueTreeChanged()
     triggerAsyncUpdate();
 }
 
-void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier&)
+void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
 {
     // The transport updates its state constantly while playing; that isn't a song change.
     for (auto t = tree; t.isValid(); t = t.getParent())
         if (t.hasType (te::IDs::TRANSPORT))
             return;
+
+    // Nor is a parameter following its automation curve (the tick carries those values).
+    if (project != nullptr && automation::isPlaybackChange (project->getEdit(), tree, property))
+        return;
 
     valueTreeChanged();
 }
@@ -2573,6 +2665,7 @@ void Session::recordingFinished (te::InputDeviceInstance&, te::EditItemID target
 void Session::stopTransport()
 {
     auto& transport = project->getEdit().getTransport();
+    endAutomationGesture();
 
     if (transport.isRecording())
         beginEdit ("Record");
@@ -2658,9 +2751,17 @@ juce::var Session::tick()
     if (! playing && ! wasPlaying && ! audible && recordingTakes.empty())
         return {};
 
+    if (wasPlaying && ! playing)
+    {
+        // Automated controls stopped moving: the song state shows where they ended up.
+        endAutomationGesture();
+        triggerAsyncUpdate();
+    }
+
     wasPlaying = playing;
 
     return object ({ { "playing", playing },
+                     { "automation", playing ? automation::liveValues (project->getEdit()) : juce::var() },
                      { "recording", transport.isRecording() },
                      { "takes", liveTakes() },
                      { "levels", trackLevels() },

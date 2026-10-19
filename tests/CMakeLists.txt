@@ -8,6 +8,7 @@ juce_add_console_app(LabelTests PRODUCT_NAME "LabelTests")
 
 target_sources(LabelTests PRIVATE
     unit/main.cpp
+    unit/AutomationTests.cpp
     unit/ProjectFormatTests.cpp
     unit/ProjectTests.cpp
     unit/RecordingTests.cpp
@@ -26,6 +27,7 @@ target_sources(LabelTests PRIVATE
     unit/VocalTrackTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test
+    ${CMAKE_SOURCE_DIR}/engine/daw/Automation.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Effects.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Exporter.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Instruments.cpp
