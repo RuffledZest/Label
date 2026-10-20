@@ -366,7 +366,23 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
     {
         transport.setPosition (tracktion::TimePosition());
         transport.play (false);
-        pump (0.3);
+
+        // Grab only once playback is really under way: Tracktion builds the playback graph on
+        // another thread, and on a slow machine (CI) the first blocks go by before it plays. The
+        // playback context's position is the playhead's own (the transport's lags behind it).
+        const auto playhead = [&]
+        {
+            auto* context = transport.getCurrentPlaybackContext();
+            return context != nullptr ? context->getPosition().inSeconds() : 0.0;
+        };
+
+        for (int i = 0; i < 200 && playhead() < 0.29; ++i)
+        {
+            player.process (441);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+        }
+
+        REQUIRE (playhead() == doctest::Approx (0.3).epsilon (0.1));
         volume.parameterChangeGestureBegin();
         for (int i = 0; i < 5; ++i)
         {
