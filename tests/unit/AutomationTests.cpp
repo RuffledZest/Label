@@ -376,10 +376,12 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
             return context != nullptr ? context->getPosition().inSeconds() : 0.0;
         };
 
-        for (int i = 0; i < 200 && playhead() < 0.29; ++i)
+        // Bounded by the clock, not by blocks: until the graph is ready, blocks go by at no cost.
+        for (const auto giveUp = juce::Time::getMillisecondCounter() + 20000;
+             playhead() < 0.29 && juce::Time::getMillisecondCounter() < giveUp;)
         {
             player.process (441);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
         }
 
         REQUIRE (playhead() == doctest::Approx (0.3).epsilon (0.1));
