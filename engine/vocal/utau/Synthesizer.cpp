@@ -389,6 +389,15 @@ namespace
             auto overlap = oto != nullptr ? oto->overlap / 1000.0 : 0.0;
             double skip = 0;
 
+            // A borrowed VCV sound starts at its consonant: the vowel it was joined from (up
+            // to its overlap) is left out, so it starts fresh like "- さ" would.
+            if (units[u].borrowed && overlap > 0 && overlap < pre)
+            {
+                skip = overlap;
+                pre -= overlap;
+                overlap = 0;
+            }
+
             if (u > 0)
             {
                 const auto previousLength = anchor[u] - anchor[u - 1];
@@ -401,7 +410,7 @@ namespace
                 if (pre > maxPre && pre > 0)
                 {
                     overlap *= maxPre / pre;
-                    skip = pre - std::max (0.0, maxPre);
+                    skip += pre - std::max (0.0, maxPre);
                     pre = maxPre;
                 }
             }

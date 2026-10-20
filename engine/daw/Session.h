@@ -123,6 +123,8 @@ private:
         moves into the curve between these (touch mode punches out at the end). */
     te::AutomatableParameter::Ptr writingParameter;
     void endAutomationGesture();
+    /** Keeps the curve after each recorded pass as it was (the song's; goes before it). */
+    std::unique_ptr<automation::PassKeeper> passKeeper;
 
     // State broadcasting + autosave
     void valueTreeChanged();

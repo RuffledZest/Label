@@ -202,6 +202,17 @@ await drag([[laneX(4.5), laneTrack.top + 20], [laneX(5.5), laneTrack.top + 20]],
 s = await state();
 check("Alt-drag returns part of a curve to automatic", s.undoName === "Reset Gender", s.undoName);
 
+// Tension and Breath draw the same way.
+for (const [tab, name] of [["Tension", "tension"], ["Breath", "breath"]]) {
+  const b = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.pr-lane-tabs button')].find(b => b.textContent === ${JSON.stringify(tab)}).getBoundingClientRect())`).then(JSON.parse);
+  await click(b.left + 10, b.top + 8);
+  laneTrack = await rect(".pr-lane-track");
+  await drag(Array.from({ length: 11 }, (_, i) => [laneX(2 + i * 0.2), laneTrack.top + laneTrack.height * 0.25]));
+  s = await state();
+  const curve = theClip(s).curves?.[name] ?? [];
+  check(`the ${tab} lane draws a ${name} curve`, curve.length >= 4 && curve[1] > 0.2 && s.undoName === `Draw ${tab}`, `${JSON.stringify(curve.slice(0, 4))} ${s.undoName}`);
+}
+
 // ---- One note's own vibrato, from the inspector -----------------------------------------------
 const longNote = notes[notes.length - 1];
 await click(xOf(longNote.start) + 6, yOf(longNote.pitch));
@@ -236,6 +247,14 @@ check("notes, lyrics and note vibrato come back", JSON.stringify(after.notes) ==
 check("the curves come back", JSON.stringify(after.curves) === JSON.stringify(before.curves));
 check("the auto-pitch strength comes back", Math.abs(vocalTrack(s).vocal.expression - 1.4) < 1e-3);
 check("it renders again after opening", await waitFor(async () => rendered(await state())));
+check("the arrangement draws the sung waveform on the vocal clip", await waitFor(() => app.evaluate(`(() => {
+  const canvas = document.querySelector(".clip-voice");
+  if (!canvas || !canvas.width || !canvas.height) return false;
+  const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+  let drawn = 0;
+  for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) drawn++;
+  return drawn > canvas.width; // more than a flat line
+})()`), 8000));
 
 const wav = path.join(path.dirname(songPath), "Verse.wav");
 const exported = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: wav });

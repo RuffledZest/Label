@@ -98,4 +98,46 @@ bool isPlaybackChange (te::Edit&, const juce::ValueTree&, const juce::Identifier
 /** Current values of every automated parameter, by key (for the tick while playing). */
 juce::var liveValues (te::Edit&);
 
+/** Keeps the curve after a recorded pass as it was.
+
+    Tracktion ends a touch, latch or write pass on the last value it wrote, with no point where
+    the earlier curve takes over again, so the line runs from there to the earlier curve's next
+    point: touching the middle of a slow fade bent the rest of it. While a parameter is watched,
+    its curve is remembered when a pass starts; when the pass ends, a point on the earlier curve
+    goes in just after it (a short glide back, so volume doesn't click), and everything after
+    plays as before. That point is part of the pass's undo step (it goes in a moment after the
+    pass ends, well inside the 350 ms before Tracktion starts a new undo transaction).
+
+    Lives as long as the song's Edit (destroy it first). Call watch() before playback starts and
+    before a control is grabbed: it picks up parameters added since. Message thread only. */
+class PassKeeper : private te::AutomatableParameter::Listener,
+                   private juce::Timer
+{
+public:
+    explicit PassKeeper (te::Edit&);
+    ~PassKeeper() override;
+
+    void watch();
+
+    /** The glide back to the earlier curve (shorter when its next point is closer). */
+    static constexpr double glideSeconds = 0.05;
+
+private:
+    struct Watched
+    {
+        te::AutomatableParameter::Ptr param;
+        juce::ValueTree before; // the curve when the pass started; invalid when not recording
+        bool ended = false;     // the pass is over; restore once Tracktion has written it
+    };
+
+    te::Edit& edit;
+    std::vector<Watched> watched;
+
+    void curveHasChanged (te::AutomatableParameter&) override {}
+    void recordingStatusChanged (te::AutomatableParameter&) override;
+    void timerCallback() override;
+    void finish (Watched&);
+    void restoreAfterPass (te::AutomatableParameter&, const juce::ValueTree& before);
+};
+
 } // namespace label::automation

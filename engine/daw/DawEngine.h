@@ -47,13 +47,40 @@ public:
     /** Called on the message thread whenever the output device or its settings change. */
     std::function<void()> onOutputDeviceChanged;
 
+    /** Something to tell the user about the audio device at launch (empty if all is well),
+        e.g. the saved device didn't play and Label moved to the Windows default. Taken once. */
+    juce::String takeStartupNotice()                    { return std::exchange (startupNotice, {}); }
+
+    /** The user stopped playback: don't restart it after a device switch (see resumePlayback). */
+    void cancelResume();
+
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void followSystemDefaultOutput();
     void routeMasterToOutputPair (int pair);
 
+    /** True once the open device has called back (waits up to startTimeoutMs). */
+    bool deviceIsRunning();
+
+    /** Tracktion stops playback when the device restarts (another output, another rate): its
+        transport stops once the playhead does, which is when the new device starts, up to a
+        second or so later. Switching outputs shouldn't stop the song: what was playing before
+        (not recording: a take can't carry on across devices) plays on from where it stopped,
+        for resumeSeconds after the switch, unless the user stops it (cancelResume). */
+    std::vector<te::TransportControl*> playingTransports();
+    void resumePlayback (std::vector<te::TransportControl*>);
+    std::vector<te::TransportControl*> toResume;
+    te::LambdaTimer resumeTimer { [this] { resumeStopped(); } };
+    int resumeChecks = 0;
+    static constexpr int resumeSeconds = 2;
+    void resumeStopped();
+
+    struct CallbackCounter;
+
     std::unique_ptr<juce::PropertiesFile> settings;
     te::Engine engine;
+    std::unique_ptr<CallbackCounter> counter;
+    juce::String startupNotice;
     bool followSystemOutput = true;
     juce::String lastDescribedDevice;
 

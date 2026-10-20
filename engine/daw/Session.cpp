@@ -111,6 +111,7 @@ Session::~Session()
     if (project != nullptr)
     {
         writingParameter = nullptr; // before its song goes
+        passKeeper.reset();
         detachMeter();
         project->getEdit().getTransport().removeListener (this);
         project->getEdit().state.removeListener (this);
@@ -125,6 +126,7 @@ Session::~Session()
 juce::var Session::openProject (std::unique_ptr<Project> newProject)
 {
     endAutomationGesture(); // a control held in the previous song
+    passKeeper.reset();
 
     if (project != nullptr)
     {
@@ -150,6 +152,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     // Curves always play; tracks whose mode isn't "read" write them (Tracktion checks the mode).
     edit.getAutomationRecordManager().setReadingAutomation (true);
     edit.getAutomationRecordManager().setWritingAutomation (true);
+    passKeeper = std::make_unique<automation::PassKeeper> (edit);
     edit.state.addListener (this);
     edit.getTransport().addListener (this);
     edit.playInStopEnabled = true; // keep the graph running when stopped, so notes can be auditioned
@@ -462,6 +465,7 @@ void Session::setParameter (te::AutomatableParameter& param, float value, const 
         if (! beginGesture (control, gesture, "Write Automation"))
         {
             endAutomationGesture();
+            passKeeper->watch();
 
             // A held control (touch keeps writing until it is let go); a single change without
             // a gesture is written too, and Tracktion lets go of it after a moment.
@@ -683,6 +687,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (transport.getPosition().inSeconds() >= songend::effectiveEnd (edit) - 0.01)
             transport.setPosition (tracktion::TimePosition());
 
+        passKeeper->watch(); // write mode starts its pass as playback starts
         transport.play (false);
     };
 
@@ -2740,6 +2745,7 @@ juce::var Session::record()
     // Without a range, recording runs past the song's end instead of looping back.
     songend::sync (edit);
     transport.looping = songend::isLoopRecording (edit);
+    passKeeper->watch();
     transport.record (false);
     return ok ({ { "recording", transport.isRecording() } });
 }
@@ -2786,6 +2792,7 @@ void Session::stopTransport()
 {
     auto& transport = project->getEdit().getTransport();
     endAutomationGesture();
+    daw.cancelResume(); // the user's stop wins over carrying on after an output switch
 
     if (transport.isRecording())
         beginEdit ("Record");

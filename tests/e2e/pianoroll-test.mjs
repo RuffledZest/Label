@@ -83,6 +83,19 @@ await key("z", "KeyZ", 90, 2);
 s = await state();
 check("Ctrl+Z undoes the note edit", notesOf(s).length === 2);
 
+// Space plays the song with the piano roll open: its notes sound through the instrument.
+await app.send({ type: "clip.setNotes", id: c.id, notes: [...notesOf(s), { pitch: 60, start: 0, length: 4, velocity: 110 }] });
+await app.send({ type: "transport.seek", time: 0 });
+await app.evaluate(`window.__ticks = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__ticks.push(t)); true`);
+await key(" ", "Space", 32);
+await sleep(1200);
+await key(" ", "Space", 32);
+const heard = await app.evaluate(`window.__ticks.filter(t => t.playing).map(t => Math.max(...(t.levels?.[${JSON.stringify(t.id)}] ?? [-100])))`);
+check("Space with the piano roll open plays its notes", heard.length > 5 && Math.max(...heard) > -40 && (await rect(".piano-roll")) !== null,
+  `${heard.length} ticks, peak ${Math.max(-100, ...heard).toFixed(1)} dB`);
+await key("z", "KeyZ", 90, 2);
+s = await state();
+
 // Escape closes (first clears selection, then closes).
 await key("Escape", "Escape", 27);
 await key("Escape", "Escape", 27);

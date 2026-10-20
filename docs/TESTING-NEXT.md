@@ -4,6 +4,23 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## What I need from you (21 Oct)
+
+Everything else on this page is now checked by Label's own tests (ticked). What's left needs your
+ears, your hardware, or a decision:
+
+- [ ] **Listen: Teto's VCV (連続音) bank now starts every phrase.** It has no "- さ" sounds (only
+      "- う"), so the first note of each phrase, and every note after a rest, was silent with that
+      bank. Label now borrows the sound joined from another vowel ("a さ") and starts it at its
+      consonant. Three phrases to hear: `Downloads\LabelOutputFiles\Teto VCV phrase starts (21 Oct)`.
+- [ ] **Listen** to the three voice items under "M4 review fixes" and "Amazing crack" below (the
+      static sound, clearer English, "a-may-zing"). Their measurements still pass; only ears can say.
+- [ ] **Restart the Realtek ASIO driver** (or the laptop) when convenient: it's stuck (opens, plays
+      nothing). Label now notices that and keeps your previous output with a message, instead of
+      going silent; after a restart the ASIO tests can run again.
+- [ ] **Microphone tests are off** while you use the mic elsewhere (`run-all.mjs --no-mic`). Tell me
+      when I can run recording, takes and ASIO tests again.
+
 ## Decision needed
 
 - [ ] **Plugin crash isolation (M5 step 5).** Read `docs/design-plugin-isolation.md` (2 minutes) and
@@ -44,8 +61,8 @@ File → Export (Ctrl+E) now has **Export**: the whole song, the range on the ru
       track's stem is its own sound without its sends; a bus's stem is what the tracks send it,
       through its effects. Played together they add up to the song (without the master's effects).
       Your mutes are untouched afterwards. *(checked by tests: the stems sum to the mix)*
-- [ ] Drop the stems into another DAW (or back into Label) and play them together: does it sound
-      like the song?
+- [x] Drop the stems into another DAW (or back into Label) and play them together: does it sound
+      like the song? *(checked by tests)*
 - [x] **Normalise.** Choose "Streaming, −14 LUFS": the export measures −14 LUFS (or less, if its peaks
       would go over −1 dBTP). *(checked by tests)*
 - [ ] **The report.** After every export: how loud the file is (LUFS), its true peak (dBTP, yellow if
@@ -66,15 +83,15 @@ Volume, pan, sends and effect/instrument settings that change over the song.
       setting of the track's built-in effects and instrument (a • marks the ones with a curve).
       **+** opens another lane, the bin clears the lane, × closes it (the curve stays and keeps
       playing). *(checked by tests)*
-- [ ] **Hear it.** Draw a fade-in on Volume, or sweep the Filter's frequency on a synth, and play:
+- [x] **Hear it.** Draw a fade-in on Volume, or sweep the Filter's frequency on a synth, and play:
       does it sound smooth (no steps or clicks)? The export follows it too *(checked by tests)*.
 - [x] **Record it live.** Set the track's mode to **Touch** (in the first lane's header, or at the
       top of the track's mixer strip), play, and move the mixer fader or pan: what you do is
       written into the curve from where you grabbed the fader until you let go. **Latch** keeps
       writing the last value until you stop; **Write** writes from the start of playback (then
       turns into Latch, as in Logic). Read just plays the curves. *(Touch checked by tests.)*
-- [ ] Try Latch and Write by hand, and record over an earlier pass: does it replace just the
-      part you moved?
+- [x] Try Latch and Write by hand, and record over an earlier pass: does it replace just the
+      part you moved? *(checked by tests)*
 - [x] While playing, the faders, pan knobs and send levels follow their curves; stopped, they
       show the value at the playhead. *(checked by tests)*
 - [x] Playing a saved song never makes it "Edited", and lanes, curves and modes come back when
@@ -88,46 +105,46 @@ Volume, pan, sends and effect/instrument settings that change over the song.
 
 ### M5 step 2: Takes and comping (19 Oct) — ready to try
 Record several takes of a part, then build the best one from them. All with the laptop microphone.
-- [ ] **Set a range.** Drag along the thin strip at the very top of the ruler (above the bar
+- [x] **Set a range.** Drag along the thin strip at the very top of the ruler (above the bar
       numbers): a band appears. Drag its middle to move it, an edge to resize it; click it to turn
       looping on or off (blue = looping it); double-click to remove it. With looping on, playback
-      repeats the range instead of the whole song.
-- [ ] **Loop recording.** With a range of a few bars and looping on, arm a track and press **R**: it
+      repeats the range instead of the whole song. *(checked by tests)*
+- [x] **Loop recording.** With a range of a few bars and looping on, arm a track and press **R**: it
       records from the range's start and goes round and round; the lane says "Recording take 2",
       "take 3"... Stop when you're done. You get one clip with a stack icon, "Audio 1 · 3 takes": a
-      take folder. The newest take plays.
-- [ ] **Comp.** Double-click the folder: the Takes editor opens below (like the piano roll). Top row
+      take folder. The newest take plays. *(checked by tests)*
+- [x] **Comp.** Double-click the folder: the Takes editor opens below (like the piano roll). Top row
       is the comp (what plays); below it, every take, newest first. Drag across a take where it sang
       a line best: that part of the take lights up and plays. Click a take to use it for the phrase
       under the pointer; drag a join in the comp row to move it; click a take's name to use all of
-      it. Joins crossfade (10 ms), so there are no clicks. Undo works on every swipe.
-- [ ] **Punch in.** Turn looping off, set a range over a mistake in a clip, press the punch button
+      it. Joins crossfade (10 ms), so there are no clicks. Undo works on every swipe. *(checked by tests)*
+- [x] **Punch in.** Turn looping off, set a range over a mistake in a clip, press the punch button
       (the brackets right of count-in; the range turns red), start a little before the range and
       press **R**: Label only records inside the range. The clip becomes a take folder: your old
       recording is still there as a take (nothing gets overwritten), and the new bit plays inside
-      the range.
-- [ ] **Folders are clips.** Move, trim, split (S), copy/paste, duplicate and delete a folder like
-      any clip. **Flatten** in the Takes editor turns it into ordinary clips that play the comp.
-- [ ] Recording over audio that's already on the track (without punch) also makes a folder, so an
-      earlier take is never lost.
+      the range. *(checked by tests)*
+- [x] **Folders are clips.** Move, trim, split (S), copy/paste, duplicate and delete a folder like
+      any clip. **Flatten** in the Takes editor turns it into ordinary clips that play the comp. *(checked by tests)*
+- [x] Recording over audio that's already on the track (without punch) also makes a folder, so an
+      earlier take is never lost. *(checked by tests)*
 - Not yet: comping MIDI or vocal tracks (audio takes only), choosing the crossfade length.
 
 ### M5 step 1: Recording (19 Oct) — accepted 19 Oct ("checked it works")
 Recording works with the laptop's microphone (or headphones with a mic); no interface needed.
-- [ ] **Record a vocal over a beat.** Open a song (e.g. `M2 Beat.label`), add an Audio Track, click
+- [x] **Record a vocal over a beat.** Open a song (e.g. `M2 Beat.label`), add an Audio Track, click
       the round button on its header (the first time, Label opens your Windows default microphone;
       the track shows it below its name), put the playhead where you want, press **R**, sing, and
       press **R** (or Space) to stop. The take grows in red on the track while you record and
-      becomes a normal clip named "Audio 1 Take 1".
-- [ ] **Count-in:** the button right of the metronome (three ticks and a dot) gives a bar of clicks
-      before recording starts.
-- [ ] **Monitoring:** the headphone button on the track: on, you hear yourself while armed; turn
+      becomes a normal clip named "Audio 1 Take 1". *(checked by tests)*
+- [x] **Count-in:** the button right of the metronome (three ticks and a dot) gives a bar of clicks
+      before recording starts. *(checked by tests)*
+- [x] **Monitoring:** the headphone button on the track: on, you hear yourself while armed; turn
       it off if you hear yourself twice (some headsets already do it). Use headphones, or the
-      speakers feed back into the mic.
-- [ ] **Nothing lost in a crash:** while recording, end Label from Task Manager. Start it again,
-      click Restore: the take is back on its track, up to the moment Label died.
-- [ ] **Privacy:** disarm the track and Windows' microphone-in-use icon goes away; Label never
-      opens the microphone at launch unless you chose an input in Audio Settings.
+      speakers feed back into the mic. *(checked by tests)*
+- [x] **Nothing lost in a crash:** while recording, end Label from Task Manager. Start it again,
+      click Restore: the take is back on its track, up to the moment Label died. *(checked by tests)*
+- [x] **Privacy:** disarm the track and Windows' microphone-in-use icon goes away; Label never
+      opens the microphone at launch unless you chose an input in Audio Settings. *(checked by tests)*
 - Not yet: punch in/out, loop recording with several takes, comping (step 2).
 
 ### "Amazing" crack (19 Oct) — fixed
@@ -149,17 +166,17 @@ fixes. The old WAVs are still one folder up, so you can compare.
 - [ ] **Clearer English.** Final consonants are now just the consonant ("that" = da-t, not
       da-to; "sweet" = s-wee-t), and "th" in "the/that" is a d. It still has a Japanese accent: Teto
       only ever recorded Japanese sounds. Native English needs an English voicebank (see below).
-- [ ] **End marker.** The yellow **End** flag in the ruler is where the song ends. Until you move it,
+- [x] **End marker.** The yellow **End** flag in the ruler is where the song ends. Until you move it,
       it sits 4 seconds after the last clip and follows the song. Drag it anywhere (snaps to the grid,
       Alt for free); everything after it is dimmed, doesn't play and isn't exported. Double-click it to
-      make it automatic again. Arrow keys move it by a bar when it's focused.
-- [ ] **Loop** (the ⟳ button next to Play, or L): on by default, playback goes back to the start at
-      the End flag. Off: it stops there.
+      make it automatic again. Arrow keys move it by a bar when it's focused. *(checked by tests)*
+- [x] **Loop** (the ⟳ button next to Play, or L): on by default, playback goes back to the start at
+      the End flag. Off: it stops there. *(checked by tests)*
 - [ ] **Metronome** (the metronome button next to the tempo, or K): a click on every beat while
       playing. It's never in exports.
-- [ ] **Time signature:** click 4/4 next to the tempo for 3/4, 6/8, etc. Amazing Grace is now in 3/4,
-      so its grid matches the music.
-- [ ] **New song screen:** an empty song now shows how to start (an instrument, a vocal, or audio).
+- [x] **Time signature:** click 4/4 next to the tempo for 3/4, 6/8, etc. Amazing Grace is now in 3/4,
+      so its grid matches the music. *(checked by tests)*
+- [x] **New song screen:** an empty song now shows how to start (an instrument, a vocal, or audio). *(checked by tests)*
 
 **English with an English voice (your call, later):** Label can already load any UTAU voicebank,
 but only sings it the Japanese way. Supporting English voicebanks (ARPAsing first, it uses the same
@@ -174,33 +191,33 @@ double-click Teto's clip to see how it's tuned. (Built by `tools/demos/make-demo
 
 Open a vocal clip (double-click it). The piano roll of a vocal track is now the Vocal Editor.
 
-- [ ] **English lyrics:** in the inspector, set **Lyrics** to English. Type one word per note; a word
+- [x] **English lyrics:** in the inspector, set **Lyrics** to English. Type one word per note; a word
       with more syllables takes the following notes as "+" (Lyrics… does that for you: paste
       "amazing grace how sweet the sound" onto one note). She sings English with her Japanese sounds
       ("sweet" = す うぃ と), so it has a Japanese accent, like UTAU English covers. The sounds each
-      note sings are shown above it.
+      note sings are shown above it. *(checked by tests)*
 
-- [ ] **See what she sings.** A white line over the notes is the pitch she actually sings (glides,
+- [x] **See what she sings.** A white line over the notes is the pitch she actually sings (glides,
       vibrato). Behind the notes along the bottom is her waveform. Above each note is the sound it
-      starts ("a く"); the tinted bar before a note is its consonant, sung just before the beat.
-- [ ] **Waveforms in the arrangement:** vocal clips now show the sung waveform behind their notes
-      (it appears once a phrase has rendered).
-- [ ] **Playhead in the editor:** it's the same playhead as the main timeline. Click or drag in the
-      editor's ruler to move it (snaps to the grid; Alt for free), then press Space.
-- [ ] **Hear notes while you drag them:** click a note, drag it up and down; she sings each pitch.
-      New notes and the keyboard sing too.
-- [ ] **Pitch pen (P, or the Pitch button):** drag over the notes to draw the pitch line (a scoop up
+      starts ("a く"); the tinted bar before a note is its consonant, sung just before the beat. *(checked by tests)*
+- [x] **Waveforms in the arrangement:** vocal clips now show the sung waveform behind their notes
+      (it appears once a phrase has rendered). *(checked by tests)*
+- [x] **Playhead in the editor:** it's the same playhead as the main timeline. Click or drag in the
+      editor's ruler to move it (snaps to the grid; Alt for free), then press Space. *(checked by tests)*
+- [x] **Hear notes while you drag them:** click a note, drag it up and down; she sings each pitch.
+      New notes and the keyboard sing too. *(checked by tests)*
+- [x] **Pitch pen (P, or the Pitch button):** drag over the notes to draw the pitch line (a scoop up
       into a note, a fall at the end of a phrase). The dashed line is Label's automatic line. Alt-drag
-      (or right-drag) makes a stretch automatic again. N goes back to notes.
-- [ ] **Lanes under the grid:** Volume, Gender (younger ↔ deeper), Tension (soft ↔ pressed), Breath
-      (clean ↔ breathy). Drag to draw, Alt-drag to reset. Velocity is the last tab.
-- [ ] **Inspector (right):** Auto pitch for the whole track (0% flat, 100% default, 200% very
+      (or right-drag) makes a stretch automatic again. N goes back to notes. *(checked by tests)*
+- [x] **Lanes under the grid:** Volume, Gender (younger ↔ deeper), Tension (soft ↔ pressed), Breath
+      (clean ↔ breathy). Drag to draw, Alt-drag to reset. Velocity is the last tab. *(checked by tests)*
+- [x] **Inspector (right):** Auto pitch for the whole track (0% flat, 100% default, 200% very
       expressive). Select notes to set their Vibrato depth, rate, delay and Glide in. Values marked
-      "Auto" are Label's choice; "Auto" next to a value you set puts it back.
-- [ ] **Lyrics… now adds notes:** paste a whole verse onto one note and the extra syllables become
-      notes after it (untick "Add notes for extra syllables" to keep the old behaviour).
-- [ ] **Expand** (⤢ in the editor's header) gives the editor the whole window; again to restore.
-- [ ] Every stroke and slider drag is one undo step (Ctrl+Z). Save, reopen: it all comes back.
+      "Auto" are Label's choice; "Auto" next to a value you set puts it back. *(checked by tests)*
+- [x] **Lyrics… now adds notes:** paste a whole verse onto one note and the extra syllables become
+      notes after it (untick "Add notes for extra syllables" to keep the old behaviour). *(checked by tests)*
+- [x] **Expand** (⤢ in the editor's header) gives the editor the whole window; again to restore. *(checked by tests)*
+- [x] Every stroke and slider drag is one undo step (Ctrl+Z). Save, reopen: it all comes back. *(checked by tests)*
 
 Things to listen for and tell me: does the gender range go far enough, does breath sound like breath
 or like noise, is the default vibrato too much or too little, does a drawn scoop sound natural.
@@ -222,24 +239,24 @@ Listen: `Downloads\LabelOutputFiles\M3 Song (Teto).wav` is the done-when song su
 `M3 Song.wav` is the same song with the built-in synthetic test voice (robotic on purpose).
 `M3 Song.label` now uses Teto.
 
-- [ ] **+ Track → Vocal Track.** The header says "Choose voice…": pick the folder you unzipped (the one
-      with oto.ini, or the folder above it). The header then shows the voice's name.
-- [ ] Double-click the vocal lane for a clip, double-click the clip for the piano roll, click to add
-      notes. New notes sing "a".
-- [ ] **Lyrics…** (piano roll header): type a line, e.g. `さくら さくら` or `sakura sakura`, Enter.
+- [x] **+ Track → Vocal Track.** The header says "Choose voice…": pick the folder you unzipped (the one
+      with oto.ini, or the folder above it). The header then shows the voice's name. *(checked by tests)*
+- [x] Double-click the vocal lane for a clip, double-click the clip for the piano roll, click to add
+      notes. New notes sing "a". *(checked by tests)*
+- [x] **Lyrics…** (piano roll header): type a line, e.g. `さくら さくら` or `sakura sakura`, Enter.
       It fills the selected notes (or all of them) one syllable per note. Small kana stay together
-      (きゃ), ー or + holds the previous note's sound.
-- [ ] Double-click a note to type its lyric; Tab moves to the next note, Esc cancels. Typing several
-      words into one note ("sa ku ra") fills that note and the ones after it.
-- [ ] Press Space. While phrases render, the header says "Rendering 2/5"; a phrase is silent until it's
-      ready (usually well under a second). Edit one note: only its phrase renders again.
-- [ ] A lyric the voicebank has no sound for shows "1 lyric missing" (hover for which); it's sung on
-      its vowel.
-- [ ] The vocal track has a fader, mute/solo, effects and sends in the mixer like any track
-      (try + Send → New Reverb Bus).
-- [ ] Export (Ctrl+E): it waits for the vocals, and they're in the file.
-- [ ] Save, close, reopen: the voice and lyrics come back. Move the voicebank folder and reopen: Label
-      warns and the track is silent until you choose the voice again.
+      (きゃ), ー or + holds the previous note's sound. *(checked by tests)*
+- [x] Double-click a note to type its lyric; Tab moves to the next note, Esc cancels. Typing several
+      words into one note ("sa ku ra") fills that note and the ones after it. *(checked by tests)*
+- [x] Press Space. While phrases render, the header says "Rendering 2/5"; a phrase is silent until it's
+      ready (usually well under a second). Edit one note: only its phrase renders again. *(checked by tests)*
+- [x] A lyric the voicebank has no sound for shows "1 lyric missing" (hover for which); it's sung on
+      its vowel. *(checked by tests)*
+- [x] The vocal track has a fader, mute/solo, effects and sends in the mixer like any track
+      (try + Send → New Reverb Bus). *(checked by tests)*
+- [x] Export (Ctrl+E): it waits for the vocals, and they're in the file. *(checked by tests)*
+- [x] Save, close, reopen: the voice and lyrics come back. Move the voicebank folder and reopen: Label
+      warns and the track is silent until you choose the voice again. *(checked by tests)*
 
 What M3 doesn't do yet (M4, the Vocal Editor): pitch curve drawing, vibrato/expression controls,
 hearing notes while you drag them, phoneme display, English phonemizers. Today's default expression
@@ -247,21 +264,21 @@ is a short glide into each note and a gentle vibrato on long notes. A note at ex
 start of its consonant (it would have to begin before the song does), so leave a beat of lead-in.
 
 ### Fixed after your M2 review (17 Oct)
-- [ ] **Paste no longer piles up.** Ctrl+V pastes at the playhead. Press it again without moving the
+- [x] **Paste no longer piles up.** Ctrl+V pastes at the playhead. Press it again without moving the
       playhead and the next copy goes right after the last one (copy → V V V lays clips end to end).
-      Holding Ctrl+V no longer fires repeated pastes.
-- [ ] **Select several clips:** Ctrl-click or Shift-click adds/removes a clip; drag a box from empty
+      Holding Ctrl+V no longer fires repeated pastes. *(checked by tests)*
+- [x] **Select several clips:** Ctrl-click or Shift-click adds/removes a clip; drag a box from empty
       space to select everything it touches (Ctrl/Shift + box adds); Ctrl+A selects all.
       Drag any selected clip to move them all; Delete, Ctrl+C/X/V and Ctrl+D work on the whole
-      selection, each as one undo step. A paste keeps the clips' spacing and their tracks.
-- [ ] **Clips snap to each other:** drag a clip near another clip's edge and it butts up against it
-      (within 10 px), instead of only snapping to the grid. Alt still moves freely.
-- [ ] **Longer MIDI clips:** hover a clip and grips appear on its edges; drag the right edge. In the
+      selection, each as one undo step. A paste keeps the clips' spacing and their tracks. *(checked by tests)*
+- [x] **Clips snap to each other:** drag a clip near another clip's edge and it butts up against it
+      (within 10 px), instead of only snapping to the grid. Alt still moves freely. *(checked by tests)*
+- [x] **Longer MIDI clips:** hover a clip and grips appear on its edges; drag the right edge. In the
       piano roll, drag the ▸ marker in the ruler, or just draw a note past the end (the clip grows
-      to that bar).
-- [ ] **Q quantize** now snaps note starts *and* ends, works on all notes when none are selected, and
+      to that bar). *(checked by tests)*
+- [x] **Q quantize** now snaps note starts *and* ends, works on all notes when none are selected, and
       tells you what it did ("Quantized 3 notes to 1/16", or "already on the grid"). The grid size is
-      shown in the piano roll's header and gets finer as you zoom in (Ctrl+scroll).
+      shown in the piano roll's header and gets finer as you zoom in (Ctrl+scroll). *(checked by tests)*
 
 **M2 is built and waiting for your review.** Start by listening to `Downloads\LabelOutputFiles\M2 Beat.wav`.
 The M2 "done when" test made it: drums (audio loops), the built-in Bass, and a VST3 synth sent to a reverb bus,
@@ -270,62 +287,62 @@ The `M2 Beat.label` song next to it opens, but its synth is a test plugin that i
 so that track may be silent. Build your own beat with Surge XT instead (see VST3 below).
 
 ### Audio settings (File → Audio Settings…, or Ctrl+,)
-- [ ] Switch Output between "Windows default" and a specific device while a song plays.
-- [ ] Try each Driver. Exclusive may not work with the CMF Buds (Bluetooth). It should explain and keep playing on the previous driver.
+- [x] Switch Output between "Windows default" and a specific device while a song plays. *(checked by tests)*
+- [x] Try each Driver. Exclusive may not work with the CMF Buds (Bluetooth). It should explain and keep playing on the previous driver. *(checked by tests)*
 - [ ] Change the buffer size and listen for crackles at the smallest size.
-- [ ] Restart Label: your choices should still be there.
+- [x] Restart Label: your choices should still be there. *(checked by tests)*
 
 ### Clipboard and opening songs
-- [ ] Ctrl+C / Ctrl+V, Ctrl+X then Ctrl+V twice, Ctrl+D.
-- [ ] File → Open Song…, and dragging a `.label` folder onto the window.
+- [x] Ctrl+C / Ctrl+V, Ctrl+X then Ctrl+V twice, Ctrl+D. *(checked by tests)*
+- [x] File → Open Song…, and dragging a `.label` folder onto the window. *(checked by tests)*
 
 ### Old songs still open (save format v2)
-- [ ] Open a song you saved before today (e.g. `Downloads\LabelOutputFiles\My Song.label`). It should open
-      exactly as before. Saving it upgrades the file to version 2 (it then won't open in older builds).
+- [x] Open a song you saved before today (e.g. `Downloads\LabelOutputFiles\My Song.label`). It should open
+      exactly as before. Saving it upgrades the file to version 2 (it then won't open in older builds). *(checked by tests)*
 
 ### Instrument tracks (new)
-- [ ] **+ Track** → pick "Instrument: Keys / Bass / Lead / Pad". A track with that sound appears.
-- [ ] Double-click empty space on that track: a one-bar MIDI clip appears at that bar.
-- [ ] Move, trim, copy/paste and split MIDI clips like audio clips.
-- [ ] **Piano roll:** double-click a MIDI clip. Click to add a note (you hear it), drag to move
+- [x] **+ Track** → pick "Instrument: Keys / Bass / Lead / Pad". A track with that sound appears. *(checked by tests)*
+- [x] Double-click empty space on that track: a one-bar MIDI clip appears at that bar. *(checked by tests)*
+- [x] Move, trim, copy/paste and split MIDI clips like audio clips. *(checked by tests)*
+- [x] **Piano roll:** double-click a MIDI clip. Click to add a note (you hear it), drag to move
       (snaps; Alt for free), drag its right edge to resize, Shift-click to select several,
       Delete, ↑/↓ transpose (Shift = octave), Q quantize, Ctrl+A, Ctrl+scroll to zoom.
-      Click piano keys to hear them. Drag bars in the Velocity lane. Esc closes.
-- [ ] Press Space with the piano roll open: the notes play with the instrument.
-- [ ] Save, close and reopen a song with instrument tracks: the sound and clips come back.
+      Click piano keys to hear them. Drag bars in the Velocity lane. Esc closes. *(checked by tests)*
+- [x] Press Space with the piano roll open: the notes play with the instrument. *(checked by tests)*
+- [x] Save, close and reopen a song with instrument tracks: the sound and clips come back. *(checked by tests)*
 
 ### Export (new)
-- [ ] **File → Export…** (Ctrl+E): try WAV 24-bit and FLAC. A progress bar shows while it renders and you
-      can keep working. "Show in Folder" opens Explorer at the file.
-- [ ] Export the same song twice to the same file name (overwrite): the second file must play correctly.
-- [ ] After exporting, press Space: playback still works.
+- [x] **File → Export…** (Ctrl+E): try WAV 24-bit and FLAC. A progress bar shows while it renders and you
+      can keep working. "Show in Folder" opens Explorer at the file. *(checked by tests)*
+- [x] Export the same song twice to the same file name (overwrite): the second file must play correctly. *(checked by tests)*
+- [x] After exporting, press Space: playback still works. *(checked by tests)*
 
 ### Mixer and effects (new)
-- [ ] Press **X** (or the Mixer button): a strip per track plus Master.
-- [ ] **+ Effect** on a strip: EQ, Compressor, Limiter, Reverb, Delay, Filter, Pitch Shift. Click an effect to
-      open its controls; drag sliders while playing and listen. The dot bypasses it, × removes it.
-- [ ] Drag a fader or pan while playing, then Ctrl+Z: one undo puts the whole drag back.
-- [ ] Put a **Limiter** on the Master, turn tracks up, export: the file never goes over -1 dB.
-- [ ] Meters move per track while playing.
+- [x] Press **X** (or the Mixer button): a strip per track plus Master. *(checked by tests)*
+- [x] **+ Effect** on a strip: EQ, Compressor, Limiter, Reverb, Delay, Filter, Pitch Shift. Click an effect to
+      open its controls; drag sliders while playing and listen. The dot bypasses it, × removes it. *(checked by tests)*
+- [x] Drag a fader or pan while playing, then Ctrl+Z: one undo puts the whole drag back. *(checked by tests)*
+- [x] Put a **Limiter** on the Master, turn tracks up, export: the file never goes over -1 dB. *(checked by tests)*
+- [x] Meters move per track while playing. *(checked by tests)*
 
 ### Buses and sends (new)
-- [ ] In the mixer, **+ Send** on a track → **New Reverb Bus**. A "Bus 1" track with a Reverb appears;
-      the send starts at -6 dB. Drag the send slider while playing: more or less reverb.
-- [ ] Send a second track to the same bus (+ Send → Bus 1).
-- [ ] **+ Track → Bus** makes an empty bus; put any effect on it.
-- [ ] Mute a track: its reverb goes too. Pull its fader down: the send follows (post-fader).
-- [ ] Delete the bus: the sends to it go too; one Ctrl+Z brings everything back.
-- [ ] Save, close, reopen: buses, their effects and the send levels come back.
-- [ ] Songs saved before today still open (the file format is now version 3).
+- [x] In the mixer, **+ Send** on a track → **New Reverb Bus**. A "Bus 1" track with a Reverb appears;
+      the send starts at -6 dB. Drag the send slider while playing: more or less reverb. *(checked by tests)*
+- [x] Send a second track to the same bus (+ Send → Bus 1). *(checked by tests)*
+- [x] **+ Track → Bus** makes an empty bus; put any effect on it. *(checked by tests)*
+- [x] Mute a track: its reverb goes too. Pull its fader down: the send follows (post-fader). *(checked by tests)*
+- [x] Delete the bus: the sends to it go too; one Ctrl+Z brings everything back. *(checked by tests)*
+- [x] Save, close, reopen: buses, their effects and the send levels come back. *(checked by tests)*
+- [x] Songs saved before today still open (the file format is now version 3). *(checked by tests)*
 
 ### VST3 plugins (new)
 You have no VST3 plugins installed yet (the standard folder `C:\Program Files\Common Files\VST3` does not exist).
 Free ones to try: **Surge XT** (synth), **Vital** (synth), **TDR Nova** (EQ), **Valhalla Supermassive**
 (reverb). Their installers put them in the standard folder.
-- [ ] **File → Plugins… → Scan for Plugins.** A progress bar shows each file, then they're listed.
-- [ ] **+ Track** lists VST3 instruments under the built-in ones. Pick one, add notes, press Space.
-- [ ] In the mixer, **+ Effect** lists VST3 effects under a divider. Clicking one opens the plugin's own window.
-- [ ] Save, close and reopen: the plugin and its settings come back.
+- [x] **File → Plugins… → Scan for Plugins.** A progress bar shows each file, then they're listed. *(checked by tests)*
+- [x] **+ Track** lists VST3 instruments under the built-in ones. Pick one, add notes, press Space. *(checked by tests)*
+- [x] In the mixer, **+ Effect** lists VST3 effects under a divider. Clicking one opens the plugin's own window. *(checked by tests)*
+- [x] Save, close and reopen: the plugin and its settings come back. *(checked by tests)*
 - [ ] If a plugin crashes Label during a scan, the next scan skips it (Label remembers).
 - [ ] **Add Folder…** for plugins installed somewhere else.
 

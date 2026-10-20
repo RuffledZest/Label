@@ -165,6 +165,15 @@ Tracktion's default wave output), Audio Settings UI. Tests: tests/e2e/asio-test.
 Realtek ASIO), settings-test output pairs.
 Imports copy files on a worker thread (Session::importFiles, Project::prepareImport/placeImport). Rule learned: e2e tests that touch audio settings must
 put back exactly what they found (they're the owner's real settings).
+Test sweep (20-21 Oct): every open item in docs/TESTING-NEXT.md that a test can check now has one.
+Fixes it found: a recorded automation pass bent the curve after it (automation::PassKeeper puts a
+point back on the earlier curve); a stuck driver (Realtek ASIO) opened without sound and left the
+user silent (DawEngine::deviceIsRunning, also at launch); switching outputs stopped playback
+(DawEngine::resumePlayback); Teto's VCV bank has no "- さ" phrase starts, so phrase starts were
+silent (Phonemizer borrows "a さ" from its consonant, Unit::borrowed). Rules learned: Tracktion
+clears a parameter's recording flag before it writes a latch pass (wait for the record manager);
+Tracktion stops the transport when the device restarts, up to ~1.5 s later. Microphone suites
+skip with `run-all.mjs --no-mic` (the owner may be using the mic).
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

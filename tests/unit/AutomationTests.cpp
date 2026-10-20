@@ -336,6 +336,106 @@ TEST_CASE ("moving a control while playing in touch mode writes it into the curv
     CHECK ((automation::modeOf (*s.track) == te::AutomationMode::touch));
 }
 
+TEST_CASE ("latch keeps writing after the control is let go, write replaces the pass, and a touch pass replaces only what it touched")
+{
+    te::test_utilities::EnginePlayer player (engine(), { .sampleRate = 44100.0, .blockSize = 512, .inputChannels = 0, .outputChannels = 2,
+                                                         .inputNames = {}, .outputNames = {} });
+    ToneSong s;
+    auto& edit = s.song->getEdit();
+    auto& transport = edit.getTransport();
+    edit.getAutomationRecordManager().setReadingAutomation (true);
+    edit.getAutomationRecordManager().setWritingAutomation (true);
+    transport.ensureContextAllocated();
+    edit.dispatchPendingUpdatesSynchronously();
+    automation::PassKeeper keeper (edit); // as Session has one
+    keeper.watch();
+
+    auto& volume = s.volume();
+    const auto pump = [&] (double seconds)
+    {
+        for (int i = 0; i < (int) (seconds * 10); ++i)
+        {
+            player.process (4410);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+        }
+    };
+    const auto at = [&] (double seconds) { return volume.getCurve().getValueAt (tracktion::TimePosition::fromSeconds (seconds), -1.0f); };
+
+    // One pass from the start: grab the control at 0.3 s, move it, let go at 0.8 s, stop at 1.4 s.
+    const auto pass = [&] (float value)
+    {
+        transport.setPosition (tracktion::TimePosition());
+        transport.play (false);
+        pump (0.3);
+        volume.parameterChangeGestureBegin();
+        for (int i = 0; i < 5; ++i)
+        {
+            volume.setParameter (value, juce::sendNotificationSync);
+            pump (0.1);
+        }
+        volume.parameterChangeGestureEnd();
+        pump (0.6);
+        transport.stop (false, false);
+        REQUIRE (waitFor ([&] { return ! transport.isPlaying() && ! edit.getAutomationRecordManager().isRecordingAutomation(); }));
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (100); // the keeper restores a moment after
+    };
+
+    // An earlier pass: a flat line at 0.9 over the whole tone.
+    const auto earlier = [&] { REQUIRE (automation::setPoints (volume, flat ({ 0.0, 0.9, 0.0, 2.0, 0.9, 0.0 }), nullptr)); };
+
+    SUBCASE ("touch: the curve goes back to the earlier pass once the control is let go")
+    {
+        earlier();
+        automation::setMode (*s.track, te::AutomationMode::touch);
+        pass (0.3f);
+        CHECK (at (0.1) == doctest::Approx (0.9f).epsilon (0.02));
+        CHECK (at (0.6) == doctest::Approx (0.3f).epsilon (0.1));
+        CHECK (at (1.3) == doctest::Approx (0.9f).epsilon (0.02));
+        CHECK (at (1.9) == doctest::Approx (0.9f).epsilon (0.02));
+        CHECK ((automation::modeOf (*s.track) == te::AutomationMode::touch));
+    }
+
+    SUBCASE ("latch: the last value holds until playback stops; the earlier pass is kept after that")
+    {
+        earlier();
+        automation::setMode (*s.track, te::AutomationMode::latch);
+        pass (0.3f);
+        CHECK (at (0.1) == doctest::Approx (0.9f).epsilon (0.02));
+        CHECK (at (0.6) == doctest::Approx (0.3f).epsilon (0.1));
+        CHECK (at (1.2) == doctest::Approx (0.3f).epsilon (0.1)); // let go at 0.8 s, still the held value
+        CHECK (at (1.9) == doctest::Approx (0.9f).epsilon (0.02)); // after the stop: untouched
+        CHECK ((automation::modeOf (*s.track) == te::AutomationMode::latch));
+    }
+
+    SUBCASE ("write: the whole pass is written from where playback started, then the track is in latch")
+    {
+        earlier();
+        volume.setParameter (0.5f, juce::sendNotificationSync);
+        automation::setMode (*s.track, te::AutomationMode::write);
+        pass (0.3f);
+        CHECK (at (0.1) == doctest::Approx (0.5f).epsilon (0.1));  // written before the control was touched
+        CHECK (at (0.6) == doctest::Approx (0.3f).epsilon (0.1));
+        CHECK (at (1.9) == doctest::Approx (0.9f).epsilon (0.02)); // after the stop: untouched
+        // Tracktion's rule (as in most DAWs): after a write pass the track latches, so the next
+        // pass doesn't wipe the whole song again.
+        CHECK ((automation::modeOf (*s.track) == te::AutomationMode::latch));
+    }
+
+    SUBCASE ("each pass is one undo step")
+    {
+        earlier();
+        auto& um = edit.getUndoManager();
+        um.beginNewTransaction();
+        automation::setMode (*s.track, te::AutomationMode::latch);
+        pass (0.3f);
+        um.beginNewTransaction();
+        REQUIRE (um.undo());
+        CHECK (volume.getCurve().getNumPoints() == 2); // the pass and the point after it, together
+        CHECK (at (0.6) == doctest::Approx (0.9f).epsilon (0.02));
+        CHECK (at (1.2) == doctest::Approx (0.9f).epsilon (0.02));
+    }
+}
+
 TEST_CASE ("bent curves play the values the lane draws (the same samples as tests/ui/automation.test.ts)")
 {
     ToneSong s;

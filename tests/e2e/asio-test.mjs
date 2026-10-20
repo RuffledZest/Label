@@ -1,7 +1,8 @@
 // ASIO (needs an ASIO driver; skipped without one): Audio Settings offers ASIO; switching to it
 // opens the interface (no "Windows default" to follow), playback runs and the meters move, arming
 // a track opens the interface's inputs and recording through it makes a take; the driver's own
-// settings window is offered when it has one. The audio settings the machine had are put back.
+// settings window is offered when it has one. A driver that opens but sends no audio is refused
+// (Label stays on the previous output). The audio settings the machine had are put back.
 // Usage: node asio-test.mjs (app running with the DevTools port)
 import { connect, sleep } from "./cdp.mjs";
 
@@ -21,6 +22,24 @@ if (!before.drivers.includes("ASIO")) {
 try {
   await app.send({ type: "project.new", discardChanges: true });
   const set = await app.send({ type: "audio.set", driver: "ASIO" });
+
+  // A driver that opens but never plays (Realtek ASIO gets into this state) must not leave the
+  // user in silence: Label says so and stays on the previous output, which still plays.
+  if (!set.ok && /isn't playing any sound/.test(set.error ?? "")) {
+    const kept = (await options()).current;
+    check("a stuck ASIO driver is refused with a reason, keeping the previous output",
+      kept.driver === before.current.driver && kept.device === before.current.device, set.error);
+    await app.evaluate(`window.__ticks = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__ticks.push(t)); true`);
+    await app.send({ type: "transport.seek", time: 0 });
+    await app.send({ type: "transport.play" });
+    await sleep(1000);
+    await app.send({ type: "transport.stop" });
+    const moved = (await app.evaluate("window.__ticks")).some((x) => x.position > 0.3);
+    check("…and playback still runs on it", moved);
+    console.log("SKIP  ASIO playback and recording: the driver on this machine isn't sending audio right now (restart it to test)");
+    throw "skip";
+  }
+
   const asio = await options();
   check("Audio Settings switches to ASIO", set.ok && asio.current?.driver === "ASIO", set.error ?? JSON.stringify(asio.current));
   check("…the interface is input and output, with no Windows default to follow",
@@ -68,6 +87,8 @@ try {
     check("recording through ASIO makes a take", rec.ok && take && take.length > 0.8, rec.error ?? JSON.stringify(take?.length));
     await app.send({ type: "track.setArm", id: audio.id, on: false });
   }
+} catch (e) {
+  if (e !== "skip") throw e;
 } finally {
   // Back to how this machine was set up.
   const c = before.current;

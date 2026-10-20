@@ -36,7 +36,15 @@ spawnSync(unitTests, ["--make-test-voice", path.join(work, "voice", "Label Test 
 fs.rmSync(recovery, { recursive: true, force: true });
 
 const output = [];
+// LABEL_TEST_NO_MIC=1 (or --no-mic): skip the suites that open a microphone (recording, takes,
+// ASIO inputs), e.g. while the owner is using the mic in another app.
+const noMic = process.argv.includes("--no-mic") || !!process.env.LABEL_TEST_NO_MIC;
+const usesMic = new Set(["asio-test.mjs", "record-test.mjs", "takes-test.mjs"]);
 const run = (script, ...args) => {
+  if (noMic && usesMic.has(script)) {
+    console.log(`\n── ${script}\nSKIP  uses the microphone (--no-mic)`);
+    return;
+  }
   const r = spawnSync(process.execPath, [path.join(here, script), ...args], { encoding: "utf8" });
   const text = (r.stdout ?? "") + (r.stderr ?? "");
   console.log(`\n── ${script}\n${text.trim()}`);

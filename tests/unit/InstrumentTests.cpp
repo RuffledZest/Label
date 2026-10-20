@@ -121,6 +121,50 @@ TEST_CASE ("a version 1 project is migrated and opens")
     }
 }
 
+TEST_CASE ("a song saved at every earlier format version opens, and saves back as the current one")
+{
+    for (int version = 2; version <= format::currentVersion; ++version)
+    {
+        INFO ("version " << version);
+        TempFolder temp;
+        const auto bundle = temp.dir.getChildFile ("Old Song.label");
+        writeSine (bundle.getChildFile ("audio/Drums.wav"), 1.0);
+
+        // The fields every version since 2 has had; later versions only add optional ones.
+        bundle.getChildFile ("project.json").replaceWithText (R"({
+          "format": "label-project", "version": )" + juce::String (version) + R"(, "savedWith": "Label 0.0.1",
+          "tempo": { "bpm": 96.0, "timeSignature": [4, 4] }, "master": { "volumeDb": -1.0 },
+          "tracks": [ { "kind": "audio", "name": "Drums", "colour": "#5B8DEF", "mute": false, "solo": false,
+                        "volumeDb": -2.0, "pan": 0.25, "plugins": [], "sends": [],
+                        "clips": [ { "kind": "audio", "name": "Drums", "source": "audio/Drums.wav", "start": 0.5, "length": 1.0, "offset": 0.0, "gainDb": 0.0 } ] } ]
+        })");
+
+        juce::String error;
+        juce::StringArray warnings;
+        auto song = Project::open (engine(), bundle, error, warnings);
+        REQUIRE_MESSAGE (song != nullptr, error);
+        CHECK (warnings.isEmpty());
+
+        auto tracks = te::getAudioTracks (song->getEdit());
+        REQUIRE (tracks.size() == 1);
+        CHECK (tracks[0]->getClips().size() == 1);
+        CHECK (tracks[0]->getVolumePlugin()->getVolumeDb() == doctest::Approx (-2.0f));
+        CHECK (song->getEdit().tempoSequence.getTempo (0)->getBpm() == doctest::Approx (96.0));
+
+        REQUIRE (song->save().wasOk());
+        juce::var saved;
+        REQUIRE (juce::JSON::parse (bundle.getChildFile ("project.json").loadFileAsString(), saved).wasOk());
+        CHECK ((int) saved["version"] == format::currentVersion);
+    }
+
+    // A song from a newer Label is refused rather than opened with parts missing.
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("format", format::formatName);
+    o->setProperty ("version", format::currentVersion + 1);
+    juce::var newer (o);
+    CHECK (format::migrate (newer).failed());
+}
+
 TEST_CASE ("every preset plays a chord at a healthy level (audible, with headroom)")
 {
     for (const auto& preset : instruments::presets())

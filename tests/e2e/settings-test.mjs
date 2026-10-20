@@ -46,6 +46,31 @@ try {
   now = await options();
   check("now on that device, not following Windows", now.current?.device === specific && now.current?.followsSystem === false, now.current?.device);
 
+  // Switching outputs while a song plays: it carries on, on the new output, with sound.
+  await app.send({ type: "project.new", discardChanges: true });
+  const synth = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+  const notes = await app.send({ type: "clip.addMidi", trackId: synth.id, start: 0, length: 8 });
+  await app.send({ type: "clip.setNotes", id: notes.id, notes: [60, 64, 67].map((pitch) => ({ pitch, start: 0, length: 16, velocity: 100 })) });
+  await app.evaluate(`window.__ticks = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__ticks.push(t)); true`);
+  await app.send({ type: "transport.seek", time: 0 });
+  await app.send({ type: "transport.play" });
+  await sleep(600);
+  const switched = await app.send({ type: "audio.set", followSystem: true });
+  // A new device (here maybe a new sample rate) takes Tracktion a moment to restart on; the
+  // song then carries on from where it was.
+  const switchedAt = await app.evaluate("window.__ticks.length");
+  let ticks = [];
+  for (const end = Date.now() + 4000; Date.now() < end; await sleep(200)) {
+    ticks = (await app.evaluate("window.__ticks")).slice(switchedAt);
+    if (ticks.length > 2 && ticks[ticks.length - 1].position > ticks[0].position + 0.5) break;
+  }
+  const moved = ticks.length > 2 && ticks[ticks.length - 1].position > ticks[0].position + 0.5;
+  check("switching output while playing keeps playing, with sound", switched.ok && moved && Math.max(-100, ...ticks.map((t) => Math.max(...t.peakDb))) > -40,
+    `${switched.error ?? ""} ${ticks.length} ticks, ${ticks[0]?.position?.toFixed(2)} -> ${ticks[ticks.length - 1]?.position?.toFixed(2)} s`);
+  await app.send({ type: "transport.stop" });
+  await app.send({ type: "project.new", discardChanges: true });
+  check("…and back to the chosen output", (await app.send({ type: "audio.set", followSystem: false, device: specific })).ok && (await options()).current?.device === specific);
+
   // The choice survives a relaunch.
   app.close(); kill(); await sleep(1500);
   app = await launch();

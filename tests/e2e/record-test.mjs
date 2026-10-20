@@ -137,5 +137,38 @@ await app.send({ type: "track.setArm", id: s.tracks[0].id, on: false });
 const opts = (await app.send({ type: "audio.options" })).options;
 check("disarming the last track closes the microphone again", opts.current?.input === null, `input=${opts.current?.input}`);
 
+// Monitoring: the headphone switch on the header turns hearing the input on and off.
+const tid = s.tracks[0].id;
+await app.send({ type: "track.setArm", id: tid, on: true });
+await waitFor(async () => app.evaluate(`!!document.querySelector(".toggle-monitor")`));
+const monitoring = !!(await state(app)).tracks[0].monitor;
+await app.evaluate(`document.querySelector(".toggle-monitor").click()`);
+const flipped = await waitFor(async () => !!(await state(app)).tracks[0].monitor === !monitoring);
+await app.evaluate(`document.querySelector(".toggle-monitor").click()`);
+const back = await waitFor(async () => !!(await state(app)).tracks[0].monitor === monitoring);
+check("the monitor switch turns hearing the input on and off", flipped && back,
+  `${monitoring} -> ${await app.evaluate(`document.querySelector(".toggle-monitor").getAttribute("aria-pressed")`)}`);
+
+// Count-in: a bar of clicks first, then the take starts at the playhead.
+await app.evaluate(`document.querySelector(".count-in").click()`);
+check("the count-in button turns it on", await waitFor(async () => (await state(app)).countIn === true));
+s = await state(app);
+const bar = (60 / s.bpm) * s.timeSignature[0];
+const from = Math.ceil(Math.max(...s.tracks[0].clips.map((c) => c.start + c.length))) + 2;
+await app.send({ type: "transport.seek", time: from });
+await pressR(app);
+await waitFor(async () => (await state(app)).recording === true);
+await sleep((bar + 1.5) * 1000);
+await pressR(app);
+await waitFor(async () => (await state(app)).recording === false);
+await waitFor(async () => (await state(app)).tracks[0].clips.length === 3);
+s = await state(app);
+const counted = s.tracks[0].clips.find((c) => c.start > from - 1);
+check("with count-in, the take starts at the playhead after a bar of clicks", !!counted && Math.abs(counted.start - from) < 0.3 && counted.length < bar + 1.2,
+  counted ? `bar ${bar.toFixed(2)} s; take ${counted.start.toFixed(2)}+${counted.length.toFixed(2)}` : "no take");
+await app.evaluate(`document.querySelector(".count-in").click()`);
+await waitFor(async () => (await state(app)).countIn === false);
+await app.send({ type: "track.setArm", id: tid, on: false });
+
 app.close();
 kill();

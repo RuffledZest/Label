@@ -48,6 +48,26 @@ const measured = reply.files?.[0];
 check("the reply reports the file's loudness", measured && typeof measured.lufs === "number" && measured.lufs < -5 && measured.lufs > -40 && typeof measured.truePeak === "number",
   JSON.stringify(measured));
 
+// FLAC: lossless, so as loud as the WAV (within the pad's own render-to-render variation: its
+// oscillators start at random phases).
+const flacOut = path.join(scratch, "Pad export.flac");
+fs.rmSync(flacOut, { force: true });
+const flac = await app.send({ type: "project.export", format: "flac", bitDepth: 24, sampleRate: 48000, path: flacOut });
+const flacHead = fs.existsSync(flacOut) ? fs.readFileSync(flacOut).subarray(0, 4).toString("latin1") : "";
+check("FLAC export writes a FLAC file as loud as the WAV", flac.ok && flacHead === "fLaC" && Math.abs((flac.files?.[0]?.lufs ?? 99) - measured.lufs) < 1,
+  flac.error ?? `${flacHead} ${flac.files?.[0]?.lufs}`);
+
+// Exporting over an earlier file replaces it whole (a shorter song mustn't leave the old tail).
+const firstSize = fs.statSync(out).size;
+await app.send({ type: "clip.trim", id: c.id, start: 0, length: 2 });
+const again = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: out });
+const againBytes = fs.readFileSync(out);
+const riffSize = againBytes.readUInt32LE(4) + 8;
+check("exporting again to the same file replaces it, whole and readable", again.ok && againBytes.subarray(0, 4).toString("latin1") === "RIFF"
+  && riffSize === againBytes.length && againBytes.length < firstSize && typeof again.files?.[0]?.lufs === "number",
+  `${firstSize} → ${againBytes.length} bytes, header says ${riffSize}`);
+await app.send({ type: "edit.undo" });
+
 // The range, exactly: 2 s of 24-bit stereo at 48 kHz.
 const rangeOut = path.join(scratch, "Pad range.wav");
 fs.rmSync(rangeOut, { force: true });

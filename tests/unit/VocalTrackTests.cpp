@@ -1,9 +1,12 @@
 // Vocal tracks in a song: the VocalPlugin, the render cache, saving and opening.
 #include "TestHelpers.h"
 #include "TestVoice.h"
+#include "daw/Effects.h"
+#include "daw/Exporter.h"
 #include "daw/Instruments.h"
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
+#include "daw/Sends.h"
 #include "daw/Vocals.h"
 
 using namespace label;
@@ -99,6 +102,75 @@ TEST_CASE ("a vocal track sings where its notes are, after rendering")
     CHECK (peakBetween (audio, rate, 1.1, 2.4) > 0.05f);    // singing
     CHECK (peakBetween (audio, rate, 1.1, 2.4) < 1.0f);     // and not clipping
     CHECK (peakBetween (audio, rate, 2.8, 3.5) < 1.0e-3f);  // quiet after the last note
+}
+
+TEST_CASE ("a vocal track mixes like any track: fader, mute, effects and sends")
+{
+    TempFolder temp;
+    auto s = makeVocalSong();
+    auto& edit = s.song->getEdit();
+    CHECK (vocals::updateRenderer (*s.track).isEmpty());
+    REQUIRE (waitFor ([&] { return s.vocal->getRenderer().getStatus().isReady(); }, 30000));
+
+    // Label's own exporter: it follows mute (Tracktion's renderToFile ignores it).
+    int n = 0;
+    const auto render = [&]
+    {
+        const auto out = temp.dir.getChildFile ("mix" + juce::String (++n) + ".wav");
+        Exporter exporter;
+        Exporter::Settings settings;
+        settings.bitDepth = 32;
+        bool done = false;
+        exporter.start (edit, settings, out, [] (float) {}, [&] (juce::Result r, juce::File)
+        {
+            CHECK_MESSAGE (r.wasOk(), r.getErrorMessage());
+            done = true;
+        });
+        REQUIRE (waitFor ([&] { return done; }, 30000));
+        return readAudio (out);
+    };
+    const double rate = 48000.0;
+
+    const auto full = render();
+    const auto sung = peakBetween (full, rate, 1.1, 2.4);
+    REQUIRE (sung > 0.05f);
+
+    SUBCASE ("the fader turns it down")
+    {
+        s.track->getVolumePlugin()->setVolumeDb (-12.0f);
+        CHECK (peakBetween (render(), rate, 1.1, 2.4) == doctest::Approx (sung * juce::Decibels::decibelsToGain (-12.0f)).epsilon (0.1));
+    }
+
+    SUBCASE ("mute silences it")
+    {
+        s.track->setMute (true);
+        CHECK (peakBetween (render(), rate, 1.1, 2.4) < 1.0e-4f);
+    }
+
+    SUBCASE ("an effect after the voice processes it")
+    {
+        auto filter = effects::create (edit, "filter");
+        REQUIRE (filter != nullptr);
+        instruments::appendUserPlugin (*s.track, filter);
+        CHECK (instruments::userPlugins (*s.track).size() == 1);
+        CHECK (vocals::pluginOf (*s.track) == s.vocal); // the voice stays the track's source
+        filter->getAutomatableParameterByID ("frequency")->setParameter (200.0f, juce::sendNotificationSync);
+        CHECK (peakBetween (render(), rate, 1.1, 2.4) < sung * 0.7f); // a voice through a 200 Hz low-pass
+    }
+
+    SUBCASE ("a send to a reverb bus rings on after the voice stops, and goes with mute")
+    {
+        CHECK (peakBetween (full, rate, 2.8, 3.5) < 1.0e-3f);
+        auto bus = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+        sends::makeBus (*bus, 0);
+        instruments::appendUserPlugin (*bus, effects::create (edit, "reverb"));
+        REQUIRE (sends::addSend (*s.track, 0, 0.0f) != nullptr);
+        CHECK (peakBetween (render(), rate, 2.8, 3.5) > 1.0e-3f);
+
+        s.track->setMute (true);
+        const auto muted = render();
+        CHECK (muted.getMagnitude (0, 0, muted.getNumSamples()) < 1.0e-4f);
+    }
 }
 
 TEST_CASE ("the render cache reuses phrases: moving one renders nothing new")

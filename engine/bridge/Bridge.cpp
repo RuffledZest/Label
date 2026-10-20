@@ -112,6 +112,10 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
         if (onUiReady)
             onUiReady();
 
+        // What launch found about the audio device (e.g. the saved one didn't play).
+        if (const auto notice = daw.takeStartupNotice(); notice.isNotEmpty())
+            emit ("app.notice", makeObject ({ { "message", notice } }));
+
         return reply (makeObject ({ { "ok", true } }));
     }
 

@@ -14,6 +14,9 @@ struct Unit
     juce::String alias;
     size_t firstNote = 0, lastNote = 0;
     bool consonantOnly = false;     // see VocalNote::consonantOnly
+    /** A sound joined from another vowel ("a さ"), borrowed where the bank has no fresh start
+        ("- さ" or "さ"): it plays from its consonant, leaving out the vowel it was joined from. */
+    bool borrowed = false;
 };
 
 /** The Japanese phonemizer: picks a voicebank sound for each note of a phrase.
@@ -28,6 +31,10 @@ struct Unit
 
     A consonant-only note (English) leaves no vowel behind, so the sound after it starts
     fresh ("- た"), not from a vowel that wasn't sung.
+
+    Some VCV banks have no fresh starts at all (Teto's 連続音 has only "- う"), which left the
+    first note of every phrase silent. Then the lyric joined from any vowel ("a さ", "i さ", ...)
+    is borrowed and starts at its consonant (Unit::borrowed).
 
     If nothing matches, it falls back to the lyric's plain vowel ("あ") so the line
     keeps going, and adds the lyric to `missing`. */

@@ -83,11 +83,100 @@ namespace
     {
         return (v.isDouble() || v.isInt() || v.isInt64()) ? v : juce::var();
     }
+
+    /** How long a device may take to start calling back after it opens. Working devices start
+        within a few blocks (well under 100 ms); this is only reached when one is stuck. */
+    constexpr int startTimeoutMs = 1500;
+}
+
+/** Counts the device's audio callbacks, so Label can tell a device that opened from one that
+    plays: a stuck driver (seen with Realtek ASIO) opens without error and then never calls back,
+    which would leave the user in silence. Audio thread: one atomic increment, outputs zeroed
+    (JUCE adds every callback's output together). */
+struct DawEngine::CallbackCounter final : juce::AudioIODeviceCallback
+{
+    std::atomic<std::uint64_t> blocks { 0 };
+
+    void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputs, int numOutputs,
+                                           int numSamples, const juce::AudioIODeviceCallbackContext&) override
+    {
+        for (int i = 0; i < numOutputs; ++i)
+            if (outputs[i] != nullptr)
+                juce::FloatVectorOperations::clear (outputs[i], numSamples);
+
+        blocks.fetch_add (1, std::memory_order_relaxed);
+    }
+
+    void audioDeviceAboutToStart (juce::AudioIODevice*) override {}
+    void audioDeviceStopped() override {}
+};
+
+std::vector<te::TransportControl*> DawEngine::playingTransports()
+{
+    std::vector<te::TransportControl*> playing;
+
+    for (auto* transport : te::TransportControl::getAllActiveTransports (engine))
+        if (transport->isPlaying() && ! transport->isRecording())
+            playing.push_back (transport);
+
+    return playing;
+}
+
+void DawEngine::resumePlayback (std::vector<te::TransportControl*> transports)
+{
+    if (transports.empty())
+        return;
+
+    toResume = std::move (transports);
+    resumeChecks = 0;
+    resumeStopped();
+    resumeTimer.startTimer (50);
+}
+
+void DawEngine::resumeStopped()
+{
+    // Only transports still open (a song closed meanwhile is gone from the list).
+    const auto active = te::TransportControl::getAllActiveTransports (engine);
+
+    for (auto* transport : toResume)
+        if (active.contains (transport) && ! transport->isPlaying() && ! transport->isRecording())
+            transport->play (false);
+
+    // Tracktion's stop comes when the new device starts: keep watching for a while.
+    if (++resumeChecks > resumeSeconds * 20)
+        cancelResume();
+}
+
+void DawEngine::cancelResume()
+{
+    resumeTimer.stopTimer();
+    toResume.clear();
+}
+
+bool DawEngine::deviceIsRunning()
+{
+    if (getDeviceManager().getCurrentAudioDevice() == nullptr)
+        return false;
+
+    // Two blocks after now: the first may have been counted just before a restart.
+    const auto start = counter->blocks.load();
+    const auto deadline = juce::Time::getMillisecondCounter() + (juce::uint32) startTimeoutMs;
+
+    while (counter->blocks.load() < start + 2)
+    {
+        if (juce::Time::getMillisecondCounter() > deadline)
+            return false;
+
+        juce::Thread::sleep (5);
+    }
+
+    return true;
 }
 
 DawEngine::DawEngine()
     : settings (openSettings()),
-      engine (LABEL_PRODUCT_NAME, nullptr, std::make_unique<LabelEngineBehaviour>())
+      engine (LABEL_PRODUCT_NAME, nullptr, std::make_unique<LabelEngineBehaviour>()),
+      counter (std::make_unique<CallbackCounter>())
 {
     followSystemOutput = settings->getBoolValue ("followSystemOutput", true);
     effects::registerBuiltIns (engine);
@@ -98,8 +187,25 @@ DawEngine::DawEngine()
         getDeviceManager().setCurrentAudioDeviceType ("Windows Audio", true);
    #endif
 
+    getDeviceManager().addAudioCallback (counter.get());
     getDeviceManager().addChangeListener (this);
     followSystemDefaultOutput();
+
+    // A driver saved last time that opens but doesn't play (stuck, or taken by another app):
+    // start on the Windows default instead of in silence, and say why once the window is up.
+    if (getDeviceManager().getCurrentAudioDevice() != nullptr && ! deviceIsRunning())
+    {
+        const auto stuck = getDeviceManager().getCurrentAudioDevice()->getName();
+        auto* change = new juce::DynamicObject();
+        change->setProperty ("driver", "Windows Audio");
+        change->setProperty ("followSystem", true);
+        const auto result = applyDeviceSettings (juce::var (change));
+
+        startupNotice = stuck + " didn't play any sound when Label started"
+                        + juce::String ((bool) result["ok"] ? ", so Label is using the Windows default output. "
+                                                            : ". ")
+                        + "Another program may be using it, or its driver needs a restart (Audio Settings, Ctrl+,).";
+    }
 
     // Tracktion remembers the whole device setup, inputs included. Only an input the user chose
     // in Audio Settings opens at launch; one opened for arming a track doesn't (Windows shows
@@ -116,6 +222,7 @@ DawEngine::DawEngine()
 
 DawEngine::~DawEngine()
 {
+    getDeviceManager().removeAudioCallback (counter.get());
     getDeviceManager().removeChangeListener (this);
     engine.getDeviceManager().saveSettings();
     settings->saveIfNeeded();
@@ -263,6 +370,14 @@ bool DawEngine::openDefaultInput()
 
 juce::var DawEngine::applyDeviceSettings (const juce::var& change)
 {
+    // Whatever happens below (a new device, or back to the old one), the song plays on.
+    const struct Resume
+    {
+        DawEngine& owner;
+        std::vector<te::TransportControl*> playing = owner.playingTransports();
+        ~Resume() { owner.resumePlayback (playing); }
+    } resume { *this };
+
     auto& dm = getDeviceManager();
     const auto previousDriver = dm.getCurrentAudioDeviceType();
     const auto previousSetup = dm.getAudioDeviceSetup();
@@ -363,6 +478,10 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
     if (const auto error = dm.setAudioDeviceSetup (setup, true); error.isNotEmpty() || dm.getCurrentAudioDevice() == nullptr)
         return revert (error.isNotEmpty() ? error : juce::String ("That output couldn't be opened, so Label kept the previous one."));
 
+    if (! deviceIsRunning())
+        return revert (dm.getCurrentAudioDevice()->getName() + " opened but isn't playing any sound, so Label kept the previous output. "
+                       "Another program may be using it, or its driver needs a restart (restarting the computer usually helps).");
+
     // The master plays through the chosen pair: Tracktion's default output is a device per pair.
     routeMasterToOutputPair (outputPairOf (dm.getAudioDeviceSetup()));
 
@@ -423,8 +542,12 @@ void DawEngine::followSystemDefaultOutput()
     setup.outputDeviceName = systemDefault;
     setup.useDefaultOutputChannels = true;
 
+    const auto playing = playingTransports(); // headphones plugged in mid-song: keep playing
+
     if (const auto error = dm.setAudioDeviceSetup (setup, true); error.isNotEmpty())
         DBG ("Could not switch to system default output: " << error);
+
+    resumePlayback (playing);
 }
 
 } // namespace label

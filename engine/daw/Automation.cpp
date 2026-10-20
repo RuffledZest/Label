@@ -456,4 +456,137 @@ juce::var liveValues (te::Edit& edit)
     return juce::var (values);
 }
 
+//==============================================================================
+PassKeeper::PassKeeper (te::Edit& e) : edit (e) {}
+
+PassKeeper::~PassKeeper()
+{
+    stopTimer();
+
+    for (auto& w : watched)
+        w.param->removeListener (this);
+}
+
+void PassKeeper::watch()
+{
+    for (auto* param : edit.getAllAutomatableParams (true))
+    {
+        if (std::any_of (watched.begin(), watched.end(), [param] (const Watched& w) { return w.param.get() == param; }))
+            continue;
+
+        param->addListener (this);
+        watched.push_back ({ param, {} });
+    }
+}
+
+void PassKeeper::recordingStatusChanged (te::AutomatableParameter& param)
+{
+    for (auto& w : watched)
+    {
+        if (w.param.get() != &param)
+            continue;
+
+        // Tracktion calls this as recording starts (before anything is written) and when it
+        // stops, which can be before the pass is in the curve: when playback stops, the
+        // parameter stops first and the record manager writes the pass after. So the earlier
+        // curve goes back once the record manager has let go (timerCallback).
+        if (param.isCurrentlyRecording())
+        {
+            if (w.ended)
+                finish (w); // a new pass right after the last one
+
+            if (! w.before.isValid())
+                w.before = param.getCurve().state.createCopy();
+        }
+        else if (w.before.isValid())
+        {
+            w.ended = true;
+            startTimer (20);
+        }
+
+        return;
+    }
+}
+
+void PassKeeper::timerCallback()
+{
+    auto& manager = edit.getAutomationRecordManager();
+    bool waiting = false;
+
+    for (auto& w : watched)
+    {
+        if (! w.ended)
+            continue;
+
+        if (manager.isParameterRecording (w.param.get()))
+            waiting = true;
+        else
+            finish (w);
+    }
+
+    if (! waiting)
+        stopTimer();
+}
+
+void PassKeeper::finish (Watched& w)
+{
+    w.ended = false;
+    restoreAfterPass (*w.param, std::exchange (w.before, {}));
+}
+
+void PassKeeper::restoreAfterPass (te::AutomatableParameter& param, const juce::ValueTree& before)
+{
+    const te::AutomationCurve earlier (edit, te::AutomationCurve::TimeBase::time, {}, before);
+
+    if (earlier.getNumPoints() == 0)
+        return; // nothing earlier to go back to: the pass is the whole curve
+
+    auto& curve = param.getCurve();
+
+    const auto wasEarlier = [&] (int i)
+    {
+        for (int j = 0; j < earlier.getNumPoints(); ++j)
+            if (std::abs ((earlier.getPointTime (j) - curve.getPointTime (i)).inSeconds()) < 1.0e-6
+                && std::abs (earlier.getPointValue (j) - curve.getPointValue (i)) < 1.0e-6f)
+                return true;
+
+        return false;
+    };
+
+    // The pass ends at its last written point: the latest one the earlier curve didn't have
+    // (Tracktion removes the earlier points inside the pass, and leaves those after it alone).
+    std::optional<tracktion::TimePosition> end;
+
+    for (int i = curve.getNumPoints(); --i >= 0;)
+    {
+        if (! wasEarlier (i))
+        {
+            end = curve.getPointTime (i);
+            break;
+        }
+    }
+
+    if (! end)
+        return;
+
+    auto glide = glideSeconds;
+
+    for (int j = 0; j < earlier.getNumPoints(); ++j)
+    {
+        if (const auto gap = (earlier.getPointTime (j) - *end).inSeconds(); gap > 1.0e-6)
+        {
+            glide = std::min (glide, gap * 0.5);
+            break;
+        }
+    }
+
+    const auto at = *end + tracktion::TimeDuration::fromSeconds (glide);
+    const auto value = earlier.getValueAt (at, param.getCurrentBaseValue());
+
+    if (std::abs (curve.getValueAt (at, value) - value) < 1.0e-5f)
+        return; // already back on the earlier curve
+
+    curve.addPoint (at, value, param.isDiscrete() ? 1.0f : 0.0f, &edit.getUndoManager());
+}
+
 } // namespace label::automation

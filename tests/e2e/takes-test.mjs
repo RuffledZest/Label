@@ -173,6 +173,36 @@ s = await state();
 const moved = folders(s).find((f) => f.id === right.id);
 check("a folder moves with its takes", moved && near(moved.start, 13) && moved.takes.every((t) => t.start >= 12 - 1e-6), moved && moved.takes.map((t) => t.start.toFixed(2)).join(","));
 
+// Trim, copy and paste, duplicate, delete: like any clip (each undone, so the rest sees 3 folders).
+r = await app.send({ type: "clip.trim", id: moved.id, start: 13.2, length: 1 });
+s = await state();
+const trimmed = folders(s).find((f) => f.id === moved.id);
+check("trimming a folder shortens it and keeps every take", r.ok && trimmed && near(trimmed.start, 13.2) && near(trimmed.length, 1) && trimmed.takes.length === moved.takes.length,
+  r.error ?? (trimmed && `${trimmed.start}+${trimmed.length}, ${trimmed.takes.length} takes`));
+await app.send({ type: "edit.undo" });
+check("…undo puts its length back", near(folders(await state()).find((f) => f.id === moved.id)?.length ?? 0, moved.length));
+
+await app.send({ type: "clip.copy", id: moved.id });
+r = await app.send({ type: "clip.paste", start: 20 });
+s = await state();
+const pasted = folders(s).find((f) => near(f.start, 20));
+check("a copied folder pastes with its takes and comp", r.ok && pasted && pasted.id !== moved.id && pasted.takes.length === moved.takes.length
+  && pasted.comp.length === moved.comp.length, r.error ?? JSON.stringify(folders(s).map((f) => f.start)));
+await app.send({ type: "edit.undo" });
+
+r = await app.send({ type: "clip.duplicate", id: moved.id });
+s = await state();
+const duplicate = folders(s).find((f) => near(f.start, moved.start + moved.length));
+check("Ctrl+D duplicates a folder right after it", r.ok && duplicate && duplicate.takes.length === moved.takes.length,
+  r.error ?? JSON.stringify(folders(s).map((f) => `${f.start}+${f.length}`)));
+await app.send({ type: "edit.undo" });
+
+r = await app.send({ type: "clip.delete", id: moved.id });
+check("deleting a folder removes it and its takes", r.ok && folders(await state()).length === 3 - 1 && !folders(await state()).some((f) => f.id === moved.id));
+await app.send({ type: "edit.undo" });
+s = await state();
+check("…and one undo brings it back, takes and all", folders(s).length === 3 && folders(s).find((f) => near(f.start, 13))?.takes.length === moved.takes.length);
+
 // ---- Save, reopen ---------------------------------------------------------------------------
 const song = path.join(scratch, "Takes.label");
 fs.rmSync(song, { recursive: true, force: true });

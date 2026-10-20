@@ -59,6 +59,24 @@ s = await state();
 const undone = s.tracks[0].plugins.find((p) => p.id === eq.id)?.params[0].value;
 check("one Ctrl+Z undoes the whole drag", Math.abs(undone - before) < 1e-6, `${undone}`);
 
+// The track's fader: a drag is one undo step too.
+const faderBefore = (await state()).tracks[0].volumeDb;
+const fader = await box(`document.querySelector(".strip:not(.strip-master) .fader")`);
+const vertical = fader.height > fader.width;
+const at = (f) => vertical ? { x: fader.left + fader.width / 2, y: fader.top + fader.height * f } : { x: fader.left + fader.width * (1 - f), y: fader.top + fader.height / 2 };
+let p = at(0.15);
+await app.call("Input.dispatchMouseEvent", { type: "mousePressed", ...p, button: "left", buttons: 1, clickCount: 1 });
+for (let i = 1; i <= 6; i++)
+  await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at(0.15 + (0.5 * i) / 6), button: "left", buttons: 1 });
+p = at(0.65);
+await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", ...p, button: "left", buttons: 0, clickCount: 1 });
+await sleep(400);
+const dragged = (await state()).tracks[0].volumeDb;
+check("dragging the fader turns the track down", dragged < faderBefore - 6, `${faderBefore} -> ${dragged.toFixed(1)} dB`);
+await key("z", "KeyZ", 90, 2);
+const faderUndone = (await state()).tracks[0].volumeDb;
+check("one Ctrl+Z puts the whole fader drag back", Math.abs(faderUndone - faderBefore) < 0.05, `${faderUndone.toFixed(2)} dB`);
+
 // Bypass and remove.
 // (The first slot on an instrument track is the synth itself; bypass the EQ.)
 await click(await box(`[...document.querySelectorAll(".strip:not(.strip-master) .insert")].find(e => e.textContent.includes("EQ")).querySelector(".insert-power")`));

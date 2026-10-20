@@ -101,6 +101,30 @@ std::vector<Unit> phonemize (const Voicebank& bank, const Phrase& phrase, juce::
             }
         }
 
+        // No fresh start (or no join from this vowel): borrow the lyric joined from another vowel.
+        bool borrowed = false;
+
+        for (int pass = 0; pass < 2 && found == nullptr; ++pass)
+        {
+            if (pass == 0 && affix.prefix.isEmpty() && affix.suffix.isEmpty())
+                continue;
+
+            for (const auto& form : forms)
+            {
+                for (const auto* from : { "a", "i", "u", "e", "o", "n" })
+                {
+                    const auto candidate = juce::String (from) + " " + form;
+                    const auto name = pass == 0 ? affix.prefix + candidate + affix.suffix : candidate;
+
+                    if (found == nullptr && (found = bank.find (name)) != nullptr)
+                    {
+                        alias = name;
+                        borrowed = true;
+                    }
+                }
+            }
+        }
+
         const auto vowel = kana::endingVowel (typed);
 
         if (found == nullptr)
@@ -123,7 +147,7 @@ std::vector<Unit> phonemize (const Voicebank& bank, const Phrase& phrase, juce::
             }
         }
 
-        units.push_back ({ found, alias, i, i, note.consonantOnly });
+        units.push_back ({ found, alias, i, i, note.consonantOnly, borrowed });
 
         if (note.consonantOnly)
             previousVowel = {};

@@ -196,6 +196,24 @@ TEST_CASE ("phonemizer: CV, VCV, prefix.map, extensions and missing sounds")
         CHECK (units[0].alias == u8 ("- か"));
         CHECK (units[1].alias == u8 ("a き"));
         CHECK (units[2].alias == u8 ("i か"));
+        CHECK_FALSE (units[0].borrowed);
+    }
+
+    SUBCASE ("a VCV bank without fresh starts borrows a sound joined from another vowel")
+    {
+        // Like Teto's 連続音: no "- さ" and no "さ", only sounds joined from a vowel.
+        auto bank = Voicebank::fromOto (u8 ("1.wav=a さ,0,0,0,0,0\n2.wav=o さ,0,0,0,0,0\n3.wav=a い,0,0,0,0,0\n"), folder);
+        juce::StringArray missing;
+        const auto units = phonemize (*bank, { note (0, 1, 60, "さ"), note (1, 2, 60, "い"), note (2, 3, 60, "さ") }, missing);
+
+        REQUIRE (units.size() == 3);
+        CHECK (units[0].alias == u8 ("a さ")); // the phrase's start, from its consonant
+        CHECK (units[0].borrowed);
+        CHECK (units[1].alias == u8 ("a い")); // joined as usual
+        CHECK_FALSE (units[1].borrowed);
+        CHECK (units[2].alias == u8 ("a さ")); // no "i さ": borrowed too
+        CHECK (units[2].borrowed);
+        CHECK (missing.isEmpty());
     }
 
     SUBCASE ("prefix.map picks the sound recorded for the note's pitch")
