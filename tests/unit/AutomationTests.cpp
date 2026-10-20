@@ -364,24 +364,37 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
     // One pass from the start: grab the control at 0.3 s, move it, let go at 0.8 s, stop at 1.4 s.
     const auto pass = [&] (float value)
     {
-        transport.setPosition (tracktion::TimePosition());
-        transport.play (false);
-
-        // Grab only once playback is really under way: Tracktion builds the playback graph on
-        // another thread, and on a slow machine (CI) the first blocks go by before it plays. The
-        // playback context's position is the playhead's own (the transport's lags behind it).
+        // Grab only once playback is really under way. The playback context's position is the
+        // playhead's own (the transport's lags behind it). On CI the first play after the song is
+        // made sometimes never starts (seen on Windows and Linux runners, never on a desktop):
+        // like a user, press play again if nothing moves.
         const auto playhead = [&]
         {
             auto* context = transport.getCurrentPlaybackContext();
             return context != nullptr ? context->getPosition().inSeconds() : 0.0;
         };
 
-        // Bounded by the clock, not by blocks: until the graph is ready, blocks go by at no cost.
-        for (const auto giveUp = juce::Time::getMillisecondCounter() + 20000;
-             playhead() < 0.29 && juce::Time::getMillisecondCounter() < giveUp;)
+        const auto underWay = [&] { return playhead() >= 0.29 && playhead() < 1.0; };
+
+        for (int attempt = 0; attempt < 3 && (attempt == 0 || ! underWay()); ++attempt)
         {
-            player.process (441);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+            if (attempt > 0)
+            {
+                MESSAGE ("playback didn't start; playing again (attempt " << attempt + 1 << ")");
+                transport.stop (false, false);
+                waitFor ([&] { return ! transport.isPlaying(); });
+            }
+
+            transport.setPosition (tracktion::TimePosition());
+            transport.play (false);
+
+            // Bounded by the clock, not by blocks: until the graph is ready, blocks cost nothing.
+            for (const auto giveUp = juce::Time::getMillisecondCounter() + 2000;
+                 ! underWay() && juce::Time::getMillisecondCounter() < giveUp;)
+            {
+                player.process (441);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+            }
         }
 
         REQUIRE (playhead() == doctest::Approx (0.3).epsilon (0.1));
