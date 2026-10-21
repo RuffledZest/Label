@@ -73,5 +73,8 @@ carries on with the next one. Today a crashing plugin can take the scan, and Lab
 3. **Scope now.** Build isolation for VST3 now and let CLAP (step 7) use the same helper, or do
    CLAP in-process first? **My recommendation: isolation first, then CLAP inside it, as planned.**
 
-Until you decide, I'm doing the steps that don't depend on this (ASIO, then macOS/Linux build
-work), so nothing waits on you.
+## Decided (owner, 21 Oct 2026)
+
+All three as recommended: (1) every third-party plugin in its own helper; (2) a per-plugin
+"Run inside Label (faster, no crash protection)" switch, off by default; (3) isolation first, then
+CLAP inside the same helper.

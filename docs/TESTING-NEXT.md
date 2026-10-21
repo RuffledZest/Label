@@ -20,8 +20,7 @@ Build first: `cmake --build --preset windows-debug`, then run
 
 ## Decision needed
 
-- [ ] **Plugin crash isolation (M5 step 5).** Three yes/no questions, recommendations first, in
-      `docs/design-plugin-isolation.md` ("Decisions for you").
+- [x] **Plugin crash isolation (M5 step 5):** all three as recommended (owner, 21 Oct); being built.
 - [x] **MP3 export:** yes (owner, 21 Oct); built the same day (see "MP3 export" under Ready now).
 
 ## Ready now
