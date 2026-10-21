@@ -14,10 +14,15 @@ type Phase =
   | { kind: "done"; path: string; files: ExportedFile[]; stems: boolean }
   | { kind: "error"; message: string };
 
+type Format = "wav" | "flac" | "mp3";
+
 const RATES = [44100, 48000, 88200, 96000];
+/** MP3 tops out at 48 kHz. */
+const MP3_RATES = [44100, 48000];
+const MP3_KBPS = [128, 160, 192, 224, 256, 320];
 const kHz = (rate: number) => `${(rate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
 
-/** File → Export: render the song, its range, or stems to WAV or FLAC in the background, then
+/** File → Export: render the song, its range, or stems to WAV, FLAC or MP3 in the background, then
     report how loud each file came out. */
 export function ExportDialog({ onClose, deviceRate, range }: {
   onClose: () => void;
@@ -26,8 +31,9 @@ export function ExportDialog({ onClose, deviceRate, range }: {
   range: { start: number; end: number } | null;
 }) {
   const [what, setWhat] = useState<What>("song");
-  const [format, setFormat] = useState<"wav" | "flac">("wav");
+  const [format, setFormat] = useState<Format>("wav");
   const [bitDepth, setBitDepth] = useState(24);
+  const [mp3Kbps, setMp3Kbps] = useState(320);
   const [sampleRate, setSampleRate] = useState(deviceRate && RATES.includes(deviceRate) ? deviceRate : 48000);
   const [target, setTarget] = useState<string>("none");
   const [phase, setPhase] = useState<Phase>({ kind: "settings" });
@@ -38,6 +44,12 @@ export function ExportDialog({ onClose, deviceRate, range }: {
   useEffect(() => {
     if (format === "flac" && bitDepth === 32) setBitDepth(24);
   }, [format, bitDepth]);
+
+  // MP3 has no 88.2 or 96 kHz.
+  const rates = format === "mp3" ? MP3_RATES : RATES;
+  useEffect(() => {
+    if (!rates.includes(sampleRate)) setSampleRate(48000);
+  }, [rates, sampleRate]);
 
   // The range can go away while the dialog is open.
   useEffect(() => {
@@ -52,6 +64,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
       type: "project.export",
       format,
       bitDepth,
+      ...(format === "mp3" ? { mp3Kbps } : {}),
       sampleRate,
       what,
       ...(lufs !== undefined ? { loudness: lufs, truePeak: TRUE_PEAK_CEILING } : {}),
@@ -102,23 +115,37 @@ export function ExportDialog({ onClose, deviceRate, range }: {
         </p>
         <label className="settings-row">
           <span>Format</span>
-          <select value={format} onChange={(e) => setFormat(e.target.value as "wav" | "flac")}>
+          <select value={format} onChange={(e) => setFormat(e.target.value as Format)}>
             <option value="wav">WAV (uncompressed)</option>
             <option value="flac">FLAC (lossless, smaller)</option>
+            <option value="mp3">MP3 (for sharing, smallest)</option>
           </select>
         </label>
-        <label className="settings-row">
-          <span>Bit depth</span>
-          <select value={bitDepth} onChange={(e) => setBitDepth(Number(e.target.value))}>
-            <option value={16}>16-bit (CD)</option>
-            <option value={24}>24-bit</option>
-            {format === "wav" && <option value={32}>32-bit float</option>}
-          </select>
-        </label>
+        {format === "mp3" ? (
+          <label className="settings-row">
+            <span>Quality</span>
+            <select value={mp3Kbps} onChange={(e) => setMp3Kbps(Number(e.target.value))}>
+              {MP3_KBPS.map((k) => (
+                <option key={k} value={k}>
+                  {k} kb/s{k === 320 ? " (best)" : k === 128 ? " (smallest)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <label className="settings-row">
+            <span>Bit depth</span>
+            <select value={bitDepth} onChange={(e) => setBitDepth(Number(e.target.value))}>
+              <option value={16}>16-bit (CD)</option>
+              <option value={24}>24-bit</option>
+              {format === "wav" && <option value={32}>32-bit float</option>}
+            </select>
+          </label>
+        )}
         <label className="settings-row">
           <span>Sample rate</span>
           <select value={sampleRate} onChange={(e) => setSampleRate(Number(e.target.value))}>
-            {RATES.map((r) => (
+            {rates.map((r) => (
               <option key={r} value={r}>
                 {kHz(r)}
               </option>

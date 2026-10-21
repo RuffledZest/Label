@@ -66,6 +66,11 @@ target_compile_definitions(LabelTests PRIVATE
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     JUCE_PLUGINHOST_VST3=1
+    # MP3: export through LAME (cmake/lame, loaded at runtime) and JUCE's own MP3 reader
+    # (loudness of exported MP3s, importing MP3s). MP3's patents expired in 2017.
+    JUCE_USE_LAME_AUDIO_FORMAT=1
+    TRACKTION_ENABLE_LIBLAME=1
+    JUCE_USE_MP3AUDIOFORMAT=1
     LABEL_TEST_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/fixtures"
     LABEL_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
     # Let JUCE's crash handler print a stack trace instead of doctest swallowing the crash.
@@ -98,3 +103,5 @@ add_test(NAME unit COMMAND LabelTests)
 if(MSVC)
     target_compile_options(LabelTests PRIVATE /utf-8) # sources are UTF-8 (kana in literals)
 endif()
+
+label_ship_lame(LabelTests)

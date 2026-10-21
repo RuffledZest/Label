@@ -57,6 +57,11 @@ target_compile_definitions(LabelApp PRIVATE
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     JUCE_PLUGINHOST_VST3=1
+    # MP3: export through LAME (cmake/lame, loaded at runtime) and JUCE's own MP3 reader
+    # (loudness of exported MP3s, importing MP3s). MP3's patents expired in 2017.
+    JUCE_USE_LAME_AUDIO_FORMAT=1
+    TRACKTION_ENABLE_LIBLAME=1
+    JUCE_USE_MP3AUDIOFORMAT=1
     # ASIO (Windows): Steinberg's SDK headers ship with JUCE (juce_audio_devices/native/asio),
     # used under their GPLv3 option, which fits Label's AGPLv3 (THIRD_PARTY.md).
     JUCE_ASIO=1)
@@ -93,3 +98,5 @@ target_link_libraries(LabelApp
 if(MSVC)
     target_compile_options(LabelApp PRIVATE /utf-8)
 endif()
+
+label_ship_lame(LabelApp)

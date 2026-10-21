@@ -57,6 +57,16 @@ const flacHead = fs.existsSync(flacOut) ? fs.readFileSync(flacOut).subarray(0, 4
 check("FLAC export writes a FLAC file as loud as the WAV", flac.ok && flacHead === "fLaC" && Math.abs((flac.files?.[0]?.lufs ?? 99) - measured.lufs) < 1,
   flac.error ?? `${flacHead} ${flac.files?.[0]?.lufs}`);
 
+// MP3 (LAME next to Label.exe): an MP3 file, a fraction of the WAV's size, as loud.
+const mp3Out = path.join(scratch, "Pad export.mp3");
+fs.rmSync(mp3Out, { force: true });
+const mp3 = await app.send({ type: "project.export", format: "mp3", bitDepth: 16, mp3Kbps: 320, sampleRate: 48000, path: mp3Out });
+const mp3Head = fs.existsSync(mp3Out) ? fs.readFileSync(mp3Out).subarray(0, 3) : Buffer.alloc(0);
+const isMp3 = mp3Head.toString("latin1") === "ID3" || (mp3Head[0] === 0xff && (mp3Head[1] & 0xe0) === 0xe0);
+const mp3Ratio = fs.existsSync(mp3Out) ? fs.statSync(mp3Out).size / fs.statSync(out).size : 1;
+check("MP3 export writes an MP3, much smaller than the WAV, as loud", mp3.ok && isMp3 && mp3Ratio < 0.3 && Math.abs((mp3.files?.[0]?.lufs ?? 99) - measured.lufs) < 1,
+  mp3.error ?? `${mp3Head.toString("hex")} size ${(mp3Ratio * 100).toFixed(0)}% of the WAV, ${mp3.files?.[0]?.lufs} LUFS`);
+
 // Exporting over an earlier file replaces it whole (a shorter song mustn't leave the old tail).
 const firstSize = fs.statSync(out).size;
 await app.send({ type: "clip.trim", id: c.id, start: 0, length: 2 });

@@ -25,8 +25,9 @@ class Exporter final : private juce::Timer
 public:
     struct Settings
     {
-        juce::String format = "wav";    // "wav" or "flac"
-        int bitDepth = 24;              // 16, 24, or 32 (WAV only: 32-bit float)
+        juce::String format = "wav";    // "wav", "flac" or "mp3"
+        int bitDepth = 24;              // 16, 24, or 32 (WAV only: 32-bit float); not for MP3
+        int mp3Kbps = 320;              // MP3 only: constant bit rate, 128 to 320 kb/s
         double sampleRate = 48000.0;
         double tailSeconds = 3.0;       // let reverbs and releases ring out past the last clip
         /** The end marker, when the user placed one: the export stops exactly there (no tail).
@@ -57,6 +58,13 @@ public:
 
     /** Checks the settings; empty string if fine, otherwise why not. */
     static juce::String validate (const Settings&);
+
+    /** Whether MP3 can be written: the LAME library (libmp3lame, built from cmake/lame) is next
+        to the app, or installed where the system finds libraries. */
+    static bool canWriteMp3();
+
+    /** The MP3 bit rates offered (kb/s, constant bit rate). */
+    static const std::vector<int>& mp3BitRates();
 
     /** Starts rendering. destination is a file, or a folder for stems (created if needed).
         onDone gets the destination, or an error message; files() then lists what was written. */

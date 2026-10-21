@@ -35,8 +35,18 @@ TEST_CASE ("export settings are checked")
     Exporter::Settings s;
     CHECK (Exporter::validate (s).isEmpty());
 
-    s.format = "mp3";
+    s.format = "ogg";
     CHECK (Exporter::validate (s).isNotEmpty());
+
+    s = {};
+    s.format = "mp3";
+    CHECK (Exporter::canWriteMp3()); // libmp3lame.dll is copied next to the tests (cmake/lame)
+    CHECK (Exporter::validate (s).isEmpty());
+    s.mp3Kbps = 100;
+    CHECK (Exporter::validate (s).contains ("bit rate"));
+    s.mp3Kbps = 192;
+    s.sampleRate = 96000;
+    CHECK (Exporter::validate (s).contains ("48 kHz"));
 
     s = {};
     s.format = "flac";
@@ -112,6 +122,43 @@ TEST_CASE ("exporting writes the song in the chosen format, with a tail")
         // 2.5 s song + 3 s default tail, 16-bit stereo: ~0.97 MB. Leftover 32-bit/96 kHz data would be ~4.2 MB.
         CHECK (dest.getSize() < 1100000);
     }
+}
+
+TEST_CASE ("exporting to MP3 (LAME): the song at the chosen bit rate, measured afterwards")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 2.0, 220.0, 0.5f) },
+                                nullptr, tracktion::TimePosition::fromSeconds (0.5), errors).size() == 1);
+
+    Exporter exporter;
+    Exporter::Settings s;
+    s.format = "mp3";
+    s.mp3Kbps = 192;
+    s.sampleRate = 44100;
+    s.tailSeconds = 1.0;
+
+    const auto file = exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("song.mp3"));
+    REQUIRE (file.existsAsFile());
+
+    // About 192 kb/s for 3.5 s (0.5 s silence + 2 s tone + 1 s tail): ~84 kB, a tenth of the WAV.
+    CHECK (file.getSize() > 60000);
+    CHECK (file.getSize() < 110000);
+
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats(); // includes JUCE's MP3 reader (JUCE_USE_MP3AUDIOFORMAT)
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    REQUIRE (reader != nullptr);
+    CHECK (reader->sampleRate == 44100.0);
+    CHECK ((double) reader->lengthInSamples / reader->sampleRate == doctest::Approx (3.5).epsilon (0.03));
+
+    const auto audio = readAudio (file);
+    CHECK (audio.getMagnitude (0, audio.getNumSamples()) == doctest::Approx (0.5).epsilon (0.1));
+
+    // The loudness report reads the MP3 back too.
+    REQUIRE (exporter.files().size() == 1);
+    CHECK (exporter.files()[0].integratedLufs.isDouble());
 }
 
 TEST_CASE ("exporting a range writes exactly that part of the song")

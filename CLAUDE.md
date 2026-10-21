@@ -181,6 +181,10 @@ sounds: LABEL_DIAGNOSE_SOUNDS="i り|a うぃ" with LABEL_DIAGNOSE_VOICE. Rebuil
 Downloads\LabelOutputFiles\Teto VCV fixes (21 Oct). Rule learned: a VCV oto's consonant area runs
 into the sung vowel, and its overlap ends before the lead-in vowel does; don't trust either as a
 phonetic boundary.
+MP3 export (21 Oct, owner asked): LAME 3.100 built by cmake/lame (tarball fetched at configure,
+SHA-256 checked) as libmp3lame, copied next to Label.exe and LabelTests.exe (label_ship_lame) and
+loaded at runtime by Tracktion (TRACKTION_ENABLE_LIBLAME); JUCE_USE_MP3AUDIOFORMAT reads MP3s.
+Exporter::Settings::mp3Kbps; Export dialog Format → MP3. Version one = M0-M7; repo public after it.
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

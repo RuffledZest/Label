@@ -15,19 +15,27 @@ Build first: `cmake --build --preset windows-debug`, then run
 - [ ] **ASIO recording.** The Realtek ASIO driver plays again (tests pass), but it offered Label no
       input on 21 Oct (playback fine, "couldn't open a microphone"). Recording through Windows Audio
       with the same mic works. Possibly your dictation app holds the mic; I'll retry when it's idle.
-- [ ] **Confirm "version one".** You said up to M8; the plan ends at M7 (the vocal plugin). Do you
-      mean everything planned (M0-M7), or is there an M8 you have in mind?
+- [ ] **Listen to Adachi Rei:** `Downloads\LabelOutputFiles\Adachi Rei first try (21 Oct)`, the same
+      three phrases sung with her bank (in `Downloads\Voicebanks\足立レイ ver3.5.0`).
 
 ## Decision needed
 
 - [ ] **Plugin crash isolation (M5 step 5).** Three yes/no questions, recommendations first, in
       `docs/design-plugin-isolation.md` ("Decisions for you").
-- [x] **MP3 export:** yes (owner, 21 Oct). Next small job: LAME (LGPL) next to Label.exe.
+- [x] **MP3 export:** yes (owner, 21 Oct); built the same day (see "MP3 export" under Ready now).
 
 ## Ready now
 
 Ticked boxes below were checked by Label's own tests (unit + end-to-end, driving the real app);
 open boxes need your ears, eyes or hands.
+
+### MP3 export (21 Oct) — ready to try
+File → Export (Ctrl+E) → Format: **MP3 (for sharing, smallest)**, then a Quality from 128 to 320 kb/s
+(constant bit rate) and 44.1 or 48 kHz. Made by LAME, which now ships next to Label.exe
+(libmp3lame.dll, with its licence).
+- [x] The file is an MP3, about a seventh of the WAV's size at 320 kb/s, and as loud; the report after
+      the export measures it like any other. *(checked by tests)*
+- [ ] Play an exported MP3 on your phone or send it to someone: does it sound like the WAV?
 
 ### M5 step 6: ASIO (19 Oct) — ready to try
 Audio Settings (Ctrl+,) now offers **ASIO (audio interfaces)**, the low-latency driver interfaces
@@ -61,7 +69,7 @@ File → Export (Ctrl+E) now has **Export**: the whole song, the range on the ru
 - [ ] **The report.** After every export: how loud the file is (LUFS), its true peak (dBTP, yellow if
       above −1) and its loudness range, plus a line on what Spotify/YouTube will do with it (turn it
       down by so much, or it'll sound quieter than other songs). Does it read clearly?
-- Not yet: MP3/AAC, choosing which tracks get stems, master effects on stems.
+- Not yet: AAC, choosing which tracks get stems, master effects on stems.
 
 ### M5 step 3: Automation (19 Oct) — ready to try
 Volume, pan, sends and effect/instrument settings that change over the song.

@@ -154,12 +154,18 @@ ecosystem, standalone + plugin modes.
     takes room to swipe in.
 
 ## Owner's answers, 21 Oct 2026
-- "Version one" means everything up to the end of the planned milestones (the owner said "M8"; the
-  plan in architecture.md ends at M7, the vocal plugin, so this is to confirm). What comes after is
-  "Pro".
+- "Version one" means everything up to the end of the planned milestones, M7 (the vocal plugin)
+  included. (The owner said "M8", counting M0 as the first; confirmed 21 Oct.) What comes after
+  is "Pro".
 - The GitHub repo goes public after version one, not before.
 - MP3 export: the owner assumed it existed; it didn't (WAV/FLAC only). He wants it: LAME (LGPL,
-  compatible with AGPLv3).
+  compatible with AGPLv3), built from its release tarball by cmake/lame as a shared library that
+  Tracktion loads at runtime (users can swap it, as the LGPL expects). JUCE's MP3 reader is on too
+  (the loudness report, and MP3 import).
+- Voicebanks: the owner asked me to download Adachi Rei for him (21 Oct). Done from the official
+  site's own links (mechanicalgirl.jp, Dropbox, free; guidelines allow use, modification and
+  redistribution) into his Downloads\Voicebanks, not into the repo. The app itself still never
+  downloads or bundles voices.
 - Teto VCV review (the three phrases of 21 Oct): "blind" ran its first sounds together and "sweet"
   was garbled; the end of Sakura and "sweet" had a throat-break. Two causes, both fixed:
   - In an English cluster ("bl", "sw") the sound after the consonant-only note is borrowed (Teto's

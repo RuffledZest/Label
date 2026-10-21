@@ -40,14 +40,29 @@ Exporter::~Exporter()
 
 juce::String Exporter::validate (const Settings& s)
 {
-    if (s.format != "wav" && s.format != "flac")
-        return "Choose WAV or FLAC.";
+    if (s.format != "wav" && s.format != "flac" && s.format != "mp3")
+        return "Choose WAV, FLAC or MP3.";
 
-    if (s.bitDepth != 16 && s.bitDepth != 24 && s.bitDepth != 32)
-        return "Bit depth must be 16, 24 or 32.";
+    if (s.format == "mp3")
+    {
+        if (! canWriteMp3())
+            return "MP3 isn't available: the MP3 encoder (libmp3lame) is missing from Label's folder.";
 
-    if (s.format == "flac" && s.bitDepth == 32)
-        return "FLAC supports 16 or 24-bit.";
+        if (std::find (mp3BitRates().begin(), mp3BitRates().end(), s.mp3Kbps) == mp3BitRates().end())
+            return "MP3 bit rate must be 128, 160, 192, 224, 256 or 320 kb/s.";
+
+        // MP3 tops out at 48 kHz.
+        if (s.sampleRate != 44100.0 && s.sampleRate != 48000.0)
+            return "MP3 supports 44.1 or 48 kHz.";
+    }
+    else
+    {
+        if (s.bitDepth != 16 && s.bitDepth != 24 && s.bitDepth != 32)
+            return "Bit depth must be 16, 24 or 32.";
+
+        if (s.format == "flac" && s.bitDepth == 32)
+            return "FLAC supports 16 or 24-bit.";
+    }
 
     if (s.sampleRate < 22050.0 || s.sampleRate > 192000.0)
         return "Sample rate must be between 22.05 and 192 kHz.";
@@ -62,6 +77,17 @@ juce::String Exporter::validate (const Settings& s)
         return "Choose a peak ceiling between -12 and 0 dBTP.";
 
     return {};
+}
+
+bool Exporter::canWriteMp3()
+{
+    return te::LAMEManager::lameIsAvailable();
+}
+
+const std::vector<int>& Exporter::mp3BitRates()
+{
+    static const std::vector<int> rates { 128, 160, 192, 224, 256, 320 };
+    return rates;
 }
 
 juce::Array<te::AudioTrack*> Exporter::stemTracks (te::Edit& edit)
@@ -124,11 +150,21 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
         });
     };
 
+    const auto mp3 = s.format == "mp3";
     te::RenderSpecification base;
-    base.format = s.format == "flac" ? te::RenderFormat::flac : te::RenderFormat::wav;
+    base.format = mp3 ? te::RenderFormat::mp3 : s.format == "flac" ? te::RenderFormat::flac : te::RenderFormat::wav;
     base.sampleRate = s.sampleRate;
-    base.bitDepth = s.bitDepth;
-    base.dither = s.bitDepth < 32;      // dither when reducing to integer samples
+    base.bitDepth = mp3 ? 16 : s.bitDepth;
+    base.dither = ! mp3 && s.bitDepth < 32; // dither when reducing to integer samples (LAME takes floats)
+
+    if (mp3)
+    {
+        // Tracktion adds the MP3 writer only on request. Its quality index counts LAME's ten VBR
+        // settings first, then the constant bit rates from 32 kb/s (te::LibLameEncoderAudioFormat).
+        te::LAMEManager::registerAudioFormat (e.engine.getAudioFileFormatManager());
+        static const int cbr[] { 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 };
+        base.quality = 10 + (int) (std::find (std::begin (cbr), std::end (cbr), s.mp3Kbps) - std::begin (cbr));
+    }
     base.includeTails = false;          // Label sets the length itself (below)
     base.usePlugins = true;
     base.useMasterPlugins = ! s.stems;  // stems: the master's effects are for the whole mix
@@ -153,7 +189,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     }
 
     std::vector<te::PlannedRenderJob> jobs;
-    const auto extension = s.format == "flac" ? ".flac" : ".wav";
+    const auto extension = mp3 ? ".mp3" : s.format == "flac" ? ".flac" : ".wav";
 
     if (s.stems)
     {

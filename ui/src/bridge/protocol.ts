@@ -33,7 +33,10 @@ export type Command =
       sound, into a new "<song> Stems" folder, or into path). loudness: normalise to this many LUFS,
       the gain held back so the true peak stays at or under truePeak (dBTP, default -1); not for
       stems, which keep the mix's levels so they add up to the song. */
-  | { type: "project.export"; format: "wav" | "flac"; bitDepth: number; sampleRate: number; path?: string;
+  /** format "mp3": bitDepth is ignored; mp3Kbps is the constant bit rate (128-320, default 320),
+      and sampleRate must be 44100 or 48000. */
+  | { type: "project.export"; format: "wav" | "flac" | "mp3"; bitDepth: number; sampleRate: number; path?: string;
+      mp3Kbps?: number;
       what?: "song" | "range" | "stems"; loudness?: number; truePeak?: number }
   | { type: "project.cancelExport" }
   /** Shows a file in Explorer. */

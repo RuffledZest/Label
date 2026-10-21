@@ -62,6 +62,7 @@ add_subdirectory(external/JUCE)
 add_subdirectory(external/tracktion_engine/modules)
 add_subdirectory(cmake/world)
 add_subdirectory(cmake/cmudict)
+add_subdirectory(cmake/lame)
 add_subdirectory(ui)
 add_subdirectory(engine)
 

@@ -582,6 +582,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         settings.endSeconds = songend::manualEnd (edit);
         settings.format = c["format"].isString() ? c["format"].toString() : juce::String ("wav");
         settings.bitDepth = (int) number (c["bitDepth"], 24.0);
+        settings.mp3Kbps = (int) number (c["mp3Kbps"], 320.0);
         settings.sampleRate = number (c["sampleRate"], 48000.0);
 
         // What: the song, the ruler range, or a file per track and bus.

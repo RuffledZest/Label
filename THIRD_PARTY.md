@@ -16,6 +16,8 @@ Every dependency Label uses, with its licence. Add a row whenever a dependency i
 | Steinberg ASIO SDK 2.3.4 (headers) | ASIO audio drivers on Windows (audio interfaces' low-latency drivers) | GPLv3 (Steinberg's dual licence, GPLv3 option; fits Label's AGPLv3) | bundled with JUCE (`juce_audio_devices/native/asio`, with its LICENSE.txt) · "ASIO" is a Steinberg trademark; see its usage guidelines before using the logo |
 | WORLD (M. Morise) | Voice analysis and resynthesis in Label's UTAU resampler (pitch, spectral envelope, aperiodicity) | Modified BSD (3-clause) | `external/World` · https://github.com/mmorise/World |
 | CMU Pronouncing Dictionary (commit 7479086) | English lyrics: word pronunciations for singing English with Japanese voicebanks | BSD-2-Clause style (Carnegie Mellon University) | `external/cmudict` (with its LICENSE) · https://github.com/cmusphinx/cmudict |
+| LAME 3.100 (libmp3lame) | MP3 export: a shared library next to Label (libmp3lame.dll / .so.0 / .dylib), loaded at runtime by Tracktion, so users can replace it with their own build | LGPL-2.0-or-later | fetched at configure time from https://lame.sourceforge.io (release tarball, SHA-256 checked) by `cmake/lame`; its licence ships next to it as `LAME-COPYING.txt` |
+| JUCE MP3 reader (`JUCE_USE_MP3AUDIOFORMAT`) | Reading MP3s: the loudness report on MP3 exports, importing MP3s | part of JUCE (AGPLv3) | `external/JUCE` · MP3 patents expired in 2017 |
 | Microsoft WebView2 SDK 1.0.3485.44 | Headers + static loader for the Windows WebView (build-time) | BSD-3-Clause | NuGet `Microsoft.Web.WebView2` |
 | React 19 / React DOM | UI | MIT | npm |
 | Vite 8, @vitejs/plugin-react | UI build tooling (not shipped) | MIT | npm |
