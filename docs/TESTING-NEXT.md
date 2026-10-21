@@ -4,32 +4,25 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
-## What I need from you (21 Oct)
+## What I need from you (21 Oct, afternoon)
 
-Everything else on this page is now checked by Label's own tests (ticked). What's left needs your
-ears, your hardware, or a decision:
-
-- [ ] **Listen: Teto's VCV (連続音) bank now starts every phrase.** It has no "- さ" sounds (only
-      "- う"), so the first note of each phrase, and every note after a rest, was silent with that
-      bank. Label now borrows the sound joined from another vowel ("a さ") and starts it at its
-      consonant. Three phrases to hear: `Downloads\LabelOutputFiles\Teto VCV phrase starts (21 Oct)`.
-- [ ] **Listen** to the three voice items under "M4 review fixes" and "Amazing crack" below (the
-      static sound, clearer English, "a-may-zing"). Their measurements still pass; only ears can say.
-- [ ] **Restart the Realtek ASIO driver** (or the laptop) when convenient: it's stuck (opens, plays
-      nothing). Label now notices that and keeps your previous output with a message, instead of
-      going silent; after a restart the ASIO tests can run again.
-- [ ] **Microphone tests are off** while you use the mic elsewhere (`run-all.mjs --no-mic`). Tell me
-      when I can run recording, takes and ASIO tests again.
+- [ ] **Listen again: Teto VCV fixes.** `Downloads\LabelOutputFiles\Teto VCV fixes (21 Oct)` has the
+      same three phrases as `Teto VCV phrase starts (21 Oct)`, rebuilt: "blind" no longer sings
+      "ba-rind", "sweet" no longer sings "sa-weet", and the throat-break at the start of "sweet" and
+      of Sakura's last "り" is gone (measured: the vowel stays clean there now). The rest of "the
+      sound that saved a wretch like me" still sounds Japanese: that's Teto's Japanese sounds, not
+      a bug (English voicebanks or DiffSinger fix it).
+- [ ] **ASIO recording.** The Realtek ASIO driver plays again (tests pass), but it offered Label no
+      input on 21 Oct (playback fine, "couldn't open a microphone"). Recording through Windows Audio
+      with the same mic works. Possibly your dictation app holds the mic; I'll retry when it's idle.
+- [ ] **Confirm "version one".** You said up to M8; the plan ends at M7 (the vocal plugin). Do you
+      mean everything planned (M0-M7), or is there an M8 you have in mind?
 
 ## Decision needed
 
-- [ ] **Plugin crash isolation (M5 step 5).** Read `docs/design-plugin-isolation.md` (2 minutes) and
-      answer its three questions: how plugins share helper processes, whether live instruments get a
-      "run inside Label" switch, and isolation-before-CLAP. I'm doing ASIO and the macOS/Linux work
-      meanwhile, so nothing waits on this.
-- [ ] **MP3 export (small).** Tracktion can write MP3 through LAME, a separate encoder program
-      (LGPL, compatible with Label's licence) that would ship next to Label.exe. Add it? Without it,
-      exports stay WAV/FLAC (what streaming services and distributors take anyway).
+- [ ] **Plugin crash isolation (M5 step 5).** Three yes/no questions, recommendations first, in
+      `docs/design-plugin-isolation.md` ("Decisions for you").
+- [x] **MP3 export:** yes (owner, 21 Oct). Next small job: LAME (LGPL) next to Label.exe.
 
 ## Ready now
 

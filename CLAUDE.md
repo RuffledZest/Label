@@ -174,6 +174,13 @@ silent (Phonemizer borrows "a さ" from its consonant, Unit::borrowed). Rules le
 clears a parameter's recording flag before it writes a latch pass (wait for the record manager);
 Tracktion stops the transport when the device restarts, up to ~1.5 s later. Microphone suites
 skip with `run-all.mjs --no-mic` (the owner may be using the mic).
+Teto VCV review (21 Oct): English clusters ("blind", "sweet") borrow from the consonant-only note's
+vowel and skip the measured lead-in vowel (SoundAnalysis::leadInEndMs); D4C's voicing test only
+stands where the recording isn't periodic (it cracked "り"/"うぃ" vowels). Per-frame view of a bank's
+sounds: LABEL_DIAGNOSE_SOUNDS="i り|a うぃ" with LABEL_DIAGNOSE_VOICE. Rebuilt phrases in
+Downloads\LabelOutputFiles\Teto VCV fixes (21 Oct). Rule learned: a VCV oto's consonant area runs
+into the sung vowel, and its overlap ends before the lead-in vowel does; don't trust either as a
+phonetic boundary.
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

@@ -60,6 +60,84 @@ namespace
         return { mono.begin(), mono.end() };
     }
 
+    /** How periodic the recording is around `seconds` at the pitch `hz`: the normalised
+        autocorrelation one period apart over about three periods (1 = repeats exactly,
+        0 = noise). The best of a few lags near the period, in case the pitch is a little off. */
+    double periodicity (const std::vector<double>& x, int fs, double seconds, double hz)
+    {
+        if (hz <= 0)
+            return 0;
+
+        const auto period = fs / hz;
+        const auto window = (int) std::ceil (1.5 * period);
+        const auto centre = (int) std::lround (seconds * fs);
+        double best = 0;
+
+        for (auto lag = (int) std::floor (0.97 * period); lag <= (int) std::ceil (1.03 * period); ++lag)
+        {
+            const auto first = centre - window - lag / 2;
+            const auto last = centre + window - lag / 2;
+
+            if (first < 0 || last + lag > (int) x.size())
+                continue;
+
+            double both = 0, a = 0, b = 0;
+            for (auto n = first; n < last; ++n)
+            {
+                both += x[(size_t) n] * x[(size_t) (n + lag)];
+                a += x[(size_t) n] * x[(size_t) n];
+                b += x[(size_t) (n + lag)] * x[(size_t) (n + lag)];
+            }
+
+            if (a > 0 && b > 0)
+                best = std::max (best, both / std::sqrt (a * b));
+        }
+
+        return best;
+    }
+
+    /** Where a sound's opening vowel ends, in ms from its start, looking no further than its
+        preutterance; 0 if the spectrum never moves away from the opening vowel.
+
+        A VCV sound ("a ら") opens on the vowel it is joined from. That vowel's spectrum stays
+        put; the consonant changes it by several dB on average. So: compare each frame's
+        spectral envelope (150 Hz-5 kHz) with the first 20 ms, and take the first point where
+        it has moved more than 4.5 dB for 15 ms, minus 10 ms for the start of the change.
+        On Teto's VCV bank that lands 120-180 ms in; the oto's overlap (where a borrowed sound
+        started before) is 105-135 ms, which left the "a" audible: "blind" sang "ba-rind". */
+    double leadInEnd (const SoundAnalysis& s, double preutteranceMs)
+    {
+        const auto hzPerBin = voiceSampleRate / s.fftSize;
+        const auto low = (int) std::ceil (150.0 / hzPerBin), high = std::min (s.bins, (int) (5000.0 / hzPerBin));
+        const auto last = std::min (s.frames, (int) (preutteranceMs / framePeriodMs));
+        constexpr int referenceFrames = 4, holdFrames = 3;
+        constexpr double dbPerLn = 4.342944819; // 10 / ln (10)
+
+        if (last <= referenceFrames + holdFrames || high <= low)
+            return 0;
+
+        std::vector<double> reference ((size_t) (high - low), 0.0);
+        for (int i = 1; i <= referenceFrames; ++i)
+            for (int b = low; b < high; ++b)
+                reference[(size_t) (b - low)] += s.logSpectrum[(size_t) i * (size_t) s.bins + (size_t) b] / referenceFrames;
+
+        int run = 0;
+
+        for (int i = referenceFrames + 1; i < last; ++i)
+        {
+            double distance = 0;
+            for (int b = low; b < high; ++b)
+                distance += std::abs (s.logSpectrum[(size_t) i * (size_t) s.bins + (size_t) b] - reference[(size_t) (b - low)]);
+
+            run = distance / (high - low) * dbPerLn > 4.5 ? run + 1 : 0;
+
+            if (run == holdFrames)
+                return std::max (0.0, (i - holdFrames - 1) * framePeriodMs);
+        }
+
+        return 0;
+    }
+
     /** The same path in a string no other thread holds.
 
         Voicebank entries are shared by every render thread, and JUCE's file calls are not
@@ -136,20 +214,35 @@ std::shared_ptr<const SoundAnalysis> AnalysisCache::analyse (const OtoEntry& oto
     // decides the frame isn't voiced. In the consonant that is right (an "s" or "k" burst that
     // the pitch tracker wrongly calls voiced would otherwise buzz). In the vowel it can be badly
     // wrong: on some sounds (Teto's すぃ, うぃ, ずぃ) it decided that across a clearly voiced
-    // vowel, which then sang as a hoarse whisper. So the test runs on the consonant's frames only
-    // and is switched off (threshold 0, WORLD's documented way) for the rest.
+    // vowel, which then sang as a hoarse whisper. So the test is switched off (threshold 0,
+    // WORLD's documented way) everywhere, and only the consonant's frames get its verdict.
+    //
+    // Even there it is only trusted where the recording isn't plainly periodic. A VCV sound's
+    // consonant area runs into its vowel (Teto's "i り" and "a うぃ"), and the test called the
+    // first 60-90 ms of those vowels unvoiced: sung as a noise burst, it sounded like the voice
+    // cracking ("sweet", the last "り" of Sakura, 21 Oct 2026).
     D4COption d4c;
     InitializeD4COption (&d4c);
     const auto vowelFrame = juce::jlimit (0, allFrames, (int) std::ceil ((leadMs + oto.consonant) / framePeriodMs));
 
-    if (vowelFrame > 0)
-        D4C (x.data(), length, fs, times.data(), f0.data(), vowelFrame, fftSize, &d4c, aperiodicityRows.data());
-
+    const auto testThreshold = d4c.threshold;
     d4c.threshold = 0.0;
+    D4C (x.data(), length, fs, times.data(), f0.data(), allFrames, fftSize, &d4c, aperiodicityRows.data());
 
-    if (vowelFrame < allFrames)
-        D4C (x.data(), length, fs, times.data() + vowelFrame, f0.data() + vowelFrame, allFrames - vowelFrame, fftSize, &d4c,
-             aperiodicityRows.data() + vowelFrame);
+    if (vowelFrame > 0)
+    {
+        d4c.threshold = testThreshold;
+        std::vector<double> testedData ((size_t) vowelFrame * (size_t) bins);
+        std::vector<double*> testedRows ((size_t) vowelFrame);
+        for (int i = 0; i < vowelFrame; ++i)
+            testedRows[(size_t) i] = testedData.data() + (size_t) i * (size_t) bins;
+
+        D4C (x.data(), length, fs, times.data(), f0.data(), vowelFrame, fftSize, &d4c, testedRows.data());
+
+        for (int i = 0; i < vowelFrame; ++i)
+            if (testedRows[(size_t) i][bins / 4] > 0.999 && periodicity (x, fs, times[(size_t) i], f0[(size_t) i]) < 0.5)
+                std::copy (testedRows[(size_t) i], testedRows[(size_t) i] + bins, aperiodicityRows[(size_t) i]);
+    }
 
     // Keep only the frames of the sound itself (drop the context margins).
     const auto firstFrame = juce::jlimit (0, allFrames - 1, (int) std::lround (leadMs / framePeriodMs));
@@ -189,6 +282,7 @@ std::shared_ptr<const SoundAnalysis> AnalysisCache::analyse (const OtoEntry& oto
         result->medianF0 = voiced[voiced.size() / 2];
     }
 
+    result->leadInEndMs = leadInEnd (*result, oto.preutterance);
     return result;
 }
 
@@ -389,12 +483,16 @@ namespace
             auto overlap = oto != nullptr ? oto->overlap / 1000.0 : 0.0;
             double skip = 0;
 
-            // A borrowed VCV sound starts at its consonant: the vowel it was joined from (up
-            // to its overlap) is left out, so it starts fresh like "- さ" would.
+            // A borrowed VCV sound starts at its consonant: the vowel it was joined from is left
+            // out, so it starts fresh like "- さ" would. Where that vowel ends is measured
+            // (SoundAnalysis::leadInEndMs); the oto's overlap is the fallback, but it often ends
+            // before the vowel does. Some consonant always stays.
             if (units[u].borrowed && overlap > 0 && overlap < pre)
             {
-                skip = overlap;
-                pre -= overlap;
+                const auto sound = cache.get (*oto);
+                const auto leadIn = sound != nullptr && sound->leadInEndMs > 0 ? sound->leadInEndMs / 1000.0 : overlap;
+                skip = juce::jlimit (overlap, std::max (overlap, pre - 0.04), leadIn);
+                pre -= skip;
                 overlap = 0;
             }
 

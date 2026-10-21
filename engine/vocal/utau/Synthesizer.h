@@ -41,6 +41,9 @@ struct SoundAnalysis
     std::vector<float> aperiodicity;
     double lengthMs = 0;            // the usable sound, offset to cutoff
     double medianF0 = 0;            // the pitch it was recorded at
+    /** Where the vowel a VCV sound is joined from ("a" in "a ら") gives way to the consonant,
+        found from the spectrum (0 if it can't be told). */
+    double leadInEndMs = 0;
 
     size_t bytes() const            { return (logSpectrum.size() + aperiodicity.size()) * sizeof (float) + f0.size() * sizeof (double); }
 };

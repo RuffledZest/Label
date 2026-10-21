@@ -34,7 +34,8 @@ struct Unit
 
     Some VCV banks have no fresh starts at all (Teto's 連続音 has only "- う"), which left the
     first note of every phrase silent. Then the lyric joined from any vowel ("a さ", "i さ", ...)
-    is borrowed and starts at its consonant (Unit::borrowed).
+    is borrowed and starts at its consonant (Unit::borrowed). Right after a consonant-only note
+    the join from that note's own vowel is borrowed first ("u ら" after the "b" of "blind").
 
     If nothing matches, it falls back to the lyric's plain vowel ("あ") so the line
     keeps going, and adds the lyric to `missing`. */

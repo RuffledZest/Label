@@ -216,6 +216,23 @@ TEST_CASE ("phonemizer: CV, VCV, prefix.map, extensions and missing sounds")
         CHECK (missing.isEmpty());
     }
 
+    SUBCASE ("after a consonant-only note, the borrowed sound is joined from that note's vowel")
+    {
+        // "blind" with Teto's 連続音: "b" (ぶ, consonant only) then ら. Joined from "a", the "a"
+        // crept in ("ba-rind"); joined from ぶ's own "u", the mouth is already there.
+        auto bank = Voicebank::fromOto (u8 ("1.wav=a ら,0,0,0,0,0\n2.wav=u ら,0,0,0,0,0\n3.wav=a ぶ,0,0,0,0,0\n"), folder);
+        juce::StringArray missing;
+        auto b = note (0, 0.1, 60, "ぶ");
+        b.consonantOnly = true;
+        const auto units = phonemize (*bank, { b, note (0.1, 1, 60, "ら"), note (1, 2, 60, "ら") }, missing);
+
+        REQUIRE (units.size() == 3);
+        CHECK (units[1].alias == u8 ("u ら"));
+        CHECK (units[1].borrowed);
+        CHECK (units[2].alias == u8 ("a ら")); // joined from the sung "a" as usual
+        CHECK_FALSE (units[2].borrowed);
+    }
+
     SUBCASE ("prefix.map picks the sound recorded for the note's pitch")
     {
         auto bank = Voicebank::fromOto (u8 ("1.wav=か,0,0,0,0,0\n2.wav=か_H,0,0,0,0,0\n"), folder, "C5\t\t_H\nB4\t\t_H\n");
@@ -282,6 +299,78 @@ TEST_CASE ("analysis finds the recorded pitch, and is shared between users")
     CHECK (first->medianF0 == doctest::Approx (220.0).epsilon (0.02));
     CHECK (first->frames == doctest::Approx (first->lengthMs / framePeriodMs).epsilon (0.05));
     CHECK (cache.bytesUsed() == first->bytes());
+}
+
+TEST_CASE ("analysis: where a VCV sound's opening vowel ends, and which frames are noise")
+{
+    // A made-up "a す"-like recording at 220 Hz: the vowel "a" for 150 ms, an "s" (noise) for
+    // 80 ms, then the vowel "u". Its oto calls everything up to 400 ms consonant, so the vowel
+    // after the "s" is inside the area where D4C's voiced/unvoiced test runs.
+    TempFolder temp;
+    const auto file = temp.dir.getChildFile ("as.wav");
+    {
+        const auto rate = voiceSampleRate;
+        juce::AudioBuffer<float> audio (1, (int) (0.6 * rate));
+        juce::Random random (7);
+        const auto vowel = [] (double hz, std::initializer_list<double> formants)
+        {
+            double gain = 0;
+            for (auto f : formants)
+                gain += 1.0 / (1.0 + std::pow ((hz - f) / 90.0, 2.0));
+            return gain;
+        };
+
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+        {
+            const auto t = i / rate;
+            double y = 0;
+
+            // The second vowel is bright (strong harmonics up to 7 kHz): periodic, but the kind of
+            // frame D4C's test calls unvoiced.
+            if (t < 0.15)
+                for (int h = 1; h * 220.0 < 5000.0; ++h)
+                    y += vowel (h * 220.0, { 800, 1200, 2500 }) * std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * h * t) / h;
+            else if (t >= 0.23)
+                for (int h = 1; h * 220.0 < 10000.0; ++h)
+                    y += 0.3 * vowel (h * 220.0, { 350, 4500, 5500, 6500 }) * std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * h * t);
+            else
+                y = 0.3 * (random.nextDouble() * 2.0 - 1.0);
+
+            audio.setSample (0, i, (float) (0.3 * y));
+        }
+
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (new juce::FileOutputStream (file), rate, 1, 16, {}, 0));
+        REQUIRE (writer != nullptr);
+        writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+    }
+
+    const auto entries = parseOto (u8 ("as.wav=a す,0,400,-600,280,100"), temp.dir);
+    REQUIRE (entries.size() == 1);
+    const auto s = AnalysisCache::analyse (entries[0]);
+    REQUIRE (s != nullptr);
+
+    // The "a" gives way where the "s" starts (150 ms), well after the oto's overlap (100 ms).
+    CHECK (s->leadInEndMs > 120);
+    CHECK (s->leadInEndMs < 160);
+
+    const auto noise = [&] (double ms)
+    {
+        const auto frame = (int) (ms / framePeriodMs);
+        const auto hzPerBin = voiceSampleRate / s->fftSize;
+        double sum = 0;
+        int count = 0;
+        for (int b = (int) (500 / hzPerBin); b < (int) (4000 / hzPerBin); ++b, ++count)
+            sum += s->aperiodicity[(size_t) frame * (size_t) s->bins + (size_t) b];
+        return sum / count;
+    };
+
+    // Both vowels stay voiced, though they're inside the consonant area; the "s" stays noise.
+    for (double ms = 20; ms < 130; ms += 5)
+        CHECK_MESSAGE (noise (ms) < 0.3, ms);
+    for (double ms = 260; ms < 400; ms += 5)
+        CHECK_MESSAGE (noise (ms) < 0.3, ms);
+    CHECK (noise (190) > 0.5);
 }
 
 TEST_CASE ("many threads can ask for the same voicebank sounds at once")

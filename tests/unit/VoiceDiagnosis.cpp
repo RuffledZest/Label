@@ -290,4 +290,53 @@ TEST_CASE ("voice diagnosis: every sound in a real voicebank")
               << worst.joinIntoString (", ") << "\n";
 }
 
+// LABEL_DIAGNOSE_VOICE=<bank> LABEL_DIAGNOSE_SOUNDS="i り|a うぃ": frame by frame, each sound's
+// pitch and noise (aperiodicity 500 Hz-4 kHz, 1 = all noise), to see where a sound turns hoarse.
+TEST_CASE ("voice diagnosis: frames of chosen sounds")
+{
+    const auto folder = diagnoseFolder();
+    const auto names = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("LABEL_DIAGNOSE_SOUNDS", {}), "|", {});
+
+    if (! folder.isDirectory() || names.isEmpty())
+        return;
+
+    juce::String error;
+    auto bank = Voicebank::load (folder, error);
+    REQUIRE_MESSAGE (bank != nullptr, error);
+
+    for (const auto& name : names)
+    {
+        const auto* oto = bank->find (name);
+        const auto s = oto != nullptr ? AnalysisCache::analyse (*oto) : nullptr;
+
+        if (s == nullptr)
+        {
+            std::cout << name << ": not in the bank\n";
+            continue;
+        }
+
+        std::cout << name << "  overlap " << oto->overlap << "  preutterance " << oto->preutterance << "  consonant " << oto->consonant << "  lead-in ends " << s->leadInEndMs
+                  << "\n  ms: Hz/noise\n";
+        const auto hzPerBin = voiceSampleRate / s->fftSize;
+        juce::String line;
+
+        for (int i = 0; i < s->frames; ++i)
+        {
+            double sum = 0;
+            int count = 0;
+            for (int b = (int) (500 / hzPerBin); b < (int) (4000 / hzPerBin); ++b, ++count)
+                sum += s->aperiodicity[(size_t) i * (size_t) s->bins + (size_t) b];
+
+            line << juce::String (i * framePeriodMs, 0).paddedLeft (' ', 5) << ": " << juce::String (s->f0[(size_t) i], 0).paddedLeft (' ', 3)
+                 << "/" << juce::String (sum / count, 2);
+
+            if (i % 8 == 7 || i + 1 == s->frames)
+            {
+                std::cout << line << "\n";
+                line.clear();
+            }
+        }
+    }
+}
+
 } // namespace label::test

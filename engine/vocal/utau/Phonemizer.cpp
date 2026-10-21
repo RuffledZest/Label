@@ -53,6 +53,7 @@ std::vector<Unit> phonemize (const Voicebank& bank, const Phrase& phrase, juce::
 {
     std::vector<Unit> units;
     juce::String previousVowel; // empty at the phrase's start
+    juce::String unsungVowel;   // the vowel of a consonant-only note just before ("u" of "ぶ" in "blind")
 
     for (size_t i = 0; i < phrase.size(); ++i)
     {
@@ -102,7 +103,13 @@ std::vector<Unit> phonemize (const Voicebank& bank, const Phrase& phrase, juce::
         }
 
         // No fresh start (or no join from this vowel): borrow the lyric joined from another vowel.
+        // After a consonant-only note, the join from that note's own vowel comes first ("u ら"
+        // after the "b" of "blind", "u うぃ" after the "s" of "sweet"): the mouth is already
+        // shaped for it, so the consonant sounds the same as in the word.
         bool borrowed = false;
+        juce::StringArray fromVowels { "a", "i", "u", "e", "o", "n" };
+        if (unsungVowel.isNotEmpty())
+            fromVowels.move (std::max (0, fromVowels.indexOf (unsungVowel)), 0);
 
         for (int pass = 0; pass < 2 && found == nullptr; ++pass)
         {
@@ -111,9 +118,9 @@ std::vector<Unit> phonemize (const Voicebank& bank, const Phrase& phrase, juce::
 
             for (const auto& form : forms)
             {
-                for (const auto* from : { "a", "i", "u", "e", "o", "n" })
+                for (const auto& from : fromVowels)
                 {
-                    const auto candidate = juce::String (from) + " " + form;
+                    const auto candidate = from + " " + form;
                     const auto name = pass == 0 ? affix.prefix + candidate + affix.suffix : candidate;
 
                     if (found == nullptr && (found = bank.find (name)) != nullptr)
@@ -148,6 +155,8 @@ std::vector<Unit> phonemize (const Voicebank& bank, const Phrase& phrase, juce::
         }
 
         units.push_back ({ found, alias, i, i, note.consonantOnly, borrowed });
+
+        unsungVowel = note.consonantOnly ? vowel : juce::String();
 
         if (note.consonantOnly)
             previousVowel = {};

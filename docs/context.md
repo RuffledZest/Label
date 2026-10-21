@@ -152,3 +152,23 @@ ecosystem, standalone + plugin modes.
   - The Takes editor is docked under the arrangement like the piano roll, not lanes inside the
     track: every track in the arrangement has one height today, and a docked editor gives the
     takes room to swipe in.
+
+## Owner's answers, 21 Oct 2026
+- "Version one" means everything up to the end of the planned milestones (the owner said "M8"; the
+  plan in architecture.md ends at M7, the vocal plugin, so this is to confirm). What comes after is
+  "Pro".
+- The GitHub repo goes public after version one, not before.
+- MP3 export: the owner assumed it existed; it didn't (WAV/FLAC only). He wants it: LAME (LGPL,
+  compatible with AGPLv3).
+- Teto VCV review (the three phrases of 21 Oct): "blind" ran its first sounds together and "sweet"
+  was garbled; the end of Sakura and "sweet" had a throat-break. Two causes, both fixed:
+  - In an English cluster ("bl", "sw") the sound after the consonant-only note is borrowed (Teto's
+    連続音 has no fresh starts), and it was borrowed from "a" and started at the oto's overlap,
+    which ends before the "a" does: "b-a-ra-in", "s-a-wi-t". Now it is borrowed from the
+    consonant-only note's own vowel ("u ら" after ぶ) and starts where the opening vowel measurably
+    ends (SoundAnalysis::leadInEndMs).
+  - D4C's voiced/unvoiced test ran over the oto's whole consonant area, which in VCV sounds reaches
+    into the sung vowel; it called 60-90 ms of clearly voiced vowel noise (Teto's "i り", "a うぃ"),
+    sung as a crack. Its verdict now only stands where the recording isn't periodic.
+  - The rest of "the sound that saved a wretch like me" sounding not quite English is the limit of
+    singing English with Japanese sounds; English voicebanks or DiffSinger (M6) fix that.
