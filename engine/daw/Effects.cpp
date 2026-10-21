@@ -1,5 +1,6 @@
 #include "daw/Effects.h"
 #include "dsp/Limiter.h"
+#include "isolation/IsolatedPlugin.h"
 #include "vocal/core/VocalPlugin.h"
 
 namespace label::effects
@@ -83,7 +84,9 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& id)
 juce::var describe (te::Plugin& plugin)
 {
     juce::Array<juce::var> params;
-    const auto external = dynamic_cast<te::ExternalPlugin*> (&plugin) != nullptr;
+    auto* externalPlugin = dynamic_cast<te::ExternalPlugin*> (&plugin);
+    const auto external = externalPlugin != nullptr;
+    auto* isolated = external ? dynamic_cast<isolation::IsolatedPlugin*> (externalPlugin->getAudioPluginInstance()) : nullptr;
 
     // Third-party plugins can have hundreds of parameters and come with their own window,
     // so only built-in effects list their parameters for Label's generic editor.
@@ -106,6 +109,10 @@ juce::var describe (te::Plugin& plugin)
                      { "name", labelName.isNotEmpty() ? labelName : plugin.getName() },
                      { "enabled", plugin.isEnabled() },
                      { "external", external },
+                     // Third-party plugins run in a helper (crash protection) unless switched to
+                     // run inside Label; a crashed one is silent until reloaded.
+                     { "isolated", isolated != nullptr },
+                     { "crashed", isolated != nullptr && isolated->hasCrashed() },
                      { "params", params } });
 }
 

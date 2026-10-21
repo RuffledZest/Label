@@ -1,4 +1,5 @@
 #include "daw/PluginWindows.h"
+#include "isolation/IsolatedPlugin.h"
 
 namespace label
 {
@@ -64,6 +65,9 @@ bool PluginWindows::open (te::Plugin& plugin)
 
     if (instance == nullptr || ! instance->hasEditor())
         return false;
+
+    if (auto* isolated = dynamic_cast<isolation::IsolatedPlugin*> (instance))
+        return isolated->showEditor();
 
     for (auto& w : windows)
     {

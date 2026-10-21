@@ -79,6 +79,38 @@ await click2(await box2(`[...document.querySelectorAll(".insert-name")].find(e =
 await sleep(800);
 check("clicking a VST3 effect opens its own window", hasWindow("Label Test Gain"));
 
+// Crash protection: each third-party plugin runs in its own helper program. Killing the helpers
+// is what a crashing plugin looks like to Label: it must carry on, say so, and reload them.
+const helpers = () =>
+  execSync(`tasklist /FI "IMAGENAME eq LabelPluginHost.exe" /NH`).toString().split("\n").filter((l) => l.includes("LabelPluginHost")).length;
+s = await state2();
+const plugins = () => s.tracks[0].plugins.filter((p) => p.external);
+check("both plugins run in helper programs", plugins().length === 2 && plugins().every((p) => p.isolated) && helpers() >= 2,
+  `${helpers()} helpers, ${JSON.stringify(plugins().map((p) => [p.name, p.isolated]))}`);
+execSync(`taskkill /IM LabelPluginHost.exe /F`, { stdio: "ignore" });
+for (let i = 0; i < 40 && !plugins().every((p) => p.crashed); i++) {
+  await sleep(250);
+  s = await state2();
+}
+check("a crashed plugin is reported, and Label keeps running", plugins().every((p) => p.crashed) && (await app2.send({ type: "project.state" })).ok);
+const crashNotice = await app2.evaluate(`document.querySelector(".notice")?.textContent ?? ""`);
+check("…with a message saying so", /crashed/.test(crashNotice), crashNotice);
+check("…and the slot says crashed", await app2.evaluate(`document.querySelectorAll(".insert[data-crashed=true]").length >= 1`));
+await click2(await box2(`[...document.querySelectorAll(".insert-name")].find(e => e.textContent.startsWith("Label Test Gain"))`));
+await sleep(1500);
+for (const p of plugins().filter((p) => p.crashed && p.name !== "Label Test Gain")) await app2.send({ type: "plugin.reload", id: p.id });
+s = await state2();
+check("clicking a crashed plugin reloads it", plugins().every((p) => !p.crashed && p.isolated), JSON.stringify(plugins().map((p) => [p.name, p.crashed])));
+
+// The "Run inside Label" switch, and back (it's the user's own setting).
+const gainId = plugins().find((p) => p.name === "Label Test Gain").id;
+await app2.send({ type: "plugin.setInside", id: gainId, inside: true });
+s = await state2();
+const inside = plugins().find((p) => p.name === "Label Test Gain");
+await app2.send({ type: "plugin.setInside", id: gainId, inside: false });
+s = await state2();
+check("Run inside Label loads it into Label, and back into a helper", inside && !inside.isolated && plugins().find((p) => p.name === "Label Test Gain")?.isolated);
+
 // Removing the plugin closes its window without crashing.
 await app2.send({ type: "plugin.remove", id: fx.id });
 await sleep(800);

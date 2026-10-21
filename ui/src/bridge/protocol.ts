@@ -112,6 +112,10 @@ export type Command =
   | { type: "plugin.add"; target: Id | "master"; effect?: string; plugin?: string }
   /** Opens a third-party plugin's own window. */
   | { type: "plugin.openEditor"; id: Id }
+  /** Starts a crashed plugin again with its last settings. */
+  | { type: "plugin.reload"; id: Id }
+  /** The "Run inside Label" switch (faster, no crash protection), for every copy of this plugin. */
+  | { type: "plugin.setInside"; id: Id; inside: boolean }
   // Third-party plugins (VST3)
   | { type: "plugins.list" }
   /** Scans the system plugin folders plus the user's; replies when finished. */
@@ -277,8 +281,19 @@ export type ClipState = AudioClipState | MidiClipState | TakesClipState;
 
 export type PluginParam = { id: string; name: string; value: number; min: number; max: number; text: string };
 
-/** external: a third-party plugin with its own window (params is empty for those). */
-export type PluginState = { id: Id; type: string; name: string; enabled: boolean; external: boolean; params: PluginParam[] };
+/** external: a third-party plugin with its own window (params is empty for those).
+    isolated: it runs in a helper program, so a crash only silences it (off when the user chose
+    "Run inside Label"); crashed: it did, and is silent until plugin.reload. */
+export type PluginState = {
+  id: Id;
+  type: string;
+  name: string;
+  enabled: boolean;
+  external: boolean;
+  isolated?: boolean;
+  crashed?: boolean;
+  params: PluginParam[];
+};
 
 export type KnownPlugin = { id: string; name: string; vendor: string; instrument: boolean; format: string };
 

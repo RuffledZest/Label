@@ -1,0 +1,152 @@
+#pragma once
+
+#include <juce_core/juce_core.h>
+#include <juce_data_structures/juce_data_structures.h>
+#include <atomic>
+#include <cstdint>
+
+/** What Label and a plugin helper (LabelPluginHost) share, and the messages they send.
+
+    Two channels, for two kinds of traffic:
+
+    - The shared block (Shared, below) carries everything the audio thread touches: the audio in
+      and out, MIDI, transport and parameter values. Each side only writes its own counters and
+      reads the other's, with atomics, so neither ever waits for the other or takes a lock.
+
+    - Messages (JUCE's child-process pipe) carry the rest, from normal threads: load a plugin,
+      prepare it, save and restore its settings, show its window. Each request has an id and gets
+      a reply with the same id.
+
+    Audio flows one block behind: in block N Label writes its input and reads what the helper
+    made from block N-1's, so the audio thread never waits for the other process (see
+    docs/design-plugin-isolation.md). When rendering offline it does wait, since nothing is live. */
+namespace label::isolation
+{
+
+constexpr juce::uint32 magic = 0x4c61624c;  // "LabL"
+constexpr int version = 1;
+
+constexpr int maxChannels = 16;
+constexpr int ringSamples = 1 << 15;         // per channel; far more than one block behind needs
+constexpr int blockRing = 512;               // processBlock calls not yet taken by the helper
+constexpr int midiRing = 4096;
+constexpr int maxParameters = 16384;         // more than any plugin we know of; the rest aren't remote
+
+/** One processBlock call: where its audio and MIDI are, and the transport at its start. */
+struct Block
+{
+    std::int64_t start = 0;                  // sample position (Label's own count since prepare)
+    std::int32_t length = 0, playing = 0;
+    std::int64_t midiBegin = 0, midiEnd = 0; // into the MIDI ring
+    std::int64_t timeInSamples = 0;
+    double bpm = 120, ppqPosition = 0, ppqBarStart = 0;
+    std::int32_t numerator = 4, denominator = 4, looping = 0, recording = 0;
+    double loopStartPpq = 0, loopEndPpq = 0;
+};
+
+struct MidiEvent
+{
+    std::int64_t time = 0;                   // sample position, same count as Block::start
+    std::int32_t size = 0;
+    std::uint8_t data[20] {};                // longer messages (big SysEx) aren't passed on
+};
+
+/** One plugin parameter. `host` is what Label sets (automation, the mixer); `plugin` is what the
+    plugin reports when its own window changes it, with counters so Label can tell it happened. */
+struct Parameter
+{
+    std::atomic<float> host { 0 }, plugin { 0 };
+    std::atomic<std::uint32_t> changes { 0 }, gesturesBegun { 0 }, gesturesEnded { 0 };
+};
+
+struct Shared
+{
+    std::uint32_t magicNumber = 0;
+    std::int32_t versionNumber = 0, numParameters = 0, unused = 0;
+
+    // Written by Label.
+    std::atomic<std::int64_t> blocksWritten { 0 };
+    // Written by the helper.
+    std::atomic<std::int64_t> blocksDone { 0 }, processed { 0 }; // processed: samples of output ready
+    std::atomic<std::uint32_t> pluginChanges { 0 };             // any Parameter::changes moved
+    std::atomic<std::int32_t> latencySamples { 0 };             // the plugin's own latency
+    std::atomic<std::uint32_t> displayChanges { 0 };            // plugin said its programs/names changed
+
+    Block blocks[blockRing];
+    MidiEvent midi[midiRing];
+    float in[maxChannels][ringSamples];
+    float out[maxChannels][ringSamples];
+    Parameter parameters[maxParameters];
+};
+
+static_assert (std::atomic<std::int64_t>::is_always_lock_free && std::atomic<float>::is_always_lock_free,
+               "shared memory needs lock-free atomics");
+
+constexpr size_t sharedBytes = sizeof (Shared);
+
+//==============================================================================
+// Messages: a ValueTree, written as binary.
+
+inline juce::MemoryBlock encode (const juce::ValueTree& message)
+{
+    juce::MemoryOutputStream out;
+    message.writeToStream (out);
+    return out.getMemoryBlock();
+}
+
+inline juce::ValueTree decode (const juce::MemoryBlock& data)
+{
+    return juce::ValueTree::readFromData (data.getData(), data.getSize());
+}
+
+namespace ids
+{
+    #define LABEL_ISOLATION_ID(name) inline const juce::Identifier name { #name };
+    LABEL_ISOLATION_ID (request)    // Label -> helper; property "id"
+    LABEL_ISOLATION_ID (reply)      // helper -> Label; same "id", "error" if it failed
+    LABEL_ISOLATION_ID (id)
+    LABEL_ISOLATION_ID (type)
+    LABEL_ISOLATION_ID (error)
+    // request types
+    LABEL_ISOLATION_ID (load)       // description (PluginDescription XML), memory, wake, sampleRate, blockSize
+    LABEL_ISOLATION_ID (prepare)    // sampleRate, blockSize
+    LABEL_ISOLATION_ID (release)
+    LABEL_ISOLATION_ID (getState)   // reply: state (MemoryBlock)
+    LABEL_ISOLATION_ID (setState)   // state
+    LABEL_ISOLATION_ID (parameterText)     // index, value -> text
+    LABEL_ISOLATION_ID (parameterValue)    // index, text -> value
+    LABEL_ISOLATION_ID (showEditor)
+    LABEL_ISOLATION_ID (crashForTesting)   // makes the helper crash (tests only)
+    // fields
+    LABEL_ISOLATION_ID (description)
+    LABEL_ISOLATION_ID (memory)
+    LABEL_ISOLATION_ID (wake)
+    LABEL_ISOLATION_ID (sampleRate)
+    LABEL_ISOLATION_ID (blockSize)
+    LABEL_ISOLATION_ID (state)
+    LABEL_ISOLATION_ID (index)
+    LABEL_ISOLATION_ID (value)
+    LABEL_ISOLATION_ID (text)
+    LABEL_ISOLATION_ID (name)
+    LABEL_ISOLATION_ID (inputs)
+    LABEL_ISOLATION_ID (outputs)
+    LABEL_ISOLATION_ID (acceptsMidi)
+    LABEL_ISOLATION_ID (producesMidi)
+    LABEL_ISOLATION_ID (hasEditor)
+    LABEL_ISOLATION_ID (tailSeconds)
+    LABEL_ISOLATION_ID (latency)
+    LABEL_ISOLATION_ID (parameter)  // child of a load reply, one per parameter
+    LABEL_ISOLATION_ID (label)
+    LABEL_ISOLATION_ID (defaultValue)
+    LABEL_ISOLATION_ID (steps)
+    LABEL_ISOLATION_ID (discrete)
+    LABEL_ISOLATION_ID (boolean)
+    LABEL_ISOLATION_ID (automatable)
+    LABEL_ISOLATION_ID (paramId)
+    #undef LABEL_ISOLATION_ID
+}
+
+/** The id the helper's command line carries (juce::ChildProcessWorker). */
+inline const char* commandLineId = "label-plugin-host";
+
+} // namespace label::isolation

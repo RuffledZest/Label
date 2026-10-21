@@ -3,6 +3,7 @@
 #include "daw/Instruments.h"
 #include "daw/PluginLibrary.h"
 #include "daw/Project.h"
+#include "isolation/IsolatedPlugin.h"
 
 using namespace label;
 using namespace label::test;
@@ -145,4 +146,64 @@ TEST_CASE ("a song whose plugin is missing opens with a warning")
     REQUIRE (reopened != nullptr);         // the song still opens
     CHECK (te::getAudioTracks (reopened->getEdit()).size() == 1);
     juce::ignoreUnused (warnings);         // Tracktion may keep a placeholder rather than warn; the song must open either way
+}
+
+TEST_CASE ("plugin crash isolation: a plugin runs in its own helper, and a crash there only silences it")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 1.0, 220.0, 0.5f) }, nullptr, {}, errors).size() == 1);
+    auto* track = te::getAudioTracks (song->getEdit())[0];
+
+    juce::String error;
+    auto plugin = scannedLibrary().create (song->getEdit(), idOf ("Label Test Gain"), error);
+    REQUIRE_MESSAGE (plugin != nullptr, error);
+    instruments::appendUserPlugin (*track, plugin);
+
+    // It's the stand-in, not the plugin itself: the plugin lives in LabelPluginHost.
+    auto* external = dynamic_cast<te::ExternalPlugin*> (plugin.get());
+    REQUIRE (external != nullptr);
+    auto* isolated = dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance());
+    REQUIRE (isolated != nullptr);
+    CHECK_FALSE (isolated->hasCrashed());
+
+    for (auto* p : plugin->getAutomatableParameters())
+        if (p->getParameterName() == "Gain")
+            p->setParameter (0.5f, juce::sendNotificationSync);
+
+    // Played one block behind, lined up by Tracktion's delay compensation: same sound as inside Label.
+    const auto before = renderPeak (song->getEdit(), temp.dir.getChildFile ("before.wav"));
+    CHECK (juce::Decibels::gainToDecibels (before) == doctest::Approx (-12.0).epsilon (0.03));
+    {
+        double rate = 0;
+        const auto audio = readAudio (temp.dir.getChildFile ("before.wav"), &rate);
+        CHECK (audio.getMagnitude (0, (int) (0.01 * rate)) > 0.1f); // starts on time, not a block late
+    }
+
+    SUBCASE ("the crash is reported, the plugin goes silent, and Label carries on")
+    {
+        isolation::IsolatedPlugin* crashed = nullptr;
+        isolation::setCrashListener ([&] (isolation::IsolatedPlugin& p) { crashed = &p; });
+        isolated->crashForTesting();
+        REQUIRE (waitFor ([&] { return crashed != nullptr; }, 15000));
+        CHECK (crashed == isolated);
+        CHECK (isolated->hasCrashed());
+
+        CHECK (renderPeak (song->getEdit(), temp.dir.getChildFile ("crashed.wav")) < 1.0e-6f);
+
+        // Its settings are still there to save.
+        juce::MemoryBlock state;
+        isolated->getStateInformation (state);
+        CHECK (state.getSize() > 0);
+
+        // Reload: a fresh helper with the last settings sounds as before.
+        const auto restarted = isolated->restart();
+        REQUIRE_MESSAGE (restarted.wasOk(), restarted.getErrorMessage());
+        CHECK_FALSE (isolated->hasCrashed());
+        song->getEdit().restartPlayback();
+        const auto after = renderPeak (song->getEdit(), temp.dir.getChildFile ("after.wav"));
+        CHECK (after == doctest::Approx (before).epsilon (0.01));
+        isolation::setCrashListener (nullptr);
+    }
 }

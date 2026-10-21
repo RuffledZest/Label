@@ -2,6 +2,7 @@
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
 #include "daw/Recording.h"
+#include "isolation/IsolatedPlugin.h"
 
 namespace label
 {
@@ -180,6 +181,10 @@ DawEngine::DawEngine()
 {
     followSystemOutput = settings->getBoolValue ("followSystemOutput", true);
     effects::registerBuiltIns (engine);
+
+    // Third-party plugins run in helper programs, so one that crashes can't take Label down,
+    // unless the user switched a plugin to run inside Label (faster, no crash protection).
+    isolation::install (engine, [this] (const juce::PluginDescription& d) { return runsInsideLabel (isolation::switchKey (d)); });
 
    #if JUCE_WINDOWS
     // Settings from an earlier run may name another driver (e.g. DirectSound); keep to WASAPI.
@@ -548,6 +553,24 @@ void DawEngine::followSystemDefaultOutput()
         DBG ("Could not switch to system default output: " << error);
 
     resumePlayback (playing);
+}
+
+bool DawEngine::runsInsideLabel (const juce::String& pluginId) const
+{
+    return juce::StringArray::fromLines (settings->getValue ("pluginsInsideLabel")).contains (pluginId);
+}
+
+void DawEngine::setRunsInsideLabel (const juce::String& pluginId, bool inside)
+{
+    auto ids = juce::StringArray::fromLines (settings->getValue ("pluginsInsideLabel"));
+    ids.removeEmptyStrings();
+
+    if (inside)
+        ids.addIfNotAlreadyThere (pluginId);
+    else
+        ids.removeString (pluginId);
+
+    settings->setValue ("pluginsInsideLabel", ids.joinIntoString ("\n"));
 }
 
 } // namespace label

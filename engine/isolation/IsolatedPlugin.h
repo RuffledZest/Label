@@ -1,0 +1,126 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <tracktion_engine/tracktion_engine.h>
+#include "isolation/Protocol.h"
+
+namespace label::isolation
+{
+
+namespace te = tracktion::engine;
+
+class HelperProcess;
+
+/** A third-party plugin running in its own helper program (LabelPluginHost), seen by Tracktion
+    as an ordinary plugin instance.
+
+    In plain terms: this object stands in for the real plugin. It forwards audio, MIDI,
+    transport and parameter changes to the helper through shared memory, and saves, restores and
+    shows the plugin's window through messages. If the plugin crashes, only the helper dies:
+    this stand-in goes silent, reports the crash (setCrashListener), and restart() brings the
+    plugin back with its last settings. See docs/design-plugin-isolation.md.
+
+    Audio runs one block behind: the plugin's latency grows by one block, which Tracktion's
+    delay compensation lines up with the other tracks. Not passed on (yet): MIDI the plugin
+    sends out, and programs (VST3 plugins keep presets in their own state). */
+class IsolatedPlugin final : public juce::AudioPluginInstance,
+                             private juce::Timer
+{
+public:
+    /** Starts a helper and loads the plugin in it. nullptr (with a message) if the helper can't
+        start or the plugin won't load there. */
+    static std::unique_ptr<IsolatedPlugin> create (const juce::PluginDescription&, double sampleRate, int blockSize,
+                                                   juce::String& error);
+
+    ~IsolatedPlugin() override;
+
+    /** True once the helper has died (the plugin crashed or hung), until restart(). */
+    bool hasCrashed() const noexcept;
+
+    /** Starts a fresh helper with the plugin's last settings. Message thread only. */
+    juce::Result restart();
+
+    /** Opens the plugin's own window (in the helper's process). */
+    bool showEditor();
+
+    /** Blocks the helper didn't finish in time (each one was played as silence). */
+    int lateBlocks() const noexcept     { return late.load(); }
+
+    /** Tests only: makes the helper crash, as a buggy plugin would. */
+    void crashForTesting();
+
+    //==============================================================================
+    const juce::String getName() const override             { return description.name; }
+    void fillInPluginDescription (juce::PluginDescription& d) const override   { d = description; }
+    void prepareToPlay (double sampleRate, int blockSize) override;
+    void releaseResources() override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using juce::AudioPluginInstance::processBlock;
+    bool isBusesLayoutSupported (const BusesLayout&) const override;
+    double getTailLengthSeconds() const override             { return tailSeconds; }
+    bool acceptsMidi() const override                        { return midiIn; }
+    bool producesMidi() const override                       { return false; }
+    juce::AudioProcessorEditor* createEditor() override      { return nullptr; } // the helper shows it: showEditor()
+    bool hasEditor() const override                          { return editor; }
+    int getNumPrograms() override                            { return 1; }
+    int getCurrentProgram() override                         { return 0; }
+    void setCurrentProgram (int) override                    {}
+    const juce::String getProgramName (int) override         { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    //==============================================================================
+    // Used by the parameters (any thread).
+    label::isolation::Parameter* sharedParameter (int index) const noexcept;
+    juce::String parameterText (int index, float value);
+    float parameterValue (int index, const juce::String& text);
+
+private:
+    IsolatedPlugin (const juce::PluginDescription&, std::unique_ptr<HelperProcess>, const juce::ValueTree& info);
+
+    void timerCallback() override;
+    void adopt (const juce::ValueTree& info);
+    void keepState();
+    static BusesProperties busesFor (const juce::ValueTree& info);
+
+    juce::PluginDescription description;
+    std::unique_ptr<HelperProcess> helper;              // the live one
+    std::vector<std::unique_ptr<HelperProcess>> dead;  // crashed ones, kept until we go (the audio thread may hold one)
+    std::atomic<HelperProcess*> forAudio { nullptr };
+
+    double tailSeconds = 0;
+    bool midiIn = false, editor = false, crashReported = false;
+    int inputs = 0, outputs = 0, pluginLatency = 0;
+    double preparedRate = 0;
+    int preparedBlock = 0, behind = 0;  // behind: samples of delay added (one block)
+    juce::MemoryBlock lastState;
+    juce::CriticalSection stateLock;
+    std::atomic<int> late { 0 };
+    std::vector<std::uint32_t> seenChanges, seenBegun, seenEnded;
+    std::uint32_t seenPluginChanges = 0, seenDisplayChanges = 0;
+    std::int32_t seenLatency = 0;
+    bool stateChanged = false;      // the plugin changed itself since keepState()
+    int ticksSinceKept = 0;
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE (IsolatedPlugin)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (IsolatedPlugin)
+};
+
+/** A plugin's name for the "Run inside Label" switch: format, maker and name. (Its identifier
+    string and even its file path change once Tracktion has loaded it inside Label: the path then
+    points into the .vst3 bundle. So neither can be the key.) */
+juce::String switchKey (const juce::PluginDescription&);
+
+/** Called on the message thread when an isolated plugin's helper dies. */
+void setCrashListener (std::function<void (IsolatedPlugin&)>);
+
+/** Where the helper program is (next to the app), or a non-existent file. */
+juce::File helperExecutable();
+
+/** Makes `engine` load third-party VST3 plugins through helpers, except those `runsInside`
+    says to load into Label itself (the "Run inside Label" switch), and except when the helper
+    program is missing. */
+void install (te::Engine& engine, std::function<bool (const juce::PluginDescription&)> runsInside);
+
+} // namespace label::isolation

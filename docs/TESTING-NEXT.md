@@ -28,6 +28,21 @@ Build first: `cmake --build --preset windows-debug`, then run
 Ticked boxes below were checked by Label's own tests (unit + end-to-end, driving the real app);
 open boxes need your ears, eyes or hands.
 
+### Plugin crash protection (M5 step 5, 21 Oct) — ready to try
+Every third-party plugin (VST3) now runs in its own small helper program, LabelPluginHost. If a
+plugin crashes, Label keeps playing: the plugin goes silent, a message says so, and its slot in
+the mixer reads "crashed". Click it to reload it with its settings.
+- [x] Plugins load, play, export and save as before; their windows open as before. *(checked by
+      tests, and with Surge XT on your laptop)*
+- [x] A crash (tests kill the helper the way a crash would) is reported; Label keeps running;
+      clicking the plugin brings it back, sounding the same. *(checked by tests)*
+- [x] A plugin's ⋯ menu in the mixer: **Run inside Label (faster, no crash protection)**, for a
+      synth you play live from a keyboard (protected plugins add one buffer of delay, about 10 ms).
+      *(checked by tests)*
+- [ ] Use Surge XT (or any plugin you get) for a while: anything slower, missing or different?
+- Not yet: scanning in a helper (a plugin that crashes while being scanned still takes Label down),
+  MIDI that a plugin sends out (arpeggiators feeding other tracks).
+
 ### MP3 export (21 Oct) — ready to try
 File → Export (Ctrl+E) → Format: **MP3 (for sharing, smallest)**, then a Quality from 128 to 320 kb/s
 (constant bit rate) and 44.1 or 48 kHz. Made by LAME, which now ships next to Label.exe

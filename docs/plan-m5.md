@@ -71,6 +71,10 @@ lands with tests, and is pushed. Order: what a daily user feels first, and what 
    thread never waits on a lock. A crashing plugin goes silent with a message and can be reloaded;
    Label and the song keep going. Sandboxed scanning (a plugin that crashes the scan is
    blocklisted). The biggest step; design note to the owner before coding.
+   Built 21 Oct 2026 (owner's decisions: a helper per plugin, a "Run inside Label" switch, isolation
+   before CLAP): engine/isolation (IsolatedPlugin stands in for the plugin through Tracktion's
+   PluginManager::createPluginInstance hook; LabelPluginHost runs it; SharedMemory, Protocol). Still
+   to do in this step: scanning inside the helper, and MIDI the plugin sends out.
 6. **ASIO.** Built 19 Oct 2026. JUCE_ASIO with the SDK headers JUCE already ships (ASIO SDK 2.3.4,
    Steinberg's dual licence, used under its GPLv3 option; THIRD_PARTY.md). Audio Settings offers
    ASIO next to the WASAPI modes; one interface is input and output (no Windows default to follow),

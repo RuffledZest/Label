@@ -1,0 +1,525 @@
+// LabelPluginHost: runs one third-party plugin for Label, so a plugin that crashes takes down
+// only this small program, not Label (docs/design-plugin-isolation.md). Label starts it, talks to
+// it through a pipe (requests: load, prepare, state, window) and shared memory (audio, MIDI,
+// parameters), and it quits as soon as Label goes away.
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include "isolation/Protocol.h"
+#include "isolation/SharedMemory.h"
+
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+ #include <crtdbg.h>
+#endif
+
+namespace
+{
+    /** Where a helper writes why it died: next to Label's own crash reports. */
+    juce::File crashReport()
+    {
+        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+            .getChildFile ("Label").getChildFile ("Crashes")
+            .getChildFile ("plugin-helper-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".txt");
+    }
+
+    void writeReport (const juce::String& what)
+    {
+        auto file = crashReport();
+        file.getParentDirectory().createDirectory();
+        file.replaceWithText (what + "\n\n" + juce::SystemStats::getStackBacktrace());
+    }
+
+   #if JUCE_WINDOWS && JUCE_DEBUG
+    /** The debug runtime's checks (heap corruption, asserts) would open a dialog and freeze
+        this helper. Write a report and end it instead: to Label that's a crash like any other. */
+    int reportAndExit (int type, char* message, int*)
+    {
+        if (type == _CRT_WARN)
+            return FALSE;
+
+        writeReport ("Debug runtime: " + juce::String (message != nullptr ? message : ""));
+        TerminateProcess (GetCurrentProcess(), 3);
+        return TRUE;
+    }
+   #endif
+}
+
+namespace label::isolation
+{
+
+namespace
+{
+    constexpr int mask = ringSamples - 1;
+
+    /** The transport as Label saw it at the start of the block being processed. */
+    class SharedPlayHead final : public juce::AudioPlayHead
+    {
+    public:
+        Block block;
+
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            PositionInfo info;
+            info.setIsPlaying (block.playing != 0);
+            info.setIsRecording (block.recording != 0);
+            info.setIsLooping (block.looping != 0);
+            info.setBpm (block.bpm);
+            info.setPpqPosition (block.ppqPosition);
+            info.setPpqPositionOfLastBarStart (block.ppqBarStart);
+            info.setTimeInSamples (block.timeInSamples);
+            info.setTimeSignature (TimeSignature { block.numerator, block.denominator });
+            info.setLoopPoints (LoopPoints { block.loopStartPpq, block.loopEndPpq });
+            return info;
+        }
+    };
+
+    class EditorWindow final : public juce::DocumentWindow
+    {
+    public:
+        EditorWindow (const juce::String& name, juce::AudioProcessorEditor* editor)
+            : DocumentWindow (name, juce::Colour (0xff141417), DocumentWindow::closeButton)
+        {
+            setUsingNativeTitleBar (true);
+            setContentOwned (editor, true);
+            setResizable (editor->isResizable(), false);
+            centreWithSize (getWidth(), getHeight());
+            setAlwaysOnTop (true); // above Label's window, as plugin windows are in other DAWs
+            setVisible (true);
+        }
+
+        void closeButtonPressed() override  { setVisible (false); }
+    };
+}
+
+class Host final : public juce::ChildProcessWorker,
+                   private juce::AudioProcessorListener,
+                   private juce::Thread
+{
+public:
+    Host() : juce::Thread ("Label plugin audio") {}
+
+    ~Host() override
+    {
+        stopAudio();
+        window.reset();
+
+        if (plugin != nullptr)
+            plugin->removeListener (this);
+
+        plugin.reset();
+    }
+
+    void handleConnectionLost() override
+    {
+        // Label quit or crashed: nobody needs this plugin any more.
+        juce::MessageManager::callAsync ([] { juce::JUCEApplicationBase::quit(); });
+    }
+
+    void handleMessageFromCoordinator (const juce::MemoryBlock& data) override
+    {
+        // Plugins expect their calls on the message thread.
+        juce::MessageManager::callAsync ([this, message = decode (data)] { handle (message); });
+    }
+
+private:
+    void reply (const juce::ValueTree& request, juce::ValueTree answer)
+    {
+        if ((int) request[ids::id] == 0)
+            return;
+
+        answer.setProperty (ids::id, request[ids::id], nullptr);
+        sendMessageToCoordinator (encode (answer));
+    }
+
+    void replyError (const juce::ValueTree& request, const juce::String& message)
+    {
+        juce::ValueTree answer (ids::reply);
+        answer.setProperty (ids::error, message, nullptr);
+        reply (request, answer);
+    }
+
+    void handle (const juce::ValueTree& request)
+    {
+        const auto type = request[ids::type].toString();
+        juce::ValueTree answer (ids::reply);
+
+        if (type == ids::load.toString())
+            return load (request);
+
+        if (plugin == nullptr)
+            return replyError (request, "No plugin is loaded.");
+
+        if (type == ids::prepare.toString())
+        {
+            stopAudio();
+            const auto rate = (double) request[ids::sampleRate];
+            blockSize = juce::jmax (1, (int) request[ids::blockSize]);
+            // Plugins expect a release before they're prepared again: without one, a plugin
+            // can keep buffers sized for the old block and write past their end when the new
+            // block is longer (Label prepares live playback and exports at different sizes).
+            if (prepared)
+                plugin->releaseResources();
+
+            plugin->setRateAndBufferSizeDetails (rate, blockSize);
+            plugin->prepareToPlay (rate, blockSize);
+            prepared = true;
+            buffer.setSize (juce::jmax (1, juce::jmax (plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels())), blockSize);
+            midi.ensureSize (2048);
+            done = shared->blocksWritten.load(); // older blocks were for the plugin as it was
+            shared->blocksDone.store (done);
+            shared->latencySamples.store (plugin->getLatencySamples());
+            startThread (juce::Thread::Priority::highest);
+            answer.setProperty (ids::latency, plugin->getLatencySamples(), nullptr);
+        }
+        else if (type == ids::release.toString())
+        {
+            stopAudio();
+
+            if (prepared)
+                plugin->releaseResources();
+
+            prepared = false;
+        }
+        else if (type == ids::getState.toString())
+        {
+            juce::MemoryBlock state;
+            plugin->getStateInformation (state);
+            answer.setProperty (ids::state, state, nullptr);
+        }
+        else if (type == ids::setState.toString())
+        {
+            if (const auto* state = request[ids::state].getBinaryData())
+                plugin->setStateInformation (state->getData(), (int) state->getSize());
+
+            // Its parameters moved: Label should see where they are now.
+            reportAllParameters();
+        }
+        else if (type == ids::parameterText.toString() || type == ids::parameterValue.toString())
+        {
+            const auto& params = plugin->getParameters();
+            const auto index = (int) request[ids::index];
+
+            if (! juce::isPositiveAndBelow (index, params.size()))
+                return replyError (request, "No such parameter.");
+
+            if (type == ids::parameterText.toString())
+                answer.setProperty (ids::text, params[index]->getText ((float) request[ids::value], 1024), nullptr);
+            else
+                answer.setProperty (ids::value, params[index]->getValueForText (request[ids::text].toString()), nullptr);
+        }
+        else if (type == ids::showEditor.toString())
+        {
+            if (window == nullptr)
+            {
+                auto* editor = plugin->hasEditor() ? plugin->createEditorIfNeeded() : nullptr;
+
+                if (editor == nullptr)
+                    return replyError (request, plugin->getName() + " has no window of its own.");
+
+                window = std::make_unique<EditorWindow> (plugin->getName(), editor);
+            }
+
+            window->setVisible (true);
+            window->toFront (true);
+        }
+        else if (type == ids::crashForTesting.toString())
+        {
+            // As a buggy plugin would.
+            volatile int* nowhere = nullptr;
+            *nowhere = 1;
+        }
+
+        reply (request, answer);
+    }
+
+    void load (const juce::ValueTree& request)
+    {
+        juce::PluginDescription description;
+
+        if (auto xml = juce::parseXML (request[ids::description].toString()); xml == nullptr || ! description.loadFromXml (*xml))
+            return replyError (request, "The plugin description didn't arrive.");
+
+        memory = SharedMemory::open (request[ids::memory].toString(), sharedBytes);
+        wake = CrossProcessEvent::open (request[ids::wake].toString());
+
+        if (memory == nullptr || wake == nullptr)
+            return replyError (request, "Couldn't open the memory Label shares with the plugin.");
+
+        shared = static_cast<Shared*> (memory->data());
+
+        if (shared->magicNumber != magic || shared->versionNumber != version)
+            return replyError (request, "This plugin helper doesn't match this version of Label.");
+
+        juce::addDefaultFormatsToManager (formats);
+        juce::String error;
+        plugin = formats.createPluginInstance (description, (double) request[ids::sampleRate], (int) request[ids::blockSize], error);
+
+        if (plugin == nullptr)
+            return replyError (request, error.isNotEmpty() ? error : description.name + " couldn't be loaded.");
+
+        plugin->enableAllBuses();
+        plugin->setPlayHead (&playHead);
+        plugin->addListener (this);
+
+        const auto& params = plugin->getParameters();
+        lastHost = std::make_unique<std::atomic<float>[]> ((size_t) juce::jmax (1, params.size()));
+        shared->numParameters = juce::jmin (params.size(), maxParameters);
+
+        juce::ValueTree answer (ids::reply);
+        answer.setProperty (ids::name, plugin->getName(), nullptr);
+        answer.setProperty (ids::inputs, juce::jmin (maxChannels, plugin->getTotalNumInputChannels()), nullptr);
+        answer.setProperty (ids::outputs, juce::jmin (maxChannels, plugin->getTotalNumOutputChannels()), nullptr);
+        answer.setProperty (ids::acceptsMidi, plugin->acceptsMidi(), nullptr);
+        answer.setProperty (ids::producesMidi, plugin->producesMidi(), nullptr);
+        answer.setProperty (ids::hasEditor, plugin->hasEditor(), nullptr);
+        answer.setProperty (ids::tailSeconds, plugin->getTailLengthSeconds(), nullptr);
+        answer.setProperty (ids::latency, plugin->getLatencySamples(), nullptr);
+
+        for (int i = 0; i < shared->numParameters; ++i)
+        {
+            auto* p = params[i];
+            const auto value = p->getValue();
+            shared->parameters[i].host.store (value);
+            shared->parameters[i].plugin.store (value);
+            lastHost[(size_t) i].store (value);
+
+            juce::ValueTree info (ids::parameter);
+            auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*> (p);
+            info.setProperty (ids::paramId, hosted != nullptr ? hosted->getParameterID() : juce::String (i), nullptr);
+            info.setProperty (ids::name, p->getName (256), nullptr);
+            info.setProperty (ids::label, p->getLabel(), nullptr);
+            info.setProperty (ids::defaultValue, p->getDefaultValue(), nullptr);
+            info.setProperty (ids::steps, p->getNumSteps(), nullptr);
+            info.setProperty (ids::discrete, p->isDiscrete(), nullptr);
+            info.setProperty (ids::boolean, p->isBoolean(), nullptr);
+            info.setProperty (ids::automatable, p->isAutomatable(), nullptr);
+            info.setProperty (ids::value, value, nullptr);
+            answer.appendChild (info, nullptr);
+        }
+
+        reply (request, answer);
+    }
+
+    void reportAllParameters()
+    {
+        const auto& params = plugin->getParameters();
+
+        for (int i = 0; i < shared->numParameters; ++i)
+            report (i, params[i]->getValue());
+    }
+
+    void report (int index, float value)
+    {
+        auto& p = shared->parameters[index];
+        lastHost[(size_t) index].store (value); // it's the plugin's value now; don't send it back
+        p.host.store (value);
+        p.plugin.store (value);
+        p.changes.fetch_add (1);
+        shared->pluginChanges.fetch_add (1, std::memory_order_release);
+    }
+
+    //==============================================================================
+    // The plugin's own changes (its window, its presets).
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int index, float value) override
+    {
+        if (juce::isPositiveAndBelow (index, shared->numParameters))
+            report (index, value);
+    }
+
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int index) override
+    {
+        if (juce::isPositiveAndBelow (index, shared->numParameters))
+        {
+            shared->parameters[index].gesturesBegun.fetch_add (1);
+            shared->pluginChanges.fetch_add (1, std::memory_order_release);
+        }
+    }
+
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index) override
+    {
+        if (juce::isPositiveAndBelow (index, shared->numParameters))
+        {
+            shared->parameters[index].gesturesEnded.fetch_add (1);
+            shared->pluginChanges.fetch_add (1, std::memory_order_release);
+        }
+    }
+
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details) override
+    {
+        if (details.latencyChanged)
+            shared->latencySamples.store (plugin->getLatencySamples());
+
+        if (details.parameterInfoChanged || details.programChanged)
+            shared->displayChanges.fetch_add (1);
+    }
+
+    //==============================================================================
+    // The audio thread: waits for Label's blocks and processes them in order.
+    void run() override
+    {
+        juce::ScopedNoDenormals noDenormals;
+
+        while (! threadShouldExit())
+        {
+            wake->wait (20);
+            processWaitingBlocks();
+        }
+    }
+
+    void stopAudio()
+    {
+        signalThreadShouldExit();
+        if (wake != nullptr)
+            wake->signal();
+        stopThread (2000);
+    }
+
+    void applyHostParameters()
+    {
+        const auto& params = plugin->getParameters();
+
+        for (int i = 0; i < shared->numParameters; ++i)
+        {
+            const auto v = shared->parameters[i].host.load (std::memory_order_relaxed);
+
+            if (v != lastHost[(size_t) i].load (std::memory_order_relaxed))
+            {
+                lastHost[(size_t) i].store (v, std::memory_order_relaxed);
+                params[i]->setValue (v);
+            }
+        }
+    }
+
+    void processWaitingBlocks()
+    {
+        const auto written = shared->blocksWritten.load (std::memory_order_acquire);
+
+        // Hopelessly behind (the plugin stalled): skip to the recent blocks.
+        if (written - done > blockRing)
+            done = written - blockRing / 2;
+
+        const auto numIn = juce::jmin (maxChannels, plugin->getTotalNumInputChannels());
+        const auto numOut = juce::jmin (maxChannels, plugin->getTotalNumOutputChannels());
+
+        while (done < written && ! threadShouldExit())
+        {
+            playHead.block = shared->blocks[done % blockRing];
+            const auto& b = playHead.block;
+            applyHostParameters();
+
+            // Blocks skipped (after a prepare, or when far behind) play as silence, not as
+            // whatever an earlier pass left in the ring.
+            if (b.start > lastEnd)
+                for (auto at = juce::jmax (lastEnd, b.start - (std::int64_t) ringSamples); at < b.start; ++at)
+                    for (int ch = 0; ch < numOut; ++ch)
+                        shared->out[ch][at & mask] = 0.0f;
+
+            lastEnd = b.start + b.length;
+
+            // In pieces no longer than the plugin was prepared for.
+            for (int offset = 0; offset < b.length; offset += blockSize)
+            {
+                const auto n = juce::jmin (blockSize, (int) b.length - offset);
+                const auto start = b.start + offset;
+                buffer.setSize (buffer.getNumChannels(), n, false, false, true);
+                buffer.clear();
+
+                for (int ch = 0; ch < juce::jmin (numIn, buffer.getNumChannels()); ++ch)
+                {
+                    auto* dest = buffer.getWritePointer (ch);
+                    for (int i = 0; i < n; ++i)
+                        dest[i] = shared->in[ch][(start + i) & mask];
+                }
+
+                midi.clear();
+                for (auto m = b.midiBegin; m < b.midiEnd; ++m)
+                {
+                    const auto& e = shared->midi[m % midiRing];
+                    if (e.time >= start && e.time < start + n && e.size > 0)
+                        midi.addEvent (e.data, e.size, (int) (e.time - start));
+                }
+
+                {
+                    const juce::ScopedLock lock (plugin->getCallbackLock());
+
+                    if (plugin->isSuspended())
+                        buffer.clear();
+                    else
+                        plugin->processBlock (buffer, midi);
+                }
+
+                for (int ch = 0; ch < numOut; ++ch)
+                {
+                    const auto* src = ch < buffer.getNumChannels() ? buffer.getReadPointer (ch) : nullptr;
+                    for (int i = 0; i < n; ++i)
+                        shared->out[ch][(start + i) & mask] = src != nullptr ? src[i] : 0.0f;
+                }
+
+                shared->processed.store (start + n, std::memory_order_release);
+            }
+
+            ++done;
+            shared->blocksDone.store (done, std::memory_order_release);
+        }
+    }
+
+    juce::AudioPluginFormatManager formats;
+    std::unique_ptr<juce::AudioPluginInstance> plugin;
+    std::unique_ptr<SharedMemory> memory;
+    std::unique_ptr<CrossProcessEvent> wake;
+    Shared* shared = nullptr;
+    std::unique_ptr<std::atomic<float>[]> lastHost;
+    std::unique_ptr<EditorWindow> window;
+    SharedPlayHead playHead;
+    juce::AudioBuffer<float> buffer;
+    juce::MidiBuffer midi;
+    int blockSize = 512;
+    std::int64_t done = 0, lastEnd = 0;
+    bool prepared = false;
+};
+
+} // namespace label::isolation
+
+//==============================================================================
+class LabelPluginHostApplication final : public juce::JUCEApplication
+{
+public:
+    const juce::String getApplicationName() override       { return "LabelPluginHost"; }
+    const juce::String getApplicationVersion() override    { return "1"; }
+    bool moreThanOneInstanceAllowed() override             { return true; }
+
+    void initialise (const juce::String& commandLine) override
+    {
+       #if JUCE_WINDOWS
+        // A crashing plugin ends this process quietly: Label tells the user, not Windows.
+        SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+        _set_abort_behavior (0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+        #if JUCE_DEBUG
+         _CrtSetReportHook (reportAndExit);
+        #endif
+       #endif
+
+        // A crash leaves a backtrace for whoever investigates (the plugin's maker, or us).
+        juce::SystemStats::setApplicationCrashHandler ([] (void*) { writeReport ("Crashed."); });
+
+        host = std::make_unique<label::isolation::Host>();
+
+        if (! host->initialiseFromCommandLine (commandLine, label::isolation::commandLineId, 10000))
+        {
+            host.reset();
+            quit(); // started by hand, not by Label
+        }
+    }
+
+    void shutdown() override                                { host.reset(); }
+    void systemRequestedQuit() override                     { quit(); }
+    void anotherInstanceStarted (const juce::String&) override {}
+
+private:
+    std::unique_ptr<label::isolation::Host> host;
+};
+
+START_JUCE_APPLICATION (LabelPluginHostApplication)

@@ -1,4 +1,5 @@
 #include "daw/Session.h"
+#include "isolation/IsolatedPlugin.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
 #include "daw/SongEnd.h"
@@ -97,6 +98,14 @@ Session::Session (DawEngine& d, Emit e)
 
     peaks.onReady = [this] (const juce::String&) { triggerAsyncUpdate(); };
 
+    // A third-party plugin crashed in its helper: Label carries on, the plugin is silent.
+    isolation::setCrashListener ([this] (isolation::IsolatedPlugin& crashed)
+    {
+        emit ("app.notice", object ({ { "message", crashed.getName() + " crashed. Label kept going; the plugin is silent until "
+                                                   "you reload it (click its name in the mixer)." } }));
+        triggerAsyncUpdate();
+    });
+
     openProject (Project::createUntitled (daw.getEngine()));
     startTimer (500);
 }
@@ -104,6 +113,7 @@ Session::Session (DawEngine& d, Emit e)
 Session::~Session()
 {
     *alive = false;
+    isolation::setCrashListener (nullptr);
     importThread.removeAllJobs (false, 30000); // let a copy in progress finish (no half-copied files)
     stopTimer();
     cancelPendingUpdate();
@@ -1138,6 +1148,56 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (! pluginWindows.open (*plugin))
                 return reply (fail (name + " has no window of its own."));
 
+            return reply (ok());
+        }
+
+        if (type == "plugin.reload")
+        {
+            auto* external = dynamic_cast<te::ExternalPlugin*> (plugin);
+            auto* isolated = external != nullptr ? dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()) : nullptr;
+
+            if (isolated == nullptr || ! isolated->hasCrashed())
+                return reply (ok());
+
+            if (const auto result = isolated->restart(); result.failed())
+                return reply (fail (result.getErrorMessage()));
+
+            edit.restartPlayback();
+            triggerAsyncUpdate();
+            return reply (ok());
+        }
+
+        if (type == "plugin.setInside")
+        {
+            // The "Run inside Label" switch: for every copy of this plugin, in every song.
+            auto* external = dynamic_cast<te::ExternalPlugin*> (plugin);
+
+            if (external == nullptr)
+                return reply (fail (name + " is part of Label."));
+
+            const auto pluginId = isolation::switchKey (external->desc);
+            daw.setRunsInsideLabel (pluginId, (bool) c["inside"]);
+
+            // Reloaded the new way, keeping their settings: switching a plugin's processing off
+            // and on again makes Tracktion delete its instance and create a new one (through
+            // isolation::install's hook, which now decides the other way). Not an undo step.
+            // processingChanged() is called after each change because Tracktion's own call can
+            // run before its cached flag has caught up (then it deleted the instance for good).
+            for (auto* p : te::getAllPlugins (edit, false))
+            {
+                if (auto* e = dynamic_cast<te::ExternalPlugin*> (p); e != nullptr && isolation::switchKey (e->desc) == pluginId)
+                {
+                    e->flushPluginStateToValueTree();
+                    e->state.setProperty (te::IDs::process, false, nullptr);
+                    e->processingChanged();
+                    e->state.setProperty (te::IDs::process, true, nullptr);
+                    e->processingChanged();
+                }
+            }
+
+            edit.restartPlayback();
+
+            triggerAsyncUpdate();
             return reply (ok());
         }
 

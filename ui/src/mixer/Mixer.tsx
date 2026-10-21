@@ -28,9 +28,14 @@ type InsertProps = { effects: EffectType[]; plugins: KnownPlugin[]; onEdit: (p: 
 /** The mixer: one strip per track plus the master, under the arrange view. */
 export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
-  // Built-in effects open Label's editor; third-party plugins open their own window.
+  // Built-in effects open Label's editor; third-party plugins open their own window, or come
+  // back if they crashed.
   const onEdit = (p: PluginState) =>
-    p.external ? send({ type: "plugin.openEditor", id: p.id }).then((r) => !r.ok && onNotice(r.error)) : setEditing(p.id);
+    p.crashed
+      ? send({ type: "plugin.reload", id: p.id }).then((r) => !r.ok && onNotice(r.error))
+      : p.external
+        ? send({ type: "plugin.openEditor", id: p.id }).then((r) => !r.ok && onNotice(r.error))
+        : setEditing(p.id);
   const insertProps: InsertProps = { effects, plugins, onEdit, onNotice };
   const allPlugins = [...project.tracks.flatMap((t) => t.plugins), ...project.master.plugins];
   const editingPlugin = allPlugins.find((p) => p.id === editing) ?? null;
@@ -161,7 +166,7 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice }: { slots:
   return (
     <div className="inserts">
       {slots.map((p) => (
-        <div key={p.id} className="insert" data-bypassed={!p.enabled}>
+        <div key={p.id} className="insert" data-bypassed={!p.enabled} data-crashed={!!p.crashed}>
           <button
             type="button"
             className="insert-power"
@@ -170,12 +175,39 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice }: { slots:
             title={p.enabled ? "Bypass" : "Turn on"}
             onClick={() => send({ type: "plugin.setEnabled", id: p.id, on: !p.enabled })}
           />
-          <button type="button" className="insert-name" onClick={() => onEdit(p)} title={p.external ? `Open ${p.name}` : `Edit ${p.name}`}>
+          <button
+            type="button"
+            className="insert-name"
+            onClick={() => onEdit(p)}
+            title={p.crashed ? `${p.name} crashed. Click to reload it` : p.external ? `Open ${p.name}` : `Edit ${p.name}`}
+          >
             {p.name}
+            {p.crashed && <span className="insert-crashed"> · crashed</span>}
           </button>
-          <button type="button" className="insert-remove" aria-label={`Remove ${p.name}`} title="Remove" onClick={() => send({ type: "plugin.remove", id: p.id })}>
-            ×
-          </button>
+          {p.external ? (
+            <Menu
+              label={`${p.name} options`}
+              buttonClassName="insert-remove insert-more"
+              buttonContent="⋯"
+              items={[
+                p.crashed
+                  ? { label: "Reload", onSelect: () => onEdit(p) }
+                  : { label: "Open Window", onSelect: () => onEdit(p) },
+                { separator: true },
+                {
+                  label: "Run inside Label (faster, no crash protection)",
+                  checked: !p.isolated,
+                  onSelect: () => send({ type: "plugin.setInside", id: p.id, inside: !!p.isolated }).then((r) => !r.ok && onNotice(r.error)),
+                },
+                { separator: true },
+                { label: "Remove", onSelect: () => send({ type: "plugin.remove", id: p.id }) },
+              ]}
+            />
+          ) : (
+            <button type="button" className="insert-remove" aria-label={`Remove ${p.name}`} title="Remove" onClick={() => send({ type: "plugin.remove", id: p.id })}>
+              ×
+            </button>
+          )}
         </div>
       ))}
       <Menu

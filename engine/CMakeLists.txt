@@ -1,3 +1,67 @@
+# The plugin helper: runs one third-party plugin per process, so a crashing plugin can't take
+# Label down (engine/isolation, docs/design-plugin-isolation.md). Copied next to Label.
+juce_add_gui_app(LabelPluginHost
+    PRODUCT_NAME "LabelPluginHost"
+    VERSION "${LABEL_PRODUCT_version}"
+    COMPANY_NAME "${LABEL_PRODUCT_company}"
+    BUNDLE_ID "${LABEL_PRODUCT_bundleId}.pluginhost"
+    PLIST_TO_MERGE "<plist><dict><key>LSUIElement</key><true/></dict></plist>")
+
+target_sources(LabelPluginHost PRIVATE isolation/HostMain.cpp isolation/SharedMemory.cpp)
+target_include_directories(LabelPluginHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(LabelPluginHost PRIVATE
+    JUCE_APPLICATION_NAME_STRING="LabelPluginHost"
+    JUCE_APPLICATION_VERSION_STRING="${LABEL_PRODUCT_version}"
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_DISPLAY_SPLASH_SCREEN=0
+    JUCE_PLUGINHOST_VST3=1)
+target_link_libraries(LabelPluginHost
+    PRIVATE
+        juce::juce_audio_processors
+        juce::juce_gui_basics
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(LabelPluginHost PRIVATE rt) # shm_open on older glibc
+endif()
+
+if(MSVC)
+    target_compile_options(LabelPluginHost PRIVATE /utf-8)
+endif()
+
+# Puts the helper where isolation::helperExecutable() looks: next to the executable, or in the
+# app bundle's Contents/Helpers on macOS.
+function(label_ship_plugin_host target)
+    add_dependencies(${target} LabelPluginHost)
+    get_target_property(bundle ${target} MACOSX_BUNDLE)
+    if(APPLE)
+        if(bundle)
+            set(where "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Helpers")
+        else()
+            set(where "$<TARGET_FILE_DIR:${target}>")
+        endif()
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${where}"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:LabelPluginHost>" "${where}/LabelPluginHost.app"
+            VERBATIM)
+    else()
+        # Both ways round: when the target relinks, and when only the helper was rebuilt (a
+        # target that didn't change doesn't run its post-build step, which left a stale helper).
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:LabelPluginHost>" "$<TARGET_FILE_DIR:${target}>"
+            VERBATIM)
+        add_custom_target(${target}_PluginHostCopy ALL
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${target}>"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:LabelPluginHost>" "$<TARGET_FILE_DIR:${target}>"
+            VERBATIM)
+        add_dependencies(${target}_PluginHostCopy LabelPluginHost)
+        add_dependencies(${target} ${target}_PluginHostCopy)
+    endif()
+endfunction()
+
 juce_add_gui_app(LabelApp
     PRODUCT_NAME "${LABEL_PRODUCT_name}"
     VERSION "${LABEL_PRODUCT_version}"
@@ -30,6 +94,8 @@ target_sources(LabelApp PRIVATE
     daw/SongEnd.cpp
     dsp/Limiter.cpp
     daw/Vocals.cpp
+    isolation/IsolatedPlugin.cpp
+    isolation/SharedMemory.cpp
     vocal/core/VocalNotes.cpp
     vocal/english/English.cpp
     vocal/core/VocalPlugin.cpp
@@ -100,3 +166,5 @@ if(MSVC)
 endif()
 
 label_ship_lame(LabelApp)
+
+label_ship_plugin_host(LabelApp)

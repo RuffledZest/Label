@@ -77,8 +77,8 @@ project.json is version 3. Done-when check: tests/e2e/m2-beat-test.mjs (drums,
 bass and a VST3 synth exported as a 24-bit WAV). The owner's list of things to
 try is docs/TESTING-NEXT.md.
 
-Known gaps: VST3 plugins run in Label's
-process (a crashing plugin takes Label down; isolation is M5). No drum
+Known gaps: VST3 plugins ran in Label's process until M5 step 5 (now each runs in its own
+helper; scanning still runs in Label). No drum
 instrument yet: drums are audio clips.
 
 M2 reviewed by the owner (17 Oct 2026); fixes from the review landed: multi-clip
@@ -185,6 +185,16 @@ MP3 export (21 Oct, owner asked): LAME 3.100 built by cmake/lame (tarball fetche
 SHA-256 checked) as libmp3lame, copied next to Label.exe and LabelTests.exe (label_ship_lame) and
 loaded at runtime by Tracktion (TRACKTION_ENABLE_LIBLAME); JUCE_USE_MP3AUDIOFORMAT reads MP3s.
 Exporter::Settings::mp3Kbps; Export dialog Format → MP3. Version one = M0-M7; repo public after it.
+Step 5 Plugin crash isolation built 21 Oct 2026, waiting for the owner's review: engine/isolation
+(IsolatedPlugin via Tracktion's PluginManager::createPluginInstance hook; LabelPluginHost, one per
+plugin, shipped next to the app by label_ship_plugin_host; shared memory, one block behind; Reload;
+"Run inside Label" keyed by isolation::switchKey in Preferences "pluginsInsideLabel"). Tests:
+PluginHostTests (crash + restart), vst3-test.mjs (kills helpers). A helper's crash backtrace goes to
+%APPDATA%\Label\Crashes\plugin-helper-*.txt. Rules learned: release a plugin before preparing it
+again (else it keeps old-size buffers and overruns them); never reset counts shared with the helper
+(Tracktion prepares a plugin while another graph plays it); destroy dead helpers off the message
+thread (JUCE's goodbye waits seconds); Tracktion rewrites an in-process plugin's identifier and path;
+a target's POST_BUILD copy doesn't run when only a dependency changed (stale helper: use a copy target).
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

@@ -1,4 +1,5 @@
-# Prints True if the running Label process has a visible top-level window with this exact title.
+# Prints True if the running Label process, or one of its plugin helpers (LabelPluginHost, where
+# third-party plugins and their windows live), has a visible top-level window with this exact title.
 # Usage: powershell -File has-window.ps1 "Label Test Gain"
 param([string]$Title)
 Add-Type @"
@@ -21,5 +22,8 @@ public static class LabelWindows {
     }
 }
 "@
-$app = Get-Process Label -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($app) { [LabelWindows]::Has([uint32]$app.Id, $Title) } else { $false }
+$found = $false
+foreach ($p in @(Get-Process Label, LabelPluginHost -ErrorAction SilentlyContinue)) {
+    if ([LabelWindows]::Has([uint32]$p.Id, $Title)) { $found = $true }
+}
+$found

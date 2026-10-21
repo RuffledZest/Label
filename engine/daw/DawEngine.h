@@ -23,6 +23,11 @@ public:
 
     /** Label's own preferences (%APPDATA%/Label/Preferences.xml): last folder, device choice, ... */
     juce::PropertiesFile& getSettings() noexcept        { return *settings; }
+
+    /** The "Run inside Label" switch, per plugin (isolation::switchKey): such plugins load
+        into Label itself (no crash protection, no added delay) instead of a helper program. */
+    bool runsInsideLabel (const juce::String& pluginId) const;
+    void setRunsInsideLabel (const juce::String& pluginId, bool inside);
     juce::AudioDeviceManager& getDeviceManager() noexcept { return engine.getDeviceManager().deviceManager; }
 
     /** Current output device as a bridge-ready object (null var if none). */

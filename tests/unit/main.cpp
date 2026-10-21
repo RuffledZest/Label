@@ -1,7 +1,8 @@
 // Label unit tests (doctest). Run: LabelTests[.exe], or ctest from the build folder.
 #define DOCTEST_CONFIG_IMPLEMENT
 #if defined (_WIN32)
- #include <crtdbg.h>
+ #include "isolation/IsolatedPlugin.h"
+#include <crtdbg.h>
 #endif
 #include "TestHelpers.h"
 #include "TestVoice.h"
@@ -33,6 +34,7 @@ te::Engine& engine()
     {
         sharedEngine = std::make_unique<te::Engine> (LABEL_PRODUCT_NAME, nullptr, std::make_unique<HeadlessBehaviour>());
         effects::registerBuiltIns (*sharedEngine);
+        isolation::install (*sharedEngine, nullptr); // as the app: third-party plugins in helpers
     }
 
     return *sharedEngine;

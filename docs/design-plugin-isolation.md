@@ -73,6 +73,34 @@ carries on with the next one. Today a crashing plugin can take the scan, and Lab
 3. **Scope now.** Build isolation for VST3 now and let CLAP (step 7) use the same helper, or do
    CLAP in-process first? **My recommendation: isolation first, then CLAP inside it, as planned.**
 
+## Built (21 Oct 2026)
+
+- `engine/isolation/IsolatedPlugin`: the stand-in Tracktion sees (a juce::AudioPluginInstance),
+  installed through Tracktion's `PluginManager::createPluginInstance` hook, so the rest of Label
+  (mixer, automation, saving, export) is unchanged. A song saved with a plugin inside Label opens
+  with it isolated and the other way round: the saved state is the plugin's own.
+- `engine/isolation/HostMain.cpp`: LabelPluginHost, one per plugin, next to Label.exe. It quits
+  when Label goes, even if Label crashed.
+- `engine/isolation/Protocol.h`, `SharedMemory`: the shared block (audio rings, MIDI, transport,
+  parameters with gestures, so automation recording works from the plugin's own window) and the
+  request messages (load, prepare, state, parameter texts, window).
+- Exports wait for the helper (nothing is live then), so a render never has gaps.
+- Settings are copied out of the helper at load and within two seconds of any change in the
+  plugin's window, so a crash never loses them; Reload starts a fresh helper with them.
+- The mixer: a crashed plugin says so and reloads on a click; a third-party plugin's ⋯ menu has
+  "Run inside Label (faster, no crash protection)", remembered per plugin (format, maker, name).
+- Tested with the test plugins (unit: tests/unit/PluginHostTests.cpp; e2e: vst3-test.mjs, which
+  kills the helpers as a crash would) and with Surge XT.
+
+Lessons: JUCE's goodbye to a crashed helper waits seconds on Windows (done on a background thread
+now); plugins must be released before they're prepared again at a new block size (a plugin kept
+its old buffers and wrote past them); counts shared with the helper never reset, because Tracktion
+can prepare a plugin while another graph still plays it; Tracktion's ExternalPlugin rewrites a
+plugin's identifier and file path once it's loaded in-process.
+
+Not yet: scanning inside the helper (a plugin that crashes the scan still takes Label down), MIDI
+a plugin sends out, macOS packaging of the helper (it compiles; the app bundle copy is untested).
+
 ## Decided (owner, 21 Oct 2026)
 
 All three as recommended: (1) every third-party plugin in its own helper; (2) a per-plugin
