@@ -65,7 +65,7 @@ Since then (owner-reviewed M1): clipboard + File/Edit menus + open by
 drop/command line; audio settings panel (driver, device, rate, buffer;
 never leaves the user silent); C++ unit tests (tests/unit, doctest, 14 cases
 incl. a bit-identical render after save/reopen) and GitHub Actions CI
-(Windows + Linux per push, macOS weekly while the repo is private).
+(manual only since 21 Oct to save the free minutes: gh workflow run CI -f platforms=linux; see .github/workflows/ci.yml).
 
 M2 MIDI and mixer: built overnight 17 Oct 2026, waiting for the owner's review.
 Instrument tracks (4OSC presets in engine/daw/Instruments) and MIDI clips; piano

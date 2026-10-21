@@ -1,19 +1,23 @@
 # Builds the app and runs the C++ unit tests on Windows, macOS and Linux.
 # (The end-to-end tests in tests/e2e need a real audio device and a desktop, so they run locally.)
 #
-# Minutes: the repo is private for now, where macOS minutes count 10x and Windows 2x
-# against the free allowance. So pushes and PRs build Windows + Linux; macOS runs
-# weekly and on demand (Actions > CI > Run workflow). Once the repo is public,
-# minutes are free and macOS can join every run.
+# Minutes: the repo is private for now; the free allowance is 2,000 minutes a month, and
+# Windows minutes count 2x, macOS 10x. A push used to build Windows + Linux (~80 minutes), which
+# used up the allowance (owner, 21 Oct 2026). So CI only runs when started by hand:
+#   gh workflow run CI -f platforms=linux        (default; Windows is tested locally every change)
+#   gh workflow run CI -f platforms=windows|macos|all
+# Run it once per finished step, not per push. Once the repo is public, minutes are free and
+# every push can build all three again.
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: "0 3 * * 1" # Mondays 03:00 UTC
+    inputs:
+      platforms:
+        description: "Which platforms to build"
+        type: choice
+        default: linux
+        options: [linux, windows, macos, all]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -27,8 +31,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event_name == 'push' || github.event_name == 'pull_request')
-          && '[{"name":"Windows","os":"windows-2025","preset":"ci-windows"},{"name":"Linux","os":"ubuntu-24.04","preset":"ci-unix"}]'
+        include: ${{ fromJSON(inputs.platforms == 'linux' && '[{"name":"Linux","os":"ubuntu-24.04","preset":"ci-unix"}]'
+          || inputs.platforms == 'windows' && '[{"name":"Windows","os":"windows-2025","preset":"ci-windows"}]'
+          || inputs.platforms == 'macos' && '[{"name":"macOS","os":"macos-15","preset":"ci-unix"}]'
           || '[{"name":"Windows","os":"windows-2025","preset":"ci-windows"},{"name":"Linux","os":"ubuntu-24.04","preset":"ci-unix"},{"name":"macOS","os":"macos-15","preset":"ci-unix"}]') }}
 
     steps:
