@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 import { execSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, sleep, debugEnv } from "./cdp.mjs";
 
 const exe = process.argv[2];
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scratch = path.join(here, ".work");
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" };
+const env = debugEnv;
 const running = () => execSync('tasklist /FI "IMAGENAME eq Label.exe"').toString().includes("Label.exe");
 const kill = () => { try { execSync("taskkill /F /IM Label.exe", { stdio: "ignore" }); } catch {} };
 

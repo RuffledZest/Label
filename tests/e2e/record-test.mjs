@@ -6,14 +6,14 @@ import { fileURLToPath } from "node:url";
 import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, sleep, debugEnv } from "./cdp.mjs";
 
 const exe = process.argv[2];
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
 const recovery = path.join(process.env.LOCALAPPDATA, "Label", "Recovery");
 const journal = path.join(recovery, "Recording.json");
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" };
+const env = debugEnv;
 const launch = () => spawn(exe, [], { env, detached: true, stdio: "ignore" });
 const kill = () => { try { execSync("taskkill /F /IM Label.exe", { stdio: "ignore" }); } catch {} };
 const state = async (app) => (await app.send({ type: "project.state" })).state;

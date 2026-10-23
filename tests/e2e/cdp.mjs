@@ -1,11 +1,19 @@
 // Minimal DevTools client for driving the running app. Usage: import { connect } from "./cdp.mjs"
-export async function connect(port = 9222) {
+
+// The port Label's page is driven through. Not Chrome's usual 9222: a browser left open with
+// remote debugging on (common for web work) would get the tests' clicks instead of Label.
+export const port = Number(process.env.LABEL_CDP_PORT ?? 9339);
+/** Environment for launching Label so the tests can drive it. */
+export const debugEnv = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
+
+export async function connect(atPort = port) {
   let pages = [];
   for (let i = 0; i < 40 && !pages.some((p) => p.type === "page"); i++) {
-    try { pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch {}
+    try { pages = await (await fetch(`http://127.0.0.1:${atPort}/json`)).json(); } catch {}
     if (!pages.some((p) => p.type === "page")) await new Promise((r) => setTimeout(r, 250));
   }
   const page = pages.find((p) => p.type === "page");
+  if (!page) throw new Error(`No Label page on port ${atPort} (found: ${pages.map((p) => p.url).join(", ") || "nothing"}).`);
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener("open", r));
   let id = 0;
@@ -19,12 +27,15 @@ export async function connect(port = 9222) {
   });
   const call = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   await call("Runtime.enable");
-  // Wait for the page's bridge, so a slow start doesn't fail the first command.
-  for (let i = 0; i < 100; i++) {
+  // Wait for the page's bridge, so a slow start doesn't fail the first command. A page without
+  // one isn't Label's: stop rather than click around in someone else's window.
+  let bridge = false;
+  for (let i = 0; i < 100 && !bridge; i++) {
     const r = await call("Runtime.evaluate", { expression: "!!window.__JUCE__?.backend", returnByValue: true });
-    if (r.result?.result?.value) break;
-    await new Promise((res) => setTimeout(res, 100));
+    bridge = !!r.result?.result?.value;
+    if (!bridge) await new Promise((res) => setTimeout(res, 100));
   }
+  if (!bridge) { ws.close(); throw new Error(`The page on port ${atPort} (${page.url}) isn't Label's.`); }
   const evaluate = async (expression) => {
     const r = await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text);

@@ -2,11 +2,11 @@ import { fileURLToPath } from "node:url";
 // Audio settings panel. Restores the user's original audio settings at the end.
 // Usage: node settings-test.mjs <exe>   (launches and kills the app itself)
 import { execSync, spawn } from "node:child_process";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, sleep, debugEnv } from "./cdp.mjs";
 
 const exe = process.argv[2];
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" };
+const env = debugEnv;
 const kill = () => { try { execSync("taskkill /F /IM Label.exe", { stdio: "ignore" }); } catch {} };
 const launch = async () => { spawn(exe, [], { env, detached: true, stdio: "ignore" }).unref(); await sleep(8000); return connect(); };
 void fileURLToPath;

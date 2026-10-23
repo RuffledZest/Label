@@ -8,6 +8,7 @@ import { execSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { debugEnv, port } from "./cdp.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..", "..");
@@ -27,6 +28,14 @@ if (labelRunning() && !process.argv.includes("--force")) {
   console.error("Label is running. Close it first (the tests would discard its unsaved work), or pass --force.");
   process.exit(2);
 }
+
+// Something else already listening on the tests' port (a browser with remote debugging) would
+// get every click meant for Label.
+try {
+  await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(1000) });
+  console.error(`Port ${port} is in use by another program. Close it or set LABEL_CDP_PORT to a free port.`);
+  process.exit(2);
+} catch {}
 
 fs.rmSync(work, { recursive: true, force: true });
 spawnSync(process.execPath, [path.join(here, "makewav.mjs"), path.join(work, "media")], { stdio: "ignore" });
@@ -52,7 +61,7 @@ const run = (script, ...args) => {
 };
 
 // Suites that share one running app.
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" };
+const env = debugEnv;
 kill();
 await sleep(1000);
 spawn(exe, [], { env, detached: true, stdio: "ignore" }).unref();
