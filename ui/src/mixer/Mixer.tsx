@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { send } from "../bridge/client";
+import { pluginMenuName } from "../settings/pluginName";
 import type { AutomationMode, EffectType, Gesture, KnownPlugin, PluginState, ProjectState, SendState, TrackState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
@@ -218,7 +219,7 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice }: { slots:
           ...effects.map((e) => ({ label: e.name, onSelect: () => send({ type: "plugin.add", target, effect: e.id }) })),
           ...(plugins.length ? [{ separator: true as const }] : []),
           ...plugins.map((p) => ({
-            label: p.name,
+            label: pluginMenuName(p, plugins),
             onSelect: () => send({ type: "plugin.add", target, plugin: p.id }).then((r) => !r.ok && onNotice(r.error)),
           })),
         ]}

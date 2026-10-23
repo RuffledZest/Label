@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send, sendDroppedFiles } from "../bridge/client";
 import type { ClipState, InstrumentPreset, KnownPlugin, ProjectState } from "../bridge/protocol";
 import { Menu } from "../components/Menu";
+import { pluginMenuName } from "../settings/pluginName";
 import { transport } from "../state/transport";
 import { Clip, type ClipEdit } from "./Clip";
 import {
@@ -312,7 +313,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
               })),
               ...(instrumentPlugins.length ? [{ separator: true as const }] : []),
               ...instrumentPlugins.map((p) => ({
-                label: `${p.name} (${p.vendor || p.format})`,
+                label: pluginMenuName(p, instrumentPlugins, true),
                 onSelect: () =>
                   send({ type: "track.add", kind: "instrument", plugin: p.id }).then((r) => {
                     if (!r.ok) onNotice(r.error);

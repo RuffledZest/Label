@@ -7,7 +7,7 @@ juce_add_gui_app(LabelPluginHost
     BUNDLE_ID "${LABEL_PRODUCT_bundleId}.pluginhost"
     PLIST_TO_MERGE "<plist><dict><key>LSUIElement</key><true/></dict></plist>")
 
-target_sources(LabelPluginHost PRIVATE isolation/HostMain.cpp isolation/SharedMemory.cpp)
+target_sources(LabelPluginHost PRIVATE isolation/HostMain.cpp isolation/SharedMemory.cpp clap/ClapFormat.cpp)
 target_include_directories(LabelPluginHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(LabelPluginHost PRIVATE
     JUCE_APPLICATION_NAME_STRING="LabelPluginHost"
@@ -18,6 +18,7 @@ target_compile_definitions(LabelPluginHost PRIVATE
     JUCE_PLUGINHOST_VST3=1)
 target_link_libraries(LabelPluginHost
     PRIVATE
+        label_clap
         juce::juce_audio_processors
         juce::juce_gui_basics
     PUBLIC
@@ -76,6 +77,7 @@ target_sources(LabelApp PRIVATE
     app/NativeWindow.cpp
     bridge/Bridge.cpp
     bridge/EmbeddedUI.cpp
+    clap/ClapFormat.cpp
     daw/Automation.cpp
     daw/DawEngine.cpp
     daw/Effects.cpp
@@ -149,6 +151,7 @@ endif()
 target_link_libraries(LabelApp
     PRIVATE
         label_world
+        label_clap
         LabelEnglishData
         tracktion::tracktion_core
         tracktion::tracktion_engine

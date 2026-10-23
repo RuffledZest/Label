@@ -21,8 +21,9 @@ class HelperProcess;
     plugin back with its last settings. See docs/design-plugin-isolation.md.
 
     Audio runs one block behind: the plugin's latency grows by one block, which Tracktion's
-    delay compensation lines up with the other tracks. Not passed on (yet): MIDI the plugin
-    sends out, and programs (VST3 plugins keep presets in their own state). */
+    delay compensation lines up with the other tracks. MIDI the plugin sends out comes back the
+    same block behind, for the next plugin on the track. Not passed on (yet): programs (VST3
+    plugins keep presets in their own state). */
 class IsolatedPlugin final : public juce::AudioPluginInstance,
                              private juce::Timer
 {
@@ -59,7 +60,7 @@ public:
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     double getTailLengthSeconds() const override             { return tailSeconds; }
     bool acceptsMidi() const override                        { return midiIn; }
-    bool producesMidi() const override                       { return false; }
+    bool producesMidi() const override                       { return midiOut; }
     juce::AudioProcessorEditor* createEditor() override      { return nullptr; } // the helper shows it: showEditor()
     bool hasEditor() const override                          { return editor; }
     int getNumPrograms() override                            { return 1; }
@@ -90,7 +91,7 @@ private:
     std::atomic<HelperProcess*> forAudio { nullptr };
 
     double tailSeconds = 0;
-    bool midiIn = false, editor = false, crashReported = false;
+    bool midiIn = false, midiOut = false, editor = false, crashReported = false;
     int inputs = 0, outputs = 0, pluginLatency = 0;
     double preparedRate = 0;
     int preparedBlock = 0, behind = 0;  // behind: samples of delay added (one block)
@@ -112,13 +113,47 @@ private:
     points into the .vst3 bundle. So neither can be the key.) */
 juce::String switchKey (const juce::PluginDescription&);
 
+/** The third-party formats that run in helpers: VST3 and CLAP. */
+bool isIsolatedFormat (const juce::String& formatName);
+
 /** Called on the message thread when an isolated plugin's helper dies. */
 void setCrashListener (std::function<void (IsolatedPlugin&)>);
 
 /** Where the helper program is (next to the app), or a non-existent file. */
 juce::File helperExecutable();
 
-/** Makes `engine` load third-party VST3 plugins through helpers, except those `runsInside`
+/** Looks inside plugin files from a helper, so a plugin that crashes or hangs while being
+    scanned ends the helper, not Label. JUCE's KnownPluginList calls it for every file a scan
+    checks; a file it gives up on (false) goes on the list's blocklist and is skipped until the
+    user asks to try again.
+
+    One helper checks file after file; after a crash a fresh one tries the file once more, in
+    case the crash was left behind by the file before. A file that takes longer than `timeoutMs`
+    counts as hung. VST3 and CLAP; without the helper program, files are scanned inside Label (the
+    caller must then be on the message thread, as JUCE's scanning expects). */
+class HelperScanner final : public juce::KnownPluginList::CustomScanner
+{
+public:
+    /** Called (on the scanning thread) for a file given up on: its path and why, in words. */
+    using FailureCallback = std::function<void (const juce::String& file, const juce::String& reason)>;
+
+    HelperScanner (FailureCallback, int timeoutMs);
+    ~HelperScanner() override;
+
+    bool findPluginTypesFor (juce::AudioPluginFormat&, juce::OwnedArray<juce::PluginDescription>&,
+                             const juce::String& fileOrIdentifier) override;
+    void scanFinished() override;
+
+private:
+    /** The scanning thread was asked to stop (juce::Thread or a thread-pool job). */
+    bool givingUp() const       { return juce::Thread::currentThreadShouldExit() || shouldExit(); }
+
+    FailureCallback onFailed;
+    const int timeoutMs;
+    std::unique_ptr<HelperProcess> helper;
+};
+
+/** Makes `engine` know CLAP plugins, and load third-party VST3 and CLAP plugins through helpers, except those `runsInside`
     says to load into Label itself (the "Run inside Label" switch), and except when the helper
     program is missing. */
 void install (te::Engine& engine, std::function<bool (const juce::PluginDescription&)> runsInside);

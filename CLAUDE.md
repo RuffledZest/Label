@@ -195,6 +195,21 @@ again (else it keeps old-size buffers and overruns them); never reset counts sha
 (Tracktion prepares a plugin while another graph plays it); destroy dead helpers off the message
 thread (JUCE's goodbye waits seconds); Tracktion rewrites an in-process plugin's identifier and path;
 a target's POST_BUILD copy doesn't run when only a dependency changed (stale helper: use a copy target).
+Step 5 finished 23 Oct 2026: scanning in a helper on a background thread (isolation::HelperScanner
+replaces Tracktion's scanner, which would start a second Label; blocklisted files shown in the
+Plugins dialog with Try Again), MIDI out through shared memory (Protocol version 2). Test plugins
+that crash/hang on scan: tests/fixtures/misbehaving (built without a VST3 manifest, else the build
+runs them). Rules learned: juce::ChildProcess's destructor doesn't kill the process, so a helper hung
+on its message thread must end itself (HostMain's handleConnectionLost); a crashing debug helper takes
+~5 s to die (the crash report's backtrace loads symbols), so don't use short timeouts to tell a crash
+from a hang.
+Step 7 CLAP built 23 Oct 2026, waiting for the owner's review: engine/clap/ClapFormat (a JUCE
+AudioPluginFormat, registered by isolation::install, so CLAP runs in helpers, scans, saves and
+switches "inside Label" like VST3), CLAP 1.2.10 headers via cmake/clap (MIT). Test .clap:
+tests/fixtures/clap (gain, synth, octave note effect). Checked with Surge XT's CLAP. Rule learned: a
+plugin window on Windows needs its own native child window (juce::HWNDComponent); attached straight
+to JUCE's window it is painted over (blank window). e2e drives Label on port 9339 (LABEL_CDP_PORT),
+not 9222, which the owner's Chrome may hold; cdp.mjs refuses pages without Label's bridge.
 
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).

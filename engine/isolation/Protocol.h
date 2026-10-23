@@ -24,7 +24,7 @@ namespace label::isolation
 {
 
 constexpr juce::uint32 magic = 0x4c61624c;  // "LabL"
-constexpr int version = 1;
+constexpr int version = 2;  // 2: MIDI out
 
 constexpr int maxChannels = 16;
 constexpr int ringSamples = 1 << 15;         // per channel; far more than one block behind needs
@@ -71,9 +71,11 @@ struct Shared
     std::atomic<std::uint32_t> pluginChanges { 0 };             // any Parameter::changes moved
     std::atomic<std::int32_t> latencySamples { 0 };             // the plugin's own latency
     std::atomic<std::uint32_t> displayChanges { 0 };            // plugin said its programs/names changed
+    std::atomic<std::int64_t> midiOutWritten { 0 };             // events in midiOut so far (before `processed` moves)
 
     Block blocks[blockRing];
     MidiEvent midi[midiRing];
+    MidiEvent midiOut[midiRing];             // what the plugin sent out (arpeggiators, MIDI effects), in time order
     float in[maxChannels][ringSamples];
     float out[maxChannels][ringSamples];
     Parameter parameters[maxParameters];
@@ -117,6 +119,7 @@ namespace ids
     LABEL_ISOLATION_ID (parameterValue)    // index, text -> value
     LABEL_ISOLATION_ID (showEditor)
     LABEL_ISOLATION_ID (crashForTesting)   // makes the helper crash (tests only)
+    LABEL_ISOLATION_ID (scan)       // format, file -> a "found" child per plugin (description XML)
     // fields
     LABEL_ISOLATION_ID (description)
     LABEL_ISOLATION_ID (memory)
@@ -143,6 +146,9 @@ namespace ids
     LABEL_ISOLATION_ID (boolean)
     LABEL_ISOLATION_ID (automatable)
     LABEL_ISOLATION_ID (paramId)
+    LABEL_ISOLATION_ID (format)
+    LABEL_ISOLATION_ID (file)
+    LABEL_ISOLATION_ID (found)
     #undef LABEL_ISOLATION_ID
 }
 

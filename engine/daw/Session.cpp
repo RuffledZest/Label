@@ -1024,7 +1024,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // ---- Effects and the master channel --------------------------------------
     if (type == "plugins.list")
-        return reply (ok ({ { "plugins", pluginLibrary.describeAll() }, { "scanning", pluginLibrary.isScanning() } }));
+        return reply (ok ({ { "plugins", pluginLibrary.describeAll() }, { "scanning", pluginLibrary.isScanning() },
+                            { "skipped", pluginLibrary.describeSkipped() } }));
 
     if (type == "plugins.addFolder")
     {
@@ -1088,11 +1089,34 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                             {
                                 emit ("plugins.scanProgress", object ({ { "name", name }, { "progress", progress } }));
                             },
-                            [this, reply] (int count)
+                            [this, reply] (int count, const std::vector<PluginLibrary::Skipped>& skippedNow)
                             {
-                                reply (ok ({ { "count", count }, { "plugins", pluginLibrary.describeAll() } }));
-                            });
+                                // Files this scan gave up on (crashed or hung while being checked).
+                                juce::Array<juce::var> newlySkipped;
+                                for (const auto& skip : skippedNow)
+                                    newlySkipped.add (object ({ { "file", skip.file },
+                                                                { "name", juce::File (skip.file).getFileNameWithoutExtension() },
+                                                                { "reason", skip.reason } }));
+
+                                reply (ok ({ { "count", count }, { "plugins", pluginLibrary.describeAll() },
+                                             { "skipped", pluginLibrary.describeSkipped() },
+                                             { "newlySkipped", newlySkipped } }));
+                            },
+                            (bool) c["retrySkipped"]);
         return;
+    }
+
+    if (type == "plugins.unskip")
+    {
+        // Takes a file off the skipped list without checking it (tests clean up with this).
+        daw.getEngine().getPluginManager().knownPluginList.removeFromBlacklist (c["file"].toString());
+        return reply (ok ({ { "skipped", pluginLibrary.describeSkipped() } }));
+    }
+
+    if (type == "plugins.cancelScan")
+    {
+        pluginLibrary.cancelScan();
+        return reply (ok());
     }
 
     if (type == "plugin.add")

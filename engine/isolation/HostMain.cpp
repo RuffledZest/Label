@@ -4,6 +4,7 @@
 // parameters), and it quits as soon as Label goes away.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "clap/ClapFormat.h"
 #include "isolation/Protocol.h"
 #include "isolation/SharedMemory.h"
 
@@ -114,8 +115,16 @@ public:
 
     void handleConnectionLost() override
     {
-        // Label quit or crashed: nobody needs this plugin any more.
+        // Label quit, crashed or gave up on us: nobody needs this plugin any more.
         juce::MessageManager::callAsync ([] { juce::JUCEApplicationBase::quit(); });
+
+        // A plugin hung on the message thread (Label gives up on a scan that hangs) would keep
+        // that quit from ever running, and this process alive for good: end it regardless.
+        juce::Thread::launch ([]
+        {
+            juce::Thread::sleep (3000);
+            juce::Process::terminate();
+        });
     }
 
     void handleMessageFromCoordinator (const juce::MemoryBlock& data) override
@@ -148,6 +157,9 @@ private:
 
         if (type == ids::load.toString())
             return load (request);
+
+        if (type == ids::scan.toString())
+            return scan (request);
 
         if (plugin == nullptr)
             return replyError (request, "No plugin is loaded.");
@@ -235,6 +247,40 @@ private:
         reply (request, answer);
     }
 
+    void addFormats()
+    {
+        juce::addDefaultFormatsToManager (formats);
+        formats.addFormat (std::make_unique<label::clap::ClapPluginFormat>());
+    }
+
+    /** Lists the plugins in one file. Loading a plugin's code to ask it can crash or hang: that
+        happens here, where it only ends this helper (Label then skips the file). */
+    void scan (const juce::ValueTree& request)
+    {
+        if (formats.getNumFormats() == 0)
+            addFormats();
+
+        juce::ValueTree answer (ids::reply);
+
+        for (auto* format : formats.getFormats())
+        {
+            if (format->getName() != request[ids::format].toString())
+                continue;
+
+            juce::OwnedArray<juce::PluginDescription> found;
+            format->findAllTypesForFile (found, request[ids::file].toString());
+
+            for (auto* d : found)
+            {
+                juce::ValueTree item (ids::found);
+                item.setProperty (ids::description, d->createXml()->toString(), nullptr);
+                answer.appendChild (item, nullptr);
+            }
+        }
+
+        reply (request, answer);
+    }
+
     void load (const juce::ValueTree& request)
     {
         juce::PluginDescription description;
@@ -253,7 +299,9 @@ private:
         if (shared->magicNumber != magic || shared->versionNumber != version)
             return replyError (request, "This plugin helper doesn't match this version of Label.");
 
-        juce::addDefaultFormatsToManager (formats);
+        if (formats.getNumFormats() == 0)
+            addFormats();
+
         juce::String error;
         plugin = formats.createPluginInstance (description, (double) request[ids::sampleRate], (int) request[ids::blockSize], error);
 
@@ -263,6 +311,7 @@ private:
         plugin->enableAllBuses();
         plugin->setPlayHead (&playHead);
         plugin->addListener (this);
+        sendsMidi = plugin->producesMidi();
 
         const auto& params = plugin->getParameters();
         lastHost = std::make_unique<std::atomic<float>[]> ((size_t) juce::jmax (1, params.size()));
@@ -458,6 +507,26 @@ private:
                         shared->out[ch][(start + i) & mask] = src != nullptr ? src[i] : 0.0f;
                 }
 
+                // What it sent out, published before `processed` so Label sees it with the audio.
+                if (sendsMidi)
+                {
+                    auto written = shared->midiOutWritten.load (std::memory_order_relaxed);
+
+                    for (const auto m : midi)
+                    {
+                        if (m.numBytes <= 0 || m.numBytes > (int) sizeof (MidiEvent::data))
+                            continue;
+
+                        auto& e = shared->midiOut[written % midiRing];
+                        e.time = start + juce::jlimit (0, n - 1, m.samplePosition);
+                        e.size = m.numBytes;
+                        std::memcpy (e.data, m.data, (size_t) m.numBytes);
+                        ++written;
+                    }
+
+                    shared->midiOutWritten.store (written, std::memory_order_release);
+                }
+
                 shared->processed.store (start + n, std::memory_order_release);
             }
 
@@ -478,7 +547,7 @@ private:
     juce::MidiBuffer midi;
     int blockSize = 512;
     std::int64_t done = 0, lastEnd = 0;
-    bool prepared = false;
+    bool prepared = false, sendsMidi = false;
 };
 
 } // namespace label::isolation

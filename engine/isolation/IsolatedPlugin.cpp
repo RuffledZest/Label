@@ -1,4 +1,5 @@
 #include "isolation/IsolatedPlugin.h"
+#include "clap/ClapFormat.h"
 #include "isolation/SharedMemory.h"
 #include <map>
 #include <mutex>
@@ -29,6 +30,28 @@ namespace
 class HelperProcess final : private juce::ChildProcessCoordinator
 {
 public:
+    /** Starts a helper with nothing loaded in it (for scanning). */
+    static std::unique_ptr<HelperProcess> start (juce::String& error)
+    {
+        const auto exe = helperExecutable();
+
+        if (! exe.existsAsFile())
+        {
+            error = "The plugin helper (" + exe.getFileName() + ") is missing from Label's folder.";
+            return {};
+        }
+
+        std::unique_ptr<HelperProcess> h (new HelperProcess());
+
+        if (! h->launchWorkerProcess (exe, commandLineId, launchTimeoutMs, 0))
+        {
+            error = "The plugin helper didn't start.";
+            return {};
+        }
+
+        return h;
+    }
+
     static std::unique_ptr<HelperProcess> launch (const juce::PluginDescription& d, double sampleRate, int blockSize,
                                                   juce::ValueTree& info, juce::String& error)
     {
@@ -106,7 +129,8 @@ public:
 
     /** Sends a request and waits for its reply; an invalid tree if the helper died or didn't
         answer in time. Any thread but the pipe's own. */
-    juce::ValueTree request (juce::ValueTree message, int timeoutMs = requestTimeoutMs)
+    juce::ValueTree request (juce::ValueTree message, int timeoutMs = requestTimeoutMs,
+                             const std::function<bool()>& giveUp = {})
     {
         if (died.load())
             return {};
@@ -121,7 +145,19 @@ public:
 
         message.setProperty (ids::id, id, nullptr);
         const auto sent = sendMessageToWorker (encode (message));
-        const auto answered = sent && pending->done.wait (timeoutMs);
+        auto answered = false;
+
+        if (sent && giveUp == nullptr)
+        {
+            answered = pending->done.wait (timeoutMs);
+        }
+        else if (sent)
+        {
+            // In slices, so the caller can stop waiting (a scan the user cancelled).
+            for (auto left = timeoutMs; left > 0 && ! answered && ! giveUp(); left -= 50)
+                answered = pending->done.wait (juce::jmin (50, left));
+        }
+
 
         const std::scoped_lock lock (pendingLock);
         waiting.erase (id);
@@ -144,7 +180,7 @@ public:
     std::function<void()> onDied;               // called on the pipe's thread
 
     // Owned by the audio thread (the stand-in's processBlock): Label's counts since prepare.
-    std::int64_t position = 0, blocks = 0, midiCount = 0;
+    std::int64_t position = 0, blocks = 0, midiCount = 0, midiOutRead = 0;
 
 private:
     HelperProcess() = default;
@@ -337,6 +373,7 @@ void IsolatedPlugin::adopt (const juce::ValueTree& info)
     inputs = juce::jlimit (0, maxChannels, (int) info[ids::inputs]);
     outputs = juce::jlimit (0, maxChannels, (int) info[ids::outputs]);
     midiIn = info[ids::acceptsMidi];
+    midiOut = info[ids::producesMidi];
     editor = info[ids::hasEditor];
     tailSeconds = info[ids::tailSeconds];
     pluginLatency = info[ids::latency];
@@ -527,6 +564,26 @@ void IsolatedPlugin::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     }
 
     midi.clear();
+
+    // MIDI it sent out over the same stretch (one block behind, like its audio). Events from a
+    // late block land at the start of this one rather than going missing (a lost note-off hangs).
+    if (midiOut)
+    {
+        const auto written = s.midiOutWritten.load (std::memory_order_acquire);
+
+        if (written - h->midiOutRead > midiRing)
+            h->midiOutRead = written - midiRing;
+
+        for (; h->midiOutRead < written; ++h->midiOutRead)
+        {
+            const auto& e = s.midiOut[h->midiOutRead % midiRing];
+
+            if (e.time >= to)
+                break;
+
+            midi.addEvent (e.data, e.size, (int) juce::jlimit<std::int64_t> (0, n - 1, e.time - from));
+        }
+    }
 }
 
 //==============================================================================
@@ -716,6 +773,11 @@ void IsolatedPlugin::timerCallback()
 }
 
 //==============================================================================
+bool isIsolatedFormat (const juce::String& formatName)
+{
+    return formatName == "VST3" || formatName == clap::ClapPluginFormat::formatName;
+}
+
 juce::String switchKey (const juce::PluginDescription& d)
 {
     return d.pluginFormatName + "|" + d.manufacturerName + "|" + d.name;
@@ -745,15 +807,136 @@ juce::File helperExecutable()
    #endif
 }
 
+//==============================================================================
+namespace
+{
+    void retire (std::unique_ptr<HelperProcess>& helper)
+    {
+        if (helper == nullptr)
+            return;
+
+        std::vector<std::unique_ptr<HelperProcess>> doomed;
+        doomed.push_back (std::move (helper));
+        HelperProcess::dispose (std::move (doomed));
+    }
+}
+
+HelperScanner::HelperScanner (FailureCallback callback, int timeout)
+    : onFailed (std::move (callback)), timeoutMs (timeout)
+{
+}
+
+HelperScanner::~HelperScanner()
+{
+    retire (helper);
+}
+
+bool HelperScanner::findPluginTypesFor (juce::AudioPluginFormat& format, juce::OwnedArray<juce::PluginDescription>& result,
+                                        const juce::String& file)
+{
+    if (! isIsolatedFormat (format.getName()) || ! helperExecutable().existsAsFile())
+    {
+        format.findAllTypesForFile (result, file);
+        return true;
+    }
+
+    const auto name = juce::File (file).getFileNameWithoutExtension();
+    juce::String reason;
+
+    for (int attempt = 0; attempt < 2 && ! givingUp(); ++attempt)
+    {
+        if (helper != nullptr && helper->hasDied())
+        {
+            retire (helper);
+        }
+
+        if (helper == nullptr)
+        {
+            juce::String error;
+            helper = HelperProcess::start (error);
+
+            if (helper == nullptr)
+            {
+                // Can't check it safely now; don't blocklist it for that.
+                if (onFailed)
+                    onFailed (file, error);
+
+                return true;
+            }
+        }
+
+        juce::ValueTree scan (ids::request);
+        scan.setProperty (ids::type, ids::scan.toString(), nullptr);
+        scan.setProperty (ids::format, format.getName(), nullptr);
+        scan.setProperty (ids::file, file, nullptr);
+
+        const auto reply = helper->request (scan, timeoutMs, [this] { return givingUp(); });
+
+        if (reply.isValid())
+        {
+            for (const auto& item : reply)
+            {
+                juce::PluginDescription d;
+
+                if (auto xml = juce::parseXML (item[ids::description].toString()); xml != nullptr && d.loadFromXml (*xml))
+                {
+                    d.lastInfoUpdateTime = juce::Time::getCurrentTime();
+                    result.add (new juce::PluginDescription (d));
+                }
+            }
+
+            return true;
+        }
+
+        if (givingUp())
+            break;
+
+        if (! helper->hasDied())
+        {
+            // Hung: no second chance (it would hang again, and the user waits each time).
+            reason = name + " didn't finish loading within " + juce::String (timeoutMs / 1000) + " seconds.";
+            retire (helper);
+            break;
+        }
+
+        reason = name + " crashed while being checked.";
+    }
+
+    if (givingUp())
+    {
+        // Cancelled, not failed: stop the helper, but don't hold the file against the plugin.
+        retire (helper);
+        return true;
+    }
+
+    if (onFailed)
+        onFailed (file, reason);
+
+    return false;
+}
+
+void HelperScanner::scanFinished()
+{
+    retire (helper);
+}
+
+//==============================================================================
 void install (te::Engine& engine, std::function<bool (const juce::PluginDescription&)> runsInside)
 {
     auto& manager = engine.getPluginManager();
+
+    // CLAP, which neither JUCE nor Tracktion knows: from here on it's a format like VST3.
+    const auto formats = manager.pluginFormatManager.getFormats();
+
+    if (std::none_of (formats.begin(), formats.end(), [] (auto* f) { return f->getName() == clap::ClapPluginFormat::formatName; }))
+        manager.pluginFormatManager.addFormat (std::make_unique<clap::ClapPluginFormat>());
+
     auto inProcess = manager.createPluginInstance;
 
     manager.createPluginInstance = [inProcess, runsInside] (const juce::PluginDescription& d, double rate, int blockSize,
                                                             juce::String& error) -> std::unique_ptr<juce::AudioPluginInstance>
     {
-        if (d.pluginFormatName != "VST3" || (runsInside && runsInside (d)) || ! helperExecutable().existsAsFile())
+        if (! isIsolatedFormat (d.pluginFormatName) || (runsInside && runsInside (d)) || ! helperExecutable().existsAsFile())
             return inProcess (d, rate, blockSize, error);
 
         // A plugin that fails or crashes in the helper is never retried inside Label: that's

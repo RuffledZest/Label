@@ -2,7 +2,10 @@
 // machine (and CI) without third-party plugins:
 //   Label Test Gain  - an effect with one "Gain" parameter (dB)
 //   Label Test Synth - an instrument that plays a sine for each MIDI note
-// Which one is built is chosen by LABEL_TEST_SYNTH (0 or 1).
+//   Label Test Octave - an effect that passes audio through and sends every MIDI note it gets
+//                       out an octave higher (a plugin that sends MIDI out)
+// Which one is built is chosen by LABEL_TEST_SYNTH and LABEL_TEST_OCTAVE (0 or 1); see
+// tests/fixtures/misbehaving for ones that crash or hang (LABEL_TEST_MISBEHAVE).
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -23,8 +26,8 @@ public:
     }
 
     const juce::String getName() const override        { return JucePlugin_Name; }
-    bool acceptsMidi() const override                   { return LABEL_TEST_SYNTH != 0; }
-    bool producesMidi() const override                  { return false; }
+    bool acceptsMidi() const override                   { return LABEL_TEST_SYNTH != 0 || LABEL_TEST_OCTAVE != 0; }
+    bool producesMidi() const override                  { return LABEL_TEST_OCTAVE != 0; }
     double getTailLengthSeconds() const override        { return 0.0; }
     int getNumPrograms() override                       { return 1; }
     int getCurrentProgram() override                    { return 0; }
@@ -64,6 +67,21 @@ public:
         }
 
         render (buffer, position, buffer.getNumSamples(), g);
+       #elif LABEL_TEST_OCTAVE
+        juce::MidiBuffer up;
+
+        for (const auto metadata : midi)
+        {
+            auto m = metadata.getMessage();
+
+            if (m.isNoteOnOrOff())
+                m.setNoteNumber (juce::jmin (127, m.getNoteNumber() + 12));
+
+            up.addEvent (m, metadata.samplePosition);
+        }
+
+        midi.swapWith (up);
+        buffer.applyGain (g);
        #else
         juce::ignoreUnused (midi);
         buffer.applyGain (g);
@@ -108,5 +126,13 @@ private:
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
+   #if LABEL_TEST_MISBEHAVE == 1
+    volatile int* nowhere = nullptr; // as a buggy plugin would
+    *nowhere = 1;
+   #elif LABEL_TEST_MISBEHAVE == 2
+    for (;;)
+        juce::Thread::sleep (1000);
+   #endif
+
     return new TestPlugin();
 }

@@ -118,8 +118,13 @@ export type Command =
   | { type: "plugin.setInside"; id: Id; inside: boolean }
   // Third-party plugins (VST3)
   | { type: "plugins.list" }
-  /** Scans the system plugin folders plus the user's; replies when finished. */
-  | { type: "plugins.scan"; folders?: string[] }
+  /** Scans the system plugin folders plus the user's; replies when finished. retrySkipped:
+      checks the files skipped before (crashed or hung while being checked) again. */
+  | { type: "plugins.scan"; folders?: string[]; retrySkipped?: boolean }
+  /** Stops a running scan (its plugins.scan still replies). */
+  | { type: "plugins.cancelScan" }
+  /** Takes a file off the skipped list without checking it again. */
+  | { type: "plugins.unskip"; file: string }
   /** Asks for a folder to include in scans (remembered). */
   | { type: "plugins.addFolder" }
   | { type: "plugins.folders" }
@@ -297,6 +302,10 @@ export type PluginState = {
 
 export type KnownPlugin = { id: string; name: string; vendor: string; instrument: boolean; format: string };
 
+/** A plugin file a scan gave up on (it crashed or hung while being checked, in a helper). reason
+    is empty when it was skipped in an earlier run of Label. */
+export type SkippedPlugin = { file: string; name: string; reason: string };
+
 export type EffectType = { id: string; name: string };
 
 export type InstrumentPreset = { id: string; name: string };
@@ -449,11 +458,12 @@ export type Replies = {
   "track.add": { id: Id };
   "send.add": { id: Id; busId: Id };
   "plugin.add": { id: Id };
-  "plugins.list": { plugins: KnownPlugin[]; scanning: boolean };
-  "plugins.scan": { count: number; plugins: KnownPlugin[] };
+  "plugins.list": { plugins: KnownPlugin[]; scanning: boolean; skipped: SkippedPlugin[] };
+  "plugins.scan": { count: number; plugins: KnownPlugin[]; skipped: SkippedPlugin[]; newlySkipped: SkippedPlugin[] };
   "plugins.addFolder": { folder?: string; cancelled?: boolean };
   "plugins.folders": { folders: string[] };
   "plugins.forget": { plugins: KnownPlugin[] };
+  "plugins.unskip": { skipped: SkippedPlugin[] };
   "clip.addMidi": { id: Id };
   "clip.split": { id: Id };
   "clip.paste": { id: Id; ids: Id[] };

@@ -73,8 +73,14 @@ lands with tests, and is pushed. Order: what a daily user feels first, and what 
    blocklisted). The biggest step; design note to the owner before coding.
    Built 21 Oct 2026 (owner's decisions: a helper per plugin, a "Run inside Label" switch, isolation
    before CLAP): engine/isolation (IsolatedPlugin stands in for the plugin through Tracktion's
-   PluginManager::createPluginInstance hook; LabelPluginHost runs it; SharedMemory, Protocol). Still
-   to do in this step: scanning inside the helper, and MIDI the plugin sends out.
+   PluginManager::createPluginInstance hook; LabelPluginHost runs it; SharedMemory, Protocol).
+   Finished 23 Oct 2026: scanning runs in a helper on a background thread (isolation::HelperScanner,
+   PluginLibrary); a file that crashes the helper (twice: a fresh helper tries once more) or takes
+   longer than a minute is skipped and listed in the Plugins dialog with why, with Try Again; a
+   scan can be stopped. Tracktion's own out-of-process scanner wasn't used: it starts a second
+   copy of the app (Label is single-instance) and has no time limit. MIDI a plugin sends out comes
+   back through shared memory, one block behind like its audio, to the next plugin on the track.
+   Tests: PluginHostTests (test plugins that crash, hang, and send MIDI: tests/fixtures).
 6. **ASIO.** Built 19 Oct 2026. JUCE_ASIO with the SDK headers JUCE already ships (ASIO SDK 2.3.4,
    Steinberg's dual licence, used under its GPLv3 option; THIRD_PARTY.md). Audio Settings offers
    ASIO next to the WASAPI modes; one interface is input and output (no Windows default to follow),
@@ -84,6 +90,17 @@ lands with tests, and is pushed. Order: what a daily user feels first, and what 
    driver: tests/e2e/asio-test.mjs (skips without an ASIO driver), output pairs in settings-test.
 7. **CLAP.** Neither JUCE 8 nor Tracktion hosts CLAP, so Label adds a CLAP host (headers MIT) as a
    Tracktion plugin type, inside the same isolation as VST3.
+   Built 23 Oct 2026: engine/clap/ClapFormat is a JUCE plugin format (as JUCE has for VST3), so
+   Tracktion, the helpers, scanning, saving and the "Run inside Label" switch treat CLAP like VST3
+   without special cases. It translates JUCE buffers/MIDI to CLAP ports and events (notes as CLAP
+   note events when the plugin prefers them, MIDI otherwise, both ways), parameters (CLAP's plain
+   values and ranges as JUCE's 0..1, texts from the plugin), state, latency, tail, timers, the
+   plugin's main-thread callbacks and its window (a native child window of its own on Windows).
+   CLAP headers 1.2.10 (MIT) fetched by cmake/clap. Tests: a test .clap with three plugins
+   (tests/fixtures/clap: gain, synth, octave note effect), PluginHostTests, vst3-test.mjs; checked
+   by hand with Surge XT's CLAP (plays, window draws). Not yet: CLAP-only extras (per-note
+   modulation, polyphonic expression, note names, presets), and the window on macOS and Linux
+   (step 8).
 8. **macOS and Linux builds.** Both already compile in CI; this step makes them run: CoreAudio and
    ALSA/JACK, packaging (signed DMG with the library-validation entitlement so third-party VST3s
    load, AppImage), macOS CI per push once the repo is public or budget allows.

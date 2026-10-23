@@ -1,18 +1,23 @@
 #include "daw/PluginLibrary.h"
 #include "daw/AppFolders.h"
+#include "clap/ClapFormat.h"
+#include "isolation/IsolatedPlugin.h"
 
 namespace label
 {
 
 namespace
 {
-    juce::AudioPluginFormat* vst3Format (te::Engine& engine)
+    /** The formats Label offers: VST3 and CLAP (isolation::install adds CLAP). */
+    std::vector<juce::AudioPluginFormat*> thirdPartyFormats (te::Engine& engine)
     {
-        for (auto* format : engine.getPluginManager().pluginFormatManager.getFormats())
-            if (format->getName() == "VST3")
-                return format;
+        std::vector<juce::AudioPluginFormat*> formats;
 
-        return nullptr;
+        for (auto* format : engine.getPluginManager().pluginFormatManager.getFormats())
+            if (isolation::isIsolatedFormat (format->getName()))
+                formats.push_back (format);
+
+        return formats;
     }
 
     juce::var object (std::initializer_list<std::pair<const char*, juce::var>> fields)
@@ -25,66 +30,194 @@ namespace
 }
 
 PluginLibrary::PluginLibrary (te::Engine& e)
-    : engine (e)
+    : juce::Thread ("Plugin scan"), engine (e)
 {
 }
 
 PluginLibrary::~PluginLibrary()
 {
     stopTimer();
+    stopThread (15000);  // the helper scanner gives up within a slice of waiting
+    *self = nullptr;
+    scanner.reset();
 }
 
 juce::FileSearchPath PluginLibrary::defaultFolders()
 {
+    juce::FileSearchPath folders;
    #if JUCE_PLUGINHOST_VST3
-    return juce::VST3PluginFormat().getDefaultLocationsToSearch();
-   #else
-    return {};
+    folders = juce::VST3PluginFormat().getDefaultLocationsToSearch();
    #endif
+    folders.addPath (clap::ClapPluginFormat().getDefaultLocationsToSearch());
+    return folders;
 }
 
 void PluginLibrary::scan (const juce::FileSearchPath& folders,
                           std::function<void (const juce::String&, float)> onProgress,
-                          std::function<void (int)> onDone)
+                          std::function<void (int, const std::vector<Skipped>&)> onDone,
+                          bool retrySkipped)
 {
-    auto* format = vst3Format (engine);
+    formatsToScan = thirdPartyFormats (engine);
 
-    if (format == nullptr || isScanning())
+    if (formatsToScan.empty() || isScanning())
     {
         if (onDone)
-            onDone (0);
+            onDone (0, {});
 
         return;
     }
 
+    auto& list = engine.getPluginManager().knownPluginList;
+
+    if (retrySkipped)
+    {
+        list.clearBlacklistedFiles();
+        const std::scoped_lock lock (skippedLock);
+        reasons.clear();
+    }
+
     progressCallback = std::move (onProgress);
     doneCallback = std::move (onDone);
+    {
+        const std::scoped_lock lock (skippedLock);
+        skippedThisScan.clear();
+    }
 
-    const auto pedal = localDataFolder().getChildFile ("plugin-scan-in-progress.txt");
-    pedal.getParentDirectory().createDirectory();
+    // Ours replaces Tracktion's scanner (which would start a second Label to scan in).
+    std::weak_ptr<PluginLibrary*> weak = self;
+    list.setCustomScanner (std::make_unique<isolation::HelperScanner> (
+        [weak] (const juce::String& file, const juce::String& reason)
+        {
+            if (auto library = weak.lock(); library != nullptr && *library != nullptr)
+            {
+                const std::scoped_lock lock ((*library)->skippedLock);
+                (*library)->reasons[file] = reason;
+                (*library)->skippedThisScan.push_back ({ file, reason });
+            }
+        },
+        scanTimeoutMs));
+    engine.getPluginManager().abortCurrentPluginScan = [] {}; // it pointed at Tracktion's scanner
 
-    scanner = std::make_unique<juce::PluginDirectoryScanner> (engine.getPluginManager().knownPluginList, *format,
-                                                              folders, true, pedal, true);
-    startTimer (10);
+    scanning = true;
+    scanFolders = folders;
+    formatIndex = 0;
+    inHelper = isolation::helperExecutable().existsAsFile();
+
+    if (! inHelper)
+    {
+        // No helper: inside Label, a file per tick, with the dead man's pedal.
+        pedal = localDataFolder().getChildFile ("plugin-scan-in-progress.txt");
+        pedal.getParentDirectory().createDirectory();
+    }
+
+    scanner = makeScanner();
+
+    if (inHelper)
+        startThread();
+    else
+        startTimer (10);
+}
+
+std::unique_ptr<juce::PluginDirectoryScanner> PluginLibrary::makeScanner()
+{
+    return std::make_unique<juce::PluginDirectoryScanner> (engine.getPluginManager().knownPluginList, *formatsToScan[formatIndex],
+                                                           scanFolders, true, inHelper ? juce::File() : pedal, true);
+}
+
+float PluginLibrary::progress() const
+{
+    return ((float) formatIndex + scanner->getProgress()) / (float) formatsToScan.size();
+}
+
+bool PluginLibrary::scanNext (juce::String& name)
+{
+    // One format after the other, each over every folder.
+    while (! scanner->scanNextFile (true, name))
+    {
+        scanner.reset();  // its goodbye (KnownPluginList::scanFinished) ends the helper
+
+        if (++formatIndex >= formatsToScan.size())
+            return false;
+
+        scanner = makeScanner();
+    }
+
+    return true;
+}
+
+void PluginLibrary::cancelScan()
+{
+    if (isThreadRunning())
+        signalThreadShouldExit();
+    else if (isTimerRunning())
+        finish();
+}
+
+void PluginLibrary::run()
+{
+    std::weak_ptr<PluginLibrary*> weak = self;
+
+    for (;;)
+    {
+        const auto next = scanner->getNextPluginFileThatWillBeScanned();
+        const auto done = progress();
+
+        juce::MessageManager::callAsync ([weak, next, done]
+        {
+            if (auto library = weak.lock(); library != nullptr && *library != nullptr && (*library)->progressCallback)
+                (*library)->progressCallback (next, done);
+        });
+
+        juce::String name;
+
+        if (threadShouldExit() || ! scanNext (name) || threadShouldExit())
+            break;
+    }
+
+    // The scanner's goodbye (KnownPluginList::scanFinished) ends the helper, here, off the
+    // message thread.
+    scanner.reset();
+
+    juce::MessageManager::callAsync ([weak]
+    {
+        if (auto library = weak.lock(); library != nullptr && *library != nullptr)
+            (*library)->finish();
+    });
 }
 
 void PluginLibrary::timerCallback()
 {
     // One plugin per tick keeps the message thread free for the UI between plugins.
     juce::String name;
-    const auto more = scanner->scanNextFile (true, name);
+    const auto more = scanNext (name);
 
-    if (progressCallback)
-        progressCallback (name, scanner->getProgress());
+    if (progressCallback && more)
+        progressCallback (name, progress());
 
-    if (more)
-        return;
+    if (! more)
+        finish();
+}
 
+void PluginLibrary::finish()
+{
     stopTimer();
     scanner.reset();
 
-    if (doneCallback)
-        doneCallback (engine.getPluginManager().knownPluginList.getNumTypes());
+    if (isThreadRunning())
+        stopThread (1000);
+
+    scanning = false;
+
+    std::vector<Skipped> skipped;
+    {
+        const std::scoped_lock lock (skippedLock);
+        skipped = skippedThisScan;
+    }
+
+    if (auto done = std::exchange (doneCallback, nullptr))
+        done (engine.getPluginManager().knownPluginList.getNumTypes(), skipped);
+
+    progressCallback = nullptr;
 }
 
 juce::var PluginLibrary::describeAll() const
@@ -97,6 +230,22 @@ juce::var PluginLibrary::describeAll() const
                             { "vendor", d.manufacturerName },
                             { "instrument", d.isInstrument },
                             { "format", d.pluginFormatName } }));
+
+    return list;
+}
+
+juce::var PluginLibrary::describeSkipped() const
+{
+    juce::Array<juce::var> list;
+    const std::scoped_lock lock (skippedLock);
+
+    for (const auto& file : engine.getPluginManager().knownPluginList.getBlacklistedFiles())
+    {
+        const auto reason = reasons.find (file);
+        list.add (object ({ { "file", file },
+                            { "name", juce::File::isAbsolutePath (file) ? juce::File (file).getFileNameWithoutExtension() : file },
+                            { "reason", reason != reasons.end() ? reason->second : juce::String() } }));
+    }
 
     return list;
 }

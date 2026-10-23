@@ -220,3 +220,40 @@
   padding: 2px 0;
   overflow-wrap: anywhere;
 }
+
+.plugins-skipped {
+  margin-top: 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.plugins-skipped h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.plugins-skipped h3 span {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.plugins-skipped-note {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+
+.plugins-skipped ul {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.plugins-skipped li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}

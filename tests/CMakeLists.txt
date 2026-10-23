@@ -3,6 +3,7 @@
 # their own data folders and never touch a real user's songs or settings.
 
 add_subdirectory(fixtures)
+add_subdirectory(fixtures/misbehaving ${CMAKE_CURRENT_BINARY_DIR}/misbehaving-plugins)
 
 juce_add_console_app(LabelTests PRODUCT_NAME "LabelTests")
 
@@ -27,6 +28,7 @@ target_sources(LabelTests PRIVATE
     unit/VocalTrackTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test
+    ${CMAKE_SOURCE_DIR}/engine/clap/ClapFormat.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Automation.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Effects.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Exporter.cpp
@@ -74,6 +76,7 @@ target_compile_definitions(LabelTests PRIVATE
     TRACKTION_ENABLE_LIBLAME=1
     JUCE_USE_MP3AUDIOFORMAT=1
     LABEL_TEST_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/fixtures"
+    LABEL_MISBEHAVING_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/misbehaving-plugins"
     LABEL_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
     # Let JUCE's crash handler print a stack trace instead of doctest swallowing the crash.
     DOCTEST_CONFIG_NO_WINDOWS_SEH
@@ -82,6 +85,7 @@ target_compile_definitions(LabelTests PRIVATE
 target_link_libraries(LabelTests
     PRIVATE
         label_world
+        label_clap
         LabelEnglishData
         tracktion::tracktion_core
         tracktion::tracktion_engine
@@ -99,7 +103,7 @@ if(APPLE)
     target_link_libraries(LabelTests PRIVATE iconv)
 endif()
 
-add_dependencies(LabelTests LabelTestGain_VST3 LabelTestSynth_VST3)
+add_dependencies(LabelTests LabelTestGain_VST3 LabelTestSynth_VST3 LabelTestOctave_VST3 LabelTestClap LabelTestCrash_VST3 LabelTestHang_VST3)
 add_test(NAME unit COMMAND LabelTests)
 
 if(MSVC)

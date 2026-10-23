@@ -29,6 +29,41 @@ const gain = scan.plugins?.find((p) => p.name === "Label Test Gain");
 const synth = scan.plugins?.find((p) => p.name === "Label Test Synth");
 check("scanning finds the test VST3s", scan.ok && gain && synth, scan.error ?? scan.plugins?.map((p) => p.name).join(", "));
 
+// CLAP: the test .clap in the same folder holds three plugins.
+const claps = scan.plugins?.filter((p) => p.format === "CLAP" && p.name.startsWith("Label Test CLAP")) ?? [];
+check("scanning finds the test CLAP plugins too", claps.length === 3, claps.map((p) => p.name).join(", "));
+const clapSynth = claps.find((p) => p.name === "Label Test CLAP Synth");
+if (clapSynth) {
+  const t = await app.send({ type: "track.add", kind: "instrument", plugin: clapSynth.id });
+  const c = await app.send({ type: "clip.addMidi", trackId: t.id, start: 0, length: 2 });
+  await app.send({ type: "clip.setNotes", id: c.id, notes: [{ pitch: 69, start: 0, length: 3, velocity: 100 }] });
+  const out = path.join(scratch, "clap.wav");
+  fs.rmSync(out, { force: true });
+  const exp = await app.send({ type: "project.export", format: "wav", bitDepth: 32, sampleRate: 48000, path: out });
+  let peak = 0;
+  if (exp.ok) {
+    const buf = fs.readFileSync(out);
+    for (let i = buf.indexOf("data") + 8; i + 4 <= buf.length; i += 4) peak = Math.max(peak, Math.abs(buf.readFloatLE(i)));
+  }
+  const st = (await app.send({ type: "project.state" })).state;
+  const added = st.tracks.find((x) => x.id === t.id)?.plugins.find((p) => p.external);
+  check("a CLAP instrument plays into an export, protected in a helper", exp.ok && peak > 0.2 && added?.isolated, `peak ${peak.toFixed(3)}`);
+  await app.send({ type: "project.new", discardChanges: true });
+}
+
+// A plugin that crashes while being checked is skipped, and Label keeps running.
+const crashing = path.resolve(fixtures, "..", "misbehaving-plugins", "LabelTestCrash_artefacts");
+if (fs.existsSync(crashing)) {
+  const bad = await app.send({ type: "plugins.scan", folders: [crashing] });
+  check("a plugin that crashes while being scanned is skipped, with why",
+    bad.ok && bad.newlySkipped.length === 1 && /crashed/.test(bad.newlySkipped[0].reason) && bad.skipped.some((p) => p.name === "Label Test Crash"),
+    JSON.stringify(bad.newlySkipped ?? bad.error));
+  check("Label is still running after it", (await app.send({ type: "project.state" })).ok);
+  for (const p of bad.skipped ?? []) if (p.name.startsWith("Label Test")) await app.send({ type: "plugins.unskip", file: p.file });
+  const left = await app.send({ type: "plugins.list" });
+  check("the test plugin is off the skipped list again", !left.skipped.some((p) => p.name.startsWith("Label Test")));
+}
+
 // Reload so the menus know the new plugins (the UI fetches the list at start).
 await app.evaluate("location.reload(), true");
 await sleep(3000);
@@ -130,7 +165,8 @@ check("an export plays the VST3 instrument", exp.ok && peak > 0.2, `peak ${peak.
 
 // Clean up: take the test plugins off the user's plugin list.
 await app2.send({ type: "project.new", discardChanges: true });
-for (const p of [gain, synth]) if (p) await app2.send({ type: "plugins.forget", id: p.id });
+for (const p of (await app2.send({ type: "plugins.list" })).plugins.filter((p) => p.name.startsWith("Label Test")))
+  await app2.send({ type: "plugins.forget", id: p.id });
 // Settings are written 2 s after a change; the runner force-closes the app right after this test.
 await sleep(3000);
 const after = await app2.send({ type: "plugins.list" });

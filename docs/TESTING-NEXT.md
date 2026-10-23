@@ -4,6 +4,15 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## What I need from you (23 Oct)
+
+- [ ] **Try the new plugin work** (sections below): scanning in a helper, MIDI out, CLAP. The quickest
+      check: File → Plugins → Scan for Plugins, then add Surge XT (the CLAP one) to a track.
+- [ ] **Port 9222 note.** Your Chrome had remote debugging on port 9222 today, the port Label's tests
+      used to drive the app, so the first test run reached Chrome instead (it only read the page;
+      nothing was clicked). The tests now use their own port (9339) and refuse to drive any page
+      that isn't Label's.
+
 ## What I need from you (21 Oct, afternoon)
 
 - [ ] **Listen again: Teto VCV fixes.** `Downloads\LabelOutputFiles\Teto VCV fixes (21 Oct)` has the
@@ -28,6 +37,21 @@ Build first: `cmake --build --preset windows-debug`, then run
 Ticked boxes below were checked by Label's own tests (unit + end-to-end, driving the real app);
 open boxes need your ears, eyes or hands.
 
+### CLAP plugins (M5 step 7, 23 Oct) — ready to try
+Label now hosts CLAP plugins as well as VST3, with the same crash protection. Scan for Plugins also
+looks in the CLAP folders (`C:\Program Files\Common Files\CLAP` and your user CLAP folder);
+CLAP plugins then show in + Track and + Effect like any other.
+- [x] A CLAP effect and instrument load, play, export, save and reopen with their settings; a
+      CLAP note effect's notes reach the instrument after it. *(checked by tests with a test .clap)*
+- [x] Surge XT's CLAP (installed with your Surge XT) is found, plays, and its window opens and
+      draws, running in a helper. *(checked by hand, 23 Oct)*
+- [ ] Try Surge XT (CLAP) for a while next to Surge XT (VST3): play it, open its window, change a
+      patch, save and reopen the song. Anything different between the two?
+- [x] A plugin installed in both formats is listed twice and says which is which: "Surge XT
+      (Surge Synth Team, CLAP)" in + Track, "Surge XT Effects (CLAP)" in + Effect; the Plugins
+      dialog shows each one's format. *(checked by tests)*
+- Not yet: CLAP-only extras (per-note modulation and expression), the window on macOS/Linux.
+
 ### Plugin crash protection (M5 step 5, 21 Oct) — ready to try
 Every third-party plugin (VST3) now runs in its own small helper program, LabelPluginHost. If a
 plugin crashes, Label keeps playing: the plugin goes silent, a message says so, and its slot in
@@ -40,8 +64,17 @@ the mixer reads "crashed". Click it to reload it with its settings.
       synth you play live from a keyboard (protected plugins add one buffer of delay, about 10 ms).
       *(checked by tests)*
 - [ ] Use Surge XT (or any plugin you get) for a while: anything slower, missing or different?
-- Not yet: scanning in a helper (a plugin that crashes while being scanned still takes Label down),
-  MIDI that a plugin sends out (arpeggiators feeding other tracks).
+- [x] **Scanning is protected too (23 Oct).** File → Plugins → Scan for Plugins checks each plugin
+      in a helper, in the background: a plugin that crashes or freezes while being checked is
+      skipped (Label keeps running, the window stays responsive) and shows under **Skipped** with
+      the reason; **Try Again** checks those once more. **Stop Scan** stops a long scan.
+      *(checked by tests with test plugins that crash and hang)*
+- [x] **MIDI out (23 Oct).** A plugin that sends MIDI (an arpeggiator, a chord or MIDI effect) now
+      passes its notes to the plugin after it on the same track, as it would inside Label.
+      *(checked by tests: a test plugin moves notes up an octave into the test synth)*
+- [ ] Scan your plugin folders again (Surge XT, anything new): same plugins found, nothing skipped
+      that works? A scan is a little slower than before (each file is checked in a helper).
+- Not yet: MIDI from a plugin to *other* tracks (Label has no MIDI routing between tracks yet).
 
 ### MP3 export (21 Oct) — ready to try
 File → Export (Ctrl+E) → Format: **MP3 (for sharing, smallest)**, then a Quality from 128 to 320 kb/s

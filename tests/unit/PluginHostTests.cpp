@@ -1,8 +1,9 @@
-// VST3 hosting, using the two test plugins built from tests/fixtures.
+// Plugin hosting (VST3 and CLAP), using the test plugins built from tests/fixtures.
 #include "TestHelpers.h"
 #include "daw/Instruments.h"
 #include "daw/PluginLibrary.h"
 #include "daw/Project.h"
+#include "clap/ClapFormat.h"
 #include "isolation/IsolatedPlugin.h"
 
 using namespace label;
@@ -18,7 +19,7 @@ namespace
         if (! scanned)
         {
             bool done = false;
-            library.scan (juce::FileSearchPath (LABEL_TEST_PLUGIN_DIR), {}, [&] (int) { done = true; });
+            library.scan (juce::FileSearchPath (LABEL_TEST_PLUGIN_DIR), {}, [&] (int, const auto&) { done = true; });
             REQUIRE (waitFor ([&] { return done; }, 60000));
             scanned = true;
         }
@@ -124,6 +125,47 @@ TEST_CASE ("a VST3 instrument plays MIDI notes")
     CHECK (audio.getMagnitude ((int) (0.55 * rate), (int) (0.3 * rate)) == doctest::Approx (0.25).epsilon (0.05)); // the synth's sine
 }
 
+TEST_CASE ("MIDI a protected plugin sends out reaches the next plugin on the track")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    instruments::setKind (*track, "instrument");
+
+    juce::String error;
+    auto octave = scannedLibrary().create (edit, idOf ("Label Test Octave"), error);
+    REQUIRE_MESSAGE (octave != nullptr, error);
+    auto synth = scannedLibrary().create (edit, idOf ("Label Test Synth"), error);
+    REQUIRE_MESSAGE (synth != nullptr, error);
+    instruments::appendUserPlugin (*track, octave);
+    instruments::appendUserPlugin (*track, synth);
+
+    // Both run in helpers: the notes go out of one helper, through Label, into the other.
+    auto* external = dynamic_cast<te::ExternalPlugin*> (octave.get());
+    REQUIRE (external != nullptr);
+    REQUIRE (dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()) != nullptr);
+    CHECK (external->getAudioPluginInstance()->producesMidi());
+
+    auto clip = track->insertMIDIClip ({ tracktion::TimePosition::fromSeconds (0.5), tracktion::TimePosition::fromSeconds (1.5) }, nullptr);
+    clip->getSequence().addNote (69, tracktion::BeatPosition(), tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+
+    REQUIRE (te::Renderer::renderToFile (edit, temp.dir.getChildFile ("octave.wav"), false));
+    double rate = 0;
+    const auto audio = readAudio (temp.dir.getChildFile ("octave.wav"), &rate);
+    const auto from = (int) (0.6 * rate), length = (int) (0.3 * rate);
+    REQUIRE (audio.getMagnitude (from, length) == doctest::Approx (0.25).epsilon (0.05)); // the synth plays
+
+    // A4 (440 Hz) came out as A5: count the rising zero crossings.
+    int crossings = 0;
+    const auto* s = audio.getReadPointer (0);
+    for (int i = from + 1; i < from + length; ++i)
+        if (s[i - 1] < 0.0f && s[i] >= 0.0f)
+            ++crossings;
+
+    CHECK (crossings / (length / rate) == doctest::Approx (880.0).epsilon (0.02));
+}
+
 TEST_CASE ("a song whose plugin is missing opens with a warning")
 {
     TempFolder temp;
@@ -206,4 +248,248 @@ TEST_CASE ("plugin crash isolation: a plugin runs in its own helper, and a crash
         CHECK (after == doctest::Approx (before).epsilon (0.01));
         isolation::setCrashListener (nullptr);
     }
+}
+
+TEST_CASE ("scanning in a helper: a plugin that crashes or hangs while being checked is skipped, Label carries on")
+{
+    auto& list = engine().getPluginManager().knownPluginList;
+    list.clearBlacklistedFiles();
+
+    PluginLibrary library (engine());
+    const juce::File misbehaving (LABEL_MISBEHAVING_PLUGIN_DIR);
+    const juce::FileSearchPath crashing (misbehaving.getChildFile ("LabelTestCrash_artefacts").getFullPathName());
+    const juce::FileSearchPath hanging (misbehaving.getChildFile ("LabelTestHang_artefacts").getFullPathName());
+
+    const auto scan = [&] (const juce::FileSearchPath& folders, bool retry)
+    {
+        bool done = false;
+        std::vector<PluginLibrary::Skipped> skipped;
+        library.scan (folders, {}, [&] (int, const std::vector<PluginLibrary::Skipped>& s) { skipped = s; done = true; }, retry);
+        REQUIRE (waitFor ([&] { return done; }, 120000));
+        CHECK_FALSE (library.isScanning());
+        return skipped;
+    };
+
+    // A crash ends the helper; a fresh one tries once more (the crash could have been left
+    // behind by the file before), then the file is skipped.
+    auto started = juce::Time::getMillisecondCounter();
+    auto skipped = scan (crashing, false);
+    MESSAGE ("crash detected twice in " << (int) (juce::Time::getMillisecondCounter() - started) << " ms");
+    REQUIRE (skipped.size() == 1);
+    CHECK (skipped[0].reason == "Label Test Crash crashed while being checked.");
+
+    for (const auto& d : list.getTypes())
+        CHECK_FALSE (d.name.startsWith ("Label Test Crash"));
+
+    // A hang is given up on after the timeout (and its helper ended).
+    library.setScanTimeout (3000);
+    skipped = scan (hanging, false);
+    REQUIRE (skipped.size() == 1);
+    CHECK (skipped[0].reason == "Label Test Hang didn't finish loading within 3 seconds.");
+
+    CHECK (list.getBlacklistedFiles().size() == 2);
+    CHECK (library.describeSkipped().size() == 2);
+
+    // Next time they're skipped without being checked again (no waiting on the hang).
+    started = juce::Time::getMillisecondCounter();
+    CHECK (scan (hanging, false).empty());
+    CHECK (juce::Time::getMillisecondCounter() - started < 2000);
+
+    // Try Again checks them once more.
+    CHECK (scan (hanging, true).size() == 1);
+
+    SUBCASE ("a scan can be stopped while a plugin hangs, without blaming it")
+    {
+        list.clearBlacklistedFiles();
+        library.setScanTimeout (60000);
+        bool done = false;
+        library.scan (hanging, {}, [&] (int, const auto&) { done = true; });
+        juce::Thread::sleep (1500);
+        const auto stopAt = juce::Time::getMillisecondCounter();
+        library.cancelScan();
+        REQUIRE (waitFor ([&] { return done; }, 10000));
+        CHECK (juce::Time::getMillisecondCounter() - stopAt < 5000);
+        CHECK (list.getBlacklistedFiles().isEmpty());
+    }
+
+    list.clearBlacklistedFiles();
+
+    // No helper is left behind (a hung one ends itself once Label lets go of it).
+    juce::Thread::sleep (4500);
+    juce::ChildProcess tasks;
+    if (tasks.start ("tasklist /FI \"IMAGENAME eq LabelPluginHost.exe\" /NH"))
+        CHECK_FALSE (tasks.readAllProcessOutput().contains ("LabelPluginHost"));
+}
+
+//==============================================================================
+// CLAP, with "Label Test CLAP" from tests/fixtures/clap (three plugins in one file).
+
+namespace
+{
+    te::Plugin::Ptr addPlugin (te::AudioTrack& track, const char* name)
+    {
+        juce::String error;
+        auto plugin = scannedLibrary().create (track.edit, idOf (name), error);
+        REQUIRE_MESSAGE (plugin != nullptr, error);
+        instruments::appendUserPlugin (track, plugin);
+        return plugin;
+    }
+
+    bool runsInHelper (te::Plugin& plugin)
+    {
+        auto* external = dynamic_cast<te::ExternalPlugin*> (&plugin);
+        return external != nullptr && dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()) != nullptr;
+    }
+
+    /** Frequency of the first channel over [from, from + length), by rising zero crossings. */
+    double frequencyOf (const juce::AudioBuffer<float>& audio, int from, int length, double rate)
+    {
+        int crossings = 0;
+        const auto* s = audio.getReadPointer (0);
+        for (int i = from + 1; i < from + length; ++i)
+            if (s[i - 1] < 0.0f && s[i] >= 0.0f)
+                ++crossings;
+        return crossings / (length / rate);
+    }
+}
+
+TEST_CASE ("CLAP: scanning finds every plugin in a .clap file")
+{
+    int found = 0;
+    const auto all = scannedLibrary().describeAll();
+
+    for (const auto& p : *all.getArray())
+    {
+        const auto name = p["name"].toString();
+
+        if (! name.startsWith ("Label Test CLAP"))
+            continue;
+
+        ++found;
+        CHECK (p["format"].toString() == "CLAP");
+        CHECK (p["vendor"].toString() == "Label Tests");
+        CHECK ((bool) p["instrument"] == (name == "Label Test CLAP Synth"));
+    }
+
+    CHECK (found == 3);
+}
+
+TEST_CASE ("CLAP: an effect runs in a helper, its parameter and settings survive save and reopen")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 1.0, 220.0, 0.5f) }, nullptr, {}, errors).size() == 1);
+    auto* track = te::getAudioTracks (song->getEdit())[0];
+
+    auto plugin = addPlugin (*track, "Label Test CLAP Gain");
+    CHECK (runsInHelper (*plugin));
+
+    te::AutomatableParameter* gain = nullptr;
+    for (auto* p : plugin->getAutomatableParameters())
+        if (p->getParameterName() == "Gain")
+            gain = p;
+    REQUIRE (gain != nullptr);
+
+    // CLAP values are plain (-24..+12 dB here); hosts see 0..1, so halfway is -6 dB. The text
+    // comes from the plugin itself.
+    gain->setParameter (0.5f, juce::sendNotificationSync);
+    CHECK (gain->getCurrentValueAsString() == "-6.0 dB");
+
+    const auto peak = renderPeak (song->getEdit(), temp.dir.getChildFile ("gain.wav"));
+    CHECK (juce::Decibels::gainToDecibels (peak) == doctest::Approx (-12.0).epsilon (0.03)); // 0.5 (-6 dB) then -6 dB
+
+    REQUIRE (song->saveAs (temp.dir.getChildFile ("With CLAP")).wasOk());
+
+    juce::String openError;
+    juce::StringArray warnings;
+    auto reopened = Project::open (engine(), song->getBundle(), openError, warnings);
+    REQUIRE (reopened != nullptr);
+    CHECK (warnings.isEmpty());
+
+    auto plugins = instruments::userPlugins (*te::getAudioTracks (reopened->getEdit())[0]);
+    REQUIRE (plugins.size() == 1);
+    CHECK (plugins[0]->getName() == "Label Test CLAP Gain");
+    CHECK (renderPeak (reopened->getEdit(), temp.dir.getChildFile ("gain2.wav")) == doctest::Approx (peak).epsilon (0.001));
+}
+
+TEST_CASE ("CLAP: an instrument plays notes, and a note effect's notes reach it")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    instruments::setKind (*track, "instrument");
+
+    SUBCASE ("the synth alone plays A4")
+    {
+        addPlugin (*track, "Label Test CLAP Synth");
+    }
+
+    SUBCASE ("the octave effect before it: A5")
+    {
+        auto octave = addPlugin (*track, "Label Test CLAP Octave");
+        CHECK (runsInHelper (*octave));
+        addPlugin (*track, "Label Test CLAP Synth");
+    }
+
+    const auto shifted = instruments::userPlugins (*track).size() == 2;
+
+    auto clip = track->insertMIDIClip ({ tracktion::TimePosition::fromSeconds (0.5), tracktion::TimePosition::fromSeconds (1.5) }, nullptr);
+    clip->getSequence().addNote (69, tracktion::BeatPosition(), tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+
+    REQUIRE (te::Renderer::renderToFile (edit, temp.dir.getChildFile ("clap.wav"), false));
+    double rate = 0;
+    const auto audio = readAudio (temp.dir.getChildFile ("clap.wav"), &rate);
+    CHECK (audio.getMagnitude (0, (int) (0.4 * rate)) < 1.0e-4f);           // silent before the note
+    const auto from = (int) (0.6 * rate), length = (int) (0.3 * rate);
+    REQUIRE (audio.getMagnitude (from, length) == doctest::Approx (0.25).epsilon (0.05));
+    CHECK (frequencyOf (audio, from, length, rate) == doctest::Approx (shifted ? 880.0 : 440.0).epsilon (0.02));
+}
+
+TEST_CASE ("CLAP: inside Label too (the Run inside Label switch)")
+{
+    // Straight through the format, as Tracktion does for a plugin set to run inside Label.
+    juce::AudioPluginFormatManager formats;
+    formats.addFormat (std::make_unique<label::clap::ClapPluginFormat>());
+
+    juce::OwnedArray<juce::PluginDescription> found;
+    const auto file = juce::File (LABEL_TEST_PLUGIN_DIR).getChildFile ("LabelTestClap").getChildFile ("Label Test CLAP.clap");
+    formats.getFormat (0)->findAllTypesForFile (found, file.getFullPathName());
+    REQUIRE (found.size() == 3);
+
+    const juce::PluginDescription* gainDescription = nullptr;
+    for (auto* d : found)
+        if (d->name == "Label Test CLAP Gain")
+            gainDescription = d;
+    REQUIRE (gainDescription != nullptr);
+
+    juce::String error;
+    auto gain = formats.createPluginInstance (*gainDescription, 48000.0, 512, error);
+    REQUIRE_MESSAGE (gain != nullptr, error);
+    CHECK (gain->getTotalNumInputChannels() == 2);
+    CHECK (gain->getTotalNumOutputChannels() == 2);
+    REQUIRE (gain->getParameters().size() == 1);
+
+    auto* param = gain->getParameters()[0];
+    param->setValueNotifyingHost (1.0f); // +12 dB
+    CHECK (param->getText (param->getValue(), 32) == "12.0 dB");
+
+    gain->prepareToPlay (48000.0, 512);
+    juce::AudioBuffer<float> buffer (2, 512);
+    juce::MidiBuffer midi;
+    for (int ch = 0; ch < 2; ++ch)
+        juce::FloatVectorOperations::fill (buffer.getWritePointer (ch), 0.1f, 512);
+    gain->processBlock (buffer, midi);
+    CHECK (buffer.getSample (1, 100) == doctest::Approx (0.1f * juce::Decibels::decibelsToGain (12.0f)).epsilon (0.001));
+
+    // Its state carries the setting into a fresh instance.
+    juce::MemoryBlock state;
+    gain->getStateInformation (state);
+    gain->releaseResources();
+
+    auto again = formats.createPluginInstance (*gainDescription, 48000.0, 512, error);
+    REQUIRE (again != nullptr);
+    again->setStateInformation (state.getData(), (int) state.getSize());
+    CHECK (again->getParameters()[0]->getValue() == doctest::Approx (1.0f));
 }
