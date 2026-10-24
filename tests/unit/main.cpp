@@ -1,10 +1,10 @@
 // Label unit tests (doctest). Run: LabelTests[.exe], or ctest from the build folder.
 #define DOCTEST_CONFIG_IMPLEMENT
 #if defined (_WIN32)
- #include "isolation/IsolatedPlugin.h"
-#include <crtdbg.h>
+ #include <crtdbg.h>
 #endif
 #include "TestHelpers.h"
+#include "isolation/IsolatedPlugin.h"
 #include "TestVoice.h"
 #include "daw/AppFolders.h"
 #include "daw/Effects.h"
