@@ -211,6 +211,12 @@ plugin window on Windows needs its own native child window (juce::HWNDComponent)
 to JUCE's window it is painted over (blank window). e2e drives Label on port 9339 (LABEL_CDP_PORT),
 not 9222, which the owner's Chrome may hold; cdp.mjs refuses pages without Label's bridge.
 
+Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
+`duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a
+few manual Linux CI runs, and a PC session builds and tests each of its PRs before merging. Its
+run log is docs/duet-log.md. Actions budget (owner, 27 Nov): CI allowed but sparing; stop all
+runs once the account (all repos) reaches 50% of the month's minutes.
+
 Decisions made in M1 (owner-approved):
 - Small JUCE patch for drag-and-drop paths (patches/juce, documented there).
 - Imported audio is copied into the song's audio/ folder by default.
