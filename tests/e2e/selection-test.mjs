@@ -45,7 +45,18 @@ await sleep(300);
 // Playhead to 0 through the UI (its playhead estimate follows its own seeks, not raw commands).
 const ruler0 = await rectOf(".ruler");
 await click(ruler0.left + 1, ruler0.top + ruler0.height / 2);
-const pps = (await clipRect(a.id)).width / a.length;
+// Zoom out (Ctrl + wheel) until 30 seconds fit, so every drag below stays inside the window:
+// DevTools can point past the window's edge, a real pointer (Linux, a user) can't.
+const fitThirtySeconds = async (clip) => {
+  for (let i = 0; i < 30; i++) {
+    const box = await clipRect(clip.id);
+    if (box.left + (30 * box.width) / clip.length < (await app.evaluate("innerWidth")) - 20) return box.width / clip.length;
+    await app.call("Input.dispatchMouseEvent", { type: "mouseWheel", x: box.left + 20, y: box.top + 40, deltaX: 0, deltaY: 300, modifiers: CTRL });
+    await sleep(150);
+  }
+  throw new Error("Couldn't zoom out far enough for the drags to fit in the window.");
+};
+const pps = await fitThirtySeconds(a);
 
 // ---- Repeated paste and held keys ----------------------------------------------
 let r = await clipRect(a.id);
@@ -133,14 +144,15 @@ const first = s.tracks[0].clips[0];
 await app.send({ type: "clip.copy", id: first.id });
 const pasted = await app.send({ type: "clip.paste", trackId: s.tracks[0].id, start: 13.07 }); // off the grid
 await sleep(300);
+const pps2 = await fitThirtySeconds(first); // a new song may start at another zoom
 r = await clipRect(first.id);
 // Drop the first clip so its end lands 0.07 s (< 10 px) before the off-grid clip's start.
-await drag(r.left + 30, r.top + 40, r.left + 30 + 9 * pps, r.top + 40);
+await drag(r.left + 30, r.top + 40, r.left + 30 + 9 * pps2, r.top + 40);
 s = await state();
 const moved = s.tracks[0].clips.find((c) => c.id === first.id);
 check("a dragged clip's end sticks to the next clip's start", Math.abs(moved.start + moved.length - 13.07) < 1e-3, `start=${moved.start}`);
 r = await clipRect(pasted.id);
-await drag(r.left + 30, r.top + 40, r.left + 30 + 6 * pps, r.top + 40, 1 /* Alt */);
+await drag(r.left + 30, r.top + 40, r.left + 30 + 6 * pps2, r.top + 40, 1 /* Alt */);
 s = await state();
 check("Alt moves freely (no snapping)", Math.abs(s.tracks[0].clips.find((c) => c.id === pasted.id).start - 19.07) < 0.05);
 
