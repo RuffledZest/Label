@@ -2,29 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { on, send } from "../bridge/client";
 import type { AudioOptions, Command } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
+import { DRIVERS, system } from "./system";
 import "./settings.css";
 
 const SYSTEM = "__system__";
-
-/** Friendly names for the Windows drivers; anything else shows its own name. */
-const DRIVERS: Record<string, { label: string; note: string }> = {
-  "Windows Audio": {
-    label: "Windows Audio (shared)",
-    note: "Plays alongside other apps. The safe default.",
-  },
-  "Windows Audio (Low Latency Mode)": {
-    label: "Windows Audio (shared, low latency)",
-    note: "Plays alongside other apps with smaller buffers, where the device supports it.",
-  },
-  "Windows Audio (Exclusive Mode)": {
-    label: "Windows Audio (exclusive)",
-    note: "Low latency without an ASIO driver. Other apps go silent while Label uses the device.",
-  },
-  ASIO: {
-    label: "ASIO (audio interfaces)",
-    note: "Your interface's own driver: the lowest latency, and all of its inputs and outputs. Other apps may go silent while Label uses it.",
-  },
-};
 
 const kHz = (rate: number) => `${(rate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
 
@@ -40,7 +21,7 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     refresh();
-    // Windows can change the device under us (unplugged headphones, new default).
+    // The system can change the device under us (unplugged headphones, new default).
     return on("audio.device", () => void refresh());
   }, [refresh]);
 
@@ -56,7 +37,7 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
   const current = options?.current;
   const latencyFor = (size: number) => (current?.sampleRate ? (1000 * size) / current.sampleRate : 0);
   const driverNote = options ? DRIVERS[options.driver]?.note : undefined;
-  // ASIO: one interface is input and output, and there's no Windows default to follow.
+  // ASIO: one interface is input and output, and there's no system default to follow.
   const asio = options?.driver === "ASIO";
 
   return (
@@ -86,7 +67,7 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
                 apply(e.target.value === SYSTEM ? { followSystem: true } : { followSystem: false, device: e.target.value })
               }
             >
-              {!asio && <option value={SYSTEM}>Windows default ({options.systemDefault || "none"})</option>}
+              {!asio && <option value={SYSTEM}>{system.defaultDevice} ({options.systemDefault || "none"})</option>}
               {options.outputs.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -98,8 +79,8 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
             {asio
               ? "The interface Label plays and records through."
               : current?.followsSystem
-                ? "Follows whatever Windows uses, and switches with it."
-                : "Stays on this device even if Windows switches."}
+                ? `Follows whatever ${system.owner} uses, and switches with it.`
+                : `Stays on this device even if ${system.owner} switches.`}
           </p>
 
           {current && current.outputPairs.length > 1 && (
@@ -125,7 +106,7 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
               {options.inputs.map((name) => (
                 <option key={name} value={name}>
                   {name}
-                  {name === options.systemDefaultInput && !asio ? " (Windows default)" : ""}
+                  {name === options.systemDefaultInput && !asio ? ` (${system.defaultDevice})` : ""}
                 </option>
               ))}
             </select>
@@ -133,7 +114,7 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
           <p className="settings-note">
             {asio
               ? "All of the interface's inputs open with it; each audio track picks one (or a stereo pair) under its name."
-              : "What tracks record from. Arming a track picks the Windows default microphone if none is chosen."}
+              : `What tracks record from. Arming a track picks ${system.defaultMicrophone} if none is chosen.`}
           </p>
 
           <label className="settings-row">

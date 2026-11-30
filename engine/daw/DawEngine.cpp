@@ -1,4 +1,5 @@
 #include "daw/DawEngine.h"
+#include "daw/AudioDevices.h"
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
 #include "daw/Recording.h"
@@ -61,7 +62,7 @@ namespace
     }
 
     /** ASIO and other drivers where one device is both input and output, and there is no
-        "Windows default" to follow. */
+        system default to follow. */
     bool isSingleDeviceDriver (juce::AudioIODeviceType* type)
     {
         return type != nullptr && ! type->hasSeparateInputsAndOutputs();
@@ -197,18 +198,19 @@ DawEngine::DawEngine()
     followSystemDefaultOutput();
 
     // A driver saved last time that opens but doesn't play (stuck, or taken by another app):
-    // start on the Windows default instead of in silence, and say why once the window is up.
+    // start on the system's default output instead of in silence, and say why once the window
+    // is up. (devices::systemDriver: Windows Audio, Core Audio or ALSA.)
     if (getDeviceManager().getCurrentAudioDevice() != nullptr && ! deviceIsRunning())
     {
         const auto stuck = getDeviceManager().getCurrentAudioDevice()->getName();
         auto* change = new juce::DynamicObject();
-        change->setProperty ("driver", "Windows Audio");
+        change->setProperty ("driver", devices::systemDriver());
         change->setProperty ("followSystem", true);
         const auto result = applyDeviceSettings (juce::var (change));
 
         startupNotice = stuck + " didn't play any sound when Label started"
-                        + juce::String ((bool) result["ok"] ? ", so Label is using the Windows default output. "
-                                                            : ". ")
+                        + ((bool) result["ok"] ? ", so Label is using the " + devices::systemDefaultName() + " output. "
+                                               : juce::String (". "))
                         + "Another program may be using it, or its driver needs a restart (Audio Settings, Ctrl+,).";
     }
 
@@ -247,10 +249,12 @@ juce::var DawEngine::describeOutputDevice()
     const auto inputOpen = device->getActiveInputChannels().countNumberOfSetBits() > 0;
     const auto singleDevice = isSingleDeviceDriver (getDeviceManager().getCurrentDeviceTypeObject());
 
-    // Output pairs, for interfaces with more than two outputs: "1-2", "3-4", ...
+    // Output pairs, for interfaces with more than two outputs: "1-2", "3-4", ... Only the first
+    // for software devices that report channels they don't play (devices::hasOutputPairs).
     juce::Array<juce::var> pairs;
     const auto outputs = device->getOutputChannelNames();
-    for (int i = 0; i + 1 < outputs.size(); i += 2)
+    const auto pairLimit = devices::hasOutputPairs (device->getTypeName(), device->getName()) ? outputs.size() : 2;
+    for (int i = 0; i + 1 < std::min (outputs.size(), pairLimit); i += 2)
         pairs.add (juce::String (i + 1) + "-" + juce::String (i + 2) + " (" + outputs[i] + " / " + outputs[i + 1] + ")");
 
     return makeObject ({ { "driver", device->getTypeName() },
@@ -503,7 +507,7 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
 
 void DawEngine::changeListenerCallback (juce::ChangeBroadcaster*)
 {
-    // Fires when devices appear/disappear, the Windows default changes, or settings change.
+    // Fires when devices appear/disappear, the system default changes, or settings change.
     followSystemDefaultOutput();
 
     // Only tell the UI about real changes; the device manager broadcasts often.
@@ -526,7 +530,7 @@ void DawEngine::followSystemDefaultOutput()
     auto& dm = getDeviceManager();
     auto* type = dm.getCurrentDeviceTypeObject();
 
-    // ASIO has no Windows default to follow: the user picks the interface.
+    // ASIO has no system default to follow: the user picks the interface.
     if (type == nullptr || isSingleDeviceDriver (type))
         return;
 
