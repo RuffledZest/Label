@@ -6,7 +6,11 @@ note grows a section per run; the questions for the owner come at the end, once 
 **Sources so far:** OpenUtau's DiffSinger loader and renderer (`OpenUtau.Core/DiffSinger`, mainly
 `DiffSingerRenderer.cs`, `DiffSingerBasePhonemizer.cs`, `DiffSingerPitch.cs`,
 `DiffSingerVariance.cs` and `DiffSingerUtils.cs`, plus `OpenUtau.Core/Classic/VoicebankLoader.cs`;
-MIT licence, read at commit `08222cb`, 15 Nov 2026).
+MIT licence, read at commit `08222cb`, 15 Nov 2026). For section 3, OpenUtau's runner setup
+(`OpenUtau.Core/Util/Onnx.cs` and the package list in `OpenUtau.Core/OpenUtau.Core.csproj`, read
+at commit `ca71a3d`, 28 Nov 2026), and ONNX Runtime's own documentation pages for the DirectML and
+CoreML execution providers and for installing, plus Microsoft's DirectML overview (read 30 Nov
+2026).
 Label learns the *file format* from it, the way OpenUtau users' voicebank folders are laid out, so
 that the same folders load in Label without conversion (feature-spec.md, "Compatibility goal"). No
 code is copied; Label's loader will be written from this description.
@@ -17,8 +21,8 @@ code is copied; Label's loader will be written from this description.
 |---|---|
 | 1. What a DiffSinger voicebank is (files and models) | Written 28 Nov |
 | 2. How a phrase becomes audio (the model chain, inputs and outputs) | Written 29 Nov |
-| 3. ONNX Runtime: Windows (CPU, DirectML), macOS, Linux | Next |
-| 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | To do |
+| 3. ONNX Runtime: Windows (CPU, DirectML), macOS, Linux | Written 30 Nov |
+| 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | Next |
 | 5. How it fits Label's render cache (`engine/vocal/core`) | To do |
 | 6. Questions for the owner | To do |
 
@@ -299,3 +303,128 @@ same inside Label's render cache.
 5. **Inputs and outputs must be checked by name and shape.** OpenUtau checks that each model has
    the inputs it is about to send and that the vocoder's output has the expected shape. Label
    should do the same, because a voicebank can contain any ONNX file under the expected name.
+
+---
+
+## 3. ONNX Runtime on Windows, macOS and Linux
+
+### What ONNX Runtime is, in plain terms
+
+ONNX Runtime (ORT) is Microsoft's open-source library for running ONNX models. Label would call
+it from C++ through its C/C++ API: load a model file into a *session*, then call `Run` on the
+session with named input arrays and get named output arrays back (the inputs and outputs listed
+in section 2). Each of a voice's four or five models is its own session.
+
+ORT does the maths on the CPU by default. To use a graphics card it needs an *execution provider*
+(EP): a plug-in layer that hands parts of the model to a GPU API (DirectML or Windows ML on
+Windows, CoreML or WebGPU on the Mac, CUDA on NVIDIA cards). An EP that can't run a piece of a
+model leaves that piece on the CPU, so a model always runs, just slower.
+
+Versions: ORT releases roughly every two to three months. 1.30 came out in September 2026, and
+OpenUtau already ships 1.31 on the Mac (late November 2026). Label would pin one exact version, as
+it does for every other dependency.
+
+### Windows: CPU first, DirectML for the GPU, with care
+
+- **CPU.** The plain Windows build of ORT is a single `onnxruntime.dll` next to `Label.exe` (plus
+  the Visual C++ 2019+ runtime, which Label already needs). This works on every PC and is the
+  safe default. CPU is the first runner OpenUtau offers on every platform; it is slower than a
+  GPU, but a render cache and fewer diffusion steps while editing (section 2) soften that.
+- **DirectML** is the GPU path that works on any DirectX 12 card (NVIDIA, AMD and Intel, including
+  laptop integrated graphics). It is a separate ORT build (published as the
+  `Microsoft.ML.OnnxRuntime.DirectML` NuGet package, which also contains the C/C++ headers and
+  DLLs) plus Microsoft's `DirectML.dll`. Three facts shape how Label would use it:
+  1. **It is frozen.** ORT's docs and Microsoft's DirectML page both say DirectML "is in
+     sustained engineering": still supported, but new work has moved to **Windows ML** (below).
+     OpenUtau's package list says 1.24.4 was the last DirectML release.
+  2. **It has stricter rules than the CPU.** Per ORT's docs, a DirectML session must turn off the
+     "memory pattern" optimisation and parallel execution (`DisableMemPattern`, sequential
+     execution mode), and **only one thread may call `Run` on a session at a time**. Different
+     sessions may run in parallel.
+  3. **It crashed OpenUtau.** OpenUtau pins DirectML 1.23.0 because, by its own notes, the 1.24
+     build "can kill the process natively" while a session is being created, and overlapping
+     session creation, `Run` and freeing crash it too. OpenUtau now takes one process-wide lock
+     around every DirectML create, run and free, and falls back to the CPU when DirectML refuses
+     a model. Label would need the same lock and fallback.
+- **Windows ML** (`Microsoft.AI.MachineLearning`) is Microsoft's recommended replacement. It sits
+  on top of ORT and can still use DirectML underneath, but it is a larger Windows App SDK
+  dependency, and which Windows versions it supports, and how Label's CMake build would consume
+  it, were not checked in this run. It is worth a separate look before M6 starts, not a choice to
+  make now.
+- **A Windows trap to remember:** Windows itself can carry a different `onnxruntime.dll` of its
+  own. Label must load the copy next to `Label.exe`, not whatever the DLL search finds first; the
+  build should check the loaded version string (`OrtGetApiBase()->GetVersionString()`) at start
+  and refuse to use a mismatch. (Known from other projects; to confirm on the owner's PC.)
+
+### macOS: CPU first; the GPU path is in flux
+
+- **CPU** runs on Apple Silicon and Intel Macs alike, and Apple Silicon CPUs are fast enough that
+  this is a reasonable default.
+- **CoreML** is the EP built into ORT's macOS arm64 packages. It needs macOS 10.15+ (macOS 12+ for
+  the newer `MLProgram` format, which is the one to use). Two limits matter for DiffSinger:
+  CoreML works best with fixed input sizes, and every DiffSinger input changes length with the
+  phrase (section 2), so ORT's docs warn that dynamic shapes may run slower; and CoreML's own
+  cache of compiled models (`ModelCacheDirectory`) is never cleaned up by ORT, so Label would have
+  to manage that folder.
+- **OpenUtau dropped CoreML** in favour of ORT's newer **WebGPU** EP, which ships as a separate
+  plug-in library. Its own notes say the plug-in needs ORT 1.30 or newer (1.24 crashes, 1.26
+  rejects it), that choosing the wrong one of two listed GPUs aborts the process, and that two
+  WebGPU sessions running at once can crash (an open ORT issue, microsoft/onnxruntime#32561).
+  So the Mac GPU path works for OpenUtau today but is young.
+- The Mac can't be tested before M5 step 8 provides a Mac build anyway, so the conclusion is
+  simply: **CPU on the Mac for M6**, GPU later once WebGPU settles.
+
+### Linux: CPU
+
+- **CPU** from ORT's Linux x64 and aarch64 builds covers every machine.
+- **CUDA** (NVIDIA only) needs the user to have CUDA and cuDNN installed, and ORT's CUDA build is
+  several hundred MB. OpenUtau offers it only when it finds both libraries. Label's Linux build is
+  a "keep compiling" target, not a daily one, so **CPU only** is the sensible start.
+
+### What all three platforms share
+
+- **One code path.** Label writes its inference code once against ORT's C++ API. The only
+  per-platform part is which EP, if any, a session asks for; that is a few lines in one file.
+- **Choosing a GPU.** Recent ORT versions can list the available devices per EP (OpenUtau uses
+  this to show a GPU picker and to hide virtual display adapters). Label's Preferences would offer
+  "CPU" or a named GPU, with CPU as the default.
+- **Always fall back to the CPU.** If a GPU session can't be created for a model, use the CPU for
+  that model and say so once, rather than failing the render.
+- **Threads.** On the CPU, ORT's sessions can be called from several threads, and ORT has its own
+  thread pool inside each `Run`; Label's render workers would need fewer threads, or ORT's pool a
+  set size, so that the two don't fight over cores while the audio thread needs them. On a GPU,
+  one `Run` at a time per session (DirectML) or per process (WebGPU, until fixed). Section 5 fits
+  this into `engine/vocal/core`.
+- **Crashes.** A native crash inside ORT, as OpenUtau has seen with both GPU EPs, would take Label
+  down with it, the same problem plugin isolation (M5 step 5) solved for VST3 and CLAP. Running
+  DiffSinger in a helper process like `LabelPluginHost` would protect the song; it also costs a
+  second copy of the models' memory in a helper and a shared-memory hand-off of audio. This is a
+  design choice for the owner (section 6), and the autosave rules make it worth asking.
+
+### Getting ORT into Label's build
+
+- **Use the prebuilt release, not a source build.** Building ORT from source takes a long time and
+  needs its own toolchain; C++ projects that embed it usually link the official prebuilt
+  archives instead. Label's CMake would fetch the archive for each platform at configure time
+  with a pinned SHA-256 and copy the shared library next to the app, exactly as `cmake/lame`
+  already does for LAME (a `cmake/onnxruntime` folder, and a `label_ship_onnxruntime` step like
+  `label_ship_lame`). The exact archive names for each platform were not checked in this run; the
+  PC session that adds it should read them from ORT's GitHub releases page.
+- **Size.** The CPU library is tens of MB; DirectML adds `DirectML.dll`, also tens of MB. Both are
+  fine for an installer, but they are worth loading only when the first DiffSinger track appears,
+  so that a song with only UTAU voices starts as fast as today.
+- **Licences** (ORT is MIT; `DirectML.dll` comes under Microsoft's own redistribution terms, not
+  MIT) are checked properly in section 4.
+
+### What this means for Label
+
+1. **M6 can start CPU-only on all three platforms**, with one inference code path and the draft
+   mode from section 2 to keep editing quick. Nothing in this section blocks that.
+2. **The Windows GPU choice is DirectML now or Windows ML later.** DirectML is frozen and crashed
+   OpenUtau unless every call is serialised; Windows ML is the supported future but not yet
+   checked for Label's build. A question for the owner in section 6.
+3. **GPU sessions need a lock and a CPU fallback** from the first day they exist.
+4. **Whether to run DiffSinger in a helper process** is the biggest design question this section
+   raises, because a GPU driver crash would otherwise lose the song.
+5. **Pin one ORT version** and check it at start, because OpenUtau's notes show that neighbouring
+   versions behave very differently.
