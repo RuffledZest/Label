@@ -31,6 +31,14 @@
       "binaryDir": "${sourceDir}/build/ci",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" },
       "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Linux release build, for the AppImage (tools/package/linux-appimage.sh)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux-release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "LABEL_BUILD_TESTS": "OFF" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
     }
   ],
   "buildPresets": [
@@ -38,7 +46,8 @@
     { "name": "windows-release", "configurePreset": "windows", "configuration": "Release" },
     { "name": "windows-dev", "configurePreset": "windows-dev", "configuration": "Debug" },
     { "name": "ci-windows", "configurePreset": "ci-windows", "configuration": "Debug" },
-    { "name": "ci-unix", "configurePreset": "ci-unix" }
+    { "name": "ci-unix", "configurePreset": "ci-unix" },
+    { "name": "linux-release", "configurePreset": "linux-release" }
   ],
   "testPresets": [
     { "name": "windows", "configurePreset": "windows", "configuration": "Debug", "output": { "outputOnFailure": true } },
