@@ -38,6 +38,16 @@ export function keysym(key = "", code = "") {
 // Clicks closer together than this, at the same spot, are a double-click (GTK's default).
 const DOUBLE_CLICK_MS = 400;
 
+// The page's last pointer event, recorded before any element can stop it.
+const TRACK_POINTER = `(() => {
+  if (!window.__labelPointer) {
+    window.__labelPointer = { n: 0 };
+    for (const t of ["pointermove", "pointerdown", "pointerup"])
+      addEventListener(t, (e) => { window.__labelPointer = { n: window.__labelPointer.n + 1, t, x: e.clientX, y: e.clientY }; }, { capture: true });
+  }
+  return window.__labelPointer;
+})()`;
+
 export function linuxInput() {
   let origin = null; // where the page's (0, 0) is on screen, and its pixel ratio
   const held = new Set();
@@ -72,24 +82,48 @@ export function linuxInput() {
     held.clear();
   };
 
+  // DevTools' Input calls return once the page has handled the event. X input doesn't wait, and
+  // WebKitGTK merges moves that arrive within a frame, so a fast drag's last moves were lost (the
+  // release overtook them). So each pointer event waits until the page has seen it.
+  let pointer = [NaN, NaN]; // where the real pointer is (screen)
+  const count = async (evaluate) => (await evaluate(TRACK_POINTER)).n;
+  const seen = async (evaluate, after, type, x, y) => {
+    for (const end = Date.now() + 500; Date.now() < end; await sleep(4)) {
+      const last = await evaluate(TRACK_POINTER);
+      if (last.n > after && last.t === type && Math.abs(last.x - x) <= 1.5 && Math.abs(last.y - y) <= 1.5) return;
+    }
+  };
+  const moveTo = async (evaluate, sx, sy, x, y) => {
+    if (sx === pointer[0] && sy === pointer[1]) return; // no move, no event to wait for
+    const before = await count(evaluate);
+    xdo("mousemove", sx, sy);
+    pointer = [sx, sy];
+    await seen(evaluate, before, "pointermove", x, y);
+  };
+
   async function call(method, p, evaluate) {
     if (method === "Input.dispatchMouseEvent") {
       if (!origin) await calibrate(evaluate);
+      await evaluate(TRACK_POINTER); // (again after a reload)
       const [sx, sy] = toScreen(p.x, p.y);
       const button = BUTTONS[p.button] ?? 1;
-      if (p.type === "mouseMoved") xdo("mousemove", sx, sy);
+      if (p.type === "mouseMoved") await moveTo(evaluate, sx, sy, p.x, p.y);
       else if (p.type === "mousePressed") {
-        const count = p.clickCount ?? 1;
+        const clicks = p.clickCount ?? 1;
         const since = Date.now() - lastClick.at;
         const already = near(sx, sy) && since < DOUBLE_CLICK_MS ? lastClick.count : 0;
-        if (count === 1 && already > 0) await sleep(DOUBLE_CLICK_MS + 50 - since); // a new click, not a double one
+        if (clicks === 1 && already > 0) await sleep(DOUBLE_CLICK_MS + 50 - since); // a new click, not a double one
         press(p.modifiers);
-        xdo("mousemove", sx, sy);
-        for (let i = count === 1 ? 1 : already + 1; i < count; i++) xdo("click", button);
+        await moveTo(evaluate, sx, sy, p.x, p.y);
+        const before = await count(evaluate);
+        for (let i = clicks === 1 ? 1 : already + 1; i < clicks; i++) xdo("click", button);
         xdo("mousedown", button);
+        await seen(evaluate, before, "pointerdown", p.x, p.y);
       } else if (p.type === "mouseReleased") {
-        xdo("mousemove", sx, sy);
+        await moveTo(evaluate, sx, sy, p.x, p.y);
+        const before = await count(evaluate);
         xdo("mouseup", button);
+        await seen(evaluate, before, "pointerup", p.x, p.y);
         releaseAll();
         lastClick = { x: sx, y: sy, at: Date.now(), count: p.clickCount ?? 1 };
       }
