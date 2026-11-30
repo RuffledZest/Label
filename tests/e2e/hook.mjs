@@ -73,6 +73,7 @@ async function hostOn(port) {
     sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
     host.socket?.destroy();
     host.socket = sock;
+    sock.unref();
     let rest = Buffer.alloc(0);
     sock.on("data", (data) => {
       rest = parse(Buffer.concat([rest, data]),
@@ -82,16 +83,24 @@ async function hostOn(port) {
           else if (host.pending.has(m.id)) {
             host.pending.get(m.id)(m);
             host.pending.delete(m.id);
+            if (host.pending.size === 0) sock.unref();
           }
         },
         () => sock.end(),
         (payload) => sock.write(Buffer.concat([Buffer.from([0x8a, payload.length]), payload])));
     });
-    sock.on("close", () => { if (host.socket === sock) host.socket = null; });
+    sock.on("close", () => {
+      if (host.socket !== sock) return;
+      host.socket = null;
+      // Label went away mid-request (it quit or crashed): answer instead of waiting forever.
+      for (const resolve of host.pending.values()) resolve({ error: "Label's page disconnected from the test hook." });
+      host.pending.clear();
+    });
     sock.on("error", () => {});
     for (const w of host.waiters.splice(0)) w();
   });
   await new Promise((resolve, reject) => server.once("error", reject).listen(port, "127.0.0.1", resolve));
+  server.unref(); // a handle a suite forgot to close mustn't keep the tests running
   host.server = server;
   hosts.set(port, host);
   return host;
@@ -134,6 +143,7 @@ export async function connectHook(port, input = {}, timeoutMs = 30000) {
     if (!host.socket) return resolve({ error: "Label's page isn't connected to the test hook (did the app close?)." });
     const i = ++host.nextId;
     host.pending.set(i, resolve);
+    host.socket.ref();
     host.socket.write(frame(JSON.stringify({ id: i, expression })));
   });
   const evaluate = async (expression) => {

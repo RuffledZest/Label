@@ -36,6 +36,7 @@ check("discarded untitled song is cleaned up", !fs.existsSync(untitledDir) || fs
       fs.existsSync(untitledDir) ? fs.readdirSync(untitledDir).join(", ") : "");
 
 // ---- Crash, then restore through the dialog ----
+app.close();
 spawn(exe, [], { env, detached: true, stdio: "ignore" }); await sleep(8000);
 app = await connect();
 await app.send({ type: "project.import", paths: [path.join(scratch, "media", "Drums.wav")], start: 0 });
@@ -44,6 +45,7 @@ await sleep(2500);
 kill(); await sleep(1500);
 check("recovery file present before relaunch", fs.existsSync(recoveryFile));
 
+app.close();
 spawn(exe, [], { env, detached: true, stdio: "ignore" }); await sleep(8000);
 app = await connect();
 await sleep(500);
