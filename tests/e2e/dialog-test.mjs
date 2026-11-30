@@ -6,16 +6,14 @@ import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { connect, sleep, debugEnv } from "./cdp.mjs";
+import { closeMainWindow as closeWindow, isRunning as running, kill, recoveryFolder, untitledFolder } from "./platform.mjs";
 
 const exe = process.argv[2];
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
 const env = debugEnv;
-const running = () => { try { return execSync('tasklist /FI "IMAGENAME eq Label.exe"').toString().includes("Label.exe"); } catch { return false; } };
-const kill = () => { try { execSync("taskkill /F /IM Label.exe", { stdio: "ignore" }); } catch {} };
-const closeWindow = () => execSync(`powershell -NoProfile -Command "(Get-Process Label).CloseMainWindow() | Out-Null"`);
-const recoveryFile = path.join(process.env.LOCALAPPDATA, "Label", "Recovery", "recovery.json");
-const untitledDir = path.join(process.env.LOCALAPPDATA, "Label", "Untitled");
+const recoveryFile = path.join(recoveryFolder, "recovery.json");
+const untitledDir = untitledFolder;
 
 kill(); await sleep(1000);
 fs.rmSync(path.dirname(recoveryFile), { recursive: true, force: true });

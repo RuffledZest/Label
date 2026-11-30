@@ -1,12 +1,34 @@
-// Minimal DevTools client for driving the running app. Usage: import { connect } from "./cdp.mjs"
+// Drives the running app. Usage: import { connect } from "./cdp.mjs"
+//
+// Windows: WebView2's DevTools port (a minimal DevTools client, below). Linux: Label's test hook
+// (hook.mjs; WebKitGTK has no DevTools port), with real mouse and keys through xdotool
+// (linux-input.mjs). LABEL_E2E_DRIVER=hook uses the hook on Windows too, with DevTools for input.
+import { connectHook } from "./hook.mjs";
 
 // The port Label's page is driven through. Not Chrome's usual 9222: a browser left open with
 // remote debugging on (common for web work) would get the tests' clicks instead of Label.
 export const port = Number(process.env.LABEL_CDP_PORT ?? 9339);
+/** The test hook's port: the page connects out to it (ui/src/testing/testDriver.ts). */
+export const hookPort = Number(process.env.LABEL_HOOK_PORT ?? port + 1);
+export const useHook = process.platform !== "win32" || process.env.LABEL_E2E_DRIVER === "hook";
 /** Environment for launching Label so the tests can drive it. */
-export const debugEnv = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
+export const debugEnv = {
+  ...process.env,
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+  ...(useHook ? { LABEL_TEST_DRIVER: `ws://127.0.0.1:${hookPort}` } : {}),
+};
 
 export async function connect(atPort = port) {
+  if (!useHook) return connectCdp(atPort);
+  if (process.platform === "win32") {
+    const devTools = await connectCdp(atPort);
+    return connectHook(hookPort, { call: devTools.call, screenshot: devTools.screenshot, close: devTools.close });
+  }
+  const { linuxInput } = await import("./linux-input.mjs");
+  return connectHook(hookPort, linuxInput());
+}
+
+async function connectCdp(atPort) {
   let pages = [];
   for (let i = 0; i < 40 && !pages.some((p) => p.type === "page"); i++) {
     try { pages = await (await fetch(`http://127.0.0.1:${atPort}/json`)).json(); } catch {}

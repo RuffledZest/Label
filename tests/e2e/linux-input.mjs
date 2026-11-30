@@ -1,0 +1,122 @@
+// Real mouse and keyboard for the end-to-end tests on Linux (X11, through xdotool): Label's
+// window gets the same events a user's hand would give it, as DevTools' Input.* calls give
+// WebView2 on Windows. The tests keep calling Input.dispatchMouseEvent etc.; this translates.
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+
+const xdo = (...args) => {
+  const r = spawnSync("xdotool", args.map(String), { encoding: "utf8" });
+  if (r.error) throw new Error(`xdotool isn't installed (sudo apt install xdotool): ${r.error.message}`);
+  return (r.stdout ?? "").trim();
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// DevTools modifier bits.
+const MODIFIERS = [[1, "alt"], [2, "ctrl"], [4, "super"], [8, "shift"]];
+const BUTTONS = { left: 1, middle: 2, right: 3 };
+const KEYS = {
+  Enter: "Return", Escape: "Escape", Backspace: "BackSpace", Delete: "Delete", Tab: "Tab", " ": "space",
+  ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down", Home: "Home", End: "End",
+  PageUp: "Prior", PageDown: "Next", Insert: "Insert",
+  Control: "Control_L", Shift: "Shift_L", Alt: "Alt_L", Meta: "Super_L",
+  ",": "comma", ".": "period", "/": "slash", "\\": "backslash", "-": "minus", "=": "equal", "+": "plus",
+  "[": "bracketleft", "]": "bracketright", ";": "semicolon", "'": "apostrophe", "`": "grave", "?": "question",
+};
+
+/** The X11 key name for a DevTools key event. */
+export function keysym(key = "", code = "") {
+  if (KEYS[key]) return KEYS[key];
+  if (/^F\d{1,2}$/.test(key)) return key;
+  if (/^[a-z0-9]$/i.test(key)) return key.toLowerCase(); // Shift comes from the modifiers
+  const m = /^(?:Key([A-Z])|Digit(\d))$/.exec(code);
+  if (m) return (m[1] ?? m[2]).toLowerCase();
+  if (KEYS[code]) return KEYS[code];
+  throw new Error(`No X11 key for key "${key}" (code "${code}"): add it to linux-input.mjs.`);
+}
+
+/** The biggest visible window called "Label" (JUCE also makes small helper windows by that name). */
+function mainWindow() {
+  let best = null;
+  for (const id of xdo("search", "--onlyvisible", "--name", "^Label$").split("\n").filter(Boolean)) {
+    const g = Object.fromEntries(xdo("getwindowgeometry", "--shell", id).split("\n").map((l) => l.split("=")));
+    const area = Number(g.WIDTH) * Number(g.HEIGHT);
+    if (!best || area > best.area) best = { id, area, x: Number(g.X), y: Number(g.Y), w: Number(g.WIDTH), h: Number(g.HEIGHT) };
+  }
+  if (!best) throw new Error("No Label window on the X display (is DISPLAY set?).");
+  return best;
+}
+
+export function linuxInput() {
+  let origin = null; // where the page's (0, 0) is on screen, and its pixel ratio
+  const held = new Set();
+
+  // Move the real pointer onto the window and ask the page where it landed.
+  async function calibrate(evaluate) {
+    const win = mainWindow();
+    xdo("windowactivate", "--sync", win.id);
+    const ratio = Number(await evaluate("window.devicePixelRatio")) || 1;
+    const landed = evaluate(`new Promise((resolve) => addEventListener("mousemove", (e) => resolve([e.clientX, e.clientY]), { once: true, capture: true }))`);
+    await sleep(150);
+    const sx = win.x + Math.floor(win.w / 2), sy = win.y + Math.floor(win.h / 2);
+    for (let i = 0; i < 20 && !origin; i++) {
+      xdo("mousemove", sx + (i % 2), sy);
+      const hit = await Promise.race([landed, sleep(150).then(() => null)]);
+      if (hit) origin = { x: sx + (i % 2) - hit[0] * ratio, y: sy - hit[1] * ratio, ratio };
+    }
+    if (!origin) throw new Error("Couldn't find where Label's page is on screen (no mousemove reached it).");
+  }
+
+  const toScreen = (x, y) => [Math.round(origin.x + x * origin.ratio), Math.round(origin.y + y * origin.ratio)];
+  const press = (mask = 0) => {
+    for (const [bit, name] of MODIFIERS)
+      if ((mask & bit) !== 0 && !held.has(name)) { xdo("keydown", name); held.add(name); }
+  };
+  const releaseAll = () => {
+    for (const name of held) xdo("keyup", name);
+    held.clear();
+  };
+
+  async function call(method, p, evaluate) {
+    if (method === "Input.dispatchMouseEvent") {
+      if (!origin) await calibrate(evaluate);
+      const [sx, sy] = toScreen(p.x, p.y);
+      const button = BUTTONS[p.button] ?? 1;
+      if (p.type === "mouseMoved") xdo("mousemove", sx, sy);
+      else if (p.type === "mousePressed") { press(p.modifiers); xdo("mousemove", sx, sy); xdo("mousedown", button); }
+      else if (p.type === "mouseReleased") { xdo("mousemove", sx, sy); xdo("mouseup", button); releaseAll(); }
+      else if (p.type === "mouseWheel") {
+        xdo("mousemove", sx, sy);
+        const steps = Math.max(1, Math.round(Math.abs(p.deltaY || p.deltaX || 0) / 100));
+        const wheel = p.deltaY ? (p.deltaY > 0 ? 5 : 4) : (p.deltaX > 0 ? 7 : 6);
+        press(p.modifiers);
+        xdo("click", "--repeat", steps, wheel);
+        releaseAll();
+      }
+      return { result: {} };
+    }
+    if (method === "Input.dispatchKeyEvent") {
+      if (!origin) await calibrate(evaluate);
+      if (p.type === "char") return { result: {} }; // X makes the text from the key itself
+      const sym = keysym(p.key, p.code);
+      if (p.type === "keyDown" || p.type === "rawKeyDown") { press(p.modifiers); xdo("keydown", sym); }
+      else if (p.type === "keyUp") { xdo("keyup", sym); releaseAll(); }
+      return { result: {} };
+    }
+    if (method === "Input.insertText") {
+      if (!origin) await calibrate(evaluate);
+      xdo("type", "--delay", 0, p.text);
+      return { result: {} };
+    }
+    // Dropping files from another app has no xdotool equivalent: those checks skip on Linux.
+    throw new Error(`${method} isn't available on Linux.`);
+  }
+
+  // Best effort: X servers that allow screen grabs (not WSLg) get a picture of the window.
+  async function screenshot(path) {
+    const win = mainWindow();
+    const r = spawnSync("import", ["-window", win.id, path]);
+    if (r.status !== 0 && fs.existsSync(path)) fs.rmSync(path);
+  }
+
+  return { call, screenshot, close: releaseAll };
+}

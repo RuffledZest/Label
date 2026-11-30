@@ -85,13 +85,21 @@ check("Ctrl+Z brings it back", s.tracks[0].clips.length === before);
 // 6. Drop a WAV below the tracks at 2 s: a new track (exercises the JUCE patch).
 const footer = await rect(".arrange-footer");
 const data = { items: [], files: [path.join(scratch, "media", "Drums.wav")], dragOperationsMask: 1 };
-for (const type of ["dragEnter", "dragOver", "drop"])
-  await app.call("Input.dispatchDragEvent", { type, x: xAt(2), y: footer.top + 30, data });
-// The file is copied into the song in the background; wait for its track.
 const tracksBefore = s.tracks.length;
+// Dropping a file from another app can only be simulated through WebView2's DevTools: on Linux
+// the same file is imported instead, so the steps after this one see the same song.
+if (process.platform === "win32")
+  for (const type of ["dragEnter", "dragOver", "drop"])
+    await app.call("Input.dispatchDragEvent", { type, x: xAt(2), y: footer.top + 30, data });
+else
+  await app.send({ type: "project.import", paths: data.files, start: 2 });
+// The file is copied into the song in the background; wait for its track.
 for (let i = 0; i < 50 && (s = await state()).tracks.length === tracksBefore; i++) await sleep(100);
-check("dropping a WAV adds a track at the drop point", s.tracks.length === tracksBefore + 1 && Math.abs(s.tracks.at(-1).clips[0]?.start - 2) < 1e-9,
-      `tracks=${s.tracks.length} start=${s.tracks.at(-1)?.clips[0]?.start}`);
+if (process.platform === "win32")
+  check("dropping a WAV adds a track at the drop point", s.tracks.length === tracksBefore + 1 && Math.abs(s.tracks.at(-1).clips[0]?.start - 2) < 1e-9,
+        `tracks=${s.tracks.length} start=${s.tracks.at(-1)?.clips[0]?.start}`);
+else
+  console.log("SKIP  dropping a WAV adds a track (no way to drop a file from another app on Linux)");
 
 // 7. Space plays and stops.
 await key(" ", "Space", 0, 32);

@@ -80,11 +80,15 @@ check("save as", (await app.send({ type: "project.saveAs", path: bundle })).ok);
 await app.send({ type: "project.new" });
 const arrange = await rectOf(".arrange");
 const data = { items: [], files: [bundle], dragOperationsMask: 1 };
-for (const type of ["dragEnter", "dragOver", "drop"])
-  await app.call("Input.dispatchDragEvent", { type, x: arrange.left + 400, y: arrange.top + 200, data });
-await sleep(1000);
-s = await state();
-check("dropping a .label folder opens the song", s.name === "Drop Me" && s.tracks[0]?.clips.length === 4, `name=${s.name}`);
+if (process.platform === "win32") {
+  for (const type of ["dragEnter", "dragOver", "drop"])
+    await app.call("Input.dispatchDragEvent", { type, x: arrange.left + 400, y: arrange.top + 200, data });
+  await sleep(1000);
+  s = await state();
+  check("dropping a .label folder opens the song", s.name === "Drop Me" && s.tracks[0]?.clips.length === 4, `name=${s.name}`);
+} else {
+  console.log("SKIP  dropping a .label folder opens the song (no way to drop a file from another app on Linux)");
+}
 
 // Second launch with a song path: the running app opens it (Label is single-instance).
 await app.send({ type: "project.new" });

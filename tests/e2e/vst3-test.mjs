@@ -7,14 +7,13 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { connect, sleep } from "./cdp.mjs";
+import { countRunning, fixturesDir, hasWindow, helperName, kill } from "./platform.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scratch = path.join(here, ".work");
-const fixtures = path.resolve(here, "..", "..", "build", "windows", "tests", "fixtures");
+const fixtures = fixturesDir;
 const app = await connect();
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
-const hasWindow = (title) =>
-  execSync(`powershell -NoProfile -File "${path.join(here, "has-window.ps1")}" "${title}"`).toString().trim() === "True";
 
 if (!fs.existsSync(fixtures)) {
   console.log("FAIL  test plugins not built (cmake --build --preset windows-debug builds them)");
@@ -116,13 +115,12 @@ check("clicking a VST3 effect opens its own window", hasWindow("Label Test Gain"
 
 // Crash protection: each third-party plugin runs in its own helper program. Killing the helpers
 // is what a crashing plugin looks like to Label: it must carry on, say so, and reload them.
-const helpers = () =>
-  execSync(`tasklist /FI "IMAGENAME eq LabelPluginHost.exe" /NH`).toString().split("\n").filter((l) => l.includes("LabelPluginHost")).length;
+const helpers = () => countRunning(helperName);
 s = await state2();
 const plugins = () => s.tracks[0].plugins.filter((p) => p.external);
 check("both plugins run in helper programs", plugins().length === 2 && plugins().every((p) => p.isolated) && helpers() >= 2,
   `${helpers()} helpers, ${JSON.stringify(plugins().map((p) => [p.name, p.isolated]))}`);
-execSync(`taskkill /IM LabelPluginHost.exe /F`, { stdio: "ignore" });
+kill(helperName);
 for (let i = 0; i < 40 && !plugins().every((p) => p.crashed); i++) {
   await sleep(250);
   s = await state2();

@@ -48,6 +48,15 @@ MainComponent::MainComponent()
                                              #endif
                                               );
 
+   #if JUCE_DEBUG
+    // End-to-end tests (tests/e2e): a debug build started with LABEL_TEST_DRIVER=ws://127.0.0.1:<port>
+    // tells the page where the test runner listens, and the page connects out to it
+    // (ui/src/testing/testDriver.ts). WebKitGTK on Linux has no DevTools port like WebView2's.
+    // Release builds never do this.
+    if (const auto driver = juce::SystemStats::getEnvironmentVariable ("LABEL_TEST_DRIVER", {}); driver.startsWith ("ws://127.0.0.1:"))
+        options = options.withUserScript ("window.__LABEL_TEST_DRIVER__ = " + juce::JSON::toString (driver) + ";");
+   #endif
+
     webView = std::make_unique<juce::WebBrowserComponent> (bridge.addTo (options));
     bridge.attach (*webView);
     bridge.onUiReady = [this] { revealWebView(); };

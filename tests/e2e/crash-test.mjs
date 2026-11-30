@@ -5,14 +5,14 @@ import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { connect, sleep, debugEnv } from "./cdp.mjs";
+import { kill, recoveryFolder } from "./platform.mjs";
 
 const exe = process.argv[2];
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
-const recoveryFile = path.join(process.env.LOCALAPPDATA, "Label", "Recovery", "recovery.json");
+const recoveryFile = path.join(recoveryFolder, "recovery.json");
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
 const env = debugEnv;
 const launch = () => spawn(exe, [], { env, detached: true, stdio: "ignore" });
-const kill = () => { try { execSync("taskkill /F /IM Label.exe", { stdio: "ignore" }); } catch {} };
 
 kill();
 await sleep(1000);
