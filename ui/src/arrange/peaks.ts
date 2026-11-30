@@ -1,5 +1,7 @@
 // Waveform overviews computed by the engine (engine/daw/PeakCache.h for the format).
 
+import { backend } from "../settings/system";
+
 export type Peaks = {
   sampleRate: number;
   samplesPerBin: number;
@@ -9,7 +11,7 @@ export type Peaks = {
 };
 
 const cache = new Map<string, Promise<Peaks | null>>();
-const RESOURCE_ROOT = "https://juce.backend/peaks/";
+const RESOURCE_ROOT = `${backend}peaks/`;
 
 export function loadPeaks(key: string): Promise<Peaks | null> {
   let entry = cache.get(key);

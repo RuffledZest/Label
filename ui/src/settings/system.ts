@@ -31,8 +31,21 @@ export function systemWords(desktop: Desktop): SystemWords {
   }
 }
 
+/** The address where the engine serves files to the page (waveform peaks, the Vocal Editor's
+    view). JUCE uses https://juce.backend/ for WebView2 and juce://juce.backend/ for WebKit (macOS
+    and Linux), the same rule as its own index.js. Absolute, so it also works with the page on the
+    Vite dev server. */
+export function backendAddress(desktop: Desktop): string {
+  return desktop === "windows" ? "https://juce.backend/" : "juce://juce.backend/";
+}
+
+const desktop = desktopOf(typeof navigator === "undefined" ? "" : navigator.userAgent);
+
 /** The words for the system Label is running on. */
-export const system: SystemWords = systemWords(desktopOf(typeof navigator === "undefined" ? "" : navigator.userAgent));
+export const system: SystemWords = systemWords(desktop);
+
+/** Where the engine serves files on the system Label is running on. */
+export const backend = backendAddress(desktop);
 
 /** Friendly names and one-line notes for audio drivers; anything else shows its own name. */
 export const DRIVERS: Record<string, { label: string; note: string }> = {

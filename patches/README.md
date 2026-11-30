@@ -5,6 +5,7 @@ Small fixes to submodules, applied automatically by the root `CMakeLists.txt` wh
 | Patch | Why |
 | --- | --- |
 | `juce/0001-webview2-dropped-file-paths.patch` | JUCE's Windows WebView drops the extra objects WebView2 attaches to page messages, so files dragged in from Explorer reach the page with no disk path. The patch adds their paths to the event payload as `__juce__files`. Used for drag-and-drop audio import. |
+| `juce/0002-linux-webview-utf8.patch` | On Linux the web view runs in a separate GTK process that talks to the app over a pipe. Both ends write UTF-8, but the receiving end read the bytes back as if each were one character, and the page's messages were read the same way, so any text that isn't ASCII (Japanese lyrics, accented names, file paths) arrived garbled, twice over on the way in. The patch reads both as UTF-8. Found by the e2e suite's first Linux run (1 Dec 2026). |
 
 ## Updating JUCE
 

@@ -2,6 +2,7 @@
 // Vocal Editor draws (engine/vocal/core/VocalRenderer.h, TrackRenderer::getView, for the format).
 
 import { useEffect, useState } from "react";
+import { backend } from "../settings/system";
 
 export const FRAME_SECONDS = 0.005;
 
@@ -10,7 +11,7 @@ export const FRAME_SECONDS = 0.005;
 export type VocalPhrase = { start: number; frames: number; data: Float32Array };
 export type VocalView = VocalPhrase[];
 
-const RESOURCE_ROOT = "https://juce.backend/vocal/";
+const RESOURCE_ROOT = `${backend}vocal/`;
 const cache = new Map<string, Promise<VocalView | null>>();
 
 export function parseVocalView(buffer: ArrayBuffer): VocalView | null {

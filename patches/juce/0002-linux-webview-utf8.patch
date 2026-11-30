@@ -1,0 +1,24 @@
+diff --git a/modules/juce_gui_extra/native/juce_WebBrowserComponent_linux.cpp b/modules/juce_gui_extra/native/juce_WebBrowserComponent_linux.cpp
+index 46d5d82819..2df30e128e 100644
+--- a/modules/juce_gui_extra/native/juce_WebBrowserComponent_linux.cpp
++++ b/modules/juce_gui_extra/native/juce_WebBrowserComponent_linux.cpp
+@@ -625,7 +625,9 @@ private:
+         if (responder == nullptr)
+             return;
+ 
+-        const auto object = JSON::fromString (String (buffer.getData(), lengthsBuffer.getJsonLength()));
++        // sendCommand writes UTF-8: read it back as UTF-8, or any text that isn't ASCII (lyrics,
++        // names, paths) arrives garbled.
++        const auto object = JSON::fromString (String::fromUTF8 (buffer.getData(), (int) lengthsBuffer.getJsonLength()));
+ 
+         if (object.isVoid())
+             return;
+@@ -894,7 +896,7 @@ public:
+         auto& wk = *WebKitSymbols::getInstance();
+ 
+         auto s = wk.juce_jsc_value_to_string (wk.juce_webkit_javascript_result_get_js_value (r));
+-        CommandReceiver::sendCommand (outChannel, "invokeCallback", var (s));
++        CommandReceiver::sendCommand (outChannel, "invokeCallback", var (String::fromUTF8 (s))); // JSC returns UTF-8
+         wk.juce_g_free (s);
+     }
+ 
