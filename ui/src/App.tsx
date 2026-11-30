@@ -13,6 +13,7 @@ import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
+import { system } from "./settings/system";
 
 type Pending = { kind: "switch"; command: SwitchCommand } | { kind: "quit" };
 
@@ -212,7 +213,7 @@ export function App() {
 function describeAudio(audio: AudioDeviceInfo | null) {
   if (!audio) return "No audio output";
   const rate = `${(audio.sampleRate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
-  const device = audio.followsSystem ? `${audio.device} (Windows default)` : audio.device;
+  const device = audio.followsSystem ? `${audio.device} (${system.defaultDevice})` : audio.device;
   return `${device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms`;
 }
 

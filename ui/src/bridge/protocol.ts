@@ -180,7 +180,7 @@ export type AudioDeviceInfo = {
   sampleRate: number;
   bufferSize: number;
   outputLatencyMs: number;
-  /** True when Label follows the Windows default output instead of a chosen device. */
+  /** True when Label follows the system's default output instead of a chosen device. */
   followsSystem: boolean;
   /** The input device open for recording, or null. */
   input: string | null;
@@ -192,13 +192,13 @@ export type AudioDeviceInfo = {
 };
 
 export type AudioOptions = {
-  /** Driver names, e.g. "Windows Audio", "Windows Audio (Exclusive Mode)". */
+  /** Driver names, e.g. "Windows Audio", "ASIO", "CoreAudio", "ALSA", "JACK". */
   drivers: string[];
   driver: string;
   outputs: string[];
-  /** The device Windows currently uses as its default output. */
+  /** The device the system currently uses as its default output. */
   systemDefault: string;
-  /** Input devices (microphones, interfaces) and Windows' default one. */
+  /** Input devices (microphones, interfaces) and the system's default one. */
   inputs: string[];
   systemDefaultInput: string;
   sampleRates: number[];

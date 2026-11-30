@@ -9,6 +9,7 @@ juce_add_console_app(LabelTests PRODUCT_NAME "LabelTests")
 
 target_sources(LabelTests PRIVATE
     unit/main.cpp
+    unit/AudioDevicesTests.cpp
     unit/AutomationTests.cpp
     unit/ProjectFormatTests.cpp
     unit/ProjectTests.cpp
