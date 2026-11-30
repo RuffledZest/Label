@@ -7,10 +7,10 @@ cmake --build --preset windows-debug
 node tests/e2e/run-all.mjs
 ```
 
-**Linux.** WebKitGTK has no DevTools port the tests can use, so a debug build started by the tests (`LABEL_TEST_DRIVER=ws://127.0.0.1:<port>`, set by `cdp.mjs`) connects out to the test runner instead (`hook.mjs`; the page side is `ui/src/testing/testDriver.ts`; release builds never do this). Mouse and keys are real X11 input through `xdotool` (`linux-input.mjs`). Needs an X display (a desktop session, WSLg, or `xvfb-run`), `xdotool` and `wmctrl`:
+**Linux.** WebKitGTK has no DevTools port the tests can use, so a debug build started by the tests (`LABEL_TEST_DRIVER=ws://127.0.0.1:<port>`, set by `cdp.mjs`) connects out to the test runner instead (`hook.mjs`; the page side is `ui/src/testing/testDriver.ts`; release builds never do this). Mouse and keys are real X11 input through `xdotool` (`linux-input.mjs`). Closing the window sends it the close request a window manager would (`x11-close.py`). Needs an X display (a desktop session, WSLg, or `xvfb-run`), `xdotool` and `python3`:
 
 ```bash
-sudo apt install xdotool wmctrl
+sudo apt install xdotool python3
 cmake --preset ci-unix && cmake --build --preset ci-unix
 node tests/e2e/run-all.mjs --no-mic
 ```

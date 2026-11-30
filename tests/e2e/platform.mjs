@@ -1,6 +1,6 @@
 // What differs between Windows and Linux for the end-to-end tests: where the app, its helper and
 // its data live, and how to find, close or kill them. The page is driven through cdp.mjs.
-// Linux needs xdotool and wmctrl (sudo apt install xdotool wmctrl) and an X display.
+// Linux needs xdotool (sudo apt install xdotool), python3 and an X display.
 import { execSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -47,10 +47,28 @@ export function kill(name = appName) {
   else spawnSync("pkill", ["-KILL", "-x", name.slice(0, 15)], { stdio: "ignore" });
 }
 
+/**
+ * Linux: the app's own top-level window, with its screen geometry. Not the web view's: that runs in
+ * a GTK child process (also named after the app) with a window of the same title and size.
+ */
+export function mainWindow() {
+  const pid = spawnSync("pgrep", ["-o", "-x", appName.slice(0, 15)], { encoding: "utf8" }).stdout.trim();
+  if (!pid) throw new Error(`${product} isn't running.`);
+  const xdo = (...args) => spawnSync("xdotool", args.map(String), { encoding: "utf8" }).stdout.trim();
+  let best = null;
+  for (const id of xdo("search", "--onlyvisible", "--pid", pid, "--name", `^${product}$`).split("\n").filter(Boolean)) {
+    const g = Object.fromEntries(xdo("getwindowgeometry", "--shell", id).split("\n").map((l) => l.split("=")));
+    const area = Number(g.WIDTH) * Number(g.HEIGHT);
+    if (!best || area > best.area) best = { id, area, x: Number(g.X), y: Number(g.Y), w: Number(g.WIDTH), h: Number(g.HEIGHT) };
+  }
+  if (!best) throw new Error(`No ${product} window on the X display (is DISPLAY set?).`);
+  return best;
+}
+
 /** Asks the app's main window to close, as clicking its close button does. */
 export function closeMainWindow() {
   if (windows) execSync(`powershell -NoProfile -Command "(Get-Process ${product}).CloseMainWindow() | Out-Null"`);
-  else execSync(`wmctrl -c "${product}"`);
+  else execSync(`python3 "${path.join(here, "x11-close.py")}" ${mainWindow().id}`);
 }
 
 /** Whether a top-level window with exactly this title is on screen. */

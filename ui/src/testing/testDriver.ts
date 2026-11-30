@@ -36,7 +36,8 @@ export async function runScript(expression: string, evaluate: (code: string) => 
     const value = await evaluate(expression);
     return { value: value === undefined ? null : value };
   } catch (e) {
-    return { error: e instanceof Error ? (e.stack ?? e.message) : String(e) };
+    // WebKit's stack doesn't include the message, so give both.
+    return { error: e instanceof Error ? `${e.name}: ${e.message}${e.stack ? `\n${e.stack}` : ""}` : String(e) };
   }
 }
 
@@ -55,7 +56,7 @@ export function startTestDriver(address = typeof window === "undefined" ? undefi
       original(...args);
     };
   }
-  window.addEventListener("error", (e) => post({ log: `EXCEPTION: ${e.error instanceof Error ? (e.error.stack ?? e.error.message) : e.message}` }));
+  window.addEventListener("error", (e) => post({ log: `EXCEPTION: ${e.message}${e.error instanceof Error && e.error.stack ? `\n${e.error.stack}` : ""}` }));
   window.addEventListener("unhandledrejection", (e) => post({ log: `EXCEPTION: ${describeArgs([e.reason])}` }));
 
   // The runner comes and goes (one connection per test suite): keep trying.

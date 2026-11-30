@@ -3,6 +3,7 @@
 // WebView2 on Windows. The tests keep calling Input.dispatchMouseEvent etc.; this translates.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { mainWindow } from "./platform.mjs";
 
 const xdo = (...args) => {
   const r = spawnSync("xdotool", args.map(String), { encoding: "utf8" });
@@ -34,21 +35,16 @@ export function keysym(key = "", code = "") {
   throw new Error(`No X11 key for key "${key}" (code "${code}"): add it to linux-input.mjs.`);
 }
 
-/** The biggest visible window called "Label" (JUCE also makes small helper windows by that name). */
-function mainWindow() {
-  let best = null;
-  for (const id of xdo("search", "--onlyvisible", "--name", "^Label$").split("\n").filter(Boolean)) {
-    const g = Object.fromEntries(xdo("getwindowgeometry", "--shell", id).split("\n").map((l) => l.split("=")));
-    const area = Number(g.WIDTH) * Number(g.HEIGHT);
-    if (!best || area > best.area) best = { id, area, x: Number(g.X), y: Number(g.Y), w: Number(g.WIDTH), h: Number(g.HEIGHT) };
-  }
-  if (!best) throw new Error("No Label window on the X display (is DISPLAY set?).");
-  return best;
-}
+// Clicks closer together than this, at the same spot, are a double-click (GTK's default).
+const DOUBLE_CLICK_MS = 400;
 
 export function linuxInput() {
   let origin = null; // where the page's (0, 0) is on screen, and its pixel ratio
   const held = new Set();
+  // The last real click: DevTools says how many clicks a press is (clickCount); X counts real
+  // clicks, so a double-click is sent as two, and two separate clicks mustn't become one.
+  let lastClick = { x: NaN, y: NaN, at: 0, count: 0 };
+  const near = (sx, sy) => Math.abs(sx - lastClick.x) <= 3 && Math.abs(sy - lastClick.y) <= 3;
 
   // Move the real pointer onto the window and ask the page where it landed.
   async function calibrate(evaluate) {
@@ -82,8 +78,21 @@ export function linuxInput() {
       const [sx, sy] = toScreen(p.x, p.y);
       const button = BUTTONS[p.button] ?? 1;
       if (p.type === "mouseMoved") xdo("mousemove", sx, sy);
-      else if (p.type === "mousePressed") { press(p.modifiers); xdo("mousemove", sx, sy); xdo("mousedown", button); }
-      else if (p.type === "mouseReleased") { xdo("mousemove", sx, sy); xdo("mouseup", button); releaseAll(); }
+      else if (p.type === "mousePressed") {
+        const count = p.clickCount ?? 1;
+        const since = Date.now() - lastClick.at;
+        const already = near(sx, sy) && since < DOUBLE_CLICK_MS ? lastClick.count : 0;
+        if (count === 1 && already > 0) await sleep(DOUBLE_CLICK_MS + 50 - since); // a new click, not a double one
+        press(p.modifiers);
+        xdo("mousemove", sx, sy);
+        for (let i = count === 1 ? 1 : already + 1; i < count; i++) xdo("click", button);
+        xdo("mousedown", button);
+      } else if (p.type === "mouseReleased") {
+        xdo("mousemove", sx, sy);
+        xdo("mouseup", button);
+        releaseAll();
+        lastClick = { x: sx, y: sy, at: Date.now(), count: p.clickCount ?? 1 };
+      }
       else if (p.type === "mouseWheel") {
         xdo("mousemove", sx, sy);
         const steps = Math.max(1, Math.round(Math.abs(p.deltaY || p.deltaX || 0) / 100));
