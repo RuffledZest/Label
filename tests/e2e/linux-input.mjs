@@ -50,6 +50,7 @@ const TRACK_POINTER = `(() => {
 
 export function linuxInput() {
   let origin = null; // where the page's (0, 0) is on screen, and its pixel ratio
+  let innerSize = "";
   const held = new Set(); // modifiers
   const keysDown = new Set(), repeating = new Set();
   // The last real click: DevTools says how many clicks a press is (clickCount); X counts real
@@ -62,6 +63,7 @@ export function linuxInput() {
     const win = mainWindow();
     xdo("windowactivate", "--sync", win.id);
     const ratio = Number(await evaluate("window.devicePixelRatio")) || 1;
+    innerSize = await evaluate("innerWidth + 'x' + innerHeight");
     const landed = evaluate(`new Promise((resolve) => addEventListener("mousemove", (e) => resolve([e.clientX, e.clientY]), { once: true, capture: true }))`);
     await sleep(150);
     const sx = win.x + Math.floor(win.w / 2), sy = win.y + Math.floor(win.h / 2);
@@ -93,6 +95,8 @@ export function linuxInput() {
       const last = await evaluate(TRACK_POINTER);
       if (last.n > after && last.t === type && Math.abs(last.x - x) <= 1.5 && Math.abs(last.y - y) <= 1.5) return;
     }
+    const last = await evaluate(TRACK_POINTER);
+    console.error(`linux-input: the page didn't see ${type} at (${x.toFixed(1)}, ${y.toFixed(1)}); last was ${last.t} at (${last.x}, ${last.y}) [${innerSize}]`);
   };
   const moveTo = async (evaluate, sx, sy, x, y) => {
     if (sx === pointer[0] && sy === pointer[1]) return; // no move, no event to wait for
