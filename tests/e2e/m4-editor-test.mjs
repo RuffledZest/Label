@@ -51,7 +51,7 @@ const vocalTrack = (s) => s.tracks.find((t) => t.kind === "vocal");
 const theClip = (s) => vocalTrack(s).clips[0];
 const rendered = (s) => vocalTrack(s).vocal.phrases > 0 && vocalTrack(s).vocal.rendered === vocalTrack(s).vocal.phrases;
 /** The engine's rendered view for the track (ui/src/vocal/view.ts has the format). */
-const viewOf = async (key) => app.evaluate(`fetch("https://juce.backend/vocal/${key}.bin").then(r => r.arrayBuffer()).then(b => Array.from(new Float32Array(b)))`);
+const viewOf = async (key) => app.evaluate(`fetch(new URL("/vocal/${key}.bin", location.href)).then(r => r.arrayBuffer()).then(b => Array.from(new Float32Array(b)))`);
 /** The sung pitch (MIDI note number) at a timeline time, from a view. */
 const sungAt = (view, time) => {
   let at = 2;
