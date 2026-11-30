@@ -119,12 +119,15 @@ await app.send({ type: "project.import", paths: [path.join(scratch, "media", "Dr
 await sleep(300);
 s = await state();
 const b = clipAt(s, 1, 0);
+// Copy with the playhead at 0, then move it to 12 s: a paste goes to the playhead once it has
+// moved since the copy (else after the copies). Where the box drag left it depends on the zoom.
+const ruler = await rectOf(".ruler");
+await click(ruler.left + 1, ruler.top + ruler.height / 2);
 r = await clipRect(clipAt(s, 0, 0).id);
 await click(r.left + r.width / 2, r.top + 40);
 r = await clipRect(b.id);
 await click(r.left + r.width / 2, r.top + 40, CTRL);
 await key("c", "KeyC", 67, CTRL);
-const ruler = await rectOf(".ruler");
 await click(ruler.left + 12 * pps, ruler.top + ruler.height / 2);
 await key("v", "KeyV", 86, CTRL);
 s = await state();
