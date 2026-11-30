@@ -55,9 +55,17 @@ await key("v", "KeyV", 86, CTRL);
 await key("v", "KeyV", 86, CTRL);
 s = await state();
 check("pasting twice without moving the playhead lays the copies end to end", JSON.stringify(starts(s, 0)) === "[0,4,8,16]", JSON.stringify(starts(s, 0)));
-await key("v", "KeyV", 86, CTRL, true);
+// Holding Ctrl+V: the press pastes, the key's auto-repeats while it's held don't.
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "v", code: "KeyV", windowsVirtualKeyCode: 86, modifiers: CTRL });
+for (let i = 0; i < 3; i++)
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "v", code: "KeyV", windowsVirtualKeyCode: 86, modifiers: CTRL, autoRepeat: true });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "v", code: "KeyV", windowsVirtualKeyCode: 86, modifiers: CTRL });
+await sleep(350);
 s = await state();
-check("a held (auto-repeating) Ctrl+V doesn't paste again", s.tracks[0].clips.length === 4, JSON.stringify(starts(s, 0)));
+check("a held (auto-repeating) Ctrl+V pastes once", s.tracks[0].clips.length === 5, JSON.stringify(starts(s, 0)));
+await key("z", "KeyZ", 90, CTRL);
+s = await state();
+check("…and one Ctrl+Z takes it back", s.tracks[0].clips.length === 4, JSON.stringify(starts(s, 0)));
 
 // ---- Ctrl-click and Shift-click -------------------------------------------------
 r = await clipRect(a.id);

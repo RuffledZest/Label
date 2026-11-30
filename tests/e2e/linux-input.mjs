@@ -50,7 +50,8 @@ const TRACK_POINTER = `(() => {
 
 export function linuxInput() {
   let origin = null; // where the page's (0, 0) is on screen, and its pixel ratio
-  const held = new Set();
+  const held = new Set(); // modifiers
+  const keysDown = new Set(), repeating = new Set();
   // The last real click: DevTools says how many clicks a press is (clickCount); X counts real
   // clicks, so a double-click is sent as two, and two separate clicks mustn't become one.
   let lastClick = { x: NaN, y: NaN, at: 0, count: 0 };
@@ -141,8 +142,22 @@ export function linuxInput() {
       if (!origin) await calibrate(evaluate);
       if (p.type === "char") return { result: {} }; // X makes the text from the key itself
       const sym = keysym(p.key, p.code);
-      if (p.type === "keyDown" || p.type === "rawKeyDown") { press(p.modifiers); xdo("keydown", sym); }
-      else if (p.type === "keyUp") { xdo("keyup", sym); releaseAll(); }
+      if (p.type === "keyDown" || p.type === "rawKeyDown") {
+        // X can't send a lone repeat (another press of a held key is ignored), but a held key
+        // repeats by itself: the first repeat asked for holds it past X's repeat delay.
+        if (p.autoRepeat && keysDown.has(sym)) {
+          if (!repeating.has(sym)) { repeating.add(sym); await sleep(900); }
+          return { result: {} };
+        }
+        press(p.modifiers);
+        xdo("keydown", sym);
+        keysDown.add(sym);
+      } else if (p.type === "keyUp") {
+        xdo("keyup", sym);
+        keysDown.delete(sym);
+        repeating.delete(sym);
+        releaseAll();
+      }
       return { result: {} };
     }
     if (method === "Input.insertText") {
