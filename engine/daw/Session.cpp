@@ -650,7 +650,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         const auto extension = "." + settings.format;
         chooser = std::make_unique<juce::FileChooser> ("Export song", folder.getChildFile (project->getName() + extension), "*" + extension);
 
-        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
                               [this, settings, extension, reply] (const juce::FileChooser& fc)
         {
             const auto target = fc.getResult();
@@ -2031,7 +2032,8 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
 
     chooser = std::make_unique<juce::FileChooser> ("Save song as", startFolder.getChildFile ("My Song"), "*." LABEL_PROJECT_EXTENSION);
 
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                          | juce::FileBrowserComponent::warnAboutOverwriting,
                           [this, reply, afterSave] (const juce::FileChooser& fc)
     {
         const auto target = fc.getResult();
