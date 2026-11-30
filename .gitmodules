@@ -2,6 +2,7 @@
 	path = external/tracktion_engine
 	url = https://github.com/Tracktion/tracktion_engine.git
 	branch = develop
+	ignore = dirty
 [submodule "external/JUCE"]
 	path = external/JUCE
 	url = https://github.com/juce-framework/JUCE.git

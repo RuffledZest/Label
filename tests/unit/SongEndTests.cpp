@@ -3,6 +3,7 @@
 #include "daw/Exporter.h"
 #include "daw/Project.h"
 #include "daw/SongEnd.h"
+#include <tracktion_graph/tracktion_graph.h>
 
 using namespace label;
 using namespace label::test;
@@ -140,4 +141,27 @@ TEST_CASE ("the metronome is never exported")
     const auto audio = readAudio (written);
     REQUIRE (audio.getNumSamples() > 0);
     CHECK (audio.getMagnitude (0, audio.getNumSamples()) < 1.0e-4f);
+}
+
+TEST_CASE ("a play head that loops an empty range doesn't crash the audio thread")
+{
+    // patches/tracktion_engine/0001: a new song's play head starts with an empty loop range,
+    // and Tracktion turned looping on before storing the real range, so for a moment the audio
+    // thread could wrap the position around a zero-length loop (a divide by zero).
+    using tracktion::graph::PlayHead;
+    CHECK (PlayHead::linearPositionToLoopPosition (1000, {}) == 1000);
+    CHECK (PlayHead::linearPositionToLoopPosition (1000, { 500, 500 }) == 1000);
+    CHECK (PlayHead::linearPositionToLoopPosition (1250, { 1000, 1100 }) == 1050);
+
+    // Playing, with looping on and the range still empty: the audio thread's view of a new song
+    // for a moment. This divided by zero before the patch.
+    PlayHead playHead;
+    playHead.play();
+    playHead.setReferenceSampleRange ({ 0, 512 });
+    playHead.setLoopRange (true, {});
+    CHECK (tracktion::graph::referenceSampleRangeToSplitTimelineRange (playHead, { 0, 512 }).timelineRange1.getLength() == 512);
+
+    playHead.setLoopRange (true, { 0, 48000 });
+    CHECK (playHead.isLooping());
+    CHECK (playHead.getLoopRange() == juce::Range<int64_t> (0, 48000));
 }
