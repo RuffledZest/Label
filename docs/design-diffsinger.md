@@ -10,7 +10,9 @@ MIT licence, read at commit `08222cb`, 15 Nov 2026). For section 3, OpenUtau's r
 (`OpenUtau.Core/Util/Onnx.cs` and the package list in `OpenUtau.Core/OpenUtau.Core.csproj`, read
 at commit `ca71a3d`, 28 Nov 2026), and ONNX Runtime's own documentation pages for the DirectML and
 CoreML execution providers and for installing, plus Microsoft's DirectML overview (read 30 Nov
-2026).
+2026). Checked again on 1 Dec 2026 against ORT's published packages (NuGet's
+`Microsoft.ML.OnnxRuntime` 1.32.0 and PyPI's `onnxruntime` 1.32.0) and, for section 4, the licence
+files inside `Microsoft.ML.OnnxRuntime` 1.32.0 and `Microsoft.AI.DirectML` 1.15.4.
 Label learns the *file format* from it, the way OpenUtau users' voicebank folders are laid out, so
 that the same folders load in Label without conversion (feature-spec.md, "Compatibility goal"). No
 code is copied; Label's loader will be written from this description.
@@ -21,8 +23,8 @@ code is copied; Label's loader will be written from this description.
 |---|---|
 | 1. What a DiffSinger voicebank is (files and models) | Written 28 Nov |
 | 2. How a phrase becomes audio (the model chain, inputs and outputs) | Written 29 Nov |
-| 3. ONNX Runtime: Windows (CPU, DirectML), macOS, Linux | Written 30 Nov |
-| 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | Next |
+| 3. ONNX Runtime: Windows (CPU, DirectML), macOS, Linux | Written 30 Nov, corrected 1 Dec |
+| 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | Started 1 Dec (ONNX Runtime, DirectML); vocoders and voicebanks next |
 | 5. How it fits Label's render cache (`engine/vocal/core`) | To do |
 | 6. Questions for the owner | To do |
 
@@ -320,9 +322,9 @@ ORT does the maths on the CPU by default. To use a graphics card it needs an *ex
 Windows, CoreML or WebGPU on the Mac, CUDA on NVIDIA cards). An EP that can't run a piece of a
 model leaves that piece on the CPU, so a model always runs, just slower.
 
-Versions: ORT releases roughly every two to three months. 1.30 came out in September 2026, and
-OpenUtau already ships 1.31 on the Mac (late November 2026). Label would pin one exact version, as
-it does for every other dependency.
+Versions: ORT releases roughly every one to two months. 1.30.0 came out on 10 Sep 2026, 1.31.0 on
+9 Oct and 1.32.0 on 13 Nov (the newest on NuGet and PyPI on 1 Dec 2026), and OpenUtau already
+ships 1.31 on the Mac. Label would pin one exact version, as it does for every other dependency.
 
 ### Windows: CPU first, DirectML for the GPU, with care
 
@@ -358,8 +360,12 @@ it does for every other dependency.
 
 ### macOS: CPU first; the GPU path is in flux
 
-- **CPU** runs on Apple Silicon and Intel Macs alike, and Apple Silicon CPUs are fast enough that
-  this is a reasonable default.
+- **CPU** on Apple Silicon, which is fast enough that this is a reasonable default. **Intel Macs
+  are a gap:** ORT 1.32.0's official prebuilt files have no Intel Mac build. The NuGet package
+  carries only `osx-arm64`, and PyPI's Mac wheels are arm64 only and need macOS 14 or newer
+  (checked 1 Dec 2026). So DiffSinger on an Intel Mac would mean building ORT from source or
+  leaving DiffSinger off there; UTAU voices are unaffected. Section 6 asks whether Intel Macs
+  matter.
 - **CoreML** is the EP built into ORT's macOS arm64 packages. It needs macOS 10.15+ (macOS 12+ for
   the newer `MLProgram` format, which is the one to use). Two limits matter for DiffSinger:
   CoreML works best with fixed input sizes, and every DiffSinger input changes length with the
@@ -408,13 +414,24 @@ it does for every other dependency.
   archives instead. Label's CMake would fetch the archive for each platform at configure time
   with a pinned SHA-256 and copy the shared library next to the app, exactly as `cmake/lame`
   already does for LAME (a `cmake/onnxruntime` folder, and a `label_ship_onnxruntime` step like
-  `label_ship_lame`). The exact archive names for each platform were not checked in this run; the
-  PC session that adds it should read them from ORT's GitHub releases page.
+  `label_ship_lame`).
+- **Where to fetch it from.** ORT's GitHub releases page is the usual source, but it couldn't be
+  read from the cloud on 1 Dec (this agent can't open other repositories' pages), and the owner's
+  laptop session reported a 404 there on 30 Nov; neither is confirmed. A source that does work:
+  the **NuGet package** `Microsoft.ML.OnnxRuntime` is a plain zip file at
+  `https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/<version>/microsoft.ml.onnxruntime.<version>.nupkg`.
+  Version 1.32.0 (184 MB, checked 1 Dec 2026) holds the C and C++ headers in
+  `build/native/include/` and ready-built libraries for `win-x64`, `win-arm64`, `linux-x64`,
+  `linux-arm64` and `osx-arm64` under `runtimes/<platform>/native/`, plus `LICENSE` and
+  `ThirdPartyNotices.txt`. So `cmake/onnxruntime` can fetch that one file (SHA-256 pinned) and
+  take each platform's library from it, with the GitHub archive as a second choice once someone
+  confirms its names on the PC. One download for all platforms is larger than a per-platform
+  archive, but it happens once per build folder.
 - **Size.** The CPU library is tens of MB; DirectML adds `DirectML.dll`, also tens of MB. Both are
   fine for an installer, but they are worth loading only when the first DiffSinger track appears,
   so that a song with only UTAU voices starts as fast as today.
 - **Licences** (ORT is MIT; `DirectML.dll` comes under Microsoft's own redistribution terms, not
-  MIT) are checked properly in section 4.
+  MIT) are covered in section 4.
 
 ### What this means for Label
 
@@ -428,3 +445,54 @@ it does for every other dependency.
    raises, because a GPU driver crash would otherwise lose the song.
 5. **Pin one ORT version** and check it at start, because OpenUtau's notes show that neighbouring
    versions behave very differently.
+
+---
+
+## 4. Licences
+
+Label is AGPLv3, and it already combines JUCE (AGPLv3) and Tracktion Engine (GPLv3). CLAUDE.md's
+rule is that a new dependency needs the owner's yes unless its licence is MIT, BSD, Apache or
+otherwise GPL-compatible. This section checks each DiffSinger piece against that rule. It reads the
+licence files themselves; it is a summary for planning, not legal advice.
+
+### ONNX Runtime: fine, with notices to ship
+
+- **ORT itself is MIT** (the `LICENSE` file inside `Microsoft.ML.OnnxRuntime` 1.32.0, "Copyright
+  (c) Microsoft Corporation"; PyPI lists the same). MIT is GPL-compatible, so ORT passes the rule.
+- **What ORT has inside.** Its `ThirdPartyNotices.txt` (about 340 KB, some 70 entries) lists the
+  code compiled into it: protobuf, onnx, Eigen, zlib, Intel's oneDNN, abseil and others. The
+  licences named there are MIT, BSD (2- and 3-clause), Apache 2.0 and zlib-style, plus Eigen under
+  the Mozilla Public License 2.0, and Mbed TLS, which is offered as "Apache 2.0 or GPL" and used
+  under Apache 2.0. All of these are GPL-compatible (MPL 2.0 and Apache 2.0 are compatible with
+  GPLv3, which is what Label's AGPLv3 build needs).
+- **What Label must do:** ship ORT's `LICENSE` and `ThirdPartyNotices.txt` next to the library (the
+  way `LAME-COPYING.txt` ships next to libmp3lame), and add a row to `THIRD_PARTY.md` when the
+  dependency lands, not before.
+
+### DirectML: a real licence question, avoided by CPU-only M6
+
+- `DirectML.dll` (package `Microsoft.AI.DirectML`, 1.15.4 is the version the last ORT DirectML
+  build, 1.24.4, depends on) is **not open source**. Its `LICENSE.txt` is a Microsoft Software
+  License Terms document. In plain terms it says:
+  1. you may redistribute it inside applications you build with machine-learning tools, for use
+     on Windows and Xbox only;
+  2. no reverse engineering, no removing notices, no sharing it except as part of such an app;
+  3. it **may collect data about its use and send it to Microsoft**, and some of that can't be
+     turned off;
+  4. it is "as is", with a US arbitration clause.
+- **Why that matters for Label:** the GPL family asks that everything shipped as one program be
+  under GPL-compatible terms, with an exception for "system libraries" that come with the
+  operating system. A redistributable `DirectML.dll` shipped in Label's own folder is a
+  proprietary file, so shipping it with an AGPLv3 + GPLv3 program needs a deliberate answer: for
+  example, using only the copy Windows itself provides, or keeping the GPU runner in a separate
+  helper that loads DirectML on its own. Which of these holds up is a decision for the owner (and
+  possibly someone who knows licences), not something to settle in a design note.
+- **The telemetry clause** is worth the owner's attention on its own, since Label is meant to be
+  software that works offline and doesn't report on its user.
+- **CPU-only M6 avoids all of this**, because the CPU build of ORT needs no DirectML. Section 6
+  will put the GPU and licence questions to the owner together.
+
+### Still to check in this section
+
+- Vocoders (NSF-HiFiGAN and others): their own licences, since users install them separately.
+- Voicebanks' own terms of use, and what Label must show or respect when loading one.
