@@ -15,6 +15,8 @@ cmake --preset ci-unix && cmake --build --preset ci-unix
 node tests/e2e/run-all.mjs --no-mic
 ```
 
+**Linux in WSL on a busy Windows PC:** `pwsh -File tools/wsl/linux-e2e.ps1 -Branch <branch>` builds and runs everything in WSL and pauses instead of running Windows out of memory: when free memory gets low the tests stop after the current suite (`run-all.mjs --state <folder>` keeps finished suites; a `pause` file in that folder stops the run), WSL shuts down, and the run carries on once memory has been free for a while. See the script's header for the thresholds.
+
 Dropping files from another app can't be simulated on Linux, so those two checks skip there; `asio-test` skips without ASIO. `LABEL_E2E_DRIVER=hook` runs the hook on Windows too (DevTools still does the input), which is how it's checked there. What differs between the systems (paths, finding and closing the app) is in `platform.mjs`.
 
 **They close any running Label and clear its recovery file.** Save your work first; the runner refuses to start while Label is open (pass `--force` to override).
