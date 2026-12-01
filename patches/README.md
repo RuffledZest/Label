@@ -5,9 +5,10 @@ Small fixes to submodules, applied automatically by the root `CMakeLists.txt` wh
 | Patch | Why |
 | --- | --- |
 | `juce/0001-webview2-dropped-file-paths.patch` | JUCE's Windows WebView drops the extra objects WebView2 attaches to page messages, so files dragged in from Explorer reach the page with no disk path. The patch adds their paths to the event payload as `__juce__files`. Used for drag-and-drop audio import. |
+| `tracktion_engine/0001-empty-loop-range-crash.patch` | A new song's play head starts with an empty loop range, and `PlayHead::setLoopRange` turned looping on before storing the real range. For that moment the audio thread could wrap the position around a zero-length loop: an integer divide by zero, which crashed Label (seen once in the e2e run, 30 Nov 2026). The patch stores the range first, and an empty loop leaves the position alone. |
 
-## Updating JUCE
+## Updating JUCE or Tracktion
 
-After moving `external/JUCE` to a new commit, run `git -C external/JUCE checkout .`, then configure. If a patch no longer applies, CMake stops with the file name. Re-make the change, then regenerate the patch with `git -C external/JUCE diff > patches/juce/<name>.patch`.
+After moving `external/JUCE` (or `external/tracktion_engine`) to a new commit, run `git -C external/JUCE checkout .`, then configure. If a patch no longer applies, CMake stops with the file name. Re-make the change, then regenerate the patch with `git -C external/JUCE diff > patches/juce/<name>.patch` (`patches/tracktion_engine/` for Tracktion).
 
-The submodule shows as modified in `git status` because of the applied patches. That's expected (`.gitmodules` sets `ignore = dirty` for it).
+The submodules show as modified in `git status` because of the applied patches. That's expected (`.gitmodules` sets `ignore = dirty` for both).
