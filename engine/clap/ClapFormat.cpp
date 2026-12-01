@@ -13,7 +13,10 @@
   #define NOMINMAX
  #endif
  #include <windows.h>
+#elif JUCE_LINUX || JUCE_BSD
+ #include <poll.h>
 #endif
+
 
 namespace label::clap
 {
@@ -331,12 +334,105 @@ struct HostContext
 
     void request (std::atomic<bool>& flag);
 
+    //==============================================================================
+    // Timers and file descriptors the plugin asks for (timer-support, posix-fd-support). Kept
+    // here rather than on ClapInstance: plugins often set up their event loop in init(), which
+    // runs before the ClapInstance exists, and a refused request there left e.g. Surge XT's
+    // window black on Linux. Message thread only; the plugin's callbacks are looked up when
+    // they fire, which is after init() has returned.
+    bool registerTimer (uint32_t ms, clap_id& id)
+    {
+        id = nextTimer++;
+        auto t = std::make_unique<PluginTimer> (*this, id);
+        t->startTimer ((int) juce::jmax<uint32_t> (1, ms));
+        timers[id] = std::move (t);
+        return true;
+    }
+
+    bool unregisterTimer (clap_id id)   { return timers.erase (id) > 0; }
+
+   #if JUCE_LINUX || JUCE_BSD
+    bool registerFd (int fd, clap_posix_fd_flags_t flags)
+    {
+        if (fd < 0)
+            return false;
+
+        short events = 0;
+        if ((flags & CLAP_POSIX_FD_READ) != 0)   events |= POLLIN;
+        if ((flags & CLAP_POSIX_FD_WRITE) != 0)  events |= POLLOUT;
+        if ((flags & CLAP_POSIX_FD_ERROR) != 0)  events |= POLLERR;
+
+        unregisterFd (fd);
+        juce::LinuxEventLoop::registerFdCallback (fd, [this, flags] (int ready)
+        {
+            if (auto* ext = pluginExtension<clap_plugin_posix_fd_support_t> (CLAP_EXT_POSIX_FD_SUPPORT))
+                ext->on_fd (plugin, ready, flags);
+        }, events);
+        fds[fd] = flags;
+        return true;
+    }
+
+    bool modifyFd (int fd, clap_posix_fd_flags_t flags)  { return fds.count (fd) > 0 && registerFd (fd, flags); }
+
+    bool unregisterFd (int fd)
+    {
+        if (fds.erase (fd) == 0)
+            return false;
+
+        juce::LinuxEventLoop::unregisterFdCallback (fd);
+        return true;
+    }
+   #endif
+
+    /** Before the plugin is destroyed: no more callbacks into it. */
+    void stopCallbacks()
+    {
+        timers.clear();
+       #if JUCE_LINUX || JUCE_BSD
+        for (const auto& [fd, flags] : fds)
+            juce::LinuxEventLoop::unregisterFdCallback (fd);
+        fds.clear();
+       #endif
+    }
+
+    ~HostContext()  { stopCallbacks(); }
+
     clap_host_t host {};
+    const clap_plugin_t* plugin = nullptr;   // set as soon as the plugin is created
     std::atomic<ClapInstance*> owner { nullptr };
     std::atomic<bool> restartRequested { false }, callbackRequested { false }, flushRequested { false },
                       rescanRequested { false }, resizeRequested { false }, dirty { false };
     std::atomic<uint32_t> requestedWidth { 0 }, requestedHeight { 0 };
     std::atomic<std::thread::id> audioThread {};
+
+private:
+    template <typename T>
+    const T* pluginExtension (const char* id) const
+    {
+        return plugin != nullptr ? static_cast<const T*> (plugin->get_extension (plugin, id)) : nullptr;
+    }
+
+    class PluginTimer final : public juce::Timer
+    {
+    public:
+        PluginTimer (HostContext& c, clap_id i) : context (c), id (i) {}
+
+        void timerCallback() override
+        {
+            if (auto* ext = context.pluginExtension<clap_plugin_timer_support_t> (CLAP_EXT_TIMER_SUPPORT))
+                ext->on_timer (context.plugin, id);
+        }
+
+    private:
+        HostContext& context;
+        const clap_id id;
+    };
+
+    std::map<clap_id, std::unique_ptr<PluginTimer>> timers;
+    clap_id nextTimer = 1;
+   #if JUCE_LINUX || JUCE_BSD
+    std::map<int, clap_posix_fd_flags_t> fds;
+   #endif
 };
 
 //==============================================================================
@@ -355,7 +451,6 @@ public:
         latencyExt = extension<clap_plugin_latency_t> (CLAP_EXT_LATENCY);
         tailExt = extension<clap_plugin_tail_t> (CLAP_EXT_TAIL);
         gui = extension<clap_plugin_gui_t> (CLAP_EXT_GUI);
-        timers = extension<clap_plugin_timer_support_t> (CLAP_EXT_TIMER_SUPPORT);
 
         if (notePorts != nullptr)
         {
@@ -451,7 +546,7 @@ public:
     {
         hostContext->owner = nullptr;
         cancelPendingUpdate();
-        timerList.clear();
+        hostContext->stopCallbacks();
         deactivateNow();
         plugin->destroy (plugin);
     }
@@ -702,20 +797,6 @@ public:
             triggerAsyncUpdate();
         }
     }
-
-    bool registerTimer (uint32_t ms, clap_id& id)
-    {
-        if (timers == nullptr)
-            return false;
-
-        id = nextTimer++;
-        auto t = std::make_unique<PluginTimer> (*this, id);
-        t->startTimer ((int) juce::jmax<uint32_t> (1, ms));
-        timerList[id] = std::move (t);
-        return true;
-    }
-
-    bool unregisterTimer (clap_id id)           { return timerList.erase (id) > 0; }
 
     const clap_plugin_t* const plugin;
     const clap_plugin_gui_t* gui = nullptr;
@@ -987,17 +1068,6 @@ private:
 
     void resizeEditor (uint32_t w, uint32_t h);
 
-    class PluginTimer final : public juce::Timer
-    {
-    public:
-        PluginTimer (ClapInstance& o, clap_id i) : owner (o), id (i) {}
-        void timerCallback() override       { owner.timers->on_timer (owner.plugin, id); }
-
-    private:
-        ClapInstance& owner;
-        const clap_id id;
-    };
-
     std::shared_ptr<Module> module;
     std::unique_ptr<HostContext> hostContext;
     juce::PluginDescription description;
@@ -1008,7 +1078,6 @@ private:
     const clap_plugin_state_t* stateExt = nullptr;
     const clap_plugin_latency_t* latencyExt = nullptr;
     const clap_plugin_tail_t* tailExt = nullptr;
-    const clap_plugin_timer_support_t* timers = nullptr;
 
     std::vector<uint32_t> inputPorts, outputPorts;     // channels per port
     uint32_t noteDialects = 0;
@@ -1030,8 +1099,6 @@ private:
     std::vector<float*> inPointers, outPointers;
     std::vector<clap_audio_buffer_t> inBuffers, outBuffers;
 
-    std::map<clap_id, std::unique_ptr<PluginTimer>> timerList;
-    clap_id nextTimer = 1;
 
     friend struct HostContext;
     friend class ClapParameter;
@@ -1118,14 +1185,28 @@ const void* CLAP_ABI HostContext::getExtension (const clap_host_t*, const char* 
     static const clap_host_timer_support_t timerSupport {
         [] (const clap_host_t* h, uint32_t ms, clap_id* id)
         {
-            auto* o = from (h)->owner.load();
-            return o != nullptr && id != nullptr && onMessageThread() && o->registerTimer (ms, *id);
+            return id != nullptr && onMessageThread() && from (h)->registerTimer (ms, *id);
         },
         [] (const clap_host_t* h, clap_id id)
         {
-            auto* o = from (h)->owner.load();
-            return o != nullptr && o->unregisterTimer (id);
+            return onMessageThread() && from (h)->unregisterTimer (id);
         } };
+
+   #if JUCE_LINUX || JUCE_BSD
+    static const clap_host_posix_fd_support_t posixFdSupport {
+        [] (const clap_host_t* h, int fd, clap_posix_fd_flags_t flags)
+        {
+            return onMessageThread() && from (h)->registerFd (fd, flags);
+        },
+        [] (const clap_host_t* h, int fd, clap_posix_fd_flags_t flags)
+        {
+            return onMessageThread() && from (h)->modifyFd (fd, flags);
+        },
+        [] (const clap_host_t* h, int fd)
+        {
+            return onMessageThread() && from (h)->unregisterFd (fd);
+        } };
+   #endif
 
     if (id == nullptr)                                      return nullptr;
     if (std::strcmp (id, CLAP_EXT_LOG) == 0)                return &log;
@@ -1138,12 +1219,16 @@ const void* CLAP_ABI HostContext::getExtension (const clap_host_t*, const char* 
     if (std::strcmp (id, CLAP_EXT_NOTE_PORTS) == 0)         return &notePorts;
     if (std::strcmp (id, CLAP_EXT_GUI) == 0)                return &gui;
     if (std::strcmp (id, CLAP_EXT_TIMER_SUPPORT) == 0)      return &timerSupport;
+   #if JUCE_LINUX || JUCE_BSD
+    if (std::strcmp (id, CLAP_EXT_POSIX_FD_SUPPORT) == 0)   return &posixFdSupport;
+   #endif
     return nullptr;
 }
 
 //==============================================================================
 /** The plugin's own window, embedded in the editor once the editor is on screen. */
-class ClapEditor final : public juce::AudioProcessorEditor
+class ClapEditor final : public juce::AudioProcessorEditor,
+                         private juce::AsyncUpdater
 {
 public:
     explicit ClapEditor (ClapInstance& p) : AudioProcessorEditor (p), owner (p)
@@ -1165,6 +1250,13 @@ public:
 
     ~ClapEditor() override
     {
+        cancelPendingUpdate();
+
+       #if JUCE_LINUX || JUCE_BSD
+        if (embed != nullptr)
+            embed->removeClient();   // take the plugin's window out of ours before it goes
+       #endif
+
         if (created)
             owner.gui->destroy (owner.plugin);
 
@@ -1181,6 +1273,12 @@ public:
 
     void parentHierarchyChanged() override
     {
+       #if JUCE_LINUX || JUCE_BSD
+        // On Linux the window around the editor can swap its native window while it opens, and
+        // X11 destroys every window inside the old one (the plugin's too): attach once things
+        // settle, and again if the native window is replaced later (handleAsyncUpdate).
+        triggerAsyncUpdate();
+       #else
         auto* peer = getPeer();
 
         if (! created || attached || peer == nullptr)
@@ -1202,8 +1300,6 @@ public:
         addAndMakeVisible (host);
         host.setBounds (getLocalBounds());
         window.win32 = hwnd;
-       #elif JUCE_LINUX || JUCE_BSD
-        window.x11 = (clap_xwnd) (juce::pointer_sized_uint) peer->getNativeHandle();
        #else
         window.ptr = peer->getNativeHandle();
        #endif
@@ -1212,12 +1308,19 @@ public:
 
         if (attached)
             owner.gui->show (owner.plugin);
+       #endif
     }
 
     void resized() override
     {
        #if JUCE_WINDOWS
         host.setBounds (getLocalBounds());
+       #elif JUCE_LINUX || JUCE_BSD
+        if (embed != nullptr)
+        {
+            embed->setBounds (getLocalBounds());
+            embed->updateEmbeddedBounds();
+        }
        #endif
 
         if (! attached || ! resizable || settingFromPlugin)
@@ -1229,6 +1332,52 @@ public:
     }
 
     void paint (juce::Graphics& g) override     { g.fillAll (juce::Colour (0xff141417)); }
+
+    void handleAsyncUpdate() override
+    {
+       #if JUCE_LINUX || JUCE_BSD
+        auto* peer = getPeer();
+
+        if (peer == nullptr || ! isShowing() || (attached && peer->getNativeHandle() == attachedWindow))
+            return;
+
+        // Attached to a native window that has since been replaced: the plugin's window went with
+        // it, so make the plugin's GUI again (CLAP has no other way to move it to a new parent).
+        if (attached)
+        {
+            embed.reset();
+            owner.gui->destroy (owner.plugin);
+            attached = false;
+            created = owner.gui->create (owner.plugin, windowApi(), false);
+        }
+
+        if (! created)
+            return;
+
+        // An X11 window of the plugin's own (XEmbed), as JUCE's VST3 hosting does: given JUCE's
+        // top-level window instead, the plugin's drawing is painted over (a blank window).
+        embed = std::make_unique<juce::XEmbedComponent> (juce::XEmbedComponentOptions{}.withWantsKeyboardFocus (true)
+                                                                                       .withAllowForeignWidgetToResizeComponent (false)
+                                                                                       .withIgnoreXembedMapped());
+        addAndMakeVisible (*embed);
+        embed->setBounds (getLocalBounds());
+
+        clap_window_t window {};
+        window.api = windowApi();
+        window.x11 = (clap_xwnd) embed->getHostWindowID();
+
+        if (window.x11 == 0)
+            return;
+
+        attached = owner.gui->set_parent (owner.plugin, &window);
+
+        if (attached)
+        {
+            attachedWindow = peer->getNativeHandle();
+            owner.gui->show (owner.plugin);
+        }
+       #endif
+    }
 
     void setFromPlugin (uint32_t w, uint32_t h)
     {
@@ -1252,6 +1401,9 @@ private:
     bool created = false, attached = false, resizable = false, settingFromPlugin = false;
    #if JUCE_WINDOWS
     juce::HWNDComponent host;
+   #elif JUCE_LINUX || JUCE_BSD
+    std::unique_ptr<juce::XEmbedComponent> embed;
+    void* attachedWindow = nullptr;   // the X11 window attached to (a replaced peer can reuse its address)
    #endif
 };
 
@@ -1369,8 +1521,11 @@ void ClapPluginFormat::createPluginInstance (const juce::PluginDescription& d, d
     if (plugin == nullptr)
         return callback (nullptr, d.name + " couldn't be created.");
 
+    context->plugin = plugin;
+
     if (! plugin->init (plugin))
     {
+        context->stopCallbacks();
         plugin->destroy (plugin);
         return callback (nullptr, d.name + " didn't start.");
     }

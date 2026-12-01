@@ -19,43 +19,47 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(LABEL_UI_DEV_SERVER "Load the UI from the Vite dev server instead of embedding it" OFF)
 set(LABEL_UI_DEV_SERVER_URL "http://localhost:5173" CACHE STRING "Vite dev server URL")
 
-# Small local fixes to JUCE live in patches/juce and are applied to the submodule here,
-# once per clone. Each patch says why it exists; drop it when JUCE ships the fix.
+# Small local fixes to submodules live in patches/<name> (patches/juce, patches/tracktion_engine)
+# and are applied here, once per clone. Each patch says why it exists; drop it when upstream
+# ships the fix.
 find_package(Git REQUIRED)
-file(GLOB label_juce_patches "${CMAKE_CURRENT_SOURCE_DIR}/patches/juce/*.patch")
-foreach(patch IN LISTS label_juce_patches)
-    execute_process(
-        COMMAND "${GIT_EXECUTABLE}" apply --reverse --check --ignore-whitespace "${patch}"
-        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
-        RESULT_VARIABLE already_applied OUTPUT_QUIET ERROR_QUIET)
-    if(NOT already_applied EQUAL 0)
+foreach(dep IN ITEMS JUCE tracktion_engine)
+    string(TOLOWER "${dep}" dep_dir)
+    file(GLOB label_dep_patches "${CMAKE_CURRENT_SOURCE_DIR}/patches/${dep_dir}/*.patch")
+    foreach(patch IN LISTS label_dep_patches)
         execute_process(
-            COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace --whitespace=nowarn "${patch}"
-            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE"
-            RESULT_VARIABLE apply_failed)
-        if(apply_failed)
-            # Say why, so a failure on another machine or CI can be fixed from the log alone.
+            COMMAND "${GIT_EXECUTABLE}" apply --reverse --check --ignore-whitespace "${patch}"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/${dep}"
+            RESULT_VARIABLE already_applied OUTPUT_QUIET ERROR_QUIET)
+        if(NOT already_applied EQUAL 0)
             execute_process(
-                COMMAND "${GIT_EXECUTABLE}" --version
-                COMMAND_ECHO STDOUT
-                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE")
-            execute_process(
-                COMMAND "${GIT_EXECUTABLE}" log -1 --format=%H
-                COMMAND_ECHO STDOUT
-                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE")
-            execute_process(
-                COMMAND "${GIT_EXECUTABLE}" status --porcelain
-                COMMAND_ECHO STDOUT
-                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE")
-            execute_process(
-                COMMAND "${GIT_EXECUTABLE}" apply --check --verbose --ignore-whitespace "${patch}"
-                COMMAND_ECHO STDOUT
-                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/JUCE")
-            message(FATAL_ERROR "Could not apply ${patch} to external/JUCE. If JUCE was updated, refresh the patch.")
+                COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace --whitespace=nowarn "${patch}"
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/${dep}"
+                RESULT_VARIABLE apply_failed)
+            if(apply_failed)
+                # Say why, so a failure on another machine or CI can be fixed from the log alone.
+                execute_process(
+                    COMMAND "${GIT_EXECUTABLE}" --version
+                    COMMAND_ECHO STDOUT
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/${dep}")
+                execute_process(
+                    COMMAND "${GIT_EXECUTABLE}" log -1 --format=%H
+                    COMMAND_ECHO STDOUT
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/${dep}")
+                execute_process(
+                    COMMAND "${GIT_EXECUTABLE}" status --porcelain
+                    COMMAND_ECHO STDOUT
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/${dep}")
+                execute_process(
+                    COMMAND "${GIT_EXECUTABLE}" apply --check --verbose --ignore-whitespace "${patch}"
+                    COMMAND_ECHO STDOUT
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/external/${dep}")
+                message(FATAL_ERROR "Could not apply ${patch} to external/${dep}. If ${dep} was updated, refresh the patch.")
+            endif()
+            message(STATUS "Applied ${dep} patch: ${patch}")
         endif()
-        message(STATUS "Applied JUCE patch: ${patch}")
-    endif()
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
+    endforeach()
 endforeach()
 
 add_subdirectory(external/JUCE)
