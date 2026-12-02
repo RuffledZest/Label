@@ -77,6 +77,9 @@ export function linuxInput() {
   async function calibrate(evaluate) {
     const win = mainWindow();
     xdo("windowactivate", "--sync", win.id);
+    // Without a window manager (Xvfb) activating does nothing, and a Label launched after another
+    // one was killed got no keys until something was clicked: give it the keyboard directly.
+    xdo("windowfocus", win.id);
     const ratio = Number(await evaluate("window.devicePixelRatio")) || 1;
     innerSize = await evaluate("innerWidth + 'x' + innerHeight");
     const landed = evaluate(`new Promise((resolve) => addEventListener("mousemove", (e) => resolve([e.clientX, e.clientY]), { once: true, capture: true }))`);

@@ -51,8 +51,9 @@ const lanes = (s) => s.tracks[0].automation.lanes;
 const volumeLane = (s) => lanes(s).find((l) => l.key === s.tracks[0].automation.volume);
 const unity = Math.exp(-6 / 20); // 0 dB on Tracktion's fader law
 
-// Geometry of a lane (AutomationLane.tsx): 64 px pixels per second, values between 7 px insets.
-const PPS = 64;
+// Geometry of a lane (AutomationLane.tsx): the timeline's zoom (measured below: an earlier suite
+// may have zoomed out, as selection-test does on a narrow window), values between 7 px insets.
+let PPS = 64;
 const at = (b, t, unit) => ({ x: b.left + t * PPS, y: b.top + 7 + (1 - unit) * (63 - 14) });
 
 // A sustained chord on an instrument track.
@@ -60,7 +61,7 @@ await app.send({ type: "project.new", discardChanges: true });
 const t = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
 const c = await app.send({ type: "clip.addMidi", trackId: t.id, start: 0, length: 4 });
 await app.send({ type: "clip.setNotes", id: c.id, notes: [60, 64, 67].map((pitch) => ({ pitch, start: 0, length: 8, velocity: 110 })) });
-await waitBox(`document.querySelector(".clip")`);
+PPS = (await waitBox(`document.querySelector(".clip")`)).width / 4; // the clip is 4 s long
 
 // A opens a Volume lane (no automation yet: the dashed line at the fader's value).
 await app.evaluate(`document.activeElement?.blur()`);
