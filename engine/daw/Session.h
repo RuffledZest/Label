@@ -165,7 +165,6 @@ private:
     bool openedInputForArming = false; // closed again when nothing is armed
     void attachMeter();
     void detachMeter();
-    void restorePlaybackAfterRender (int triesLeft = 100);
 
     DawEngine& daw;
     Emit emit;
