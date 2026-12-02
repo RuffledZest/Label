@@ -91,6 +91,21 @@ export function linuxInput() {
       if (hit) origin = { x: sx + (i % 2) - hit[0] * ratio, y: sy - hit[1] * ratio, ratio };
     }
     if (!origin) throw new Error("Couldn't find where Label's page is on screen (no mousemove reached it).");
+
+    // The page runs in a GTK process embedded in JUCE's window (XEmbed). It takes keys only once
+    // the window has handed it the focus, which JUCE does on a click: a Label whose first input
+    // was a key (settings-test's Ctrl+,) never got any. Click once on an inert spot, as a user's
+    // first click would. The status bar's spacer does nothing when clicked.
+    const spot = await evaluate(`(() => { const r = document.querySelector(".status-spacer")?.getBoundingClientRect();
+      return r && r.width > 4 ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`);
+    if (spot) {
+      const [cx, cy] = toScreen(spot[0], spot[1]);
+      xdo("mousemove", cx, cy);
+      xdo("click", 1);
+      pointer = [cx, cy];
+      lastClick = { x: cx, y: cy, at: Date.now(), count: 1 };
+      await sleep(100);
+    }
   }
 
   const toScreen = (x, y) => [Math.round(origin.x + x * origin.ratio), Math.round(origin.y + y * origin.ratio)];
