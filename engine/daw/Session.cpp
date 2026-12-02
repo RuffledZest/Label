@@ -700,6 +700,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             transport.setPosition (tracktion::TimePosition());
 
         passKeeper->watch(); // write mode starts its pass as playback starts
+        transport.ensureContextAllocated(); // a finished export may have left no playback graph
         transport.play (false);
     };
 
@@ -2099,7 +2100,7 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
                     {
                         // The background render freed the live playback graph without
                         // rebuilding it; bring playback (and the meters) back.
-                        project->getEdit().getTransport().ensureContextAllocated();
+                        restorePlaybackAfterRender();
 
                         triggerAsyncUpdate(); // stems: the tracks they muted for a while play again
 
@@ -2710,6 +2711,28 @@ void Session::detachMeter()
 void Session::playbackContextChanged()
 {
     attachMeter();
+}
+
+// An export frees the live playback graph (Edit::ScopedRenderStatus) and Tracktion releases that
+// on its render thread, which can still be finishing when the export reports it's done. Until
+// then the edit counts as rendering and ensureContextAllocated() does nothing, so playback and
+// the meters stayed dead after an export (seen on Linux, 2 Dec 2026). Try again until it works.
+void Session::restorePlaybackAfterRender (int triesLeft)
+{
+    auto& edit = project->getEdit();
+
+    if (edit.isRendering() && triesLeft > 0)
+    {
+        juce::Timer::callAfterDelay (20, [this, alive = alive, editPtr = &edit, triesLeft]
+        {
+            // The song may have been closed or replaced meanwhile: a new one allocates its own.
+            if (*alive && &project->getEdit() == editPtr)
+                restorePlaybackAfterRender (triesLeft - 1);
+        });
+        return;
+    }
+
+    edit.getTransport().ensureContextAllocated();
 }
 
 //==============================================================================
