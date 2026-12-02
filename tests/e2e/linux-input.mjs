@@ -6,7 +6,8 @@ import fs from "node:fs";
 import { mainWindow } from "./platform.mjs";
 
 const xdo = (...args) => {
-  const r = spawnSync("xdotool", args.map(String), { encoding: "utf8" });
+  // A time limit: with no window manager (Xvfb), "windowactivate --sync" has nothing to wait for.
+  const r = spawnSync("xdotool", args.map(String), { encoding: "utf8", timeout: 10000 });
   if (r.error) throw new Error(`xdotool isn't installed (sudo apt install xdotool): ${r.error.message}`);
   return (r.stdout ?? "").trim();
 };

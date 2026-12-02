@@ -85,7 +85,7 @@ tail -1 "$state/build.log"
 if [ ! -f "$state/unit.txt" ]; then
   pause_if_asked unit
   stage unit
-  unit=$(xvfb-run -a build/ci/tests/LabelTests_artefacts/Debug/LabelTests 2>&1 | tail -4)
+  unit=$(xvfb-run -a build/ci/tests/LabelTests_artefacts/Debug/LabelTests 2>&1 | tee "$state/unit.log" | tail -4)
   ui=$(node --test tests/ui/*.test.ts 2>&1 | grep -E "^# (tests|pass|fail)")
   printf 'Unit tests:\n%s\nUI logic tests:\n%s\n' "$unit" "$ui" > "$state/unit.txt"
 fi
@@ -93,7 +93,10 @@ cat "$state/unit.txt"
 
 stage e2e
 # --force: a Label left from a cut-off run is the tests' own (the VM is the runner's).
-node tests/e2e/run-all.mjs --no-mic --force --state "$state/e2e"
+# On an X display of its own (Xvfb), not WSLg's: WSLg's windows sit on the Windows desktop and get
+# keys only while Windows gives them focus, so the owner using the PC took every key away from the
+# tests (2 Dec 2026). Pointer input needs no focus, keys do. Sound still goes to WSLg's PulseAudio.
+xvfb-run -a -s "-screen 0 1920x1080x24" node tests/e2e/run-all.mjs --no-mic --force --state "$state/e2e"
 code=$?
 [ "$code" = 3 ] && finish 3
 stage done
