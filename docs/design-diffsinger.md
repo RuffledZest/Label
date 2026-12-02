@@ -12,7 +12,10 @@ at commit `ca71a3d`, 28 Nov 2026), and ONNX Runtime's own documentation pages fo
 CoreML execution providers and for installing, plus Microsoft's DirectML overview (read 30 Nov
 2026). Checked again on 1 Dec 2026 against ORT's published packages (NuGet's
 `Microsoft.ML.OnnxRuntime` 1.32.0 and PyPI's `onnxruntime` 1.32.0) and, for section 4, the licence
-files inside `Microsoft.ML.OnnxRuntime` 1.32.0 and `Microsoft.AI.DirectML` 1.15.4.
+files inside `Microsoft.ML.OnnxRuntime` 1.32.0 and `Microsoft.AI.DirectML` 1.15.4. On 2 Dec 2026,
+for vocoders: OpenVPI's vocoder release notes (github.com/openvpi/vocoders, releases page), a copy
+of the original NSF-HiFiGAN's `NOTICE.txt` on Hugging Face, and the pages of two community vocoders
+(HiFiPLN on GitHub, LoFiVocoder on Hugging Face).
 Label learns the *file format* from it, the way OpenUtau users' voicebank folders are laid out, so
 that the same folders load in Label without conversion (feature-spec.md, "Compatibility goal"). No
 code is copied; Label's loader will be written from this description.
@@ -24,7 +27,7 @@ code is copied; Label's loader will be written from this description.
 | 1. What a DiffSinger voicebank is (files and models) | Written 28 Nov |
 | 2. How a phrase becomes audio (the model chain, inputs and outputs) | Written 29 Nov |
 | 3. ONNX Runtime: Windows (CPU, DirectML), macOS, Linux | Written 30 Nov, corrected 1 Dec |
-| 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | Started 1 Dec (ONNX Runtime, DirectML); vocoders and voicebanks next |
+| 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | ONNX Runtime and DirectML 1 Dec, vocoders 2 Dec; voicebanks next |
 | 5. How it fits Label's render cache (`engine/vocal/core`) | To do |
 | 6. Questions for the owner | To do |
 
@@ -356,7 +359,11 @@ ships 1.31 on the Mac. Label would pin one exact version, as it does for every o
 - **A Windows trap to remember:** Windows itself can carry a different `onnxruntime.dll` of its
   own. Label must load the copy next to `Label.exe`, not whatever the DLL search finds first; the
   build should check the loaded version string (`OrtGetApiBase()->GetVersionString()`) at start
-  and refuse to use a mismatch. (Known from other projects; to confirm on the owner's PC.)
+  and refuse to use a mismatch. This is real, not theoretical: on the owner's PC (Windows 11, read
+  by the owner's PC session on 1 Dec 2026, not by this agent), `C:\Windows\System32\onnxruntime.dll`
+  is ORT **1.17**, built by Microsoft as part of Windows and replaced by Windows Update whenever it
+  likes. Label can't choose that copy's version or count on it being there, so it must load its own
+  copy by full path, never by name.
 
 ### macOS: CPU first; the GPU path is in flux
 
@@ -492,7 +499,43 @@ licence files themselves; it is a summary for planning, not legal advice.
 - **CPU-only M6 avoids all of this**, because the CPU build of ORT needs no DirectML. Section 6
   will put the GPU and licence questions to the owner together.
 
+### Vocoders: non-commercial weights, so the user installs them, never Label
+
+A vocoder is a trained model file, so it has two licences that can differ: one for the code that
+trained it and one for the **weights** (the `.onnx` file the user installs). Only the weights reach
+Label.
+
+- **OpenVPI's NSF-HiFiGAN family**, the vocoders most DiffSinger voicebanks name
+  (`nsf_hifigan`, `pc_nsf_hifigan`): all three releases on OpenVPI's vocoder releases page (the
+  first of 11 Dec 2022, a fine-tuned one tagged 2024.02, and PC-NSF-HiFiGAN tagged 2025.02, the
+  latest) say the pretrained models are under **Creative Commons BY-NC-SA 4.0**: credit the
+  authors, **no commercial use**, and anything made from the weights stays under the same licence.
+  The notice that travels with the files adds, in plain terms: don't sell the vocoder or charge for
+  passing it on, include the licence or a link to it, and say what you changed if you fine-tuned
+  it. The 2025.02 release also reserves further limits for some parties it lists.
+- **Community vocoders** vary. HiFiPLN's training code is MIT, but its GitHub page names no licence
+  for the trained model; LoFiVocoder's notice points to a separate licence file with "use
+  restrictions" that couldn't be read on 2 Dec. So a vocoder's licence can't be assumed from its
+  name; it has to be read from the files the user installs.
+- **Generated audio:** none of these pages says whether the NC terms also cover songs rendered
+  with the vocoder. That is the user's question to answer for their own music, not something Label
+  can decide.
+
+What this means for Label:
+
+1. **Label can't ship a vocoder.** CC BY-NC-SA is not a GPL-compatible licence, and an
+   "NC" file inside an AGPLv3 installer that anyone may sell would clash with it. This matches the
+   existing rule for voices: vocoders are user-supplied, never bundled or downloaded. Section 1
+   noted that OpenUtau falls back to "a default it knows about"; Label has no built-in default and
+   instead names the missing vocoder.
+2. **Because Label only loads a file the user chose, the weights' licence doesn't change Label's
+   own licence**, the same way a sample library's terms don't change a DAW's.
+3. **Show the terms, don't hide them.** When a voice uses a vocoder, the voice's info panel should
+   name the vocoder and show the licence or notice file found in its folder (for OpenVPI's, "CC
+   BY-NC-SA 4.0, non-commercial"), so the user can see what applies to their song. Label shouldn't
+   judge or block; it shows what the files say.
+
 ### Still to check in this section
 
-- Vocoders (NSF-HiFiGAN and others): their own licences, since users install them separately.
-- Voicebanks' own terms of use, and what Label must show or respect when loading one.
+- Voicebanks' own terms of use (character terms, commercial use, credit), and what Label must show
+  or respect when loading one.
