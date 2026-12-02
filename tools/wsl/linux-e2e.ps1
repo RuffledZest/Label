@@ -64,9 +64,11 @@ function Get-FreeMB {
 
 function Test-WslRunning { [bool](((wsl.exe --list --running --quiet) -join "").Trim()) }
 
+# The job rewrites these files while this reads them: an empty file (Get-Content gives $null) or one
+# held open for writing must read as "" rather than end the runner (it did, 2 Dec 2026).
 function Read-StateFile([string] $name) {
     $p = Join-Path $State $name
-    if (Test-Path $p) { (Get-Content $p -Raw).Trim() } else { "" }
+    try { "$(Get-Content $p -Raw -ErrorAction Stop)".Trim() } catch { "" }
 }
 
 $script:beat = 0

@@ -101,6 +101,8 @@ only=()
 [ -s "$state/only.txt" ] && only=(--only "$(tr -d '\r\n' < "$state/only.txt")")
 xvfb-run -a -s "-screen 0 1920x1080x24" node tests/e2e/run-all.mjs --no-mic --force --state "$state/e2e" "${only[@]}"
 code=$?
+# The suites' screenshots (Xvfb allows screen grabs; WSLg didn't), kept on the Windows side.
+mkdir -p "$state/shots" && cp tests/e2e/.work/*.png "$state/shots/" 2>/dev/null
 [ "$code" = 3 ] && finish 3
 stage done
 grep -q "^# fail 0" "$state/unit.txt" && grep -q "Status: SUCCESS" "$state/unit.txt" || code=1

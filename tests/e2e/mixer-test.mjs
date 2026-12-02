@@ -109,7 +109,8 @@ await sleep(1000);
 await app.send({ type: "transport.stop" });
 const ticks = await app.evaluate("window.__ticks");
 const trackPeak = Math.max(-100, ...ticks.map((tk) => Math.max(...(tk.levels?.[t.id] ?? [-100]))));
-check("per-track levels arrive while playing", trackPeak > -30, `${trackPeak.toFixed(1)} dB`);
+const lastTick = ticks.filter((tk) => tk.playing).slice(-1).map((tk) => JSON.stringify({ position: tk.position, master: tk.peakDb, levels: tk.levels }))[0] ?? "no playing tick";
+check("per-track levels arrive while playing", trackPeak > -30, `${trackPeak.toFixed(1)} dB` + (trackPeak > -30 ? "" : `; last tick ${lastTick}`));
 
 await key("x", "KeyX", 88);
 check("X closes the mixer", (await box(`document.querySelector(".mixer")`)) === null);

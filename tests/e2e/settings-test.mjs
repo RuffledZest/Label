@@ -30,7 +30,11 @@ try {
   await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: ",", code: "Comma", windowsVirtualKeyCode: 188, modifiers: 2 });
   await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: ",", code: "Comma", windowsVirtualKeyCode: 188, modifiers: 2 });
   await sleep(700);
-  check("Ctrl+, opens Audio Settings", (await app.evaluate("document.querySelector('dialog[open] h2')?.textContent")) === "Audio Settings");
+  const opened = (await app.evaluate("document.querySelector('dialog[open] h2')?.textContent ?? null")) === "Audio Settings";
+  // If not: what the page had instead (dialogs, focus, the last key it saw on Linux).
+  check("Ctrl+, opens Audio Settings", opened, opened ? "" : await app.evaluate(`JSON.stringify({
+    dialogs: [...document.querySelectorAll("dialog")].map((d) => (d.open ? "open: " : "") + (d.querySelector("h2")?.textContent ?? "?")),
+    focus: document.activeElement?.tagName + "." + document.activeElement?.className, lastKey: window.__labelKeys ?? null })`));
 
   // Choose a different buffer size through the select, like a user.
   const sizes = original.bufferSizes;

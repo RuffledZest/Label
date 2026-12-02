@@ -25,7 +25,9 @@ await app.send({ type: "project.import", paths: [path.join(scratch, "media", "Ch
 await sleep(500);
 closeWindow(); await sleep(800);
 const title = await app.evaluate("document.querySelector('dialog[open] h2')?.textContent ?? null");
-check("closing with unsaved work asks first", title === "Save changes to “Untitled”?", String(title));
+check("closing with unsaved work asks first", title === "Save changes to “Untitled”?", title !== null ? String(title) : await app.evaluate(`JSON.stringify({
+  dialogs: [...document.querySelectorAll("dialog")].map((d) => (d.open ? "open: " : "") + (d.querySelector("h2")?.textContent ?? "?")),
+  dirty: document.title })`));
 check("app is still open while asking", running());
 await app.screenshot(path.join(scratch, "quit-dialog.png"));
 await app.evaluate("[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent === \"Don't Save\").click(), true");
