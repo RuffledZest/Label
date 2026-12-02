@@ -17,9 +17,10 @@ export DISPLAY="${DISPLAY:-:0}"
 mkdir -p "$state"
 exec >> "$state/job.log" 2>&1
 
-watchdog=""
+watchdog="" memlog=""
 finish() {
   [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null
+  [ -n "$memlog" ] && kill "$memlog" 2>/dev/null
   echo "$1" > "$state/job-exit.txt"; echo "== exit $1 ($(date +%T))"; exit "$1"
 }
 stage() { echo "$1" > "$state/stage.txt"; echo "== $1 ($(date +%T))"; }
@@ -43,6 +44,15 @@ echo "== job started $(date '+%F %T') for $branch"
   done
 ) &
 watchdog=$!
+# The VM has a memory cap and no swap: log its memory and any out-of-memory kills, so a run that
+# ends without a word can be explained afterwards (WSL's own logs go when it shuts down).
+(
+  while sleep 20; do
+    echo "$(date +%T) $(free -m | awk '/^Mem:/ {print "used " $3 " MB, available " $7 " MB"}')"
+    dmesg 2>/dev/null | grep -iE "out of memory|oom-kill|killed process" | tail -n 3 | sed 's/^/  /'
+  done
+) >> "$state/vm-mem.log" 2>&1 &
+memlog=$!
 cd "$clone" || { echo "No clone at $clone"; finish 2; }
 
 stage sync
@@ -66,8 +76,9 @@ cmake --preset ci-unix > "$state/configure.log" 2>&1 || { tail -20 "$state/confi
 
 pause_if_asked build
 stage build
-# More than 2 jobs crashes the capped VM. A cut-off build just carries on next time.
-cmake --build --preset ci-unix --parallel 2 > "$state/build.log" 2>&1 \
+# One job at a time: some of JUCE's and Tracktion's files take ~1.8 GB each to compile, and two at
+# once filled the 4 GB VM (no swap) until it stalled (2 Dec 2026). A cut-off build carries on next time.
+cmake --build --preset ci-unix --parallel 1 > "$state/build.log" 2>&1 \
   || { grep -E "error:|FAILED" "$state/build.log" | head -20; finish 2; }
 tail -1 "$state/build.log"
 

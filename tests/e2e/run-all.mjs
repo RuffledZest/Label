@@ -130,7 +130,16 @@ if (shared.some((s) => !isDone(name(s)))) {
 for (const suite of shared) run(suite);
 kill();
 await sleep(1000);
-for (const suite of ownApp) run(suite);
+for (const suite of ownApp) {
+  // A suite that died part-way leaves its Label running, and every later launch would hand over to
+  // it (Label is single-instance) instead of starting: end it, and its recovery file, first.
+  if (isRunning()) {
+    kill();
+    await sleep(1000);
+    fs.rmSync(recovery, { recursive: true, force: true });
+  }
+  run(suite);
+}
 kill();
 fs.rmSync(recovery, { recursive: true, force: true });
 if (stateDir) fs.rmSync(path.join(stateDir, "current.txt"), { force: true });

@@ -48,6 +48,20 @@ const TRACK_POINTER = `(() => {
   return window.__labelPointer;
 })()`;
 
+// The page's last key event (modifiers left out: they're pressed around the key being waited for).
+const TRACK_KEYS = `(() => {
+  if (!window.__labelKeys) {
+    window.__labelKeys = { n: 0 };
+    for (const t of ["keydown", "keyup"])
+      addEventListener(t, (e) => {
+        if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+        window.__labelKeys = { n: window.__labelKeys.n + 1, t, key: e.key };
+      }, { capture: true });
+  }
+  return window.__labelKeys;
+})()`;
+const MODIFIER_KEYS = new Set(["Control_L", "Shift_L", "Alt_L", "Super_L"]);
+
 export function linuxInput() {
   let origin = null; // where the page's (0, 0) is on screen, and its pixel ratio
   let innerSize = "";
@@ -106,6 +120,17 @@ export function linuxInput() {
     await seen(evaluate, before, "pointermove", x, y);
   };
 
+  // Keys too: X doesn't wait for the page, so a test could check a shortcut's effect (L, K, X…)
+  // before WebKit had handled the key. Each key press and release waits until the page has seen it.
+  const keyCount = async (evaluate) => (await evaluate(TRACK_KEYS)).n;
+  const seenKey = async (evaluate, after, type, sym) => {
+    for (const end = Date.now() + 1000; Date.now() < end; await sleep(4)) {
+      const last = await evaluate(TRACK_KEYS);
+      if (last.n > after && last.t === type) return;
+    }
+    console.error(`linux-input: the page didn't see ${type} of ${sym}`);
+  };
+
   async function call(method, p, evaluate) {
     if (method === "Input.dispatchMouseEvent") {
       if (!origin) await calibrate(evaluate);
@@ -154,10 +179,14 @@ export function linuxInput() {
           return { result: {} };
         }
         press(p.modifiers);
+        const before = await keyCount(evaluate);
         xdo("keydown", sym);
         keysDown.add(sym);
+        if (!MODIFIER_KEYS.has(sym)) await seenKey(evaluate, before, "keydown", sym);
       } else if (p.type === "keyUp") {
+        const before = await keyCount(evaluate);
         xdo("keyup", sym);
+        if (!MODIFIER_KEYS.has(sym)) await seenKey(evaluate, before, "keyup", sym);
         keysDown.delete(sym);
         repeating.delete(sym);
         releaseAll();
@@ -165,8 +194,20 @@ export function linuxInput() {
       return { result: {} };
     }
     if (method === "Input.insertText") {
+      // DevTools' insertText is text that doesn't come from key presses (an IME or emoji panel):
+      // the page gets beforeinput/input, no keys. The page's own insertText command does the same.
+      // Typing it with xdotool instead lost characters: xdotool lends a spare key to each character
+      // missing from the keyboard (kana), and WebKit read some after the key had changed again.
       if (!origin) await calibrate(evaluate);
-      xdo("type", "--delay", 0, p.text);
+      const inserted = await evaluate(`document.execCommand("insertText", false, ${JSON.stringify(p.text)})`);
+      if (inserted !== true) {
+        // Nothing editable has focus: type it, one character at a time, each seen before the next.
+        for (const ch of p.text) {
+          const before = await keyCount(evaluate);
+          xdo("type", ch);
+          await seenKey(evaluate, before, "keyup", ch);
+        }
+      }
       return { result: {} };
     }
     // Dropping files from another app has no xdotool equivalent: those checks skip on Linux.
