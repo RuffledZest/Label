@@ -21,7 +21,10 @@ const repo = path.resolve(here, "..", "..");
 const args = process.argv.slice(2);
 const stateAt = args.indexOf("--state");
 const stateDir = stateAt >= 0 ? path.resolve(args[stateAt + 1] ?? "") : null;
-const positional = args.filter((a, i) => !a.startsWith("--") && !(stateAt >= 0 && i === stateAt + 1));
+// --only <suite,suite>: run just these (names with or without ".mjs"), e.g. while chasing one failure.
+const onlyAt = args.indexOf("--only");
+const only = onlyAt >= 0 ? new Set((args[onlyAt + 1] ?? "").split(",").map((n) => n.trim().replace(/(\.mjs)?$/, ".mjs")).filter((n) => n !== ".mjs")) : null;
+const positional = args.filter((a, i) => !a.startsWith("--") && !(stateAt >= 0 && i === stateAt + 1) && !(onlyAt >= 0 && i === onlyAt + 1));
 const exe = path.resolve(positional[0] ?? defaultApp);
 if (stateAt >= 0 && !args[stateAt + 1]) {
   console.error("--state needs a folder.");
@@ -58,6 +61,17 @@ const shared = ["engine-test.mjs", "ui-test.mjs", ["edit-test.mjs", exe], "selec
   "vst3-test.mjs", "asio-test.mjs"];
 const ownApp = ["crash-test.mjs", "dialog-test.mjs", "settings-test.mjs", "record-test.mjs", "takes-test.mjs"]
   .map((s) => [s, exe]);
+if (only) {
+  const all = [...shared, ...ownApp].map((s) => (Array.isArray(s) ? s[0] : s));
+  const unknown = [...only].filter((n) => !all.includes(n));
+  if (unknown.length) {
+    console.error(`--only: no suite named ${unknown.join(", ")}.`);
+    process.exit(2);
+  }
+  const keep = (s) => only.has(Array.isArray(s) ? s[0] : s);
+  shared.splice(0, shared.length, ...shared.filter(keep));
+  ownApp.splice(0, ownApp.length, ...ownApp.filter(keep));
+}
 
 // Finished suites' output, kept when the run has a state folder.
 const doneDir = stateDir && path.join(stateDir, "suites");

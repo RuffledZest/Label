@@ -96,7 +96,10 @@ stage e2e
 # On an X display of its own (Xvfb), not WSLg's: WSLg's windows sit on the Windows desktop and get
 # keys only while Windows gives them focus, so the owner using the PC took every key away from the
 # tests (2 Dec 2026). Pointer input needs no focus, keys do. Sound still goes to WSLg's PulseAudio.
-xvfb-run -a -s "-screen 0 1920x1080x24" node tests/e2e/run-all.mjs --no-mic --force --state "$state/e2e"
+# only.txt in the state folder (Windows side): run just these suites, comma-separated.
+only=()
+[ -s "$state/only.txt" ] && only=(--only "$(tr -d '\r\n' < "$state/only.txt")")
+xvfb-run -a -s "-screen 0 1920x1080x24" node tests/e2e/run-all.mjs --no-mic --force --state "$state/e2e" "${only[@]}"
 code=$?
 [ "$code" = 3 ] && finish 3
 stage done
