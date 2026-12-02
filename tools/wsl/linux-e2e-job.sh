@@ -99,7 +99,12 @@ stage e2e
 # only.txt in the state folder (Windows side): run just these suites, comma-separated.
 only=()
 [ -s "$state/only.txt" ] && only=(--only "$(tr -d '\r\n' < "$state/only.txt")")
-xvfb-run -a -s "-screen 0 1920x1080x24" node tests/e2e/run-all.mjs --no-mic --force --state "$state/e2e" "${only[@]}"
+# -noreset: Xvfb forgets its atoms whenever its last client leaves (each time a suite kills Label),
+# and JUCE only uses the window-manager atoms (WM_DELETE_WINDOW...) if they exist when it starts,
+# so a Label started after a reset ignored close requests. x11-close.py --prepare creates them.
+xvfb-run -a -s "-noreset -screen 0 1920x1080x24" \
+  sh -c 'python3 tests/e2e/x11-close.py --prepare && exec node tests/e2e/run-all.mjs "$@"' run-all \
+  --no-mic --force --state "$state/e2e" "${only[@]}"
 code=$?
 # The suites' screenshots (Xvfb allows screen grabs; WSLg didn't), kept on the Windows side.
 mkdir -p "$state/shots" && cp tests/e2e/.work/*.png "$state/shots/" 2>/dev/null

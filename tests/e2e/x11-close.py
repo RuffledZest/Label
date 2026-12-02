@@ -5,6 +5,12 @@ it. Used by the end-to-end tests on Linux, where WSLg's window manager has no cl
 wmctrl. Standard library only (ctypes and libX11).
 
 Usage: x11-close.py <window id>
+       x11-close.py --prepare
+
+--prepare creates the window-manager atoms (WM_PROTOCOLS, WM_DELETE_WINDOW...) on an X server that
+has no window manager (Xvfb). JUCE only looks these up if they already exist when the app starts,
+so without them it ignores every close request. Run it once on a server started with -noreset
+(else the server forgets its atoms whenever its last client leaves, e.g. between test suites).
 """
 import ctypes
 import ctypes.util
@@ -28,8 +34,13 @@ class XEvent(ctypes.Union):
     _fields_ = [("xclient", XClientMessageEvent), ("pad", ctypes.c_long * 24)]
 
 
+# Looked up by JUCE (juce_XWindowSystem_linux.cpp) only if they exist.
+WM_ATOMS = [b"WM_PROTOCOLS", b"WM_DELETE_WINDOW", b"WM_TAKE_FOCUS", b"_NET_WM_PING", b"WM_STATE", b"WM_CHANGE_STATE"]
+
+
 def main() -> int:
-    window = int(sys.argv[1], 0)
+    prepare = sys.argv[1:] == ["--prepare"]
+    window = 0 if prepare else int(sys.argv[1], 0)
     x11 = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
     x11.XOpenDisplay.restype = ctypes.c_void_p
     x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
@@ -43,6 +54,13 @@ def main() -> int:
     if not display:
         print("Can't open the X display (is DISPLAY set?).", file=sys.stderr)
         return 1
+
+    if prepare:
+        for name in WM_ATOMS:
+            x11.XInternAtom(display, name, 0)
+        x11.XFlush(display)
+        x11.XCloseDisplay(display)
+        return 0
 
     event = XEvent()
     event.xclient.type = 33  # ClientMessage
