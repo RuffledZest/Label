@@ -15,7 +15,9 @@ CoreML execution providers and for installing, plus Microsoft's DirectML overvie
 files inside `Microsoft.ML.OnnxRuntime` 1.32.0 and `Microsoft.AI.DirectML` 1.15.4. On 2 Dec 2026,
 for vocoders: OpenVPI's vocoder release notes (github.com/openvpi/vocoders, releases page), a copy
 of the original NSF-HiFiGAN's `NOTICE.txt` on Hugging Face, and the pages of two community vocoders
-(HiFiPLN on GitHub, LoFiVocoder on Hugging Face).
+(HiFiPLN on GitHub, LoFiVocoder on Hugging Face). On 3 Dec 2026, for section 6: ONNX Runtime's
+pages for the WebGPU, OpenVINO and CUDA execution providers, and GStreamer's issue #3206 on ORT's
+telemetry (ORT's own `docs/Privacy.md` couldn't be read from the cloud).
 Label learns the *file format* from it, the way OpenUtau users' voicebank folders are laid out, so
 that the same folders load in Label without conversion (feature-spec.md, "Compatibility goal"). No
 code is copied; Label's loader will be written from this description.
@@ -29,7 +31,7 @@ code is copied; Label's loader will be written from this description.
 | 3. ONNX Runtime: Windows (CPU, DirectML), macOS, Linux | Written 30 Nov, corrected 1 Dec |
 | 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | ONNX Runtime and DirectML 1 Dec, vocoders 2 Dec; voicebanks next |
 | 5. How it fits Label's render cache (`engine/vocal/core`) | To do |
-| 6. Questions for the owner | To do |
+| 6. The owner's decisions, and GPU options for later | Decisions recorded 3 Dec; more questions may follow section 5 |
 
 ---
 
@@ -412,7 +414,8 @@ ships 1.31 on the Mac. Label would pin one exact version, as it does for every o
   down with it, the same problem plugin isolation (M5 step 5) solved for VST3 and CLAP. Running
   DiffSinger in a helper process like `LabelPluginHost` would protect the song; it also costs a
   second copy of the models' memory in a helper and a shared-memory hand-off of audio. This is a
-  design choice for the owner (section 6), and the autosave rules make it worth asking.
+  design choice for the owner, and the autosave rules made it worth asking. **Decided 2 Dec
+  (section 6): yes, a helper process.**
 
 ### Getting ORT into Label's build
 
@@ -446,10 +449,12 @@ ships 1.31 on the Mac. Label would pin one exact version, as it does for every o
    mode from section 2 to keep editing quick. Nothing in this section blocks that.
 2. **The Windows GPU choice is DirectML now or Windows ML later.** DirectML is frozen and crashed
    OpenUtau unless every call is serialised; Windows ML is the supported future but not yet
-   checked for Label's build. A question for the owner in section 6.
+   checked for Label's build. **Decided 2 Dec (section 6): no DirectML.** GPU support comes later by
+   a route that doesn't send data to Microsoft.
 3. **GPU sessions need a lock and a CPU fallback** from the first day they exist.
 4. **Whether to run DiffSinger in a helper process** is the biggest design question this section
-   raises, because a GPU driver crash would otherwise lose the song.
+   raises, because a GPU driver crash would otherwise lose the song. **Decided 2 Dec (section 6):
+   yes, a helper process.**
 5. **Pin one ORT version** and check it at start, because OpenUtau's notes show that neighbouring
    versions behave very differently.
 
@@ -496,8 +501,9 @@ licence files themselves; it is a summary for planning, not legal advice.
   possibly someone who knows licences), not something to settle in a design note.
 - **The telemetry clause** is worth the owner's attention on its own, since Label is meant to be
   software that works offline and doesn't report on its user.
-- **CPU-only M6 avoids all of this**, because the CPU build of ORT needs no DirectML. Section 6
-  will put the GPU and licence questions to the owner together.
+- **CPU-only M6 avoids all of this**, because the CPU build of ORT needs no DirectML. **Decided
+  2 Dec (section 6): Label doesn't use DirectML**, so neither the licence question nor the telemetry
+  clause applies.
 
 ### Vocoders: non-commercial weights, so the user installs them, never Label
 
@@ -539,3 +545,68 @@ What this means for Label:
 
 - Voicebanks' own terms of use (character terms, commercial use, credit), and what Label must show
   or respect when loading one.
+
+---
+
+## 6. The owner's decisions, and GPU options for later
+
+### Decided (owner, 2 Dec 2026)
+
+| Question | Answer |
+|---|---|
+| Start M6 on the CPU only, on all three platforms? | **Yes.** |
+| Run DiffSinger in a helper process, like plugin isolation, so a crash in ONNX Runtime can't take the song down? | **Yes.** Section 5 plans the render cache around it. |
+| Use DirectML for the Windows GPU? | **No.** The owner wants GPU support later, but by a route that doesn't send data to Microsoft. Not urgent. |
+
+What follows from these:
+
+- **No `DirectML.dll`, and no Windows ML,** since Windows ML is Microsoft's own layer over ORT and
+  can use DirectML underneath (section 3).
+- **ORT's own telemetry needs turning off, even on the CPU.** ORT itself is Microsoft's open-source
+  library. A third-party report (GStreamer's issue #3206, read 3 Dec 2026) says, quoting ORT's
+  `docs/Privacy.md`, that the builds Microsoft publishes (not your own builds, and not those of
+  Linux distributions) may send telemetry through Windows' telemetry APIs, and it turns this off by
+  calling `Ort::Env::DisableTelemetryEvents()` on the ORT environment. ORT's `Privacy.md` itself
+  couldn't be read from the cloud, so the exact wording, whether it is on by default and the C API
+  name are still to confirm. Either way the plan is the same: Label calls `DisableTelemetryEvents`
+  once, right after creating its ORT environment (in the DiffSinger helper), and a test checks
+  that the call is there. Building ORT from source instead is the stronger option if the owner
+  wants it, at the cost of a long build (section 3).
+
+### GPU options without DirectML, for when GPU work starts
+
+Not a question for now: M6 is CPU-only. This list is here so the owner can pick when the time
+comes. Each runs inside the DiffSinger helper, with the CPU as the fallback (section 3).
+
+1. **WebGPU execution provider** (ORT's plug-in library, `onnxruntime_providers_webgpu`, shipped in
+   the NuGet package's runtime files). It talks to the GPU through Dawn, Google's open-source
+   WebGPU library, which uses **Direct3D 12 or Vulkan on Windows, Vulkan on Linux and Metal on the
+   Mac**. Direct3D 12 is part of Windows and every graphics driver, so this needs no extra
+   Microsoft download and no `DirectML.dll`. It is the only option here that is one GPU path on
+   all three platforms, and the one OpenUtau moved to on the Mac. It is also the youngest: ORT
+   1.30 or newer, two sessions running at once could crash (section 3), and its fastest mode
+   ("graph capture") needs fixed input sizes, which DiffSinger doesn't have. Dawn's licence is to
+   check when it lands.
+2. **CUDA execution provider**: NVIDIA cards only, mature and fast. ORT 1.27 and newer are built
+   for CUDA 13.0 by default (CUDA 12.8 builds exist), with cuDNN 9. CUDA and cuDNN are NVIDIA's
+   own large libraries under NVIDIA's licences (not checked), so Label would use them only if the
+   user has them installed, never ship them, as OpenUtau does on Linux (section 3).
+3. **OpenVINO execution provider**: Intel CPUs, GPUs (built-in and separate) and NPUs only, on
+   Windows and Linux. Intel now ships it as a separate plug-in (ORT's built-in OpenVINO provider is
+   deprecated), and it needs Intel's OpenVINO installed. Its licence and its C/C++ packaging are
+   still to check.
+4. **No GPU: make the CPU faster instead.** Draft mode while editing, fewer diffusion steps
+   (section 2), and tuning ORT's thread count against Label's render workers (section 3). This
+   costs nothing new and may be enough on recent CPUs; how fast is enough can only be measured on
+   the PC once M6 runs.
+
+Options 1 to 3 can live side by side, chosen in Preferences per machine, because each is a few
+lines in the one file that creates sessions (section 3).
+
+### Still to put to the owner, once section 5 is written
+
+These come up earlier in the note and haven't been asked yet. None of them blocks starting M6.
+
+- Whether Intel Macs matter for DiffSinger (ORT ships no Intel Mac build; section 3).
+- How the voice library shows DiffSinger voices and separately installed vocoders (section 1).
+
