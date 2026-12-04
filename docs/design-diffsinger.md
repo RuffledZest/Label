@@ -17,7 +17,8 @@ for vocoders: OpenVPI's vocoder release notes (github.com/openvpi/vocoders, rele
 of the original NSF-HiFiGAN's `NOTICE.txt` on Hugging Face, and the pages of two community vocoders
 (HiFiPLN on GitHub, LoFiVocoder on Hugging Face). On 3 Dec 2026, for section 6: ONNX Runtime's
 pages for the WebGPU, OpenVINO and CUDA execution providers, and GStreamer's issue #3206 on ORT's
-telemetry (ORT's own `docs/Privacy.md` couldn't be read from the cloud).
+telemetry. On 4 Dec 2026, ORT's own `Privacy.md`, read from inside the official `onnxruntime`
+1.32.0 package on PyPI (and compared with the one in 1.23.2).
 Label learns the *file format* from it, the way OpenUtau users' voicebank folders are laid out, so
 that the same folders load in Label without conversion (feature-spec.md, "Compatibility goal"). No
 code is copied; Label's loader will be written from this description.
@@ -29,9 +30,9 @@ code is copied; Label's loader will be written from this description.
 | 1. What a DiffSinger voicebank is (files and models) | Written 28 Nov |
 | 2. How a phrase becomes audio (the model chain, inputs and outputs) | Written 29 Nov |
 | 3. ONNX Runtime: Windows (CPU, DirectML), macOS, Linux | Written 30 Nov, corrected 1 Dec |
-| 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | ONNX Runtime and DirectML 1 Dec, vocoders 2 Dec; voicebanks next |
+| 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | ONNX Runtime and DirectML 1 Dec, vocoders 2 Dec, ORT privacy terms 4 Dec; voicebanks next |
 | 5. How it fits Label's render cache (`engine/vocal/core`) | To do |
-| 6. The owner's decisions, and GPU options for later | Decisions recorded 3 Dec; more questions may follow section 5 |
+| 6. The owner's decisions, and GPU options for later | Decisions recorded 3 Dec, telemetry confirmed 4 Dec; more questions may follow section 5 |
 
 ---
 
@@ -635,4 +636,8 @@ These come up earlier in the note and haven't been asked yet. None of them block
 
 - Whether Intel Macs matter for DiffSinger (ORT ships no Intel Mac build; section 3).
 - How the voice library shows DiffSinger voices and separately installed vocoders (section 1).
+- ORT's telemetry: switch it off at run time in Microsoft's official build (the environment
+  variable plus the API call), or build ORT from source with `--no_telemetry` so it isn't in the
+  library at all (longer build, and updating ORT becomes Label's job). Section 6, "What follows
+  from these".
 
