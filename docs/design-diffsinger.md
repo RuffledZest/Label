@@ -562,16 +562,34 @@ What follows from these:
 
 - **No `DirectML.dll`, and no Windows ML,** since Windows ML is Microsoft's own layer over ORT and
   can use DirectML underneath (section 3).
-- **ORT's own telemetry needs turning off, even on the CPU.** ORT itself is Microsoft's open-source
-  library. A third-party report (GStreamer's issue #3206, read 3 Dec 2026) says, quoting ORT's
-  `docs/Privacy.md`, that the builds Microsoft publishes (not your own builds, and not those of
-  Linux distributions) may send telemetry through Windows' telemetry APIs, and it turns this off by
-  calling `Ort::Env::DisableTelemetryEvents()` on the ORT environment. ORT's `Privacy.md` itself
-  couldn't be read from the cloud, so the exact wording, whether it is on by default and the C API
-  name are still to confirm. Either way the plan is the same: Label calls `DisableTelemetryEvents`
-  once, right after creating its ORT environment (in the DiffSinger helper), and a test checks
-  that the call is there. Building ORT from source instead is the stronger option if the owner
-  wants it, at the cost of a long build (section 3).
+- **ORT's own telemetry needs turning off, on every platform, even on the CPU.** Confirmed on
+  4 Dec 2026 from Microsoft's own `Privacy.md`, which ships inside the official `onnxruntime`
+  1.32.0 package on PyPI (the same file as the repository's `docs/Privacy.md`). It changed since
+  the version GStreamer's issue #3206 quoted (that one, still in the 1.23.2 package, said Windows
+  only). What 1.32.0's says, in plain terms:
+  1. **Official builds collect telemetry on Windows, Linux and macOS, and it is ON by default.**
+     Builds made for Windows apps and components (Windows ML) use Windows' own ETW telemetry; every
+     other build, including the official Windows, Linux and macOS releases, uses Microsoft's
+     cross-platform "1DS" telemetry SDK, which is built into ORT and sends trace events to
+     Microsoft over HTTPS. Custom model metadata isn't uploaded.
+  2. **Builds from source include it too** on supported platforms unless the build is told
+     otherwise (`--no_telemetry` to ORT's build script; a direct CMake build turns it on with
+     `onnxruntime_USE_TELEMETRY=ON`).
+  3. **Three ways to turn it off:** build with `--no_telemetry` (nothing to send at all); set the
+     environment variable `ORT_DISABLE_TELEMETRY=1` before ORT starts, which stops the 1DS
+     uploader, events and the stored device identifier for the whole process; or call the API
+     (C/C++ `DisableTelemetryEvents`, Python `disable_telemetry_events`), which only suppresses
+     *non-essential* events, and ORT "may already have emitted a minimal initialization event"
+     before the call.
+
+  So the call alone, the earlier plan, isn't enough. The plan now: the DiffSinger helper sets
+  `ORT_DISABLE_TELEMETRY=1` in its own environment before it loads ORT (the helper is a separate
+  process, so this touches nothing else in Label), then calls `DisableTelemetryEvents` right after
+  creating its ORT environment as a second guard; a test checks both. The stronger option is to
+  build ORT from source with `--no_telemetry`, so the code isn't there at all, at the cost of a
+  long build and keeping it up to date ourselves (section 3). Which of the two is the owner's
+  call (see the end of this section). Not checked by this agent: that the official binaries
+  behave as the file says (that needs a network capture on the PC once M6 runs).
 
 ### GPU options without DirectML, for when GPU work starts
 
