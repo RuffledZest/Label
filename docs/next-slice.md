@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 4 Dec 2026 (updated that night). A morning run reads only this file
+Written by the PC session, 4 Dec 2026 (updated 5 Dec, early morning). A morning run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`), does the first task not yet named
 "done" in a commit message on PR #9's branch (`claude/project-thread-x7yehq`), and puts
 "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -37,6 +37,8 @@ Written by the PC session, 4 Dec 2026 (updated that night). A morning run reads 
      plugin windows on Linux), PR #8 (1 Dec, a rare audio-thread crash when a song starts looping),
      PR #10 (4 Dec, Linux: non-ASCII text in the web view, opening a song in the running Label),
      PR #11 (4 Dec, the end-to-end tests run on Linux, in WSL on the owner's PC).
+     PR #12 (4 Dec, docs: the owner's M5 review and the AI assistant decisions). PR #13 (open:
+     Linux playback survives a stalled output; end-to-end green on Linux and Windows).
    - The owner reviewed M5 on 4 Dec; his results are in `docs/TESTING-NEXT.md` ("Review, 4 Dec").
    - M5 step 8 started 30 Nov with Linux (under WSL on the owner's PC); macOS not started.
    - The `node_modules` housekeeping is done: Node 26 LTS since 30 Nov; `npm audit` found 0
@@ -51,7 +53,6 @@ Written by the PC session, 4 Dec 2026 (updated that night). A morning run reads 
 - Code, CMake, CI workflows, `patches/`, `CLAUDE.md`, `docs/TESTING-NEXT.md`, `docs/plan-m5.md`.
 - GitHub Actions runs, issues, JUCE/Tracktion upstream issues, any message to the owner.
 - Topics: the Linux e2e/PR work, ONNX Runtime build work, anything about the owner's machine.
-- `docs/feature-spec.md` and `docs/TESTING-NEXT.md` while PR #12 is open.
 
 ## Quality rules
 
