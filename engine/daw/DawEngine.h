@@ -80,6 +80,20 @@ private:
     static constexpr int resumeSeconds = 2;
     void resumeStopped();
 
+    /** An open device that stops calling back (seen on Linux: ALSA through PulseAudio never
+        recovered from a stall in the machine) leaves the song silent with its playhead stuck.
+        Every checkMs the message thread looks at the callback count; when it hasn't moved for
+        stallMs, the device is closed and opened again with the same settings, and the song plays
+        on. Once per stall: a device that still doesn't call back after that is left alone until it
+        does (a stuck driver at launch is handled in the constructor). */
+    void checkForStall();
+    void restartStalledDevice();
+    te::LambdaTimer stallTimer { [this] { checkForStall(); } };
+    std::uint64_t lastBlocks = 0;
+    int stalledMs = 0;
+    bool restartedThisStall = false;
+    static constexpr int checkMs = 250, stallMs = 1000;
+
     struct CallbackCounter;
 
     std::unique_ptr<juce::PropertiesFile> settings;
