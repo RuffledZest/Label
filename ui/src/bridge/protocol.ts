@@ -441,6 +441,8 @@ export type ProjectState = {
 
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
+  /** note: the device took the settings but not exactly (a buffer size its driver rounded). */
+  "audio.set": { note?: string };
   "app.info": { name: string; version: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[]; effects: EffectType[] };
   "audio.options": { options: AudioOptions };
   "project.state": { state: ProjectState };

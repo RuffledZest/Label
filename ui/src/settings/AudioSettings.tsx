@@ -13,6 +13,7 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
   const [options, setOptions] = useState<AudioOptions | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const reply = await send({ type: "audio.options" });
@@ -28,8 +29,10 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
   const apply = async (change: Omit<Extract<Command, { type: "audio.set" }>, "type">) => {
     setBusy(true);
     setError(null);
+    setNote(null);
     const reply = await send({ type: "audio.set", ...change });
     if (!reply.ok) setError(reply.error);
+    else setNote(reply.note ?? null);
     await refresh();
     setBusy(false);
   };
@@ -139,6 +142,11 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
             </select>
           </label>
           <p className="settings-note">Smaller buffers respond faster but need more CPU; raise it if you hear crackles.</p>
+          {note && (
+            <p className="settings-note" role="status">
+              {note}
+            </p>
+          )}
 
           {current?.hasControlPanel && (
             <div className="settings-row">

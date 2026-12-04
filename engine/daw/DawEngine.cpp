@@ -542,6 +542,14 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
     if (onOutputDeviceChanged)
         onOutputDeviceChanged();
 
+    // Some drivers round a buffer size to one they can do (ALSA through PulseAudio turns 256 into
+    // 512): say so, rather than let the choice quietly jump back in the panel.
+    if (auto size = number (change["bufferSize"]); ! size.isVoid())
+        if (auto* device = dm.getCurrentAudioDevice(); device != nullptr && device->getCurrentBufferSizeSamples() != (int) size)
+            return makeObject ({ { "ok", true },
+                                 { "note", device->getName() + " plays with " + juce::String (device->getCurrentBufferSizeSamples())
+                                           + " samples: its driver doesn't do " + juce::String ((int) size) + "." } });
+
     return ok();
 }
 

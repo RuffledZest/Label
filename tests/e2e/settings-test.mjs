@@ -43,7 +43,12 @@ try {
     s.value = "${target}"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
   await sleep(1500);
   let now = await options();
-  check("buffer size changes from the panel", now.current?.bufferSize === target, `wanted ${target}, got ${now.current?.bufferSize}`);
+  // A driver may round the size (ALSA through PulseAudio does 512, not 256): then the panel says so.
+  const bufferNote = await app.evaluate(`document.querySelector('dialog[open] p[role=status]')?.textContent ?? ""`);
+  const rounded = process.platform !== "win32" && now.current?.bufferSize > 0 &&
+    bufferNote.includes(`${now.current.bufferSize} samples`) && bufferNote.includes(`doesn't do ${target}`);
+  check("buffer size changes from the panel (or the panel says what the driver chose)", now.current?.bufferSize === target || rounded,
+    `wanted ${target}, got ${now.current?.bufferSize}${bufferNote ? `; "${bufferNote}"` : ""}`);
 
   // Pick a specific output: Label stops following Windows.
   const specific = original.outputs.find((o) => o !== original.systemDefault) ?? original.outputs[0];
