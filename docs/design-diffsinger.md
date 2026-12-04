@@ -616,6 +616,41 @@ What follows from these:
   checks both. Not checked by this agent: that the official binaries behave as the file says
   (that needs a network capture on the PC).
 
+### Beyond ORT: WebView2, and Label's privacy policy
+
+Not a DiffSinger part, but it came up with ORT's telemetry. Label has no telemetry of its own
+(checked in `main`'s code on 4 Dec 2026: no analytics, crash reports stay in a local folder, no
+update check; JUCE's analytics module isn't used). The one other part that sends data is
+**WebView2 on Windows**, Microsoft's Edge engine that draws Label's UI. What Microsoft's page
+"Data privacy in WebView2" says (learn.microsoft.com, shown as last updated 14 Nov 2025, read
+4 Dec 2026), in plain terms:
+
+- **Required data, always:** WebView2 collects "required data that's necessary to maintain
+  performance and reliability", whatever the user's settings. The page doesn't list its fields.
+- **Optional data:** API and SDK usage, creation failures and WebView2-related browser events,
+  sent only when the user allows optional diagnostic data in Windows (Settings > Privacy &
+  security > Diagnostics & feedback > Diagnostic data).
+- **SmartScreen** (Microsoft's check of web addresses) is on by default. An app that keeps it on
+  "must provide notice to all users that your software includes Microsoft Defender SmartScreen,
+  and collects and sends the user's information to Microsoft", pointing to Microsoft's privacy
+  statement and Edge's privacy page.
+- **Crash dumps** from WebView2's processes go to Microsoft, unless the app turns on custom crash
+  reporting.
+
+**Decided (owner, 4 Dec 2026): keep WebView2's defaults** (SmartScreen on, crash dumps to
+Microsoft), and say so in Label's privacy policy rather than switch them off.
+
+**To do (no owner question left): a privacy policy for Label** (shown in the app and, later, by
+the installer) that says:
+1. Label itself collects and sends nothing; its crash reports stay on the user's computer.
+2. On Windows, the UI runs in Microsoft's WebView2, which sends Microsoft required diagnostic
+   data, optional diagnostic data if the user allows it in Windows' Diagnostic data setting, and
+   crash reports; it includes Microsoft Defender SmartScreen, which sends the user's information
+   to Microsoft. Links to Microsoft's privacy statement and Edge's privacy page (Microsoft asks
+   for this notice while SmartScreen stays on).
+3. ONNX Runtime (from M6): Label's own build has no telemetry (decided above).
+Who writes it and when: a docs task for a later daily run, before version one ships.
+
 ### GPU options without DirectML, for when GPU work starts
 
 Not a question for now: M6 is CPU-only. This list is here so the owner can pick when the time
