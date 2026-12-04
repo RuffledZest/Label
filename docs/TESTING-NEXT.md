@@ -13,6 +13,15 @@ Build first: `cmake --build --preset windows-debug`, then run
   Surge XT on the release build: the scan, CLAP next to VST3, and protected vs inside Label.
 - Still open: ASIO with an audio interface (you don't have one), and the older listening items.
 
+## Linux on your friend's computer (5 Dec)
+
+- [ ] **Hand over the Linux test build.** `Downloads\LabelOutputFiles\Linux AppImage (5 Dec)` has
+      `Label-0.0.1-x86_64.AppImage` (17 MB, one file, nothing to install) and `READ ME FIRST.txt`
+      for your friend: what their computer needs (Linux from 2024 on, e.g. Ubuntu 24.04; the
+      WebKitGTK package), how to run it, ten minutes of things to try and what to send back.
+      Pen drive or Google Drive is easiest. Their answers tell us whether Label plays on a real
+      Linux desktop (PipeWire), which WSL can't show.
+
 ## What I need from you (23 Oct)
 
 - [x] **Try the new plugin work** (sections below; done 4 Dec): scanning in a helper, MIDI out, CLAP. The quickest

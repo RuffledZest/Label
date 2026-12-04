@@ -1,0 +1,6 @@
+<!-- Placeholder app icon for packaging (AppImage needs one). Replace with Label's real icon. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#16171b"/>
+  <path d="M56 128 C 76 128, 80 80, 96 80 S 112 176, 128 176 S 144 64, 160 64 S 180 128, 200 128"
+        fill="none" stroke="#e8b04a" stroke-width="14" stroke-linecap="round"/>
+</svg>
