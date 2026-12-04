@@ -1,23 +1,40 @@
 // End-to-end tests: drive the real app through the WebView2 DevTools protocol.
 //
-//   node tests/e2e/run-all.mjs [path/to/Label.exe]
+//   node tests/e2e/run-all.mjs [path/to/the/app]   (Windows, or Linux with an X display: see platform.mjs)
 //
 // They close any running Label and clear its recovery file, so don't run them
 // while you have unsaved work open. Generated audio and saved songs go in tests/e2e/.work.
+//
+// --state <folder>: a run that can stop and pick up again (tools/wsl/linux-e2e.ps1 uses it to
+// pause when the PC runs low on memory). Each finished suite's output is kept in the folder; a
+// file named "pause" there stops the run before the next suite (exit code 3); running again with
+// the same folder skips the suites already done. A suite cut off part-way runs again from its start.
 import { execSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { debugEnv, port } from "./cdp.mjs";
+import { debugEnv, port, useHook, hookPort } from "./cdp.mjs";
+import { defaultApp, isRunning, kill as killApp, recoveryFolder, unitTestsFor } from "./platform.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..", "..");
-const exe = path.resolve(process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(repo, "build", "windows", "engine", "LabelApp_artefacts", "Debug", "Label.exe"));
+const args = process.argv.slice(2);
+const stateAt = args.indexOf("--state");
+const stateDir = stateAt >= 0 ? path.resolve(args[stateAt + 1] ?? "") : null;
+// --only <suite,suite>: run just these (names with or without ".mjs"), e.g. while chasing one failure.
+const onlyAt = args.indexOf("--only");
+const only = onlyAt >= 0 ? new Set((args[onlyAt + 1] ?? "").split(",").map((n) => n.trim().replace(/(\.mjs)?$/, ".mjs")).filter((n) => n !== ".mjs")) : null;
+const positional = args.filter((a, i) => !a.startsWith("--") && !(stateAt >= 0 && i === stateAt + 1) && !(onlyAt >= 0 && i === onlyAt + 1));
+const exe = path.resolve(positional[0] ?? defaultApp);
+if (stateAt >= 0 && !args[stateAt + 1]) {
+  console.error("--state needs a folder.");
+  process.exit(2);
+}
 const work = path.join(here, ".work");
-const recovery = path.join(process.env.LOCALAPPDATA, "Label", "Recovery");
+const recovery = recoveryFolder;
 
-const labelRunning = () => execSync('tasklist /FI "IMAGENAME eq Label.exe"').toString().includes("Label.exe");
-const kill = () => spawnSync("taskkill", ["/F", "/IM", "Label.exe"], { stdio: "ignore" });
+const labelRunning = () => isRunning();
+const kill = () => killApp();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (!fs.existsSync(exe)) {
@@ -37,67 +54,117 @@ try {
   process.exit(2);
 } catch {}
 
-fs.rmSync(work, { recursive: true, force: true });
-spawnSync(process.execPath, [path.join(here, "makewav.mjs"), path.join(work, "media")], { stdio: "ignore" });
+// Suites that share one running app, then suites that launch and kill the app themselves.
+const shared = ["engine-test.mjs", "ui-test.mjs", ["edit-test.mjs", exe], "selection-test.mjs", "vocal-test.mjs",
+  "pianoroll-test.mjs", "export-test.mjs", "mixer-test.mjs", "sends-test.mjs", "automation-test.mjs",
+  "m2-beat-test.mjs", "m3-song-test.mjs", "m4-editor-test.mjs", "english-test.mjs", "song-end-test.mjs",
+  "vst3-test.mjs", "asio-test.mjs"];
+const ownApp = ["crash-test.mjs", "dialog-test.mjs", "settings-test.mjs", "record-test.mjs", "takes-test.mjs"]
+  .map((s) => [s, exe]);
+if (only) {
+  const all = [...shared, ...ownApp].map((s) => (Array.isArray(s) ? s[0] : s));
+  const unknown = [...only].filter((n) => !all.includes(n));
+  if (unknown.length) {
+    console.error(`--only: no suite named ${unknown.join(", ")}.`);
+    process.exit(2);
+  }
+  const keep = (s) => only.has(Array.isArray(s) ? s[0] : s);
+  shared.splice(0, shared.length, ...shared.filter(keep));
+  ownApp.splice(0, ownApp.length, ...ownApp.filter(keep));
+}
+
+// Finished suites' output, kept when the run has a state folder.
+const doneDir = stateDir && path.join(stateDir, "suites");
+const pauseFile = stateDir && path.join(stateDir, "pause");
+const doneFile = (script) => doneDir && path.join(doneDir, script.replace(/\.mjs$/, ".txt"));
+const isDone = (script) => !!doneDir && fs.existsSync(doneFile(script));
+const resuming = !!doneDir && fs.existsSync(doneDir) && fs.readdirSync(doneDir).length > 0;
+if (doneDir) fs.mkdirSync(doneDir, { recursive: true });
+if (pauseFile) fs.rmSync(pauseFile, { force: true });
+
+// The generated audio and test voice are shared; everything else in .work belongs to one suite, so
+// a resumed run clears the rest and each suite starts as clean as in a full run.
+const media = path.join(work, "media");
+const voice = path.join(work, "voice", "Label Test Voice");
+if (resuming) {
+  for (const e of fs.existsSync(work) ? fs.readdirSync(work) : [])
+    if (e !== "media" && e !== "voice") fs.rmSync(path.join(work, e), { recursive: true, force: true });
+} else {
+  fs.rmSync(work, { recursive: true, force: true });
+}
+if (!fs.existsSync(media))
+  spawnSync(process.execPath, [path.join(here, "makewav.mjs"), media], { stdio: "ignore" });
 // The synthetic test voicebank (Label never ships real voices), written by the unit-test app.
-const unitTests = path.join(path.dirname(exe), "..", "..", "..", "tests", "LabelTests_artefacts", path.basename(path.dirname(exe)), "LabelTests.exe");
-spawnSync(unitTests, ["--make-test-voice", path.join(work, "voice", "Label Test Voice")], { stdio: "ignore" });
+if (!fs.existsSync(voice)) spawnSync(unitTestsFor(exe), ["--make-test-voice", voice], { stdio: "ignore" });
 fs.rmSync(recovery, { recursive: true, force: true });
+if (resuming) console.log(`Resuming: ${fs.readdirSync(doneDir).length} suites already done.`);
 
 const output = [];
 // LABEL_TEST_NO_MIC=1 (or --no-mic): skip the suites that open a microphone (recording, takes,
 // ASIO inputs), e.g. while the owner is using the mic in another app.
 const noMic = process.argv.includes("--no-mic") || !!process.env.LABEL_TEST_NO_MIC;
 const usesMic = new Set(["asio-test.mjs", "record-test.mjs", "takes-test.mjs"]);
-const run = (script, ...args) => {
+const name = (suite) => (Array.isArray(suite) ? suite[0] : suite);
+
+function pauseIfAsked() {
+  if (!pauseFile || !fs.existsSync(pauseFile)) return;
+  kill();
+  fs.rmSync(recovery, { recursive: true, force: true });
+  console.log(`\nPaused (asked to). ${fs.readdirSync(doneDir).length} suites done; run again with the same --state to go on.`);
+  process.exit(3);
+}
+
+function run(suite) {
+  const [script, ...extra] = Array.isArray(suite) ? suite : [suite];
+  if (isDone(script)) {
+    output.push(fs.readFileSync(doneFile(script), "utf8"));
+    return;
+  }
+  pauseIfAsked();
   if (noMic && usesMic.has(script)) {
     console.log(`\n── ${script}\nSKIP  uses the microphone (--no-mic)`);
     return;
   }
-  const r = spawnSync(process.execPath, [path.join(here, script), ...args], { encoding: "utf8" });
+  if (stateDir) fs.writeFileSync(path.join(stateDir, "current.txt"), script);
+  const r = spawnSync(process.execPath, [path.join(here, script), ...extra], { encoding: "utf8" });
   const text = (r.stdout ?? "") + (r.stderr ?? "");
   console.log(`\n── ${script}\n${text.trim()}`);
   output.push(text);
-};
+  if (doneDir) fs.writeFileSync(doneFile(script), text);
+}
 
-// Suites that share one running app.
 const env = debugEnv;
+if (shared.some((s) => !isDone(name(s)))) {
+  pauseIfAsked();
+  kill();
+  await sleep(1000);
+  spawn(exe, [], { env, detached: true, stdio: "ignore" }).unref();
+  await sleep(8000);
+}
+for (const suite of shared) run(suite);
 kill();
 await sleep(1000);
-spawn(exe, [], { env, detached: true, stdio: "ignore" }).unref();
-await sleep(8000);
-run("engine-test.mjs");
-run("ui-test.mjs");
-run("edit-test.mjs", exe);
-run("selection-test.mjs");
-run("vocal-test.mjs");
-run("pianoroll-test.mjs");
-run("export-test.mjs");
-run("mixer-test.mjs");
-run("sends-test.mjs");
-run("automation-test.mjs");
-run("m2-beat-test.mjs");
-run("m3-song-test.mjs");
-run("m4-editor-test.mjs");
-run("english-test.mjs");
-run("song-end-test.mjs");
-run("vst3-test.mjs");
-run("asio-test.mjs");
-kill();
-await sleep(1000);
-
-// Suites that launch and kill the app themselves.
-run("crash-test.mjs", exe);
-run("dialog-test.mjs", exe);
-run("settings-test.mjs", exe);
-run("record-test.mjs", exe);
-run("takes-test.mjs", exe);
+for (const suite of ownApp) {
+  // A suite that died part-way leaves its Label running, and every later launch would hand over to
+  // it (Label is single-instance) instead of starting: end it, and its recovery file, first.
+  if (isRunning()) {
+    kill();
+    await sleep(1000);
+    fs.rmSync(recovery, { recursive: true, force: true });
+  }
+  run(suite);
+}
 kill();
 fs.rmSync(recovery, { recursive: true, force: true });
+if (stateDir) fs.rmSync(path.join(stateDir, "current.txt"), { force: true });
 
 const all = output.join("\n");
 const passed = (all.match(/^PASS/gm) ?? []).length;
 const failed = (all.match(/^FAIL/gm) ?? []).length;
 const crashed = /^(Error|TypeError|.*Exception)/m.test(all);
-console.log(`\n${passed} passed, ${failed} failed${crashed ? ", a suite crashed" : ""}`);
+const summary = `${passed} passed, ${failed} failed${crashed ? ", a suite crashed" : ""}`;
+// A resumed run printed only its own suites: list every failure from the whole run.
+if (resuming) console.log(`\nAll failures in this run:\n${(all.match(/^FAIL.*$/gm) ?? ["(none)"]).join("\n")}`);
+console.log(`\n${summary}`);
+if (stateDir) fs.writeFileSync(path.join(stateDir, "result.txt"), summary + "\n");
 process.exit(failed || crashed ? 1 : 0);

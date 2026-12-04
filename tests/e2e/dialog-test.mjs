@@ -6,16 +6,14 @@ import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { connect, sleep, debugEnv } from "./cdp.mjs";
+import { closeMainWindow as closeWindow, isRunning as running, kill, recoveryFolder, untitledFolder } from "./platform.mjs";
 
 const exe = process.argv[2];
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
 const env = debugEnv;
-const running = () => { try { return execSync('tasklist /FI "IMAGENAME eq Label.exe"').toString().includes("Label.exe"); } catch { return false; } };
-const kill = () => { try { execSync("taskkill /F /IM Label.exe", { stdio: "ignore" }); } catch {} };
-const closeWindow = () => execSync(`powershell -NoProfile -Command "(Get-Process Label).CloseMainWindow() | Out-Null"`);
-const recoveryFile = path.join(process.env.LOCALAPPDATA, "Label", "Recovery", "recovery.json");
-const untitledDir = path.join(process.env.LOCALAPPDATA, "Label", "Untitled");
+const recoveryFile = path.join(recoveryFolder, "recovery.json");
+const untitledDir = untitledFolder;
 
 kill(); await sleep(1000);
 fs.rmSync(path.dirname(recoveryFile), { recursive: true, force: true });
@@ -27,7 +25,9 @@ await app.send({ type: "project.import", paths: [path.join(scratch, "media", "Ch
 await sleep(500);
 closeWindow(); await sleep(800);
 const title = await app.evaluate("document.querySelector('dialog[open] h2')?.textContent ?? null");
-check("closing with unsaved work asks first", title === "Save changes to “Untitled”?", String(title));
+check("closing with unsaved work asks first", title === "Save changes to “Untitled”?", title !== null ? String(title) : await app.evaluate(`JSON.stringify({
+  dialogs: [...document.querySelectorAll("dialog")].map((d) => (d.open ? "open: " : "") + (d.querySelector("h2")?.textContent ?? "?")),
+  dirty: document.title })`));
 check("app is still open while asking", running());
 await app.screenshot(path.join(scratch, "quit-dialog.png"));
 await app.evaluate("[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent === \"Don't Save\").click(), true");
@@ -38,6 +38,7 @@ check("discarded untitled song is cleaned up", !fs.existsSync(untitledDir) || fs
       fs.existsSync(untitledDir) ? fs.readdirSync(untitledDir).join(", ") : "");
 
 // ---- Crash, then restore through the dialog ----
+app.close();
 spawn(exe, [], { env, detached: true, stdio: "ignore" }); await sleep(8000);
 app = await connect();
 await app.send({ type: "project.import", paths: [path.join(scratch, "media", "Drums.wav")], start: 0 });
@@ -46,6 +47,7 @@ await sleep(2500);
 kill(); await sleep(1500);
 check("recovery file present before relaunch", fs.existsSync(recoveryFile));
 
+app.close();
 spawn(exe, [], { env, detached: true, stdio: "ignore" }); await sleep(8000);
 app = await connect();
 await sleep(500);

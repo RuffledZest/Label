@@ -7,14 +7,13 @@ import { execSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { connect, sleep, debugEnv } from "./cdp.mjs";
+import { isRunning as running, kill, recoveryFolder } from "./platform.mjs";
 
 const exe = process.argv[2];
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scratch = path.join(here, ".work");
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
 const env = debugEnv;
-const running = () => execSync('tasklist /FI "IMAGENAME eq Label.exe"').toString().includes("Label.exe");
-const kill = () => { try { execSync("taskkill /F /IM Label.exe", { stdio: "ignore" }); } catch {} };
 
 if (running()) {
   console.log("FAIL  Label is already running: close it first (this test would discard its unsaved work)");
@@ -24,7 +23,7 @@ if (running()) {
 fs.mkdirSync(scratch, { recursive: true });
 if (!fs.existsSync(path.join(scratch, "media", "Chord.wav")))
   spawnSync(process.execPath, [path.join(here, "makewav.mjs"), path.join(scratch, "media")], { stdio: "ignore" });
-fs.rmSync(path.join(process.env.LOCALAPPDATA, "Label", "Recovery"), { recursive: true, force: true });
+fs.rmSync(recoveryFolder, { recursive: true, force: true });
 
 spawn(exe, [], { env, detached: true, stdio: "ignore" }).unref();
 await sleep(8000);

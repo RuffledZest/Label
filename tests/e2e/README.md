@@ -1,11 +1,23 @@
 # End-to-end tests
 
-These drive the real app the way a person does: commands over the bridge, real mouse and keyboard events, real file drops. They connect through WebView2's DevTools port.
+These drive the real app the way a person does: commands over the bridge, real mouse and keyboard events, real file drops. On Windows they connect through WebView2's DevTools port.
 
 ```powershell
 cmake --build --preset windows-debug
 node tests/e2e/run-all.mjs
 ```
+
+**Linux.** WebKitGTK has no DevTools port the tests can use, so a debug build started by the tests (`LABEL_TEST_DRIVER=ws://127.0.0.1:<port>`, set by `cdp.mjs`) connects out to the test runner instead (`hook.mjs`; the page side is `ui/src/testing/testDriver.ts`; release builds never do this). Mouse and keys are real X11 input through `xdotool` (`linux-input.mjs`). Closing the window sends it the close request a window manager would (`x11-close.py`). Needs an X display (a desktop session, WSLg, or `xvfb-run`), `xdotool` and `python3`:
+
+```bash
+sudo apt install xdotool python3
+cmake --preset ci-unix && cmake --build --preset ci-unix
+node tests/e2e/run-all.mjs --no-mic
+```
+
+**Linux in WSL on a busy Windows PC:** `pwsh -File tools/wsl/linux-e2e.ps1 -Branch <branch>` builds and runs everything in WSL and pauses instead of running Windows out of memory: when free memory gets low the tests stop after the current suite (`run-all.mjs --state <folder>` keeps finished suites; a `pause` file in that folder stops the run), WSL shuts down, and the run carries on once memory has been free for a while. See the script's header for the thresholds.
+
+Dropping files from another app can't be simulated on Linux, so those two checks skip there; `asio-test` skips without ASIO. `LABEL_E2E_DRIVER=hook` runs the hook on Windows too (DevTools still does the input), which is how it's checked there. What differs between the systems (paths, finding and closing the app) is in `platform.mjs`.
 
 **They close any running Label and clear its recovery file.** Save your work first; the runner refuses to start while Label is open (pass `--force` to override).
 

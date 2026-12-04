@@ -7,15 +7,15 @@ import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { connect, sleep, debugEnv } from "./cdp.mjs";
+import { kill, recoveryFolder, untitledFolder } from "./platform.mjs";
 
 const exe = process.argv[2];
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
-const recovery = path.join(process.env.LOCALAPPDATA, "Label", "Recovery");
+const recovery = recoveryFolder;
 const journal = path.join(recovery, "Recording.json");
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
 const env = debugEnv;
 const launch = () => spawn(exe, [], { env, detached: true, stdio: "ignore" });
-const kill = () => { try { execSync("taskkill /F /IM Label.exe", { stdio: "ignore" }); } catch {} };
 const state = async (app) => (await app.send({ type: "project.state" })).state;
 const waitFor = async (fn, ms = 5000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await fn()) return true;
@@ -122,8 +122,8 @@ const level = (file) => {
 };
 const audioFolder = path.join(s.path ?? "", "audio");
 const takeFiles = s.untitled
-  ? fs.readdirSync(path.join(process.env.LOCALAPPDATA, "Label", "Untitled"))
-      .map((d) => path.join(process.env.LOCALAPPDATA, "Label", "Untitled", d, "audio"))
+  ? fs.readdirSync(untitledFolder)
+      .map((d) => path.join(untitledFolder, d, "audio"))
       .filter((d) => fs.existsSync(d))
       .flatMap((d) => fs.readdirSync(d).filter((f) => f.includes("Take")).map((f) => path.join(d, f)))
   : fs.readdirSync(audioFolder).map((f) => path.join(audioFolder, f));

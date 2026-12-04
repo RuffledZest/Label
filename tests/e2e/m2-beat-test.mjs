@@ -7,11 +7,12 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 import { connect, sleep } from "./cdp.mjs";
+import { fixturesDir } from "./platform.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scratch = path.join(here, ".work");
 const media = path.join(scratch, "m2-beat");
-const fixtures = path.resolve(here, "..", "..", "build", "windows", "tests", "fixtures");
+const fixtures = fixturesDir;
 const keepAt = process.argv[2];
 const app = await connect();
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);

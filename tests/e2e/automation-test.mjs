@@ -51,8 +51,9 @@ const lanes = (s) => s.tracks[0].automation.lanes;
 const volumeLane = (s) => lanes(s).find((l) => l.key === s.tracks[0].automation.volume);
 const unity = Math.exp(-6 / 20); // 0 dB on Tracktion's fader law
 
-// Geometry of a lane (AutomationLane.tsx): 64 px pixels per second, values between 7 px insets.
-const PPS = 64;
+// Geometry of a lane (AutomationLane.tsx): the timeline's zoom (measured below: an earlier suite
+// may have zoomed out, as selection-test does on a narrow window), values between 7 px insets.
+let PPS = 64;
 const at = (b, t, unit) => ({ x: b.left + t * PPS, y: b.top + 7 + (1 - unit) * (63 - 14) });
 
 // A sustained chord on an instrument track.
@@ -60,7 +61,19 @@ await app.send({ type: "project.new", discardChanges: true });
 const t = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
 const c = await app.send({ type: "clip.addMidi", trackId: t.id, start: 0, length: 4 });
 await app.send({ type: "clip.setNotes", id: c.id, notes: [60, 64, 67].map((pitch) => ({ pitch, start: 0, length: 8, velocity: 110 })) });
-await waitBox(`document.querySelector(".clip")`);
+// This song's clip by id: right after project.new the previous song's clip can still be drawn.
+const clipBox = () => waitBox(`document.querySelector('.clip[data-clip-id="${c.id}"]')`);
+PPS = (await clipBox()).width / 4; // the clip is 4 s long
+// Clicks snap to the finest grid step at least 14 px wide (time.ts snapStep): zoomed out as far
+// as selection-test leaves it, that's a whole bar and 0.5 s lands on 0. Zoom in until beats
+// (0.5 s) snap, keeping the 4 s the checks use inside the window.
+for (let i = 0; i < 30 && PPS < 40; i++) {
+  const b = await clipBox();
+  await app.call("Input.dispatchMouseEvent", { type: "mouseWheel", x: b.left + 20, y: b.top + b.height / 2, deltaX: 0, deltaY: -300, modifiers: 2 });
+  await sleep(150);
+  PPS = (await clipBox()).width / 4;
+}
+if (PPS < 40) throw new Error(`Couldn't zoom in far enough for beats to snap (${PPS.toFixed(1)} px/s).`);
 
 // A opens a Volume lane (no automation yet: the dashed line at the fader's value).
 await app.evaluate(`document.activeElement?.blur()`);

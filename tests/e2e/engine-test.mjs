@@ -41,7 +41,7 @@ check("redo tempo", (await app.send({ type: "edit.redo" })).ok && (await stateOf
 await sleep(800);
 s = await stateOf();
 check("peaks computed", s.tracks.every((t) => t.clips.every((c) => c.peaks.ready)));
-const peakBytes = await app.evaluate(`fetch("https://juce.backend/peaks/${s.tracks[0].clips[0].peaks.key}.bin").then(r => r.arrayBuffer()).then(b => { const f = new Float32Array(b); return [b.byteLength, f[0], f[1], f[2], f[3]]; }).catch(e => String(e))`);
+const peakBytes = await app.evaluate(`fetch(new URL("/peaks/${s.tracks[0].clips[0].peaks.key}.bin", location.href)).then(r => r.arrayBuffer()).then(b => { const f = new Float32Array(b); return [b.byteLength, f[0], f[1], f[2], f[3]]; }).catch(e => String(e))`);
 check("peaks served to the page", Array.isArray(peakBytes) && peakBytes[1] === 1 && peakBytes[2] === 48000, JSON.stringify(peakBytes));
 
 // Save as, then reopen.

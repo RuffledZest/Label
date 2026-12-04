@@ -92,7 +92,8 @@ await sleep(1200);
 await key(" ", "Space", 32);
 const heard = await app.evaluate(`window.__ticks.filter(t => t.playing).map(t => Math.max(...(t.levels?.[${JSON.stringify(t.id)}] ?? [-100])))`);
 check("Space with the piano roll open plays its notes", heard.length > 5 && Math.max(...heard) > -40 && (await rect(".piano-roll")) !== null,
-  `${heard.length} ticks, peak ${Math.max(-100, ...heard).toFixed(1)} dB`);
+  `${heard.length} ticks, peak ${Math.max(-100, ...heard).toFixed(1)} dB` +
+  (Math.max(...heard) > -40 ? "" : `; last tick ${await app.evaluate(`window.__ticks.filter(t => t.playing).slice(-1).map(t => JSON.stringify({ position: t.position, master: t.peakDb, levels: t.levels }))[0] ?? "no playing tick"`)}`));
 await key("z", "KeyZ", 90, 2);
 s = await state();
 

@@ -45,7 +45,18 @@ await sleep(300);
 // Playhead to 0 through the UI (its playhead estimate follows its own seeks, not raw commands).
 const ruler0 = await rectOf(".ruler");
 await click(ruler0.left + 1, ruler0.top + ruler0.height / 2);
-const pps = (await clipRect(a.id)).width / a.length;
+// Zoom out (Ctrl + wheel) until 30 seconds fit, so every drag below stays inside the window:
+// DevTools can point past the window's edge, a real pointer (Linux, a user) can't.
+const fitThirtySeconds = async (clip) => {
+  for (let i = 0; i < 30; i++) {
+    const box = await clipRect(clip.id);
+    if (box.left + (30 * box.width) / clip.length < (await app.evaluate("innerWidth")) - 20) return box.width / clip.length;
+    await app.call("Input.dispatchMouseEvent", { type: "mouseWheel", x: box.left + 20, y: box.top + 40, deltaX: 0, deltaY: 300, modifiers: CTRL });
+    await sleep(150);
+  }
+  throw new Error("Couldn't zoom out far enough for the drags to fit in the window.");
+};
+const pps = await fitThirtySeconds(a);
 
 // ---- Repeated paste and held keys ----------------------------------------------
 let r = await clipRect(a.id);
@@ -55,9 +66,17 @@ await key("v", "KeyV", 86, CTRL);
 await key("v", "KeyV", 86, CTRL);
 s = await state();
 check("pasting twice without moving the playhead lays the copies end to end", JSON.stringify(starts(s, 0)) === "[0,4,8,16]", JSON.stringify(starts(s, 0)));
-await key("v", "KeyV", 86, CTRL, true);
+// Holding Ctrl+V: the press pastes, the key's auto-repeats while it's held don't.
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "v", code: "KeyV", windowsVirtualKeyCode: 86, modifiers: CTRL });
+for (let i = 0; i < 3; i++)
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "v", code: "KeyV", windowsVirtualKeyCode: 86, modifiers: CTRL, autoRepeat: true });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "v", code: "KeyV", windowsVirtualKeyCode: 86, modifiers: CTRL });
+await sleep(350);
 s = await state();
-check("a held (auto-repeating) Ctrl+V doesn't paste again", s.tracks[0].clips.length === 4, JSON.stringify(starts(s, 0)));
+check("a held (auto-repeating) Ctrl+V pastes once", s.tracks[0].clips.length === 5, JSON.stringify(starts(s, 0)));
+await key("z", "KeyZ", 90, CTRL);
+s = await state();
+check("…and one Ctrl+Z takes it back", s.tracks[0].clips.length === 4, JSON.stringify(starts(s, 0)));
 
 // ---- Ctrl-click and Shift-click -------------------------------------------------
 r = await clipRect(a.id);
@@ -100,12 +119,15 @@ await app.send({ type: "project.import", paths: [path.join(scratch, "media", "Dr
 await sleep(300);
 s = await state();
 const b = clipAt(s, 1, 0);
+// Copy with the playhead at 0, then move it to 12 s: a paste goes to the playhead once it has
+// moved since the copy (else after the copies). Where the box drag left it depends on the zoom.
+const ruler = await rectOf(".ruler");
+await click(ruler.left + 1, ruler.top + ruler.height / 2);
 r = await clipRect(clipAt(s, 0, 0).id);
 await click(r.left + r.width / 2, r.top + 40);
 r = await clipRect(b.id);
 await click(r.left + r.width / 2, r.top + 40, CTRL);
 await key("c", "KeyC", 67, CTRL);
-const ruler = await rectOf(".ruler");
 await click(ruler.left + 12 * pps, ruler.top + ruler.height / 2);
 await key("v", "KeyV", 86, CTRL);
 s = await state();
@@ -125,14 +147,15 @@ const first = s.tracks[0].clips[0];
 await app.send({ type: "clip.copy", id: first.id });
 const pasted = await app.send({ type: "clip.paste", trackId: s.tracks[0].id, start: 13.07 }); // off the grid
 await sleep(300);
+const pps2 = await fitThirtySeconds(first); // a new song may start at another zoom
 r = await clipRect(first.id);
 // Drop the first clip so its end lands 0.07 s (< 10 px) before the off-grid clip's start.
-await drag(r.left + 30, r.top + 40, r.left + 30 + 9 * pps, r.top + 40);
+await drag(r.left + 30, r.top + 40, r.left + 30 + 9 * pps2, r.top + 40);
 s = await state();
 const moved = s.tracks[0].clips.find((c) => c.id === first.id);
 check("a dragged clip's end sticks to the next clip's start", Math.abs(moved.start + moved.length - 13.07) < 1e-3, `start=${moved.start}`);
 r = await clipRect(pasted.id);
-await drag(r.left + 30, r.top + 40, r.left + 30 + 6 * pps, r.top + 40, 1 /* Alt */);
+await drag(r.left + 30, r.top + 40, r.left + 30 + 6 * pps2, r.top + 40, 1 /* Alt */);
 s = await state();
 check("Alt moves freely (no snapping)", Math.abs(s.tracks[0].clips.find((c) => c.id === pasted.id).start - 19.07) < 0.05);
 
