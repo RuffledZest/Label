@@ -1,7 +1,7 @@
 // How the UI names the system's audio defaults (ui/src/settings/system.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { desktopOf, systemWords, DRIVERS } from "../../ui/src/settings/system.ts";
+import { desktopOf, systemWords, backendAddress, DRIVERS } from "../../ui/src/settings/system.ts";
 
 // The user agents of the three web views Label's UI runs in.
 const webView2 =
@@ -32,4 +32,11 @@ test("every platform's drivers have a friendly name and a note", () => {
     assert.ok(DRIVERS[driver]?.label, driver);
     assert.ok(DRIVERS[driver]?.note, driver);
   }
+});
+
+test("the engine's files are fetched from the address each web view serves them at", () => {
+  // JUCE: WebView2 serves https://juce.backend/, WebKit (macOS, Linux) juce://juce.backend/.
+  assert.equal(backendAddress("windows"), "https://juce.backend/");
+  assert.equal(backendAddress("mac"), "juce://juce.backend/");
+  assert.equal(backendAddress("linux"), "juce://juce.backend/");
 });

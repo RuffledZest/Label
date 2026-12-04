@@ -2,6 +2,7 @@
 
 #include "app/MainComponent.h"
 #include "app/NativeWindow.h"
+#include "app/SingleInstance.h"
 #include "app/Theme.h"
 #include "daw/AppFolders.h"
 
@@ -41,10 +42,26 @@ class Application final : public juce::JUCEApplication
 public:
     const juce::String getApplicationName() override       { return LABEL_PRODUCT_NAME; }
     const juce::String getApplicationVersion() override    { return LABEL_PRODUCT_VERSION; }
+   #if JUCE_LINUX || JUCE_BSD
+    // JUCE can't pass the command line on to the running app on Linux: SingleInstance does.
+    bool moreThanOneInstanceAllowed() override             { return true; }
+   #else
     bool moreThanOneInstanceAllowed() override             { return false; }
+   #endif
 
     void initialise (const juce::String& commandLine) override
     {
+       #if JUCE_LINUX || JUCE_BSD
+        singleInstance = std::make_unique<SingleInstance> ([this] (const juce::String& line) { anotherInstanceStarted (line); });
+
+        if (singleInstance->handOff (commandLine))
+        {
+            singleInstance = nullptr;
+            quit(); // the running Label opens it
+            return;
+        }
+       #endif
+
         // If Label ever crashes, leave a note saying where (Crashes\<time>.txt in Label's data
         // folder), so the owner can send it in. Unsaved work is covered by crash recovery.
         juce::SystemStats::setApplicationCrashHandler ([] (void*)
@@ -84,6 +101,9 @@ public:
             mainWindow->setVisible (false);
 
         mainWindow = nullptr;
+       #if JUCE_LINUX || JUCE_BSD
+        singleInstance = nullptr;
+       #endif
     }
     void systemRequestedQuit() override
     {
@@ -100,6 +120,9 @@ private:
     }
 
     std::unique_ptr<MainWindow> mainWindow;
+   #if JUCE_LINUX || JUCE_BSD
+    std::unique_ptr<SingleInstance> singleInstance;
+   #endif
 };
 
 } // namespace label
