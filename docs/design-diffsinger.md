@@ -32,7 +32,7 @@ code is copied; Label's loader will be written from this description.
 | 3. ONNX Runtime: Windows (CPU, DirectML), macOS, Linux | Written 30 Nov, corrected 1 Dec |
 | 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | ONNX Runtime and DirectML 1 Dec, vocoders 2 Dec, ORT privacy terms 4 Dec; voicebanks next |
 | 5. How it fits Label's render cache (`engine/vocal/core`) | To do |
-| 6. The owner's decisions, and GPU options for later | Decisions recorded 3 Dec, telemetry confirmed 4 Dec; more questions may follow section 5 |
+| 6. The owner's decisions, and GPU options for later | Decisions recorded 3 Dec, telemetry confirmed and decided 4 Dec; more questions may follow section 5 |
 
 ---
 
@@ -566,6 +566,7 @@ What this means for Label:
 | Start M6 on the CPU only, on all three platforms? | **Yes.** |
 | Run DiffSinger in a helper process, like plugin isolation, so a crash in ONNX Runtime can't take the song down? | **Yes.** Section 5 plans the render cache around it. |
 | Use DirectML for the Windows GPU? | **No.** The owner wants GPU support later, but by a route that doesn't send data to Microsoft. Not urgent. |
+| ORT's telemetry: switch it off at run time in Microsoft's build, or build ORT ourselves without it? (asked 4 Dec) | **Own build, without telemetry** (owner, 4 Dec 2026). See below. |
 
 What follows from these:
 
@@ -591,14 +592,29 @@ What follows from these:
      *non-essential* events, and ORT "may already have emitted a minimal initialization event"
      before the call.
 
-  So the call alone, the earlier plan, isn't enough. The plan now: the DiffSinger helper sets
-  `ORT_DISABLE_TELEMETRY=1` in its own environment before it loads ORT (the helper is a separate
-  process, so this touches nothing else in Label), then calls `DisableTelemetryEvents` right after
-  creating its ORT environment as a second guard; a test checks both. The stronger option is to
-  build ORT from source with `--no_telemetry`, so the code isn't there at all, at the cost of a
-  long build and keeping it up to date ourselves (section 3). Which of the two is the owner's
-  call (see the end of this section). Not checked by this agent: that the official binaries
-  behave as the file says (that needs a network capture on the PC once M6 runs).
+  So the call alone isn't enough. **The owner's pick (4 Dec 2026): Label builds ORT itself, with
+  `--no_telemetry`, so the telemetry code isn't in the library at all.** Note that a source build
+  includes telemetry unless that flag is passed (point 2), so the flag is what matters, and a
+  check in Label's build should fail if it's missing. What comes with this choice:
+  - **A long C++ build per platform** (Windows, Linux, macOS) that needs the PC or CI, so the
+    PC session (cc) does the actual build when M6 starts; the daily runs only plan it. It would be
+    fetched and built the way `cmake/lame` fetches LAME (pinned version, checksum), or built once
+    and cached.
+  - **Upkeep:** every ORT update or security fix means rebuilding on all three platforms.
+  - **GPU builds are heavier still** (CUDA or OpenVINO pull in large vendor SDKs), so whichever
+    GPU option is picked later costs more build work than with Microsoft's packages.
+  - **A chance to trim:** ORT can be built with only the operators the DiffSinger models use,
+    which makes the library smaller. How to do that with DiffSinger's models is still to check.
+  - **Licence unchanged:** ORT stays MIT, so shipping our own build is fine; its `LICENSE` and
+    `ThirdPartyNotices.txt` still ship next to it (section 4). With no telemetry code inside, the
+    privacy-notice point in section 4 doesn't arise.
+
+  **Fallback until our own build exists** (for example, early M6 work against Microsoft's
+  package): the DiffSinger helper sets `ORT_DISABLE_TELEMETRY=1` in its own environment before it
+  loads ORT (the helper is a separate process, so this touches nothing else in Label), then calls
+  `DisableTelemetryEvents` right after creating its ORT environment as a second guard; a test
+  checks both. Not checked by this agent: that the official binaries behave as the file says
+  (that needs a network capture on the PC).
 
 ### GPU options without DirectML, for when GPU work starts
 
@@ -636,8 +652,4 @@ These come up earlier in the note and haven't been asked yet. None of them block
 
 - Whether Intel Macs matter for DiffSinger (ORT ships no Intel Mac build; section 3).
 - How the voice library shows DiffSinger voices and separately installed vocoders (section 1).
-- ORT's telemetry: switch it off at run time in Microsoft's official build (the environment
-  variable plus the API call), or build ORT from source with `--no_telemetry` so it isn't in the
-  library at all (longer build, and updating ORT becomes Label's job). Section 6, "What follows
-  from these".
 
