@@ -61,7 +61,8 @@ await app.send({ type: "project.new", discardChanges: true });
 const t = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
 const c = await app.send({ type: "clip.addMidi", trackId: t.id, start: 0, length: 4 });
 await app.send({ type: "clip.setNotes", id: c.id, notes: [60, 64, 67].map((pitch) => ({ pitch, start: 0, length: 8, velocity: 110 })) });
-PPS = (await waitBox(`document.querySelector(".clip")`)).width / 4; // the clip is 4 s long
+// This song's clip by id: right after project.new the previous song's clip can still be drawn.
+PPS = (await waitBox(`document.querySelector('.clip[data-clip-id="${c.id}"]')`)).width / 4; // the clip is 4 s long
 
 // A opens a Volume lane (no automation yet: the dashed line at the fader's value).
 await app.evaluate(`document.activeElement?.blur()`);
