@@ -14,6 +14,9 @@ clone=${LABEL_WSL_CLONE:-$HOME/label}
 # Windows' PATH entries would make CMake pick Windows programs (npm.cmd).
 export PATH="$HOME/node22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export DISPLAY="${DISPLAY:-:0}"
+# JUCE builds its juceaide tool while CMake configures, with ninja's default jobs (16 compilers on
+# the owner's laptop): that filled the 3 GB VM and the OOM killer took systemd with it (5 Dec 2026).
+export CMAKE_BUILD_PARALLEL_LEVEL=1
 mkdir -p "$state"
 exec >> "$state/job.log" 2>&1
 
