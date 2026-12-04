@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 4 Dec 2026 (updated 5 Dec, afternoon). A morning run reads only this file
+Written by the PC session, 4 Dec 2026 (updated 5 Dec, evening). A morning run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`), does the first task not yet named
 "done" in a commit message on PR #9's branch (`claude/project-thread-x7yehq`), and puts
 "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -39,6 +39,7 @@ Written by the PC session, 4 Dec 2026 (updated 5 Dec, afternoon). A morning run 
      PR #11 (4 Dec, the end-to-end tests run on Linux, in WSL on the owner's PC).
      PR #12 (4 Dec, docs: the owner's M5 review and the AI assistant decisions). PR #13 (5 Dec,
      Linux playback survives a stalled output; end-to-end green on Linux and Windows).
+     PR #14 (open: the Linux AppImage, a single file for Linux users).
    - The owner reviewed M5 on 4 Dec; his results are in `docs/TESTING-NEXT.md` ("Review, 4 Dec").
    - M5 step 8 started 30 Nov with Linux (under WSL on the owner's PC); macOS not started.
    - The `node_modules` housekeeping is done: Node 26 LTS since 30 Nov; `npm audit` found 0
