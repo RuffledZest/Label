@@ -480,6 +480,14 @@ licence files themselves; it is a summary for planning, not legal advice.
 - **What Label must do:** ship ORT's `LICENSE` and `ThirdPartyNotices.txt` next to the library (the
   way `LAME-COPYING.txt` ships next to libmp3lame), and add a row to `THIRD_PARTY.md` when the
   dependency lands, not before.
+- **ORT's privacy terms (`Privacy.md`, in the same packages).** Besides the MIT licence, ORT's
+  `Privacy.md` says Microsoft's builds may collect data and send it to Microsoft, that using the
+  software counts as consent, and that an app which uses ORT's data-collection features "must
+  comply with applicable law, including providing appropriate notices to users" with a copy of
+  Microsoft's privacy statement. On a plain reading, with telemetry off (section 6) Label doesn't
+  use those features and has nothing to tell its users; that only holds while the off-switch
+  works, which is why section 6 puts a test on it. Building ORT with `--no_telemetry` would take
+  the question away entirely. Read 4 Dec 2026 from the 1.32.0 PyPI package.
 
 ### DirectML: a real licence question, avoided by CPU-only M6
 
