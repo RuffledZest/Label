@@ -4,9 +4,18 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Review, 4 Dec
+
+- **Use the release build every day:** `build\windows\engine\LabelApp_artefacts\Release\Label.exe`
+  (`cmake --build --preset windows-release`). The debug build is for tests: it's too slow to play
+  live at 96 kHz (your headphones' Windows format), so busy parts crackled. Exports were always clean.
+- Checked by you: the export report and MP3 vs WAV (below). Checked by the PC session with your
+  Surge XT on the release build: the scan, CLAP next to VST3, and protected vs inside Label.
+- Still open: ASIO with an audio interface (you don't have one), and the older listening items.
+
 ## What I need from you (23 Oct)
 
-- [ ] **Try the new plugin work** (sections below): scanning in a helper, MIDI out, CLAP. The quickest
+- [x] **Try the new plugin work** (sections below; done 4 Dec): scanning in a helper, MIDI out, CLAP. The quickest
       check: File → Plugins → Scan for Plugins, then add Surge XT (the CLAP one) to a track.
 - [ ] **Port 9222 note.** Your Chrome had remote debugging on port 9222 today, the port Label's tests
       used to drive the app, so the first test run reached Chrome instead (it only read the page;
@@ -45,8 +54,11 @@ CLAP plugins then show in + Track and + Effect like any other.
       CLAP note effect's notes reach the instrument after it. *(checked by tests with a test .clap)*
 - [x] Surge XT's CLAP (installed with your Surge XT) is found, plays, and its window opens and
       draws, running in a helper. *(checked by hand, 23 Oct)*
-- [ ] Try Surge XT (CLAP) for a while next to Surge XT (VST3): play it, open its window, change a
-      patch, save and reopen the song. Anything different between the two?
+- [x] Try Surge XT (CLAP) for a while next to Surge XT (VST3): play it, open its window, change a
+      patch, save and reopen the song. Anything different between the two? *(4 Dec: both play the
+      same level, open their window, and the CLAP song saves and reopens with Surge in a helper;
+      changing a patch not tried.
+      Exports differ a little each time in both formats: Surge starts its oscillators at random.)*
 - [x] A plugin installed in both formats is listed twice and says which is which: "Surge XT
       (Surge Synth Team, CLAP)" in + Track, "Surge XT Effects (CLAP)" in + Effect; the Plugins
       dialog shows each one's format. *(checked by tests)*
@@ -63,7 +75,9 @@ the mixer reads "crashed". Click it to reload it with its settings.
 - [x] A plugin's ⋯ menu in the mixer: **Run inside Label (faster, no crash protection)**, for a
       synth you play live from a keyboard (protected plugins add one buffer of delay, about 10 ms).
       *(checked by tests)*
-- [ ] Use Surge XT (or any plugin you get) for a while: anything slower, missing or different?
+- [x] Use Surge XT (or any plugin you get) for a while: anything slower, missing or different?
+      *(4 Dec, release build, a 5-note Surge chord: about 10% of one core while playing and a
+      0.77 s export, the same in a helper and inside Label.)*
 - [x] **Scanning is protected too (23 Oct).** File → Plugins → Scan for Plugins checks each plugin
       in a helper, in the background: a plugin that crashes or freezes while being checked is
       skipped (Label keeps running, the window stays responsive) and shows under **Skipped** with
@@ -72,8 +86,9 @@ the mixer reads "crashed". Click it to reload it with its settings.
 - [x] **MIDI out (23 Oct).** A plugin that sends MIDI (an arpeggiator, a chord or MIDI effect) now
       passes its notes to the plugin after it on the same track, as it would inside Label.
       *(checked by tests: a test plugin moves notes up an octave into the test synth)*
-- [ ] Scan your plugin folders again (Surge XT, anything new): same plugins found, nothing skipped
+- [x] Scan your plugin folders again (Surge XT, anything new): same plugins found, nothing skipped
       that works? A scan is a little slower than before (each file is checked in a helper).
+      *(4 Dec: Surge XT and Surge XT Effects, VST3 and CLAP; nothing skipped.)*
 - Not yet: MIDI from a plugin to *other* tracks (Label has no MIDI routing between tracks yet).
 
 ### MP3 export (21 Oct) — ready to try
@@ -82,7 +97,8 @@ File → Export (Ctrl+E) → Format: **MP3 (for sharing, smallest)**, then a Qua
 (libmp3lame.dll, with its licence).
 - [x] The file is an MP3, about a seventh of the WAV's size at 320 kb/s, and as loud; the report after
       the export measures it like any other. *(checked by tests)*
-- [ ] Play an exported MP3 on your phone or send it to someone: does it sound like the WAV?
+- [x] Play an exported MP3 on your phone or send it to someone: does it sound like the WAV?
+      *(owner, 4 Dec: no difference.)*
 
 ### M5 step 6: ASIO (19 Oct) — ready to try
 Audio Settings (Ctrl+,) now offers **ASIO (audio interfaces)**, the low-latency driver interfaces
@@ -113,9 +129,10 @@ File → Export (Ctrl+E) now has **Export**: the whole song, the range on the ru
       like the song? *(checked by tests)*
 - [x] **Normalise.** Choose "Streaming, −14 LUFS": the export measures −14 LUFS (or less, if its peaks
       would go over −1 dBTP). *(checked by tests)*
-- [ ] **The report.** After every export: how loud the file is (LUFS), its true peak (dBTP, yellow if
+- [x] **The report.** After every export: how loud the file is (LUFS), its true peak (dBTP, yellow if
       above −1) and its loudness range, plus a line on what Spotify/YouTube will do with it (turn it
-      down by so much, or it'll sound quieter than other songs). Does it read clearly?
+      down by so much, or it'll sound quieter than other songs). Does it read clearly? *(owner, 4 Dec:
+      read it on a WAV and an MP3 export of Amazing Grace.)*
 - Not yet: AAC, choosing which tracks get stems, master effects on stems.
 
 ### M5 step 3: Automation (19 Oct) — ready to try
