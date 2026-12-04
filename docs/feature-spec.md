@@ -79,6 +79,34 @@ Owner's idea (Oct 2026): a chat panel inside Label where a musician can ask an A
 - **Must keep:** the user stays in control. Proposed multi-step changes are previewed and confirmed, everything is undoable, nothing leaves the machine without consent, and it works with no account for people who don't want AI.
 - **Not before:** the core DAW and Vocal Editor are solid (after M4 at the earliest).
 
+### Decided with the owner (4 Dec 2026)
+
+Planned as the first milestone after version one (M0–M7).
+
+- **Bring your own AI.** Users connect their own provider and key (Claude, OpenAI, Gemini, Qwen, a
+  local model). Keys live in the system's credential store (Windows Credential Manager, the macOS
+  Keychain, the Secret Service on Linux), never in song files, and go only to the provider chosen.
+- **Two ways in.** A chat panel inside Label for most people, and a local tool server (MCP) so
+  people can connect their own agent (Claude Code, Codex, a Gemini agent) to Label. Either way the
+  AI gets Label's commands as tools and nothing else: no files, no shell, no internals.
+- **What Label provides is the studio.** Composing, arranging, mixing and editing through those
+  tools; importing an audio file from disk like a drag and drop; and, later, local analysis of an
+  audio file (tempo, key, chords, melody as MIDI, stems) that the AI can reason over, since most
+  chat models can't hear audio. Guessing which instrument or device made a sound is help, not an
+  answer.
+- **Links.** Label never inspects or refuses a pasted link: it is text for the user's AI. Label
+  ships no tool that downloads from streaming services and won't accept pull requests that add one.
+  What a user's own agent does with its own tools is up to them and their AI provider's rules.
+- **How Label talks about it:** "an AI assistant for composing, arranging and mixing", never
+  "paste a link and recreate a song". The privacy policy and terms explain that the user's AI and
+  what they make with it are theirs; have them checked by someone who knows the law before the
+  public release.
+- **Open source.** Anyone may fork Label and add what they like under the AGPL. Before the repo
+  goes public: a `CONTRIBUTING.md` line on what Label won't accept, and a note in the README that
+  forks use their own name.
+- **First slice:** the chat panel, bring-your-own key, and the AI writing tracks and notes. Audio
+  analysis is a separate, larger slice after it.
+
 ## Voice engines
 
 Both engines sit behind one interface: notes + lyrics + parameter curves in, audio out.
