@@ -39,7 +39,8 @@ try {
   // Choose a different buffer size through the select, like a user.
   const sizes = original.bufferSizes;
   const target = sizes.find((s) => s !== original.current?.bufferSize && s >= 256) ?? sizes[0];
-  await app.evaluate(`(() => { const s = [...document.querySelectorAll('dialog[open] select')][3];
+  // Found by its label: which selects the panel shows depends on the driver and device.
+  await app.evaluate(`(() => { const s = [...document.querySelectorAll('dialog[open] .settings-row')].find((r) => r.querySelector('span')?.textContent === 'Buffer size')?.querySelector('select');
     s.value = "${target}"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
   await sleep(1500);
   let now = await options();
