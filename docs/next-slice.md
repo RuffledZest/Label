@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 4 Dec 2026. A morning run reads only this file
+Written by the PC session, 4 Dec 2026 (updated that night). A morning run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`), does the first task not yet named
 "done" in a commit message on PR #9's branch (`claude/project-thread-x7yehq`), and puts
 "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -33,9 +33,11 @@ Written by the PC session, 4 Dec 2026. A morning run reads only this file
    how Label should split this for DiffSinger is a question for the owner (add that line to the
    list under "Still to put to the owner").
 3. **`docs/duet-brief.md` §3, "Where the project stands".** Replace the stale lines. Facts:
-   - Last commit on `main`: 1 Dec 2026 (PR #7). Merged since 27 Nov: PR #6 (30 Nov, first run on
-     Linux and three fixes), PR #7 (1 Dec, CLAP plugin windows on Linux), PR #8 (1 Dec, a rare
-     audio-thread crash when a song starts looping).
+   - Merged since 27 Nov: PR #6 (30 Nov, first run on Linux and three fixes), PR #7 (1 Dec, CLAP
+     plugin windows on Linux), PR #8 (1 Dec, a rare audio-thread crash when a song starts looping),
+     PR #10 (4 Dec, Linux: non-ASCII text in the web view, opening a song in the running Label),
+     PR #11 (4 Dec, the end-to-end tests run on Linux, in WSL on the owner's PC).
+   - The owner reviewed M5 on 4 Dec; his results are in `docs/TESTING-NEXT.md` ("Review, 4 Dec").
    - M5 step 8 started 30 Nov with Linux (under WSL on the owner's PC); macOS not started.
    - The `node_modules` housekeeping is done: Node 26 LTS since 30 Nov; `npm audit` found 0
      vulnerabilities and `npm ci` ran on 4 Dec.
@@ -49,6 +51,7 @@ Written by the PC session, 4 Dec 2026. A morning run reads only this file
 - Code, CMake, CI workflows, `patches/`, `CLAUDE.md`, `docs/TESTING-NEXT.md`, `docs/plan-m5.md`.
 - GitHub Actions runs, issues, JUCE/Tracktion upstream issues, any message to the owner.
 - Topics: the Linux e2e/PR work, ONNX Runtime build work, anything about the owner's machine.
+- `docs/feature-spec.md` and `docs/TESTING-NEXT.md` while PR #12 is open.
 
 ## Quality rules
 
