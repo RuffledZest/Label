@@ -73,17 +73,26 @@ function Read-StateFile([string] $name) {
 
 $script:beat = 0
 $script:pauses = 0
+# The job in WSL reads these files while we write them, and Windows refuses a write to a file another
+# process has open: try a few times, then skip this one. A missed beat is harmless (the job waits
+# 90 s); a write error ended the whole run on 4 Dec, which the job then took for a dead runner.
+function Write-StateFile([string] $name, [string] $value) {
+    for ($i = 0; $i -lt 5; $i++) {
+        try { Set-Content -Path (Join-Path $State $name) -Value $value -ErrorAction Stop; return }
+        catch { Start-Sleep -Milliseconds 200 }
+    }
+}
 # One line of JSON for whoever watches the run, and the heartbeat the job checks.
 function Set-Status([string] $phase, [string] $detail, [int] $free) {
     $script:beat++
-    Set-Content -Path (Join-Path $State "heartbeat") -Value $script:beat
+    Write-StateFile "heartbeat" $script:beat
     $status = [ordered]@{
         phase = $phase; detail = $detail; freeMB = $free; needMB = $ResumeAboveMB
         stage = Read-StateFile "stage.txt"; suite = Read-StateFile "e2e\current.txt"
         suitesDone = @(Get-ChildItem (Join-Path $State "e2e\suites") -ErrorAction SilentlyContinue).Count
         pauses = $script:pauses; branch = $Branch; updated = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
     }
-    Set-Content -Path (Join-Path $State "status.json") -Value ($status | ConvertTo-Json -Compress)
+    Write-StateFile "status.json" ($status | ConvertTo-Json -Compress)
 }
 
 # .wslconfig with the cap: memory and swap set in [wsl2] (added if missing), everything else kept.

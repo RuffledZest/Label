@@ -225,10 +225,50 @@ DawEngine::DawEngine()
         close->setProperty ("automatic", true);
         applyDeviceSettings (juce::var (close));
     }
+
+    stallTimer.startTimer (checkMs);
+}
+
+void DawEngine::checkForStall()
+{
+    const auto blocks = counter->blocks.load();
+
+    if (blocks != lastBlocks || getDeviceManager().getCurrentAudioDevice() == nullptr)
+    {
+        lastBlocks = blocks;
+        stalledMs = 0;
+        restartedThisStall = false;
+        return;
+    }
+
+    stalledMs += checkMs;
+
+    if (stalledMs >= stallMs && ! restartedThisStall)
+    {
+        restartedThisStall = true;
+        restartStalledDevice();
+    }
+}
+
+void DawEngine::restartStalledDevice()
+{
+    // The song plays on from where it stopped (Tracktion stops it when the device restarts).
+    const auto playing = playingTransports();
+    auto& dm = getDeviceManager();
+    const auto setup = dm.getAudioDeviceSetup();
+
+    DBG ("Label: " << dm.getCurrentAudioDevice()->getName() << " stopped calling back; reopening it");
+    dm.closeAudioDevice();
+
+    if (dm.setAudioDeviceSetup (setup, true).isEmpty() && dm.getCurrentAudioDevice() != nullptr)
+        routeMasterToOutputPair (outputPairOf (dm.getAudioDeviceSetup()));
+
+    resumePlayback (playing);
 }
 
 DawEngine::~DawEngine()
 {
+    stallTimer.stopTimer();
     getDeviceManager().removeAudioCallback (counter.get());
     getDeviceManager().removeChangeListener (this);
     engine.getDeviceManager().saveSettings();
@@ -501,6 +541,14 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
 
     if (onOutputDeviceChanged)
         onOutputDeviceChanged();
+
+    // Some drivers round a buffer size to one they can do (ALSA through PulseAudio turns 256 into
+    // 512): say so, rather than let the choice quietly jump back in the panel.
+    if (auto size = number (change["bufferSize"]); ! size.isVoid())
+        if (auto* device = dm.getCurrentAudioDevice(); device != nullptr && device->getCurrentBufferSizeSamples() != (int) size)
+            return makeObject ({ { "ok", true },
+                                 { "note", device->getName() + " plays with " + juce::String (device->getCurrentBufferSizeSamples())
+                                           + " samples: its driver doesn't do " + juce::String ((int) size) + "." } });
 
     return ok();
 }

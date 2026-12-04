@@ -97,9 +97,14 @@ check("L turns looping off", s.loop === false);
 await mouse("mousePressed", ruler.left + (target - 0.6) * pps, ruler.top + 10, 1);
 await mouse("mouseReleased", ruler.left + (target - 0.6) * pps, ruler.top + 10, 0);
 await sleep(300);
+// What the engine reported while this plays (printed if it doesn't stop): [ms, playing, position].
+await app.evaluate(`window.__endTicks = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__endTicks.push([Math.round(performance.now()), t.playing, Math.round(t.position * 1000) / 1000])); true`);
 await key(" ", "Space", 32);
-const stopped = await waitFor(async () => !(await app.evaluate("document.querySelector('.play-button').getAttribute('aria-pressed') === 'true'")), 3000);
-check("with looping off, playback stops at the end", stopped, `at ${await clock()}`);
+// 8 s for 0.5 s of song: an output that stalls (WSL's PulseAudio does, often) takes Label a second
+// or two to reopen, and this checks the stop, not the speed.
+const stopped = await waitFor(async () => !(await app.evaluate("document.querySelector('.play-button').getAttribute('aria-pressed') === 'true'")), 8000);
+check("with looping off, playback stops at the end", stopped, stopped ? "" :
+  `at ${await clock()}; ticks ${await app.evaluate(`JSON.stringify(window.__endTicks.filter((t, i, a) => i % 6 === 0 || i === a.length - 1).map(([ms, p, pos]) => [ms - window.__endTicks[0][0], p, pos]))`)}`);
 
 // ---- Metronome and time signature -------------------------------------------------------
 await key("k", "KeyK", 75);
