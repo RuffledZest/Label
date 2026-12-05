@@ -5,13 +5,28 @@
 #include "app/SingleInstance.h"
 #include "app/Theme.h"
 #include "daw/AppFolders.h"
+#include "daw/Log.h"
 
-#if JUCE_LINUX
- #include <sys/prctl.h>
+#if JUCE_LINUX || JUCE_BSD
+ #include <csignal>
+ #if JUCE_LINUX
+  #include <sys/prctl.h>
+ #endif
 #endif
 
 namespace label
 {
+
+#if JUCE_LINUX || JUCE_BSD
+namespace
+{
+    // Set by Ctrl+C (SIGINT) or the system's request to end (SIGTERM); a signal handler may only
+    // set a flag, so a timer on the message thread acts on it.
+    volatile std::sig_atomic_t quitSignal = 0;
+
+    extern "C" void onQuitSignal (int sig) { quitSignal = sig; }
+}
+#endif
 
 class MainWindow final : public juce::DocumentWindow
 {
@@ -78,6 +93,14 @@ public:
         juce::Logger::writeToLog (LABEL_PRODUCT_NAME " " LABEL_PRODUCT_VERSION " starting on "
                                   + juce::SystemStats::getOperatingSystemName());
 
+       #if JUCE_LINUX || JUCE_BSD
+        // JUCE quits at once on Ctrl+C, skipping Label's own quit (and SIGTERM ended the process
+        // outright). Both now keep unsaved changes for recovery and close Label properly.
+        std::signal (SIGINT, onQuitSignal);
+        std::signal (SIGTERM, onQuitSignal);
+        signalWatch.startTimer (200);
+       #endif
+
         // If Label ever crashes, leave a note saying where (Crashes\<time>.txt in Label's data
         // folder), so the owner can send it in. Unsaved work is covered by crash recovery.
         juce::SystemStats::setApplicationCrashHandler ([] (void*)
@@ -111,6 +134,10 @@ public:
     }
     void shutdown() override
     {
+       #if JUCE_LINUX || JUCE_BSD
+        signalWatch.stopTimer();
+       #endif
+
         // Hide first: tearing down the WebView while the window is on screen
         // exposes JUCE's white placeholder for a frame or two.
         if (mainWindow != nullptr)
@@ -138,6 +165,28 @@ private:
     std::unique_ptr<MainWindow> mainWindow;
    #if JUCE_LINUX || JUCE_BSD
     std::unique_ptr<SingleInstance> singleInstance;
+
+    struct SignalWatch final : juce::Timer
+    {
+        void timerCallback() override
+        {
+            if (quitSignal == 0)
+                return;
+
+            stopTimer();
+            logLine (juce::String (quitSignal == SIGINT ? "Ctrl+C" : "asked to end (SIGTERM)") + ": quitting without asking");
+
+            if (auto* app = dynamic_cast<Application*> (juce::JUCEApplication::getInstance()))
+            {
+                if (auto* content = app->getContent())
+                    content->prepareToQuitWithoutAsking();
+
+                app->quit();
+            }
+        }
+    };
+
+    SignalWatch signalWatch;
    #endif
 };
 

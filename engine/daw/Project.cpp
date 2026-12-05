@@ -2,6 +2,7 @@
 #include "daw/ProjectFormat.h"
 #include "daw/Takes.h"
 #include "daw/AppFolders.h"
+#include "daw/Log.h"
 
 namespace label
 {
@@ -154,7 +155,12 @@ juce::Result Project::save()
     const auto json = toJson();
 
     if (auto result = writeProjectFile (bundle, json); result.failed())
+    {
+        logLine ("save failed: " + result.getErrorMessage());
         return result;
+    }
+
+    logLine ("saved " + bundle.getFullPathName());
 
     savedJson = toText (json);
     return juce::Result::ok();
@@ -198,7 +204,12 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
     const auto json = toJson();
 
     if (auto result = writeProjectFile (bundle, json); result.failed())
+    {
+        logLine ("save failed: " + result.getErrorMessage());
         return result;
+    }
+
+    logLine ("saved " + bundle.getFullPathName());
 
     savedJson = toText (json);
 

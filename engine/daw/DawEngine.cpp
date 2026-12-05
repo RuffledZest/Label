@@ -1,7 +1,9 @@
 #include "daw/DawEngine.h"
+#include "daw/AppFolders.h"
 #include "daw/AudioDevices.h"
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
+#include "daw/Log.h"
 #include "daw/Recording.h"
 #include "isolation/IsolatedPlugin.h"
 
@@ -33,14 +35,24 @@ namespace
         options.filenameSuffix = ".xml";
         options.storageFormat = juce::PropertiesFile::storeAsXML;
         options.millisecondsBeforeSaving = 500;
-        return std::make_unique<juce::PropertiesFile> (options);
-    }
 
-    /** A line for Label's log, stamped with the time of day. juce::Logger prints to stderr on
-        Linux and macOS in every build (DBG doesn't in release builds). */
-    void logLine (const juce::String& text)
-    {
-        juce::Logger::writeToLog ("Label " + juce::Time::getCurrentTime().toString (false, true, true, true) + ": " + text);
+       #if JUCE_LINUX || JUCE_BSD
+        // JUCE would put it in ~/Label, a folder in the user's home; Linux keeps app settings in
+        // ~/.config (with Label's recovery and crash notes). Bring along one from an earlier build.
+        const auto file = localDataFolder().getChildFile ("Preferences.xml");
+
+        if (const auto old = options.getDefaultFile(); old.existsAsFile() && ! file.exists())
+        {
+            file.getParentDirectory().createDirectory();
+
+            if (old.moveFileTo (file) && old.getParentDirectory().getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0)
+                old.getParentDirectory().deleteFile();
+        }
+
+        return std::make_unique<juce::PropertiesFile> (file, options);
+       #else
+        return std::make_unique<juce::PropertiesFile> (options);
+       #endif
     }
 
     juce::var makeObject (std::initializer_list<std::pair<const char*, juce::var>> fields)
@@ -233,8 +245,43 @@ DawEngine::DawEngine()
         applyDeviceSettings (juce::var (close));
     }
 
+    // Linux's sound servers: two channels at 48 kHz (see fitToSoundServer).
+    if (auto setup = getDeviceManager().getAudioDeviceSetup();
+        getDeviceManager().getCurrentAudioDevice() != nullptr && fitToSoundServer (setup, getDeviceManager().getCurrentAudioDeviceType()))
+        getDeviceManager().setAudioDeviceSetup (setup, true);
+
     logOutputDevice();
     stallTimer.startTimer (checkMs);
+}
+
+bool DawEngine::fitToSoundServer (juce::AudioDeviceManager::AudioDeviceSetup& setup, const juce::String& driver) const
+{
+    // Only ALSA's bridges to a sound server (PipeWire, PulseAudio): a real interface (hw:) keeps
+    // its channels and rate, and other systems' drivers are left alone.
+    if (devices::hasOutputPairs (driver, setup.outputDeviceName))
+        return false;
+
+    auto changed = false;
+
+    // The bridge offers up to 64 channels and JUCE opens them all by default; the sound server
+    // then mixes 64 down to 2 on every block (a friend's PipeWire, 5 Dec 2026). Open the pair.
+    if (setup.useDefaultOutputChannels || setup.outputChannels.countNumberOfSetBits() != 2 || ! setup.outputChannels[0] || ! setup.outputChannels[1])
+    {
+        setup.useDefaultOutputChannels = false;
+        setup.outputChannels.clear();
+        setup.outputChannels.setRange (0, 2, true);
+        changed = true;
+    }
+
+    // Sound servers run at 48 kHz unless set otherwise; at 44.1 every block is resampled on the
+    // way out. Until the user picks a rate in Audio Settings (owner's decision, 5 Dec 2026).
+    if (settings->getDoubleValue ("chosenSampleRate", 0.0) <= 0.0 && setup.sampleRate != 48000.0)
+    {
+        setup.sampleRate = 48000.0;
+        changed = true;
+    }
+
+    return changed;
 }
 
 void DawEngine::logOutputDevice()
@@ -247,6 +294,7 @@ void DawEngine::logOutputDevice()
         const auto rate = device->getCurrentSampleRate();
         const auto buffer = device->getCurrentBufferSizeSamples();
         line = "sound output " + device->getTypeName() + " / " + device->getName()
+             + ", " + juce::String (device->getActiveOutputChannels().countNumberOfSetBits()) + " channels"
              + ", " + juce::String (juce::roundToInt (rate)) + " Hz, buffer " + juce::String (buffer)
              + (rate > 0 ? " (" + juce::String (1000.0 * buffer / rate, 1) + " ms)" : juce::String());
     }
@@ -260,6 +308,7 @@ void DawEngine::logOutputDevice()
 
 void DawEngine::checkForStall()
 {
+    logDropouts();
     const auto blocks = counter->blocks.load();
 
     if (blocks != lastBlocks || getDeviceManager().getCurrentAudioDevice() == nullptr)
@@ -277,6 +326,29 @@ void DawEngine::checkForStall()
         restartedThisStall = true;
         restartStalledDevice();
     }
+}
+
+void DawEngine::logDropouts()
+{
+    // Short gaps the stall watchdog doesn't see: the driver counts them (ALSA: xruns; -1 where a
+    // driver doesn't). A line every 10 s while they happen, nothing while the sound is clean.
+    auto* device = getDeviceManager().getCurrentAudioDevice();
+    const auto xruns = device != nullptr ? device->getXRunCount() : -1;
+
+    if (xruns >= 0 && lastXruns >= 0 && xruns > lastXruns)
+        dropoutsInWindow += xruns - lastXruns;
+
+    lastXruns = xruns;
+
+    if (++dropoutTicks * checkMs < dropoutWindowMs)
+        return;
+
+    if (dropoutsInWindow > 0)
+        logLine (juce::String (dropoutsInWindow) + " dropouts (xruns) in the last "
+                 + juce::String (dropoutWindowMs / 1000) + " s, buffer " + juce::String (device != nullptr ? device->getCurrentBufferSizeSamples() : 0));
+
+    dropoutTicks = 0;
+    dropoutsInWindow = 0;
 }
 
 void DawEngine::restartStalledDevice()
@@ -535,7 +607,10 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
     }
 
     if (auto rate = number (change["sampleRate"]); ! rate.isVoid())
+    {
         setup.sampleRate = (double) rate;
+        settings->setValue ("chosenSampleRate", (double) rate); // the user's pick wins from now on
+    }
 
     if (auto size = number (change["bufferSize"]); ! size.isVoid())
         setup.bufferSize = (int) size;
@@ -555,6 +630,8 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
     {
         setup.useDefaultOutputChannels = true;
     }
+
+    fitToSoundServer (setup, dm.getCurrentAudioDeviceType());
 
     if (const auto error = dm.setAudioDeviceSetup (setup, true); error.isNotEmpty() || dm.getCurrentAudioDevice() == nullptr)
         return revert (error.isNotEmpty() ? error : juce::String ("That output couldn't be opened, so Label kept the previous one."));
@@ -631,6 +708,7 @@ void DawEngine::followSystemDefaultOutput()
     // Keep the user's rate and buffer size (JUCE picks the nearest the new device supports).
     setup.outputDeviceName = systemDefault;
     setup.useDefaultOutputChannels = true;
+    fitToSoundServer (setup, dm.getCurrentAudioDeviceType());
 
     const auto playing = playingTransports(); // headphones plugged in mid-song: keep playing
 
