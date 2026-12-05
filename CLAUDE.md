@@ -226,6 +226,10 @@ Second test: works; on ALSA's sound-server bridges Label now opens 2 channels at
 the user picked a rate (DawEngine::fitToSoundServer; JUCE opened all 64 the bridge offers), logs
 dropouts, saves and quits (daw/Log.h), and Ctrl+C/SIGTERM keep unsaved work for recovery.
 Preferences on Linux: ~/.config/Label (JUCE's default was ~/Label).
+M5 closed 6 Dec 2026 (owner: no promise of another round with the Linux friend, move on):
+summary and carried-over items at the end of docs/plan-m5.md; macOS moved to M7 (owner, 5 Dec).
+M6 DiffSinger: plan in docs/plan-m6.md (CPU first, a helper process, our own ORT build without
+telemetry; research in docs/design-diffsinger.md on PR #9), waiting for the owner's go-ahead.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

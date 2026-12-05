@@ -4,6 +4,16 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## M5 closed, M6 next (6 Dec)
+
+- **M5 is closed** (end of `docs/plan-m5.md`: what's done and what carries over). Linux works on
+  your friend's computer apart from touchpad scrolling; the third build stays ready in case they
+  have time again. macOS is in M7, as you decided.
+- [ ] **Read `docs/plan-m6.md` and say go (or what to change).** Seven steps, CPU first, singing in
+      a helper process, our own ONNX Runtime build without telemetry, as you decided in Duet's note.
+- [ ] **Pick a DiffSinger voice and download it yourself,** with the vocoder it names (most use
+      OpenVPI's NSF-HiFiGAN; non-commercial licence). Not needed before step 5.
+
 ## Review, 4 Dec
 
 - **Use the release build every day:** `build\windows\engine\LabelApp_artefacts\Release\Label.exe`
