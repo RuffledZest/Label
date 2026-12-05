@@ -110,7 +110,7 @@ Each milestone ends with something you can open and use; no dates until M0 shows
    - Done when: Kasane Teto sings a typed lyric line in time with the M2 beat.
 5. **M4 Vocal Editor** — full-screen editor: lyrics panel, paste-lyrics-to-notes, phoneme display, auto-pitch strength, pitch curve drawing, vibrato, volume/gender/tension/breathiness curves, continuous audition.
    - Done when: a whole verse can be tuned to sound natural without leaving the editor.
-6. **M5 Pro DAW** — recording + comping, automation modes, stem export, CLAP, ASIO, plugin crash isolation, macOS and Linux builds with CI.
-7. **M6 DiffSinger** — ONNX Runtime, DiffSinger voicebank loading, GPU rendering.
+6. **M5 Pro DAW** — recording + comping, automation modes, stem export, CLAP, ASIO, plugin crash isolation, Linux build with CI (macOS moved to M7, owner 5 Dec 2026). Closed 6 Dec 2026.
+7. **M6 DiffSinger** — ONNX Runtime (our own build, no telemetry), DiffSinger voicebank loading, rendering in a helper process; CPU first, GPU later without DirectML (owner, 2 Dec 2026). Plan: docs/plan-m6.md.
    - Done when: Adachi Rei DS sings the same project as M3.
-8. **M7 Plugin** — vocal engine as a VST3/CLAP plugin for other DAWs.
+8. **M7 Plugin** — vocal engine as a VST3/CLAP plugin for other DAWs. Also macOS: CoreAudio, signing, DMG (moved from M5).
