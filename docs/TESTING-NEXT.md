@@ -28,6 +28,14 @@ Build first: `cmake --build --preset windows-debug`, then run
       and its zip: same steps, plus what to do if the window is still blank, a count of the
       watchdog's "reopening" lines in the log (step 4), and how smooth the UI feels with software
       drawing (step 9).
+      **Result (5 Dec evening):** the window loads (3 s), notes play, export is right, clean at a
+      512 buffer; dropouts at 128 (64 channels at 44.1 kHz through PipeWire), no scrolling (a
+      mouse wheel scrolls in our X11 test, so likely the touchpad), and the song file lacked the
+      notes added after one save (Label deletes recovery only for "Don't Save" or nothing unsaved).
+- [ ] **Third Linux build for your friend.** `Downloads\LabelOutputFiles\Label-Linux-test-5Dec-third.zip`:
+      2 channels at 48 kHz on PipeWire, dropouts/saves/quits in the log, Ctrl+C keeps work,
+      preferences in ~/.config/Label. Its READ ME asks only about scrolling (touchpad, mouse,
+      GDK_CORE_DEVICE_EVENTS=1), small buffers, Save then reopen, and Ctrl+C then restore.
 
 ## What I need from you (23 Oct)
 

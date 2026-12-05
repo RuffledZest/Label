@@ -3,6 +3,7 @@
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
 #include "daw/SongEnd.h"
+#include "daw/Log.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -2596,11 +2597,15 @@ void Session::prepareToQuit (bool keepUnsavedChanges)
 {
     stopTimer();
 
+    // Say which way the song went, so a tester's log answers "was it saved?".
     if (keepUnsavedChanges)
     {
+        logLine (hasUnsavedChanges() ? "quitting: unsaved changes kept for recovery at the next start" : "quitting: nothing unsaved");
         writeRecoveryIfNeeded();
         return;
     }
+
+    logLine (hasUnsavedChanges() ? "quitting: unsaved changes discarded (Don't Save)" : "quitting: nothing unsaved");
 
     recovery::clear();
 

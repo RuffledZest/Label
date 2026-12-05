@@ -2,6 +2,7 @@
 #include "app/NativeWindow.h"
 #include "app/Theme.h"
 #include "daw/AppFolders.h"
+#include "daw/Log.h"
 
 #if JUCE_LINUX
  #include <dlfcn.h>
@@ -15,11 +16,6 @@ namespace
     juce::File webViewDataFolder()
     {
         return localDataFolder().getChildFile ("WebView");
-    }
-
-    void logLine (const juce::String& text)
-    {
-        juce::Logger::writeToLog ("Label " + juce::Time::getCurrentTime().toString (false, true, true, true) + ": " + text);
     }
 
     /** Why the web view can't run on this computer, or empty if it can. On Linux JUCE draws the
@@ -122,7 +118,7 @@ MainComponent::MainComponent()
     startupCover.problem = webViewProblem();
 
     if (startupCover.problem.isNotEmpty())
-        logLine (startupCover.problem.replace ("\n\n", " ").replace ("\n", "; "));
+        logLine (startupCover.problem.replace (":\n", ": ").replace ("\n\n", " ").replace ("\n", "; "));
 
     // Never leave the window blank if the UI fails to load or report in.
     juce::Timer::callAfterDelay (3000, [safe = juce::Component::SafePointer (this)]
@@ -160,6 +156,11 @@ void MainComponent::openFromCommandLine (const juce::String& commandLine)
         if (juce::File::isAbsolutePath (arg) && Session::songBundleFor (juce::File (arg)) != juce::File())
             return session.requestOpen (juce::File (arg));
     }
+}
+
+void MainComponent::prepareToQuitWithoutAsking()
+{
+    session.prepareToQuit (true);
 }
 
 bool MainComponent::requestQuit()

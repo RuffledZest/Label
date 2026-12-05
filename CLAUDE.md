@@ -222,6 +222,10 @@ GTK/WebKitGTK by -dev-only names; patches/juce/0003 uses the runtime names (as J
 MainComponent shows what's missing instead of white. Label logs its sound output, watchdog
 reopens and "window loaded" with juce::Logger (DBG is gone in release builds). Rule learned:
 test an AppImage on a Linux without -dev packages before it leaves (WSL distro LabelClean).
+Second test: works; on ALSA's sound-server bridges Label now opens 2 channels at 48 kHz unless
+the user picked a rate (DawEngine::fitToSoundServer; JUCE opened all 64 the bridge offers), logs
+dropouts, saves and quits (daw/Log.h), and Ctrl+C/SIGTERM keep unsaved work for recovery.
+Preferences on Linux: ~/.config/Label (JUCE's default was ~/Label).
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

@@ -109,6 +109,15 @@ private:
     void logOutputDevice();
     juce::String lastLoggedDevice;
 
+    /** A line every dropoutWindowMs while the driver reports dropouts (ALSA xruns), with how many. */
+    void logDropouts();
+    int lastXruns = -1, dropoutTicks = 0, dropoutsInWindow = 0;
+    static constexpr int dropoutWindowMs = 10000;
+
+    /** On Linux's ALSA bridges to a sound server (PipeWire, PulseAudio): open two output channels
+        (not the 64 offered) at 48 kHz unless the user chose a rate. Returns true if it changed setup. */
+    bool fitToSoundServer (juce::AudioDeviceManager::AudioDeviceSetup&, const juce::String& driver) const;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DawEngine)
 };
 

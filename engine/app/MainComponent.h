@@ -24,6 +24,10 @@ public:
         about unsaved work and will confirm the quit itself. */
     bool requestQuit();
 
+    /** Quitting without asking (Ctrl+C in a terminal, or the system ending Label): unsaved
+        changes go to the recovery file, offered back at the next start. */
+    void prepareToQuitWithoutAsking();
+
     /** Opens a song named on the command line (e.g. "Label.exe "C:\Songs\My Song.label""). */
     void openFromCommandLine (const juce::String& commandLine);
 
