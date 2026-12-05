@@ -1,13 +1,13 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 4 Dec 2026 (updated 5 Dec, evening). A morning run reads only this file
+Written by the PC session, 4 Dec 2026 (updated 6 Dec). A morning run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`), does the first task not yet named
 "done" in a commit message on PR #9's branch (`claude/project-thread-x7yehq`), and puts
 "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
 
 ## Ready tasks, in order
 
-1. **`docs/design-diffsinger.md`: start section 5.** Add `## 5. How it fits Label's render cache`
+1. **(done 5 Dec) `docs/design-diffsinger.md`: start section 5.** Add `## 5. How it fits Label's render cache`
    (with its `---` separator) between the end of section 4 and `## 6.`, and under it
    `### What the render cache does today`, in plain terms. Facts (from `engine/vocal/core`):
    - One `TrackRenderer` per vocal track; one shared `VocalEngine` per app holds a worker thread
@@ -39,13 +39,17 @@ Written by the PC session, 4 Dec 2026 (updated 5 Dec, evening). A morning run re
      PR #11 (4 Dec, the end-to-end tests run on Linux, in WSL on the owner's PC).
      PR #12 (4 Dec, docs: the owner's M5 review and the AI assistant decisions). PR #13 (5 Dec,
      Linux playback survives a stalled output; end-to-end green on Linux and Windows).
-     PR #14 (open: the Linux AppImage, a single file for Linux users).
+     PR #14 (5 Dec, the Linux AppImage, a single file for Linux users). PR #15 (5 Dec, the
+     AppImage finds GTK/WebKitGTK on a normal Linux, not only with -dev packages). PR #16 (6 Dec,
+     Linux: 2 channels at 48 kHz on PipeWire, dropouts and saves in the log, Ctrl+C keeps work).
    - The owner reviewed M5 on 4 Dec; his results are in `docs/TESTING-NEXT.md` ("Review, 4 Dec").
-   - M5 step 8 started 30 Nov with Linux (under WSL on the owner's PC); macOS not started.
+   - M5 closed 6 Dec 2026: Linux ran on a friend's Linux Mint desktop; macOS moved to M7 (owner,
+     5 Dec). The M6 plan is `docs/plan-m6.md` on branch `pc/m5-close`, waiting for the owner.
    - The `node_modules` housekeeping is done: Node 26 LTS since 30 Nov; `npm audit` found 0
      vulnerabilities and `npm ci` ran on 4 Dec.
+   Also put "M6 DiffSinger, waiting for the owner's go-ahead" as the brief's current milestone.
    Also change §1's first lines: morning runs read only `docs/next-slice.md` and open the brief
-   only when a task there says so. Done when: the heading date reads 4 Dec 2026, the "Pending
+   only when a task there says so. Done when: the heading date reads 6 Dec 2026, the "Pending
    housekeeping" paragraph is gone, and nothing else in the brief changed.
 
 ## Off-limits
