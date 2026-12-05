@@ -36,6 +36,13 @@ namespace
         return std::make_unique<juce::PropertiesFile> (options);
     }
 
+    /** A line for Label's log, stamped with the time of day. juce::Logger prints to stderr on
+        Linux and macOS in every build (DBG doesn't in release builds). */
+    void logLine (const juce::String& text)
+    {
+        juce::Logger::writeToLog ("Label " + juce::Time::getCurrentTime().toString (false, true, true, true) + ": " + text);
+    }
+
     juce::var makeObject (std::initializer_list<std::pair<const char*, juce::var>> fields)
     {
         auto* object = new juce::DynamicObject();
@@ -226,7 +233,29 @@ DawEngine::DawEngine()
         applyDeviceSettings (juce::var (close));
     }
 
+    logOutputDevice();
     stallTimer.startTimer (checkMs);
+}
+
+void DawEngine::logOutputDevice()
+{
+    auto* device = getDeviceManager().getCurrentAudioDevice();
+    juce::String line = "no sound output open";
+
+    if (device != nullptr)
+    {
+        const auto rate = device->getCurrentSampleRate();
+        const auto buffer = device->getCurrentBufferSizeSamples();
+        line = "sound output " + device->getTypeName() + " / " + device->getName()
+             + ", " + juce::String (juce::roundToInt (rate)) + " Hz, buffer " + juce::String (buffer)
+             + (rate > 0 ? " (" + juce::String (1000.0 * buffer / rate, 1) + " ms)" : juce::String());
+    }
+
+    if (line != lastLoggedDevice)
+    {
+        lastLoggedDevice = line;
+        logLine (line);
+    }
 }
 
 void DawEngine::checkForStall()
@@ -257,12 +286,15 @@ void DawEngine::restartStalledDevice()
     auto& dm = getDeviceManager();
     const auto setup = dm.getAudioDeviceSetup();
 
-    DBG ("Label: " << dm.getCurrentAudioDevice()->getName() << " stopped calling back; reopening it");
+    logLine (dm.getCurrentAudioDevice()->getName() + " stopped playing for "
+             + juce::String (stalledMs) + " ms; reopening it");
     dm.closeAudioDevice();
 
     if (dm.setAudioDeviceSetup (setup, true).isEmpty() && dm.getCurrentAudioDevice() != nullptr)
         routeMasterToOutputPair (outputPairOf (dm.getAudioDeviceSetup()));
 
+    logLine (dm.getCurrentAudioDevice() != nullptr ? "reopened " + dm.getCurrentAudioDevice()->getName()
+                                                    : juce::String ("couldn't reopen the sound output"));
     resumePlayback (playing);
 }
 
@@ -559,6 +591,7 @@ void DawEngine::changeListenerCallback (juce::ChangeBroadcaster*)
     followSystemDefaultOutput();
 
     // Only tell the UI about real changes; the device manager broadcasts often.
+    logOutputDevice();
     const auto description = juce::JSON::toString (describeOutputDevice(), true);
 
     if (description != lastDescribedDevice)

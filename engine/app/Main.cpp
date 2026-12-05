@@ -6,6 +6,10 @@
 #include "app/Theme.h"
 #include "daw/AppFolders.h"
 
+#if JUCE_LINUX
+ #include <sys/prctl.h>
+#endif
+
 namespace label
 {
 
@@ -51,16 +55,28 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+       #if JUCE_LINUX
+        // Started from an AppImage the process is called "AppRun"; name it so ps, pkill and
+        // system monitors find it.
+        prctl (PR_SET_NAME, LABEL_PRODUCT_NAME, 0, 0, 0);
+       #endif
+
        #if JUCE_LINUX || JUCE_BSD
         singleInstance = std::make_unique<SingleInstance> ([this] (const juce::String& line) { anotherInstanceStarted (line); });
 
         if (singleInstance->handOff (commandLine))
         {
+            // Say so: otherwise a second launch looks like nothing happened.
+            juce::Logger::writeToLog (LABEL_PRODUCT_NAME " is already running, so this start was handed to it "
+                                      "(its window comes to the front). To start afresh, close that one first.");
             singleInstance = nullptr;
             quit(); // the running Label opens it
             return;
         }
        #endif
+
+        juce::Logger::writeToLog (LABEL_PRODUCT_NAME " " LABEL_PRODUCT_VERSION " starting on "
+                                  + juce::SystemStats::getOperatingSystemName());
 
         // If Label ever crashes, leave a note saying where (Crashes\<time>.txt in Label's data
         // folder), so the owner can send it in. Unsaved work is covered by crash recovery.

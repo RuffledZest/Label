@@ -43,6 +43,9 @@ private:
     {
         StartupCover();
         void paint (juce::Graphics&) override;
+
+        /** Shown instead of the UI when the web view can't run (e.g. WebKitGTK missing on Linux). */
+        juce::String problem;
     };
 
     StartupCover startupCover;

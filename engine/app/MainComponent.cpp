@@ -3,6 +3,10 @@
 #include "app/Theme.h"
 #include "daw/AppFolders.h"
 
+#if JUCE_LINUX
+ #include <dlfcn.h>
+#endif
+
 namespace label
 {
 
@@ -11,6 +15,53 @@ namespace
     juce::File webViewDataFolder()
     {
         return localDataFolder().getChildFile ("WebView");
+    }
+
+    void logLine (const juce::String& text)
+    {
+        juce::Logger::writeToLog ("Label " + juce::Time::getCurrentTime().toString (false, true, true, true) + ": " + text);
+    }
+
+    /** Why the web view can't run on this computer, or empty if it can. On Linux JUCE draws the
+        UI with WebKitGTK, loaded at run time; when a library is missing JUCE leaves the window
+        white and says nothing. The names are the ones JUCE opens (patches/juce/0003). */
+    juce::String webViewProblem()
+    {
+       #if JUCE_LINUX
+        const auto loads = [] (const char* name)
+        {
+            // RTLD_NODELETE: JUCE opens the same libraries right after; never unload GTK.
+            if (auto* handle = dlopen (name, RTLD_LAZY | RTLD_LOCAL | RTLD_NODELETE))
+            {
+                dlclose (handle);
+                return true;
+            }
+
+            return false;
+        };
+
+        juce::StringArray missing;
+
+        for (auto* name : { "libgtk-3.so.0", "libglib-2.0.so.0" })
+            if (! loads (name))
+                missing.add (name);
+
+        const auto webkit41 = loads ("libwebkit2gtk-4.1.so.0") && loads ("libjavascriptcoregtk-4.1.so.0") && loads ("libsoup-3.0.so.0");
+        const auto webkit40 = ! webkit41 && loads ("libwebkit2gtk-4.0.so.37") && loads ("libjavascriptcoregtk-4.0.so.18") && loads ("libsoup-2.4.so.1");
+
+        if (! webkit41 && ! webkit40)
+            missing.add ("WebKitGTK 4.1 (libwebkit2gtk-4.1.so.0)");
+
+        if (! missing.isEmpty())
+            return LABEL_PRODUCT_NAME " can't show its window: it needs " + missing.joinIntoString (", ")
+                   + ", which this computer doesn't have.\n\n"
+                     "Install it, then start " LABEL_PRODUCT_NAME " again:\n"
+                     "Ubuntu, Mint, Debian:  sudo apt install libwebkit2gtk-4.1-0\n"
+                     "Fedora:  sudo dnf install webkit2gtk4.1\n"
+                     "Arch:  sudo pacman -S webkit2gtk-4.1";
+       #endif
+
+        return {};
     }
 }
 
@@ -59,15 +110,31 @@ MainComponent::MainComponent()
 
     webView = std::make_unique<juce::WebBrowserComponent> (bridge.addTo (options));
     bridge.attach (*webView);
-    bridge.onUiReady = [this] { revealWebView(); };
+    bridge.onUiReady = [this]
+    {
+        logLine ("window loaded");
+        revealWebView();
+    };
     addChildComponent (*webView); // hidden; JUCE still creates and loads the browser
     addAndMakeVisible (startupCover);
+
+    // A web view that can't run would leave the window white: say why, in the window and the log.
+    startupCover.problem = webViewProblem();
+
+    if (startupCover.problem.isNotEmpty())
+        logLine (startupCover.problem.replace ("\n\n", " ").replace ("\n", "; "));
 
     // Never leave the window blank if the UI fails to load or report in.
     juce::Timer::callAfterDelay (3000, [safe = juce::Component::SafePointer (this)]
     {
         if (safe != nullptr)
             safe->revealWebView();
+    });
+
+    juce::Timer::callAfterDelay (15000, [safe = juce::Component::SafePointer (this)]
+    {
+        if (safe != nullptr && ! safe->bridge.isUiReady())
+            logLine ("the window still hasn't loaded after 15 s");
     });
 
    #if defined (LABEL_UI_DEV_SERVER_URL)
@@ -122,7 +189,7 @@ void MainComponent::resized()
 
 void MainComponent::revealWebView()
 {
-    if (webView->isVisible())
+    if (webView->isVisible() || startupCover.problem.isNotEmpty())
         return;
 
     webView->setVisible (true);
@@ -138,6 +205,14 @@ MainComponent::StartupCover::StartupCover()
 void MainComponent::StartupCover::paint (juce::Graphics& g)
 {
     g.fillAll (theme::surface0);
+
+    if (problem.isNotEmpty())
+    {
+        g.setColour (theme::text);
+        g.setFont (juce::FontOptions (16.0f));
+        g.drawFittedText (problem, getLocalBounds().reduced (48).withSizeKeepingCentre (std::min (640, getWidth() - 96), 240),
+                          juce::Justification::centredLeft, 12);
+    }
 }
 
 } // namespace label
