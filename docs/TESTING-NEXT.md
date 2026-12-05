@@ -21,6 +21,13 @@ Build first: `cmake --build --preset windows-debug`, then run
       WebKitGTK package), how to run it, ten minutes of things to try and what to send back.
       Pen drive or Google Drive is easiest. Their answers tell us whether Label plays on a real
       Linux desktop (PipeWire), which WSL can't show.
+      **Result (5 Dec):** blank white window on Linux Mint 22.2, so the test stopped at step 1.
+      Cause: JUCE asked for GTK/WebKitGTK by the names only the -dev packages install (fixed by
+      patches/juce/0003). Checked on a clean Ubuntu 24.04 with no -dev packages before sending again.
+- [ ] **Second Linux build for your friend.** `Downloads\LabelOutputFiles\Linux AppImage (5 Dec, second)`
+      and its zip: same steps, plus what to do if the window is still blank, a count of the
+      watchdog's "reopening" lines in the log (step 4), and how smooth the UI feels with software
+      drawing (step 9).
 
 ## What I need from you (23 Oct)
 

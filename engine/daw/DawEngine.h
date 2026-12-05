@@ -103,6 +103,12 @@ private:
     bool followSystemOutput = true;
     juce::String lastDescribedDevice;
 
+    /** One line in Label's log (the terminal on Linux and macOS) whenever the output device,
+        its rate or its buffer changes, so a tester's log says what Label played through even
+        when the window can't. */
+    void logOutputDevice();
+    juce::String lastLoggedDevice;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DawEngine)
 };
 
