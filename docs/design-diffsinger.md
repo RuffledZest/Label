@@ -31,7 +31,7 @@ code is copied; Label's loader will be written from this description.
 | 2. How a phrase becomes audio (the model chain, inputs and outputs) | Written 29 Nov |
 | 3. ONNX Runtime: Windows (CPU, DirectML), macOS, Linux | Written 30 Nov, corrected 1 Dec |
 | 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | ONNX Runtime and DirectML 1 Dec, vocoders 2 Dec, ORT privacy terms 4 Dec; voicebanks next |
-| 5. How it fits Label's render cache (`engine/vocal/core`) | To do |
+| 5. How it fits Label's render cache (`engine/vocal/core`) | Started 5 Dec: the cache today |
 | 6. The owner's decisions, and GPU options for later | Decisions recorded 3 Dec, telemetry confirmed and decided 4 Dec; more questions may follow section 5 |
 
 ---
@@ -554,6 +554,30 @@ What this means for Label:
 
 - Voicebanks' own terms of use (character terms, commercial use, credit), and what Label must show
   or respect when loading one.
+
+---
+
+## 5. How it fits Label's render cache
+
+### What the render cache does today
+
+The code is in `engine/vocal/core`.
+
+- **Who owns what.** Each vocal track has one `TrackRenderer`. One `VocalEngine` per app is
+  shared by all of them. It holds a pool of worker threads, a one-thread pool for audition, the
+  voice analysis cache and the loaded voicebanks.
+- **How a song becomes phrases.** The message thread hands the track's notes to its renderer
+  (`setScore`). `splitPhrases` cuts them into phrases at a rest (lyric "R" or empty) or at a gap
+  longer than 20 ms.
+- **How a phrase is rendered and cached.** Each phrase renders once, on a worker thread. It is
+  cached under a key made of everything that changes its sound, with times counted from the
+  phrase's first note. So editing one phrase re-renders only that phrase, and moving a phrase
+  re-renders nothing.
+- **What the audio thread does.** It only reads finished phrase audio, from a list that never
+  changes once made and is swapped in by pointer. A phrase that isn't rendered yet is silent
+  until it is.
+- **What else a phrase carries.** Besides its audio, a phrase result holds its phonemes, its base
+  and sung pitch lines and its waveform peaks. The Vocal Editor draws these (`getView`).
 
 ---
 
