@@ -24,6 +24,7 @@ target_sources(LabelTests PRIVATE
     unit/SendsTests.cpp
     unit/SongEndTests.cpp
     unit/TestVoice.cpp
+    unit/DiffSingerInputsTests.cpp
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp
@@ -48,6 +49,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/isolation/IsolatedPlugin.cpp
     ${CMAKE_SOURCE_DIR}/engine/isolation/SharedMemory.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalNotes.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/diffsinger/Inputs.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/english/English.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalPlugin.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalRenderer.cpp

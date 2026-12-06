@@ -229,7 +229,12 @@ Preferences on Linux: ~/.config/Label (JUCE's default was ~/Label).
 M5 closed 6 Dec 2026 (owner: no promise of another round with the Linux friend, move on):
 summary and carried-over items at the end of docs/plan-m5.md; macOS moved to M7 (owner, 5 Dec).
 M6 DiffSinger: plan in docs/plan-m6.md (CPU first, a helper process, our own ORT build without
-telemetry; research in docs/design-diffsinger.md on PR #9), waiting for the owner's go-ahead.
+telemetry; research in docs/design-diffsinger.md on PR #9). Owner said go (5-6 Dec). Step 4 built
+6 Dec 2026 first (light on memory; the ORT build waits for a time the owner is away): notes to model
+inputs in engine/vocal/diffsinger/Inputs (phonemes from the voice's dictionary, timing fitted to the
+notes, the padded frame grid with DiffSinger's round-half-even(total/frame + 0.5) rule, word and
+note inputs, lanes onto frames). Tests only so far (tests/unit/DiffSingerInputsTests.cpp); not in
+the app until step 5. Choices for the owner listed under step 4 in docs/plan-m6.md.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a
