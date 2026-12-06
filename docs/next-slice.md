@@ -1,66 +1,54 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 4 Dec 2026 (updated 6 Dec). A morning run reads only this file
-(`git show origin/pc/duet-next-slice:docs/next-slice.md`), does the first task not yet named
-"done" in a commit message on PR #9's branch (`claude/project-thread-x7yehq`), and puts
+Written by the PC session, 6 Dec 2026 (evening; replaces the 4 Dec list). A morning run reads only
+this file (`git show origin/pc/duet-next-slice:docs/next-slice.md`), does the first task not yet
+named "done" in a commit message on PR #9's branch (`claude/project-thread-x7yehq`), and puts
 "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
 
 ## Ready tasks, in order
 
-1. **(done 5 Dec) `docs/design-diffsinger.md`: start section 5.** Add `## 5. How it fits Label's render cache`
-   (with its `---` separator) between the end of section 4 and `## 6.`, and under it
-   `### What the render cache does today`, in plain terms. Facts (from `engine/vocal/core`):
-   - One `TrackRenderer` per vocal track; one shared `VocalEngine` per app holds a worker thread
-     pool, a one-thread audition pool, the voice analysis cache and the loaded voicebanks.
-   - The message thread hands it the track's notes (`setScore`). `splitPhrases` cuts them into
-     phrases at a rest (lyric "R" or empty) or a gap over 20 ms; each phrase renders once on a
-     worker thread, cached by a key of everything that changes its sound, with times relative to
-     the phrase's first note: editing one phrase re-renders only it, moving it re-renders nothing.
-   - The audio thread only reads finished phrase audio (an immutable list swapped by pointer);
-     a phrase not rendered yet is silent until it is.
-   - A phrase result also carries its phonemes, base and sung pitch and waveform peaks, which the
-     Vocal Editor draws (`getView`).
-   Done when: the section sits between 4 and 6, says only the above, and the status table's
-   row 5 reads "Started <date>: the cache today".
-2. **Same file, section 5: `### What is tied to UTAU today`.** Facts:
-   - `setScore` takes a `std::shared_ptr<const Voicebank>`, the UTAU voicebank type
-     (`engine/vocal/utau`); `VocalEngine::getVoicebank` loads a folder and reloads it when its
-     `oto.ini` changes.
-   - Each phrase job calls `renderPhrase` from `engine/vocal/utau/Synthesizer.h` (the WORLD-based
-     resampler) with the bank, the phrase, the track's curves and the analysis cache.
-   - The cache key starts with the voicebank's folder path.
-   Write these as facts only. Done when: the subsection lists them and ends with one line saying
-   how Label should split this for DiffSinger is a question for the owner (add that line to the
-   list under "Still to put to the owner").
-3. **`docs/duet-brief.md` §3, "Where the project stands".** Replace the stale lines. Facts:
-   - Merged since 27 Nov: PR #6 (30 Nov, first run on Linux and three fixes), PR #7 (1 Dec, CLAP
-     plugin windows on Linux), PR #8 (1 Dec, a rare audio-thread crash when a song starts looping),
-     PR #10 (4 Dec, Linux: non-ASCII text in the web view, opening a song in the running Label),
-     PR #11 (4 Dec, the end-to-end tests run on Linux, in WSL on the owner's PC).
-     PR #12 (4 Dec, docs: the owner's M5 review and the AI assistant decisions). PR #13 (5 Dec,
-     Linux playback survives a stalled output; end-to-end green on Linux and Windows).
-     PR #14 (5 Dec, the Linux AppImage, a single file for Linux users). PR #15 (5 Dec, the
-     AppImage finds GTK/WebKitGTK on a normal Linux, not only with -dev packages). PR #16 (6 Dec,
-     Linux: 2 channels at 48 kHz on PipeWire, dropouts and saves in the log, Ctrl+C keeps work).
-   - The owner reviewed M5 on 4 Dec; his results are in `docs/TESTING-NEXT.md` ("Review, 4 Dec").
-   - M5 closed 6 Dec 2026: Linux ran on a friend's Linux Mint desktop; macOS moved to M7 (owner,
-     5 Dec). The M6 plan is `docs/plan-m6.md` on branch `pc/m5-close`, waiting for the owner.
-   - The `node_modules` housekeeping is done: Node 26 LTS since 30 Nov; `npm audit` found 0
-     vulnerabilities and `npm ci` ran on 4 Dec.
-   Also put "M6 DiffSinger, waiting for the owner's go-ahead" as the brief's current milestone.
-   Also change §1's first lines: morning runs read only `docs/next-slice.md` and open the brief
-   only when a task there says so. Done when: the heading date reads 6 Dec 2026, the "Pending
-   housekeeping" paragraph is gone, and nothing else in the brief changed.
+1. **`docs/design-diffsinger.md` section 5: add `### What M6 built` after the subsections already
+   there.** Facts (M6 was built on 6 Dec 2026; code on `main`):
+   - The render cache (`TrackRenderer`) no longer takes a UTAU voicebank but a "phrase singer"
+     (`engine/vocal/core/PhraseSinger.h`): a UTAU voicebank, rendered in Label as before, or a
+     DiffSinger voice, which asks the voice helper to sing each phrase on the cache's worker threads.
+   - The voice helper, `LabelVoiceHost` (`engine/voicehost`), runs the models in its own process;
+     Label talks to it with messages over JUCE's child-process pipe, no shared memory.
+   - DiffSinger phrases render as drafts while editing and in full on export; a phrase remembers its
+     quality, and an export waits only for full renders while the drafts keep playing.
+   - A phrase that can't be sung is silent, shows "Couldn't sing" on the track with the reason, and
+     is tried again after 10 seconds.
+   Done when: the subsection lists these as facts, with no claims about speed or sound.
+2. **Same file, section 6, "Still to put to the owner": remove the questions M6 answered.**
+   Facts: the render cache split for DiffSinger was decided by building it (task 1's first fact);
+   the owner chose Microsoft's official ONNX Runtime package for now on 6 Dec 2026, because the
+   source repository (github.com/microsoft/onnxruntime) has returned 404 since about 17 Nov 2026,
+   with Label's own build without telemetry to follow when the source is back. Add one line under
+   section 6 "Decided" saying that, dated 6 Dec 2026. Done when: no open question in that list is
+   one of these two, and nothing else in section 6 changed.
+3. **`docs/duet-brief.md` §3, "Where the project stands".** Replace its lines with these facts:
+   - Merged since 6 Dec morning: PR #17 (M5 closed, the M6 plan), #18 (M6 step 4: notes to model
+     inputs), #19 (step 3: loading DiffSinger voices), #20 (step 2: the voice helper), #21 (step 1,
+     changed: Microsoft's official ONNX Runtime with telemetry switched off, in the helper only),
+     #22 (step 5: DiffSinger voices sing on vocal tracks), #23 (step 6: the Vocal Editor on them).
+   - PR #24 (step 7: measurements and golden checks) is open; M6 is built and waiting for the
+     owner's review. Next milestone: M7 (the vocal engine as a plugin for other DAWs, and macOS).
+   - The owner downloaded nothing himself for M6: at his request the PC session downloaded
+     Adachi Rei DS v111.1 (tigermeat) after checking its terms; it stays on his PC, never in the repo.
+   Also set the brief's current milestone line to "M6 built, waiting for the owner's review".
+   Done when: the heading date reads 6 Dec 2026 (evening) and nothing outside §3 changed.
 
 ## Off-limits
 
 - `main` (no pushes), any `pc/*` or `local/*` branch, this file.
-- Code, CMake, CI workflows, `patches/`, `CLAUDE.md`, `docs/TESTING-NEXT.md`, `docs/plan-m5.md`.
-- GitHub Actions runs, issues, JUCE/Tracktion upstream issues, any message to the owner.
-- Topics: the Linux e2e/PR work, ONNX Runtime build work, anything about the owner's machine.
+- Code, CMake, CI workflows, `patches/`, `CLAUDE.md`, `docs/TESTING-NEXT.md`, `docs/plan-m5.md`,
+  `docs/plan-m6.md`.
+- GitHub Actions runs, issues, JUCE/Tracktion/ONNX Runtime upstream issues, any message to the owner.
+- Topics: ONNX Runtime build work, measurements, anything about the owner's machine or files.
 
 ## Quality rules
 
 - Valid markdown; every link and file path checked to exist on the branch.
-- No claims that something builds, passes tests or works; no guesses. Only the facts given here.
+- No claims that something builds, passes tests, sounds good or is fast; no guesses. Only the facts
+  given here.
 - Plain sentences, owner's style: short, no hype. One task per commit (at most two commits).
