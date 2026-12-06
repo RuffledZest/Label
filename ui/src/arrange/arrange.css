@@ -885,6 +885,45 @@
   outline-offset: 1px;
 }
 
+/* × at the range's right end: shown while the range is hovered or focused. */
+.range-remove {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 120ms var(--ease-out);
+}
+
+.range:hover .range-remove,
+.range:focus-within .range-remove,
+.range-remove:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .range-remove { opacity: 1; }
+}
+
+@media (hover: hover) {
+  .range-remove:hover {
+    background: var(--signal-clip);
+    border-color: transparent;
+  }
+}
+
 .range-shade {
   --range-colour: var(--text-faint);
   position: absolute;

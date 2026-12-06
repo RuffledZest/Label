@@ -223,21 +223,7 @@ check("flatten leaves ordinary clips playing the comp", folders(s).length === 2 
 await app.send({ type: "edit.undo" });
 check("undo brings the folder back", folders(await state()).length === 3);
 
-// ---- The ruler range ------------------------------------------------------------------------
-await app.send({ type: "transport.setRange" });
-s = await state();
-const strip = await rectOf(".range-strip");
-const endMarker = await rectOf(".end-marker");
-const rulerPps = (endMarker.x - strip.x) / s.end;
-await drag(strip.x + 1 * rulerPps, strip.y + 4, strip.x + 2 * rulerPps, strip.y + 4);
-s = await state();
-check("dragging the ruler's top strip sets a range", s.range && near(s.range.start, 1, 0.13) && near(s.range.end, 2, 0.13), JSON.stringify(s.range));
-const loopBefore = s.loop;
-await click(strip.x + 1.5 * rulerPps, strip.y + 4);
-check("clicking the range turns looping on or off", (await state()).loop === !loopBefore);
-await click(strip.x + 1.5 * rulerPps, strip.y + 4, 2);
-await sleep(300);
-check("double-clicking the range removes it", (await state()).range === null);
+// The ruler range itself (making, looping, removing, undo) is checked in range-test.mjs.
 
 await app.send({ type: "track.setArm", id: (await state()).tracks[0].id, on: false });
 console.log(app.logs.filter((l) => l.startsWith("EXCEPTION")).join("\n"));

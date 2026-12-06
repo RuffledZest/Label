@@ -747,11 +747,16 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (to - from < songend::minimumRange)
                 return reply (fail ("A range needs to be longer than that."));
 
-            songend::setRange (edit, juce::Range<double> (from, to));
+            beginEdit (songend::rangeOf (edit).has_value() ? "Change Range" : "Set Range");
+            songend::setRange (edit, juce::Range<double> (from, to), &undo());
         }
         else
         {
-            songend::setRange (edit, std::nullopt);
+            if (! songend::rangeOf (edit).has_value())
+                return reply (ok()); // nothing to remove: no empty undo step
+
+            beginEdit ("Remove Range");
+            songend::setRange (edit, std::nullopt, &undo());
         }
 
         songend::sync (edit);

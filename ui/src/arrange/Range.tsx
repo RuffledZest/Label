@@ -17,6 +17,8 @@ type Props = {
 
 const EDGE_PX = 6;
 const DRAG_PX = 3;
+const DOUBLE_CLICK_MS = 300; // a click on the range waits this long before toggling looping, in case it is a double-click
+const REMOVE_BUTTON_MIN_PX = 36; // narrower ranges have no room for the × (double-click or Delete still remove them)
 const MIN_RANGE = 0.25; // seconds; songend::minimumRange
 
 type Drag = { kind: "create" | "move" | "start" | "end"; x0: number; t0: number; origin: Span | null; moved: boolean };
@@ -29,13 +31,18 @@ export function rangeMode(loop: boolean, punch: boolean) {
 /**
  * The range, in the strip along the top of the ruler: drag there to set one (snaps to the grid,
  * Alt for free), drag its body to move it or an edge to resize it, click it to turn looping on or
- * off, double-click (or Delete) to remove it. Looping plays it; recording with looping on records
- * one take per pass; punch records only inside it.
+ * off, × (on hover), double-click or Delete to remove it. Each change is one undo step. Looping
+ * plays it; recording with looping on records one take per pass; punch records only inside it.
  */
 export function RangeBar({ range, loop, punch, grid, pxPerSecond, step, onSeek, onNotice }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
+  const pendingClick = useRef<number | null>(null); // a single click's loop toggle, waiting to see if a second click follows
   const [preview, setPreview] = useState<Span | null>(null);
+
+  useEffect(() => () => {
+    if (pendingClick.current !== null) window.clearTimeout(pendingClick.current);
+  }, []);
   const shown = preview ?? range;
 
   // The engine's range arrived: show it instead of the drag.
@@ -120,9 +127,20 @@ export function RangeBar({ range, loop, punch, grid, pxPerSecond, step, onSeek, 
         if (!d) return;
         if (!d.moved) {
           setPreview(null);
-          // A click on the range turns looping on or off; elsewhere it moves the playhead.
-          if (d.kind === "move") send({ type: "transport.setLoop", on: !loop });
-          else onSeek(timeAt(e, e.altKey));
+          // A click on the range turns looping on or off; a second click soon after makes it a
+          // double-click, which removes the range instead. Elsewhere a click moves the playhead.
+          if (d.kind === "move") {
+            if (pendingClick.current !== null) {
+              window.clearTimeout(pendingClick.current);
+              pendingClick.current = null;
+              commit(null);
+            } else {
+              pendingClick.current = window.setTimeout(() => {
+                pendingClick.current = null;
+                send({ type: "transport.setLoop", on: !loop });
+              }, DOUBLE_CLICK_MS);
+            }
+          } else onSeek(timeAt(e, e.altKey));
           return;
         }
         const span = spanFrom(d, e);
@@ -135,7 +153,13 @@ export function RangeBar({ range, loop, punch, grid, pxPerSecond, step, onSeek, 
         setPreview(null);
       }}
       onDoubleClick={(e) => {
-        if (range && kindAt(e as unknown as React.PointerEvent) === "move") commit(null);
+        // A double-click on the range removes it (and the first click's loop toggle never happens).
+        if (!range || kindAt(e as unknown as React.PointerEvent) !== "move") return;
+        if (pendingClick.current !== null) {
+          window.clearTimeout(pendingClick.current);
+          pendingClick.current = null;
+        }
+        commit(null);
       }}
     >
       {shown && (
@@ -145,7 +169,7 @@ export function RangeBar({ range, loop, punch, grid, pxPerSecond, step, onSeek, 
           role="group"
           tabIndex={0}
           aria-label={`${description}. ${what}`}
-          title={`${description}. ${what} Drag to move, drag an edge to resize, click to turn looping ${loop ? "off" : "on"}, double-click to remove.`}
+          title={`${description}. ${what} Drag to move, drag an edge to resize, click to turn looping ${loop ? "off" : "on"}, double-click or × to remove.`}
           style={{ transform: `translateX(${shown.start * pxPerSecond}px)`, width: Math.max(2, (shown.end - shown.start) * pxPerSecond) }}
           onKeyDown={(e) => {
             if (e.key === "Delete" || e.key === "Backspace") {
@@ -154,7 +178,24 @@ export function RangeBar({ range, loop, punch, grid, pxPerSecond, step, onSeek, 
               commit(null);
             }
           }}
-        />
+        >
+          {!preview && (shown.end - shown.start) * pxPerSecond >= REMOVE_BUTTON_MIN_PX && (
+            <button
+              type="button"
+              className="range-remove"
+              aria-label="Remove range"
+              title="Remove range (Ctrl+Z brings it back)"
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                commit(null);
+              }}
+            >
+              ×
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

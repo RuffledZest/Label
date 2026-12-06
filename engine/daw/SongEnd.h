@@ -45,7 +45,9 @@ void setCountIn (te::Edit&, bool);
     looping on records one take per pass through it, and punch records only inside it. Saved
     with the song. */
 std::optional<juce::Range<double>> rangeOf (const te::Edit&);
-void setRange (te::Edit&, std::optional<juce::Range<double>>);
+/** Sets or removes the range. With an UndoManager it is one undo step (making, moving, resizing or
+    removing a range can be undone, as in other DAWs); without one (loading a song) it isn't. */
+void setRange (te::Edit&, std::optional<juce::Range<double>>, juce::UndoManager* = nullptr);
 
 /** Shortest range, and shortest one loop recording takes (Tracktion's limit). */
 constexpr double minimumRange = 0.25;
