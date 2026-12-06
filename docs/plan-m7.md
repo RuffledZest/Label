@@ -58,7 +58,25 @@ seconds), and DAWs have no standard way to send lyrics. Two ways it is done:
 (osx-arm64). On Intel Macs DiffSinger voices wouldn't sing (UTAU would) unless another build is
 found. Our own build, once the source is back on GitHub, could cover Intel Macs too.
 
-## What the owner decides
+## Decided (owner, 6-7 Dec 2026)
+
+- **The plugin has its own Vocal Editor** (way 1 above), as Synthesizer V's and VOCALOID's plugins
+  do. An instrument plugin, "Label Vocal": VST3 and CLAP on Windows, AU too on macOS.
+- **The plugin comes first;** macOS is best effort.
+- **No Apple Developer Program for now:** Mac users allow Label by hand; the Mac guide says how.
+- **Mac builds:** the owner's friend, as a contributor to the repo, independent (no tasks given).
+  The repo gets a Mac guide that a person or their Claude can follow alone: build, what to try,
+  what to check, how to report or contribute.
+- **Before the plugin, two UI fixes** the owner found (the plugin reuses this UI): a loop range made
+  on the ruler can't be removed or undone; an empty instrument or vocal track gives no hint how to
+  get to the piano roll (a "+ click to add a MIDI clip" placeholder). Then a UX pass over the other
+  features, listed for the owner to pick from.
+
+Still open: which DAW to test the plugin in on Windows; whether Intel Macs may be UTAU-only; whether
+the AI assistant with MCP tools (planned for after version one, docs/feature-spec.md) moves into
+version one.
+
+## What the owner decides (as first asked)
 
 1. **Where the plugin's notes live:** its own Vocal Editor (1, recommended) or the host's MIDI (2).
 2. **Which DAW(s) to test the plugin in** on Windows (whatever you use or would like it to work in).
