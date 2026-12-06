@@ -254,10 +254,12 @@ void TrackRenderer::setScore (std::shared_ptr<const Voicebank> bank, std::vector
     setScore (singUtau (std::move (bank), engine->getAnalysis()), std::move (notes), expression);
 }
 
-void TrackRenderer::setScore (std::shared_ptr<const PhraseSinger> newSinger, std::vector<VocalNote> notes, const Expression& expression)
+void TrackRenderer::setScore (std::shared_ptr<const PhraseSinger> newSinger, std::vector<VocalNote> notes, const Expression& expression,
+                              RenderQuality quality)
 {
     JUCE_ASSERT_MESSAGE_THREAD
     singer = std::move (newSinger);
+    wantedQuality = quality;
     wanted.clear();
 
     if (singer != nullptr)
@@ -307,20 +309,26 @@ void TrackRenderer::setScore (std::shared_ptr<const PhraseSinger> newSinger, std
 
         for (const auto& w : wanted)
         {
-            if (core->done.count (w.key) > 0 || core->pending.count (w.key) > 0)
+            // Done at this quality or better, or being rendered: nothing to do. A phrase done in
+            // draft keeps playing until its full render replaces it.
+            if (core->pending.count (w.key) > 0)
+                continue;
+
+            if (auto it = core->done.find (w.key); it != core->done.end() && it->second->quality >= quality)
                 continue;
 
             auto cancel = std::make_shared<std::atomic<bool>> (false);
             core->pending.emplace (w.key, cancel);
 
             // The engine waits for its jobs before it goes away, so its analysis cache outlives them.
-            engine->getPool().addJob ([shared = core, key = w.key, phrase = w.phrase, expression = w.expression, singer = singer, cancel]
+            engine->getPool().addJob ([shared = core, key = w.key, phrase = w.phrase, expression = w.expression, singer = singer, cancel, quality]
             {
                 if (cancel->load())
                     return;
 
                 auto result = std::make_shared<PhraseAudio>();
-                auto rendered = singer->sing (phrase, expression, result->missing, result->error, cancel.get());
+                result->quality = quality;
+                auto rendered = singer->sing (phrase, expression, quality, result->missing, result->error, cancel.get());
 
                 if (cancel->load())
                     return;
@@ -344,7 +352,15 @@ void TrackRenderer::setScore (std::shared_ptr<const PhraseSinger> newSinger, std
                 if (auto it = shared->pending.find (key); it != shared->pending.end() && it->second == cancel)
                 {
                     shared->pending.erase (it);
-                    shared->done[key] = std::move (result);
+
+                    // Never replace a better render with a worse one (a full render that failed
+                    // keeps the draft playing; a stale draft doesn't replace a full render).
+                    const auto existing = shared->done.find (key);
+                    const auto keepExisting = existing != shared->done.end() && existing->second->error.isEmpty()
+                                           && (result->error.isNotEmpty() || existing->second->quality > result->quality);
+
+                    if (! keepExisting)
+                        shared->done[key] = std::move (result);
 
                     if (shared->owner != nullptr)
                         shared->owner->triggerAsyncUpdate();
@@ -377,7 +393,11 @@ void TrackRenderer::publish()
             if (auto it = core->done.find (w.key); it != core->done.end())
             {
                 const auto& audio = it->second;
-                ++next.rendered;
+
+                // A draft counts as rendered only while drafts are what is wanted (an export
+                // waits for full renders), but it plays until its full render replaces it.
+                if (audio->quality >= wantedQuality)
+                    ++next.rendered;
 
                 if (audio->error.isNotEmpty() && next.problem.isEmpty())
                     next.problem = audio->error;

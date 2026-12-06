@@ -310,7 +310,8 @@ juce::String updateRenderer (te::AudioTrack& track)
                 }
             }
 
-            plugin->getRenderer().setScore (singer, notesOf (track), expressionOf (track));
+            // Drafts while editing, full quality while exporting (VocalEngine::getRenderQuality).
+            plugin->getRenderer().setScore (singer, notesOf (track), expressionOf (track), engine->getRenderQuality());
             return error;
         }
 

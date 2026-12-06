@@ -47,6 +47,11 @@ public:
     void setVocodersFolder (const juce::File&);
     juce::File getVocodersFolder() const;
 
+    /** The quality DiffSinger phrases are rendered at: draft while editing, full while exporting
+        (Session::startExport). Any thread. */
+    void setRenderQuality (RenderQuality q) noexcept     { quality = q; }
+    RenderQuality getRenderQuality() const noexcept      { return quality.load(); }
+
 private:
     juce::ThreadPool pool;
     juce::ThreadPool auditionPool;
@@ -65,6 +70,7 @@ private:
     voicehost::VoiceHost voiceHost;
     mutable std::mutex settingsLock;
     juce::File vocodersFolder;
+    std::atomic<RenderQuality> quality { RenderQuality::draft };
 };
 
 /** One vocal track's render cache.
@@ -89,7 +95,8 @@ public:
 
     /** Message thread. What to sing and how (the track's curves and auto-pitch strength);
         starts rendering whatever isn't cached. */
-    void setScore (std::shared_ptr<const PhraseSinger>, std::vector<VocalNote>, const Expression& = {});
+    void setScore (std::shared_ptr<const PhraseSinger>, std::vector<VocalNote>, const Expression& = {},
+                   RenderQuality = RenderQuality::full);
 
     /** The same, for a UTAU voicebank. */
     void setScore (std::shared_ptr<const Voicebank>, std::vector<VocalNote>, const Expression& = {});
@@ -154,6 +161,7 @@ private:
         juce::AudioBuffer<float> audio;
         juce::StringArray missing;
         juce::String error;                         // why it couldn't be sung (then no audio)
+        RenderQuality quality = RenderQuality::full;
         double failedAt = 0;                        // juce::Time::getMillisecondCounterHiRes() of that failure
         std::vector<SungPhoneme> phonemes;          // begin relative to the phrase's first note
         std::vector<float> basePitch, pitch, peaks; // per frame from the audio start (peaks: min, max)
@@ -202,6 +210,7 @@ private:
     juce::SharedResourcePointer<VocalEngine> engine;
     std::shared_ptr<Core> core = std::make_shared<Core>();
     std::shared_ptr<const PhraseSinger> singer;
+    RenderQuality wantedQuality = RenderQuality::full;
     std::vector<Wanted> wanted;
 
     std::atomic<const Playlist*> current { nullptr };

@@ -16,8 +16,8 @@ namespace
 
         juce::String identity() const override    { return bank->getFolder().getFullPathName(); }
 
-        RenderedPhrase sing (const Phrase& phrase, const Expression& expression, juce::StringArray& missing, juce::String&,
-                             const std::atomic<bool>* cancel) const override
+        RenderedPhrase sing (const Phrase& phrase, const Expression& expression, RenderQuality, juce::StringArray& missing,
+                             juce::String&, const std::atomic<bool>* cancel) const override
         {
             return renderPhrase (*bank, phrase, expression, analysis, missing, cancel);
         }
@@ -35,12 +35,11 @@ namespace
 
         juce::String identity() const override
         {
-            return "diffsinger:" + settings.voice.getFullPathName() + "|" + settings.language + "|" + settings.vocoders.getFullPathName()
-                 + "|" + juce::String (settings.acousticSteps) + "," + juce::String (settings.pitchSteps);
+            return "diffsinger:" + settings.voice.getFullPathName() + "|" + settings.language + "|" + settings.vocoders.getFullPathName();
         }
 
-        RenderedPhrase sing (const Phrase& phrase, const Expression& expression, juce::StringArray& missing, juce::String& error,
-                             const std::atomic<bool>* cancel) const override
+        RenderedPhrase sing (const Phrase& phrase, const Expression& expression, RenderQuality quality, juce::StringArray& missing,
+                             juce::String& error, const std::atomic<bool>* cancel) const override
         {
             namespace ids = voicehost::ids;
             juce::ValueTree request (ids::request);
@@ -48,8 +47,8 @@ namespace
             request.setProperty (ids::voice, settings.voice.getFullPathName(), nullptr);
             request.setProperty (ids::language, settings.language, nullptr);
             request.setProperty (ids::vocoders, settings.vocoders.getFullPathName(), nullptr);
-            request.setProperty (ids::acousticSteps, settings.acousticSteps, nullptr);
-            request.setProperty (ids::pitchSteps, settings.pitchSteps, nullptr);
+            request.setProperty (ids::acousticSteps, diffSingerSteps (quality, true), nullptr);
+            request.setProperty (ids::pitchSteps, diffSingerSteps (quality, false), nullptr);
 
             for (const auto& n : phrase)
             {

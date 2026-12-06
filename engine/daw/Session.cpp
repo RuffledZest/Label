@@ -2087,7 +2087,10 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
     emit ("export.progress", object ({ { "progress", 0.0 } }));
 
     // Vocals still rendering would export as silence: wait for them first (the UI stays
-    // responsive; checked every 100 ms, up to two minutes).
+    // responsive; checked every 100 ms). DiffSinger phrases sung as drafts while editing are
+    // sung again at full quality first; that can take a while on the CPU, so up to ten minutes.
+    vocalEngine->setRenderQuality (vocal::RenderQuality::full);
+    const auto backToDrafts = [this] { vocalEngine->setRenderQuality (vocal::RenderQuality::draft); triggerAsyncUpdate(); };
     updateVocals();
     auto vocalsReady = [this]
     {
@@ -2101,16 +2104,22 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
     {
         const auto started = juce::Time::getMillisecondCounter();
         auto check = std::make_shared<std::function<void()>>();
-        *check = [this, settings, target, reply, vocalsReady, started, check, edit = &project->getEdit()]
+        *check = [this, settings, target, reply, vocalsReady, started, check, backToDrafts, edit = &project->getEdit()]
         {
             if (project == nullptr || &project->getEdit() != edit)
+            {
+                backToDrafts();
                 return reply (fail ("The song was closed before its vocals finished rendering."));
+            }
 
             if (vocalsReady())
                 return startExport (settings, target, reply);
 
-            if (juce::Time::getMillisecondCounter() - started > 120000)
+            if (juce::Time::getMillisecondCounter() - started > 600000)
+            {
+                backToDrafts();
                 return reply (fail ("The vocals took too long to render, so the export was stopped."));
+            }
 
             juce::Timer::callAfterDelay (100, [check] { (*check)(); });
         };
@@ -2121,11 +2130,14 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
     dirtyBeforeStems = hasUnsavedChanges();
     exporter.start (project->getEdit(), settings, target,
                     [this] (float progress) { emit ("export.progress", object ({ { "progress", progress } })); },
-                    [this, reply] (juce::Result result, juce::File file)
+                    [this, reply, backToDrafts] (juce::Result result, juce::File file)
                     {
                         // The background render freed the live playback graph without
                         // rebuilding it; bring playback (and the meters) back.
                         project->getEdit().getTransport().ensureContextAllocated();
+
+                        // Edits from now on sing as drafts again (what was sung in full stays).
+                        backToDrafts();
 
                         triggerAsyncUpdate(); // stems: the tracks they muted for a while play again
 
