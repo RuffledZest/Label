@@ -6,6 +6,7 @@
 #include <juce_events/juce_events.h>
 #include "vocal/diffsinger/Voice.h"
 #include "voicehost/Onnx.h"
+#include "voicehost/Singer.h"
 #include "voicehost/Protocol.h"
 
 #include <map>
@@ -139,6 +140,10 @@ private:
                     answer.appendChild (v, nullptr);
                 }
             }
+            else if (type == ids::sing.toString())
+            {
+                singInto (request, answer);
+            }
             else if (type == ids::run.toString())
             {
                 std::vector<onnx::Tensor> inputs;
@@ -236,6 +241,98 @@ private:
     }
 
     std::unique_ptr<onnx::Runtime> runtime;
+
+    /** The singer for a voice, language and vocoders folder: loaded once, kept (job thread only). */
+    Singer& singerFor (const juce::File& folder, const juce::String& language, const juce::File& vocoders)
+    {
+        const auto key = keyOf (folder, language) + "|" + vocoders.getFullPathName();
+
+        if (auto it = singers.find (key); it != singers.end())
+            return *it->second;
+
+        auto voice = std::make_shared<const vocal::diffsinger::Voice> (vocal::diffsinger::loadVoice (folder, language.toStdString()));
+        auto vocoder = vocal::diffsinger::findVocoder (*voice, vocoders);
+        auto singer = std::make_unique<Singer> (voice, std::move (vocoder), ort());
+        auto& s = *singer;
+        singers[key] = std::move (singer);
+        return s;
+    }
+
+    void singInto (const juce::ValueTree& request, juce::ValueTree& answer)
+    {
+        vocal::Phrase notes;
+        vocal::Expression expression;
+
+        for (const auto& child : request)
+        {
+            if (child.hasType (ids::note))
+            {
+                vocal::VocalNote n;
+                n.start = child[ids::start];
+                n.end = child[ids::end];
+                n.pitch = child[ids::pitch];
+                n.lyric = child[ids::lyric].toString();
+                notes.push_back (n);
+            }
+            else if (child.hasType (ids::curve))
+            {
+                const auto name = child[ids::param].toString();
+                const auto* data = child[ids::data].getBinaryData();
+                const vocal::Param params[] { vocal::Param::pitch, vocal::Param::volume, vocal::Param::gender, vocal::Param::tension, vocal::Param::breath };
+                const char* names[] { "pitch", "volume", "gender", "tension", "breath" };
+
+                for (int i = 0; i < 5; ++i)
+                {
+                    if (name != names[i] || data == nullptr)
+                        continue;
+
+                    const auto* values = static_cast<const double*> (data->getData());
+                    for (size_t j = 0; j + 1 < data->getSize() / sizeof (double); j += 2)
+                        expression[params[i]].points.push_back ({ values[j], (float) values[j + 1] });
+                }
+            }
+        }
+
+        Quality quality;
+        quality.acousticSteps = request.getProperty (ids::acousticSteps, quality.acousticSteps);
+        quality.pitchSteps = request.getProperty (ids::pitchSteps, quality.pitchSteps);
+        quality.depth = (float) (double) request.getProperty (ids::depth, -1.0);
+
+        auto& singer = singerFor (juce::File (request[ids::voice].toString()), request[ids::language].toString(),
+                                  juce::File (request[ids::vocoders].toString()));
+        const auto sung = singer.sing (notes, expression, quality);
+
+        answer.setProperty (ids::audio, juce::MemoryBlock (sung.audio.data(), sung.audio.size() * sizeof (float)), nullptr);
+        answer.setProperty (ids::sampleRate, sung.sampleRate, nullptr);
+        answer.setProperty (ids::start, sung.start, nullptr);
+        answer.setProperty (ids::frameSeconds, sung.frameSeconds, nullptr);
+        answer.setProperty (ids::pitch, juce::MemoryBlock (sung.pitch.data(), sung.pitch.size() * sizeof (float)), nullptr);
+        answer.setProperty (ids::basePitch, juce::MemoryBlock (sung.basePitch.data(), sung.basePitch.size() * sizeof (float)), nullptr);
+        answer.setProperty (ids::secondsDuration, sung.seconds.phonemes + sung.seconds.duration, nullptr);
+        answer.setProperty (ids::secondsPitch, sung.seconds.pitch, nullptr);
+        answer.setProperty (ids::secondsAcoustic, sung.seconds.acoustic, nullptr);
+        answer.setProperty (ids::secondsVocoder, sung.seconds.vocoder, nullptr);
+
+        for (const auto& phone : sung.phones)
+        {
+            juce::ValueTree t (ids::phone);
+            t.setProperty (ids::symbol, juce::String::fromUTF8 (phone.symbol.c_str()), nullptr);
+            t.setProperty (ids::start, phone.start, nullptr);
+            t.setProperty (ids::end, phone.end, nullptr);
+            t.setProperty (ids::note, phone.note, nullptr);
+            answer.appendChild (t, nullptr);
+        }
+
+        for (const auto& [note, text] : sung.unrecognised)
+        {
+            juce::ValueTree t (ids::unrecognised);
+            t.setProperty (ids::note, note, nullptr);
+            t.setProperty (ids::text, juce::String::fromUTF8 (text.c_str()), nullptr);
+            answer.appendChild (t, nullptr);
+        }
+    }
+
+    std::map<juce::String, std::unique_ptr<Singer>> singers;
 
     // One job at a time for now: step 5 decides how many phrases render at once (ORT has its own threads).
     juce::ThreadPool jobs { juce::ThreadPoolOptions{}.withThreadName ("Label voice job").withNumberOfThreads (1) };

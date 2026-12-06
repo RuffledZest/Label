@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vocal/utau/Synthesizer.h"
+#include "vocal/core/PhraseSinger.h"
 #include "vocal/diffsinger/Voice.h"
 #include "voicehost/VoiceHost.h"
 #include <juce_events/juce_events.h>
@@ -42,6 +43,10 @@ public:
         needs it, so a song without DiffSinger voices never starts it. Worker threads only. */
     voicehost::VoiceHost& getVoiceHost()        { return voiceHost; }
 
+    /** The folder DiffSinger voices find their vocoders in (the user's setting). Any thread. */
+    void setVocodersFolder (const juce::File&);
+    juce::File getVocodersFolder() const;
+
 private:
     juce::ThreadPool pool;
     juce::ThreadPool auditionPool;
@@ -58,6 +63,8 @@ private:
     std::map<juce::String, LoadedVoice> voices; // by folder + language
 
     voicehost::VoiceHost voiceHost;
+    mutable std::mutex settingsLock;
+    juce::File vocodersFolder;
 };
 
 /** One vocal track's render cache.
@@ -82,6 +89,9 @@ public:
 
     /** Message thread. What to sing and how (the track's curves and auto-pitch strength);
         starts rendering whatever isn't cached. */
+    void setScore (std::shared_ptr<const PhraseSinger>, std::vector<VocalNote>, const Expression& = {});
+
+    /** The same, for a UTAU voicebank. */
     void setScore (std::shared_ptr<const Voicebank>, std::vector<VocalNote>, const Expression& = {});
 
     /** Audio thread. Adds the voice for the timeline range starting at `startSeconds`
@@ -92,6 +102,7 @@ public:
     {
         int phrases = 0, rendered = 0;
         juce::StringArray missing;     // lyrics the voicebank has no sound for
+        juce::String problem;          // why a phrase couldn't be sung (it stays silent; retried after a while)
         int generation = 0;            // changes whenever the rendered audio does (see getView)
         bool isReady() const           { return rendered >= phrases; }
     };
@@ -142,6 +153,8 @@ private:
         double offset = 0;  // audio start relative to the phrase's first note
         juce::AudioBuffer<float> audio;
         juce::StringArray missing;
+        juce::String error;                         // why it couldn't be sung (then no audio)
+        double failedAt = 0;                        // juce::Time::getMillisecondCounterHiRes() of that failure
         std::vector<SungPhoneme> phonemes;          // begin relative to the phrase's first note
         std::vector<float> basePitch, pitch, peaks; // per frame from the audio start (peaks: min, max)
     };
@@ -184,11 +197,11 @@ private:
     void publish();
     void retireOldPlaylists();
     void takeAudition();
-    static std::string keyFor (const Voicebank&, const Phrase&, const Expression&);
+    static std::string keyFor (const juce::String& singerIdentity, const Phrase&, const Expression&);
 
     juce::SharedResourcePointer<VocalEngine> engine;
     std::shared_ptr<Core> core = std::make_shared<Core>();
-    std::shared_ptr<const Voicebank> voicebank;
+    std::shared_ptr<const PhraseSinger> singer;
     std::vector<Wanted> wanted;
 
     std::atomic<const Playlist*> current { nullptr };

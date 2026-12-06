@@ -47,6 +47,9 @@ namespace ids
     LABEL_VOICEHOST_ID (load)             // voice (folder), language -> name; the voice stays loaded
     LABEL_VOICEHOST_ID (unload)           // voice, language: frees it
     LABEL_VOICEHOST_ID (loaded)           // reply: a "voice" child per loaded voice (tests)
+    LABEL_VOICEHOST_ID (sing)             // voice, language, vocoders, acousticSteps, pitchSteps, depth; "note" and "curve"
+                                          // children -> audio, sampleRate, start, frameSeconds, pitch, basePitch,
+                                          // "phone" and "unrecognised" children, seconds* (time per model)
     LABEL_VOICEHOST_ID (run)              // model (file), a "tensor" child per input -> a "tensor" child per output
     LABEL_VOICEHOST_ID (forget)           // model: frees its memory
     LABEL_VOICEHOST_ID (onnx)             // -> ortVersion, telemetryVariable, telemetryEventsOff (tests, About)
@@ -66,6 +69,29 @@ namespace ids
     LABEL_VOICEHOST_ID (ortVersion)
     LABEL_VOICEHOST_ID (telemetryVariable)
     LABEL_VOICEHOST_ID (telemetryEventsOff)
+    LABEL_VOICEHOST_ID (vocoders)         // the user's vocoders folder
+    LABEL_VOICEHOST_ID (acousticSteps)
+    LABEL_VOICEHOST_ID (pitchSteps)
+    LABEL_VOICEHOST_ID (depth)
+    LABEL_VOICEHOST_ID (note)             // start, end (timeline seconds), pitch (MIDI), lyric
+    LABEL_VOICEHOST_ID (start)
+    LABEL_VOICEHOST_ID (end)
+    LABEL_VOICEHOST_ID (pitch)
+    LABEL_VOICEHOST_ID (lyric)
+    LABEL_VOICEHOST_ID (curve)            // param ("pitch", "gender", ...), data: (seconds, value) pairs as doubles
+    LABEL_VOICEHOST_ID (param)
+    LABEL_VOICEHOST_ID (audio)            // float32 samples
+    LABEL_VOICEHOST_ID (sampleRate)
+    LABEL_VOICEHOST_ID (frameSeconds)
+    LABEL_VOICEHOST_ID (basePitch)
+    LABEL_VOICEHOST_ID (phone)            // symbol, start, end, note
+    LABEL_VOICEHOST_ID (symbol)
+    LABEL_VOICEHOST_ID (unrecognised)     // note, text
+    LABEL_VOICEHOST_ID (text)
+    LABEL_VOICEHOST_ID (secondsDuration)
+    LABEL_VOICEHOST_ID (secondsPitch)
+    LABEL_VOICEHOST_ID (secondsAcoustic)
+    LABEL_VOICEHOST_ID (secondsVocoder)
     #undef LABEL_VOICEHOST_ID
 }
 

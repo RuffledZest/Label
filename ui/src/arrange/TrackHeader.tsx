@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
-import type { DiffSingerVoice, InputState, TrackState } from "../bridge/protocol";
+import type { DiffSingerVoice, InputState, TrackState, VocalState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
 import { AutomationToggle } from "../automation/AutomationLane";
@@ -186,7 +186,7 @@ function VoiceRow({ track, onNotice }: { track: TrackState; onNotice: (message: 
     );
   }
 
-  if (vocal.voice.kind === "diffsinger") return <DiffSingerVoiceRow voice={vocal.voice} choose={choose} onNotice={onNotice} />;
+  if (vocal.voice.kind === "diffsinger") return <DiffSingerVoiceRow vocal={vocal} voice={vocal.voice} choose={choose} onNotice={onNotice} />;
 
   const rendering = vocal.rendered < vocal.phrases;
   const missing = vocal.missing.length;
@@ -216,15 +216,29 @@ function VoiceRow({ track, onNotice }: { track: TrackState; onNotice: (message: 
   );
 }
 
-/** A DiffSinger voice: its name, and what it still needs (a vocoder) or why it is quiet (singing
-    arrives in M6 step 5). */
-function DiffSingerVoiceRow({ voice, choose, onNotice }: { voice: DiffSingerVoice; choose: () => void; onNotice: (message: string) => void }) {
+/** A DiffSinger voice: its name, and what it still needs (a vocoder), how its rendering is going,
+    or why a phrase couldn't be sung. One status at a time: the header is narrow. */
+function DiffSingerVoiceRow({
+  vocal,
+  voice,
+  choose,
+  onNotice,
+}: {
+  vocal: VocalState;
+  voice: DiffSingerVoice;
+  choose: () => void;
+  onNotice: (message: string) => void;
+}) {
   const chooseVocoders = () =>
     send({ type: "vocal.setVocodersFolder" }).then((r) => {
       if (!r.ok) onNotice(r.error);
     });
 
   const vocoderError = voice.vocoder?.error ?? null;
+  const ready = !voice.error && vocoderError === null;
+  const rendering = ready && vocal.rendered < vocal.phrases;
+  const problem = ready && !rendering ? voice.notice : null;
+  const missing = ready && !rendering && !problem ? vocal.missing.length : 0;
 
   return (
     <div className="track-voice">
@@ -237,8 +251,8 @@ function DiffSingerVoiceRow({ voice, choose, onNotice }: { voice: DiffSingerVoic
       >
         {voice.error ? `${voice.name} (can't load)` : voice.name}
       </button>
-      {/* The kind is implied by "Needs vocoder" (only DiffSinger voices have one), and the header is narrow. */}
-      {!voice.error && vocoderError === null && <span className="track-voice-kind">DiffSinger</span>}
+      {/* The kind, when nothing else needs the room (only DiffSinger voices need a vocoder anyway). */}
+      {ready && !rendering && !problem && missing === 0 && <span className="track-voice-kind">DiffSinger</span>}
       {!voice.error && vocoderError !== null && (
         <button
           type="button"
@@ -250,9 +264,19 @@ function DiffSingerVoiceRow({ voice, choose, onNotice }: { voice: DiffSingerVoic
           Needs vocoder…
         </button>
       )}
-      {!voice.error && vocoderError === null && voice.notice && (
-        <span className="track-voice-status" title={voice.notice}>
-          Can't sing yet
+      {rendering && (
+        <span className="track-voice-status" role="status" data-busy="true">
+          Rendering {vocal.rendered}/{vocal.phrases}
+        </span>
+      )}
+      {problem && (
+        <span className="track-voice-status" data-warning="true" title={`${problem}\nLabel tries that phrase again shortly.`}>
+          Couldn't sing
+        </span>
+      )}
+      {missing > 0 && (
+        <span className="track-voice-status" data-warning="true" title={`This voice's dictionary has no pronunciation for: ${vocal.missing.join(", ")}. Sung as silence.`}>
+          {missing} lyric{missing > 1 ? "s" : ""} missing
         </span>
       )}
     </div>

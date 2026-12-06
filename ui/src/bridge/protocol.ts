@@ -390,13 +390,13 @@ export type LiveTake = { track: Id; start: number; length: number; from: number;
 /** A UTAU voicebank: recordings Label cuts and joins. */
 export type UtauVoice = { kind: "utau"; path: string; name: string; error: string | null };
 
-/** A DiffSinger voice: neural models (M6). It loads and is checked now; singing comes in M6 step 5. */
+/** A DiffSinger voice: neural models (M6), sung by the voice helper (LabelVoiceHost). */
 export type DiffSingerVoice = {
   kind: "diffsinger";
   path: string;
   name: string;
   error: string | null;
-  /** Why it doesn't sing yet, when it loaded. */
+  /** Why a phrase couldn't be sung (the voice helper crashed, a model failed); it is tried again shortly. */
   notice: string | null;
   /** The vocoder it sings through. error: not installed, or made for other audio settings. */
   vocoder: { name: string; path?: string; error: string | null } | null;

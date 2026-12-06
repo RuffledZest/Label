@@ -286,15 +286,31 @@ juce::String updateRenderer (te::AudioTrack& track)
     {
         juce::SharedResourcePointer<vocal::VocalEngine> engine;
 
-        // A DiffSinger voice loads (so its settings are checked and shown) but can't sing yet:
-        // the model chain arrives in M6 step 5. Until then its phrases are silent.
+        // A DiffSinger voice: checked here (its settings, its vocoder), sung by the voice helper.
+        // Its lyrics go to the voice as they are: it has its own dictionary per language.
         if (engine->isDiffSinger (folder))
         {
-            if (auto voice = engine->getDiffSingerVoice (folder, plugin->getLanguage(), error))
-                error = juce::String::fromUTF8 (voice->name.c_str())
-                        + " is a DiffSinger voice. Label can load it, but singing with DiffSinger voices comes later in M6.";
+            std::shared_ptr<const vocal::PhraseSinger> singer;
 
-            plugin->getRenderer().setScore (nullptr, notesOf (track), expressionOf (track));
+            if (auto voice = engine->getDiffSingerVoice (folder, plugin->getLanguage(), error))
+            {
+                try
+                {
+                    const auto vocoders = engine->getVocodersFolder();
+                    const auto vocoder = vocal::diffsinger::findVocoder (*voice, vocoders);
+
+                    if (const auto why = vocal::diffsinger::mismatch (*voice, vocoder); ! why.empty())
+                        error = juce::String::fromUTF8 (why.c_str());
+                    else
+                        singer = vocal::singDiffSinger (*engine, { folder, plugin->getLanguage(), vocoders });
+                }
+                catch (const std::exception& e)
+                {
+                    error = juce::String::fromUTF8 (e.what());
+                }
+            }
+
+            plugin->getRenderer().setScore (singer, notesOf (track), expressionOf (track));
             return error;
         }
 

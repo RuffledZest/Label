@@ -1,0 +1,218 @@
+#include "vocal/core/PhraseSinger.h"
+#include "vocal/core/VocalRenderer.h"
+#include "voicehost/Protocol.h"
+
+#include <cmath>
+
+namespace label::vocal
+{
+
+namespace
+{
+    class UtauSinger final : public PhraseSinger
+    {
+    public:
+        UtauSinger (std::shared_ptr<const Voicebank> b, AnalysisCache& a) : bank (std::move (b)), analysis (a) {}
+
+        juce::String identity() const override    { return bank->getFolder().getFullPathName(); }
+
+        RenderedPhrase sing (const Phrase& phrase, const Expression& expression, juce::StringArray& missing, juce::String&,
+                             const std::atomic<bool>* cancel) const override
+        {
+            return renderPhrase (*bank, phrase, expression, analysis, missing, cancel);
+        }
+
+    private:
+        std::shared_ptr<const Voicebank> bank;
+        AnalysisCache& analysis;
+    };
+
+    /** Asks the voice helper to sing, and turns its answer into what the render cache keeps. */
+    class DiffSingerSinger final : public PhraseSinger
+    {
+    public:
+        DiffSingerSinger (VocalEngine& e, DiffSingerSettings s) : engine (e), settings (std::move (s)) {}
+
+        juce::String identity() const override
+        {
+            return "diffsinger:" + settings.voice.getFullPathName() + "|" + settings.language + "|" + settings.vocoders.getFullPathName()
+                 + "|" + juce::String (settings.acousticSteps) + "," + juce::String (settings.pitchSteps);
+        }
+
+        RenderedPhrase sing (const Phrase& phrase, const Expression& expression, juce::StringArray& missing, juce::String& error,
+                             const std::atomic<bool>* cancel) const override
+        {
+            namespace ids = voicehost::ids;
+            juce::ValueTree request (ids::request);
+            request.setProperty (ids::type, ids::sing.toString(), nullptr);
+            request.setProperty (ids::voice, settings.voice.getFullPathName(), nullptr);
+            request.setProperty (ids::language, settings.language, nullptr);
+            request.setProperty (ids::vocoders, settings.vocoders.getFullPathName(), nullptr);
+            request.setProperty (ids::acousticSteps, settings.acousticSteps, nullptr);
+            request.setProperty (ids::pitchSteps, settings.pitchSteps, nullptr);
+
+            for (const auto& n : phrase)
+            {
+                juce::ValueTree note (ids::note);
+                note.setProperty (ids::start, n.start, nullptr);
+                note.setProperty (ids::end, n.end, nullptr);
+                note.setProperty (ids::pitch, n.pitch, nullptr);
+                note.setProperty (ids::lyric, n.lyric, nullptr);
+                request.appendChild (note, nullptr);
+            }
+
+            const std::pair<Param, const char*> lanes[] { { Param::pitch, "pitch" }, { Param::volume, "volume" }, { Param::gender, "gender" },
+                                                          { Param::tension, "tension" }, { Param::breath, "breath" } };
+
+            for (const auto& [param, name] : lanes)
+            {
+                const auto& points = expression[param].points;
+
+                if (points.empty())
+                    continue;
+
+                std::vector<double> data;
+                for (const auto& [t, v] : points)
+                {
+                    data.push_back (t);
+                    data.push_back ((double) v);
+                }
+
+                juce::ValueTree curve (ids::curve);
+                curve.setProperty (ids::param, name, nullptr);
+                curve.setProperty (ids::data, juce::MemoryBlock (data.data(), data.size() * sizeof (double)), nullptr);
+                request.appendChild (curve, nullptr);
+            }
+
+            // A phrase can take a while on the CPU (and longer on the first, while the models load).
+            const auto result = engine.getVoiceHost().request (request, 300000);
+            RenderedPhrase out;
+
+            if (cancel != nullptr && cancel->load())
+                return out;
+
+            if (! result.ok())
+            {
+                error = result.error;
+                return out;
+            }
+
+            const auto& reply = result.reply;
+            const auto* audio = reply[ids::audio].getBinaryData();
+            const auto rate = (double) reply[ids::sampleRate];
+
+            if (audio == nullptr || rate <= 0)
+            {
+                error = "The voice helper sent no audio.";
+                return out;
+            }
+
+            const auto* samples = static_cast<const float*> (audio->getData());
+            const auto count = (int) (audio->getSize() / sizeof (float));
+            out.start = (double) reply[ids::start];
+
+            if (std::abs (rate - voiceSampleRate) < 0.5)
+            {
+                out.audio.setSize (1, count);
+                out.audio.copyFrom (0, 0, samples, count);
+            }
+            else
+            {
+                // A vocoder at another rate: to Label's voice rate.
+                const auto ratio = rate / voiceSampleRate;
+                const auto outCount = (int) std::floor (count / ratio);
+                out.audio.setSize (1, juce::jmax (0, outCount));
+                juce::LagrangeInterpolator resampler;
+                resampler.process (ratio, samples, out.audio.getWritePointer (0), outCount, count, 0);
+            }
+
+            const auto length = out.audio.getNumSamples() / voiceSampleRate;
+            const auto frameSeconds = (double) reply[ids::frameSeconds];
+            const auto floats = [&] (const juce::Identifier& id)
+            {
+                std::vector<float> v;
+                if (const auto* d = reply[id].getBinaryData())
+                    v.assign (static_cast<const float*> (d->getData()), static_cast<const float*> (d->getData()) + d->getSize() / sizeof (float));
+                return v;
+            };
+
+            out.pitch = toLabelFrames (floats (ids::pitch), frameSeconds, length);
+            out.basePitch = toLabelFrames (floats (ids::basePitch), frameSeconds, length);
+
+            // One entry per note: its phonemes (language prefix dropped) from where the first starts.
+            std::vector<std::pair<juce::String, double>> perNote (phrase.size(), { {}, 0.0 });
+
+            for (const auto& child : reply)
+            {
+                if (child.hasType (ids::phone))
+                {
+                    const auto note = (int) child[ids::note];
+
+                    if (note < 0 || note >= (int) phrase.size())
+                        continue;
+
+                    auto symbol = child[ids::symbol].toString();
+                    symbol = symbol.fromLastOccurrenceOf ("/", false, false);
+                    auto& [alias, begin] = perNote[(size_t) note];
+
+                    if (alias.isEmpty())
+                        begin = (double) child[ids::start];
+
+                    alias << (alias.isEmpty() ? "" : " ") << symbol;
+                }
+                else if (child.hasType (ids::unrecognised))
+                {
+                    const auto note = (int) child[ids::note];
+                    missing.addIfNotAlreadyThere (note >= 0 && note < (int) phrase.size() ? phrase[(size_t) note].lyric : child[ids::text].toString());
+                }
+            }
+
+            for (size_t i = 0; i < perNote.size(); ++i)
+                if (perNote[i].first.isNotEmpty())
+                    out.phonemes.push_back ({ i, perNote[i].first, perNote[i].second });
+
+            return out;
+        }
+
+    private:
+        VocalEngine& engine;
+        DiffSingerSettings settings;
+    };
+}
+
+std::shared_ptr<const PhraseSinger> singUtau (std::shared_ptr<const Voicebank> bank, AnalysisCache& analysis)
+{
+    return bank != nullptr ? std::make_shared<const UtauSinger> (std::move (bank), analysis) : nullptr;
+}
+
+std::shared_ptr<const PhraseSinger> singDiffSinger (VocalEngine& engine, DiffSingerSettings settings)
+{
+    return std::make_shared<const DiffSingerSinger> (engine, std::move (settings));
+}
+
+std::vector<float> toLabelFrames (const std::vector<float>& line, double fromSeconds, double lengthSeconds)
+{
+    std::vector<float> out;
+
+    if (line.empty() || fromSeconds <= 0)
+        return out;
+
+    const auto step = framePeriodMs / 1000.0;
+    const auto frames = (size_t) std::floor (lengthSeconds / step);
+    out.reserve (frames);
+
+    for (size_t k = 0; k < frames; ++k)
+    {
+        const auto x = (double) k * step / fromSeconds;
+        const auto i = (size_t) std::floor (x);
+
+        if (i + 1 >= line.size())
+            out.push_back (line.back());
+        else
+            out.push_back (line[i] + (line[i + 1] - line[i]) * (float) (x - (double) i));
+    }
+
+    return out;
+}
+
+} // namespace label::vocal

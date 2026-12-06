@@ -187,11 +187,23 @@ TrackRenderer::~TrackRenderer()
         juce::Thread::sleep (1);
 }
 
-std::string TrackRenderer::keyFor (const Voicebank& bank, const Phrase& phrase, const Expression& expression)
+void VocalEngine::setVocodersFolder (const juce::File& folder)
+{
+    const std::scoped_lock sl (settingsLock);
+    vocodersFolder = folder;
+}
+
+juce::File VocalEngine::getVocodersFolder() const
+{
+    const std::scoped_lock sl (settingsLock);
+    return vocodersFolder;
+}
+
+std::string TrackRenderer::keyFor (const juce::String& singerIdentity, const Phrase& phrase, const Expression& expression)
 {
     // Everything that changes the sound, with times relative to the phrase's first note
     // (so a phrase moved in time is the same phrase). Rounded to 0.1 ms.
-    juce::String key = bank.getFolder().getFullPathName();
+    juce::String key = singerIdentity;
     const auto origin = phrase.front().start;
     const auto ms = [] (double seconds) { return juce::String (juce::roundToInt (seconds * 10000.0)); };
     const auto milli = [] (float v) { return juce::String (juce::roundToInt (v * 1000.0f)); };
@@ -239,16 +251,23 @@ std::string TrackRenderer::keyFor (const Voicebank& bank, const Phrase& phrase, 
 
 void TrackRenderer::setScore (std::shared_ptr<const Voicebank> bank, std::vector<VocalNote> notes, const Expression& expression)
 {
+    setScore (singUtau (std::move (bank), engine->getAnalysis()), std::move (notes), expression);
+}
+
+void TrackRenderer::setScore (std::shared_ptr<const PhraseSinger> newSinger, std::vector<VocalNote> notes, const Expression& expression)
+{
     JUCE_ASSERT_MESSAGE_THREAD
-    voicebank = std::move (bank);
+    singer = std::move (newSinger);
     wanted.clear();
 
-    if (voicebank != nullptr)
+    if (singer != nullptr)
     {
+        const auto identity = singer->identity();
+
         for (auto& phrase : splitPhrases (std::move (notes)))
         {
             auto around = expression.slice (phraseRenderStart (phrase), phraseRenderEnd (phrase));
-            auto key = keyFor (*voicebank, phrase, around);
+            auto key = keyFor (identity, phrase, around);
             const auto start = phrase.front().start;
             wanted.push_back ({ std::move (key), start, std::move (phrase), std::move (around) });
         }
@@ -276,8 +295,15 @@ void TrackRenderer::setScore (std::shared_ptr<const Voicebank> bank, std::vector
             }
         }
 
+        // A phrase that couldn't be sung (a helper that crashed, a voice that failed) is tried
+        // again after a while, not on every edit.
+        const auto now = juce::Time::getMillisecondCounterHiRes();
+
         for (auto it = core->done.begin(); it != core->done.end();)
-            it = keys.count (it->first) == 0 ? core->done.erase (it) : std::next (it);
+        {
+            const auto failedLongAgo = it->second->error.isNotEmpty() && now - it->second->failedAt > 10000.0;
+            it = keys.count (it->first) == 0 || failedLongAgo ? core->done.erase (it) : std::next (it);
+        }
 
         for (const auto& w : wanted)
         {
@@ -288,24 +314,26 @@ void TrackRenderer::setScore (std::shared_ptr<const Voicebank> bank, std::vector
             core->pending.emplace (w.key, cancel);
 
             // The engine waits for its jobs before it goes away, so its analysis cache outlives them.
-            engine->getPool().addJob ([shared = core, key = w.key, phrase = w.phrase, expression = w.expression, bank = voicebank, cancel,
-                                       analysis = &engine->getAnalysis()]
+            engine->getPool().addJob ([shared = core, key = w.key, phrase = w.phrase, expression = w.expression, singer = singer, cancel]
             {
                 if (cancel->load())
                     return;
 
                 auto result = std::make_shared<PhraseAudio>();
-                auto rendered = renderPhrase (*bank, phrase, expression, *analysis, result->missing, cancel.get());
+                auto rendered = singer->sing (phrase, expression, result->missing, result->error, cancel.get());
 
                 if (cancel->load())
                     return;
+
+                if (result->error.isNotEmpty())
+                    result->failedAt = juce::Time::getMillisecondCounterHiRes();
 
                 const auto origin = phrase.front().start;
                 result->offset = rendered.start - origin;
                 result->audio = std::move (rendered.audio);
                 result->basePitch = std::move (rendered.basePitch);
                 result->pitch = std::move (rendered.pitch);
-                result->peaks = framePeaks (result->audio, result->pitch.size());
+                result->peaks = result->audio.getNumChannels() > 0 ? framePeaks (result->audio, result->pitch.size()) : std::vector<float> {};
                 result->phonemes = std::move (rendered.phonemes);
 
                 for (auto& p : result->phonemes)
@@ -349,9 +377,17 @@ void TrackRenderer::publish()
             if (auto it = core->done.find (w.key); it != core->done.end())
             {
                 const auto& audio = it->second;
-                playlist->segments.push_back ({ w.start + audio->offset, audio.get() });
-                playlist->keepAlive.push_back (audio);
                 ++next.rendered;
+
+                if (audio->error.isNotEmpty() && next.problem.isEmpty())
+                    next.problem = audio->error;
+
+                // A phrase that couldn't be sung has no audio: nothing for the audio thread to play.
+                if (audio->audio.getNumChannels() > 0 && audio->audio.getNumSamples() > 0)
+                {
+                    playlist->segments.push_back ({ w.start + audio->offset, audio.get() });
+                    playlist->keepAlive.push_back (audio);
+                }
 
                 for (const auto& lyric : audio->missing)
                     next.missing.addIfNotAlreadyThere (lyric);
@@ -386,6 +422,7 @@ void TrackRenderer::publish()
     {
         const std::scoped_lock sl (statusLock);
         changed = next.phrases != status.phrases || next.rendered != status.rendered || next.missing != status.missing
+               || next.problem != status.problem
                || next.generation != status.generation;
         status = std::move (next);
     }
