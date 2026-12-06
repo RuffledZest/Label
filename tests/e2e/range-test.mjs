@@ -47,17 +47,19 @@ const endMarker = await rectOf(".end-marker");
 const pps = (endMarker.x - strip.x) / s.end; // pixels per second on the ruler
 const y = strip.y + strip.height / 2;
 const at = (seconds) => strip.x + seconds * pps;
+// Bar lines (a bar is 2 s at 120 bpm in 4/4), so the grid's snapping lands on them at any zoom: a
+// zoomed-out view snaps to whole bars.
 const makeRange = async () => {
-  await drag(at(1), y, at(3), y);
+  await drag(at(2), y, at(6), y);
   await waitFor(hasRange);
 };
 
 // ---- Making one, and clicking it ---------------------------------------------------------
 await makeRange();
 s = await state();
-check("dragging along the ruler's top strip makes a range", s.range && near(s.range.start, 1) && near(s.range.end, 3), JSON.stringify(s.range));
+check("dragging along the ruler's top strip makes a range", s.range && near(s.range.start, 2) && near(s.range.end, 6), JSON.stringify(s.range));
 const loopBefore = s.loop;
-await click(at(2), y);
+await click(at(4), y);
 check("a click on the range turns looping on or off (after a moment, in case it's a double-click)",
   await waitFor(async () => (await state()).loop === !loopBefore), `loop was ${loopBefore}`);
 
@@ -67,7 +69,7 @@ await app.send({ type: "edit.redo" });
 check("redo brings it back", await waitFor(hasRange));
 
 // ---- The × ----------------------------------------------------------------------------------
-await mouse("mouseMoved", at(2), y, 0); // hover: the × shows
+await mouse("mouseMoved", at(4), y, 0); // hover: the × shows
 await sleep(200);
 const button = await rectOf(".range-remove");
 check("hovering the range shows a × to remove it", button !== null && (await app.evaluate("getComputedStyle(document.querySelector('.range-remove')).opacity")) === "1");
@@ -76,11 +78,11 @@ check("the × removes the range", await waitFor(noRange));
 await app.send({ type: "edit.undo" });
 check("undo brings a removed range back", await waitFor(hasRange));
 s = await state();
-check("…where it was", s.range && near(s.range.start, 1) && near(s.range.end, 3), JSON.stringify(s.range));
+check("…where it was", s.range && near(s.range.start, 2) && near(s.range.end, 6), JSON.stringify(s.range));
 
 // ---- Double-click -------------------------------------------------------------------------
 const loopNow = (await state()).loop;
-await doubleClick(at(2), y);
+await doubleClick(at(4), y);
 check("double-clicking the range removes it", await waitFor(noRange));
 await sleep(500);
 check("…without toggling looping on the way", (await state()).loop === loopNow);
