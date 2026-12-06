@@ -70,7 +70,7 @@ juce_add_console_app(LabelVoiceHost
     VERSION "${LABEL_PRODUCT_version}"
     COMPANY_NAME "${LABEL_PRODUCT_company}")
 
-target_sources(LabelVoiceHost PRIVATE voicehost/HostMain.cpp vocal/core/VocalNotes.cpp vocal/diffsinger/Inputs.cpp vocal/diffsinger/Voice.cpp)
+target_sources(LabelVoiceHost PRIVATE voicehost/HostMain.cpp voicehost/Onnx.cpp vocal/core/VocalNotes.cpp vocal/diffsinger/Inputs.cpp vocal/diffsinger/Voice.cpp)
 target_include_directories(LabelVoiceHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(LabelVoiceHost PRIVATE
     JUCE_WEB_BROWSER=0
@@ -78,6 +78,7 @@ target_compile_definitions(LabelVoiceHost PRIVATE
 target_link_libraries(LabelVoiceHost
     PRIVATE
         label_yaml
+        label_onnxruntime
         juce::juce_core
         juce::juce_data_structures
         juce::juce_events
@@ -87,6 +88,13 @@ target_link_libraries(LabelVoiceHost
 
 if(MSVC)
     target_compile_options(LabelVoiceHost PRIVATE /utf-8)
+    # ONNX Runtime loads at the helper's first ORT call, after its telemetry is switched off.
+    target_link_options(LabelVoiceHost PRIVATE "/DELAYLOAD:onnxruntime.dll")
+    target_link_libraries(LabelVoiceHost PRIVATE delayimp)
+elseif(APPLE)
+    set_target_properties(LabelVoiceHost PROPERTIES BUILD_RPATH "@executable_path" INSTALL_RPATH "@executable_path")
+else()
+    set_target_properties(LabelVoiceHost PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
 endif()
 
 # Puts the voice helper where voicehost::helperExecutable() looks: next to the executable, or in
@@ -104,14 +112,18 @@ function(label_ship_voice_host target)
         set(where "$<TARGET_FILE_DIR:${target}>")
     endif()
 
-    add_custom_command(TARGET ${target} POST_BUILD
+    # With it: ONNX Runtime under its run-time name, and its licence and notices.
+    list(GET LABEL_ORT_NOTICES 0 ort_licence)
+    list(GET LABEL_ORT_NOTICES 1 ort_notices)
+    set(copy_all
         COMMAND ${CMAKE_COMMAND} -E make_directory "${where}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:LabelVoiceHost>" "${where}"
-        VERBATIM)
-    add_custom_target(${target}_VoiceHostCopy ALL
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${where}"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:LabelVoiceHost>" "${where}"
-        VERBATIM)
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LABEL_ORT_RUNTIME}" "${where}/${LABEL_ORT_RUNTIME_NAME}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ort_licence}" "${where}/ONNXRuntime-LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ort_notices}" "${where}/ONNXRuntime-ThirdPartyNotices.txt")
+
+    add_custom_command(TARGET ${target} POST_BUILD ${copy_all} VERBATIM)
+    add_custom_target(${target}_VoiceHostCopy ALL ${copy_all} VERBATIM)
     add_dependencies(${target}_VoiceHostCopy LabelVoiceHost)
     add_dependencies(${target} ${target}_VoiceHostCopy)
 endfunction()

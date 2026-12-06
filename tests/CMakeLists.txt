@@ -121,3 +121,12 @@ endif()
 label_ship_lame(LabelTests)
 label_ship_plugin_host(LabelTests)
 label_ship_voice_host(LabelTests)
+
+# The tiny ONNX model the voice helper's tests run (tools/onnx/make-test-model.py writes it), copied
+# next to the test program rather than passed as a compile definition: a new definition would
+# recompile every file of LabelTests, JUCE and Tracktion included.
+add_custom_target(LabelTests_OnnxFixture ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:LabelTests>"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/onnx/add-mul.onnx" "$<TARGET_FILE_DIR:LabelTests>/add-mul.onnx"
+    VERBATIM)
+add_dependencies(LabelTests LabelTests_OnnxFixture)

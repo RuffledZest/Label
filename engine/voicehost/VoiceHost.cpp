@@ -1,5 +1,6 @@
 #include "voicehost/VoiceHost.h"
 
+#include <cstdlib>
 #include <map>
 
 namespace label::voicehost
@@ -34,6 +35,14 @@ public:
             error = "The voice helper (" + exe.getFileName() + ") is missing from Label's folder.";
             return {};
         }
+
+        // The helper inherits Label's environment: ONNX Runtime's telemetry is off in it from its
+        // first instant (voicehost/Onnx.h). Label itself never loads ONNX Runtime.
+       #if JUCE_WINDOWS
+        _putenv_s ("ORT_DISABLE_TELEMETRY", "1");
+       #else
+        setenv ("ORT_DISABLE_TELEMETRY", "1", 1);
+       #endif
 
         std::shared_ptr<Process> p (new Process());
 

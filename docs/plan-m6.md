@@ -64,6 +64,45 @@ points Label at folders he installed.
 
 ## Progress
 
+**Step 1, changed by the owner (6 Dec 2026): Microsoft's official ONNX Runtime for now.** The
+source repository (github.com/microsoft/onnxruntime) and about a dozen related Microsoft
+repositories have returned 404 since about 17 November 2026 (checked from the PC and from outside
+the owner's network; public thread: onnx/onnx issue 8842; no explanation from Microsoft). Building
+ORT ourselves isn't possible until it returns, so the owner chose the plan's fallback:
+
+- `cmake/onnxruntime` fetches NuGet's `Microsoft.ML.OnnxRuntime` 1.32.0 (published 13 Nov 2026,
+  before the repositories vanished; it matched NuGet's own SHA-512 and is pinned by SHA-256), and
+  unpacks the headers, this platform's library and its notices. Only `LabelVoiceHost` links it;
+  `onnxruntime.dll` (or `libonnxruntime.so.1`, `libonnxruntime.1.dylib`) ships next to it with
+  `ONNXRuntime-LICENSE.txt` and `ONNXRuntime-ThirdPartyNotices.txt`.
+- `engine/voicehost/Onnx`: the helper runs models (`run`, `forget`, `onnx` requests). Telemetry is
+  switched off every way ORT offers: `ORT_DISABLE_TELEMETRY=1` (set by Label before it starts the
+  helper and by the helper first thing), ORT loaded late (`ORT_API_MANUAL_INIT`, and delay-loaded
+  on Windows), then `DisableTelemetryEvents`.
+- **What was measured on the laptop (6 Dec 2026), so the owner knows exactly what is left:**
+  - The Windows library doesn't use Microsoft's network uploader (1DS) at all and doesn't read
+    `ORT_DISABLE_TELEMETRY`; it reports through Windows' own event tracing (ETW, provider
+    Microsoft.ML.ONNXRuntime, in Microsoft's telemetry group). The Linux and macOS libraries use
+    1DS and do read the variable, which stops their uploader (per Microsoft's Privacy.md).
+  - Network: the helper made no connection at all (TCP or UDP) and no telemetry name lookups while
+    running a model 264 times in 15 s.
+  - ETW, recorded while the helper ran a model 287 times: **4 events, all while ORT starts** (inside
+    the call that creates its environment, before `DisableTelemetryEvents` can run): ProcessInfo (ORT
+    version, CPU model, core count, total RAM, debugger attached), DriverInfo (GPU names and driver
+    versions), and two "CPU provider registered" events. **None after that.** No model, voice,
+    lyric or file data. Whether Windows uploads them follows the user's Windows diagnostic data
+    setting. Nothing in Label can stop these four with Microsoft's build; our own build
+    (`--no_telemetry`) removes Microsoft's telemetry setup on Windows too, per Privacy.md.
+  - How to repeat it: `LabelTests -tc="voice helper: (watch)*" --no-skip` keeps a helper running
+    models for 15 s; watch its connections, or record the provider
+    {3a26b1ff-7484-7484-7484-15261f42614d} with `logman` (admin).
+- **When the source is back:** replace `cmake/onnxruntime` with our own `--no_telemetry` build of the
+  same version (Microsoft's official 1.32.0 was built from commit `fab30a4...`, per the build info
+  inside its DLL: a way to check a source copy is the real one). The helper's code doesn't change.
+- Tests: `tests/fixtures/onnx/add-mul.onnx` (246 bytes, written by `tools/onnx/make-test-model.py`
+  without the onnx package); `VoiceHostTests.cpp` runs it (float and int64), checks the telemetry
+  switches in the helper, and checks wrong inputs are refused with a reason. Unit 158/158.
+
 **Step 2 built 6 Dec 2026** (branch `pc/m6-step2-voice-host`). The voice helper:
 
 - `LabelVoiceHost` (`engine/voicehost/HostMain.cpp`): a console program with no window, shipped next

@@ -47,6 +47,9 @@ namespace ids
     LABEL_VOICEHOST_ID (load)             // voice (folder), language -> name; the voice stays loaded
     LABEL_VOICEHOST_ID (unload)           // voice, language: frees it
     LABEL_VOICEHOST_ID (loaded)           // reply: a "voice" child per loaded voice (tests)
+    LABEL_VOICEHOST_ID (run)              // model (file), a "tensor" child per input -> a "tensor" child per output
+    LABEL_VOICEHOST_ID (forget)           // model: frees its memory
+    LABEL_VOICEHOST_ID (onnx)             // -> ortVersion, telemetryVariable, telemetryEventsOff (tests, About)
     LABEL_VOICEHOST_ID (crashForTesting)  // the helper crashes, as a broken model would
     LABEL_VOICEHOST_ID (hangForTesting)   // the helper stops answering that request, as a stuck model would
     // fields
@@ -56,6 +59,13 @@ namespace ids
     LABEL_VOICEHOST_ID (voice)
     LABEL_VOICEHOST_ID (language)
     LABEL_VOICEHOST_ID (name)
+    LABEL_VOICEHOST_ID (model)
+    LABEL_VOICEHOST_ID (tensor)           // name, dtype ("float", "int64", "bool"), shape ("1,3"), data (raw, little-endian)
+    LABEL_VOICEHOST_ID (dtype)
+    LABEL_VOICEHOST_ID (shape)
+    LABEL_VOICEHOST_ID (ortVersion)
+    LABEL_VOICEHOST_ID (telemetryVariable)
+    LABEL_VOICEHOST_ID (telemetryEventsOff)
     #undef LABEL_VOICEHOST_ID
 }
 
