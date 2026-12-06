@@ -31,7 +31,7 @@ code is copied; Label's loader will be written from this description.
 | 2. How a phrase becomes audio (the model chain, inputs and outputs) | Written 29 Nov |
 | 3. ONNX Runtime: Windows (CPU, DirectML), macOS, Linux | Written 30 Nov, corrected 1 Dec |
 | 4. Licences: ONNX Runtime, vocoders, voicebanks' own terms | ONNX Runtime and DirectML 1 Dec, vocoders 2 Dec, ORT privacy terms 4 Dec; voicebanks next |
-| 5. How it fits Label's render cache (`engine/vocal/core`) | Started 5 Dec: the cache today |
+| 5. How it fits Label's render cache (`engine/vocal/core`) | Started 5 Dec: the cache today; what is tied to UTAU 6 Dec |
 | 6. The owner's decisions, and GPU options for later | Decisions recorded 3 Dec, telemetry confirmed and decided 4 Dec; more questions may follow section 5 |
 
 ---
@@ -579,6 +579,19 @@ The code is in `engine/vocal/core`.
 - **What else a phrase carries.** Besides its audio, a phrase result holds its phonemes, its base
   and sung pitch lines and its waveform peaks. The Vocal Editor draws these (`getView`).
 
+### What is tied to UTAU today
+
+- **The voicebank type.** `setScore` takes a `std::shared_ptr<const Voicebank>`, which is the
+  UTAU voicebank type from `engine/vocal/utau`. `VocalEngine::getVoicebank` loads a voicebank
+  folder and reloads it when its `oto.ini` changes.
+- **The renderer.** Each phrase job calls `renderPhrase` from `engine/vocal/utau/Synthesizer.h`
+  (the WORLD-based resampler). It passes the voicebank, the phrase, the track's curves and the
+  analysis cache.
+- **The cache key.** The key starts with the voicebank's folder path.
+
+How Label should split these parts so a DiffSinger voice can use the same cache is a question
+for the owner (section 6).
+
 ---
 
 ## 6. The owner's decisions, and GPU options for later
@@ -711,4 +724,6 @@ These come up earlier in the note and haven't been asked yet. None of them block
 
 - Whether Intel Macs matter for DiffSinger (ORT ships no Intel Mac build; section 3).
 - How the voice library shows DiffSinger voices and separately installed vocoders (section 1).
+- How to split the voicebank type, the phrase renderer and the cache key so UTAU and DiffSinger
+  voices share one render cache (section 5).
 
