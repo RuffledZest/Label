@@ -108,7 +108,7 @@ TEST_CASE ("voice helper: starts on the first request and answers")
     CHECK (host.failures() == 0);
 
     // Unknown requests get an answer, not silence.
-    const auto unknown = host.request (request (juce::Identifier ("sing")), quick);
+    const auto unknown = host.request (request (juce::Identifier ("danceForTesting")), quick);
     CHECK_FALSE (unknown.ok());
     CHECK (unknown.error.contains ("doesn't know"));
 
