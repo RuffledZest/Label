@@ -267,7 +267,17 @@ Progress): done-when met (M3 song sung by Adachi Rei DS, owner listened: clean);
 2.7 s / full ~6.3 s per 4.3 s phrase, helper ~1 GB with the voice; DiffSinger golden checks use
 tolerances (timing exact, pitch <15 cents avg, loudness <2 dB; LABEL_DS_GOLDEN) because the models'
 RandomNormal ops can't be seeded. M6 accepted by the owner (6 Dec 2026, PR #24 merged).
-M7 Plugin + macOS: plan in docs/plan-m7.md (6 Dec), five questions for the owner at its end.
+M7 Plugin + macOS: plan and the owner's decisions in docs/plan-m7.md ("Decided"): the plugin has its
+own Vocal Editor and comes first; macOS best effort (no Apple Developer Program; a Mac guide for the
+owner's friend, an independent contributor); the AI assistant with MCP tools moved INTO version one,
+after the plugin; test DAW REAPER (not installed: ask before installing). UI fixes merged 7 Dec
+(PR #26: ruler range × + undo, tests/e2e/range-test.mjs; empty-track ghost clip,
+tests/e2e/empty-track-test.mjs).
+NEXT (plugin step 1, branch pc/m7-plugin, unbuilt WIP): cmake/clap-juce-extensions (pinned, MIT) and
+engine/plugin/LabelVocalProcessor (silent skeleton, state v1) behind option LABEL_BUILD_PLUGIN (OFF).
+To do: configure a build with -DLABEL_BUILD_PLUGIN=ON (rebuilds juceaide and JUCE: heavy, run when
+the owner is away or says OK), fix whatever breaks, load LabelVocal VST3/CLAP inside Label, then sing
+a fixed test phrase in time with the host via the render cache (VocalRenderer). Then steps 2-5.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a
