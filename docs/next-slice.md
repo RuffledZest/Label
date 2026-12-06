@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 7 Dec 2026, late (tasks 1-2 unchanged; task 3 has plugin step 3). A morning run reads only
+Written by the PC session, 8 Dec 2026, early (tasks 1-2 unchanged; task 3 has plugin steps 3-4). A morning run reads only
 this file (`git show origin/pc/duet-next-slice:docs/next-slice.md`), does the first task not yet
 named "done" in a commit message on PR #9's branch (`claude/project-thread-x7yehq`), and puts
 "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -41,9 +41,12 @@ named "done" in a commit message on PR #9's branch (`claude/project-thread-x7yeh
    - Plugin step 2 (PR #28, merged 7 Dec 2026): the plugin keeps its own notes, lyrics and curves in
      the host's project (format in `docs/plugin-state.md`); notes come from a MIDI file until the
      plugin's Vocal Editor (step 4).
-   - Plugin step 3 (PR #29, open, waiting for the owner's review): the plugin follows the host's
-     loops, jumps and tempo changes, and Label tells plugins when it is bouncing (in plugin helpers
-     and through CLAP's render extension). Steps 4-5 are next.
+   - Plugin step 3 (PR #29, merged 7 Dec 2026): the plugin follows the host's loops, jumps and
+     tempo changes, and Label tells plugins when it is bouncing (in plugin helpers and through
+     CLAP's render extension).
+   - Plugin step 4 (PR #30, open, waiting for the owner's review): the plugin's window is Label's
+     own Vocal Editor (Label's UI in a WebView, in a "plugin" mode), with its own undo list. Step 5
+     (singing in another DAW) is next.
    Also set the brief's current milestone line to "M7 (plugin + macOS) in progress".
    Done when: the heading date reads 7 Dec 2026 and nothing outside §3 changed.
 
