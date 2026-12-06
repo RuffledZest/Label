@@ -242,3 +242,41 @@ label_ship_lame(LabelApp)
 
 label_ship_plugin_host(LabelApp)
 label_ship_voice_host(LabelApp)
+
+# ---- Label Vocal: the vocal engine as a plugin for other DAWs (M7, docs/plan-m7.md) ----------
+if(LABEL_BUILD_PLUGIN)
+    juce_add_plugin(LabelVocal
+        PRODUCT_NAME "${LABEL_PRODUCT_name} Vocal"
+        VERSION "${LABEL_PRODUCT_version}"
+        COMPANY_NAME "${LABEL_PRODUCT_company}"
+        BUNDLE_ID "${LABEL_PRODUCT_bundleId}.vocal"
+        PLUGIN_MANUFACTURER_CODE Labl
+        PLUGIN_CODE LbVo
+        IS_SYNTH TRUE
+        NEEDS_MIDI_INPUT TRUE
+        NEEDS_MIDI_OUTPUT FALSE
+        IS_MIDI_EFFECT FALSE
+        EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+        VST3_CATEGORIES Instrument Synth
+        FORMATS VST3)
+
+    target_sources(LabelVocal PRIVATE plugin/LabelVocalProcessor.cpp)
+    target_include_directories(LabelVocal PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_definitions(LabelVocal PUBLIC
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_DISPLAY_SPLASH_SCREEN=0)
+    target_link_libraries(LabelVocal
+        PRIVATE
+            juce::juce_audio_utils
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_lto_flags
+            juce::juce_recommended_warning_flags)
+
+    # CLAP through clap-juce-extensions (JUCE 8 builds no CLAP itself): target LabelVocal_CLAP.
+    clap_juce_extensions_plugin(TARGET LabelVocal
+        CLAP_ID "${LABEL_PRODUCT_bundleId}.vocal"
+        CLAP_FEATURES instrument synthesizer stereo)
+endif()
