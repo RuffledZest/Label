@@ -71,6 +71,11 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
+    /** Rendering offline (a bounce) or live: passed on to the plugin in the helper (setOffline),
+        and offline each block waits for the helper. Tracktion calls it from its render thread
+        before preparing; it waits for the helper's answer, so never call it on the audio thread. */
+    void setNonRealtime (bool) noexcept override;
+
     //==============================================================================
     // Used by the parameters (any thread).
     label::isolation::Parameter* sharedParameter (int index) const noexcept;
@@ -98,6 +103,7 @@ private:
     juce::MemoryBlock lastState;
     juce::CriticalSection stateLock;
     std::atomic<int> late { 0 };
+    std::atomic<bool> offlineGaveUp { false };   // this render waited the longest once already
     std::vector<std::uint32_t> seenChanges, seenBegun, seenEnded;
     std::uint32_t seenPluginChanges = 0, seenDisplayChanges = 0;
     std::int32_t seenLatency = 0;

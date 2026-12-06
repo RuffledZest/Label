@@ -31,6 +31,7 @@ target_sources(LabelTests PRIVATE
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp
+    unit/TempoMapTests.cpp
     unit/VocalScoreTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test

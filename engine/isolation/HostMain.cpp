@@ -237,6 +237,12 @@ private:
             window->setVisible (true);
             window->toFront (true);
         }
+        else if (type == ids::setOffline.toString())
+        {
+            // Here, on the helper's message thread: CLAP's render extension must be told on the
+            // plugin's main thread. VST3 plugins hear it with their next block.
+            plugin->setNonRealtime ((bool) request[ids::offline]);
+        }
         else if (type == ids::crashForTesting.toString())
         {
             // As a buggy plugin would.
@@ -309,6 +315,7 @@ private:
             return replyError (request, error.isNotEmpty() ? error : description.name + " couldn't be loaded.");
 
         plugin->enableAllBuses();
+        plugin->setNonRealtime ((bool) request[ids::offline]);
         plugin->setPlayHead (&playHead);
         plugin->addListener (this);
         sendsMidi = plugin->producesMidi();

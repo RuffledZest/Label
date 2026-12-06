@@ -216,21 +216,17 @@ Score readJson (const juce::var& object)
     return tidied (std::move (score));
 }
 
-std::vector<VocalNote> notesInSeconds (const Score& score, double bpm)
+std::vector<VocalNote> notesInSeconds (const Score& score, const TempoMap& tempo)
 {
     std::vector<VocalNote> notes;
-    if (! (bpm > 0))
-        return notes;
-
-    const auto beat = 60.0 / bpm;
     notes.reserve (score.notes.size());
 
     for (size_t i = 0; i < score.notes.size(); ++i)
     {
         const auto& n = score.notes[i];
         VocalNote v;
-        v.start = n.start * beat;
-        v.end = n.end() * beat;
+        v.start = tempo.secondsAt (n.start);
+        v.end = tempo.secondsAt (n.end());
         v.pitch = n.pitch;
         v.lyric = n.lyric.isNotEmpty() ? n.lyric : juce::String (defaultLyric);
         v.velocity = (float) n.velocity / 100.0f;
@@ -242,15 +238,11 @@ std::vector<VocalNote> notesInSeconds (const Score& score, double bpm)
     return notes;
 }
 
-Expression expressionInSeconds (const Score& score, double bpm)
+Expression expressionInSeconds (const Score& score, const TempoMap& tempo)
 {
     Expression expression;
     expression.strength = score.strength;
-
-    if (! (bpm > 0))
-        return expression;
-
-    const auto beat = 60.0 / bpm;
+    const auto& changes = tempo.getChanges();
 
     for (size_t p = 0; p < score.curves.size(); ++p)
     {
@@ -260,10 +252,42 @@ Expression expressionInSeconds (const Score& score, double bpm)
         if (std::all_of (curve.begin(), curve.end(), [] (const auto& pt) { return pt.second == 0.0f; }))
             continue;
 
-        for (const auto& [b, value] : curve)
-            expression.curves[p].points.emplace_back (b * beat, value);
+        auto& points = expression.curves[p].points;
+
+        for (size_t i = 0; i < curve.size(); ++i)
+        {
+            const auto& [b, value] = curve[i];
+            points.emplace_back (tempo.secondsAt (b), value);
+
+            // A line between two points is straight in beats; in seconds it bends where the
+            // tempo changes, so it gets a point there too.
+            if (i + 1 < curve.size())
+            {
+                const auto& [nextBeat, nextValue] = curve[i + 1];
+
+                for (const auto& c : changes)
+                    if (c.beat > b && c.beat < nextBeat)
+                        points.emplace_back (tempo.secondsAt (c.beat),
+                                             value + (nextValue - value) * (float) ((c.beat - b) / (nextBeat - b)));
+            }
+        }
     }
 
+    return expression;
+}
+
+std::vector<VocalNote> notesInSeconds (const Score& score, double bpm)
+{
+    return bpm > 0 ? notesInSeconds (score, TempoMap (bpm)) : std::vector<VocalNote>();
+}
+
+Expression expressionInSeconds (const Score& score, double bpm)
+{
+    if (bpm > 0)
+        return expressionInSeconds (score, TempoMap (bpm));
+
+    Expression expression;
+    expression.strength = score.strength;
     return expression;
 }
 

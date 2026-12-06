@@ -22,6 +22,11 @@ namespace
 
     constexpr int mask = ringSamples - 1;
     constexpr int launchTimeoutMs = 5000, loadTimeoutMs = 60000, requestTimeoutMs = 10000;
+
+    /** Rendering offline, the longest a block waits for the helper. A plugin that renders ahead
+        can take a while on one block (Label Vocal waits up to a minute for its phrases); a
+        helper slower than this is given up on for the rest of the render. */
+    constexpr juce::uint32 offlineWaitMs = 120000;
 }
 
 //==============================================================================
@@ -53,7 +58,7 @@ public:
     }
 
     static std::unique_ptr<HelperProcess> launch (const juce::PluginDescription& d, double sampleRate, int blockSize,
-                                                  juce::ValueTree& info, juce::String& error)
+                                                  bool offline, juce::ValueTree& info, juce::String& error)
     {
         const auto exe = helperExecutable();
 
@@ -92,6 +97,7 @@ public:
         load.setProperty (ids::wake, wakeName, nullptr);
         load.setProperty (ids::sampleRate, sampleRate, nullptr);
         load.setProperty (ids::blockSize, blockSize, nullptr);
+        load.setProperty (ids::offline, offline, nullptr);
 
         info = h->request (load, loadTimeoutMs);
 
@@ -326,7 +332,7 @@ std::unique_ptr<IsolatedPlugin> IsolatedPlugin::create (const juce::PluginDescri
                                                         juce::String& error)
 {
     juce::ValueTree info;
-    auto helper = HelperProcess::launch (d, sampleRate, blockSize, info, error);
+    auto helper = HelperProcess::launch (d, sampleRate, blockSize, false, info, error);
 
     if (helper == nullptr)
         return {};
@@ -536,14 +542,25 @@ void IsolatedPlugin::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     // Out: what the helper made one block ago. When rendering, wait for it instead.
     const auto from = start - behind, to = from + n;
 
-    if (isNonRealtime())
+    if (isNonRealtime() && ! offlineGaveUp.load())
     {
-        // Rendering (export, freeze): nothing is live, so wait for the helper (a few seconds at
-        // most, in case it hangs) rather than leave a gap in the file.
-        const auto giveUp = juce::Time::getMillisecondCounter() + 5000;
+        // Rendering (export, freeze): nothing is live, so wait for the helper rather than leave a
+        // gap in the file. Spin briefly (most blocks take far less than a millisecond), then sleep.
+        const auto began = juce::Time::getMillisecondCounter();
+        auto waited = 0u;
 
-        while (s.processed.load (std::memory_order_acquire) < to && ! h->hasDied() && juce::Time::getMillisecondCounter() < giveUp)
-            juce::Thread::yield();
+        while (s.processed.load (std::memory_order_acquire) < to && ! h->hasDied() && waited < offlineWaitMs)
+        {
+            if (waited < 20)
+                juce::Thread::yield();
+            else
+                juce::Thread::sleep (1);
+
+            waited = juce::Time::getMillisecondCounter() - began;
+        }
+
+        if (s.processed.load (std::memory_order_acquire) < to && ! h->hasDied())
+            offlineGaveUp = true;   // hung: the rest of this render plays what it has, as live
     }
 
     const auto ready = s.processed.load (std::memory_order_acquire);
@@ -632,6 +649,28 @@ void IsolatedPlugin::setStateInformation (const void* data, int size)
     }
 }
 
+void IsolatedPlugin::setNonRealtime (bool offline) noexcept
+{
+    const auto changed = offline != isNonRealtime();
+    AudioPluginInstance::setNonRealtime (offline);
+
+    if (offline)
+        offlineGaveUp = false;  // a new render: worth waiting for again
+
+    if (! changed)
+        return;
+
+    // Answered once the plugin in the helper knows, so it hears it before the render's first block.
+    // A helper that died learns it when it is restarted (load carries the flag).
+    if (auto* h = forAudio.load(); h != nullptr && ! h->hasDied())
+    {
+        juce::ValueTree r (ids::request);
+        r.setProperty (ids::type, ids::setOffline.toString(), nullptr);
+        r.setProperty (ids::offline, offline, nullptr);
+        h->request (r);
+    }
+}
+
 bool IsolatedPlugin::showEditor()
 {
     if (! editor || hasCrashed())
@@ -657,7 +696,7 @@ juce::Result IsolatedPlugin::restart()
     juce::ValueTree info;
     juce::String error;
     auto fresh = HelperProcess::launch (description, preparedRate > 0 ? preparedRate : 48000.0,
-                                        preparedBlock > 0 ? preparedBlock : 512, info, error);
+                                        preparedBlock > 0 ? preparedBlock : 512, isNonRealtime(), info, error);
 
     if (fresh == nullptr)
         return fail (error);

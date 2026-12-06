@@ -19,7 +19,8 @@ UTF-8 JSON:
     { "pitch": 71, "start": 1, "length": 1, "velocity": 100, "lyric": "く", "vibratoDepth": 0.5 }
   ],
   "curves": { "pitch": [0, 0, 2, 150] },
-  "expression": 1
+  "expression": 1,
+  "tempo": [0, 120, 16, 90]
 }
 ```
 
@@ -30,6 +31,12 @@ UTF-8 JSON:
   engine/vocal/core/VocalScore.h). Beats from the song's start, so the part follows the host's
   tempo. A note's `vibratoDepth`, `vibratoRate`, `vibratoDelay` and `glide` are absent when
   automatic. Curves are flat `[beat, value, ...]` arrays; only drawn curves are written.
+- `tempo` (since step 3, 7 Dec 2026; optional, so still version 2): the host's tempo as the plugin
+  heard it, flat `[beat, bpm, ...]` changes, the first at beat 0. Plugin formats give a plugin the
+  tempo at each block only, never the host's whole tempo map, so Label Vocal learns the map while the
+  song plays (vocal::TempoMap) and places its notes with it; saved, a reopened song is placed right
+  before it plays. Absent (a step 2 state): 120 bpm until the host plays. It's the host's, not the
+  user's: learning it doesn't mark the host's project unsaved.
 
 Reading is lenient: a note or point that isn't valid is skipped, values are clamped to the ranges
 Label uses, notes are sorted. Data that isn't Label Vocal's (another `format`, or neither JSON nor

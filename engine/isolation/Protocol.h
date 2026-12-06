@@ -19,12 +19,14 @@
 
     Audio flows one block behind: in block N Label writes its input and reads what the helper
     made from block N-1's, so the audio thread never waits for the other process (see
-    docs/design-plugin-isolation.md). When rendering offline it does wait, since nothing is live. */
+    docs/design-plugin-isolation.md). When rendering offline it does wait, since nothing is live,
+    and the helper tells the plugin it is rendering offline (setOffline), so a plugin that renders
+    ahead (Label Vocal, DiffSinger voices) finishes its audio instead of playing what is ready. */
 namespace label::isolation
 {
 
 constexpr juce::uint32 magic = 0x4c61624c;  // "LabL"
-constexpr int version = 2;  // 2: MIDI out
+constexpr int version = 3;  // 2: MIDI out; 3: setOffline
 
 constexpr int maxChannels = 16;
 constexpr int ringSamples = 1 << 15;         // per channel; far more than one block behind needs
@@ -110,7 +112,7 @@ namespace ids
     LABEL_ISOLATION_ID (type)
     LABEL_ISOLATION_ID (error)
     // request types
-    LABEL_ISOLATION_ID (load)       // description (PluginDescription XML), memory, wake, sampleRate, blockSize
+    LABEL_ISOLATION_ID (load)       // description (PluginDescription XML), memory, wake, sampleRate, blockSize, offline
     LABEL_ISOLATION_ID (prepare)    // sampleRate, blockSize
     LABEL_ISOLATION_ID (release)
     LABEL_ISOLATION_ID (getState)   // reply: state (MemoryBlock)
@@ -118,6 +120,7 @@ namespace ids
     LABEL_ISOLATION_ID (parameterText)     // index, value -> text
     LABEL_ISOLATION_ID (parameterValue)    // index, text -> value
     LABEL_ISOLATION_ID (showEditor)
+    LABEL_ISOLATION_ID (setOffline) // offline: the plugin renders offline (a bounce) or live (setNonRealtime)
     LABEL_ISOLATION_ID (crashForTesting)   // makes the helper crash (tests only)
     LABEL_ISOLATION_ID (scan)       // format, file -> a "found" child per plugin (description XML)
     // fields
@@ -126,6 +129,7 @@ namespace ids
     LABEL_ISOLATION_ID (wake)
     LABEL_ISOLATION_ID (sampleRate)
     LABEL_ISOLATION_ID (blockSize)
+    LABEL_ISOLATION_ID (offline)
     LABEL_ISOLATION_ID (state)
     LABEL_ISOLATION_ID (index)
     LABEL_ISOLATION_ID (value)

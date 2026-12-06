@@ -23,6 +23,33 @@ namespace
         const auto path = v.toString();
         return juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
     }
+
+    /** "tempo": [beat, bpm, beat, bpm, ...], the changes as heard from the host. */
+    juce::var tempoJson (const vocal::TempoMap& tempo)
+    {
+        juce::Array<juce::var> flat;
+        for (const auto& c : tempo.getChanges())
+        {
+            flat.add (c.beat);
+            flat.add (c.bpm);
+        }
+        return flat;
+    }
+
+    vocal::TempoMap tempoFromJson (const juce::var& v)
+    {
+        std::vector<vocal::TempoMap::Change> changes;
+        if (const auto* flat = v.getArray())
+            for (int i = 0; i + 1 < flat->size(); i += 2)
+            {
+                const auto& beat = flat->getReference (i);
+                const auto& bpm = flat->getReference (i + 1);
+                if ((beat.isDouble() || beat.isInt() || beat.isInt64()) && (bpm.isDouble() || bpm.isInt() || bpm.isInt64()))
+                    changes.push_back ({ (double) beat, (double) bpm });
+            }
+
+        return vocal::TempoMap::fromChanges (std::move (changes));
+    }
 }
 
 LabelVocalProcessor::LabelVocalProcessor()
@@ -62,27 +89,140 @@ void LabelVocalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     if (! position)
         return;
 
-    // Notes not yet placed at this tempo (a new plugin, or the tempo changed): place them on the
-    // message thread. Asking again while it's pending costs nothing.
     const auto bpm = position->getBpm().orFallback (120.0);
-    if (bpm > 0)
-    {
-        hostBpm = bpm;
-        if (bpm != scoredBpm.load())
-            triggerAsyncUpdate();
-    }
+    if (! (bpm > 0))
+        return;
 
-    const auto ppq = position->getPpqPosition();
-    if (! position->getIsPlaying() || ! ppq || bpm <= 0)
+    listenToTempo (*position, bpm, buffer.getNumSamples());
+
+    if (! position->getIsPlaying() || ! position->getPpqPosition())
         return;
 
     if (isNonRealtime())
-        waitForPhrases (bpm);
+        waitForPhrases (heardCount.load());
 
-    renderer.render (*ppq * 60.0 / bpm, sampleRate.load(), buffer, 0, buffer.getNumSamples());
+    play (*position, bpm, buffer);
 }
 
-void LabelVocalProcessor::waitForPhrases (double bpm) noexcept
+const LabelVocalProcessor::Placement* LabelVocalProcessor::claimPlacement() noexcept
+{
+    // Mark it in use, then check it is still the current one, so a swap in between can't
+    // delete it under us.
+    const Placement* p = nullptr;
+    do
+    {
+        p = placement.load();
+        placementInUse.store (p);
+    }
+    while (p != placement.load());
+
+    return p;
+}
+
+void LabelVocalProcessor::listenToTempo (const juce::AudioPlayHead::PositionInfo& position, double bpm, int numSamples) noexcept
+{
+    const auto ppq = position.getPpqPosition();
+    const auto playing = position.getIsPlaying() && ppq.hasValue();
+
+    // Straight after the block before (not a jump, a loop wrap or the start of playback), and
+    // whether the host's tempo changed since that block. The block before ends where its tempo
+    // says, unless the tempo changed inside it: then this block starts a little off that.
+    const auto expected = previousEnd - previousBeat;
+    const auto advance = playing ? *ppq - previousBeat : 0.0;
+    const auto contiguous = playing && previousPlayed && expected > 0
+                         && advance > 0.25 * expected - 1.0e-6 && advance < 4.0 * expected + 1.0e-6;
+    const auto changedSinceBefore = contiguous && std::abs (bpm - previousBpm) > vocal::TempoMap::bpmTolerance;
+    const auto before = previousBeat;
+
+    previousPlayed = playing;
+    previousBpm = bpm;
+    if (playing)
+    {
+        previousBeat = *ppq;
+        previousEnd = *ppq + numSamples / sampleRate.load() * bpm / 60.0;
+    }
+
+    const auto* placed = claimPlacement();
+    std::optional<Heard> news;
+
+    if (placed == nullptr)
+    {
+        // Nothing placed yet: place now, at this tempo unless the plugin's state has a map.
+        news = Heard { 0.0, bpm, true };
+    }
+    else if (playing)
+    {
+        if (placed->tempo.agrees (*ppq, bpm))
+            news.reset();
+        else if (changedSinceBefore)
+            news = Heard { vocal::TempoMap::likelyChangeBeat (before, *ppq), bpm };  // the host changed tempo between blocks
+        else if (placed->tempo.isConstant())
+            news = Heard { 0.0, bpm };  // a song with one tempo, just not the one placed with
+        else
+            news = Heard { contiguous ? vocal::TempoMap::likelyChangeBeat (before, *ppq) : *ppq, bpm };
+    }
+    else if (placed->tempo.isConstant() && ! placed->tempo.agrees (0.0, bpm))
+    {
+        news = Heard { 0.0, bpm };  // stopped, in a song with one tempo: the user changed it
+    }
+
+    const auto waiting = placedCount.load() < heardCount.load();
+    releasePlacement();
+
+    // Already sent and not placed yet: don't send it again on every block meanwhile.
+    if (! news || (waiting && news->bpm == sentBpm))
+        return;
+
+    if (heardFifo.getFreeSpace() > 0)
+    {
+        {
+            const auto w = heardFifo.write (1);
+            heard[(size_t) w.startIndex1] = *news;
+        }   // published here, before it's counted
+
+        sentBpm = news->bpm;
+        heardCount.fetch_add (1);
+    }
+
+    triggerAsyncUpdate();
+}
+
+void LabelVocalProcessor::play (const juce::AudioPlayHead::PositionInfo& position, double bpm, juce::AudioBuffer<float>& buffer) noexcept
+{
+    const auto* placed = claimPlacement();
+    const auto rate = sampleRate.load();
+
+    if (placed != nullptr && rate > 0)
+    {
+        const auto n = buffer.getNumSamples();
+        const auto beatsPerSample = bpm / 60.0 / rate;
+        auto beat = *position.getPpqPosition();
+
+        // The host's loop, if a block can run past its end (hosts that don't split blocks there).
+        auto loop = position.getLoopPoints().orFallback (juce::AudioPlayHead::LoopPoints());
+        const auto looping = position.getIsLooping() && loop.ppqEnd - loop.ppqStart > 4 * beatsPerSample;
+
+        for (int done = 0; done < n;)
+        {
+            auto length = n - done;
+            auto wraps = false;
+
+            if (looping && beat < loop.ppqEnd && beat + length * beatsPerSample > loop.ppqEnd + 0.5 * beatsPerSample)
+            {
+                length = juce::jlimit (1, length, (int) std::llround ((loop.ppqEnd - beat) / beatsPerSample));
+                wraps = true;
+            }
+
+            renderer.render (placed->tempo.secondsAt (beat), rate, buffer, done, length);
+            done += length;
+            beat = wraps ? loop.ppqStart : beat + length * beatsPerSample;
+        }
+    }
+
+    releasePlacement();
+}
+
+void LabelVocalProcessor::waitForPhrases (int heardUpTo) noexcept
 {
     // Phrases are published on the message thread, so a host that bounces on it would wait for
     // nothing (and freeze): there it plays what is ready, as live.
@@ -96,17 +236,37 @@ void LabelVocalProcessor::waitForPhrases (double bpm) noexcept
 
     const auto giveUp = juce::Time::getMillisecondCounter() + (juce::uint32) offlineWaitMs;
 
-    while (scoredBpm.load() != bpm && juce::Time::getMillisecondCounter() < giveUp)
+    // First for the notes to be placed at the tempo this block heard, then for their phrases.
+    while (placedCount.load() < heardUpTo && juce::Time::getMillisecondCounter() < giveUp)
         juce::Thread::sleep (2);
 
     const auto left = (int) (giveUp - juce::jmin (giveUp, juce::Time::getMillisecondCounter()));
-    if (scoredBpm.load() != bpm || ! renderer.waitUntilReady (left))
+    if (placedCount.load() < heardUpTo || ! renderer.waitUntilReady (left))
         gaveUp = true;
 }
 
 void LabelVocalProcessor::handleAsyncUpdate()
 {
-    updateScore();
+    // Learn the tempos the audio thread heard, then place the notes with them.
+    auto learned = 0;
+    auto changedTempo = false;
+    {
+        const auto r = heardFifo.read (heardFifo.getNumReady());
+        learned = r.blockSize1 + r.blockSize2;
+
+        const juce::ScopedLock sl (stateLock);
+        r.forEach ([&] (int i)
+        {
+            const auto& h = heard[(size_t) i];
+            if (! h.ifOneTempo || state.tempo.isConstant())
+                changedTempo = state.tempo.setFrom (h.beat, h.bpm) || changedTempo;
+        });
+    }
+
+    if (changedTempo || placement.load() == nullptr)
+        updateScore();
+
+    placedCount.fetch_add (learned);
 }
 
 vocal::Score LabelVocalProcessor::testPhrase()
@@ -131,15 +291,14 @@ vocal::Score LabelVocalProcessor::testPhrase()
 void LabelVocalProcessor::updateScore()
 {
     JUCE_ASSERT_MESSAGE_THREAD
-    const auto bpm = hostBpm.load();
-    const auto [folder, language, score] = [this]
+    const auto [folder, language, score, tempo] = [this]
     {
         const juce::ScopedLock sl (stateLock);
-        return std::tuple (state.voice, state.language, state.score);
+        return std::tuple (state.voice, state.language, state.score, state.tempo);
     }();
 
     std::shared_ptr<const vocal::PhraseSinger> singer;
-    auto notes = vocal::notesInSeconds (score, bpm);
+    auto notes = vocal::notesInSeconds (score, tempo);
     voiceProblem = {};
 
     if (folder != juce::File())
@@ -184,8 +343,16 @@ void LabelVocalProcessor::updateScore()
         voiceProblem = error;
     }
 
-    renderer.setScore (std::move (singer), std::move (notes), vocal::expressionInSeconds (score, bpm), vocal::RenderQuality::full);
-    scoredBpm = bpm;
+    renderer.setScore (std::move (singer), std::move (notes), vocal::expressionInSeconds (score, tempo), vocal::RenderQuality::full);
+
+    // The audio thread now reads the phrases at this tempo. Retire placements it isn't reading.
+    placements.push_back (std::make_unique<const Placement> (Placement { tempo }));
+    placement.store (placements.back().get());
+    const auto* reading = placementInUse.load();
+    placements.erase (std::remove_if (placements.begin(), placements.end() - 1,
+                                      [reading] (const auto& p) { return p.get() != reading; }),
+                      placements.end() - 1);
+
     gaveUp = false; // a new score: worth waiting for again
 }
 
@@ -305,6 +472,7 @@ void LabelVocalProcessor::getStateInformation (juce::MemoryBlock& destination)
     object->setProperty ("version", stateVersion);
     object->setProperty ("voice", state.voice.getFullPathName());
     object->setProperty ("language", state.language);
+    object->setProperty ("tempo", tempoJson (state.tempo));
     vocal::writeJson (state.score, *object);
 
     const auto json = juce::JSON::toString (juce::var (object), true);
@@ -332,6 +500,7 @@ std::optional<LabelVocalProcessor::State> LabelVocalProcessor::parseState (const
         s.voice = folderOf (parsed["voice"]);
         s.language = languageOf (parsed["language"]);
         s.score = vocal::readJson (parsed);
+        s.tempo = tempoFromJson (parsed["tempo"]);   // absent (step 2): 120 bpm until the host plays
         s.kept = parsed;
         return s;
     }
