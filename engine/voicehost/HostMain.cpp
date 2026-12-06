@@ -297,6 +297,7 @@ private:
         quality.acousticSteps = request.getProperty (ids::acousticSteps, quality.acousticSteps);
         quality.pitchSteps = request.getProperty (ids::pitchSteps, quality.pitchSteps);
         quality.depth = (float) (double) request.getProperty (ids::depth, -1.0);
+        expression.strength = (float) (double) request.getProperty (ids::strength, 1.0);
 
         auto& singer = singerFor (juce::File (request[ids::voice].toString()), request[ids::language].toString(),
                                   juce::File (request[ids::vocoders].toString()));

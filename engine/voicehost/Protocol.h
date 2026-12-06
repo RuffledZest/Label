@@ -73,6 +73,7 @@ namespace ids
     LABEL_VOICEHOST_ID (acousticSteps)
     LABEL_VOICEHOST_ID (pitchSteps)
     LABEL_VOICEHOST_ID (depth)
+    LABEL_VOICEHOST_ID (strength)         // the track's Auto pitch (0..2): the pitch model's expressiveness, 0..1
     LABEL_VOICEHOST_ID (note)             // start, end (timeline seconds), pitch (MIDI), lyric
     LABEL_VOICEHOST_ID (start)
     LABEL_VOICEHOST_ID (end)

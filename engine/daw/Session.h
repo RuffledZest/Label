@@ -107,6 +107,7 @@ private:
     juce::var setVoice (te::AudioTrack&, const juce::File& folder, bool rememberAsLast);
     void chooseVoice (const juce::var& trackId, Reply);
     juce::var describeVocoder (const vocal::diffsinger::Voice&);
+    static juce::var lanesOf (const vocal::diffsinger::Voice&);
     void chooseVocodersFolder (Reply);
     juce::var setVocodersFolder (const juce::File&);
     Clip* findClip (const juce::var& id) const;

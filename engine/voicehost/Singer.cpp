@@ -241,7 +241,10 @@ Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expressi
         offered["note_rest"] = bools ("note_rest", noteIn.rest, { 1, notesCount });
         offered["pitch"] = floats ("pitch", std::vector<float> ((size_t) frames, 60.0f), { 1, frames });
         offered["retake"] = bools ("retake", std::vector<bool> ((size_t) frames, true), { 1, frames });
-        offered["expr"] = floats ("expr", std::vector<float> ((size_t) frames, 1.0f), { 1, frames });
+        // The track's Auto pitch is the pitch model's expressiveness: 100% (the default) and above
+        // sing as the voice would, lower sings plainer.
+        const auto expressiveness = juce::jlimit (0.0f, 1.0f, expression.strength);
+        offered["expr"] = floats ("expr", std::vector<float> ((size_t) frames, expressiveness), { 1, frames });
         offered["spk_embed"] = speaker (f, (size_t) frames);
         sampling (offered, f.config, quality.pitchSteps, 1.0f);
 

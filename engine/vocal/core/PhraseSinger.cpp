@@ -49,6 +49,7 @@ namespace
             request.setProperty (ids::vocoders, settings.vocoders.getFullPathName(), nullptr);
             request.setProperty (ids::acousticSteps, diffSingerSteps (quality, true), nullptr);
             request.setProperty (ids::pitchSteps, diffSingerSteps (quality, false), nullptr);
+            request.setProperty (ids::strength, expression.strength, nullptr);
 
             for (const auto& n : phrase)
             {

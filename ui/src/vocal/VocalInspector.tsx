@@ -47,6 +47,7 @@ const FIELDS: { field: Field; label: string; min: number; max: number; step: num
  */
 export function VocalInspector({ track, notes, selected, secondsPerBeat, onPreview, onCommit }: Props) {
   const strength = track.vocal?.expression ?? 1;
+  const diffSinger = track.vocal?.voice?.kind === "diffsinger";
   const indices = [...selected].filter((i) => notes[i]).sort((a, b) => notes[a].start - notes[b].start);
   const byTime = notes.map((_, i) => i).sort((a, b) => notes[a].start - notes[b].start);
   const previousOf = (i: number) => {
@@ -89,13 +90,17 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
             <span className="pr-slider-hint">One word per note; “+” notes carry its further syllables. Sung with the voice's Japanese sounds.</span>
           )}
         </div>
-        <StrengthSlider trackId={track.id} value={strength} />
+        <StrengthSlider trackId={track.id} value={strength} diffSinger={diffSinger} />
       </section>
 
       <section>
         <h3>{indices.length === 0 ? "Note" : indices.length === 1 ? `Note “${notes[indices[0]].lyric ?? ""}”` : `${indices.length} notes`}</h3>
         {indices.length === 0 ? (
-          <p className="pr-inspector-empty">Select notes to shape their vibrato and glide.</p>
+          <p className="pr-inspector-empty">
+            {diffSinger
+              ? "A DiffSinger voice sings its own vibrato and glides; reshape them with the pitch pen (P)."
+              : "Select notes to shape their vibrato and glide."}
+          </p>
         ) : (
           <>
             {FIELDS.map(({ field, label, min, max, step, format }) => {
@@ -199,7 +204,7 @@ function Slider(props: {
 }
 
 /** Auto-pitch strength: 0% flat steps, 100% Label's default, 200% exaggerated. One drag is one undo step. */
-function StrengthSlider({ trackId, value }: { trackId: string; value: number }) {
+function StrengthSlider({ trackId, value, diffSinger }: { trackId: string; value: number; diffSinger: boolean }) {
   const [live, setLive] = useState<number | null>(null);
   const dragging = useRef(false);
   const started = useRef(false); // a drag's first change opens the undo step, the rest join it
@@ -237,7 +242,11 @@ function StrengthSlider({ trackId, value }: { trackId: string; value: number }) 
         }}
         onKeyDown={(e) => e.stopPropagation()}
       />
-      <span className="pr-slider-hint">Glides, vibrato and natural wobble: 0% sings flat steps.</span>
+      <span className="pr-slider-hint">
+        {diffSinger
+          ? "How expressive the voice's own pitch is: lower sings plainer, 100% and up as it was trained."
+          : "Glides, vibrato and natural wobble: 0% sings flat steps."}
+      </span>
     </label>
   );
 }

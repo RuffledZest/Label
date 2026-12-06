@@ -2306,7 +2306,8 @@ juce::var Session::describeVocal (te::AudioTrack& track)
                           // Why a phrase couldn't be sung (the helper crashed, a model failed), if one couldn't.
                           { "notice", ds != nullptr && vocal->getRenderer().getStatus().problem.isNotEmpty()
                                           ? juce::var (vocal->getRenderer().getStatus().problem) : juce::var() },
-                          { "vocoder", ds != nullptr ? describeVocoder (*ds) : juce::var() } });
+                          { "vocoder", ds != nullptr ? describeVocoder (*ds) : juce::var() },
+                          { "lanes", ds != nullptr ? lanesOf (*ds) : juce::var() } });
     }
     else if (folder != juce::File())
     {
@@ -2402,6 +2403,20 @@ juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bo
     if (rememberAsLast)
         daw.getSettings().setValue ("lastVoicebank", bank->getFolder().getFullPathName());
     return ok ({ { "name", bank->getName() } });
+}
+
+juce::var Session::lanesOf (const vocal::diffsinger::Voice& voice)
+{
+    // The Vocal Editor's lanes this voice reacts to: pitch and volume always (volume is gain when
+    // the voice has no energy curve), the rest only if its acoustic model takes them.
+    const auto& c = voice.acoustic.config;
+    juce::Array<juce::var> lanes { "pitch", "volume" };
+
+    if (c.useKeyShiftEmbed)     lanes.add ("gender");
+    if (c.useTensionEmbed)      lanes.add ("tension");
+    if (c.useBreathinessEmbed)  lanes.add ("breath");
+
+    return lanes;
 }
 
 juce::var Session::describeVocoder (const vocal::diffsinger::Voice& voice)
