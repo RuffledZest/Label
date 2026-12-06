@@ -18,6 +18,7 @@ target_sources(LabelTests PRIVATE
     unit/RecoveryAndPeaksTests.cpp
     unit/RenderTests.cpp
     unit/InstrumentTests.cpp
+    unit/LabelVocalPluginTests.cpp
     unit/ExportTests.cpp
     unit/EffectsTests.cpp
     unit/PluginHostTests.cpp
@@ -131,3 +132,19 @@ add_custom_target(LabelTests_OnnxFixture ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/onnx/add-mul.onnx" "$<TARGET_FILE_DIR:LabelTests>/add-mul.onnx"
     VERBATIM)
 add_dependencies(LabelTests LabelTests_OnnxFixture)
+
+# "Label Vocal", the plugin (M7), copied next to the test program into LabelVocal/ so its tests can
+# load it as a DAW would (tests/unit/LabelVocalPluginTests.cpp). Without LABEL_BUILD_PLUGIN those
+# tests skip. A copy rather than a compile definition, for the same reason as the ONNX fixture.
+if(LABEL_BUILD_PLUGIN)
+    get_target_property(label_vocal_vst3 LabelVocal_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+    set(label_vocal_dest "$<TARGET_FILE_DIR:LabelTests>/LabelVocal")
+    add_custom_target(LabelTests_VocalPlugin ALL
+        COMMAND ${CMAKE_COMMAND} -E remove_directory "${label_vocal_dest}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${label_vocal_dest}"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${label_vocal_vst3}" "${label_vocal_dest}/Label Vocal.vst3"
+        COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:LabelVocal_CLAP>" "${label_vocal_dest}/Label Vocal.clap"
+        VERBATIM)
+    add_dependencies(LabelTests_VocalPlugin LabelVocal_VST3 LabelVocal_CLAP)
+    add_dependencies(LabelTests LabelTests_VocalPlugin)
+endif()

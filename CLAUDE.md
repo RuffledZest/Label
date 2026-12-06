@@ -267,7 +267,20 @@ Progress): done-when met (M3 song sung by Adachi Rei DS, owner listened: clean);
 2.7 s / full ~6.3 s per 4.3 s phrase, helper ~1 GB with the voice; DiffSinger golden checks use
 tolerances (timing exact, pitch <15 cents avg, loudness <2 dB; LABEL_DS_GOLDEN) because the models'
 RandomNormal ops can't be seeded. M6 accepted by the owner (6 Dec 2026, PR #24 merged).
-M7 Plugin + macOS: plan in docs/plan-m7.md (6 Dec), five questions for the owner at its end.
+M7 Plugin + macOS: plan and the owner's decisions in docs/plan-m7.md ("Decided"): the plugin has its
+own Vocal Editor and comes first; macOS best effort (no Apple Developer Program; a Mac guide for the
+owner's friend, an independent contributor); the AI assistant with MCP tools moved INTO version one,
+after the plugin; test DAW REAPER (not installed: ask before installing). UI fixes merged 7 Dec
+(PR #26: ruler range × + undo, tests/e2e/range-test.mjs; empty-track ghost clip,
+tests/e2e/empty-track-test.mjs).
+Plugin step 1 built 7 Dec 2026, waiting for the owner's review (branch pc/m7-plugin): "Label Vocal"
+(engine/plugin) builds as VST3 and CLAP with -DLABEL_BUILD_PLUGIN=ON (off by default; only adds its
+targets, nothing else rebuilds). Same vocal engine as a vocal track (TrackRenderer) without Tracktion;
+sings a fixed test phrase on the host's beats (ppq + tempo); a bounce waits for phrases. Tests:
+tests/unit/LabelVocalPluginTests.cpp (skip when the plugin isn't built). Rule learned: JUCE's VST3
+hosting wraps a plugin's state in XML (VST3PluginState/IComponent, base64). Next: step 2 (notes,
+lyrics, curves in the plugin's state). Step 3 must add an "offline" flag to the plugin helper protocol
+and CLAP's render extension to Label's CLAP hosting (Label never tells plugins it is bouncing).
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

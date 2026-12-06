@@ -8,6 +8,25 @@ Windows PC) and **macOS** (needs a Mac).
 Same rules as every milestone: each step ends with something to try, lands with tests, and is
 pushed on its own branch for the owner to merge. Nothing downloads a voice.
 
+## Progress
+
+- **Step 1 built (7 Dec 2026), waiting for the owner's review.** "Label Vocal" builds as VST3 and
+  CLAP when configured with `-DLABEL_BUILD_PLUGIN=ON` (off by default; turning it on fetches
+  clap-juce-extensions and adds the plugin targets, nothing else rebuilds). It is the same vocal
+  engine as a vocal track in Label (TrackRenderer, UTAU, DiffSinger client) without Tracktion:
+  `engine/plugin/LabelVocalProcessor`. Its window (`LabelVocalEditor`, a placeholder until step 4)
+  chooses a voice folder and shows rendering; it sings a fixed test phrase, さ く ら on the first
+  three beats, placed by the host's beat position (ppq) and tempo. State v1: voice, language.
+  Bouncing offline, a block waits for its phrases (not on the message thread); live it never waits.
+  Tests: `tests/unit/LabelVocalPluginTests.cpp` load the VST3 (JUCE's hosting) and the CLAP (Label's)
+  as a DAW would: sings on the beats, state round trip, a 90 bpm bounce complete on its first pass.
+  Opt-in WAV with a real voice: `LABEL_DIAGNOSE_PLUGIN_VOICE=<folder>` (`LABEL_DIAGNOSE_PLUGIN_OUT`).
+- **Found on the way, for step 3:** Label as a host doesn't tell plugins it is bouncing when they run
+  in helpers (the helper protocol has no "offline" flag), and its CLAP hosting doesn't offer CLAP's
+  render extension. Both matter for any plugin that renders ahead, not only Label Vocal.
+- **Not yet:** DiffSinger voices in the plugin need the voice helper next to the plugin file (step 4
+  ships it there); the plugin's own notes (step 2), the editor (step 4).
+
 ## Part A: "Label Vocal", the vocal engine as a plugin
 
 **What it is.** An instrument plugin (VST3 and CLAP; AU too on macOS) that sings in another DAW

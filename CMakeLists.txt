@@ -70,6 +70,14 @@ add_subdirectory(cmake/lame)
 add_subdirectory(cmake/clap)
 add_subdirectory(cmake/rapidyaml)
 add_subdirectory(cmake/onnxruntime)
+
+# "Label Vocal", the vocal engine as a VST3/CLAP plugin for other DAWs (M7, engine/plugin). Off
+# until it sings: turning it on fetches clap-juce-extensions (cmake/clap-juce-extensions).
+option(LABEL_BUILD_PLUGIN "Build the Label Vocal plugin (VST3, CLAP)" OFF)
+if(LABEL_BUILD_PLUGIN)
+    add_subdirectory(cmake/clap-juce-extensions)
+endif()
+
 add_subdirectory(ui)
 add_subdirectory(engine)
 
