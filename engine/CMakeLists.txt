@@ -63,6 +63,59 @@ function(label_ship_plugin_host target)
     endif()
 endfunction()
 
+# The voice helper: runs DiffSinger voices (M6) in their own process, so a broken or stuck model
+# can't take Label down (engine/voicehost, docs/plan-m6.md step 2). No window. Copied next to Label.
+juce_add_console_app(LabelVoiceHost
+    PRODUCT_NAME "LabelVoiceHost"
+    VERSION "${LABEL_PRODUCT_version}"
+    COMPANY_NAME "${LABEL_PRODUCT_company}")
+
+target_sources(LabelVoiceHost PRIVATE voicehost/HostMain.cpp vocal/core/VocalNotes.cpp vocal/diffsinger/Inputs.cpp vocal/diffsinger/Voice.cpp)
+target_include_directories(LabelVoiceHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(LabelVoiceHost PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0)
+target_link_libraries(LabelVoiceHost
+    PRIVATE
+        label_yaml
+        juce::juce_core
+        juce::juce_data_structures
+        juce::juce_events
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+
+if(MSVC)
+    target_compile_options(LabelVoiceHost PRIVATE /utf-8)
+endif()
+
+# Puts the voice helper where voicehost::helperExecutable() looks: next to the executable, or in
+# the app bundle's Contents/Helpers on macOS. Copied both when the target relinks and when only
+# the helper changed (the plugin helper's lesson: a post-build step alone left a stale copy).
+function(label_ship_voice_host target)
+    if(APPLE)
+        get_target_property(bundle ${target} MACOSX_BUNDLE)
+        if(bundle)
+            set(where "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Helpers")
+        else()
+            set(where "$<TARGET_FILE_DIR:${target}>")
+        endif()
+    else()
+        set(where "$<TARGET_FILE_DIR:${target}>")
+    endif()
+
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${where}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:LabelVoiceHost>" "${where}"
+        VERBATIM)
+    add_custom_target(${target}_VoiceHostCopy ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${where}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:LabelVoiceHost>" "${where}"
+        VERBATIM)
+    add_dependencies(${target}_VoiceHostCopy LabelVoiceHost)
+    add_dependencies(${target} ${target}_VoiceHostCopy)
+endfunction()
+
 juce_add_gui_app(LabelApp
     PRODUCT_NAME "${LABEL_PRODUCT_name}"
     VERSION "${LABEL_PRODUCT_version}"
@@ -104,6 +157,7 @@ target_sources(LabelApp PRIVATE
     vocal/core/VocalRenderer.cpp
     vocal/diffsinger/Inputs.cpp
     vocal/diffsinger/Voice.cpp
+    voicehost/VoiceHost.cpp
     vocal/utau/Kana.cpp
     vocal/utau/Phonemizer.cpp
     vocal/utau/Synthesizer.cpp
@@ -174,3 +228,4 @@ endif()
 label_ship_lame(LabelApp)
 
 label_ship_plugin_host(LabelApp)
+label_ship_voice_host(LabelApp)

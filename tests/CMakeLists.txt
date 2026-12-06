@@ -26,6 +26,7 @@ target_sources(LabelTests PRIVATE
     unit/TestVoice.cpp
     unit/DiffSingerInputsTests.cpp
     unit/DiffSingerVoiceTests.cpp
+    unit/VoiceHostTests.cpp
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp
@@ -52,6 +53,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalNotes.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/diffsinger/Inputs.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/diffsinger/Voice.cpp
+    ${CMAKE_SOURCE_DIR}/engine/voicehost/VoiceHost.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/english/English.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalPlugin.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalRenderer.cpp
@@ -118,3 +120,4 @@ endif()
 
 label_ship_lame(LabelTests)
 label_ship_plugin_host(LabelTests)
+label_ship_voice_host(LabelTests)

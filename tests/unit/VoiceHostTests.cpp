@@ -1,0 +1,262 @@
+// The voice helper (engine/voicehost; M6 step 2): LabelVoiceHost runs next to the test program,
+// as it does next to Label. Checks it starts, answers from many threads, carries phrase-sized data
+// quickly, and that a crash or a hang ends only the helper: the next request starts a fresh one.
+#include "TestHelpers.h"
+
+#include "voicehost/VoiceHost.h"
+
+#include <thread>
+
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+#else
+ #include <signal.h>
+#endif
+
+using namespace label;
+using namespace label::test;
+using namespace label::voicehost;
+
+namespace
+{
+    constexpr int quick = 10000; // ms: generous for a debug build on a busy laptop
+
+    juce::ValueTree request (const juce::Identifier& type)
+    {
+        juce::ValueTree r (ids::request);
+        r.setProperty (ids::type, type.toString(), nullptr);
+        return r;
+    }
+
+    juce::ValueTree echo (const juce::MemoryBlock& data)
+    {
+        auto r = request (ids::echo);
+        r.setProperty (ids::data, data, nullptr);
+        return r;
+    }
+
+    juce::MemoryBlock pattern (size_t bytes, int seed)
+    {
+        juce::MemoryBlock block (bytes);
+        auto* p = static_cast<juce::uint8*> (block.getData());
+        for (size_t i = 0; i < bytes; ++i)
+            p[i] = (juce::uint8) ((i * 31 + (size_t) seed * 7) & 0xff);
+        return block;
+    }
+
+    bool sameData (const VoiceHost::Result& r, const juce::MemoryBlock& sent)
+    {
+        const auto* got = r.reply[ids::data].getBinaryData();
+        return got != nullptr && *got == sent;
+    }
+
+    bool processAlive (int pid)
+    {
+       #if JUCE_WINDOWS
+        auto h = OpenProcess (SYNCHRONIZE, FALSE, (DWORD) pid);
+        if (h == nullptr)
+            return false;
+        const auto running = WaitForSingleObject (h, 0) == WAIT_TIMEOUT;
+        CloseHandle (h);
+        return running;
+       #else
+        return kill (pid, 0) == 0;
+       #endif
+    }
+
+    /** True once the process has ended (within `ms`). */
+    bool ends (int pid, int ms)
+    {
+        for (int waited = 0; waited < ms; waited += 100)
+        {
+            if (! processAlive (pid))
+                return true;
+            juce::Thread::sleep (100);
+        }
+        return ! processAlive (pid);
+    }
+
+    /** Deletes the crash reports a test's deliberate crash wrote into the user's Crashes folder. */
+    void removeReportsSince (juce::Time start)
+    {
+        const auto crashes = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Label/Crashes");
+        for (const auto& f : crashes.findChildFiles (juce::File::findFiles, false, "voice-helper-*.txt"))
+            if (f.getCreationTime() >= start - juce::RelativeTime::seconds (2))
+                f.deleteFile();
+    }
+
+    void write (const juce::File& file, const char* text)
+    {
+        file.getParentDirectory().createDirectory();
+        REQUIRE (file.replaceWithText (text, false, false, "\n"));
+    }
+}
+
+TEST_CASE ("voice helper: starts on the first request and answers")
+{
+    VoiceHost host;
+    CHECK_FALSE (host.isRunning());
+
+    const auto r = host.request (echo (pattern (100, 1)), quick);
+    REQUIRE (r.ok());
+    CHECK (sameData (r, pattern (100, 1)));
+    CHECK (host.isRunning());
+    CHECK (host.processId() > 0);
+    CHECK (host.failures() == 0);
+
+    // Unknown requests get an answer, not silence.
+    const auto unknown = host.request (request (juce::Identifier ("sing")), quick);
+    CHECK_FALSE (unknown.ok());
+    CHECK (unknown.error.contains ("doesn't know"));
+
+    // stop() ends the helper process for real.
+    const auto pid = host.processId();
+    host.stop();
+    CHECK_FALSE (host.isRunning());
+    CHECK (ends (pid, 5000));
+}
+
+TEST_CASE ("voice helper: carries phrase-sized data quickly")
+{
+    VoiceHost host;
+    REQUIRE (host.request (echo (pattern (16, 0)), quick).ok()); // started
+
+    // A 10 s phrase at 44.1 kHz is 1.7 MB of float audio; 8 MB covers inputs and outputs with room.
+    const auto big = pattern (8 * 1024 * 1024, 3);
+    const auto start = juce::Time::getMillisecondCounterHiRes();
+    const auto r = host.request (echo (big), quick);
+    const auto ms = juce::Time::getMillisecondCounterHiRes() - start;
+
+    REQUIRE (r.ok());
+    CHECK (sameData (r, big));
+    MESSAGE ("8 MB there and back through the voice helper's pipe: " << juce::String (ms, 1) << " ms");
+    CHECK (ms < 2000);
+}
+
+TEST_CASE ("voice helper: many threads at once each get their own answer")
+{
+    VoiceHost host;
+    std::atomic<int> right { 0 }, wrong { 0 };
+    std::vector<std::thread> threads;
+
+    for (int t = 0; t < 8; ++t)
+    {
+        threads.emplace_back ([&host, &right, &wrong, t]
+        {
+            for (int i = 0; i < 20; ++i)
+            {
+                const auto data = pattern ((size_t) (1000 + t * 100 + i), t * 100 + i);
+                const auto r = host.request (echo (data), quick);
+                (r.ok() && sameData (r, data) ? right : wrong)++;
+            }
+        });
+    }
+
+    for (auto& t : threads)
+        t.join();
+
+    CHECK (right == 160);
+    CHECK (wrong == 0);
+    CHECK (host.failures() == 0);
+}
+
+TEST_CASE ("voice helper: a crash ends only the helper; the next request starts a fresh one")
+{
+    const auto testStart = juce::Time::getCurrentTime();
+    VoiceHost host;
+    REQUIRE (host.request (echo (pattern (16, 0)), quick).ok());
+    const auto first = host.processId();
+
+    // A crashing debug helper takes a few seconds to die (its crash report loads symbols).
+    const auto crashed = host.request (request (ids::crashForTesting), 30000);
+    CHECK_FALSE (crashed.ok());
+    CHECK (crashed.error.contains ("crashed"));
+    CHECK (host.failures() == 1);
+    CHECK (ends (first, 10000));
+
+    const auto again = host.request (echo (pattern (64, 9)), quick);
+    REQUIRE (again.ok());
+    CHECK (sameData (again, pattern (64, 9)));
+    CHECK (host.processId() != first);
+    CHECK (host.failures() == 1);
+
+    removeReportsSince (testStart);
+}
+
+TEST_CASE ("voice helper: a stuck request doesn't block others, times out, and the helper is replaced")
+{
+    VoiceHost host;
+    REQUIRE (host.request (echo (pattern (16, 0)), quick).ok());
+    const auto first = host.processId();
+
+    // A request that never finishes, on another thread...
+    VoiceHost::Result stuck;
+    std::thread waiter ([&] { stuck = host.request (request (ids::hangForTesting), 3000); });
+
+    // ...doesn't keep quick requests from being answered meanwhile.
+    juce::Thread::sleep (300);
+    const auto meanwhile = host.request (echo (pattern (32, 5)), quick);
+    CHECK (meanwhile.ok());
+    CHECK (host.processId() == first);
+
+    waiter.join();
+    CHECK_FALSE (stuck.ok());
+    CHECK (stuck.error.contains ("took more than"));
+    CHECK (host.failures() == 1);
+
+    // The stuck helper is gone, not left running in the background.
+    CHECK (ends (first, 8000));
+
+    const auto again = host.request (echo (pattern (32, 6)), quick);
+    REQUIRE (again.ok());
+    CHECK (host.processId() != first);
+}
+
+TEST_CASE ("voice helper: loads and unloads DiffSinger voices; a broken voice says why")
+{
+    TempFolder temp;
+    const auto voice = temp.dir.getChildFile ("Helper Singer");
+    write (voice.getChildFile ("character.yaml"), "name: Helper Singer\nsinger_type: diffsinger\n");
+    write (voice.getChildFile ("dsconfig.yaml"), "phonemes: phonemes.txt\nacoustic: acoustic.onnx\n");
+    write (voice.getChildFile ("phonemes.txt"), "SP\nAP\na\n");
+    write (voice.getChildFile ("dsdict.yaml"), "symbols:\n  - {symbol: a, type: vowel}\nentries:\n  - {grapheme: a, phonemes: [a]}\n");
+    write (voice.getChildFile ("acoustic.onnx"), "placeholder");
+
+    VoiceHost host;
+    auto load = request (ids::load);
+    load.setProperty (ids::voice, voice.getFullPathName(), nullptr);
+    load.setProperty (ids::language, "ja", nullptr);
+
+    const auto loaded = host.request (load, quick);
+    REQUIRE (loaded.ok());
+    CHECK (loaded.reply[ids::name].toString() == "Helper Singer");
+
+    auto list = host.request (request (ids::loaded), quick);
+    REQUIRE (list.ok());
+    CHECK (list.reply.getNumChildren() == 1);
+
+    auto unload = request (ids::unload);
+    unload.setProperty (ids::voice, voice.getFullPathName(), nullptr);
+    unload.setProperty (ids::language, "ja", nullptr);
+    REQUIRE (host.request (unload, quick).ok());
+    list = host.request (request (ids::loaded), quick);
+    CHECK (list.reply.getNumChildren() == 0);
+
+    // The loader's own message comes back to Label as it is.
+    voice.getChildFile ("acoustic.onnx").deleteFile();
+    const auto broken = host.request (load, quick);
+    CHECK_FALSE (broken.ok());
+    CHECK (broken.error.contains ("acoustic model"));
+    CHECK (host.failures() == 0);
+}
+
+TEST_CASE ("voice helper: a missing helper program is reported, not a hang")
+{
+    VoiceHost host (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("no-such-helper.exe"));
+    const auto r = host.request (echo (pattern (8, 0)), quick);
+    CHECK_FALSE (r.ok());
+    CHECK (r.error.contains ("missing"));
+}

@@ -64,6 +64,28 @@ points Label at folders he installed.
 
 ## Progress
 
+**Step 2 built 6 Dec 2026** (branch `pc/m6-step2-voice-host`). The voice helper:
+
+- `LabelVoiceHost` (`engine/voicehost/HostMain.cpp`): a console program with no window, shipped next
+  to Label (and the tests) by `label_ship_voice_host`. Quick requests are answered on the pipe's
+  thread, work runs on a job thread, so a stuck model never stops the pipe answering. It ends when
+  Label goes away (after 3 s even if a model is stuck), and a crash writes
+  `%APPDATA%\Label\Crashes\voice-helper-*.txt` like the plugin helper.
+- `VoiceHost` (`engine/voicehost/VoiceHost.h`), owned by `VocalEngine`: starts the helper on the
+  first request, takes requests from any number of worker threads, and when the helper crashes or
+  doesn't answer in time fails those requests with a message and starts a fresh helper next time.
+  Nothing starts until a DiffSinger track sings (step 5).
+- Requests so far: hello, echo, load/unload a voice (the step 3 loader, inside the helper), and
+  crash/hang for tests. Step 5 adds `sing`.
+- **Pipe, not shared memory** (a change from the plan): nothing of the voice helper touches the
+  audio thread (phrases render on worker threads into the render cache), so plain messages are
+  enough, and measured fast: 8 MB there and back in ~46 ms on the laptop (debug build).
+- Tests: `tests/unit/VoiceHostTests.cpp` (7 cases: start, 8 MB round trip, 8 threads at once, a
+  crash, a stuck request that doesn't block others and is replaced, voices loaded and unloaded,
+  a missing helper). Breaking the pipe-thread rule on purpose made the stuck-request test fail.
+  Unit 156/156; e2e vocal 27/27, DiffSinger 17/17. "The song keeps playing while the helper
+  crashes" is checked in step 5, when the helper sings.
+
 **Step 3 built 6 Dec 2026** (branch `pc/m6-step3-voice`). Loading a voice and finding its vocoder:
 
 - `engine/vocal/diffsinger/Voice` reads the voice folder (character.yaml, dsconfig.yaml, phoneme
