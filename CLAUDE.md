@@ -262,6 +262,11 @@ Step 6 built 6 Dec 2026: RenderQuality draft (6/4 steps) while editing, full (20
 (quality not in the cache key; export waits for full, drafts play meanwhile, full stays after);
 variance model stage (unheard: no voice with one); Volume lane = gain without an energy curve;
 lanes a DS voice can't use are hidden ("lanes" in its state); Auto pitch = pitch model expr.
+Step 7 / M6 BUILT 6 Dec 2026, waiting for the owner's review (summary at the top of docs/plan-m6.md
+Progress): done-when met (M3 song sung by Adachi Rei DS, owner listened: clean); measured draft
+2.7 s / full ~6.3 s per 4.3 s phrase, helper ~1 GB with the voice; DiffSinger golden checks use
+tolerances (timing exact, pitch <15 cents avg, loudness <2 dB; LABEL_DS_GOLDEN) because the models'
+RandomNormal ops can't be seeded. Next: M7 (plugin + macOS) after the owner's go.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

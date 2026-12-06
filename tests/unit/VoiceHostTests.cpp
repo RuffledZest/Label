@@ -409,9 +409,11 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
     VoiceHost host;
 
     std::map<std::string, float> rmsOf;
+    std::map<std::string, std::vector<float>> renders, pitchOf;
+    std::map<std::string, juce::String> timingOf;
 
     for (const auto& [label, acousticSteps, pitchSteps, volumeDb] : { std::tuple { "full", 20, 10, 0.0 }, std::tuple { "draft", 6, 4, 0.0 },
-                                                                      std::tuple { "draft-12dB", 6, 4, -12.0 } })
+                                                                      std::tuple { "draft-12dB", 6, 4, -12.0 }, std::tuple { "draft-again", 6, 4, 0.0 } })
     {
         auto r = request (ids::sing);
         r.setProperty (ids::voice, voicePath, nullptr);
@@ -473,6 +475,16 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
         for (int i = 0; i < samples; ++i)
             sum += (double) s[i] * s[i];
         rmsOf[label] = (float) std::sqrt (sum / juce::jmax (1, samples));
+        renders[label].assign (s, s + samples);
+
+        if (const auto* line = sung.reply[ids::pitch].getBinaryData())
+            pitchOf[label].assign (static_cast<const float*> (line->getData()), static_cast<const float*> (line->getData()) + line->getSize() / sizeof (float));
+
+        juce::StringArray timing;
+        for (const auto& c : sung.reply)
+            if (c.hasType (ids::phone))
+                timing.add (juce::String ((double) c[ids::start], 4));
+        timingOf[label] = timing.joinIntoString (",");
 
         juce::AudioBuffer<float> buffer (1, samples);
         buffer.copyFrom (0, 0, s, samples);
@@ -493,4 +505,95 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
     const auto drop = 20.0 * std::log10 (rmsOf["draft-12dB"] / rmsOf["draft"]);
     MESSAGE ("Volume lane at -12 dB: the phrase came out " << juce::String (drop, 1) << " dB");
     CHECK (drop == doctest::Approx (-12.0).epsilon (0.1));
+
+    // How much two renders of the same phrase differ (diffusion starts from random noise): the
+    // difference signal against the signal, and the loudness envelope (50 ms windows) side by side.
+    const auto& one = renders["draft"];
+    const auto& two = renders["draft-again"];
+    REQUIRE (one.size() == two.size());
+    double signal = 0, difference = 0, worstWindowDb = 0;
+    const size_t window = 2205;
+
+    for (size_t i = 0; i < one.size(); ++i)
+    {
+        signal += (double) one[i] * one[i];
+        difference += (double) (one[i] - two[i]) * (one[i] - two[i]);
+    }
+
+    for (size_t w = 0; w + window <= one.size(); w += window)
+    {
+        double a = 0, b = 0;
+        for (size_t i = w; i < w + window; ++i)
+        {
+            a += (double) one[i] * one[i];
+            b += (double) two[i] * two[i];
+        }
+        if (a > 1e-6 * window && b > 1e-6 * window) // where something is sung
+            worstWindowDb = juce::jmax (worstWindowDb, std::abs (10.0 * std::log10 (a / b)));
+    }
+
+    MESSAGE ("two draft renders of the same phrase: bit-identical " << juce::String (one == two ? "yes" : "no")
+             << ", difference " << juce::String (10.0 * std::log10 (difference / signal + 1e-30), 1) << " dB below the signal"
+             << ", loudness envelope within " << juce::String (worstWindowDb, 2) << " dB everywhere");
+
+    // What a golden test can hold a DiffSinger render to: the timing (the duration model has no
+    // randomness), the pitch line (within some cents), the overall loudness (within some dB).
+    const auto& p1 = pitchOf["draft"];
+    const auto& p2 = pitchOf["draft-again"];
+    REQUIRE (p1.size() == p2.size());
+    double worstCents = 0, sumCents = 0;
+    for (size_t i = 0; i < p1.size(); ++i)
+    {
+        worstCents = juce::jmax (worstCents, 100.0 * std::abs (p1[i] - p2[i]));
+        sumCents += 100.0 * std::abs (p1[i] - p2[i]);
+    }
+
+    const auto loudnessDb = 20.0 * std::log10 (rmsOf["draft-again"] / rmsOf["draft"]);
+    MESSAGE ("phoneme timing identical: " << juce::String (timingOf["draft"] == timingOf["draft-again"] ? "yes" : "no")
+             << "; pitch line differs by " << juce::String (sumCents / juce::jmax ((size_t) 1, p1.size()), 1) << " cents on average, "
+             << juce::String (worstCents, 1) << " at most; overall loudness by " << juce::String (loudnessDb, 2) << " dB");
+    CHECK (timingOf["draft"] == timingOf["draft-again"]);
+
+    // Golden check, with tolerances (M6 step 7): diffusion starts from noise and ONNX Runtime can't
+    // seed it, so renders are never bit-identical. The first run with LABEL_DS_GOLDEN=<folder>
+    // saves a reference; later runs must keep its phoneme timing exactly, its pitch line within 15
+    // cents on average and its loudness within 2 dB (measured on the laptop, 6 Dec 2026: 4.6-9.2 cents
+    // and 0.1-1.2 dB between renders, so about twice that). The reference stays on this machine: it comes
+    // from the user's own voice, which can't be in the repository.
+    const auto goldenDir = juce::SystemStats::getEnvironmentVariable ("LABEL_DS_GOLDEN", {});
+
+    if (goldenDir.isNotEmpty())
+    {
+        const auto file = juce::File (goldenDir).getChildFile (juce::File (voicePath).getFileName() + " - sakura draft.json");
+        juce::DynamicObject::Ptr now = new juce::DynamicObject();
+        now->setProperty ("timing", timingOf["draft"]);
+        now->setProperty ("rms", rmsOf["draft"]);
+        juce::Array<juce::var> line;
+        for (auto v : pitchOf["draft"])
+            line.add (std::round (v * 100.0f) / 100.0f);
+        now->setProperty ("pitch", line);
+
+        if (! file.existsAsFile())
+        {
+            file.getParentDirectory().createDirectory();
+            file.replaceWithText (juce::JSON::toString (juce::var (now.get())));
+            MESSAGE ("saved a golden reference: " << file.getFullPathName());
+        }
+        else
+        {
+            const auto golden = juce::JSON::parse (file);
+            CHECK (golden["timing"].toString() == timingOf["draft"]);
+            const auto* goldenLine = golden["pitch"].getArray();
+            REQUIRE (goldenLine != nullptr);
+            REQUIRE ((size_t) goldenLine->size() == pitchOf["draft"].size());
+            double cents = 0;
+            for (int i = 0; i < goldenLine->size(); ++i)
+                cents += 100.0 * std::abs ((double) (*goldenLine)[i] - pitchOf["draft"][(size_t) i]);
+            cents /= juce::jmax (1, goldenLine->size());
+            const auto loudness = 20.0 * std::log10 (rmsOf["draft"] / (double) golden["rms"]);
+            MESSAGE ("against the golden reference: pitch " << juce::String (cents, 1) << " cents on average, loudness " << juce::String (loudness, 2) << " dB");
+            CHECK (cents < 15.0);
+            CHECK (std::abs (loudness) < 2.0);
+        }
+    }
 }

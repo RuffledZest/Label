@@ -64,6 +64,48 @@ points Label at folders he installed.
 
 ## Progress
 
+## M6 built (6 Dec 2026), waiting for the owner's review
+
+**Done when** (architecture.md: "Adachi Rei DS sings the same project as M3"): the M3 song, made in
+Label and sung by Adachi Rei DS v111.1, exported as
+`Downloads\LabelOutputFiles\DiffSinger first singing (6 Dec)\Sakura - Adachi Rei DS, sung in Label.wav`.
+The owner listened (6 Dec): clean, no breaks or odd noises.
+
+**Step 7, measured on the laptop** (i5-13450HX, 16 GB, CPU only, debug build of Label; ONNX
+Runtime itself is Microsoft's release build, so the model times are real):
+
+| | |
+|---|---|
+| A 4.3 s phrase, draft (6 acoustic / 4 pitch steps) | 2.7 s (pitch 0.7, acoustic 0.75, vocoder 1.25) |
+| The same phrase, full (20 / 10 steps) | 6.1-6.4 s (pitch 1.9-2.1, acoustic 2.6, vocoder 1.3) |
+| The M3 song's two phrases, first time (helper start + loading the models) | about 20 s |
+| The voice helper's memory with Adachi Rei DS loaded | ~1 GB (970 MB peak in RAM, 1.1 GB private) |
+
+The vocoder costs a fixed ~1.25 s per 4 s phrase whatever the quality: the largest share of a draft.
+
+**Golden-audio tests for DiffSinger (decided in step 7):** two renders are never bit-identical: the
+pitch and acoustic models contain `RandomNormal` operations with no seed, and ONNX Runtime has no
+way to seed them from outside. Measured between renders: the phoneme timing is identical (the
+duration model has no randomness), the pitch line differs by 4.6-9.2 cents on average (up to ~80 at
+one moment in a transition), the overall loudness by 0.1-1.2 dB, the samples themselves completely.
+So DiffSinger's golden check holds a render to its timing exactly, its pitch line within 15 cents on
+average and its loudness within 2 dB (about twice what was measured): real breakage (a model given
+the wrong input, wrong notes, wrong timing) shows as semitones and many dB. It runs with the user's
+own voice (`LABEL_DIAGNOSE_DS=<voice> LABEL_DS_GOLDEN=<folder>`; the first run saves the reference
+on that machine), since voices can't be in the repository. Everything else about DiffSinger is
+tested on every build with stand-ins (placeholder models through the real helper, a stand-in
+singer for the render cache).
+
+**Carried over** (none blocking):
+- Our own ONNX Runtime build without telemetry, once the source is back on GitHub (step 1 above;
+  Windows' 4 start-up events go away with it).
+- Auditions (the note sung while dragging) for DiffSinger voices; a Voicing lane; keeping each
+  model's results in the helper so a curve edit doesn't rerun the whole phrase.
+- A voice with a variance model, to hear that stage (written to OpenUtau's inputs, unheard).
+- macOS for all of it (M7), and Linux runs of the new code (not built since step 2).
+- Memory: each loaded DiffSinger voice costs ~1 GB in the helper; freeing voices no track uses
+  (the plan's "load when needed, free when unused") is only per helper restart today.
+
 **Step 6 built 6 Dec 2026** (branch `pc/m6-step6-editor`): the Vocal Editor on DiffSinger voices.
 
 - **Drafts while editing, full quality on export.** Draft = 6 acoustic and 4 pitch steps (a 4.3 s
