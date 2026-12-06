@@ -266,7 +266,8 @@ Step 7 / M6 BUILT 6 Dec 2026, waiting for the owner's review (summary at the top
 Progress): done-when met (M3 song sung by Adachi Rei DS, owner listened: clean); measured draft
 2.7 s / full ~6.3 s per 4.3 s phrase, helper ~1 GB with the voice; DiffSinger golden checks use
 tolerances (timing exact, pitch <15 cents avg, loudness <2 dB; LABEL_DS_GOLDEN) because the models'
-RandomNormal ops can't be seeded. Next: M7 (plugin + macOS) after the owner's go.
+RandomNormal ops can't be seeded. M6 accepted by the owner (6 Dec 2026, PR #24 merged).
+M7 Plugin + macOS: plan in docs/plan-m7.md (6 Dec), five questions for the owner at its end.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a
