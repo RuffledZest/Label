@@ -103,7 +103,8 @@ endif()
 function(label_ship_voice_host target)
     if(APPLE)
         get_target_property(bundle ${target} MACOSX_BUNDLE)
-        if(bundle)
+        get_target_property(plugin_bundle ${target} BUNDLE)   # a plugin's bundle (.vst3, .component)
+        if(bundle OR plugin_bundle)
             set(where "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Helpers")
         else()
             set(where "$<TARGET_FILE_DIR:${target}>")
@@ -258,6 +259,8 @@ if(LABEL_BUILD_PLUGIN)
         NEEDS_MIDI_OUTPUT FALSE
         IS_MIDI_EFFECT FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+        NEEDS_WEB_BROWSER TRUE
+        NEEDS_WEBVIEW2 TRUE
         VST3_CATEGORIES Instrument Synth
         FORMATS VST3)
 
@@ -266,6 +269,8 @@ if(LABEL_BUILD_PLUGIN)
     target_sources(LabelVocal PRIVATE
         plugin/LabelVocalProcessor.cpp
         plugin/LabelVocalEditor.cpp
+        plugin/PluginBridge.cpp
+        bridge/EmbeddedUI.cpp
         vocal/core/PhraseSinger.cpp
         vocal/core/VocalNotes.cpp
         vocal/core/VocalRenderer.cpp
@@ -280,8 +285,12 @@ if(LABEL_BUILD_PLUGIN)
         vocal/utau/Voicebank.cpp
         voicehost/VoiceHost.cpp)
     target_include_directories(LabelVocal PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # Its window is Label's UI in a WebView (step 4), built into the plugin as into Label.
     target_compile_definitions(LabelVocal PUBLIC
-        JUCE_WEB_BROWSER=0
+        LABEL_PRODUCT_NAME="${LABEL_PRODUCT_name}"
+        LABEL_PRODUCT_VERSION="${LABEL_PRODUCT_version}"
+        JUCE_WEB_BROWSER=1
+        JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
         JUCE_DISPLAY_SPLASH_SCREEN=0)
@@ -291,6 +300,7 @@ if(LABEL_BUILD_PLUGIN)
             label_yaml
             LabelEnglishData
             juce::juce_audio_utils
+            juce::juce_gui_extra
         PUBLIC
             juce::juce_recommended_config_flags
             juce::juce_recommended_lto_flags
@@ -307,4 +317,15 @@ if(LABEL_BUILD_PLUGIN)
     clap_juce_extensions_plugin(TARGET LabelVocal
         CLAP_ID "${LABEL_PRODUCT_bundleId}.vocal"
         CLAP_FEATURES instrument synthesizer stereo)
+
+    if(LABEL_UI_DEV_SERVER)
+        message(WARNING "Label Vocal's window needs the embedded UI: configure without LABEL_UI_DEV_SERVER to build it.")
+    else()
+        target_link_libraries(LabelVocal PRIVATE LabelUIData)
+    endif()
+
+    # The voice helper (DiffSinger) next to each plugin file: inside the VST3 bundle, beside the
+    # .clap (voicehost::helperExecutable looks next to the plugin's own file).
+    label_ship_voice_host(LabelVocal_VST3)
+    label_ship_voice_host(LabelVocal_CLAP)
 endif()

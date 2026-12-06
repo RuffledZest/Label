@@ -50,11 +50,48 @@ namespace
 
         return vocal::TempoMap::fromChanges (std::move (changes));
     }
+
+    /** A settings file in Label's settings folder: "Preferences" is Label's own (read only here:
+        Label keeps it open and would write over a change), "Label Vocal" the plugin's. */
+    std::unique_ptr<juce::PropertiesFile> openSettings (const juce::String& name)
+    {
+        juce::PropertiesFile::Options options;
+        options.applicationName = name;
+        options.folderName = LABEL_PRODUCT_NAME;
+        options.filenameSuffix = ".xml";
+        options.storageFormat = juce::PropertiesFile::storeAsXML;
+
+       #if JUCE_LINUX || JUCE_BSD
+        // Where Label keeps its settings on Linux (DawEngine's openSettings): ~/.config/Label.
+        const auto folder = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".config/" LABEL_PRODUCT_NAME);
+        return std::make_unique<juce::PropertiesFile> (folder.getChildFile (name + ".xml"), options);
+       #else
+        return std::make_unique<juce::PropertiesFile> (options);
+       #endif
+    }
+
+    juce::File folderSetting (juce::PropertiesFile& settings, const char* key)
+    {
+        const auto path = settings.getValue (key);
+        return juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
+    }
+
+    /** The vocoders folder: Label Vocal's own choice, else Label's. */
+    juce::File savedVocodersFolder()
+    {
+        if (const auto own = folderSetting (*openSettings ("Label Vocal"), "vocodersFolder"); own != juce::File())
+            return own;
+
+        return folderSetting (*openSettings ("Preferences"), "vocodersFolder");
+    }
 }
 
 LabelVocalProcessor::LabelVocalProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
+    // The vocal engine is shared by every Label Vocal in the host: the first one sets it up.
+    if (engine->getVocodersFolder() == juce::File())
+        engine->setVocodersFolder (savedVocodersFolder());
 }
 
 LabelVocalProcessor::~LabelVocalProcessor()
@@ -81,27 +118,56 @@ void LabelVocalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     midi.clear(); // notes come from the plugin's own editor, not the host's MIDI
     buffer.clear();
 
-    auto* host = getPlayHead();
-    if (host == nullptr)
-        return;
+    const auto* host = getPlayHead();
+    const auto position = host != nullptr ? host->getPosition() : juce::Optional<juce::AudioPlayHead::PositionInfo>();
+    const auto bpm = position ? position->getBpm().orFallback (120.0) : 0.0;
+    const auto playing = position && bpm > 0 && position->getIsPlaying() && position->getPpqPosition();
 
-    const auto position = host->getPosition();
-    if (! position)
-        return;
+    if (position && bpm > 0)
+    {
+        listenToTempo (*position, bpm, buffer.getNumSamples());
+        publishPosition (*position, playing);
+    }
+    else
+    {
+        hostPlaying = false;
+    }
 
-    const auto bpm = position->getBpm().orFallback (120.0);
-    if (! (bpm > 0))
+    if (! playing)
+    {
+        // Stopped: the note the editor is auditioning, if any.
+        renderer.renderAudition (sampleRate.load(), buffer, 0, buffer.getNumSamples());
         return;
-
-    listenToTempo (*position, bpm, buffer.getNumSamples());
-
-    if (! position->getIsPlaying() || ! position->getPpqPosition())
-        return;
+    }
 
     if (isNonRealtime())
         waitForPhrases (heardCount.load());
 
     play (*position, bpm, buffer);
+}
+
+void LabelVocalProcessor::publishPosition (const juce::AudioPlayHead::PositionInfo& position, bool playing) noexcept
+{
+    if (const auto sig = position.getTimeSignature())
+    {
+        hostNumerator = sig->numerator;
+        hostDenominator = sig->denominator;
+    }
+
+    if (const auto ppq = position.getPpqPosition())
+    {
+        if (const auto* placed = claimPlacement())
+            hostSeconds = placed->tempo.secondsAt (*ppq);
+
+        releasePlacement();
+    }
+
+    hostPlaying = playing;
+}
+
+LabelVocalProcessor::HostPosition LabelVocalProcessor::getHostPosition() const noexcept
+{
+    return { hostSeconds.load(), hostPlaying.load(), hostNumerator.load(), hostDenominator.load() };
 }
 
 const LabelVocalProcessor::Placement* LabelVocalProcessor::claimPlacement() noexcept
@@ -366,6 +432,147 @@ void LabelVocalProcessor::changed()
 }
 
 //==============================================================================
+LabelVocalProcessor::Part LabelVocalProcessor::getPart() const
+{
+    const juce::ScopedLock sl (stateLock);
+    return { state.voice, state.language, state.score };
+}
+
+void LabelVocalProcessor::applyPart (Part part)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    {
+        const juce::ScopedLock sl (stateLock);
+        state.voice = std::move (part.voice);
+        state.language = std::move (part.language);
+        state.score = std::move (part.score);
+    }
+
+    changed();
+}
+
+void LabelVocalProcessor::edit (const juce::String& name, Part part, Gesture gesture)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    part.language = languageOf (part.language);
+    part.score = vocal::tidied (std::move (part.score));
+    const auto before = getPart();
+    const auto changes = part != before;
+
+    // An update or end without its start (the start was lost): an edit of its own.
+    if ((gesture == Gesture::update || gesture == Gesture::end) && ! inGesture)
+        gesture = Gesture::none;
+
+    switch (gesture)
+    {
+        case Gesture::none:
+            if (! changes)
+                return;
+            history.record (name, before);
+            break;
+
+        case Gesture::start:
+            inGesture = true;
+            history.record (name, before);
+            break;
+
+        case Gesture::update:
+            break;
+
+        case Gesture::end:
+            inGesture = false;
+            // A drag that ended where it started leaves no step behind.
+            if (const auto* started = history.lastBefore(); started != nullptr && *started == part)
+                history.dropLast();
+            break;
+    }
+
+    if (changes)
+        applyPart (std::move (part));
+    else if (onChange != nullptr)
+        onChange();     // the undo list changed
+}
+
+bool LabelVocalProcessor::undo()
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    inGesture = false;
+    auto part = history.undo (getPart());
+    if (! part)
+        return false;
+
+    applyPart (std::move (*part));
+    return true;
+}
+
+bool LabelVocalProcessor::redo()
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    inGesture = false;
+    auto part = history.redo (getPart());
+    if (! part)
+        return false;
+
+    applyPart (std::move (*part));
+    return true;
+}
+
+juce::String LabelVocalProcessor::audition (int pitch, const juce::String& lyric, double seconds)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    const auto folder = getVoiceFolder();
+    juce::String error;
+    auto bank = folder != juce::File() && ! engine->isDiffSinger (folder) ? engine->getVoicebank (folder, error) : nullptr;
+
+    if (bank == nullptr)
+        return folder == juce::File() ? "Choose a voice first." : "Only UTAU voices sing notes as you place them.";
+
+    renderer.audition (std::move (bank), juce::jlimit (0, 127, pitch), lyric.isNotEmpty() ? lyric : juce::String (vocal::defaultLyric), seconds);
+    return {};
+}
+
+vocal::TempoMap LabelVocalProcessor::getPlacedTempo() const
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (const auto* placed = placement.load())
+        return placed->tempo;
+
+    const juce::ScopedLock sl (stateLock);
+    return state.tempo;
+}
+
+juce::File LabelVocalProcessor::getVocodersFolder() const
+{
+    return engine->getVocodersFolder();
+}
+
+void LabelVocalProcessor::setVocodersFolder (const juce::File& folder)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    auto settings = openSettings ("Label Vocal");
+    settings->setValue ("vocodersFolder", folder.getFullPathName());
+    settings->saveIfNeeded();
+
+    engine->setVocodersFolder (folder);
+    updateScore();   // a DiffSinger voice may sing now
+
+    if (onChange != nullptr)
+        onChange();
+}
+
+juce::Point<int> LabelVocalProcessor::getWindowSize() const
+{
+    const juce::ScopedLock sl (stateLock);
+    return state.window;
+}
+
+void LabelVocalProcessor::setWindowSize (juce::Point<int> size)
+{
+    // The window's size isn't the song: the host's project isn't marked unsaved for it.
+    const juce::ScopedLock sl (stateLock);
+    state.window = size;
+}
+
 juce::File LabelVocalProcessor::getVoiceFolder() const
 {
     const juce::ScopedLock sl (stateLock);
@@ -374,15 +581,9 @@ juce::File LabelVocalProcessor::getVoiceFolder() const
 
 void LabelVocalProcessor::setVoiceFolder (const juce::File& folder)
 {
-    JUCE_ASSERT_MESSAGE_THREAD
-    {
-        const juce::ScopedLock sl (stateLock);
-        if (folder == state.voice)
-            return;
-        state.voice = folder;
-    }
-
-    changed();
+    auto part = getPart();
+    part.voice = folder;
+    edit ("Choose Voice", std::move (part));
 }
 
 juce::String LabelVocalProcessor::getLanguage() const
@@ -393,15 +594,9 @@ juce::String LabelVocalProcessor::getLanguage() const
 
 void LabelVocalProcessor::setLanguage (const juce::String& language)
 {
-    JUCE_ASSERT_MESSAGE_THREAD
-    {
-        const juce::ScopedLock sl (stateLock);
-        if (languageOf (language) == state.language)
-            return;
-        state.language = languageOf (language);
-    }
-
-    changed();
+    auto part = getPart();
+    part.language = languageOf (language);
+    edit ("Change Language", std::move (part));
 }
 
 vocal::Score LabelVocalProcessor::getScore() const
@@ -412,16 +607,9 @@ vocal::Score LabelVocalProcessor::getScore() const
 
 void LabelVocalProcessor::setScore (vocal::Score score)
 {
-    JUCE_ASSERT_MESSAGE_THREAD
-    score = vocal::tidied (std::move (score));
-    {
-        const juce::ScopedLock sl (stateLock);
-        if (score == state.score)
-            return;
-        state.score = std::move (score);
-    }
-
-    changed();
+    auto part = getPart();
+    part.score = std::move (score);
+    edit ("Edit Notes", std::move (part));
 }
 
 juce::String LabelVocalProcessor::importMidiFile (const juce::File& file)
@@ -439,17 +627,17 @@ juce::String LabelVocalProcessor::importMidiFile (const juce::File& file)
         return error;
 
     // The notes are the file's; the drawn curves and auto-pitch strength stay.
-    auto score = getScore();
-    score.notes = std::move (imported.notes);
-    setScore (std::move (score));
+    auto part = getPart();
+    part.score.notes = std::move (imported.notes);
+    edit ("Import MIDI", std::move (part));
     return {};
 }
 
 void LabelVocalProcessor::setLyrics (const juce::String& text)
 {
-    auto score = getScore();
-    vocal::applyLyrics (score, text, getLanguage());
-    setScore (std::move (score));
+    auto part = getPart();
+    vocal::applyLyrics (part.score, text, part.language);
+    edit ("Enter Lyrics", std::move (part));
 }
 
 //==============================================================================
@@ -473,6 +661,8 @@ void LabelVocalProcessor::getStateInformation (juce::MemoryBlock& destination)
     object->setProperty ("voice", state.voice.getFullPathName());
     object->setProperty ("language", state.language);
     object->setProperty ("tempo", tempoJson (state.tempo));
+    if (state.window.x > 0 && state.window.y > 0)
+        object->setProperty ("window", juce::Array<juce::var> { state.window.x, state.window.y });
     vocal::writeJson (state.score, *object);
 
     const auto json = juce::JSON::toString (juce::var (object), true);
@@ -501,6 +691,8 @@ std::optional<LabelVocalProcessor::State> LabelVocalProcessor::parseState (const
         s.language = languageOf (parsed["language"]);
         s.score = vocal::readJson (parsed);
         s.tempo = tempoFromJson (parsed["tempo"]);   // absent (step 2): 120 bpm until the host plays
+        if (const auto* window = parsed["window"].getArray(); window != nullptr && window->size() == 2)
+            s.window = { juce::jlimit (0, 8192, (int) window->getReference (0)), juce::jlimit (0, 8192, (int) window->getReference (1)) };
         s.kept = parsed;
         return s;
     }
@@ -539,6 +731,8 @@ void LabelVocalProcessor::applyState (State s)
 {
     JUCE_ASSERT_MESSAGE_THREAD
     newerVersion = s.version > stateVersion ? s.version : 0;
+    history.clear();    // the host replaced the part (opened a project, its own undo): old steps don't apply
+    inGesture = false;
     {
         const juce::ScopedLock sl (stateLock);
         state = std::move (s);

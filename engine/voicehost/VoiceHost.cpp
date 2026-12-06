@@ -8,19 +8,29 @@ namespace label::voicehost
 
 juce::File helperExecutable()
 {
+   #if JUCE_WINDOWS
+    const char* name = "LabelVoiceHost.exe";
+   #else
+    const char* name = "LabelVoiceHost";
+   #endif
+
+    // The file holding this code: Label's executable, or the Label Vocal plugin's file (a plugin
+    // runs inside another program, so its helper is next to the plugin, not the host: inside the
+    // VST3 bundle, beside the .clap).
+    const auto code = juce::File::getSpecialLocation (juce::File::currentApplicationFile);
     const auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
 
-   #if JUCE_WINDOWS
-    return exe.getSiblingFile ("LabelVoiceHost.exe");
-   #elif JUCE_MAC
-    // Inside the app bundle (Contents/Helpers), or next to a plain executable (the tests).
-    if (const auto inBundle = exe.getParentDirectory().getParentDirectory().getChildFile ("Helpers/LabelVoiceHost"); inBundle.existsAsFile())
-        return inBundle;
-
-    return exe.getSiblingFile ("LabelVoiceHost");
-   #else
-    return exe.getSiblingFile ("LabelVoiceHost");
+   #if JUCE_MAC
+    // Inside a bundle (an app's or a plugin's Contents/Helpers), or next to a plain executable (the tests).
+    for (const auto& file : { code, exe })
+        if (const auto inBundle = file.getChildFile ("Contents/Helpers").getChildFile (name); inBundle.existsAsFile())
+            return inBundle;
    #endif
+
+    if (const auto nextToCode = code.getSiblingFile (name); nextToCode.existsAsFile())
+        return nextToCode;
+
+    return exe.getSiblingFile (name);
 }
 
 //==============================================================================

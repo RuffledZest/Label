@@ -20,6 +20,8 @@ export const helperName = executable(`${product}PluginHost`);
 export const buildDir = path.join(repo, "build", windows ? "windows" : "ci");
 export const defaultApp = path.join(buildDir, "engine", "LabelApp_artefacts", "Debug", appName);
 export const fixturesDir = path.join(buildDir, "tests", "fixtures");
+/** The Label Vocal plugin's VST3 folder (built with -DLABEL_BUILD_PLUGIN=ON). */
+export const labelVocalDir = path.join(buildDir, "engine", "LabelVocal_artefacts", "Debug", "VST3");
 /** The unit-test program built next to the app (it also writes the synthetic test voice). */
 export const unitTestsFor = (app) =>
   path.join(path.dirname(app), "..", "..", "..", "tests", "LabelTests_artefacts", path.basename(path.dirname(app)), executable("LabelTests"));

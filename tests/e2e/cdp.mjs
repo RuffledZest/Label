@@ -11,15 +11,19 @@ export const port = Number(process.env.LABEL_CDP_PORT ?? 9339);
 /** The test hook's port: the page connects out to it (ui/src/testing/testDriver.ts). */
 export const hookPort = Number(process.env.LABEL_HOOK_PORT ?? port + 1);
 export const useHook = process.platform !== "win32" || process.env.LABEL_E2E_DRIVER === "hook";
+/** The Label Vocal plugin's window, hosted by Label (engine/plugin/LabelVocalEditor.cpp, debug builds). */
+export const pluginPort = Number(process.env.LABEL_PLUGIN_CDP_PORT ?? port + 2);
 /** Environment for launching Label so the tests can drive it. */
 export const debugEnv = {
   ...process.env,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+  LABEL_PLUGIN_CDP_PORT: String(pluginPort),
   ...(useHook ? { LABEL_TEST_DRIVER: `ws://127.0.0.1:${hookPort}` } : {}),
 };
 
-export async function connect(atPort = port) {
-  if (!useHook) return connectCdp(atPort);
+/** avoid: a page id not to connect to (a plugin window being replaced by a new one). */
+export async function connect(atPort = port, { avoid } = {}) {
+  if (!useHook) return connectCdp(atPort, avoid);
   if (process.platform === "win32") {
     const devTools = await connectCdp(atPort);
     return connectHook(hookPort, { call: devTools.call, screenshot: devTools.screenshot, close: devTools.close });
@@ -28,16 +32,30 @@ export async function connect(atPort = port) {
   return connectHook(hookPort, linuxInput());
 }
 
-async function connectCdp(atPort) {
+async function connectCdp(atPort, avoid) {
+  const usable = (p) => p.type === "page" && p.id !== avoid;
   let pages = [];
-  for (let i = 0; i < 40 && !pages.some((p) => p.type === "page"); i++) {
-    try { pages = await (await fetch(`http://127.0.0.1:${atPort}/json`)).json(); } catch {}
-    if (!pages.some((p) => p.type === "page")) await new Promise((r) => setTimeout(r, 250));
+  let ws, page;
+  // A page that is going away (a plugin window being closed) can be listed and never open: try
+  // again rather than wait for it forever.
+  for (let attempt = 0; attempt < 5 && !ws; attempt++) {
+    pages = [];
+    for (let i = 0; i < 40 && !pages.some(usable); i++) {
+      try { pages = await (await fetch(`http://127.0.0.1:${atPort}/json`)).json(); } catch {}
+      if (!pages.some(usable)) await new Promise((r) => setTimeout(r, 250));
+    }
+    page = pages.find(usable);
+    if (!page) throw new Error(`No Label page on port ${atPort} (found: ${pages.map((p) => p.url).join(", ") || "nothing"}).`);
+    const socket = new WebSocket(page.webSocketDebuggerUrl);
+    const opened = await Promise.race([
+      new Promise((r) => socket.addEventListener("open", () => r(true))),
+      new Promise((r) => socket.addEventListener("error", () => r(false))),
+      new Promise((r) => setTimeout(() => r(false), 5000)),
+    ]);
+    if (opened) ws = socket;
+    else { try { socket.close(); } catch {} await new Promise((r) => setTimeout(r, 500)); }
   }
-  const page = pages.find((p) => p.type === "page");
-  if (!page) throw new Error(`No Label page on port ${atPort} (found: ${pages.map((p) => p.url).join(", ") || "nothing"}).`);
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener("open", r));
+  if (!ws) throw new Error(`Couldn't connect to the page on port ${atPort}.`);
   let id = 0;
   const pending = new Map();
   const logs = [];
@@ -76,6 +94,6 @@ async function connectCdp(atPort) {
     const s = await call("Page.captureScreenshot", { format: "png" });
     (await import("node:fs")).writeFileSync(path, Buffer.from(s.result.data, "base64"));
   };
-  return { evaluate, send, call, screenshot, logs, close: () => ws.close(), url: page.url };
+  return { evaluate, send, call, screenshot, logs, close: () => ws.close(), url: page.url, id: page.id };
 }
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

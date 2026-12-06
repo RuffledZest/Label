@@ -396,12 +396,77 @@ Score readMidiFile (const juce::MidiFile& file, juce::String& error)
     return score;
 }
 
+juce::StringArray splitLyrics (const juce::String& text, const juce::String& language)
+{
+    return language == "en" ? english::splitLyrics (text) : kana::splitLyrics (text);
+}
+
+LyricResult applyLyrics (Score& score, const juce::StringArray& syllables, const LyricTarget& target)
+{
+    // The target notes in time order (notes are kept sorted by start, so index order is time order
+    // except for notes listed out of order).
+    std::vector<int> targets;
+    const auto count = (int) score.notes.size();
+
+    if (! target.indices.empty())
+    {
+        for (const auto i : target.indices)
+            if (i >= 0 && i < count && std::find (targets.begin(), targets.end(), i) == targets.end())
+                targets.push_back (i);
+    }
+    else
+    {
+        for (int i = juce::jmax (0, target.from); i < count; ++i)
+            targets.push_back (i);
+    }
+
+    std::stable_sort (targets.begin(), targets.end(), [&] (int a, int b)
+    {
+        return score.notes[(size_t) a].start < score.notes[(size_t) b].start;
+    });
+
+    LyricResult result;
+    result.assigned = juce::jmin ((int) targets.size(), syllables.size());
+
+    for (int i = 0; i < result.assigned; ++i)
+        score.notes[(size_t) targets[(size_t) i]].lyric = syllables[i];
+
+    if (target.create && syllables.size() > result.assigned)
+    {
+        // After the note that ends last, each as long as and at the pitch of the last target
+        // (a pasted verse lays itself out, ready to be shaped).
+        const ScoreNote* latest = nullptr;
+        for (const auto& n : score.notes)
+            if (latest == nullptr || n.end() > latest->end())
+                latest = &n;
+
+        const auto* model = targets.empty() ? latest : &score.notes[(size_t) targets.back()];
+        const auto length = model != nullptr ? model->length : 1.0;
+        const auto pitch = model != nullptr ? model->pitch : 60;
+        auto start = latest != nullptr ? latest->end() : 0.0;
+
+        std::vector<ScoreNote> added;
+        for (int i = result.assigned; i < syllables.size(); ++i, start += length)
+        {
+            ScoreNote n;
+            n.start = start;
+            n.length = length;
+            n.pitch = pitch;
+            n.lyric = syllables[i];
+            added.push_back (n);
+        }
+
+        result.created = (int) added.size();
+        score.notes.insert (score.notes.end(), added.begin(), added.end());
+    }
+
+    result.unused = syllables.size() - result.assigned - result.created;
+    return result;
+}
+
 void applyLyrics (Score& score, const juce::String& text, const juce::String& language)
 {
-    const auto syllables = language == "en" ? english::splitLyrics (text) : kana::splitLyrics (text);
-
-    for (int i = 0; i < syllables.size() && i < (int) score.notes.size(); ++i)
-        score.notes[(size_t) i].lyric = syllables[i];
+    applyLyrics (score, splitLyrics (text, language), LyricTarget {});
 }
 
 } // namespace label::vocal

@@ -288,7 +288,16 @@ plays (vocal::TempoMap; saved as "tempo" in its state, still version 2); Label t
 bouncing: helper protocol version 3 (setOffline; offline blocks wait up to 2 min) and CLAP's render
 extension in engine/clap/ClapFormat. Rule learned: plugin formats give the tempo at each block only,
 never the host's tempo map; a block that crosses a tempo change plays at the tempo it started with.
-Next: step 4 (the editor in the plugin window), after the owner's review.
+Step 4 built 7-8 Dec 2026, waiting for the owner's review (branch pc/m7-plugin-editor): the plugin's
+window is Label's UI in a WebView2 (engine/plugin/LabelVocalEditor, UI zip built in), started in
+"plugin" mode (ui/src/plugin/PluginApp: voice bar + PartEditor, the piano roll with an EditorHost
+"plugin": host's tempo map, no clip end, no seek); engine/plugin/PluginBridge answers the Vocal
+Editor's commands on the plugin's part (+ plugin.state, vocal.importMidi); the plugin's own undo
+list (UndoHistory.h), auditions, host playhead, voice helper next to the plugin file, vocoders folder
+setting, "window" size in its state. e2e: tests/e2e/plugin-editor-test.mjs (Label hosts Label Vocal;
+the plugin page on LABEL_PLUGIN_CDP_PORT). Rules learned: setResizeLimits resizes the empty editor
+first (read the saved size before it, save only resizes after construction); a range export needs no
+clips. Next: step 5 (another DAW; ask before installing REAPER).
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

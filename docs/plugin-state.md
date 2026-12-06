@@ -20,7 +20,8 @@ UTF-8 JSON:
   ],
   "curves": { "pitch": [0, 0, 2, 150] },
   "expression": 1,
-  "tempo": [0, 120, 16, 90]
+  "tempo": [0, 120, 16, 90],
+  "window": [1100, 680]
 }
 ```
 
@@ -37,6 +38,13 @@ UTF-8 JSON:
   song plays (vocal::TempoMap) and places its notes with it; saved, a reopened song is placed right
   before it plays. Absent (a step 2 state): 120 bpm until the host plays. It's the host's, not the
   user's: learning it doesn't mark the host's project unsaved.
+
+- `window` (since step 4, 7 Dec 2026; optional, so still version 2): the plugin window's size,
+  `[width, height]` in pixels, once it has been opened. Not the song: resizing the window doesn't
+  mark the host's project unsaved. Absent: the default size.
+
+The plugin's undo list (Ctrl+Z in its window) isn't saved: plugins' undo lists never are, and a
+host that replaces the state (opening a project, its own undo) clears it.
 
 Reading is lenient: a note or point that isn't valid is skipped, values are clamped to the ranges
 Label uses, notes are sorted. Data that isn't Label Vocal's (another `format`, or neither JSON nor
