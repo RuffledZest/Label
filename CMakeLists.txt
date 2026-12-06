@@ -68,6 +68,7 @@ add_subdirectory(cmake/world)
 add_subdirectory(cmake/cmudict)
 add_subdirectory(cmake/lame)
 add_subdirectory(cmake/clap)
+add_subdirectory(cmake/rapidyaml)
 add_subdirectory(ui)
 add_subdirectory(engine)
 

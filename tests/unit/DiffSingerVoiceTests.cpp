@@ -1,0 +1,382 @@
+// Loading DiffSinger voices and vocoders from their folders (engine/vocal/diffsinger/Voice and
+// Yaml; M6 step 3). The voices are tiny folders written by the tests: the settings files are
+// real, the .onnx files are placeholders (models are only opened in step 5).
+#include "TestHelpers.h"
+
+#include "vocal/diffsinger/Voice.h"
+#include "vocal/diffsinger/Yaml.h"
+
+using namespace label;
+using namespace label::test;
+using namespace label::vocal::diffsinger;
+
+namespace
+{
+    void write (const juce::File& file, const char* text)
+    {
+        file.getParentDirectory().createDirectory();
+        REQUIRE (file.replaceWithText (juce::String::fromUTF8 (text), false, false, "\n"));
+    }
+
+    void placeholder (const juce::File& file, size_t bytes = 16)
+    {
+        file.getParentDirectory().createDirectory();
+        juce::MemoryBlock data (bytes, true);
+        REQUIRE (file.replaceWithData (data.getData(), data.getSize()));
+    }
+
+    const char* dictionary = R"(symbols:
+  - {symbol: a, type: vowel}
+  - {symbol: i, type: vowel}
+  - {symbol: k, type: stop}
+  - {symbol: w, type: semivowel}
+  - {symbol: l, type: liquid}
+entries:
+  - grapheme: ka
+    phonemes: [k, a]
+  - grapheme: kwai
+    phonemes: [k, w, a, i]
+  - grapheme: odd
+    phonemes: [k, q, a]
+)";
+
+    /** A voice with an acoustic model, a duration predictor and a variance predictor, naming
+        the vocoder "nsf_hifigan". */
+    juce::File makeVoice (const juce::File& dir)
+    {
+        const auto voice = dir.getChildFile ("Test Singer");
+
+        write (voice.getChildFile ("character.yaml"),
+               "name: Test Singer\nauthor: Label tests\nimage: face.png\nsinger_type: diffsinger\n"
+               "subbanks:\n  - color: soft\n    suffix: soft\n  - color: strong\n    suffix: strong\n");
+        placeholder (voice.getChildFile ("face.png"));
+        write (voice.getChildFile ("dsconfig.yaml"),
+               "phonemes: phonemes.txt\nacoustic: acoustic.onnx\nvocoder: nsf_hifigan\n"
+               "use_key_shift_embed: true\nuse_energy_embed: true\nuse_breathiness_embed: true\n"
+               "augmentation_args:\n  random_pitch_shifting:\n    range: [-5.0, 5.0]\n"
+               "use_variable_depth: true\nmax_depth: 0.6\nuse_continuous_acceleration: true\n"
+               "sample_rate: 44100\nhop_size: 512\nnum_mel_bins: 128\nmel_base: e\n");
+        write (voice.getChildFile ("phonemes.txt"), "SP\nAP\na\ni\nk\nw\nl\n");
+        write (voice.getChildFile ("dsdict.yaml"), dictionary);
+        placeholder (voice.getChildFile ("acoustic.onnx"));
+
+        // The duration predictor has its own phoneme numbers and no dictionary of its own.
+        write (voice.getChildFile ("dsdur/dsconfig.yaml"),
+               "phonemes: phonemes.json\nlinguistic: linguistic.onnx\ndur: dur.onnx\ndur_type: rel\n");
+        write (voice.getChildFile ("dsdur/phonemes.json"), R"({"SP": 0, "AP": 1, "k": 2, "a": 3, "i": 4, "w": 5, "l": 6})");
+        placeholder (voice.getChildFile ("dsdur/linguistic.onnx"));
+        placeholder (voice.getChildFile ("dsdur/dur.onnx"));
+
+        write (voice.getChildFile ("dsvariance/dsconfig.yaml"),
+               "phonemes: phonemes.txt\nlinguistic: linguistic.onnx\nvariance: variance.onnx\n"
+               "predict_energy: yes\npredict_breathiness: yes\n");
+        write (voice.getChildFile ("dsvariance/phonemes.txt"), "SP\nAP\na\ni\nk\nw\nl\n");
+        placeholder (voice.getChildFile ("dsvariance/linguistic.onnx"));
+        placeholder (voice.getChildFile ("dsvariance/variance.onnx"));
+        return voice;
+    }
+
+    juce::File makeVocoder (const juce::File& folder, const char* extra = "")
+    {
+        write (folder.getChildFile ("vocoder.yaml"),
+               (juce::String ("name: nsf_hifigan\nmodel: nsf.onnx\nsample_rate: 44100\nhop_size: 512\n"
+                              "num_mel_bins: 128\nmel_base: \"10\"\n") + extra).toRawUTF8());
+        placeholder (folder.getChildFile ("nsf.onnx"));
+        return folder;
+    }
+
+    std::string errorOf (const std::function<void()>& f)
+    {
+        try
+        {
+            f();
+        }
+        catch (const std::exception& e)
+        {
+            return e.what();
+        }
+
+        return {};
+    }
+
+    bool contains (const std::string& text, const char* part)    { return text.find (part) != std::string::npos; }
+}
+
+TEST_CASE ("YAML: maps, lists, flow lists, quoting and types")
+{
+    const auto n = yaml::parse ("\xEF\xBB\xBF" "name: \"Teto: AI\"\ncount: 12\nratio: 0.5\non: yes\nlist: [a, 'b c']\n"
+                                "items:\n  - x\n  - y\nempty:\nnull_value: ~\n");
+
+    CHECK (n.text ("name") == std::optional<std::string> ("Teto: AI"));
+    CHECK (n.integer ("count") == std::optional<long long> (12));
+    CHECK (n.number ("ratio") == std::optional<double> (0.5));
+    CHECK (n.boolean ("on") == std::optional<bool> (true));
+    CHECK (n.texts ("list") == std::optional<std::vector<std::string>> ({ "a", "b c" }));
+    CHECK (n.texts ("items") == std::optional<std::vector<std::string>> ({ "x", "y" }));
+    CHECK_FALSE (n.text ("empty").has_value());
+    CHECK_FALSE (n.text ("null_value").has_value());
+    CHECK_FALSE (n.text ("missing").has_value());
+
+    CHECK_THROWS_AS (n.integer ("ratio"), yaml::Error);
+    CHECK_THROWS_AS (n.boolean ("name"), yaml::Error);
+    CHECK_THROWS_AS (n.text ("list"), yaml::Error);
+    CHECK_THROWS_AS (n.texts ("name"), yaml::Error);
+}
+
+TEST_CASE ("YAML: what Label refuses to read")
+{
+    // Broken YAML is an error, not a crash.
+    CHECK_THROWS_AS (yaml::parse ("a: [1, 2\nb: c\n", "broken.yaml"), yaml::Error);
+    CHECK (contains (errorOf ([] { yaml::parse ("a: [1, 2\n", "broken.yaml"); }), "broken.yaml"));
+
+    // Anchors and aliases can turn a small file into a huge one: refused, not expanded.
+    CHECK_THROWS_AS (yaml::parse ("a: &x [1, 2]\nb: *x\n"), yaml::Error);
+    CHECK_THROWS_AS (yaml::parse ("a: &x {k: 1}\nb:\n  <<: *x\n"), yaml::Error);
+
+    // Deep nesting is refused before it can run Label out of stack.
+    std::string deep;
+
+    for (int i = 0; i < 100; ++i)
+        deep += "[";
+
+    for (int i = 0; i < 100; ++i)
+        deep += "]";
+
+    CHECK_THROWS_AS (yaml::parse (deep), yaml::Error);
+
+    CHECK (yaml::parse ("").isNull());
+}
+
+TEST_CASE ("DiffSinger voice: a folder is recognised by character.yaml or dsconfig.yaml")
+{
+    TempFolder temp;
+    const auto voice = makeVoice (temp.dir);
+    CHECK (isDiffSingerVoice (voice));
+
+    const auto older = temp.dir.getChildFile ("Older");
+    write (older.getChildFile ("dsconfig.yaml"), "acoustic: a.onnx\n");
+    CHECK (isDiffSingerVoice (older));
+
+    const auto utau = temp.dir.getChildFile ("UTAU bank");
+    write (utau.getChildFile ("character.yaml"), "name: Teto\n");
+    write (utau.getChildFile ("oto.ini"), "");
+    CHECK_FALSE (isDiffSingerVoice (utau));
+    CHECK_FALSE (isDiffSingerVoice (temp.dir.getChildFile ("nothing here")));
+}
+
+TEST_CASE ("DiffSinger voice: loads its settings, phoneme lists, dictionary and predictors")
+{
+    TempFolder temp;
+    const auto folder = makeVoice (temp.dir);
+    const auto voice = loadVoice (folder);
+
+    CHECK (voice.name == "Test Singer");
+    CHECK (voice.author == "Label tests");
+    CHECK (voice.image == "face.png");
+    REQUIRE (voice.subbanks.size() == 2);
+    CHECK (voice.subbanks[1].suffix == "strong");
+
+    const auto& a = voice.acoustic.config;
+    CHECK (voice.acoustic.model == folder.getChildFile ("acoustic.onnx"));
+    CHECK (a.vocoder == "nsf_hifigan");
+    CHECK (a.useKeyShiftEmbed);
+    CHECK (a.useEnergyEmbed);
+    CHECK_FALSE (a.useTensionEmbed);
+    CHECK (a.keyShiftLow == -5.0f);
+    CHECK (a.keyShiftHigh == 5.0f);
+    CHECK (a.useVariableDepth);
+    CHECK (a.maxDepth == doctest::Approx (0.6));
+    CHECK (a.mel.base == "e");
+    CHECK (a.mel.frameSeconds() == doctest::Approx (512.0 / 44100.0));
+
+    // The acoustic folder's phoneme numbers come from phonemes.txt, line by line.
+    CHECK (voice.acoustic.dictionary.tokens.at ("SP") == 0);
+    CHECK (voice.acoustic.dictionary.tokens.at ("l") == 6);
+    CHECK (voice.acoustic.dictionary.isVowel ("a"));
+    CHECK (voice.acoustic.dictionary.isGlide ("w"));
+    CHECK (voice.acoustic.dictionary.isGlide ("l"));
+    CHECK_FALSE (voice.acoustic.dictionary.isVowel ("k"));
+    CHECK (voice.acoustic.dictionary.words.at ("kwai") == std::vector<std::string> { "k", "w", "a", "i" });
+    // A phoneme the dictionary doesn't declare is dropped from its word, as OpenUtau does.
+    CHECK (voice.acoustic.dictionary.words.at ("odd") == std::vector<std::string> { "k", "a" });
+
+    // The duration predictor: its own numbers (from JSON), the voice's dictionary.
+    REQUIRE (voice.duration.has_value());
+    CHECK (voice.duration->dictionary.tokens.at ("k") == 2);
+    CHECK (voice.duration->dictionary.words.count ("ka") == 1);
+    CHECK (voice.duration->config.durType == "rel");
+    CHECK (voice.duration->linguistic == folder.getChildFile ("dsdur/linguistic.onnx"));
+    CHECK (voice.duration->model == folder.getChildFile ("dsdur/dur.onnx"));
+    CHECK (&voice.phonemizer() == &*voice.duration);
+
+    CHECK_FALSE (voice.pitch.has_value());
+    REQUIRE (voice.variance.has_value());
+    CHECK (voice.variance->config.predictEnergy);
+
+    // The dictionary spells lyrics for step 4's phonemizer.
+    const auto p = phonemize ({ { 0.0, 1.0, 60, "kwai" } }, voice.phonemizer().dictionary);
+    CHECK (p.phones.size() == 5);
+    CHECK (p.unrecognised.empty());
+}
+
+TEST_CASE ("DiffSinger voice: a language picks its own dictionary and phoneme prefix")
+{
+    TempFolder temp;
+    const auto folder = makeVoice (temp.dir);
+    write (folder.getChildFile ("dsdict-en.yaml"),
+           "symbols:\n  - {symbol: en/ah, type: vowel}\nentries:\n  - {grapheme: a, phonemes: [en/ah]}\n");
+    write (folder.getChildFile ("dsdur/dsdict-en.yaml"),
+           "symbols:\n  - {symbol: en/ah, type: vowel}\nentries:\n  - {grapheme: a, phonemes: [en/ah]}\n");
+    write (folder.getChildFile ("dsdur/phonemes.json"), R"({"SP": 0, "AP": 1, "en/ah": 2})");
+    write (folder.getChildFile ("dsdur/languages.json"), R"({"en": 1, "ja": 2})");
+    write (folder.getChildFile ("dsdur/dsconfig.yaml"),
+           "phonemes: phonemes.json\nlinguistic: linguistic.onnx\ndur: dur.onnx\nuse_lang_id: true\nlanguages: languages.json\n");
+
+    const auto voice = loadVoice (folder, "en");
+    REQUIRE (voice.duration.has_value());
+    CHECK (voice.duration->languages.at ("ja") == 2);
+    CHECK (voice.duration->dictionary.language == "en");
+    CHECK (voice.duration->dictionary.spell ("ah") == std::optional<std::string> ("en/ah"));
+    CHECK (voice.duration->dictionary.words.at ("a") == std::vector<std::string> { "en/ah" });
+}
+
+TEST_CASE ("DiffSinger voice: names that point outside the folder are refused")
+{
+    TempFolder temp;
+    const auto folder = makeVoice (temp.dir);
+    placeholder (temp.dir.getChildFile ("elsewhere.onnx"));
+
+    for (const auto* name : { "../elsewhere.onnx", "..\\elsewhere.onnx", "sub/../../elsewhere.onnx" })
+    {
+        CAPTURE (name);
+        write (folder.getChildFile ("dsconfig.yaml"), (juce::String ("acoustic: '") + name + "'\n").toRawUTF8());
+        CHECK (contains (errorOf ([&] { loadVoice (folder); }), "outside its own folder"));
+    }
+
+    const auto absolute = temp.dir.getChildFile ("elsewhere.onnx").getFullPathName().replace ("\\", "/");
+    write (folder.getChildFile ("dsconfig.yaml"), ("acoustic: '" + absolute + "'\n").toRawUTF8());
+    CHECK (contains (errorOf ([&] { loadVoice (folder); }), "outside its own folder"));
+}
+
+TEST_CASE ("DiffSinger voice: broken or missing pieces say what is wrong")
+{
+    TempFolder temp;
+
+    SUBCASE ("no acoustic model file")
+    {
+        const auto folder = makeVoice (temp.dir);
+        folder.getChildFile ("acoustic.onnx").deleteFile();
+        CHECK (contains (errorOf ([&] { loadVoice (folder); }), "The acoustic model \"acoustic.onnx\" is missing"));
+    }
+
+    SUBCASE ("no dsconfig.yaml")
+    {
+        const auto folder = temp.dir.getChildFile ("Not a voice");
+        folder.createDirectory();
+        CHECK (contains (errorOf ([&] { loadVoice (folder); }), "isn't a DiffSinger voice"));
+    }
+
+    SUBCASE ("a broken dsconfig.yaml names the file")
+    {
+        const auto folder = makeVoice (temp.dir);
+        write (folder.getChildFile ("dsconfig.yaml"), "acoustic: [a.onnx\n");
+        CHECK (contains (errorOf ([&] { loadVoice (folder); }), "dsconfig.yaml"));
+    }
+
+    SUBCASE ("settings out of range")
+    {
+        CHECK (contains (errorOf ([] { readConfig ("num_mel_bins: 4096\n"); }), "num_mel_bins"));
+        CHECK (contains (errorOf ([] { readConfig ("sample_rate: 0\n"); }), "sample_rate"));
+        CHECK (contains (errorOf ([] { readConfig ("mel_base: 2\n"); }), "mel_base"));
+        CHECK (contains (errorOf ([] { readConfig ("dur_type: sometimes\n"); }), "dur_type"));
+        CHECK (contains (errorOf ([] { readConfig ("augmentation_args:\n  random_pitch_shifting:\n    range: [2, 5]\n"); }), "range"));
+        CHECK (contains (errorOf ([] { readConfig ("use_energy_embed: maybe\n"); }), "use_energy_embed"));
+        CHECK (readConfig ("").mel.sampleRate == 44100);
+    }
+
+    SUBCASE ("the acoustic model needs a curve no predictor makes")
+    {
+        const auto folder = makeVoice (temp.dir);
+        auto text = folder.getChildFile ("dsconfig.yaml").loadFileAsString() + "use_tension_embed: true\n";
+        write (folder.getChildFile ("dsconfig.yaml"), text.toRawUTF8());
+        CHECK (contains (errorOf ([&] { loadVoice (folder); }), "tension curve, but its variance model doesn't predict one"));
+
+        folder.getChildFile ("dsvariance").deleteRecursively();
+        CHECK (contains (errorOf ([&] { loadVoice (folder); }), "no variance model"));
+    }
+
+    SUBCASE ("no dictionary anywhere")
+    {
+        const auto folder = makeVoice (temp.dir);
+        folder.getChildFile ("dsdict.yaml").deleteFile();
+        CHECK (contains (errorOf ([&] { loadVoice (folder); }), "no pronunciation dictionary"));
+    }
+
+    SUBCASE ("a speaker embedding of the wrong size")
+    {
+        const auto folder = makeVoice (temp.dir);
+        auto text = folder.getChildFile ("dsconfig.yaml").loadFileAsString() + "speakers: [soft]\nhidden_size: 4\n";
+        write (folder.getChildFile ("dsconfig.yaml"), text.toRawUTF8());
+        placeholder (folder.getChildFile ("soft.emb"), 15);
+        CHECK (contains (errorOf ([&] { loadVoice (folder); }), "hidden_size"));
+
+        placeholder (folder.getChildFile ("soft.emb"), 16);
+        const auto voice = loadVoice (folder);
+        REQUIRE (voice.acoustic.speakers.size() == 1);
+        CHECK (voice.acoustic.speakers[0].embedding == folder.getChildFile ("soft.emb"));
+    }
+}
+
+TEST_CASE ("DiffSinger vocoder: the voice's own first, then the one it names from the vocoders folder")
+{
+    TempFolder temp;
+    const auto voiceFolder = makeVoice (temp.dir);
+    const auto voice = loadVoice (voiceFolder);
+    const auto vocoders = temp.dir.getChildFile ("Vocoders");
+
+    // Not installed: the message says which one and where it goes.
+    const auto missing = errorOf ([&] { findVocoder (voice, vocoders); });
+    CHECK (contains (missing, "\"nsf_hifigan\", which isn't installed"));
+    CHECK (contains (missing, vocoders.getFullPathName().toRawUTF8()));
+    CHECK (contains (errorOf ([&] { findVocoder (voice, {}); }), "choose one in Preferences"));
+
+    // Installed in the vocoders folder.
+    makeVocoder (vocoders.getChildFile ("nsf_hifigan"));
+    const auto installed = findVocoder (voice, vocoders);
+    CHECK (installed.name == "nsf_hifigan");
+    CHECK (installed.model == vocoders.getChildFile ("nsf_hifigan/nsf.onnx"));
+    CHECK (installed.mel.base == "10");
+    // Only mel_base differs (e vs 10): the mel values are converted, so they fit.
+    CHECK (mismatch (voice, installed).empty());
+
+    // Bundled in the voice: used even though the named one is installed.
+    makeVocoder (voiceFolder.getChildFile ("dsvocoder"), "pitch_controllable: true\n");
+    const auto bundled = findVocoder (voice, vocoders);
+    CHECK (bundled.folder == voiceFolder.getChildFile ("dsvocoder"));
+    CHECK (bundled.pitchControllable);
+}
+
+TEST_CASE ("DiffSinger vocoder: different audio settings and bad names are caught")
+{
+    TempFolder temp;
+    const auto voice = loadVoice (makeVoice (temp.dir));
+    const auto vocoders = temp.dir.getChildFile ("Vocoders");
+
+    makeVocoder (vocoders.getChildFile ("nsf_hifigan"), "hop_size: 256\n");
+    write (vocoders.getChildFile ("nsf_hifigan/vocoder.yaml"),
+           "name: nsf_hifigan\nmodel: nsf.onnx\nsample_rate: 48000\nhop_size: 256\nnum_mel_bins: 128\n");
+    const auto different = findVocoder (voice, vocoders);
+    const auto why = mismatch (voice, different);
+    CHECK (contains (why, "sample_rate 44100 vs 48000"));
+    CHECK (contains (why, "hop_size 512 vs 256"));
+
+    write (vocoders.getChildFile ("nsf_hifigan/vocoder.yaml"), "model: ../../escape.onnx\n");
+    CHECK (contains (errorOf ([&] { findVocoder (voice, vocoders); }), "outside its own folder"));
+
+    write (vocoders.getChildFile ("nsf_hifigan/vocoder.yaml"), "model: nsf.onnx\nnum_mel_bins: 1000\n");
+    CHECK (contains (errorOf ([&] { findVocoder (voice, vocoders); }), "num_mel_bins"));
+
+    auto renamed = voice;
+    renamed.acoustic.config.vocoder = "../nsf_hifigan";
+    CHECK (contains (errorOf ([&] { findVocoder (renamed, vocoders); }), "isn't a folder name"));
+}
