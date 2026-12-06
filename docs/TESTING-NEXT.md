@@ -4,6 +4,24 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## M6 built (6 Dec): your review
+
+DiffSinger voices sing in Label. Summary, measurements and what carries over: the top of
+`docs/plan-m6.md` (Progress). Steps 1-6 are merged; step 7 (measurements, golden checks) is on PR.
+
+- [x] **Listened** to the M3 song sung by Adachi Rei DS (6 Dec): clean, no breaks or odd noises.
+- [ ] **Try it in Label yourself** (the release build: `cmake --build --preset windows-release`):
+      open `Downloads\LabelOutputFiles\DiffSinger first singing (6 Dec)\Sakura (Adachi Rei DS).label`,
+      or + Track -> Vocal Track, Choose voice… -> `Downloads\Voicebanks\足立レイ DS v111.1`, write a few
+      notes with Japanese lyrics. Edit a note: it re-sings in a couple of seconds (a draft); export
+      sings it in full. Things to notice: is the wait while editing OK? Volume and Gender lanes, the
+      pitch pen (P), Auto pitch (how expressive she is).
+- [ ] **Say whether M6 is done, or what to change, before M7** (the vocal engine as a plugin for
+      other DAWs, and macOS).
+- Known: about 1 GB of RAM while a DiffSinger voice is loaded (freed when Label closes); ONNX
+      Runtime is Microsoft's official build until its source is back on GitHub (Windows still writes
+      4 start-up events into its own event system: details in the plan, step 1).
+
 ## M5 closed, M6 next (6 Dec)
 
 - **M5 is closed** (end of `docs/plan-m5.md`: what's done and what carries over). Linux works on
@@ -13,7 +31,7 @@ Build first: `cmake --build --preset windows-debug`, then run
 - [x] **A DiffSinger voice:** Adachi Rei DS v111.1 (tigermeat), downloaded at your request on 6 Dec
       after checking its terms (free use, harm no one; pictures not for image-AI training; its
       bundled vocoder is non-commercial) and a Defender scan: `Downloads\Voicebanks\足立レイ DS v111.1`.
-- [ ] **Listen: DiffSinger's first singing (6 Dec, M6 step 5).** `Downloads\LabelOutputFiles\DiffSinger
+- [x] **Listen: DiffSinger's first singing (6 Dec, M6 step 5).** `Downloads\LabelOutputFiles\DiffSinger
       first singing (6 Dec)`: the M3 song sung by Adachi Rei DS, made and exported in Label
       (`Sakura - Adachi Rei DS, sung in Label.wav`, and the song itself to open), plus one phrase at
       full and draft quality (`sakura-full.wav`, `sakura-draft.wav`): can you hear a difference?
