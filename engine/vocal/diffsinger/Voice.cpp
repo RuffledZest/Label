@@ -573,7 +573,7 @@ Vocoder findVocoder (const Voice& voice, const juce::File& vocodersFolder)
     if (vocodersFolder == juce::File() || ! folder.getChildFile ("vocoder.yaml").existsAsFile())
         fail ("The voice " + inQuotes (voice.name) + " sings through the vocoder " + inQuotes (name)
               + ", which isn't installed. Put its folder (with vocoder.yaml inside) in the vocoders folder"
-              + (vocodersFolder == juce::File() ? juce::String (" (choose one in Preferences)")
+              + (vocodersFolder == juce::File() ? juce::String (" (choose one with \"Needs vocoder\" in the vocal track's header)")
                                                  : " (" + vocodersFolder.getFullPathName() + ")")
               + ". The voice's own instructions say where to get it.");
 

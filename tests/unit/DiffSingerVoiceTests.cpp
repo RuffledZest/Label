@@ -2,7 +2,12 @@
 // Yaml; M6 step 3). The voices are tiny folders written by the tests: the settings files are
 // real, the .onnx files are placeholders (models are only opened in step 5).
 #include "TestHelpers.h"
+#include "TestVoice.h"
+#include "daw/Instruments.h"
+#include "daw/Project.h"
+#include "daw/Vocals.h"
 
+#include "vocal/core/VocalRenderer.h"
 #include "vocal/diffsinger/Voice.h"
 #include "vocal/diffsinger/Yaml.h"
 
@@ -338,7 +343,7 @@ TEST_CASE ("DiffSinger vocoder: the voice's own first, then the one it names fro
     const auto missing = errorOf ([&] { findVocoder (voice, vocoders); });
     CHECK (contains (missing, "\"nsf_hifigan\", which isn't installed"));
     CHECK (contains (missing, vocoders.getFullPathName().toRawUTF8()));
-    CHECK (contains (errorOf ([&] { findVocoder (voice, {}); }), "choose one in Preferences"));
+    CHECK (contains (errorOf ([&] { findVocoder (voice, {}); }), "choose one with \"Needs vocoder\" in the vocal track's header"));
 
     // Installed in the vocoders folder.
     makeVocoder (vocoders.getChildFile ("nsf_hifigan"));
@@ -379,4 +384,67 @@ TEST_CASE ("DiffSinger vocoder: different audio settings and bad names are caugh
     auto renamed = voice;
     renamed.acoustic.config.vocoder = "../nsf_hifigan";
     CHECK (contains (errorOf ([&] { findVocoder (renamed, vocoders); }), "isn't a folder name"));
+}
+
+TEST_CASE ("DiffSinger in the vocal engine: told apart from UTAU banks, loaded once, reloaded when changed")
+{
+    TempFolder temp;
+    const auto folder = makeVoice (temp.dir);
+    juce::SharedResourcePointer<vocal::VocalEngine> engine;
+
+    CHECK (engine->isDiffSinger (folder));
+    CHECK_FALSE (engine->isDiffSinger (sharedTestVoicebank()));
+
+    juce::String error;
+    const auto first = engine->getDiffSingerVoice (folder, "ja", error);
+    REQUIRE (first != nullptr);
+    CHECK (error.isEmpty());
+    CHECK (engine->getDiffSingerVoice (folder, "ja", error) == first); // cached
+
+    // Editing dsconfig.yaml loads the voice again.
+    const auto config = folder.getChildFile ("dsconfig.yaml");
+    write (config, (config.loadFileAsString() + "use_tension_embed: false\n").toRawUTF8());
+    config.setLastModificationTime (juce::Time::getCurrentTime() + juce::RelativeTime::seconds (5));
+    const auto second = engine->getDiffSingerVoice (folder, "ja", error);
+    REQUIRE (second != nullptr);
+    CHECK (second != first);
+
+    // A broken voice says why.
+    folder.getChildFile ("acoustic.onnx").deleteFile();
+    config.setLastModificationTime (juce::Time::getCurrentTime() + juce::RelativeTime::seconds (10));
+    CHECK (engine->getDiffSingerVoice (folder, "ja", error) == nullptr);
+    CHECK (error.contains ("acoustic model"));
+}
+
+TEST_CASE ("DiffSinger on a vocal track: the voice loads and says it can't sing yet; the track stays silent")
+{
+    TempFolder temp;
+    const auto folder = makeVoice (temp.dir);
+
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    instruments::setKind (*track, "vocal");
+    track->pluginList.insertPlugin (vocals::create (edit), 0, nullptr);
+    auto* vocal = vocals::pluginOf (*track);
+    REQUIRE (vocal != nullptr);
+    vocal->setVoiceFolder (folder, nullptr);
+
+    auto clip = track->insertMIDIClip ("Verse", { tracktion::TimePosition::fromSeconds (1.0), tracktion::TimePosition::fromSeconds (3.0) }, nullptr);
+    REQUIRE (clip != nullptr);
+    auto* note = clip->getSequence().addNote (60, tracktion::BeatPosition::fromBeats (0), tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+    REQUIRE (note != nullptr);
+    vocals::setLyric (*note, "ka", nullptr);
+
+    const auto message = vocals::updateRenderer (*track);
+    CHECK (message.contains ("Test Singer is a DiffSinger voice"));
+    CHECK (message.contains ("comes later in M6"));
+    CHECK (vocal->getRenderer().getStatus().rendered == 0);
+
+    // A folder that is neither kind still says it isn't a voicebank.
+    const auto empty = temp.dir.getChildFile ("Empty");
+    empty.createDirectory();
+    vocal->setVoiceFolder (empty, nullptr);
+    CHECK (vocals::updateRenderer (*track).isNotEmpty());
 }

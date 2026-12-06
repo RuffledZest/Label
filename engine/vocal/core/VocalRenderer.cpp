@@ -109,6 +109,59 @@ std::shared_ptr<const Voicebank> VocalEngine::getVoicebank (const juce::File& fo
     return bank;
 }
 
+bool VocalEngine::isDiffSinger (const juce::File& folder)
+{
+    const auto key = folder.getFullPathName();
+    const auto characterTime = folder.getChildFile ("character.yaml").getLastModificationTime();
+    const auto configTime = folder.getChildFile ("dsconfig.yaml").getLastModificationTime();
+
+    {
+        const std::scoped_lock sl (banksLock);
+
+        if (auto it = kinds.find (key); it != kinds.end() && it->second.characterTime == characterTime && it->second.configTime == configTime)
+            return it->second.diffSinger;
+    }
+
+    const auto diffSinger = diffsinger::isDiffSingerVoice (folder);
+
+    const std::scoped_lock sl (banksLock);
+    kinds[key] = { characterTime, configTime, diffSinger };
+    return diffSinger;
+}
+
+std::shared_ptr<const diffsinger::Voice> VocalEngine::getDiffSingerVoice (const juce::File& folder, const juce::String& language,
+                                                                           juce::String& error)
+{
+    const auto key = folder.getFullPathName() + "|" + language;
+    const auto configTime = folder.getChildFile ("dsconfig.yaml").getLastModificationTime();
+
+    {
+        const std::scoped_lock sl (banksLock);
+
+        if (auto it = voices.find (key); it != voices.end() && it->second.configTime == configTime)
+            return it->second.voice;
+    }
+
+    try
+    {
+        auto voice = std::make_shared<const diffsinger::Voice> (diffsinger::loadVoice (folder, language.toStdString()));
+
+        const std::scoped_lock sl (banksLock);
+        voices[key] = { voice, configTime };
+        return voice;
+    }
+    catch (const diffsinger::VoiceError& e)
+    {
+        error = juce::String::fromUTF8 (e.what());
+    }
+    catch (const std::exception& e)
+    {
+        error = "Label couldn't load the DiffSinger voice in " + folder.getFullPathName() + ": " + juce::String::fromUTF8 (e.what());
+    }
+
+    return nullptr;
+}
+
 //==============================================================================
 TrackRenderer::TrackRenderer()
 {

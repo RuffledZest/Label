@@ -69,8 +69,12 @@ export type Command =
   /** kind "instrument" creates the track with a built-in sound (preset id from app.info) or a
       plugin; kind "bus" creates a bus (effects only, fed by sends), optionally with a built-in effect. */
   | { type: "track.add"; kind?: "audio" | "instrument" | "vocal" | "bus"; preset?: string; plugin?: string; effect?: string }
-  /** A vocal track's voicebank: the folder at path, or (without path) one the user picks. */
+  /** A vocal track's voice: the folder at path, or (without path) one the user picks. A UTAU
+      voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml). */
   | { type: "vocal.setVoice"; trackId: Id; path?: string }
+  /** The folder DiffSinger voices find their vocoders in: path, or (without) one the user picks. */
+  | { type: "vocal.setVocodersFolder"; path?: string }
+  | { type: "vocal.vocodersFolder" }
   /** The lyrics' language: Japanese, or English sung with the voicebank's Japanese sounds. */
   | { type: "vocal.setLanguage"; trackId: Id; language: "ja" | "en" }
   /** Auto-pitch strength, 0 (flat) .. 1 (default) .. 2. A slider drag sends a gesture. */
@@ -383,9 +387,24 @@ export type InputState = { id: Id; name: string; channels: number };
     (20 a second, 0..1) from index `from`; earlier points came in earlier ticks. */
 export type LiveTake = { track: Id; start: number; length: number; from: number; peaks: number[] };
 
+/** A UTAU voicebank: recordings Label cuts and joins. */
+export type UtauVoice = { kind: "utau"; path: string; name: string; error: string | null };
+
+/** A DiffSinger voice: neural models (M6). It loads and is checked now; singing comes in M6 step 5. */
+export type DiffSingerVoice = {
+  kind: "diffsinger";
+  path: string;
+  name: string;
+  error: string | null;
+  /** Why it doesn't sing yet, when it loaded. */
+  notice: string | null;
+  /** The vocoder it sings through. error: not installed, or made for other audio settings. */
+  vocoder: { name: string; path?: string; error: string | null } | null;
+};
+
 export type VocalState = {
-  /** The chosen voicebank (null until one is chosen). error: why it couldn't be loaded. */
-  voice: { path: string; name: string; error: string | null } | null;
+  /** The chosen voice (null until one is chosen). error: why it couldn't be loaded. */
+  voice: UtauVoice | DiffSingerVoice | null;
   /** Phrases (notes sung without a break) and how many are rendered; playback is
       silent for a phrase until it is. */
   phrases: number;
@@ -470,7 +489,9 @@ export type Replies = {
   "clip.split": { id: Id };
   "clip.paste": { id: Id; ids: Id[] };
   "clip.setLyrics": { assigned: number; unused: number; created: number };
-  "vocal.setVoice": { name?: string; cancelled?: boolean };
+  "vocal.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean };
+  "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };
+  "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };
 };
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
-import type { InputState, TrackState } from "../bridge/protocol";
+import type { DiffSingerVoice, InputState, TrackState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
 import { AutomationToggle } from "../automation/AutomationLane";
@@ -174,12 +174,19 @@ function VoiceRow({ track, onNotice }: { track: TrackState; onNotice: (message: 
   if (!vocal.voice) {
     return (
       <div className="track-voice">
-        <button type="button" className="track-voice-choose" onClick={choose} title="Choose the folder of a UTAU voicebank (the one with oto.ini)">
+        <button
+          type="button"
+          className="track-voice-choose"
+          onClick={choose}
+          title="Choose a voice folder: a UTAU voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml)"
+        >
           Choose voice…
         </button>
       </div>
     );
   }
+
+  if (vocal.voice.kind === "diffsinger") return <DiffSingerVoiceRow voice={vocal.voice} choose={choose} onNotice={onNotice} />;
 
   const rendering = vocal.rendered < vocal.phrases;
   const missing = vocal.missing.length;
@@ -203,6 +210,49 @@ function VoiceRow({ track, onNotice }: { track: TrackState; onNotice: (message: 
       {!vocal.voice.error && !rendering && missing > 0 && (
         <span className="track-voice-status" data-warning="true" title={`No sound in this voicebank for: ${vocal.missing.join(", ")}. Sung on its vowel instead.`}>
           {missing} lyric{missing > 1 ? "s" : ""} missing
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A DiffSinger voice: its name, and what it still needs (a vocoder) or why it is quiet (singing
+    arrives in M6 step 5). */
+function DiffSingerVoiceRow({ voice, choose, onNotice }: { voice: DiffSingerVoice; choose: () => void; onNotice: (message: string) => void }) {
+  const chooseVocoders = () =>
+    send({ type: "vocal.setVocodersFolder" }).then((r) => {
+      if (!r.ok) onNotice(r.error);
+    });
+
+  const vocoderError = voice.vocoder?.error ?? null;
+
+  return (
+    <div className="track-voice">
+      <button
+        type="button"
+        className="track-voice-name"
+        data-error={voice.error !== null}
+        onClick={choose}
+        title={voice.error ?? `${voice.path}\nClick to choose another voice`}
+      >
+        {voice.error ? `${voice.name} (can't load)` : voice.name}
+      </button>
+      {/* The kind is implied by "Needs vocoder" (only DiffSinger voices have one), and the header is narrow. */}
+      {!voice.error && vocoderError === null && <span className="track-voice-kind">DiffSinger</span>}
+      {!voice.error && vocoderError !== null && (
+        <button
+          type="button"
+          className="track-voice-choose"
+          data-warning="true"
+          onClick={chooseVocoders}
+          title={`${vocoderError}\nClick to choose the folder your DiffSinger vocoders are in.`}
+        >
+          Needs vocoder…
+        </button>
+      )}
+      {!voice.error && vocoderError === null && voice.notice && (
+        <span className="track-voice-status" title={voice.notice}>
+          Can't sing yet
         </span>
       )}
     </div>
