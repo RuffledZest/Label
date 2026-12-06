@@ -1,4 +1,5 @@
 #include "daw/Vocals.h"
+#include "vocal/core/VocalScore.h"
 #include "daw/Instruments.h"
 #include "vocal/english/English.h"
 
@@ -86,39 +87,10 @@ void setExpression (te::MidiNote& note, const vocal::NoteExpression& e, juce::Un
 }
 
 //==============================================================================
-const char* nameOf (vocal::Param p)
-{
-    switch (p)
-    {
-        case vocal::Param::pitch:   return "pitch";
-        case vocal::Param::volume:  return "volume";
-        case vocal::Param::gender:  return "gender";
-        case vocal::Param::tension: return "tension";
-        case vocal::Param::breath:  return "breath";
-        case vocal::Param::count:   break;
-    }
-
-    return "";
-}
-
-std::optional<vocal::Param> paramNamed (const juce::String& name)
-{
-    for (int i = 0; i < (int) vocal::Param::count; ++i)
-        if (name == nameOf ((vocal::Param) i))
-            return (vocal::Param) i;
-
-    return std::nullopt;
-}
-
-juce::Range<float> rangeOf (vocal::Param p)
-{
-    switch (p)
-    {
-        case vocal::Param::pitch:   return { -1200.0f, 1200.0f };
-        case vocal::Param::volume:  return { -48.0f, 12.0f };
-        default:                    return { -1.0f, 1.0f };
-    }
-}
+// One definition for Label and the plugin (vocal/core/VocalScore).
+const char* nameOf (vocal::Param p)                             { return vocal::paramName (p); }
+std::optional<vocal::Param> paramNamed (const juce::String& n)  { return vocal::paramNamed (n); }
+juce::Range<float> rangeOf (vocal::Param p)                     { return vocal::paramRange (p); }
 
 BeatCurve curveOf (const te::MidiClip& clip, vocal::Param p)
 {

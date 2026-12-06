@@ -21,6 +21,31 @@ pushed on its own branch for the owner to merge. Nothing downloads a voice.
   Tests: `tests/unit/LabelVocalPluginTests.cpp` load the VST3 (JUCE's hosting) and the CLAP (Label's)
   as a DAW would: sings on the beats, state round trip, a 90 bpm bounce complete on its first pass.
   Opt-in WAV with a real voice: `LABEL_DIAGNOSE_PLUGIN_VOICE=<folder>` (`LABEL_DIAGNOSE_PLUGIN_OUT`).
+- **Step 2 built (7 Dec 2026), waiting for the owner's review.** The plugin keeps its own part:
+  notes, lyrics, note expression, curves, auto-pitch strength, voice and language, saved in the
+  host's project as state version 2, JSON in the same shape as a vocal clip in project.json
+  (docs/plugin-state.md; `vocal::Score` in engine/vocal/core/VocalScore, Tracktion-free, which Label's
+  vocal tracks now share the curve names and ranges with). Version 1 (step 1) opens with the phrase
+  it sang; a newer version's unknown properties are kept and written back. Until the editor (step 4),
+  notes come from a MIDI file (Import MIDI... or drop one on the window: the track with lyric events,
+  UTF-8 or Shift-JIS) and a typed lyric line (Japanese kana/romaji or English). English lyrics sing as
+  in Label. Tests: tests/unit/VocalScoreTests.cpp (JSON both ways, lenient reading, reads what
+  project.json writes, MIDI lyrics, lyric lines) and LabelVocalPluginTests (empty plugin silent; notes
+  and curves from state; v1 migration; newer state kept; saved and reopened renders bit-identically).
+  Fixed on the way: a new plugin that had never placed its score made an offline bounce wait; and a
+  bounce now waits for a score at most once (a minute), then plays what is ready, instead of a minute
+  on every block. Demo MIDI files with lyrics: `tools/demos/make-plugin-midi.mjs` (the melodies of
+  make-demo-songs.mjs, now shared in tools/demos/songs.mjs).
+- **Open bug (7 Dec), Label's UTAU engine, not the plugin:** rendering Amazing Grace in English with
+  Teto's VCV bank crashed 3 times out of 3 in `AnalysisCache::get` (an access violation inside its map)
+  while the PC was heavily loaded (another session's agents running), about 30 s into rendering;
+  with the PC quieter it rendered in ~14 s, 0 crashes in 3 runs, and with the debug heap checked
+  every second it didn't crash either. Memory was fine (95 MB, 20 GB commit free), so it looks like a
+  timing-dependent race between render threads. Label's vocal tracks run the same code. Reproduce:
+  `node tools/demos/make-plugin-midi.mjs <dir>`, then the opt-in plugin bounce with
+  `LABEL_DIAGNOSE_PLUGIN_MIDI=<dir>/Amazing Grace (76 bpm, English).mid`, `..._BPM=76`, `..._LANGUAGE=en`,
+  Teto 連続音, while the machine is busy. Next: an AddressSanitizer build of LabelTests (heavy; when
+  the owner is away).
 - **Found on the way, for step 3:** Label as a host doesn't tell plugins it is bouncing when they run
   in helpers (the helper protocol has no "offline" flag), and its CLAP hosting doesn't offer CLAP's
   render extension. Both matter for any plugin that renders ahead, not only Label Vocal.

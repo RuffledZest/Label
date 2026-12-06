@@ -31,6 +31,7 @@ target_sources(LabelTests PRIVATE
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp
+    unit/VocalScoreTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test
     ${CMAKE_SOURCE_DIR}/engine/clap/ClapFormat.cpp
@@ -52,6 +53,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/isolation/IsolatedPlugin.cpp
     ${CMAKE_SOURCE_DIR}/engine/isolation/SharedMemory.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalNotes.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalScore.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/diffsinger/Inputs.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/diffsinger/Voice.cpp
     ${CMAKE_SOURCE_DIR}/engine/voicehost/VoiceHost.cpp

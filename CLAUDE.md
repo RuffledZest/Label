@@ -278,8 +278,10 @@ Plugin step 1 built 7 Dec 2026, waiting for the owner's review (branch pc/m7-plu
 targets, nothing else rebuilds). Same vocal engine as a vocal track (TrackRenderer) without Tracktion;
 sings a fixed test phrase on the host's beats (ppq + tempo); a bounce waits for phrases. Tests:
 tests/unit/LabelVocalPluginTests.cpp (skip when the plugin isn't built). Rule learned: JUCE's VST3
-hosting wraps a plugin's state in XML (VST3PluginState/IComponent, base64). Next: step 2 (notes,
-lyrics, curves in the plugin's state). Step 3 must add an "offline" flag to the plugin helper protocol
+hosting wraps a plugin's state in XML (VST3PluginState/IComponent, base64). Step 2 built 7 Dec (branch
+pc/m7-plugin-state): notes/lyrics/curves/voice in the plugin's state, version 2 JSON shaped like a
+project.json vocal clip (docs/plugin-state.md, vocal::Score in engine/vocal/core/VocalScore), MIDI
+import with lyric events and a typed lyric line in the placeholder window. Next: step 3. Step 3 must add an "offline" flag to the plugin helper protocol
 and CLAP's render extension to Label's CLAP hosting (Label never tells plugins it is bouncing).
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
