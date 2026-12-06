@@ -11,6 +11,15 @@ Build first: `cmake --build --preset windows-debug`, then run
       Vocal Editor, recommended), which DAW to test it in, signing on macOS ($99/year or not), how Mac
       builds happen, and whether Intel Macs can be UTAU-only. The plugin can start after the first.
 
+## M7 UI fixes (7 Dec): try these
+
+- [ ] **The ruler range:** drag along the thin strip at the top of the ruler to make one, then
+      remove it with the × that appears when you hover it (or double-click it, or click it and press
+      Delete). Ctrl+Z brings it back; making and moving it can be undone too. A single click still
+      turns looping on/off.
+- [ ] **A new Keys or Vocal track:** it shows a dashed "+ Add a MIDI clip" / "+ Add notes to sing"
+      box at the start. One click makes a four-bar clip and opens the piano roll.
+
 ## M6 built (6 Dec): your review
 
 DiffSinger voices sing in Label. Summary, measurements and what carries over: the top of

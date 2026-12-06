@@ -59,10 +59,19 @@ export function PianoRoll(props: Props) {
     return null;
   }, [project, clipId]);
 
-  // The clip was deleted (or undone away): nothing to edit.
+  // The clip was deleted (or undone away): nothing to edit. A clip made a moment ago may not be in
+  // the project state yet (the command's reply comes before the state), so a clip never seen gets
+  // a short wait before the editor gives up on it.
+  const seen = useRef<string | null>(null); // the clip id last found
   useEffect(() => {
-    if (!found) onClose();
-  }, [found, onClose]);
+    if (found) {
+      seen.current = clipId;
+      return;
+    }
+    if (seen.current === clipId) return onClose();
+    const timer = window.setTimeout(onClose, 2000);
+    return () => window.clearTimeout(timer);
+  }, [found, clipId, onClose]);
 
   if (!found) return null;
   return <Editor key={clipId} track={found.track} clip={found.clip} project={project} onClose={onClose} onNotice={onNotice}

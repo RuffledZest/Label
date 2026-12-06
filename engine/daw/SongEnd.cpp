@@ -83,17 +83,17 @@ std::optional<juce::Range<double>> rangeOf (const te::Edit& edit)
     return juce::Range<double> ((double) start, (double) end);
 }
 
-void setRange (te::Edit& edit, std::optional<juce::Range<double>> range)
+void setRange (te::Edit& edit, std::optional<juce::Range<double>> range, juce::UndoManager* um)
 {
     if (range.has_value() && range->getStart() >= 0 && range->getLength() >= minimumRange)
     {
-        edit.state.setProperty (rangeStartId, range->getStart(), nullptr);
-        edit.state.setProperty (rangeEndId, range->getEnd(), nullptr);
+        edit.state.setProperty (rangeStartId, range->getStart(), um);
+        edit.state.setProperty (rangeEndId, range->getEnd(), um);
     }
     else
     {
-        edit.state.removeProperty (rangeStartId, nullptr);
-        edit.state.removeProperty (rangeEndId, nullptr);
+        edit.state.removeProperty (rangeStartId, um);
+        edit.state.removeProperty (rangeEndId, um);
     }
 }
 

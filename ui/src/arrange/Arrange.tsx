@@ -399,6 +399,31 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
               {track.kind === "bus" && (
                 <span className="lane-note">Bus · tracks send here from the mixer (X)</span>
               )}
+              {(track.kind === "instrument" || track.kind === "vocal") && track.clips.length === 0 && (
+                // An empty instrument or vocal track says what to do next: one click makes a clip
+                // at the start and opens it in the piano roll.
+                <button
+                  type="button"
+                  className="lane-placeholder"
+                  style={{ width: Math.max(140, 4 * barSeconds(grid) * pxPerSecond) }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    send({ type: "clip.addMidi", trackId: track.id, start: 0, length: 4 * barSeconds(grid) }).then((r) => {
+                      if (!r.ok) return onNotice(r.error);
+                      onSelect([r.id]);
+                      onOpenEditor(r.id);
+                    });
+                  }}
+                >
+                  <span aria-hidden="true">+</span> {track.kind === "vocal" ? "Add notes to sing" : "Add a MIDI clip"}
+                  {4 * barSeconds(grid) * pxPerSecond >= 380 && (
+                    // Only when there's room (zoomed out, the ghost clip is short).
+                    <span className="lane-placeholder-hint">or double-click anywhere on the track</span>
+                  )}
+                </button>
+              )}
               {track.clips.map((clip) => (
                 <Clip
                   key={clip.id}
