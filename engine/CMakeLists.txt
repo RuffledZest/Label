@@ -164,6 +164,7 @@ target_sources(LabelApp PRIVATE
     isolation/IsolatedPlugin.cpp
     isolation/SharedMemory.cpp
     vocal/core/VocalNotes.cpp
+    vocal/core/VocalScore.cpp
     vocal/english/English.cpp
     vocal/core/VocalPlugin.cpp
     vocal/core/VocalRenderer.cpp
@@ -268,6 +269,8 @@ if(LABEL_BUILD_PLUGIN)
         vocal/core/PhraseSinger.cpp
         vocal/core/VocalNotes.cpp
         vocal/core/VocalRenderer.cpp
+        vocal/core/VocalScore.cpp
+        vocal/english/English.cpp
         vocal/diffsinger/Inputs.cpp
         vocal/diffsinger/Voice.cpp
         vocal/utau/Kana.cpp
@@ -286,6 +289,7 @@ if(LABEL_BUILD_PLUGIN)
         PRIVATE
             label_world
             label_yaml
+            LabelEnglishData
             juce::juce_audio_utils
         PUBLIC
             juce::juce_recommended_config_flags
