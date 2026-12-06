@@ -62,6 +62,36 @@ points Label at folders he installed.
    start from random noise, so either the noise is seeded for tests or renders are compared within
    a tolerance (decided once we can measure it).
 
+## Progress
+
+**Step 4 built 6 Dec 2026** (branch `pc/m6-step4-inputs`), done before steps 1 to 3 because it
+needs no model and little memory while the owner works on the PC. `engine/vocal/diffsinger/Inputs`
+(Label's own code, written from the rules OpenUtau follows, read at its commit `08222cb`):
+
+- `phonemize`: words from the voice's dictionary, or a lyric typed as phonemes ("k a"); "+" notes
+  continue a word; each vowel (or the glide of "kwa") starts a note; a word the voice can't sing is
+  reported and sung as silence. Multi-language voices find "en/aa" for "aa".
+- `durationInputs`, `fitTimings`, `defaultLengths`: the duration model's inputs, then its lengths
+  fitted so every vowel starts on its note; without a duration model, consonants get 60 ms.
+- `frameGrid`, `toFrames`: 8 frames of silence either side, a silence in any gap, and lengths to
+  frames by rounding the running total, half to even (exact ties are pinned by a test).
+- `wordDivisions`, `noteInputs`: what the pitch and variance encoders and the pitch model read.
+- `pitchLine`, `toHz`, `applyUserOffsets`, `keyShift`: Label's lanes on the frame grid.
+- Tests: `tests/unit/DiffSingerInputsTests.cpp`, 17 cases. Two rules were checked by breaking
+  them on purpose (the rounding, the consonant pitch): the tests failed, as they should.
+
+Nothing to try by ear yet: this code runs in the app once step 5 sings. Choices made here that the
+owner may want to change (all easy to change later):
+
+1. **Volume lane = the voice's energy curve** (a louder, brighter singer), added to what the
+   variance model predicts, as the plan says. A voice without an energy curve would need Volume as
+   a plain gain instead: decided in step 5.
+2. **Gender lane:** ±1 = 3 semitones of formant shift, the same as on UTAU voices, capped at the
+   range the voice was trained for.
+3. **Breath ±1 = ±12 dB, Tension ±1 = ±5** (OpenUtau's scale at ±100).
+4. **Without a pitch model** the pitch line is plain steps, a consonant at the pitch of the vowel
+   after it. Glides and vibrato for such voices could reuse Label's automatic UTAU line (step 6).
+
 ## Risks
 
 - **The ORT build on the laptop.** Long, and it ran out of memory with full parallel builds before
