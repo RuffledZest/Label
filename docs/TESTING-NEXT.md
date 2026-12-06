@@ -4,6 +4,13 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## M7 next (6 Dec): five questions
+
+- [x] **M6 accepted** (owner, 6 Dec: "move ahead").
+- [ ] **Answer the questions at the end of `docs/plan-m7.md`:** where the plugin's notes live (its own
+      Vocal Editor, recommended), which DAW to test it in, signing on macOS ($99/year or not), how Mac
+      builds happen, and whether Intel Macs can be UTAU-only. The plugin can start after the first.
+
 ## M6 built (6 Dec): your review
 
 DiffSinger voices sing in Label. Summary, measurements and what carries over: the top of

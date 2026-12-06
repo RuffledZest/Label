@@ -1,0 +1,74 @@
+# M7 Plugin and macOS: plan (6 Dec 2026)
+
+The last milestone of version one (M0-M7; the repo goes public after it). From architecture.md:
+"vocal engine as a VST3/CLAP plugin for other DAWs. Also macOS: CoreAudio, signing, DMG (moved
+from M5)." Two parts that don't depend on each other: the **plugin** (built and tested on the
+Windows PC) and **macOS** (needs a Mac).
+
+Same rules as every milestone: each step ends with something to try, lands with tests, and is
+pushed on its own branch for the owner to merge. Nothing downloads a voice.
+
+## Part A: "Label Vocal", the vocal engine as a plugin
+
+**What it is.** An instrument plugin (VST3 and CLAP; AU too on macOS) that sings in another DAW
+(FL Studio, REAPER, Ableton, Logic...) with the same voices, render cache and Vocal Editor as Label:
+UTAU voicebanks and DiffSinger voices.
+
+**The main question: where do the notes and lyrics live?** A singing plugin can't sing straight
+from the host's MIDI as it plays: it renders whole phrases ahead of time (a DiffSinger phrase takes
+seconds), and DAWs have no standard way to send lyrics. Two ways it is done:
+
+1. **The plugin has its own Vocal Editor (recommended).** Its window is Label's piano roll with
+   lyrics, phonemes, pitch pen and lanes. The notes are kept inside the plugin and saved with the
+   host's project; the plugin plays them in time with the host's timeline (it follows the host's
+   playhead and tempo). This is how Synthesizer V's and VOCALOID's plugins work. Notes can also be
+   brought in by dragging a MIDI file onto the editor.
+2. **The plugin sings the host's MIDI notes,** lyrics typed into the plugin and handed out to the
+   notes in order. Simpler to explain, but a note moved in the host changes which lyric it gets,
+   and nothing can render ahead until the notes have been played once.
+
+**Steps:**
+
+1. **The plugin target.** `engine/plugin`: a JUCE instrument plugin, "Label Vocal", built as VST3 and,
+   through free-audio's `clap-juce-extensions` (MIT; JUCE 8 can't build CLAP plugins by itself),
+   as CLAP. It loads a voice and sings a fixed test phrase in time with the host. Tested inside
+   Label itself (which hosts VST3 and CLAP) and in JUCE's AudioPluginHost.
+2. **Its state.** The notes, lyrics, curves and voice saved in the host's project, versioned like
+   project.json (every format change ships a migration), restored on reopening.
+3. **In time with the host.** Phrases placed by the host's playhead (beats and tempo, including
+   tempo changes, loops and jumps). When the host bounces offline, the plugin waits for its phrases
+   (allowed offline, never during live playback).
+4. **The editor in the plugin window.** Label's UI in a "plugin" mode: only the Vocal Editor, the
+   same bridge with the commands it needs. The voice helper and plugin helpers are found next to the
+   plugin file.
+5. **Done when (plugin):** Teto (UTAU) and Adachi Rei DS sing a song in another DAW on Windows,
+   saved, reopened, bounced.
+
+## Part B: macOS
+
+6. **Label builds and runs on a Mac.** CoreAudio, the WebView (WKWebView), plugin hosting (AU,
+   VST3, CLAP), the helpers inside the app bundle (`Contents/Helpers`), recording and crash recovery.
+   Nothing can be tested for macOS from the Windows PC, so this needs a Mac: the owner's friend
+   (may join the repo as a collaborator; independent, no tasks can be given) or GitHub's macOS
+   machines (each minute counts ten times against the free allowance).
+7. **The plugin on macOS,** as AU, VST3 and CLAP.
+8. **A DMG,** and signing (below).
+
+**DiffSinger on Macs:** Microsoft's ONNX Runtime package has a library for Apple Silicon Macs only
+(osx-arm64). On Intel Macs DiffSinger voices wouldn't sing (UTAU would) unless another build is
+found. Our own build, once the source is back on GitHub, could cover Intel Macs too.
+
+## What the owner decides
+
+1. **Where the plugin's notes live:** its own Vocal Editor (1, recommended) or the host's MIDI (2).
+2. **Which DAW(s) to test the plugin in** on Windows (whatever you use or would like it to work in).
+3. **Signing on macOS:** Apple's Developer Program ($99 a year) lets Label be signed and notarized,
+   so it opens normally. Without it, every user has to allow it by hand in System Settings
+   (macOS 15 made that harder). Unsigned builds are fine for testing with your friend; the question
+   is for the public release.
+4. **How Mac builds happen:** your friend's MacBook, GitHub's macOS machines (sparing, per the CI
+   budget), or both.
+5. **Intel Macs:** is "UTAU only on Intel Macs, DiffSinger on Apple Silicon" acceptable for version
+   one?
+
+Part A can start as soon as question 1 is answered; Part B waits for 3-5 and a Mac.
