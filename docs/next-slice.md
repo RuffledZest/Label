@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 7 Dec 2026 (replaces the 6 Dec list; tasks 1-2 unchanged, task 3 updated). A morning run reads only
+Written by the PC session, 7 Dec 2026, evening (tasks 1-2 unchanged; task 3's plugin facts updated). A morning run reads only
 this file (`git show origin/pc/duet-next-slice:docs/next-slice.md`), does the first task not yet
 named "done" in a commit message on PR #9's branch (`claude/project-thread-x7yehq`), and puts
 "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -36,7 +36,11 @@ named "done" in a commit message on PR #9's branch (`claude/project-thread-x7yeh
    - The owner moved the AI assistant with MCP tools into version one (7 Dec 2026), after the plugin.
    - PR #26 (merged 7 Dec 2026): a ruler range can be removed (a × on hover) and undone; an empty
      instrument or vocal track shows "+ Add a MIDI clip" / "+ Add notes to sing".
-   - The plugin work is on branch `pc/m7-plugin` (not merged).
+   - Plugin step 1 (PR #27, merged 7 Dec 2026): "Label Vocal" builds as VST3 and CLAP (CMake option
+     `LABEL_BUILD_PLUGIN`, off by default) and sings a test phrase in time with the host.
+   - Plugin step 2 (PR #28, merged 7 Dec 2026): the plugin keeps its own notes, lyrics and curves in
+     the host's project (format in `docs/plugin-state.md`); notes come from a MIDI file until the
+     plugin's Vocal Editor (step 4). Steps 3-5 are next.
    Also set the brief's current milestone line to "M7 (plugin + macOS) in progress".
    Done when: the heading date reads 7 Dec 2026 and nothing outside §3 changed.
 
