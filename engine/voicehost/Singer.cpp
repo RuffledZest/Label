@@ -304,11 +304,25 @@ Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expressi
     out.frameSeconds = frame;
     out.pitch = std::move (line);
 
+    // Which note each phoneme is shown under: a consonant belongs to the vowel after it (the "k" of
+    // く is shown on く, though DiffSinger times it at the end of the note before).
+    std::vector<int> shownOn (p.phones.size(), 0);
+    auto next = p.groups.back().note;
+
+    for (auto i = p.phones.size(); i-- > 1;)
+    {
+        const auto own = p.groups[(size_t) p.phones[i].group].note;
+
+        if (p.phones[i].vowel && own >= 0)
+            next = own;
+
+        shownOn[i] = p.phones[i].vowel ? own : next;
+    }
+
     for (size_t i = 1; i < p.phones.size(); ++i)
     {
         const auto& phone = p.phones[i];
-        const auto note = p.groups[(size_t) phone.group].note;
-        out.phones.push_back ({ phone.symbol, phone.start, phone.end, note < 0 ? 0 : note });
+        out.phones.push_back ({ phone.symbol, phone.start, phone.end, juce::jmax (0, shownOn[i]) });
     }
 
     return out;

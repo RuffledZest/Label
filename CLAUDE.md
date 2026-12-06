@@ -253,6 +253,11 @@ helper, ORT_API_MANUAL_INIT, DisableTelemetryEvents). Measured: no network from 
 Windows 4 ETW start-up events (hardware/version info) that nothing can stop with Microsoft's build.
 Swap to our own --no_telemetry build when the source returns. engine/voicehost/Onnx runs models
 (run/forget/onnx requests); test model tests/fixtures/onnx/add-mul.onnx.
+Step 5 built 6 Dec 2026: DiffSinger voices SING. engine/voicehost/Singer (the model chain, "sing"
+request), engine/vocal/core/PhraseSinger (render cache takes a UTAU bank or a DiffSinger voice);
+failed phrases are silent, shown as "Couldn't sing", retried after 10 s. Heard with Adachi Rei DS
+v111.1 (Downloads\Voicebanks\足立レイ DS v111.1; opt-in tests LABEL_DIAGNOSE_DS=<voice>). Not
+yet: DS auditions, draft/full quality switch (step 6), per-model caches in the helper.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

@@ -57,6 +57,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/vocal/english/English.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalPlugin.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalRenderer.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/core/PhraseSinger.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Kana.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Phonemizer.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Synthesizer.cpp

@@ -64,6 +64,34 @@ points Label at folders he installed.
 
 ## Progress
 
+**Step 5 built 6 Dec 2026** (branch `pc/m6-step5-singing`): **DiffSinger voices sing in Label.**
+
+- `engine/voicehost/Singer`: the model chain in the helper (phonemes, duration fitted to the notes,
+  frame grid, pitch model or steps plus the pitch lane, acoustic, vocoder), on step 4's inputs. Each
+  model gets only the inputs it asks for; one Label doesn't make yet is an error naming it.
+  Speaker embeddings, language ids, Gender as key shift, speed, both kinds of diffusion settings,
+  mel-base conversion. The helper's `sing` request returns audio, pitch lines and phoneme timings.
+- `engine/vocal/core/PhraseSinger`: the render cache (TrackRenderer) now takes a "phrase singer":
+  a UTAU voicebank (unchanged) or a DiffSinger voice (asks the helper). Pitch lines are resampled to
+  Label's 5 ms frames; a consonant is shown under the note whose vowel follows it.
+- A phrase that can't be sung (the helper crashed, a model failed) is silent, counts as done (an
+  export doesn't wait forever), shows **Couldn't sing** with the reason, and is tried again after
+  10 s. The header shows Rendering n/m and missing lyrics as for UTAU.
+- The vocoders folder reaches the engine at start and whenever it changes (`VocalEngine::
+  setVocodersFolder`).
+- **Heard on the laptop with Adachi Rei DS v111.1** (tigermeat; downloaded at the owner's request
+  after checking its terms and scanning it, `Downloads\Voicebanks\足立レイ DS v111.1`): the M3 song
+  made in Label and exported, `Downloads\LabelOutputFiles\DiffSinger first singing (6 Dec)`.
+  Measured: on pitch (A4 441 Hz, B4 495 Hz), clean (periodicity 0.98), vowels exactly on the notes.
+  Speed on the CPU: a 4.3 s phrase in 2.2 s at draft quality, about 4-6 s at full quality.
+- Not yet: auditions (the note sung while dragging) for DiffSinger voices; draft quality while
+  editing and full on export (step 6); per-model result caching inside the helper (a curve edit
+  reruns the whole chain for that phrase); the variance model (no voice here to test it with).
+- Tests: the failure path end to end through the helper (placeholder models: silent, problem
+  reported), pitch-line resampling, and opt-in checks with a real voice
+  (`LABEL_DIAGNOSE_DS=<voice>`: the helper sings, and a vocal track sings through the render cache).
+  Unit 162/162; e2e DiffSinger 17/17, vocal 27/27, M3 song 10/10.
+
 **Step 1, changed by the owner (6 Dec 2026): Microsoft's official ONNX Runtime for now.** The
 source repository (github.com/microsoft/onnxruntime) and about a dozen related Microsoft
 repositories have returned 404 since about 17 November 2026 (checked from the PC and from outside

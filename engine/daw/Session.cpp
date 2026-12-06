@@ -84,6 +84,10 @@ Session::Session (DawEngine& d, Emit e)
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
 
+    // Where DiffSinger voices find their vocoders (vocal.setVocodersFolder).
+    if (const juce::File vocoders (daw.getSettings().getValue ("vocodersFolder")); juce::File::isAbsolutePath (vocoders.getFullPathName()))
+        vocalEngine->setVocodersFolder (vocoders);
+
     // Takes cut off by a crash are repaired first, whatever happens to the song: an unrepaired
     // take can crash anything that opens it (see Recording.h).
     if (! pendingRecovery.has_value())
@@ -964,6 +968,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             // Back to "not set" (tests put back what they found).
             daw.getSettings().removeValue ("vocodersFolder");
+            vocalEngine->setVocodersFolder ({});
             triggerAsyncUpdate();
             return reply (ok ({ { "folder", juce::String() } }));
         }
@@ -2286,7 +2291,9 @@ juce::var Session::describeVocal (te::AudioTrack& track)
                           { "kind", "diffsinger" },
                           { "name", ds != nullptr ? juce::String::fromUTF8 (ds->name.c_str()) : folder.getFileName() },
                           { "error", error.isNotEmpty() ? juce::var (error) : juce::var() },
-                          { "notice", ds != nullptr ? juce::var (voiceErrors[idOf (track)]) : juce::var() },
+                          // Why a phrase couldn't be sung (the helper crashed, a model failed), if one couldn't.
+                          { "notice", ds != nullptr && vocal->getRenderer().getStatus().problem.isNotEmpty()
+                                          ? juce::var (vocal->getRenderer().getStatus().problem) : juce::var() },
                           { "vocoder", ds != nullptr ? describeVocoder (*ds) : juce::var() } });
     }
     else if (folder != juce::File())
@@ -2430,6 +2437,7 @@ juce::var Session::setVocodersFolder (const juce::File& folder)
         return fail (folder.getFullPathName() + " isn't a folder.");
 
     daw.getSettings().setValue ("vocodersFolder", folder.getFullPathName());
+    vocalEngine->setVocodersFolder (folder);
     triggerAsyncUpdate(); // every DiffSinger track's vocoder status may change
     return ok ({ { "folder", folder.getFullPathName() } });
 }

@@ -72,9 +72,9 @@ try {
   check("the vocoders folder is set", set.ok, JSON.stringify(set));
   v = await waitFor(row, (x) => x?.vocoder && x.vocoder.error === null);
   check("the vocoder is found there", v?.vocoder?.error === null && v?.vocoder?.name === "test_vocoder", JSON.stringify(v?.vocoder));
-  const quiet = await waitFor(() => text(".track-voice-status"), (t) => t === "Can't sing yet");
-  check("the header then says it can't sing yet", quiet === "Can't sing yet", String(quiet));
-  check("and shows the kind", (await text(".track-voice-kind")) === "DiffSinger");
+  const kind = await waitFor(() => text(".track-voice-kind"), (t) => t === "DiffSinger");
+  check("the header then shows the kind, ready to sing", kind === "DiffSinger", String(kind));
+  check("with nothing to report (no notes yet)", (await text(".track-voice-status")) === null);
   check("and the vocoders button is gone", (await app.evaluate(`document.querySelectorAll(${JSON.stringify(".track-voice .track-voice-choose")}).length`)) === 0);
 
   // A folder of the wrong kind is refused with a reason, and the track keeps its voice.

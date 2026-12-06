@@ -167,6 +167,7 @@ target_sources(LabelApp PRIVATE
     vocal/english/English.cpp
     vocal/core/VocalPlugin.cpp
     vocal/core/VocalRenderer.cpp
+    vocal/core/PhraseSinger.cpp
     vocal/diffsinger/Inputs.cpp
     vocal/diffsinger/Voice.cpp
     voicehost/VoiceHost.cpp

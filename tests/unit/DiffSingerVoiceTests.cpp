@@ -416,7 +416,7 @@ TEST_CASE ("DiffSinger in the vocal engine: told apart from UTAU banks, loaded o
     CHECK (error.contains ("acoustic model"));
 }
 
-TEST_CASE ("DiffSinger on a vocal track: the voice loads and says it can't sing yet; the track stays silent")
+TEST_CASE ("DiffSinger on a vocal track: without its vocoder it says which; with broken models it stays silent and says why")
 {
     TempFolder temp;
     const auto folder = makeVoice (temp.dir);
@@ -437,10 +437,35 @@ TEST_CASE ("DiffSinger on a vocal track: the voice loads and says it can't sing 
     REQUIRE (note != nullptr);
     vocals::setLyric (*note, "ka", nullptr);
 
+    juce::SharedResourcePointer<vocal::VocalEngine> vocalEngine;
+    const auto usersVocoders = vocalEngine->getVocodersFolder();
+    vocalEngine->setVocodersFolder ({});
+
+    // No vocoders folder: the track says which vocoder to install, and sings nothing.
     const auto message = vocals::updateRenderer (*track);
-    CHECK (message.contains ("Test Singer is a DiffSinger voice"));
-    CHECK (message.contains ("comes later in M6"));
-    CHECK (vocal->getRenderer().getStatus().rendered == 0);
+    CHECK (message.contains ("\"nsf_hifigan\", which isn't installed"));
+    CHECK (vocal->getRenderer().getStatus().phrases == 0);
+
+    // With the vocoder, the phrase goes to the voice helper. This test voice's models are
+    // placeholders, so the helper can't load them: the phrase counts as done (an export doesn't
+    // wait for it forever), stays silent, and the track says why.
+    const auto vocoders = temp.dir.getChildFile ("Vocoders");
+    makeVocoder (vocoders.getChildFile ("nsf_hifigan"));
+    vocalEngine->setVocodersFolder (vocoders);
+    CHECK (vocals::updateRenderer (*track).isEmpty());
+
+    auto& renderer = vocal->getRenderer();
+    CHECK (waitFor ([&] { const auto s = renderer.getStatus(); return s.phrases == 1 && s.isReady(); }, 60000));
+    const auto status = renderer.getStatus();
+    CHECK (status.problem.contains ("linguistic.onnx"));
+    MESSAGE ("the track says: " << status.problem);
+
+    juce::AudioBuffer<float> out (1, 44100 * 2);
+    out.clear();
+    renderer.render (1.0, 44100.0, out, 0, out.getNumSamples());
+    CHECK (out.getMagnitude (0, out.getNumSamples()) == 0.0f);
+
+    vocalEngine->setVocodersFolder (usersVocoders);
 
     // A folder that is neither kind still says it isn't a voicebank.
     const auto empty = temp.dir.getChildFile ("Empty");
@@ -494,4 +519,82 @@ TEST_CASE ("DiffSinger voice: diagnose a real voice (LABEL_DIAGNOSE_DS)")
     for (const auto& phone : p.phones)
         spelled << juce::String::fromUTF8 (phone.symbol.c_str()) << " ";
     MESSAGE ("さくら -> " << spelled << "(" << (int) p.unrecognised.size() << " unrecognised)");
+}
+
+TEST_CASE ("DiffSinger pitch lines are resampled onto Label's 5 ms frames")
+{
+    // A line rising one semitone per frame of 10 ms, over 50 ms of audio.
+    const auto frames = vocal::toLabelFrames ({ 60, 61, 62, 63, 64, 65 }, 0.010, 0.050);
+    REQUIRE (frames.size() == 10);
+    CHECK (frames[0] == doctest::Approx (60.0f));
+    CHECK (frames[1] == doctest::Approx (60.5f));
+    CHECK (frames[2] == doctest::Approx (61.0f));
+    CHECK (frames[9] == doctest::Approx (64.5f));
+    CHECK (vocal::toLabelFrames ({}, 0.010, 0.050).empty());
+}
+
+// A real voice on a vocal track, sung through the whole render cache (opt-in, as above):
+// LABEL_DIAGNOSE_DS=<voice folder>. Checks the track sings, where it should, and keeps its timing.
+TEST_CASE ("DiffSinger on a vocal track: a real voice sings (LABEL_DIAGNOSE_DS)")
+{
+    const auto path = juce::SystemStats::getEnvironmentVariable ("LABEL_DIAGNOSE_DS", {});
+
+    if (path.isEmpty())
+        return;
+
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    instruments::setKind (*track, "vocal");
+    track->pluginList.insertPlugin (vocals::create (edit), 0, nullptr);
+    auto* vocal = vocals::pluginOf (*track);
+    REQUIRE (vocal != nullptr);
+    vocal->setVoiceFolder (juce::File (path), nullptr);
+
+    // さ く ら at 120 bpm (one beat = 0.5 s) from 1 s: A4 A4 B4 (two beats).
+    auto clip = track->insertMIDIClip ("Verse", { tracktion::TimePosition::fromSeconds (1.0), tracktion::TimePosition::fromSeconds (3.0) }, nullptr);
+    REQUIRE (clip != nullptr);
+    const char* lyrics[] { "さ", "く", "ら" };
+    const int pitches[] { 69, 69, 71 };
+    const double beats[] { 0, 1, 2 }, lengths[] { 1, 1, 2 };
+
+    for (int i = 0; i < 3; ++i)
+    {
+        auto* note = clip->getSequence().addNote (pitches[i], tracktion::BeatPosition::fromBeats (beats[i]),
+                                                  tracktion::BeatDuration::fromBeats (lengths[i]), 100, 0, nullptr);
+        REQUIRE (note != nullptr);
+        vocals::setLyric (*note, juce::String::fromUTF8 (lyrics[i]), nullptr);
+    }
+
+    const auto started = juce::Time::getMillisecondCounterHiRes();
+    CHECK (vocals::updateRenderer (*track).isEmpty());
+    auto& renderer = vocal->getRenderer();
+    REQUIRE (waitFor ([&] { const auto s = renderer.getStatus(); return s.phrases == 1 && s.isReady(); }, 300000));
+    MESSAGE ("rendered in " << juce::String ((juce::Time::getMillisecondCounterHiRes() - started) / 1000.0, 2) << " s");
+
+    const auto status = renderer.getStatus();
+    CHECK (status.problem.isEmpty());
+    CHECK (status.missing.isEmpty());
+
+    // Silent before the phrase (minus its lead-in), singing during it, silent after.
+    const auto level = [&] (double from, double to)
+    {
+        juce::AudioBuffer<float> out (1, (int) ((to - from) * 44100.0));
+        out.clear();
+        renderer.render (from, 44100.0, out, 0, out.getNumSamples());
+        return out.getRMSLevel (0, 0, out.getNumSamples());
+    };
+
+    CHECK (level (0.0, 0.7) == 0.0f);
+    CHECK (level (1.1, 2.9) > 0.02f);
+    CHECK (level (3.3, 4.0) < 0.001f);
+
+    // The editor's phonemes: one per note, each starting at or just before its note.
+    const auto& phonemes = renderer.getPhonemes();
+    REQUIRE (phonemes.size() == 3);
+    for (const auto& p : phonemes)
+        MESSAGE ("note " << p.source << ": " << p.alias << " from " << juce::String (p.begin, 3) << " s");
+    CHECK (phonemes[0].begin < 1.0);
+    CHECK (phonemes[0].begin > 0.8);
 }
