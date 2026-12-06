@@ -241,6 +241,11 @@ rapidyaml in cmake/rapidyaml as the self-contained label_yaml library), vocoders
 project.json change (the voice is still a folder path; its kind is read from the folder). Rule
 learned: a library linked into LabelTests/LabelApp must not pass compile definitions or include
 folders on (PUBLIC), or every file of those targets recompiles, JUCE and Tracktion included.
+Step 2 built 6 Dec 2026: LabelVoiceHost (engine/voicehost: console helper, no window, shipped by
+label_ship_voice_host) and VoiceHost (owned by VocalEngine; starts on first request, any thread,
+crash/hang -> message + fresh helper). Messages over the pipe only, no shared memory (no audio-thread
+traffic; 8 MB round trip ~46 ms). Requests: hello, echo, load/unload, crash/hang for tests; step 5
+adds sing. Tests: tests/unit/VoiceHostTests.cpp.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

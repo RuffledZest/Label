@@ -2,6 +2,7 @@
 
 #include "vocal/utau/Synthesizer.h"
 #include "vocal/diffsinger/Voice.h"
+#include "voicehost/VoiceHost.h"
 #include <juce_events/juce_events.h>
 #include <condition_variable>
 #include <set>
@@ -37,6 +38,10 @@ public:
     std::shared_ptr<const diffsinger::Voice> getDiffSingerVoice (const juce::File& folder, const juce::String& language,
                                                                  juce::String& error);
 
+    /** The voice helper that runs DiffSinger's models (M6 step 2). It starts only when a request
+        needs it, so a song without DiffSinger voices never starts it. Worker threads only. */
+    voicehost::VoiceHost& getVoiceHost()        { return voiceHost; }
+
 private:
     juce::ThreadPool pool;
     juce::ThreadPool auditionPool;
@@ -51,6 +56,8 @@ private:
 
     struct LoadedVoice { std::shared_ptr<const diffsinger::Voice> voice; juce::Time configTime; };
     std::map<juce::String, LoadedVoice> voices; // by folder + language
+
+    voicehost::VoiceHost voiceHost;
 };
 
 /** One vocal track's render cache.
