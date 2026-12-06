@@ -84,7 +84,11 @@ carries on with the next one. Today a crashing plugin can take the scan, and Lab
 - `engine/isolation/Protocol.h`, `SharedMemory`: the shared block (audio rings, MIDI, transport,
   parameters with gestures, so automation recording works from the plugin's own window) and the
   request messages (load, prepare, state, parameter texts, window).
-- Exports wait for the helper (nothing is live then), so a render never has gaps.
+- Exports wait for the helper (nothing is live then), so a render never has gaps. Since M7 step 3
+  (protocol version 3) the plugin is also told it is rendering offline (`setOffline`, and `offline`
+  on `load` for a restarted helper), so a plugin that renders ahead (Label Vocal) finishes its audio;
+  a block waits up to two minutes, and a helper slower than that is given up on for the rest of the
+  render.
 - Settings are copied out of the helper at load and within two seconds of any change in the
   plugin's window, so a crash never loses them; Reload starts a fresh helper with them.
 - The mixer: a crashed plugin says so and reloads on a click; a third-party plugin's ⋯ menu has

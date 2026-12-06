@@ -451,6 +451,7 @@ public:
         latencyExt = extension<clap_plugin_latency_t> (CLAP_EXT_LATENCY);
         tailExt = extension<clap_plugin_tail_t> (CLAP_EXT_TAIL);
         gui = extension<clap_plugin_gui_t> (CLAP_EXT_GUI);
+        renderExt = extension<clap_plugin_render_t> (CLAP_EXT_RENDER);
 
         if (notePorts != nullptr)
         {
@@ -625,6 +626,30 @@ public:
     {
         const juce::ScopedLock lock (getCallbackLock());
         deactivateNow();
+    }
+
+    /** Rendering offline (a bounce) or live, passed on with CLAP's render extension, so a plugin
+        that renders ahead can finish its audio instead of playing what is ready. The extension is
+        main-thread only, and hosts call this from their render thread just before preparing
+        (Tracktion does): then it is handed to the message thread and waited for (briefly: the
+        message thread doesn't wait for a render), so the plugin knows before the first block. */
+    void setNonRealtime (bool offline) noexcept override
+    {
+        AudioPluginInstance::setNonRealtime (offline);
+
+        if (renderExt == nullptr)
+            return;
+
+        if (onMessageThread())
+        {
+            applyRenderMode();
+            return;
+        }
+
+        renderModeApplied.reset();     // (a mode applied on the message thread earlier left it signalled)
+        renderModeRequested = true;
+        triggerAsyncUpdate();
+        renderModeApplied.wait (renderModeWaitMs);
     }
 
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override
@@ -1042,6 +1067,9 @@ private:
         if (h.callbackRequested.exchange (false))
             plugin->on_main_thread (plugin);
 
+        if (renderModeRequested.exchange (false))
+            applyRenderMode();
+
         if (h.flushRequested.exchange (false) && ! active && params != nullptr)
         {
             // Not running: pass Label's changes now, and take the plugin's.
@@ -1068,6 +1096,22 @@ private:
 
     void resizeEditor (uint32_t w, uint32_t h);
 
+    /** Message thread: tells the plugin the mode isNonRealtime() says (if it changed). */
+    void applyRenderMode()
+    {
+        const auto mode = isNonRealtime() ? CLAP_RENDER_OFFLINE : CLAP_RENDER_REALTIME;
+
+        if (mode != renderMode)
+        {
+            renderMode = mode;
+            renderExt->set (plugin, mode);
+        }
+
+        renderModeApplied.signal();
+    }
+
+    static constexpr int renderModeWaitMs = 2000;
+
     std::shared_ptr<Module> module;
     std::unique_ptr<HostContext> hostContext;
     juce::PluginDescription description;
@@ -1078,6 +1122,11 @@ private:
     const clap_plugin_state_t* stateExt = nullptr;
     const clap_plugin_latency_t* latencyExt = nullptr;
     const clap_plugin_tail_t* tailExt = nullptr;
+    const clap_plugin_render_t* renderExt = nullptr;
+
+    clap_plugin_render_mode renderMode = CLAP_RENDER_REALTIME;   // what the plugin was told (message thread)
+    std::atomic<bool> renderModeRequested { false };
+    juce::WaitableEvent renderModeApplied;
 
     std::vector<uint32_t> inputPorts, outputPorts;     // channels per port
     uint32_t noteDialects = 0;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "vocal/core/TempoMap.h"
 #include "vocal/core/VocalNotes.h"
 #include <optional>
 
@@ -68,8 +69,12 @@ void writeJson (const Score&, juce::DynamicObject& object);
     are clamped, missing fields take their defaults. */
 Score readJson (const juce::var& object);
 
-/** The score as the renderer wants it, at a fixed tempo: notes in seconds from the song's start
-    (each note's `source` is its index in score.notes), and the curves in seconds. */
+/** The score as the renderer wants it: notes in seconds from the song's start, placed with the
+    song's tempo (each note's `source` is its index in score.notes), and the curves in seconds. */
+std::vector<VocalNote> notesInSeconds (const Score&, const TempoMap&);
+Expression expressionInSeconds (const Score&, const TempoMap&);
+
+/** The same at one tempo for the whole song (nothing for a tempo that isn't positive). */
 std::vector<VocalNote> notesInSeconds (const Score&, double bpm);
 Expression expressionInSeconds (const Score&, double bpm);
 

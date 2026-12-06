@@ -36,6 +36,29 @@ pushed on its own branch for the owner to merge. Nothing downloads a voice.
   bounce now waits for a score at most once (a minute), then plays what is ready, instead of a minute
   on every block. Demo MIDI files with lyrics: `tools/demos/make-plugin-midi.mjs` (the melodies of
   make-demo-songs.mjs, now shared in tools/demos/songs.mjs).
+- **Step 3 built (7 Dec 2026), waiting for the owner's review** (branch pc/m7-plugin-sync).
+  - *In time with the host.* Each block plays the rendered audio at the time of the host's beat
+    (ppq), so jumps and loops land on the beat; a block that runs past the host's loop end plays the
+    rest from the loop start (most hosts don't split blocks there). Tempo maps: VST3 and CLAP tell a
+    plugin only the tempo at each block, so Label Vocal learns the host's map while it plays
+    (`vocal::TempoMap`, engine/vocal/core/TempoMap.h) and places its notes with it: a change heard
+    between two blocks goes on the likeliest beat between them, what's heard from a beat on replaces
+    what was known after it (the user may have edited the host's tempo). A phrase inside one tempo
+    only moves; one across a newly heard change is rendered again. The map is saved in the state
+    (`"tempo"`, optional, still version 2; docs/plugin-state.md). Bouncing, a block that hears a new
+    tempo waits for the notes to be placed with it and rendered, so a first bounce is right.
+    Limits: a song's first live play over a tempo change it hasn't heard sings the phrase across it
+    late (re-rendered from there on); a host ramping its tempo is heard as many small steps.
+  - *Label tells plugins it is bouncing.* Plugins in helpers: `setOffline` request (protocol version
+    3, also on `load` so a restarted helper keeps it), and an offline block waits up to two minutes
+    for the helper (was 5 s; Label Vocal itself waits up to a minute for its phrases). CLAP:
+    `clap.render` in engine/clap/ClapFormat (main-thread: Tracktion calls setNonRealtime from its
+    render thread, so it's handed to the message thread and waited for, up to 2 s).
+  - Tests: tests/unit/TempoMapTests.cpp; LabelVocalPluginTests: a tempo change (same audio as the
+    song at the new tempo from the first block that heard it, tempo saved), a loop ending inside a
+    block, jumps, and Label Vocal bounced complete on its first pass through Label's CLAP hosting
+    (told on the message thread and from a render thread) and in helpers (VST3 and CLAP). Each
+    change was checked by breaking it: the matching test fails. Unit 186/186, e2e vst3/export/m2 51/51.
 - **Open bug (7 Dec), Label's UTAU engine, not the plugin:** rendering Amazing Grace in English with
   Teto's VCV bank crashed 3 times out of 3 in `AnalysisCache::get` (an access violation inside its map)
   while the PC was heavily loaded (another session's agents running), about 30 s into rendering;
@@ -46,6 +69,14 @@ pushed on its own branch for the owner to merge. Nothing downloads a voice.
   `LABEL_DIAGNOSE_PLUGIN_MIDI=<dir>/Amazing Grace (76 bpm, English).mid`, `..._BPM=76`, `..._LANGUAGE=en`,
   Teto 連続音, while the machine is busy. Next: an AddressSanitizer build of LabelTests (heavy; when
   the owner is away).
+  Read through on 7 Dec (step 3 session), no fix yet: AnalysisCache itself looks right (every map
+  and list access is under its lock; eviction skips unfinished analyses, and at ~95 MB it never runs
+  against the 512 MB limit; the key's file calls use a private copy of the path). WORLD keeps its
+  random state per call. So the map is more likely the victim than the cause: memory damaged by
+  something else on another render thread (an overrun, or a juce::String/File shared between threads
+  and converted to Windows text, the M4 lesson). A lighter first step than ASan, no rebuild: Windows'
+  full page heap for LabelTests.exe (gflags from the Windows SDK's Debugging Tools, not installed),
+  which stops at the bad write itself; still slow and memory-hungry, so also when the owner is away.
 - **Found on the way, for step 3:** Label as a host doesn't tell plugins it is bouncing when they run
   in helpers (the helper protocol has no "offline" flag), and its CLAP hosting doesn't offer CLAP's
   render extension. Both matter for any plugin that renders ahead, not only Label Vocal.

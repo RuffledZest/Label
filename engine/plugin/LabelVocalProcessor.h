@@ -1,5 +1,6 @@
 #pragma once
 
+#include "vocal/core/TempoMap.h"
 #include "vocal/core/VocalRenderer.h"
 #include "vocal/core/VocalScore.h"
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -15,13 +16,22 @@ namespace label::plugin
     It sings through the same render cache as a vocal track in Label (vocal::TrackRenderer): worker
     threads render phrases ahead of time, the audio thread only copies finished audio.
 
-    Where the song is: the host's beat position (ppq) at its tempo, which every host gives (Label's
-    plugin helper gives no time in seconds). The score is in beats; it is placed in seconds at the
-    tempo the host last reported, and placed again when that changes.
+    Where the song is: the host's beat position (ppq), which every host gives (Label's plugin
+    helper gives no time in seconds). Each block plays the rendered audio at the time of its beat,
+    so loops, jumps and the host's tempo changes stay on the beat. A block that runs past the end
+    of the host's loop plays the rest from the loop's start.
 
-    Bouncing offline (the host says so with setNonRealtime), a block waits for its phrases to be
-    rendered rather than leave silence in the file (up to a minute, once per score); playing live
-    it never waits.
+    The tempo: the score is in beats, but phrases are rendered in seconds, and plugin formats give
+    only the tempo at each block, never the host's whole tempo map. So the plugin keeps the map it
+    has heard (vocal::TempoMap, saved with its state) and places the notes with it; a block that
+    hears a tempo the map doesn't have tells the message thread, which learns it and places the
+    notes again. A phrase inside one tempo only moves (no new render); one across a new tempo
+    change is rendered again. A tempo change the host made between two blocks is put on the
+    likeliest beat between them (TempoMap::likelyChangeBeat).
+
+    Bouncing offline (the host says so with setNonRealtime, or CLAP's render extension), a block
+    waits for the notes to be placed at the tempo it hears and for its phrases to be rendered,
+    rather than leave silence in the file (up to a minute, once per score); live it never waits.
 
     Threads: the score, voice and language change on the message thread. Hosts may save the state
     from another thread, so those changes and getStateInformation hold stateLock (never the audio
@@ -115,8 +125,24 @@ private:
         juce::File voice;
         juce::String language { "ja" };
         vocal::Score score;
+        vocal::TempoMap tempo;  // the host's tempo as heard so far
         juce::var kept;     // the object read, with properties a newer version wrote
         int version = stateVersion;
+    };
+
+    /** The tempo the current notes were placed with, as the audio thread reads it: immutable,
+        swapped by the message thread, deleted only when the audio thread isn't reading it (the
+        same hand-over as TrackRenderer's playlists). */
+    struct Placement
+    {
+        vocal::TempoMap tempo;
+    };
+
+    /** A tempo a block heard that the placed map doesn't have: from `beat` on, `bpm`. */
+    struct Heard
+    {
+        double beat = 0, bpm = 120;
+        bool ifOneTempo = false;    // only if the map has one tempo (nothing was placed yet)
     };
 
     static std::optional<State> parseState (const void* data, int sizeInBytes);
@@ -125,7 +151,13 @@ private:
 
     void handleAsyncUpdate() override;
     void updateScore();
-    void waitForPhrases (double bpm) noexcept;
+    void waitForPhrases (int heardUpTo) noexcept;
+
+    // Audio thread.
+    const Placement* claimPlacement() noexcept;
+    void releasePlacement() noexcept                { placementInUse.store (nullptr); }
+    void listenToTempo (const juce::AudioPlayHead::PositionInfo&, double bpm, int numSamples) noexcept;
+    void play (const juce::AudioPlayHead::PositionInfo&, double bpm, juce::AudioBuffer<float>&) noexcept;
 
     vocal::TrackRenderer renderer;
     juce::SharedResourcePointer<vocal::VocalEngine> engine;
@@ -135,8 +167,21 @@ private:
     juce::String voiceProblem;          // message thread
     int newerVersion = 0;               // message thread
 
-    std::atomic<double> hostBpm { 120.0 };      // the tempo at the last block
-    std::atomic<double> scoredBpm { 0.0 };      // the tempo the notes were last placed at
+    std::atomic<const Placement*> placement { nullptr }, placementInUse { nullptr };
+    std::vector<std::unique_ptr<const Placement>> placements;  // current and retired; message thread
+
+    // Tempos heard, audio thread -> message thread (single writer, single reader, no locks).
+    static constexpr int heardCapacity = 256;
+    juce::AbstractFifo heardFifo { heardCapacity };
+    std::array<Heard, heardCapacity> heard;
+    std::atomic<int> heardCount { 0 };      // sent by the audio thread
+    std::atomic<int> placedCount { 0 };     // of those, learned and placed by the message thread
+
+    // Audio thread only: the block before (to tell a tempo change from a jump).
+    double previousBeat = 0, previousEnd = 0, previousBpm = 0;
+    bool previousPlayed = false;
+    double sentBpm = 0;
+
     std::atomic<double> sampleRate { 48000.0 };
     std::atomic<bool> gaveUp { false };         // a bounce waited the longest for this score already
 

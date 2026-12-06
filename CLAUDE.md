@@ -281,8 +281,14 @@ tests/unit/LabelVocalPluginTests.cpp (skip when the plugin isn't built). Rule le
 hosting wraps a plugin's state in XML (VST3PluginState/IComponent, base64). Step 2 built 7 Dec (branch
 pc/m7-plugin-state): notes/lyrics/curves/voice in the plugin's state, version 2 JSON shaped like a
 project.json vocal clip (docs/plugin-state.md, vocal::Score in engine/vocal/core/VocalScore), MIDI
-import with lyric events and a typed lyric line in the placeholder window. Next: step 3. Step 3 must add an "offline" flag to the plugin helper protocol
-and CLAP's render extension to Label's CLAP hosting (Label never tells plugins it is bouncing).
+import with lyric events and a typed lyric line in the placeholder window. Both merged (#27, #28).
+Step 3 built 7 Dec 2026, waiting for the owner's review (branch pc/m7-plugin-sync): Label Vocal plays
+each block at the host's beat (loops wrap inside a block, jumps) and learns the host's tempo map as it
+plays (vocal::TempoMap; saved as "tempo" in its state, still version 2); Label tells plugins it is
+bouncing: helper protocol version 3 (setOffline; offline blocks wait up to 2 min) and CLAP's render
+extension in engine/clap/ClapFormat. Rule learned: plugin formats give the tempo at each block only,
+never the host's tempo map; a block that crosses a tempo change plays at the tempo it started with.
+Next: step 4 (the editor in the plugin window), after the owner's review.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a
