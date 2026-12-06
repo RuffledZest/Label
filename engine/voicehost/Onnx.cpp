@@ -207,6 +207,27 @@ std::vector<Tensor> Runtime::run (const juce::File& model, const std::vector<Ten
     }
 }
 
+std::vector<std::string> Runtime::inputNames (const juce::File& model)
+{
+    const std::scoped_lock sl (impl->lock);
+
+    try
+    {
+        auto& session = impl->sessionFor (model);
+        Ort::AllocatorWithDefaultOptions allocator;
+        std::vector<std::string> names;
+
+        for (size_t i = 0; i < session.GetInputCount(); ++i)
+            names.emplace_back (session.GetInputNameAllocated (i, allocator).get());
+
+        return names;
+    }
+    catch (const Ort::Exception& e)
+    {
+        throw std::runtime_error ("Loading " + model.getFileName().toStdString() + " failed: " + e.what());
+    }
+}
+
 void Runtime::forget (const juce::File& model)
 {
     const std::scoped_lock sl (impl->lock);

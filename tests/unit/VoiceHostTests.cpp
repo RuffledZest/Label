@@ -385,3 +385,88 @@ TEST_CASE ("voice helper: (watch) runs models for 15 seconds" * doctest::skip())
 
     MESSAGE (runs << " model runs");
 }
+
+// A real DiffSinger voice the user installed sings through the helper (never in the repository):
+// LABEL_DIAGNOSE_DS=<voice folder> [LABEL_DIAGNOSE_DS_OUT=<folder for the WAVs>]. The opening of
+// "Sakura Sakura" (traditional), at full quality and at a draft quality, with the time per model.
+TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
+{
+    const auto voicePath = juce::SystemStats::getEnvironmentVariable ("LABEL_DIAGNOSE_DS", {});
+
+    if (voicePath.isEmpty())
+        return;
+
+    const juce::File out (juce::SystemStats::getEnvironmentVariable ("LABEL_DIAGNOSE_DS_OUT",
+                              juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("label-ds").getFullPathName()));
+    out.createDirectory();
+
+    // さくら さくら: A A B, A A B (one beat = 0.5 s), from 1 s.
+    struct N { double start, end; int pitch; const char* lyric; };
+    const N line[] { { 1.0, 1.5, 69, "さ" }, { 1.5, 2.0, 69, "く" }, { 2.0, 3.0, 71, "ら" },
+                     { 3.0, 3.5, 69, "さ" }, { 3.5, 4.0, 69, "く" }, { 4.0, 5.0, 71, "ら" } };
+
+    VoiceHost host;
+
+    for (const auto& [label, acousticSteps, pitchSteps] : { std::tuple { "full", 20, 10 }, std::tuple { "draft", 4, 3 } })
+    {
+        auto r = request (ids::sing);
+        r.setProperty (ids::voice, voicePath, nullptr);
+        r.setProperty (ids::language, "ja", nullptr);
+        r.setProperty (ids::acousticSteps, acousticSteps, nullptr);
+        r.setProperty (ids::pitchSteps, pitchSteps, nullptr);
+
+        for (const auto& n : line)
+        {
+            juce::ValueTree note (ids::note);
+            note.setProperty (ids::start, n.start, nullptr);
+            note.setProperty (ids::end, n.end, nullptr);
+            note.setProperty (ids::pitch, n.pitch, nullptr);
+            note.setProperty (ids::lyric, juce::String::fromUTF8 (n.lyric), nullptr);
+            r.appendChild (note, nullptr);
+        }
+
+        const auto started = juce::Time::getMillisecondCounterHiRes();
+        const auto sung = host.request (r, 300000);
+        const auto took = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+        REQUIRE_MESSAGE (sung.ok(), sung.error);
+
+        const auto* data = sung.reply[ids::audio].getBinaryData();
+        REQUIRE (data != nullptr);
+        const auto samples = (int) (data->getSize() / sizeof (float));
+        const auto rate = (double) sung.reply[ids::sampleRate];
+        const auto* s = static_cast<const float*> (data->getData());
+        float peak = 0;
+        for (int i = 0; i < samples; ++i)
+            peak = juce::jmax (peak, std::abs (s[i]));
+
+        MESSAGE (juce::String (label) << ": " << juce::String (samples / rate, 2) << " s of audio in " << juce::String (took, 2) << " s"
+                 << " (duration " << juce::String ((double) sung.reply[ids::secondsDuration], 2)
+                 << ", pitch " << juce::String ((double) sung.reply[ids::secondsPitch], 2)
+                 << ", acoustic " << juce::String ((double) sung.reply[ids::secondsAcoustic], 2)
+                 << ", vocoder " << juce::String ((double) sung.reply[ids::secondsVocoder], 2) << "), starts at "
+                 << juce::String ((double) sung.reply[ids::start], 3) << " s, peak " << juce::String (peak, 3));
+
+        juce::String phones;
+        for (const auto& c : sung.reply)
+            if (c.hasType (ids::phone))
+                phones << c[ids::symbol].toString() << "@" << juce::String ((double) c[ids::start], 2) << " ";
+        MESSAGE ("phonemes: " << phones);
+
+        CHECK (samples > rate * 4.0);
+        CHECK (peak > 0.01f);
+
+        juce::AudioBuffer<float> buffer (1, samples);
+        buffer.copyFrom (0, 0, s, samples);
+        const auto file = out.getChildFile (juce::String ("sakura-") + label + ".wav");
+        file.deleteFile();
+        juce::WavAudioFormat wav;
+        if (auto stream = file.createOutputStream())
+        {
+            std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (stream.get(), rate, 1, 24, {}, 0));
+            REQUIRE (writer != nullptr);
+            stream.release();
+            writer->writeFromAudioSampleBuffer (buffer, 0, samples);
+        }
+        MESSAGE ("wrote " << file.getFullPathName());
+    }
+}

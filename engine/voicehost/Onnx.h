@@ -56,6 +56,10 @@ public:
         user. */
     std::vector<Tensor> run (const juce::File& model, const std::vector<Tensor>& inputs);
 
+    /** The names of a model's inputs (loads it if needed). Voices differ in which inputs their
+        models take, so the chain gives each model only what it asks for. */
+    std::vector<std::string> inputNames (const juce::File& model);
+
     /** Frees a model's session (its memory). */
     void forget (const juce::File& model);
 
