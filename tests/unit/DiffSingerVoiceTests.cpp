@@ -448,3 +448,50 @@ TEST_CASE ("DiffSinger on a vocal track: the voice loads and says it can't sing 
     vocal->setVoiceFolder (empty, nullptr);
     CHECK (vocals::updateRenderer (*track).isNotEmpty());
 }
+
+// A real voice the user installed (never in the repository): LABEL_DIAGNOSE_DS=<voice folder>
+// [LABEL_DIAGNOSE_DS_LANGUAGE=ja]. Loads it the way Label does and prints what it found.
+TEST_CASE ("DiffSinger voice: diagnose a real voice (LABEL_DIAGNOSE_DS)")
+{
+    const auto path = juce::SystemStats::getEnvironmentVariable ("LABEL_DIAGNOSE_DS", {});
+
+    if (path.isEmpty())
+        return;
+
+    const auto language = juce::SystemStats::getEnvironmentVariable ("LABEL_DIAGNOSE_DS_LANGUAGE", "ja").toStdString();
+    const juce::File folder (path);
+    CHECK (isDiffSingerVoice (folder));
+
+    const auto voice = loadVoice (folder, language);
+    const auto describe = [] (const char* what, const ModelFolder& m)
+    {
+        MESSAGE (juce::String (what) << ": " << m.path.getFileName() << ", model " << m.model.getFileName() << " (" << m.model.getSize() / 1000000 << " MB)"
+                      << (m.linguistic.exists() ? ", linguistic " + m.linguistic.getFileName() : juce::String())
+                      << ", " << m.dictionary.tokens.size() << " phonemes, " << m.dictionary.symbols.size() << " dictionary symbols, "
+                      << m.dictionary.words.size() << " words, " << m.languages.size() << " languages, " << m.speakers.size() << " speakers"
+                      << ", frame " << m.config.mel.frameSeconds() * 1000.0 << " ms");
+    };
+
+    MESSAGE ("voice: " << juce::String::fromUTF8 (voice.name.c_str()) << " by " << juce::String::fromUTF8 (voice.author.c_str()));
+    describe ("acoustic", voice.acoustic);
+    if (voice.duration) describe ("duration", *voice.duration);
+    if (voice.pitch) describe ("pitch", *voice.pitch);
+    if (voice.variance) describe ("variance", *voice.variance);
+    const auto& a = voice.acoustic.config;
+    MESSAGE ("curves: keyShift " << a.useKeyShiftEmbed << " [" << a.keyShiftLow << ", " << a.keyShiftHigh << "], speed " << a.useSpeedEmbed
+             << ", energy " << a.useEnergyEmbed << ", breathiness " << a.useBreathinessEmbed << ", voicing " << a.useVoicingEmbed
+             << ", tension " << a.useTensionEmbed << "; depth " << a.useVariableDepth << " max " << a.maxDepth
+             << ", continuous " << a.useContinuousAcceleration);
+
+    const auto vocoder = findVocoder (voice, {});
+    MESSAGE ("vocoder: " << juce::String::fromUTF8 (vocoder.name.c_str()) << " at " << vocoder.folder.getFullPathName()
+             << ", mismatch: " << (mismatch (voice, vocoder).empty() ? juce::String ("none") : juce::String::fromUTF8 (mismatch (voice, vocoder).c_str())));
+
+    // A few Japanese lyrics through the voice's own dictionary (step 4).
+    const auto p = phonemize ({ { 0.0, 0.5, 69, juce::String::fromUTF8 ("さ") }, { 0.5, 1.0, 71, juce::String::fromUTF8 ("く") },
+                                { 1.0, 1.5, 72, juce::String::fromUTF8 ("ら") } }, voice.phonemizer().dictionary);
+    juce::String spelled;
+    for (const auto& phone : p.phones)
+        spelled << juce::String::fromUTF8 (phone.symbol.c_str()) << " ";
+    MESSAGE ("さくら -> " << spelled << "(" << (int) p.unrecognised.size() << " unrecognised)");
+}

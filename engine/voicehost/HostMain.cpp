@@ -5,6 +5,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include "vocal/diffsinger/Voice.h"
+#include "voicehost/Onnx.h"
 #include "voicehost/Protocol.h"
 
 #include <map>
@@ -138,6 +139,29 @@ private:
                     answer.appendChild (v, nullptr);
                 }
             }
+            else if (type == ids::run.toString())
+            {
+                std::vector<onnx::Tensor> inputs;
+
+                for (const auto& child : request)
+                    if (child.hasType (ids::tensor))
+                        inputs.push_back (toTensor (child));
+
+                for (const auto& t : ort().run (juce::File (request[ids::model].toString()), inputs))
+                    answer.appendChild (fromTensor (t), nullptr);
+            }
+            else if (type == ids::forget.toString())
+            {
+                if (runtime != nullptr)
+                    runtime->forget (juce::File (request[ids::model].toString()));
+            }
+            else if (type == ids::onnx.toString())
+            {
+                auto& r = ort();
+                answer.setProperty (ids::ortVersion, juce::String (r.version()), nullptr);
+                answer.setProperty (ids::telemetryVariable, juce::SystemStats::getEnvironmentVariable ("ORT_DISABLE_TELEMETRY", {}), nullptr);
+                answer.setProperty (ids::telemetryEventsOff, r.telemetryEventsDisabled(), nullptr);
+            }
             else if (type == ids::crashForTesting.toString())
             {
                 // As a broken model would.
@@ -169,6 +193,50 @@ private:
         return folder.getFullPathName() + "|" + language;
     }
 
+    /** ONNX Runtime, started on the first request that runs a model (job thread only). */
+    onnx::Runtime& ort()
+    {
+        if (runtime == nullptr)
+            runtime = std::make_unique<onnx::Runtime>();
+
+        return *runtime;
+    }
+
+    static onnx::Tensor toTensor (const juce::ValueTree& t)
+    {
+        onnx::Tensor out;
+        out.name = t[ids::name].toString().toStdString();
+        const auto dtype = t[ids::dtype].toString();
+        out.type = dtype == "int64" ? onnx::Tensor::Type::int64
+                 : dtype == "bool"  ? onnx::Tensor::Type::boolean
+                                    : onnx::Tensor::Type::float32;
+
+        for (const auto& d : juce::StringArray::fromTokens (t[ids::shape].toString(), ",", ""))
+            out.shape.push_back (d.trim().getLargeIntValue());
+
+        if (const auto* data = t[ids::data].getBinaryData())
+            out.data = *data;
+
+        return out;
+    }
+
+    static juce::ValueTree fromTensor (const onnx::Tensor& t)
+    {
+        juce::ValueTree out (ids::tensor);
+        out.setProperty (ids::name, juce::String (t.name), nullptr);
+        out.setProperty (ids::dtype, t.type == onnx::Tensor::Type::int64 ? "int64" : t.type == onnx::Tensor::Type::boolean ? "bool" : "float", nullptr);
+
+        juce::StringArray dims;
+        for (auto d : t.shape)
+            dims.add (juce::String (d));
+
+        out.setProperty (ids::shape, dims.joinIntoString (","), nullptr);
+        out.setProperty (ids::data, t.data, nullptr);
+        return out;
+    }
+
+    std::unique_ptr<onnx::Runtime> runtime;
+
     // One job at a time for now: step 5 decides how many phrases render at once (ORT has its own threads).
     juce::ThreadPool jobs { juce::ThreadPoolOptions{}.withThreadName ("Label voice job").withNumberOfThreads (1) };
     std::mutex voicesLock;
@@ -179,6 +247,9 @@ private:
 
 int main (int argc, char* argv[])
 {
+    // ONNX Runtime's telemetry off before anything could load it (Label sets it too; see Onnx.h).
+    label::voicehost::onnx::disableTelemetryBeforeLoading();
+
    #if JUCE_WINDOWS
     // A crash ends this process quietly: Label tells the user, not Windows.
     SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);

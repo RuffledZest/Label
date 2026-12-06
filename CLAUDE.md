@@ -246,6 +246,13 @@ label_ship_voice_host) and VoiceHost (owned by VocalEngine; starts on first requ
 crash/hang -> message + fresh helper). Messages over the pipe only, no shared memory (no audio-thread
 traffic; 8 MB round trip ~46 ms). Requests: hello, echo, load/unload, crash/hang for tests; step 5
 adds sing. Tests: tests/unit/VoiceHostTests.cpp.
+Step 1 changed (owner, 6 Dec 2026): ONNX Runtime's source repo has been 404 on GitHub since ~17 Nov,
+so for now cmake/onnxruntime uses Microsoft's official NuGet build 1.32.0 (pinned), linked only into
+LabelVoiceHost (delay-loaded on Windows), telemetry off (ORT_DISABLE_TELEMETRY set by Label and the
+helper, ORT_API_MANUAL_INIT, DisableTelemetryEvents). Measured: no network from the helper; on
+Windows 4 ETW start-up events (hardware/version info) that nothing can stop with Microsoft's build.
+Swap to our own --no_telemetry build when the source returns. engine/voicehost/Onnx runs models
+(run/forget/onnx requests); test model tests/fixtures/onnx/add-mul.onnx.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

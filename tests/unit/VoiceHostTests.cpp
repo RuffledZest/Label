@@ -260,3 +260,128 @@ TEST_CASE ("voice helper: a missing helper program is reported, not a hang")
     CHECK_FALSE (r.ok());
     CHECK (r.error.contains ("missing"));
 }
+
+//==============================================================================
+// ONNX Runtime in the helper (M6 step 1, Microsoft's official 1.32.0 build for now: see
+// cmake/onnxruntime). The model is tests/fixtures/onnx/add-mul.onnx, copied next to the tests.
+namespace
+{
+    juce::File testModel()
+    {
+        return juce::File::getSpecialLocation (juce::File::currentExecutableFile).getSiblingFile ("add-mul.onnx");
+    }
+
+    template <typename T>
+    juce::ValueTree tensor (const char* name, const char* dtype, const char* shape, std::vector<T> values)
+    {
+        juce::ValueTree t (ids::tensor);
+        t.setProperty (ids::name, name, nullptr);
+        t.setProperty (ids::dtype, dtype, nullptr);
+        t.setProperty (ids::shape, shape, nullptr);
+        t.setProperty (ids::data, juce::MemoryBlock (values.data(), values.size() * sizeof (T)), nullptr);
+        return t;
+    }
+
+    template <typename T>
+    std::vector<T> valuesOf (const juce::ValueTree& reply, const char* name)
+    {
+        for (const auto& t : reply)
+            if (t.hasType (ids::tensor) && t[ids::name].toString() == name)
+                if (const auto* data = t[ids::data].getBinaryData())
+                    return std::vector<T> (static_cast<const T*> (data->getData()), static_cast<const T*> (data->getData()) + data->getSize() / sizeof (T));
+
+        return {};
+    }
+
+    juce::ValueTree runRequest (std::initializer_list<juce::ValueTree> inputs, juce::File model = testModel())
+    {
+        auto r = request (ids::run);
+        r.setProperty (ids::model, model.getFullPathName(), nullptr);
+        for (const auto& t : inputs)
+            r.appendChild (t, nullptr);
+        return r;
+    }
+}
+
+TEST_CASE ("voice helper: runs an ONNX model, with ONNX Runtime's telemetry switched off")
+{
+    REQUIRE (testModel().existsAsFile());
+    VoiceHost host;
+
+    const auto info = host.request (request (ids::onnx), quick);
+    REQUIRE (info.ok());
+    CHECK (info.reply[ids::ortVersion].toString() == "1.32.0");
+    CHECK (info.reply[ids::telemetryVariable].toString() == "1"); // ORT_DISABLE_TELEMETRY in the helper
+    CHECK ((bool) info.reply[ids::telemetryEventsOff]);            // DisableTelemetryEvents was called
+
+    const auto r = host.request (runRequest ({ tensor<float> ("x", "float", "1,3", { 1, 2, 3 }),
+                                               tensor<float> ("y", "float", "1,3", { 4, 5, 6 }),
+                                               tensor<int64_t> ("n", "int64", "1", { 42 }) }), quick);
+    REQUIRE (r.ok());
+    CHECK (valuesOf<float> (r.reply, "sum") == std::vector<float> { 5, 7, 9 });
+    CHECK (valuesOf<float> (r.reply, "product") == std::vector<float> { 4, 10, 18 });
+    CHECK (valuesOf<int64_t> (r.reply, "same") == std::vector<int64_t> { 42 });
+
+    // The model stays loaded: a second run gives the same answer.
+    const auto again = host.request (runRequest ({ tensor<float> ("x", "float", "1,3", { 0.5f, 0, -1 }),
+                                                   tensor<float> ("y", "float", "1,3", { 2, 3, 4 }),
+                                                   tensor<int64_t> ("n", "int64", "1", { -7 }) }), quick);
+    REQUIRE (again.ok());
+    CHECK (valuesOf<float> (again.reply, "product") == std::vector<float> { 1, 0, -4 });
+}
+
+TEST_CASE ("voice helper: wrong model inputs are refused with a reason, and the helper carries on")
+{
+    VoiceHost host;
+
+    const auto missing = host.request (runRequest ({ tensor<float> ("x", "float", "1,3", { 1, 2, 3 }),
+                                                     tensor<int64_t> ("n", "int64", "1", { 1 }) }), quick);
+    CHECK_FALSE (missing.ok());
+    CHECK (missing.error.contains ("needs an input \"y\""));
+
+    const auto extra = host.request (runRequest ({ tensor<float> ("x", "float", "1,3", { 1, 2, 3 }),
+                                                   tensor<float> ("y", "float", "1,3", { 1, 2, 3 }),
+                                                   tensor<int64_t> ("n", "int64", "1", { 1 }),
+                                                   tensor<float> ("z", "float", "1", { 1 }) }), quick);
+    CHECK_FALSE (extra.ok());
+    CHECK (extra.error.contains ("no input \"z\""));
+
+    const auto wrongSize = host.request (runRequest ({ tensor<float> ("x", "float", "1,3", { 1, 2 }),
+                                                       tensor<float> ("y", "float", "1,3", { 1, 2, 3 }),
+                                                       tensor<int64_t> ("n", "int64", "1", { 1 }) }), quick);
+    CHECK_FALSE (wrongSize.ok());
+    CHECK (wrongSize.error.contains ("bytes"));
+
+    const auto noModel = host.request (runRequest ({}, testModel().getSiblingFile ("no-such-model.onnx")), quick);
+    CHECK_FALSE (noModel.ok());
+    CHECK (noModel.error.contains ("missing"));
+
+    CHECK (host.failures() == 0); // all answered, none crashed the helper
+    CHECK (host.request (echo (pattern (8, 1)), quick).ok());
+}
+
+// For the privacy checks (docs/plan-m6.md): keeps a helper running models for 15 s, so its network
+// connections and the events ONNX Runtime writes can be watched from outside. Not part of normal
+// runs: LabelTests -tc="voice helper: (watch)*" --no-skip
+TEST_CASE ("voice helper: (watch) runs models for 15 seconds" * doctest::skip())
+{
+    VoiceHost host;
+    REQUIRE (host.request (request (ids::onnx), quick).ok());
+    MESSAGE ("helper pid " << host.processId());
+    juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("label-voicehost-pid.txt").replaceWithText (juce::String (host.processId()));
+
+    const auto end = juce::Time::getMillisecondCounter() + 15000;
+    int runs = 0;
+
+    while (juce::Time::getMillisecondCounter() < end)
+    {
+        const auto r = host.request (runRequest ({ tensor<float> ("x", "float", "1,3", { 1, 2, 3 }),
+                                                   tensor<float> ("y", "float", "1,3", { 4, 5, 6 }),
+                                                   tensor<int64_t> ("n", "int64", "1", { 1 }) }), quick);
+        REQUIRE (r.ok());
+        ++runs;
+        juce::Thread::sleep (50);
+    }
+
+    MESSAGE (runs << " model runs");
+}
