@@ -257,7 +257,11 @@ Step 5 built 6 Dec 2026: DiffSinger voices SING. engine/voicehost/Singer (the mo
 request), engine/vocal/core/PhraseSinger (render cache takes a UTAU bank or a DiffSinger voice);
 failed phrases are silent, shown as "Couldn't sing", retried after 10 s. Heard with Adachi Rei DS
 v111.1 (Downloads\Voicebanks\足立レイ DS v111.1; opt-in tests LABEL_DIAGNOSE_DS=<voice>). Not
-yet: DS auditions, draft/full quality switch (step 6), per-model caches in the helper.
+yet: DS auditions, per-model caches in the helper.
+Step 6 built 6 Dec 2026: RenderQuality draft (6/4 steps) while editing, full (20/10) on export
+(quality not in the cache key; export waits for full, drafts play meanwhile, full stays after);
+variance model stage (unheard: no voice with one); Volume lane = gain without an energy curve;
+lanes a DS voice can't use are hidden ("lanes" in its state); Auto pitch = pitch model expr.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a
