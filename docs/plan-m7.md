@@ -72,9 +72,15 @@ found. Our own build, once the source is back on GitHub, could cover Intel Macs 
   get to the piano roll (a "+ click to add a MIDI clip" placeholder). Then a UX pass over the other
   features, listed for the owner to pick from.
 
-Still open: which DAW to test the plugin in on Windows; whether Intel Macs may be UTAU-only; whether
-the AI assistant with MCP tools (planned for after version one, docs/feature-spec.md) moves into
-version one.
+- **The AI assistant with MCP tools moves into version one** (owner, 7 Dec: "keep it in the version
+  one, I don't think we should move it past the M7"). It gets its own plan after the plugin.
+- **Left to Claude's recommendation** (owner, 7 Dec): the test DAW, Intel Macs, the order.
+  - Test DAW on Windows: **REAPER** (hosts VST3 and CLAP, small, its evaluation is free and keeps
+    working). No DAW is installed on the PC; installing it is asked first, when the plugin is ready.
+  - Intel Macs: UTAU only, DiffSinger on Apple Silicon, until an ONNX Runtime build for Intel Macs
+    exists.
+  - Order: the two UI fixes (done 7 Dec, PR #26), then the plugin (steps 1-5), the Mac guide, then
+    the AI assistant; the UX pass in between, as the owner picks.
 
 ## What the owner decides (as first asked)
 
