@@ -273,11 +273,14 @@ owner's friend, an independent contributor); the AI assistant with MCP tools mov
 after the plugin; test DAW REAPER (not installed: ask before installing). UI fixes merged 7 Dec
 (PR #26: ruler range × + undo, tests/e2e/range-test.mjs; empty-track ghost clip,
 tests/e2e/empty-track-test.mjs).
-NEXT (plugin step 1, branch pc/m7-plugin, unbuilt WIP): cmake/clap-juce-extensions (pinned, MIT) and
-engine/plugin/LabelVocalProcessor (silent skeleton, state v1) behind option LABEL_BUILD_PLUGIN (OFF).
-To do: configure a build with -DLABEL_BUILD_PLUGIN=ON (rebuilds juceaide and JUCE: heavy, run when
-the owner is away or says OK), fix whatever breaks, load LabelVocal VST3/CLAP inside Label, then sing
-a fixed test phrase in time with the host via the render cache (VocalRenderer). Then steps 2-5.
+Plugin step 1 built 7 Dec 2026, waiting for the owner's review (branch pc/m7-plugin): "Label Vocal"
+(engine/plugin) builds as VST3 and CLAP with -DLABEL_BUILD_PLUGIN=ON (off by default; only adds its
+targets, nothing else rebuilds). Same vocal engine as a vocal track (TrackRenderer) without Tracktion;
+sings a fixed test phrase on the host's beats (ppq + tempo); a bounce waits for phrases. Tests:
+tests/unit/LabelVocalPluginTests.cpp (skip when the plugin isn't built). Rule learned: JUCE's VST3
+hosting wraps a plugin's state in XML (VST3PluginState/IComponent, base64). Next: step 2 (notes,
+lyrics, curves in the plugin's state). Step 3 must add an "offline" flag to the plugin helper protocol
+and CLAP's render extension to Label's CLAP hosting (Label never tells plugins it is bouncing).
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

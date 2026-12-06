@@ -260,7 +260,22 @@ if(LABEL_BUILD_PLUGIN)
         VST3_CATEGORIES Instrument Synth
         FORMATS VST3)
 
-    target_sources(LabelVocal PRIVATE plugin/LabelVocalProcessor.cpp)
+    # The same vocal engine as Label's vocal tracks (render cache, UTAU, DiffSinger via the voice
+    # helper), without Tracktion: the plugin is its own small program inside the host.
+    target_sources(LabelVocal PRIVATE
+        plugin/LabelVocalProcessor.cpp
+        plugin/LabelVocalEditor.cpp
+        vocal/core/PhraseSinger.cpp
+        vocal/core/VocalNotes.cpp
+        vocal/core/VocalRenderer.cpp
+        vocal/diffsinger/Inputs.cpp
+        vocal/diffsinger/Voice.cpp
+        vocal/utau/Kana.cpp
+        vocal/utau/Phonemizer.cpp
+        vocal/utau/Synthesizer.cpp
+        vocal/utau/TextEncoding.cpp
+        vocal/utau/Voicebank.cpp
+        voicehost/VoiceHost.cpp)
     target_include_directories(LabelVocal PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_definitions(LabelVocal PUBLIC
         JUCE_WEB_BROWSER=0
@@ -269,11 +284,20 @@ if(LABEL_BUILD_PLUGIN)
         JUCE_DISPLAY_SPLASH_SCREEN=0)
     target_link_libraries(LabelVocal
         PRIVATE
+            label_world
+            label_yaml
             juce::juce_audio_utils
         PUBLIC
             juce::juce_recommended_config_flags
             juce::juce_recommended_lto_flags
             juce::juce_recommended_warning_flags)
+
+    if(MSVC)
+        target_compile_options(LabelVocal PRIVATE /utf-8) # sources are UTF-8 (kana in literals)
+    endif()
+    if(APPLE)
+        target_link_libraries(LabelVocal PRIVATE iconv)
+    endif()
 
     # CLAP through clap-juce-extensions (JUCE 8 builds no CLAP itself): target LabelVocal_CLAP.
     clap_juce_extensions_plugin(TARGET LabelVocal
