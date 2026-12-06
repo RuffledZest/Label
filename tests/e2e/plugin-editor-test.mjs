@@ -179,6 +179,27 @@ if (exp.ok) {
 }
 check("Label Vocal sings into Label's export", exp.ok && peak > 0.02, `peak ${peak.toFixed(3)}${exp.ok ? "" : " " + exp.error}`);
 
+// The CLAP build's window too (Label's own CLAP hosting gives it a native child window).
+const clapDir = path.join(labelVocalDir, "..", "CLAP");
+if (fs.existsSync(path.join(clapDir, "Label Vocal.clap"))) {
+  await app.send({ type: "project.new", discardChanges: true });
+  const found = (await app.send({ type: "plugins.scan", folders: [clapDir] })).plugins?.find((p) => p.name === "Label Vocal" && p.format === "CLAP");
+  const t = found && (await app.send({ type: "track.add", kind: "instrument", plugin: found.id }));
+  const p = t?.ok && (await app.send({ type: "project.state" })).state.tracks.find((x) => x.id === t.id)?.plugins.find((x) => x.external);
+  let shows = false;
+  if (p && (await app.send({ type: "plugin.openEditor", id: p.id })).ok) {
+    try {
+      const page = await connect(pluginPort, { avoid: win.id });
+      for (let i = 0; i < 50 && !shows; i++) {
+        shows = await page.evaluate("!!document.querySelector('.lv-app .piano-roll')");
+        if (!shows) await sleep(200);
+      }
+      page.close();
+    } catch {}
+  }
+  check("the CLAP build's window is the Vocal Editor too", shows, found ? "" : "not found by the scan");
+}
+
 // Leave the user's plugin list as it was.
 await app.send({ type: "project.new", discardChanges: true });
 for (const p of (await app.send({ type: "plugins.list" })).plugins ?? [])
