@@ -285,6 +285,19 @@ juce::String updateRenderer (te::AudioTrack& track)
     if (folder != juce::File())
     {
         juce::SharedResourcePointer<vocal::VocalEngine> engine;
+
+        // A DiffSinger voice loads (so its settings are checked and shown) but can't sing yet:
+        // the model chain arrives in M6 step 5. Until then its phrases are silent.
+        if (engine->isDiffSinger (folder))
+        {
+            if (auto voice = engine->getDiffSingerVoice (folder, plugin->getLanguage(), error))
+                error = juce::String::fromUTF8 (voice->name.c_str())
+                        + " is a DiffSinger voice. Label can load it, but singing with DiffSinger voices comes later in M6.";
+
+            plugin->getRenderer().setScore (nullptr, notesOf (track), expressionOf (track));
+            return error;
+        }
+
         bank = engine->getVoicebank (folder, error);
     }
 

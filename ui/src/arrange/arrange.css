@@ -412,6 +412,25 @@
   white-space: nowrap;
 }
 
+/* "Needs vocoder…": a warning that is also the way to fix it. */
+.track-voice-choose[data-warning="true"] {
+  flex: none;
+  max-width: none;
+  color: var(--signal-warn);
+}
+
+/* "DiffSinger": which kind of voice this is (UTAU voices show no tag). */
+.track-voice-kind {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--text-faint);
+  font-size: 0.625rem;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
 .track-voice-status[data-warning="true"] {
   color: var(--signal-warn);
   cursor: help;

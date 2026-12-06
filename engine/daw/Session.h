@@ -106,6 +106,9 @@ private:
     /** Loads a voicebank for a vocal track (one undo step). Replies { name } or the reason it isn't one. */
     juce::var setVoice (te::AudioTrack&, const juce::File& folder, bool rememberAsLast);
     void chooseVoice (const juce::var& trackId, Reply);
+    juce::var describeVocoder (const vocal::diffsinger::Voice&);
+    void chooseVocodersFolder (Reply);
+    juce::var setVocodersFolder (const juce::File&);
     Clip* findClip (const juce::var& id) const;
     juce::UndoManager& undo() const                   { return project->getEdit().getUndoManager(); }
     void beginEdit (const juce::String& name);

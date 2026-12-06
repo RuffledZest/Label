@@ -157,8 +157,8 @@ std::shared_ptr<const Voicebank> Voicebank::load (const juce::File& chosen, juce
 
     if (otos.isEmpty())
     {
-        error = "\"" + chosen.getFileName() + "\" has no oto.ini, so it isn't an UTAU voicebank. "
-                "Choose the folder you unzipped the voicebank into.";
+        error = "\"" + chosen.getFileName() + "\" isn't a voice: a UTAU voicebank has an oto.ini, a DiffSinger voice "
+                "a dsconfig.yaml. Choose the folder you unzipped the voice into.";
         return nullptr;
     }
 

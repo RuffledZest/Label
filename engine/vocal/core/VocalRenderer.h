@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vocal/utau/Synthesizer.h"
+#include "vocal/diffsinger/Voice.h"
 #include <juce_events/juce_events.h>
 #include <condition_variable>
 #include <set>
@@ -25,6 +26,17 @@ public:
         nullptr and a reason in `error` if it isn't a voicebank. */
     std::shared_ptr<const Voicebank> getVoicebank (const juce::File& folder, juce::String& error);
 
+    /** True if the folder holds a DiffSinger voice rather than a UTAU voicebank. Cached, and
+        checked again when its character.yaml or dsconfig.yaml changes (it runs on every update). */
+    bool isDiffSinger (const juce::File& folder);
+
+    /** The DiffSinger voice in this folder, for a lyrics language ("en", "ja": it picks the
+        voice's dictionary), loaded once and shared (reloaded if its dsconfig.yaml changed).
+        nullptr and the reason in `error` if it can't be loaded. Its models aren't opened: that
+        happens in the voice helper when a track first sings (M6 step 5). */
+    std::shared_ptr<const diffsinger::Voice> getDiffSingerVoice (const juce::File& folder, const juce::String& language,
+                                                                 juce::String& error);
+
 private:
     juce::ThreadPool pool;
     juce::ThreadPool auditionPool;
@@ -33,6 +45,12 @@ private:
     struct Loaded { std::shared_ptr<const Voicebank> bank; juce::Time otoTime; };
     std::mutex banksLock;
     std::map<juce::String, Loaded> banks;
+
+    struct Kind { juce::Time characterTime, configTime; bool diffSinger = false; };
+    std::map<juce::String, Kind> kinds;
+
+    struct LoadedVoice { std::shared_ptr<const diffsinger::Voice> voice; juce::Time configTime; };
+    std::map<juce::String, LoadedVoice> voices; // by folder + language
 };
 
 /** One vocal track's render cache.

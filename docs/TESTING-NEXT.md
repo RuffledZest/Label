@@ -9,10 +9,16 @@ Build first: `cmake --build --preset windows-debug`, then run
 - **M5 is closed** (end of `docs/plan-m5.md`: what's done and what carries over). Linux works on
   your friend's computer apart from touchpad scrolling; the third build stays ready in case they
   have time again. macOS is in M7, as you decided.
-- [ ] **Read `docs/plan-m6.md` and say go (or what to change).** Seven steps, CPU first, singing in
-      a helper process, our own ONNX Runtime build without telemetry, as you decided in Duet's note.
+- [x] **Read `docs/plan-m6.md` and say go (or what to change).** You said go (5-6 Dec).
 - [ ] **Pick a DiffSinger voice and download it yourself,** with the vocoder it names (most use
-      OpenVPI's NSF-HiFiGAN; non-commercial licence). Not needed before step 5.
+      OpenVPI's NSF-HiFiGAN; non-commercial licence). Not needed before step 5, but step 3 can
+      already load it (next item).
+- [ ] **M6 step 3 (6 Dec): load a DiffSinger voice.** Once you have one: + Track → Vocal Track, click
+      "Choose voice…" and pick the voice's folder (the one with `dsconfig.yaml`). The header shows its
+      name. If it says **Needs vocoder…** (amber), click that and choose the folder you put the
+      vocoder's folder in (each vocoder is a folder with `vocoder.yaml`); it then says **DiffSinger ·
+      Can't sing yet**: singing comes with step 5. Hover over either for the full message. Worth
+      knowing: does your voice load, and does its message make sense?
 
 ## Review, 4 Dec
 

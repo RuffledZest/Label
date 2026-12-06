@@ -954,6 +954,26 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    if (type == "vocal.setVocodersFolder")
+    {
+        // The folder DiffSinger voices find their vocoders in (a Preferences setting).
+        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
+            return reply (setVocodersFolder (juce::File (c["path"].toString()))); // scripted (tests)
+
+        if (c["path"].isString() && c["path"].toString().isEmpty())
+        {
+            // Back to "not set" (tests put back what they found).
+            daw.getSettings().removeValue ("vocodersFolder");
+            triggerAsyncUpdate();
+            return reply (ok ({ { "folder", juce::String() } }));
+        }
+
+        return chooseVocodersFolder (std::move (reply));
+    }
+
+    if (type == "vocal.vocodersFolder")
+        return reply (ok ({ { "folder", daw.getSettings().getValue ("vocodersFolder") } }));
+
     if (type == "vocal.setVoice")
     {
         auto* track = findTrack (c["trackId"]);
@@ -2258,11 +2278,23 @@ juce::var Session::describeVocal (te::AudioTrack& track)
     const auto folder = vocal->getVoiceFolder();
     juce::var voice;
 
-    if (folder != juce::File())
+    if (folder != juce::File() && vocalEngine->isDiffSinger (folder))
+    {
+        juce::String error;
+        auto ds = vocalEngine->getDiffSingerVoice (folder, vocal->getLanguage(), error);
+        voice = object ({ { "path", folder.getFullPathName() },
+                          { "kind", "diffsinger" },
+                          { "name", ds != nullptr ? juce::String::fromUTF8 (ds->name.c_str()) : folder.getFileName() },
+                          { "error", error.isNotEmpty() ? juce::var (error) : juce::var() },
+                          { "notice", ds != nullptr ? juce::var (voiceErrors[idOf (track)]) : juce::var() },
+                          { "vocoder", ds != nullptr ? describeVocoder (*ds) : juce::var() } });
+    }
+    else if (folder != juce::File())
     {
         juce::String error = voiceErrors[idOf (track)];
         auto bank = error.isEmpty() ? vocalEngine->getVoicebank (folder, error) : nullptr;
         voice = object ({ { "path", folder.getFullPathName() },
+                          { "kind", "utau" },
                           { "name", bank != nullptr ? bank->getName() : folder.getFileName() },
                           { "error", error.isNotEmpty() ? juce::var (error) : juce::var() } });
     }
@@ -2317,16 +2349,32 @@ juce::var Session::describeVocal (te::AudioTrack& track)
 
 juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bool rememberAsLast)
 {
-    juce::String error;
-    auto bank = vocalEngine->getVoicebank (folder, error);
-
-    if (bank == nullptr)
-        return fail (error);
-
     auto* vocal = vocals::pluginOf (track);
 
     if (vocal == nullptr)
         return fail ("That vocal track no longer exists.");
+
+    juce::String error;
+
+    // A DiffSinger voice: a folder of models (dsconfig.yaml) rather than recordings (oto.ini).
+    if (vocalEngine->isDiffSinger (folder))
+    {
+        auto voice = vocalEngine->getDiffSingerVoice (folder, vocal->getLanguage(), error);
+
+        if (voice == nullptr)
+            return fail (error);
+
+        beginEdit ("Choose Voice");
+        vocal->setVoiceFolder (folder, &undo());
+        if (rememberAsLast)
+            daw.getSettings().setValue ("lastVoicebank", folder.getFullPathName());
+        return ok ({ { "name", juce::String::fromUTF8 (voice->name.c_str()) }, { "kind", "diffsinger" } });
+    }
+
+    auto bank = vocalEngine->getVoicebank (folder, error);
+
+    if (bank == nullptr)
+        return fail (error);
 
     // The bank may have been found inside the chosen folder.
     beginEdit ("Choose Voice");
@@ -2337,12 +2385,61 @@ juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bo
     return ok ({ { "name", bank->getName() } });
 }
 
+juce::var Session::describeVocoder (const vocal::diffsinger::Voice& voice)
+{
+    // Reads only the small vocoder.yaml (the models open when the voice first sings).
+    const juce::File folder (daw.getSettings().getValue ("vocodersFolder"));
+
+    try
+    {
+        const auto vocoder = vocal::diffsinger::findVocoder (voice, juce::File::isAbsolutePath (folder.getFullPathName()) ? folder : juce::File());
+        const auto why = vocal::diffsinger::mismatch (voice, vocoder);
+        return object ({ { "name", juce::String::fromUTF8 (vocoder.name.c_str()) },
+                         { "path", vocoder.folder.getFullPathName() },
+                         { "error", why.empty() ? juce::var() : juce::var (juce::String::fromUTF8 (why.c_str())) } });
+    }
+    catch (const std::exception& e)
+    {
+        return object ({ { "name", juce::String::fromUTF8 (voice.acoustic.config.vocoder.c_str()) },
+                         { "error", juce::String::fromUTF8 (e.what()) } });
+    }
+}
+
+void Session::chooseVocodersFolder (Reply reply)
+{
+    const juce::File current (daw.getSettings().getValue ("vocodersFolder"));
+    const auto start = juce::File::isAbsolutePath (current.getFullPathName()) && current.isDirectory()
+                         ? current : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    chooser = std::make_unique<juce::FileChooser> ("Choose the folder your DiffSinger vocoders are in (each in its own folder, with vocoder.yaml)", start);
+
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [this, reply] (const juce::FileChooser& fc)
+    {
+        const auto folder = fc.getResult();
+
+        if (folder == juce::File())
+            return reply (ok ({ { "cancelled", true } }));
+
+        reply (setVocodersFolder (folder));
+    });
+}
+
+juce::var Session::setVocodersFolder (const juce::File& folder)
+{
+    if (! folder.isDirectory())
+        return fail (folder.getFullPathName() + " isn't a folder.");
+
+    daw.getSettings().setValue ("vocodersFolder", folder.getFullPathName());
+    triggerAsyncUpdate(); // every DiffSinger track's vocoder status may change
+    return ok ({ { "folder", folder.getFullPathName() } });
+}
+
 void Session::chooseVoice (const juce::var& trackId, Reply reply)
 {
     const juce::File last (daw.getSettings().getValue ("lastVoicebank"));
     const auto start = juce::File::isAbsolutePath (last.getFullPathName()) && last.isDirectory()
                          ? last.getParentDirectory() : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
-    chooser = std::make_unique<juce::FileChooser> ("Choose a voicebank folder (the one with oto.ini)", start);
+    chooser = std::make_unique<juce::FileChooser> ("Choose a voice folder: a UTAU voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml)", start);
 
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                           [this, reply, trackId] (const juce::FileChooser& fc)

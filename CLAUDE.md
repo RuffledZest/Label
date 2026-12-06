@@ -235,6 +235,12 @@ inputs in engine/vocal/diffsinger/Inputs (phonemes from the voice's dictionary, 
 notes, the padded frame grid with DiffSinger's round-half-even(total/frame + 0.5) rule, word and
 note inputs, lanes onto frames). Tests only so far (tests/unit/DiffSingerInputsTests.cpp); not in
 the app until step 5. Choices for the owner listed under step 4 in docs/plan-m6.md.
+Step 3 built 6 Dec 2026: DiffSinger voice folders load (engine/vocal/diffsinger/Voice, YAML via
+rapidyaml in cmake/rapidyaml as the self-contained label_yaml library), vocoders found in the
+"vocodersFolder" setting, track header shows Needs vocoder… / DiffSinger · Can't sing yet. No
+project.json change (the voice is still a folder path; its kind is read from the folder). Rule
+learned: a library linked into LabelTests/LabelApp must not pass compile definitions or include
+folders on (PUBLIC), or every file of those targets recompiles, JUCE and Tracktion included.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

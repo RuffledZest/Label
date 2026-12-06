@@ -64,6 +64,30 @@ points Label at folders he installed.
 
 ## Progress
 
+**Step 3 built 6 Dec 2026** (branch `pc/m6-step3-voice`). Loading a voice and finding its vocoder:
+
+- `engine/vocal/diffsinger/Voice` reads the voice folder (character.yaml, dsconfig.yaml, phoneme
+  lists, dsdict.yaml or dsdict-<language>.yaml, languages, speaker embeddings, the dsdur/dspitch/
+  dsvariance predictors) and refuses names that leave the folder, oversized files and numbers out of
+  range. A voice whose acoustic model needs a curve its predictors don't make is refused at load.
+- `findVocoder`: the voice's own dsvocoder/ first, else the vocoder its dsconfig.yaml names, from
+  the user's vocoders folder; a missing one says which to install. `mismatch` catches a vocoder made
+  for other audio settings.
+- YAML through rapidyaml 0.16.0 (MIT, `cmake/rapidyaml`, SHA-256 checked): anchors and aliases are
+  refused, nesting capped, errors quiet. rapidyaml and Label's wrapper are one library that passes
+  nothing on, so linking it doesn't recompile JUCE and Tracktion inside the targets.
+- The app: `VocalEngine::isDiffSinger` / `getDiffSingerVoice` (cached, reloaded when dsconfig.yaml
+  changes), the voice chooser takes either kind, the track header shows the voice and either
+  **Needs vocoder…** (a button to choose the vocoders folder; the setting is `vocodersFolder`) or
+  **DiffSinger · Can't sing yet**. A DiffSinger track is silent until step 5.
+- **No project.json change:** a vocal track already keeps its voice as a folder path, and the kind
+  is read from the folder itself, so the planned migration wasn't needed.
+- **The vocoders folder is set from the track header, not a Preferences page:** Label has no
+  general Preferences page yet, and the header is where the problem shows. Easy to move later.
+- Not yet: checking each model's inputs and outputs (needs ONNX Runtime: step 5).
+- Tests: `tests/unit/DiffSingerVoiceTests.cpp` (11 cases), `tests/e2e/diffsinger-voice-test.mjs`
+  (17 checks, in run-all). Unit 149/149, UI 23/23, e2e vocal-test 27/27 (UTAU unchanged).
+
 **Step 4 built 6 Dec 2026** (branch `pc/m6-step4-inputs`), done before steps 1 to 3 because it
 needs no model and little memory while the owner works on the PC. `engine/vocal/diffsinger/Inputs`
 (Label's own code, written from the rules OpenUtau follows, read at its commit `08222cb`):

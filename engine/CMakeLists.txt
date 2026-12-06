@@ -102,6 +102,8 @@ target_sources(LabelApp PRIVATE
     vocal/english/English.cpp
     vocal/core/VocalPlugin.cpp
     vocal/core/VocalRenderer.cpp
+    vocal/diffsinger/Inputs.cpp
+    vocal/diffsinger/Voice.cpp
     vocal/utau/Kana.cpp
     vocal/utau/Phonemizer.cpp
     vocal/utau/Synthesizer.cpp
@@ -152,6 +154,7 @@ target_link_libraries(LabelApp
     PRIVATE
         label_world
         label_clap
+        label_yaml
         LabelEnglishData
         tracktion::tracktion_core
         tracktion::tracktion_engine
