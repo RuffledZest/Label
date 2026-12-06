@@ -400,6 +400,8 @@ export type DiffSingerVoice = {
   notice: string | null;
   /** The vocoder it sings through. error: not installed, or made for other audio settings. */
   vocoder: { name: string; path?: string; error: string | null } | null;
+  /** The Vocal Editor lanes this voice reacts to (others are hidden). Null if it didn't load. */
+  lanes: CurveName[] | null;
 };
 
 export type VocalState = {

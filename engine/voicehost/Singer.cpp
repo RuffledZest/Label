@@ -241,7 +241,10 @@ Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expressi
         offered["note_rest"] = bools ("note_rest", noteIn.rest, { 1, notesCount });
         offered["pitch"] = floats ("pitch", std::vector<float> ((size_t) frames, 60.0f), { 1, frames });
         offered["retake"] = bools ("retake", std::vector<bool> ((size_t) frames, true), { 1, frames });
-        offered["expr"] = floats ("expr", std::vector<float> ((size_t) frames, 1.0f), { 1, frames });
+        // The track's Auto pitch is the pitch model's expressiveness: 100% (the default) and above
+        // sing as the voice would, lower sings plainer.
+        const auto expressiveness = juce::jlimit (0.0f, 1.0f, expression.strength);
+        offered["expr"] = floats ("expr", std::vector<float> ((size_t) frames, expressiveness), { 1, frames });
         offered["spk_embed"] = speaker (f, (size_t) frames);
         sampling (offered, f.config, quality.pitchSteps, 1.0f);
 
@@ -278,6 +281,76 @@ Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expressi
         { "velocity", floats ("velocity", std::vector<float> ((size_t) frames, 1.0f), { 1, frames }) },
     };
 
+    // 3a. Expression curves (energy, breathiness, voicing, tension), if the voice's acoustic model
+    // takes any: the variance model predicts them from the pitch line, and Label's lanes are added.
+    const auto needsVariance = config.useEnergyEmbed || config.useBreathinessEmbed || config.useVoicingEmbed || config.useTensionEmbed;
+
+    if (needsVariance)
+    {
+        if (! voice.variance)
+            throw std::runtime_error ("The voice's acoustic model needs expression curves but it has no variance model.");
+
+        const auto& f = *voice.variance;
+
+        if (std::abs (f.config.mel.frameSeconds() - frame) > 1e-9)
+            throw std::runtime_error ("The voice's variance model uses another frame length than its acoustic model; Label can't use it yet.");
+
+        const auto words = ds::wordDivisions (grid, p);
+        std::map<std::string, Tensor> in {
+            { "tokens", ints ("tokens", ds::tokenize (grid.symbols, f.dictionary), { 1, tokensCount }) },
+            { "ph_dur", ints ("ph_dur", grid.durations, { 1, tokensCount }) },
+            { "word_div", ints ("word_div", words.div, { 1, n (words.div.size()) }) },
+            { "word_dur", ints ("word_dur", words.dur, { 1, n (words.dur.size()) }) },
+            { "languages", ints ("languages", languagesOf (grid.symbols, f), { 1, tokensCount }) },
+        };
+
+        for (auto& [name, t] : call (runtime, f.linguistic, in))
+            in[name] = std::move (t);
+
+        const std::pair<bool, const char*> predicted[] { { f.config.predictEnergy, "energy" }, { f.config.predictBreathiness, "breathiness" },
+                                                         { f.config.predictVoicing, "voicing" }, { f.config.predictTension, "tension" } };
+        int64_t count = 0;
+
+        for (const auto& [on, name] : predicted)
+        {
+            if (on)
+            {
+                in[name] = floats (name, std::vector<float> ((size_t) frames, 0.0f), { 1, frames });
+                ++count;
+            }
+        }
+
+        in["pitch"] = floats ("pitch", line, { 1, frames });
+        in["retake"] = bools ("retake", std::vector<bool> ((size_t) (frames * count), true), { 1, frames, count });
+        in["spk_embed"] = speaker (f, (size_t) frames);
+        sampling (in, f.config, quality.pitchSteps, 1.0f);
+
+        const auto outputs = call (runtime, f.model, in);
+        const auto curve = [&] (const char* name)
+        {
+            const auto it = outputs.find (std::string (name) + "_pred");
+            return it != outputs.end() ? valuesOf<float> (it->second) : std::vector<float> {};
+        };
+
+        ds::Variance v { curve ("energy"), curve ("breathiness"), curve ("voicing"), curve ("tension") };
+        ds::applyUserOffsets (v, grid, expression);
+
+        const std::pair<bool, std::pair<const char*, std::vector<float>*>> used[] {
+            { config.useEnergyEmbed, { "energy", &v.energy } }, { config.useBreathinessEmbed, { "breathiness", &v.breathiness } },
+            { config.useVoicingEmbed, { "voicing", &v.voicing } }, { config.useTensionEmbed, { "tension", &v.tension } } };
+
+        for (const auto& [on, what] : used)
+        {
+            if (! on)
+                continue;
+
+            if ((int64_t) what.second->size() != frames)
+                throw std::runtime_error (std::string ("The voice's variance model didn't predict the ") + what.first + " curve its acoustic model needs.");
+
+            offered[what.first] = floats (what.first, *what.second, { 1, frames });
+        }
+    }
+
     const auto maxDepth = (float) (config.useContinuousAcceleration ? config.maxDepth : config.maxDepth / 1000.0);
     const auto depth = quality.depth < 0 ? maxDepth : juce::jmin (quality.depth, maxDepth > 0 ? maxDepth : 1.0f);
     sampling (offered, config, quality.acousticSteps, depth);
@@ -299,6 +372,26 @@ Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expressi
     out.audio = valuesOf<float> (wave);
     out.sampleRate = vocoder.mel.sampleRate;
     out.seconds.vocoder = seconds (clock);
+
+    // The Volume lane: through the energy curve when the voice has one (above), else as plain gain,
+    // interpolated per frame so it moves smoothly.
+    if (! config.useEnergyEmbed && ! expression[vocal::Param::volume].isEmpty())
+    {
+        const auto& volume = expression[vocal::Param::volume];
+        const auto gainOf = [] (float db) { return db <= -96.0f ? 0.0f : std::pow (10.0f, db / 20.0f); };
+        const auto samplesPerFrame = juce::jmax (1, (int) std::lround (out.sampleRate * frame));
+
+        for (size_t i = 0; i < out.audio.size(); i += (size_t) samplesPerFrame)
+        {
+            const auto t0 = grid.start + (double) i / out.sampleRate;
+            const auto g0 = gainOf (volume.valueAt (t0));
+            const auto g1 = gainOf (volume.valueAt (t0 + frame));
+            const auto end = juce::jmin (out.audio.size(), i + (size_t) samplesPerFrame);
+
+            for (auto j = i; j < end; ++j)
+                out.audio[j] *= g0 + (g1 - g0) * (float) (j - i) / (float) samplesPerFrame;
+        }
+    }
 
     out.start = grid.start;
     out.frameSeconds = frame;

@@ -598,3 +598,74 @@ TEST_CASE ("DiffSinger on a vocal track: a real voice sings (LABEL_DIAGNOSE_DS)"
     CHECK (phonemes[0].begin < 1.0);
     CHECK (phonemes[0].begin > 0.8);
 }
+
+namespace
+{
+    /** A singer that sings instantly: a constant level (0.1 for drafts, 0.5 in full) for the
+        phrase's length, and counts what it was asked for. */
+    class CountingSinger final : public vocal::PhraseSinger
+    {
+    public:
+        mutable std::atomic<int> drafts { 0 }, fulls { 0 };
+
+        juce::String identity() const override    { return "counting"; }
+
+        vocal::RenderedPhrase sing (const vocal::Phrase& phrase, const vocal::Expression&, vocal::RenderQuality quality,
+                                    juce::StringArray&, juce::String&, const std::atomic<bool>*) const override
+        {
+            juce::Thread::sleep (150); // long enough to see "not ready" while it renders
+            (quality == vocal::RenderQuality::full ? fulls : drafts)++;
+
+            vocal::RenderedPhrase out;
+            out.start = phrase.front().start;
+            const auto samples = (int) ((phrase.back().end - out.start) * vocal::voiceSampleRate);
+            out.audio.setSize (1, samples);
+            juce::FloatVectorOperations::fill (out.audio.getWritePointer (0), quality == vocal::RenderQuality::full ? 0.5f : 0.1f, samples);
+            out.pitch.assign ((size_t) (samples / (vocal::voiceSampleRate * vocal::framePeriodMs / 1000.0)), 60.0f);
+            out.basePitch = out.pitch;
+            return out;
+        }
+    };
+
+    float levelAt (vocal::TrackRenderer& r, double from, double to)
+    {
+        juce::AudioBuffer<float> out (1, (int) ((to - from) * 44100.0));
+        out.clear();
+        r.render (from, 44100.0, out, 0, out.getNumSamples());
+        return out.getRMSLevel (0, 0, out.getNumSamples());
+    }
+}
+
+TEST_CASE ("Render quality: drafts play until full renders replace them; an export waits only for full ones")
+{
+    auto singer = std::make_shared<CountingSinger>();
+    const vocal::Phrase notes { { 1.0, 1.5, 60, "a" }, { 1.5, 2.0, 62, "a" } };
+    vocal::TrackRenderer renderer;
+
+    // Editing: a draft.
+    renderer.setScore (singer, notes, {}, vocal::RenderQuality::draft);
+    REQUIRE (waitFor ([&] { return renderer.getStatus().isReady() && renderer.getStatus().phrases == 1; }, 10000));
+    CHECK (singer->drafts == 1);
+    CHECK (levelAt (renderer, 1.1, 1.9) == doctest::Approx (0.1f).epsilon (0.01));
+
+    // Exporting: full quality is wanted, so the track isn't ready yet, but the draft keeps playing.
+    renderer.setScore (singer, notes, {}, vocal::RenderQuality::full);
+    CHECK_FALSE (renderer.getStatus().isReady());
+    CHECK (levelAt (renderer, 1.1, 1.9) == doctest::Approx (0.1f).epsilon (0.01));
+    REQUIRE (waitFor ([&] { return renderer.getStatus().isReady(); }, 10000));
+    CHECK (singer->fulls == 1);
+    CHECK (levelAt (renderer, 1.1, 1.9) == doctest::Approx (0.5f).epsilon (0.01));
+
+    // Back to editing: the full render stays, nothing is sung again.
+    renderer.setScore (singer, notes, {}, vocal::RenderQuality::draft);
+    CHECK (renderer.getStatus().isReady());
+    juce::Thread::sleep (300);
+    CHECK (singer->drafts == 1);
+    CHECK (singer->fulls == 1);
+    CHECK (levelAt (renderer, 1.1, 1.9) == doctest::Approx (0.5f).epsilon (0.01));
+
+    // An edit sings the changed phrase as a draft again.
+    renderer.setScore (singer, { { 1.0, 1.5, 60, "a" }, { 1.5, 2.0, 64, "a" } }, {}, vocal::RenderQuality::draft);
+    REQUIRE (waitFor ([&] { return renderer.getStatus().isReady(); }, 10000));
+    CHECK (singer->drafts == 2);
+}

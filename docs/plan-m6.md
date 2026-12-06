@@ -64,6 +64,28 @@ points Label at folders he installed.
 
 ## Progress
 
+**Step 6 built 6 Dec 2026** (branch `pc/m6-step6-editor`): the Vocal Editor on DiffSinger voices.
+
+- **Drafts while editing, full quality on export.** Draft = 6 acoustic and 4 pitch steps (a 4.3 s
+  phrase in 2.6 s, faster than real time), full = 20 and 10. Quality is not part of a phrase's cache
+  key: each finished phrase remembers its quality; an export asks for full
+  (`VocalEngine::setRenderQuality`), waits only for full renders (up to 10 minutes) while the drafts
+  keep playing, and afterwards the full renders stay. A worse render never replaces a better one.
+- **Variance model** for voices that have one (energy, breathiness, voicing, tension predicted from
+  the pitch line, Label's lanes added on top). Written from OpenUtau's inputs; not heard yet, since
+  Adachi Rei DS has no variance model.
+- **Volume lane** on a voice without an energy curve is plain gain (-12 dB came out -11.7 dB).
+- **Lanes the voice can't use are hidden** (Adachi Rei DS: Volume, Gender, Velocity).
+- **Auto pitch** is the pitch model's expressiveness on DiffSinger voices; the inspector says so.
+- Checked in the app: the pitch line from the voice's pitch model, phonemes above the notes, the
+  waveform, the lane tabs.
+- Not done: auditions while dragging a note (a DiffSinger phrase takes seconds, so it would lag);
+  a Voicing lane (no voice here uses voicing); keeping each model's results in the helper (a curve
+  edit reruns the whole phrase, a few seconds as a draft).
+- Tests: render quality with a stand-in singer (exact), the Volume lane on the real voice, lanes in
+  the e2e. Unit 163/163; e2e DiffSinger 18/18, vocal 27/27, M4 editor 45/45, piano roll 9/9,
+  export 19/19.
+
 **Step 5 built 6 Dec 2026** (branch `pc/m6-step5-singing`): **DiffSinger voices sing in Label.**
 
 - `engine/voicehost/Singer`: the model chain in the helper (phonemes, duration fitted to the notes,

@@ -124,7 +124,11 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
   // ---- Vocal Editor ---------------------------------------------------------
   /** "pitch": the grid draws the pitch line instead of notes. */
   const [tool, setTool] = useState<"notes" | "pitch">("notes");
-  const [lane, setLane] = useState<LaneParam | "velocity">(vocal ? "volume" : "velocity");
+  const [chosenLane, setLane] = useState<LaneParam | "velocity">(vocal ? "volume" : "velocity");
+  // A DiffSinger voice reacts only to some lanes (e.g. no Tension or Breath): the rest are hidden.
+  const voice = track.vocal?.voice;
+  const usable = (name: LaneParam) => voice?.kind !== "diffsinger" || voice.lanes === null || voice.lanes.includes(name);
+  const lane: LaneParam | "velocity" = chosenLane === "velocity" || usable(chosenLane) ? chosenLane : "volume";
   const view = useVocalView(vocal ? track.vocal?.view : undefined);
   // The grid's x axis is the clip's content beats; the rendered view is in timeline seconds.
   const toBeat = useCallback((seconds: number) => (seconds - clip.start) / secondsPerBeat + regionStart, [clip.start, secondsPerBeat, regionStart]);
@@ -745,7 +749,7 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
       {/* Lanes under the grid, scrolled with it: velocity, and on vocal tracks the expression curves */}
       {vocal && (
         <div className="pr-lane-tabs" role="tablist" aria-label="Lane">
-          {(["volume", "gender", "tension", "breath", "velocity"] as const).map((name) => (
+          {(["volume", "gender", "tension", "breath", "velocity"] as const).filter((name) => name === "velocity" || usable(name)).map((name) => (
             <button key={name} type="button" role="tab" aria-selected={lane === name} onClick={() => setLane(name)}>
               {name === "velocity" ? "Velocity" : LANES[name].name}
             </button>

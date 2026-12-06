@@ -5,6 +5,7 @@
 
 #include "voicehost/VoiceHost.h"
 
+#include <map>
 #include <thread>
 
 #if JUCE_WINDOWS
@@ -407,13 +408,26 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
 
     VoiceHost host;
 
-    for (const auto& [label, acousticSteps, pitchSteps] : { std::tuple { "full", 20, 10 }, std::tuple { "draft", 4, 3 } })
+    std::map<std::string, float> rmsOf;
+
+    for (const auto& [label, acousticSteps, pitchSteps, volumeDb] : { std::tuple { "full", 20, 10, 0.0 }, std::tuple { "draft", 6, 4, 0.0 },
+                                                                      std::tuple { "draft-12dB", 6, 4, -12.0 } })
     {
         auto r = request (ids::sing);
         r.setProperty (ids::voice, voicePath, nullptr);
         r.setProperty (ids::language, "ja", nullptr);
         r.setProperty (ids::acousticSteps, acousticSteps, nullptr);
         r.setProperty (ids::pitchSteps, pitchSteps, nullptr);
+
+        if (volumeDb != 0.0)
+        {
+            // The Volume lane across the whole phrase: Adachi Rei DS has no energy curve, so it is plain gain.
+            const double points[] { 0.0, volumeDb, 10.0, volumeDb };
+            juce::ValueTree curve (ids::curve);
+            curve.setProperty (ids::param, "volume", nullptr);
+            curve.setProperty (ids::data, juce::MemoryBlock (points, sizeof (points)), nullptr);
+            r.appendChild (curve, nullptr);
+        }
 
         for (const auto& n : line)
         {
@@ -455,6 +469,11 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
         CHECK (samples > rate * 4.0);
         CHECK (peak > 0.01f);
 
+        double sum = 0;
+        for (int i = 0; i < samples; ++i)
+            sum += (double) s[i] * s[i];
+        rmsOf[label] = (float) std::sqrt (sum / juce::jmax (1, samples));
+
         juce::AudioBuffer<float> buffer (1, samples);
         buffer.copyFrom (0, 0, s, samples);
         const auto file = out.getChildFile (juce::String ("sakura-") + label + ".wav");
@@ -469,4 +488,9 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
         }
         MESSAGE ("wrote " << file.getFullPathName());
     }
+
+    // Diffusion starts from noise, so two renders differ a little; -12 dB is a quarter of the level.
+    const auto drop = 20.0 * std::log10 (rmsOf["draft-12dB"] / rmsOf["draft"]);
+    MESSAGE ("Volume lane at -12 dB: the phrase came out " << juce::String (drop, 1) << " dB");
+    CHECK (drop == doctest::Approx (-12.0).epsilon (0.1));
 }

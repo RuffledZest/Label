@@ -59,6 +59,7 @@ try {
 
   let v = await waitFor(row, (x) => x?.kind === "diffsinger" && x?.vocoder);
   check("the track's state says DiffSinger", v?.kind === "diffsinger", JSON.stringify(v));
+  check("the voice reacts to the pitch and volume lanes only (its model takes no other curve)", JSON.stringify(v?.lanes) === JSON.stringify(["pitch", "volume"]), JSON.stringify(v?.lanes));
   check("no vocoders folder: the vocoder is reported missing", (v?.vocoder?.error ?? "").includes("\"test_vocoder\", which isn't installed"), v?.vocoder?.error ?? "");
   const name = await waitFor(() => text(".track-voice-name"), (t) => t === "Test DiffSinger");
   check("the header shows the voice's name", name === "Test DiffSinger", String(name));
