@@ -85,7 +85,9 @@ try {
     second[1].role === "assistant" && second[1].content[0].type === "thinking" && second[1].content[0].signature === "sig-1"
       && second[2].content[0].type === "tool_result" && JSON.parse(second[2].content[0].content).ok === true,
     JSON.stringify(second[1].content[0]));
-  check("the system prompt tells the AI about beats and Label's tools", /beats/.test(first.body.system) && /get_song/.test(first.body.system));
+  const instructions = first.body.system?.[0];
+  check("the system prompt tells the AI about beats and Label's tools", /beats/.test(instructions?.text) && /get_song/.test(instructions?.text));
+  check("…as a cache point every chat shares", instructions?.cache_control?.type === "ephemeral");
 
   // What happened to the song: one undo step for all of it.
   let s = await state();
