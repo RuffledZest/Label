@@ -19,6 +19,18 @@ import { scenarios } from "./scenarios.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
+// US$ per million tokens: [input, cache read, cache write (5 minutes), output]. Anthropic's list
+// prices (Dec 2026); the Console's Usage page is what's actually billed.
+const prices = {
+  "claude-opus-5-5": [4, 0.2, 5, 20],
+  "claude-sonnet-5-5": [2, 0.1, 2.5, 10],
+};
+const costOf = (u, model) => {
+  const p = prices[model];
+  return p && u ? (u.input * p[0] + u.cacheRead * p[1] + u.cacheWrite * p[2] + u.output * p[3]) / 1e6 : null;
+};
+const addUsage = (a, b) => b ? { input: a.input + b.input, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, output: a.output + b.output } : a;
+
 export async function runEvals({ mode = "mock", only = null, log = console.log } = {}) {
   if (mode === "real" && !process.argv.includes("--yes-it-costs"))
     throw new Error("A real run sends every scenario to your AI provider and costs money: add --yes-it-costs.");
@@ -27,6 +39,7 @@ export async function runEvals({ mode = "mock", only = null, log = console.log }
   const saved = (await app.send({ type: "ai.settings" })).settings;
   const ai = mode === "real" ? null : await startMockAi();
   const report = { mode, when: new Date().toISOString(), provider: null, scenarios: [] };
+  let model = null;
 
   await app.evaluate(`(() => {
     window.__ai = [];
@@ -49,6 +62,7 @@ export async function runEvals({ mode = "mock", only = null, log = console.log }
     }
     const settings = (await app.send({ type: "ai.settings" })).settings;
     report.provider = ai ? "stand-in AI" : `${settings.protocol} ${settings.model} @ ${settings.baseUrl}`;
+    model = ai ? null : settings.model;
     if (!ai && !settings.hasKey && settings.protocol === "anthropic") throw new Error("No key is saved for the configured provider.");
 
     for (const sc of scenarios.filter((s) => !only || s.name.includes(only))) {
@@ -91,9 +105,12 @@ export async function runEvals({ mode = "mock", only = null, log = console.log }
 
       const failedCalls = tools.filter((t) => !t.ok).length;
       const result = { name: sc.name, request: sc.request, passed: checks.filter((c) => c.pass).length, of: checks.length, checks,
-                       calls: tools.length, failedCalls, seconds: +((Date.now() - started) / 1000).toFixed(1), answer: run.text };
+                       calls: tools.length, failedCalls, seconds: +((Date.now() - started) / 1000).toFixed(1), answer: run.text,
+                       usage: done?.usage ?? null, dollars: costOf(done?.usage, model) };
       report.scenarios.push(result);
-      log(`${result.passed === result.of ? "PASS" : "FAIL"}  ${sc.name}: ${result.passed}/${result.of} checks, ${result.calls} calls (${failedCalls} failed), ${result.seconds} s`);
+      const cost = result.usage ? `, ${result.usage.input + result.usage.cacheRead + result.usage.cacheWrite} in / ${result.usage.output} out tokens`
+                                  + (result.dollars != null ? ` ≈ $${result.dollars.toFixed(4)}` : "") : "";
+      log(`${result.passed === result.of ? "PASS" : "FAIL"}  ${sc.name}: ${result.passed}/${result.of} checks, ${result.calls} calls (${failedCalls} failed), ${result.seconds} s${cost}`);
       for (const c of checks.filter((c) => !c.pass))
         log(`        ✕ ${c.name}${c.detail ? "  " + c.detail : ""}`);
     }
@@ -110,10 +127,12 @@ export async function runEvals({ mode = "mock", only = null, log = console.log }
 
   const total = report.scenarios.reduce((s, x) => s + x.passed, 0), of = report.scenarios.reduce((s, x) => s + x.of, 0);
   report.score = `${total}/${of}`;
+  report.usage = report.scenarios.reduce((u, x) => addUsage(u, x.usage), { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
+  report.dollars = model ? costOf(report.usage, model) : null;
   fs.mkdirSync(path.join(here, "results"), { recursive: true });
   const file = path.join(here, "results", `${report.when.replace(/[:.]/g, "-")}-${mode}.json`);
   fs.writeFileSync(file, JSON.stringify(report, null, 2));
-  log(`score ${report.score} (${report.provider}); report: ${file}`);
+  log(`score ${report.score} (${report.provider})${report.dollars != null ? `, about $${report.dollars.toFixed(3)}` : ""}; report: ${file}`);
   return report;
 }
 

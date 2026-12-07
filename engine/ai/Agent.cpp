@@ -295,6 +295,7 @@ void Agent::run (juce::String text, juce::var focus)
         }
     };
 
+    Usage spent;   // over every round of this request, for ai.done (what it cost)
     for (int round = 0; error.isEmpty() && ! cancel.load(); ++round)
     {
         if (round >= maxRounds)
@@ -304,6 +305,7 @@ void Agent::run (juce::String text, juce::var focus)
         }
 
         const auto turn = conversation->next (onText, cancel);
+        spent += turn.usage;
         emit ("ai.text", object ({ { "text", turn.text } }));
         {
             const std::scoped_lock sl (chatLock);
@@ -398,6 +400,9 @@ void Agent::run (juce::String text, juce::var focus)
         done.getDynamicObject()->setProperty ("error", error);
     if (refused)
         done.getDynamicObject()->setProperty ("refused", true);
+    if (spent.any())
+        done.getDynamicObject()->setProperty ("usage", object ({ { "input", spent.input }, { "cacheRead", spent.cacheRead },
+                                                                 { "cacheWrite", spent.cacheWrite }, { "output", spent.output } }));
 
     {
         // The chat as it now stands, for saving with the song; and a song opened meanwhile gets
