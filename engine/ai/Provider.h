@@ -32,6 +32,7 @@ struct ProviderSettings
     juce::String model;      // e.g. claude-opus-5-5
     juce::String effort;     // Anthropic: low/medium/high/xhigh/max (empty: the model's default)
     int maxTokens = 64000;
+    bool fallback = true;    // Anthropic: retry a safety decline on another Claude model (server-side)
 };
 
 /** The defaults Label offers for a protocol (base URL, model). */

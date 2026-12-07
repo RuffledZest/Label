@@ -38,6 +38,7 @@ target_sources(LabelTests PRIVATE
     unit/UndoHistoryTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test
+    ${CMAKE_SOURCE_DIR}/engine/ai/Agent.cpp
     ${CMAKE_SOURCE_DIR}/engine/ai/Keys.cpp
     ${CMAKE_SOURCE_DIR}/engine/ai/Provider.cpp
     ${CMAKE_SOURCE_DIR}/engine/ai/Tools.cpp

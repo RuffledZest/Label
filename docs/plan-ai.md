@@ -19,12 +19,33 @@ tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice
   it). Deleting a track or clip the AI didn't make in this turn is refused as `needsConfirmation`
   unless the client asked the user (`confirmDeletes`). Tests: tests/unit/AiToolsTests.cpp (a fake
   Session), tests/e2e/ai-tools-test.mjs (the real one; breaking the turn grouping fails it).
-- **Step 2 in progress:** `engine/ai/Provider` (Anthropic Messages API and OpenAI-compatible chat,
+- **Step 2 built (7 Dec 2026):** `engine/ai/Provider` (Anthropic Messages API and OpenAI-compatible chat,
   streamed; each conversation keeps its history in its provider's own format, so Anthropic's
   thinking blocks go back unchanged; overloaded/rate-limited requests tried twice more; errors in
   words), `engine/ai/Keys` (Windows Credential Manager, macOS Keychain; Linux keeps the key until
   Label closes for now). Anthropic defaults: Claude Opus 5.5, effort medium, API version
   2026-10-21, server-side refusal fallback (`fallbacks: "default"`) on the current Claude models.
+- **Step 3 built (7 Dec 2026):** `engine/ai/Agent` runs the conversation on its own thread (tools
+  hop to the message thread; Stop, or Label closing, never leaves it waiting there): the user's
+  request, the AI's tool calls (one undo step for the request), results back, up to 25 rounds;
+  asks the user (`ai.confirm`) before deleting their own work; events ai.text/tool/confirm/done/busy.
+  Session: settings in Label's preferences (aiProtocol, aiBaseUrl, aiModel, aiEffort, aiFallback),
+  the key under `<protocol>@<host:port>` in the credential store (so a test's local stand-in never
+  touches the user's real key), commands ai.settings/setSettings/setKey/ask/stop/confirm/newChat.
+  The chat panel (`ui/src/assistant`): docked on the right (Assistant in the transport bar), the
+  answer streaming in, a plain record of each change under it (describeTool), Keep it / Delete
+  questions, Stop, "Undo these changes", New chat, and its settings (provider, address, model,
+  effort, the fallback, the key; it says where the key is kept). Tests: tests/e2e/mock-ai.mjs (a
+  local stand-in speaking both protocols, streamed), ai-assistant-test.mjs (the engine loop: what
+  Label sends, thinking blocks back unchanged, one undo, the question, Stop, a refused key,
+  OpenAI-compatible), ai-panel-test.mjs (the panel used with clicks and typing), tests/ui/assistant.test.ts.
+  - *Found on the way:* the panel read its settings once at launch, so the form could show an old
+    address; a test then saved its stand-in key under the real Anthropic address and one request
+    with that fake key reached api.anthropic.com (refused, 401). Fixed: the panel reads its settings
+    whenever it or its settings open, and the test stops before typing a key unless the form shows
+    the stand-in's address. The fake key was removed from Credential Manager.
+  - Known limit: while a request runs, the user's own edits join the AI's undo step (the turn is
+    open); the panel shows the assistant is working.
 
 ## How it works
 
@@ -61,7 +82,34 @@ tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice
    calls tools, the song appears, one undo removes it).
 4. **MCP helper:** `LabelMCP` (tools/list, tools/call), Preferences switch, an e2e test that speaks
    MCP to it against a running Label.
-5. **Done when:** with a real provider, "make a 4-bar loop at 90 BPM: a bass line, chords and a vocal
+5. **The music harness** (owner, 7 Dec: "a proper tool, not a fancy thing"). A musician knows what
+   they want and asks in a sentence: a small fix they forgot ("the second chorus needs more
+   bass"), a reference or an idea, a sum ("double the tempo, keep the notes where they are"), or
+   a fix for a song that is done but doesn't feel right, which may mean changing many things at
+   once. The AI must do that well with whatever model the user brings, and never lose or mess up
+   their work. So:
+   - *Context with every request:* a compact song summary (tempo, time signature, key and scale
+     Label works out, tracks, clips by bar), what the user is looking at (selection, the clip open
+     in the editor, the playhead, the loop range), so "this", "here" and "the chorus" mean
+     something without a round trip.
+   - *Precise and bulk tools, maths in Label:* edit notes by adding, changing and removing (not
+     resending a whole clip); transform notes (transpose by semitones or by scale steps, quantize
+     with a strength, shift in time, scale velocity, set lengths, keep in key) on one clip, the
+     selection or a bar range across tracks; read a clip's analysis (range, rhythm, chords by
+     bar); duplicate or move a bar range across tracks (arrangement); list and choose voices.
+     Every change reports exactly what it changed.
+   - *Safety:* one undo step per request (already), nothing of the user's deleted without asking
+     (already), transforms only touch what they are aimed at, and a change that would touch more
+     than the request named says so.
+   - *Long chats:* the conversation stays append-only (Anthropic's thinking blocks require it),
+     with prompt caching of the tools and instructions; a very long chat starts afresh from a
+     summary. The chat is kept with the song.
+   - *Measured, not hoped:* an evaluation set (tests/ai-evals): realistic requests on starting
+     songs, each checked on the resulting song (the right change, notes in key, nothing of the
+     user's lost, no wasted calls). It runs against the stand-in AI on every change to the
+     harness, and on real models (Claude, an OpenAI-compatible one, a local one) when the owner
+     says (it costs API money); instructions and tools are tuned until the scores are good.
+6. **Done when:** with a real provider, "make a 4-bar loop at 90 BPM: a bass line, chords and a vocal
    singing 'la la la'" builds it in Label and one undo removes it; the same request from Claude Code
    through LabelMCP works too.
 

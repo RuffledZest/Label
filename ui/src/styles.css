@@ -67,6 +67,8 @@ dd {
 
 .shell {
   display: grid;
+  /* Never wider than the window, whatever a row's content would like. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
 }
@@ -84,6 +86,26 @@ dd {
 .shell[data-editor-expanded="true"] > .arrange {
   visibility: hidden;
   overflow: hidden;
+}
+
+/* With the assistant open, it takes a column on the right, between the transport bar and the
+   status bar; everything else stays in the first column. */
+.shell[data-assistant="true"] {
+  grid-template-columns: minmax(0, 1fr) clamp(18rem, 26vw, 24rem);
+}
+
+.shell[data-assistant="true"] > * {
+  grid-column: 1;
+}
+
+.shell[data-assistant="true"] > .transport-bar,
+.shell[data-assistant="true"] > .status-bar {
+  grid-column: 1 / -1;
+}
+
+.shell[data-assistant="true"] > .assistant {
+  grid-column: 2;
+  grid-row: 2 / -2;
 }
 
 .shell-message {

@@ -12,6 +12,8 @@
 #include "daw/Recovery.h"
 #include "daw/Takes.h"
 #include "daw/Vocals.h"
+#include "ai/Agent.h"
+#include "ai/AgentPipe.h"
 #include "ai/Tools.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -241,6 +243,18 @@ private:
     static constexpr juce::uint32 aiTurnIdleMs = 60000;
     juce::String startAiTurn (const juce::var& command);
     void endAiTurn();
+
+    // The chat panel's assistant (step 3): its settings live in Label's preferences, its key in
+    // the system's credential store (ai/Keys), never here.
+    ai::ProviderSettings aiSettings();
+    static juce::String aiKeyName (const ai::ProviderSettings&);
+    juce::var describeAiSettings();
+    void handleAssistant (const juce::String& type, const juce::var& command, Reply);
+    // Last of the AI members: destroyed first, so its worker stops before the runner goes.
+    std::unique_ptr<ai::Agent> agent;
+    // LabelMCP's door (open only while the user lets agents in); destroyed before the agent.
+    std::unique_ptr<ai::AgentPipe> agentPipe;
+    static juce::File mcpHelper();
     bool wasPlaying = false;
 
     te::LevelMeasurer::Client meterClient;

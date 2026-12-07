@@ -97,6 +97,49 @@ else()
     set_target_properties(LabelVoiceHost PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
 endif()
 
+# LabelMCP: the helper a user's own AI agent starts to use Label's tools (docs/plan-ai.md step 4).
+# Speaks MCP on stdin/stdout and passes tool calls to the running Label over a named pipe.
+juce_add_console_app(LabelMCP
+    PRODUCT_NAME "${LABEL_PRODUCT_name}MCP"
+    VERSION "${LABEL_PRODUCT_version}"
+    COMPANY_NAME "${LABEL_PRODUCT_company}")
+
+target_sources(LabelMCP PRIVATE mcp/Main.cpp ai/Tools.cpp)
+target_include_directories(LabelMCP PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(LabelMCP PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    LABEL_PRODUCT_NAME="${LABEL_PRODUCT_name}"
+    LABEL_PRODUCT_VERSION="${LABEL_PRODUCT_version}")
+target_link_libraries(LabelMCP
+    PRIVATE
+        juce::juce_core
+        juce::juce_data_structures
+        juce::juce_events
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+if(MSVC)
+    target_compile_options(LabelMCP PRIVATE /utf-8)
+endif()
+
+# Next to the app (or in its bundle's Contents/Helpers on macOS), where the assistant's settings
+# point the user's agent.
+function(label_ship_mcp target)
+    if(APPLE)
+        set(where "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Helpers")
+    else()
+        set(where "$<TARGET_FILE_DIR:${target}>")
+    endif()
+    set(copy_all
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${where}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:LabelMCP>" "${where}")
+    add_custom_command(TARGET ${target} POST_BUILD ${copy_all} VERBATIM)
+    add_custom_target(${target}_McpCopy ALL ${copy_all} VERBATIM)
+    add_dependencies(${target}_McpCopy LabelMCP)
+    add_dependencies(${target} ${target}_McpCopy)
+endfunction()
+
 # Puts the voice helper where voicehost::helperExecutable() looks: next to the executable, or in
 # the app bundle's Contents/Helpers on macOS. Copied both when the target relinks and when only
 # the helper changed (the plugin helper's lesson: a post-build step alone left a stale copy).
@@ -138,6 +181,7 @@ juce_add_gui_app(LabelApp
     NEEDS_WEBVIEW2 TRUE)
 
 target_sources(LabelApp PRIVATE
+    ai/Agent.cpp
     ai/Keys.cpp
     ai/Provider.cpp
     ai/Tools.cpp
@@ -248,6 +292,7 @@ label_ship_lame(LabelApp)
 
 label_ship_plugin_host(LabelApp)
 label_ship_voice_host(LabelApp)
+label_ship_mcp(LabelApp)
 
 # ---- Label Vocal: the vocal engine as a plugin for other DAWs (M7, docs/plan-m7.md) ----------
 if(LABEL_BUILD_PLUGIN)

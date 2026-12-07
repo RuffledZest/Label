@@ -1,0 +1,72 @@
+// What the assistant did, in a line a musician reads (the chat panel's activity list). The AI's
+// own words come separately; this is the plain record of each change, from the tool and its
+// arguments, so nothing it did is hidden behind its summary.
+
+type Args = Record<string, unknown>;
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const quoted = (v: unknown) => (str(v) ? `“${str(v)}”` : "");
+
+/** "Beat 8" → "bar 3" in 4/4: positions as a musician counts them (1-based bars). */
+export function barOf(beat: number, beatsPerBar = 4) {
+  const bar = Math.floor(beat / beatsPerBar) + 1;
+  const rest = beat - (bar - 1) * beatsPerBar;
+  return rest > 1e-6 ? `bar ${bar}, beat ${+(rest + 1).toFixed(2)}` : `bar ${bar}`;
+}
+
+const effectNames: Record<string, string> = {
+  eq: "EQ", compressor: "Compressor", limiter: "Limiter", reverb: "Reverb", delay: "Delay", filter: "Filter", pitch: "Pitch Shift",
+};
+
+export function describeTool(name: string, args: Args, beatsPerBar = 4): string {
+  switch (name) {
+    case "get_song": return "Looked at the song";
+    case "get_notes": return "Read a clip's notes";
+    case "get_effect": return "Looked at an effect";
+    case "set_tempo": return num(args.bpm) !== null ? `Set the tempo to ${num(args.bpm)} BPM` : "Set the tempo";
+    case "set_time_signature": return `Set the time signature to ${num(args.numerator) ?? "?"}/${num(args.denominator) ?? "?"}`;
+    case "add_track": {
+      const kind = str(args.kind) === "vocal" ? "vocal track" : str(args.kind) === "bus" ? "bus" : `${str(args.preset) || "instrument"} track`;
+      return `Added a ${kind}${quoted(args.name) ? " " + quoted(args.name) : ""}`;
+    }
+    case "rename_track": return `Renamed a track to ${quoted(args.name)}`;
+    case "delete_track": return "Deleted a track";
+    case "add_midi_clip": {
+      const start = num(args.start_beat), length = num(args.length_beats);
+      const bars = length !== null ? +(length / beatsPerBar).toFixed(2) : null;
+      return `Added a clip${start !== null ? ` at ${barOf(start, beatsPerBar)}` : ""}${bars !== null ? `, ${bars} bar${bars === 1 ? "" : "s"} long` : ""}`;
+    }
+    case "set_notes": {
+      const notes = Array.isArray(args.notes) ? args.notes.length : 0;
+      return `Wrote ${notes} note${notes === 1 ? "" : "s"}`;
+    }
+    case "set_lyrics": return `Set the lyrics ${quoted(args.text)}`;
+    case "set_language": return `Made a vocal sing in ${str(args.language) === "en" ? "English" : "Japanese"}`;
+    case "move_clip": return num(args.start_beat) !== null ? `Moved a clip to ${barOf(num(args.start_beat)!, beatsPerBar)}` : "Moved a clip";
+    case "delete_clip": return "Deleted a clip";
+    case "set_volume": {
+      const db = num(args.db);
+      const what = str(args.track_id) === "master" ? "the master volume" : "a track's volume";
+      return `Set ${what}${db !== null ? ` to ${db > 0 ? "+" : ""}${db} dB` : ""}`;
+    }
+    case "set_pan": {
+      const pan = num(args.pan);
+      if (pan === null) return "Panned a track";
+      if (Math.abs(pan) < 0.005) return "Panned a track to the centre";
+      return `Panned a track ${Math.round(Math.abs(pan) * 100)}% ${pan < 0 ? "left" : "right"}`;
+    }
+    case "set_mute": return args.on ? "Muted a track" : "Unmuted a track";
+    case "set_solo": return args.on ? "Soloed a track" : "Unsoloed a track";
+    case "add_effect": return `Added ${effectNames[str(args.effect)] ?? "an effect"}${str(args.track_id) === "master" ? " to the master" : ""}`;
+    case "set_effect_param": return "Adjusted an effect";
+    case "remove_effect": return "Removed an effect";
+    case "add_send": return str(args.bus_id) ? "Sent a track to a bus" : "Sent a track to a new bus";
+    case "play": return "Started playback";
+    case "stop": return "Stopped playback";
+    default: return `Used ${name.replace(/_/g, " ")}`;
+  }
+}
+
+/** Reading tools don't change the song: the activity list leaves them out. */
+export const readsOnly = (name: string) => name === "get_song" || name === "get_notes" || name === "get_effect";
