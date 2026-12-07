@@ -170,6 +170,13 @@ namespace
 
         juce::var history() const override    { return messages; }
 
+        void restore (const juce::var& history) override
+        {
+            messages.clear();
+            if (auto* list = history.getArray())
+                messages.addArray (*list);
+        }
+
         Turn next (const std::function<void (const juce::String&)>& onText, const std::atomic<bool>& cancel) override
         {
             auto body = object();
@@ -239,7 +246,10 @@ namespace
                 if (response.error.isNotEmpty())
                     turn.error = response.error;
                 else if (response.status != 200)
+                {
                     turn.error = describeFailure (response.status, response.body, "Anthropic");
+                    turn.tooLong = saysTooLong (response.status, response.body);
+                }
                 else if (streamError.isNotEmpty())
                     turn.error = "Anthropic stopped with an error: " + streamError.fromFirstOccurrenceOf (": ", false, false);
                 else if (! acc.finished())
@@ -309,6 +319,18 @@ namespace
 
         juce::var history() const override    { return messages; }
 
+        void restore (const juce::var& history) override
+        {
+            // Today's instructions first, then the saved conversation without its old ones.
+            const auto system = messages.getFirst();
+            messages.clear();
+            messages.add (system);
+            if (auto* list = history.getArray())
+                for (const auto& m : *list)
+                    if (m["role"].toString() != "system")
+                        messages.add (m);
+        }
+
         Turn next (const std::function<void (const juce::String&)>& onText, const std::atomic<bool>& cancel) override
         {
             auto body = object();
@@ -360,9 +382,15 @@ namespace
                 if (response.error.isNotEmpty())
                     turn.error = response.error;
                 else if (response.status != 200)
+                {
                     turn.error = describeFailure (response.status, response.body, provider);
+                    turn.tooLong = saysTooLong (response.status, response.body);
+                }
                 else if (streamError.isNotEmpty())
+                {
                     turn.error = provider + " stopped with an error: " + streamError;
+                    turn.tooLong = saysTooLong (400, streamError);
+                }
                 else if (! acc.finished())
                     turn.error = "The answer was cut off before it finished.";
 
@@ -380,6 +408,21 @@ namespace
         std::shared_ptr<Http> http;
         juce::Array<juce::var> toolList, messages;
     };
+}
+
+//==============================================================================
+bool saysTooLong (int status, const juce::String& body)
+{
+    if (status != 400 && status != 413)
+        return false;
+
+    const auto text = body.toLowerCase();
+    for (const auto* phrase : { "prompt is too long", "context_length_exceeded", "context length", "context window",
+                                "maximum context", "too many tokens", "exceeds the context", "request too large" })
+        if (text.contains (phrase))
+            return true;
+
+    return status == 413;
 }
 
 //==============================================================================

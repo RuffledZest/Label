@@ -2,18 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { on, send } from "../bridge/client";
 import type { AiSettings, ProjectState } from "../bridge/protocol";
 import { AssistantSettings } from "./AssistantSettings";
-import { describeTool, readsOnly } from "./describeTool";
+import { activityOf, entriesFrom, withNote, type Entry } from "./transcript";
 import "./assistant.css";
 
 // The AI assistant's chat panel (docs/plan-ai.md step 3), docked on the right. The engine runs the
 // conversation and the tools; this shows it: what you asked, the AI's answer as it streams, a
 // plain record of every change it made, questions before it deletes your work, Stop, and Undo.
 // It stays mounted while closed, so a request keeps running (and is shown) if you close it.
-
-type Activity = { line: string; ok: boolean; error?: string };
-type Entry =
-  | { kind: "user"; text: string }
-  | { kind: "assistant"; text: string; activity: Activity[]; done: boolean; error?: string; stopped?: boolean; refused?: boolean };
+// Each song keeps its own chat (in Label's app data, not in the song): opening a song shows its.
 
 const suggestions = [
   "Make a 4-bar bass line at 90 BPM",
@@ -47,6 +43,20 @@ export function Assistant({ open, project, selection, editorClip, onClose }: Pro
     if (open) send({ type: "ai.settings" }).then((r) => r.ok && setSettings(r.settings));
   }, [open, showSettings]);
 
+  // The open song's chat: at start, and whenever another song opens (the engine says ai.chat).
+  useEffect(() => {
+    const load = () => send({ type: "ai.chat" }).then((r) => {
+      if (r.ok) {
+        setEntries(entriesFrom(r.entries, beatsPerBar));
+        setQuestion(null);
+      }
+    });
+    load();
+    return on("ai.chat", load);
+    // Bars are counted at load time; a later time-signature change doesn't rewrite old lines.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // The engine's events: the answer streams into the last entry.
   useEffect(() => {
     const updateLast = (f: (e: Extract<Entry, { kind: "assistant" }>) => Entry) =>
@@ -58,10 +68,11 @@ export function Assistant({ open, project, selection, editorClip, onClose }: Pro
       on("ai.busy", ({ busy }) => setBusy(busy)),
       on("ai.text", ({ text }) => updateLast((e) => ({ ...e, text }))),
       on("ai.tool", (t) => {
-        if (readsOnly(t.name) && t.ok) return;
-        updateLast((e) => ({ ...e, activity: [...e.activity, { line: describeTool(t.name, t.args, beatsPerBar), ok: t.ok, error: t.error }] }));
+        const a = activityOf(t, beatsPerBar);
+        if (a) updateLast((e) => ({ ...e, activity: [...e.activity, a] }));
       }),
       on("ai.confirm", setQuestion),
+      on("ai.note", ({ text }) => setEntries((list) => withNote(list, text))),
       on("ai.done", (d) => {
         setQuestion(null);
         updateLast((e) => ({ ...e, done: true, error: d.error, stopped: d.stopped, refused: d.refused }));
@@ -155,6 +166,8 @@ export function Assistant({ open, project, selection, editorClip, onClose }: Pro
             {entries.map((e, i) =>
               e.kind === "user" ? (
                 <li key={i} className="assistant-user">{e.text}</li>
+              ) : e.kind === "note" ? (
+                <li key={i} className="assistant-note">{e.text}</li>
               ) : (
                 <li key={i} className="assistant-reply" aria-busy={!e.done}>
                   {e.text ? <p className="assistant-text">{e.text}</p> : !e.done && <p className="assistant-thinking">Working on it…</p>}

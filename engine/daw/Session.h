@@ -252,6 +252,9 @@ private:
     void handleAssistant (const juce::String& type, const juce::var& command, Reply);
     // Last of the AI members: destroyed first, so its worker stops before the runner goes.
     std::unique_ptr<ai::Agent> agent;
+    /** Keeps the assistant's chat with the song (app data, ai/Chat.h). */
+    void saveChat();
+    void chatFollowsSaveAs (const juce::File& before, bool wasUntitled);
     // LabelMCP's door (open only while the user lets agents in); destroyed before the agent.
     std::unique_ptr<ai::AgentPipe> agentPipe;
     static juce::File mcpHelper();

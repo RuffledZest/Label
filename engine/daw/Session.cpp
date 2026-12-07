@@ -1,4 +1,5 @@
 #include "daw/Session.h"
+#include "ai/Chat.h"
 #include "ai/Keys.h"
 #include "ai/Tools.h"
 #include "isolation/IsolatedPlugin.h"
@@ -6,6 +7,7 @@
 #include "daw/Sends.h"
 #include "daw/SongEnd.h"
 #include "daw/Log.h"
+#include "daw/AppFolders.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -69,11 +71,20 @@ namespace
 
     /** Leaves only the newest untitled bundle the recovery file points to; untitled
         songs from earlier sessions that weren't kept are just clutter. */
+    /** Where songs' assistant chats are kept (ai/Chat.h): app data, never the song's folder. */
+    juce::File chatsFolder()    { return localDataFolder().getChildFile ("Chats"); }
+
+    juce::File chatFileOf (const juce::File& bundle)    { return ai::chat::fileFor (chatsFolder(), bundle); }
+
     void cleanUpUntitledBundles (const std::optional<recovery::Snapshot>& keep)
     {
+        // An untitled song's name comes round again: its chat goes with it.
         for (const auto& dir : Project::untitledFolder().findChildFiles (juce::File::findDirectories, false, "*." LABEL_PROJECT_EXTENSION))
             if (! keep.has_value() || dir != keep->bundle)
+            {
+                chatFileOf (dir).deleteFile();
                 dir.deleteRecursively();
+            }
     }
 }
 
@@ -116,7 +127,12 @@ Session::Session (DawEngine& d, Emit e)
             return result;
         },
         [this] { endAiTurn(); },
-        [this] (const juce::Identifier& event, const juce::var& payload) { emit (event, payload); } });
+        [this] (const juce::Identifier& event, const juce::var& payload)
+        {
+            if (event == juce::Identifier ("ai.done"))
+                saveChat();
+            emit (event, payload);
+        } });
 
     // The user's own agents (LabelMCP), only if they let them in.
     agentPipe = std::make_unique<ai::AgentPipe> ([this] (const juce::String& type, const juce::var& command, std::function<void (juce::var)> reply)
@@ -199,6 +215,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
         {
             const auto oldBundle = project->getBundle();
             project.reset();
+            chatFileOf (oldBundle).deleteFile();
             oldBundle.deleteRecursively();
         }
     }
@@ -216,6 +233,13 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     edit.playInStopEnabled = true; // keep the graph running when stopped, so notes can be auditioned
     edit.getTransport().ensureContextAllocated();
     attachMeter();
+
+    // The assistant's chat about this song (a request still running for the last one stops).
+    if (agent != nullptr)
+    {
+        agent->loadChat (ai::chat::read (chatFileOf (project->getBundle()), project->getBundle()));
+        emit ("ai.chat", object ({}));
+    }
 
     lastSnapshotText.clear();
     lastRecoveryText.clear();
@@ -660,7 +684,6 @@ void Session::handleAssistant (const juce::String& type, const juce::var& c, Rep
         prefs.setValue ("aiEffort", c["effort"].toString().trim());
         prefs.setValue ("aiFallback", ! c.hasProperty ("fallback") || (bool) c["fallback"]);
         prefs.saveIfNeeded();
-        agent->reset();
         return reply (ok ({ { "settings", describeAiSettings() } }));
     }
 
@@ -675,7 +698,6 @@ void Session::handleAssistant (const juce::String& type, const juce::var& c, Rep
         else if (const auto problem = ai::keys::store (name, key); problem.isNotEmpty())
             return reply (fail (problem));
 
-        agent->reset();
         return reply (ok ({ { "settings", describeAiSettings() } }));
     }
 
@@ -702,11 +724,30 @@ void Session::handleAssistant (const juce::String& type, const juce::var& c, Rep
     {
         if (agent->isBusy())
             return reply (fail ("Stop the assistant first."));
-        agent->reset();
+        agent->newChat();
+        saveChat(); // an empty chat removes the song's file
         return reply (ok());
     }
 
+    if (type == "ai.chat")
+        return reply (ok ({ { "entries", agent->transcript() } }));
+
     reply (fail ("Unknown command: " + type));
+}
+
+void Session::saveChat()
+{
+    if (project != nullptr && agent != nullptr
+        && ! ai::chat::write (chatFileOf (project->getBundle()), project->getBundle(), agent->chat()))
+        logLine ("Couldn't save the assistant's chat for " + project->getBundle().getFullPathName());
+}
+
+void Session::chatFollowsSaveAs (const juce::File& before, bool wasUntitled)
+{
+    // The copy has the chat so far; an untitled song's is moved (its folder is gone).
+    saveChat();
+    if (wasUntitled && before != project->getBundle())
+        chatFileOf (before).deleteFile();
 }
 
 void Session::runTools (const juce::var& command, Reply reply)
@@ -864,9 +905,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (! c["path"].isString() || ! juce::File::isAbsolutePath (c["path"].toString()))
             return chooseAndSaveAs (std::move (reply));
 
+        const auto before = project->getBundle();
+        const auto wasUntitled = project->isUntitled();
         if (auto result = project->saveAs (juce::File (c["path"].toString())); result.failed())
             return reply (fail (result.getErrorMessage()));
 
+        chatFollowsSaveAs (before, wasUntitled);
         rememberFolder (project->getBundle());
         recovery::clear();
         lastRecoveryText.clear();
@@ -2392,9 +2436,12 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
         if (target == juce::File())
             return reply (ok ({ { "cancelled", true } }));
 
+        const auto before = project->getBundle();
+        const auto wasUntitled = project->isUntitled();
         if (auto result = project->saveAs (target); result.failed())
             return reply (fail (result.getErrorMessage()));
 
+        chatFollowsSaveAs (before, wasUntitled);
         rememberFolder (project->getBundle());
         recovery::clear();
         lastRecoveryText.clear();
