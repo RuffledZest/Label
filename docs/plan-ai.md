@@ -82,7 +82,14 @@ tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice
     The panel shows a note where that happened (`ai.note`).
   - Tests: tests/unit/AiChatTests.cpp, tests/ui/transcript.test.ts, tests/e2e/ai-chat-test.mjs.
   - Known limit: moving or renaming a song's folder outside Label leaves its chat behind.
-  - Not yet: the real-model runs (the owner's key, when the owner says).
+  - Real-model run, Claude Sonnet 5.5 (owner's key, 8 Dec): 41/42 at first; the one miss was a
+    bass line written an octave high (notes 41-60), fixed by giving each part its register in the
+    instructions (Tools.cpp guidance). Then 42/42. Each eval run now reports tokens and an
+    estimated cost per scenario (`ai.done` carries `usage`; prices in run-evals.mjs). The
+    instructions and tools (~7k tokens) were written to the cache again by every new chat; a
+    second cache point after them (system as a cached text block) cut a full run from about $0.18
+    to $0.05, and does the same for every user's new chats.
+  - Not yet: a local model (Qwen3 8B in Ollama, downloading), then the done-when check (step 6).
 
 ## How it works
 

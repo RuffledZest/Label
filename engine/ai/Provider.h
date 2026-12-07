@@ -45,6 +45,18 @@ struct ToolCall
     bool argsValid = true;     // false: the arguments weren't valid JSON (cut off, or garbled)
 };
 
+/** Tokens the provider counted for a turn (what it bills), when it says. */
+struct Usage
+{
+    int input = 0;        // read at the full price
+    int cacheRead = 0;    // read from the prompt cache
+    int cacheWrite = 0;   // written to the prompt cache
+    int output = 0;       // written by the model, thinking included
+
+    Usage& operator+= (const Usage& o) noexcept { input += o.input; cacheRead += o.cacheRead; cacheWrite += o.cacheWrite; output += o.output; return *this; }
+    bool any() const noexcept                   { return input + cacheRead + cacheWrite + output > 0; }
+};
+
 struct Turn
 {
     juce::String text;                  // what the AI said, if anything
@@ -52,6 +64,7 @@ struct Turn
     juce::String stopReason;            // end_turn, tool_use, max_tokens, refusal, pause_turn, stop, length, ...
     juce::String error;                 // set: the request failed (in words for the user)
     bool tooLong = false;               // the provider refused the request as more than the model can read
+    Usage usage;                        // what this turn cost, if the provider said
     bool wantsTools() const             { return error.isEmpty() && ! calls.empty() && stopReason != "max_tokens" && stopReason != "refusal" && stopReason != "length"; }
 };
 
@@ -141,6 +154,7 @@ private:
     juce::StringArray partialJson;    // per block: tool input as it streams
     juce::String stopReason, error;
     bool stopped = false;
+    Usage usage;
 };
 
 /** Builds one OpenAI-compatible assistant message from its chunks. */
@@ -160,6 +174,7 @@ private:
     std::vector<Call> calls;           // by the chunks' "index"
     juce::String content, finishReason;
     bool finishedStream = false;
+    Usage usage;
 };
 
 /** Whether a failed request's status and body say it was longer than the model can read

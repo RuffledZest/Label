@@ -183,7 +183,6 @@ namespace
             set (body, "model", settings.model);
             set (body, "max_tokens", settings.maxTokens);
             set (body, "stream", true);
-            set (body, "system", system);
             set (body, "messages", messages);
             set (body, "tools", toolList);
 
@@ -192,6 +191,14 @@ namespace
             auto cache = object();
             set (cache, "type", "ephemeral");
             set (body, "cache_control", cache);
+
+            // The tools and instructions are also the same in every chat, whatever the song: a
+            // second cache point after them lets a new chat read them instead of writing them again.
+            auto instructions = object();
+            set (instructions, "type", "text");
+            set (instructions, "text", system);
+            set (instructions, "cache_control", cache);
+            set (body, "system", juce::Array<juce::var> { instructions });
 
             if (settings.effort.isNotEmpty())
             {
@@ -509,6 +516,17 @@ void AnthropicAccumulator::apply (const juce::var& e)
     const auto type = e["type"].toString();
     const auto index = (int) e["index"];
 
+    // message_start carries the input counts, message_delta the final output count (and, on some
+    // models, the input counts again): take each number the latest event gives.
+    const auto& u = type == "message_start" ? e["message"]["usage"] : e["usage"];
+    if (u.isObject())
+    {
+        if (u.hasProperty ("input_tokens"))                 usage.input = (int) u["input_tokens"];
+        if (u.hasProperty ("cache_read_input_tokens"))      usage.cacheRead = (int) u["cache_read_input_tokens"];
+        if (u.hasProperty ("cache_creation_input_tokens"))  usage.cacheWrite = (int) u["cache_creation_input_tokens"];
+        if (u.hasProperty ("output_tokens"))                usage.output = (int) u["output_tokens"];
+    }
+
     if (type == "content_block_start")
     {
         // Kept as streamed: thinking blocks (and their signatures) go back unchanged next time.
@@ -602,6 +620,7 @@ Turn AnthropicAccumulator::turn() const
     Turn t;
     t.text = text();
     t.stopReason = stopReason;
+    t.usage = usage;
 
     for (int i = 0; i < blocks.size(); ++i)
         if (blocks[i]["type"].toString() == "tool_use")
@@ -613,6 +632,15 @@ Turn AnthropicAccumulator::turn() const
 //==============================================================================
 void OpenAiAccumulator::apply (const juce::var& chunk)
 {
+    // Sent (by providers that do) in a last chunk with no choices.
+    if (const auto& u = chunk["usage"]; u.isObject())
+    {
+        const auto cached = (int) u["prompt_tokens_details"]["cached_tokens"];
+        usage.cacheRead = cached;
+        usage.input = juce::jmax (0, (int) u["prompt_tokens"] - cached);
+        usage.output = (int) u["completion_tokens"];
+    }
+
     const auto& choice = chunk["choices"][0];
     if (! choice.isObject())
         return;
@@ -675,6 +703,7 @@ Turn OpenAiAccumulator::turn() const
     Turn t;
     t.text = content;
     t.stopReason = finishReason;
+    t.usage = usage;
 
     for (const auto& c : calls)
     {

@@ -61,7 +61,7 @@ namespace
     juce::StringArray anthropicToolTurn()
     {
         return events ({
-            R"({"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","content":[]}})",
+            R"({"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","content":[],"usage":{"input_tokens":12,"cache_read_input_tokens":3000,"cache_creation_input_tokens":200,"output_tokens":1}}})",
             R"({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}})",
             R"({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"A bass line"}})",
             R"({"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig-abc"}})",
@@ -133,6 +133,11 @@ TEST_CASE ("AI providers: an Anthropic turn streams text, thinking and a tool ca
     CHECK (turn.calls[0].argsValid);
     CHECK (turn.calls[0].args["preset"].toString() == "bass");
     CHECK (turn.wantsTools());
+    // What it cost: input counts from message_start, the final output count from message_delta.
+    CHECK (turn.usage.input == 12);
+    CHECK (turn.usage.cacheRead == 3000);
+    CHECK (turn.usage.cacheWrite == 200);
+    CHECK (turn.usage.output == 40);
 
     // The request: Anthropic's endpoint, version, key; our tools with streamed arguments; effort.
     const auto& first = http->sent[0];
@@ -141,7 +146,8 @@ TEST_CASE ("AI providers: an Anthropic turn streams text, thinking and a tool ca
     CHECK (first.headers["x-api-key"] == "sk-test");
     CHECK (first.body["model"].toString() == "claude-opus-5-5");
     CHECK ((bool) first.body["stream"]);
-    CHECK (first.body["system"].toString() == "You help in Label.");
+    CHECK (first.body["system"][0]["text"].toString() == "You help in Label.");
+    CHECK (first.body["system"][0]["cache_control"]["type"].toString() == "ephemeral");   // shared by every chat
     CHECK (first.body["output_config"]["effort"].toString() == "medium");
     CHECK ((bool) first.body["tools"][0]["eager_input_streaming"]);
     CHECK (first.body["tools"][0]["input_schema"]["type"].toString() == "object");
