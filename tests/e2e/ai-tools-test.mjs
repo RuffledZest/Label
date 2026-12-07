@@ -1,0 +1,96 @@
+// The AI assistant's tools against the real Label (docs/plan-ai.md step 1): a turn of tool calls
+// builds a short song, everything lands where it should (in beats), the turn is ONE undo step
+// ("AI: ..."), undo takes it all back and redo brings it back, the user's own tracks aren't
+// deleted without their OK, and bad calls are refused with a reason.
+// Usage: node ai-tools-test.mjs   (app running with the DevTools port; run-all.mjs does it)
+import { connect } from "./cdp.mjs";
+
+const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
+const app = await connect();
+const state = async () => (await app.send({ type: "project.state" })).state;
+
+await app.send({ type: "project.new", discardChanges: true });
+const before = await state();
+
+const listed = await app.send({ type: "ai.tools" });
+const names = (listed.tools ?? []).map((t) => t.name);
+check("Label lists its tools for an AI", listed.ok && names.includes("get_song") && names.includes("set_notes") && names.length >= 20,
+  `${names.length} tools`);
+check("every tool has an object schema", (listed.tools ?? []).every((t) => t.input_schema?.type === "object" && t.description));
+
+// One turn, as an agent makes it: each call may use the ids the calls before it returned.
+const call = async (name, args = {}) => (await app.send({ type: "ai.call", name, args })).result;
+check("a turn opens", (await app.send({ type: "ai.beginTurn", turn: "make a short song" })).ok);
+check("only one at a time", !(await app.send({ type: "ai.beginTurn", turn: "another" })).ok);
+
+const results = [];
+results.push(await call("set_tempo", { bpm: 90 }));
+const bass = await call("add_track", { kind: "instrument", preset: "bass", name: "AI Bass" });
+results.push(bass);
+const bassClip = await call("add_midi_clip", { track_id: bass.track_id, start_beat: 4, length_beats: 8 });
+results.push(bassClip);
+results.push(await call("set_notes", { clip_id: bassClip.clip_id, notes: [
+  { pitch: 40, start: 0, length: 2 }, { pitch: 43, start: 2, length: 2 }, { pitch: 45, start: 4, length: 2 }, { pitch: 47, start: 6, length: 4 } ] }));
+const vocal = await call("add_track", { kind: "vocal", name: "AI Vocal" });
+results.push(vocal);
+const vocalClip = await call("add_midi_clip", { track_id: vocal.track_id, start_beat: 4, length_beats: 4 });
+results.push(vocalClip);
+results.push(await call("set_notes", { clip_id: vocalClip.clip_id, notes: [
+  { pitch: 69, start: 0, length: 1, lyric: "ra" }, { pitch: 71, start: 1, length: 1, lyric: "ra" }, { pitch: 72, start: 2, length: 2, lyric: "ra" } ] }));
+results.push(await call("set_volume", { track_id: bass.track_id, db: -6 }));
+const reverb = await call("add_effect", { track_id: vocal.track_id, effect: "reverb" });
+results.push(reverb);
+const failed = results.filter((r) => !r?.ok);
+check("every call in the turn works", failed.length === 0, JSON.stringify(failed));
+check("the turn closes", (await app.send({ type: "ai.endTurn" })).ok);
+
+// What the song looks like now.
+let s = await state();
+const byName = (n) => s.tracks.find((t) => t.name === n);
+const secondsPerBeat = 60 / 90;
+check("the tempo is set", Math.abs(s.bpm - 90) < 1e-6, String(s.bpm));
+const b = byName("AI Bass"), v = byName("AI Vocal");
+check("the tracks are there, named", !!b && !!v && b.kind === "instrument" && v.kind === "vocal", s.tracks.map((t) => `${t.name}/${t.kind}`).join(", "));
+const bc = b?.clips[0];
+check("the clip starts on beat 4 and holds its notes (it grew to fit them)",
+  bc && Math.abs(bc.start - 4 * secondsPerBeat) < 1e-3 && bc.notes.length === 4 && Math.abs(bc.length - 10 * secondsPerBeat) < 1e-3,
+  bc ? `start ${bc.start.toFixed(3)} s, length ${bc.length.toFixed(3)} s, ${bc.notes.length} notes` : "no clip");
+check("the vocal notes have their lyrics", v?.clips[0]?.notes.map((n) => n.lyric).join(" ") === "ra ra ra", JSON.stringify(v?.clips[0]?.notes.map((n) => n.lyric)));
+check("the mix and the effect are set", Math.abs(b?.volumeDb + 6) < 0.01 && v?.plugins.some((p) => p.id === reverb.effect_id), `bass ${b?.volumeDb} dB`);
+
+const song = await app.send({ type: "ai.run", calls: [{ name: "get_song", args: {} }] });
+const summary = song.results?.[0];
+check("get_song shows it in beats", summary?.ok && summary.tracks.some((t) => t.name === "AI Bass" && t.clips[0]?.start_beat === 4 && t.clips[0]?.length_beats === 10),
+  JSON.stringify(summary?.tracks?.map((t) => t.clips?.[0])));
+
+// One undo step for the whole turn.
+check("the whole turn is one undo step, named for it", s.undoName === "AI: make a short song", s.undoName);
+await app.send({ type: "edit.undo" });
+s = await state();
+check("one undo takes all of it back", s.tracks.length === before.tracks.length && Math.abs(s.bpm - before.bpm) < 1e-6,
+  `${s.tracks.length} tracks, ${s.bpm} BPM`);
+await app.send({ type: "edit.redo" });
+s = await state();
+check("and redo brings it back", !!byName("AI Bass") && !!byName("AI Vocal") && Math.abs(s.bpm - 90) < 1e-6);
+
+// The user's own track: not deleted without their OK.
+const mine = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+const refused = await app.send({ type: "ai.run", turn: "tidy up", calls: [{ name: "delete_track", args: { track_id: mine.id } }] });
+s = await state();
+check("deleting the user's track asks first", refused.results?.[0]?.ok === false && refused.results[0].needsConfirmation && s.tracks.some((t) => t.id === mine.id),
+  JSON.stringify(refused.results?.[0]));
+const agreed = await app.send({ type: "ai.run", turn: "tidy up", confirmDeletes: true, calls: [{ name: "delete_track", args: { track_id: mine.id } }] });
+s = await state();
+check("with the user's OK it goes", agreed.results?.[0]?.ok && !s.tracks.some((t) => t.id === mine.id));
+
+// Refused with a reason, nothing changed.
+const undoBefore = s.undoName;
+const bad = await app.send({ type: "ai.run", turn: "bad", calls: [
+  { name: "set_tempo", args: { bpm: 9000 } }, { name: "delete_everything", args: {} }, { name: "set_volume", args: { track_id: "nope", db: 0 } }] });
+check("bad calls are refused with reasons", bad.results?.every((r) => r.ok === false && r.error), JSON.stringify(bad.results?.map((r) => r.error)));
+s = await state();
+check("and a turn that changed nothing adds no undo step", s.undoName === undoBefore, `${s.undoName} vs ${undoBefore}`);
+check("a call outside a turn is refused", !(await app.send({ type: "ai.call", name: "get_song", args: {} })).ok);
+
+await app.send({ type: "project.new", discardChanges: true });
+app.close();

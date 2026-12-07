@@ -138,6 +138,9 @@ juce_add_gui_app(LabelApp
     NEEDS_WEBVIEW2 TRUE)
 
 target_sources(LabelApp PRIVATE
+    ai/Keys.cpp
+    ai/Provider.cpp
+    ai/Tools.cpp
     app/Main.cpp
     app/MainComponent.cpp
     app/NativeWindow.cpp
@@ -217,6 +220,7 @@ endif()
 
 if(APPLE)
     target_link_libraries(LabelApp PRIVATE iconv) # Shift-JIS voicebank text (vocal/utau/TextEncoding)
+    target_link_libraries(LabelApp PRIVATE "-framework Security") # AI keys in the Keychain (ai/Keys)
 endif()
 
 target_link_libraries(LabelApp

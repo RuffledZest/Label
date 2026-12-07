@@ -12,6 +12,7 @@
 #include "daw/Recovery.h"
 #include "daw/Takes.h"
 #include "daw/Vocals.h"
+#include "ai/Tools.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -67,6 +68,12 @@ public:
 
     juce::var describeRecovery() const;
     juce::var snapshot();
+
+    /** An AI turn (engine/ai, docs/plan-ai.md): every change until endTurn is one undo step
+        called `name`, and Tracktion's own timed new steps are held off meanwhile, so one undo
+        takes back everything the AI did for one request. */
+    void beginTurn (const juce::String& name);
+    void endTurn();
 
     /** Called when the user confirms quitting from the UI dialog. */
     std::function<void()> onQuitConfirmed;
@@ -217,6 +224,23 @@ private:
     juce::String lastSnapshotText, lastRecoveryText;
     juce::uint32 lastChangeTime = 0, lastAutosavedChange = 0;
     juce::String activeGesture; // the control whose continuous change is one open undo step
+
+    // An AI turn (beginTurn): its one undo step, and Tracktion kept from starting others.
+    std::unique_ptr<te::Edit::UndoTransactionInhibitor> turnInhibitor;
+    juce::String turnName;
+    bool inTurn = false, turnStepOpen = false;
+    /** Starts an undo step called `name`, or in an AI turn joins the turn's one step. */
+    void newUndoStep (const juce::String& name);
+    void runTools (const juce::var& command, Reply);
+
+    // The AI's open turn (ai.beginTurn ... ai.endTurn): its runner, and when it last did
+    // something (a turn left open by a client that went away ends itself after a minute).
+    std::unique_ptr<ai::Commands> aiCommands;
+    std::unique_ptr<ai::ToolRunner> aiRunner;
+    juce::uint32 lastAiCall = 0;
+    static constexpr juce::uint32 aiTurnIdleMs = 60000;
+    juce::String startAiTurn (const juce::var& command);
+    void endAiTurn();
     bool wasPlaying = false;
 
     te::LevelMeasurer::Client meterClient;

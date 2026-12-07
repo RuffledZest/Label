@@ -6,6 +6,26 @@ and a local tool server for their own agent), the AI gets Label's commands as to
 else, everything it does can be undone. First slice: the chat panel, your own key, the AI making
 tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice.
 
+## Progress
+
+- **Step 1 built (7 Dec 2026)** (branch pc/ai-step1-tools): `engine/ai/Tools`, 24 tools (get_song,
+  get_notes, tempo and time signature, tracks, MIDI clips, notes, lyrics, language, moving and
+  deleting clips, volume, pan, mute, solo, built-in effects and their parameters, sends, play,
+  stop), positions in beats (converted with the song's tempo), every argument checked before
+  anything is sent. Session: `beginTurn`/`endTurn` (one undo step "AI: ..." per request, with
+  Tracktion's `UndoTransactionInhibitor` holding off its own timed steps), and the commands
+  `ai.tools`, `ai.run` (a list of calls as one turn), `ai.beginTurn`/`ai.call`/`ai.endTurn` (a turn
+  whose calls use each other's results; one left open a minute ends itself; opening a song ends
+  it). Deleting a track or clip the AI didn't make in this turn is refused as `needsConfirmation`
+  unless the client asked the user (`confirmDeletes`). Tests: tests/unit/AiToolsTests.cpp (a fake
+  Session), tests/e2e/ai-tools-test.mjs (the real one; breaking the turn grouping fails it).
+- **Step 2 in progress:** `engine/ai/Provider` (Anthropic Messages API and OpenAI-compatible chat,
+  streamed; each conversation keeps its history in its provider's own format, so Anthropic's
+  thinking blocks go back unchanged; overloaded/rate-limited requests tried twice more; errors in
+  words), `engine/ai/Keys` (Windows Credential Manager, macOS Keychain; Linux keeps the key until
+  Label closes for now). Anthropic defaults: Claude Opus 5.5, effort medium, API version
+  2026-10-21, server-side refusal fallback (`fallbacks: "default"`) on the current Claude models.
+
 ## How it works
 
 - **Tools are Label's commands.** A curated catalogue (`engine/ai/Tools`) of the Session commands
