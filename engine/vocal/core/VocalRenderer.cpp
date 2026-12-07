@@ -82,6 +82,9 @@ VocalEngine::VocalEngine()
 
 VocalEngine::~VocalEngine()
 {
+    // First, so a render waiting on the voice helper (a DiffSinger phrase) stops waiting: the
+    // plugin's host or Label would otherwise freeze here until the phrase was done.
+    voiceHost.shutdown();
     auditionPool.removeAllJobs (true, 10000);
     pool.removeAllJobs (true, 10000);
 }

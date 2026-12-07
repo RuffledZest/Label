@@ -1,5 +1,8 @@
 #pragma once
 
+#include <condition_variable>
+#include <deque>
+
 #include "voicehost/Protocol.h"
 
 #include <atomic>
@@ -48,8 +51,22 @@ public:
         `timeoutMs`, so never call it on the message thread or the audio thread. */
     Result request (juce::ValueTree message, int timeoutMs);
 
+    /** The same, for work the helper does one piece at a time (singing a phrase): requests wait
+        here, in the order they were asked, until the one before has its answer, and one whose
+        `cancel` flag is set while it waits is never sent. Without this every phrase was sent at
+        once, and the helper went on singing phrases an edit (or the host placing the notes again)
+        had already replaced: a reopened song waited ~100 s for its first phrase (REAPER, 7 Dec 2026).
+        `timeoutMs` counts from when it is sent. */
+    Result requestInTurn (juce::ValueTree message, int timeoutMs, const std::atomic<bool>* cancel);
+
     /** Ends the helper (it starts again on the next request). Frees all the memory its models used. */
     void stop();
+
+    /** For the owner's destructor: requests still waiting fail at once (the helper is abandoned, as
+        if it had crashed, and ended), and later ones fail without starting a helper. Without it, a
+        render thread would wait for a phrase in progress (a DiffSinger phrase takes seconds), and a
+        host quitting or removing the plugin would freeze that long. */
+    void shutdown();
 
     bool isRunning() const;
     /** The helper's process id while it runs, else 0 (tests). */
@@ -71,6 +88,15 @@ private:
     std::shared_ptr<Process> process;
     int pid = 0;
     std::atomic<int> failureCount { 0 };
+    bool closing = false; // under lock
+
+    // requestInTurn's queue: tickets in the order asked; the front one goes when nobody is in.
+    std::mutex turnLock;
+    std::condition_variable turnChanged;
+    std::deque<std::uint64_t> turns;
+    std::uint64_t nextTicket = 0;
+    bool turnTaken = false;
+    std::atomic<bool> turnsClosed { false };
 };
 
 } // namespace label::voicehost

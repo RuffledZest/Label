@@ -297,7 +297,18 @@ list (UndoHistory.h), auditions, host playhead, voice helper next to the plugin 
 setting, "window" size in its state. e2e: tests/e2e/plugin-editor-test.mjs (Label hosts Label Vocal;
 the plugin page on LABEL_PLUGIN_CDP_PORT). Rules learned: setResizeLimits resizes the empty editor
 first (read the saved size before it, save only resizes after construction); a range export needs no
-clips. Next: step 5 (another DAW; ask before installing REAPER).
+clips. Merged (#30).
+Step 5 built 7 Dec 2026, waiting for the owner's review (branch pc/m7-plugin-daw-test): the plugin's
+done-when in REAPER (portable copy in %LOCALAPPDATA%\Label-dev\reaper, removed once accepted):
+tests/e2e/reaper-test.mjs (reaper.mjs + reaper-driver.lua drive REAPER; audio-check.mjs checks each
+note's pitch in the bounce), Teto and Adachi Rei DS, VST3 and CLAP: live, saved, reopened,
+command-line bounce. Fixed on the way: a host quitting mid-DiffSinger-phrase froze ~24 s
+(VoiceHost::shutdown first in ~VocalEngine); every phrase went to the helper at once, so replaced
+phrases were still sung (VoiceHost::requestInTurn: one at a time, cancelled ones never sent).
+Rules learned: REAPER with -cfgfile keeps every setting and cache in that file's folder; its
+dialogs show buttons as panes (find them by name); YIN misreads real voices (use harmonic sum).
+Next: the AI assistant (docs/plan-ai.md, decided 7 Dec: engine-side loop, Anthropic +
+OpenAI-compatible, LabelMCP over stdio).
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

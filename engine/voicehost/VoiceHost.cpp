@@ -1,5 +1,6 @@
 #include "voicehost/VoiceHost.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 
@@ -106,6 +107,10 @@ public:
 
     bool hasDied() const noexcept    { return died.load(); }
 
+    /** Gives up on the helper: every request waiting gets no answer now, as if it had crashed. (The
+        process ends when the last request holding it lets go.) */
+    void abandon()    { handleConnectionLost(); }
+
 private:
     Process() = default;
 
@@ -158,6 +163,12 @@ VoiceHost::~VoiceHost()
 std::shared_ptr<VoiceHost::Process> VoiceHost::running (juce::String& error)
 {
     const std::scoped_lock sl (lock);
+
+    if (closing)
+    {
+        error = "Label is closing.";
+        return {};
+    }
 
     if (process != nullptr && ! process->hasDied())
         return process;
@@ -225,6 +236,46 @@ VoiceHost::Result VoiceHost::request (juce::ValueTree message, int timeoutMs)
     return result;
 }
 
+VoiceHost::Result VoiceHost::requestInTurn (juce::ValueTree message, int timeoutMs, const std::atomic<bool>* cancel)
+{
+    const auto cancelled = [&] { return (cancel != nullptr && cancel->load()) || turnsClosed.load(); };
+    {
+        std::unique_lock ul (turnLock);
+        const auto ticket = nextTicket++;
+        turns.push_back (ticket);
+
+        // Cancelling only sets a flag (nobody is told), so look at it every little while.
+        while (turnTaken || turns.front() != ticket)
+        {
+            if (cancelled())
+            {
+                turns.erase (std::find (turns.begin(), turns.end(), ticket));
+                turnChanged.notify_all();
+                return { {}, turnsClosed.load() ? "Label is closing." : "Not needed any more." };
+            }
+
+            turnChanged.wait_for (ul, std::chrono::milliseconds (50));
+        }
+
+        turns.pop_front();
+        turnTaken = true;
+    }
+
+    Result result;
+
+    if (cancelled())
+        result.error = turnsClosed.load() ? "Label is closing." : "Not needed any more.";
+    else
+        result = request (std::move (message), timeoutMs);
+
+    {
+        const std::scoped_lock sl (turnLock);
+        turnTaken = false;
+    }
+    turnChanged.notify_all();
+    return result;
+}
+
 void VoiceHost::stop()
 {
     std::shared_ptr<Process> doomed;
@@ -234,6 +285,23 @@ void VoiceHost::stop()
         pid = 0;
     }
     // Destroyed here: at shutdown Label waits for its helper to be told to go.
+}
+
+void VoiceHost::shutdown()
+{
+    std::shared_ptr<Process> doomed;
+    {
+        const std::scoped_lock sl (lock);
+        closing = true;
+        doomed = std::move (process);
+        pid = 0;
+    }
+
+    turnsClosed = true;
+    turnChanged.notify_all();
+
+    if (doomed != nullptr)
+        doomed->abandon();
 }
 
 bool VoiceHost::isRunning() const
