@@ -86,9 +86,30 @@ Expression expressionInSeconds (const Score&, double bpm);
     counts time in SMPTE frames rather than beats. */
 Score readMidiFile (const juce::MidiFile&, juce::String& error);
 
-/** Gives the notes, in order, the syllables of a typed lyric line: Japanese ("ja": kana or romaji,
-    kana::splitLyrics) or English ("en": english::splitLyrics). Notes past the end of the line keep
-    their lyrics. */
+/** A typed lyric line as syllables, one per note: Japanese ("ja": kana or romaji, by mora,
+    kana::splitLyrics) or English ("en": by word, a "+" per further syllable, english::splitLyrics). */
+juce::StringArray splitLyrics (const juce::String& text, const juce::String& language);
+
+/** Which notes a lyric line goes onto, and what to do with syllables left over. */
+struct LyricTarget
+{
+    std::vector<int> indices;   // these notes (indices into score.notes), in time order; empty: from `from`
+    int from = 0;               // without indices: every note from this index on
+    bool create = false;        // syllables left over become new notes after the last note
+};
+
+struct LyricResult
+{
+    int assigned = 0, unused = 0, created = 0;
+};
+
+/** Gives the target notes, in time order, the syllables (one each), as Label's piano roll does
+    (Session's clip.setLyrics): notes past the end of the line keep their lyrics. With `create`,
+    syllables left over become new notes after the score's last note, each as long as and at the
+    pitch of the last target note (or the last note, or a beat at middle C in an empty score). */
+LyricResult applyLyrics (Score&, const juce::StringArray& syllables, const LyricTarget&);
+
+/** Every note from the first gets a syllable of the line (the step 2 plugin window's lyric line). */
 void applyLyrics (Score&, const juce::String& text, const juce::String& language);
 
 } // namespace label::vocal

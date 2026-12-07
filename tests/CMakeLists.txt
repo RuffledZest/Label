@@ -33,6 +33,7 @@ target_sources(LabelTests PRIVATE
     unit/VocalTrackTests.cpp
     unit/TempoMapTests.cpp
     unit/VocalScoreTests.cpp
+    unit/UndoHistoryTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test
     ${CMAKE_SOURCE_DIR}/engine/clap/ClapFormat.cpp

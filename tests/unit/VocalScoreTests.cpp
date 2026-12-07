@@ -224,3 +224,50 @@ TEST_CASE ("score: a typed lyric line goes to the notes in order")
     CHECK (score.notes[1].lyric == "+");
     CHECK (score.notes[2].lyric == "+");
 }
+
+TEST_CASE ("score: a lyric line onto chosen notes, from a note, and making new notes")
+{
+    // Onto the notes listed, in time order whatever order they were listed in.
+    auto score = vocal::tidied (sampleScore());
+    auto r = vocal::applyLyrics (score, vocal::splitLyrics ("ka ra su", "ja"), { { 2, 1 }, 0, false });
+    CHECK (r.assigned == 2);
+    CHECK (r.unused == 1);
+    CHECK (r.created == 0);
+    CHECK (score.notes[0].lyric == u8 ("さ"));  // not listed: kept
+    CHECK (score.notes[1].lyric == u8 ("か"));
+    CHECK (score.notes[2].lyric == u8 ("ら"));
+
+    // From a note on; indices out of range are ignored, listed twice count once.
+    score = vocal::tidied (sampleScore());
+    r = vocal::applyLyrics (score, vocal::splitLyrics ("ha na", "ja"), { {}, 1, false });
+    CHECK (r.assigned == 2);
+    CHECK (score.notes[0].lyric == u8 ("さ"));
+    CHECK (score.notes[1].lyric == u8 ("は"));
+    CHECK (score.notes[2].lyric == u8 ("な"));
+    r = vocal::applyLyrics (score, vocal::splitLyrics ("a", "ja"), { { 7, -1, 0, 0 }, 0, false });
+    CHECK (r.assigned == 1);
+    CHECK (score.notes[0].lyric == u8 ("あ"));
+
+    // Left over syllables become notes after the last one, shaped like the last target.
+    score = vocal::tidied (sampleScore());
+    r = vocal::applyLyrics (score, vocal::splitLyrics ("a i u e", "ja"), { { 1 }, 0, true });
+    CHECK (r.assigned == 1);
+    CHECK (r.created == 3);
+    CHECK (r.unused == 0);
+    REQUIRE (score.notes.size() == 6);
+    CHECK (score.notes[3].start == doctest::Approx (3.0));  // the last note ends at 3
+    CHECK (score.notes[3].length == doctest::Approx (0.5)); // as long as note 1
+    CHECK (score.notes[3].pitch == 71);
+    CHECK (score.notes[4].start == doctest::Approx (3.5));
+    CHECK (score.notes[5].lyric == u8 ("え"));
+    CHECK (vocal::tidied (score) == score); // still in order
+
+    // An empty score: a beat each at middle C from the start.
+    vocal::Score empty;
+    r = vocal::applyLyrics (empty, vocal::splitLyrics ("sa ku", "ja"), { {}, 0, true });
+    CHECK (r.created == 2);
+    REQUIRE (empty.notes.size() == 2);
+    CHECK (empty.notes[0].start == 0.0);
+    CHECK (empty.notes[1].start == 1.0);
+    CHECK (empty.notes[1].pitch == 60);
+}

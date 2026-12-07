@@ -1,5 +1,7 @@
 // The message contract between the UI and the native engine.
 // C++ side: engine/bridge/Bridge.cpp and engine/daw/Session.cpp. Change both together.
+// The Label Vocal plugin's window (ui/src/plugin) uses the same contract with
+// engine/plugin/PluginBridge.cpp: the Vocal Editor's commands, plus the "plugin." ones.
 
 type Id = string;
 
@@ -171,7 +173,13 @@ export type Command =
   | { type: "automation.setMode"; trackId: Id; mode: AutomationMode }
   // Undo
   | { type: "edit.undo" }
-  | { type: "edit.redo" };
+  | { type: "edit.redo" }
+  // The Label Vocal plugin's window only (engine/plugin/PluginBridge.cpp). There the Vocal Editor's
+  // commands above edit the plugin's one part (their track and clip ids are ignored); a part has
+  // no clip end, so clip.setNotes ignores `length`.
+  | { type: "plugin.state" }
+  /** Replaces the notes with a MIDI file's notes and lyrics (asks for the file without path). */
+  | { type: "vocal.importMidi"; path?: string };
 
 export type ExportedFile = { name: string; path: string; lufs: number | null; truePeak: number | null; range: number | null; shortTermMax: number | null };
 
@@ -424,6 +432,30 @@ export type VocalState = {
   phonemes: Record<Id, ({ alias: string; lead: number } | null)[]>;
 };
 
+/** What the Label Vocal plugin's window shows: its one part (notes and curves in beats from the
+    host's song start, as a vocal clip), its voice and rendering (as a vocal track's VocalState;
+    view "part/<n>"), the host's tempo as the plugin heard it and its time signature. */
+export type LabelVocalState = Omit<VocalState, "phonemes" | "expression"> & {
+  name: string;
+  version: string;
+  notes: Note[];
+  curves: Partial<Record<CurveName, number[]>>;
+  /** Auto-pitch strength, 0..2. */
+  expression: number;
+  /** Per note index: the sound it starts, once rendered. */
+  phonemes: ({ alias: string; lead: number } | null)[];
+  /** Flat [beat, bpm, ...]: the rendered view and playhead are in seconds at this tempo. */
+  tempo: number[];
+  timeSignature: [number, number];
+  canUndo: boolean;
+  canRedo: boolean;
+  undoName: string;
+  redoName: string;
+  /** The host's project was saved by a newer Label Vocal (its version), or null. */
+  newerVersion: number | null;
+  vocodersFolder: string;
+};
+
 export type ProjectState = {
   name: string;
   path: string | null;
@@ -495,6 +527,8 @@ export type Replies = {
   "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };
+  "plugin.state": { state: LabelVocalState };
+  "vocal.importMidi": { notes?: number; cancelled?: boolean };
 };
 
 type ReplyPayload<T extends Command["type"]> = T extends keyof Replies ? Replies[T] : Record<string, never>;
@@ -524,4 +558,6 @@ export type Events = {
   "app.quitRequested": Record<string, never>;
   /** Something worth telling the user that isn't a reply to a command (e.g. a drop that failed). */
   "app.notice": { message: string };
+  /** The Label Vocal plugin's part, voice or rendering changed. */
+  "plugin.state": LabelVocalState;
 };

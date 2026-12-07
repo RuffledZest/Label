@@ -23,7 +23,9 @@
 namespace label::voicehost
 {
 
-/** Where Label looks for the helper: next to its own executable (on macOS, also the bundle's Helpers). */
+/** Where Label looks for the helper: next to the file holding its code (Label's executable, or the
+    Label Vocal plugin's file inside a host), else next to the running executable; on macOS also in
+    the bundle's Contents/Helpers. */
 juce::File helperExecutable();
 
 class VoiceHost final

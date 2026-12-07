@@ -1,5 +1,6 @@
 #pragma once
 
+#include "plugin/UndoHistory.h"
 #include "vocal/core/TempoMap.h"
 #include "vocal/core/VocalRenderer.h"
 #include "vocal/core/VocalScore.h"
@@ -84,6 +85,64 @@ public:
     //==============================================================================
     // Message thread.
 
+    /** What the user edits, and what an undo step brings back: the voice, the language and the
+        notes and curves (not the tempo, which is the host's). */
+    struct Part
+    {
+        juce::File voice;
+        juce::String language { "ja" };
+        vocal::Score score;
+
+        bool operator== (const Part&) const = default;
+    };
+
+    Part getPart() const;
+
+    /** A slider drag: "start" makes the undo step, "update" and "end" join it. */
+    enum class Gesture { none, start, update, end };
+
+    /** Replaces the part, as one undo step named `name` (the plugin's own undo list: hosts have
+        no way to take a plugin's steps into theirs). An edit that changes nothing does nothing. */
+    void edit (const juce::String& name, Part, Gesture = Gesture::none);
+
+    bool undo();
+    bool redo();
+    const UndoHistory<Part>& getHistory() const         { return history; }
+
+    /** Sings one note on its own while the host is stopped (the editor's feedback while placing
+        and dragging notes), as a vocal track in Label does. UTAU voices only, as in Label.
+        Returns why it can't, if it can't. */
+    juce::String audition (int pitch, const juce::String& lyric, double seconds);
+
+    /** Any thread. Where the host's playhead was at the last block, in seconds as the notes are
+        placed (vocal::TempoMap), whether it was playing, and the host's time signature. */
+    struct HostPosition
+    {
+        double seconds = 0;
+        bool playing = false;
+        int numerator = 4, denominator = 4;
+    };
+
+    HostPosition getHostPosition() const noexcept;
+
+    /** The tempo the notes are placed with: the rendered view (getRenderer().getView()) is in
+        seconds at this tempo. */
+    vocal::TempoMap getPlacedTempo() const;
+
+    /** Message thread: the rendered phrases (getView), the sound each note starts (getPhonemes). */
+    const vocal::TrackRenderer& getRenderer() const     { return renderer; }
+    vocal::VocalEngine& getEngine()                     { return *engine; }
+
+    /** Where DiffSinger voices find their vocoders: the folder chosen in Label Vocal, else the one
+        chosen in Label (its Preferences), so a user who set it in Label needn't set it again.
+        Setting it applies to every Label Vocal in the host (they share the vocal engine). */
+    juce::File getVocodersFolder() const;
+    void setVocodersFolder (const juce::File&);
+
+    /** The editor window's size, kept with the host's project ("window"; 0 x 0 until resized). */
+    juce::Point<int> getWindowSize() const;
+    void setWindowSize (juce::Point<int>);
+
     /** The voice it sings with: a UTAU voicebank or DiffSinger voice folder. */
     juce::File getVoiceFolder() const;
     void setVoiceFolder (const juce::File&);
@@ -112,7 +171,7 @@ public:
     /** Any thread. How far rendering has got. */
     vocal::TrackRenderer::Status getRenderStatus() const { return renderer.getStatus(); }
 
-    /** Called on the message thread when the score, voice or language change (the editor). */
+    /** Called on the message thread when the score, voice, language or undo list change (the editor). */
     std::function<void()> onChange;
 
     /** The phrase step 1 sang (and a version 1 state opens with): さ く ら, A4 B4 C5, a beat each
@@ -126,6 +185,7 @@ private:
         juce::String language { "ja" };
         vocal::Score score;
         vocal::TempoMap tempo;  // the host's tempo as heard so far
+        juce::Point<int> window;    // the editor's size, if the user resized it
         juce::var kept;     // the object read, with properties a newer version wrote
         int version = stateVersion;
     };
@@ -158,6 +218,8 @@ private:
     void releasePlacement() noexcept                { placementInUse.store (nullptr); }
     void listenToTempo (const juce::AudioPlayHead::PositionInfo&, double bpm, int numSamples) noexcept;
     void play (const juce::AudioPlayHead::PositionInfo&, double bpm, juce::AudioBuffer<float>&) noexcept;
+    void publishPosition (const juce::AudioPlayHead::PositionInfo&, bool playing) noexcept;
+    void applyPart (Part);
 
     vocal::TrackRenderer renderer;
     juce::SharedResourcePointer<vocal::VocalEngine> engine;
@@ -165,6 +227,8 @@ private:
     mutable juce::CriticalSection stateLock;
     State state;                        // stateLock; changed on the message thread
     juce::String voiceProblem;          // message thread
+    UndoHistory<Part> history;          // message thread
+    bool inGesture = false;             // message thread
     int newerVersion = 0;               // message thread
 
     std::atomic<const Placement*> placement { nullptr }, placementInUse { nullptr };
@@ -183,6 +247,9 @@ private:
     double sentBpm = 0;
 
     std::atomic<double> sampleRate { 48000.0 };
+    std::atomic<double> hostSeconds { 0.0 };
+    std::atomic<bool> hostPlaying { false };
+    std::atomic<int> hostNumerator { 4 }, hostDenominator { 4 };
     std::atomic<bool> gaveUp { false };         // a bounce waited the longest for this score already
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (LabelVocalProcessor)

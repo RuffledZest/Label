@@ -59,6 +59,44 @@ pushed on its own branch for the owner to merge. Nothing downloads a voice.
     block, jumps, and Label Vocal bounced complete on its first pass through Label's CLAP hosting
     (told on the message thread and from a render thread) and in helpers (VST3 and CLAP). Each
     change was checked by breaking it: the matching test fails. Unit 186/186, e2e vst3/export/m2 51/51.
+- **Step 4 built (7-8 Dec 2026), waiting for the owner's review** (branch pc/m7-plugin-editor).
+  The plugin's window is Label's own UI: a WebView (WebView2) in the editor
+  (`engine/plugin/LabelVocalEditor`) loads the same React bundle as Label, built into the plugin
+  (EmbeddedUI + LabelUIData), and the page starts `ui/src/plugin/PluginApp` instead of `App`
+  (initialisation data `mode: "plugin"`). PluginApp is a bar (the voice, as Label's track header
+  shows it; Import MIDI...; undo/redo) over Label's Vocal Editor (`PartEditor`, the piano roll's
+  editor with an `EditorHost` of kind "plugin": the host's tempo map for the axis, no clip end, the
+  ruler doesn't seek, nothing to close). The bridge is `engine/plugin/PluginBridge`: the same wire
+  format as Label's (client.ts unchanged), answering the Vocal Editor's own commands
+  (clip.setNotes/setCurve/setLyrics, track.audition, vocal.setVoice/setLanguage/setExpression/
+  setVocodersFolder, edit.undo/redo) on the plugin's one part, plus `plugin.state` and
+  `vocal.importMidi`; events plugin.state, transport.tick (the host's playhead), app.notice;
+  the rendered view at /vocal/part/<n>.bin.
+  - *Engine changes:* the plugin keeps its own undo list (`engine/plugin/UndoHistory.h`; hosts
+    can't take plugin steps; cleared when the host replaces the state); auditions sing while the
+    host is stopped (it never called renderAudition before); the host's playhead and time signature
+    reach the window; DiffSinger's vocoders folder is Label Vocal's own setting
+    (`%APPDATA%\Label\Label Vocal.xml`), else Label's (`Preferences.xml`, only read: Label keeps it
+    open and would write over a change); the voice helper is
+    found next to the plugin file (`voicehost::helperExecutable`, `currentApplicationFile`) and
+    shipped there (inside the VST3 bundle, beside the .clap); the lyric line logic Label's piano
+    roll has (onto chosen notes, from a note, making new notes) is now `vocal::applyLyrics` with a
+    `LyricTarget`, shared; the window's size is saved (`"window"`, still version 2). The WebView's
+    data lives in `%LOCALAPPDATA%\Label\PluginWebView` (never next to the host's program); it exists
+    only while the window is open. No WebView2: the window says so.
+  - *Found on the way, Label:* a range export refused a song without clips ("nothing to export"),
+    though a plugin that plays by itself sounds there; a range now gives the length.
+  - Tests: tests/unit/UndoHistoryTests.cpp, VocalScoreTests (lyric targets), tests/ui/tempo.test.ts,
+    and tests/e2e/plugin-editor-test.mjs: Label hosts Label Vocal (VST3, in a helper), opens its
+    window and drives the plugin's page through its own DevTools port (debug builds,
+    `LABEL_PLUGIN_CDP_PORT`, given by cdp.mjs): plugin mode, a note clicked into the grid, a lyric
+    typed in, a lyric line that adds notes, Ctrl+Z/Ctrl+Y, rendering, the view and phonemes, the
+    host's playhead while Label plays, saved and reopened (notes, lyrics, voice; empty undo list),
+    bounced (sings). A screenshot of the window lands in tests/e2e/.work/plugin-editor/window.png.
+  - Known limits: the host's playhead can't be moved from the plugin's ruler (VST3 has no way; CLAP's
+    is a draft); while the window has keyboard focus, the host's own shortcuts (Space) don't reach
+    the host; DiffSinger voices don't audition (as in Label). Not tried in another DAW yet (step 5,
+    REAPER asked first).
 - **Open bug (7 Dec), Label's UTAU engine, not the plugin:** rendering Amazing Grace in English with
   Teto's VCV bank crashed 3 times out of 3 in `AnalysisCache::get` (an access violation inside its map)
   while the PC was heavily loaded (another session's agents running), about 30 s into rendering;
@@ -80,8 +118,7 @@ pushed on its own branch for the owner to merge. Nothing downloads a voice.
 - **Found on the way, for step 3:** Label as a host doesn't tell plugins it is bouncing when they run
   in helpers (the helper protocol has no "offline" flag), and its CLAP hosting doesn't offer CLAP's
   render extension. Both matter for any plugin that renders ahead, not only Label Vocal.
-- **Not yet:** DiffSinger voices in the plugin need the voice helper next to the plugin file (step 4
-  ships it there); the plugin's own notes (step 2), the editor (step 4).
+- **Not yet:** step 5 (Teto and Adachi Rei DS in another DAW, saved, reopened, bounced).
 
 ## Part A: "Label Vocal", the vocal engine as a plugin
 

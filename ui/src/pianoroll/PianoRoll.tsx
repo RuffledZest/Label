@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { send } from "../bridge/client";
 import type { CurveName, MidiClipState, Note, ProjectState, TrackState } from "../bridge/protocol";
 import { toFlat, toPoints, type Point } from "../vocal/curves";
+import { tempoMap } from "../vocal/tempo";
 import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
 import { VocalInspector } from "../vocal/VocalInspector";
 import { VocalLayer } from "../vocal/VocalLayer";
@@ -19,6 +20,27 @@ type Props = {
   /** The editor fills the window (the arrangement hides) until toggled back. */
   expanded: boolean;
   onToggleExpanded: () => void;
+};
+
+/** What the editor needs of a track. */
+export type EditorTrack = Pick<TrackState, "id" | "kind" | "name" | "colour" | "vocal">;
+
+/** Where the editor is. In Label (no host) it edits a clip on a track. In the Label Vocal plugin
+    (ui/src/plugin) it edits the plugin's one part: from the song's start, with no clip end, on
+    the host's tempo map (flat [beat, bpm, ...]); the host owns the playhead, so the ruler doesn't
+    seek, and the window is the editor, so there is nothing to close or expand. */
+export type EditorHost = { kind: "plugin"; tempo: number[] };
+
+export type PartEditorProps = {
+  track: EditorTrack;
+  clip: MidiClipState;
+  bpm: number;
+  timeSignature: [number, number];
+  onClose: () => void;
+  onNotice: (message: string) => void;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
+  host?: EditorHost;
 };
 
 const ROW = 14;            // px per semitone row
@@ -74,11 +96,13 @@ export function PianoRoll(props: Props) {
   }, [found, clipId, onClose]);
 
   if (!found) return null;
-  return <Editor key={clipId} track={found.track} clip={found.clip} project={project} onClose={onClose} onNotice={onNotice}
-    expanded={props.expanded} onToggleExpanded={props.onToggleExpanded} />;
+  return <PartEditor key={clipId} track={found.track} clip={found.clip} bpm={project.bpm} timeSignature={project.timeSignature}
+    onClose={onClose} onNotice={onNotice} expanded={props.expanded} onToggleExpanded={props.onToggleExpanded} />;
 }
 
-function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExpanded }: { track: TrackState; clip: MidiClipState } & Omit<Props, "clipId">) {
+/** The note editor (the Vocal Editor on vocal tracks) for one clip or part. */
+export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice, expanded = false, onToggleExpanded, host }: PartEditorProps) {
+  const plugin = host?.kind === "plugin";
   const scroller = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState<Note[]>(clip.notes);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -93,13 +117,18 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
   const [editingLyric, setEditingLyric] = useState<number | null>(null);
   const [lyricsOpen, setLyricsOpen] = useState(false);
 
-  const secondsPerBeat = 60 / project.bpm;
-  const beatsPerBar = project.timeSignature[0] * (4 / project.timeSignature[1]);
-  // The clip plays the notes between these beats (offset trims its start).
+  // The plugin's beats follow its host's tempo map; a clip in Label has its song's one tempo.
+  const tempoKey = host?.tempo.join(",") ?? "";
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tempo = useMemo(() => (host ? tempoMap(host.tempo) : null), [tempoKey]);
+  const secondsPerBeat = 60 / (tempo ? tempo.bpmAt(0) : bpm);
+  const beatsPerBar = timeSignature[0] * (4 / timeSignature[1]);
+  // The clip plays the notes between these beats (offset trims its start). The plugin's part has
+  // no end: it reaches its last note, and the grid always offers a few empty bars after it.
   const regionStart = clip.offset / secondsPerBeat;
-  const savedEnd = regionStart + clip.length / secondsPerBeat;
+  const savedEnd = plugin ? Math.max(0, ...clip.notes.map((n) => n.start + n.length)) : regionStart + clip.length / secondsPerBeat;
   const regionEnd = endPreview ?? savedEnd;
-  const contentBeats = Math.max(regionEnd, ...notes.map((n) => n.start + n.length)) + beatsPerBar * 4;
+  const contentBeats = Math.max(regionEnd, ...notes.map((n) => n.start + n.length), plugin ? beatsPerBar * 12 : 0) + beatsPerBar * 4;
   const step = gridStep(pxPerBeat);
 
   // A new song state replaces the local copy, unless a gesture is in progress.
@@ -140,8 +169,14 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
   const lane: LaneParam | "velocity" = chosenLane === "velocity" || usable(chosenLane) ? chosenLane : "volume";
   const view = useVocalView(vocal ? track.vocal?.view : undefined);
   // The grid's x axis is the clip's content beats; the rendered view is in timeline seconds.
-  const toBeat = useCallback((seconds: number) => (seconds - clip.start) / secondsPerBeat + regionStart, [clip.start, secondsPerBeat, regionStart]);
-  const toSeconds = useCallback((beat: number) => clip.start + (beat - regionStart) * secondsPerBeat, [clip.start, secondsPerBeat, regionStart]);
+  const toBeat = useCallback(
+    (seconds: number) => (tempo ? tempo.beatAt(seconds) : (seconds - clip.start) / secondsPerBeat + regionStart),
+    [tempo, clip.start, secondsPerBeat, regionStart],
+  );
+  const toSeconds = useCallback(
+    (beat: number) => (tempo ? tempo.secondsAt(beat) : clip.start + (beat - regionStart) * secondsPerBeat),
+    [tempo, clip.start, secondsPerBeat, regionStart],
+  );
   // Parsed once per song state, so a lane's drawn stroke stays until the curve really changes.
   const curves = useMemo(() => {
     const names: CurveName[] = ["pitch", "volume", "gender", "tension", "breath"];
@@ -203,7 +238,7 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
     // in the same undo step. The clip never shrinks on its own.
     const lastEnd = Math.max(0, ...next.map((n) => n.start + n.length));
     const length =
-      lastEnd > savedEnd + EPSILON ? (Math.ceil(lastEnd / beatsPerBar - EPSILON) * beatsPerBar - regionStart) * secondsPerBeat : undefined;
+      !plugin && lastEnd > savedEnd + EPSILON ? (Math.ceil(lastEnd / beatsPerBar - EPSILON) * beatsPerBar - regionStart) * secondsPerBeat : undefined;
     const reply = await send({ type: "clip.setNotes", id: clip.id, notes: next, action, length });
     if (!reply.ok) {
       onNotice(reply.error);
@@ -281,7 +316,7 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
       if (e.key === "Escape") {
         handled();
         if (sel.length) setSelected(new Set());
-        else onClose();
+        else if (!plugin) onClose();
         return;
       }
       if (ctrl && e.key.toLowerCase() === "a") {
@@ -499,10 +534,14 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
   return (
     <section className="piano-roll" aria-label={`Piano roll: ${clip.name} on ${track.name}`} style={{ "--track-colour": track.colour } as React.CSSProperties}>
       <header className="piano-roll-bar">
-        <span className="piano-roll-swatch" aria-hidden="true" />
-        <span className="piano-roll-title">
-          {clip.name} <span>· {track.name}</span>
-        </span>
+        {!plugin && (
+          <>
+            <span className="piano-roll-swatch" aria-hidden="true" />
+            <span className="piano-roll-title">
+              {clip.name} <span>· {track.name}</span>
+            </span>
+          </>
+        )}
         {vocal && (
           <div className="pr-tools" role="radiogroup" aria-label="Tool">
             <button type="button" role="radio" aria-checked={tool === "notes"} onClick={() => setTool("notes")} title="Notes: add, move and resize notes (N)">
@@ -543,6 +582,7 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
         >
           Quantize
         </button>
+        {!plugin && (<>
         <button
           type="button"
           className="icon-button"
@@ -560,6 +600,7 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
         </button>
+        </>)}
       </header>
 
       {vocal && lyricsOpen && (
@@ -574,9 +615,10 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
           <div
             className="pr-ruler"
             style={{ marginLeft: KEYS_WIDTH, width }}
-            title="Click to move the playhead here"
+            title={plugin ? undefined : "Click to move the playhead here"}
             onPointerDown={(e) => {
-              if (e.button !== 0) return;
+              // In a plugin the host owns the playhead: plugins have no way to move it.
+              if (e.button !== 0 || plugin) return;
               e.currentTarget.setPointerCapture(e.pointerId);
               seekTo(e);
             }}
@@ -589,7 +631,7 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
                 {b + 1}
               </span>
             ))}
-            <div
+            {!plugin && <div
               className="pr-clip-end"
               role="slider"
               aria-label="Clip end"
@@ -601,7 +643,7 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
               onPointerMove={onEndMove}
               onPointerUp={onEndUp}
               onPointerCancel={() => setEndPreview(null)}
-            />
+            />}
           </div>
           <div className="pr-corner" />
           <EditorPlayhead xOf={playheadX} height={RULER_HEIGHT + height} scroller={scroller} insetLeft={KEYS_WIDTH} />
@@ -658,8 +700,8 @@ function Editor({ track, clip, project, onClose, onNotice, expanded, onToggleExp
               <div key={pitch} className="pr-black-row" style={{ top: (127 - pitch) * ROW }} />
             ))}
             <div className="pr-outside" style={{ width: regionStart * pxPerBeat }} />
-            <div className="pr-outside" style={{ left: regionEnd * pxPerBeat, right: 0 }} />
-            <div className="pr-end-line" style={{ transform: `translateX(${regionEnd * pxPerBeat}px)` }} />
+            {!plugin && <div className="pr-outside" style={{ left: regionEnd * pxPerBeat, right: 0 }} />}
+            {!plugin && <div className="pr-end-line" style={{ transform: `translateX(${regionEnd * pxPerBeat}px)` }} />}
             {box && (
               <div
                 className="pr-box"

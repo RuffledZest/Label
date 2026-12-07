@@ -163,8 +163,9 @@ function InputRow({ track, inputs, onNotice }: { track: TrackState; inputs: Inpu
   );
 }
 
-/** A vocal track's voicebank, and how its rendering is going. */
-function VoiceRow({ track, onNotice }: { track: TrackState; onNotice: (message: string) => void }) {
+/** A vocal track's voicebank, and how its rendering is going. Also the Label Vocal plugin's voice
+    (ui/src/plugin), which has a vocal part but no track. */
+export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "vocal">; onNotice: (message: string) => void }) {
   const vocal = track.vocal!;
   const choose = () =>
     send({ type: "vocal.setVoice", trackId: track.id }).then((r) => {

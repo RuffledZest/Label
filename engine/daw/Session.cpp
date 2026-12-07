@@ -623,7 +623,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (const auto problem = Exporter::validate (settings); problem.isNotEmpty())
             return reply (fail (problem));
 
-        if (te::getAudioTracks (edit).isEmpty() || edit.getLength() <= tracktion::TimeDuration())
+        // A range says how long the file is, even in a song without clips: an instrument that
+        // plays by itself (Label Vocal, a drum machine following the transport) still sounds there.
+        if (te::getAudioTracks (edit).isEmpty() || (edit.getLength() <= tracktion::TimeDuration() && ! settings.range.has_value()))
             return reply (fail ("There's nothing to export yet."));
 
         if (settings.stems && Exporter::stemTracks (edit).isEmpty())

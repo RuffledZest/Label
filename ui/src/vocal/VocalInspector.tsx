@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
-import type { Note, TrackState } from "../bridge/protocol";
+import type { Note } from "../bridge/protocol";
+import type { EditorTrack } from "../pianoroll/PianoRoll";
 
 type Props = {
-  track: TrackState;
+  track: EditorTrack;
   notes: Note[];
   /** Indices of the selected notes. */
   selected: Set<number>;
