@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 8 Dec 2026, early (tasks 1-2 unchanged; task 3 has plugin steps 3-4). A morning run reads only
+Written by the PC session, 8 Dec 2026, night (task 1 done on 7 Dec; task 3 now has everything merged up to #37). A morning run reads only
 this file (`git show origin/pc/duet-next-slice:docs/next-slice.md`), does the first task not yet
 named "done" in a commit message on PR #9's branch (`claude/project-thread-x7yehq`), and puts
 "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -42,13 +42,17 @@ named "done" in a commit message on PR #9's branch (`claude/project-thread-x7yeh
      the host's project (format in `docs/plugin-state.md`); notes come from a MIDI file until the
      plugin's Vocal Editor (step 4).
    - Plugin step 3 (PR #29, merged 7 Dec 2026): the plugin follows the host's loops, jumps and
-     tempo changes, and Label tells plugins when it is bouncing (in plugin helpers and through
-     CLAP's render extension).
-   - Plugin step 4 (PR #30, open, waiting for the owner's review): the plugin's window is Label's
-     own Vocal Editor (Label's UI in a WebView, in a "plugin" mode), with its own undo list. Step 5
-     (singing in another DAW) is next.
+     tempo changes, and Label tells plugins when it is bouncing.
+   - Plugin step 4 (PR #30, merged 7 Dec 2026): the plugin's window is Label's own Vocal Editor.
+   - Plugin step 5 (PR #31, merged 7 Dec 2026): Label Vocal sings in REAPER, as VST3 and CLAP.
+   - AI assistant (PRs #32-#37, merged 7-8 Dec 2026): Label's commands as tools for the user's own
+     AI (Anthropic, or any OpenAI-compatible provider, local models included; the user's key in the
+     system's credential store), a chat panel, LabelMCP for the user's own agent (off until the user
+     allows it), song context with every request, each song keeps its chat, and an evaluation set
+     (`tests/ai-evals`) that checks what a request did to the song.
+   - PR #35 (merged 7 Dec 2026): `docs/mac-guide.md`, a guide for Mac contributors.
    Also set the brief's current milestone line to "M7 (plugin + macOS) in progress".
-   Done when: the heading date reads 7 Dec 2026 and nothing outside §3 changed.
+   Done when: the heading date reads 8 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
 
