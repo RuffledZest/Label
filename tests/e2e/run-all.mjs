@@ -58,7 +58,7 @@ try {
 const shared = ["engine-test.mjs", "ui-test.mjs", ["edit-test.mjs", exe], "selection-test.mjs", "vocal-test.mjs",
   "pianoroll-test.mjs", "export-test.mjs", "mixer-test.mjs", "sends-test.mjs", "automation-test.mjs",
   "m2-beat-test.mjs", "m3-song-test.mjs", "m4-editor-test.mjs", "english-test.mjs", "diffsinger-voice-test.mjs", "range-test.mjs", "empty-track-test.mjs", "song-end-test.mjs",
-  "vst3-test.mjs", "plugin-editor-test.mjs", "ai-tools-test.mjs", "ai-assistant-test.mjs", "ai-panel-test.mjs", "mcp-test.mjs", "asio-test.mjs"];
+  "vst3-test.mjs", "plugin-editor-test.mjs", "ai-tools-test.mjs", "ai-assistant-test.mjs", "ai-panel-test.mjs", "mcp-test.mjs", "ai-evals-test.mjs", "asio-test.mjs"];
 const ownApp = ["crash-test.mjs", "dialog-test.mjs", "settings-test.mjs", "record-test.mjs", "takes-test.mjs"]
   .map((s) => [s, exe]);
 if (only) {
@@ -114,6 +114,11 @@ function pauseIfAsked() {
   process.exit(3);
 }
 
+// A suite gets this long; one that runs over is ended and counted as a failure, so a single stuck
+// suite (a reply that never came) can't hang the whole run with Label open and nothing happening.
+const suiteMinutes = (script) => (script === "ai-evals-test.mjs" ? 20 : 10);
+
+/** Runs a suite; true if it finished, false if it had to be ended (timed out). */
 function run(suite) {
   const [script, ...extra] = Array.isArray(suite) ? suite : [suite];
   if (isDone(script)) {
@@ -126,11 +131,25 @@ function run(suite) {
     return;
   }
   if (stateDir) fs.writeFileSync(path.join(stateDir, "current.txt"), script);
-  const r = spawnSync(process.execPath, [path.join(here, script), ...extra], { encoding: "utf8" });
-  const text = (r.stdout ?? "") + (r.stderr ?? "");
+  const r = spawnSync(process.execPath, [path.join(here, script), ...extra],
+                      { encoding: "utf8", timeout: suiteMinutes(script) * 60000, killSignal: "SIGKILL" });
+  const timedOut = r.error?.code === "ETIMEDOUT" || r.signal === "SIGKILL";
+  let text = (r.stdout ?? "") + (r.stderr ?? "");
+  if (timedOut)
+    text += `\nFAIL  ${script} timed out after ${suiteMinutes(script)} minutes (ended; the last line above is where it waited)`;
   console.log(`\n── ${script}\n${text.trim()}`);
   output.push(text);
   if (doneDir) fs.writeFileSync(doneFile(script), text);
+  return !timedOut;
+}
+
+/** A fresh shared Label, after a suite that timed out left it in an unknown state. */
+async function relaunch() {
+  kill();
+  await sleep(1000);
+  fs.rmSync(recovery, { recursive: true, force: true });
+  spawn(exe, [], { env: debugEnv, detached: true, stdio: "ignore" }).unref();
+  await sleep(8000);
 }
 
 const env = debugEnv;
@@ -141,7 +160,8 @@ if (shared.some((s) => !isDone(name(s)))) {
   spawn(exe, [], { env, detached: true, stdio: "ignore" }).unref();
   await sleep(8000);
 }
-for (const suite of shared) run(suite);
+for (const suite of shared)
+  if (!run(suite)) await relaunch();
 kill();
 await sleep(1000);
 for (const suite of ownApp) {

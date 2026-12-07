@@ -180,6 +180,12 @@ namespace
             set (body, "messages", messages);
             set (body, "tools", toolList);
 
+            // The tools, the instructions and the conversation so far are the same on every round
+            // of a request: cached, each round pays for them once instead of again and again.
+            auto cache = object();
+            set (cache, "type", "ephemeral");
+            set (body, "cache_control", cache);
+
             if (settings.effort.isNotEmpty())
             {
                 auto config = object();

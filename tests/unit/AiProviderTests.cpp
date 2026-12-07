@@ -146,6 +146,7 @@ TEST_CASE ("AI providers: an Anthropic turn streams text, thinking and a tool ca
     CHECK ((bool) first.body["tools"][0]["eager_input_streaming"]);
     CHECK (first.body["tools"][0]["input_schema"]["type"].toString() == "object");
     CHECK (first.body["fallbacks"].toString() == "default");
+    CHECK (first.body["cache_control"]["type"].toString() == "ephemeral");   // tools and instructions cached
     CHECK (first.headers["anthropic-beta"] == "server-side-fallback-2026-07-01");
     CHECK_FALSE (first.body.hasProperty ("temperature"));
 

@@ -61,7 +61,8 @@ bool Agent::onMessageThread (std::function<void()> f)
     return alive->load();
 }
 
-juce::String Agent::ask (const juce::String& text, const ProviderSettings& settings, const juce::String& apiKey, std::shared_ptr<Http> http)
+juce::String Agent::ask (const juce::String& text, const ProviderSettings& settings, const juce::String& apiKey, const juce::var& focus,
+                         std::shared_ptr<Http> http)
 {
     JUCE_ASSERT_MESSAGE_THREAD
 
@@ -89,7 +90,7 @@ juce::String Agent::ask (const juce::String& text, const ProviderSettings& setti
     cancel = false;
     busy = true;
     host.emit ("ai.busy", object ({ { "busy", true } }));
-    worker = std::thread ([this, text] { run (text); });
+    worker = std::thread ([this, text, focus] { run (text, focus); });
     return {};
 }
 
@@ -140,16 +141,22 @@ bool Agent::askUser (const juce::String& question)
     return q->yes.load() && ! cancel.load();
 }
 
-void Agent::run (juce::String text)
+void Agent::run (juce::String text, juce::var focus)
 {
     juce::String error;
     auto refused = false;
     auto turnOpen = false;
 
-    conversation->addUserText (text);
+    // The song as it is now, and what the user is looking at, go with the request: "this",
+    // "here" and "the chorus" then mean something without the AI having to look first. Each
+    // request carries its own (the history is never edited: Anthropic's thinking blocks need it
+    // left as it was).
+    juce::String context;
+    onMessageThread ([&] { if (host.context != nullptr) context = host.context (focus); });
+    conversation->addUserText (context.isNotEmpty() ? "<song>\n" + context + "\n</song>\n\n" + text : text);
 
     // The whole request is one undo step, opened before the first tool runs.
-    if (! onMessageThread ([&] { error = host.beginTurn (text); }))
+    if (! onMessageThread ([&] { error = host.beginTurn (text, focus); }))
         error = "Stopped.";
     turnOpen = error.isEmpty();
 

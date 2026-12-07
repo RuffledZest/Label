@@ -46,6 +46,30 @@ tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice
     the stand-in's address. The fake key was removed from Credential Manager.
   - Known limit: while a request runs, the user's own edits join the AI's undo step (the turn is
     open); the panel shows the assistant is working.
+- **Step 4 built (7 Dec 2026):** LabelMCP (`engine/mcp/Main.cpp`) and Label's door for it
+  (`engine/ai/AgentPipe.h`): a named pipe Label opens only while the user allows agents (the
+  assistant's settings, which show the `claude mcp add` line); only the AI tool commands pass; an
+  agent's run of calls is one undo step named for it, ended after 8 quiet seconds; outside agents
+  can't delete the user's own tracks or clips. Test: tests/e2e/mcp-test.mjs. In PR #33 with step 3.
+- **Step 5, the music harness, part 1 (7 Dec 2026)** (branch pc/ai-harness):
+  - `engine/ai/Music`: keys (Krumhansl-Schmuckler on how long each pitch class sounds), chords by
+    span, scale steps, snapping into a key, quantize with strength, ASCII note names.
+  - `engine/ai/Harness`: the context with every request (the song by bar, the key Label hears,
+    chords by bar, tracks and clips with ids, ranges and lyrics, the playhead, the loop range, the
+    user's selection and open clip). The chat panel sends the focus; the history stays
+    append-only (each request carries its own context).
+  - New tools: edit_notes (add/change/remove by index, everything else about a note kept),
+    transform_notes (semitones, scale steps in a key, keep in key, shift, quantize, velocity,
+    lengths, legato; on clips, tracks, the selection, a bar range; reports per clip, warns about
+    notes held at a clip's start and about drawn curves that stay put), analyze_clip (key, chords
+    by bar, range, density, grid and how far off it, velocities, lyrics), duplicate_bars (repeat a
+    section across tracks); get_notes gives indexes.
+  - Anthropic requests use prompt caching (`cache_control` on the request).
+  - The evaluation set: `tests/ai-evals` (8 scenarios in a musician's words, checked on the song
+    that comes out; `run-evals.mjs --mock`, `--mock-lazy`, `--real --yes-it-costs`), and
+    tests/e2e/ai-evals-test.mjs: done right, all 8 pass; only talking, every change fails.
+  - Not yet: the chat kept with the song; a very long chat starting afresh from a summary; the
+    real-model runs (the owner's key, when the owner says).
 
 ## How it works
 

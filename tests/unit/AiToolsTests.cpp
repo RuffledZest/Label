@@ -28,7 +28,7 @@ namespace
               { "id": "t2", "name": "Vocal", "kind": "vocal", "volumeDb": 0, "pan": 0, "mute": false, "solo": false,
                 "plugins": [], "sends": [], "vocal": { "voice": { "name": "Teto" }, "language": "ja" },
                 "clips": [ { "id": "c2", "kind": "midi", "name": "Verse", "start": 0, "length": 2,
-                             "notes": [ { "pitch": 69, "start": 0, "length": 1, "velocity": 100, "lyric": "さ" },
+                             "notes": [ { "pitch": 69, "start": 0, "length": 1, "velocity": 100, "lyric": "さ", "vibratoDepth": 0.4, "glide": 0.05 },
                                         { "pitch": 71, "start": 1, "length": 1, "velocity": 100, "lyric": "く" } ] } ] } ] })");
 
         std::vector<juce::var> sent;   // every command but project.state
@@ -228,4 +228,147 @@ TEST_CASE ("AI tools: mixing, effects, sends and playback become Label's command
     CHECK (session.sent[session.sent.size() - 2]["type"].toString() == "transport.seek");
     CHECK ((double) session.sent[session.sent.size() - 2]["time"] == doctest::Approx (4.0));
     CHECK (session.last()["type"].toString() == "transport.play");
+}
+
+TEST_CASE ("AI tools: edit_notes changes only what it names; lyrics and how notes are sung stay")
+{
+    FakeSession session;
+    ai::ToolRunner runner (session);
+
+    const auto r = runner.run ("edit_notes", json (R"({ "clip_id": "c2", "change": [ { "index": 0, "pitch": 71 } ], "remove": [ 1 ],
+        "add": [ { "pitch": 72, "start": 4, "length": 2, "lyric": "ら" } ] })"));
+    REQUIRE ((bool) r["ok"]);
+    CHECK ((int) r["changed"] == 1);
+    CHECK ((int) r["removed"] == 1);
+    CHECK ((int) r["added"] == 1);
+
+    const auto& notes = session.last()["notes"];
+    REQUIRE (notes.size() == 2);
+    CHECK ((int) notes[0]["pitch"] == 71);
+    CHECK (notes[0]["lyric"].toString() == juce::String::fromUTF8 ("さ"));          // kept
+    CHECK ((double) notes[0]["vibratoDepth"] == doctest::Approx (0.4));             // kept
+    CHECK ((double) notes[0]["glide"] == doctest::Approx (0.05));                   // kept
+    CHECK (notes[1]["lyric"].toString() == juce::String::fromUTF8 ("ら"));
+    CHECK ((double) session.last()["length"] == doctest::Approx (3.0));             // 4 beats long; grows to 6 (3 s)
+
+    // A stale index is refused, nothing sent.
+    const auto sent = session.sent.size();
+    CHECK_FALSE ((bool) runner.run ("edit_notes", json (R"({ "clip_id": "c2", "change": [ { "index": 9, "pitch": 60 } ] })"))["ok"]);
+    CHECK (session.sent.size() == sent);
+}
+
+TEST_CASE ("AI tools: transform_notes does the maths in key, on what it's aimed at, and keeps the rest")
+{
+    FakeSession session;
+    ai::ToolRunner runner (session);
+
+    // Up a third in C major: A4 -> C5, B4 -> D5 (scale steps), lyrics and vibrato kept.
+    auto r = runner.run ("transform_notes", json (R"({ "clip_ids": ["c2"], "scale_steps": 2, "key": "C major" })"));
+    REQUIRE ((bool) r["ok"]);
+    CHECK ((int) r["notes_changed"] == 2);
+    CHECK (r["key"].toString() == "C major");
+    auto notes = session.last()["notes"];
+    CHECK ((int) notes[0]["pitch"] == 72);
+    CHECK ((int) notes[1]["pitch"] == 74);
+    CHECK (notes[0]["lyric"].toString() == juce::String::fromUTF8 ("さ"));
+    CHECK ((double) notes[0]["vibratoDepth"] == doctest::Approx (0.4));
+
+    // Softer, only from bar 1 to bar 1 of the vocal (both notes start in bar 1).
+    runner.run ("transform_notes", json (R"({ "clip_ids": ["c2"], "from_bar": 1, "to_bar": 1, "velocity_scale": 0.5 })"));
+    CHECK ((int) session.last()["notes"][0]["velocity"] == 50);
+
+    // A bar range that holds none of its notes changes nothing and sends nothing.
+    const auto sent = session.sent.size();
+    r = runner.run ("transform_notes", json (R"({ "clip_ids": ["c2"], "from_bar": 3, "velocity_add": 10 })"));
+    CHECK ((int) r["notes_changed"] == 0);
+    CHECK (session.sent.size() == sent);
+
+    // Quantize on the song's grid: c1 starts at beat 4; a note at 0.1 into it goes to 0.
+    session.song["tracks"][0]["clips"][0]["notes"][0].getDynamicObject()->setProperty ("start", 0.1);
+    runner.run ("transform_notes", json (R"({ "track_ids": ["t1"], "quantize_grid": 0.25 })"));
+    CHECK ((double) session.last()["notes"][0]["start"] == doctest::Approx (0.0));
+
+    // Earlier than the clip's start: held at its start, and said so.
+    r = runner.run ("transform_notes", json (R"({ "clip_ids": ["c1"], "shift_beats": -2 })"));
+    CHECK (r["warnings"].toString().contains ("before the clip's start"));
+
+    // Legato: each note lasts until the next one.
+    runner.run ("transform_notes", json (R"({ "clip_ids": ["c2"], "length_scale": 0.5 })"));
+    session.song["tracks"][1]["clips"][0]["notes"][0].getDynamicObject()->setProperty ("length", 0.5);
+    runner.run ("transform_notes", json (R"({ "clip_ids": ["c2"], "legato": true })"));
+    CHECK ((double) session.last()["notes"][0]["length"] == doctest::Approx (1.0));
+
+    // The user's selection.
+    CHECK_FALSE ((bool) runner.run ("transform_notes", json (R"({ "selection": true, "transpose_semitones": 12 })"))["ok"]);
+    runner.focus.selectedClips.add ("c1");
+    r = runner.run ("transform_notes", json (R"({ "selection": true, "transpose_semitones": 12 })"));
+    CHECK ((bool) r["ok"]);
+    CHECK (r["clips"][0]["clip_id"].toString() == "c1");
+    CHECK ((int) session.last()["notes"][0]["pitch"] == 72);
+
+    // Nothing named, or nothing to do: refused with how to say it.
+    CHECK (runner.run ("transform_notes", json (R"({ "velocity_add": 5 })"))["error"].toString().contains ("Say which notes"));
+    CHECK (runner.run ("transform_notes", json (R"({ "clip_ids": ["c1"] })"))["error"].toString().contains ("Say what to change"));
+    CHECK (runner.run ("transform_notes", json (R"({ "clip_ids": ["c1"], "keep_in_key": true, "key": "H dorian" })"))["error"].toString().contains ("isn't a key"));
+}
+
+TEST_CASE ("AI tools: analyze_clip and duplicate_bars")
+{
+    FakeSession session;
+    ai::ToolRunner runner (session);
+
+    const auto a = runner.run ("analyze_clip", json (R"({ "clip_id": "c2" })"));
+    REQUIRE ((bool) a["ok"]);
+    CHECK ((int) a["notes"] == 2);
+    CHECK (a["range"].toString() == "A4-B4");
+    CHECK (a["grid"].toString() == "quarter notes");
+    CHECK (a["lyrics"].toString() == juce::String::fromUTF8 ("さ く"));
+    CHECK (a["bars"].toString() == "bar 1");
+
+    // Bar 1 (the vocal's two notes) copied to bar 3, a new clip with the same notes and lyrics.
+    const auto d = runner.run ("duplicate_bars", json (R"({ "from_bar": 1, "to_bar": 1, "to": 3, "track_ids": ["t2"] })"));
+    REQUIRE ((bool) d["ok"]);
+    CHECK (d["at"].toString() == "bar 3");
+    const auto& add = session.sent[session.sent.size() - 2];
+    CHECK (add["type"].toString() == "clip.addMidi");
+    CHECK ((double) add["start"] == doctest::Approx (4.0));      // bar 3 = beat 8 = 4 s at 120 BPM
+    CHECK ((double) add["length"] == doctest::Approx (2.0));
+    const auto& copied = session.last()["notes"];
+    CHECK (copied.size() == 2);
+    CHECK (copied[1]["lyric"].toString() == juce::String::fromUTF8 ("く"));
+    CHECK ((double) copied[0]["vibratoDepth"] == doctest::Approx (0.4));
+    CHECK (runner.made().contains (d["copied"][0]["clip_id"].toString()));
+
+    CHECK_FALSE ((bool) runner.run ("duplicate_bars", json (R"({ "from_bar": 7, "to_bar": 8, "to": 9 })"))["ok"]);
+}
+
+TEST_CASE ("AI harness: the context tells the AI the song, the key, chords by bar, and what the user is looking at")
+{
+    FakeSession session;
+    auto song = session.song;
+    song.getDynamicObject()->setProperty ("position", 3.0);   // beat 6 at 120 BPM = bar 2, beat 3
+
+    ai::Focus focus;
+    focus.selectedClips.add ("c2");
+    focus.editorClip = "c1";
+    const auto text = ai::describeContext (song, focus);
+    CAPTURE (text);
+
+    CHECK (text.contains ("Song: 120 BPM, 4/4"));
+    CHECK (text.contains ("Key (as Label hears the notes):"));
+    CHECK (text.contains ("Chords by bar:"));
+    CHECK (text.contains ("\"Piano\" [t1] instrument, -3 dB; plugins: Reverb [p1]"));
+    CHECK (text.contains ("clip \"Chords\" [c1] midi, bars 2-3 (beat 4, 8 beats)") );
+    CHECK (text.contains ("voice Teto, sings Japanese"));
+    CHECK (text.contains (juce::String::fromUTF8 ("lyrics \"さ く\"")));
+    CHECK (text.contains ("[c2] midi, bar 1 (beat 0, 4 beats), 2 notes A4-B4"));
+    CHECK (text.contains ("<- selected"));
+    CHECK (text.contains ("<- open in the editor"));
+    CHECK (text.contains ("Playhead: bar 2, beat 3."));
+    CHECK (text.contains ("Selected: 1 clip"));
+    CHECK (text.length() < 4000);   // compact
+
+    CHECK (ai::barOf (8, 4) == "bar 3");
+    CHECK (ai::barOf (9.5, 4) == "bar 3, beat 2.5");
+    CHECK (ai::describeContext (song, {}).contains ("Nothing is selected."));
 }

@@ -1,4 +1,8 @@
 #include "ai/Tools.h"
+#include "ai/Music.h"
+
+#include <algorithm>
+#include <set>
 
 #include <cmath>
 #include <initializer_list>
@@ -129,6 +133,48 @@ namespace
               arguments ({ { "track_id", text (trackId) }, { "bus_id", text ("An existing bus track's id (optional).") },
                            { "db", number ("The send level in dB, default -6.") } },
                          { "track_id" }) },
+            { "edit_notes",
+              "Changes some notes of a clip without resending the rest: add new notes, change notes by their index (from get_notes: only the fields you give change; everything else about the note, its lyric and how it's sung included, stays), remove notes by index. Indexes are the clip's order before this call: read the clip again before another edit.",
+              arguments ({ { "clip_id", text (clipId) },
+                           { "add", object ({ { "type", "array" }, { "items", noteSchema() }, { "description", "Notes to add." } }) },
+                           { "change", object ({ { "type", "array" }, { "description", "Notes to change: an index and the fields that change." },
+                                                 { "items", object ({ { "type", "object" }, { "required", list ({ "index" }) }, { "additionalProperties", false },
+                                                                      { "properties", object ({ { "index", integer ("The note's index from get_notes.") },
+                                                                                                { "pitch", integer ("New MIDI pitch.") }, { "start", number ("New start, beats from the clip's start.") },
+                                                                                                { "length", number ("New length in beats.") }, { "velocity", integer ("1-127.") },
+                                                                                                { "lyric", text ("New lyric (vocal tracks).") } }) } }) } }) },
+                           { "remove", object ({ { "type", "array" }, { "items", integer ("An index from get_notes.") }, { "description", "Indexes of notes to remove." } }) } },
+                         { "clip_id" }) },
+            { "transform_notes",
+              "Changes many notes at once with exact maths, for fixes like \"up a third in key\", \"tighten the timing\", \"softer\", \"everything a bar later\", \"legato\". Aim it at clips, whole tracks or the user's selection, optionally only within a bar range. Pitch first (semitones, scale steps in a key, or snapping into the key), then time (shift, quantize), then velocity, then length. Every note keeps its lyric and how it's sung. Returns what changed in each clip.",
+              arguments ({ { "clip_ids", object ({ { "type", "array" }, { "items", text (clipId) }, { "description", "These clips." } }) },
+                           { "track_ids", object ({ { "type", "array" }, { "items", text (trackId) }, { "description", "Every MIDI clip on these tracks." } }) },
+                           { "selection", flag ("The clips the user has selected.") },
+                           { "from_bar", integer ("Only notes starting in this bar or later (bars count from 1).") },
+                           { "to_bar", integer ("Only notes starting in this bar or earlier.") },
+                           { "transpose_semitones", integer ("Move pitches by semitones (12 = an octave up).") },
+                           { "scale_steps", integer ("Move pitches by steps of the key's scale (2 = up a third), staying in key.") },
+                           { "key", text ("The key for scale_steps and keep_in_key, e.g. \"A minor\" (default: the key Label hears).") },
+                           { "keep_in_key", flag ("Snap every pitch into the key's scale.") },
+                           { "shift_beats", number ("Move notes later (negative: earlier) by beats.") },
+                           { "quantize_grid", number ("Pull starts toward a grid, in beats (0.25 = 16ths in 4/4).") },
+                           { "quantize_strength", number ("0-1, how far toward the grid (default 1).") },
+                           { "velocity_scale", number ("Multiply velocities (0.8 = softer).") },
+                           { "velocity_add", integer ("Add to velocities (negative: softer).") },
+                           { "set_velocity", integer ("Every velocity to this (1-127).") },
+                           { "length_scale", number ("Multiply lengths (0.5 = more staccato).") },
+                           { "set_length", number ("Every length to this many beats.") },
+                           { "legato", flag ("Each note lasts until the next one starts.") } },
+                         {}) },
+            { "analyze_clip",
+              "What a clip holds musically: its key, chords by bar, pitch range, notes per bar, how tight to the grid it is, its velocities and lyrics. Use it before reworking a part.",
+              arguments ({ { "clip_id", text (clipId) } }, { "clip_id" }) },
+            { "duplicate_bars",
+              "Copies a range of bars (all MIDI and vocal tracks, or the ones given) onto new clips starting at another bar: for repeating a chorus or extending a section. The originals stay as they are.",
+              arguments ({ { "from_bar", integer ("First bar to copy (bars count from 1).") }, { "to_bar", integer ("Last bar to copy.") },
+                           { "to", integer ("The bar the copy starts at.") },
+                           { "track_ids", object ({ { "type", "array" }, { "items", text (trackId) }, { "description", "Only these tracks." } }) } },
+                         { "from_bar", "to_bar", "to" }) },
             { "play", "Starts playback, from a beat if given.",
               arguments ({ { "from_beat", number ("Where to start, in beats from the start of the song (optional).") } }, {}) },
             { "stop", "Stops playback.", arguments ({}, {}) },
@@ -305,6 +351,56 @@ namespace
     }
 }
 
+namespace
+{
+    void set (juce::var& o, const juce::Identifier& name, const juce::var& value)
+    {
+        if (auto* d = o.getDynamicObject())
+            d->setProperty (name, value);
+    }
+
+    int beatsPerBarOf (const juce::var& song)
+    {
+        const auto& sig = song["timeSignature"];
+        return sig.size() > 0 && (int) sig[0] > 0 ? (int) sig[0] : 4;
+    }
+
+    /** A clip's notes, each a full copy (lyric and how it's sung included), so a change to some
+        fields keeps the rest exactly. */
+    juce::Array<juce::var> copyNotes (const juce::var& clip)
+    {
+        juce::Array<juce::var> out;
+        if (auto* ns = clip["notes"].getArray())
+            for (const auto& n : *ns)
+                out.add (n.getDynamicObject() != nullptr ? juce::var (n.getDynamicObject()->clone().release()) : n);
+        return out;
+    }
+
+    double notesEnd (const juce::Array<juce::var>& notes)
+    {
+        double end = 0;
+        for (const auto& n : notes)
+            end = std::max (end, (double) n["start"] + (double) n["length"]);
+        return end;
+    }
+
+    juce::String barsLabel (double startBeat, double lengthBeats, int perBar)
+    {
+        const auto first = (int) std::floor (startBeat / perBar + 1.0e-6) + 1;
+        const auto last = (int) std::floor ((startBeat + lengthBeats) / perBar - 1.0e-6) + 1;
+        return first >= last ? "bar " + juce::String (first) : "bars " + juce::String (first) + "-" + juce::String (last);
+    }
+
+    bool hasCurves (const juce::var& clip)
+    {
+        if (auto* o = clip["curves"].getDynamicObject())
+            for (const auto& p : o->getProperties())
+                if (p.value.size() > 0)
+                    return true;
+        return false;
+    }
+}
+
 const std::vector<Tool>& tools()
 {
     static const std::vector<Tool> all = makeTools();
@@ -396,7 +492,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         if (auto* ns = clip["notes"].getArray())
             for (const auto& n : *ns)
             {
-                auto note = object ({ { "pitch", n["pitch"] }, { "start", round3 ((double) n["start"]) },
+                auto note = object ({ { "index", notes.size() }, { "pitch", n["pitch"] }, { "start", round3 ((double) n["start"]) },
                                       { "length", round3 ((double) n["length"]) }, { "velocity", n["velocity"] } });
                 if (n["lyric"].isString())
                     note.getDynamicObject()->setProperty ("lyric", n["lyric"]);
@@ -635,6 +731,199 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         return ok ({ { "send_id", reply["id"] }, { "bus_id", reply["busId"] } });
     }
 
+    if (tool == "edit_notes")
+    {
+        const auto song = state();
+        const auto clip = findClip (song, needText (args, "clip_id"));
+        auto notes = copyNotes (clip);
+        const auto count = notes.size();
+        std::set<int> removed;
+        int changed = 0, added = 0;
+
+        if (auto* changes = args["change"].getArray())
+            for (const auto& ch : *changes)
+            {
+                const auto i = (int) needNumber (ch, "index");
+                if (i < 0 || i >= count)
+                    fail ("There is no note " + juce::String (i) + " (the clip has " + juce::String (count) + "). Read it again with get_notes.");
+                auto& n = notes.getReference (i);
+                if (ch.hasProperty ("pitch"))    set (n, "pitch", (int) inRange (needNumber (ch, "pitch"), 0, 127, "pitch"));
+                if (ch.hasProperty ("start"))    set (n, "start", inRange (needNumber (ch, "start"), 0, 100000, "start"));
+                if (ch.hasProperty ("length"))   set (n, "length", inRange (needNumber (ch, "length"), 0.01, 100000, "length"));
+                if (ch.hasProperty ("velocity")) set (n, "velocity", (int) inRange (needNumber (ch, "velocity"), 1, 127, "velocity"));
+                if (ch["lyric"].isString())      set (n, "lyric", ch["lyric"]);
+                ++changed;
+            }
+
+        if (auto* rm = args["remove"].getArray())
+            for (const auto& r : *rm)
+            {
+                const auto i = (int) r;
+                if (i < 0 || i >= count)
+                    fail ("There is no note " + juce::String (i) + " to remove. Read the clip again with get_notes.");
+                removed.insert (i);
+            }
+
+        juce::Array<juce::var> result;
+        for (int i = 0; i < count; ++i)
+            if (removed.count (i) == 0)
+                result.add (notes[i]);
+
+        if (auto* add = args["add"].getArray())
+            for (const auto& n : *add)
+            {
+                auto note = object ({ { "pitch", (int) inRange (needNumber (n, "pitch"), 0, 127, "pitch") },
+                                      { "start", inRange (needNumber (n, "start"), 0, 100000, "start") },
+                                      { "length", inRange (needNumber (n, "length"), 0.01, 100000, "length") },
+                                      { "velocity", (int) inRange (optionalNumber (n, "velocity", 100), 1, 127, "velocity") } });
+                if (n["lyric"].isString())
+                    set (note, "lyric", n["lyric"]);
+                result.add (note);
+                ++added;
+            }
+
+        const auto spb = secondsPerBeat (song);
+        auto command = object ({ { "type", "clip.setNotes" }, { "id", clip["id"] }, { "notes", result }, { "action", "AI: Notes" } });
+        if (const auto end = notesEnd (result); end * spb > (double) clip["length"] + 1.0e-6)
+            set (command, "length", end * spb);
+        call (command);
+
+        return ok ({ { "changed", changed }, { "added", added }, { "removed", (int) removed.size() }, { "notes", result.size() } });
+    }
+
+    if (tool == "transform_notes")
+        return transform (args);
+
+    if (tool == "analyze_clip")
+    {
+        const auto song = state();
+        const auto clip = findClip (song, needText (args, "clip_id"));
+        const auto spb = secondsPerBeat (song);
+        const auto perBar = beatsPerBarOf (song);
+        const auto notes = copyNotes (clip);
+        if (notes.isEmpty())
+            return ok ({ { "clip_id", clip["id"] }, { "notes", 0 }, { "empty", true } });
+
+        std::vector<music::Note> mine;
+        int low = 127, high = 0, vmin = 127, vmax = 0;
+        double vsum = 0;
+        juce::StringArray lyrics;
+        for (const auto& n : notes)
+        {
+            mine.push_back ({ (int) n["pitch"], (double) n["start"], (double) n["length"], (int) n["velocity"] });
+            low = std::min (low, (int) n["pitch"]);  high = std::max (high, (int) n["pitch"]);
+            vmin = std::min (vmin, (int) n["velocity"]);  vmax = std::max (vmax, (int) n["velocity"]);
+            vsum += (double) n["velocity"];
+            if (n["lyric"].isString())
+                lyrics.add (n["lyric"].toString());
+        }
+
+        const auto clipStart = (double) clip["start"] / spb, clipBeats = (double) clip["length"] / spb;
+        const auto bars = std::max (1, (int) std::ceil (clipBeats / perBar - 1.0e-6));
+        juce::Array<juce::var> chords, density;
+        for (int b = 0; b < std::min (bars, 64); ++b)
+        {
+            int inBar = 0;
+            for (const auto& n : mine)
+                if (n.start >= b * perBar && n.start < (b + 1) * perBar)
+                    ++inBar;
+            const auto chord = music::chordIn (mine, b * perBar, (b + 1) * perBar);
+            chords.add (barOf (clipStart + b * perBar, perBar) + ": " + (chord.isNotEmpty() ? chord : juce::String ("-")));
+            density.add (inBar);
+        }
+
+        // The finest common grid most notes sit on, and how far off it they are.
+        juce::String grid = "free (no common grid)";
+        double offMs = 0;
+        for (const auto& [beats, name] : std::vector<std::pair<double, const char*>> { { 1.0, "quarter notes" }, { 0.5, "8ths" }, { 1.0 / 3.0, "8th triplets" },
+                                                                                       { 0.25, "16ths" }, { 0.125, "32nds" } })
+        {
+            int on = 0;
+            double off = 0;
+            for (const auto& n : mine)
+            {
+                const auto d = std::abs (n.start - std::round (n.start / beats) * beats);
+                if (d < 0.03) ++on;
+                off += d;
+            }
+            if (on >= (int) mine.size() * 0.8)
+            {
+                grid = name;
+                offMs = off / (double) mine.size() * spb * 1000.0;
+                break;
+            }
+        }
+
+        const auto key = music::detectKey (mine);
+        return ok ({ { "clip_id", clip["id"] }, { "notes", notes.size() }, { "bars", barsLabel (clipStart, clipBeats, perBar) },
+                     { "range", music::noteName (low) + "-" + music::noteName (high) },
+                     { "key", key.name() + (key.confidence < 0.2 ? " (unsure)" : "") },
+                     { "song_key", music::detectKey (songNotes (song, true)).name() },
+                     { "chords_by_bar", chords }, { "notes_per_bar", density },
+                     { "grid", grid }, { "average_off_grid_ms", round3 (offMs) },
+                     { "velocity", object ({ { "min", vmin }, { "max", vmax }, { "average", round3 (vsum / notes.size()) } }) },
+                     { "lyrics", lyrics.isEmpty() ? juce::var() : juce::var (lyrics.joinIntoString (" ")) } });
+    }
+
+    if (tool == "duplicate_bars")
+    {
+        const auto song = state();
+        const auto spb = secondsPerBeat (song);
+        const auto perBar = beatsPerBarOf (song);
+        const auto from = (int) inRange (needNumber (args, "from_bar"), 1, 10000, "from_bar");
+        const auto to = (int) inRange (needNumber (args, "to_bar"), from, 10000, "to_bar");
+        const auto dest = (int) inRange (needNumber (args, "to"), 1, 10000, "to");
+        const auto rangeStart = (from - 1) * (double) perBar, rangeEnd = to * (double) perBar;
+        const auto destStart = (dest - 1) * (double) perBar;
+
+        juce::StringArray only;
+        if (auto* ids = args["track_ids"].getArray())
+            for (const auto& id : *ids)
+                only.add (findTrack (song, id.toString())["id"].toString());
+
+        juce::Array<juce::var> made;
+        if (auto* tracks = song["tracks"].getArray())
+            for (const auto& t : *tracks)
+            {
+                if (! only.isEmpty() && ! only.contains (t["id"].toString()))
+                    continue;
+                if (t["kind"].toString() != "instrument" && t["kind"].toString() != "vocal")
+                    continue;
+
+                // The notes starting in the range, from every MIDI clip, in beats from the range's start.
+                juce::Array<juce::var> copied;
+                if (auto* clips = t["clips"].getArray())
+                    for (const auto& c : *clips)
+                    {
+                        const auto clipStart = (double) c["start"] / spb;
+                        for (auto n : copyNotes (c))
+                        {
+                            const auto start = clipStart + (double) n["start"];
+                            if (start >= rangeStart - 1.0e-9 && start < rangeEnd - 1.0e-9)
+                            {
+                                set (n, "start", start - rangeStart);
+                                set (n, "length", std::min ((double) n["length"], rangeEnd - start));
+                                copied.add (n);
+                            }
+                        }
+                    }
+
+                if (copied.isEmpty())
+                    continue;
+
+                const auto id = call (object ({ { "type", "clip.addMidi" }, { "trackId", t["id"] }, { "start", destStart * spb },
+                                                { "length", (rangeEnd - rangeStart) * spb } }))["id"].toString();
+                madeIds.add (id);
+                call (object ({ { "type", "clip.setNotes" }, { "id", id }, { "notes", copied }, { "action", "AI: Duplicate" } }));
+                made.add (object ({ { "track", t["name"] }, { "clip_id", id }, { "notes", copied.size() } }));
+            }
+
+        if (made.isEmpty())
+            fail ("Nothing to copy: no notes start in bars " + juce::String (from) + "-" + juce::String (to) + ".");
+
+        return ok ({ { "copied", made }, { "at", barOf (destStart, perBar) } });
+    }
+
     if (tool == "play")
     {
         if (args.hasProperty ("from_beat"))
@@ -651,6 +940,175 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     }
 
     fail ("There is no tool \"" + tool + "\".");
+}
+
+juce::var ToolRunner::transform (const juce::var& args)
+{
+    const auto song = state();
+    const auto spb = secondsPerBeat (song);
+    const auto perBar = beatsPerBarOf (song);
+
+    // ---- What it's aimed at ----------------------------------------------------------------------
+    juce::Array<juce::var> clips;
+    const auto addClip = [&] (const juce::var& c)
+    {
+        for (const auto& known : clips)
+            if (known["id"] == c["id"])
+                return;
+        if (c["kind"].toString() == "midi")
+            clips.add (c);
+    };
+
+    if (auto* ids = args["clip_ids"].getArray())
+        for (const auto& id : *ids)
+            addClip (findClip (song, id.toString()));
+    if (auto* ids = args["track_ids"].getArray())
+        for (const auto& id : *ids)
+            if (auto* cs = findTrack (song, id.toString())["clips"].getArray())
+                for (const auto& c : *cs)
+                    addClip (c);
+    if (args["selection"].isBool() && (bool) args["selection"])
+    {
+        if (focus.selectedClips.isEmpty() && focus.editorClip.isEmpty())
+            fail ("Nothing is selected in Label. Name the clips or tracks instead.");
+        for (const auto& id : focus.selectedClips)
+            addClip (findClip (song, id));
+        if (focus.selectedClips.isEmpty())
+            addClip (findClip (song, focus.editorClip));
+    }
+
+    if (clips.isEmpty())
+        fail ("Say which notes: clip_ids, track_ids or selection (MIDI and vocal clips), with from_bar/to_bar if only part of them.");
+
+    const auto fromBeat = args.hasProperty ("from_bar") ? ((int) inRange (needNumber (args, "from_bar"), 1, 10000, "from_bar") - 1) * (double) perBar : -1.0e9;
+    const auto toBeat = args.hasProperty ("to_bar") ? (int) inRange (needNumber (args, "to_bar"), 1, 10000, "to_bar") * (double) perBar : 1.0e9;
+
+    // ---- What it does ------------------------------------------------------------------------------
+    const auto semitones = (int) inRange (optionalNumber (args, "transpose_semitones", 0), -48, 48, "transpose_semitones");
+    const auto steps = (int) inRange (optionalNumber (args, "scale_steps", 0), -28, 28, "scale_steps");
+    const auto keepInKey = args["keep_in_key"].isBool() && (bool) args["keep_in_key"];
+    const auto shift = inRange (optionalNumber (args, "shift_beats", 0), -10000, 10000, "shift_beats");
+    const auto grid = inRange (optionalNumber (args, "quantize_grid", 0), 0, 16, "quantize_grid");
+    const auto strength = inRange (optionalNumber (args, "quantize_strength", 1), 0, 1, "quantize_strength");
+    const auto velScale = inRange (optionalNumber (args, "velocity_scale", 1), 0, 4, "velocity_scale");
+    const auto velAdd = (int) inRange (optionalNumber (args, "velocity_add", 0), -127, 127, "velocity_add");
+    const auto setVel = (int) inRange (optionalNumber (args, "set_velocity", 0), 0, 127, "set_velocity");
+    const auto lenScale = inRange (optionalNumber (args, "length_scale", 1), 0.01, 16, "length_scale");
+    const auto setLen = inRange (optionalNumber (args, "set_length", 0), 0, 1000, "set_length");
+    const auto legato = args["legato"].isBool() && (bool) args["legato"];
+
+    const auto anything = semitones != 0 || steps != 0 || keepInKey || std::abs (shift) > 1.0e-9 || grid > 0 || std::abs (velScale - 1) > 1.0e-9
+                       || velAdd != 0 || setVel > 0 || std::abs (lenScale - 1) > 1.0e-9 || setLen > 0 || legato;
+    if (! anything)
+        fail ("Say what to change: transpose_semitones, scale_steps, keep_in_key, shift_beats, quantize_grid, velocity_..., set_velocity, length_scale, set_length or legato.");
+
+    music::Key key;
+    juce::String keyNote;
+    if (steps != 0 || keepInKey)
+    {
+        if (args["key"].isString())
+        {
+            if (! music::parseKey (args["key"].toString(), key))
+                fail ("\"" + args["key"].toString() + "\" isn't a key Label knows (say e.g. \"A minor\" or \"Eb major\").");
+        }
+        else
+        {
+            key = music::detectKey (songNotes (song, true));
+            if (key.confidence <= 0)
+                fail ("Label can't tell the key yet (no notes). Give \"key\".");
+            keyNote = key.confidence < 0.2 ? " (Label wasn't sure of the key: give \"key\" if this isn't it)" : "";
+        }
+    }
+
+    // ---- Each clip ---------------------------------------------------------------------------------
+    juce::Array<juce::var> report;
+    juce::StringArray warnings;
+    int total = 0;
+
+    for (const auto& clip : clips)
+    {
+        auto notes = copyNotes (clip);
+        const auto clipStart = (double) clip["start"] / spb;
+        int changed = 0, clamped = 0;
+        std::vector<int> inRangeIdx;
+
+        for (int i = 0; i < notes.size(); ++i)
+        {
+            const auto songBeat = clipStart + (double) notes[i]["start"];
+            if (songBeat >= fromBeat - 1.0e-9 && songBeat < toBeat - 1.0e-9)
+                inRangeIdx.push_back (i);
+        }
+
+        for (const auto i : inRangeIdx)
+        {
+            auto& n = notes.getReference (i);
+            const auto before = juce::JSON::toString (n, true);
+
+            auto pitch = (int) n["pitch"] + semitones;
+            if (steps != 0) pitch = music::moveByScaleSteps (pitch, steps, key);
+            if (keepInKey) pitch = music::snapToScale (pitch, key);
+            set (n, "pitch", juce::jlimit (0, 127, pitch));
+
+            auto start = (double) n["start"] + shift;
+            if (grid > 0)
+                start = music::quantize (clipStart + start, grid, strength) - clipStart; // on the song's grid
+            if (start < 0)
+            {
+                start = 0;
+                ++clamped;
+            }
+            set (n, "start", start);
+
+            auto velocity = setVel > 0 ? setVel : (int) std::round ((double) n["velocity"] * velScale) + velAdd;
+            set (n, "velocity", juce::jlimit (1, 127, velocity));
+
+            auto length = setLen > 0 ? setLen : (double) n["length"] * lenScale;
+            set (n, "length", std::max (0.01, length));
+
+            if (juce::JSON::toString (n, true) != before)
+                ++changed;
+        }
+
+        if (legato)
+        {
+            // Each note in range lasts until the next note (in time) starts.
+            std::vector<int> order (inRangeIdx);
+            std::sort (order.begin(), order.end(), [&] (int a, int b) { return (double) notes[a]["start"] < (double) notes[b]["start"]; });
+            for (size_t k = 0; k + 1 < order.size(); ++k)
+            {
+                const auto gap = (double) notes[order[k + 1]]["start"] - (double) notes[order[k]]["start"];
+                if (gap > 1.0e-6 && std::abs ((double) notes[order[k]]["length"] - gap) > 1.0e-6)
+                {
+                    set (notes.getReference (order[k]), "length", gap);
+                    ++changed;
+                }
+            }
+        }
+
+        if (changed == 0)
+            continue;
+
+        auto command = object ({ { "type", "clip.setNotes" }, { "id", clip["id"] }, { "notes", notes }, { "action", "AI: Transform" } });
+        if (const auto end = notesEnd (notes); end * spb > (double) clip["length"] + 1.0e-6)
+            set (command, "length", end * spb);
+        call (command);
+
+        total += changed;
+        report.add (object ({ { "clip_id", clip["id"] }, { "clip", clip["name"] }, { "notes_changed", changed }, { "notes_in_range", (int) inRangeIdx.size() } }));
+        if (clamped > 0)
+            warnings.add (juce::String (clamped) + " note(s) in \"" + clip["name"].toString() + "\" would have moved before the clip's start; they start at its start instead.");
+        if ((std::abs (shift) > 1.0e-9 || grid > 0 || legato || setLen > 0 || std::abs (lenScale - 1) > 1.0e-9) && hasCurves (clip))
+            warnings.add ("\"" + clip["name"].toString() + "\" has drawn curves (pitch, volume...); they stay where they were.");
+    }
+
+    auto result = object ({ { "notes_changed", total }, { "clips", report } });
+    if (steps != 0 || keepInKey)
+        set (result, "key", key.name() + keyNote);
+    if (! warnings.isEmpty())
+        set (result, "warnings", warnings.joinIntoString (" "));
+    if (total == 0)
+        set (result, "note", "Nothing changed: no notes in range, or they already were that way.");
+    return result;
 }
 
 } // namespace label::ai

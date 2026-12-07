@@ -35,7 +35,9 @@ public:
     /** What the agent needs from Label. All called on the message thread. */
     struct Host
     {
-        std::function<juce::String (const juce::String& asked)> beginTurn;   // {} or why not
+        std::function<juce::String (const juce::String& asked, const juce::var& focus)> beginTurn;   // {} or why not
+        /** The song and what the user is looking at, for the AI (ai/Harness describeContext). */
+        std::function<juce::String (const juce::var& focus)> context;
         std::function<juce::var (const juce::String& tool, const juce::var& args, bool confirmed)> runTool;
         std::function<void()> endTurn;
         std::function<void (const juce::Identifier& event, const juce::var& payload)> emit;
@@ -47,7 +49,7 @@ public:
     /** Message thread. Starts answering; returns why it can't, or {}. A new provider (settings or
         key) starts a new conversation. */
     juce::String ask (const juce::String& text, const ProviderSettings&, const juce::String& apiKey,
-                      std::shared_ptr<Http> = nullptr);
+                      const juce::var& focus = {}, std::shared_ptr<Http> = nullptr);
 
     void stop();
     void confirm (int id, bool yes);
@@ -73,7 +75,7 @@ private:
     std::mutex questionLock;
     int nextQuestion = 1;
 
-    void run (juce::String text);
+    void run (juce::String text, juce::var focus);
     /** Runs `f` on the message thread and waits for it (false: stopped, or Label is closing). */
     bool onMessageThread (std::function<void()> f);
     void emit (const juce::Identifier&, juce::var payload);

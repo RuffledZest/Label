@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ai/Harness.h"
+
 #include <juce_core/juce_core.h>
 
 #include <functional>
@@ -56,6 +58,9 @@ public:
     /** Runs one tool call. Returns { ok: true, ... } or { ok: false, error }, never throws. */
     juce::var run (const juce::String& tool, const juce::var& args);
 
+    /** What the user is looking at (the chat panel sends it): transform_notes "selection". */
+    Focus focus;
+
     /** Ids of the tracks and clips this runner made (one turn's work). */
     const juce::StringArray& made() const noexcept    { return madeIds; }
 
@@ -66,6 +71,7 @@ private:
     juce::var state();
     juce::var call (const juce::var& command);
     juce::var runChecked (const juce::String& tool, const juce::var& args);
+    juce::var transform (const juce::var& args);
 };
 
 } // namespace label::ai

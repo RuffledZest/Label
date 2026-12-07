@@ -104,7 +104,7 @@ juce_add_console_app(LabelMCP
     VERSION "${LABEL_PRODUCT_version}"
     COMPANY_NAME "${LABEL_PRODUCT_company}")
 
-target_sources(LabelMCP PRIVATE mcp/Main.cpp ai/Tools.cpp)
+target_sources(LabelMCP PRIVATE mcp/Main.cpp ai/Tools.cpp ai/Music.cpp ai/Harness.cpp)
 target_include_directories(LabelMCP PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(LabelMCP PRIVATE
     JUCE_WEB_BROWSER=0
@@ -183,6 +183,8 @@ juce_add_gui_app(LabelApp
 target_sources(LabelApp PRIVATE
     ai/Agent.cpp
     ai/Keys.cpp
+    ai/Harness.cpp
+    ai/Music.cpp
     ai/Provider.cpp
     ai/Tools.cpp
     app/Main.cpp

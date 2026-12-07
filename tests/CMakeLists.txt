@@ -30,6 +30,7 @@ target_sources(LabelTests PRIVATE
     unit/VoiceHostTests.cpp
     unit/AiToolsTests.cpp
     unit/AiProviderTests.cpp
+    unit/AiMusicTests.cpp
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp
@@ -40,6 +41,8 @@ target_sources(LabelTests PRIVATE
     # Engine code under test
     ${CMAKE_SOURCE_DIR}/engine/ai/Agent.cpp
     ${CMAKE_SOURCE_DIR}/engine/ai/Keys.cpp
+    ${CMAKE_SOURCE_DIR}/engine/ai/Harness.cpp
+    ${CMAKE_SOURCE_DIR}/engine/ai/Music.cpp
     ${CMAKE_SOURCE_DIR}/engine/ai/Provider.cpp
     ${CMAKE_SOURCE_DIR}/engine/ai/Tools.cpp
     ${CMAKE_SOURCE_DIR}/engine/clap/ClapFormat.cpp
