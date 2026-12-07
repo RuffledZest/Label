@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
 import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
+import { Assistant } from "./assistant/Assistant";
 import { Dialog, Notice } from "./components/Dialog";
 import { AudioSettings } from "./settings/AudioSettings";
 import { ExportDialog } from "./settings/ExportDialog";
@@ -31,6 +32,7 @@ export function App() {
   const openExport = useCallback(() => setExportOpen(true), []);
   const [editorClipId, setEditorClipId] = useState<string | null>(null);
   const [mixerOpen, setMixerOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   /** The note editor fills the window (the arrangement hides). Remembered while the app runs. */
   const [editorExpanded, setEditorExpanded] = useState(false);
   const [effectTypes, setEffectTypes] = useState<EffectType[]>([]);
@@ -125,8 +127,9 @@ export function App() {
   };
 
   return (
-    <div className="shell" data-editor={editorClipId !== null || mixerOpen} data-editor-expanded={editorClipId !== null && editorExpanded}>
-      <TransportBar project={project} actions={actions} hasSelection={selection.length > 0} mixerOpen={mixerOpen} />
+    <div className="shell" data-editor={editorClipId !== null || mixerOpen} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen}>
+      <TransportBar project={project} actions={actions} hasSelection={selection.length > 0} mixerOpen={mixerOpen}
+        assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((a) => !a)} />
 
       <Arrange project={project} selection={selection} onSelect={setSelection} onNotice={setNotice} instrumentPresets={presets}
         instrumentPlugins={knownPlugins.filter((p) => p.instrument)}
@@ -148,6 +151,8 @@ export function App() {
             expanded={editorExpanded} onToggleExpanded={() => setEditorExpanded((x) => !x)} />
         ))}
       {mixerOpen && !editorClipId && <Mixer project={project} effects={effectTypes} plugins={knownPlugins.filter((p) => !p.instrument)} onClose={() => setMixerOpen(false)} onNotice={setNotice} />}
+
+      <Assistant open={assistantOpen} project={project} onClose={() => setAssistantOpen(false)} />
 
       <footer className="status-bar">
         <button type="button" className="status-device" onClick={openAudioSettings} title="Audio Settings (Ctrl+,)">

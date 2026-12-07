@@ -501,7 +501,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
         <div className="arrange-footer-header" />
         <div className="arrange-footer" data-drop={drop?.trackIndex === tracks.length}>
           {tracks.length === 0 ? (
-            <div className="empty-song-place" style={{ left: Math.max(0, view.left) }}>
+            <div className="empty-song-place" style={{ left: Math.max(0, view.left), width: view.width > 0 ? view.width : undefined }}>
               <EmptySong presets={instrumentPresets} onImport={onImport} onOpen={onOpenSong} onNotice={onNotice} />
             </div>
           ) : (

@@ -179,7 +179,50 @@ export type Command =
   // no clip end, so clip.setNotes ignores `length`.
   | { type: "plugin.state" }
   /** Replaces the notes with a MIDI file's notes and lyrics (asks for the file without path). */
-  | { type: "vocal.importMidi"; path?: string };
+  | { type: "vocal.importMidi"; path?: string }
+  // The AI assistant (docs/plan-ai.md). The user's AI gets Label's commands as tools; everything it
+  // does for one request is one undo step ("AI: ..."). Keys go to the system's credential store
+  // and are never sent back to the page.
+  | { type: "ai.settings" }
+  | { type: "ai.setSettings"; protocol: AiProtocol; baseUrl: string; model: string; effort: string; fallback?: boolean }
+  /** An empty key removes the saved one. */
+  | { type: "ai.setKey"; key: string }
+  | { type: "ai.ask"; text: string }
+  /** Lets the user's own AI agents (LabelMCP: Claude Code, Codex, ...) use the same tools, or stops them. */
+  | { type: "ai.setAgents"; on: boolean }
+  | { type: "ai.stop" }
+  /** The answer to an ai.confirm question. */
+  | { type: "ai.confirm"; id: number; yes: boolean }
+  /** Forgets the conversation (the AI starts afresh). */
+  | { type: "ai.newChat" }
+  /** The tool catalogue (name, description, JSON Schema), as providers get it. */
+  | { type: "ai.tools" }
+  /** Tool calls as one AI turn, for clients that bring their own AI (tests, LabelMCP). */
+  | { type: "ai.run"; calls: { name: string; args: Record<string, unknown> }[]; turn?: string; confirmDeletes?: boolean }
+  | { type: "ai.beginTurn"; turn?: string; confirmDeletes?: boolean }
+  | { type: "ai.call"; name: string; args: Record<string, unknown> }
+  | { type: "ai.endTurn" };
+
+export type AiProtocol = "anthropic" | "openai";
+
+export type AiSettings = {
+  protocol: AiProtocol;
+  baseUrl: string;
+  model: string;
+  /** Anthropic: low/medium/high/xhigh/max, or "" for the model's default. */
+  effort: string;
+  /** Anthropic: a safety decline is retried on another Claude model (server-side). */
+  fallback: boolean;
+  /** A key is saved for this provider and address (the key itself never comes back). */
+  hasKey: boolean;
+  /** False on Linux for now: a saved key lasts until Label closes. */
+  keysPersistent: boolean;
+  busy: boolean;
+  /** The user's own agents may use Label (LabelMCP), and where that helper is. */
+  agents: boolean;
+  agentHelper: string;
+  defaults: Record<AiProtocol, { protocol: AiProtocol; baseUrl: string; model: string; effort: string }>;
+};
 
 export type ExportedFile = { name: string; path: string; lufs: number | null; truePeak: number | null; range: number | null; shortTermMax: number | null };
 
@@ -528,6 +571,13 @@ export type Replies = {
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };
   "plugin.state": { state: LabelVocalState };
+  "ai.settings": { settings: AiSettings };
+  "ai.setSettings": { settings: AiSettings };
+  "ai.setKey": { settings: AiSettings };
+  "ai.setAgents": { settings: AiSettings };
+  "ai.tools": { tools: { name: string; description: string; input_schema: Record<string, unknown> }[] };
+  "ai.run": { results: AiToolResult[] };
+  "ai.call": { result: AiToolResult };
   "vocal.importMidi": { notes?: number; cancelled?: boolean };
 };
 
@@ -560,4 +610,14 @@ export type Events = {
   "app.notice": { message: string };
   /** The Label Vocal plugin's part, voice or rendering changed. */
   "plugin.state": LabelVocalState;
+  /** The assistant's answer so far (replace, don't append). */
+  "ai.text": { text: string };
+  /** A tool the assistant used, and how it went. */
+  "ai.tool": { name: string; args: Record<string, unknown>; ok: boolean; error?: string };
+  /** The assistant wants to delete the user's own work: answer with ai.confirm. */
+  "ai.confirm": { id: number; question: string };
+  "ai.done": { error?: string; stopped?: boolean; refused?: boolean };
+  "ai.busy": { busy: boolean };
 };
+
+export type AiToolResult = { ok: boolean; error?: string; needsConfirmation?: boolean; [field: string]: unknown };

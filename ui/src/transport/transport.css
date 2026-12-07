@@ -16,12 +16,14 @@
 
 /* ── Song name ───────────────────────────────────────── */
 
+/* The song name and the meter give up room first when the window (or the assistant) leaves
+   little: the buttons never get pushed off the edge. */
 .song {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  min-width: 0;
-  width: 180px;
+  flex: 0 1 180px;
+  min-width: 6rem;
 }
 
 .song-name {
@@ -236,7 +238,8 @@
   position: relative;
   display: grid;
   gap: 3px;
-  width: 140px;
+  flex: 0 1 140px;
+  min-width: 72px;
   padding-right: 10px;
 }
 

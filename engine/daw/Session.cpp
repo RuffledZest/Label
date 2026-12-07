@@ -1,4 +1,5 @@
 #include "daw/Session.h"
+#include "ai/Keys.h"
 #include "ai/Tools.h"
 #include "isolation/IsolatedPlugin.h"
 #include "daw/Instruments.h"
@@ -84,6 +85,38 @@ Session::Session (DawEngine& d, Emit e)
 {
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
+
+    // The chat panel's assistant: tools run through the same runner as ai.beginTurn/ai.call.
+    agent = std::make_unique<ai::Agent> (ai::Agent::Host {
+        [this] (const juce::String& asked)
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("turn", asked);
+            return startAiTurn (juce::var (o));
+        },
+        [this] (const juce::String& tool, const juce::var& args, bool confirmed)
+        {
+            if (aiRunner == nullptr)
+                return fail ("No AI turn is open.");
+
+            lastAiCall = juce::Time::getMillisecondCounter();
+            // The user said yes in the chat panel to this one call.
+            if (confirmed)
+                aiRunner->confirmDelete = [] (const juce::String&) { return true; };
+            auto result = aiRunner->run (tool, args);
+            aiRunner->confirmDelete = nullptr;
+            return result;
+        },
+        [this] { endAiTurn(); },
+        [this] (const juce::Identifier& event, const juce::var& payload) { emit (event, payload); } });
+
+    // The user's own agents (LabelMCP), only if they let them in.
+    agentPipe = std::make_unique<ai::AgentPipe> ([this] (const juce::String& type, const juce::var& command, std::function<void (juce::var)> reply)
+    {
+        handle (type, command, std::move (reply));
+    });
+    if (daw.getSettings().getBoolValue ("aiAgents", false))
+        agentPipe->start();
 
     // Where DiffSinger voices find their vocoders (vocal.setVocodersFolder).
     if (const juce::File vocoders (daw.getSettings().getValue ("vocodersFolder")); juce::File::isAbsolutePath (vocoders.getFullPathName()))
@@ -534,6 +567,136 @@ void Session::endAiTurn()
     endTurn();
     aiRunner.reset();
     aiCommands.reset();
+}
+
+ai::ProviderSettings Session::aiSettings()
+{
+    auto& prefs = daw.getSettings();
+    auto settings = ai::defaultsFor (prefs.getValue ("aiProtocol", "anthropic"));
+
+    if (const auto url = prefs.getValue ("aiBaseUrl"); url.isNotEmpty())
+        settings.baseUrl = url;
+    if (prefs.containsKey ("aiModel"))
+        settings.model = prefs.getValue ("aiModel");
+    if (prefs.containsKey ("aiEffort"))
+        settings.effort = prefs.getValue ("aiEffort");
+    settings.fallback = prefs.getBoolValue ("aiFallback", true);
+    return settings;
+}
+
+juce::File Session::mcpHelper()
+{
+    const auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+    const auto name = juce::String (LABEL_PRODUCT_NAME) + "MCP";
+   #if JUCE_WINDOWS
+    return exe.getSiblingFile (name + ".exe");
+   #elif JUCE_MAC
+    return exe.getParentDirectory().getParentDirectory().getChildFile ("Helpers").getChildFile (name);
+   #else
+    return exe.getSiblingFile (name);
+   #endif
+}
+
+juce::String Session::aiKeyName (const ai::ProviderSettings& settings)
+{
+    // Per provider and address (host and port), so a key for one never goes to another.
+    const auto host = settings.baseUrl.fromFirstOccurrenceOf ("://", false, false).upToFirstOccurrenceOf ("/", false, false);
+    return settings.protocol + "@" + host.toLowerCase();
+}
+
+juce::var Session::describeAiSettings()
+{
+    const auto settings = aiSettings();
+    const auto describe = [] (const ai::ProviderSettings& p)
+    {
+        return ok ({ { "protocol", p.protocol }, { "baseUrl", p.baseUrl }, { "model", p.model }, { "effort", p.effort } });
+    };
+
+    auto state = describe (settings);
+    auto* o = state.getDynamicObject();
+    o->removeProperty ("ok");
+    o->setProperty ("fallback", settings.fallback);
+    o->setProperty ("hasKey", ai::keys::read (aiKeyName (settings)).isNotEmpty());
+    o->setProperty ("keysPersistent", ai::keys::persistent());
+    o->setProperty ("busy", agent != nullptr && agent->isBusy());
+    o->setProperty ("agents", agentPipe != nullptr && agentPipe->isOpen());
+    o->setProperty ("agentHelper", mcpHelper().getFullPathName());
+    o->setProperty ("defaults", ok ({ { "anthropic", describe (ai::defaultsFor ("anthropic")) },
+                                      { "openai", describe (ai::defaultsFor ("openai")) } }));
+    return state;
+}
+
+void Session::handleAssistant (const juce::String& type, const juce::var& c, Reply reply)
+{
+    if (type == "ai.settings")
+        return reply (ok ({ { "settings", describeAiSettings() } }));
+
+    if (type == "ai.setSettings")
+    {
+        const auto protocol = c["protocol"].toString();
+        const auto url = c["baseUrl"].toString().trim();
+
+        if (protocol != "anthropic" && protocol != "openai")
+            return reply (fail ("Choose Anthropic or an OpenAI-compatible provider."));
+        if (! (url.startsWith ("https://") || url.startsWith ("http://")))
+            return reply (fail ("The address must start with https:// (or http:// for a model on this computer)."));
+        if (agent->isBusy())
+            return reply (fail ("Wait for the assistant to finish, or stop it, first."));
+
+        auto& prefs = daw.getSettings();
+        prefs.setValue ("aiProtocol", protocol);
+        prefs.setValue ("aiBaseUrl", url);
+        prefs.setValue ("aiModel", c["model"].toString().trim());
+        prefs.setValue ("aiEffort", c["effort"].toString().trim());
+        prefs.setValue ("aiFallback", ! c.hasProperty ("fallback") || (bool) c["fallback"]);
+        prefs.saveIfNeeded();
+        agent->reset();
+        return reply (ok ({ { "settings", describeAiSettings() } }));
+    }
+
+    if (type == "ai.setKey")
+    {
+        // The key goes straight to the credential store; it is never sent back to the page.
+        const auto name = aiKeyName (aiSettings());
+        const auto key = c["key"].toString().trim();
+
+        if (key.isEmpty())
+            ai::keys::forget (name);
+        else if (const auto problem = ai::keys::store (name, key); problem.isNotEmpty())
+            return reply (fail (problem));
+
+        agent->reset();
+        return reply (ok ({ { "settings", describeAiSettings() } }));
+    }
+
+    if (type == "ai.ask")
+    {
+        const auto settings = aiSettings();
+        const auto problem = agent->ask (c["text"].toString(), settings, ai::keys::read (aiKeyName (settings)));
+        return reply (problem.isEmpty() ? ok() : fail (problem));
+    }
+
+    if (type == "ai.setAgents")
+    {
+        // Lets the user's own AI agents (LabelMCP) use Label's tools, or stops them.
+        const auto on = (bool) c["on"];
+        daw.getSettings().setValue ("aiAgents", on);
+        daw.getSettings().saveIfNeeded();
+        on ? agentPipe->start() : agentPipe->stop();
+        return reply (ok ({ { "settings", describeAiSettings() } }));
+    }
+
+    if (type == "ai.stop")       { agent->stop(); return reply (ok()); }
+    if (type == "ai.confirm")    { agent->confirm ((int) c["id"], (bool) c["yes"]); return reply (ok()); }
+    if (type == "ai.newChat")
+    {
+        if (agent->isBusy())
+            return reply (fail ("Stop the assistant first."));
+        agent->reset();
+        return reply (ok());
+    }
+
+    reply (fail ("Unknown command: " + type));
 }
 
 void Session::runTools (const juce::var& command, Reply reply)
@@ -2077,6 +2240,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         if (aiRunner == nullptr)
             return reply (fail ("No AI turn is open (ai.beginTurn first)."));
+        if (agent != nullptr && agent->isBusy())
+            return reply (fail ("The assistant is working on a request; its turn isn't yours."));
 
         lastAiCall = juce::Time::getMillisecondCounter();
         auto result = aiRunner->run (c["name"].toString(), c["args"]);
@@ -2085,9 +2250,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "ai.endTurn")
     {
+        if (agent != nullptr && agent->isBusy())
+            return reply (fail ("The assistant is working on a request."));
         endAiTurn();
         return reply (ok());
     }
+
+    if (type.startsWith ("ai."))
+        return handleAssistant (type, c, std::move (reply));
 
     if (type == "edit.undo")   { undo().undo(); return reply (ok()); }
     if (type == "edit.redo")   { undo().redo(); return reply (ok()); }
@@ -2934,7 +3104,7 @@ void Session::handleAsyncUpdate()
 void Session::timerCallback()
 {
     // An AI turn whose client went away mustn't keep folding the user's own edits into it.
-    if (aiRunner != nullptr && juce::Time::getMillisecondCounter() - lastAiCall > aiTurnIdleMs)
+    if (aiRunner != nullptr && ! (agent != nullptr && agent->isBusy()) && juce::Time::getMillisecondCounter() - lastAiCall > aiTurnIdleMs)
         endAiTurn();
 
     // Autosave a moment after the last edit, not during a burst of them, and only once per

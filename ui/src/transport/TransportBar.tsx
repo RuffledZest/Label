@@ -13,12 +13,14 @@ type Props = {
   actions: Actions;
   hasSelection: boolean;
   mixerOpen: boolean;
+  assistantOpen: boolean;
+  onToggleAssistant: () => void;
 };
 
 /** The time signatures offered: the common ones, in the order musicians reach for them. */
 const timeSignatures: [number, number][] = [[4, 4], [3, 4], [2, 4], [6, 8], [5, 4], [7, 8], [12, 8], [9, 8], [2, 2]];
 
-export function TransportBar({ project, actions, hasSelection, mixerOpen }: Props) {
+export function TransportBar({ project, actions, hasSelection, mixerOpen, assistantOpen, onToggleAssistant }: Props) {
   const playing = useIsPlaying();
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature };
 
@@ -169,6 +171,9 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen }: Prop
         </IconButton>
         <button type="button" className="text-button" aria-pressed={mixerOpen} onClick={actions.toggleMixer} title="Mixer (X)">
           Mixer
+        </button>
+        <button type="button" className="text-button" aria-pressed={assistantOpen} onClick={onToggleAssistant} title="Assistant: ask your AI to compose, arrange and mix">
+          Assistant
         </button>
         <button type="button" className="text-button" onClick={actions.importAudio} title="Import audio (Ctrl+I)">
           Import

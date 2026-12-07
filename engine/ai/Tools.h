@@ -28,6 +28,9 @@ struct Tool
 /** Every tool, in a stable order. */
 const std::vector<Tool>& tools();
 
+/** How to use the tools well (the chat agent's system prompt, MCP's server instructions). */
+juce::String guidance();
+
 /** The catalogue as JSON: [{ name, description, input_schema }]. */
 juce::var describeTools();
 

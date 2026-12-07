@@ -195,7 +195,7 @@ namespace
 
             // A safety decline on the chosen model is retried on a fallback model inside the same
             // request, instead of the turn just stopping.
-            if (takesFallbacks (settings.model))
+            if (settings.fallback && takesFallbacks (settings.model))
             {
                 set (body, "fallbacks", "default");
                 headers.set ("anthropic-beta", "server-side-fallback-2026-07-01");

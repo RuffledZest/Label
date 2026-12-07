@@ -684,7 +684,10 @@
 .empty-song-place {
   position: absolute;
   top: 0;
-  width: min(100%, 52rem);
+  /* As wide as the visible lanes (set inline: 100% here is the whole scrolled timeline), so the
+     options wrap when the window or the assistant leaves less room. */
+  width: 100%;
+  max-width: 52rem;
   padding: 2rem 1.5rem;
 }
 
