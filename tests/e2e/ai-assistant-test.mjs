@@ -14,11 +14,15 @@ const app = await connect();
 const ai = await startMockAi();
 const state = async () => (await app.send({ type: "project.state" })).state;
 
-// The page hears the assistant's events; keep them for the checks.
+// The page hears the assistant's events; keep them for the checks. Hooked once per page: the
+// suites share one Label, and a second set of listeners would count every event twice.
 await app.evaluate(`(() => {
   window.__ai = [];
-  for (const name of ["ai.text", "ai.tool", "ai.confirm", "ai.done", "ai.busy"])
-    window.__JUCE__.backend.addEventListener(name, (p) => window.__ai.push({ ...p, event: name }));
+  if (!window.__aiEventsHooked) {
+    window.__aiEventsHooked = true;
+    for (const name of ["ai.text", "ai.tool", "ai.confirm", "ai.done", "ai.busy", "ai.note"])
+      window.__JUCE__.backend.addEventListener(name, (p) => window.__ai.push({ ...p, event: name }));
+  }
   return true;
 })()`);
 const events = () => app.evaluate("window.__ai");

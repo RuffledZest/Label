@@ -30,9 +30,11 @@ export async function runEvals({ mode = "mock", only = null, log = console.log }
 
   await app.evaluate(`(() => {
     window.__ai = [];
-    if (!window.__aiEvalHooked) {
-      window.__aiEvalHooked = true;
-      for (const name of ["ai.text", "ai.tool", "ai.confirm", "ai.done"])
+    // Once per page, shared with ai-assistant-test (same Label): two sets of listeners would
+    // count every event twice.
+    if (!window.__aiEventsHooked) {
+      window.__aiEventsHooked = true;
+      for (const name of ["ai.text", "ai.tool", "ai.confirm", "ai.done", "ai.busy", "ai.note"])
         window.__JUCE__.backend.addEventListener(name, (p) => window.__ai.push({ ...p, event: name }));
     }
     return true;
