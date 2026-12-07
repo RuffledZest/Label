@@ -21,9 +21,16 @@ const suggestions = [
   "Turn the bass down 3 dB and put reverb on the vocal",
 ];
 
-type Props = { open: boolean; project: ProjectState; onClose: () => void };
+type Props = {
+  open: boolean;
+  project: ProjectState;
+  /** What the user is looking at: told to the AI with each request. */
+  selection: string[];
+  editorClip: string | null;
+  onClose: () => void;
+};
 
-export function Assistant({ open, project, onClose }: Props) {
+export function Assistant({ open, project, selection, editorClip, onClose }: Props) {
   const [settings, setSettings] = useState<AiSettings | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -79,7 +86,7 @@ export function Assistant({ open, project, onClose }: Props) {
     setAskError(null);
     // Shown first: the engine's first events can arrive before this command's reply does.
     setEntries((list) => [...list, { kind: "user", text: t }, { kind: "assistant", text: "", activity: [], done: false }]);
-    const reply = await send({ type: "ai.ask", text: t });
+    const reply = await send({ type: "ai.ask", text: t, focus: { selection, editorClip } });
     if (!reply.ok) {
       setEntries((list) => list.slice(0, -2));
       return setAskError(reply.error);

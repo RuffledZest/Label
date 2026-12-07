@@ -187,7 +187,8 @@ export type Command =
   | { type: "ai.setSettings"; protocol: AiProtocol; baseUrl: string; model: string; effort: string; fallback?: boolean }
   /** An empty key removes the saved one. */
   | { type: "ai.setKey"; key: string }
-  | { type: "ai.ask"; text: string }
+  /** focus: what the user is looking at (the AI is told, so "this" and "here" land right). */
+  | { type: "ai.ask"; text: string; focus?: { selection: Id[]; editorClip?: Id | null } }
   /** Lets the user's own AI agents (LabelMCP: Claude Code, Codex, ...) use the same tools, or stops them. */
   | { type: "ai.setAgents"; on: boolean }
   | { type: "ai.stop" }

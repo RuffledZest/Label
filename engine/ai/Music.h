@@ -1,0 +1,58 @@
+#pragma once
+
+#include <juce_core/juce_core.h>
+
+#include <vector>
+
+/** Music theory for the AI's tools (docs/plan-ai.md, the music harness): Label does the maths,
+    so the AI asks for "up a third, in key" or "quantize to 16ths, 70%" and gets it exactly,
+    whatever model the user brings.
+
+    Notes here are plain values: pitch (MIDI), start and length in beats, velocity. */
+namespace label::ai::music
+{
+
+struct Note
+{
+    int pitch = 60;
+    double start = 0, length = 1;
+    int velocity = 100;
+};
+
+/** "C4" for 60 (middle C is C4). */
+juce::String noteName (int pitch);
+
+struct Key
+{
+    int tonic = 0;          // pitch class, 0 = C
+    bool minor = false;
+    double confidence = 0;  // 0..1: how much better it fits than the next best key
+
+    juce::String name() const;              // "A minor", "E♭ major"
+    bool contains (int pitch) const;         // the pitch is in its scale (natural minor)
+    std::vector<int> scale() const;          // its 7 pitch classes, from the tonic
+};
+
+/** The key the notes are most likely in (Krumhansl–Schmuckler: the pitch classes, weighted by
+    how long they sound, against each of the 24 major and minor key profiles). confidence 0 when
+    there are no notes. */
+Key detectKey (const std::vector<Note>&);
+
+/** Parses "C major", "a minor", "F# minor", "Bb major", "Eb". Returns false if it can't. */
+bool parseKey (const juce::String&, Key&);
+
+/** The nearest pitch in the key's scale (ties go down). */
+int snapToScale (int pitch, const Key&);
+
+/** Moves a pitch by scale steps (2 = up a third), keeping it in the key; a pitch outside the scale
+    is snapped first. */
+int moveByScaleSteps (int pitch, int steps, const Key&);
+
+/** The start moved toward the nearest grid line: strength 1 lands on it, 0.5 halfway. */
+double quantize (double start, double grid, double strength);
+
+/** The chord the notes sounding in [from, to) beats most look like: "Am", "F", "G7", "Cmaj7",
+    "Bdim", "Esus4"; "" when nothing sounds. Weighted by how long each pitch class sounds. */
+juce::String chordIn (const std::vector<Note>&, double from, double to);
+
+} // namespace label::ai::music

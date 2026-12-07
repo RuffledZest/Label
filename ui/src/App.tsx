@@ -152,7 +152,7 @@ export function App() {
         ))}
       {mixerOpen && !editorClipId && <Mixer project={project} effects={effectTypes} plugins={knownPlugins.filter((p) => !p.instrument)} onClose={() => setMixerOpen(false)} onNotice={setNotice} />}
 
-      <Assistant open={assistantOpen} project={project} onClose={() => setAssistantOpen(false)} />
+      <Assistant open={assistantOpen} project={project} selection={selection} editorClip={editorClipId} onClose={() => setAssistantOpen(false)} />
 
       <footer className="status-bar">
         <button type="button" className="status-device" onClick={openAudioSettings} title="Audio Settings (Ctrl+,)">

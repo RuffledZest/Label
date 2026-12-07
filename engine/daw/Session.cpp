@@ -88,11 +88,19 @@ Session::Session (DawEngine& d, Emit e)
 
     // The chat panel's assistant: tools run through the same runner as ai.beginTurn/ai.call.
     agent = std::make_unique<ai::Agent> (ai::Agent::Host {
-        [this] (const juce::String& asked)
+        [this] (const juce::String& asked, const juce::var& focus)
         {
             auto* o = new juce::DynamicObject();
             o->setProperty ("turn", asked);
+            o->setProperty ("focus", focus);
             return startAiTurn (juce::var (o));
+        },
+        [this] (const juce::var& focus)
+        {
+            auto song = snapshot();
+            if (auto* d = song.getDynamicObject())
+                d->setProperty ("position", project->getEdit().getTransport().getPosition().inSeconds());
+            return ai::describeContext (song, ai::focusFrom (focus));
         },
         [this] (const juce::String& tool, const juce::var& args, bool confirmed)
         {
@@ -553,6 +561,8 @@ juce::String Session::startAiTurn (const juce::var& command)
     if ((bool) command["confirmDeletes"])
         aiRunner->confirmDelete = [] (const juce::String&) { return true; };
 
+    aiRunner->focus = ai::focusFrom (command["focus"]);
+
     const auto asked = command["turn"].toString().trim();
     beginTurn ("AI: " + (asked.isNotEmpty() ? asked.substring (0, 60) : juce::String ("changes")));
     lastAiCall = juce::Time::getMillisecondCounter();
@@ -672,7 +682,7 @@ void Session::handleAssistant (const juce::String& type, const juce::var& c, Rep
     if (type == "ai.ask")
     {
         const auto settings = aiSettings();
-        const auto problem = agent->ask (c["text"].toString(), settings, ai::keys::read (aiKeyName (settings)));
+        const auto problem = agent->ask (c["text"].toString(), settings, ai::keys::read (aiKeyName (settings)), c["focus"]);
         return reply (problem.isEmpty() ? ok() : fail (problem));
     }
 
