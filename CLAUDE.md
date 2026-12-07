@@ -309,6 +309,19 @@ Rules learned: REAPER with -cfgfile keeps every setting and cache in that file's
 dialogs show buttons as panes (find them by name); YIN misreads real voices (use harmonic sum).
 Next: the AI assistant (docs/plan-ai.md, decided 7 Dec: engine-side loop, Anthropic +
 OpenAI-compatible, LabelMCP over stdio).
+AI assistant (7 Dec 2026, progress in docs/plan-ai.md): steps 1-2 merged (#32: engine/ai/Tools,
+Provider, Keys; Session beginTurn/endTurn = one undo step per AI request). Steps 3-4 = PR #33
+(engine/ai/Agent + ui/src/assistant chat panel; LabelMCP + engine/ai/AgentPipe.h, off until the
+user allows agents). Music harness part 1 = PR #34, stacked on #33 (engine/ai/Music, Harness:
+song context with every request; edit_notes, transform_notes, analyze_clip, duplicate_bars;
+prompt caching; tests/ai-evals). Rules learned: never type a key in an e2e test unless the form
+shows the local stand-in's address (tests/e2e/mock-ai.mjs); keys live under <protocol>@<host:port>;
+the shell's grid column must stay minmax(0, 1fr) (a wide transport bar pushed Save off-screen);
+JUCE reads non-ASCII char* literals as Latin-1 (use fromUTF8 or ASCII); run-all ends a suite after
+10 min (20 for ai-evals-test) so one stuck suite can't hang the run.
+Next: harness part 2 (chat kept per song in app data, long chats restart from a Label-written
+summary), then the real-model eval run (owner's key; ask first, it costs money), then the AI
+done-when check.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a
