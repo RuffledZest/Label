@@ -1,4 +1,5 @@
 #include "daw/Session.h"
+#include "ai/Tools.h"
 #include "isolation/IsolatedPlugin.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
@@ -141,6 +142,7 @@ Session::~Session()
 juce::var Session::openProject (std::unique_ptr<Project> newProject)
 {
     endAutomationGesture(); // a control held in the previous song
+    endAiTurn();            // an AI turn belongs to the song it started in
     passKeeper.reset();
 
     if (project != nullptr)
@@ -441,7 +443,118 @@ void Session::beginEdit (const juce::String& name)
 {
     activeGesture.clear();
     openParameterChange = nullptr;
-    undo().beginNewTransaction (name);
+    newUndoStep (name);
+}
+
+void Session::newUndoStep (const juce::String& name)
+{
+    if (! inTurn)
+        return undo().beginNewTransaction (name);
+
+    if (! turnStepOpen)
+    {
+        undo().beginNewTransaction (turnName);
+        turnStepOpen = true;
+    }
+}
+
+void Session::beginTurn (const juce::String& name)
+{
+    jassert (! inTurn); // turns don't nest
+    turnName = name;
+    inTurn = true;
+    turnStepOpen = false;
+    turnInhibitor = std::make_unique<te::Edit::UndoTransactionInhibitor> (project->getEdit());
+}
+
+void Session::endTurn()
+{
+    inTurn = false;
+    turnStepOpen = false;
+    turnInhibitor.reset();
+    activeGesture.clear();
+    openParameterChange = nullptr;
+}
+
+namespace
+{
+    /** Session as the AI tools' command handler: a command's reply, when it comes at once. One
+        that waits for the user (a file dialog) isn't something a tool asks for; if one did, its
+        late reply lands in the shared state, never in a finished call. */
+    struct SessionCommands final : ai::Commands
+    {
+        explicit SessionCommands (Session& s) : session (s) {}
+
+        juce::var send (const juce::var& command) override
+        {
+            auto box = std::make_shared<std::optional<juce::var>>();
+            session.handle (command["type"].toString(), command, [box] (juce::var reply) { *box = std::move (reply); });
+
+            if (box->has_value())
+                return **box;
+
+            return makeFailure ("That needs the user (a dialog), so the AI can't do it.");
+        }
+
+        static juce::var makeFailure (const juce::String& message)
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("ok", false);
+            o->setProperty ("error", message);
+            return juce::var (o);
+        }
+
+        Session& session;
+    };
+}
+
+juce::String Session::startAiTurn (const juce::var& command)
+{
+    if (aiRunner != nullptr)
+        return "An AI turn is already open.";
+
+    aiCommands = std::make_unique<SessionCommands> (*this);
+    aiRunner = std::make_unique<ai::ToolRunner> (*aiCommands);
+    // confirmDeletes: the client already asked the user. Otherwise deleting the user's own work
+    // is refused as needing their OK, and the client asks (the chat panel, step 3).
+    if ((bool) command["confirmDeletes"])
+        aiRunner->confirmDelete = [] (const juce::String&) { return true; };
+
+    const auto asked = command["turn"].toString().trim();
+    beginTurn ("AI: " + (asked.isNotEmpty() ? asked.substring (0, 60) : juce::String ("changes")));
+    lastAiCall = juce::Time::getMillisecondCounter();
+    return {};
+}
+
+void Session::endAiTurn()
+{
+    if (aiRunner == nullptr)
+        return;
+
+    endTurn();
+    aiRunner.reset();
+    aiCommands.reset();
+}
+
+void Session::runTools (const juce::var& command, Reply reply)
+{
+    // ai.run { calls: [{ name, args }], turn: "what the user asked", confirmDeletes }: the calls as
+    // one AI turn (one undo step). A turn whose calls depend on each other's results is
+    // ai.beginTurn, ai.call (one at a time), ai.endTurn: what the chat panel's agent and LabelMCP do.
+    auto* calls = command["calls"].getArray();
+
+    if (calls == nullptr)
+        return reply (fail ("\"calls\" must be a list of tool calls."));
+
+    if (const auto problem = startAiTurn (command); problem.isNotEmpty())
+        return reply (fail (problem));
+
+    juce::Array<juce::var> results;
+    for (const auto& c : *calls)
+        results.add (aiRunner->run (c["name"].toString(), c["args"]));
+
+    endAiTurn();
+    reply (ok ({ { "results", results } }));
 }
 
 struct Session::ParameterChange final : juce::UndoableAction
@@ -525,7 +638,7 @@ bool Session::beginGesture (const juce::String& control, const juce::String& ges
 
     if (! continues)
     {
-        undo().beginNewTransaction (name);
+        newUndoStep (name);
         activeGesture = control;
         openParameterChange = nullptr;
     }
@@ -1951,6 +2064,31 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     }
 
     // ---- Undo --------------------------------------------------------------
+    if (type == "ai.tools")    return reply (ok ({ { "tools", ai::describeTools() } }));
+    if (type == "ai.run")      return runTools (c, std::move (reply));
+
+    if (type == "ai.beginTurn")
+    {
+        const auto problem = startAiTurn (c);
+        return reply (problem.isEmpty() ? ok() : fail (problem));
+    }
+
+    if (type == "ai.call")
+    {
+        if (aiRunner == nullptr)
+            return reply (fail ("No AI turn is open (ai.beginTurn first)."));
+
+        lastAiCall = juce::Time::getMillisecondCounter();
+        auto result = aiRunner->run (c["name"].toString(), c["args"]);
+        return reply (ok ({ { "result", result } }));
+    }
+
+    if (type == "ai.endTurn")
+    {
+        endAiTurn();
+        return reply (ok());
+    }
+
     if (type == "edit.undo")   { undo().undo(); return reply (ok()); }
     if (type == "edit.redo")   { undo().redo(); return reply (ok()); }
 
@@ -2795,6 +2933,10 @@ void Session::handleAsyncUpdate()
 
 void Session::timerCallback()
 {
+    // An AI turn whose client went away mustn't keep folding the user's own edits into it.
+    if (aiRunner != nullptr && juce::Time::getMillisecondCounter() - lastAiCall > aiTurnIdleMs)
+        endAiTurn();
+
     // Autosave a moment after the last edit, not during a burst of them, and only once per
     // burst: building the snapshot asks every plugin for its state, which can be heavy.
     if (lastChangeTime != lastAutosavedChange && juce::Time::getMillisecondCounter() - lastChangeTime >= autosaveDelayMs)

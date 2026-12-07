@@ -28,6 +28,8 @@ target_sources(LabelTests PRIVATE
     unit/DiffSingerInputsTests.cpp
     unit/DiffSingerVoiceTests.cpp
     unit/VoiceHostTests.cpp
+    unit/AiToolsTests.cpp
+    unit/AiProviderTests.cpp
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp
@@ -36,6 +38,9 @@ target_sources(LabelTests PRIVATE
     unit/UndoHistoryTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test
+    ${CMAKE_SOURCE_DIR}/engine/ai/Keys.cpp
+    ${CMAKE_SOURCE_DIR}/engine/ai/Provider.cpp
+    ${CMAKE_SOURCE_DIR}/engine/ai/Tools.cpp
     ${CMAKE_SOURCE_DIR}/engine/clap/ClapFormat.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Automation.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Effects.cpp
@@ -114,7 +119,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(APPLE)
-    target_link_libraries(LabelTests PRIVATE iconv)
+    target_link_libraries(LabelTests PRIVATE iconv "-framework Security")
 endif()
 
 add_dependencies(LabelTests LabelTestGain_VST3 LabelTestSynth_VST3 LabelTestOctave_VST3 LabelTestClap LabelTestCrash_VST3 LabelTestHang_VST3)
