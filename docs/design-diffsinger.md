@@ -592,6 +592,22 @@ The code is in `engine/vocal/core`.
 How Label should split these parts so a DiffSinger voice can use the same cache is a question
 for the owner (section 6).
 
+### What M6 built
+
+M6 was built on 6 Dec 2026. The code is on `main`.
+
+- **One cache, two kinds of voice.** The render cache (`TrackRenderer`) no longer takes a UTAU
+  voicebank. It takes a "phrase singer" (`engine/vocal/core/PhraseSinger.h`): either a UTAU
+  voicebank, rendered in Label as before, or a DiffSinger voice, which asks the voice helper to
+  sing each phrase on the cache's worker threads.
+- **The voice helper.** `LabelVoiceHost` (`engine/voicehost`) runs the models in its own
+  process. Label talks to it with messages over JUCE's child-process pipe, with no shared memory.
+- **Drafts and full renders.** DiffSinger phrases render as drafts while editing and in full on
+  export. A phrase remembers its quality. An export waits only for full renders, while the drafts
+  keep playing.
+- **A phrase that can't be sung.** It is silent, the track shows "Couldn't sing" with the reason,
+  and the phrase is tried again after 10 seconds.
+
 ---
 
 ## 6. The owner's decisions, and GPU options for later
