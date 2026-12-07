@@ -12,6 +12,13 @@ Professional quality is the bar: stable, fast, no lost work.
 Read docs/context.md first: it records every decision made during planning
 and why. Then docs/feature-spec.md and docs/architecture.md.
 
+## On a Mac, or new to the repo as a contributor?
+Read docs/mac-guide.md first. macOS is the open part of M7 and is done by independent
+contributors (no tasks are assigned): the guide has the rules for working in this repo (branches,
+PRs, no CI runs), how to build on a Mac, what is known not to work yet, and what is most useful
+to try or fix. The rest of this file is the owner's running status, written for his Windows PC
+sessions; its "Rules learned" notes apply everywhere.
+
 ## Decisions (final)
 - Name: Label (working name; keep it in ONE place — a single config/constants
   file — so renaming later is a find-and-replace, not a refactor)

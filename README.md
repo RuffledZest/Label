@@ -27,6 +27,8 @@ Status: **M1 DAW playback** done; **M2** (MIDI, piano roll, mixer) next. Audio t
 
 ## Build (Windows)
 
+On a Mac: see [docs/mac-guide.md](docs/mac-guide.md) (macOS doesn't run yet; the guide says where it stands).
+
 Needs: Visual Studio 2022 Build Tools (C++ workload), CMake 3.25+, Git, Node.js LTS, and the WebView2 SDK NuGet package (the CMake configure step prints the one-line install command if it is missing).
 
 ```powershell
