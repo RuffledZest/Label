@@ -29,6 +29,7 @@ target_sources(LabelTests PRIVATE
     unit/DiffSingerVoiceTests.cpp
     unit/VoiceHostTests.cpp
     unit/AiToolsTests.cpp
+    unit/AiChatTests.cpp
     unit/AiProviderTests.cpp
     unit/AiMusicTests.cpp
     unit/EnglishTests.cpp
@@ -40,6 +41,7 @@ target_sources(LabelTests PRIVATE
     unit/VoiceDiagnosis.cpp
     # Engine code under test
     ${CMAKE_SOURCE_DIR}/engine/ai/Agent.cpp
+    ${CMAKE_SOURCE_DIR}/engine/ai/Chat.cpp
     ${CMAKE_SOURCE_DIR}/engine/ai/Keys.cpp
     ${CMAKE_SOURCE_DIR}/engine/ai/Harness.cpp
     ${CMAKE_SOURCE_DIR}/engine/ai/Music.cpp

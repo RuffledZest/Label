@@ -68,8 +68,21 @@ tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice
   - The evaluation set: `tests/ai-evals` (8 scenarios in a musician's words, checked on the song
     that comes out; `run-evals.mjs --mock`, `--mock-lazy`, `--real --yes-it-costs`), and
     tests/e2e/ai-evals-test.mjs: done right, all 8 pass; only talking, every change fails.
-  - Not yet: the chat kept with the song; a very long chat starting afresh from a summary; the
-    real-model runs (the owner's key, when the owner says).
+- **Step 5, part 2 (8 Dec 2026)** (branch pc/ai-chat, stacked on pc/ai-harness):
+  - Each song's chat is kept in Label's data folder (`Chats/<hash of the song's folder>.json`,
+    `engine/ai/Chat`), never in the song: the provider's own history plus a transcript the panel
+    shows again. Opening a song shows its chat (`ai.chat`); Save As takes the chat along; an
+    untitled song's chat goes when the song does; New chat removes the file.
+  - The same AI carries the saved conversation on exactly (`Conversation::restore`; another key is
+    fine). Another provider or model, a history past the model's budget (`chat::tokenBudget`:
+    Anthropic 150k, OpenAI-compatible 100k, a local model 12k, estimated as JSON characters / 4),
+    or a provider saying the request is too long (`saysTooLong`; retried once in the same request)
+    starts afresh from **Label's own summary** of the transcript: what was asked, what changed,
+    what the AI said, newest in full, oldest left out past 12,000 characters. No extra AI call.
+    The panel shows a note where that happened (`ai.note`).
+  - Tests: tests/unit/AiChatTests.cpp, tests/ui/transcript.test.ts, tests/e2e/ai-chat-test.mjs.
+  - Known limit: moving or renaming a song's folder outside Label leaves its chat behind.
+  - Not yet: the real-model runs (the owner's key, when the owner says).
 
 ## How it works
 

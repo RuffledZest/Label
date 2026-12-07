@@ -123,6 +123,17 @@
   color: var(--text-muted);
 }
 
+/* Label's own note where the AI was given a summary instead of the whole chat. */
+.assistant-note {
+  align-self: stretch;
+  padding-block: 0.25rem;
+  border-block-start: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
 .assistant-activity {
   display: grid;
   gap: 0.125rem;

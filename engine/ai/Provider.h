@@ -51,6 +51,7 @@ struct Turn
     std::vector<ToolCall> calls;        // tools it asked for, in order
     juce::String stopReason;            // end_turn, tool_use, max_tokens, refusal, pause_turn, stop, length, ...
     juce::String error;                 // set: the request failed (in words for the user)
+    bool tooLong = false;               // the provider refused the request as more than the model can read
     bool wantsTools() const             { return error.isEmpty() && ! calls.empty() && stopReason != "max_tokens" && stopReason != "refusal" && stopReason != "length"; }
 };
 
@@ -97,8 +98,12 @@ public:
     /** The results of the last turn's tool calls, all of them, in one go. */
     virtual void addToolResults (const std::vector<ToolResult>&) = 0;
 
-    /** The history, in the provider's format (tests, and saving a chat later). */
+    /** The history, in the provider's format (tests, and saving a chat with its song). */
     virtual juce::var history() const = 0;
+
+    /** Carries on a saved history (from history() of a conversation with the same protocol,
+        address and model). An OpenAI-compatible history's instructions become today's. */
+    virtual void restore (const juce::var& history) = 0;
 };
 
 /** `tools`: ai::describeTools(). `apiKey` may be empty for local models. */
@@ -156,6 +161,10 @@ private:
     juce::String content, finishReason;
     bool finishedStream = false;
 };
+
+/** Whether a failed request's status and body say it was longer than the model can read
+    (Anthropic's "prompt is too long", OpenAI's context_length_exceeded, local servers' wording). */
+bool saysTooLong (int status, const juce::String& body);
 
 /** Parses tool arguments; an empty string is {} and anything else invalid sets valid = false. */
 juce::var parseArguments (const juce::String& json, bool& valid);

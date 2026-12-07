@@ -196,6 +196,8 @@ export type Command =
   | { type: "ai.confirm"; id: number; yes: boolean }
   /** Forgets the conversation (the AI starts afresh). */
   | { type: "ai.newChat" }
+  /** The open song's chat, as kept with it (shown when the panel starts and on ai.chat). */
+  | { type: "ai.chat" }
   /** The tool catalogue (name, description, JSON Schema), as providers get it. */
   | { type: "ai.tools" }
   /** Tool calls as one AI turn, for clients that bring their own AI (tests, LabelMCP). */
@@ -579,6 +581,7 @@ export type Replies = {
   "ai.tools": { tools: { name: string; description: string; input_schema: Record<string, unknown> }[] };
   "ai.run": { results: AiToolResult[] };
   "ai.call": { result: AiToolResult };
+  "ai.chat": { entries: AiSavedEntry[] };
   "vocal.importMidi": { notes?: number; cancelled?: boolean };
 };
 
@@ -619,6 +622,17 @@ export type Events = {
   "ai.confirm": { id: number; question: string };
   "ai.done": { error?: string; stopped?: boolean; refused?: boolean };
   "ai.busy": { busy: boolean };
+  /** The AI got Label's summary of the chat instead of the whole of it (shown before the current request). */
+  "ai.note": { text: string };
+  /** Another song opened: its chat replaces the panel's (ask ai.chat). */
+  "ai.chat": Record<string, never>;
 };
+
+/** A song's chat as the engine keeps it (engine/ai/Chat.h). */
+export type AiSavedTool = { name: string; args?: Record<string, unknown>; ok: boolean; error?: string };
+export type AiSavedEntry =
+  | { role: "user"; text: string }
+  | { role: "note"; text: string }
+  | { role: "assistant"; text?: string; tools?: AiSavedTool[]; error?: string; stopped?: boolean; refused?: boolean };
 
 export type AiToolResult = { ok: boolean; error?: string; needsConfirmation?: boolean; [field: string]: unknown };

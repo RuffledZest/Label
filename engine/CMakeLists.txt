@@ -182,6 +182,7 @@ juce_add_gui_app(LabelApp
 
 target_sources(LabelApp PRIVATE
     ai/Agent.cpp
+    ai/Chat.cpp
     ai/Keys.cpp
     ai/Harness.cpp
     ai/Music.cpp

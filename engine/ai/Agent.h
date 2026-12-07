@@ -5,6 +5,7 @@
 #include <juce_events/juce_events.h>
 
 #include <atomic>
+#include <mutex>
 #include <functional>
 #include <memory>
 #include <thread>
@@ -20,8 +21,14 @@
     - ai.tool     { name, args, ok, error }   a tool the AI used, and how it went
     - ai.confirm  { id, question }            the AI wants to delete the user's own work: answer
                                               with confirm(id, yes)
+    - ai.note     { text }                    the AI got Label's summary of the chat so far instead
+                                              of the whole of it (shown before the current request)
     - ai.done     { error?, stopped?, refused? }
     - ai.busy     { busy }
+
+    The chat is kept per song (ai/Chat.h): chat() is what to save, loadChat() puts a song's back.
+    The same AI carries on the saved conversation as it was; a different AI, or a chat grown past
+    what the model can read, starts afresh from Label's summary of it.
 
     In plain C++ terms: the worker is a std::thread; a tool call is posted to the message thread
     and the worker waits for it in short slices, so Stop (or Label closing) never leaves it waiting
@@ -46,16 +53,24 @@ public:
     explicit Agent (Host);
     ~Agent();
 
-    /** Message thread. Starts answering; returns why it can't, or {}. A new provider (settings or
-        key) starts a new conversation. */
-    juce::String ask (const juce::String& text, const ProviderSettings&, const juce::String& apiKey,
+    /** Message thread. Starts answering; returns why it can't, or {}. Another key carries the
+        conversation on; another provider or model starts afresh from a summary of it. */
+    juce::String ask (const juce::String& text, const ProviderSettings&, const juce::String& key,
                       const juce::var& focus = {}, std::shared_ptr<Http> = nullptr);
 
     void stop();
     void confirm (int id, bool yes);
-    /** Forgets the conversation (a new chat). Not while busy. */
-    void reset();
+    /** Forgets the chat (New chat). Not while busy. */
+    void newChat();
     bool isBusy() const noexcept    { return busy.load(); }
+
+    /** The chat to keep with the song: { provider, history, transcript } (a copy). */
+    juce::var chat() const;
+    /** What the chat panel shows (a copy). */
+    juce::var transcript() const;
+    /** Takes a song's saved chat ({} for none). While a request runs it is stopped, and the chat
+        is taken when it has finished. */
+    void loadChat (const juce::var&);
 
     static constexpr int maxRounds = 25;
 
@@ -64,8 +79,21 @@ public:
 
 private:
     Host host;
-    std::unique_ptr<Conversation> conversation;
-    juce::String conversationFor; // which provider/model/key it was made for
+    std::unique_ptr<Conversation> conversation;  // the worker's while busy
+    juce::String conversationFor;                 // which provider/model/effort/key it was made for
+    ProviderSettings settings;                    // the current request's (a restart needs them)
+    juce::String apiKey;
+    std::shared_ptr<Http> http;
+    bool freshFromSummary = false;                // the next request starts from the summary
+
+    // The chat as kept (chatLock): the transcript, and the history as of the last finished
+    // request with the provider it is for.
+    mutable std::mutex chatLock;
+    juce::Array<juce::var> entries;
+    juce::var history;
+    juce::String historyFor;
+    juce::var pendingChat;                        // loadChat while busy
+    bool hasPendingChat = false;
     std::thread worker;
     std::atomic<bool> busy { false }, cancel { false };
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
@@ -76,6 +104,9 @@ private:
     int nextQuestion = 1;
 
     void run (juce::String text, juce::var focus);
+    void applyChat (const juce::var&);            // chatLock held
+    /** A fresh conversation whose first message is Label's summary of the chat so far. */
+    juce::String restartFromSummary (const juce::String& why);
     /** Runs `f` on the message thread and waits for it (false: stopped, or Label is closing). */
     bool onMessageThread (std::function<void()> f);
     void emit (const juce::Identifier&, juce::var payload);

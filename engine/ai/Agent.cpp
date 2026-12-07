@@ -1,4 +1,5 @@
 #include "ai/Agent.h"
+#include "ai/Chat.h"
 #include "ai/Tools.h"
 
 namespace label::ai
@@ -12,6 +13,15 @@ namespace
         for (const auto& [name, value] : fields)
             o->setProperty (name, value);
         return juce::var (o);
+    }
+
+    /** A deep copy (the worker changes the entries of a running request). */
+    juce::var copyOf (const juce::var& v)    { return juce::JSON::parse (juce::JSON::toString (v, true)); }
+
+    void setOn (const juce::var& o, const juce::Identifier& name, const juce::var& value)
+    {
+        if (auto* d = o.getDynamicObject())
+            d->setProperty (name, value);
     }
 }
 
@@ -61,8 +71,8 @@ bool Agent::onMessageThread (std::function<void()> f)
     return alive->load();
 }
 
-juce::String Agent::ask (const juce::String& text, const ProviderSettings& settings, const juce::String& apiKey, const juce::var& focus,
-                         std::shared_ptr<Http> http)
+juce::String Agent::ask (const juce::String& text, const ProviderSettings& chosen, const juce::String& key, const juce::var& focus,
+                         std::shared_ptr<Http> through)
 {
     JUCE_ASSERT_MESSAGE_THREAD
 
@@ -70,22 +80,39 @@ juce::String Agent::ask (const juce::String& text, const ProviderSettings& setti
         return "The assistant is still working on the last request.";
     if (text.trim().isEmpty())
         return "Type what you'd like first.";
-    if (settings.model.trim().isEmpty())
+    if (chosen.model.trim().isEmpty())
         return "Choose a model in the assistant's settings first.";
-    if (apiKey.isEmpty() && settings.protocol == "anthropic")
+    if (key.isEmpty() && chosen.protocol == "anthropic")
         return "Add your Anthropic key in the assistant's settings first.";
-
-    // A different provider, model or key starts a new conversation (histories don't carry across).
-    const auto key = settings.protocol + "|" + settings.baseUrl + "|" + settings.model + "|" + settings.effort + "|"
-                   + juce::String::toHexString (apiKey.hashCode64());
-    if (conversation == nullptr || key != conversationFor)
-    {
-        conversation = makeConversation (settings, apiKey, systemPrompt(), describeTools(), std::move (http));
-        conversationFor = key;
-    }
 
     if (worker.joinable())
         worker.join();
+
+    {
+        const std::scoped_lock sl (chatLock);
+        if (hasPendingChat)
+            applyChat (pendingChat);
+    }
+
+    // Another key (or effort) carries the conversation on; another provider or model can't take
+    // its history (thinking blocks, tool ids), so it starts afresh from Label's summary.
+    const auto provider = chat::providerKey (chosen);
+    const auto conversationKey = provider + "|" + chosen.effort + "|" + juce::String::toHexString (key.hashCode64());
+    if (conversation == nullptr || conversationKey != conversationFor)
+    {
+        conversation = makeConversation (chosen, key, systemPrompt(), describeTools(), through);
+        conversationFor = conversationKey;
+
+        const std::scoped_lock sl (chatLock);
+        if (historyFor == provider && history.size() > 0)
+            conversation->restore (history);
+        else
+            freshFromSummary = ! entries.isEmpty();
+    }
+
+    settings = chosen;
+    apiKey = key;
+    http = through;
 
     cancel = false;
     busy = true;
@@ -112,13 +139,82 @@ void Agent::confirm (int id, bool yes)
     }
 }
 
-void Agent::reset()
+void Agent::newChat()
 {
-    if (! busy.load())
+    if (busy.load())
+        return;
+
+    conversation.reset();
+    conversationFor.clear();
+    freshFromSummary = false;
+
+    const std::scoped_lock sl (chatLock);
+    entries.clear();
+    history = juce::var();
+    historyFor.clear();
+    pendingChat = juce::var();
+    hasPendingChat = false;
+}
+
+juce::var Agent::chat() const
+{
+    const std::scoped_lock sl (chatLock);
+    if (hasPendingChat)
+        return copyOf (pendingChat);
+    return copyOf (object ({ { "provider", historyFor }, { "history", history }, { "transcript", entries } }));
+}
+
+juce::var Agent::transcript() const
+{
+    const std::scoped_lock sl (chatLock);
+    return copyOf (hasPendingChat ? pendingChat["transcript"] : juce::var (entries));
+}
+
+void Agent::loadChat (const juce::var& saved)
+{
+    const std::scoped_lock sl (chatLock);
+    if (busy.load())
     {
-        conversation.reset();
-        conversationFor.clear();
+        // The running request belongs to the song being left: stop it, take this when it ends.
+        pendingChat = saved.isObject() ? copyOf (saved) : object ({ { "transcript", juce::Array<juce::var>() } });
+        hasPendingChat = true;
+        cancel = true;
+        if (pendingQuestion != nullptr)
+            pendingQuestion->answered.signal();
+        return;
     }
+    applyChat (saved);
+}
+
+void Agent::applyChat (const juce::var& saved)
+{
+    conversation.reset();
+    conversationFor.clear();
+    freshFromSummary = false;
+
+    entries.clear();
+    if (auto* list = saved["transcript"].getArray())
+        for (const auto& e : *list)
+            entries.add (copyOf (e));
+    history = copyOf (saved["history"]);
+    historyFor = saved["provider"].toString();
+
+    pendingChat = juce::var();
+    hasPendingChat = false;
+}
+
+juce::String Agent::restartFromSummary (const juce::String& why)
+{
+    juce::String summary;
+    {
+        const std::scoped_lock sl (chatLock);
+        summary = chat::summarise (entries);
+    }
+
+    conversation = makeConversation (settings, apiKey, systemPrompt(), describeTools(), http);
+    if (summary.isNotEmpty())
+        emit ("ai.note", object ({ { "text", why } }));
+    return summary;
 }
 
 bool Agent::askUser (const juce::String& question)
@@ -147,13 +243,40 @@ void Agent::run (juce::String text, juce::var focus)
     auto refused = false;
     auto turnOpen = false;
 
+    // A chat that has grown past what the model can read comfortably (or one carried over to
+    // another AI) starts afresh from Label's own summary of it.
+    juce::String why, earlier;
+    if (freshFromSummary)
+        why = "A different AI from here on: it was given Label's summary of the chat above.";
+    else if (chat::estimateTokens (conversation->history()) > chat::tokenBudget (settings))
+        why = "The chat had grown long, so from here on the AI works from Label's summary of the chat above.";
+    if (why.isNotEmpty())
+        earlier = restartFromSummary (why);
+    freshFromSummary = false;
+    auto restarted = why.isNotEmpty(); // at most once per request
+
+    // This request in the transcript: the worker fills in the answer and the tools as they come.
+    const auto answer = object ({ { "role", "assistant" }, { "text", "" }, { "tools", juce::Array<juce::var>() } });
+    {
+        const std::scoped_lock sl (chatLock);
+        if (earlier.isNotEmpty())
+            entries.add (object ({ { "role", "note" }, { "text", why } }));
+        entries.add (object ({ { "role", "user" }, { "text", text } }));
+        entries.add (answer);
+    }
+
     // The song as it is now, and what the user is looking at, go with the request: "this",
     // "here" and "the chorus" then mean something without the AI having to look first. Each
     // request carries its own (the history is never edited: Anthropic's thinking blocks need it
     // left as it was).
-    juce::String context;
-    onMessageThread ([&] { if (host.context != nullptr) context = host.context (focus); });
-    conversation->addUserText (context.isNotEmpty() ? "<song>\n" + context + "\n</song>\n\n" + text : text);
+    const auto compose = [&] (const juce::String& before, const juce::String& request)
+    {
+        juce::String context;
+        onMessageThread ([&] { if (host.context != nullptr) context = host.context (focus); });
+        return (before.isNotEmpty() ? before + "\n\n" : juce::String())
+             + (context.isNotEmpty() ? "<song>\n" + context + "\n</song>\n\n" : juce::String()) + request;
+    };
+    conversation->addUserText (compose (earlier, text));
 
     // The whole request is one undo step, opened before the first tool runs.
     if (! onMessageThread ([&] { error = host.beginTurn (text, focus); }))
@@ -182,6 +305,25 @@ void Agent::run (juce::String text, juce::var focus)
 
         const auto turn = conversation->next (onText, cancel);
         emit ("ai.text", object ({ { "text", turn.text } }));
+        {
+            const std::scoped_lock sl (chatLock);
+            setOn (answer, "text", turn.text);
+        }
+
+        if (turn.tooLong && ! restarted && ! cancel.load())
+        {
+            // More than the model can read: carry on from Label's summary, which includes what
+            // this request has done so far. The note goes before this request, as in the panel.
+            restarted = true;
+            const auto summary = restartFromSummary ("The chat grew past what the AI can read, so from here on it works from Label's summary of the chat above.");
+            {
+                const std::scoped_lock sl (chatLock);
+                entries.insert (juce::jmax (0, entries.size() - 2),
+                                object ({ { "role", "note" }, { "text", "The chat grew past what the AI can read, so from here on it works from Label's summary of the chat above." } }));
+            }
+            conversation->addUserText (compose (summary, "Carry on with the user's latest request (the last one in <earlier-chat>; it isn't finished): " + text));
+            continue;
+        }
 
         if (turn.error.isNotEmpty())
         {
@@ -233,7 +375,13 @@ void Agent::run (juce::String text, juce::var focus)
                 }
             }
 
-            emit ("ai.tool", object ({ { "name", call.name }, { "args", call.args }, { "ok", result["ok"] }, { "error", result["error"] } }));
+            const auto used = object ({ { "name", call.name }, { "args", call.args }, { "ok", result["ok"] }, { "error", result["error"] } });
+            emit ("ai.tool", used);
+            {
+                const std::scoped_lock sl (chatLock);
+                if (auto* tools = answer["tools"].getArray())
+                    tools->add (copyOf (used));
+            }
             results.push_back ({ call.id, result, ! (bool) result["ok"] });
         }
 
@@ -250,6 +398,19 @@ void Agent::run (juce::String text, juce::var focus)
         done.getDynamicObject()->setProperty ("error", error);
     if (refused)
         done.getDynamicObject()->setProperty ("refused", true);
+
+    {
+        // The chat as it now stands, for saving with the song; and a song opened meanwhile gets
+        // its own chat now that this request has ended.
+        const std::scoped_lock sl (chatLock);
+        for (const auto& name : { "stopped", "error", "refused" })
+            if (done.hasProperty (name))
+                setOn (answer, name, done[name]);
+        history = copyOf (conversation->history());
+        historyFor = chat::providerKey (settings);
+        if (hasPendingChat)
+            applyChat (pendingChat);
+    }
 
     busy = false;
     emit ("ai.busy", object ({ { "busy", false } }));
