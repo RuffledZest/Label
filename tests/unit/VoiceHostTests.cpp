@@ -216,6 +216,92 @@ TEST_CASE ("voice helper: a stuck request doesn't block others, times out, and t
     CHECK (host.processId() != first);
 }
 
+TEST_CASE ("voice helper: shutdown stops waiting requests at once and starts no new helper")
+{
+    // A host quitting (or removing Label Vocal) while a DiffSinger phrase renders: the render
+    // thread must stop waiting for the helper now, not when the phrase is done (REAPER, 7 Dec 2026).
+    VoiceHost host;
+    REQUIRE (host.request (echo (pattern (16, 0)), quick).ok());
+    const auto first = host.processId();
+
+    VoiceHost::Result stuck;
+    std::atomic<juce::int64> returnedAt { 0 };
+    std::thread waiter ([&] {
+        stuck = host.request (request (ids::hangForTesting), 60000);
+        returnedAt = juce::Time::currentTimeMillis();
+    });
+    juce::Thread::sleep (300);
+
+    const auto shutAt = juce::Time::currentTimeMillis();
+    host.shutdown();
+    waiter.join();
+    CHECK_FALSE (stuck.ok());
+    CHECK (returnedAt - shutAt < 5000);
+
+    const auto after = host.request (echo (pattern (16, 1)), quick);
+    CHECK_FALSE (after.ok());
+    CHECK (after.error.contains ("closing"));
+    CHECK (host.processId() == 0);
+    CHECK (ends (first, 8000));
+}
+
+TEST_CASE ("voice helper: requests in turn go one at a time, in order; a cancelled one is never sent")
+{
+    VoiceHost host;
+    REQUIRE (host.request (echo (pattern (16, 0)), quick).ok());
+
+    // The helper is busy for 2 s (a request that never finishes, ended by its timeout)...
+    const auto start = juce::Time::currentTimeMillis();
+    std::atomic<juce::int64> busyDone { 0 }, cancelledDone { 0 }, waiterDone { 0 };
+    VoiceHost::Result busy, cancelledResult, waiterResult;
+    std::thread first ([&] { busy = host.requestInTurn (request (ids::hangForTesting), 2000, nullptr); busyDone = juce::Time::currentTimeMillis(); });
+    juce::Thread::sleep (200);
+
+    // ...so these wait their turn: one is cancelled while it waits, the other is answered after.
+    std::atomic<bool> cancel { false };
+    std::thread second ([&] { cancelledResult = host.requestInTurn (echo (pattern (16, 1)), quick, &cancel); cancelledDone = juce::Time::currentTimeMillis(); });
+    juce::Thread::sleep (100);
+    std::thread third ([&] { waiterResult = host.requestInTurn (echo (pattern (16, 2)), quick, nullptr); waiterDone = juce::Time::currentTimeMillis(); });
+    juce::Thread::sleep (300);
+    const auto cancelledAt = juce::Time::currentTimeMillis();
+    cancel = true;
+
+    first.join();
+    second.join();
+    third.join();
+
+    CHECK_FALSE (busy.ok());
+    CHECK_FALSE (cancelledResult.ok());
+    CHECK (cancelledDone - cancelledAt < 500);   // left the queue at once, not after the busy one
+    CHECK (cancelledDone < busyDone);
+    REQUIRE (waiterResult.ok());                  // answered, in its turn, by a fresh helper
+    CHECK (sameData (waiterResult, pattern (16, 2)));
+    CHECK (waiterDone >= busyDone);
+    CHECK (waiterDone - start < 15000);
+}
+
+TEST_CASE ("voice helper: shutdown also releases requests waiting their turn")
+{
+    VoiceHost host;
+    REQUIRE (host.request (echo (pattern (16, 0)), quick).ok());
+
+    VoiceHost::Result busy, waiting;
+    std::thread first ([&] { busy = host.requestInTurn (request (ids::hangForTesting), 60000, nullptr); });
+    juce::Thread::sleep (200);
+    std::thread second ([&] { waiting = host.requestInTurn (echo (pattern (16, 3)), quick, nullptr); });
+    juce::Thread::sleep (200);
+
+    const auto shutAt = juce::Time::currentTimeMillis();
+    host.shutdown();
+    first.join();
+    second.join();
+
+    CHECK_FALSE (busy.ok());
+    CHECK_FALSE (waiting.ok());
+    CHECK (waiting.error.contains ("closing"));
+    CHECK (juce::Time::currentTimeMillis() - shutAt < 5000);
+}
+
 TEST_CASE ("voice helper: loads and unloads DiffSinger voices; a broken voice says why")
 {
     TempFolder temp;

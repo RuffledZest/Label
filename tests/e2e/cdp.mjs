@@ -22,8 +22,8 @@ export const debugEnv = {
 };
 
 /** avoid: a page id not to connect to (a plugin window being replaced by a new one). */
-export async function connect(atPort = port, { avoid } = {}) {
-  if (!useHook) return connectCdp(atPort, avoid);
+export async function connect(atPort = port, { avoid, loaded = false } = {}) {
+  if (!useHook) return connectCdp(atPort, avoid, loaded);
   if (process.platform === "win32") {
     const devTools = await connectCdp(atPort);
     return connectHook(hookPort, { call: devTools.call, screenshot: devTools.screenshot, close: devTools.close });
@@ -32,8 +32,9 @@ export async function connect(atPort = port, { avoid } = {}) {
   return connectHook(hookPort, linuxInput());
 }
 
-async function connectCdp(atPort, avoid) {
-  const usable = (p) => p.type === "page" && p.id !== avoid;
+async function connectCdp(atPort, avoid, loaded) {
+  // `loaded`: skip a WebView that hasn't navigated yet (about:blank), as a plugin window just opened.
+  const usable = (p) => p.type === "page" && p.id !== avoid && !(loaded && p.url === "about:blank");
   let pages = [];
   let ws, page;
   // A page that is going away (a plugin window being closed) can be listed and never open: try

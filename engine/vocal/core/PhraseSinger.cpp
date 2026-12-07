@@ -85,7 +85,8 @@ namespace
             }
 
             // A phrase can take a while on the CPU (and longer on the first, while the models load).
-            const auto result = engine.getVoiceHost().request (request, 300000);
+            // In turn: phrases replaced while they wait are never sent to the helper.
+            const auto result = engine.getVoiceHost().requestInTurn (request, 300000, cancel);
             RenderedPhrase out;
 
             if (cancel != nullptr && cancel->load())

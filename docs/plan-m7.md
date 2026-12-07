@@ -118,7 +118,42 @@ pushed on its own branch for the owner to merge. Nothing downloads a voice.
 - **Found on the way, for step 3:** Label as a host doesn't tell plugins it is bouncing when they run
   in helpers (the helper protocol has no "offline" flag), and its CLAP hosting doesn't offer CLAP's
   render extension. Both matter for any plugin that renders ahead, not only Label Vocal.
-- **Not yet:** step 5 (Teto and Adachi Rei DS in another DAW, saved, reopened, bounced).
+- **Step 5 built (7 Dec 2026), waiting for the owner's review** (branch pc/m7-plugin-daw-test). The
+  plugin's done-when, in REAPER 7.86 (a portable copy in `%LOCALAPPDATA%\Label-dev\reaper`, installed
+  for this with the owner's OK; it goes once step 5 is accepted). `tests/e2e/reaper-test.mjs` does
+  the whole check without a person: REAPER starts with its own settings file (Dummy Audio, so no
+  sound device is touched; plugin folders pointing only at the build), a Lua driver inside REAPER
+  (`tests/e2e/reaper-driver.lua`, driven by `reaper.mjs`) adds Label Vocal to a track, the test
+  drives the plugin's window (Label's Vocal Editor) through its DevTools port to choose the voice and
+  import Sakura with its lyrics (`tools/demos/midi.mjs`, shared with make-plugin-midi.mjs), REAPER
+  plays it live (track meter, the window's playhead, the tempo learned), saves (File: Save), quits,
+  opens it again (song, lyrics, voice, tempo back), and renders it from its command line
+  (`-renderproject`, a fresh REAPER bouncing while the plugin still has to sing). The bounce is
+  checked note by note: `tests/e2e/audio-check.mjs` measures each note's pitch by harmonic sum
+  (YIN, tried first, read Teto's "i" vowels and some notes an octave off; a spectrum checked by
+  hand showed Teto on pitch). Checked by breaking it: notes a semitone off or a beat late fail.
+  Options: LABEL_REAPER_VOICES, LABEL_REAPER_FORMATS, LABEL_REAPER_OUT (copies the bounces).
+  - *Found and fixed in the plugin (and Label):* quitting the host, or removing the plugin, while a
+    DiffSinger phrase rendered froze the host until the phrase was done (~24 s in REAPER): the
+    engine waited for its render threads, which waited for the voice helper. Now
+    `VoiceHost::shutdown` (first thing in `~VocalEngine`) gives up on the helper at once (quit:
+    1.1 s). And every phrase was sent to the helper at once, which sings one at a time, so phrases
+    replaced before they were sung (an edit, or the plugin placing its notes again as a reopened
+    song settles) were still sung: a reopened song waited ~100 s for its first phrase, and REAPER's
+    command-line bounce came out with silent phrases. Now `VoiceHost::requestInTurn` sends one
+    phrase at a time, in order, and one cancelled while it waits is never sent. Label's DiffSinger
+    tracks gain the same: edits no longer queue stale renders. Unit tests for both (each fails
+    when its fix is taken out).
+  - *Result (7 Dec):* all checks pass for Teto (重音テト単独音) and Adachi Rei DS v111.1, VST3 and
+    CLAP. Teto: renders in ~6 s, bounce 8 s, 50/50 notes on pitch. Adachi Rei DS: renders in ~58 s
+    (full quality, the plugin's only quality), REAPER's command-line bounce ~100 s (it renders the
+    song again in a fresh REAPER), 43-47/50 notes measured on pitch: the misses read an octave off,
+    but the spectrum shows the fundamental at the note (DiffSinger's vibrato smears the upper
+    harmonics the measure adds up). The bounces and projects are in
+    `Downloads\LabelOutputFiles\Label Vocal in REAPER (7 Dec)`.
+  - *Not bugs, for the record:* REAPER marks a song changed when a plugin window is closed (ReaEQ
+    too: REAPER stores window positions); its dialogs show buttons as panes, so `reaper.mjs` finds
+    them by name.
 
 ## Part A: "Label Vocal", the vocal engine as a plugin
 

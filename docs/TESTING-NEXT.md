@@ -4,6 +4,16 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Label Vocal in REAPER (M7 plugin step 5, 7 Dec): listen
+
+- [ ] **Listen to the four bounces** in `Downloads\LabelOutputFiles\Label Vocal in REAPER (7 Dec)`:
+      Sakura sung by Teto and by Adachi Rei DS, each bounced by REAPER from the VST3 and from the
+      CLAP build. The test already checked every note's pitch; your ears are for how it sounds.
+      The `.rpp` files beside them open in the REAPER copy in `%LOCALAPPDATA%\Label-dev\reaper`
+      if you want to try the plugin's window yourself.
+- [ ] **Say whether the plugin part is done.** Then REAPER can go (I delete its folder), and the
+      AI assistant starts (`docs/plan-ai.md`, your choices recorded there).
+
 ## M7 next (6 Dec): five questions
 
 - [x] **M6 accepted** (owner, 6 Dec: "move ahead").
