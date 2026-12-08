@@ -254,6 +254,10 @@ juce::String updateRenderer (te::AudioTrack& track)
     juce::String error;
     std::shared_ptr<const vocal::Voicebank> bank;
 
+    // A path from another system (a song made on Windows, opened on a Mac): nothing to load here.
+    if (folder == juce::File() && plugin->getVoicePath().isNotEmpty())
+        error = "The voicebank isn't at " + plugin->getVoicePath() + " on this computer. Choose it again from the track.";
+
     if (folder != juce::File())
     {
         juce::SharedResourcePointer<vocal::VocalEngine> engine;

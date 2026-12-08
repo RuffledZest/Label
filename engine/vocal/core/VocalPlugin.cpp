@@ -53,6 +53,16 @@ void VocalPlugin::setVoiceFolder (const juce::File& folder, juce::UndoManager* u
     state.setProperty (voiceProperty, folder.getFullPathName(), um);
 }
 
+juce::String VocalPlugin::getVoicePath() const
+{
+    return state.getProperty (voiceProperty).toString();
+}
+
+void VocalPlugin::setVoicePath (const juce::String& path, juce::UndoManager* um)
+{
+    state.setProperty (voiceProperty, path, um);
+}
+
 juce::String VocalPlugin::getLanguage() const
 {
     return state.getProperty (languageProperty).toString() == "en" ? "en" : "ja";
