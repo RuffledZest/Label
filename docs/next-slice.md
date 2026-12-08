@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 8 Dec 2026, evening. A run reads only this file
+Written by the PC session, 8 Dec 2026, late evening. A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -50,6 +50,10 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      time (issue #42). PR #43 (merged 8 Dec 2026) fixed what that run found: the voice helper now
      ends on macOS and Linux, each helper pipe sends one message at a time, and the MP3 tests find
      LAME on macOS.
+   - PRs #44 and #45 (merged 8 Dec 2026): a plugin bounce on a busy PC waits for slow rendering
+     instead of coming out silent; a song opened on another system keeps its voicebank path.
+   - The owner chose the stages after M7 (8 Dec 2026), in this order: Release 1.0, Vocal Pro,
+     arranging and editing, mixer and sounds, AI next (`docs/plan-m7.md`, "Decided").
    Also set the brief's current milestone line to "M7 (plugin + macOS) in progress".
    Done when: the heading date reads 8 Dec 2026 and nothing outside §3 changed.
 
