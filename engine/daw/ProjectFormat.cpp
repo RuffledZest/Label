@@ -284,7 +284,7 @@ namespace
 
         if (auto* vocal = vocals::pluginOf (track))
         {
-            set (t, "voice", vocal->getVoiceFolder() == juce::File() ? juce::var() : juce::var (vocal->getVoiceFolder().getFullPathName()));
+            set (t, "voice", vocal->getVoicePath().isEmpty() ? juce::var() : juce::var (vocal->getVoicePath()));
             set (t, "expression", vocal->getExpressionStrength());
             set (t, "language", vocal->getLanguage());
         }
@@ -629,11 +629,14 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
                     if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()); vocal != nullptr && t["voice"].isString())
                     {
-                        const juce::File folder (t["voice"].toString());
-                        vocal->setVoiceFolder (folder, nullptr);
+                        // Kept as written: a song from another system (a Windows path on a Mac) isn't
+                        // a path here, and juce::File would make it one under the current folder,
+                        // which saving would then write over the real one.
+                        const auto path = t["voice"].toString();
+                        vocal->setVoicePath (path, nullptr);
 
-                        if (! folder.isDirectory())
-                            warnings.addIfNotAlreadyThere ("The voicebank for " + t["name"].toString() + " isn't at " + folder.getFullPathName()
+                        if (! vocal->getVoiceFolder().isDirectory())
+                            warnings.addIfNotAlreadyThere ("The voicebank for " + t["name"].toString() + " isn't at " + path
                                                            + " any more. Choose it again from the track.");
                     }
                 }

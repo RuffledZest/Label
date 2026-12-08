@@ -217,6 +217,11 @@ seconds), and DAWs have no standard way to send lyrics. Two ways it is done:
 7. **The plugin on macOS,** as AU, VST3 and CLAP.
 8. **A DMG,** and signing (below).
 
+**Found by the first Mac build (8 Dec, #42), still open:** JUCE never collects (`waitpid`) a plugin
+helper that has ended, on macOS and Linux, so each leaves a process-table entry until Label quits
+(harmless; fixing it means the helper sending its pid). The unit tests end with
+`juce_Timer.cpp:99` (a timer outliving JUCE's message system at exit) on macOS and Linux.
+
 **DiffSinger on Macs:** Microsoft's ONNX Runtime package has a library for Apple Silicon Macs only
 (osx-arm64). On Intel Macs DiffSinger voices wouldn't sing (UTAU would) unless another build is
 found. Our own build, once the source is back on GitHub, could cover Intel Macs too.

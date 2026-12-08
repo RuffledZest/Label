@@ -234,6 +234,36 @@ TEST_CASE ("a song whose voicebank moved opens with a warning")
     CHECK (vocals::updateRenderer (*track).isNotEmpty());
 }
 
+TEST_CASE ("a song from another system keeps its voicebank path when opened and saved here")
+{
+    // A path that isn't one on this system: a Mac's on Windows, a Windows one on macOS and Linux.
+   #if JUCE_WINDOWS
+    const juce::String foreign = "/Users/someone/Voices/Teto";
+   #else
+    const juce::String foreign = "C:/Voices/Teto";
+   #endif
+    REQUIRE_FALSE (juce::File::isAbsolutePath (foreign));
+
+    auto s = makeVocalSong();
+    auto json = s.song->toJson();
+    json["tracks"][0].getDynamicObject()->setProperty ("voice", foreign);
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto reopened = Project::open (engine(), s.song->getBundle(), error, warnings, &json);
+    REQUIRE (reopened != nullptr);
+
+    // It says where the voice was, as the song has it, and sings nothing rather than guess.
+    REQUIRE (warnings.size() == 1);
+    CHECK (warnings[0].contains (foreign));
+    auto* track = te::getAudioTracks (reopened->getEdit())[0];
+    CHECK (vocals::pluginOf (*track)->getVoiceFolder() == juce::File());
+    CHECK (vocals::updateRenderer (*track).isNotEmpty());
+
+    // Saved here, the song still names the voice it had (it sings again on the system it came from).
+    CHECK (reopened->toJson()["tracks"][0]["voice"].toString() == foreign);
+}
+
 TEST_CASE ("version 3 and 4 projects migrate to the current version unchanged")
 {
     auto* o = new juce::DynamicObject();

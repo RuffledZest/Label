@@ -41,9 +41,14 @@ public:
     void deinitialise() override {}
     void applyToBuffer (const te::PluginRenderContext&) override;
 
-    /** The voicebank folder ("" if none chosen yet). */
+    /** The voicebank folder ("" if none chosen yet, or if its path isn't one on this system). */
     juce::File getVoiceFolder() const;
     void setVoiceFolder (const juce::File&, juce::UndoManager*);
+
+    /** The voicebank's path exactly as the song has it. A song made on another system (a Windows
+        path opened on a Mac) keeps it, so saving it here doesn't lose the voice. */
+    juce::String getVoicePath() const;
+    void setVoicePath (const juce::String&, juce::UndoManager*);
 
     /** The language its lyrics are in: "ja" (Japanese, the default) or "en" (English, sung
         with the voicebank's Japanese sounds, see vocal/english/English.h). */
