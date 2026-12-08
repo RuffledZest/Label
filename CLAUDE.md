@@ -330,8 +330,14 @@ Harness part 2 (#36), Sonnet eval 42/42 (#37), tough cases (#38) merged 8 Dec. A
 8 Dec (branch pc/ai-done-when, tests/ai-evals/done-when.mjs): the loop request built and undone in
 one step from Label's chat (Sonnet) and from Claude Code through LabelMCP. Rule learned: real
 agents pause tens of seconds between calls; an agent's undo step ends on two quiet minutes or the
-user's own edit/undo, never on a short timer. Left in version one: the AnalysisCache crash
-(plan-m7.md), a UX pass the owner picks from, macOS (friend, best effort); then the repo goes public.
+user's own edit/undo, never on a short timer. Left in version one: a UX pass the owner picks from,
+macOS (friend, best effort); then the repo goes public (owner may make it public before macOS, 8 Dec).
+AnalysisCache crash fixed 8 Dec (branch pc/analysis-cache-crash): ~VocalEngine waited only 10 s for
+renders, then freed the analysis cache under renders still analysing sounds (busy PC); now cancelled
+renders stop between sounds and the engine waits for all of them. Found with tools/vocal-stress (an
+AddressSanitizer build of the vocal engine alone; `teardown` closes a track mid-render). Rule learned:
+never put a time limit on waiting for jobs that use what the waiter is about to free (JUCE also kills
+a pool's threads by force after its own limits); make the jobs stop quickly instead.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a
