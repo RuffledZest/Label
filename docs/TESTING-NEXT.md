@@ -4,6 +4,16 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Release 0.9.0 installer (8 Dec): try it
+
+- [ ] **Install it:** `Downloads\LabelOutputFiles\Label 0.9.0 installer (8 Dec, test build)\Label-0.9.0-Windows-Setup.exe`.
+      Windows will say "Windows protected your PC" (it isn't signed): **More info → Run anyway**.
+      It installs for you only, no admin. Leave "Label Vocal plugin" ticked to get it in REAPER.
+- [ ] **Open it from the Start menu**, check File → About says 0.9.0, open a song, play, export.
+- [ ] **Uninstall** (Settings → Apps → Label): your songs and settings stay.
+- [ ] **If a friend can try it on another PC**, that's the most useful test: a PC without Visual
+      Studio is what users have.
+
 ## UX pass (8 Dec): try these
 
 - [ ] **Mixer (X):** every fader starts at the same height, even on a strip with an instrument or

@@ -1,4 +1,9 @@
 #include "bridge/Bridge.h"
+#include "bridge/Links.h"
+
+#ifndef LABEL_PRODUCT_REPOSITORY
+ #define LABEL_PRODUCT_REPOSITORY ""
+#endif
 #include "daw/DawEngine.h"
 #include "daw/Effects.h"
 #include "daw/Instruments.h"
@@ -91,8 +96,22 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
                                     { "effects", effectTypes },
                                     { "name", LABEL_PRODUCT_NAME },
                                     { "version", LABEL_PRODUCT_VERSION },
+                                    { "repository", LABEL_PRODUCT_REPOSITORY },
                                     { "audio", daw.describeOutputDevice() },
                                     { "instrumentPresets", presets } }));
+    }
+
+    // About's links (the project, its privacy and licence pages) in the user's browser. Only the
+    // project's own pages: see links::isProjectPage.
+    if (type == "app.openLink")
+    {
+        const auto url = command["url"].toString();
+
+        if (! links::isProjectPage (url, LABEL_PRODUCT_REPOSITORY))
+            return reply (error ("Label only opens its own project pages."));
+
+        return reply (juce::URL (url).launchInDefaultBrowser() ? makeObject ({ { "ok", true } })
+                                                                : error ("Couldn't open the browser."));
     }
 
     if (type == "audio.options")

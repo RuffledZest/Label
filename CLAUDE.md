@@ -85,6 +85,9 @@ The owner's own checklist of things to try: docs/TESTING-NEXT.md.
 - CI (.github/workflows/ci.yml) builds Windows, Linux and macOS and runs the unit tests.
 - Memory bugs in vocal rendering: tools/vocal-stress (the vocal engine alone, AddressSanitizer).
 - Linux: tools/wsl/linux-e2e.ps1 runs everything under WSL; AppImage via tools/package/linux-appimage.sh.
+- Windows installer: `pwsh -File tools/package/windows-installer.ps1` (Release build + Inno Setup,
+  per-user; checks every staged file and DLL). In PowerShell, quote MSBuild's `'-m:1'` and use
+  `Get-ChildItem "dir\*" -Exclude` (without `\*`, -Exclude silently copies nothing).
 
 ## Rules learned (details and dates in docs/history.md)
 Threads and JUCE

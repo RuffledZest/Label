@@ -16,10 +16,13 @@ from source. Windows first; the Linux AppImage rides along; macOS when the frien
 
 1. **A Windows installer.** Per-user by default (no admin prompt): Label, its three helpers
    (plugin host, voice host, LabelMCP), ONNX Runtime, LAME and every licence file into
-   `%LOCALAPPDATA%\Programs\Label`; Start menu entry; `.label` songs open with Label; an uninstaller
+   `%LOCALAPPDATA%\Programs\Label`; Start menu entry; an uninstaller
    that leaves the user's songs, settings and voices alone. It checks for WebView2 (built into
    Windows 11) and the C++ runtime, and offers them if missing (or the runtime gets linked in
    statically: decided while building, whichever is simpler and smaller).
+   Not in 1.0: double-clicking a song. A `.label` song is a folder, and Windows can't give a kind
+   of folder its own app; songs open from File → Open, a drop on the window, or Label's command
+   line.
    Optional: the Label Vocal plugin (VST3 and CLAP into the system plugin folders; that part needs
    admin).
 2. **Release builds and their checks.** The release preset builds everything the installer needs;
@@ -35,7 +38,39 @@ from source. Windows first; the Linux AppImage rides along; macOS when the frien
    notes. Once the repo is public, CI turns on for pushes and PRs (free for public repos) and can
    build the release itself, so it's reproducible, not "whatever was on the owner's PC".
 
-## What the owner decides
+## Progress
+
+- **8 Dec 2026, branch pc/release-1: the installer works.** `tools/package/windows-installer.ps1`
+  builds Release, stages Label and its helpers, Microsoft's C++ runtime (app-local), the licences
+  and docs, and the plugin; checks that each staged file is there and that every program and library
+  finds its DLLs (dumpbin); then Inno Setup (`tools/package/windows/Label.iss`) makes
+  `build/package/Label-0.9.0-Windows-Setup.exe` (58 MB) and its `.sha256`.
+  Checked on the owner's PC: a silent per-user install puts Label in `%LOCALAPPDATA%\Programs\Label`,
+  the plugin in the per-user VST3/CLAP folders, a Start menu entry and an uninstall entry ("Label
+  0.9.0 by RuffledZest"); the installed Label opens a song, sings it and exports WAV and MP3 (the
+  bundled LAME loads); uninstalling removes all of it and keeps `%LOCALAPPDATA%\Label`.
+  Also: version 0.9.0; File → About (version, privacy summary, links that open only the project's
+  own pages: `engine/bridge/Links.h`); `PRIVACY.md`; `CHANGELOG.md`; a placeholder icon for the app
+  and installer (the AppImage's); the README's Install section.
+  **Not checked yet:** a clean Windows without Visual Studio (this PC has the C++ runtime and
+  WebView2 already; Windows Sandbox isn't available on Windows Home). The dumpbin check covers the
+  DLLs; the first real test is a friend's PC or a VM.
+- **Left:** publishing (a GitHub Release once the repo is public; CI turned on then, and it builds
+  the release), the Linux AppImage at 0.9.0 alongside.
+
+## Decided (owner, 8 Dec 2026: "go with your recommendations")
+
+- **Inno Setup**, per-user install (no admin). The Label Vocal plugin, when chosen, goes to the
+  per-user plugin folders the VST3 and CLAP specs define (`%LOCALAPPDATA%\Programs\Common\VST3`
+  and `...\CLAP`), so that needs no admin either.
+- **Unsigned** for now; the README says what Windows shows and how to get past it.
+- **Version 0.9.0** (Claude's pick: "nearly 1.0", an early release; one line in `product.json`).
+- **Built on this PC** until the repo is public, then in GitHub Actions.
+- **No update checks.**
+- Microsoft's C++ runtime ships next to Label.exe (app-local, as Microsoft allows): ONNX Runtime
+  needs it anyway, so linking Label statically wouldn't remove it.
+
+## What the owner was asked
 
 1. **Installer tool.** Recommended: **Inno Setup** (free, used by many audio apps, a per-user
    install needs no admin; it's only a build tool, nothing of it ships). Alternatives: WiX/MSI

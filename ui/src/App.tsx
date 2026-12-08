@@ -13,6 +13,7 @@ import { Mixer } from "./mixer/Mixer";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { requestZoom } from "./arrange/zoom";
 import { ShortcutsDialog } from "./help/ShortcutsDialog";
+import { AboutDialog, type AppIdentity } from "./help/AboutDialog";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
@@ -43,6 +44,9 @@ export function App() {
   const openPlugins = useCallback(() => setPluginsOpen(true), []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const openAbout = useCallback(() => setAboutOpen(true), []);
+  const [identity, setIdentity] = useState<AppIdentity | null>(null);
   const toggleMixer = useCallback(() => {
     setEditorClipId(null);
     setMixerOpen((m) => !m);
@@ -67,7 +71,7 @@ export function App() {
   );
 
   const openAudioSettings = useCallback(() => setSettingsOpen(true), []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openAbout });
 
   useEffect(() => {
     if (!connected) return;
@@ -76,6 +80,7 @@ export function App() {
     void send({ type: "ui.ready" });
     send({ type: "app.info" }).then((reply) => {
       if (!reply.ok) return;
+      setIdentity({ name: reply.name, version: reply.version, repository: reply.repository ?? "" });
       setAudio(reply.audio);
       setPresets(reply.instrumentPresets);
       setEffectTypes(reply.effects);
@@ -215,6 +220,7 @@ export function App() {
 
       {settingsOpen && <AudioSettings onClose={() => setSettingsOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
+      {aboutOpen && <AboutDialog app={identity} onClose={() => setAboutOpen(false)} onNotice={setNotice} />}
       {pluginsOpen && <PluginsDialog plugins={knownPlugins} onPluginsChanged={setKnownPlugins} onClose={() => setPluginsOpen(false)} />}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} range={project?.range ?? null} />}
 

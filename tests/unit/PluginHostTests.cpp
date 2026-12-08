@@ -256,9 +256,26 @@ TEST_CASE ("scanning in a helper: a plugin that crashes or hangs while being che
     list.clearBlacklistedFiles();
 
     PluginLibrary library (engine());
+    // Scan only this build's copy: MSVC puts each configuration in its own folder under
+    // _artefacts, and a Release build next to a Debug one would otherwise be found twice.
+   #if JUCE_WINDOWS
+    #if defined (NDEBUG)
+     const juce::String config ("Release");
+    #else
+     const juce::String config ("Debug");
+    #endif
+   #else
+    const juce::String config;
+   #endif
     const juce::File misbehaving (LABEL_MISBEHAVING_PLUGIN_DIR);
-    const juce::FileSearchPath crashing (misbehaving.getChildFile ("LabelTestCrash_artefacts").getFullPathName());
-    const juce::FileSearchPath hanging (misbehaving.getChildFile ("LabelTestHang_artefacts").getFullPathName());
+    const auto folder = [&] (const char* plugin)
+    {
+        const auto artefacts = misbehaving.getChildFile (plugin);
+        const auto own = artefacts.getChildFile (config);
+        return juce::FileSearchPath ((config.isNotEmpty() && own.isDirectory() ? own : artefacts).getFullPathName());
+    };
+    const auto crashing = folder ("LabelTestCrash_artefacts");
+    const auto hanging = folder ("LabelTestHang_artefacts");
 
     const auto scan = [&] (const juce::FileSearchPath& folders, bool retry)
     {

@@ -1,0 +1,42 @@
+# What's new
+
+## 0.9.0: first early release (December 2026)
+
+The first version you can install instead of building from source. Windows is the main platform;
+a Linux AppImage comes with it; macOS builds from source but hasn't been tried yet.
+
+**A DAW**
+- Audio, instrument and vocal tracks on a timeline; buses and sends; a mixer with built-in effects
+  (EQ, compressor, limiter, reverb, delay, filter, pitch shift).
+- MIDI clips and a piano roll; four built-in instruments, or your own VST3 and CLAP plugins. Each
+  plugin runs in its own helper program, so a crashing plugin can't take your song down.
+- Recording with loop and punch, count-in, takes and comping; automation (read, touch, latch, write).
+- Export to WAV, FLAC or MP3: the song, a range, or stems, with loudness targets and a report.
+- Autosave and crash recovery, also for a recording cut off by a crash.
+
+**Singing**
+- A vocal track's Vocal Editor: type lyrics (Japanese kana or romaji, or English), shape the pitch
+  with a pen, vibrato and glides, and Volume, Gender, Tension and Breath lanes.
+- UTAU voicebanks (CV and VCV), sung by Label's own renderer; DiffSinger voices, sung by ONNX Runtime
+  in a helper program. Bring your own voices: Label never bundles or downloads any.
+- **Label Vocal**: the same engine as a VST3/CLAP plugin with its own Vocal Editor, for other DAWs
+  (tested in REAPER).
+
+**An AI assistant (optional, your own key)**
+- A chat panel that edits the song for you as one undo step, with Anthropic or any OpenAI-compatible
+  provider (a model on your own computer works too), and LabelMCP for your own agent (Claude Code,
+  Codex...). Off until you set it up.
+
+**Since the last source snapshot**
+- A zoom bar (−, Fit, +) and Z to see the whole song; a sheet of every keyboard shortcut (? or F1);
+  mixer faders in line; Count-in and Punch as words; each plugin listed once; new clips named after
+  their track; the voice shown in the Vocal Editor; File → About.
+- Fixed: a crash when a song or plugin closed while a voice was still being analysed; a plugin
+  bounce that came out silent on a very busy PC; a song moved between Windows and macOS/Linux losing
+  its voicebank path; on macOS and Linux, the voice helper not ending.
+
+**Known limits**
+- Unsigned: Windows SmartScreen says "Windows protected your PC" the first time. Click
+  **More info → Run anyway**.
+- macOS hasn't been tried yet (help welcome: `docs/mac-guide.md`).
+- English is sung with a voicebank's Japanese sounds; native English needs an English DiffSinger voice.

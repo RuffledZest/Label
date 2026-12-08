@@ -1,8 +1,9 @@
 {
   "name": "Label",
   "id": "label",
-  "version": "0.0.1",
+  "version": "0.9.0",
   "company": "RuffledZest",
   "bundleId": "com.ruffledzest.label",
-  "projectExtension": "label"
+  "projectExtension": "label",
+  "repository": "https://github.com/RuffledZest/Label"
 }

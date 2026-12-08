@@ -43,6 +43,8 @@ export type Command =
   | { type: "project.cancelExport" }
   /** Shows a file in Explorer. */
   | { type: "app.reveal"; path: string }
+  /** About's links: only pages of the project's own site open (engine/bridge/Links.h). */
+  | { type: "app.openLink"; url: string }
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
@@ -542,7 +544,7 @@ export type ProjectState = {
 export type Replies = {
   /** note: the device took the settings but not exactly (a buffer size its driver rounded). */
   "audio.set": { note?: string };
-  "app.info": { name: string; version: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[]; effects: EffectType[] };
+  "app.info": { name: string; version: string; repository: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[]; effects: EffectType[] };
   "audio.options": { options: AudioOptions };
   "project.state": { state: ProjectState };
   "project.open": { warnings?: string[]; cancelled?: boolean };

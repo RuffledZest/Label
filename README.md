@@ -3,9 +3,9 @@
 An open-source DAW where **Vocal** is a track type. Write, sing, mix and export whole songs in one
 app. Vocal tracks sing with UTAU voicebanks and DiffSinger voices that you bring yourself.
 
-> **Early release.** Label is under active development and has no packaged releases yet; you build
-> it from source. Windows is the main platform, Linux runs, and macOS builds but is untried (help welcome:
-> [docs/mac-guide.md](docs/mac-guide.md)). Expect rough edges, and keep backups of songs you care about.
+> **Early release (0.9).** Label is under active development. Windows is the main platform, Linux
+> runs, and macOS builds but is untried (help welcome: [docs/mac-guide.md](docs/mac-guide.md)).
+> Expect rough edges, and keep backups of songs you care about.
 
 ## What it does
 
@@ -34,6 +34,19 @@ app. Vocal tracks sing with UTAU voicebanks and DiffSinger voices that you bring
 
 **Voices:** Label never bundles or downloads voices. Get them from their creators and check each
 voice's terms: some don't allow AI use, modification or commercial use.
+
+## Install
+
+Each release on the [Releases page](https://github.com/RuffledZest/Label/releases) has:
+
+- **Windows** (10 or 11, 64-bit): `Label-<version>-Windows-Setup.exe`. It installs for you only
+  (no admin), and can add the Label Vocal plugin for other DAWs. Label isn't code-signed yet, so the
+  first time Windows says "Windows protected your PC": click **More info**, then **Run anyway**.
+  Check the download against its `.sha256` file if you like.
+- **Linux**: an AppImage (Ubuntu 24.04 or newer, with WebKitGTK 4.1 installed).
+
+What Label keeps and sends: [PRIVACY.md](PRIVACY.md) (short version: Label itself sends nothing).
+What changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Build
 
@@ -69,6 +82,8 @@ build/ci/engine/LabelApp_artefacts/Debug/Label
 ```
 
 For an AppImage, build the `linux-release` preset and run `tools/package/linux-appimage.sh`.
+For the Windows installer: `pwsh -File tools/package/windows-installer.ps1` (Release build, then
+Inno Setup; see the script's header).
 
 ### macOS
 

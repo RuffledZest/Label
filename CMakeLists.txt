@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.25)
 # app later is a one-file edit. CMake reads it here; the UI imports it in Vite.
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/product.json" LABEL_PRODUCT_JSON)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS product.json)
-foreach(key name id version company bundleId projectExtension)
+foreach(key name id version company bundleId projectExtension repository)
     string(JSON LABEL_PRODUCT_${key} GET "${LABEL_PRODUCT_JSON}" ${key})
 endforeach()
 
