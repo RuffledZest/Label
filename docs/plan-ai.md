@@ -89,7 +89,27 @@ tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice
     instructions and tools (~7k tokens) were written to the cache again by every new chat; a
     second cache point after them (system as a cached text block) cut a full run from about $0.18
     to $0.05, and does the same for every user's new chats.
-  - Not yet: a local model (Qwen3 8B in Ollama, downloading), then the done-when check (step 6).
+  - Local model: Qwen3 8B passed one scenario (4/4, 33 s), but the full run ran the 16 GB laptop out
+    of memory (~8 GB with the context Label's song description needs); skipped for now (owner, 8 Dec).
+  - Tough cases (#38, 8 Dec): a link it can't open, a copyrighted song (explain, offer, write
+    nothing), a public-domain one (must play it). Sonnet: 53/55 at first; the copyrighted song was
+    refused but an original written without asking. Owner chose "explain and ask first": new
+    instruction line (change nothing, offer, wait for a yes); then 4/4.
+- **Step 6, done-when: MET (8 Dec 2026)** (branch pc/ai-done-when). `tests/ai-evals/done-when.mjs`
+  asks for "a 4-bar loop at 90 BPM: a bass line, chords and a vocal singing 'la la la'" in Label's
+  chat and from Claude Code (`claude -p`) through LabelMCP, and checks the song Label holds (tempo,
+  bass register, chords, "la" lyrics incl. ら on a Japanese track, four bars, one AI undo step that
+  removes it all). `--mock` / `--mock-lazy` check the checks for free.
+  - Chat, Sonnet 5.5: 8/8 (11 calls, 16 s). Claude Code on Sonnet through LabelMCP: 8/8 after one
+    fix (17 turns, ~$0.14).
+  - *Fixed on the way:* LabelMCP ended an agent's undo step after 8 quiet seconds; Claude Code
+    paused ~30 s between calls, so one undo took back only its last calls. Now the step stays open
+    for two quiet minutes, and Label ends it as soon as the user edits or undoes something
+    (`Session::endsAgentTurn`, `inAiCall`), so the user's edits never join the agent's step; the
+    agent's next call starts a new one (LabelMCP retries on "noTurn"). Known limit: two separate
+    requests to an agent with no edit of the user's between them are one undo step.
+  - The built songs: `Downloads\LabelOutputFiles\AI done-when (8 Dec)`.
+
 
 ## How it works
 

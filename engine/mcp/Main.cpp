@@ -5,7 +5,9 @@
 //
 // The tool list is served even when Label isn't open (the same catalogue Label has, so the agent
 // sees the server as healthy); calls then say how to open it. An agent's run of calls is one undo
-// step in Label ("AI: <agent>"), ended after a few quiet seconds.
+// step in Label ("AI: <agent>"), ended after two quiet minutes (agents think for tens of seconds
+// between calls), or sooner by Label when the user edits or undoes something themselves; the
+// agent's next call then starts a new step.
 //
 // In plain C++ terms: the main thread reads stdin line by line; replies from Label arrive on the
 // pipe's own thread and wake the waiting request (a map of pending ids, like VoiceHost).
@@ -201,7 +203,7 @@ namespace
         std::mutex turnLock;
         bool turnOpen = false;
         juce::uint32 lastCall = 0;
-        static constexpr juce::uint32 idleMs = 8000;
+        static constexpr juce::uint32 idleMs = 120000;
         std::atomic<bool> running { true };
         std::thread idleWatcher;
 
@@ -233,18 +235,32 @@ namespace
                 return result (notOpen, true);
             }
 
-            if (! turnOpen)
+            const auto begin = [this]() -> juce::String
             {
                 label.send (object ({ { "type", "agents.hello" }, { "name", agent } }), 5000);
                 const auto begun = label.send (object ({ { "type", "ai.beginTurn" }, { "turn", agent.isNotEmpty() ? agent : juce::String ("an agent") } }), 5000);
                 if (! (bool) begun["ok"])
-                    return result (begun.isVoid() ? notOpen
-                                                  : "Label is busy (" + begun["error"].toString() + "). Try again in a moment.", true);
+                    return begun.isVoid() ? notOpen : "Label is busy (" + begun["error"].toString() + "). Try again in a moment.";
                 turnOpen = true;
-            }
+                return {};
+            };
 
+            if (! turnOpen)
+                if (const auto problem = begin(); problem.isNotEmpty())
+                    return result (problem, true);
+
+            const auto send = [&] { return label.send (object ({ { "type", "ai.call" }, { "name", tool }, { "args", args.isObject() ? args : object ({}) } })); };
             lastCall = juce::Time::getMillisecondCounter();
-            const auto reply = label.send (object ({ { "type", "ai.call" }, { "name", tool }, { "args", args.isObject() ? args : object ({}) } }));
+            auto reply = send();
+
+            // Label ended the step (the user edited or undid something meanwhile): a new one.
+            if (reply["code"].toString() == "noTurn")
+            {
+                turnOpen = false;
+                if (const auto problem = begin(); problem.isNotEmpty())
+                    return result (problem, true);
+                reply = send();
+            }
             lastCall = juce::Time::getMillisecondCounter();
 
             if (reply.isVoid())

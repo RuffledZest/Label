@@ -122,6 +122,7 @@ Session::Session (DawEngine& d, Emit e)
             // The user said yes in the chat panel to this one call.
             if (confirmed)
                 aiRunner->confirmDelete = [] (const juce::String&) { return true; };
+            const juce::ScopedValueSetter<bool> calling (inAiCall, true);
             auto result = aiRunner->run (tool, args);
             aiRunner->confirmDelete = nullptr;
             return result;
@@ -513,6 +514,11 @@ void Session::beginEdit (const juce::String& name)
 
 void Session::newUndoStep (const juce::String& name)
 {
+    // The user's own edit while an outside agent's turn is open: the agent's step ends here, so
+    // the edit gets its own step (the agent's next call starts a new one).
+    if (inTurn && endsAgentTurn())
+        endAiTurn();
+
     if (! inTurn)
         return undo().beginNewTransaction (name);
 
@@ -521,6 +527,13 @@ void Session::newUndoStep (const juce::String& name)
         undo().beginNewTransaction (turnName);
         turnStepOpen = true;
     }
+}
+
+bool Session::endsAgentTurn() const
+{
+    // An outside agent's turn (LabelMCP): open, not the chat panel's request, and the change
+    // isn't one of the AI's own calls.
+    return aiRunner != nullptr && ! inAiCall && ! (agent != nullptr && agent->isBusy());
 }
 
 void Session::beginTurn (const juce::String& name)
@@ -764,8 +777,11 @@ void Session::runTools (const juce::var& command, Reply reply)
         return reply (fail (problem));
 
     juce::Array<juce::var> results;
-    for (const auto& c : *calls)
-        results.add (aiRunner->run (c["name"].toString(), c["args"]));
+    {
+        const juce::ScopedValueSetter<bool> calling (inAiCall, true);
+        for (const auto& c : *calls)
+            results.add (aiRunner->run (c["name"].toString(), c["args"]));
+    }
 
     endAiTurn();
     reply (ok ({ { "results", results } }));
@@ -2293,11 +2309,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "ai.call")
     {
         if (aiRunner == nullptr)
-            return reply (fail ("No AI turn is open (ai.beginTurn first)."));
+            return reply (fail ("No AI turn is open (ai.beginTurn first).", "noTurn"));
         if (agent != nullptr && agent->isBusy())
             return reply (fail ("The assistant is working on a request; its turn isn't yours."));
 
         lastAiCall = juce::Time::getMillisecondCounter();
+        const juce::ScopedValueSetter<bool> calling (inAiCall, true);
         auto result = aiRunner->run (c["name"].toString(), c["args"]);
         return reply (ok ({ { "result", result } }));
     }
@@ -2312,6 +2329,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type.startsWith ("ai."))
         return handleAssistant (type, c, std::move (reply));
+
+    if ((type == "edit.undo" || type == "edit.redo") && endsAgentTurn())
+        endAiTurn(); // the user's undo takes back the agent's step as it stands, not part of it
 
     if (type == "edit.undo")   { undo().undo(); return reply (ok()); }
     if (type == "edit.redo")   { undo().redo(); return reply (ok()); }
