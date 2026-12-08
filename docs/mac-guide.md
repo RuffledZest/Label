@@ -1,6 +1,6 @@
 # Label on macOS: a guide for Mac contributors
 
-For anyone with a Mac who has access to this repo, and for their Claude (or other coding agent).
+For anyone with a Mac who wants to help, and for their Claude (or other coding agent).
 Read it from top to bottom before building anything. Written 8 Dec 2026.
 
 ## 1. How this works

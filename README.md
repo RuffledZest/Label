@@ -1,83 +1,127 @@
 # Label
 
-An open-source DAW where **Vocal** is a track type: write, sing (UTAU and DiffSinger voicebanks you bring yourself), mix and export full songs in one app.
+An open-source DAW where **Vocal** is a track type. Write, sing, mix and export whole songs in one
+app. Vocal tracks sing with UTAU voicebanks and DiffSinger voices that you bring yourself.
 
-Status: **M1 DAW playback** done; **M2** (MIDI, piano roll, mixer) next. Audio tracks and clips on a timeline, transport and tempo, save/open `.label` songs, autosave with crash recovery. See [docs/architecture.md](docs/architecture.md) for the roadmap.
+> **Early release.** Label is under active development and has no packaged releases yet; you build
+> it from source. Windows is the main platform, Linux runs, and macOS has never run (help welcome:
+> [docs/mac-guide.md](docs/mac-guide.md)). Expect rough edges, and keep backups of songs you care about.
 
-## Using it
+## What it does
 
-- **Get audio in:** drag WAV/AIFF/FLAC files from Explorer onto a track, or below the tracks for new tracks; or **Import** (Ctrl+I). Imported files are copied into the song's `audio/` folder.
-- **Arrange:** drag clips (snaps to the grid; hold **Alt** to move freely), drag between tracks, drag a clip's edge to trim.
-- **Songs** are folders named `Something.label` containing `project.json`, `audio/` and `cache/`. A new song is untitled until you save it.
-- **Crash recovery:** unsaved changes are kept a moment after every edit; if Label closes unexpectedly, it offers to restore them on the next launch.
-- **Audio output** follows the Windows default output device, live, unless you choose one in **File → Audio Settings** (Ctrl+,): driver (shared / low latency / exclusive), device, sample rate, buffer size.
-- **Copy and paste:** Ctrl+X / C / V (pastes at the playhead), Ctrl+D duplicates. **Open a song:** File → Open Song, or drag its `.label` folder onto the window.
+- **A full DAW:** audio, instrument and vocal tracks on a timeline; MIDI clips and a piano roll;
+  a mixer with built-in effects, buses and sends; automation lanes (read, touch, latch, write);
+  recording with loop and punch, take folders and comping; tempo, time signature, loop and metronome.
+- **Plugins:** VST3 and CLAP. Each plugin runs in its own helper process, so a crashing plugin
+  can't take your song down (Reload brings it back).
+- **Singing:** a vocal track's piano roll is the **Vocal Editor**. Type lyrics (Japanese kana or
+  romaji, or English words), then shape the result with a pitch pen, vibrato and glides, and
+  Volume, Gender, Tension and Breath lanes. You hear notes sung while you drag them.
+  - **UTAU voicebanks** (CV and VCV, `oto.ini`, `prefix.map`) are sung by Label's own renderer,
+    built on the [WORLD](https://github.com/mmorise/World) vocoder.
+  - **DiffSinger voices** run through ONNX Runtime in a separate helper process (draft quality
+    while editing, full quality on export).
+  - English lyrics use the CMU Pronouncing Dictionary and are sung with the voicebank's Japanese
+    sounds. Native English needs an English DiffSinger voice.
+- **Label Vocal**, the same vocal engine as a **VST3/CLAP plugin**, with its own Vocal Editor, for
+  other DAWs. It is tested in REAPER.
+- **Export** to WAV, FLAC or MP3: a range or the whole song, stems, loudness targets and a loudness
+  report.
+- **No lost work:** autosave and crash recovery (also for a recording cut off by a crash).
+- **AI assistant (optional, bring your own key):** a chat panel that edits the song for you (as one
+  undo step), and **LabelMCP** so outside agents such as Claude Code can work on an open song. It is
+  off until you add a key or allow agents.
 
-| Shortcut | Action |
-| --- | --- |
-| Space | Play / stop |
-| Home or Enter | Go to start |
-| S | Split the selected clip at the playhead |
-| Delete | Delete the selected clip |
-| Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
-| Ctrl+S / Ctrl+Shift+S | Save / Save As |
-| Ctrl+N / Ctrl+O / Ctrl+I | New / Open / Import |
-| Ctrl+scroll | Zoom the timeline around the pointer |
-| Double-click a track name | Rename |
+**Voices:** Label never bundles or downloads voices. Get them from their creators and check each
+voice's terms: some don't allow AI use, modification or commercial use.
 
-## Build (Windows)
+## Build
 
-On a Mac: see [docs/mac-guide.md](docs/mac-guide.md) (macOS doesn't run yet; the guide says where it stands).
+Needs: Git, CMake 3.25+, Node.js LTS (24+), and a C++20 compiler.
 
-Needs: Visual Studio 2022 Build Tools (C++ workload), CMake 3.25+, Git, Node.js LTS, and the WebView2 SDK NuGet package (the CMake configure step prints the one-line install command if it is missing).
+### Windows
+
+Install Visual Studio 2022 Build Tools (C++ workload) and the WebView2 SDK NuGet package. If the
+package is missing, configuring prints the one-line install command.
 
 ```powershell
 git clone --recurse-submodules https://github.com/RuffledZest/Label.git
 cd Label
 cmake --preset windows
-cmake --build --preset windows-debug
+cmake --build --preset windows-debug -- -m:1 -p:CL_MPCount=3
 build\windows\engine\LabelApp_artefacts\Debug\Label.exe
 ```
 
-The build runs `npm install` and `vite build` for you and embeds the UI in the executable. Configuring also applies the small JUCE patch in `patches/` (see [patches/README.md](patches/README.md)).
+The `-m:1 -p:CL_MPCount=3` part limits parallel compiling. Without it, the first build can use
+more than 12 GB of memory.
 
-### Working on the UI with hot reload
+### Linux
 
-```powershell
-cd ui; npm run dev          # terminal 1: Vite on http://localhost:5173
-cmake --preset windows-dev  # terminal 2, once
-cmake --build --preset windows-dev
-build\windows-dev\engine\LabelApp_artefacts\Debug\Label.exe
+Ubuntu 24.04 or newer (WebKitGTK 4.1, GTK 3, ALSA):
+
+```bash
+sudo apt-get install ninja-build libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
+  libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev \
+  libxrender-dev libgtk-3-dev libwebkit2gtk-4.1-dev
+cmake --preset ci-unix
+cmake --build --preset ci-unix
+build/ci/engine/LabelApp_artefacts/Debug/Label
 ```
 
-The dev build loads the Vite server, so UI edits show up instantly inside the real app.
+For an AppImage, build the `linux-release` preset and run `tools/package/linux-appimage.sh`.
 
-### Tests
+### macOS
+
+Not working yet. See [docs/mac-guide.md](docs/mac-guide.md) for where it stands and what to try.
+
+### What configuring does
+
+- It applies small patches to JUCE and Tracktion Engine (`patches/`, each one says why).
+- It fetches a few pinned dependencies, each checked by SHA-256: LAME (MP3), the ONNX Runtime
+  NuGet package (DiffSinger) and rapidyaml.
+- The build runs `npm install` and `vite build` and embeds the UI in the app.
+- The Label Vocal plugin is off by default. Add `-DLABEL_BUILD_PLUGIN=ON` when configuring to
+  build it.
+
+## Tests
 
 ```powershell
-ctest --preset windows            # C++ unit tests (built with the app)
-node tests/e2e/run-all.mjs        # end-to-end: drives the real app
+ctest --preset windows                 # C++ unit tests (doctest), golden audio included
+node tests/e2e/run-all.mjs --no-mic    # end-to-end: drives the real app
+node --test tests/ui                   # UI logic
 ```
 
-- **Unit tests** (`tests/unit`, doctest): the project.json format and migrations, saving, Save As, import, crash-recovery files, waveform peaks, and a render test that requires a song to sound bit-identical after save and reopen. They use their own data folders (`LabelTests`), never your songs or settings.
-- **End-to-end tests** (`tests/e2e`, see its README): real mouse, keyboard and file drops against the running app. They close Label and clear its recovery file, so save first.
-- **CI** (GitHub Actions): every push to main builds Windows + Linux and runs the unit tests; macOS runs weekly and on demand (the repo is private, where macOS minutes are expensive).
+The end-to-end tests close Label and clear its recovery file, so save your work first. The unit
+tests use their own data folders, never your songs or settings.
 
-## Layout
+## How it's built
+
+C++20 with [JUCE 8](https://juce.com) and [Tracktion Engine](https://github.com/Tracktion/tracktion_engine)
+as the DAW core. The UI is React + TypeScript + Vite, shown in a WebView, and talks to the engine
+over a typed message bridge. [docs/architecture.md](docs/architecture.md) has the overview, and
+[docs/history.md](docs/history.md) has the milestone-by-milestone log.
 
 | Path | What |
 | --- | --- |
 | `product.json` | App name and identifiers, the only place they are defined |
-| `engine/app/` | Window, WebView host, startup and quit |
-| `engine/bridge/` | Messages between the UI and the engine; serves the embedded UI |
-| `engine/daw/` | Tracktion wrapper: `Session` (commands), `Project` (`.label` bundles), `ProjectFormat` (`project.json` schema + migrations), `Recovery`, `PeakCache` |
-| `ui/` | React + TypeScript + Vite; `src/bridge/protocol.ts` is the message contract |
-| `external/` | JUCE and Tracktion Engine (git submodules) |
-| `patches/` | Small fixes applied to submodules at configure time |
-| `tests/unit/` | C++ unit tests |
-| `tests/e2e/` | End-to-end tests |
-| `docs/` | Planning context, feature spec, architecture |
+| `engine/app`, `engine/bridge` | Window, WebView host, the UI ↔ engine messages |
+| `engine/daw` | Session (every UI command), project format and migrations, recovery, recording, takes, automation, export |
+| `engine/vocal` | UTAU (voicebanks, phonemizer, WORLD renderer), DiffSinger inputs, English, the render cache |
+| `engine/isolation`, `engine/clap` | Plugin helper processes, CLAP hosting |
+| `engine/voicehost` | The DiffSinger helper (ONNX Runtime) |
+| `engine/plugin` | Label Vocal (VST3/CLAP) |
+| `engine/ai`, `engine/mcp` | The AI assistant and LabelMCP |
+| `ui/` | React UI; `src/bridge/protocol.ts` is the message contract |
+| `tests/` | Unit, UI, end-to-end and AI-eval tests |
+| `tools/` | Demo songs, packaging, WSL runner, vocal-stress (AddressSanitizer) |
+| `docs/` | Planning, decisions, plans per milestone, the Mac guide |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Mac users: [docs/mac-guide.md](docs/mac-guide.md) is the
+best place to start.
 
 ## Licence
 
-AGPLv3. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
+AGPLv3. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md) for every dependency and its
+licence.
