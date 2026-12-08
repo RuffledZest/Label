@@ -620,6 +620,7 @@ M6 was built on 6 Dec 2026. The code is on `main`.
 | Run DiffSinger in a helper process, like plugin isolation, so a crash in ONNX Runtime can't take the song down? | **Yes.** Section 5 plans the render cache around it. |
 | Use DirectML for the Windows GPU? | **No.** The owner wants GPU support later, but by a route that doesn't send data to Microsoft. Not urgent. |
 | ORT's telemetry: switch it off at run time in Microsoft's build, or build ORT ourselves without it? (asked 4 Dec) | **Own build, without telemetry** (owner, 4 Dec 2026). See below. |
+| Which ORT to use while its source repository is gone? (6 Dec) | **Microsoft's official package, for now** (owner, 6 Dec 2026). The source repository (`github.com/microsoft/onnxruntime`) has returned 404 since about 17 Nov 2026. Label's own build without telemetry follows when the source is back. |
 
 What follows from these:
 
@@ -740,6 +741,4 @@ These come up earlier in the note and haven't been asked yet. None of them block
 
 - Whether Intel Macs matter for DiffSinger (ORT ships no Intel Mac build; section 3).
 - How the voice library shows DiffSinger voices and separately installed vocoders (section 1).
-- How to split the voicebank type, the phrase renderer and the cache key so UTAU and DiffSinger
-  voices share one render cache (section 5).
 
