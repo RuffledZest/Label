@@ -96,6 +96,10 @@ if (!fs.existsSync(media))
   spawnSync(process.execPath, [path.join(here, "makewav.mjs"), media], { stdio: "ignore" });
 // The synthetic test voicebank (Label never ships real voices), written by the unit-test app.
 if (!fs.existsSync(voice)) spawnSync(unitTestsFor(exe), ["--make-test-voice", voice], { stdio: "ignore" });
+if (!fs.existsSync(voice)) {
+  console.error(`Couldn't write the test voicebank: no LabelTests at ${unitTestsFor(exe)}. Build the tests first.`);
+  process.exit(2);
+}
 fs.rmSync(recovery, { recursive: true, force: true });
 if (resuming) console.log(`Resuming: ${fs.readdirSync(doneDir).length} suites already done.`);
 
