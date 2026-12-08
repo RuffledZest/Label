@@ -10,6 +10,7 @@
 //                                                    (`claude -p`) with LabelMCP. Costs money: ask first.
 //   --mock-lazy                                      the stand-in AI and the agent only talk: every song check must fail
 //   --only chat|mcp                                  one of the two
+//   --agent-model <name>                             the model Claude Code uses (its --model; default: its own)
 //   --save <folder>                                  keep each built song there (redone after the undo)
 //
 // Needs the debug Label running with the DevTools port (as the e2e tests run it). Leaves the
@@ -32,6 +33,7 @@ if (real && !args.includes("--yes-it-costs")) {
   process.exit(2);
 }
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
+const agentModel = args.includes("--agent-model") ? args[args.indexOf("--agent-model") + 1] : null;
 const saveTo = args.includes("--save") ? path.resolve(args[args.indexOf("--save") + 1]) : null;
 
 let failed = 0;
@@ -65,12 +67,14 @@ function checkSong(before, after, who) {
   const bassTrack = instruments.find((t) => t !== chordTrack && notesOf(after, t).length >= 4 && notesOf(after, t).every((n) => n.pitch <= 55));
   const all = added.flatMap((t) => notesOf(after, t));
   const lyrics = vocalNotes.map((n) => (n.lyric ?? "").trim().toLowerCase());
+  // "la" as written, or in kana on a Japanese track (ら / ラ: Japanese has one sound for l and r).
+  const isLa = (l) => l === "la" || l === "ら" || l === "ラ";
   const range = (t) => t ? `${Math.min(...notesOf(after, t).map((n) => n.pitch))}-${Math.max(...notesOf(after, t).map((n) => n.pitch))}` : "none";
 
   check(`${who}: the tempo is 90`, Math.abs(after.bpm - 90) < 1e-6, `${after.bpm} BPM`);
   check(`${who}: a bass line (an instrument track, notes at G3 or lower)`, !!bassTrack, bassTrack ? `"${bassTrack.name}", ${notesOf(after, bassTrack).length} notes, ${range(bassTrack)}` : added.map((t) => `${t.name} ${range(t)}`).join("; "));
   check(`${who}: chords (an instrument track with 3+ notes together, 3+ times)`, !!chordTrack, chordTrack ? `"${chordTrack.name}", ${notesOf(after, chordTrack).length} notes` : "");
-  check(`${who}: a vocal track singing "la"`, vocalNotes.length >= 3 && lyrics.filter((l) => l === "la").length >= 3 && lyrics.every((l) => l === "la" || l === "+"),
+  check(`${who}: a vocal track singing "la"`, vocalNotes.length >= 3 && lyrics.filter(isLa).length >= 3 && lyrics.every((l) => isLa(l) || l === "+"),
     vocal ? `"${vocal.name}", ${vocalNotes.length} notes: ${lyrics.join(" ")}; voice: ${vocal.vocal?.voice?.name ?? vocal.vocal?.voice ?? "(none chosen yet)"}` : "no vocal track");
   check(`${who}: four bars (notes inside bars 1-4, reaching bar 4)`, all.length > 0 && all.every((n) => n.at >= -1e-6 && n.at + n.length <= 16 + 1e-6) && all.some((n) => n.at >= 12 - 1e-6),
     all.length ? `beats ${Math.min(...all.map((n) => n.at)).toFixed(2)}-${Math.max(...all.map((n) => n.at + n.length)).toFixed(2)}` : "");
@@ -205,7 +209,7 @@ async function claudeCode() {
   const config = path.join(work, "mcp.json");
   fs.writeFileSync(config, JSON.stringify({ mcpServers: { label: { command: helper, args: [] } } }));
   const child = spawn("claude", ["-p", request, "--mcp-config", config, "--strict-mcp-config", "--allowedTools", "mcp__label",
-                                 "--output-format", "json"], { cwd: work, shell: windows, stdio: ["ignore", "pipe", "pipe"] });
+                                 "--output-format", "json", ...(agentModel ? ["--model", agentModel] : [])], { cwd: work, stdio: ["ignore", "pipe", "pipe"] });
   let out = "", err = "";
   child.stdout.on("data", (d) => (out += d));
   child.stderr.on("data", (d) => (err += d));
