@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { Note } from "../bridge/protocol";
 import type { EditorTrack } from "../pianoroll/PianoRoll";
+import { VoiceRow } from "../arrange/TrackHeader";
 
 type Props = {
   track: EditorTrack;
@@ -12,6 +13,8 @@ type Props = {
   /** Shows a change while a slider moves (not saved yet). */
   onPreview: (notes: Note[]) => void;
   onCommit: (notes: Note[], action: string) => void;
+  /** Shows the voice and lets it be changed here too (Label; the plugin has it in its bar). */
+  voice?: { onNotice: (message: string) => void };
 };
 
 type Field = "vibratoDepth" | "vibratoRate" | "vibratoDelay" | "glide";
@@ -46,7 +49,7 @@ const FIELDS: { field: Field; label: string; min: number; max: number; step: num
  * sung (vibrato and the glide into each note). A value the user hasn't set shows Label's
  * automatic choice, marked "Auto".
  */
-export function VocalInspector({ track, notes, selected, secondsPerBeat, onPreview, onCommit }: Props) {
+export function VocalInspector({ track, notes, selected, secondsPerBeat, onPreview, onCommit, voice }: Props) {
   const strength = track.vocal?.expression ?? 1;
   const diffSinger = track.vocal?.voice?.kind === "diffsinger";
   const indices = [...selected].filter((i) => notes[i]).sort((a, b) => notes[a].start - notes[b].start);
@@ -72,6 +75,12 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
     <aside className="pr-inspector" aria-label="Vocal settings">
       <section>
         <h3>Track</h3>
+        {voice && track.vocal && (
+          <div className="pr-voice">
+            <span className="pr-slider-label">Voice</span>
+            <VoiceRow track={track} onNotice={voice.onNotice} />
+          </div>
+        )}
         <div className="pr-language">
           <span className="pr-slider-label">Lyrics</span>
           <div className="pr-segmented" role="radiogroup" aria-label="Lyrics language">

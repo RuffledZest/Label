@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { send } from "../bridge/client";
-import { pluginMenuName } from "../settings/pluginName";
+import { onePerPlugin, pluginMenuName } from "../settings/pluginName";
 import type { AutomationMode, EffectType, Gesture, KnownPlugin, PluginState, ProjectState, SendState, TrackState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
@@ -54,10 +54,13 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
         </button>
       </header>
 
-      <div className="mixer-strips">
+      {/* One grid for every strip, so a row (inserts, sends...) is as tall as the tallest strip
+          needs and the faders line up across strips. The filler keeps Master at the right. */}
+      <div className="mixer-strips" style={{ "--strip-count": project.tracks.length } as React.CSSProperties}>
         {project.tracks.map((track) => (
           <TrackStrip key={track.id} track={track} buses={buses} inserts={insertProps} />
         ))}
+        <div className="strips-fill" aria-hidden="true" />
         <MasterStrip project={project} inserts={insertProps} />
       </div>
 
@@ -218,8 +221,8 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice }: { slots:
         items={[
           ...effects.map((e) => ({ label: e.name, onSelect: () => send({ type: "plugin.add", target, effect: e.id }) })),
           ...(plugins.length ? [{ separator: true as const }] : []),
-          ...plugins.map((p) => ({
-            label: pluginMenuName(p, plugins),
+          ...onePerPlugin(plugins).map((p, _, listed) => ({
+            label: pluginMenuName(p, listed),
             onSelect: () => send({ type: "plugin.add", target, plugin: p.id }).then((r) => !r.ok && onNotice(r.error)),
           })),
         ]}

@@ -41,6 +41,8 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
             { separator: true },
             { label: "Audio Settings…", shortcut: "Ctrl+,", onSelect: actions.audioSettings },
             { label: "Plugins…", onSelect: actions.plugins },
+            { separator: true },
+            { label: "Keyboard Shortcuts…", shortcut: "?", onSelect: actions.shortcuts },
           ]}
         />
         <Menu
@@ -126,15 +128,16 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
         >
           <path d="M6.5 2h3l2.5 12H4zM8 10.5l4.5-6.5M5.5 10.5h5" />
         </IconButton>
-        <IconButton
+        {/* Words, not icons: no icon says "count-in" or "punch" at a glance. */}
+        <TextToggle
           label={project.countIn ? "Count-in on: a bar of clicks before recording" : "Count-in off: recording starts right away"}
           pressed={project.countIn}
-          className="toggle-button count-in"
+          className="count-in"
           onClick={actions.toggleCountIn}
         >
-          <path d="M2 6v4M5 6v4M8 6v4M10.5 8a2 2 0 104 0a2 2 0 10-4 0" />
-        </IconButton>
-        <IconButton
+          Count-in
+        </TextToggle>
+        <TextToggle
           label={
             project.punch
               ? project.range
@@ -145,11 +148,11 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
               : "Punch off: recording starts where you press record"
           }
           pressed={project.punch}
-          className="toggle-button punch"
+          className="punch"
           onClick={actions.togglePunch}
         >
-          <path d="M5 3H3v10h2M11 3h2v10h-2M6.5 8a1.5 1.5 0 103 0a1.5 1.5 0 10-3 0" />
-        </IconButton>
+          Punch
+        </TextToggle>
       </div>
 
       <MasterMeter />
@@ -207,6 +210,21 @@ function IconButton(props: {
       <svg viewBox="0 0 16 16" aria-hidden="true">
         {props.children}
       </svg>
+    </button>
+  );
+}
+
+/** An on/off switch that says what it is; the tooltip says what it does now. */
+function TextToggle(props: { label: string; onClick: () => void; children: React.ReactNode; pressed: boolean; className: string }) {
+  return (
+    <button
+      type="button"
+      className={`text-toggle toggle-button ${props.className}`}
+      title={props.label}
+      aria-pressed={props.pressed}
+      onClick={props.onClick}
+    >
+      {props.children}
     </button>
   );
 }

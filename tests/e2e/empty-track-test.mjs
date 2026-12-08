@@ -38,6 +38,7 @@ check("one click makes a clip at the start of that track", await waitFor(async (
 let s = await state();
 const clip = s.tracks[1].clips[0];
 check("…four bars long", clip && clip.start === 0 && Math.abs(clip.length - 8) < 1e-6, JSON.stringify(clip && [clip.start, clip.length]));
+check("…named after its track", clip && clip.name === s.tracks[1].name, JSON.stringify(clip && [clip.name, s.tracks[1].name]));
 check("…and opens it in the piano roll", await waitFor(() => app.evaluate("!!document.querySelector('.piano-roll')")));
 await sleep(2500); // past the piano roll's wait for a clip that hasn't arrived: it must stay open
 check("…which stays open", await app.evaluate("!!document.querySelector('.piano-roll')"));

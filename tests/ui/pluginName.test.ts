@@ -1,7 +1,7 @@
 // Plugin names in menus (ui/src/settings/pluginName.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pluginMenuName } from "../../ui/src/settings/pluginName.ts";
+import { onePerPlugin, pluginMenuName } from "../../ui/src/settings/pluginName.ts";
 
 const plugin = (name: string, format: string, vendor = "Surge Synth Team") => ({ id: `${format}-${name}`, name, vendor, instrument: true, format });
 
@@ -20,4 +20,21 @@ test("the same plugin in two formats says which is which", () => {
   assert.equal(pluginMenuName(vst3, all), "Surge XT (VST3)");
   assert.equal(pluginMenuName(clap, all), "Surge XT (CLAP)");
   assert.equal(pluginMenuName(clap, all, true), "Surge XT (Surge Synth Team, CLAP)");
+});
+
+test("menus list each plugin once, as VST3 when it is installed as VST3 and CLAP", () => {
+  const vst3 = plugin("Surge XT", "VST3");
+  const clap = plugin("Surge XT", "CLAP");
+  const other = plugin("Dexed", "CLAP", "Digital Suburban");
+  assert.deepEqual(onePerPlugin([clap, other, vst3]), [other, vst3]);
+  assert.deepEqual(onePerPlugin([vst3, clap]), [vst3]);
+  // Listed once, it is just its name again.
+  assert.equal(pluginMenuName(vst3, onePerPlugin([vst3, clap]), true), "Surge XT (Surge Synth Team)");
+});
+
+test("a plugin in only one format, or from two makers with one name, stays listed", () => {
+  const clapOnly = plugin("Thing", "CLAP");
+  const a = plugin("Reverb", "VST3", "Maker A");
+  const b = plugin("Reverb", "VST3", "Maker B");
+  assert.deepEqual(onePerPlugin([clapOnly, a, b]), [clapOnly, a, b]);
 });

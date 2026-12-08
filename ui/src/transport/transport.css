@@ -225,6 +225,41 @@
   }
 }
 
+/* Count-in and punch: small words in a button the size of the icons. */
+.text-toggle {
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out),
+    transform 100ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .text-toggle:hover {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+}
+
+.text-toggle:active {
+  transform: scale(0.95);
+}
+
+.text-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* Loop and metronome: lit in the accent colour while on. */
 .toggle-button[aria-pressed="true"] {
   background: color-mix(in oklab, var(--accent) 18%, transparent);

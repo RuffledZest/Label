@@ -44,20 +44,28 @@
 }
 
 .mixer-strips {
-  display: flex;
+  display: grid;
+  /* The tracks' strips, a filler that keeps Master at the right, Master. */
+  grid-template-columns: repeat(var(--strip-count, 0), 104px) minmax(0, 1fr) 104px;
+  /* name, automation mode, inserts, sends, pan, fader (fills), mute/solo: shared by every
+     strip (subgrid), so the faders line up even when one strip has more inserts or sends. */
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
   overflow-x: auto;
   overflow-y: hidden;
   background: var(--surface-0);
 }
 
+.strips-fill {
+  grid-row: 1 / -1;
+}
+
 /* ── Channel strip ───────────────────────────────────── */
 
 .strip {
-  flex: 0 0 104px;
+  grid-row: 1 / -1;
   display: grid;
-  /* name, automation mode, inserts, sends, pan, fader (fills), mute/solo */
-  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
-  gap: 6px;
+  grid-template-rows: subgrid;
+  row-gap: 6px;
   min-height: 0;
   padding: 0 6px 8px;
   border-right: 1px solid var(--border);
@@ -65,7 +73,6 @@
 }
 
 .strip-master {
-  margin-left: auto;
   border-left: 1px solid var(--border-strong);
   background: var(--surface-2);
 }

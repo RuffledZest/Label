@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send, sendDroppedFiles } from "../bridge/client";
 import type { ClipState, InstrumentPreset, KnownPlugin, ProjectState } from "../bridge/protocol";
 import { Menu } from "../components/Menu";
-import { pluginMenuName } from "../settings/pluginName";
+import { onePerPlugin, pluginMenuName } from "../settings/pluginName";
 import { transport } from "../state/transport";
 import { Clip, type ClipEdit } from "./Clip";
 import {
@@ -25,6 +25,7 @@ import { barSeconds, beatSeconds, snap, snapStep } from "./time";
 import { LiveTake } from "./LiveTake";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
+import { fitZoom, onZoomRequest, ZOOM_STEP, type ZoomRequest } from "./zoom";
 import "./arrange.css";
 
 type Props = {
@@ -106,6 +107,27 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
+
+  // The zoom buttons and Z: in and out around the middle of the view, or the whole song.
+  const songSeconds = Math.max(project.length, project.end);
+  const zoomRef = useRef({ songSeconds, viewWidth: view.width });
+  zoomRef.current = { songSeconds, viewWidth: view.width };
+  const zoom = (kind: ZoomRequest) => {
+    const el = scroller.current;
+    if (!el) return;
+    const { songSeconds, viewWidth } = zoomRef.current;
+    if (kind === "fit") el.scrollLeft = 0; // also when the zoom is already right
+    setPxPerSecond((pps) => {
+      if (kind === "fit") {
+        zoomAnchor.current = { time: 0, screenX: 0 };
+        return fitZoom(songSeconds, viewWidth, MIN_PX_PER_SECOND, MAX_PX_PER_SECOND);
+      }
+      const screenX = viewWidth / 2;
+      zoomAnchor.current = { time: (el.scrollLeft + screenX) / pps, screenX };
+      return Math.min(MAX_PX_PER_SECOND, Math.max(MIN_PX_PER_SECOND, kind === "in" ? pps * ZOOM_STEP : pps / ZOOM_STEP));
+    });
+  };
+  useEffect(() => onZoomRequest(zoom), []);
 
   useLayoutEffect(() => {
     const anchor = zoomAnchor.current;
@@ -312,8 +334,8 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                 onSelect: () => send({ type: "track.add", kind: "instrument", preset: p.id }),
               })),
               ...(instrumentPlugins.length ? [{ separator: true as const }] : []),
-              ...instrumentPlugins.map((p) => ({
-                label: pluginMenuName(p, instrumentPlugins, true),
+              ...onePerPlugin(instrumentPlugins).map((p, _, listed) => ({
+                label: pluginMenuName(p, listed, true),
                 onSelect: () =>
                   send({ type: "track.add", kind: "instrument", plugin: p.id }).then((r) => {
                     if (!r.ok) onNotice(r.error);
@@ -321,6 +343,21 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
               })),
             ]}
           />
+          <div className="zoom-buttons" role="group" aria-label="Zoom">
+            <button type="button" className="zoom-button" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out" disabled={pxPerSecond <= MIN_PX_PER_SECOND} onClick={() => zoom("out")}>
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2.5 6h7" />
+              </svg>
+            </button>
+            <button type="button" className="zoom-button zoom-fit" title="Show the whole song (Z)" onClick={() => zoom("fit")}>
+              Fit
+            </button>
+            <button type="button" className="zoom-button" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in" disabled={pxPerSecond >= MAX_PX_PER_SECOND} onClick={() => zoom("in")}>
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M6 2.5v7M2.5 6h7" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div className="arrange-ruler">

@@ -13,22 +13,27 @@ type Props = {
   actions: DialogAction[];
   /** Escape / click outside. Omit to make the dialog require a choice. */
   onCancel?: () => void;
+  /** An extra class (a wider dialog). */
+  className?: string;
 };
 
 /** Modal built on the native <dialog>: focus is trapped and returned by the browser. */
-export function Dialog({ title, children, actions, onCancel }: Props) {
+export function Dialog({ title, children, actions, onCancel, className }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const dialog = ref.current!;
     if (!dialog.open) dialog.showModal();
+    // showModal focuses the first focusable element (a scrolling list, say), which beats React's
+    // autoFocus: put focus on the default button as the dialog intends.
+    dialog.querySelector<HTMLElement>(".dialog-actions [data-default]")?.focus();
     return () => dialog.close();
   }, []);
 
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={className ? `dialog ${className}` : "dialog"}
       aria-labelledby="dialog-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -48,6 +53,7 @@ export function Dialog({ title, children, actions, onCancel }: Props) {
             type="button"
             className={`dialog-button dialog-button-${a.kind ?? "default"}`}
             autoFocus={a.kind === "primary" || (i === actions.length - 1 && !actions.some((x) => x.kind === "primary"))}
+            data-default={a.kind === "primary" || (i === actions.length - 1 && !actions.some((x) => x.kind === "primary")) || undefined}
             onClick={a.onClick}
           >
             {a.label}

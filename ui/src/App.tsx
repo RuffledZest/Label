@@ -11,6 +11,8 @@ import { PianoRoll } from "./pianoroll/PianoRoll";
 import { TakesEditor } from "./takes/TakesEditor";
 import { Mixer } from "./mixer/Mixer";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
+import { requestZoom } from "./arrange/zoom";
+import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
@@ -39,6 +41,8 @@ export function App() {
   const [knownPlugins, setKnownPlugins] = useState<KnownPlugin[]>([]);
   const [pluginsOpen, setPluginsOpen] = useState(false);
   const openPlugins = useCallback(() => setPluginsOpen(true), []);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const toggleMixer = useCallback(() => {
     setEditorClipId(null);
     setMixerOpen((m) => !m);
@@ -63,7 +67,7 @@ export function App() {
   );
 
   const openAudioSettings = useCallback(() => setSettingsOpen(true), []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts });
 
   useEffect(() => {
     if (!connected) return;
@@ -160,7 +164,10 @@ export function App() {
           {describeAudio(audio)}
         </button>
         <span className="status-spacer" />
-        <span className="status-hint">Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+C/V copy, paste · Ctrl+D duplicate · Ctrl+scroll zoom · Alt free move</span>
+        <span className="status-hint">Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move</span>
+        <button type="button" className="status-shortcuts" onClick={openShortcuts} title="Every keyboard shortcut (? or F1)">
+          All shortcuts
+        </button>
       </footer>
 
       {project.recovery && !recoveryHandled && (
@@ -207,6 +214,7 @@ export function App() {
       )}
 
       {settingsOpen && <AudioSettings onClose={() => setSettingsOpen(false)} />}
+      {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {pluginsOpen && <PluginsDialog plugins={knownPlugins} onPluginsChanged={setKnownPlugins} onClose={() => setPluginsOpen(false)} />}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} range={project?.range ?? null} />}
 
@@ -219,7 +227,7 @@ function describeAudio(audio: AudioDeviceInfo | null) {
   if (!audio) return "No audio output";
   const rate = `${(audio.sampleRate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
   const device = audio.followsSystem ? `${audio.device} (${system.defaultDevice})` : audio.device;
-  return `${device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms`;
+  return `${device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms latency`;
 }
 
 function useShortcuts(actions: Actions, selection: string[], setSelection: (ids: string[]) => void) {
@@ -274,6 +282,8 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       if (key === "k") return handle(actions.toggleMetronome);
       if (key === "a") return handle(actions.toggleAutomation);
       if (key === "r") return handle(actions.record);
+      if (key === "z") return handle(() => requestZoom("fit"));
+      if (e.key === "?" || e.key === "F1") return handle(actions.shortcuts);
       if (hasSelection && (e.key === "Delete" || e.key === "Backspace")) return handle(actions.deleteClip);
       if (hasSelection && key === "s" && !e.shiftKey) return handle(actions.split);
     };

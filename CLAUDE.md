@@ -65,8 +65,9 @@ the "Label Vocal" plugin (VST3/CLAP, tested in REAPER), and the AI assistant (La
 LabelMCP for outside agents). Windows is the main platform; Linux runs (AppImage); macOS has never
 run (best effort, independent contributors: docs/mac-guide.md).
 
-Left in version one: a UX pass the owner picks from; macOS (first Mac build 8 Dec: builds, unit tests
-green since #43; next: run it). The repo goes public as an early release before macOS is done
+Left in version one: the UX pass (all nine items, owner 8 Dec: docs/plan-m7.md "Decided"); macOS
+(first Mac build 8 Dec: builds, unit tests green since #43; next: run it). After M7, in order
+(owner, 8 Dec): Release 1.0, Vocal Pro, arranging/editing, mixer/sounds, AI next (plan-m7.md). The repo goes public as an early release before macOS is done
 (owner, 8 Dec 2026); the owner picks when.
 
 Plans and decisions per milestone: docs/plan-m5.md, plan-m6.md, plan-m7.md, plan-ai.md. The full

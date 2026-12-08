@@ -842,6 +842,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
           secondsPerBeat={secondsPerBeat}
           onPreview={setNotes}
           onCommit={(next, action) => commit(next, action)}
+          voice={host?.kind === "plugin" ? undefined : { onNotice }}
         />
       )}
       </div>
