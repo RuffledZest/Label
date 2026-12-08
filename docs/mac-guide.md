@@ -7,8 +7,9 @@ Read it from top to bottom before building anything. Written 8 Dec 2026.
 
 - **Label** is a DAW where "Vocal" is a track type (UTAU and DiffSinger voices the user brings).
   The owner (RuffledZest) builds it on a Windows PC with Claude Code. Linux runs (tested in WSL and
-  on a friend's Linux Mint). **macOS has never run.** It is the open part of milestone M7
-  (`docs/plan-m7.md`, Part B).
+  on a friend's Linux Mint). **macOS:** the first Mac build (8 Dec 2026, Apple Silicon, issue #42)
+  compiled with no changes, and the unit tests are green since #43. Nobody has used the app on a
+  Mac yet. It is the open part of milestone M7 (`docs/plan-m7.md`, Part B).
 - **You are an independent contributor.** Nobody assigns you tasks or expects replies by a date.
   Explore, test, fix what you like. This guide lists what's useful, most useful first (section 5),
   so a session can be productive without asking anyone.
@@ -56,9 +57,9 @@ open build/ci/engine/LabelApp_artefacts/Debug/Label.app
   only `osx-arm64` exists, so DiffSinger is Apple Silicon only).
 - The build runs `npm install` and `vite build` and embeds the UI in the app.
 - The plugin is off by default: add `-DLABEL_BUILD_PLUGIN=ON` when configuring.
-- **First expect compile errors.** No Mac build has run since mid-October 2026 and a lot has
-  landed since (plugin isolation, CLAP, recording, DiffSinger, the AI assistant). Getting
-  `cmake --build` and `ctest` green is step one, and a PR on its own.
+- **It builds** (8 Dec 2026: macOS 27, Apple Silicon, Apple clang 21, CMake 4.5, presets
+  `ci-unix`), and `ctest --preset ci-unix` is green since #43. New compile errors mean something
+  landed since: fix them with `#if JUCE_MAC` where needed.
 - **Unsigned app:** macOS may refuse to open it. Right-click → Open, or System Settings → Privacy &
   Security → Open Anyway; for a copied build, `xattr -dr com.apple.quarantine Label.app`.
 
@@ -82,8 +83,7 @@ open build/ci/engine/LabelApp_artefacts/Debug/Label.app
 
 Each item is a good PR on its own. Write what you tried and what you saw in the PR, failures too.
 
-1. **Build and unit tests green** (`cmake --build`, `ctest`). Fix Mac compile errors with
-   `#if JUCE_MAC` where needed.
+1. ~~**Build and unit tests green**~~ Done 8 Dec 2026 (#42, #43). Keep it green.
 2. **Launch and play:** the window shows the UI (not blank), a new song plays an audio file
    through CoreAudio, Audio Settings lists the Mac's devices, switching output keeps sound.
 3. **Songs:** save, close, reopen; Save As; kill Label (`kill -9`) after an edit, relaunch, and
@@ -116,6 +116,10 @@ Each item is a good PR on its own. Write what you tried and what you saw in the 
   equivalent (`NSViewComponent`) may be needed if a plugin's window comes up blank.
 - Release a plugin before preparing it again; never reset counts shared with a helper.
 - `juce::ChildProcess`'s destructor doesn't kill the process; a hung helper must end itself.
+- On macOS a JUCE helper never sees its pipe close (the read end is opened read-write) and hears
+  "connection lost" only on a message thread; `LabelVoiceHost` has none, so Label kills and
+  collects it, and it watches its parent (#43). JUCE never `waitpid`s a finished child either.
+- Send one message at a time on a JUCE pipe: several threads' messages interleave on macOS (#43).
 - On Linux, JUCE loaded GTK/WebKit by `-dev` library names and showed a white window on a clean
   machine (`patches/juce/0003`). The Mac equivalent: test a build on a Mac without Xcode installed
   before calling it done.

@@ -11,6 +11,9 @@
 #include "vocal/diffsinger/Voice.h"
 #include "vocal/diffsinger/Yaml.h"
 
+#include <mutex>
+#include <thread>
+
 using namespace label;
 using namespace label::test;
 using namespace label::vocal::diffsinger;
@@ -668,4 +671,86 @@ TEST_CASE ("Render quality: drafts play until full renders replace them; an expo
     renderer.setScore (singer, { { 1.0, 1.5, 60, "a" }, { 1.5, 2.0, 64, "a" } }, {}, vocal::RenderQuality::draft);
     REQUIRE (waitFor ([&] { return renderer.getStatus().isReady(); }, 10000));
     CHECK (singer->drafts == 2);
+}
+
+namespace
+{
+    /** A slow singer: one phrase at a time, each taking `ms` (a PC busy with other programs). While
+        `stuck`, a phrase never ends until it is cancelled (a hung render). */
+    class SlowSinger final : public vocal::PhraseSinger
+    {
+    public:
+        explicit SlowSinger (int msPerPhrase) : ms (msPerPhrase) {}
+
+        std::atomic<bool> stuck { false };
+
+        juce::String identity() const override    { return "slow"; }
+
+        vocal::RenderedPhrase sing (const vocal::Phrase& phrase, const vocal::Expression&, vocal::RenderQuality,
+                                    juce::StringArray&, juce::String&, const std::atomic<bool>* cancel) const override
+        {
+            const std::scoped_lock sl (oneAtATime);
+            const auto cancelled = [cancel] { return cancel != nullptr && cancel->load(); };
+
+            for (int waited = 0; (waited < ms || stuck.load()) && ! cancelled(); waited += 10)
+                juce::Thread::sleep (10);
+
+            vocal::RenderedPhrase out;
+            out.start = phrase.front().start;
+            const auto samples = (int) ((phrase.back().end - out.start) * vocal::voiceSampleRate);
+            out.audio.setSize (1, samples);
+            juce::FloatVectorOperations::fill (out.audio.getWritePointer (0), 0.5f, samples);
+            out.pitch.assign ((size_t) (samples / (vocal::voiceSampleRate * vocal::framePeriodMs / 1000.0)), 60.0f);
+            out.basePitch = out.pitch;
+            return out;
+        }
+
+    private:
+        const int ms;
+        mutable std::mutex oneAtATime;
+    };
+
+    /** Runs `wait` on its own thread (finished phrases are published on the message thread, which
+        this one keeps running) and returns what it said. */
+    bool waitOnAnotherThread (std::function<bool()> wait)
+    {
+        std::atomic<int> said { -1 };
+        std::thread t ([&] { said = wait() ? 1 : 0; });
+        const auto ended = waitFor ([&] { return said.load() != -1; }, 30000);
+        t.join();
+        REQUIRE (ended);
+        return said.load() == 1;
+    }
+}
+
+TEST_CASE ("A bounce waits for slow rendering as long as phrases keep finishing, and gives up on a stuck one")
+{
+    // Six phrases of 0.4 s each, one at a time: 2.4 s in all, though no phrase takes a second.
+    // Each at its own pitch: the cache sings a phrase once wherever it is in the song.
+    auto singer = std::make_shared<SlowSinger> (400);
+    std::vector<vocal::VocalNote> notes;
+    for (int i = 0; i < 6; ++i)
+        notes.push_back ({ i * 1.0, i * 1.0 + 0.5, 60 + i, "a" });
+
+    vocal::TrackRenderer renderer;
+    renderer.setScore (singer, notes, {}, vocal::RenderQuality::full);
+
+    // A fixed second (what a bounce did before, with a minute) gives up on the busy PC...
+    CHECK_FALSE (waitOnAnotherThread ([&] { return renderer.waitUntilReady (1000); }));
+    CHECK_FALSE (renderer.getStatus().isReady());
+
+    // ...waiting while phrases keep finishing gets the whole song, though it takes longer.
+    CHECK (waitOnAnotherThread ([&] { return renderer.waitWhileRendering (1000); }));
+    CHECK (renderer.getStatus().isReady());
+    CHECK (renderer.getStatus().rendered == 6);
+
+    // A stuck render: given up on once nothing has changed for the time given.
+    singer->stuck = true;
+    notes[2].pitch = 70;
+    renderer.setScore (singer, notes, {}, vocal::RenderQuality::full);
+
+    const auto start = juce::Time::getMillisecondCounter();
+    CHECK_FALSE (waitOnAnotherThread ([&] { return renderer.waitWhileRendering (500); }));
+    CHECK (juce::Time::getMillisecondCounter() - start < 5000);
+    CHECK_FALSE (renderer.getStatus().isReady());
 }

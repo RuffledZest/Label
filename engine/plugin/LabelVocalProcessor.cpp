@@ -9,9 +9,13 @@ namespace
 {
     const char* formatName = "Label Vocal";
 
-    /** The longest a bounce waits for one block's phrases (a DiffSinger phrase at full quality
-        takes seconds; a helper that hangs is given up on by the voice host itself). */
-    constexpr int offlineWaitMs = 60000;
+    /** Bouncing: the longest a block waits for its notes to be placed, and for its phrases while
+        none of them finishes. A busy PC (8 Dec 2026: every CPU thread taken by other programs, the
+        render threads at low priority) made a fixed minute too short for a whole song, and the
+        bounce came out silent; rendering that still gets somewhere is now waited for however long it
+        takes. A DiffSinger phrase at full quality takes seconds, and a helper that hangs is given up
+        on by the voice host itself, so two minutes without a phrase means a render is stuck. */
+    constexpr int offlineWaitMs = 120000;
 
     juce::String languageOf (const juce::var& v)
     {
@@ -295,8 +299,8 @@ void LabelVocalProcessor::waitForPhrases (int heardUpTo) noexcept
     if (juce::MessageManager::existsAndIsCurrentThread())
         return;
 
-    // Waited the longest once already for this score: play what is ready rather than wait that
-    // long again on every block (a stuck render would make a bounce take hours).
+    // Gave up once already on this score (a stuck render): play what is ready rather than wait
+    // that long again on every block (it would make a bounce take hours).
     if (gaveUp.load())
         return;
 
@@ -306,8 +310,7 @@ void LabelVocalProcessor::waitForPhrases (int heardUpTo) noexcept
     while (placedCount.load() < heardUpTo && juce::Time::getMillisecondCounter() < giveUp)
         juce::Thread::sleep (2);
 
-    const auto left = (int) (giveUp - juce::jmin (giveUp, juce::Time::getMillisecondCounter()));
-    if (placedCount.load() < heardUpTo || ! renderer.waitUntilReady (left))
+    if (placedCount.load() < heardUpTo || ! renderer.waitWhileRendering (offlineWaitMs))
         gaveUp = true;
 }
 

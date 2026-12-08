@@ -121,6 +121,12 @@ public:
         thread: finished phrases are published from it. */
     bool waitUntilReady (int timeoutMs) const;
 
+    /** Blocks until every phrase is rendered, for as long as rendering gets somewhere: gives up
+        only when nothing has changed (no phrase finished) for `stallMs`. A busy PC slows rendering
+        down without stopping it, so a bounce should wait for it; only a stuck render shouldn't be
+        waited for. Not on the message thread: finished phrases are published from it. */
+    bool waitWhileRendering (int stallMs) const;
+
     /** Called on the message thread when rendering progresses. */
     std::function<void()> onStatusChanged;
 
