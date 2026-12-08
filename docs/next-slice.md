@@ -1,31 +1,18 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 8 Dec 2026, night (task 1 done on 7 Dec; task 3 now has everything merged up to #37). A morning run reads only
-this file (`git show origin/pc/duet-next-slice:docs/next-slice.md`), does the first task not yet
-named "done" in a commit message on PR #9's branch (`claude/project-thread-x7yehq`), and puts
-"next-slice task N done" in that commit's message. No ready task left: stop, no commit.
+Written by the PC session, 8 Dec 2026, evening. A run reads only this file
+(`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
+isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
+puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
+
+**Where your work goes now:** PR #9 was merged on 8 Dec 2026 (tasks 1 and 2 are on `main`), and its
+branch `claude/project-thread-x7yehq` was deleted with the other merged branches. The repo now
+deletes a PR's branch when it is merged. Start that branch again from `main`
+(`git fetch origin main && git checkout -B claude/project-thread-x7yehq origin/main`), commit there,
+and open a new **draft** PR into `main`. If the branch already exists with an open PR, carry on there.
 
 ## Ready tasks, in order
 
-1. **`docs/design-diffsinger.md` section 5: add `### What M6 built` after the subsections already
-   there.** Facts (M6 was built on 6 Dec 2026; code on `main`):
-   - The render cache (`TrackRenderer`) no longer takes a UTAU voicebank but a "phrase singer"
-     (`engine/vocal/core/PhraseSinger.h`): a UTAU voicebank, rendered in Label as before, or a
-     DiffSinger voice, which asks the voice helper to sing each phrase on the cache's worker threads.
-   - The voice helper, `LabelVoiceHost` (`engine/voicehost`), runs the models in its own process;
-     Label talks to it with messages over JUCE's child-process pipe, no shared memory.
-   - DiffSinger phrases render as drafts while editing and in full on export; a phrase remembers its
-     quality, and an export waits only for full renders while the drafts keep playing.
-   - A phrase that can't be sung is silent, shows "Couldn't sing" on the track with the reason, and
-     is tried again after 10 seconds.
-   Done when: the subsection lists these as facts, with no claims about speed or sound.
-2. **Same file, section 6, "Still to put to the owner": remove the questions M6 answered.**
-   Facts: the render cache split for DiffSinger was decided by building it (task 1's first fact);
-   the owner chose Microsoft's official ONNX Runtime package for now on 6 Dec 2026, because the
-   source repository (github.com/microsoft/onnxruntime) has returned 404 since about 17 Nov 2026,
-   with Label's own build without telemetry to follow when the source is back. Add one line under
-   section 6 "Decided" saying that, dated 6 Dec 2026. Done when: no open question in that list is
-   one of these two, and nothing else in section 6 changed.
 3. **`docs/duet-brief.md` §3, "Where the project stands".** Replace its lines with these facts:
    - M6 (DiffSinger) is done: PRs #17-#24 merged, accepted by the owner on 6 Dec 2026. DiffSinger
      voices sing on vocal tracks through the voice helper, with Microsoft's official ONNX Runtime
@@ -51,6 +38,18 @@ named "done" in a commit message on PR #9's branch (`claude/project-thread-x7yeh
      allows it), song context with every request, each song keeps its chat, and an evaluation set
      (`tests/ai-evals`) that checks what a request did to the song.
    - PR #35 (merged 7 Dec 2026): `docs/mac-guide.md`, a guide for Mac contributors.
+   - AI assistant done-when (PRs #38-#39, merged 8 Dec 2026): harder evaluation cases, and an
+     outside agent's work kept as one undo step.
+   - PR #40 (merged 8 Dec 2026): a crash in the UTAU engine's analysis cache fixed (the vocal engine
+     freed it while a render still used it); `tools/vocal-stress` finds such bugs with
+     AddressSanitizer.
+   - PR #41 (merged 8 Dec 2026): README and CONTRIBUTING written for a public repo; CLAUDE.md
+     shortened, its milestone log moved to `docs/history.md`. The repo is still private; the owner
+     decides when it goes public.
+   - The owner's friend joined as a collaborator (8 Dec 2026) and built Label on a Mac for the first
+     time (issue #42). PR #43 (merged 8 Dec 2026) fixed what that run found: the voice helper now
+     ends on macOS and Linux, each helper pipe sends one message at a time, and the MP3 tests find
+     LAME on macOS.
    Also set the brief's current milestone line to "M7 (plugin + macOS) in progress".
    Done when: the heading date reads 8 Dec 2026 and nothing outside §3 changed.
 
