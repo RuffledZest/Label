@@ -85,8 +85,17 @@ VocalEngine::~VocalEngine()
     // First, so a render waiting on the voice helper (a DiffSinger phrase) stops waiting: the
     // plugin's host or Label would otherwise freeze here until the phrase was done.
     voiceHost.shutdown();
-    auditionPool.removeAllJobs (true, 10000);
-    pool.removeAllJobs (true, 10000);
+
+    // Then wait for every render to end, however long that takes, before anything is freed.
+    // Render jobs use the analysis cache below (and JUCE kills a pool's threads by force if
+    // they are still running when it closes). A time limit here freed the cache under renders
+    // still analysing sounds when the PC was busy: they crashed in AnalysisCache::get
+    // (7 Dec 2026; reproduced by tools/vocal-stress teardown). The wait is short: every
+    // TrackRenderer has cancelled its renders before the engine closes (each holds the
+    // engine), and a cancelled render stops between sounds (renderPhrase), auditions are a
+    // single note, and DiffSinger renders stopped waiting on the helper above.
+    auditionPool.removeAllJobs (true, -1);
+    pool.removeAllJobs (true, -1);
 }
 
 std::shared_ptr<const Voicebank> VocalEngine::getVoicebank (const juce::File& folder, juce::String& error)
