@@ -11,6 +11,7 @@
 
 #include <map>
 #include <mutex>
+#include <thread>
 
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
@@ -190,7 +191,12 @@ private:
         }
 
         answer.setProperty (ids::id, request[ids::id], nullptr);
-        sendMessageToCoordinator (encode (answer));
+        const auto data = encode (answer);
+
+        // One reply at a time: quick ones go from the pipe's thread, work from the job thread, and
+        // JUCE lets both write at once (on macOS their bytes interleave; VoiceHost.cpp's ask).
+        const std::scoped_lock sl (sendLock);
+        sendMessageToCoordinator (data);
     }
 
     static juce::String keyOf (const juce::File& folder, const juce::String& language)
@@ -337,6 +343,7 @@ private:
 
     // One job at a time for now: step 5 decides how many phrases render at once (ORT has its own threads).
     juce::ThreadPool jobs { juce::ThreadPoolOptions{}.withThreadName ("Label voice job").withNumberOfThreads (1) };
+    std::mutex sendLock;
     std::mutex voicesLock;
     std::map<juce::String, std::shared_ptr<const vocal::diffsinger::Voice>> voices;
 };
@@ -369,6 +376,20 @@ int main (int argc, char* argv[])
 
     if (! host.initialiseFromCommandLine (args.joinIntoString (" "), label::voicehost::commandLineId, 10000))
         return 1; // started by hand, not by Label
+
+   #if ! JUCE_WINDOWS
+    // On macOS and Linux this helper never hears that the pipe closed (VoiceHost.cpp's ~Process
+    // says why), so if Label crashes or is killed, nothing above ends it. Label ending it on
+    // purpose kills it; this covers Label ending without doing so: the helper is handed to another
+    // parent (launchd, init), so it notices that.
+    std::thread ([label = getppid()]
+    {
+        while (getppid() == label && label != 1)
+            std::this_thread::sleep_for (std::chrono::milliseconds (500));
+
+        juce::Process::terminate();
+    }).detach();
+   #endif
 
     host.finished.wait (-1);
     return 0;

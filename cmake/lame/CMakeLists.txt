@@ -104,6 +104,10 @@ function(label_ship_lame target)
     get_target_property(bundle ${target} MACOSX_BUNDLE)
     if(APPLE AND bundle)
         set(where "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Frameworks")
+    elseif(APPLE)
+        # A plain executable (LabelTests): on macOS Tracktion looks only in ../Frameworks and
+        # ../Resources from the executable (LAMEManager), never beside it.
+        set(where "$<TARGET_FILE_DIR:${target}>/../Frameworks")
     else()
         set(where "$<TARGET_FILE_DIR:${target}>")
     endif()

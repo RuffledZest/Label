@@ -4,6 +4,12 @@
 #include <cstdlib>
 #include <map>
 
+#if ! JUCE_WINDOWS
+ #include <cerrno>
+ #include <signal.h>
+ #include <sys/wait.h>
+#endif
+
 namespace label::voicehost
 {
 
@@ -75,12 +81,36 @@ public:
         }
 
         pid = (int) reply[ids::pid];
+        p->childPid = pid;
         return p;
     }
 
     ~Process() override
     {
         killWorkerProcess();
+
+       #if ! JUCE_WINDOWS
+        // On macOS and Linux the helper never learns that the pipe closed: JUCE opens a pipe's
+        // reading end for writing too (so it never reads end-of-file), and reports a lost
+        // connection or the "kill" message on a message thread, which the helper doesn't run. So
+        // Label ends it here, and collects it (waitpid), or it lingers: still running after
+        // stop(), or as a zombie after a crash.
+        //
+        // Killed only while it is still our child and not yet collected (waitpid with WNOHANG says
+        // 0): until then its pid can't be given to another process. In a plugin host that collects
+        // children itself (Label Vocal in REAPER), waitpid says it isn't ours and nothing is killed.
+        if (childPid > 0)
+        {
+            pid_t state;
+            while ((state = ::waitpid (childPid, nullptr, WNOHANG)) == -1 && errno == EINTR) {}
+
+            if (state == 0)
+            {
+                ::kill (childPid, SIGKILL);
+                while (::waitpid (childPid, nullptr, 0) == -1 && errno == EINTR) {}
+            }
+        }
+       #endif
     }
 
     /** The reply, or an invalid tree if the helper died or didn't answer in time. */
@@ -98,7 +128,16 @@ public:
         }
 
         message.setProperty (ids::id, id, nullptr);
-        const auto answered = sendMessageToWorker (encode (message)) && pending->done.wait (timeoutMs);
+        const auto data = encode (message);
+        bool sent;
+        {
+            // One message at a time: JUCE lets threads write to the pipe at once, and on macOS a
+            // pipe takes only 512 bytes in one piece, so two requests' bytes interleaved and the
+            // helper could read neither (VoiceHostTests, "many threads at once").
+            const std::scoped_lock sl (sendLock);
+            sent = sendMessageToWorker (data);
+        }
+        const auto answered = sent && pending->done.wait (timeoutMs);
 
         const std::scoped_lock sl (pendingLock);
         waiting.erase (id);
@@ -147,6 +186,8 @@ private:
     }
 
     std::atomic<bool> died { false };
+    int childPid = 0;
+    std::mutex sendLock;
     std::mutex pendingLock;
     std::map<int, std::shared_ptr<Pending>> waiting;
     int lastId = 0;
