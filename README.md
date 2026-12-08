@@ -88,7 +88,7 @@ Not working yet. See [docs/mac-guide.md](docs/mac-guide.md) for where it stands 
 ```powershell
 ctest --preset windows                 # C++ unit tests (doctest), golden audio included
 node tests/e2e/run-all.mjs --no-mic    # end-to-end: drives the real app
-node --test tests/ui                   # UI logic
+node --test "tests/ui/*.test.ts"       # UI logic
 ```
 
 The end-to-end tests close Label and clear its recovery file, so save your work first. The unit

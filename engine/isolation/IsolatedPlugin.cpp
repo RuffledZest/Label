@@ -150,7 +150,7 @@ public:
         }
 
         message.setProperty (ids::id, id, nullptr);
-        const auto sent = sendMessageToWorker (encode (message));
+        const auto sent = sendOne (message);
         auto answered = false;
 
         if (sent && giveUp == nullptr)
@@ -175,8 +175,18 @@ public:
         if (! died.load())
         {
             message.setProperty (ids::id, 0, nullptr);
-            sendMessageToWorker (encode (message));
+            sendOne (message);
         }
+    }
+
+    /** One message at a time: JUCE lets threads write to the pipe at once, and on macOS and Linux
+        a pipe takes only a few hundred bytes in one piece, so two messages' bytes could interleave
+        and the helper could read neither (the voice helper had this: VoiceHost.cpp's ask). */
+    bool sendOne (const juce::ValueTree& message)
+    {
+        const auto data = encode (message);
+        const std::scoped_lock lock (sendLock);
+        return sendMessageToWorker (data);
     }
 
     bool hasDied() const noexcept               { return died.load(); }
@@ -232,6 +242,7 @@ private:
     std::unique_ptr<CrossProcessEvent> wakeEvent;
     Shared* shared = nullptr;
     std::atomic<bool> died { false };
+    std::mutex sendLock;
     std::mutex pendingLock;
     std::map<int, std::shared_ptr<Pending>> waiting;
     int lastId = 0;
