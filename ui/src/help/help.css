@@ -79,3 +79,50 @@
 .shortcut-gesture {
   white-space: normal;
 }
+
+/* About: a few short paragraphs and the project's links. */
+.about {
+  display: grid;
+  gap: 0.625rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.about p {
+  margin: 0;
+}
+
+.about-privacy,
+.about-licence {
+  color: var(--text-muted);
+}
+
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.about-link {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .about-link:hover {
+    color: color-mix(in oklab, var(--accent) 80%, var(--text));
+  }
+}
+
+.about-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}

@@ -43,6 +43,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
             { label: "Plugins…", onSelect: actions.plugins },
             { separator: true },
             { label: "Keyboard Shortcuts…", shortcut: "?", onSelect: actions.shortcuts },
+            { label: "About Label", onSelect: actions.about },
           ]}
         />
         <Menu

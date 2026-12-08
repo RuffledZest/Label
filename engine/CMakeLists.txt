@@ -177,6 +177,8 @@ juce_add_gui_app(LabelApp
     VERSION "${LABEL_PRODUCT_version}"
     COMPANY_NAME "${LABEL_PRODUCT_company}"
     BUNDLE_ID "${LABEL_PRODUCT_bundleId}"
+    # Placeholder until Label has a real icon (also the AppImage's and the installer's).
+    ICON_BIG "${CMAKE_SOURCE_DIR}/tools/package/icon-256.png"
     NEEDS_WEB_BROWSER TRUE
     NEEDS_WEBVIEW2 TRUE)
 
@@ -230,6 +232,11 @@ target_sources(LabelApp PRIVATE
     vocal/utau/Voicebank.cpp)
 
 target_include_directories(LabelApp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+
+# The project's address, for About's links: on the one file that uses it, so changing it doesn't
+# recompile the whole app (JUCE and Tracktion compile inside this target).
+set_source_files_properties(bridge/Bridge.cpp PROPERTIES
+    COMPILE_DEFINITIONS "LABEL_PRODUCT_REPOSITORY=\"${LABEL_PRODUCT_repository}\"")
 
 target_compile_definitions(LabelApp PRIVATE
     LABEL_PRODUCT_NAME="${LABEL_PRODUCT_name}"
