@@ -326,9 +326,12 @@ shows the local stand-in's address (tests/e2e/mock-ai.mjs); keys live under <pro
 the shell's grid column must stay minmax(0, 1fr) (a wide transport bar pushed Save off-screen);
 JUCE reads non-ASCII char* literals as Latin-1 (use fromUTF8 or ASCII); run-all ends a suite after
 10 min (20 for ai-evals-test) so one stuck suite can't hang the run.
-Next: harness part 2 (chat kept per song in app data, long chats restart from a Label-written
-summary), then the real-model eval run (owner's key; ask first, it costs money), then the AI
-done-when check.
+Harness part 2 (#36), Sonnet eval 42/42 (#37), tough cases (#38) merged 8 Dec. AI done-when MET
+8 Dec (branch pc/ai-done-when, tests/ai-evals/done-when.mjs): the loop request built and undone in
+one step from Label's chat (Sonnet) and from Claude Code through LabelMCP. Rule learned: real
+agents pause tens of seconds between calls; an agent's undo step ends on two quiet minutes or the
+user's own edit/undo, never on a short timer. Left in version one: the AnalysisCache crash
+(plan-m7.md), a UX pass the owner picks from, macOS (friend, best effort); then the repo goes public.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a
