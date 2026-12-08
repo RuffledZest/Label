@@ -97,6 +97,22 @@ pushed on its own branch for the owner to merge. Nothing downloads a voice.
     is a draft); while the window has keyboard focus, the host's own shortcuts (Space) don't reach
     the host; DiffSinger voices don't audition (as in Label). Not tried in another DAW yet (step 5,
     REAPER asked first).
+- **Fixed 8 Dec 2026 (branch pc/analysis-cache-crash): the bug below.** Cause: when the last user of
+  the VocalEngine closed (the bounce test ending after its plugin gave up waiting, Label quitting, a
+  song closing, a plugin removed), `~VocalEngine` waited at most 10 s for its render threads and then
+  freed the analysis cache. A render still analysing sounds (placing a phrase analyses every sound
+  it hasn't seen, and didn't check for cancel) went on using it: heap-use-after-free in
+  `AnalysisCache::get`, freed by `~VocalEngine`. AddressSanitizer showed exactly that on the first
+  run of `tools/vocal-stress` `teardown` (Teto VCV, Amazing Grace, closed 3 s in). Fix: renders check
+  for cancel between sounds while placing them, and the engine waits for every render without a time
+  limit (closing takes up to ~2.5 s under AddressSanitizer). Checked: teardown at 0.5, 3, 8, 20, 45 and
+  62 s into a render, no problem; unit tests 215/215 (golden audio unchanged); e2e vocal, English,
+  DiffSinger, plugin editor, engine and crash suites 159/159; the plugin bounce sings in 13 s on a
+  quiet PC. Seen on the way, not changed: with all 16 CPU threads busy (a burner at normal priority;
+  render threads run at low priority), the Debug plugin bounce can still give up after its 60 s
+  (offlineWaitMs) and come out silent. That was 3 runs out of 3 before the fix and 1 out of 3 after
+  (cancelled renders no longer use up the CPU). A host bouncing on a busy PC could hit it; candidates for
+  later are a longer offline wait or normal-priority render threads during a bounce.
 - **Open bug (7 Dec), Label's UTAU engine, not the plugin:** rendering Amazing Grace in English with
   Teto's VCV bank crashed 3 times out of 3 in `AnalysisCache::get` (an access violation inside its map)
   while the PC was heavily loaded (another session's agents running), about 30 s into rendering;

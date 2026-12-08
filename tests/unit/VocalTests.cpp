@@ -456,13 +456,19 @@ TEST_CASE ("after a very short note, a sound's vowel still starts on its note")
     CHECK (std::abs (cents (measuredPitch (shortBefore, 1.62, 1.72), 60)) < 25);
 }
 
-TEST_CASE ("rendering can be cancelled")
+TEST_CASE ("rendering can be cancelled, and a cancelled render analyses no more sounds")
 {
     const auto bank = testVoice();
     AnalysisCache cache;
     juce::StringArray missing;
     std::atomic<bool> cancel { true };
-    CHECK (renderPhrase (*bank, { note (0, 1, 60, "a") }, cache, missing, &cancel).audio.getNumSamples() == 0);
+    CHECK (renderPhrase (*bank, { note (0, 1, 60, "a"), note (1, 2, 62, "ka") }, cache, missing, &cancel).audio.getNumSamples() == 0);
+
+    // Analysing a phrase's sounds is the slow part of a first render (seconds with a real VCV
+    // bank, more on a busy PC). A cancelled render that went on analysing kept the vocal engine
+    // waiting when it closed, and the engine freed its cache under it (the 7 Dec 2026 crash in
+    // AnalysisCache::get; tools/vocal-stress teardown reproduces it).
+    CHECK (cache.bytesUsed() == 0);
 }
 
 TEST_CASE ("golden audio: a fixed phrase renders the same as the reference")

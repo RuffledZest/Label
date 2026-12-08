@@ -456,9 +456,14 @@ namespace
     /** How long a consonant-only sound goes on past the point where its vowel would start. */
     constexpr double consonantTail = 0.03;
 
-    std::vector<Placement> place (const Phrase& phrase, const std::vector<Unit>& units, AnalysisCache& cache)
+    /** Empty if `cancel` became true: placing analyses every sound not yet in the cache (the
+        slow part of a first render, seconds per phrase), so it checks between sounds. A render
+        that was cancelled must end soon: its engine waits for it before closing (~VocalEngine). */
+    std::vector<Placement> place (const Phrase& phrase, const std::vector<Unit>& units, AnalysisCache& cache,
+                                  const std::atomic<bool>* cancel)
     {
         std::vector<Placement> placed;
+        const auto cancelled = [cancel] { return cancel != nullptr && cancel->load(); };
 
         // Each sound's anchor is where its vowel starts: its note's start (UTAU's convention).
         // A consonant-only sound stops just after it.
@@ -489,6 +494,9 @@ namespace
             // before the vowel does. Some consonant always stays.
             if (units[u].borrowed && overlap > 0 && overlap < pre)
             {
+                if (cancelled())
+                    return {};
+
                 const auto sound = cache.get (*oto);
                 const auto leadIn = sound != nullptr && sound->leadInEndMs > 0 ? sound->leadInEndMs / 1000.0 : overlap;
                 skip = juce::jlimit (overlap, std::max (overlap, pre - 0.04), leadIn);
@@ -518,6 +526,9 @@ namespace
 
         for (size_t u = 0; u < units.size(); ++u)
         {
+            if (cancelled())
+                return {};
+
             Placement p;
             p.firstNote = units[u].firstNote;
             p.lastNote = units[u].lastNote;
@@ -682,7 +693,10 @@ RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, const 
         return result;
 
     const auto units = phonemize (bank, phrase, missing);
-    const auto placed = place (phrase, units, cache);
+    const auto placed = place (phrase, units, cache, cancel);
+
+    if (placed.size() != units.size())
+        return {}; // cancelled
 
     for (size_t u = 0; u < units.size(); ++u)
         result.phonemes.push_back ({ units[u].firstNote, units[u].oto != nullptr ? units[u].alias : juce::String(), placed[u].begin });
