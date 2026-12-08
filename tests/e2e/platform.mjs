@@ -22,9 +22,13 @@ export const defaultApp = path.join(buildDir, "engine", "LabelApp_artefacts", "D
 export const fixturesDir = path.join(buildDir, "tests", "fixtures");
 /** The Label Vocal plugin's VST3 folder (built with -DLABEL_BUILD_PLUGIN=ON). */
 export const labelVocalDir = path.join(buildDir, "engine", "LabelVocal_artefacts", "Debug", "VST3");
-/** The unit-test program built next to the app (it also writes the synthetic test voice). */
-export const unitTestsFor = (app) =>
-  path.join(path.dirname(app), "..", "..", "..", "tests", "LabelTests_artefacts", path.basename(path.dirname(app)), executable("LabelTests"));
+/** The unit-test program built next to the app (it also writes the synthetic test voice). An
+ *  installed Label has none next to it: then the build's own, Debug or Release, whichever exists. */
+export const unitTestsFor = (app) => {
+  const beside = path.join(path.dirname(app), "..", "..", "..", "tests", "LabelTests_artefacts", path.basename(path.dirname(app)), executable("LabelTests"));
+  const built = ["Debug", "Release", ""].map((c) => path.join(buildDir, "tests", "LabelTests_artefacts", c, executable("LabelTests")));
+  return [beside, ...built].find((p) => fs.existsSync(p)) ?? beside;
+};
 
 /** Label's data folder (engine/daw/AppFolders.h). */
 export const dataFolder = windows

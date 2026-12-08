@@ -55,8 +55,14 @@ from source. Windows first; the Linux AppImage rides along; macOS when the frien
   **Not checked yet:** a clean Windows without Visual Studio (this PC has the C++ runtime and
   WebView2 already; Windows Sandbox isn't available on Windows Home). The dumpbin check covers the
   DLLs; the first real test is a friend's PC or a VM.
-- **Left:** publishing (a GitHub Release once the repo is public; CI turned on then, and it builds
-  the release), the Linux AppImage at 0.9.0 alongside.
+- **9 Dec 2026: the Release build checked.** The Release unit tests: 218 cases, all pass (1
+  skipped by design). The installer, silent per-user, then 8 e2e suites against the *installed*
+  Label (`run-all.mjs <installed Label.exe> --no-mic --only engine-test,ui-test,vocal-test,
+  export-test,m3-song-test,diffsinger-voice-test,ux-test,crash-test`): 131/131; uninstalling left
+  nothing behind and kept `%LOCALAPPDATA%\Label`. The runner needed one fix for that: an installed
+  Label has no unit-test program beside it to write the test voicebank, so it uses the build's.
+- **Left:** a clean Windows (a friend's PC), the Linux AppImage at 0.9.0, and publishing (a
+  GitHub Release once the repo is public; CI turned on then, and it builds the release).
 
 ## Decided (owner, 8 Dec 2026: "go with your recommendations")
 
