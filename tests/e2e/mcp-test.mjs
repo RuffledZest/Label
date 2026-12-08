@@ -2,7 +2,7 @@
 // way Claude Code starts an MCP server (stdin/stdout, JSON-RPC, one message per line). It lists
 // Label's tools even when agents aren't allowed; its calls are refused (with how to allow them)
 // until the user turns agents on; then they change the song, as one undo step named for the
-// agent; deleting the user's own track is refused; turning agents off closes the door again.
+// agent, pauses between calls included, split where the user edits in between; deleting the user's own track is refused; turning agents off closes the door again.
 // The user's own "agents" setting is put back at the end.
 // Usage: node mcp-test.mjs   (app running with the DevTools port; run-all.mjs does it)
 import fs from "node:fs";
@@ -98,14 +98,36 @@ try {
   s = await state();
   check("deleting the user's own track is refused, and the track stays", del?.isError && /outside agents/.test(textOf(del)) && s.tracks.some((t) => t.id === mine.id), textOf(del));
 
-  // After a few quiet seconds the agent's run of calls ends as one undo step, named for it.
-  await sleep(9000);
+  // A slow agent: real ones think for tens of seconds between calls (Claude Code on the done-when
+  // request: ~30 s). A pause doesn't end its step; only two quiet minutes or the user do.
+  await sleep(10000);
+  const r5 = await mcp.call("set_tempo", { bpm: 103 });
   s = await state();
-  check("the agent's calls are one undo step named for it", s.undoName === "AI: test-agent", s.undoName);
+  check("the agent's calls, a pause included, are one undo step named for it", !r5?.isError && s.undoName === "AI: test-agent", s.undoName);
   await app.send({ type: "edit.undo" });
   s = await state();
   check("one undo takes them all back, and leaves the user's own track", !s.tracks.some((t) => t.name === "Agent Lead") && Math.abs(s.bpm - 120) < 1e-6
     && s.tracks.some((t) => t.id === mine.id), `${s.bpm} BPM, ${s.tracks.map((t) => t.name).join(", ")}`);
+
+  // The user edits while the agent works: the edit is its own step, the agent's calls before and
+  // after it are separate steps, and nothing of the user's joins the agent's.
+  await mcp.call("set_tempo", { bpm: 104 });
+  await app.send({ type: "track.rename", id: mine.id, name: "My Keys" });
+  const r6 = await mcp.call("add_track", { kind: "instrument", preset: "pad", name: "Agent Pad" });
+  check("the agent carries on after the user's edit", r6 && !r6.isError, textOf(r6));
+  s = await state();
+  check("its calls after the edit are a new step named for it", s.undoName === "AI: test-agent", s.undoName);
+  await app.send({ type: "edit.undo" });
+  s = await state();
+  check("undo takes back only the agent's calls after the edit", !s.tracks.some((t) => t.name === "Agent Pad") && s.tracks.some((t) => t.name === "My Keys")
+    && Math.abs(s.bpm - 104) < 1e-6, `${s.bpm} BPM, ${s.tracks.map((t) => t.name).join(", ")}`);
+  await app.send({ type: "edit.undo" });
+  s = await state();
+  check("the next undo takes back the user's own edit, and only that", s.tracks.some((t) => t.id === mine.id && t.name !== "My Keys") && Math.abs(s.bpm - 104) < 1e-6,
+    `${s.bpm} BPM, ${s.tracks.map((t) => t.name).join(", ")}`);
+  await app.send({ type: "edit.undo" });
+  s = await state();
+  check("and the next one the agent's calls before it", Math.abs(s.bpm - 120) < 1e-6, `${s.bpm} BPM`);
 
   // The user turns agents off: the door closes.
   await app.send({ type: "ai.setAgents", on: false });

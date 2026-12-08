@@ -235,8 +235,8 @@ async function viaMcp() {
     check("mcp: the agent finished without an error", !r.error, r.error ?? "");
     console.log(`      ${((Date.now() - started) / 1000).toFixed(1)} s` + (r.turns != null ? `, ${r.turns} turns` : "") + (r.cost != null ? `, about $${r.cost.toFixed(3)}` : ""));
     if (real && r.text) console.log(`      it said: ${r.text.replace(/\s+/g, " ").slice(0, 400)}`);
-    // An agent's run of calls closes as one undo step after 8 quiet seconds.
-    await sleep(9000);
+    // The agent's step stays open (two quiet minutes); the undo below ends it, as the user's would.
+    await sleep(1000);
     checkSong(before, await state(), "mcp");
     await undoAndKeep(before, "mcp", "Done-when (Claude Code via LabelMCP).label");
   } finally {

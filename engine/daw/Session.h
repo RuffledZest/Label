@@ -240,7 +240,12 @@ private:
     std::unique_ptr<ai::Commands> aiCommands;
     std::unique_ptr<ai::ToolRunner> aiRunner;
     juce::uint32 lastAiCall = 0;
-    static constexpr juce::uint32 aiTurnIdleMs = 60000;
+    // Longer than LabelMCP's own pause (2 minutes), which ends an agent's turn first.
+    static constexpr juce::uint32 aiTurnIdleMs = 150000;
+    // True while one of the AI's own calls runs: its changes join the turn's step; any other
+    // change while an outside agent's turn is open is the user's, and ends that turn first.
+    bool inAiCall = false;
+    bool endsAgentTurn() const;
     juce::String startAiTurn (const juce::var& command);
     void endAiTurn();
 
