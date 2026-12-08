@@ -487,6 +487,23 @@ bool TrackRenderer::waitUntilReady (int timeoutMs) const
     return readyCondition.wait_for (ul, std::chrono::milliseconds (timeoutMs), [this] { return status.isReady(); });
 }
 
+bool TrackRenderer::waitWhileRendering (int stallMs) const
+{
+    std::unique_lock ul (statusLock);
+
+    while (! status.isReady())
+    {
+        const auto phrases = status.phrases, rendered = status.rendered, generation = status.generation;
+        const auto moved = [&] { return status.isReady() || status.phrases != phrases || status.rendered != rendered
+                                     || status.generation != generation; };
+
+        if (! readyCondition.wait_for (ul, std::chrono::milliseconds (stallMs), moved))
+            return false;
+    }
+
+    return true;
+}
+
 juce::MemoryBlock TrackRenderer::getView() const
 {
     JUCE_ASSERT_MESSAGE_THREAD

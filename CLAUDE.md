@@ -65,9 +65,9 @@ the "Label Vocal" plugin (VST3/CLAP, tested in REAPER), and the AI assistant (La
 LabelMCP for outside agents). Windows is the main platform; Linux runs (AppImage); macOS has never
 run (best effort, independent contributors: docs/mac-guide.md).
 
-Left in version one: a UX pass the owner picks from; macOS; the plugin's bounce can come out silent
-when a very busy PC makes it wait past 60 s (docs/plan-m7.md, "Fixed 8 Dec"). The repo goes public
-as an early release before macOS is done (owner, 8 Dec 2026).
+Left in version one: a UX pass the owner picks from; macOS (first Mac build 8 Dec: builds, unit tests
+green since #43; next: run it). The repo goes public as an early release before macOS is done
+(owner, 8 Dec 2026); the owner picks when.
 
 Plans and decisions per milestone: docs/plan-m5.md, plan-m6.md, plan-m7.md, plan-ai.md. The full
 milestone log (what was built when, review fixes, every rule below in context): docs/history.md.
@@ -92,6 +92,12 @@ Threads and JUCE
   engine/vocal/utau/Synthesizer.cpp).
 - Never put a time limit on waiting for jobs that use what the waiter is about to free; make the jobs
   stop quickly instead. JUCE kills a ThreadPool's threads by force after its own time limits.
+- Waiting on work that can be slow but not stuck (a bounce waiting for renders): time out on lack
+  of progress, not total time (TrackRenderer::waitWhileRendering). A busy PC is slow, not stuck.
+- On macOS/Linux a JUCE child-process helper never sees its pipe close (read end opened O_RDWR) and
+  gets "connection lost" only on a message thread: one without a message loop must be killed and
+  collected (waitpid) by Label and watch its parent (voicehost). Send one message at a time on every
+  JUCE pipe (writeData takes only a read lock; pipe writes interleave).
 - JUCE reads non-ASCII char* literals as Latin-1: use juce::String::fromUTF8 or ASCII.
 - juce::ChildProcess's destructor doesn't kill the process: a helper hung on its message thread must
   end itself (HostMain's handleConnectionLost).

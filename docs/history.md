@@ -284,6 +284,19 @@ renders stop between sounds and the engine waits for all of them. Found with too
 AddressSanitizer build of the vocal engine alone; `teardown` closes a track mid-render). Rule learned:
 never put a time limit on waiting for jobs that use what the waiter is about to free (JUCE also kills
 a pool's threads by force after its own limits); make the jobs stop quickly instead.
+First macOS build (8 Dec, the owner's friend, issue #42, fixed in #43): builds with no changes; the
+voice helper never ended on macOS/Linux (JUCE opens a POSIX pipe's read end O_RDWR, so no EOF, and
+its lost-connection signals need a message thread the helper doesn't run; nothing called waitpid),
+helper pipes interleaved messages from several threads (writeData takes only a read lock; a macOS
+pipe writes 512 bytes atomically), and the MP3 tests looked for LAME beside the test program
+(Tracktion looks in ../Frameworks on macOS). Rules learned: on POSIX, a child-process helper
+without a message loop must be ended and collected by Label (and watch its parent); one message at
+a time on every JUCE pipe.
+Silent plugin bounce on a busy PC fixed 8 Dec (branch pc/bounce-busy-pc): a bounce waited a fixed
+minute for a song's phrases, so a PC busy enough to slow rendering (low-priority render threads)
+got silence; now it waits as long as phrases keep finishing (TrackRenderer::waitWhileRendering) and
+gives up only after two minutes without one. Rule learned: when waiting on work that can be slow
+but not stuck, time out on lack of progress, not on total time.
 
 Claude Duet (27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
 `duet/*` branches as draft PRs, never on main. It can't reach the PC, so its only builds are a

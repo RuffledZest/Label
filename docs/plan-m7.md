@@ -111,8 +111,11 @@ pushed on its own branch for the owner to merge. Nothing downloads a voice.
   quiet PC. Seen on the way, not changed: with all 16 CPU threads busy (a burner at normal priority;
   render threads run at low priority), the Debug plugin bounce can still give up after its 60 s
   (offlineWaitMs) and come out silent. That was 3 runs out of 3 before the fix and 1 out of 3 after
-  (cancelled renders no longer use up the CPU). A host bouncing on a busy PC could hit it; candidates for
-  later are a longer offline wait or normal-priority render threads during a bounce.
+  (cancelled renders no longer use up the CPU). A host bouncing on a busy PC could hit it.
+  **Fixed 8 Dec (branch pc/bounce-busy-pc):** a bounce now waits as long as phrases keep finishing,
+  however slowly (`TrackRenderer::waitWhileRendering`), and gives up only after two minutes in which
+  none finished (a stuck render). Render threads stay at low priority, so a busy PC makes a bounce
+  slower, not silent.
 - **Open bug (7 Dec), Label's UTAU engine, not the plugin:** rendering Amazing Grace in English with
   Teto's VCV bank crashed 3 times out of 3 in `AnalysisCache::get` (an access violation inside its map)
   while the PC was heavily loaded (another session's agents running), about 30 s into rendering;

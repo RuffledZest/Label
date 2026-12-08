@@ -4,7 +4,7 @@ An open-source DAW where **Vocal** is a track type. Write, sing, mix and export 
 app. Vocal tracks sing with UTAU voicebanks and DiffSinger voices that you bring yourself.
 
 > **Early release.** Label is under active development and has no packaged releases yet; you build
-> it from source. Windows is the main platform, Linux runs, and macOS has never run (help welcome:
+> it from source. Windows is the main platform, Linux runs, and macOS builds but is untried (help welcome:
 > [docs/mac-guide.md](docs/mac-guide.md)). Expect rough edges, and keep backups of songs you care about.
 
 ## What it does
@@ -72,7 +72,8 @@ For an AppImage, build the `linux-release` preset and run `tools/package/linux-a
 
 ### macOS
 
-Not working yet. See [docs/mac-guide.md](docs/mac-guide.md) for where it stands and what to try.
+It builds and its unit tests pass (Apple Silicon, `cmake --preset ci-unix`), but the app hasn't
+been tried on a Mac yet. See [docs/mac-guide.md](docs/mac-guide.md) for how to build it and what to try.
 
 ### What configuring does
 

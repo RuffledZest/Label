@@ -32,7 +32,8 @@ namespace label::plugin
 
     Bouncing offline (the host says so with setNonRealtime, or CLAP's render extension), a block
     waits for the notes to be placed at the tempo it hears and for its phrases to be rendered,
-    rather than leave silence in the file (up to a minute, once per score); live it never waits.
+    rather than leave silence in the file: as long as phrases keep finishing, however slowly; two
+    minutes without one is a stuck render, given up on once per score. Live it never waits.
 
     Threads: the score, voice and language change on the message thread. Hosts may save the state
     from another thread, so those changes and getStateInformation hold stateLock (never the audio

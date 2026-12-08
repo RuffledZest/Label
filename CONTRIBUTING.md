@@ -48,7 +48,8 @@ for people too.
 ## Building and testing
 
 See the [README](README.md#build). On a Mac, start with [docs/mac-guide.md](docs/mac-guide.md):
-macOS has never run, so a working Mac build is the most useful contribution right now.
+macOS builds and its unit tests pass, but nobody has used the app on a Mac yet, so trying it there is the
+most useful contribution right now.
 
 ## Using an AI coding agent
 
