@@ -327,6 +327,20 @@
   font-size: 0.75rem;
 }
 
+/* The voice, as the track header shows it: its name opens the folder chooser. */
+.pr-voice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+  font-size: 0.75rem;
+}
+
+.pr-voice .track-voice {
+  min-width: 0;
+}
+
 .pr-language .pr-slider-hint {
   grid-column: 1 / -1;
 }

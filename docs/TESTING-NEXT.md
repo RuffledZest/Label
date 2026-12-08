@@ -4,6 +4,19 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## UX pass (8 Dec): try these
+
+- [ ] **Mixer (X):** every fader starts at the same height, even on a strip with an instrument or
+      several effects.
+- [ ] **Zoom:** the −, Fit and + buttons beside + Track; **Z** shows the whole song.
+- [ ] **? or F1** (or "All shortcuts" at the bottom right, or File → Keyboard Shortcuts…): every
+      shortcut on one sheet.
+- [ ] **Count-in and Punch** are words in the transport bar now, lit while on.
+- [ ] **+ Track** lists Surge XT once (as VST3; songs using the CLAP one still open with it).
+- [ ] **A new clip** (double-click a Keys or Vocal track) is named after its track.
+- [ ] **Vocal Editor:** the Track panel shows the voice; click it to choose another.
+- [ ] **Status bar:** "… 20.0 ms latency"; the start screen mentions DiffSinger voices.
+
 ## Label Vocal in REAPER (M7 plugin step 5, 7 Dec): listen
 
 - [ ] **Listen to the four bounces** in `Downloads\LabelOutputFiles\Label Vocal in REAPER (7 Dec)`:

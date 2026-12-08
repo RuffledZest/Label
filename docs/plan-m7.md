@@ -245,6 +245,23 @@ found. Our own build, once the source is back on GitHub, could cover Intel Macs 
 
 - **The AI assistant with MCP tools moves into version one** (owner, 7 Dec: "keep it in the version
   one, I don't think we should move it past the M7"). It gets its own plan after the plugin.
+- **The UX pass: all nine items** (owner, 8 Dec, from a screenshot tour of the app): mixer faders in
+  line (a shared subgrid), the status bar's figure called latency, DiffSinger on the start screen,
+  new clips named after their track, Count-in/Punch as words, zoom buttons (−, Fit, +) and Z for the
+  whole song, each plugin once in + Track/+ Effect (VST3 when both formats are installed), a
+  shortcut sheet (? or F1, File menu, status bar), the voice in the Vocal Editor's Track panel.
+- **After M7, in this order** (owner, 8 Dec; "Pro" in docs/feature-spec.md, minus what's built):
+  1. Release 1.0: a Windows installer and release builds, the privacy page, CI on once public.
+  2. Vocal Pro: phoneme editing and timing, a whole-song lyrics panel, voice changes mid-track,
+     UST/USTX import, MIDI import with tempo changes, DiffSinger auditions, native English, our own
+     ONNX Runtime build when its source is back.
+  3. Arranging and editing: tempo/time-signature changes along the song, folder tracks and groups,
+     crossfades, slip/ripple editing, clip gain, time-stretch and pitch-shift, MIDI CC lanes,
+     groove quantize.
+  4. Mixer and sounds: sidechain, pre/post sends, LUFS meters, de-esser/gate/saturation/chorus,
+     vocal pitch correction, the instrument browser, a drum machine.
+  5. AI next: audio analysis for the assistant (tempo, key, chords, melody, stems), audio to notes.
+  macOS goes on alongside, with the owner's friend.
 - **Left to Claude's recommendation** (owner, 7 Dec): the test DAW, Intel Macs, the order.
   - Test DAW on Windows: **REAPER** (hosts VST3 and CLAP, small, its evaluation is free and keeps
     working). No DAW is installed on the PC; installing it is asked first, when the plugin is ready.

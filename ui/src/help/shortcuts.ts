@@ -1,0 +1,83 @@
+// Every keyboard and mouse shortcut, for the shortcut sheet (? or F1). The keys themselves are
+// handled where they act: App.tsx (useShortcuts), the piano roll, the automation lanes, the ruler.
+// When you add or change one there, change it here too (tests/ui/shortcuts.test.ts checks that
+// the sheet lists every key App.tsx handles).
+
+export type Shortcut = { keys: string; what: string };
+export type ShortcutGroup = { title: string; items: Shortcut[] };
+
+export const shortcutGroups: ShortcutGroup[] = [
+  {
+    title: "Playing and recording",
+    items: [
+      { keys: "Space", what: "Play or stop" },
+      { keys: "Home / Enter", what: "Go to the start" },
+      { keys: "R", what: "Record into armed tracks" },
+      { keys: "L", what: "Loop on or off" },
+      { keys: "K", what: "Metronome on or off" },
+    ],
+  },
+  {
+    title: "Song",
+    items: [
+      { keys: "Ctrl+N", what: "New song" },
+      { keys: "Ctrl+O", what: "Open a song" },
+      { keys: "Ctrl+S", what: "Save" },
+      { keys: "Ctrl+Shift+S", what: "Save as" },
+      { keys: "Ctrl+I", what: "Import audio" },
+      { keys: "Ctrl+E", what: "Export" },
+      { keys: "Ctrl+Z", what: "Undo" },
+      { keys: "Ctrl+Shift+Z / Ctrl+Y", what: "Redo" },
+      { keys: "Ctrl+,", what: "Audio Settings" },
+    ],
+  },
+  {
+    title: "Timeline",
+    items: [
+      { keys: "Click / Ctrl+click / Shift+click", what: "Select a clip / add to the selection" },
+      { keys: "Drag on empty space", what: "Select clips in a box" },
+      { keys: "Ctrl+A", what: "Select all clips" },
+      { keys: "Escape", what: "Select nothing" },
+      { keys: "S", what: "Split the selected clips at the playhead" },
+      { keys: "Ctrl+C / Ctrl+X / Ctrl+V", what: "Copy / cut / paste (at the playhead)" },
+      { keys: "Ctrl+D", what: "Duplicate the selected clips" },
+      { keys: "Delete", what: "Delete the selected clips" },
+      { keys: "Alt+drag", what: "Move or resize without snapping" },
+      { keys: "Double-click a track", what: "Add a clip (instrument and vocal tracks)" },
+      { keys: "Z", what: "Show the whole song" },
+      { keys: "Ctrl+scroll", what: "Zoom" },
+    ],
+  },
+  {
+    title: "Windows and panels",
+    items: [
+      { keys: "X", what: "Mixer" },
+      { keys: "A", what: "Show or hide automation lanes" },
+      { keys: "? / F1", what: "This list" },
+    ],
+  },
+  {
+    title: "Piano roll and Vocal Editor",
+    items: [
+      { keys: "Click / drag", what: "Add a note / move notes" },
+      { keys: "Drag an edge", what: "Change a note's length" },
+      { keys: "↑ / ↓", what: "Move the selected notes a semitone (Shift: an octave)" },
+      { keys: "Q", what: "Quantize the selected notes (or all)" },
+      { keys: "Ctrl+A", what: "Select all notes" },
+      { keys: "Delete", what: "Delete the selected notes" },
+      { keys: "Escape", what: "Select nothing, then close the editor" },
+      { keys: "N / P", what: "Notes / pitch pen (vocal tracks)" },
+      { keys: "Double-click a note", what: "Type its lyric (Tab / Shift+Tab: next / previous note)" },
+    ],
+  },
+  {
+    title: "Ruler, automation and sliders",
+    items: [
+      { keys: "Drag the ruler's top strip", what: "Make a range (loop or punch)" },
+      { keys: "Delete", what: "Remove the selected range or automation point" },
+      { keys: "← / →", what: "Move the song's end marker" },
+      { keys: "↑ / ↓", what: "Nudge the selected automation point (Shift: more)" },
+      { keys: "Double-click a fader or knob", what: "Back to its default" },
+    ],
+  },
+];

@@ -34,7 +34,7 @@ export function EmptySong({ presets, onImport, onOpen, onNotice }: Props) {
 
         <div className="empty-song-option">
           <h3>Write a vocal</h3>
-          <p>Notes with lyrics, sung by a UTAU voicebank you have.</p>
+          <p>Notes with lyrics, sung by a voice you have: a UTAU voicebank or a DiffSinger voice.</p>
           <div className="empty-song-chips">
             <button type="button" className="chip" onClick={() => add({ type: "track.add", kind: "vocal" })}>
               Vocal track

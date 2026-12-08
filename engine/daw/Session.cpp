@@ -1767,7 +1767,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         beginEdit ("Add MIDI Clip");
 
-        if (auto clip = track->insertMIDIClip (vocals::isVocal (*track) ? "Vocal" : "MIDI", { start, start + length }, nullptr))
+        // Named after its track (Bass, Vocal 1), so the timeline reads like the track list.
+        if (auto clip = track->insertMIDIClip (track->getName(), { start, start + length }, nullptr))
             return reply (ok ({ { "id", idOf (*clip) } }));
 
         return reply (fail ("Couldn't create the clip."));

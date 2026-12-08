@@ -17,6 +17,7 @@ type Deps = {
   openExport: () => void;
   toggleMixer: () => void;
   openPlugins: () => void;
+  openShortcuts: () => void;
 };
 
 /** Everything the menus and keyboard shortcuts can do, in one place so they never drift apart. */
@@ -44,6 +45,7 @@ export function useActions(deps: Deps) {
       exportSong: () => d().openExport(),
       toggleMixer: () => d().toggleMixer(),
       plugins: () => d().openPlugins(),
+      shortcuts: () => d().openShortcuts(),
       undo: () => run({ type: "edit.undo" }),
       redo: () => run({ type: "edit.redo" }),
 
