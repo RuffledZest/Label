@@ -14,6 +14,7 @@ namespace
     // Per-note expression: absent means automatic.
     const juce::Identifier vibratoDepthProperty ("vibratoDepth"), vibratoRateProperty ("vibratoRate"),
                            vibratoDelayProperty ("vibratoDelay"), glideProperty ("glide");
+    const juce::Identifier soundsProperty ("sounds"), soundsForProperty ("soundsFor");
 
     float optional (const juce::ValueTree& state, const juce::Identifier& id)
     {
@@ -163,11 +164,46 @@ std::vector<vocal::VocalNote> notesOf (te::AudioTrack& track)
                 continue;
 
             notes.push_back ({ range.getStart().inSeconds(), range.getEnd().inSeconds(), note->getNoteNumber(),
-                               lyricOf (*note), (float) note->getVelocity() / 100.0f, expressionOf (*note), id });
+                               lyricOf (*note), (float) note->getVelocity() / 100.0f, expressionOf (*note), id,
+                               false, soundEditsOf (*note).forLyric (lyricOf (*note)) });
         }
     }
 
     return notes;
+}
+
+vocal::SoundEdits soundEditsOf (const te::MidiNote& note)
+{
+    const auto json = note.state.getProperty (soundsProperty).toString();
+
+    if (json.isEmpty())
+        return {};
+
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("sounds", juce::JSON::parse (json));
+    o->setProperty ("soundsFor", note.state.getProperty (soundsForProperty));
+    return vocal::readSoundEdits (juce::var (o));
+}
+
+void setSoundEdits (te::MidiNote& note, const vocal::SoundEdits& edits, juce::UndoManager* um)
+{
+    juce::DynamicObject written;
+    vocal::writeSoundEdits (edits, written);
+
+    if (! written.hasProperty ("sounds"))
+    {
+        note.state.removeProperty (soundsProperty, um);
+        note.state.removeProperty (soundsForProperty, um);
+        return;
+    }
+
+    const auto json = juce::JSON::toString (written.getProperty ("sounds"), true);
+
+    if (note.state.getProperty (soundsProperty).toString() != json)
+        note.state.setProperty (soundsProperty, json, um);
+
+    if (note.state.getProperty (soundsForProperty).toString() != written.getProperty ("soundsFor").toString())
+        note.state.setProperty (soundsForProperty, written.getProperty ("soundsFor"), um);
 }
 
 NoteRef sourceOf (te::AudioTrack& track, int source)

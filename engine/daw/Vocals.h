@@ -34,6 +34,11 @@ void setLyric (te::MidiNote&, const juce::String&, juce::UndoManager*);
 vocal::NoteExpression expressionOf (const te::MidiNote&);
 void setExpression (te::MidiNote&, const vocal::NoteExpression&, juce::UndoManager*);
 
+/** The note's sound edits (the Vocal Editor's phoneme strip), kept on the note as "sounds"
+    (JSON, see vocal::writeSoundEdits) and "soundsFor" (the lyric they were made for). */
+vocal::SoundEdits soundEditsOf (const te::MidiNote&);
+void setSoundEdits (te::MidiNote&, const vocal::SoundEdits&, juce::UndoManager*);
+
 /** The curves' names in project.json and the UI: "pitch", "volume", "gender", "tension", "breath". */
 const char* nameOf (vocal::Param);
 std::optional<vocal::Param> paramNamed (const juce::String&);

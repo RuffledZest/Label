@@ -121,6 +121,38 @@ std::shared_ptr<const Voicebank> VocalEngine::getVoicebank (const juce::File& fo
     return bank;
 }
 
+juce::var VocalEngine::describeSounds (const juce::File& folder)
+{
+    auto* o = new juce::DynamicObject();
+    juce::var result (o);
+    juce::Array<juce::var> sounds;
+
+    if (folder == juce::File() || ! folder.isDirectory())
+        o->setProperty ("kind", "none");
+    else if (isDiffSinger (folder))
+        o->setProperty ("kind", "diffsinger");
+    else
+    {
+        juce::String error;
+
+        if (auto bank = getVoicebank (folder, error))
+        {
+            o->setProperty ("kind", "utau");
+
+            for (const auto& alias : bank->aliases())
+                sounds.add (alias);
+        }
+        else
+        {
+            o->setProperty ("kind", "none");
+            o->setProperty ("error", error);
+        }
+    }
+
+    o->setProperty ("sounds", sounds);
+    return result;
+}
+
 bool VocalEngine::isDiffSinger (const juce::File& folder)
 {
     const auto key = folder.getFullPathName();
@@ -228,6 +260,9 @@ std::string TrackRenderer::keyFor (const juce::String& singerIdentity, const Phr
         const auto& e = n.expression;
         if (e != NoteExpression{})
             key << ",v" << milli (e.vibratoDepth) << "," << milli (e.vibratoRate) << "," << milli (e.vibratoDelay) << ",g" << milli (e.glide);
+
+        for (const auto& s : n.sounds)
+            key << ",p" << s.sound << ":" << juce::roundToInt (s.leadMs * 10.0f) << ":" << juce::roundToInt (s.overlapMs * 10.0f);
     }
 
     if (expression.strength != 1.0f)
@@ -426,7 +461,7 @@ void TrackRenderer::publish()
 
                 for (const auto& p : audio->phonemes)
                     if (p.note < w.phrase.size())
-                        nextPhonemes.push_back ({ w.phrase[p.note].source, p.alias, w.start + p.begin });
+                        nextPhonemes.push_back ({ w.phrase[p.note].source, p.alias, w.start + p.begin, p.overlap });
             }
         }
     }

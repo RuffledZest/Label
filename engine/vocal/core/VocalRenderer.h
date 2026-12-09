@@ -32,6 +32,11 @@ public:
         checked again when its character.yaml or dsconfig.yaml changes (it runs on every update). */
     bool isDiffSinger (const juce::File& folder);
 
+    /** The sounds a voice can sing, for the Vocal Editor's sound picker:
+        { "kind": "utau", "sounds": [alias, ...] } for a UTAU voicebank (oto.ini order),
+        { "kind": "diffsinger" | "none", "sounds": [] } otherwise, { "error" } if it can't load. */
+    juce::var describeSounds (const juce::File& folder);
+
     /** The DiffSinger voice in this folder, for a lyrics language ("en", "ja": it picks the
         voice's dictionary), loaded once and shared (reloaded if its dsconfig.yaml changed).
         nullptr and the reason in `error` if it can't be loaded. Its models aren't opened: that
@@ -136,6 +141,7 @@ public:
         int source = -1;
         juce::String alias;     // empty: the bank had nothing for the lyric
         double begin = 0;       // timeline seconds where the sound starts (before its note)
+        double overlap = 0;     // seconds it crossfades with the sound before
     };
 
     /** Message thread. The phonemes of every rendered phrase. */

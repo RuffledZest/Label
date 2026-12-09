@@ -54,4 +54,87 @@ Expression Expression::slice (double from, double to) const
     return result;
 }
 
+std::vector<SoundEdit> SoundEdits::forLyric (const juce::String& noteLyric) const
+{
+    return noteLyric.trim() == lyric.trim() ? sounds : std::vector<SoundEdit>();
+}
+
+namespace
+{
+    float clampOffset (double ms)
+    {
+        return std::isfinite (ms) ? (float) juce::jlimit ((double) -maxSoundOffsetMs, (double) maxSoundOffsetMs, ms) : 0.0f;
+    }
+
+    /** Aliases are short; a longer string isn't one (and isn't kept). */
+    juce::String cleanSound (const juce::String& s)
+    {
+        const auto trimmed = s.trim();
+        return trimmed.length() <= 64 ? trimmed : juce::String();
+    }
+}
+
+void writeSoundEdits (const SoundEdits& edits, juce::DynamicObject& note)
+{
+    auto sounds = edits.sounds;
+
+    if (sounds.size() > maxSoundsPerNote)
+        sounds.resize (maxSoundsPerNote);
+
+    while (! sounds.empty() && sounds.back().isAutomatic())
+        sounds.pop_back();
+
+    if (sounds.empty())
+        return;
+
+    juce::Array<juce::var> list;
+
+    for (const auto& e : sounds)
+    {
+        auto* o = new juce::DynamicObject();
+
+        if (const auto sound = cleanSound (e.sound); sound.isNotEmpty())
+            o->setProperty ("sound", sound);
+
+        if (const auto lead = clampOffset (e.leadMs); lead != 0)
+            o->setProperty ("lead", lead);
+
+        if (const auto overlap = clampOffset (e.overlapMs); overlap != 0)
+            o->setProperty ("overlap", overlap);
+
+        list.add (juce::var (o));
+    }
+
+    note.setProperty ("sounds", list);
+    note.setProperty ("soundsFor", edits.lyric.trim());
+}
+
+SoundEdits readSoundEdits (const juce::var& note)
+{
+    SoundEdits edits;
+    const auto* list = note["sounds"].getArray();
+
+    if (list == nullptr)
+        return edits;
+
+    const auto number = [] (const juce::var& v) { return v.isDouble() || v.isInt() || v.isInt64() ? (double) v : 0.0; };
+
+    for (const auto& e : *list)
+    {
+        if (edits.sounds.size() >= maxSoundsPerNote)
+            break;
+
+        edits.sounds.push_back ({ e["sound"].isString() ? cleanSound (e["sound"].toString()) : juce::String(),
+                                  clampOffset (number (e["lead"])), clampOffset (number (e["overlap"])) });
+    }
+
+    while (! edits.sounds.empty() && edits.sounds.back().isAutomatic())
+        edits.sounds.pop_back();
+
+    if (! edits.sounds.empty())
+        edits.lyric = note["soundsFor"].toString().trim();
+
+    return edits;
+}
+
 } // namespace label::vocal

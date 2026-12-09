@@ -60,6 +60,9 @@ public:
         the first one wins (UTAU's behaviour). */
     const OtoEntry* find (const juce::String& alias) const;
 
+    /** Every alias once, in oto.ini order (the Vocal Editor's sound picker). */
+    juce::StringArray aliases() const;
+
     /** prefix.map: text added before/after aliases for notes at this MIDI pitch
         (banks with several pitches use it, e.g. "あ" -> "あ_C4"). */
     struct Affix { juce::String prefix, suffix; };

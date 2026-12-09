@@ -1297,6 +1297,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    if (type == "vocal.sounds")
+    {
+        // The track's voice's sounds, for the Vocal Editor's sound picker.
+        auto* track = findTrack (c["trackId"]);
+        auto* vocal = track != nullptr ? vocals::pluginOf (*track) : nullptr;
+
+        if (vocal == nullptr)
+            return reply (fail ("That vocal track no longer exists."));
+
+        const auto sounds = vocalEngine->describeSounds (vocal->getVoiceFolder());
+        return reply (ok ({ { "kind", sounds["kind"] }, { "sounds", sounds["sounds"] } }));
+    }
+
     if (type == "vocal.setLanguage")
     {
         auto* track = findTrack (c["trackId"]);
@@ -2137,8 +2150,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                         vocals::setLyric (*note, n["lyric"].toString(), &um);
 
                     if (note != nullptr)
+                    {
                         vocals::setExpression (*note, { (float) number (n["vibratoDepth"], -1.0), (float) number (n["vibratoRate"], -1.0),
                                                         (float) number (n["vibratoDelay"], -1.0), (float) number (n["glide"], -1.0) }, &um);
+                        vocals::setSoundEdits (*note, vocal::readSoundEdits (n), &um);
+                    }
                 }
             }
 
@@ -2718,8 +2734,9 @@ juce::var Session::describeVocal (te::AudioTrack& track)
     for (const auto& lyric : status.missing)
         missing.add (lyric);
 
-    // The sound each note starts, per clip and note index ({ alias, lead }; lead: seconds the
-    // sound begins before its note). Notes not rendered yet have none.
+    // The sounds each note starts, per clip and note index: { alias, lead, sounds: [{ alias, lead,
+    // overlap }] } (lead: seconds a sound begins before its note; overlap: seconds it crossfades
+    // with the sound before). Notes not rendered yet have none.
     std::map<te::MidiClip*, juce::Array<juce::var>> byClip;
 
     for (const auto& p : renderer.getPhonemes())
@@ -2734,16 +2751,20 @@ juce::var Session::describeVocal (te::AudioTrack& track)
         while (list.size() < ref.clip->getSequence().getNotes().size())
             list.add (juce::var());
 
-        // An English note sings several sounds ("す うぃ と"): they are listed together, and the
-        // lead is the first one's.
+        // An English note sings several sounds ("す うぃ と"): "alias" lists them together, "lead"
+        // is the first one's, "sounds" has each.
+        const auto noteStart = note->getEditTimeRange (*ref.clip).getStart().inSeconds();
+        const auto sound = object ({ { "alias", p.alias }, { "lead", noteStart - p.begin }, { "overlap", p.overlap } });
+
         if (auto* existing = list[ref.index].getDynamicObject())
         {
             existing->setProperty ("alias", existing->getProperty ("alias").toString() + " " + (p.alias.isNotEmpty() ? p.alias : "?"));
+            existing->getProperty ("sounds").getArray()->add (sound);
             continue;
         }
 
-        const auto noteStart = note->getEditTimeRange (*ref.clip).getStart().inSeconds();
-        list.set (ref.index, object ({ { "alias", p.alias }, { "lead", juce::jmax (0.0, noteStart - p.begin) } }));
+        list.set (ref.index, object ({ { "alias", p.alias }, { "lead", juce::jmax (0.0, noteStart - p.begin) },
+                                       { "sounds", juce::Array<juce::var> { sound } } }));
     }
 
     auto phonemes = object ({});
@@ -2963,6 +2984,8 @@ juce::var Session::snapshot()
                         for (const auto& [name, value] : fields)
                             if (value >= 0)
                                 n.getDynamicObject()->setProperty (name, value);
+
+                        vocal::writeSoundEdits (vocals::soundEditsOf (*note), *n.getDynamicObject());
                     }
 
                     notes.add (n);

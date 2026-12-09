@@ -4,6 +4,8 @@ import type { CurveName, MidiClipState, Note, ProjectState, TrackState } from ".
 import { toFlat, toPoints, type Point } from "../vocal/curves";
 import { tempoMap } from "../vocal/tempo";
 import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
+import { SoundLane } from "../vocal/SoundLane";
+import { withoutSoundEdits } from "../vocal/sounds";
 import { VocalInspector } from "../vocal/VocalInspector";
 import { VocalLayer } from "../vocal/VocalLayer";
 import { useVocalView } from "../vocal/view";
@@ -162,11 +164,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
   // ---- Vocal Editor ---------------------------------------------------------
   /** "pitch": the grid draws the pitch line instead of notes. */
   const [tool, setTool] = useState<"notes" | "pitch">("notes");
-  const [chosenLane, setLane] = useState<LaneParam | "velocity">(vocal ? "volume" : "velocity");
+  const [chosenLane, setLane] = useState<LaneParam | "velocity" | "sounds">(vocal ? "volume" : "velocity");
   // A DiffSinger voice reacts only to some lanes (e.g. no Tension or Breath): the rest are hidden.
   const voice = track.vocal?.voice;
-  const usable = (name: LaneParam) => voice?.kind !== "diffsinger" || voice.lanes === null || voice.lanes.includes(name);
-  const lane: LaneParam | "velocity" = chosenLane === "velocity" || usable(chosenLane) ? chosenLane : "volume";
+  const usable = (name: LaneParam | "sounds") =>
+    name === "sounds" ? voice?.kind === "utau" : voice?.kind !== "diffsinger" || voice.lanes === null || voice.lanes.includes(name);
+  const lane: LaneParam | "velocity" | "sounds" = chosenLane === "velocity" || usable(chosenLane) ? chosenLane : "volume";
   const view = useVocalView(vocal ? track.vocal?.view : undefined);
   // The grid's x axis is the clip's content beats; the rendered view is in timeline seconds.
   const toBeat = useCallback(
@@ -199,6 +202,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
   };
   // Which sound each note starts; only while the notes on screen are the song's (indices match).
   const phonemes = vocal && notes === clip.notes ? track.vocal?.phonemes[clip.id] : undefined;
+  // The Sounds lane keeps showing them while an edit of its own is on its way (a sound edit never
+  // adds, removes or reorders notes, so the indices still match).
+  const lanePhonemes = vocal && notes.length === clip.notes.length ? track.vocal?.phonemes[clip.id] : undefined;
 
   /** Feedback while placing and dragging notes: an instrument plays the note, a voice sings it. */
   const audition = (pitch: number, velocity = 100, lyric?: string) =>
@@ -218,7 +224,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
       else if (reply.unused > 0) onNotice(`${reply.unused} syllable${reply.unused > 1 ? "s" : ""} left over: add more notes for them.`);
       return;
     }
-    commit(notes.map((n, i) => (i === index ? { ...n, lyric: value } : n)), "Edit Lyric");
+    // A new lyric is sung automatically: sounds picked for the old one don't carry over.
+    commit(notes.map((n, i) => (i === index ? { ...withoutSoundEdits(n), lyric: value } : n)), "Edit Lyric");
   };
 
   /** The Lyrics panel: a whole line onto the selected notes (or all of them), one syllable each. */
@@ -306,6 +313,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea, dialog, [role=menu]")) return;
+      // A focused sound in the Sounds lane has its own keys (arrows, Delete): only Escape is ours.
+      if ((e.target as HTMLElement).closest(".pr-sounds") && e.key !== "Escape") return;
       const ctrl = e.ctrlKey || e.metaKey;
       const sel = [...selected];
       const handled = () => {
@@ -800,15 +809,34 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
       {/* Lanes under the grid, scrolled with it: velocity, and on vocal tracks the expression curves */}
       {vocal && (
         <div className="pr-lane-tabs" role="tablist" aria-label="Lane">
-          {(["volume", "gender", "tension", "breath", "velocity"] as const).filter((name) => name === "velocity" || usable(name)).map((name) => (
+          {(["sounds", "volume", "gender", "tension", "breath", "velocity"] as const).filter((name) => name === "velocity" || usable(name)).map((name) => (
             <button key={name} type="button" role="tab" aria-selected={lane === name} onClick={() => setLane(name)}>
-              {name === "velocity" ? "Velocity" : LANES[name].name}
+              {name === "velocity" ? "Velocity" : name === "sounds" ? "Sounds" : LANES[name].name}
             </button>
           ))}
-          <span className="pr-lane-hint">{lane === "velocity" ? "Drag a bar to set a note's loudness" : "Drag to draw · Alt-drag or right-drag to reset"}</span>
+          <span className="pr-lane-hint">
+            {lane === "velocity"
+              ? "Drag a bar to set a note's loudness"
+              : lane === "sounds"
+                ? "Drag a sound's left edge to move its consonant · its dot sets the crossfade · click to pick another sound · double-click to reset"
+                : "Drag to draw · Alt-drag or right-drag to reset"}
+          </span>
         </div>
       )}
-      {lane === "velocity" ? (
+      {lane === "sounds" && voice ? (
+        <SoundLane
+          trackId={track.id}
+          voicePath={voice.path}
+          notes={notes}
+          phonemes={lanePhonemes}
+          pxPerBeat={pxPerBeat}
+          width={width}
+          scroller={scroller}
+          toBeat={toBeat}
+          toSeconds={toSeconds}
+          onCommit={(next, action) => commit(next, action)}
+        />
+      ) : lane === "velocity" || lane === "sounds" ? (
         <VelocityLane
           notes={notes}
           selected={selected}

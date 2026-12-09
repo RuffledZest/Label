@@ -4,6 +4,7 @@
 
 #include <LabelEnglishData.h>
 #include <map>
+#include <numeric>
 #include <set>
 #include <unordered_map>
 
@@ -581,6 +582,31 @@ std::vector<VocalNote> toJapanese (std::vector<VocalNote> notes, const Voicebank
             singSyllable (sounds[s], spans[s], bank, out);
 
         i = j;
+    }
+
+    // Every new note carries its source note's sound edits (one per sound that note starts):
+    // the k-th sound a note starts, in time order, keeps the k-th edit. A "+" piece only
+    // changes pitch, so it starts no sound of its own.
+    std::vector<size_t> order (out.size());
+    std::iota (order.begin(), order.end(), size_t { 0 });
+    std::stable_sort (order.begin(), order.end(), [&out] (size_t a, size_t b) { return out[a].start < out[b].start; });
+    std::map<int, size_t> started;
+
+    for (const auto index : order)
+    {
+        auto& n = out[index];
+
+        if (n.sounds.empty())
+            continue;
+
+        if (kana::isExtension (n.lyric))
+        {
+            n.sounds.clear();
+            continue;
+        }
+
+        const auto k = started[n.source]++;
+        n.sounds = k < n.sounds.size() ? std::vector<SoundEdit> { n.sounds[k] } : std::vector<SoundEdit>();
     }
 
     return out;

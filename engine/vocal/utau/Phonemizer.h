@@ -38,7 +38,10 @@ struct Unit
     the join from that note's own vowel is borrowed first ("u ら" after the "b" of "blind").
 
     If nothing matches, it falls back to the lyric's plain vowel ("あ") so the line
-    keeps going, and adds the lyric to `missing`. */
+    keeps going, and adds the lyric to `missing`.
+
+    A sound picked by hand for a note (VocalNote::sounds, the Vocal Editor's Sounds lane) is sung
+    as it is, if the bank has it; otherwise the search above runs as usual. */
 std::vector<Unit> phonemize (const Voicebank&, const Phrase&, juce::StringArray& missing);
 
 } // namespace label::vocal

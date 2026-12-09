@@ -16,7 +16,7 @@ class LabelVocalProcessor;
 
     Commands it answers (ui/src/bridge/protocol.ts): ui.ready, plugin.state, clip.setNotes,
     clip.setCurve, clip.setLyrics, track.audition, vocal.setVoice, vocal.setLanguage,
-    vocal.setExpression, vocal.setVocodersFolder, vocal.vocodersFolder, vocal.importMidi,
+    vocal.setExpression, vocal.setVocodersFolder, vocal.vocodersFolder, vocal.importMidi, vocal.sounds,
     edit.undo, edit.redo. The track and clip ids the editor sends are ignored: a plugin has one part.
 
     Events: "plugin.state" (the part, the voice and rendering, whenever they change),

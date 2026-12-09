@@ -134,6 +134,8 @@ void writeJson (const Score& score, juce::DynamicObject& object)
             if (value >= 0)
                 n->setProperty (name, value);
 
+        writeSoundEdits (note.sounds, *n);
+
         notes.add (juce::var (n));
     }
 
@@ -188,6 +190,7 @@ Score readJson (const juce::var& object)
             note.lyric = n["lyric"].isString() ? n["lyric"].toString() : juce::String();
             note.expression = { (float) number (n, "vibratoDepth", -1), (float) number (n, "vibratoRate", -1),
                                 (float) number (n, "vibratoDelay", -1), (float) number (n, "glide", -1) };
+            note.sounds = readSoundEdits (n);
             score.notes.push_back (note);
         }
     }
@@ -232,6 +235,7 @@ std::vector<VocalNote> notesInSeconds (const Score& score, const TempoMap& tempo
         v.velocity = (float) n.velocity / 100.0f;
         v.expression = n.expression;
         v.source = (int) i;
+        v.sounds = n.sounds.forLyric (n.lyric);
         notes.push_back (std::move (v));
     }
 

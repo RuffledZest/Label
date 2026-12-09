@@ -33,6 +33,7 @@ Dropping files from another app can't be simulated on Linux, so those two checks
 | `dialog-test.mjs` | Closing with unsaved work asks first; Don't Save quits cleanly; the crash-recovery dialog restores. |
 | `m2-beat-test.mjs`, `m3-song-test.mjs` | The M2 and M3 "done when" checks (a beat exported as 24-bit WAV; a typed lyric line sung in time with it). |
 | `m4-editor-test.mjs` | The M4 "done when": a verse pasted, shaped and tuned entirely in the Vocal Editor (note drags with sung audition, ruler seek, pitch pen, volume/gender lanes, Alt-drag reset, per-note vibrato, auto pitch, undo/redo, expand), then saved, reopened and exported with all of it intact. |
+| `sounds-test.mjs` | Vocal Pro step 1: the Sounds lane. A consonant's start dragged, another sound picked from the voice's list (search, Enter), keyboard nudges and Delete, Escape, double-click reset, undo, save and reopen, and a lyric change that makes the note sing automatically again. |
 
 | `export-test.mjs` | Export: Ctrl+E opens the dialog (the range choice only with a range set, the loudness targets), a background export with progress and a loudness report, the range exactly, normalising to -14 LUFS, stems (a file per sounding track and bus, mutes and the saved state untouched), playback after exporting. |
 

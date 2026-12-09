@@ -85,6 +85,12 @@ std::vector<Unit> phonemize (const Voicebank& bank, const Phrase& phrase, juce::
         const OtoEntry* found = nullptr;
         juce::String alias;
 
+        // A sound the user picked for this note (Vocal Editor) is sung as it is, joins and all.
+        // One the bank doesn't have (a song moved to another voice) falls back to the search.
+        if (! note.sounds.empty() && note.sounds.front().sound.isNotEmpty())
+            if ((found = bank.find (note.sounds.front().sound)) != nullptr)
+                alias = note.sounds.front().sound;
+
         for (int pass = 0; pass < 2 && found == nullptr; ++pass)
         {
             for (const auto& candidate : candidates)
