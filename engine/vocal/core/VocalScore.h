@@ -113,4 +113,16 @@ LyricResult applyLyrics (Score&, const juce::StringArray& syllables, const Lyric
 /** Every note from the first gets a syllable of the line (the step 2 plugin window's lyric line). */
 void applyLyrics (Score&, const juce::String& text, const juce::String& language);
 
+/** A line of the Lyrics panel onto one phrase's notes (`count` of them, in time order): each note
+    gets the next syllable; notes left over hold the last one ("+"); syllables left over are sung on
+    the last note, split evenly into one part per syllable it then has. `split` lists the syllables
+    of its parts after the first (empty: no split). */
+struct LinePlan
+{
+    juce::StringArray lyrics;   // one per note
+    juce::StringArray split;
+};
+
+LinePlan planLyricLine (const juce::StringArray& syllables, int count);
+
 } // namespace label::vocal
