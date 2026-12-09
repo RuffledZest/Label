@@ -18,11 +18,8 @@ Open an issue with:
 ## Pull requests
 
 - Work on a branch and open a pull request to `main`. Keep each PR to one topic.
-- **Commit with your GitHub noreply address,** never a personal email (it stays in the public
-  history): `git config user.email "<id>+<login>@users.noreply.github.com"` (find yours at
-  https://github.com/settings/emails). Turn on the repo's hooks once per clone, and they refuse a
-  commit with a personal email: `git config core.hooksPath .githooks`. Check a branch before its
-  PR with `sh tools/check-emails.sh`.
+- **Commit with your GitHub noreply address** (find it at https://github.com/settings/emails).
+  Enable the repo's commit checks once per clone: `git config core.hooksPath .githooks`.
 - **Every change lands with a test** where one can be written: C++ in `tests/unit` (doctest), UI
   logic in `tests/ui`, whole-app behaviour in `tests/e2e`. A change to how voices sound updates the
   golden audio in `tests/golden` and says why.

@@ -1,7 +1,5 @@
 #!/bin/sh
-# Keeps personal email addresses out of Label's commits (owner, 9 Dec 2026). Commits that are
-# already in the history stay as they are; new ones must use a GitHub noreply address, which
-# you can find at https://github.com/settings/emails (the "...@users.noreply.github.com" one).
+# Checks that commits use GitHub noreply addresses (https://github.com/settings/emails).
 #
 #   tools/check-emails.sh                 check the commits on this branch that main doesn't have
 #   tools/check-emails.sh <range>         check a range, e.g. origin/main..HEAD
@@ -20,7 +18,7 @@ case "$1" in
   --identity)
     found=$(bad "$(git var GIT_AUTHOR_IDENT)" "$(git var GIT_COMMITTER_IDENT)")
     if [ -n "$found" ]; then
-      echo "Commit refused: it would be signed with a personal email ($found)." >&2
+      echo "Commit refused: the author or committer address isn't a noreply address ($found)." >&2
       echo "$fix" >&2
       exit 1
     fi ;;
@@ -28,8 +26,8 @@ case "$1" in
     # Skip the comment lines git adds to the message template.
     found=$(grep -v '^#' "$2" | grep -E -o "$email_re" | grep -E -v "$allowed" | sort -u | tr '\n' ' ')
     if [ -n "$found" ]; then
-      echo "Commit refused: the message contains a personal email ($found)." >&2
-      echo "Co-authors can be credited with their noreply address instead." >&2
+      echo "Commit refused: the message contains an address that isn't a noreply address ($found)." >&2
+      echo "Credit co-authors with their noreply address." >&2
       exit 1
     fi ;;
   *)
@@ -39,7 +37,7 @@ case "$1" in
       found=$(bad "$(git show -s --format='%ae%n%ce%n%B' "$c")")
       if [ -n "$found" ]; then
         echo "$(git show -s --format='%h %s' "$c")" >&2
-        echo "  personal email: $found" >&2
+        echo "  not a noreply address: $found" >&2
         status=1
       fi
     done
@@ -47,7 +45,7 @@ case "$1" in
       echo "Fix before opening the PR: $fix" >&2
       echo "Then rewrite only this branch's commits, e.g. git rebase -r <base> --exec 'git commit --amend --no-edit --reset-author'." >&2
     else
-      echo "No personal emails in $range."
+      echo "All addresses in $range are noreply addresses."
     fi
     exit $status ;;
 esac

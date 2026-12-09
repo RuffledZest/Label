@@ -107,11 +107,11 @@ lands with tests, and is pushed. Order: what a daily user feels first, and what 
    Linux done 30 Nov to 5 Dec 2026 (PRs #6, #7, #10, #11, #13 to #16): Label runs and passes every
    test under WSL (`tools/wsl/linux-e2e.ps1`); a stalled output is reopened; one-file AppImage
    (`tools/package/linux-appimage.sh`, needs glibc 2.38+, WebKitGTK from the system), checked on a
-   clean Ubuntu with no -dev packages. Tried on a friend's real Linux Mint desktop twice: the first
+   clean Ubuntu with no -dev packages. Tried on a real Linux Mint desktop twice: the first
    build showed a white window (fixed: JUCE asked for GTK/WebKitGTK by -dev-only names, patches/juce
    0003); the second played, exported and saved, with dropouts at small buffers (fixed: 2 channels
    at 48 kHz on PipeWire) and no scrolling, probably the touchpad (not yet confirmed). A third build
-   is ready if the friend has time again. **macOS moved to M7** (owner, 5 Dec 2026).
+   is ready for another try. **macOS moved to M7** (owner, 5 Dec 2026).
 
 Owner decisions needed along the way: the isolation design (step 5) and whether to make the repo
 public for macOS CI minutes (step 8).

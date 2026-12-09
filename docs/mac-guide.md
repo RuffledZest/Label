@@ -7,7 +7,7 @@ Read it from top to bottom before building anything. Written 8 Dec 2026.
 
 - **Label** is a DAW where "Vocal" is a track type (UTAU and DiffSinger voices the user brings).
   The owner (RuffledZest) builds it on a Windows PC with Claude Code. Linux runs (tested in WSL and
-  on a friend's Linux Mint). **macOS:** the first Mac build (8 Dec 2026, Apple Silicon, issue #42)
+  on a Linux Mint desktop). **macOS:** the first Mac build (8 Dec 2026, Apple Silicon, issue #42)
   compiled with no changes, and the unit tests are green since #43. Nobody has used the app on a
   Mac yet. It is the open part of milestone M7 (`docs/plan-m7.md`, Part B).
 - **You are an independent contributor.** Nobody assigns you tasks or expects replies by a date.
@@ -22,9 +22,8 @@ Read it from top to bottom before building anything. Written 8 Dec 2026.
 
 - **Never push to `main`.** Work on a branch named `mac/<topic>` and open a pull request to `main`.
   The owner reviews, builds it on Windows, and merges. Keep each PR to one topic.
-- **No personal emails in commits** (owner, 9 Dec 2026): commit with your GitHub noreply address
-  (github.com/settings/emails) and run `git config core.hooksPath .githooks` once, so the hooks
-  refuse a commit with a personal email. `sh tools/check-emails.sh` checks a branch before its PR.
+- **Commit with your GitHub noreply address** (github.com/settings/emails). Run
+  `git config core.hooksPath .githooks` once to enable the repo's commit checks.
 - **Keep Windows and Linux building.** Wrap Mac-only code in `#if JUCE_MAC` (C++) or `if(APPLE)`
   (CMake). Don't change shared behaviour to make the Mac work without saying so in the PR.
 - **CI minutes are rationed** (the account's free allowance; macOS counts 10x). Don't start GitHub
