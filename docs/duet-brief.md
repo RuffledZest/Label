@@ -40,27 +40,60 @@ AGPLv3. Windows comes first; macOS and Linux must keep compiling.
 Read `CLAUDE.md` (root) for the full status and rules, and `docs/context.md` for why each decision
 was made. Don't duplicate them here or anywhere else.
 
-## 3. Where the project stands (27 Nov 2026)
+## 3. Where the project stands (9 Dec 2026)
 
-Version one is M0–M7. The repo goes public after M7, not before.
+**Current milestone:** Release 1.0 in progress (M7 done apart from macOS).
 
-| Milestone | State |
-|---|---|
-| M0 Skeleton, M1 DAW playback, M2 MIDI + mixer, M3 First singing, M4 Vocal editor | Done, accepted by the owner |
-| M5 Pro DAW (`docs/plan-m5.md`) | Steps 1–7 built. Step 1 accepted; **steps 2–7 wait for the owner's review** |
-| M5 step 8: macOS + Linux run, packaging, signing | Not started. Needs a Mac, CI minutes and the owner's decisions |
-| M6 DiffSinger (ONNX Runtime) | Not started |
-| M7 The vocal engine as a VST3/CLAP plugin for other DAWs | Not started |
-
-The last commit on `main` was 24 Oct 2026. Nobody has worked on the project since then.
-
-**Open items for the owner** (things to try, and listening reviews) are in `docs/TESTING-NEXT.md`,
-under "What I need from you" and the open `[ ]` boxes. The demo audio for those reviews is on his
-laptop, not in the repo.
-
-**Pending housekeeping (PC only, not yours):** the `node_modules` folders were deleted on 24 Oct.
-The next PC session updates Node and npm to patched releases, runs `npm audit`, bumps any affected
-packages, and then installs.
+- M6 (DiffSinger) is done: PRs #17-#24 merged, accepted by the owner on 6 Dec 2026. DiffSinger
+  voices sing on vocal tracks through the voice helper, with Microsoft's official ONNX Runtime
+  (telemetry switched off, in the helper only).
+- M7 started on 7 Dec 2026, plan in `docs/plan-m7.md` (PR #25, merged): "Label Vocal", the vocal
+  engine as a VST3/CLAP instrument plugin for other DAWs with its own Vocal Editor (first), and
+  macOS (best effort; no Apple Developer Program for now; a Mac guide for contributors).
+- The owner moved the AI assistant with MCP tools into version one (7 Dec 2026), after the plugin.
+- PR #26 (merged 7 Dec 2026): a ruler range can be removed (a × on hover) and undone; an empty
+  instrument or vocal track shows "+ Add a MIDI clip" / "+ Add notes to sing".
+- Plugin step 1 (PR #27, merged 7 Dec 2026): "Label Vocal" builds as VST3 and CLAP (CMake option
+  `LABEL_BUILD_PLUGIN`, off by default) and sings a test phrase in time with the host.
+- Plugin step 2 (PR #28, merged 7 Dec 2026): the plugin keeps its own notes, lyrics and curves in
+  the host's project (format in `docs/plugin-state.md`); notes come from a MIDI file until the
+  plugin's Vocal Editor (step 4).
+- Plugin step 3 (PR #29, merged 7 Dec 2026): the plugin follows the host's loops, jumps and tempo
+  changes, and Label tells plugins when it is bouncing.
+- Plugin step 4 (PR #30, merged 7 Dec 2026): the plugin's window is Label's own Vocal Editor.
+- Plugin step 5 (PR #31, merged 7 Dec 2026): Label Vocal sings in REAPER, as VST3 and CLAP.
+- AI assistant (PRs #32-#37, merged 7-8 Dec 2026): Label's commands as tools for the user's own AI
+  (Anthropic, or any OpenAI-compatible provider, local models included; the user's key in the
+  system's credential store), a chat panel, LabelMCP for the user's own agent (off until the user
+  allows it), song context with every request, each song keeps its chat, and an evaluation set
+  (`tests/ai-evals`) that checks what a request did to the song.
+- PR #35 (merged 7 Dec 2026): `docs/mac-guide.md`, a guide for Mac contributors.
+- AI assistant done-when (PRs #38-#39, merged 8 Dec 2026): harder evaluation cases, and an outside
+  agent's work kept as one undo step.
+- PR #40 (merged 8 Dec 2026): a crash in the UTAU engine's analysis cache fixed (the vocal engine
+  freed it while a render still used it); `tools/vocal-stress` finds such bugs with
+  AddressSanitizer.
+- PR #41 (merged 8 Dec 2026): README and CONTRIBUTING written for a public repo; CLAUDE.md
+  shortened, its milestone log moved to `docs/history.md`. The repo is still private; the owner
+  decides when it goes public.
+- The owner's friend joined as a collaborator (8 Dec 2026) and built Label on a Mac for the first
+  time (issue #42). PR #43 (merged 8 Dec 2026) fixed what that run found: the voice helper now ends
+  on macOS and Linux, each helper pipe sends one message at a time, and the MP3 tests find LAME on
+  macOS.
+- PRs #44 and #45 (merged 8 Dec 2026): a plugin bounce on a busy PC waits for slow rendering
+  instead of coming out silent; a song opened on another system keeps its voicebank path.
+- The owner chose the stages after M7 (8 Dec 2026), in this order: Release 1.0, Vocal Pro,
+  arranging and editing, mixer and sounds, AI next (`docs/plan-m7.md`, "Decided").
+- PR #46 (merged 8 Dec 2026): the UX pass, all nine items the owner picked (mixer faders in line,
+  zoom buttons, a keyboard-shortcut sheet, clearer labels, each plugin listed once, and more). With
+  it, M7 is done apart from macOS, which goes on alongside with the Mac contributor.
+- Release 1.0 started: its plan is `docs/plan-release.md` (PR #47, merged 8 Dec 2026). PR #48
+  (merged 9 Dec 2026): version 0.9.0, a Windows installer (per-user, no admin), File -> About,
+  `PRIVACY.md` and `CHANGELOG.md`. PR #49 (merged 9 Dec 2026): the end-to-end tests can run against
+  an installed Label. Left for Release 1.0: a test on another Windows PC, the Linux AppImage at
+  0.9.0, and publishing once the owner makes the repo public.
+- PR #50 (open, 9 Dec 2026): `docs/plan-vocal-pro.md` (on that PR's branch), the plan for Vocal
+  Pro, waiting for the owner's answers.
 
 ## 4. What you can and can't do
 
