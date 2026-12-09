@@ -214,8 +214,8 @@ seconds), and DAWs have no standard way to send lyrics. Two ways it is done:
 
 6. **Label builds and runs on a Mac.** CoreAudio, the WebView (WKWebView), plugin hosting (AU,
    VST3, CLAP), the helpers inside the app bundle (`Contents/Helpers`), recording and crash recovery.
-   Nothing can be tested for macOS from the Windows PC, so this needs a Mac: the owner's friend
-   (may join the repo as a collaborator; independent, no tasks can be given) or GitHub's macOS
+   Nothing can be tested for macOS from the Windows PC, so this needs a Mac: a contributor with
+   one (independent, working at their own pace) or GitHub's macOS
    machines (each minute counts ten times against the free allowance).
 7. **The plugin on macOS,** as AU, VST3 and CLAP.
 8. **A DMG,** and signing (below).
@@ -235,7 +235,7 @@ found. Our own build, once the source is back on GitHub, could cover Intel Macs 
   do. An instrument plugin, "Label Vocal": VST3 and CLAP on Windows, AU too on macOS.
 - **The plugin comes first;** macOS is best effort.
 - **No Apple Developer Program for now:** Mac users allow Label by hand; the Mac guide says how.
-- **Mac builds:** the owner's friend, as a contributor to the repo, independent (no tasks given).
+- **Mac builds:** by Mac contributors, independently.
   The repo gets a Mac guide that a person or their Claude can follow alone: build, what to try,
   what to check, how to report or contribute.
 - **Before the plugin, two UI fixes** the owner found (the plugin reuses this UI): a loop range made
@@ -261,7 +261,7 @@ found. Our own build, once the source is back on GitHub, could cover Intel Macs 
   4. Mixer and sounds: sidechain, pre/post sends, LUFS meters, de-esser/gate/saturation/chorus,
      vocal pitch correction, the instrument browser, a drum machine.
   5. AI next: audio analysis for the assistant (tempo, key, chords, melody, stems), audio to notes.
-  macOS goes on alongside, with the owner's friend.
+  macOS goes on alongside, with Mac contributors.
 - **Left to Claude's recommendation** (owner, 7 Dec): the test DAW, Intel Macs, the order.
   - Test DAW on Windows: **REAPER** (hosts VST3 and CLAP, small, its evaluation is free and keeps
     working). No DAW is installed on the PC; installing it is asked first, when the plugin is ready.
@@ -276,9 +276,9 @@ found. Our own build, once the source is back on GitHub, could cover Intel Macs 
 2. **Which DAW(s) to test the plugin in** on Windows (whatever you use or would like it to work in).
 3. **Signing on macOS:** Apple's Developer Program ($99 a year) lets Label be signed and notarized,
    so it opens normally. Without it, every user has to allow it by hand in System Settings
-   (macOS 15 made that harder). Unsigned builds are fine for testing with your friend; the question
+   (macOS 15 made that harder). Unsigned builds are fine for testing; the question
    is for the public release.
-4. **How Mac builds happen:** your friend's MacBook, GitHub's macOS machines (sparing, per the CI
+4. **How Mac builds happen:** a contributor's Mac, GitHub's macOS machines (sparing, per the CI
    budget), or both.
 5. **Intel Macs:** is "UTAU only on Intel Macs, DiffSinger on Apple Silicon" acceptable for version
    one?

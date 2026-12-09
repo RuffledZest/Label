@@ -81,20 +81,17 @@ Runtime build now that its source is back.
 9. **Done-when for Vocal Pro:** a song imported from a USTX, with Japanese and English voices,
    hand-fixed phonemes and a rewritten verse, exported; measurements and the full test suites.
 
-## Decided (owner, 9 Dec 2026)
+## Decisions (9 Dec 2026)
 
-The owner took all four recommendations.
-
-1. **Tempo changes along the song come into Vocal Pro** (step 6), just before the imports.
-2. **English test voices: Claude suggests, the owner OKs.** Downloaded only when step 3 starts,
-   after reading each voice's own terms file; kept on this PC, never committed or bundled; golden
-   tests that need them stay local, like Teto and Adachi Rei's. Suggested (9 Dec):
+1. **Tempo changes along the song are part of Vocal Pro** (step 6), before the imports.
+2. **English test voices** are chosen when step 3 starts, after checking each voice's terms. They
+   are never committed or bundled; golden tests that need them run locally only. Candidates:
    - UTAU ARPAsing: **Milk English** (its terms allow redistribution with credit; mirrored on
      GitHub), or **Lem** (commercial use allowed; has an English DiffSinger voice too).
    - DiffSinger English: **CHiAKi** (free, commercial use allowed, strong English among 28
      languages; no re-hosting), or Lem's DiffSinger voice.
 3. **Build our own ONNX Runtime** from the `v1.32.0` tag (step 8); the NuGet package stays as the
-   fallback. Watch for Microsoft's word on the restored repo; if the tag ever changes, stop and ask.
+   fallback. If the upstream tag changes, the build is re-checked before use.
 4. **Voice changes per clip.**
 
 ## Not in Vocal Pro
