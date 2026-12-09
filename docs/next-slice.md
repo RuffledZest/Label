@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 8 Dec 2026, late evening. A run reads only this file
+Written by the PC session, 9 Dec 2026, early morning. A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -54,14 +54,25 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      instead of coming out silent; a song opened on another system keeps its voicebank path.
    - The owner chose the stages after M7 (8 Dec 2026), in this order: Release 1.0, Vocal Pro,
      arranging and editing, mixer and sounds, AI next (`docs/plan-m7.md`, "Decided").
-   Also set the brief's current milestone line to "M7 (plugin + macOS) in progress".
-   Done when: the heading date reads 8 Dec 2026 and nothing outside §3 changed.
+   - PR #46 (merged 8 Dec 2026): the UX pass, all nine items the owner picked (mixer faders in line,
+     zoom buttons, a keyboard-shortcut sheet, clearer labels, each plugin listed once, and more).
+     With it, M7 is done apart from macOS, which goes on alongside with the Mac contributor.
+   - Release 1.0 started: its plan is `docs/plan-release.md` (PR #47, merged 8 Dec 2026). PR #48
+     (merged 9 Dec 2026): version 0.9.0, a Windows installer (per-user, no admin), File -> About,
+     `PRIVACY.md` and `CHANGELOG.md`. PR #49 (merged 9 Dec 2026): the end-to-end tests can run
+     against an installed Label. Left for Release 1.0: a test on another Windows PC, the Linux
+     AppImage at 0.9.0, and publishing once the owner makes the repo public.
+   - PR #50 (open, 9 Dec 2026): `docs/plan-vocal-pro.md`, the plan for Vocal Pro, waiting for the
+     owner's answers.
+   Also set the brief's current milestone line to "Release 1.0 in progress (M7 done apart from
+   macOS)".
+   Done when: the heading date reads 9 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
 
 - `main` (no pushes), any `pc/*` or `local/*` branch, this file.
 - Code, CMake, CI workflows, `patches/`, `CLAUDE.md`, `docs/TESTING-NEXT.md`, `docs/plan-m5.md`,
-  `docs/plan-m6.md`, `docs/plan-m7.md`.
+  `docs/plan-m6.md`, `docs/plan-m7.md`, `docs/plan-release.md`, `docs/plan-vocal-pro.md`.
 - GitHub Actions runs, issues, JUCE/Tracktion/ONNX Runtime upstream issues, any message to the owner.
 - Topics: ONNX Runtime build work, measurements, anything about the owner's machine or files.
 
