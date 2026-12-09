@@ -226,15 +226,18 @@ juce::var PluginBridge::describe() const
             continue;
 
         const auto alias = p.alias.isNotEmpty() ? p.alias : juce::String ("?");
+        const auto noteStart = tempo.secondsAt (part.score.notes[(size_t) p.source].start);
+        const auto sound = object ({ { "alias", p.alias }, { "lead", noteStart - p.begin }, { "overlap", p.overlap } });
 
         if (auto* existing = phonemes.getReference (p.source).getDynamicObject())
         {
             existing->setProperty ("alias", existing->getProperty ("alias").toString() + " " + alias);
+            existing->getProperty ("sounds").getArray()->add (sound);
             continue;
         }
 
-        const auto noteStart = tempo.secondsAt (part.score.notes[(size_t) p.source].start);
-        phonemes.set (p.source, object ({ { "alias", p.alias }, { "lead", juce::jmax (0.0, noteStart - p.begin) } }));
+        phonemes.set (p.source, object ({ { "alias", p.alias }, { "lead", juce::jmax (0.0, noteStart - p.begin) },
+                                          { "sounds", juce::Array<juce::var> { sound } } }));
     }
 
     juce::Array<juce::var> tempoFlat;
@@ -354,6 +357,13 @@ void PluginBridge::handle (const juce::var& c, std::function<void (juce::var)> r
         part.score.strength = (float) juce::jlimit (0.0, 2.0, number (c["strength"], 1.0));
         vocal.edit ("Auto Pitch", std::move (part), gestureOf (c["gesture"]));
         return reply (ok());
+    }
+
+    if (type == "vocal.sounds")
+    {
+        // The voice's sounds, for the Vocal Editor's sound picker.
+        const auto sounds = vocal.getEngine().describeSounds (vocal.getVoiceFolder());
+        return reply (ok ({ { "kind", sounds["kind"] }, { "sounds", sounds["sounds"] } }));
     }
 
     if (type == "vocal.setVocodersFolder")

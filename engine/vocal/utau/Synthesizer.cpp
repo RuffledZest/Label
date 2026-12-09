@@ -450,8 +450,16 @@ namespace
         double fadeIn = 0, fadeOut = 0; // crossfade lengths at either end
         double consonant = 0;           // seconds that play unstretched
         double skip = 0;                // seconds of the recording left out at its start
+        /** A lead the user changed (SoundEdit::leadMs): the recording's lead (`recordedLead`, from
+            its start to where its vowel lands on the note) plays over `lead` seconds instead,
+            stretched or squeezed, so the consonant starts earlier or later and the vowel still
+            lands on the note. Equal when unchanged. */
+        double lead = 0, recordedLead = 0;
         size_t firstNote = 0, lastNote = 0;
     };
+
+    /** How far a changed lead may squeeze the recording's own (it stays a consonant). */
+    constexpr double maxLeadSqueeze = 4.0;
 
     /** How long a consonant-only sound goes on past the point where its vowel would start. */
     constexpr double consonantTail = 0.03;
@@ -478,7 +486,7 @@ namespace
         // still lands on the note. Played from the start instead, the lead-in left over (the
         // previous vowel of a VCV sound such as "i ずぃ") would be sung on this note's pitch:
         // "amazing" came out as "ama-i-zing" with a crack on the extra "i".
-        struct Timing { double pre, overlap, skip; };
+        struct Timing { double pre, overlap, skip, recordedPre; };
         std::vector<Timing> timing;
 
         for (size_t u = 0; u < units.size(); ++u)
@@ -521,7 +529,32 @@ namespace
                 }
             }
 
-            timing.push_back ({ std::max (0.0, pre), std::max (0.0, overlap), skip });
+            timing.push_back ({ std::max (0.0, pre), std::max (0.0, overlap), skip, std::max (0.0, pre) });
+        }
+
+        // The user's edits (the Vocal Editor's phoneme strip), on top of the automatic timing. A
+        // lead never reaches back past the previous note's start; a sound with no lead of its own
+        // (a plain vowel) has no consonant to stretch, so its lead stays. A crossfade stays
+        // within the sound's lead.
+        for (size_t u = 0; u < units.size(); ++u)
+        {
+            const auto& sounds = phrase[units[u].firstNote].sounds;
+
+            if (sounds.empty())
+                continue;
+
+            const auto& edit = sounds.front();
+            auto& t = timing[u];
+
+            if (edit.leadMs != 0 && t.pre >= 0.005)
+            {
+                const auto latest = u > 0 ? anchor[u] - anchor[u - 1] - 0.01 : 1.0;
+                const auto wanted = t.pre + edit.leadMs / 1000.0;
+                t.pre = juce::jlimit (t.pre / maxLeadSqueeze, std::max (t.pre, latest), wanted);
+            }
+
+            if (edit.overlapMs != 0)
+                t.overlap = juce::jlimit (0.0, std::max (0.005, t.pre), t.overlap + edit.overlapMs / 1000.0);
         }
 
         for (size_t u = 0; u < units.size(); ++u)
@@ -538,6 +571,8 @@ namespace
 
             const auto start = anchor[u];
             p.begin = start - timing[u].pre;
+            p.lead = timing[u].pre;
+            p.recordedLead = timing[u].recordedPre;
             p.fadeIn = std::max (0.005, timing[u].overlap);
 
             if (u + 1 < units.size())
@@ -576,9 +611,14 @@ namespace
     {
         const auto length = p.sound->lengthMs / 1000.0;
         const auto available = length - p.skip;
-        const auto into = t - p.begin;
+        auto into = t - p.begin;
+
+        // A changed lead: the recording's lead plays over the new one, the rest follows as before.
+        if (p.lead != p.recordedLead && p.lead > 0)
+            into = into < p.lead ? into * (p.recordedLead / p.lead) : into - (p.lead - p.recordedLead);
+
         const auto consonant = std::min (p.consonant, available);
-        const auto needed = p.end - p.begin;
+        const auto needed = p.end - p.begin - (p.lead - p.recordedLead); // in the recording's time, as `into`
 
         double source = into;
 
@@ -699,7 +739,8 @@ RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, const 
         return {}; // cancelled
 
     for (size_t u = 0; u < units.size(); ++u)
-        result.phonemes.push_back ({ units[u].firstNote, units[u].oto != nullptr ? units[u].alias : juce::String(), placed[u].begin });
+        result.phonemes.push_back ({ units[u].firstNote, units[u].oto != nullptr ? units[u].alias : juce::String(), placed[u].begin,
+                                     u > 0 ? placed[u].fadeIn : 0.0 });
 
     int bins = 0, fftSize = 0;
     for (const auto& p : placed)

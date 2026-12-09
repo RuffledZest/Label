@@ -1,0 +1,62 @@
+// The Sounds lane's edits and the sound picker's list (ui/src/vocal/sounds.ts). Run: node --test tests/ui
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { editsOf, rankSounds, withSoundEdit, withoutSoundEdits } from "../../ui/src/vocal/sounds.ts";
+
+const note = { pitch: 60, start: 0, length: 1, velocity: 100, lyric: "か" };
+
+test("an edit is kept with the lyric it was made for", () => {
+  const edited = withSoundEdit(note, 0, { sound: "a か" });
+  assert.deepEqual(edited.sounds, [{ sound: "a か" }]);
+  assert.equal(edited.soundsFor, "か");
+  assert.deepEqual(editsOf(edited), [{ sound: "a か" }]);
+
+  // Another lyric: the old edits no longer apply.
+  assert.deepEqual(editsOf({ ...edited, lyric: "さ" }), []);
+  // And editing that note starts again from automatic.
+  assert.deepEqual(withSoundEdit({ ...edited, lyric: "さ" }, 0, { lead: 10 }).sounds, [{ lead: 10 }]);
+});
+
+test("parts merge, and a part set back to nothing is automatic again", () => {
+  let n = withSoundEdit(note, 0, { sound: "か", lead: 12.34 });
+  n = withSoundEdit(n, 0, { overlap: -8 });
+  assert.deepEqual(n.sounds, [{ sound: "か", lead: 12.3, overlap: -8 }]);
+
+  n = withSoundEdit(n, 0, { sound: "", lead: 0 });
+  assert.deepEqual(n.sounds, [{ overlap: -8 }]);
+
+  n = withSoundEdit(n, 0, null);
+  assert.equal(n.sounds, undefined);
+  assert.equal(n.soundsFor, undefined);
+  assert.deepEqual(n, note);
+});
+
+test("a later sound's edit keeps earlier sounds automatic, and trailing automatic sounds are dropped", () => {
+  const word = { ...note, lyric: "sweet" };
+  let n = withSoundEdit(word, 2, { lead: 20 });
+  assert.deepEqual(n.sounds, [{}, {}, { lead: 20 }]);
+  n = withSoundEdit(n, 0, { sound: "す" });
+  assert.deepEqual(n.sounds, [{ sound: "す" }, {}, { lead: 20 }]);
+  n = withSoundEdit(n, 2, null);
+  assert.deepEqual(n.sounds, [{ sound: "す" }]);
+});
+
+test("offsets stay within two seconds", () => {
+  assert.deepEqual(withSoundEdit(note, 0, { lead: 99999, overlap: -99999 }).sounds, [{ lead: 2000, overlap: -2000 }]);
+});
+
+test("withoutSoundEdits leaves the rest of the note alone", () => {
+  const edited = { ...withSoundEdit(note, 0, { lead: 5 }), glide: 0.1 };
+  assert.deepEqual(withoutSoundEdits(edited), { ...note, glide: 0.1 });
+});
+
+test("the picker lists the closest sounds first", () => {
+  const bank = ["あ", "- か", "a か", "か", "かC5", "i か", "さ", "a さ", "ka"];
+  assert.deepEqual(rankSounds(bank, "", "a か", "ka").slice(0, 5), ["a か", "- か", "か", "i か", "かC5"]);
+  // The typed lyric comes next ("ka" itself), then the rest in the voice's order.
+  assert.deepEqual(rankSounds(bank, "", "a か", "ka").slice(5), ["ka", "あ", "さ", "a さ"]);
+  // A search filters, case-insensitively.
+  assert.deepEqual(rankSounds(bank, "A ", "a か", "ka"), ["a か", "a さ"]);
+  assert.deepEqual(rankSounds(bank, "KA", "", ""), ["ka"]);
+  assert.equal(rankSounds(bank, "", "", "", 3).length, 3);
+});

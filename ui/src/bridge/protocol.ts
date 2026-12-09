@@ -81,6 +81,8 @@ export type Command =
   | { type: "vocal.vocodersFolder" }
   /** The lyrics' language: Japanese, or English sung with the voicebank's Japanese sounds. */
   | { type: "vocal.setLanguage"; trackId: Id; language: "ja" | "en" }
+  /** The track's voice's sounds, for the Vocal Editor's sound picker (the plugin ignores trackId). */
+  | { type: "vocal.sounds"; trackId: Id }
   /** Auto-pitch strength, 0 (flat) .. 1 (default) .. 2. A slider drag sends a gesture. */
   | { type: "vocal.setExpression"; trackId: Id; strength: number; gesture?: Gesture }
   /** Replaces one Vocal Editor curve of a clip (one undo step named by `action`). */
@@ -302,7 +304,30 @@ export type Note = {
   vibratoDelay?: number;
   /** Seconds the pitch takes to move into this note. */
   glide?: number;
+  /** The sounds this note starts, picked or retimed in the Sounds lane: one entry per sound, in time
+      order (several for an English word). They apply while the note's lyric is `soundsFor`. */
+  sounds?: SoundEdit[];
+  soundsFor?: string;
 };
+
+/** One sound of a note as edited; anything left out is automatic. */
+export type SoundEdit = {
+  /** The voicebank sound (alias) to sing. */
+  sound?: string;
+  /** Milliseconds added to how long the sound starts before its note (+ earlier). */
+  lead?: number;
+  /** Milliseconds added to its crossfade with the sound before. */
+  overlap?: number;
+};
+
+/** A rendered sound: its alias ("" if the voice had nothing for the lyric), seconds it begins before
+    its note (negative: after the note's start, as in the later sounds of an English word), and
+    seconds it crossfades with the sound before. */
+export type SungSound = { alias: string; lead: number; overlap: number };
+
+/** The sounds a note starts, once rendered: `alias` and `lead` for the first (all aliases joined),
+    `sounds` for each. */
+export type NotePhonemes = { alias: string; lead: number; sounds?: SungSound[] };
 
 /** The Vocal Editor's curves. pitch: cents added to the automatic pitch line; volume: dB;
     the others -1..1 (gender: negative younger/brighter, positive deeper). */
@@ -477,7 +502,7 @@ export type VocalState = {
   view: string;
   /** Per clip id, per note index: the voicebank sound the note starts and how many seconds
       before the note it begins. Missing until the note's phrase has rendered. */
-  phonemes: Record<Id, ({ alias: string; lead: number } | null)[]>;
+  phonemes: Record<Id, (NotePhonemes | null)[]>;
 };
 
 /** What the Label Vocal plugin's window shows: its one part (notes and curves in beats from the
@@ -491,7 +516,7 @@ export type LabelVocalState = Omit<VocalState, "phonemes" | "expression"> & {
   /** Auto-pitch strength, 0..2. */
   expression: number;
   /** Per note index: the sound it starts, once rendered. */
-  phonemes: ({ alias: string; lead: number } | null)[];
+  phonemes: (NotePhonemes | null)[];
   /** Flat [beat, bpm, ...]: the rendered view and playhead are in seconds at this tempo. */
   tempo: number[];
   timeSignature: [number, number];
@@ -585,6 +610,7 @@ export type Replies = {
   "ai.call": { result: AiToolResult };
   "ai.chat": { entries: AiSavedEntry[] };
   "vocal.importMidi": { notes?: number; cancelled?: boolean };
+  "vocal.sounds": { kind: "utau" | "diffsinger" | "none"; sounds: string[] };
 };
 
 type ReplyPayload<T extends Command["type"]> = T extends keyof Replies ? Replies[T] : Record<string, never>;

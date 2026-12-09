@@ -31,6 +31,7 @@ struct ScoreNote
     int velocity = 100;             // 1..127 (100 sings at full level, as in Label's piano roll)
     juce::String lyric;             // empty: sings defaultLyric
     NoteExpression expression;      // negative values: automatic
+    SoundEdits sounds;              // the Vocal Editor's sound edits (empty: automatic)
 
     double end() const              { return start + length; }
     bool operator== (const ScoreNote&) const = default;
@@ -58,7 +59,7 @@ Score tidied (Score);
 /** The score as project.json writes a vocal clip:
 
         "notes":  [ { "pitch", "start", "length", "velocity", "lyric"?, "vibratoDepth"?, "vibratoRate"?,
-                      "vibratoDelay"?, "glide"? }, ... ]          (beats; absent = automatic)
+                      "vibratoDelay"?, "glide"?, "sounds"?, "soundsFor"? }, ... ]   (beats; absent = automatic)
         "curves": { "pitch": [beat, value, beat, value, ...], ... }   (only curves with points)
         "expression": auto-pitch strength
 

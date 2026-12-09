@@ -88,6 +88,9 @@ namespace
                 if (value >= 0)
                     set (n, name, value);
 
+            // Sounds picked or retimed in the Vocal Editor (absent = automatic).
+            vocal::writeSoundEdits (vocals::soundEditsOf (*note), *n.getDynamicObject());
+
             notes.add (n);
         }
 
@@ -727,8 +730,11 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                                         vocals::setLyric (*note, n["lyric"].toString(), nullptr);
 
                                     if (note != nullptr)
+                                    {
                                         vocals::setExpression (*note, { (float) number (n, "vibratoDepth", -1.0), (float) number (n, "vibratoRate", -1.0),
                                                                         (float) number (n, "vibratoDelay", -1.0), (float) number (n, "glide", -1.0) }, nullptr);
+                                        vocals::setSoundEdits (*note, vocal::readSoundEdits (n), nullptr);
+                                    }
                                 }
                             }
 

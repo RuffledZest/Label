@@ -94,6 +94,18 @@ Runtime build now that its source is back.
    fallback. If the upstream tag changes, the build is re-checked before use.
 4. **Voice changes per clip.**
 
+## Progress
+
+- **Step 1, UTAU part (9 Dec 2026):** the Sounds lane in the Vocal Editor. Each note's sounds are
+  shown where they start; a sound can be picked from the voice's list, its start dragged earlier or
+  later (the recording's lead is stretched or squeezed, so the vowel stays on the note) and its
+  crossfade with the sound before changed. Edits are offsets on top of the automatic timing, kept
+  per sound (an English word has several) with the lyric they were made for; a note with a new lyric
+  sings automatically. Saved in `project.json` notes (`sounds`, `soundsFor`: an optional field, so
+  no version change) and in the Label Vocal plugin's state. Tests: `tests/unit/SoundEditTests.cpp`,
+  `tests/ui/sounds.test.ts`, `tests/e2e/sounds-test.mjs`.
+- **Step 1, DiffSinger part:** next (phonemes from the voice's set, and their lengths).
+
 ## Not in Vocal Pro
 
 Pitch smart handles, vocal modes and AI retakes, GPU rendering, audio to notes (stage 5, "AI next"),

@@ -1,4 +1,5 @@
 #include "vocal/utau/Voicebank.h"
+#include <unordered_set>
 #include "vocal/utau/TextEncoding.h"
 
 namespace label::vocal
@@ -102,6 +103,18 @@ void Voicebank::readPrefixMap (const juce::String& text)
         if (note >= 0)
             affixes[(size_t) note] = { parts[1], parts[2] };
     }
+}
+
+juce::StringArray Voicebank::aliases() const
+{
+    juce::StringArray list;
+    std::unordered_set<std::string> seen;
+
+    for (const auto& e : entries)
+        if (e.alias.isNotEmpty() && seen.insert (e.alias.toStdString()).second)
+            list.add (e.alias);
+
+    return list;
 }
 
 const OtoEntry* Voicebank::find (const juce::String& alias) const

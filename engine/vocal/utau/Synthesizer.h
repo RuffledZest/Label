@@ -85,6 +85,7 @@ struct SungPhoneme
     size_t note = 0;        // index into the phrase
     juce::String alias;     // the voicebank sound ("- か", "a き"); empty if the bank had nothing
     double begin = 0;       // where the sound starts on the timeline (before the note by its preutterance)
+    double overlap = 0;     // seconds it crossfades with the sound before
 };
 
 /** A rendered phrase: mono audio at voiceSampleRate, whose first sample plays at `start`
