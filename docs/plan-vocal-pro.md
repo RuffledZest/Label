@@ -52,7 +52,7 @@ Runtime build now that its source is back.
      Label already has the CMU dictionary), then VCCV/CVVC if a bank to test with is found.
    - English DiffSinger voices: English words to the voice's phonemes through the same dictionary.
    - Done when: an English bank and an English DiffSinger voice sing a line with no Japanese accent,
-     with golden tests. Needs voices to test with (question 2).
+     with golden tests. Test voices: see "Decided" (2).
 4. **Voice changes mid-track.** A clip can choose its own voice (default: the track's); the clip
    shows which. Today a track's notes become phrases wherever there's a gap
    (`splitPhrases`), across clips, and a track renders with one singer (`TrackRenderer::setScore`):
@@ -62,31 +62,40 @@ Runtime build now that its source is back.
 5. **DiffSinger auditions.** While dragging a note, play it fast: a one-note render at the lowest
    quality in the voice helper, cached per pitch and lyric; if it takes too long (more than about
    300 ms) play a soft tone at the note's pitch instead, so dragging never waits.
-6. **Imports: MIDI, UST, USTX.** File → Import… for all three into a new vocal track.
+6. **Tempo changes along the song** (brought forward from the next stage, owner 9 Dec). The song
+   gets a tempo map (Tracktion's tempo sequence) instead of one `project.bpm`: add, move and delete
+   tempo changes on a lane under the ruler; the ruler, grid, snapping and the transport's BPM
+   readout follow it. Vocal rendering already converts beats to seconds through
+   `vocal::TempoMap` (the plugin's), so the app feeds it the song's map. `project.json` gets a
+   migration (one tempo becomes a one-entry map).
+   - Done when: a song with tempo changes plays, records, exports and reopens with vocals, MIDI and
+     automation on the beat; golden-audio test for a vocal phrase across a tempo change.
+7. **Imports: MIDI, UST, USTX.** File → Import… for all three into a new vocal track.
    MIDI: notes, lyrics (where the file has them) and tempo. UST (UTAU's own, Shift-JIS) and USTX
    (OpenUtau's, YAML): notes, lyrics, tempo, and the voice if it's on this PC. Read from the formats
-   as documented and as files show them; no code copied. Tempo changes need question 1.
+   as documented and as files show them; no code copied. Tempo changes go into step 6's tempo map.
    - Done when: a UST and a USTX made in UTAU/OpenUtau (with tempo changes) sound right in Label.
-7. **Our own ONNX Runtime build** (question 3): from the source at the `v1.32.0` tag, with
+8. **Our own ONNX Runtime build** (decided: build it): from the source at the `v1.32.0` tag, with
    telemetry compiled out (`--no_telemetry`), for Windows first. Same outputs as the package on our
    DiffSinger golden tests; the package stays as the fallback. A long build: only with the PC free.
-8. **Done-when for Vocal Pro:** a song imported from a USTX, with Japanese and English voices,
+9. **Done-when for Vocal Pro:** a song imported from a USTX, with Japanese and English voices,
    hand-fixed phonemes and a rewritten verse, exported; measurements and the full test suites.
 
-## Questions for the owner
+## Decided (owner, 9 Dec 2026)
 
-1. **Tempo changes.** UST, USTX and MIDI files often change tempo, and Label has one tempo per song.
-   Recommended: **bring "tempo changes along the song" forward from the next stage into Vocal Pro**,
-   just before the imports (it was already the first gap you felt, and imports are only right with
-   it). Otherwise: import at the file's first tempo and say so.
-2. **English voices to test with.** Label never ships voices, so native English needs voices on this
-   PC: one English UTAU bank (ARPAsing) and one English DiffSinger voice. You pick, or I suggest a
-   few with their terms and download only the ones you OK (as with Adachi Rei DS).
-3. **Our own ONNX Runtime.** Recommended: build from the `v1.32.0` tag now (it's the exact commit
-   our package was made from, so we only remove telemetry, nothing else changes), keep the package
-   as the fallback, and watch for Microsoft's word on the restored repo. Or: wait for that word first.
-4. **Voice changes: per clip** (recommended: simple to see and edit) or per range of notes inside a
-   clip (finer, but harder to see which voice sings what).
+The owner took all four recommendations.
+
+1. **Tempo changes along the song come into Vocal Pro** (step 6), just before the imports.
+2. **English test voices: Claude suggests, the owner OKs.** Downloaded only when step 3 starts,
+   after reading each voice's own terms file; kept on this PC, never committed or bundled; golden
+   tests that need them stay local, like Teto and Adachi Rei's. Suggested (9 Dec):
+   - UTAU ARPAsing: **Milk English** (its terms allow redistribution with credit; mirrored on
+     GitHub), or **Lem** (commercial use allowed; has an English DiffSinger voice too).
+   - DiffSinger English: **CHiAKi** (free, commercial use allowed, strong English among 28
+     languages; no re-hosting), or Lem's DiffSinger voice.
+3. **Build our own ONNX Runtime** from the `v1.32.0` tag (step 8); the NuGet package stays as the
+   fallback. Watch for Microsoft's word on the restored repo; if the tag ever changes, stop and ask.
+4. **Voice changes per clip.**
 
 ## Not in Vocal Pro
 
