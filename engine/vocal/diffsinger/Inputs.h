@@ -93,6 +93,8 @@ struct Phonemized
     /** Notes whose lyric the voice can't sing, with what it didn't know (by the note's index in
         the phrase). Such a word is sung as silence rather than guessed. */
     std::vector<std::pair<int, std::string>> unrecognised;
+    /** Per word (Phone::word): the note it starts on (its lyric's note). */
+    std::vector<int> wordNotes;
 };
 
 /** How long before the first note the duration model is told the phrase starts (OpenUtau's
@@ -103,8 +105,23 @@ constexpr double leadInSeconds = 0.5;
     its notes. A note whose lyric starts with "+" continues the word before it; each vowel starts
     a note (in consonant-glide-vowel, "kwa", the glide does), extra vowels stay on the last note,
     extra notes hold the last vowel. A lyric the dictionary doesn't have is read as phonemes
-    ("k a"), as OpenUtau does. Timings are left at 0: see fitTimings. */
+    ("k a"), as OpenUtau does. Timings are left at 0: see fitTimings.
+
+    A word spelled by hand in the Vocal Editor (the first sound edit of its first note: its
+    phonemes, space-separated, VocalNote::sounds) is sung with that spelling, if the voice knows
+    every phoneme in it; otherwise the dictionary's spelling is used. */
 Phonemized phonemize (const Phrase&, const Dictionary&);
+
+/** Which note of the phrase each phoneme is shown under in the Vocal Editor: a vowel under its
+    own note, a consonant under the note of the vowel after it (the "k" of く under く, though it is
+    timed at the end of the note before), the consonants after the phrase's last vowel under the
+    last note. phones[0], the opening silence: -1. */
+std::vector<int> shownOn (const Phonemized&);
+
+/** The user's timing edits, after fitTimings: the k-th phoneme shown under a note (shownOn, in
+    order) starts its edit's leadMs earlier (+) or later (-), and the phoneme before it ends
+    there. Every phoneme keeps at least one frame. */
+void applyTimingEdits (Phonemized&, const Phrase&, double frameSeconds);
 
 /** The duration model's inputs for a phonemized phrase (all [1, n] arrays). */
 struct DurationInputs

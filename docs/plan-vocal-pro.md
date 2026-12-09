@@ -1,8 +1,7 @@
 # Vocal Pro: plan (9 Dec 2026)
 
-The second stage after M7 (owner, 8 Dec; `docs/plan-m7.md` "Decided"): the singing side of Label
-grows from "it sings" to what a Synthesizer V or OpenUtau user expects day to day. The list is the
-owner's: phoneme editing and timing, a whole-song lyrics panel, voice changes mid-track, UST/USTX
+The second stage after M7 (`docs/plan-m7.md` "Decided"): the singing side of Label
+grows from "it sings" to what a Synthesizer V or OpenUtau user expects day to day: phoneme editing and timing, a whole-song lyrics panel, voice changes mid-track, UST/USTX
 import, MIDI import with tempo changes, DiffSinger auditions, native English, and our own ONNX
 Runtime build now that its source is back.
 
@@ -62,7 +61,7 @@ Runtime build now that its source is back.
 5. **DiffSinger auditions.** While dragging a note, play it fast: a one-note render at the lowest
    quality in the voice helper, cached per pitch and lyric; if it takes too long (more than about
    300 ms) play a soft tone at the note's pitch instead, so dragging never waits.
-6. **Tempo changes along the song** (brought forward from the next stage, owner 9 Dec). The song
+6. **Tempo changes along the song** (brought forward from the next stage, 9 Dec). The song
    gets a tempo map (Tracktion's tempo sequence) instead of one `project.bpm`: add, move and delete
    tempo changes on a lane under the ruler; the ruler, grid, snapping and the transport's BPM
    readout follow it. Vocal rendering already converts beats to seconds through
@@ -104,7 +103,18 @@ Runtime build now that its source is back.
   sings automatically. Saved in `project.json` notes (`sounds`, `soundsFor`: an optional field, so
   no version change) and in the Label Vocal plugin's state. Tests: `tests/unit/SoundEditTests.cpp`,
   `tests/ui/sounds.test.ts`, `tests/e2e/sounds-test.mjs`.
-- **Step 1, DiffSinger part:** next (phonemes from the voice's set, and their lengths).
+- **Step 1, DiffSinger part (9 Dec 2026):** the same lane for DiffSinger voices. Each phoneme is
+  its own block under the note it leads into; dragging one moves where it starts (the phoneme
+  before it ends there; each keeps at least a frame), applied after the duration model's timing.
+  Clicking one spells its whole word from the voice's phoneme set (an editor lists them and names
+  any the voice doesn't have); a word spelled by hand is sung that way if the voice knows every
+  phoneme. The edits travel to the voice helper with each note (`sounds`, an optional field of
+  the request, so helper protocol version 1 stays). No crossfades for DiffSinger. Tests:
+  `DiffSingerInputsTests` (spelling, shownOn, timing edits), `tests/ui/sounds.test.ts`, and the
+  e2e suite's DiffSinger part with a real voice (`LABEL_TEST_DS_VOICE`).
+- **Step 1 done-when** (fixing a word by hand on Teto and Adachi Rei DS, saved, reopened, exported
+  the same, golden tests): the synthetic test voice covers UTAU in the unit and e2e tests; a
+  listening check with Teto and Adachi Rei DS is still to do.
 
 ## Not in Vocal Pro
 

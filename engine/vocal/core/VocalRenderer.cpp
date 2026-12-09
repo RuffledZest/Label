@@ -1,4 +1,5 @@
 #include "vocal/core/VocalRenderer.h"
+#include <algorithm>
 
 namespace label::vocal
 {
@@ -121,7 +122,7 @@ std::shared_ptr<const Voicebank> VocalEngine::getVoicebank (const juce::File& fo
     return bank;
 }
 
-juce::var VocalEngine::describeSounds (const juce::File& folder)
+juce::var VocalEngine::describeSounds (const juce::File& folder, const juce::String& language)
 {
     auto* o = new juce::DynamicObject();
     juce::var result (o);
@@ -130,7 +131,41 @@ juce::var VocalEngine::describeSounds (const juce::File& folder)
     if (folder == juce::File() || ! folder.isDirectory())
         o->setProperty ("kind", "none");
     else if (isDiffSinger (folder))
+    {
         o->setProperty ("kind", "diffsinger");
+        juce::String error;
+
+        if (auto voice = getDiffSingerVoice (folder, language, error))
+        {
+            // The phonemes as a user types them: "aa" for "en/aa" in a multi-language voice, and
+            // only those of the lyrics' language there.
+            const auto& dictionary = voice->phonemizer().dictionary;
+            const auto prefix = dictionary.language.empty() ? std::string() : dictionary.language + "/";
+            std::vector<std::string> vowels, others;
+
+            for (const auto& [symbol, kind] : dictionary.symbols)
+            {
+                if (! prefix.empty() && symbol.find ('/') != std::string::npos && symbol.rfind (prefix, 0) != 0)
+                    continue;
+
+                const auto bare = symbol.substr (symbol.find ('/') == std::string::npos ? 0 : symbol.find ('/') + 1);
+                (kind == diffsinger::SymbolKind::vowel ? vowels : others).push_back (bare);
+            }
+
+            for (auto* list : { &vowels, &others })
+            {
+                std::sort (list->begin(), list->end());
+                list->erase (std::unique (list->begin(), list->end()), list->end());
+
+                for (const auto& s : *list)
+                    sounds.add (juce::String::fromUTF8 (s.c_str()));
+            }
+        }
+        else
+        {
+            o->setProperty ("error", error);
+        }
+    }
     else
     {
         juce::String error;
@@ -461,7 +496,8 @@ void TrackRenderer::publish()
 
                 for (const auto& p : audio->phonemes)
                     if (p.note < w.phrase.size())
-                        nextPhonemes.push_back ({ w.phrase[p.note].source, p.alias, w.start + p.begin, p.overlap });
+                        nextPhonemes.push_back ({ w.phrase[p.note].source, p.alias, w.start + p.begin, p.overlap,
+                                                  p.word >= 0 && (size_t) p.word < w.phrase.size() ? w.phrase[(size_t) p.word].source : -1 });
             }
         }
     }

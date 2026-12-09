@@ -141,9 +141,27 @@ Phonemized phonemize (const Phrase& notes, const Dictionary& dictionary)
     for (size_t w = 0; w < words.size(); ++w)
     {
         const auto [firstNote, endNote] = words[w];
+        out.wordNotes.push_back ((int) firstNote);
         auto [symbols, rejected] = continuesWord (notes[firstNote])
                                        ? std::pair<std::vector<std::string>, std::vector<std::string>> { {}, { "+" } }
                                        : spellWord (notes[firstNote].lyric, dictionary);
+
+        // Spelled by hand: used if the voice knows every phoneme of it.
+        if (const auto& edits = notes[firstNote].sounds; ! continuesWord (notes[firstNote]) && ! edits.empty() && edits.front().sound.isNotEmpty())
+        {
+            std::vector<std::string> own;
+            bool known = true;
+
+            for (const auto& symbol : splitSpaces (edits.front().sound))
+            {
+                const auto s = dictionary.spell (symbol);
+                known = known && s.has_value();
+                if (s) own.push_back (*s);
+            }
+
+            if (known && ! own.empty())
+                symbols = std::move (own), rejected.clear();
+        }
 
         if (! rejected.empty())
             out.unrecognised.push_back ({ (int) firstNote, joined (rejected) });
@@ -191,6 +209,52 @@ Phonemized phonemize (const Phrase& notes, const Dictionary& dictionary)
 
     out.groups[0].position = out.groups.size() > 1 ? out.groups[1].position - leadInSeconds : notes.front().start - leadInSeconds;
     return out;
+}
+
+std::vector<int> shownOn (const Phonemized& p)
+{
+    std::vector<int> shown (p.phones.size(), -1);
+    auto next = p.groups.back().note;
+
+    for (auto i = p.phones.size(); i-- > 1;)
+    {
+        const auto own = p.groups[(size_t) p.phones[i].group].note;
+
+        if (p.phones[i].vowel && own >= 0)
+            next = own;
+
+        shown[i] = std::max (0, p.phones[i].vowel ? own : next);
+    }
+
+    return shown;
+}
+
+void applyTimingEdits (Phonemized& p, const Phrase& notes, double frameSeconds)
+{
+    requireFrames (frameSeconds);
+    const auto shown = shownOn (p);
+    std::map<int, size_t> count; // phonemes seen so far under each note
+
+    for (size_t i = 1; i < p.phones.size(); ++i)
+    {
+        const auto note = shown[i];
+        const auto k = count[note]++;
+
+        if (note < 0 || (size_t) note >= notes.size() || k >= notes[(size_t) note].sounds.size())
+            continue;
+
+        const auto lead = notes[(size_t) note].sounds[k].leadMs / 1000.0;
+
+        if (lead == 0)
+            continue;
+
+        auto& phone = p.phones[i];
+        auto& before = p.phones[i - 1];
+        const auto earliest = before.start + frameSeconds, latest = phone.end - frameSeconds;
+
+        if (earliest <= latest)
+            phone.start = before.end = std::clamp (phone.start - lead, earliest, latest);
+    }
 }
 
 std::vector<int64_t> tokenize (const std::vector<std::string>& symbols, const Dictionary& dictionary)

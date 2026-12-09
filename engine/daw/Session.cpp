@@ -1306,7 +1306,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (vocal == nullptr)
             return reply (fail ("That vocal track no longer exists."));
 
-        const auto sounds = vocalEngine->describeSounds (vocal->getVoiceFolder());
+        const auto sounds = vocalEngine->describeSounds (vocal->getVoiceFolder(), vocal->getLanguage());
         return reply (ok ({ { "kind", sounds["kind"] }, { "sounds", sounds["sounds"] } }));
     }
 
@@ -2754,7 +2754,12 @@ juce::var Session::describeVocal (te::AudioTrack& track)
         // An English note sings several sounds ("す うぃ と"): "alias" lists them together, "lead"
         // is the first one's, "sounds" has each.
         const auto noteStart = note->getEditTimeRange (*ref.clip).getStart().inSeconds();
-        const auto sound = object ({ { "alias", p.alias }, { "lead", noteStart - p.begin }, { "overlap", p.overlap } });
+        auto sound = object ({ { "alias", p.alias }, { "lead", noteStart - p.begin }, { "overlap", p.overlap } });
+
+        // A DiffSinger phoneme's word: the index of the word's first note, when it's in this clip.
+        if (p.wordSource >= 0)
+            if (const auto word = vocals::sourceOf (track, p.wordSource); word.clip == ref.clip)
+                sound.getDynamicObject()->setProperty ("word", word.index);
 
         if (auto* existing = list[ref.index].getDynamicObject())
         {

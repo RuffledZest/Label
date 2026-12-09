@@ -163,5 +163,76 @@ await app.send({
 check("a note whose lyric changed sings its new lyric, not the picked sound", await settle((s) => phonemesOf(s)[1].alias === "た"));
 
 await key("Escape", "Escape", 27);
+
+// ---- A DiffSinger voice: each phoneme shown, moved, and a word spelled by hand ----------------
+// Needs a real DiffSinger voice the user installed (never in the repository), with its own vocoder:
+// LABEL_TEST_DS_VOICE=<voice folder>.
+const dsVoice = process.env.LABEL_TEST_DS_VOICE;
+if (!dsVoice) console.log("SKIP  DiffSinger part (set LABEL_TEST_DS_VOICE to a DiffSinger voice folder)");
+else {
+  await app.send({ type: "project.new", discardChanges: true });
+  await app.send({ type: "tempo.set", bpm: 120 });
+  const ds = await app.send({ type: "track.add", kind: "vocal" });
+  const set = await app.send({ type: "vocal.setVoice", trackId: ds.id, path: dsVoice });
+  check("the DiffSinger voice loads", set.ok && set.kind === "diffsinger", JSON.stringify(set));
+  const dsClip = await app.send({ type: "clip.addMidi", trackId: ds.id, start: 1, length: 4 });
+  await app.send({ type: "clip.setNotes", id: dsClip.id, action: "Notes",
+    notes: ["か", "さ"].map((lyric, i) => ({ pitch: 64 + 2 * i, start: i * 2, length: 2, velocity: 100, lyric })) });
+  const sung = (s) => phonemesOf(s).map((p) => (p?.sounds ?? []).map((x) => x.alias).join(" "));
+  check("it sings, each phoneme listed under its note", await settle((s) => sung(s).join(" | ") === "k a | s a", 180000), JSON.stringify(sung(await state())));
+
+  const dsBox = await rect(`[data-clip-id="${dsClip.id}"]`);
+  await dblclick(dsBox.left + 30, dsBox.top + 30);
+  await waitFor(async () => (await rect(".pr-lane-tabs")) !== null, 5000);
+  const dsTab = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.pr-lane-tabs [role=tab]')].find(b => b.textContent === 'Sounds')?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  check("a DiffSinger voice has a Sounds lane too", dsTab !== null);
+  if (dsTab) await click(dsTab.left + 10, dsTab.top + 8);
+  check("the lane shows each phoneme", await waitFor(async () => (await blockNames()) === "k a s a", 5000), await blockNames());
+  check("with no crossfade handles", await app.evaluate(`document.querySelectorAll('.pr-sound-fade-handle').length === 0`));
+
+  // Drag the "s" of さ 12 px earlier: the "a" before it ends there.
+  const before = phonemesOf(await state());
+  const sBlock = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.pr-sound')].filter(b => b.querySelector('.pr-sound-name').textContent === 's')[0].getBoundingClientRect())`).then(JSON.parse);
+  const px = await app.evaluate(`parseFloat(getComputedStyle(document.querySelector('.pr-grid')).getPropertyValue('--beat'))`);
+  await drag([[sBlock.left + 2, sBlock.top + 8], [sBlock.left - 4, sBlock.top + 8], [sBlock.left - 10, sBlock.top + 8]]);
+  const movedMs = (12 / px) * 500;
+  check("dragging a phoneme sets its lead", Math.abs((notesOf(await state())[1].sounds?.[0]?.lead ?? 0) - movedMs) < 2, JSON.stringify(notesOf(await state())[1]));
+  check("after singing again, it starts that much earlier",
+    await settle((s) => Math.abs(phonemesOf(s)[1].sounds[0].lead - before[1].sounds[0].lead - movedMs / 1000) < 0.03, 180000),
+    `${before[1].sounds[0].lead.toFixed(3)} -> ${phonemesOf(await state())[1].sounds[0].lead.toFixed(3)} (expected +${(movedMs / 1000).toFixed(3)}; DiffSinger works in ~12 ms frames)`);
+
+  // Click "k" of か: spell the word "t a" instead.
+  const kBlock = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.pr-sound')].find(b => b.querySelector('.pr-sound-name').textContent === 'k').getBoundingClientRect())`).then(JSON.parse);
+  await click(kBlock.left + kBlock.width / 2, kBlock.top + 8);
+  check("clicking a phoneme opens the word's spelling, with its phonemes",
+    await waitFor(async () => app.evaluate(`document.activeElement?.value === "k a"`), 5000),
+    await app.evaluate(`document.activeElement?.value ?? document.activeElement?.tagName`));
+  await waitFor(async () => app.evaluate(`document.querySelectorAll('.spelling-phonemes button').length > 0`), 5000);
+  check("it lists the voice's phonemes", await app.evaluate(`[...document.querySelectorAll('.spelling-phonemes button')].some(b => b.textContent === 't')`));
+  await app.evaluate(`(() => { const f = document.activeElement; f.select(); })()`);
+  await type("t a xq");
+  check("a phoneme the voice doesn't have is named, and the spelling can't be used",
+    await app.evaluate(`document.querySelector('.spelling-editor .sound-picker-note').textContent.includes('“xq”') && document.querySelector('.spelling-actions .primary').disabled`));
+  await key("Backspace", "Backspace", 8); await key("Backspace", "Backspace", 8); await key("Backspace", "Backspace", 8);
+  await key("Enter", "Enter", 13);
+  check("Enter spells the word that way", await settle((s) => notesOf(s)[0].sounds?.[0]?.sound === "t a" && sung(s)[0] === "t a", 180000),
+    JSON.stringify(sung(await state())));
+
+  // Back to the voice's own spelling.
+  // (The lane redraws a moment after the song state says what was sung.)
+  await waitFor(async () => (await blockNames()).startsWith("t a"), 5000);
+  const tBlock = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.pr-sound')].find(b => b.querySelector('.pr-sound-name').textContent === 't')?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  check("the lane shows the new spelling", tBlock !== null, await blockNames());
+  await click(tBlock.left + tBlock.width / 2, tBlock.top + 8);
+  check("clicking the respelled word opens its spelling", await waitFor(async () => (await rect(".spelling-editor")) !== null, 5000));
+  check("which offers Automatic", await waitFor(async () => app.evaluate(`[...document.querySelectorAll('.spelling-actions button')].some(b => b.textContent === 'Automatic')`), 3000),
+    await app.evaluate(`JSON.stringify({ buttons: [...document.querySelectorAll('.spelling-actions button')].map(b => b.textContent), field: document.querySelector('.spelling-editor input')?.value })`));
+  const auto = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.spelling-actions button')].find(b => b.textContent === 'Automatic')?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  if (!auto) throw new Error("no Automatic button");
+  await click(auto.left + 8, auto.top + 8);
+  check("Automatic goes back to the voice's spelling", await settle((s) => !notesOf(s)[0].sounds && sung(s)[0] === "k a", 180000), JSON.stringify(sung(await state())));
+  await key("Escape", "Escape", 27);
+}
+
 console.log(app.logs.filter((l) => /EXCEPTION|error/i.test(l)).join("\n"));
 app.close();

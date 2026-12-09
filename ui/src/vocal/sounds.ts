@@ -67,3 +67,46 @@ export function rankSounds(all: string[], query: string, current: string, lyric:
     .slice(0, limit)
     .map(({ alias }) => alias);
 }
+
+// ---- DiffSinger: a word's phonemes ---------------------------------------------------------
+
+/** The note a DiffSinger word starts on, for any note of it (a "+" note continues the word before). */
+export function wordStart(notes: Note[], index: number): number {
+  const order = notes.map((_, i) => i).sort((a, b) => notes[a].start - notes[b].start);
+  let at = order.indexOf(index);
+  while (at > 0 && (notes[order[at]].lyric ?? "").startsWith("+")) at--;
+  return order[Math.max(0, at)] ?? index;
+}
+
+/** A word's phonemes as last sung, in time order (they may be shown under several notes). */
+export function spellingOf(sounds: { alias: string; begin: number; word?: number }[], word: number): string {
+  return sounds
+    .filter((s) => s.word === word)
+    .sort((a, b) => a.begin - b.begin)
+    .map((s) => s.alias)
+    .join(" ");
+}
+
+/** The phonemes of a spelling the voice doesn't have (empty: every one is known). */
+export function unknownPhonemes(spelling: string, known: string[]): string[] {
+  const set = new Set(known);
+  return [...new Set(spelling.trim().split(/\s+/).filter((p) => p && !set.has(p)))];
+}
+
+/** The notes with word `word` spelled by hand (`spelling`; "" or null: the voice's own spelling).
+    Moved phonemes of that word's notes are reset, as the phonemes they moved may be gone. */
+export function withSpelling(notes: Note[], word: number, spelling: string | null): Note[] {
+  const clean = (spelling ?? "").trim().split(/\s+/).filter(Boolean).join(" ");
+  const ofWord = new Set([word]);
+  const order = notes.map((_, i) => i).sort((a, b) => notes[a].start - notes[b].start);
+  for (let at = order.indexOf(word) + 1; at > 0 && at < order.length && (notes[order[at]].lyric ?? "").startsWith("+"); at++) ofWord.add(order[at]);
+
+  return notes.map((n, i) => {
+    if (!ofWord.has(i)) return n;
+    let next = n;
+    editsOf(n).forEach((e, k) => {
+      if (e.lead) next = withSoundEdit(next, k, { lead: 0 });
+    });
+    return i === word ? withSoundEdit(next, 0, { sound: clean }) : next;
+  });
+}
