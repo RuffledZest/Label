@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 9 Dec 2026, early morning. A run reads only this file
+Written by the PC session, 9 Dec 2026, early morning; refreshed 10 Dec 2026. A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -66,6 +66,11 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      all four recommendations: tempo changes along the song come into Vocal Pro (before the
      imports), our own ONNX Runtime from the `v1.32.0` tag with the package as fallback, voice
      changes per clip, English test voices suggested by Claude and OK'd by the owner.
+   - Vocal Pro started (9 Dec 2026), as open PRs waiting for the owner's review, not merged: #54
+     (step 1 for UTAU voices: a Sounds lane in the Vocal Editor to pick a note's sounds and move
+     where they start), #55 (the same lane for DiffSinger voices: move phonemes, spell a word), #56
+     (step 2: the Lyric sheet, the track's words one line per phrase, edited in place). Mention
+     them as open, never as merged.
    Also set the brief's current milestone line to "Release 1.0 in progress (M7 done apart from
    macOS)".
    Done when: the heading date reads 9 Dec 2026 and nothing outside §3 changed.
