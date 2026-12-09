@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses commits signed with a personal email (tools/check-emails.sh).
+exec sh "$(git rev-parse --show-toplevel)/tools/check-emails.sh" --identity

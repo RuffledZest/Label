@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses commit messages with a personal email, e.g. in a Co-Authored-By line (tools/check-emails.sh).
+exec sh "$(git rev-parse --show-toplevel)/tools/check-emails.sh" --message "$1"
