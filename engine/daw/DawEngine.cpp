@@ -264,7 +264,7 @@ bool DawEngine::fitToSoundServer (juce::AudioDeviceManager::AudioDeviceSetup& se
     auto changed = false;
 
     // The bridge offers up to 64 channels and JUCE opens them all by default; the sound server
-    // then mixes 64 down to 2 on every block (a friend's PipeWire, 5 Dec 2026). Open the pair.
+    // then mixes 64 down to 2 on every block (seen on PipeWire, Linux Mint, 5 Dec 2026). Open the pair.
     if (setup.useDefaultOutputChannels || setup.outputChannels.countNumberOfSetBits() != 2 || ! setup.outputChannels[0] || ! setup.outputChannels[1])
     {
         setup.useDefaultOutputChannels = false;

@@ -1,7 +1,7 @@
 # Release 1.0: plan (8 Dec 2026)
 
 The first stage after M7 (owner, 8 Dec): people download Label and install it, instead of building it
-from source. Windows first; the Linux AppImage rides along; macOS when the friend's work gets there.
+from source. Windows first; the Linux AppImage rides along; macOS when the Mac work gets there.
 
 ## What's there today
 
@@ -9,7 +9,7 @@ from source. Windows first; the Linux AppImage rides along; macOS when the frien
   packages them, the version is `0.0.1` (`product.json`), and the app links Microsoft's C++ runtime
   dynamically, so a PC without the "Visual C++ Redistributable" can't start it.
 - Linux: `tools/package/linux-appimage.sh` makes an AppImage (tested on a clean Ubuntu in WSL and on
-  the friend's Mint).
+  a Linux Mint desktop).
 - CI (`.github/workflows/ci.yml`) runs only by hand while the repo is private.
 
 ## Steps
@@ -54,14 +54,14 @@ from source. Windows first; the Linux AppImage rides along; macOS when the frien
   and installer (the AppImage's); the README's Install section.
   **Not checked yet:** a clean Windows without Visual Studio (this PC has the C++ runtime and
   WebView2 already; Windows Sandbox isn't available on Windows Home). The dumpbin check covers the
-  DLLs; the first real test is a friend's PC or a VM.
+  DLLs; the first real test is another PC or a VM.
 - **9 Dec 2026: the Release build checked.** The Release unit tests: 218 cases, all pass (1
   skipped by design). The installer, silent per-user, then 8 e2e suites against the *installed*
   Label (`run-all.mjs <installed Label.exe> --no-mic --only engine-test,ui-test,vocal-test,
   export-test,m3-song-test,diffsinger-voice-test,ux-test,crash-test`): 131/131; uninstalling left
   nothing behind and kept `%LOCALAPPDATA%\Label`. The runner needed one fix for that: an installed
   Label has no unit-test program beside it to write the test voicebank, so it uses the build's.
-- **Left:** a clean Windows (a friend's PC), the Linux AppImage at 0.9.0, and publishing (a
+- **Left:** a clean Windows (another PC), the Linux AppImage at 0.9.0, and publishing (a
   GitHub Release once the repo is public; CI turned on then, and it builds the release).
 
 ## Decided (owner, 8 Dec 2026: "go with your recommendations")

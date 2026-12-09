@@ -1,6 +1,6 @@
 // An empty instrument or vocal track shows a ghost clip saying what to do next ("+ Add a MIDI
 // clip" / "+ Add notes to sing"); one click makes a four-bar clip at the start and opens it in the
-// piano roll. A friend of the owner added a Keys track and didn't know how to reach the keyboard.
+// piano roll. Found in a usability test: a user added a Keys track and couldn't find the keyboard.
 // Usage: node empty-track-test.mjs   (expects the app already running with the DevTools port)
 import { connect, sleep } from "./cdp.mjs";
 
