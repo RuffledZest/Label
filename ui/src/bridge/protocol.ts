@@ -76,21 +76,25 @@ export type Command =
   /** A vocal track's voice: the folder at path, or (without path) one the user picks. A UTAU
       voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml). */
   | { type: "vocal.setVoice"; trackId: Id; path?: string }
+  /** A vocal clip's own voice (a duet on one track): the folder at path, or (without path) one the
+      user picks; trackVoice: back to the track's voice. */
+  | { type: "clip.setVoice"; id: Id; path?: string; trackVoice?: boolean }
   /** The folder DiffSinger voices find their vocoders in: path, or (without) one the user picks. */
   | { type: "vocal.setVocodersFolder"; path?: string }
   | { type: "vocal.vocodersFolder" }
   /** The lyrics' language: Japanese, or English sung with the voicebank's Japanese sounds. */
   | { type: "vocal.setLanguage"; trackId: Id; language: "ja" | "en" }
-  /** The track's voice's sounds, for the Vocal Editor's sound picker (the plugin ignores trackId). */
-  | { type: "vocal.sounds"; trackId: Id }
+  /** The track's voice's sounds, for the Vocal Editor's sound picker (the plugin ignores trackId);
+      with clipId, the voice that clip sings with. */
+  | { type: "vocal.sounds"; trackId: Id; clipId?: Id }
   /** Auto-pitch strength, 0 (flat) .. 1 (default) .. 2. A slider drag sends a gesture. */
   | { type: "vocal.setExpression"; trackId: Id; strength: number; gesture?: Gesture }
   /** Replaces one Vocal Editor curve of a clip (one undo step named by `action`). */
   | { type: "clip.setCurve"; id: Id; param: CurveName; points: number[]; action?: string }
   | { type: "clip.addMidi"; trackId: Id; start: number; length: number }
   /** Plays a note through the track's instrument (piano-roll feedback); not an edit.
-      Vocal tracks sing it, with `lyric`. */
-  | { type: "track.audition"; id: Id; pitch: number; velocity?: number; durationMs?: number; lyric?: string }
+      Vocal tracks sing it, with `lyric`, in the voice of clip `clipId` (its own or the track's). */
+  | { type: "track.audition"; id: Id; pitch: number; velocity?: number; durationMs?: number; lyric?: string; clipId?: Id }
   /** Replaces all notes of a MIDI clip; one undo step named by `action`. */
   /** A typed lyric line, split into one syllable per note (kana by mora, romaji converted):
       onto the notes at `indices`, else onto every note from index `from` (default 0), in time order.
@@ -344,6 +348,8 @@ export type MidiClipState = ClipBase & {
   notes: Note[];
   /** Vocal clips: flat [beat, value, beat, value, ...] per curve, beats as for notes. */
   curves?: Record<CurveName, number[]>;
+  /** A vocal clip sung by its own voice instead of its track's (absent: the track's). */
+  voice?: UtauVoice | DiffSingerVoice;
 };
 
 /** One recording in a take folder, where it was recorded on the timeline. */
@@ -604,6 +610,7 @@ export type Replies = {
   "clip.setLyrics": { assigned: number; unused: number; created: number };
   "track.setLyricLine": { assigned: number; held: number; created: number };
   "vocal.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean };
+  "clip.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean };
   "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };

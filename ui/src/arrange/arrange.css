@@ -1003,9 +1003,14 @@
   stroke-linecap: round;
 }
 
-.clip-takes {
+.clip-takes,
+.clip-singer {
   font-weight: 400;
   color: color-mix(in oklab, var(--text) 75%, transparent);
+}
+
+.clip-singer[data-error="true"] {
+  color: var(--signal-clip);
 }
 
 @media (prefers-reduced-motion: reduce) {

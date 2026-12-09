@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { send } from "../bridge/client";
-import type { CurveName, MidiClipState, Note, ProjectState, TrackState } from "../bridge/protocol";
+import type { CurveName, DiffSingerVoice, MidiClipState, Note, ProjectState, TrackState, UtauVoice } from "../bridge/protocol";
 import { toFlat, toPoints, type Point } from "../vocal/curves";
 import { tempoMap } from "../vocal/tempo";
 import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
@@ -9,6 +9,8 @@ import { withoutSoundEdits } from "../vocal/sounds";
 import { VocalInspector } from "../vocal/VocalInspector";
 import { VocalLayer } from "../vocal/VocalLayer";
 import { LyricSheet, lyricSheetOpen, rememberLyricSheet } from "../vocal/LyricSheet";
+import { ClipVoiceMenu } from "../vocal/ClipVoiceMenu";
+import { songVoices } from "../vocal/voices";
 import type { LyricLine } from "../vocal/lyricLines";
 import { useVocalView } from "../vocal/view";
 import { transport } from "../state/transport";
@@ -50,6 +52,8 @@ export type PartEditorProps = {
   /** The track's clips, for the Lyric sheet's lines across them (without: this clip only). */
   songClips?: MidiClipState[];
   onOpenClip?: (clipId: string) => void;
+  /** The voices the song sings with, for the clip's voice menu (without: no menu, as in the plugin). */
+  voices?: (UtauVoice | DiffSingerVoice)[];
 };
 
 const ROW = 14;            // px per semitone row
@@ -89,6 +93,7 @@ export function PianoRoll(props: Props) {
       for (const clip of track.clips) if (clip.id === clipId && clip.kind === "midi") return { track, clip };
     return null;
   }, [project, clipId]);
+  const voices = useMemo(() => songVoices(project.tracks), [project.tracks]);
 
   // The clip was deleted (or undone away): nothing to edit. A clip made a moment ago may not be in
   // the project state yet (the command's reply comes before the state), so a clip never seen gets
@@ -107,11 +112,12 @@ export function PianoRoll(props: Props) {
   if (!found) return null;
   return <PartEditor key={clipId} track={found.track} clip={found.clip} bpm={project.bpm} timeSignature={project.timeSignature}
     onClose={onClose} onNotice={onNotice} expanded={props.expanded} onToggleExpanded={props.onToggleExpanded}
-    songClips={found.track.clips.filter((c): c is MidiClipState => c.kind === "midi")} onOpenClip={props.onOpenClip} />;
+    songClips={found.track.clips.filter((c): c is MidiClipState => c.kind === "midi")} onOpenClip={props.onOpenClip}
+    voices={voices} />;
 }
 
 /** The note editor (the Vocal Editor on vocal tracks) for one clip or part. */
-export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip }: PartEditorProps) {
+export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices }: PartEditorProps) {
   const plugin = host?.kind === "plugin";
   const scroller = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState<Note[]>(clip.notes);
@@ -178,8 +184,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
   /** "pitch": the grid draws the pitch line instead of notes. */
   const [tool, setTool] = useState<"notes" | "pitch">("notes");
   const [chosenLane, setLane] = useState<LaneParam | "velocity" | "sounds">(vocal ? "volume" : "velocity");
-  // A DiffSinger voice reacts only to some lanes (e.g. no Tension or Breath): the rest are hidden.
-  const voice = track.vocal?.voice;
+  // The voice this clip sings with: its own, else the track's. A DiffSinger voice reacts only to
+  // some lanes (e.g. no Tension or Breath): the rest are hidden.
+  const voice = clip.voice ?? track.vocal?.voice;
+  const sung = useMemo(
+    () => (clip.voice && track.vocal ? { ...track, vocal: { ...track.vocal, voice: clip.voice } } : track),
+    [clip.voice, track],
+  );
   const usable = (name: LaneParam | "sounds") =>
     name === "sounds" ? !!voice : voice?.kind !== "diffsinger" || voice.lanes === null || voice.lanes.includes(name);
   const lane: LaneParam | "velocity" | "sounds" = chosenLane === "velocity" || usable(chosenLane) ? chosenLane : "volume";
@@ -221,7 +232,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
 
   /** Feedback while placing and dragging notes: an instrument plays the note, a voice sings it. */
   const audition = (pitch: number, velocity = 100, lyric?: string) =>
-    send({ type: "track.audition", id: track.id, pitch, velocity, durationMs: vocal ? 420 : 220, ...(vocal ? { lyric: lyric ?? "a" } : {}) });
+    send({ type: "track.audition", id: track.id, pitch, velocity, durationMs: vocal ? 420 : 220, ...(vocal ? { lyric: lyric ?? "a", clipId: clip.id } : {}) });
 
   /** Notes in time order, as indices into `notes` (Tab moves through them). */
   const byTime = () => notes.map((_, i) => i).sort((a, b) => notes[a].start - notes[b].start || notes[a].pitch - notes[b].pitch);
@@ -610,6 +621,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
             : "Click to add · drag to move · edge to resize · Ctrl/Shift-click or -drag to select · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip"}
         </span>
         <span className="piano-roll-grid" title="Snap grid (zoom with Ctrl+scroll to change it)">Grid {gridName(step)}</span>
+        {vocal && voices && (
+          <ClipVoiceMenu clip={clip} trackVoice={track.vocal?.voice ?? null} voices={voices} onNotice={onNotice} />
+        )}
         {vocal && (
           <button type="button" className="text-button" aria-expanded={lyricsOpen} onClick={() => setLyricsOpen((o) => !o)}
             title="Type a lyric line: one syllable per note">
@@ -869,6 +883,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
         <SoundLane
           kind={voice.kind}
           trackId={track.id}
+          clipId={host ? undefined : clip.id}
           voicePath={voice.path}
           notes={notes}
           phonemes={lanePhonemes}
@@ -923,7 +938,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
       )}
       {vocal && (
         <VocalInspector
-          track={track}
+          track={sung}
           notes={notes}
           selected={selected}
           secondsPerBeat={secondsPerBeat}

@@ -39,10 +39,12 @@ const CLICK_SLOP = 4;
  * double-click to make it automatic again. Keyboard: Enter picks, ←/→ move the start, Ctrl+←/→
  * change the crossfade (Shift: bigger steps), Delete resets.
  */
-export function SoundLane({ kind, trackId, voicePath, notes, phonemes: reported, pxPerBeat, width, scroller, toBeat, toSeconds, onCommit }: {
+export function SoundLane({ kind, trackId, clipId, voicePath, notes, phonemes: reported, pxPerBeat, width, scroller, toBeat, toSeconds, onCommit }: {
   /** A DiffSinger voice shows each phoneme, has no crossfades, and spells whole words. */
   kind: "utau" | "diffsinger";
   trackId: string;
+  /** The clip being edited (its voice may be its own); none in the plugin. */
+  clipId?: string;
   voicePath: string;
   notes: Note[];
   /** Per note, once its phrase has rendered. */
@@ -248,6 +250,7 @@ export function SoundLane({ kind, trackId, voicePath, notes, phonemes: reported,
       {picking && kind === "diffsinger" && picking.block.word !== undefined && (
         <SpellingEditor
           trackId={trackId}
+          clipId={clipId}
           voicePath={voicePath}
           anchor={picking.anchor}
           word={notes[picking.block.word]?.lyric ?? ""}
@@ -264,6 +267,7 @@ export function SoundLane({ kind, trackId, voicePath, notes, phonemes: reported,
       {picking && kind === "utau" && (
         <SoundPicker
           trackId={trackId}
+          clipId={clipId}
           voicePath={voicePath}
           anchor={picking.anchor}
           current={picking.block.alias}

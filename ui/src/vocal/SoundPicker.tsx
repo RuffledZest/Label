@@ -6,10 +6,10 @@ import { rankSounds, unknownPhonemes } from "./sounds";
 /** Each voice's sounds, fetched once (a voicebank can have thousands). Keyed by the voice's folder. */
 const cache = new Map<string, Promise<string[]>>();
 
-function soundsOf(trackId: string, voicePath: string): Promise<string[]> {
+function soundsOf(trackId: string, clipId: string | undefined, voicePath: string): Promise<string[]> {
   let list = cache.get(voicePath);
   if (!list) {
-    list = send({ type: "vocal.sounds", trackId }).then((reply) => (reply.ok ? reply.sounds : []));
+    list = send({ type: "vocal.sounds", trackId, ...(clipId ? { clipId } : {}) }).then((reply) => (reply.ok ? reply.sounds : []));
     cache.set(voicePath, list);
     // A failed or empty answer isn't kept: the next open asks again.
     list.then((sounds) => sounds.length === 0 && cache.delete(voicePath));
@@ -35,8 +35,9 @@ function placeBeside(anchor: HTMLElement): React.CSSProperties {
  * the sounds closest to the note first. Floats over the window beside the sound it was opened
  * from (a portal, like the app's menus). ↑↓ move, Enter picks, Escape closes.
  */
-export function SoundPicker({ trackId, voicePath, anchor, current, lyric, edited, onPick, onClose }: {
+export function SoundPicker({ trackId, clipId, voicePath, anchor, current, lyric, edited, onPick, onClose }: {
   trackId: string;
+  clipId?: string;
   voicePath: string;
   /** The sound's block, which the list opens under. */
   anchor: HTMLElement;
@@ -61,11 +62,11 @@ export function SoundPicker({ trackId, voicePath, anchor, current, lyric, edited
 
   useEffect(() => {
     let live = true;
-    soundsOf(trackId, voicePath).then((sounds) => live && setAll(sounds));
+    soundsOf(trackId, clipId, voicePath).then((sounds) => live && setAll(sounds));
     return () => {
       live = false;
     };
-  }, [trackId, voicePath]);
+  }, [trackId, clipId, voicePath]);
 
   const entries = useMemo(() => {
     const ranked = all ? rankSounds(all, query, current, lyric) : [];
@@ -156,8 +157,9 @@ export function SoundPicker({ trackId, voicePath, anchor, current, lyric, edited
  * own set (listed below the field; clicking one adds it). Enter uses the spelling, Escape closes.
  * "Automatic" goes back to the voice's dictionary.
  */
-export function SpellingEditor({ trackId, voicePath, anchor, word, current, edited, onSpell, onClose }: {
+export function SpellingEditor({ trackId, clipId, voicePath, anchor, word, current, edited, onSpell, onClose }: {
   trackId: string;
+  clipId?: string;
   voicePath: string;
   anchor: HTMLElement;
   /** The word's lyric, for the title. */
@@ -179,11 +181,11 @@ export function SpellingEditor({ trackId, voicePath, anchor, word, current, edit
 
   useEffect(() => {
     let live = true;
-    soundsOf(trackId, voicePath).then((list) => live && setKnown(list));
+    soundsOf(trackId, clipId, voicePath).then((list) => live && setKnown(list));
     return () => {
       live = false;
     };
-  }, [trackId, voicePath]);
+  }, [trackId, clipId, voicePath]);
 
   useLayoutEffect(() => setStyle(placeBeside(anchor)), [anchor]);
   useEffect(() => {

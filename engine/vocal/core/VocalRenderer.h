@@ -105,6 +105,20 @@ public:
     void setScore (std::shared_ptr<const PhraseSinger>, std::vector<VocalNote>, const Expression& = {},
                    RenderQuality = RenderQuality::full);
 
+    /** Some of a track's notes and the voice that sings them (a clip can have its own voice).
+        A null singer sings nothing. */
+    struct Part
+    {
+        std::shared_ptr<const PhraseSinger> singer;
+        std::vector<VocalNote> notes;
+        RenderQuality quality = RenderQuality::full;
+    };
+
+    /** Message thread. The same, for a track sung by several voices: each part's notes are split
+        into phrases on their own, so a phrase never mixes voices, and parts that overlap in time
+        are heard together. */
+    void setScore (std::vector<Part>, const Expression& = {});
+
     /** The same, for a UTAU voicebank. */
     void setScore (std::shared_ptr<const Voicebank>, std::vector<VocalNote>, const Expression& = {});
 
@@ -208,7 +222,15 @@ private:
         int auditionReadyId = 0;
     };
 
-    struct Wanted { std::string key; double start; Phrase phrase; Expression expression; };
+    struct Wanted
+    {
+        std::string key;
+        double start;
+        Phrase phrase;
+        Expression expression;
+        std::shared_ptr<const PhraseSinger> singer;
+        RenderQuality quality = RenderQuality::full;
+    };
 
     struct AuditionClip
     {
@@ -224,8 +246,6 @@ private:
 
     juce::SharedResourcePointer<VocalEngine> engine;
     std::shared_ptr<Core> core = std::make_shared<Core>();
-    std::shared_ptr<const PhraseSinger> singer;
-    RenderQuality wantedQuality = RenderQuality::full;
     std::vector<Wanted> wanted;
 
     std::atomic<const Playlist*> current { nullptr };

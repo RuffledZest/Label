@@ -282,6 +282,10 @@ export function Clip(props: Props) {
         )}
         {clip.name}
         {folder && <span className="clip-takes"> · {folder.takes.length} takes</span>}
+        {/* A vocal clip sung by its own voice, not its track's. */}
+        {clip.kind === "midi" && clip.voice && (
+          <span className="clip-singer" data-error={!!clip.voice.error}> · {clip.voice.name}</span>
+        )}
         {sourced?.missing && " (missing file)"}
       </div>
       {canvasWidth > 0 && props.vocalView && (

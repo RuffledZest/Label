@@ -294,6 +294,10 @@ namespace
                 summary.getDynamicObject()->setProperty ("lyrics", lyrics.joinIntoString (" "));
         }
 
+        // A vocal clip sung by its own voice rather than its track's.
+        if (clip["voice"].isObject())
+            summary.getDynamicObject()->setProperty ("voice", clip["voice"]["name"]);
+
         return summary;
     }
 

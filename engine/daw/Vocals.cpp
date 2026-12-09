@@ -15,6 +15,8 @@ namespace
     const juce::Identifier vibratoDepthProperty ("vibratoDepth"), vibratoRateProperty ("vibratoRate"),
                            vibratoDelayProperty ("vibratoDelay"), glideProperty ("glide");
     const juce::Identifier soundsProperty ("sounds"), soundsForProperty ("soundsFor");
+    // A clip's own voice. Not "voice": the name is Label's own, so it can't meet a Tracktion property.
+    const juce::Identifier clipVoiceProperty ("labelVoice");
 
     float optional (const juce::ValueTree& state, const juce::Identifier& id)
     {
@@ -206,6 +208,30 @@ void setSoundEdits (te::MidiNote& note, const vocal::SoundEdits& edits, juce::Un
         note.state.setProperty (soundsForProperty, written.getProperty ("soundsFor"), um);
 }
 
+juce::String voicePathOf (const te::MidiClip& clip)
+{
+    return clip.state.getProperty (clipVoiceProperty).toString();
+}
+
+void setVoicePath (te::MidiClip& clip, const juce::String& path, juce::UndoManager* um)
+{
+    if (path.isEmpty())
+        clip.state.removeProperty (clipVoiceProperty, um);
+    else if (voicePathOf (clip) != path)
+        clip.state.setProperty (clipVoiceProperty, path, um);
+}
+
+juce::String sungVoicePathOf (const te::MidiClip& clip, const VocalPlugin& plugin)
+{
+    const auto own = voicePathOf (clip);
+    return own.isNotEmpty() ? own : plugin.getVoicePath();
+}
+
+juce::File folderOfVoicePath (const juce::String& path)
+{
+    return juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
+}
+
 NoteRef sourceOf (te::AudioTrack& track, int source)
 {
     for (auto* midi : midiClipsOf (track))
@@ -279,32 +305,31 @@ vocal::Expression expressionOf (te::AudioTrack& track)
     return expression;
 }
 
-juce::String updateRenderer (te::AudioTrack& track)
+namespace
 {
-    auto* plugin = pluginOf (track);
-
-    if (plugin == nullptr)
-        return {};
-
-    const auto folder = plugin->getVoiceFolder();
-    juce::String error;
-    std::shared_ptr<const vocal::Voicebank> bank;
-
-    // A path from another system (a song made on Windows, opened on a Mac): nothing to load here.
-    if (folder == juce::File() && plugin->getVoicePath().isNotEmpty())
-        error = "The voicebank isn't at " + plugin->getVoicePath() + " on this computer. Choose it again from the track.";
-
-    if (folder != juce::File())
+    /** Who sings a voice folder's notes on a track, and how: a DiffSinger voice through the voice
+        helper (its lyrics as they are: it has a dictionary per language), a UTAU voicebank with its
+        recordings (English lyrics converted to its Japanese sounds first). Null and the reason in
+        `error` if the voice can't sing. */
+    vocal::TrackRenderer::Part singerFor (const juce::String& path, const juce::String& language,
+                                          std::vector<vocal::VocalNote> notes, juce::String& error)
     {
+        vocal::TrackRenderer::Part part;
+        const auto folder = folderOfVoicePath (path);
+
+        if (folder == juce::File())
+        {
+            if (path.isNotEmpty())
+                error = "The voicebank isn't at " + path + " on this computer. Choose it again.";
+
+            return part;
+        }
+
         juce::SharedResourcePointer<vocal::VocalEngine> engine;
 
-        // A DiffSinger voice: checked here (its settings, its vocoder), sung by the voice helper.
-        // Its lyrics go to the voice as they are: it has its own dictionary per language.
         if (engine->isDiffSinger (folder))
         {
-            std::shared_ptr<const vocal::PhraseSinger> singer;
-
-            if (auto voice = engine->getDiffSingerVoice (folder, plugin->getLanguage(), error))
+            if (auto voice = engine->getDiffSingerVoice (folder, language, error))
             {
                 try
                 {
@@ -314,7 +339,7 @@ juce::String updateRenderer (te::AudioTrack& track)
                     if (const auto why = vocal::diffsinger::mismatch (*voice, vocoder); ! why.empty())
                         error = juce::String::fromUTF8 (why.c_str());
                     else
-                        singer = vocal::singDiffSinger (*engine, { folder, plugin->getLanguage(), vocoders });
+                        part.singer = vocal::singDiffSinger (*engine, { folder, language, vocoders });
                 }
                 catch (const std::exception& e)
                 {
@@ -323,23 +348,81 @@ juce::String updateRenderer (te::AudioTrack& track)
             }
 
             // Drafts while editing, full quality while exporting (VocalEngine::getRenderQuality).
-            plugin->getRenderer().setScore (singer, notesOf (track), expressionOf (track), engine->getRenderQuality());
-            return error;
+            part.notes = std::move (notes);
+            part.quality = engine->getRenderQuality();
+            return part;
         }
 
-        bank = engine->getVoicebank (folder, error);
+        auto bank = engine->getVoicebank (folder, error);
+
+        // English lyrics are sung with the bank's Japanese sounds: converted here, so the renderer
+        // and its cache only ever see what is actually sung.
+        if (bank != nullptr && language == "en")
+            notes = vocal::english::toJapanese (std::move (notes), *bank);
+
+        part.notes = std::move (notes);
+        part.singer = vocal::singUtau (std::move (bank), engine->getAnalysis());
+        return part;
+    }
+}
+
+juce::String updateRenderer (te::AudioTrack& track, std::map<juce::String, juce::String>* errorsByVoice)
+{
+    auto* plugin = pluginOf (track);
+
+    if (plugin == nullptr)
+        return {};
+
+    // Which voice sings each note: its clip's own, else the track's. Notes are numbered clip by
+    // clip (notesOf), so each clip owns a run of sources.
+    const auto trackVoice = plugin->getVoicePath();
+    std::vector<std::pair<int, te::MidiClip*>> clipEnds; // first source after the clip, the clip
+    int count = 0;
+
+    for (auto* midi : midiClipsOf (track))
+        clipEnds.emplace_back (count += midi->getSequence().getNotes().size(), midi);
+
+    // The track's voice always, so its error shows on the track even when every clip has its own.
+    std::map<juce::String, std::vector<vocal::VocalNote>> byVoice { { trackVoice, {} } };
+    std::map<juce::String, juce::String> clipNames; // a clip's own voice -> a clip that uses it
+    auto clipEnd = clipEnds.begin();
+
+    for (auto& note : notesOf (track))
+    {
+        while (clipEnd != clipEnds.end() && note.source >= clipEnd->first)
+            ++clipEnd;
+
+        auto path = clipEnd != clipEnds.end() ? sungVoicePathOf (*clipEnd->second, *plugin) : trackVoice;
+
+        if (path != trackVoice && clipNames.count (path) == 0)
+            clipNames[path] = clipEnd->second->getName();
+
+        byVoice[path].push_back (std::move (note));
     }
 
-    // English lyrics are sung with the bank's Japanese sounds: converted here, so the renderer
-    // and its cache only ever see what is actually sung.
-    auto notes = notesOf (track);
+    std::vector<vocal::TrackRenderer::Part> parts;
+    juce::String trackError, clipError;
 
-    if (bank != nullptr && plugin->getLanguage() == "en")
-        notes = vocal::english::toJapanese (std::move (notes), *bank);
+    for (auto& [path, notes] : byVoice)
+    {
+        juce::String error;
+        parts.push_back (singerFor (path, plugin->getLanguage(), std::move (notes), error));
+
+        if (error.isEmpty())
+            continue;
+
+        if (errorsByVoice != nullptr)
+            (*errorsByVoice)[path] = error;
+
+        if (path == trackVoice)
+            trackError = error;
+        else if (clipError.isEmpty())
+            clipError = "Clip \"" + clipNames[path] + "\": " + error;
+    }
 
     // A muted track still renders: unmuting it should be instant.
-    plugin->getRenderer().setScore (bank, std::move (notes), expressionOf (track));
-    return error;
+    plugin->getRenderer().setScore (std::move (parts), expressionOf (track));
+    return trackError.isNotEmpty() ? trackError : clipError;
 }
 
 bool waitUntilRendered (te::Edit& edit, int timeoutMs)

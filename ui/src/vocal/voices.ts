@@ -1,0 +1,31 @@
+// The voices a vocal clip can sing with (ClipVoiceMenu). No React here, so tests/ui can run it.
+import type { DiffSingerVoice, MidiClipState, TrackState, UtauVoice } from "../bridge/protocol";
+
+export type Voice = UtauVoice | DiffSingerVoice;
+
+/** Every voice the song already sings with (tracks' voices and clips' own), once each, by name;
+    voices that can't load are left out. */
+export function songVoices(tracks: Pick<TrackState, "vocal" | "clips">[]): Voice[] {
+  const found = new Map<string, Voice>();
+  const add = (voice: Voice | null | undefined) => {
+    if (voice && !voice.error && !found.has(voice.path)) found.set(voice.path, voice);
+  };
+  for (const track of tracks) {
+    add(track.vocal?.voice);
+    for (const clip of track.clips) if (clip.kind === "midi") add(clip.voice);
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The menu's choices: the track's voice, the song's other voices, and any other folder. */
+export function voiceChoices(clip: Pick<MidiClipState, "voice">, trackVoice: Voice | null, voices: Voice[]) {
+  const others = voices.filter((v) => v.path !== trackVoice?.path);
+  return {
+    trackVoice: { label: `Track's voice${trackVoice ? `: ${trackVoice.name}` : ""}`, checked: !clip.voice },
+    others: others.map((v) => ({
+      voice: v,
+      label: v.kind === "diffsinger" ? `${v.name} (DiffSinger)` : v.name,
+      checked: clip.voice?.path === v.path,
+    })),
+  };
+}

@@ -43,6 +43,9 @@
          "levelDb" or plugin "state" value is the one the user set, not the curve's.
          The master can have "automation": { lanes } the same way (targets "volume", "pan",
          "plugin": an index into the master's "plugins"; no mode: the master's lanes are drawn).
+         Optional since 7: a vocal note's "sounds" and "soundsFor" (sound edits, vocal::writeSoundEdits),
+         and a vocal MIDI clip's "voice": the voice folder that clip sings with instead of its
+         track's (kept as written, like the track's "voice").
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
