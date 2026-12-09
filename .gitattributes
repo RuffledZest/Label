@@ -7,5 +7,7 @@
 *.patch text eol=lf
 # Shell scripts run in WSL straight from the Windows checkout: a CR breaks bash.
 *.sh text eol=lf
+# Git hooks are shell scripts too.
+.githooks/* text eol=lf
 # The pronunciation dictionary is embedded byte for byte: same on every OS.
 external/cmudict/cmudict.dict text eol=lf

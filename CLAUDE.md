@@ -159,6 +159,9 @@ UI and tests
 
 ## Process
 - Work on a branch and open a PR; the owner merges. Never push to main.
+- No personal emails in new commits (owner, 9 Dec 2026; old history stays): this clone commits as
+  the owner's GitHub noreply address, and `.githooks` (core.hooksPath) refuses a personal email as
+  author, committer or in a trailer. Run `sh tools/check-emails.sh` on a branch before its PR.
 - Claude Duet (since 27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
   `duet/*` branches as draft PRs, never on main. It can't build on Windows, so a PC session builds
   and tests each of its PRs before merging. Its run log is docs/duet-log.md.
