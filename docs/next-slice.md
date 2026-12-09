@@ -62,8 +62,10 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      `PRIVACY.md` and `CHANGELOG.md`. PR #49 (merged 9 Dec 2026): the end-to-end tests can run
      against an installed Label. Left for Release 1.0: a test on another Windows PC, the Linux
      AppImage at 0.9.0, and publishing once the owner makes the repo public.
-   - PR #50 (open, 9 Dec 2026): `docs/plan-vocal-pro.md`, the plan for Vocal Pro, waiting for the
-     owner's answers.
+   - PR #50 (merged 9 Dec 2026): `docs/plan-vocal-pro.md`, the plan for Vocal Pro. The owner took
+     all four recommendations: tempo changes along the song come into Vocal Pro (before the
+     imports), our own ONNX Runtime from the `v1.32.0` tag with the package as fallback, voice
+     changes per clip, English test voices suggested by Claude and OK'd by the owner.
    Also set the brief's current milestone line to "Release 1.0 in progress (M7 done apart from
    macOS)".
    Done when: the heading date reads 9 Dec 2026 and nothing outside §3 changed.
