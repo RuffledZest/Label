@@ -473,4 +473,17 @@ void applyLyrics (Score& score, const juce::String& text, const juce::String& la
     applyLyrics (score, splitLyrics (text, language), LyricTarget {});
 }
 
+LinePlan planLyricLine (const juce::StringArray& syllables, int count)
+{
+    LinePlan plan;
+
+    for (int i = 0; i < count; ++i)
+        plan.lyrics.add (i < syllables.size() ? syllables[i] : juce::String ("+"));
+
+    for (int i = count; i < syllables.size(); ++i)
+        plan.split.add (syllables[i]);
+
+    return plan;
+}
+
 } // namespace label::vocal

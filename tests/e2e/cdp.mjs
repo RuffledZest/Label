@@ -66,7 +66,14 @@ async function connectCdp(atPort, avoid, loaded) {
     if (m.method === "Runtime.consoleAPICalled") logs.push(m.params.type + ": " + m.params.args.map((a) => a.value ?? a.description).join(" "));
     if (m.method === "Runtime.exceptionThrown") logs.push("EXCEPTION: " + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
   });
-  const call = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  // A call that never returns hangs its suite until run-all ends it: say what it waits for, so the
+  // log shows where (a WebView that isn't drawing never acknowledges input events).
+  const call = (method, params = {}) => new Promise((r) => {
+    const i = ++id;
+    const slow = setTimeout(() => console.log(`WAIT  DevTools ${method} has had no answer for 30 s ${JSON.stringify(params).slice(0, 80)}`), 30000);
+    pending.set(i, (m) => { clearTimeout(slow); r(m); });
+    ws.send(JSON.stringify({ id: i, method, params }));
+  });
   await call("Runtime.enable");
   // Wait for the page's bridge, so a slow start doesn't fail the first command. A page without
   // one isn't Label's: stop rather than click around in someone else's window.
@@ -83,7 +90,11 @@ async function connectCdp(atPort, avoid, loaded) {
     return r.result.result.value;
   };
   // Sends an engine command through JUCE's native-function protocol and awaits the reply.
-  const send = (command) => evaluate(`new Promise((resolve) => {
+  const send = async (command) => {
+    const slow = setTimeout(() => console.log(`WAIT  Label hasn't answered ${command.type} for 30 s`), 30000);
+    try { return await sendNow(command); } finally { clearTimeout(slow); }
+  };
+  const sendNow = (command) => evaluate(`new Promise((resolve) => {
     const b = window.__JUCE__.backend;
     const id = 900000 + Math.floor(Math.random() * 99999);
     const token = b.addEventListener("__juce__complete", ({ promiseId, result }) => {
@@ -91,6 +102,26 @@ async function connectCdp(atPort, avoid, loaded) {
     });
     b.emitEvent("__juce__invoke", { name: "label_invoke", params: [${JSON.stringify(command)}], resultId: id });
   })`);
+  // The window keeps its WebView hidden until the UI reports ready (engine/app/MainComponent.cpp),
+  // and JUCE drops replies (and the page draws nothing, so input events go unanswered) until then.
+  // The UI's own client waits for that; the tests wait until a command is answered. A debug build
+  // on a busy PC can take longer than run-all's launch pause: its first command then never
+  // returned and the suite hung until run-all ended it.
+  for (let i = 0; i < 60; i++) {
+    const answered = await evaluate(`Promise.race([
+      new Promise((resolve) => {
+        const b = window.__JUCE__.backend;
+        const id = 700000 + Math.floor(Math.random() * 99999);
+        const token = b.addEventListener("__juce__complete", ({ promiseId }) => {
+          if (promiseId === id) { b.removeEventListener(token); resolve(true); }
+        });
+        b.emitEvent("__juce__invoke", { name: "label_invoke", params: [{ type: "app.info" }], resultId: id });
+      }),
+      new Promise((resolve) => setTimeout(() => resolve(false), 1000)),
+    ])`);
+    if (answered) break;
+    if (i === 59) throw new Error(`The page on port ${atPort} never answered a command (its window stayed hidden?).`);
+  }
   const screenshot = async (path) => {
     const s = await call("Page.captureScreenshot", { format: "png" });
     (await import("node:fs")).writeFileSync(path, Buffer.from(s.result.data, "base64"));

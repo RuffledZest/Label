@@ -154,6 +154,8 @@ UI and tests
 - e2e tests that touch audio settings must put back exactly what they found (they are the user's
   real settings). Never type a key in an e2e test unless the form shows the local stand-in's
   address (tests/e2e/mock-ai.mjs). run-all ends a suite after 10 min (20 for ai-evals-test).
+- JUCE drops a native function's reply while the WebView is hidden, and Label hides it until
+  ui.ready: tests wait for an answered command before starting (cdp.mjs), or a slow start hangs them.
 - Real AI agents pause tens of seconds between calls: an agent's undo step ends on two quiet minutes
   or the user's own edit/undo, never on a short timer.
 

@@ -126,6 +126,20 @@ await key("y", "KeyY", 2);
 s = await state();
 check("Ctrl+Y redoes it", s.notes.length === 5, `${s.notes.length} notes`);
 
+// The Lyric sheet in the window: the part's one phrase is one line; a line edit is one undo step.
+await win.evaluate(`[...document.querySelectorAll('.piano-roll-bar button')].find(b => b.textContent === 'Lyric sheet').click(); true`);
+await sleep(300);
+const sheetLine = () => win.evaluate(`[...document.querySelectorAll('.lyric-line input')].map(i => i.value).join(" / ")`);
+check("the Lyric sheet shows the part's phrase as a line", (await sheetLine()) === "さくらさく", await sheetLine());
+const sheetEdit = await win.send({ type: "track.setLyricLine", trackId: "part", notes: [0, 1, 2, 3, 4].map((index) => ({ clipId: "part", index })), text: "そら" });
+s = await state();
+check("a sheet line sets the phrase's lyrics, holding the rest", sheetEdit.ok && s.notes.map((n) => n.lyric).join(" ") === "そ ら + + +",
+  JSON.stringify(sheetEdit) + " " + s.notes.map((n) => n.lyric).join(" "));
+await key("z", "KeyZ", 2 /* Ctrl */);
+s = await state();
+check("Ctrl+Z undoes the line in one step", s.notes.map((n) => n.lyric).join(" ") === "さ く ら さ く", s.notes.map((n) => n.lyric).join(" "));
+await win.evaluate(`document.querySelector('.lyric-sheet-head .icon-button').click(); true`);
+
 // Rendering and what the editor draws.
 s = await until((st) => st.phrases > 0 && st.rendered >= st.phrases);
 check("the part renders", s.phrases > 0 && s.rendered >= s.phrases, `${s.rendered}/${s.phrases}`);

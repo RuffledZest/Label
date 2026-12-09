@@ -330,6 +330,67 @@ void PluginBridge::handle (const juce::var& c, std::function<void (juce::var)> r
         return reply (ok ({ { "assigned", result.assigned }, { "unused", result.unused }, { "created", result.created } }));
     }
 
+    if (type == "track.setLyricLine")
+    {
+        // A line of the Lyrics panel onto one phrase's notes (Session's track.setLyricLine; the
+        // part is the one "clip", so only the indices matter).
+        auto part = vocal.getPart();
+        auto& notes = part.score.notes;
+        std::vector<int> targets;
+
+        if (const auto* refs = c["notes"].getArray())
+            for (const auto& r : *refs)
+                if (const auto i = (int) r["index"]; i >= 0 && i < (int) notes.size()
+                                                       && std::find (targets.begin(), targets.end(), i) == targets.end())
+                    targets.push_back (i);
+
+        if (targets.empty())
+            return reply (fail ("Those notes no longer exist."));
+
+        std::stable_sort (targets.begin(), targets.end(), [&] (int a, int b) { return notes[(size_t) a].start < notes[(size_t) b].start; });
+
+        const auto syllables = vocal::splitLyrics (c["text"].toString(), part.language);
+
+        if (syllables.isEmpty())
+            return reply (fail ("Type some lyrics first."));
+
+        const auto plan = vocal::planLyricLine (syllables, (int) targets.size());
+        const auto last = notes[(size_t) targets.back()];
+        const auto parts = plan.split.size() + 1;
+        const auto partLength = last.length / parts;
+
+        if (! plan.split.isEmpty() && partLength < 1.0 / 16.0)
+            return reply (fail ("The phrase's last note is too short for " + juce::String (plan.split.size())
+                                + " more syllable" + (plan.split.size() > 1 ? "s" : "") + ": make it longer or add notes."));
+
+        for (size_t i = 0; i < targets.size(); ++i)
+            if (auto& n = notes[(size_t) targets[i]]; n.lyric != plan.lyrics[(int) i])
+                n.lyric = plan.lyrics[(int) i];
+
+        if (! plan.split.isEmpty())
+        {
+            notes[(size_t) targets.back()].length = partLength;
+
+            for (int k = 0; k < plan.split.size(); ++k)
+            {
+                vocal::ScoreNote added;
+                added.start = last.start + partLength * (k + 1);
+                added.length = partLength;
+                added.pitch = last.pitch;
+                added.velocity = last.velocity;
+                added.lyric = plan.split[k];
+                notes.push_back (added);
+            }
+
+            part.score = vocal::tidied (std::move (part.score));
+        }
+
+        vocal.edit ("Edit Lyrics Line", std::move (part));
+        return reply (ok ({ { "assigned", juce::jmin ((int) targets.size(), syllables.size()) },
+                            { "held", juce::jmax (0, (int) targets.size() - syllables.size()) },
+                            { "created", plan.split.size() } }));
+    }
+
     if (type == "track.audition")
     {
         const auto seconds = juce::jlimit (30, 2000, (int) number (c["durationMs"], 250.0)) / 1000.0;

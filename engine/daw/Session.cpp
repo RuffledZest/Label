@@ -8,6 +8,7 @@
 #include "daw/SongEnd.h"
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
+#include "vocal/core/VocalScore.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -1295,6 +1296,79 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         beginGesture ("expression:" + idOf (*track), c["gesture"].toString(), "Change Auto Pitch");
         vocal->setExpressionStrength ((float) number (c["strength"], 1.0), &undo());
         return reply (ok());
+    }
+
+    if (type == "track.setLyricLine")
+    {
+        // A line of the Lyrics panel onto one phrase's notes (they may be in several clips): each
+        // note the next syllable, notes left over hold the last one, syllables left over split the
+        // last note. One undo step.
+        auto* track = findTrack (c["trackId"]);
+        auto* vocal = track != nullptr ? vocals::pluginOf (*track) : nullptr;
+
+        if (vocal == nullptr)
+            return reply (fail ("That vocal track no longer exists."));
+
+        struct Target { te::MidiClip* clip; te::MidiNote* note; double time; };
+        std::vector<Target> targets;
+
+        if (auto* refs = c["notes"].getArray())
+        {
+            for (const auto& r : *refs)
+            {
+                auto* midi = dynamic_cast<te::MidiClip*> (findClip (r["clipId"]));
+
+                if (midi == nullptr || midi->getTrack() != track)
+                    continue;
+
+                if (auto* n = midi->getSequence().getNotes()[(int) r["index"]])
+                    if (std::none_of (targets.begin(), targets.end(), [n] (const Target& t) { return t.note == n; }))
+                        targets.push_back ({ midi, n, n->getEditTimeRange (*midi).getStart().inSeconds() });
+            }
+        }
+
+        if (targets.empty())
+            return reply (fail ("Those notes no longer exist."));
+
+        std::stable_sort (targets.begin(), targets.end(), [] (const auto& a, const auto& b) { return a.time < b.time; });
+
+        const auto syllables = vocal->getLanguage() == "en" ? vocal::english::splitLyrics (c["text"].toString())
+                                                            : vocal::kana::splitLyrics (c["text"].toString());
+
+        if (syllables.isEmpty())
+            return reply (fail ("Type some lyrics first."));
+
+        const auto plan = vocal::planLyricLine (syllables, (int) targets.size());
+        auto* last = targets.back().note;
+        const auto parts = plan.split.size() + 1;
+        const auto partLength = last->getLengthBeats().inBeats() / parts;
+
+        if (! plan.split.isEmpty() && partLength < 1.0 / 16.0)
+            return reply (fail ("The phrase's last note is too short for " + juce::String (plan.split.size())
+                                + " more syllable" + (plan.split.size() > 1 ? "s" : "") + ": make it longer or add notes."));
+
+        beginEdit ("Edit Lyrics Line");
+
+        for (size_t i = 0; i < targets.size(); ++i)
+            if (vocals::lyricOf (*targets[i].note) != plan.lyrics[(int) i])
+                vocals::setLyric (*targets[i].note, plan.lyrics[(int) i], &undo());
+
+        if (! plan.split.isEmpty())
+        {
+            const auto start = last->getStartBeat();
+            const auto length = tracktion::BeatDuration::fromBeats (partLength);
+            const auto pitch = last->getNoteNumber(), velocity = last->getVelocity();
+            auto& sequence = targets.back().clip->getSequence();
+            last->setStartAndLength (start, length, &undo());
+
+            for (int k = 0; k < plan.split.size(); ++k)
+                if (auto* added = sequence.addNote (pitch, start + tracktion::BeatDuration::fromBeats (partLength * (k + 1)), length, velocity, 0, &undo()))
+                    vocals::setLyric (*added, plan.split[k], &undo());
+        }
+
+        return reply (ok ({ { "assigned", juce::jmin ((int) targets.size(), syllables.size()) },
+                            { "held", juce::jmax (0, (int) targets.size() - syllables.size()) },
+                            { "created", plan.split.size() } }));
     }
 
     if (type == "vocal.sounds")

@@ -115,6 +115,20 @@ Runtime build now that its source is back.
 - **Step 1 done-when** (fixing a word by hand on Teto and Adachi Rei DS, saved, reopened, exported
   the same, golden tests): the synthetic test voice covers UTAU in the unit and e2e tests; a
   listening check with Teto and Adachi Rei DS is still to do.
+- **Step 2 (9 Dec 2026):** the Lyric sheet, a panel beside the Vocal Editor's grid (toggle "Lyric
+  sheet" in its bar; it stays open while the editor moves between clips). One line per phrase,
+  in time order across the track's clips: a phrase ends at a rest note or a gap of a beat
+  (`ui/src/vocal/lyricLines.ts`); each line shows its bar, and lines in other clips are dimmed.
+  Japanese lines join their kana (a held note shows as ー), English ones are words. Choosing a
+  line selects its notes and scrolls to them; clicking one also moves the playhead there; a line
+  in another clip opens that clip. Enter (or leaving the line) applies it as one undo step
+  (`track.setLyricLine`, Session and the plugin): a syllable per note; notes left over hold the last
+  one ("+"); syllables left over split the line's last note evenly (so a phrase never runs into the
+  next one; Lyrics… still adds notes after the clip). Escape cancels. Kana, romaji (sung as kana)
+  and English. Tests: `vocal::planLyricLine` (VocalScoreTests), `tests/ui/lyricLines.test.ts`,
+  `tests/e2e/lyrics-sheet-test.mjs`, and the plugin's window in `plugin-editor-test.mjs`.
+  Known limit: an English line written back drops "+" notes that hold a word's vowel mid-line
+  (the line is re-split by syllables, so such a melisma moves to the end of the line).
 
 ## Not in Vocal Pro
 

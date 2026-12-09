@@ -689,3 +689,101 @@
   background: var(--surface-3);
   color: var(--text);
 }
+
+/* ---- Lyric sheet: the track's words, one line per phrase ---------------- */
+.lyric-sheet {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  width: 248px;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+.lyric-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lyric-sheet-head h3 {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.lyric-sheet-count {
+  flex: 1;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.lyric-sheet-hint,
+.lyric-sheet-empty {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+
+.lyric-sheet-lines {
+  margin: 0;
+  padding: 0 0 12px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.lyric-line {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 4px;
+}
+
+.lyric-line-bar {
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lyric-line-text {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+}
+
+/* Lines in other clips of the track: there, but quieter. */
+.lyric-line[data-here="false"] .lyric-line-text {
+  color: var(--text-muted);
+}
+
+.lyric-line-text:hover {
+  background: var(--surface-2);
+}
+
+.lyric-line-text:focus {
+  border-color: var(--border-strong);
+  background: var(--surface-0);
+  color: var(--text);
+  outline: none;
+}
+
+.lyric-line-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.lyric-line:focus-within .lyric-line-bar {
+  color: var(--accent);
+}
