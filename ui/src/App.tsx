@@ -157,7 +157,11 @@ export function App() {
             expanded={editorExpanded} onToggleExpanded={() => setEditorExpanded((x) => !x)} />
         ) : (
           <PianoRoll project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice}
-            expanded={editorExpanded} onToggleExpanded={() => setEditorExpanded((x) => !x)} />
+            expanded={editorExpanded} onToggleExpanded={() => setEditorExpanded((x) => !x)}
+            onOpenClip={(id) => {
+              setSelection([id]);
+              setEditorClipId(id);
+            }} />
         ))}
       {mixerOpen && !editorClipId && <Mixer project={project} effects={effectTypes} plugins={knownPlugins.filter((p) => !p.instrument)} onClose={() => setMixerOpen(false)} onNotice={setNotice} />}
 

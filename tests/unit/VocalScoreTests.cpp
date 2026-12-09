@@ -271,3 +271,24 @@ TEST_CASE ("score: a lyric line onto chosen notes, from a note, and making new n
     CHECK (empty.notes[1].start == 1.0);
     CHECK (empty.notes[1].pitch == 60);
 }
+
+TEST_CASE ("score: a Lyric sheet line onto a phrase (planLyricLine)")
+{
+    using label::vocal::planLyricLine;
+    const juce::StringArray three { "さ", "く", "ら" };
+
+    // One syllable per note.
+    auto plan = planLyricLine (three, 3);
+    CHECK (plan.lyrics == three);
+    CHECK (plan.split.isEmpty());
+
+    // Fewer syllables: the notes left over hold the last one.
+    plan = planLyricLine (three, 5);
+    CHECK (plan.lyrics == juce::StringArray { "さ", "く", "ら", "+", "+" });
+    CHECK (plan.split.isEmpty());
+
+    // More syllables: the last note sings its own, then the rest on its split parts.
+    plan = planLyricLine (juce::StringArray { "a", "ma", "zi", "ng" }, 2);
+    CHECK (plan.lyrics == juce::StringArray { "a", "ma" });
+    CHECK (plan.split == juce::StringArray { "zi", "ng" });
+}

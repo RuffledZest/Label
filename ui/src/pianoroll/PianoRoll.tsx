@@ -8,6 +8,8 @@ import { SoundLane } from "../vocal/SoundLane";
 import { withoutSoundEdits } from "../vocal/sounds";
 import { VocalInspector } from "../vocal/VocalInspector";
 import { VocalLayer } from "../vocal/VocalLayer";
+import { LyricSheet, lyricSheetOpen, rememberLyricSheet } from "../vocal/LyricSheet";
+import type { LyricLine } from "../vocal/lyricLines";
 import { useVocalView } from "../vocal/view";
 import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
@@ -22,6 +24,8 @@ type Props = {
   /** The editor fills the window (the arrangement hides) until toggled back. */
   expanded: boolean;
   onToggleExpanded: () => void;
+  /** Open another clip in the editor (the Lyric sheet chose a line there). */
+  onOpenClip?: (clipId: string) => void;
 };
 
 /** What the editor needs of a track. */
@@ -43,6 +47,9 @@ export type PartEditorProps = {
   expanded?: boolean;
   onToggleExpanded?: () => void;
   host?: EditorHost;
+  /** The track's clips, for the Lyric sheet's lines across them (without: this clip only). */
+  songClips?: MidiClipState[];
+  onOpenClip?: (clipId: string) => void;
 };
 
 const ROW = 14;            // px per semitone row
@@ -99,11 +106,12 @@ export function PianoRoll(props: Props) {
 
   if (!found) return null;
   return <PartEditor key={clipId} track={found.track} clip={found.clip} bpm={project.bpm} timeSignature={project.timeSignature}
-    onClose={onClose} onNotice={onNotice} expanded={props.expanded} onToggleExpanded={props.onToggleExpanded} />;
+    onClose={onClose} onNotice={onNotice} expanded={props.expanded} onToggleExpanded={props.onToggleExpanded}
+    songClips={found.track.clips.filter((c): c is MidiClipState => c.kind === "midi")} onOpenClip={props.onOpenClip} />;
 }
 
 /** The note editor (the Vocal Editor on vocal tracks) for one clip or part. */
-export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice, expanded = false, onToggleExpanded, host }: PartEditorProps) {
+export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip }: PartEditorProps) {
   const plugin = host?.kind === "plugin";
   const scroller = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState<Note[]>(clip.notes);
@@ -118,6 +126,11 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
   const vocal = track.kind === "vocal";
   const [editingLyric, setEditingLyric] = useState<number | null>(null);
   const [lyricsOpen, setLyricsOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(lyricSheetOpen);
+  const toggleSheet = (value: boolean) => {
+    rememberLyricSheet(value);
+    setSheetOpen(value);
+  };
 
   // The plugin's beats follow its host's tempo map; a clip in Label has its song's one tempo.
   const tempoKey = host?.tempo.join(",") ?? "";
@@ -237,6 +250,27 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
     setLyricsOpen(false);
     if (reply.created > 0) onNotice(`Added ${reply.created} note${reply.created > 1 ? "s" : ""} for the extra syllables. Drag them into place.`);
     else if (reply.unused > 0) onNotice(`${reply.unused} syllable${reply.unused > 1 ? "s" : ""} left over: add more notes for them.`);
+  };
+
+  /** The Lyric sheet chose a line in this clip: show and select its notes (and, clicked, play from it). */
+  const jumpToLine = (line: LyricLine, clicked: boolean) => {
+    const indices = line.notes.filter((n) => n.clipId === clip.id && n.index < notes.length).map((n) => n.index);
+    if (!indices.length) return;
+    setSelected(new Set(indices));
+    const el = scroller.current!;
+    const first = Math.min(...indices.map((i) => notes[i].start));
+    const last = Math.max(...indices.map((i) => notes[i].start + notes[i].length));
+    // Scroll only if the line isn't already in view, so moving through lines doesn't jolt the grid.
+    const left = el.scrollLeft, right = left + el.clientWidth - KEYS_WIDTH;
+    if (first * pxPerBeat < left || last * pxPerBeat > right) el.scrollLeft = Math.max(0, first * pxPerBeat - 24);
+    const pitches = indices.map((i) => notes[i].pitch);
+    const top = (127 - Math.max(...pitches)) * ROW, bottom = (128 - Math.min(...pitches)) * ROW;
+    if (top < el.scrollTop || bottom > el.scrollTop + el.clientHeight - RULER_HEIGHT)
+      el.scrollTop = (127 - (Math.min(...pitches) + Math.max(...pitches)) / 2) * ROW - el.clientHeight / 2;
+    if (clicked && !plugin) {
+      transport.setLocal({ position: line.start });
+      send({ type: "transport.seek", time: line.start });
+    }
   };
 
   const commit = async (next: Note[], action: string) => {
@@ -582,6 +616,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
             Lyrics…
           </button>
         )}
+        {vocal && (
+          <button type="button" className="text-button" aria-pressed={sheetOpen} onClick={() => toggleSheet(!sheetOpen)}
+            title="The song's words, one line per phrase: edit a line to change its notes">
+            Lyric sheet
+          </button>
+        )}
         <button
           type="button"
           className="text-button"
@@ -865,6 +905,22 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
       )}
       </div>
 
+      {vocal && sheetOpen && (
+        <LyricSheet
+          trackId={track.id}
+          clips={(songClips ?? [{ ...clip, start: 0, offset: 0, length: Infinity }]).map((c) => ({
+            id: c.id, start: c.start, length: c.length, offset: c.offset, notes: c.notes,
+          }))}
+          currentClipId={clip.id}
+          secondsPerBeat={secondsPerBeat}
+          beatsPerBar={beatsPerBar}
+          language={track.vocal?.language === "en" ? "en" : "ja"}
+          onJump={jumpToLine}
+          onOpenClip={onOpenClip}
+          onNotice={onNotice}
+          onClose={() => toggleSheet(false)}
+        />
+      )}
       {vocal && (
         <VocalInspector
           track={track}

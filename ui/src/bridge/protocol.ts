@@ -96,6 +96,10 @@ export type Command =
       onto the notes at `indices`, else onto every note from index `from` (default 0), in time order.
       With `create`, syllables left over become new notes after the clip's last note. */
   | { type: "clip.setLyrics"; id: Id; text: string; from?: number; indices?: number[]; create?: boolean }
+  /** A Lyric sheet line onto one phrase's notes (in any of the track's clips), in time order: one
+      syllable each; notes left over hold the last one ("+"); syllables left over split the last
+      note. One undo step. */
+  | { type: "track.setLyricLine"; trackId: Id; notes: { clipId: Id; index: number }[]; text: string }
   /** With length (seconds), the clip is resized in the same undo step (notes drawn past its end). */
   | { type: "clip.setNotes"; id: Id; notes: Note[]; action?: string; length?: number }
   | { type: "track.delete"; id: Id }
@@ -598,6 +602,7 @@ export type Replies = {
   "clip.split": { id: Id };
   "clip.paste": { id: Id; ids: Id[] };
   "clip.setLyrics": { assigned: number; unused: number; created: number };
+  "track.setLyricLine": { assigned: number; held: number; created: number };
   "vocal.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean };
   "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };
   "vocal.vocodersFolder": { folder: string };
