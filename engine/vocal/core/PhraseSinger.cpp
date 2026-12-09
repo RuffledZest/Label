@@ -58,6 +58,15 @@ namespace
                 note.setProperty (ids::end, n.end, nullptr);
                 note.setProperty (ids::pitch, n.pitch, nullptr);
                 note.setProperty (ids::lyric, n.lyric, nullptr);
+
+                if (! n.sounds.empty())
+                {
+                    juce::DynamicObject written;
+                    writeSoundEdits ({ n.lyric, n.sounds }, written);
+                    if (written.hasProperty ("sounds"))
+                        note.setProperty (ids::sounds, juce::JSON::toString (written.getProperty ("sounds"), true), nullptr);
+                }
+
                 request.appendChild (note, nullptr);
             }
 
@@ -140,9 +149,7 @@ namespace
             out.pitch = toLabelFrames (floats (ids::pitch), frameSeconds, length);
             out.basePitch = toLabelFrames (floats (ids::basePitch), frameSeconds, length);
 
-            // One entry per note: its phonemes (language prefix dropped) from where the first starts.
-            std::vector<std::pair<juce::String, double>> perNote (phrase.size(), { {}, 0.0 });
-
+            // Each phoneme (language prefix dropped), under the note it's shown with, in time order.
             for (const auto& child : reply)
             {
                 if (child.hasType (ids::phone))
@@ -152,14 +159,9 @@ namespace
                     if (note < 0 || note >= (int) phrase.size())
                         continue;
 
-                    auto symbol = child[ids::symbol].toString();
-                    symbol = symbol.fromLastOccurrenceOf ("/", false, false);
-                    auto& [alias, begin] = perNote[(size_t) note];
-
-                    if (alias.isEmpty())
-                        begin = (double) child[ids::start];
-
-                    alias << (alias.isEmpty() ? "" : " ") << symbol;
+                    const auto word = (int) child.getProperty (ids::word, note);
+                    out.phonemes.push_back ({ (size_t) note, child[ids::symbol].toString().fromLastOccurrenceOf ("/", false, false),
+                                              (double) child[ids::start], 0.0, juce::jlimit (0, (int) phrase.size() - 1, word) });
                 }
                 else if (child.hasType (ids::unrecognised))
                 {
@@ -168,9 +170,7 @@ namespace
                 }
             }
 
-            for (size_t i = 0; i < perNote.size(); ++i)
-                if (perNote[i].first.isNotEmpty())
-                    out.phonemes.push_back ({ i, perNote[i].first, perNote[i].second });
+            std::stable_sort (out.phonemes.begin(), out.phonemes.end(), [] (const auto& a, const auto& b) { return a.begin < b.begin; });
 
             return out;
         }

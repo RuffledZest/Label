@@ -312,7 +312,8 @@ export type Note = {
 
 /** One sound of a note as edited; anything left out is automatic. */
 export type SoundEdit = {
-  /** The voicebank sound (alias) to sing. */
+  /** The voicebank sound (alias) to sing. For a DiffSinger voice, on a word's first note's first
+      entry: the word's phonemes, space-separated ("b l ay n d"). */
   sound?: string;
   /** Milliseconds added to how long the sound starts before its note (+ earlier). */
   lead?: number;
@@ -322,8 +323,9 @@ export type SoundEdit = {
 
 /** A rendered sound: its alias ("" if the voice had nothing for the lyric), seconds it begins before
     its note (negative: after the note's start, as in the later sounds of an English word), and
-    seconds it crossfades with the sound before. */
-export type SungSound = { alias: string; lead: number; overlap: number };
+    seconds it crossfades with the sound before. A DiffSinger voice lists each phoneme, with `word`:
+    the index of the note its word starts on (in the same clip). */
+export type SungSound = { alias: string; lead: number; overlap: number; word?: number };
 
 /** The sounds a note starts, once rendered: `alias` and `lead` for the first (all aliases joined),
     `sounds` for each. */

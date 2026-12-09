@@ -168,7 +168,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
   // A DiffSinger voice reacts only to some lanes (e.g. no Tension or Breath): the rest are hidden.
   const voice = track.vocal?.voice;
   const usable = (name: LaneParam | "sounds") =>
-    name === "sounds" ? voice?.kind === "utau" : voice?.kind !== "diffsinger" || voice.lanes === null || voice.lanes.includes(name);
+    name === "sounds" ? !!voice : voice?.kind !== "diffsinger" || voice.lanes === null || voice.lanes.includes(name);
   const lane: LaneParam | "velocity" | "sounds" = chosenLane === "velocity" || usable(chosenLane) ? chosenLane : "volume";
   const view = useVocalView(vocal ? track.vocal?.view : undefined);
   // The grid's x axis is the clip's content beats; the rendered view is in timeline seconds.
@@ -818,13 +818,16 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
             {lane === "velocity"
               ? "Drag a bar to set a note's loudness"
               : lane === "sounds"
-                ? "Drag a sound's left edge to move its consonant · its dot sets the crossfade · click to pick another sound · double-click to reset"
+                ? voice?.kind === "diffsinger"
+                  ? "Drag a phoneme's left edge to move where it starts · click to spell the word · double-click to reset"
+                  : "Drag a sound's left edge to move its consonant · its dot sets the crossfade · click to pick another sound · double-click to reset"
                 : "Drag to draw · Alt-drag or right-drag to reset"}
           </span>
         </div>
       )}
       {lane === "sounds" && voice ? (
         <SoundLane
+          kind={voice.kind}
           trackId={track.id}
           voicePath={voice.path}
           notes={notes}

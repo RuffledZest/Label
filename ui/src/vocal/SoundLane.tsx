@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Note, NotePhonemes, SoundEdit } from "../bridge/protocol";
-import { SoundPicker } from "./SoundPicker";
-import { editsOf, isAutomatic, withSoundEdit } from "./sounds";
+import { SoundPicker, SpellingEditor } from "./SoundPicker";
+import { editsOf, isAutomatic, spellingOf, withSoundEdit, withSpelling, wordStart } from "./sounds";
 
 /** One sound on the timeline (seconds), as last rendered. */
 type Block = {
@@ -16,6 +16,8 @@ type Block = {
   noteStart: number;
   overlap: number;
   edit: SoundEdit | undefined;
+  /** DiffSinger: the note its word starts on. */
+  word?: number;
 };
 
 type Drag = { block: Block; mode: "lead" | "overlap"; x0: number; dx: number; moved: boolean };
@@ -37,7 +39,9 @@ const CLICK_SLOP = 4;
  * double-click to make it automatic again. Keyboard: Enter picks, ←/→ move the start, Ctrl+←/→
  * change the crossfade (Shift: bigger steps), Delete resets.
  */
-export function SoundLane({ trackId, voicePath, notes, phonemes: reported, pxPerBeat, width, scroller, toBeat, toSeconds, onCommit }: {
+export function SoundLane({ kind, trackId, voicePath, notes, phonemes: reported, pxPerBeat, width, scroller, toBeat, toSeconds, onCommit }: {
+  /** A DiffSinger voice shows each phoneme, has no crossfades, and spells whole words. */
+  kind: "utau" | "diffsinger";
   trackId: string;
   voicePath: string;
   notes: Note[];
@@ -103,7 +107,10 @@ export function SoundLane({ trackId, voicePath, notes, phonemes: reported, pxPer
       const edits = editsOf(n);
       const sounds = p.sounds ?? [{ alias: p.alias, lead: p.lead, overlap: 0 }];
       sounds.forEach((s, k) =>
-        list.push({ note: i, k, alias: s.alias, begin: noteStart - s.lead, end: toSeconds(n.start + n.length), noteStart, overlap: s.overlap, edit: edits[k] }),
+        list.push({
+          note: i, k, alias: s.alias, begin: noteStart - s.lead, end: toSeconds(n.start + n.length), noteStart, overlap: s.overlap, edit: edits[k],
+          word: kind === "diffsinger" ? (s.word ?? wordStart(notes, i)) : undefined,
+        }),
       );
     });
     list.sort((a, b) => a.begin - b.begin);
@@ -113,7 +120,8 @@ export function SoundLane({ trackId, voicePath, notes, phonemes: reported, pxPer
       if (next && next.begin < b.end + 0.02) b.end = Math.max(b.begin + 0.02, next.begin);
     });
     return list;
-  }, [notes, phonemes, toSeconds]);
+  }, [notes, phonemes, toSeconds, kind]);
+  const crossfades = kind === "utau";
 
   const xOf = (seconds: number) => toBeat(seconds) * pxPerBeat;
   /** Seconds between two x positions around a time (the song's tempo may change there). */
@@ -149,7 +157,8 @@ export function SoundLane({ trackId, voicePath, notes, phonemes: reported, pxPer
     // Measured from this event: the last move may not have rendered yet.
     const d = drag && { ...drag, dx: e.clientX - drag.x0, moved: drag.moved || Math.abs(e.clientX - drag.x0) > CLICK_SLOP };
     setDrag(null);
-    if (!d?.moved) return;
+    // A press on an edge that didn't move is a click (on a short phoneme the edge is most of it).
+    if (!d?.moved) return void (dragged.current = false);
     setPending(d);
     commitDrag(d);
   };
@@ -166,7 +175,7 @@ export function SoundLane({ trackId, voicePath, notes, phonemes: reported, pxPer
     const step = e.shiftKey ? NUDGE_BIG_MS : NUDGE_MS;
     const sign = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
     // Ctrl (⌘ on a Mac) + ←/→: the crossfade. (Not Alt: Alt+← and Alt+→ are a browser's Back and Forward.)
-    if (sign && (e.ctrlKey || e.metaKey)) commitEdit(b, { overlap: (b.edit?.overlap ?? 0) + sign * step }, "Change Crossfade");
+    if (sign && (e.ctrlKey || e.metaKey) && crossfades) commitEdit(b, { overlap: (b.edit?.overlap ?? 0) + sign * step }, "Change Crossfade");
     // ← starts the sound earlier (a longer lead), → later.
     else if (sign) commitEdit(b, { lead: (b.edit?.lead ?? 0) - sign * step }, "Move Sound");
     else if (e.key === "Delete" || e.key === "Backspace") commitEdit(b, null, "Reset Sound");
@@ -213,7 +222,7 @@ export function SoundLane({ trackId, voicePath, notes, phonemes: reported, pxPer
                   data-dragging={!!drag && keyOf(drag.block) === keyOf(b)}
                   style={{ left, width: Math.max(14, right - left - 1) }}
                   aria-label={`${b.alias || "No sound"}${edited ? ", edited" : ""}: starts ${leadMs} milliseconds ${leadMs >= 0 ? "before" : "after"} its note`}
-                  title={`${b.alias || "No sound for this lyric"} · starts ${Math.abs(leadMs)} ms ${leadMs >= 0 ? "before" : "after"} the note · crossfade ${Math.round(b.overlap * 1000)} ms${edited ? " · edited (double-click to reset)" : ""}`}
+                  title={`${b.alias || "No sound for this lyric"} · starts ${Math.abs(leadMs)} ms ${leadMs >= 0 ? "before" : "after"} the note${crossfades ? ` · crossfade ${Math.round(b.overlap * 1000)} ms` : ""}${edited ? " · edited (double-click to reset)" : ""}`}
                   onPointerDown={(e) => onPointerDown(e, b)}
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
@@ -226,17 +235,33 @@ export function SoundLane({ trackId, voicePath, notes, phonemes: reported, pxPer
                   onKeyDown={(e) => onKeyDown(e, b)}
                 >
                   <span className="pr-sound-consonant" style={{ width: Math.min(consonant, right - left) }} aria-hidden="true" />
-                  {b.k > 0 || b.overlap > 0 ? <span className="pr-sound-fade" style={{ width: fade }} aria-hidden="true" /> : null}
+                  {crossfades && (b.k > 0 || b.overlap > 0) ? <span className="pr-sound-fade" style={{ width: fade }} aria-hidden="true" /> : null}
                   <span className="pr-sound-name">{b.alias || "?"}</span>
                   <span className="pr-sound-edge" data-part="edge" aria-hidden="true" />
-                  {b.overlap > 0 || b.k > 0 ? <span className="pr-sound-fade-handle" data-part="fade" style={{ left: fade }} aria-hidden="true" /> : null}
+                  {crossfades && (b.overlap > 0 || b.k > 0) ? <span className="pr-sound-fade-handle" data-part="fade" style={{ left: fade }} aria-hidden="true" /> : null}
                 </button>
               );
             })}
           </div>
         )}
       </div>
-      {picking && (
+      {picking && kind === "diffsinger" && picking.block.word !== undefined && (
+        <SpellingEditor
+          trackId={trackId}
+          voicePath={voicePath}
+          anchor={picking.anchor}
+          word={notes[picking.block.word]?.lyric ?? ""}
+          current={spellingOf(blocks, picking.block.word)}
+          edited={!!editsOf(notes[picking.block.word] ?? { pitch: 0, start: 0, length: 0, velocity: 0 })[0]?.sound}
+          onSpell={(spelling) => {
+            const word = picking.block.word!;
+            closePicker();
+            onCommit(withSpelling(notes, word, spelling), spelling ? "Spell Word" : "Automatic Spelling");
+          }}
+          onClose={closePicker}
+        />
+      )}
+      {picking && kind === "utau" && (
         <SoundPicker
           trackId={trackId}
           voicePath={voicePath}

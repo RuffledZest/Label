@@ -34,8 +34,10 @@ public:
 
     /** The sounds a voice can sing, for the Vocal Editor's sound picker:
         { "kind": "utau", "sounds": [alias, ...] } for a UTAU voicebank (oto.ini order),
-        { "kind": "diffsinger" | "none", "sounds": [] } otherwise, { "error" } if it can't load. */
-    juce::var describeSounds (const juce::File& folder);
+        { "kind": "diffsinger", "sounds": [phoneme, ...] } for a DiffSinger voice (its phonemes for
+        the lyrics language, without a language prefix, vowels and then the rest, each A-Z),
+        { "kind": "none", "sounds": [] } otherwise; "error" if it can't load. */
+    juce::var describeSounds (const juce::File& folder, const juce::String& language = "ja");
 
     /** The DiffSinger voice in this folder, for a lyrics language ("en", "ja": it picks the
         voice's dictionary), loaded once and shared (reloaded if its dsconfig.yaml changed).
@@ -142,6 +144,7 @@ public:
         juce::String alias;     // empty: the bank had nothing for the lyric
         double begin = 0;       // timeline seconds where the sound starts (before its note)
         double overlap = 0;     // seconds it crossfades with the sound before
+        int wordSource = -1;    // DiffSinger: the source of its word's first note; -1 for UTAU
     };
 
     /** Message thread. The phonemes of every rendered phrase. */

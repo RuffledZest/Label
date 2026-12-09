@@ -278,6 +278,14 @@ private:
                 n.end = child[ids::end];
                 n.pitch = child[ids::pitch];
                 n.lyric = child[ids::lyric].toString();
+                // The user's sound edits (Vocal Editor), as Label stores them on notes.
+                if (const auto sounds = child[ids::sounds].toString(); sounds.isNotEmpty())
+                {
+                    auto* o = new juce::DynamicObject();
+                    o->setProperty ("sounds", juce::JSON::parse (sounds));
+                    o->setProperty ("soundsFor", n.lyric);
+                    n.sounds = vocal::readSoundEdits (juce::var (o)).sounds;
+                }
                 notes.push_back (n);
             }
             else if (child.hasType (ids::curve))
@@ -327,6 +335,7 @@ private:
             t.setProperty (ids::start, phone.start, nullptr);
             t.setProperty (ids::end, phone.end, nullptr);
             t.setProperty (ids::note, phone.note, nullptr);
+            t.setProperty (ids::word, phone.word, nullptr);
             answer.appendChild (t, nullptr);
         }
 

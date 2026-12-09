@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { send } from "../bridge/client";
-import { rankSounds } from "./sounds";
+import { rankSounds, unknownPhonemes } from "./sounds";
 
 /** Each voice's sounds, fetched once (a voicebank can have thousands). Keyed by the voice's folder. */
 const cache = new Map<string, Promise<string[]>>();
@@ -145,6 +145,128 @@ export function SoundPicker({ trackId, voicePath, anchor, current, lyric, edited
             {sound === current && sound !== "" && <span className="sound-picker-tag">now</span>}
           </div>
         ))}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * Spells one word of a DiffSinger voice by hand: its phonemes, space-separated, from the voice's
+ * own set (listed below the field; clicking one adds it). Enter uses the spelling, Escape closes.
+ * "Automatic" goes back to the voice's dictionary.
+ */
+export function SpellingEditor({ trackId, voicePath, anchor, word, current, edited, onSpell, onClose }: {
+  trackId: string;
+  voicePath: string;
+  anchor: HTMLElement;
+  /** The word's lyric, for the title. */
+  word: string;
+  /** Its phonemes as last sung. */
+  current: string;
+  /** True if it was spelled by hand (then "Automatic" is offered). */
+  edited: boolean;
+  /** A spelling, or "" for the voice's own. */
+  onSpell: (spelling: string) => void;
+  onClose: () => void;
+}) {
+  const [known, setKnown] = useState<string[] | null>(null);
+  const [text, setText] = useState(current);
+  const [style, setStyle] = useState<React.CSSProperties>(() => placeBeside(anchor));
+  const panel = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const hintId = useId();
+
+  useEffect(() => {
+    let live = true;
+    soundsOf(trackId, voicePath).then((list) => live && setKnown(list));
+    return () => {
+      live = false;
+    };
+  }, [trackId, voicePath]);
+
+  useLayoutEffect(() => setStyle(placeBeside(anchor)), [anchor]);
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+
+  useEffect(() => {
+    const outside = (e: PointerEvent) => !panel.current?.contains(e.target as Node) && onClose();
+    window.addEventListener("pointerdown", outside, true);
+    window.addEventListener("resize", onClose);
+    return () => {
+      window.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [onClose]);
+
+  const unknown = known ? unknownPhonemes(text, known) : [];
+  const empty = !text.trim();
+  const usable = !empty && unknown.length === 0;
+
+  const add = (phoneme: string) => {
+    setText((t) => (t.trim() ? `${t.trim()} ${phoneme}` : phoneme));
+    field.current?.focus();
+  };
+
+  return createPortal(
+    <div
+      ref={panel}
+      className="sound-picker spelling-editor"
+      style={style}
+      role="dialog"
+      aria-label={`Phonemes of “${word}”`}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") (e.preventDefault(), onClose());
+        else if (e.key === "Enter" && (e.target as HTMLElement) === field.current) {
+          e.preventDefault();
+          if (usable) onSpell(text.trim().split(/\s+/).join(" "));
+        }
+      }}
+    >
+      <label className="spelling-title" htmlFor={`${hintId}-field`}>
+        Phonemes of “{word}”
+      </label>
+      <input
+        ref={field}
+        id={`${hintId}-field`}
+        className="sound-picker-search"
+        type="text"
+        spellCheck={false}
+        aria-describedby={hintId}
+        aria-invalid={!usable}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <p id={hintId} className="sound-picker-note" data-problem={unknown.length > 0}>
+        {known === null
+          ? "Loading the voice’s phonemes…"
+          : unknown.length
+            ? `This voice has no ${unknown.map((u) => `“${u}”`).join(", ")}.`
+            : empty
+              ? "Type the word’s phonemes, separated by spaces."
+              : "Enter to sing it this way."}
+      </p>
+      {known && known.length > 0 && (
+        <div className="spelling-phonemes" aria-label="The voice’s phonemes">
+          {known.map((p) => (
+            <button key={p} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => add(p)}>
+              {p}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="spelling-actions">
+        {edited && (
+          <button type="button" onClick={() => onSpell("")}>
+            Automatic
+          </button>
+        )}
+        <button type="button" className="primary" disabled={!usable} onClick={() => onSpell(text.trim().split(/\s+/).join(" "))}>
+          Use
+        </button>
       </div>
     </div>,
     document.body,

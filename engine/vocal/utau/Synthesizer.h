@@ -86,6 +86,9 @@ struct SungPhoneme
     juce::String alias;     // the voicebank sound ("- か", "a き"); empty if the bank had nothing
     double begin = 0;       // where the sound starts on the timeline (before the note by its preutterance)
     double overlap = 0;     // seconds it crossfades with the sound before
+    /** DiffSinger: the phrase index of the first note of the word it's spelled from (each
+        phoneme is its own entry there); -1 for a UTAU sound. */
+    int word = -1;
 };
 
 /** A rendered phrase: mono audio at voiceSampleRate, whose first sample plays at `start`

@@ -227,7 +227,10 @@ juce::var PluginBridge::describe() const
 
         const auto alias = p.alias.isNotEmpty() ? p.alias : juce::String ("?");
         const auto noteStart = tempo.secondsAt (part.score.notes[(size_t) p.source].start);
-        const auto sound = object ({ { "alias", p.alias }, { "lead", noteStart - p.begin }, { "overlap", p.overlap } });
+        auto sound = object ({ { "alias", p.alias }, { "lead", noteStart - p.begin }, { "overlap", p.overlap } });
+
+        if (p.wordSource >= 0 && p.wordSource < (int) part.score.notes.size())
+            sound.getDynamicObject()->setProperty ("word", p.wordSource); // a DiffSinger phoneme's word
 
         if (auto* existing = phonemes.getReference (p.source).getDynamicObject())
         {
@@ -362,7 +365,7 @@ void PluginBridge::handle (const juce::var& c, std::function<void (juce::var)> r
     if (type == "vocal.sounds")
     {
         // The voice's sounds, for the Vocal Editor's sound picker.
-        const auto sounds = vocal.getEngine().describeSounds (vocal.getVoiceFolder());
+        const auto sounds = vocal.getEngine().describeSounds (vocal.getVoiceFolder(), vocal.getLanguage());
         return reply (ok ({ { "kind", sounds["kind"] }, { "sounds", sounds["sounds"] } }));
     }
 

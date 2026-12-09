@@ -484,3 +484,93 @@ TEST_CASE ("DiffSinger inputs at the usual settings (44.1 kHz, hop 512) for a ph
     CHECK (grid.start == doctest::Approx (2.0 - 8 * frameSeconds));
     CHECK (std::abs (grid.timeOfFrame (grid.totalFrames) - (3.5 + 8 * frameSeconds)) < frameSeconds);
 }
+
+//==============================================================================
+// Sound edits (Vocal Pro step 1): words spelled and phonemes moved by hand in the Vocal Editor.
+
+namespace
+{
+    VocalNote edited (VocalNote n, std::vector<SoundEdit> sounds)
+    {
+        n.sounds = std::move (sounds);
+        return n;
+    }
+}
+
+TEST_CASE ("DiffSinger phonemes: a word spelled by hand is sung that way, if the voice knows every phoneme")
+{
+    const auto voice = englishVoice();
+
+    auto p = phonemize ({ edited (note (1.0, 1.5, 62, "blind"), { { "b l ah n d" } }) }, voice);
+    CHECK (symbolsOf (p) == std::vector<std::string> { "SP", "b", "l", "ah", "n", "d" });
+    CHECK (p.unrecognised.empty());
+    CHECK (p.wordNotes == std::vector<int> { 0 });
+
+    // A lyric the dictionary doesn't have, spelled by hand: sung, not reported.
+    p = phonemize ({ edited (note (1.0, 1.5, 62, "blynd"), { { "b l ay n d" } }) }, voice);
+    CHECK (symbolsOf (p) == std::vector<std::string> { "SP", "b", "l", "ay", "n", "d" });
+    CHECK (p.unrecognised.empty());
+
+    // A phoneme the voice doesn't have: the dictionary's spelling instead.
+    p = phonemize ({ edited (note (1.0, 1.5, 62, "blind"), { { "b l xx n d" } }) }, voice);
+    CHECK (symbolsOf (p) == std::vector<std::string> { "SP", "b", "l", "ay", "n", "d" });
+
+    // Timing edits alone change no phoneme; a "+" note's edit doesn't respell the word.
+    p = phonemize ({ edited (note (1.0, 1.5, 62, "amazing"), { { {}, 20.0f } }), edited (note (1.5, 2.0, 64, "+"), { { "k" } }),
+                     note (2.0, 2.5, 65, "+") },
+                   voice);
+    CHECK (symbolsOf (p) == std::vector<std::string> { "SP", "ah", "m", "ey", "z", "ih", "ng" });
+    CHECK (p.wordNotes == std::vector<int> { 0 });
+}
+
+TEST_CASE ("DiffSinger phonemes: each is shown under the note of the vowel it leads into")
+{
+    const auto p = phonemize ({ note (1.0, 1.5, 62, "sweet"), note (1.5, 2.0, 64, "blind") }, englishVoice());
+    // SP | s w iy | t b l ay n d: "t b" end "sweet" but lead into "blind"'s vowel; "n d" end the phrase.
+    CHECK (shownOn (p) == std::vector<int> { -1, 0, 0, 0, 1, 1, 1, 1, 1, 1 });
+    CHECK (p.wordNotes == std::vector<int> { 0, 1 });
+}
+
+TEST_CASE ("DiffSinger timing edits: a moved phoneme moves its boundary with the one before, within a frame of each")
+{
+    const auto lengths = std::vector<double> { 10, 8, 5, 30, 5, 10, 5, 30, 5, 10 };
+    const auto sing = [&] (std::vector<SoundEdit> sweet, std::vector<SoundEdit> blind)
+    {
+        const Phrase notes { edited (note (1.0, 1.5, 62, "sweet"), std::move (sweet)), edited (note (1.5, 2.0, 64, "blind"), std::move (blind)) };
+        auto p = phonemize (notes, englishVoice());
+        fitTimings (p, lengths, frame);
+        applyTimingEdits (p, notes, frame);
+        return p;
+    };
+
+    const auto plain = sing ({}, {});
+    REQUIRE (plain.phones[6].start == doctest::Approx (1.5)); // "l" of blind, on its note
+
+    // "l" is the 3rd phoneme under "blind": 30 ms earlier, and "b" ends there.
+    auto p = sing ({}, { {}, {}, { {}, 30.0f } });
+    CHECK (p.phones[6].start == doctest::Approx (1.47));
+    CHECK (p.phones[5].end == doctest::Approx (1.47));
+    CHECK (p.phones[7].start == doctest::Approx (plain.phones[7].start)); // the rest stay
+
+    // "s", the 1st under "sweet": 30 ms later.
+    p = sing ({ { {}, -30.0f } }, {});
+    CHECK (p.phones[1].start == doctest::Approx (0.95));
+    CHECK (p.phones[0].end == doctest::Approx (0.95));
+
+    // Too far: each side keeps a frame ("b" can't start before "t" + 10 ms, nor end after itself).
+    p = sing ({}, { {}, { {}, 2000.0f } });
+    CHECK (p.phones[5].start == doctest::Approx (plain.phones[4].start + frame));
+    p = sing ({}, { {}, { {}, -2000.0f } });
+    CHECK (p.phones[5].start == doctest::Approx (plain.phones[5].end - frame));
+
+    // Every phoneme still ends where the next starts, and none is empty.
+    for (const auto& q : { sing ({ { {}, 50.0f }, { {}, -40.0f }, { {}, 20.0f } }, { { {}, 900.0f }, {}, { {}, -5.0f }, { {}, 7.0f } }) })
+        for (size_t i = 0; i + 1 < q.phones.size(); ++i)
+        {
+            CHECK (q.phones[i].end == doctest::Approx (q.phones[i + 1].start));
+            CHECK (q.phones[i].end > q.phones[i].start);
+        }
+
+    // The frame grid takes edited timings as it takes the model's.
+    CHECK_NOTHROW (frameGrid (sing ({ { {}, 50.0f } }, { {}, {}, { {}, 30.0f } }), frame));
+}

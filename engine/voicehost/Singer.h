@@ -39,8 +39,9 @@ struct Sung
     std::vector<float> pitch;       // note numbers per frame from `start`: what is sung
     std::vector<float> basePitch;   // the line without the user's pitch lane (the "automatic line")
 
-    struct Phone { std::string symbol; double start = 0, end = 0; int note = 0; };
-    std::vector<Phone> phones;      // timeline seconds; note: index in the phrase
+    struct Phone { std::string symbol; double start = 0, end = 0; int note = 0, word = 0; };
+    std::vector<Phone> phones;      // timeline seconds; note: index in the phrase it's shown under;
+                                    // word: the phrase index of its word's first note
     std::vector<std::pair<int, std::string>> unrecognised;
 
     struct Timing { double phonemes = 0, duration = 0, pitch = 0, acoustic = 0, vocoder = 0; } seconds;

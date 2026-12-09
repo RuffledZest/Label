@@ -74,7 +74,8 @@ namespace ids
     LABEL_VOICEHOST_ID (pitchSteps)
     LABEL_VOICEHOST_ID (depth)
     LABEL_VOICEHOST_ID (strength)         // the track's Auto pitch (0..2): the pitch model's expressiveness, 0..1
-    LABEL_VOICEHOST_ID (note)             // start, end (timeline seconds), pitch (MIDI), lyric
+    LABEL_VOICEHOST_ID (note)             // start, end (timeline seconds), pitch (MIDI), lyric, sounds?
+    LABEL_VOICEHOST_ID (sounds)           // the note's sound edits as JSON (vocal::writeSoundEdits' "sounds"); optional
     LABEL_VOICEHOST_ID (start)
     LABEL_VOICEHOST_ID (end)
     LABEL_VOICEHOST_ID (pitch)
@@ -85,8 +86,9 @@ namespace ids
     LABEL_VOICEHOST_ID (sampleRate)
     LABEL_VOICEHOST_ID (frameSeconds)
     LABEL_VOICEHOST_ID (basePitch)
-    LABEL_VOICEHOST_ID (phone)            // symbol, start, end, note
+    LABEL_VOICEHOST_ID (phone)            // symbol, start, end, note (shown under), word (its word's first note)
     LABEL_VOICEHOST_ID (symbol)
+    LABEL_VOICEHOST_ID (word)
     LABEL_VOICEHOST_ID (unrecognised)     // note, text
     LABEL_VOICEHOST_ID (text)
     LABEL_VOICEHOST_ID (secondsDuration)

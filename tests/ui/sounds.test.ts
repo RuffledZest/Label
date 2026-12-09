@@ -1,7 +1,7 @@
 // The Sounds lane's edits and the sound picker's list (ui/src/vocal/sounds.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { editsOf, rankSounds, withSoundEdit, withoutSoundEdits } from "../../ui/src/vocal/sounds.ts";
+import { editsOf, rankSounds, spellingOf, unknownPhonemes, withSoundEdit, withSpelling, withoutSoundEdits, wordStart } from "../../ui/src/vocal/sounds.ts";
 
 const note = { pitch: 60, start: 0, length: 1, velocity: 100, lyric: "か" };
 
@@ -59,4 +59,54 @@ test("the picker lists the closest sounds first", () => {
   assert.deepEqual(rankSounds(bank, "A ", "a か", "ka"), ["a か", "a さ"]);
   assert.deepEqual(rankSounds(bank, "KA", "", ""), ["ka"]);
   assert.equal(rankSounds(bank, "", "", "", 3).length, 3);
+});
+
+// ---- DiffSinger words ----------------------------------------------------------------------
+
+const blind = [
+  { pitch: 60, start: 0, length: 1, velocity: 100, lyric: "blind" },
+  { pitch: 62, start: 1, length: 1, velocity: 100, lyric: "+" },
+  { pitch: 64, start: 2, length: 1, velocity: 100, lyric: "love" },
+];
+
+test("a word starts on its lyric's note; '+' notes continue it", () => {
+  assert.equal(wordStart(blind, 0), 0);
+  assert.equal(wordStart(blind, 1), 0);
+  assert.equal(wordStart(blind, 2), 2);
+  // Out of order in the list: time order counts.
+  assert.equal(wordStart([blind[2], blind[1], blind[0]], 1), 2);
+});
+
+test("a word's spelling is its phonemes in time order, wherever they're shown", () => {
+  // "n d" of "blind" are shown under "love" (DiffSinger times them before its vowel).
+  const sounds = [
+    { alias: "b", begin: -0.1, word: 0 },
+    { alias: "l", begin: -0.05, word: 0 },
+    { alias: "ay", begin: 0, word: 0 },
+    { alias: "l", begin: 1.9, word: 2 },
+    { alias: "n", begin: 1.8, word: 0 },
+    { alias: "d", begin: 1.85, word: 0 },
+    { alias: "ah", begin: 2, word: 2 },
+  ];
+  assert.equal(spellingOf(sounds, 0), "b l ay n d");
+  assert.equal(spellingOf(sounds, 2), "l ah");
+  assert.equal(spellingOf(sounds, 1), "");
+});
+
+test("only phonemes the voice has are accepted", () => {
+  assert.deepEqual(unknownPhonemes(" b  l ay  ", ["b", "l", "ay"]), []);
+  assert.deepEqual(unknownPhonemes("b lx ay lx", ["b", "l", "ay"]), ["lx"]);
+});
+
+test("spelling a word sets it on the word's first note and resets moved phonemes of the word", () => {
+  let notes = blind.map((n) => ({ ...n }));
+  notes[1] = withSoundEdit(notes[1], 0, { lead: 30 });
+  notes[2] = withSoundEdit(notes[2], 0, { lead: 10 });
+  const spelled = withSpelling(notes, 0, "  b l  aa n d ");
+  assert.deepEqual(spelled[0].sounds, [{ sound: "b l aa n d" }]);
+  assert.equal(spelled[0].soundsFor, "blind");
+  assert.equal(spelled[1].sounds, undefined); // its moved phoneme was the word's
+  assert.deepEqual(spelled[2].sounds, [{ lead: 10 }]); // another word: untouched
+  // Back to the voice's own spelling.
+  assert.equal(withSpelling(spelled, 0, "")[0].sounds, undefined);
 });
