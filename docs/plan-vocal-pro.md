@@ -141,6 +141,29 @@ Runtime build now that its source is back.
   folder is gone. The lyrics language stays per track. Not in the Label Vocal plugin (it has one
   part). Tests: `tests/unit/ClipVoiceTests.cpp`, the mixed UTAU + DiffSinger case in
   `DiffSingerVoiceTests`, `tests/ui/voices.test.ts`, `tests/e2e/clip-voice-test.mjs`.
+- **Step 3 (10 Dec 2026):** native English. Test voices (owner's choice, terms read first, never
+  committed): Milk English (ARPAsing UTAU, by Xepheris) and CHiAKi v1.8.1 (DiffSinger).
+  - English UTAU banks recorded in ARPAsing (`engine/vocal/english/Arpasing`): English lyrics are
+    sung with the bank's own joins ("- s", "s ih", "ih ng", "ng n", "n aw", "aw -") instead of the
+    nearest Japanese sounds. Each vowel starts on its note; the consonants between two vowels are
+    sung at the end of the note before, each where its consonant starts; joins the bank lacks are
+    left out. A bank counts as ARPAsing when it has at least 4 common joins with ARPAbet's
+    two-letter vowels; Japanese banks keep `toJapanese` (`english::forBank` picks). Milk has 357
+    of 360 consonant-vowel joins; vowel-vowel (51/225) and consonant pairs (231/552) are thinner.
+  - English DiffSinger voices: a word the voice's dictionary lacks is spelled from the CMU
+    dictionary (CHiAKi's English dictionary lists only phonemes, as many do). The word-to-ARPAbet
+    code moved to `english/Pronounce` so the voice helper has it too.
+  - DiffSinger voices whose model folders use files beside them ("../files/dur.onnx", CHiAKi)
+    load; nothing outside the voice's folder is read.
+  - Levelling (owner's decision after a listening comparison): every voiced UTAU sound is brought
+    towards -13 dBFS (at most 12 dB down, 9 dB up), as UTAU resamplers do. Milk's recordings vary
+    by about 19 dB (Teto's by about 4): its loud syllables jumped out and clipped. Teto is about
+    1 dB quieter overall; `tests/golden/sakura.wav` was re-recorded.
+  - Tests: `tests/unit/ArpasingTests.cpp` (with golden audio from a synthetic English test voice,
+    `tests/golden/english-arpasing.wav`), the CMU spelling in `DiffSingerInputsTests`, sibling
+    folders in `DiffSingerVoiceTests`, levelling in `VocalTests`.
+  - Not yet: CHiAKi heard singing English (its render needs more memory than the PC had free on
+    10 Dec), and its golden check (`LABEL_DS_GOLDEN`, local).
 
 ## Not in Vocal Pro
 

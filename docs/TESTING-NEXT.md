@@ -4,6 +4,19 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Vocal Pro step 3, native English (10 Dec): try it
+
+- [ ] **Milk sings English with her own sounds:** add a vocal track, choose the voice folder
+      `Downloads\Voicebanks\Milk - English -`, set Lyrics to **English** in the Vocal Editor's
+      Track panel, and type a line with **Lyrics…** (e.g. "amazing grace how sweet the sound").
+      The Sounds lane should show the English joins (`s ih`, `ih ng`, …), not kana (checked in
+      unit tests and the plugin bounce, not yet in the app's window).
+- [ ] **Listen for evenness:** with levelling on, no syllable should jump out. Compare with the
+      files in `Downloads\LabelOutputFiles\English voices first try (10 Dec)`.
+- [ ] **Teto still sounds like Teto** (about 1 dB quieter than before levelling).
+- [ ] **CHiAKi in English** (when the PC has ~3 GB free): voice folder
+      `Downloads\Voicebanks\CHiAKi DiffSinger v1.8.1`, Lyrics English. Not yet heard by anyone.
+
 ## Release 0.9.0 installer (8 Dec): try it
 
 - [ ] **Install it:** `Downloads\LabelOutputFiles\Label 0.9.0 installer (8 Dec, test build)\Label-0.9.0-Windows-Setup.exe`.
