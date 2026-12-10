@@ -181,6 +181,11 @@ else {
   const sung = (s) => phonemesOf(s).map((p) => (p?.sounds ?? []).map((x) => x.alias).join(" "));
   check("it sings, each phoneme listed under its note", await settle((s) => sung(s).join(" | ") === "k a | s a", 180000), JSON.stringify(sung(await state())));
 
+// Auditions (Vocal Pro step 5): a DiffSinger track sings a placed or dragged note (a tone while the
+// voice helper does); it used to answer "skipped".
+const heard = await app.send({ type: "track.audition", id: ds.id, pitch: 64, durationMs: 420, lyric: "ka", clipId: dsClip.id });
+check("a DiffSinger note is auditioned, not skipped", heard.ok && !heard.skipped, JSON.stringify(heard));
+
   const dsBox = await rect(`[data-clip-id="${dsClip.id}"]`);
   await dblclick(dsBox.left + 30, dsBox.top + 30);
   await waitFor(async () => (await rect(".pr-lane-tabs")) !== null, 5000);

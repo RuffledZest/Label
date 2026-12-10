@@ -10,8 +10,10 @@ namespace label::vocal
 class VocalEngine;
 
 /** How carefully a phrase is sung. DiffSinger's models refine noise in steps: draft takes fewer
-    (quick to hear while editing), full takes all of them (exports). UTAU voices sing one way. */
-enum class RenderQuality { draft, full };
+    (quick to hear while editing), full takes all of them (exports), audition the fewest (one note
+    heard while dragging it, Vocal Pro step 5). UTAU voices sing one way. In order: a better
+    quality compares greater. */
+enum class RenderQuality { audition, draft, full };
 
 /** Something that sings phrases into a track's render cache (TrackRenderer): a UTAU voicebank,
     rendered in Label, or a DiffSinger voice, rendered by the voice helper (M6 step 5). The cache,
@@ -29,6 +31,11 @@ public:
         sing at all, why goes to `error` and the phrase stays silent. */
     virtual RenderedPhrase sing (const Phrase&, const Expression&, RenderQuality, juce::StringArray& missing,
                                  juce::String& error, const std::atomic<bool>* cancel) const = 0;
+
+    /** False for a voice whose single note can take longer than a drag can wait (DiffSinger: the
+        voice helper, maybe busy with a phrase): its auditions are cached and stand in a soft tone
+        while they render (TrackRenderer::audition). */
+    virtual bool singsQuickly() const    { return true; }
 };
 
 /** A UTAU voicebank: Label's own renderer (vocal/utau/Synthesizer). */
@@ -43,9 +50,24 @@ struct DiffSingerSettings
 };
 
 /** Diffusion steps (acoustic, pitch and variance models) for each quality. */
-constexpr int diffSingerSteps (RenderQuality q, bool acoustic)  { return q == RenderQuality::full ? (acoustic ? 20 : 10) : (acoustic ? 6 : 4); }
+constexpr int diffSingerSteps (RenderQuality q, bool acoustic)
+{
+    return q == RenderQuality::full ? (acoustic ? 20 : 10) : q == RenderQuality::draft ? (acoustic ? 6 : 4) : (acoustic ? 4 : 2);
+}
 
 std::shared_ptr<const PhraseSinger> singDiffSinger (VocalEngine&, DiffSingerSettings);
+
+/** Who sings a voice folder's notes, the way a vocal track and the Label Vocal plugin both do it:
+    a DiffSinger voice through the voice helper (lyrics as they are: it has a dictionary per
+    language), a UTAU voicebank with its recordings (English lyrics in `notes` are turned into the
+    sounds that sing them first: an English bank's own, a Japanese bank's nearest). Null, and why
+    in `error`, if the voice can't sing. */
+std::shared_ptr<const PhraseSinger> singerFor (VocalEngine&, const juce::File& folder, const juce::String& language,
+                                               std::vector<VocalNote>& notes, juce::String& error);
+
+/** One note on its own, for an audition: at `pitch` for `seconds`, starting half a second in (room
+    for its consonant before it). */
+Phrase auditionPhrase (int pitch, const juce::String& lyric, double seconds);
 
 /** A line sampled every `fromSeconds` resampled to one value per framePeriodMs (Label's grid). */
 std::vector<float> toLabelFrames (const std::vector<float>& line, double fromSeconds, double lengthSeconds);

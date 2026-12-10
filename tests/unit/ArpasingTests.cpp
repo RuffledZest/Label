@@ -246,3 +246,46 @@ TEST_CASE ("ARPAsing golden audio: an English line sung with an English bank's o
 
     CHECK (10.0 * std::log10 (signal / std::max (difference, 1e-30)) > 50.0);
 }
+
+// Opt-in, for "this word sounds wrong" with a real English bank (never in the repository):
+//   LABEL_DIAGNOSE_ARPASING=<bank folder> LABEL_DIAGNOSE_ARPASING_LINE="C5 1.5 take|A4 .5 a|A4 1 cup"
+//   [LABEL_DIAGNOSE_ARPASING_BPM=80] LabelTests -tc="ARPAsing: what a real bank*"
+// prints each sound the line becomes: where it sits, which oto entry sings it, and its timing numbers.
+TEST_CASE ("ARPAsing: what a real bank sings for a line (LABEL_DIAGNOSE_ARPASING)")
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable ("LABEL_DIAGNOSE_ARPASING", {});
+
+    if (folder.isEmpty())
+        return;
+
+    juce::String error;
+    const auto bank = Voicebank::load (juce::File (folder), error);
+    REQUIRE_MESSAGE (bank != nullptr, error);
+
+    const auto beat = 60.0 / juce::SystemStats::getEnvironmentVariable ("LABEL_DIAGNOSE_ARPASING_BPM", "80").getDoubleValue();
+    std::vector<VocalNote> notes;
+    double at = 1.0;
+
+    for (const auto& item : juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("LABEL_DIAGNOSE_ARPASING_LINE", {}), "|", ""))
+    {
+        const auto parts = juce::StringArray::fromTokens (item.trim(), " ", "");
+        REQUIRE (parts.size() == 3);
+        const auto length = parts[1].getDoubleValue() * beat;
+        notes.push_back (note (at, at + length, Voicebank::noteNumberFromName (parts[0]), parts[2].toRawUTF8()));
+        at += length;
+    }
+
+    for (const auto& n : english::toArpasing (notes, *bank))
+    {
+        const auto& affix = bank->affixFor (n.pitch);
+        const auto* oto = bank->find (affix.prefix + n.lyric + affix.suffix);
+        if (oto == nullptr)
+            oto = bank->find (n.lyric);
+
+        MESSAGE (juce::String (n.start, 3) << "-" << juce::String (n.end, 3) << "  " << n.pitch << "  " << n.lyric.paddedRight (' ', 8)
+                 << (n.consonantOnly ? " [consonant]" : "            ")
+                 << (oto == nullptr ? juce::String ("  MISSING")
+                                    : "  " + oto->alias + "  pre " + juce::String (oto->preutterance, 1) + "  ovl " + juce::String (oto->overlap, 1)
+                                          + "  cons " + juce::String (oto->consonant, 1) + "  cutoff " + juce::String (oto->cutoff, 1) + "  " + oto->file.getFileName()));
+    }
+}

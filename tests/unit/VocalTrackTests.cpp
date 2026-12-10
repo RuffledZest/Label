@@ -413,3 +413,117 @@ TEST_CASE ("a vocal track auditions a sung note while stopped")
     renderer.renderAudition (48000.0, block, 0, block.getNumSamples());
     CHECK (block.getMagnitude (0, 0, block.getNumSamples()) == 0.0f);
 }
+
+namespace
+{
+    /** Stands in for a voice: sings a steady 0.5 after `delayMs`, counting the calls and keeping
+        the quality it was asked for. Slow (like DiffSinger) unless `quick`. */
+    struct StandInSinger final : vocal::PhraseSinger
+    {
+        StandInSinger (int delay, bool isQuick) : delayMs (delay), quick (isQuick) {}
+
+        juce::String identity() const override     { return "stand-in:" + juce::String (delayMs) + (quick ? ":quick" : ":slow"); }
+        bool singsQuickly() const override         { return quick; }
+
+        vocal::RenderedPhrase sing (const vocal::Phrase&, const vocal::Expression&, vocal::RenderQuality quality, juce::StringArray&,
+                                    juce::String&, const std::atomic<bool>*) const override
+        {
+            ++*calls;
+            *asked = quality;
+            juce::Thread::sleep (delayMs);
+            vocal::RenderedPhrase r;
+            r.audio.setSize (1, (int) (0.6 * vocal::voiceSampleRate));
+            for (int i = 0; i < r.audio.getNumSamples(); ++i)
+                r.audio.setSample (0, i, 0.5f);
+            return r;
+        }
+
+        int delayMs;
+        bool quick;
+        std::shared_ptr<std::atomic<int>> calls = std::make_shared<std::atomic<int>> (0);
+        std::shared_ptr<std::atomic<vocal::RenderQuality>> asked = std::make_shared<std::atomic<vocal::RenderQuality>> (vocal::RenderQuality::full);
+    };
+
+    /** Plays an audition the way the plugin does while stopped, for `ms` (or until it ends, when
+        `untilSilent`), and says how loud it got and how long after the start it was first heard. */
+    struct Heard { float loudest = 0; int firstMs = -1; };
+
+    Heard listen (vocal::TrackRenderer& renderer, int ms)
+    {
+        Heard heard;
+        juce::AudioBuffer<float> block (1, 480); // 10 ms at 48 kHz
+        const auto start = juce::Time::getMillisecondCounter();
+        int pulledMs = 0;
+
+        // Pull audio as fast as time passes (as an audio device would), whatever the loop's pace.
+        waitFor ([&]
+        {
+            const auto now = (int) (juce::Time::getMillisecondCounter() - start);
+
+            for (; pulledMs + 10 <= now; pulledMs += 10)
+            {
+                block.clear();
+                renderer.renderAudition (48000.0, block, 0, block.getNumSamples());
+                const auto level = block.getMagnitude (0, 0, block.getNumSamples());
+
+                if (level > 0 && heard.firstMs < 0)
+                    heard.firstMs = now; // when it was there to be heard (not when a catch-up pull reached it)
+
+                heard.loudest = std::max (heard.loudest, level);
+            }
+
+            return now >= ms;
+        }, ms + 1000);
+
+        return heard;
+    }
+}
+
+TEST_CASE ("a slow voice's audition: a tone while it sings, then kept for next time")
+{
+    auto s = makeVocalSong();
+    auto& renderer = s.vocal->getRenderer();
+    const auto singer = std::make_shared<StandInSinger> (800, false);
+    const auto note = vocal::auditionPhrase (64, "a", 0.4);
+
+    // Not ready after toneAfterMs: a soft tone (well under the voice's 0.5) plays instead, and
+    // the voice, when it comes, isn't played over it.
+    renderer.audition (singer, note);
+    const auto first = listen (renderer, 1500);
+    CHECK (first.firstMs >= vocal::TrackRenderer::toneAfterMs - 50);
+    CHECK (first.firstMs < vocal::TrackRenderer::toneAfterMs + 400);
+    CHECK (first.loudest > 0.05f);
+    CHECK (first.loudest < 0.25f);
+    CHECK (singer->calls->load() == 1);
+    CHECK (singer->asked->load() == vocal::RenderQuality::audition);
+
+    // The same note again: the voice plays at once, from what was kept, without singing again.
+    renderer.audition (singer, note);
+    const auto again = listen (renderer, 800); // to its end: a sound plays on until the next replaces it
+    CHECK (again.firstMs >= 0);
+    CHECK (again.firstMs < 150);
+    CHECK (again.loudest == doctest::Approx (0.5f).epsilon (0.01));
+    CHECK (singer->calls->load() == 1);
+
+    // Another pitch isn't kept yet: tone again.
+    renderer.audition (singer, vocal::auditionPhrase (66, "a", 0.4));
+    CHECK (listen (renderer, 600).loudest < 0.25f);
+}
+
+TEST_CASE ("a quick voice's audition plays the voice, never a tone, and isn't kept")
+{
+    auto s = makeVocalSong();
+    auto& renderer = s.vocal->getRenderer();
+    const auto singer = std::make_shared<StandInSinger> (500, true);
+    const auto note = vocal::auditionPhrase (64, "a", 0.4);
+
+    renderer.audition (singer, note);
+    const auto heard = listen (renderer, 1200);
+    CHECK (heard.firstMs >= 450); // waited for the voice: no tone before it
+    CHECK (heard.loudest == doctest::Approx (0.5f).epsilon (0.01));
+    CHECK (singer->asked->load() == vocal::RenderQuality::full);
+
+    renderer.audition (singer, note);
+    listen (renderer, 800);
+    CHECK (singer->calls->load() == 2); // sung again: UTAU renders are quick, nothing kept
+}

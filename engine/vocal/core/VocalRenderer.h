@@ -59,6 +59,13 @@ public:
     void setRenderQuality (RenderQuality q) noexcept     { quality = q; }
     RenderQuality getRenderQuality() const noexcept      { return quality.load(); }
 
+    /** Auditions sung by a voice that sings slowly (DiffSinger), kept by what was sung (voice,
+        pitch, lyric, length): dragging a note back over pitches it already passed plays them at
+        once. The most recent `maxKeptAuditions` are kept. Any thread. */
+    std::shared_ptr<const juce::AudioBuffer<float>> findAudition (const std::string& key);
+    void keepAudition (const std::string& key, std::shared_ptr<const juce::AudioBuffer<float>>);
+    static constexpr size_t maxKeptAuditions = 128;
+
 private:
     juce::ThreadPool pool;
     juce::ThreadPool auditionPool;
@@ -78,6 +85,9 @@ private:
     mutable std::mutex settingsLock;
     juce::File vocodersFolder;
     std::atomic<RenderQuality> quality { RenderQuality::draft };
+
+    std::mutex auditionsLock;
+    std::list<std::pair<std::string, std::shared_ptr<const juce::AudioBuffer<float>>>> auditions; // most recent first
 };
 
 /** One vocal track's render cache.
@@ -175,10 +185,21 @@ public:
     juce::MemoryBlock getView() const;
 
     /** Message thread. Sings one note on its own, right away, while the song is stopped
-        (the piano roll's feedback while placing and dragging notes). A newer audition
-        replaces one still playing. */
-    void audition (std::shared_ptr<const Voicebank>, int pitch, const juce::String& lyric, double seconds);
+        (the piano roll's feedback while placing and dragging notes): `notes` is the note
+        (auditionPhrase), or the sounds it became (English on a UTAU bank, singerFor). A newer
+        audition replaces one still playing.
+
+        A singer that sings slowly (DiffSinger, Vocal Pro step 5) sings at RenderQuality::audition,
+        and what it sang is kept (VocalEngine::findAudition), so a note heard once plays at once
+        the next time. If it isn't ready after `toneAfterMs`, a soft tone at the note's pitch
+        plays instead, so a drag never waits; the voice's audition, when it comes, is kept for
+        next time but not played over the tone. */
+    void audition (std::shared_ptr<const PhraseSinger>, Phrase notes);
     void stopAudition();
+    static constexpr int toneAfterMs = 300;
+
+    /** The same, for a UTAU voicebank (the note as it is). */
+    void audition (std::shared_ptr<const Voicebank>, int pitch, const juce::String& lyric, double seconds);
 
     /** Audio thread, while stopped: adds the current audition, if any. */
     void renderAudition (double sampleRate, juce::AudioBuffer<float>&, int startSample, int numSamples) noexcept;
@@ -220,6 +241,9 @@ private:
         int auditionRequested = 0;                     // the newest audition asked for
         std::unique_ptr<juce::AudioBuffer<float>> auditionReady; // its audio, once rendered
         int auditionReadyId = 0;
+        /** A slow audition that wasn't ready in time: play a tone for it (pitch, seconds). */
+        int auditionToneId = 0, auditionTonePitch = 60;
+        double auditionToneSeconds = 0;
     };
 
     struct Wanted
@@ -259,6 +283,7 @@ private:
     std::atomic<const AuditionClip*> auditionNext { nullptr };
     std::atomic<const AuditionClip*> auditionInUse { nullptr };
     std::vector<std::unique_ptr<const AuditionClip>> auditionClips;
+    int auditionLiveId = 0;          // message thread: the audition whose clip (voice or tone) was handed over last
     int auditionPlayingId = 0;       // audio thread only
     double auditionPosition = 0;     // audio thread only: samples into the clip (voice rate)
 

@@ -328,42 +328,15 @@ namespace
 
         juce::SharedResourcePointer<vocal::VocalEngine> engine;
 
-        if (engine->isDiffSinger (folder))
-        {
-            if (auto voice = engine->getDiffSingerVoice (folder, language, error))
-            {
-                try
-                {
-                    const auto vocoders = engine->getVocodersFolder();
-                    const auto vocoder = vocal::diffsinger::findVocoder (*voice, vocoders);
-
-                    if (const auto why = vocal::diffsinger::mismatch (*voice, vocoder); ! why.empty())
-                        error = juce::String::fromUTF8 (why.c_str());
-                    else
-                        part.singer = vocal::singDiffSinger (*engine, { folder, language, vocoders });
-                }
-                catch (const std::exception& e)
-                {
-                    error = juce::String::fromUTF8 (e.what());
-                }
-            }
-
-            // Drafts while editing, full quality while exporting (VocalEngine::getRenderQuality).
-            part.notes = std::move (notes);
-            part.quality = engine->getRenderQuality();
-            return part;
-        }
-
-        auto bank = engine->getVoicebank (folder, error);
-
-        // English lyrics become the sounds that sing them (an English bank's own, or a Japanese
-        // bank's nearest): converted here, so the renderer and its cache only ever see what is
-        // actually sung.
-        if (bank != nullptr && language == "en")
-            notes = vocal::english::forBank (std::move (notes), *bank);
-
+        // English lyrics on a UTAU bank become the sounds that sing them here, so the renderer
+        // and its cache only ever see what is actually sung.
+        part.singer = vocal::singerFor (*engine, folder, language, notes, error);
         part.notes = std::move (notes);
-        part.singer = vocal::singUtau (std::move (bank), engine->getAnalysis());
+
+        // DiffSinger: drafts while editing, full quality while exporting (VocalEngine::getRenderQuality).
+        if (engine->isDiffSinger (folder))
+            part.quality = engine->getRenderQuality();
+
         return part;
     }
 }

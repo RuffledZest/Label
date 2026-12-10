@@ -167,10 +167,26 @@ Runtime build now that its source is back.
     within 50 cents (median 9), no clipping; the helper peaks at about 1.5 GB in a Debug build. Its
     local golden check (`LABEL_DS_GOLDEN`, "(en)" in the file name) allows twice the voice's own
     render-to-render pitch variation (CHiAKi about 30 cents, Adachi Rei DS 5-9; at least 15).
+  - Found later (10 Dec), fixed on the step 5 branch: Milk broke up on "of" in Auld Lang Syne.
+    Harvest called most of a quiet, breathy "p ah" vowel unvoiced, and it was sung as noise; the
+    analysis now keeps the pitch of a periodic frame Harvest left unvoiced (`repairVoicing`).
   - Seen once, not explained yet: the first plugin bounce with CHiAKi after a restart came out
     silent: the plugin gives up after two minutes without a finished phrase, and the first load
     of a large voice (about 500 MB of models, scanned by the antivirus on first read) may take
     longer. Later bounces took 43 s.
+
+- **Step 5 (10 Dec 2026):** DiffSinger auditions. A note placed or dragged on a DiffSinger track is
+  sung by the voice helper at the new lowest quality (`RenderQuality::audition`: 4 acoustic and 2
+  pitch steps), sent straight to the helper rather than queued behind phrases (it waits for at most
+  the phrase being sung). What it sang is kept (`VocalEngine::findAudition`, the 128 most recent,
+  by voice, pitch, lyric and length), so a note heard once plays at once. If it isn't ready after
+  300 ms, a soft tone at the note's pitch plays instead; the voice, when it comes, is kept but not
+  played over the tone. Measured on the laptop (Debug build): one note in about 450-490 ms with
+  CHiAKi and Adachi Rei DS, so the first drag over a pitch hears the tone and later ones the voice.
+  The same in the Label Vocal plugin. `vocal::singerFor` is now the one place that turns a voice
+  folder into a singer (vocal tracks, the plugin, both auditions), so auditions on English tracks
+  sing the word's sounds (they sent the raw word before). Tests: stand-in slow and quick singers
+  in `VocalTrackTests`; the audition timing in the opt-in real-voice helper test.
 
 ## Not in Vocal Pro
 

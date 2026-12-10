@@ -1870,18 +1870,21 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (auto* midi = dynamic_cast<te::MidiClip*> (findClip (c["clipId"])); midi != nullptr && midi->getTrack() == track)
                 folder = vocals::folderOfVoicePath (vocals::sungVoicePathOf (*midi, *vocal));
 
-            // DiffSinger voices aren't auditioned (a render takes seconds; Vocal Pro step 5).
-            if (folder != juce::File() && vocalEngine->isDiffSinger (folder))
-                return reply (ok ({ { "skipped", true } }));
-
-            juce::String error;
-            auto bank = folder != juce::File() ? vocalEngine->getVoicebank (folder, error) : nullptr;
-
-            if (bank == nullptr)
+            if (folder == juce::File())
                 return reply (fail ("Choose a voice for this track first."));
 
+            // The note as the track sings it: English on a UTAU bank becomes its sounds, a
+            // DiffSinger voice sings it in the voice helper (a tone stands in while it does:
+            // TrackRenderer::audition, Vocal Pro step 5).
             const auto lyric = c["lyric"].toString().trim();
-            vocal->getRenderer().audition (bank, pitch, lyric.isNotEmpty() ? lyric : juce::String (vocals::defaultLyric), durationMs / 1000.0);
+            auto notes = vocal::auditionPhrase (pitch, lyric.isNotEmpty() ? lyric : juce::String (vocals::defaultLyric), durationMs / 1000.0);
+            juce::String error;
+            auto singer = vocal::singerFor (*vocalEngine, folder, vocal->getLanguage(), notes, error);
+
+            if (singer == nullptr)
+                return reply (fail (error.isNotEmpty() ? error : juce::String ("Choose a voice for this track first.")));
+
+            vocal->getRenderer().audition (std::move (singer), std::move (notes));
             return reply (ok());
         }
 
