@@ -1,5 +1,6 @@
 #include "vocal/core/PhraseSinger.h"
 #include "vocal/core/VocalRenderer.h"
+#include "vocal/english/Arpasing.h"
 #include "voicehost/Protocol.h"
 
 #include <cmath>
@@ -37,6 +38,8 @@ namespace
         {
             return "diffsinger:" + settings.voice.getFullPathName() + "|" + settings.language + "|" + settings.vocoders.getFullPathName();
         }
+
+        bool singsQuickly() const override    { return false; }
 
         RenderedPhrase sing (const Phrase& phrase, const Expression& expression, RenderQuality quality, juce::StringArray& missing,
                              juce::String& error, const std::atomic<bool>* cancel) const override
@@ -94,8 +97,11 @@ namespace
             }
 
             // A phrase can take a while on the CPU (and longer on the first, while the models load).
-            // In turn: phrases replaced while they wait are never sent to the helper.
-            const auto result = engine.getVoiceHost().requestInTurn (request, 300000, cancel);
+            // In turn: phrases replaced while they wait are never sent to the helper. An audition
+            // doesn't queue behind them: it goes straight to the helper, which takes it after the
+            // phrase it is singing.
+            const auto result = quality == RenderQuality::audition ? engine.getVoiceHost().request (request, 300000)
+                                                                   : engine.getVoiceHost().requestInTurn (request, 300000, cancel);
             RenderedPhrase out;
 
             if (cancel != nullptr && cancel->load())
@@ -189,6 +195,53 @@ std::shared_ptr<const PhraseSinger> singUtau (std::shared_ptr<const Voicebank> b
 std::shared_ptr<const PhraseSinger> singDiffSinger (VocalEngine& engine, DiffSingerSettings settings)
 {
     return std::make_shared<const DiffSingerSinger> (engine, std::move (settings));
+}
+
+std::shared_ptr<const PhraseSinger> singerFor (VocalEngine& engine, const juce::File& folder, const juce::String& language,
+                                               std::vector<VocalNote>& notes, juce::String& error)
+{
+    if (engine.isDiffSinger (folder))
+    {
+        auto voice = engine.getDiffSingerVoice (folder, language, error);
+
+        if (voice == nullptr)
+            return nullptr;
+
+        try
+        {
+            const auto vocoders = engine.getVocodersFolder();
+            const auto vocoder = diffsinger::findVocoder (*voice, vocoders);
+
+            if (const auto why = diffsinger::mismatch (*voice, vocoder); ! why.empty())
+            {
+                error = juce::String::fromUTF8 (why.c_str());
+                return nullptr;
+            }
+
+            return singDiffSinger (engine, { folder, language, vocoders });
+        }
+        catch (const std::exception& e)
+        {
+            error = juce::String::fromUTF8 (e.what());
+            return nullptr;
+        }
+    }
+
+    auto bank = engine.getVoicebank (folder, error);
+
+    if (bank == nullptr)
+        return nullptr;
+
+    if (language == "en")
+        notes = english::forBank (std::move (notes), *bank);
+
+    return singUtau (std::move (bank), engine.getAnalysis());
+}
+
+Phrase auditionPhrase (int pitch, const juce::String& lyric, double seconds)
+{
+    constexpr double lead = 0.5;
+    return { VocalNote { lead, lead + juce::jlimit (0.1, 2.0, seconds), juce::jlimit (0, 127, pitch), lyric, 1.0f } };
 }
 
 std::vector<float> toLabelFrames (const std::vector<float>& line, double fromSeconds, double lengthSeconds)

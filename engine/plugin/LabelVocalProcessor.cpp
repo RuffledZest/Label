@@ -376,39 +376,9 @@ void LabelVocalProcessor::updateScore()
         juce::String error;
 
         if (! folder.isDirectory())
-        {
             error = "The voice's folder isn't there: " + folder.getFullPathName();
-        }
-        else if (engine->isDiffSinger (folder))
-        {
-            // As a vocal track in Label (vocals::updateRenderer): lyrics go to the voice as they
-            // are, it has a dictionary per language.
-            if (auto voice = engine->getDiffSingerVoice (folder, language, error))
-            {
-                try
-                {
-                    const auto vocoders = engine->getVocodersFolder();
-                    const auto vocoder = vocal::diffsinger::findVocoder (*voice, vocoders);
-
-                    if (const auto why = vocal::diffsinger::mismatch (*voice, vocoder); ! why.empty())
-                        error = juce::String::fromUTF8 (why.c_str());
-                    else
-                        singer = vocal::singDiffSinger (*engine, { folder, language, vocoders });
-                }
-                catch (const std::exception& e)
-                {
-                    error = juce::String::fromUTF8 (e.what());
-                }
-            }
-        }
-        else if (auto bank = engine->getVoicebank (folder, error))
-        {
-            // English lyrics: an English bank's own sounds, or a Japanese bank's nearest.
-            if (language == "en")
-                notes = vocal::english::forBank (std::move (notes), *bank);
-
-            singer = vocal::singUtau (std::move (bank), engine->getAnalysis());
-        }
+        else
+            singer = vocal::singerFor (*engine, folder, language, notes, error); // as a vocal track in Label does
 
         voiceProblem = error;
     }
@@ -525,13 +495,20 @@ juce::String LabelVocalProcessor::audition (int pitch, const juce::String& lyric
 {
     JUCE_ASSERT_MESSAGE_THREAD
     const auto folder = getVoiceFolder();
+
+    if (folder == juce::File())
+        return "Choose a voice first.";
+
+    // As the part sings it (English on a UTAU bank becomes its sounds); a DiffSinger voice sings
+    // in the voice helper, with a tone while it does (TrackRenderer::audition).
+    auto notes = vocal::auditionPhrase (pitch, lyric.isNotEmpty() ? lyric : juce::String (vocal::defaultLyric), seconds);
     juce::String error;
-    auto bank = folder != juce::File() && ! engine->isDiffSinger (folder) ? engine->getVoicebank (folder, error) : nullptr;
+    auto singer = vocal::singerFor (*engine, folder, getLanguage(), notes, error);
 
-    if (bank == nullptr)
-        return folder == juce::File() ? "Choose a voice first." : "Only UTAU voices sing notes as you place them.";
+    if (singer == nullptr)
+        return error.isNotEmpty() ? error : juce::String ("This voice can't sing.");
 
-    renderer.audition (std::move (bank), juce::jlimit (0, 127, pitch), lyric.isNotEmpty() ? lyric : juce::String (vocal::defaultLyric), seconds);
+    renderer.audition (std::move (singer), std::move (notes));
     return {};
 }
 

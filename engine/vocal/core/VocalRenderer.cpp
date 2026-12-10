@@ -278,6 +278,28 @@ juce::File VocalEngine::getVocodersFolder() const
     return vocodersFolder;
 }
 
+std::shared_ptr<const juce::AudioBuffer<float>> VocalEngine::findAudition (const std::string& key)
+{
+    const std::scoped_lock sl (auditionsLock);
+    const auto it = std::find_if (auditions.begin(), auditions.end(), [&] (const auto& a) { return a.first == key; });
+
+    if (it == auditions.end())
+        return nullptr;
+
+    auditions.splice (auditions.begin(), auditions, it); // most recent first
+    return auditions.front().second;
+}
+
+void VocalEngine::keepAudition (const std::string& key, std::shared_ptr<const juce::AudioBuffer<float>> audio)
+{
+    const std::scoped_lock sl (auditionsLock);
+    auditions.remove_if ([&] (const auto& a) { return a.first == key; });
+    auditions.emplace_front (key, std::move (audio));
+
+    while (auditions.size() > maxKeptAuditions)
+        auditions.pop_back();
+}
+
 std::string TrackRenderer::keyFor (const juce::String& singerIdentity, const Phrase& phrase, const Expression& expression)
 {
     // Everything that changes the sound, with times relative to the phrase's first note
@@ -615,24 +637,86 @@ juce::MemoryBlock TrackRenderer::getView() const
 }
 
 //==============================================================================
+namespace
+{
+    /** A soft tone at a note's pitch (voiceSampleRate), standing in for an audition that isn't
+        sung yet: a few quiet harmonics, faded in and out so it never clicks. */
+    juce::AudioBuffer<float> auditionTone (int pitch, double seconds)
+    {
+        const auto hz = 440.0 * std::pow (2.0, (pitch - 69) / 12.0);
+        const auto count = (int) ((juce::jlimit (0.1, 2.0, seconds) + 0.05) * voiceSampleRate);
+        const auto attack = (int) (0.015 * voiceSampleRate), release = (int) (0.08 * voiceSampleRate);
+        juce::AudioBuffer<float> tone (1, count);
+        auto* out = tone.getWritePointer (0);
+
+        for (int i = 0; i < count; ++i)
+        {
+            const auto phase = juce::MathConstants<double>::twoPi * hz * i / voiceSampleRate;
+            const auto envelope = std::min ({ 1.0, (double) i / attack, (double) (count - 1 - i) / release });
+            out[i] = (float) (0.12 * envelope * (std::sin (phase) + 0.3 * std::sin (2 * phase) + 0.1 * std::sin (3 * phase)));
+        }
+
+        return tone;
+    }
+}
+
 void TrackRenderer::audition (std::shared_ptr<const Voicebank> bank, int pitch, const juce::String& lyric, double seconds)
+{
+    if (bank != nullptr)
+        audition (singUtau (std::move (bank), engine->getAnalysis()), auditionPhrase (pitch, lyric, seconds));
+}
+
+void TrackRenderer::audition (std::shared_ptr<const PhraseSinger> singer, Phrase notes)
 {
     JUCE_ASSERT_MESSAGE_THREAD
 
-    if (bank == nullptr)
+    if (singer == nullptr || notes.empty())
         return;
 
     int id = 0;
     {
         const std::scoped_lock sl (core->lock);
         id = ++core->auditionRequested;
+        core->auditionToneId = 0;
     }
 
-    // The note starts half a second in, leaving room for its consonant (preutterance).
-    constexpr double lead = 0.5;
-    const Phrase phrase { VocalNote { lead, lead + juce::jlimit (0.1, 2.0, seconds), juce::jlimit (0, 127, pitch), lyric, 1.0f } };
+    const auto quick = singer->singsQuickly();
+    const auto key = keyFor (singer->identity(), notes, {});
 
-    engine->getAuditionPool().addJob ([shared = core, bank = std::move (bank), phrase, id, analysis = &engine->getAnalysis()]
+    // A slow voice: what it sang before plays at once; otherwise a tone stands in if it is late.
+    if (! quick)
+    {
+        if (const auto kept = engine->findAudition (key))
+        {
+            {
+                const std::scoped_lock sl (core->lock);
+                core->auditionReady = std::make_unique<juce::AudioBuffer<float>> (*kept);
+                core->auditionReadyId = id;
+            }
+
+            takeAudition();
+            return;
+        }
+
+        const auto pitch = notes.front().pitch;
+        const auto seconds = notes.back().end - notes.front().start;
+
+        juce::Timer::callAfterDelay (toneAfterMs, [shared = core, id, pitch, seconds]
+        {
+            const std::scoped_lock sl (shared->lock);
+
+            if (shared->owner != nullptr && id == shared->auditionRequested && shared->auditionReadyId != id)
+            {
+                shared->auditionToneId = id;
+                shared->auditionTonePitch = pitch;
+                shared->auditionToneSeconds = seconds;
+                shared->owner->triggerAsyncUpdate();
+            }
+        });
+    }
+
+    engine->getAuditionPool().addJob ([shared = core, singer = std::move (singer), notes = std::move (notes), id, quick, key,
+                                       eng = &engine.get()]
     {
         {
             const std::scoped_lock sl (shared->lock);
@@ -641,14 +725,21 @@ void TrackRenderer::audition (std::shared_ptr<const Voicebank> bank, int pitch, 
         }
 
         juce::StringArray missing;
-        auto rendered = renderPhrase (*bank, phrase, *analysis, missing);
-        auto audio = std::make_unique<juce::AudioBuffer<float>> (std::move (rendered.audio));
+        juce::String error;
+        auto rendered = singer->sing (notes, {}, quick ? RenderQuality::full : RenderQuality::audition, missing, error, nullptr);
+
+        if (rendered.audio.getNumSamples() == 0)
+            return;
+
+        // Kept even if a newer audition replaced it meanwhile: dragging back plays it at once.
+        if (! quick)
+            eng->keepAudition (key, std::make_shared<const juce::AudioBuffer<float>> (rendered.audio));
 
         const std::scoped_lock sl (shared->lock);
 
-        if (id == shared->auditionRequested && audio->getNumSamples() > 0)
+        if (id == shared->auditionRequested)
         {
-            shared->auditionReady = std::move (audio);
+            shared->auditionReady = std::make_unique<juce::AudioBuffer<float>> (std::move (rendered.audio));
             shared->auditionReadyId = id;
 
             if (shared->owner != nullptr)
@@ -660,19 +751,34 @@ void TrackRenderer::audition (std::shared_ptr<const Voicebank> bank, int pitch, 
 void TrackRenderer::takeAudition()
 {
     std::unique_ptr<juce::AudioBuffer<float>> audio;
-    int id = 0;
+    int id = 0, toneId = 0, tonePitch = 60;
+    double toneSeconds = 0;
 
     {
         const std::scoped_lock sl (core->lock);
         audio = std::move (core->auditionReady);
         id = core->auditionReadyId;
+        toneId = std::exchange (core->auditionToneId, 0);
+        tonePitch = core->auditionTonePitch;
+        toneSeconds = core->auditionToneSeconds;
     }
 
-    if (audio != nullptr)
+    // The voice, unless a tone already stood in for this audition (it would play over it); else
+    // the tone, if the voice is late.
+    juce::AudioBuffer<float> handOver;
+    int handOverId = 0;
+
+    if (audio != nullptr && id != auditionLiveId)
+        handOver = std::move (*audio), handOverId = id;
+    else if (audio == nullptr && toneId != 0 && toneId != auditionLiveId)
+        handOver = auditionTone (tonePitch, toneSeconds), handOverId = toneId;
+
+    if (handOverId != 0)
     {
         auto clip = std::make_unique<AuditionClip>();
-        clip->id = id;
-        clip->audio = std::move (*audio);
+        clip->id = handOverId;
+        clip->audio = std::move (handOver);
+        auditionLiveId = handOverId;
         auditionNext.store (clip.get());
         auditionClips.push_back (std::move (clip));
     }
@@ -692,6 +798,7 @@ void TrackRenderer::stopAudition()
         const std::scoped_lock sl (core->lock);
         ++core->auditionRequested; // a render still in flight is no longer wanted
         core->auditionReady.reset();
+        core->auditionToneId = 0;
     }
 
     auditionNext.store (nullptr);
