@@ -4,10 +4,11 @@
 //
 //   node tools/demos/make-plugin-midi.mjs <output folder>
 //
-// Writes "Sakura (72 bpm).mid" (Japanese lyrics) and "Amazing Grace (76 bpm, English).mid".
+// Writes one file per song; the name says its tempo and, for English lyrics, "English" (set the
+// plugin's lyrics to English for those).
 import fs from "node:fs";
 import path from "node:path";
-import { sakuraMelody, grace } from "./songs.mjs";
+import { sakuraMelody, grace, scarborough, auldLangSyne, furusato, haruGaKita } from "./songs.mjs";
 import { midiFile } from "./midi.mjs";
 
 const out = process.argv[2];
@@ -17,12 +18,17 @@ if (!out) {
 }
 
 fs.mkdirSync(out, { recursive: true });
-// Sakura starts after a bar of count-in; Amazing Grace's melody starts with its own rest.
+// [file name, melody, bpm, beats per bar, first beat]: Sakura starts after a bar of count-in; the
+// other melodies start with their own rest.
 const files = [
-  ["Sakura (72 bpm).mid", midiFile(sakuraMelody, 72, 4, 4)],
-  ["Amazing Grace (76 bpm, English).mid", midiFile(grace, 76, 3, 0)],
+  ["Sakura (72 bpm).mid", sakuraMelody, 72, 4, 4],
+  ["Amazing Grace (76 bpm, English).mid", grace, 76, 3, 0],
+  ["Scarborough Fair (120 bpm, English).mid", scarborough, 120, 3, 0],
+  ["Auld Lang Syne (80 bpm, English).mid", auldLangSyne, 80, 4, 0],
+  ["Furusato (80 bpm).mid", furusato, 80, 3, 0],
+  ["Haru ga Kita (120 bpm).mid", haruGaKita, 120, 4, 0],
 ];
-for (const [name, bytes] of files) {
-  fs.writeFileSync(path.join(out, name), bytes);
+for (const [name, melody, bpm, beatsPerBar, startBeat] of files) {
+  fs.writeFileSync(path.join(out, name), midiFile(melody, bpm, beatsPerBar, startBeat));
   console.log(path.join(out, name));
 }
