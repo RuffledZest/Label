@@ -69,7 +69,15 @@ from source. Windows first; the Linux AppImage rides along; macOS when the Mac w
   every library is found and it reaches "window loaded". A scan of every commit found no
   keys or tokens, no voicebanks or models (one test fixture), and nothing over 1 MB but the CMU
   dictionary.
-- **Left:** a clean Windows (another PC), and publishing (a
+- **11 Dec 2026: what a clean Windows would miss, checked on this PC** (no Windows Sandbox or
+  Hyper-V on Windows Home; uninstalling Visual Studio wouldn't remove the C++ runtime other apps
+  installed). While the 8 e2e suites ran against the installed Label (131/131), every DLL it
+  loaded was recorded: the C++ runtime came from Label's own folder, the rest from Windows, the
+  graphics drivers and WebView2 (part of Windows 11). Every staged program's imports are either
+  staged or Windows' own. The installer script now refuses a program that would take a DLL from
+  Visual Studio's runtime in System32 instead of its own folder (the old check counted any
+  System32 file as found; tried by removing a helper's runtime DLLs: all three named).
+- **Left:** a real second PC is still the last word (Windows 10, other locales, other GPUs), and publishing (a
   GitHub Release once the repo is public; CI turned on then, and it builds the release).
 
 ## Decided (owner, 8 Dec 2026: "go with your recommendations")

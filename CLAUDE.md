@@ -162,7 +162,12 @@ UI and tests
 ## Process
 - Work on a branch and open a PR; the owner merges. Never push to main.
 - Commits use a GitHub noreply address; `.githooks` (core.hooksPath) checks author, committer and
-  trailers. `sh tools/check-emails.sh` checks a branch before its PR.
+  trailers. `sh tools/check-emails.sh` checks a branch before its PR. In a fresh clone or worktree,
+  set the repo's `user.email` to the noreply address and `core.hooksPath` before the first commit.
+  No personal address in commits, trailers, PR text or files.
+- Older commits carry personal addresses. That history stays as it is (owner's decision, final):
+  never rewrite or force-push main, never run filter-repo/filter-branch on it, and don't raise it
+  again.
 - Claude Duet (since 27 Nov 2026): a cloud agent works on small tasks from docs/duet-brief.md on
   `duet/*` branches as draft PRs, never on main. It can't build on Windows, so a PC session builds
   and tests each of its PRs before merging. Its run log is docs/duet-log.md.
