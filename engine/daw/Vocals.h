@@ -2,6 +2,7 @@
 
 #include "vocal/core/VocalPlugin.h"
 #include "vocal/core/VocalNotes.h"
+#include <map>
 
 /** Vocal tracks, in Tracktion terms.
 
@@ -52,6 +53,18 @@ BeatCurve curveOf (const te::MidiClip&, vocal::Param);
 /** Replaces a clip's curve (sorted and clamped to its range; empty removes it). */
 void setCurve (te::MidiClip&, vocal::Param, BeatCurve, juce::UndoManager*);
 
+/** A clip's own voice, as written (a voice folder's path; empty: the clip sings with its track's
+    voice). Kept on the clip, so it moves, copies and splits with it. */
+juce::String voicePathOf (const te::MidiClip&);
+void setVoicePath (te::MidiClip&, const juce::String&, juce::UndoManager*);
+
+/** The voice a clip sings with, as written: its own, else its track's (empty: none chosen). */
+juce::String sungVoicePathOf (const te::MidiClip&, const VocalPlugin&);
+
+/** A voice path as a folder on this computer; juce::File() for none, or for a path written on
+    another system (a song made on Windows, opened on a Mac). */
+juce::File folderOfVoicePath (const juce::String&);
+
 /** Every note of the track's MIDI clips on the timeline, as the renderer wants them:
     seconds, cut to each clip's visible range. Each note's `source` counts the track's
     notes clip by clip (in the track's clip order), note by note (see sourceOf). */
@@ -65,9 +78,11 @@ NoteRef sourceOf (te::AudioTrack&, int source);
     auto-pitch strength. */
 vocal::Expression expressionOf (te::AudioTrack&);
 
-/** Gives the track's renderer its current notes, curves and voicebank. Cheap when nothing
-    changed (phrases are cached by content). Returns the voicebank error, if any. */
-juce::String updateRenderer (te::AudioTrack&);
+/** Gives the track's renderer its current notes, curves and voices (the track's, and any clip's
+    own). Cheap when nothing changed (phrases are cached by content). Returns why a voice can't
+    sing, if one can't: the track's voice first, then clips' voices (named by clip). With
+    `errorsByVoice`, also fills in each voice's error by its path as written (only those with one). */
+juce::String updateRenderer (te::AudioTrack&, std::map<juce::String, juce::String>* errorsByVoice = nullptr);
 
 /** Waits until every vocal track in the edit has rendered (for export). Any thread
     but the message thread. */

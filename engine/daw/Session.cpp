@@ -1380,7 +1380,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (vocal == nullptr)
             return reply (fail ("That vocal track no longer exists."));
 
-        const auto sounds = vocalEngine->describeSounds (vocal->getVoiceFolder(), vocal->getLanguage());
+        // A clip with its own voice: that voice's sounds.
+        auto folder = vocal->getVoiceFolder();
+
+        if (auto* midi = dynamic_cast<te::MidiClip*> (findClip (c["clipId"])); midi != nullptr && midi->getTrack() == track)
+            folder = vocals::folderOfVoicePath (vocals::sungVoicePathOf (*midi, *vocal));
+
+        const auto sounds = vocalEngine->describeSounds (folder, vocal->getLanguage());
         return reply (ok ({ { "kind", sounds["kind"] }, { "sounds", sounds["sounds"] } }));
     }
 
@@ -1429,7 +1435,49 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
             return reply (setVoice (*track, juce::File (c["path"].toString()), false)); // scripted (tests): not the user's pick
 
-        return chooseVoice (c["trackId"], std::move (reply));
+        // The track may have been deleted while the dialog was open.
+        return chooseVoice ([this, trackId = c["trackId"]] (const juce::File& folder)
+        {
+            auto* t = findTrack (trackId);
+            return t != nullptr && vocals::pluginOf (*t) != nullptr ? setVoice (*t, folder, true)
+                                                                    : fail ("That vocal track no longer exists.");
+        }, std::move (reply));
+    }
+
+    if (type == "clip.setVoice")
+    {
+        // A clip's own voice (a duet on one track), or (trackVoice) back to the track's.
+        const auto findVocalClip = [this] (const juce::var& id) -> te::MidiClip*
+        {
+            auto* midi = dynamic_cast<te::MidiClip*> (findClip (id));
+            auto* t = midi != nullptr ? dynamic_cast<te::AudioTrack*> (midi->getTrack()) : nullptr;
+            return t != nullptr && vocals::pluginOf (*t) != nullptr ? midi : nullptr;
+        };
+
+        auto* clip = findVocalClip (c["id"]);
+
+        if (clip == nullptr)
+            return reply (fail ("That vocal clip no longer exists."));
+
+        if ((bool) c["trackVoice"])
+        {
+            if (vocals::voicePathOf (*clip).isNotEmpty())
+            {
+                beginEdit ("Use Track's Voice");
+                vocals::setVoicePath (*clip, {}, &undo());
+            }
+
+            return reply (ok());
+        }
+
+        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
+            return reply (setClipVoice (*clip, juce::File (c["path"].toString()), false)); // a voice already in the song, or scripted
+
+        return chooseVoice ([this, findVocalClip, id = c["id"]] (const juce::File& folder)
+        {
+            auto* midi = findVocalClip (id);
+            return midi != nullptr ? setClipVoice (*midi, folder, true) : fail ("That vocal clip no longer exists.");
+        }, std::move (reply));
     }
 
     if (type == "track.add")
@@ -1816,8 +1864,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         // A vocal track sings the note (its lyric) instead.
         if (auto* vocal = vocals::pluginOf (*track))
         {
+            // The clip being edited may have its own voice.
+            auto folder = vocal->getVoiceFolder();
+
+            if (auto* midi = dynamic_cast<te::MidiClip*> (findClip (c["clipId"])); midi != nullptr && midi->getTrack() == track)
+                folder = vocals::folderOfVoicePath (vocals::sungVoicePathOf (*midi, *vocal));
+
+            // DiffSinger voices aren't auditioned (a render takes seconds; Vocal Pro step 5).
+            if (folder != juce::File() && vocalEngine->isDiffSinger (folder))
+                return reply (ok ({ { "skipped", true } }));
+
             juce::String error;
-            auto bank = vocal->getVoiceFolder() != juce::File() ? vocalEngine->getVoicebank (vocal->getVoiceFolder(), error) : nullptr;
+            auto bank = folder != juce::File() ? vocalEngine->getVoicebank (folder, error) : nullptr;
 
             if (bank == nullptr)
                 return reply (fail ("Choose a voice for this track first."));
@@ -2764,7 +2822,9 @@ void Session::updateVocals()
         if (! vocal->getRenderer().onStatusChanged)
             vocal->getRenderer().onStatusChanged = [this] { triggerAsyncUpdate(); };
 
-        voiceErrors[idOf (*track)] = vocals::updateRenderer (*track);
+        auto& errors = voiceErrors[idOf (*track)];
+        errors.clear();
+        vocals::updateRenderer (*track, &errors);
     }
 }
 
@@ -2775,32 +2835,9 @@ juce::var Session::describeVocal (te::AudioTrack& track)
     if (vocal == nullptr)
         return {};
 
-    const auto folder = vocal->getVoiceFolder();
-    juce::var voice;
-
-    if (folder != juce::File() && vocalEngine->isDiffSinger (folder))
-    {
-        juce::String error;
-        auto ds = vocalEngine->getDiffSingerVoice (folder, vocal->getLanguage(), error);
-        voice = object ({ { "path", folder.getFullPathName() },
-                          { "kind", "diffsinger" },
-                          { "name", ds != nullptr ? juce::String::fromUTF8 (ds->name.c_str()) : folder.getFileName() },
-                          { "error", error.isNotEmpty() ? juce::var (error) : juce::var() },
-                          // Why a phrase couldn't be sung (the helper crashed, a model failed), if one couldn't.
-                          { "notice", ds != nullptr && vocal->getRenderer().getStatus().problem.isNotEmpty()
-                                          ? juce::var (vocal->getRenderer().getStatus().problem) : juce::var() },
-                          { "vocoder", ds != nullptr ? describeVocoder (*ds) : juce::var() },
-                          { "lanes", ds != nullptr ? lanesOf (*ds) : juce::var() } });
-    }
-    else if (folder != juce::File())
-    {
-        juce::String error = voiceErrors[idOf (track)];
-        auto bank = error.isEmpty() ? vocalEngine->getVoicebank (folder, error) : nullptr;
-        voice = object ({ { "path", folder.getFullPathName() },
-                          { "kind", "utau" },
-                          { "name", bank != nullptr ? bank->getName() : folder.getFileName() },
-                          { "error", error.isNotEmpty() ? juce::var (error) : juce::var() } });
-    }
+    // A DiffSinger track's notice: why a phrase couldn't be sung (the helper crashed, a model failed).
+    const auto voice = describeVoice (vocal->getVoiceFolder(), vocal->getLanguage(), voiceErrors[idOf (track)][vocal->getVoicePath()],
+                                      vocal->getRenderer().getStatus().problem);
 
     const auto& renderer = vocal->getRenderer();
     const auto status = renderer.getStatus();
@@ -2860,27 +2897,44 @@ juce::var Session::describeVocal (te::AudioTrack& track)
                      { "phonemes", phonemes } });
 }
 
-juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bool rememberAsLast)
+juce::var Session::describeVoice (const juce::File& folder, const juce::String& language, juce::String error, const juce::String& notice)
 {
-    auto* vocal = vocals::pluginOf (track);
+    if (folder == juce::File())
+        return {};
 
-    if (vocal == nullptr)
-        return fail ("That vocal track no longer exists.");
+    if (vocalEngine->isDiffSinger (folder))
+    {
+        juce::String loadError;
+        auto ds = vocalEngine->getDiffSingerVoice (folder, language, loadError);
+        return object ({ { "path", folder.getFullPathName() },
+                         { "kind", "diffsinger" },
+                         { "name", ds != nullptr ? juce::String::fromUTF8 (ds->name.c_str()) : folder.getFileName() },
+                         { "error", loadError.isNotEmpty() ? juce::var (loadError) : juce::var() },
+                         { "notice", ds != nullptr && notice.isNotEmpty() ? juce::var (notice) : juce::var() },
+                         { "vocoder", ds != nullptr ? describeVocoder (*ds) : juce::var() },
+                         { "lanes", ds != nullptr ? lanesOf (*ds) : juce::var() } });
+    }
 
+    auto bank = error.isEmpty() ? vocalEngine->getVoicebank (folder, error) : nullptr;
+    return object ({ { "path", folder.getFullPathName() },
+                     { "kind", "utau" },
+                     { "name", bank != nullptr ? bank->getName() : folder.getFileName() },
+                     { "error", error.isNotEmpty() ? juce::var (error) : juce::var() } });
+}
+
+juce::var Session::checkVoice (const juce::File& folder, const juce::String& language, juce::File& voiceFolder)
+{
     juce::String error;
 
     // A DiffSinger voice: a folder of models (dsconfig.yaml) rather than recordings (oto.ini).
     if (vocalEngine->isDiffSinger (folder))
     {
-        auto voice = vocalEngine->getDiffSingerVoice (folder, vocal->getLanguage(), error);
+        auto voice = vocalEngine->getDiffSingerVoice (folder, language, error);
 
         if (voice == nullptr)
             return fail (error);
 
-        beginEdit ("Choose Voice");
-        vocal->setVoiceFolder (folder, &undo());
-        if (rememberAsLast)
-            daw.getSettings().setValue ("lastVoicebank", folder.getFullPathName());
+        voiceFolder = folder;
         return ok ({ { "name", juce::String::fromUTF8 (voice->name.c_str()) }, { "kind", "diffsinger" } });
     }
 
@@ -2890,12 +2944,54 @@ juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bo
         return fail (error);
 
     // The bank may have been found inside the chosen folder.
+    voiceFolder = bank->getFolder();
+    return ok ({ { "name", bank->getName() }, { "kind", "utau" } });
+}
+
+juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bool rememberAsLast)
+{
+    auto* vocal = vocals::pluginOf (track);
+
+    if (vocal == nullptr)
+        return fail ("That vocal track no longer exists.");
+
+    juce::File voiceFolder;
+    auto result = checkVoice (folder, vocal->getLanguage(), voiceFolder);
+
+    if (! (bool) result["ok"])
+        return result;
+
     beginEdit ("Choose Voice");
-    vocal->setVoiceFolder (bank->getFolder(), &undo());
+    vocal->setVoiceFolder (voiceFolder, &undo());
+
     // New vocal tracks start with the voice the user last picked in the folder chooser.
     if (rememberAsLast)
-        daw.getSettings().setValue ("lastVoicebank", bank->getFolder().getFullPathName());
-    return ok ({ { "name", bank->getName() } });
+        daw.getSettings().setValue ("lastVoicebank", voiceFolder.getFullPathName());
+
+    return result;
+}
+
+juce::var Session::setClipVoice (te::MidiClip& clip, const juce::File& folder, bool rememberAsLast)
+{
+    auto* track = dynamic_cast<te::AudioTrack*> (clip.getTrack());
+    auto* vocal = track != nullptr ? vocals::pluginOf (*track) : nullptr;
+
+    if (vocal == nullptr)
+        return fail ("That vocal clip no longer exists.");
+
+    juce::File voiceFolder;
+    auto result = checkVoice (folder, vocal->getLanguage(), voiceFolder);
+
+    if (! (bool) result["ok"])
+        return result;
+
+    beginEdit ("Choose Clip Voice");
+    vocals::setVoicePath (clip, voiceFolder.getFullPathName(), &undo());
+
+    if (rememberAsLast)
+        daw.getSettings().setValue ("lastVoicebank", voiceFolder.getFullPathName());
+
+    return result;
 }
 
 juce::var Session::lanesOf (const vocal::diffsinger::Voice& voice)
@@ -2962,7 +3058,7 @@ juce::var Session::setVocodersFolder (const juce::File& folder)
     return ok ({ { "folder", folder.getFullPathName() } });
 }
 
-void Session::chooseVoice (const juce::var& trackId, Reply reply)
+void Session::chooseVoice (std::function<juce::var (const juce::File&)> apply, Reply reply)
 {
     const juce::File last (daw.getSettings().getValue ("lastVoicebank"));
     const auto start = juce::File::isAbsolutePath (last.getFullPathName()) && last.isDirectory()
@@ -2970,20 +3066,14 @@ void Session::chooseVoice (const juce::var& trackId, Reply reply)
     chooser = std::make_unique<juce::FileChooser> ("Choose a voice folder: a UTAU voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml)", start);
 
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                          [this, reply, trackId] (const juce::FileChooser& fc)
+                          [reply, apply = std::move (apply)] (const juce::FileChooser& fc)
     {
         const auto folder = fc.getResult();
 
         if (folder == juce::File())
             return reply (ok ({ { "cancelled", true } }));
 
-        // The track may have been deleted while the dialog was open.
-        auto* track = findTrack (trackId);
-
-        if (track == nullptr || vocals::pluginOf (*track) == nullptr)
-            return reply (fail ("That vocal track no longer exists."));
-
-        reply (setVoice (*track, folder, true));
+        reply (apply (folder));
     });
 }
 
@@ -3095,6 +3185,22 @@ juce::var Session::snapshot()
                     }
 
                     description.getDynamicObject()->setProperty ("curves", curves);
+
+                    // A clip sung by its own voice (absent: the track's).
+                    if (const auto path = vocals::voicePathOf (*midi); path.isNotEmpty())
+                    {
+                        auto* plugin = vocals::pluginOf (*track);
+                        auto voice = describeVoice (vocals::folderOfVoicePath (path), plugin != nullptr ? plugin->getLanguage() : "ja",
+                                                    voiceErrors[idOf (*track)][path], {});
+
+                        // A path written on another system: named, and why it can't sing here.
+                        if (! voice.isObject())
+                            voice = object ({ { "path", path }, { "kind", "utau" },
+                                              { "name", path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false) },
+                                              { "error", "This voice isn't on this computer." } });
+
+                        description.getDynamicObject()->setProperty ("voice", voice);
+                    }
                 }
 
                 clips.add (description);

@@ -3,6 +3,10 @@
 .piano-roll {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  /* Never wider than its place: the bar's hint gives way (ellipsis) instead of pushing the
+     buttons and the inspector off the window's edge. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   min-height: 0;
   border-top: 1px solid var(--border-strong);
   background: var(--surface-0);
@@ -64,6 +68,35 @@
 .piano-roll-bar .text-button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* The clip's voice: "Voice" quiet, the name in full; its own voice (not the track's) in the
+   track's colour, so a duet's clips read apart at a glance. */
+.piano-roll-bar .pr-clip-voice {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  height: 26px;
+  max-width: 14rem;
+}
+
+.pr-clip-voice-label {
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.pr-clip-voice-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-clip-voice-name[data-own="true"] {
+  color: color-mix(in oklab, var(--track-colour) 55%, var(--text));
+}
+
+.pr-clip-voice-name[data-error="true"] {
+  color: var(--signal-clip);
 }
 
 /* Grid and lanes on the left; vocal tracks add the inspector on the right. */

@@ -477,6 +477,61 @@ TEST_CASE ("DiffSinger on a vocal track: without its vocoder it says which; with
     CHECK (vocals::updateRenderer (*track).isNotEmpty());
 }
 
+TEST_CASE ("a UTAU voice and a DiffSinger voice on one track: each clip goes to its own voice")
+{
+    TempFolder temp;
+    const auto folder = makeVoice (temp.dir);
+    const auto vocoders = temp.dir.getChildFile ("Vocoders");
+    makeVocoder (vocoders.getChildFile ("nsf_hifigan"));
+
+    juce::SharedResourcePointer<vocal::VocalEngine> vocalEngine;
+    const auto usersVocoders = vocalEngine->getVocodersFolder();
+    vocalEngine->setVocodersFolder (vocoders);
+
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    instruments::setKind (*track, "vocal");
+    track->pluginList.insertPlugin (vocals::create (edit), 0, nullptr);
+    auto* vocal = vocals::pluginOf (*track);
+    REQUIRE (vocal != nullptr);
+    vocal->setVoiceFolder (sharedTestVoicebank(), nullptr); // the track: UTAU
+
+    // Her line (the track's UTAU voice) at 1 s, his (a DiffSinger voice) at 4 s.
+    for (const auto [name, from] : { std::pair<const char*, double> { "Her", 1.0 }, { "Him", 4.0 } })
+    {
+        auto clip = track->insertMIDIClip (name, { tracktion::TimePosition::fromSeconds (from), tracktion::TimePosition::fromSeconds (from + 1.0) }, nullptr);
+        REQUIRE (clip != nullptr);
+        auto* note = clip->getSequence().addNote (69, tracktion::BeatPosition::fromBeats (0), tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+        REQUIRE (note != nullptr);
+        vocals::setLyric (*note, juce::String::fromUTF8 ("か"), nullptr);
+
+        if (from > 2.0)
+            vocals::setVoicePath (*clip, folder.getFullPathName(), nullptr);
+    }
+
+    CHECK (vocals::updateRenderer (*track).isEmpty());
+    auto& renderer = vocal->getRenderer();
+    REQUIRE (waitFor ([&] { const auto s = renderer.getStatus(); return s.phrases == 2 && s.isReady(); }, 60000));
+
+    // His phrase went to the voice helper (whose placeholder models can't load); hers was sung.
+    CHECK (renderer.getStatus().problem.contains ("linguistic.onnx"));
+
+    const auto level = [&] (double from, double to)
+    {
+        juce::AudioBuffer<float> out (1, (int) ((to - from) * 44100.0));
+        out.clear();
+        renderer.render (from, 44100.0, out, 0, out.getNumSamples());
+        return out.getMagnitude (0, 0, out.getNumSamples());
+    };
+
+    CHECK (level (1.0, 1.6) > 0.05f);
+    CHECK (level (3.8, 5.5) == 0.0f);
+
+    vocalEngine->setVocodersFolder (usersVocoders);
+}
+
 // A real voice the user installed (never in the repository): LABEL_DIAGNOSE_DS=<voice folder>
 // [LABEL_DIAGNOSE_DS_LANGUAGE=ja]. Loads it the way Label does and prints what it found.
 TEST_CASE ("DiffSinger voice: diagnose a real voice (LABEL_DIAGNOSE_DS)")

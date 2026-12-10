@@ -129,6 +129,18 @@ Runtime build now that its source is back.
   `tests/e2e/lyrics-sheet-test.mjs`, and the plugin's window in `plugin-editor-test.mjs`.
   Known limit: an English line written back drops "+" notes that hold a word's vowel mid-line
   (the line is re-split by syllables, so such a melisma moves to the end of the line).
+- **Step 4 (10 Dec 2026):** a voice per clip. A vocal clip can sing with its own voice instead of
+  its track's: the Vocal Editor's bar has a Voice menu (the track's voice, the voices already in
+  the song, or "Choose voice folder…"), and a clip with its own voice shows its name on the
+  timeline. Each change is one undo step (`clip.setVoice`). The renderer takes the track's notes as
+  parts, one per voice (`TrackRenderer::Part`): each part is split into phrases on its own, so a
+  phrase never mixes voices, and parts that overlap are heard together. UTAU and DiffSinger voices
+  mix on one track (each at its own quality: DiffSinger drafts while editing). The sound picker
+  and auditions use the clip's voice. Saved as the clip's `voice` in `project.json` (an optional
+  field, kept as written like the track's; no version change), with a warning on opening if the
+  folder is gone. The lyrics language stays per track. Not in the Label Vocal plugin (it has one
+  part). Tests: `tests/unit/ClipVoiceTests.cpp`, the mixed UTAU + DiffSinger case in
+  `DiffSingerVoiceTests`, `tests/ui/voices.test.ts`, `tests/e2e/clip-voice-test.mjs`.
 
 ## Not in Vocal Pro
 

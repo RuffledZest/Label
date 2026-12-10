@@ -121,6 +121,10 @@ namespace
         if (anyCurve)
             set (c, "curves", curves);
 
+        // A vocal clip's own voice (absent: the track's), kept as written like the track's.
+        if (const auto voice = vocals::voicePathOf (clip); voice.isNotEmpty())
+            set (c, "voice", voice);
+
         return c;
     }
 
@@ -753,6 +757,16 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
                                     vocals::setCurve (*clip, *param, std::move (curve), nullptr);
                                 }
+                            }
+
+                            if (c["voice"].isString() && c["voice"].toString().isNotEmpty())
+                            {
+                                const auto path = c["voice"].toString();
+                                vocals::setVoicePath (*clip, path, nullptr);
+
+                                if (! vocals::folderOfVoicePath (path).isDirectory())
+                                    warnings.addIfNotAlreadyThere ("The voice for clip " + c["name"].toString() + " on " + t["name"].toString()
+                                                                   + " isn't at " + path + " any more. Choose it again from the clip.");
                             }
                         }
 

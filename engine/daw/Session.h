@@ -112,9 +112,18 @@ private:
     /** Vocal tracks: hands each renderer its notes and voicebank (cheap when nothing changed). */
     void updateVocals();
     juce::var describeVocal (te::AudioTrack&);
+    /** A voice for the UI: { path, kind, name, error, ... } (void for none). `error`: why it
+        can't sing, if already known; `notice`: a DiffSinger track's last render problem. */
+    juce::var describeVoice (const juce::File& folder, const juce::String& language, juce::String error, const juce::String& notice);
+    /** Checks a chosen voice folder: ok { name, kind } and the voice's own folder in `voiceFolder`
+        (a voicebank may be found inside the chosen folder), or why it isn't a voice. */
+    juce::var checkVoice (const juce::File& folder, const juce::String& language, juce::File& voiceFolder);
     /** Loads a voicebank for a vocal track (one undo step). Replies { name } or the reason it isn't one. */
     juce::var setVoice (te::AudioTrack&, const juce::File& folder, bool rememberAsLast);
-    void chooseVoice (const juce::var& trackId, Reply);
+    /** A clip's own voice (one undo step), as setVoice. */
+    juce::var setClipVoice (te::MidiClip&, const juce::File& folder, bool rememberAsLast);
+    /** Asks the user for a voice folder, then `apply`s it (unless cancelled) and replies with its result. */
+    void chooseVoice (std::function<juce::var (const juce::File&)> apply, Reply);
     juce::var describeVocoder (const vocal::diffsinger::Voice&);
     static juce::var lanesOf (const vocal::diffsinger::Voice&);
     void chooseVocodersFolder (Reply);
@@ -220,7 +229,7 @@ private:
 
     te::MPESourceID auditionSource = te::createUniqueMPESourceID();
     juce::SharedResourcePointer<vocal::VocalEngine> vocalEngine; // render threads + voice caches
-    std::map<juce::String, juce::String> voiceErrors;               // track id -> why its voicebank didn't load
+    std::map<juce::String, std::map<juce::String, juce::String>> voiceErrors; // track id -> voice path -> why it can't sing
     juce::File bundleToDeleteOnExit;
 
     juce::String lastSnapshotText, lastRecoveryText;

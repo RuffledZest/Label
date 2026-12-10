@@ -336,24 +336,33 @@ void TrackRenderer::setScore (std::shared_ptr<const Voicebank> bank, std::vector
     setScore (singUtau (std::move (bank), engine->getAnalysis()), std::move (notes), expression);
 }
 
-void TrackRenderer::setScore (std::shared_ptr<const PhraseSinger> newSinger, std::vector<VocalNote> notes, const Expression& expression,
+void TrackRenderer::setScore (std::shared_ptr<const PhraseSinger> singer, std::vector<VocalNote> notes, const Expression& expression,
                               RenderQuality quality)
 {
+    std::vector<Part> parts;
+    parts.push_back ({ std::move (singer), std::move (notes), quality });
+    setScore (std::move (parts), expression);
+}
+
+void TrackRenderer::setScore (std::vector<Part> parts, const Expression& expression)
+{
     JUCE_ASSERT_MESSAGE_THREAD
-    singer = std::move (newSinger);
-    wantedQuality = quality;
     wanted.clear();
 
-    if (singer != nullptr)
+    for (auto& part : parts)
     {
-        const auto identity = singer->identity();
+        if (part.singer == nullptr)
+            continue;
 
-        for (auto& phrase : splitPhrases (std::move (notes)))
+        // The key starts with the voice, so the same phrase in two voices is two renders.
+        const auto identity = part.singer->identity();
+
+        for (auto& phrase : splitPhrases (std::move (part.notes)))
         {
             auto around = expression.slice (phraseRenderStart (phrase), phraseRenderEnd (phrase));
             auto key = keyFor (identity, phrase, around);
             const auto start = phrase.front().start;
-            wanted.push_back ({ std::move (key), start, std::move (phrase), std::move (around) });
+            wanted.push_back ({ std::move (key), start, std::move (phrase), std::move (around), part.singer, part.quality });
         }
     }
 
@@ -396,14 +405,15 @@ void TrackRenderer::setScore (std::shared_ptr<const PhraseSinger> newSinger, std
             if (core->pending.count (w.key) > 0)
                 continue;
 
-            if (auto it = core->done.find (w.key); it != core->done.end() && it->second->quality >= quality)
+            if (auto it = core->done.find (w.key); it != core->done.end() && it->second->quality >= w.quality)
                 continue;
 
             auto cancel = std::make_shared<std::atomic<bool>> (false);
             core->pending.emplace (w.key, cancel);
 
             // The engine waits for its jobs before it goes away, so its analysis cache outlives them.
-            engine->getPool().addJob ([shared = core, key = w.key, phrase = w.phrase, expression = w.expression, singer = singer, cancel, quality]
+            engine->getPool().addJob ([shared = core, key = w.key, phrase = w.phrase, expression = w.expression, singer = w.singer, cancel,
+                                       quality = w.quality]
             {
                 if (cancel->load())
                     return;
@@ -478,7 +488,7 @@ void TrackRenderer::publish()
 
                 // A draft counts as rendered only while drafts are what is wanted (an export
                 // waits for full renders), but it plays until its full render replaces it.
-                if (audio->quality >= wantedQuality)
+                if (audio->quality >= w.quality)
                     ++next.rendered;
 
                 if (audio->error.isNotEmpty() && next.problem.isEmpty())
