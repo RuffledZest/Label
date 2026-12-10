@@ -13,9 +13,9 @@ Build first: `cmake --build --preset windows-debug`, then run
       unit tests and the plugin bounce, not yet in the app's window).
 - [ ] **Listen for evenness:** with levelling on, no syllable should jump out. Compare with the
       files in `Downloads\LabelOutputFiles\English voices first try (10 Dec)`.
-- [ ] **Teto still sounds like Teto** (about 1 dB quieter than before levelling).
+- [ ] **Teto still sounds like Teto** (about 4 dB quieter than before levelling: turn the track up if you miss it).
 - [ ] **CHiAKi in English** (when the PC has ~3 GB free): voice folder
-      `Downloads\Voicebanks\CHiAKi DiffSinger v1.8.1`, Lyrics English. Not yet heard by anyone.
+      `Downloads\Voicebanks\CHiAKi DiffSinger v1.8.1`, Lyrics English. Heard so far only in the demo file (5 CHiAKi …).
 
 ## Release 0.9.0 installer (8 Dec): try it
 
