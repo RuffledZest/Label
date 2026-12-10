@@ -96,6 +96,47 @@ namespace
         return best;
     }
 
+    /** Harvest sometimes calls a quiet, breathy vowel unvoiced for long stretches: Milk English's
+        "p ah" (A3) was voiced for its first 130 ms only, and the other 450 ms of a clearly periodic
+        vowel were sung as noise ("of" in Auld Lang Syne broke up, 10 Dec 2026). So a frame left
+        unvoiced next to a voiced one keeps a pitch near its neighbour's if the recording is clearly
+        periodic there; it spreads frame by frame, forwards and backwards. An "s", "t" or "k" is
+        never periodic enough, so consonants stay unvoiced. */
+    void repairVoicing (const std::vector<double>& x, int fs, const std::vector<double>& times, std::vector<double>& f0)
+    {
+        constexpr double minPeriodicity = 0.6;
+
+        // Of the pitches about as periodic as the best, the one nearest the neighbour's: periodicity
+        // is nearly flat around the true pitch, and taking the exact peak made the line jitter
+        // (220-238 Hz frame to frame), which the recording's own wobble then passed on.
+        const auto pitchNear = [&] (size_t frame, double near)
+        {
+            double tried[13] {};
+            double best = 0;
+
+            for (int step = -6; step <= 6; ++step)
+                best = std::max (best, tried[step + 6] = periodicity (x, fs, times[frame], near * (1.0 + 0.01 * step)));
+
+            if (best < minPeriodicity)
+                return 0.0;
+
+            for (int away = 0; away <= 6; ++away)
+                for (const auto step : { -away, away })
+                    if (tried[step + 6] >= best - 0.02)
+                        return near * (1.0 + 0.01 * step);
+
+            return near;
+        };
+
+        for (size_t i = 1; i < f0.size(); ++i)
+            if (f0[i] <= 0 && f0[i - 1] > 0)
+                f0[i] = pitchNear (i, f0[i - 1]);
+
+        for (size_t i = f0.size() - 1; i-- > 0;)
+            if (f0[i] <= 0 && f0[i + 1] > 0)
+                f0[i] = pitchNear (i, f0[i + 1]);
+    }
+
     /** Where a sound's opening vowel ends, in ms from its start, looking no further than its
         preutterance; 0 if the spectrum never moves away from the opening vowel.
 
@@ -193,6 +234,7 @@ std::shared_ptr<const SoundAnalysis> AnalysisCache::analyse (const OtoEntry& oto
     const auto allFrames = GetSamplesForHarvest (fs, length, framePeriodMs);
     std::vector<double> times ((size_t) allFrames), f0 ((size_t) allFrames);
     Harvest (x.data(), length, fs, &harvest, times.data(), f0.data());
+    repairVoicing (x, fs, times, f0);
 
     CheapTrickOption cheapTrick;
     InitializeCheapTrickOption (fs, &cheapTrick);
