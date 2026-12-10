@@ -26,9 +26,9 @@ Build first: `cmake --build --preset windows-debug`, then run
 - [ ] **CHiAKi in English** (when the PC has ~3 GB free): voice folder
       `Downloads\Voicebanks\CHiAKi DiffSinger v1.8.1`, Lyrics English. Heard so far only in the demo file (5 CHiAKi …).
 
-## Release 0.9.0 installer (8 Dec): try it
+## Release 0.9.0 installer (rebuilt 11 Dec, with Vocal Pro steps 1-5): try it
 
-- [ ] **Install it:** `Downloads\LabelOutputFiles\Label 0.9.0 installer (8 Dec, test build)\Label-0.9.0-Windows-Setup.exe`.
+- [ ] **Install it:** `Downloads\LabelOutputFiles\Label 0.9.0 installer (11 Dec, test build)\Label-0.9.0-Windows-Setup.exe`.
       Windows will say "Windows protected your PC" (it isn't signed): **More info → Run anyway**.
       It installs for you only, no admin. Leave "Label Vocal plugin" ticked to get it in REAPER.
 - [ ] **Open it from the Start menu**, check File → About says 0.9.0, open a song, play, export.
