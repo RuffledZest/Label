@@ -1,4 +1,5 @@
 #include "vocal/diffsinger/Inputs.h"
+#include "vocal/english/Pronounce.h"
 
 #include <algorithm>
 #include <cmath>
@@ -56,6 +57,33 @@ namespace
         return out;
     }
 
+    /** One English word: Latin letters, with apostrophes or hyphens ("don't", "a-ma-zing"). */
+    bool isEnglishWord (const juce::String& text)
+    {
+        bool letter = false;
+
+        for (auto c : text)
+        {
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))
+                letter = true;
+            else if (c != '\'' && c != '-')
+                return false;
+        }
+
+        return letter;
+    }
+
+    /** A word's ARPAbet phonemes in lower case, as DiffSinger voices write them ("AY" -> "ay"). */
+    std::vector<std::string> arpabet (const juce::String& word)
+    {
+        std::vector<std::string> out;
+
+        for (const auto& phone : english::pronounce (word.removeCharacters ("-")))
+            out.push_back (juce::String (phone).toLowerCase().toStdString());
+
+        return out;
+    }
+
     /** A word's phonemes as the voice spells them, plus what it couldn't spell. */
     std::pair<std::vector<std::string>, std::vector<std::string>> spellWord (const juce::String& lyric, const Dictionary& dictionary)
     {
@@ -69,8 +97,12 @@ namespace
             return nullptr;
         }();
 
-        // Not a dictionary word: read the lyric as phonemes ("k a").
-        const auto raw = entry != nullptr ? *entry : splitSpaces (text);
+        // Not a dictionary word: an English word is spelled from the CMU dictionary ("sing" ->
+        // s ih ng, written the way the voices write ARPAbet); anything else is read as phonemes
+        // ("k a").
+        const auto raw = entry != nullptr ? *entry
+                       : dictionary.lyricsLanguage == "en" && isEnglishWord (text) ? arpabet (text)
+                       : splitSpaces (text);
 
         std::vector<std::string> spelled, rejected;
 

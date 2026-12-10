@@ -46,6 +46,11 @@ struct Dictionary
     /** For a multi-language voice, the language its phonemes are written with: "en" finds
         "en/aa" for a lyric's "aa". Empty for single-language voices. */
     std::string language;
+    /** The lyrics' language the voice was loaded for ("ja" or "en"), single- or multi-language.
+        With "en", an English word the dictionary lacks is spelled with the CMU dictionary
+        (english::pronounce) instead of being read as phonemes: English DiffSinger voices often
+        list only phonemes ("aa" -> "en/aa") and leave words to the editor, as OpenUtau does. */
+    std::string lyricsLanguage;
 
     /** SP (silence) and AP (breath) count as vowels: each is a note's main sound. */
     bool isVowel (const std::string& symbol) const;

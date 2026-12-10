@@ -233,6 +233,53 @@ TEST_CASE ("DiffSinger phonemes: a multi-language voice's phonemes carry the lan
     CHECK_THROWS_AS (tokenize ({ "ah" }, d), std::invalid_argument);
 }
 
+TEST_CASE ("DiffSinger phonemes: English words a voice's dictionary lacks are spelled from the CMU dictionary")
+{
+    // Like CHiAKi: a multi-language voice whose English dictionary lists only phonemes.
+    Dictionary d;
+    d.language = "en";
+    d.lyricsLanguage = "en";
+    d.words = { { "sweet", { "s", "w", "iy", "t" } } }; // the voice's own spelling wins
+    int64_t id = 0;
+    d.tokens = { { "SP", id++ }, { "AP", id++ } };
+
+    for (const auto* v : { "ah", "ey", "ih", "iy", "aw" })
+        d.symbols[std::string ("en/") + v] = SymbolKind::vowel, d.tokens[std::string ("en/") + v] = id++;
+
+    for (const auto* c : { "s", "t", "m", "z", "ng", "n" })
+        d.symbols[std::string ("en/") + c] = SymbolKind::consonant, d.tokens[std::string ("en/") + c] = id++;
+
+    d.symbols["en/w"] = SymbolKind::glide, d.tokens["en/w"] = id++;
+
+    SUBCASE ("a word per note")
+    {
+        const auto p = phonemize ({ note (0, 1, 60, "Sing"), note (1, 2, 62, "now!") }, d);
+        // "now!" isn't a word (punctuation): Label's lyric splitting drops it before this.
+        CHECK (symbolsOf (p) == std::vector<std::string> { "SP", "en/s", "en/ih", "en/ng", "SP" });
+        REQUIRE (p.unrecognised.size() == 1);
+        CHECK (p.unrecognised[0].first == 1);
+    }
+
+    SUBCASE ("a word over its syllables' notes, and the voice's own spelling")
+    {
+        const auto p = phonemize ({ note (0, 1, 60, "amazing"), note (1, 2, 62, "+"), note (2, 3, 64, "+"),
+                                    note (3, 4, 65, "sweet"), note (4, 5, 67, "now") }, d);
+        CHECK (symbolsOf (p) == std::vector<std::string> { "SP", "en/ah", "en/m", "en/ey", "en/z", "en/ih", "en/ng",
+                                                           "en/s", "en/w", "en/iy", "en/t", "en/n", "en/aw" });
+        CHECK (p.unrecognised.empty());
+        CHECK (p.groups.size() == 6); // the opening + one per note
+        CHECK (groupSymbols (p, 2) == std::vector<std::string> { "en/ey", "en/z" });
+    }
+
+    SUBCASE ("only for English lyrics")
+    {
+        d.lyricsLanguage = "ja";
+        const auto p = phonemize ({ note (0, 1, 60, "sing") }, d);
+        CHECK (symbolsOf (p) == std::vector<std::string> { "SP", "SP" });
+        CHECK (p.unrecognised.size() == 1);
+    }
+}
+
 TEST_CASE ("DiffSinger duration inputs: tokens, words per note, word lengths in frames, note per phoneme")
 {
     const auto dict = englishVoice();

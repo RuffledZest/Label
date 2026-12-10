@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vocal/core/VocalNotes.h"
+#include "vocal/english/Pronounce.h"
 
 namespace label::vocal
 {
@@ -20,19 +21,7 @@ class Voicebank;
 namespace label::vocal::english
 {
 
-/** A word's sounds as ARPAbet phonemes without stress marks ("amazing" -> AH M EY Z IH NG),
-    from the dictionary, or from spelling rules for words it doesn't have. */
-std::vector<std::string> pronounce (const juce::String& word);
-
-/** One syllable: the consonants before its vowel, the vowel, the consonants after. */
-struct Syllable
-{
-    std::vector<std::string> onset;
-    std::string vowel;
-    std::vector<std::string> coda;
-};
-
-std::vector<Syllable> syllables (const juce::String& word);
+// pronounce() and syllables(): vocal/english/Pronounce.h.
 
 /** True if a lyric is an English word (Latin letters), not kana, a rest or "+". */
 bool isWord (const juce::String& lyric);
@@ -48,5 +37,25 @@ juce::StringArray splitLyrics (const juce::String& text);
     on its vowel. Notes that aren't English pass through unchanged. Every new note keeps the
     pitch, velocity, expression and source of the note it came from. */
 std::vector<VocalNote> toJapanese (std::vector<VocalNote> notes, const Voicebank&);
+
+//==============================================================================
+// Shared by toJapanese and toArpasing (Arpasing.h).
+
+/** A stretch of one original note that a syllable is sung over. */
+struct Span
+{
+    double start, end;
+    const VocalNote* note;
+};
+
+/** Where each of a word's syllables is sung: notes[first] holds the word, the notes up to `end`
+    its "+" notes. A note per syllable, the last syllable holding over any notes left; with more
+    syllables than notes, the last note is shared out evenly. One list of spans per syllable. */
+std::vector<std::vector<Span>> spreadWord (const std::vector<VocalNote>& notes, size_t first, size_t end, size_t syllableCount);
+
+/** After a conversion: every new note carries its source note's sound edits, one per sound that
+    note starts (the k-th sound a note starts, in time order, keeps the k-th edit). A "+" note
+    only changes pitch, so it starts no sound of its own. */
+void carrySoundEdits (std::vector<VocalNote>& converted);
 
 } // namespace label::vocal::english

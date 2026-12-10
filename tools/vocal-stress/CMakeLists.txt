@@ -84,6 +84,8 @@ target_sources(VocalStress PRIVATE
     "${label_root}/engine/voicehost/VoiceHost.cpp"
     "${label_root}/engine/vocal/core/VocalScore.cpp"
     "${label_root}/engine/vocal/english/English.cpp"
+    "${label_root}/engine/vocal/english/Pronounce.cpp"
+    "${label_root}/engine/vocal/english/Arpasing.cpp"
     "${label_root}/engine/vocal/utau/Kana.cpp"
     "${label_root}/engine/vocal/utau/Phonemizer.cpp"
     "${label_root}/engine/vocal/utau/Synthesizer.cpp"
