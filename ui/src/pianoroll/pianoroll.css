@@ -3,6 +3,10 @@
 .piano-roll {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  /* Never wider than its place: the bar's hint gives way (ellipsis) instead of pushing the
+     buttons and the inspector off the window's edge. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   min-height: 0;
   border-top: 1px solid var(--border-strong);
   background: var(--surface-0);

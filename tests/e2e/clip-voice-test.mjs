@@ -100,6 +100,11 @@ check("with the track's voice, nothing is missing", await waitFor(async () => (a
 
 await openClip(him);
 check("the editor shows the clip sings with the track's voice", (await menuButton()) === "VoiceLabel Test Voice", await menuButton());
+// The Voice menu once made the bar push the editor past the window's edge (Expand and the
+// inspector's Lyrics switch off-screen at 1280 px).
+const fits = JSON.parse(await app.evaluate(`JSON.stringify({ width: innerWidth,
+  right: Math.max(...[".piano-roll", ".pr-inspector"].map((s) => document.querySelector(s)?.getBoundingClientRect().right ?? 0)) })`));
+check("the editor fits inside the window", fits.right <= fits.width, `${fits.right} of ${fits.width}`);
 let entries = await openMenu();
 check("the menu ticks the track's voice and offers another folder",
   JSON.stringify(entries) === JSON.stringify([["Track's voice: Label Test Voice", "true"], ["Choose voice folder…", null]]), JSON.stringify(entries));
