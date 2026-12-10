@@ -70,7 +70,8 @@ juce_add_console_app(LabelVoiceHost
     VERSION "${LABEL_PRODUCT_version}"
     COMPANY_NAME "${LABEL_PRODUCT_company}")
 
-target_sources(LabelVoiceHost PRIVATE voicehost/HostMain.cpp voicehost/Onnx.cpp voicehost/Singer.cpp vocal/core/VocalNotes.cpp vocal/diffsinger/Inputs.cpp vocal/diffsinger/Voice.cpp)
+target_sources(LabelVoiceHost PRIVATE voicehost/HostMain.cpp voicehost/Onnx.cpp voicehost/Singer.cpp vocal/core/VocalNotes.cpp vocal/diffsinger/Inputs.cpp vocal/diffsinger/Voice.cpp
+    vocal/english/Pronounce.cpp) # English words a voice's dictionary lacks: CMU (LabelEnglishData)
 target_include_directories(LabelVoiceHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(LabelVoiceHost PRIVATE
     JUCE_WEB_BROWSER=0
@@ -79,6 +80,7 @@ target_link_libraries(LabelVoiceHost
     PRIVATE
         label_yaml
         label_onnxruntime
+        LabelEnglishData
         juce::juce_core
         juce::juce_data_structures
         juce::juce_events
@@ -219,6 +221,8 @@ target_sources(LabelApp PRIVATE
     vocal/core/VocalNotes.cpp
     vocal/core/VocalScore.cpp
     vocal/english/English.cpp
+    vocal/english/Pronounce.cpp
+    vocal/english/Arpasing.cpp
     vocal/core/VocalPlugin.cpp
     vocal/core/VocalRenderer.cpp
     vocal/core/PhraseSinger.cpp
@@ -335,6 +339,8 @@ if(LABEL_BUILD_PLUGIN)
         vocal/core/VocalRenderer.cpp
         vocal/core/VocalScore.cpp
         vocal/english/English.cpp
+        vocal/english/Pronounce.cpp
+        vocal/english/Arpasing.cpp
         vocal/diffsinger/Inputs.cpp
         vocal/diffsinger/Voice.cpp
         vocal/utau/Kana.cpp

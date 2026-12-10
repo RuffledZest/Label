@@ -283,7 +283,47 @@ std::shared_ptr<const SoundAnalysis> AnalysisCache::analyse (const OtoEntry& oto
     }
 
     result->leadInEndMs = leadInEnd (*result, oto.preutterance);
+
+    // Its level: 20 ms windows of the sound itself, voiced ones only (the pitch tracker's verdict
+    // at each window's middle), loud end (90th percentile), so a vowel's level isn't pulled down
+    // by its consonant or a fade.
+    {
+        const auto window = (size_t) (0.02 * voiceSampleRate);
+        const auto from = (size_t) (leadMs / 1000.0 * voiceSampleRate);
+        const auto to = std::min (x.size(), from + (size_t) (lengthMs / 1000.0 * voiceSampleRate));
+        std::vector<double> levels;
+
+        for (auto at = from; at + window <= to; at += window)
+        {
+            const auto frame = (size_t) std::lround (((double) at + 0.5 * (double) window) / voiceSampleRate / frameSeconds);
+
+            if (frame >= f0.size() || f0[frame] <= 0)
+                continue;
+
+            double sum = 0;
+            for (auto i = at; i < at + window; ++i)
+                sum += x[i] * x[i];
+
+            levels.push_back (std::sqrt (sum / (double) window));
+        }
+
+        if (levels.size() >= 3)
+        {
+            const auto k = (size_t) std::floor (0.9 * (double) (levels.size() - 1));
+            std::nth_element (levels.begin(), levels.begin() + (std::ptrdiff_t) k, levels.end());
+            result->levelDb = juce::Decibels::gainToDecibels (levels[k], -120.0);
+        }
+    }
+
     return result;
+}
+
+double levelGainDb (double levelDb)
+{
+    if (std::isnan (levelDb))
+        return 0.0;
+
+    return juce::jlimit (-levelMaxCutDb, levelMaxBoostDb, levelTargetDb - levelDb);
 }
 
 std::shared_ptr<const SoundAnalysis> AnalysisCache::get (const OtoEntry& oto)
@@ -802,11 +842,13 @@ RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, const 
             const auto i1 = std::min (s.frames - 1, i0 + 1);
             const auto frac = (float) juce::jlimit (0.0, 1.0, position - i0);
 
-            // The note being sung at t gives the loudness (MIDI velocity).
+            // The note being sung at t gives the loudness (MIDI velocity), on top of the sound's
+            // levelling (levelGainDb). Both are amplitude gains on a power spectrum: 2 ln(gain).
             auto noteIndex = p.firstNote;
             while (noteIndex < p.lastNote && phrase[noteIndex + 1].start <= t)
                 ++noteIndex;
-            const auto logGain = 2.0 * std::log (std::max (0.01f, phrase[noteIndex].velocity));
+            const auto logGain = 2.0 * std::log (std::max (0.01f, phrase[noteIndex].velocity))
+                               + 2.0 * std::log (juce::Decibels::decibelsToGain (levelGainDb (s.levelDb)));
 
             const auto* l0 = s.logSpectrum.data() + (size_t) i0 * (size_t) s.bins;
             const auto* l1 = s.logSpectrum.data() + (size_t) i1 * (size_t) s.bins;

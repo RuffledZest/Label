@@ -487,10 +487,15 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
                               juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("label-ds").getFullPathName()));
     out.createDirectory();
 
-    // さくら さくら: A A B, A A B (one beat = 0.5 s), from 1 s.
+    // さくら さくら: A A B, A A B (one beat = 0.5 s), from 1 s. With LABEL_DIAGNOSE_DS_LANGUAGE=en,
+    // English words to the same tune.
     struct N { double start, end; int pitch; const char* lyric; };
-    const N line[] { { 1.0, 1.5, 69, "さ" }, { 1.5, 2.0, 69, "く" }, { 2.0, 3.0, 71, "ら" },
-                     { 3.0, 3.5, 69, "さ" }, { 3.5, 4.0, 69, "く" }, { 4.0, 5.0, 71, "ら" } };
+    const auto language = juce::SystemStats::getEnvironmentVariable ("LABEL_DIAGNOSE_DS_LANGUAGE", "ja");
+    const std::vector<N> japanese { { 1.0, 1.5, 69, "さ" }, { 1.5, 2.0, 69, "く" }, { 2.0, 3.0, 71, "ら" },
+                                    { 3.0, 3.5, 69, "さ" }, { 3.5, 4.0, 69, "く" }, { 4.0, 5.0, 71, "ら" } };
+    const std::vector<N> english { { 1.0, 1.5, 69, "sing" }, { 1.5, 2.0, 69, "a" }, { 2.0, 3.0, 71, "song" },
+                                   { 3.0, 3.5, 69, "now" }, { 3.5, 4.0, 69, "sing" }, { 4.0, 5.0, 71, "for" } };
+    const auto& line = language == "en" ? english : japanese;
 
     VoiceHost host;
 
@@ -503,7 +508,7 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
     {
         auto r = request (ids::sing);
         r.setProperty (ids::voice, voicePath, nullptr);
-        r.setProperty (ids::language, "ja", nullptr);
+        r.setProperty (ids::language, language, nullptr);
         r.setProperty (ids::acousticSteps, acousticSteps, nullptr);
         r.setProperty (ids::pitchSteps, pitchSteps, nullptr);
 
@@ -642,15 +647,18 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
 
     // Golden check, with tolerances (M6 step 7): diffusion starts from noise and ONNX Runtime can't
     // seed it, so renders are never bit-identical. The first run with LABEL_DS_GOLDEN=<folder>
-    // saves a reference; later runs must keep its phoneme timing exactly, its pitch line within 15
-    // cents on average and its loudness within 2 dB (measured on the laptop, 6 Dec 2026: 4.6-9.2 cents
-    // and 0.1-1.2 dB between renders, so about twice that). The reference stays on this machine: it comes
+    // saves a reference; later runs must keep its phoneme timing exactly, its pitch line within twice
+    // the voice's own render-to-render variation (at least 15 cents) on average and its loudness within
+    // 2 dB (measured on the laptop, 6 Dec 2026, Adachi Rei DS: 4.6-9.2 cents and 0.1-1.2 dB between
+    // renders; 10 Dec, CHiAKi: about 32 cents). The reference stays on this machine: it comes
     // from the user's own voice, which can't be in the repository.
     const auto goldenDir = juce::SystemStats::getEnvironmentVariable ("LABEL_DS_GOLDEN", {});
 
     if (goldenDir.isNotEmpty())
     {
-        const auto file = juce::File (goldenDir).getChildFile (juce::File (voicePath).getFileName() + " - sakura draft.json");
+        // Japanese keeps the name earlier references were saved under.
+        const auto file = juce::File (goldenDir).getChildFile (juce::File (voicePath).getFileName() + " - sakura draft"
+                                                               + (language == "ja" ? juce::String() : " (" + language + ")") + ".json");
         juce::DynamicObject::Ptr now = new juce::DynamicObject();
         now->setProperty ("timing", timingOf["draft"]);
         now->setProperty ("rms", rmsOf["draft"]);
@@ -677,8 +685,13 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
                 cents += 100.0 * std::abs ((double) (*goldenLine)[i] - pitchOf["draft"][(size_t) i]);
             cents /= juce::jmax (1, goldenLine->size());
             const auto loudness = 20.0 * std::log10 (rmsOf["draft"] / (double) golden["rms"]);
-            MESSAGE ("against the golden reference: pitch " << juce::String (cents, 1) << " cents on average, loudness " << juce::String (loudness, 2) << " dB");
-            CHECK (cents < 15.0);
+            // Voices differ in how much their pitch model varies between renders (Adachi Rei DS 5-9
+            // cents, CHiAKi about 32): allowed is twice what this voice just varied between its two
+            // drafts, never less than 15 cents. A real regression (a wrong note) is hundreds.
+            const auto allowedCents = juce::jmax (15.0, 2.0 * sumCents / juce::jmax ((size_t) 1, p1.size()));
+            MESSAGE ("against the golden reference: pitch " << juce::String (cents, 1) << " cents on average (allowed "
+                     << juce::String (allowedCents, 1) << "), loudness " << juce::String (loudness, 2) << " dB");
+            CHECK (cents < allowedCents);
             CHECK (std::abs (loudness) < 2.0);
         }
     }

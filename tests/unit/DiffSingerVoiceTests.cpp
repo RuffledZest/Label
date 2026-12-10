@@ -266,6 +266,28 @@ TEST_CASE ("DiffSinger voice: names that point outside the folder are refused")
     CHECK (contains (errorOf ([&] { loadVoice (folder); }), "outside its own folder"));
 }
 
+TEST_CASE ("DiffSinger voice: a model folder may use files beside it in the voice, never outside it")
+{
+    // As CHiAKi's dsdur does: "../files/dur.onnx".
+    TempFolder temp;
+    const auto folder = makeVoice (temp.dir);
+    REQUIRE (folder.getChildFile ("files").createDirectory());
+    folder.getChildFile ("dsdur/dur.onnx").moveFileTo (folder.getChildFile ("files/dur.onnx"));
+    folder.getChildFile ("dsdur/phonemes.json").moveFileTo (folder.getChildFile ("files/phonemes-dur.json"));
+    write (folder.getChildFile ("dsdur/dsconfig.yaml"),
+           "phonemes: ../files/phonemes-dur.json\nlinguistic: linguistic.onnx\ndur: ../files/dur.onnx\ndur_type: rel\n");
+
+    const auto voice = loadVoice (folder);
+    REQUIRE (voice.duration.has_value());
+    CHECK (voice.duration->model == folder.getChildFile ("files/dur.onnx"));
+    CHECK (voice.duration->dictionary.tokens.count ("k") == 1);
+
+    placeholder (temp.dir.getChildFile ("elsewhere.onnx"));
+    write (folder.getChildFile ("dsdur/dsconfig.yaml"),
+           "phonemes: ../files/phonemes-dur.json\nlinguistic: linguistic.onnx\ndur: ../../elsewhere.onnx\ndur_type: rel\n");
+    CHECK (contains (errorOf ([&] { loadVoice (folder); }), "outside its own folder"));
+}
+
 TEST_CASE ("DiffSinger voice: broken or missing pieces say what is wrong")
 {
     TempFolder temp;

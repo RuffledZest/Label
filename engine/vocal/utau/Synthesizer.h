@@ -4,6 +4,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <atomic>
 #include <future>
+#include <limits>
 #include <list>
 #include <map>
 #include <mutex>
@@ -32,6 +33,19 @@ namespace label::vocal
 constexpr double voiceSampleRate = 44100.0;
 constexpr double framePeriodMs = 5.0;
 
+/** Levelling (Vocal Pro step 3, decided 10 Dec 2026 after a listening comparison): each sound is
+    brought towards one loudness before it is sung, as UTAU resamplers do, so a bank whose
+    recordings vary (Milk English: about 19 dB between its quiet and loud sounds) sings evenly
+    instead of some syllables jumping out (and clipping). The target is 3 dB under Teto's typical
+    level (-13 dBFS): Teto is recorded hot (her Sakura demo peaked at 0.97 before levelling), and
+    levelling to her level made quieter voices export at full scale (an e2e export clipped). A
+    sound is turned down by at most `levelMaxCutDb` and up by at most `levelMaxBoostDb` (quiet
+    breathy tails stay quiet rather than bring their noise up). */
+constexpr double levelTargetDb = -16.0, levelMaxCutDb = 12.0, levelMaxBoostDb = 9.0;
+
+/** The gain (dB) levelling gives a sound of this level: 0 when unmeasured (an unvoiced sound). */
+double levelGainDb (double levelDb);
+
 /** One voicebank sound, analysed. Spectra are stored per frame as `bins` floats. */
 struct SoundAnalysis
 {
@@ -44,6 +58,9 @@ struct SoundAnalysis
     /** Where the vowel a VCV sound is joined from ("a" in "a ら") gives way to the consonant,
         found from the spectrum (0 if it can't be told). */
     double leadInEndMs = 0;
+    /** How loud the recording is where it's sung (dBFS): the 90th percentile of 20 ms RMS windows
+        over its voiced part. NaN for a sound with almost nothing voiced (an "s", a "k"). */
+    double levelDb = std::numeric_limits<double>::quiet_NaN();
 
     size_t bytes() const            { return (logSpectrum.size() + aperiodicity.size()) * sizeof (float) + f0.size() * sizeof (double); }
 };

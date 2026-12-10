@@ -23,9 +23,13 @@ namespace
 
     juce::String inQuotes (const std::string& s)    { return "\"" + juce::String::fromUTF8 (s.c_str()) + "\""; }
 
-    /** A file named by the voice, inside `folder`: no absolute paths, no "..", no links. */
-    juce::File inside (const juce::File& folder, const std::string& name, const juce::String& what)
+    /** A file named by the voice, relative to `folder` and inside `root` (the voice's folder; by
+        default `folder` itself): no absolute paths, no links. A model folder inside the voice
+        (dsdur, dspitch, dsvariance) may name files in the folders beside it ("../files/dur.onnx",
+        as CHiAKi's do), so ".." is allowed there, as long as the file stays inside the voice. */
+    juce::File inside (const juce::File& folder, const std::string& name, const juce::String& what, const juce::File& root = {})
     {
+        const auto top = root == juce::File() ? folder : root;
         const auto relative = juce::String::fromUTF8 (name.c_str()).replaceCharacter ('\\', '/');
 
         if (relative.isEmpty())
@@ -34,25 +38,26 @@ namespace
         if (juce::File::isAbsolutePath (relative) || relative.startsWithChar ('/') || relative.containsChar (':'))
             fail (what + " names " + inQuotes (name) + ", which is outside its own folder");
 
-        for (const auto& part : juce::StringArray::fromTokens (relative, "/", ""))
-            if (part == "..")
-                fail (what + " names " + inQuotes (name) + ", which is outside its own folder");
+        if (top == folder)
+            for (const auto& part : juce::StringArray::fromTokens (relative, "/", ""))
+                if (part == "..")
+                    fail (what + " names " + inQuotes (name) + ", which is outside its own folder");
 
         const auto file = folder.getChildFile (relative);
 
-        if (! file.isAChildOf (folder))
+        if (! file.isAChildOf (top))
             fail (what + " names " + inQuotes (name) + ", which is outside its own folder");
 
-        for (auto f = file; f != folder && f.isAChildOf (folder); f = f.getParentDirectory())
+        for (auto f = file; f != top && f.isAChildOf (top); f = f.getParentDirectory())
             if (f.isSymbolicLink())
                 fail (what + " " + inQuotes (name) + " is a link; Label only reads files inside the folder they came in");
 
         return file;
     }
 
-    juce::File existing (const juce::File& folder, const std::string& name, const juce::String& what)
+    juce::File existing (const juce::File& folder, const std::string& name, const juce::String& what, const juce::File& root = {})
     {
-        const auto file = inside (folder, name, what);
+        const auto file = inside (folder, name, what, root);
 
         if (! file.existsAsFile())
             fail (what + " " + inQuotes (name) + " is missing from " + folder.getFullPathName());
@@ -314,7 +319,7 @@ namespace
         return std::nullopt;
     }
 
-    ModelFolder loadFolder (const juce::File& path, const std::string& language)
+    ModelFolder loadFolder (const juce::File& path, const std::string& language, const juce::File& root = {})
     {
         ModelFolder m;
         m.path = path;
@@ -332,10 +337,12 @@ namespace
             fail (juce::String::fromUTF8 (e.what()) + " (" + path.getChildFile ("dsconfig.yaml").getFullPathName() + ")");
         }
 
-        m.dictionary.tokens = readTokens (existing (path, m.config.phonemes, "The phoneme list"));
+        m.dictionary.tokens = readTokens (existing (path, m.config.phonemes, "The phoneme list", root));
 
         if (const auto dict = dictionaryIn (path, language))
             readDictionary (*dict, m.dictionary);
+
+        m.dictionary.lyricsLanguage = language;
 
         if (m.config.useLangId)
         {
@@ -343,7 +350,7 @@ namespace
                 fail ("dsconfig.yaml says the voice has several languages (use_lang_id) but names no languages file ("
                       + path.getFullPathName() + ")");
 
-            const auto file = existing (path, m.config.languages, "The languages file");
+            const auto file = existing (path, m.config.languages, "The languages file", root);
             const auto json = juce::JSON::parse (juce::String::fromUTF8 (readText (file, maxSettingsBytes).c_str()));
 
             if (auto* object = json.getDynamicObject())
@@ -359,7 +366,7 @@ namespace
 
         for (const auto& speaker : m.config.speakers)
         {
-            const auto file = existing (path, speaker + ".emb", "The speaker");
+            const auto file = existing (path, speaker + ".emb", "The speaker", root);
             const auto expected = (juce::int64) m.config.hiddenSize * 4;
 
             if (file.getSize() != expected)
@@ -386,10 +393,10 @@ namespace
         if (path.isSymbolicLink())
             fail (juce::String (name) + " is a link; Label only reads files inside the folder they came in");
 
-        auto m = loadFolder (path, language);
+        auto m = loadFolder (path, language, voiceFolder);
         const auto what = juce::String ("The ") + name + " folder's";
-        m.linguistic = existing (path, m.config.linguistic, what + " linguistic encoder");
-        m.model = existing (path, m.config.*model, what + " model");
+        m.linguistic = existing (path, m.config.linguistic, what + " linguistic encoder", voiceFolder);
+        m.model = existing (path, m.config.*model, what + " model", voiceFolder);
 
         if (m.dictionary.symbols.empty())
         {

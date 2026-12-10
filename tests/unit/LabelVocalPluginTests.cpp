@@ -170,7 +170,7 @@ namespace
 
     /** Plays `seconds` of the song from its start on another thread (as a host's audio or bounce
         thread would), keeping the message thread running meanwhile. */
-    juce::AudioBuffer<float> play (juce::AudioPluginInstance& plugin, Transport& transport, double seconds)
+    juce::AudioBuffer<float> play (juce::AudioPluginInstance& plugin, Transport& transport, double seconds, int timeoutMs = 120000)
     {
         const auto total = (int) (seconds * rate);
         juce::AudioBuffer<float> out (2, total);
@@ -197,7 +197,7 @@ namespace
             finished = true;
         });
 
-        const auto done = waitFor ([&] { return finished.load(); }, 120000);
+        const auto done = waitFor ([&] { return finished.load(); }, timeoutMs);
         audio.join();
         REQUIRE (done);
         return out;
@@ -345,7 +345,7 @@ namespace
                 plugin->releaseResources();
         }
 
-        juce::AudioBuffer<float> bounce (double seconds)    { return play (*plugin, transport, seconds); }
+        juce::AudioBuffer<float> bounce (double seconds, int timeoutMs = 120000)    { return play (*plugin, transport, seconds, timeoutMs); }
     };
 }
 
@@ -500,7 +500,8 @@ TEST_CASE ("Label Vocal: a real voice, bounced to WAV (opt-in)")
         Bouncer b (env ("LABEL_DIAGNOSE_PLUGIN_BPM", "120").getDoubleValue());
         REQUIRE (b.plugin != nullptr);
         restore (*b.plugin, { json.toRawUTF8(), json.getNumBytesAsUTF8() });
-        write (b.bounce (score.notes.back().end() * 60.0 / b.transport.bpm + 1.5), midiFile.getFileNameWithoutExtension() + ".wav");
+        // A whole song with a large voice can take minutes in a Debug build: the plugin waits as long as phrases keep finishing.
+        write (b.bounce (score.notes.back().end() * 60.0 / b.transport.bpm + 1.5, 30 * 60 * 1000), midiFile.getFileNameWithoutExtension() + ".wav");
         return;
     }
 

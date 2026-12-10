@@ -141,6 +141,36 @@ Runtime build now that its source is back.
   folder is gone. The lyrics language stays per track. Not in the Label Vocal plugin (it has one
   part). Tests: `tests/unit/ClipVoiceTests.cpp`, the mixed UTAU + DiffSinger case in
   `DiffSingerVoiceTests`, `tests/ui/voices.test.ts`, `tests/e2e/clip-voice-test.mjs`.
+- **Step 3 (10 Dec 2026):** native English. Test voices (chosen as "Decided" (2) says, terms read first, never
+  committed): Milk English (ARPAsing UTAU, by Xepheris) and CHiAKi v1.8.1 (DiffSinger).
+  - English UTAU banks recorded in ARPAsing (`engine/vocal/english/Arpasing`): English lyrics are
+    sung with the bank's own joins ("- s", "s ih", "ih ng", "ng n", "n aw", "aw -") instead of the
+    nearest Japanese sounds. Each vowel starts on its note; the consonants between two vowels are
+    sung at the end of the note before, each where its consonant starts; joins the bank lacks are
+    left out. A bank counts as ARPAsing when it has at least 4 common joins with ARPAbet's
+    two-letter vowels; Japanese banks keep `toJapanese` (`english::forBank` picks). Milk has 357
+    of 360 consonant-vowel joins; vowel-vowel (51/225) and consonant pairs (231/552) are thinner.
+  - English DiffSinger voices: a word the voice's dictionary lacks is spelled from the CMU
+    dictionary (CHiAKi's English dictionary lists only phonemes, as many do). The word-to-ARPAbet
+    code moved to `english/Pronounce` so the voice helper has it too.
+  - DiffSinger voices whose model folders use files beside them ("../files/dur.onnx", CHiAKi)
+    load; nothing outside the voice's folder is read.
+  - Levelling (decided after a listening comparison): every voiced UTAU sound is brought towards
+    -16 dBFS (at most 12 dB down, 9 dB up), as UTAU resamplers do. Milk's recordings vary by about
+    19 dB (Teto's by about 4): its loud syllables jumped out and clipped. The target is 3 dB under
+    Teto's typical level: levelling to her level made quieter voices export at full scale. Teto
+    is about 4 dB quieter overall; `tests/golden/sakura.wav` was re-recorded.
+  - Tests: `tests/unit/ArpasingTests.cpp` (with golden audio from a synthetic English test voice,
+    `tests/golden/english-arpasing.wav`), the CMU spelling in `DiffSingerInputsTests`, sibling
+    folders in `DiffSingerVoiceTests`, levelling in `VocalTests`.
+  - CHiAKi singing English, measured on a plugin bounce of the Amazing Grace demo: 31 of 32 notes
+    within 50 cents (median 9), no clipping; the helper peaks at about 1.5 GB in a Debug build. Its
+    local golden check (`LABEL_DS_GOLDEN`, "(en)" in the file name) allows twice the voice's own
+    render-to-render pitch variation (CHiAKi about 30 cents, Adachi Rei DS 5-9; at least 15).
+  - Seen once, not explained yet: the first plugin bounce with CHiAKi after a restart came out
+    silent: the plugin gives up after two minutes without a finished phrase, and the first load
+    of a large voice (about 500 MB of models, scanned by the antivirus on first read) may take
+    longer. Later bounces took 43 s.
 
 ## Not in Vocal Pro
 

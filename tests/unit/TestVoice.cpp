@@ -207,4 +207,126 @@ const juce::File& sharedTestVoicebank()
     return bank;
 }
 
+//==============================================================================
+namespace
+{
+    /** An ARPAbet phoneme of the English test voice: a vowel (formants) or a consonant. */
+    struct Phone
+    {
+        const char* name;
+        bool vowel;
+        Formants formants;   // vowels and voiced consonants
+        double noiseHz = 0;  // fricatives: the noise's centre
+        int ms = 0;          // a consonant's length
+    };
+
+    const Phone phones[] {
+        { "ih", true, { 400, 1900, 2550 } },
+        { "ah", true, { 640, 1190, 2390 } },
+        { "ao", true, { 570, 840, 2410 } },
+        { "aw", true, { 720, 1150, 2400 } },
+        { "s", false, {}, 6000, 110 },
+        { "ng", false, { 250, 1000, 2400 }, 0, 70 },
+        { "n", false, { 250, 2000, 2800 }, 0, 60 },
+    };
+
+    const Phone& phone (const juce::String& name)
+    {
+        for (const auto& p : phones)
+            if (name == p.name)
+                return p;
+
+        jassertfalse;
+        return phones[0];
+    }
+
+    /** Appends one phoneme to `samples` from `at`: a vowel over `vowelMs`, a consonant over its own length. */
+    int addPhone (std::vector<float>& samples, int at, const Phone& p, int vowelMs, juce::Random& random, double& phase)
+    {
+        const auto count = (int) ((p.vowel ? vowelMs : p.ms) * rate / 1000.0);
+
+        if (p.vowel)
+            addVoiced (samples, at, count, p.formants, 0.5f, phase);
+        else if (p.noiseHz > 0)
+            addNoise (samples, at, count, p.noiseHz, 1.2, 0.15f, 0.2f, random);
+        else
+            addVoiced (samples, at, count, p.formants, 0.25f, phase);
+
+        return at + count;
+    }
+}
+
+juce::File makeTestEnglishVoicebank (const juce::File& folder)
+{
+    folder.createDirectory();
+    juce::String oto;
+    int index = 0;
+
+    // Every join "sing a song now" sings, plus each vowel from and into silence.
+    for (const char* alias : { "- s", "s ih", "ih ng", "ng ah", "ah s", "s ao", "ao ng", "ng n", "n aw", "aw -",
+                               "ng -", "- n", "- ih", "- ah", "- ao", "- aw", "ih -", "ah -", "ao -" })
+    {
+        const auto parts = juce::StringArray::fromTokens (alias, " ", "");
+        juce::Random random (2000 + index++);
+        const auto lead = 80, tail = 60, vowelMs = 400;
+        const auto ms = [] (int m) { return (int) (m * rate / 1000.0); };
+        std::vector<float> samples ((size_t) ms (lead + 2 * vowelMs + tail + 200), 0.0f);
+        double phase = 0;
+
+        // [first part][second part]: "-" is silence (a short one before, a fade after).
+        auto at = ms (lead);
+        int point = at; // where the second part starts: the oto's preutterance
+
+        if (parts[0] != "-")
+            at = addPhone (samples, at, phone (parts[0]), 150, random, phase);
+
+        point = at;
+
+        if (parts[1] != "-")
+            at = addPhone (samples, at, phone (parts[1]), vowelMs, random, phase);
+        else
+            at += ms (80); // the release into silence
+
+        // A 5 ms fade at either end of what was written.
+        for (int i = 0; i < ms (5); ++i)
+        {
+            samples[(size_t) (ms (lead) + i)] *= (float) i / (float) ms (5);
+            samples[(size_t) (at - 1 - i)] *= (float) i / (float) ms (5);
+        }
+
+        samples.resize ((size_t) (at + ms (tail)));
+        const auto file = folder.getChildFile ("en" + juce::String (index) + ".wav");
+        file.deleteFile();
+
+        juce::AudioBuffer<float> buffer (1, (int) samples.size());
+        buffer.copyFrom (0, 0, samples.data(), (int) samples.size());
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (16));
+        jassert (writer != nullptr);
+        writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
+        writer.reset();
+
+        // offset 20 ms before the sound, preutterance at the second part, the first part and a
+        // little of the second unstretched, the rest of the second part stretched.
+        const auto toMs = [] (int samplesCount) { return (int) std::lround (samplesCount * 1000.0 / rate); };
+        const auto offset = lead - 20;
+        const auto pre = toMs (point) - offset;
+        const auto length = toMs (at) - offset;
+        oto << file.getFileName() << "=" << alias << "," << offset << "," << (pre + 30) << "," << -length << ","
+            << pre << "," << std::min (20, std::max (5, pre / 3)) << "\r\n";
+    }
+
+    folder.getChildFile ("oto.ini").replaceWithText (oto, false, false, "\r\n");
+    folder.getChildFile ("character.txt").replaceWithText ("name=Label Test Voice EN\r\nauthor=Label tests\r\n");
+    return folder;
+}
+
+const juce::File& sharedTestEnglishVoicebank()
+{
+    static TempFolder folder;
+    static const auto bank = makeTestEnglishVoicebank (folder.dir.getChildFile ("Label Test Voice EN"));
+    return bank;
+}
+
 } // namespace label::test

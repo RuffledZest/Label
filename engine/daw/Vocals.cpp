@@ -1,6 +1,7 @@
 #include "daw/Vocals.h"
 #include "vocal/core/VocalScore.h"
 #include "daw/Instruments.h"
+#include "vocal/english/Arpasing.h"
 #include "vocal/english/English.h"
 
 namespace label::vocals
@@ -355,10 +356,11 @@ namespace
 
         auto bank = engine->getVoicebank (folder, error);
 
-        // English lyrics are sung with the bank's Japanese sounds: converted here, so the renderer
-        // and its cache only ever see what is actually sung.
+        // English lyrics become the sounds that sing them (an English bank's own, or a Japanese
+        // bank's nearest): converted here, so the renderer and its cache only ever see what is
+        // actually sung.
         if (bank != nullptr && language == "en")
-            notes = vocal::english::toJapanese (std::move (notes), *bank);
+            notes = vocal::english::forBank (std::move (notes), *bank);
 
         part.notes = std::move (notes);
         part.singer = vocal::singUtau (std::move (bank), engine->getAnalysis());

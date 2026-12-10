@@ -1,5 +1,6 @@
 #include "plugin/LabelVocalProcessor.h"
 #include "plugin/LabelVocalEditor.h"
+#include "vocal/english/Arpasing.h"
 #include "vocal/english/English.h"
 
 namespace label::plugin
@@ -402,9 +403,9 @@ void LabelVocalProcessor::updateScore()
         }
         else if (auto bank = engine->getVoicebank (folder, error))
         {
-            // English lyrics are sung with the bank's Japanese sounds.
+            // English lyrics: an English bank's own sounds, or a Japanese bank's nearest.
             if (language == "en")
-                notes = vocal::english::toJapanese (std::move (notes), *bank);
+                notes = vocal::english::forBank (std::move (notes), *bank);
 
             singer = vocal::singUtau (std::move (bank), engine->getAnalysis());
         }
