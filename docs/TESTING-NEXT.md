@@ -4,6 +4,15 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Vocal Pro step 5, DiffSinger auditions (10 Dec): try it
+
+- [ ] **Drag a note on an Adachi Rei DS or CHiAKi track:** the first time over a pitch you hear a
+      soft tone (the voice takes about half a second for one note); drag back over it and you hear
+      the voice. No more silence while dragging DiffSinger notes.
+- [ ] **Same in the Label Vocal plugin** (REAPER or Label).
+- [ ] **Milk's Auld Lang Syne** in `Downloads\LabelOutputFiles\New demo songs (10 Dec)`: "of"
+      at 41 s no longer breaks up (file "… (fixed 'of' at 41 s)").
+
 ## Vocal Pro step 3, native English (10 Dec): try it
 
 - [ ] **Milk sings English with her own sounds:** add a vocal track, choose the voice folder

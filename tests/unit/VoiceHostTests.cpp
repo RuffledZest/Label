@@ -3,6 +3,7 @@
 // quickly, and that a crash or a hang ends only the helper: the next request starts a fresh one.
 #include "TestHelpers.h"
 
+#include "vocal/core/PhraseSinger.h"
 #include "voicehost/VoiceHost.h"
 
 #include <map>
@@ -644,6 +645,32 @@ TEST_CASE ("voice helper: a real DiffSinger voice sings (LABEL_DIAGNOSE_DS)")
              << "; pitch line differs by " << juce::String (sumCents / juce::jmax ((size_t) 1, p1.size()), 1) << " cents on average, "
              << juce::String (worstCents, 1) << " at most; overall loudness by " << juce::String (loudnessDb, 2) << " dB");
     CHECK (timingOf["draft"] == timingOf["draft-again"]);
+
+    // An audition (Vocal Pro step 5): one note at the fewest steps, as TrackRenderer::audition asks
+    // for it while a note is dragged. Over toneAfterMs (300 ms), a tone stands in the first time.
+    for (const auto* label : { "audition", "audition-again" })
+    {
+        auto r = request (ids::sing);
+        r.setProperty (ids::voice, voicePath, nullptr);
+        r.setProperty (ids::language, language, nullptr);
+        r.setProperty (ids::acousticSteps, vocal::diffSingerSteps (vocal::RenderQuality::audition, true), nullptr);
+        r.setProperty (ids::pitchSteps, vocal::diffSingerSteps (vocal::RenderQuality::audition, false), nullptr);
+
+        for (const auto& n : vocal::auditionPhrase (69, line.front().lyric, 0.42))
+        {
+            juce::ValueTree note (ids::note);
+            note.setProperty (ids::start, n.start, nullptr);
+            note.setProperty (ids::end, n.end, nullptr);
+            note.setProperty (ids::pitch, n.pitch, nullptr);
+            note.setProperty (ids::lyric, n.lyric, nullptr);
+            r.appendChild (note, nullptr);
+        }
+
+        const auto started = juce::Time::getMillisecondCounterHiRes();
+        const auto sung = host.request (r, 60000);
+        REQUIRE_MESSAGE (sung.ok(), sung.error);
+        MESSAGE (juce::String (label) << ": one note in " << juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - started) << " ms");
+    }
 
     // Golden check, with tolerances (M6 step 7): diffusion starts from noise and ONNX Runtime can't
     // seed it, so renders are never bit-identical. The first run with LABEL_DS_GOLDEN=<folder>
