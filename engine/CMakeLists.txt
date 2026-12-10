@@ -214,6 +214,7 @@ target_sources(LabelApp PRIVATE
     daw/Recovery.cpp
     daw/Session.cpp
     daw/SongEnd.cpp
+    daw/Tempo.cpp
     dsp/Limiter.cpp
     daw/Vocals.cpp
     isolation/IsolatedPlugin.cpp

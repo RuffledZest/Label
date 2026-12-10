@@ -130,10 +130,12 @@ TEST_CASE ("a song saved at every earlier format version opens, and saves back a
         const auto bundle = temp.dir.getChildFile ("Old Song.label");
         writeSine (bundle.getChildFile ("audio/Drums.wav"), 1.0);
 
-        // The fields every version since 2 has had; later versions only add optional ones.
+        // The fields every version since 2 has had; later versions only add optional ones, except
+        // the tempo: one "bpm" until 7, a list of changes from 8.
+        const juce::String tempo = version >= 8 ? R"("changes": [ { "beat": 0, "bpm": 96.0 } ])" : R"("bpm": 96.0)";
         bundle.getChildFile ("project.json").replaceWithText (R"({
           "format": "label-project", "version": )" + juce::String (version) + R"(, "savedWith": "Label 0.0.1",
-          "tempo": { "bpm": 96.0, "timeSignature": [4, 4] }, "master": { "volumeDb": -1.0 },
+          "tempo": { )" + tempo + R"(, "timeSignature": [4, 4] }, "master": { "volumeDb": -1.0 },
           "tracks": [ { "kind": "audio", "name": "Drums", "colour": "#5B8DEF", "mute": false, "solo": false,
                         "volumeDb": -2.0, "pan": 0.25, "plugins": [], "sends": [],
                         "clips": [ { "kind": "audio", "name": "Drums", "source": "audio/Drums.wav", "start": 0.5, "length": 1.0, "offset": 0.0, "gainDb": 0.0 } ] } ]

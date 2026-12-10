@@ -33,6 +33,7 @@ target_sources(LabelTests PRIVATE
     unit/AiProviderTests.cpp
     unit/AiMusicTests.cpp
     unit/ArpasingTests.cpp
+    unit/TempoTests.cpp
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp
@@ -58,6 +59,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/daw/Instruments.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Sends.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/SongEnd.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/Tempo.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/PeakCache.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/PluginLibrary.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp

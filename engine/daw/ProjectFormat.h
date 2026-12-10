@@ -46,6 +46,10 @@
          Optional since 7: a vocal note's "sounds" and "soundsFor" (sound edits, vocal::writeSoundEdits),
          and a vocal MIDI clip's "voice": the voice folder that clip sings with instead of its
          track's (kept as written, like the track's "voice").
+      8  The tempo map: "tempo": { "changes": [{ beat, bpm }, ...], timeSignature }, the first
+         change at beat 0 (the song's starting tempo), then jumps to a new tempo at later beats.
+         It replaces "tempo": { "bpm" } (migrated to a one-entry list). The bump keeps older
+         builds, which would play the whole song at one tempo, from opening newer songs.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -56,7 +60,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 7;
+constexpr int currentVersion = 8;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */
