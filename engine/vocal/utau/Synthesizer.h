@@ -33,15 +33,16 @@ namespace label::vocal
 constexpr double voiceSampleRate = 44100.0;
 constexpr double framePeriodMs = 5.0;
 
-/** Levelling (Vocal Pro step 3, 10 Dec 2026; being tried, OFF unless LABEL_LEVEL_SOUNDS=1): each
-    sound is brought towards one loudness before it is sung, as UTAU resamplers do, so a bank
-    whose recordings vary (Milk English: about 19 dB between its quiet and loud sounds) sings
-    evenly. The target is Teto's typical level, so evenly recorded banks barely change; a sound is
-    turned down by at most `levelMaxCutDb` and up by at most `levelMaxBoostDb` (quiet breathy
-    tails stay quiet rather than bring their noise up). */
+/** Levelling (Vocal Pro step 3, decided 10 Dec 2026 after a listening comparison): each sound is
+    brought towards one loudness before it is sung, as UTAU resamplers do, so a bank whose
+    recordings vary (Milk English: about 19 dB between its quiet and loud sounds) sings evenly
+    instead of some syllables jumping out (and clipping). The target is Teto's typical level, so
+    evenly recorded banks barely change (Teto: about 1 dB quieter overall); a sound is turned down
+    by at most `levelMaxCutDb` and up by at most `levelMaxBoostDb` (quiet breathy tails stay quiet
+    rather than bring their noise up). */
 constexpr double levelTargetDb = -13.0, levelMaxCutDb = 12.0, levelMaxBoostDb = 9.0;
 
-/** The gain (dB) levelling gives a sound of this level: 0 when off or unmeasured. */
+/** The gain (dB) levelling gives a sound of this level: 0 when unmeasured (an unvoiced sound). */
 double levelGainDb (double levelDb);
 
 /** One voicebank sound, analysed. Spectra are stored per frame as `bins` floats. */

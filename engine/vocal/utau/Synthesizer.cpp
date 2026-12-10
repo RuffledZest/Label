@@ -320,9 +320,7 @@ std::shared_ptr<const SoundAnalysis> AnalysisCache::analyse (const OtoEntry& oto
 
 double levelGainDb (double levelDb)
 {
-    static const bool on = juce::SystemStats::getEnvironmentVariable ("LABEL_LEVEL_SOUNDS", {}) == "1";
-
-    if (! on || std::isnan (levelDb))
+    if (std::isnan (levelDb))
         return 0.0;
 
     return juce::jlimit (-levelMaxCutDb, levelMaxBoostDb, levelTargetDb - levelDb);

@@ -471,6 +471,64 @@ TEST_CASE ("rendering can be cancelled, and a cancelled render analyses no more 
     CHECK (cache.bytesUsed() == 0);
 }
 
+TEST_CASE ("levelling: a sound recorded quieter is sung as loud (within the levelling's limits)")
+{
+    // The gain: towards the target, at most 12 dB down and 9 dB up; none for an unvoiced sound.
+    CHECK (levelGainDb (levelTargetDb) == doctest::Approx (0));
+    CHECK (levelGainDb (levelTargetDb - 4) == doctest::Approx (4));
+    CHECK (levelGainDb (-60) == doctest::Approx (levelMaxBoostDb));
+    CHECK (levelGainDb (0) == doctest::Approx (-levelMaxCutDb));
+    CHECK (levelGainDb (std::numeric_limits<double>::quiet_NaN()) == 0);
+
+    // The test voice's あ, and a copy of it 6 dB quieter, as two sounds of one bank.
+    TempFolder temp;
+    const auto source = sharedTestVoicebank().getChildFile (juce::String::fromUTF8 ("あ.wav"));
+    double rate = 0;
+    auto audio = readAudio (source, &rate);
+    REQUIRE (audio.getNumSamples() > 0);
+
+    const auto writeCopy = [&] (const char* name, float gain)
+    {
+        auto copy = audio;
+        copy.applyGain (gain);
+        const auto file = temp.dir.getChildFile (name);
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (24));
+        REQUIRE (writer != nullptr);
+        writer->writeFromAudioSampleBuffer (copy, 0, copy.getNumSamples());
+    };
+
+    writeCopy ("loud.wav", 1.0f);
+    writeCopy ("quiet.wav", 0.5f);
+    const auto bank = Voicebank::fromOto ("loud.wav=a,20,60,-400,40,20\nquiet.wav=q,20,60,-400,40,20\n", temp.dir);
+    REQUIRE ((bank->find ("a") != nullptr && bank->find ("q") != nullptr));
+
+    AnalysisCache cache;
+    const auto loud = cache.get (*bank->find ("a"));
+    const auto quiet = cache.get (*bank->find ("q"));
+    REQUIRE ((loud != nullptr && quiet != nullptr));
+    REQUIRE_FALSE (std::isnan (loud->levelDb));
+    CAPTURE (loud->levelDb);
+    CHECK (loud->levelDb - quiet->levelDb == doctest::Approx (6.02).epsilon (0.02));
+
+    // Both inside the limits here, so both are sung at the same loudness.
+    REQUIRE (levelGainDb (quiet->levelDb) < levelMaxBoostDb);
+    REQUIRE (levelGainDb (loud->levelDb) > -levelMaxCutDb);
+
+    const auto rms = [&] (const char* lyric)
+    {
+        juce::StringArray missing;
+        const auto r = renderPhrase (*bank, { note (0.2, 0.8, 60, lyric) }, cache, missing);
+        REQUIRE (r.audio.getNumSamples() > 0);
+        return (double) r.audio.getRMSLevel (0, 0, r.audio.getNumSamples());
+    };
+
+    const auto differenceDb = juce::Decibels::gainToDecibels (rms ("a") / rms ("q"));
+    CAPTURE (differenceDb);
+    CHECK (std::abs (differenceDb) < 0.5); // 6 dB apart as recorded
+}
+
 TEST_CASE ("golden audio: a fixed phrase renders the same as the reference")
 {
     // If this fails after an intended change to the renderer, listen to both files, then
