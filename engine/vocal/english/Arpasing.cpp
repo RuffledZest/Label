@@ -216,8 +216,10 @@ namespace
 //==============================================================================
 bool isArpasing (const Voicebank& bank)
 {
-    // Joins every ARPAsing bank records, and no Japanese bank names this way.
-    static const char* const joins[] { "- aa", "aa -", "- s", "s aa", "aa s", "ih ng", "ng -", "s t", "iy -", "- ih" };
+    // Common joins with ARPAbet's two-letter vowels ("ih", "aw"): Japanese banks, even romaji ones
+    // ("a ka", "a k"), write vowels with one letter, so none of these can be theirs.
+    static const char* const joins[] { "- aa", "aa -", "s aa", "aa s", "- ih", "ih -", "s ih", "ih ng", "ih n", "iy -", "- iy",
+                                       "- ah", "ah -", "ah s", "ng ah", "s ao", "ao ng", "n aw", "aw -", "- eh", "eh -", "t ah" };
 
     std::set<std::pair<juce::String, juce::String>> affixes { { {}, {} } };
     for (int pitch = 0; pitch < 128; ++pitch)
@@ -231,7 +233,7 @@ bool isArpasing (const Voicebank& bank)
             if (bank.find (prefix + join + suffix) != nullptr)
                 ++found;
 
-        if (found >= 6)
+        if (found >= 4)
             return true;
     }
 

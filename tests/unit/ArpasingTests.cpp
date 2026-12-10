@@ -1,7 +1,10 @@
 // English UTAU banks recorded in ARPAsing (engine/vocal/english/Arpasing; Vocal Pro step 3).
 #include <doctest.h>
 
+#include "TestHelpers.h"
+#include "TestVoice.h"
 #include "vocal/english/Arpasing.h"
+#include "vocal/utau/Synthesizer.h"
 #include "vocal/utau/Voicebank.h"
 
 using namespace label::vocal;
@@ -187,4 +190,59 @@ TEST_CASE ("ARPAsing: the user's sound edits stay with the sound they were made 
     CHECK (out[1].sounds.size() == 1);
     CHECK (out[1].sounds.front().leadMs == doctest::Approx (30));
     CHECK (out[2].sounds.empty());
+}
+
+TEST_CASE ("ARPAsing golden audio: an English line sung with an English bank's own sounds")
+{
+    // The synthetic English test voice (TestVoice.h). If this fails after an intended change to
+    // the conversion or the renderer, listen to both files, then update the reference with
+    // LABEL_UPDATE_GOLDEN=1 and commit it.
+    juce::String error;
+    const auto bank = Voicebank::load (label::test::sharedTestEnglishVoicebank(), error);
+    REQUIRE_MESSAGE (bank != nullptr, error);
+    REQUIRE (english::isArpasing (*bank));
+
+    const auto converted = english::forBank ({ note (0.5, 1.0, 62, "sing"), note (1.0, 1.25, 64, "a"),
+                                               note (1.25, 1.75, 65, "song"), note (1.75, 2.5, 67, "now") }, *bank);
+    CHECK (lyricsOf (converted) == "- s | s ih | ih ng | ng ah | ah s | s ao | ao ng | ng n | n aw | aw -");
+
+    const auto phrases = splitPhrases (converted);
+    REQUIRE (phrases.size() == 1);
+
+    AnalysisCache cache;
+    juce::StringArray missing;
+    const auto r = renderPhrase (*bank, phrases.front(), cache, missing);
+    CHECK (missing.isEmpty()); // every sound is the bank's own: nothing sung from Japanese
+    REQUIRE (r.audio.getNumSamples() > 0);
+
+    const auto golden = juce::File (LABEL_GOLDEN_DIR).getChildFile ("english-arpasing.wav");
+
+    if (juce::SystemStats::getEnvironmentVariable ("LABEL_UPDATE_GOLDEN", {}).isNotEmpty() || ! golden.existsAsFile())
+    {
+        golden.getParentDirectory().createDirectory();
+        golden.deleteFile();
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream (golden.createOutputStream().release());
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (voiceSampleRate).withNumChannels (1).withBitsPerSample (24));
+        REQUIRE (writer != nullptr);
+        writer->writeFromAudioSampleBuffer (r.audio, 0, r.audio.getNumSamples());
+        writer.reset();
+        FAIL_CHECK ("Wrote a new golden file (" << golden.getFullPathName() << "): listen to it, then commit it.");
+        return;
+    }
+
+    const auto reference = label::test::readAudio (golden);
+    REQUIRE (reference.getNumSamples() == r.audio.getNumSamples());
+
+    // As signal-to-difference: compilers may differ in the last bits.
+    double signal = 0, difference = 0;
+    for (int i = 0; i < reference.getNumSamples(); ++i)
+    {
+        const auto s = (double) reference.getSample (0, i);
+        const auto d = s - r.audio.getSample (0, i);
+        signal += s * s;
+        difference += d * d;
+    }
+
+    CHECK (10.0 * std::log10 (signal / std::max (difference, 1e-30)) > 50.0);
 }

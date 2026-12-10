@@ -22,8 +22,8 @@ class Voicebank;
 namespace label::vocal::english
 {
 
-/** True if a voicebank names its sounds the ARPAsing way (checked on a handful of joins every
-    ARPAsing bank has, at any of its prefix.map pitches). */
+/** True if a voicebank names its sounds the ARPAsing way: at least 4 of a list of common joins
+    with ARPAbet's two-letter vowels ("s ih", "aw -"), at any of its prefix.map pitches. */
 bool isArpasing (const Voicebank&);
 
 /** Turns notes with English lyrics into notes that each sing one of the bank's ARPAsing sounds
