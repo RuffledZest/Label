@@ -1,5 +1,14 @@
 # What's new
 
+## Next release (not yet released)
+
+- **Tempo changes along the song**: a tempo lane under the ruler (add, drag, delete changes); the
+  ruler, grid, clips, the piano roll and the Lyric sheet follow it, and the BPM box shows the tempo
+  at the playhead. Vocals, MIDI and automation stay on their beats.
+- The AI assistant counts bars and beats on the tempo map, and can add, change and remove tempo
+  changes at a bar. In 6/8 and other x/8 time signatures its beats are eighth notes, as in the
+  timeline.
+
 ## 0.9.0: first early release (December 2026)
 
 The first version you can install instead of building from source. Windows is the main platform;

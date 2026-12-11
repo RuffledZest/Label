@@ -92,5 +92,31 @@ s = await state();
 check("and a turn that changed nothing adds no undo step", s.undoName === undoBefore, `${s.undoName} vs ${undoBefore}`);
 check("a call outside a turn is refused", !(await app.send({ type: "ai.call", name: "get_song", args: {} })).ok);
 
+// The tempo map (Vocal Pro step 6): a change at a bar, and positions after it in the song's beats.
+await app.send({ type: "project.new", discardChanges: true });
+const mapTurn = await app.send({ type: "ai.run", turn: "slow down from bar 3", calls: [
+  { name: "set_tempo", args: { bpm: 120 } },
+  { name: "set_tempo", args: { bpm: 60, from_bar: 3 } },
+  { name: "add_track", args: { kind: "instrument", preset: "keys", name: "AI Keys" } }] });
+check("a tempo change at a bar", mapTurn.results?.every((r) => r.ok), JSON.stringify(mapTurn.results));
+s = await state();
+check("the song's tempo map has it (bar 3 = beat 8)", s.tempos?.length === 2 && Math.abs(s.tempos[1].beat - 8) < 1e-6 && Math.abs(s.tempos[1].bpm - 60) < 1e-6,
+  JSON.stringify(s.tempos));
+const keys = s.tracks.find((t) => t.name === "AI Keys");
+const placed = await app.send({ type: "ai.run", turn: "keys after the change", calls: [
+  { name: "add_midi_clip", args: { track_id: keys?.id, start_beat: 10, length_beats: 2 } }, { name: "get_song", args: {} }] });
+s = await state();
+const kc = s.tracks.find((t) => t.name === "AI Keys")?.clips[0];
+// Beat 8 is at 4 s (120 BPM); two beats at 60 BPM later is 6 s, and two beats last 2 s.
+check("a clip after the change lands on its beat", kc && Math.abs(kc.start - 6) < 1e-3 && Math.abs(kc.length - 2) < 1e-3,
+  kc ? `start ${kc.start.toFixed(3)} s, length ${kc.length.toFixed(3)} s` : "no clip");
+const listedClip = placed.results?.[1]?.tracks?.find((t) => t.name === "AI Keys")?.clips?.[0];
+check("get_song gives it back in beats, with the change listed by bar",
+  listedClip?.start_beat === 10 && listedClip?.length_beats === 2 && placed.results?.[1]?.tempo_changes?.[0]?.bar === 3,
+  JSON.stringify({ listedClip, changes: placed.results?.[1]?.tempo_changes }));
+const removed = await app.send({ type: "ai.run", turn: "steady tempo", calls: [{ name: "remove_tempo_change", args: { at_bar: 3 } }] });
+s = await state();
+check("remove_tempo_change takes it away", removed.results?.[0]?.ok && s.tempos?.length === 1, JSON.stringify(s.tempos));
+
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

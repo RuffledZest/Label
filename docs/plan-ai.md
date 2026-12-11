@@ -110,6 +110,13 @@ tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice
     requests to an agent with no edit of the user's between them are one undo step.
   - The built songs: `Downloads\LabelOutputFiles\AI done-when (8 Dec)`.
 
+- **Tempo map (12 Dec 2026)** (branch pc/ai-tempo-map): the tools and the context convert seconds
+  and beats through the song's tempo map (`engine/ai/SongTime.h`, the same maths as
+  `ui/src/arrange/time.ts`: a beat is the time signature's denominator note). `set_tempo` takes an
+  optional `from_bar` (a change at that bar, or the song's starting tempo), `remove_tempo_change`
+  takes one away, and `get_song` lists `tempo_changes` by bar. Unit tests for clips, notes, moves,
+  playback and duplicates across a change and in 6/8; e2e ai-tools-test adds a change and places a
+  clip after it.
 
 ## How it works
 

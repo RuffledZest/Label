@@ -1,0 +1,135 @@
+#pragma once
+
+#include <juce_core/juce_core.h>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+/** Seconds and beats on the song's tempo map, for the AI assistant (tools and context).
+
+    The song state (Session's project.state) gives clip positions in seconds and the tempo map as
+    `tempos`: [{ beat, bpm, time }], first at beat 0 (engine/daw/Tempo.h). The tools talk in beats
+    and bars, so every conversion goes through the map, as the UI's ui/src/arrange/time.ts does.
+
+    A beat is the time signature's denominator note and a tempo is in quarter notes per minute,
+    so one beat lasts (60 / bpm) * (4 / denominator) seconds. Each change is a jump (no ramps).
+    A state without `tempos` (an older Label, or a test) is one tempo: `bpm`. */
+namespace label::ai
+{
+
+class SongTime
+{
+public:
+    explicit SongTime (const juce::var& song)
+    {
+        const auto& sig = song["timeSignature"];
+        perBar = sig.size() > 0 && (int) sig[0] > 0 ? (int) sig[0] : 4;
+        const auto denominator = sig.size() > 1 && (int) sig[1] > 0 ? (int) sig[1] : 4;
+        const auto beatLength = [denominator] (double bpm) { return (60.0 / bpm) * (4.0 / denominator); };
+
+        const auto firstBpm = (double) song["bpm"] > 0 ? (double) song["bpm"] : 120.0;
+        segments.push_back ({ 0.0, 0.0, firstBpm, beatLength (firstBpm) });
+
+        std::vector<std::pair<double, double>> changes;   // beat, bpm
+        if (const auto* list = song["tempos"].getArray())
+            for (const auto& c : *list)
+            {
+                const auto beat = (double) c["beat"], bpm = (double) c["bpm"];
+                if (std::isfinite (beat) && std::isfinite (bpm) && beat >= 0 && bpm > 0)
+                    changes.emplace_back (beat, bpm);
+            }
+
+        std::stable_sort (changes.begin(), changes.end(), [] (auto& a, auto& b) { return a.first < b.first; });
+
+        for (const auto& [beat, bpm] : changes)
+        {
+            auto& last = segments.back();
+            if (beat <= last.beat + 1.0e-9)
+            {
+                // The first entry (beat 0), or a duplicate: the later one wins, as in the engine.
+                last.bpm = bpm;
+                last.secondsPerBeat = beatLength (bpm);
+                continue;
+            }
+            segments.push_back ({ beat, last.time + (beat - last.beat) * last.secondsPerBeat, bpm, beatLength (bpm) });
+        }
+    }
+
+    int beatsPerBar() const                 { return perBar; }
+    bool hasChanges() const                 { return segments.size() > 1; }
+    double startBpm() const                 { return segments.front().bpm; }
+
+    /** The song beat at a time in seconds (before 0 s: at the first tempo). */
+    double beatAt (double seconds) const
+    {
+        const auto& s = atTime (seconds);
+        return s.beat + (seconds - s.time) / s.secondsPerBeat;
+    }
+
+    /** Seconds from the song's start at a beat (before beat 0: at the first tempo). */
+    double secondsAt (double beat) const
+    {
+        const auto& s = atBeat (beat);
+        return s.time + (beat - s.beat) * s.secondsPerBeat;
+    }
+
+    /** How many beats a stretch of the song lasts, from its start and length in seconds. */
+    double beatsIn (double startSeconds, double lengthSeconds) const
+    {
+        return beatAt (startSeconds + lengthSeconds) - beatAt (startSeconds);
+    }
+
+    /** How many seconds a stretch of the song lasts, from its start and length in beats. */
+    double secondsIn (double startBeat, double lengthBeats) const
+    {
+        return secondsAt (startBeat + lengthBeats) - secondsAt (startBeat);
+    }
+
+    /** How long one beat lasts at a beat. */
+    double secondsPerBeatAt (double beat) const     { return atBeat (beat).secondsPerBeat; }
+
+    /** The tempo at a beat. */
+    double bpmAt (double beat) const                { return atBeat (beat).bpm; }
+
+    struct Change
+    {
+        double beat, bpm;
+    };
+
+    /** The map, first at beat 0. */
+    std::vector<Change> changes() const
+    {
+        std::vector<Change> out;
+        for (const auto& s : segments)
+            out.push_back ({ s.beat, s.bpm });
+        return out;
+    }
+
+private:
+    struct Segment
+    {
+        double beat, time, bpm, secondsPerBeat;
+    };
+
+    const Segment& atBeat (double beat) const
+    {
+        size_t i = 0;
+        while (i + 1 < segments.size() && segments[i + 1].beat <= beat + 1.0e-9)
+            ++i;
+        return segments[i];
+    }
+
+    const Segment& atTime (double seconds) const
+    {
+        size_t i = 0;
+        while (i + 1 < segments.size() && segments[i + 1].time <= seconds + 1.0e-9)
+            ++i;
+        return segments[i];
+    }
+
+    std::vector<Segment> segments;
+    int perBar = 4;
+};
+
+} // namespace label::ai

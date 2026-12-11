@@ -1,5 +1,6 @@
 #include "ai/Tools.h"
 #include "ai/Music.h"
+#include "ai/SongTime.h"
 
 #include <algorithm>
 #include <set>
@@ -72,8 +73,13 @@ namespace
             { "get_notes",
               "Reads a MIDI or vocal clip's notes (pitch, start and length in beats from the clip's start, velocity, lyric).",
               arguments ({ { "clip_id", text (clipId) } }, { "clip_id" }) },
-            { "set_tempo", "Sets the song's tempo.",
-              arguments ({ { "bpm", number ("Beats per minute, 20-400.") } }, { "bpm" }) },
+            { "set_tempo",
+              "Sets the tempo: the song's starting tempo, or with from_bar a tempo change at the start of that bar (it lasts until the next change). Clips and notes keep their bars and beats. get_song lists the changes as tempo_changes.",
+              arguments ({ { "bpm", number ("Beats per minute, 20-400.") },
+                           { "from_bar", integer ("Optional: the bar the tempo starts at (bars count from 1; 1 or none = the song's starting tempo).") } },
+                         { "bpm" }) },
+            { "remove_tempo_change", "Removes the tempo change at the start of a bar: the tempo before it carries on.",
+              arguments ({ { "at_bar", integer ("The bar the change starts at (2 or later).") } }, { "at_bar" }) },
             { "set_time_signature", "Sets the song's time signature.",
               arguments ({ { "numerator", integer ("Beats per bar, 1-32.") }, { "denominator", integer ("The beat's note value: 2, 4, 8 or 16.") } },
                          { "numerator", "denominator" }) },
@@ -269,19 +275,20 @@ namespace
         fail ("There is no effect \"" + id + "\". Call get_song for the ids.");
     }
 
-    double secondsPerBeat (const juce::var& song)
-    {
-        const auto bpm = (double) song["bpm"];
-        return bpm > 0 ? 60.0 / bpm : 0.5;
-    }
-
     double round3 (double v)    { return std::round (v * 1000.0) / 1000.0; }
 
-    juce::var summariseClip (const juce::var& clip, double spb)
+    /** A clip's length in seconds when it holds `beats` beats from its start (on the tempo map). */
+    double clipLengthFor (const juce::var& song, const juce::var& clip, double beats)
+    {
+        const SongTime time (song);
+        return time.secondsIn (time.beatAt ((double) clip["start"]), beats);
+    }
+
+    juce::var summariseClip (const juce::var& clip, const SongTime& time)
     {
         auto summary = object ({ { "id", clip["id"] }, { "kind", clip["kind"] }, { "name", clip["name"] },
-                                 { "start_beat", round3 ((double) clip["start"] / spb) },
-                                 { "length_beats", round3 ((double) clip["length"] / spb) } });
+                                 { "start_beat", round3 (time.beatAt ((double) clip["start"])) },
+                                 { "length_beats", round3 (time.beatsIn ((double) clip["start"], (double) clip["length"])) } });
 
         if (auto* notes = clip["notes"].getArray())
         {
@@ -312,7 +319,7 @@ namespace
 
     juce::var summariseSong (const juce::var& song)
     {
-        const auto spb = secondsPerBeat (song);
+        const SongTime time (song);
         juce::Array<juce::var> tracks;
 
         if (auto* all = song["tracks"].getArray())
@@ -322,7 +329,7 @@ namespace
                 juce::Array<juce::var> clips;
                 if (auto* cs = t["clips"].getArray())
                     for (const auto& c : *cs)
-                        clips.add (summariseClip (c, spb));
+                        clips.add (summariseClip (c, time));
 
                 juce::Array<juce::var> sends;
                 if (auto* ss = t["sends"].getArray())
@@ -345,13 +352,24 @@ namespace
             }
         }
 
+        // The tempo map, by bar: only when the tempo changes along the song.
+        juce::Array<juce::var> tempoChanges;
+        if (time.hasChanges())
+            for (const auto& c : time.changes())
+                if (c.beat > 0)
+                    tempoChanges.add (object ({ { "bar", (int) std::floor (c.beat / time.beatsPerBar() + 1.0e-6) + 1 },
+                                                { "beat", round3 (c.beat) }, { "bpm", round3 (c.bpm) } }));
+
         const auto& sig = song["timeSignature"];
-        return object ({ { "bpm", song["bpm"] }, { "time_signature", sig },
+        auto summary = object ({ { "bpm", round3 (time.startBpm()) }, { "time_signature", sig },
                          { "beats_per_bar", sig.size() > 0 ? sig[0] : juce::var (4) },
-                         { "length_beats", round3 ((double) song["end"] / spb) },
+                         { "length_beats", round3 (time.beatAt ((double) song["end"])) },
                          { "master", object ({ { "volume_db", round3 ((double) song["master"]["volumeDb"]) },
                                                { "plugins", summarisePlugins (song["master"]["plugins"]) } }) },
                          { "tracks", tracks } });
+        if (! tempoChanges.isEmpty())
+            summary.getDynamicObject()->setProperty ("tempo_changes", tempoChanges);
+        return summary;
     }
 }
 
@@ -498,7 +516,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     {
         const auto song = state();
         const auto clip = findClip (song, needText (args, "clip_id"));
-        const auto spb = secondsPerBeat (song);
+        const SongTime time (song);
 
         juce::Array<juce::var> notes;
         if (auto* ns = clip["notes"].getArray())
@@ -511,14 +529,52 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                 notes.add (note);
             }
 
-        return ok ({ { "clip_id", clip["id"] }, { "start_beat", round3 ((double) clip["start"] / spb) },
-                     { "length_beats", round3 ((double) clip["length"] / spb) }, { "notes", notes } });
+        return ok ({ { "clip_id", clip["id"] }, { "start_beat", round3 (time.beatAt ((double) clip["start"])) },
+                     { "length_beats", round3 (time.beatsIn ((double) clip["start"], (double) clip["length"])) }, { "notes", notes } });
     }
 
     if (tool == "set_tempo")
     {
-        call (object ({ { "type", "tempo.set" }, { "bpm", inRange (needNumber (args, "bpm"), 20, 400, "bpm") } }));
+        const auto bpm = inRange (needNumber (args, "bpm"), 20, 400, "bpm");
+        const auto bar = args.hasProperty ("from_bar") ? (int) inRange (needNumber (args, "from_bar"), 1, 10000, "from_bar") : 1;
+
+        if (bar > 1)
+        {
+            // A change at that bar: the one already there, or a new one.
+            const SongTime time (state());
+            const auto beat = (bar - 1) * (double) time.beatsPerBar();
+            const auto changes = time.changes();
+
+            for (size_t i = 1; i < changes.size(); ++i)
+                if (std::abs (changes[i].beat - beat) < 1.0e-6)
+                {
+                    call (object ({ { "type", "tempo.set" }, { "index", (int) i }, { "bpm", bpm } }));
+                    return ok ({ { "bar", bar } });
+                }
+
+            call (object ({ { "type", "tempo.add" }, { "beat", beat }, { "bpm", bpm } }));
+            return ok ({ { "bar", bar } });
+        }
+
+        call (object ({ { "type", "tempo.set" }, { "index", 0 }, { "bpm", bpm } }));
         return ok();
+    }
+
+    if (tool == "remove_tempo_change")
+    {
+        const auto bar = (int) inRange (needNumber (args, "at_bar"), 2, 10000, "at_bar");
+        const SongTime time (state());
+        const auto beat = (bar - 1) * (double) time.beatsPerBar();
+        const auto changes = time.changes();
+
+        for (size_t i = 1; i < changes.size(); ++i)
+            if (std::abs (changes[i].beat - beat) < 1.0e-6)
+            {
+                call (object ({ { "type", "tempo.remove" }, { "index", (int) i } }));
+                return ok();
+            }
+
+        fail ("There is no tempo change at the start of bar " + juce::String (bar) + ". get_song lists them as tempo_changes.");
     }
 
     if (tool == "set_time_signature")
@@ -569,12 +625,12 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     {
         const auto song = state();
         const auto track = findTrack (song, needText (args, "track_id"));
-        const auto spb = secondsPerBeat (song);
+        const SongTime time (song);
         const auto start = inRange (needNumber (args, "start_beat"), 0, 100000, "start_beat");
         const auto length = inRange (needNumber (args, "length_beats"), 0.25, 100000, "length_beats");
 
         const auto id = call (object ({ { "type", "clip.addMidi" }, { "trackId", track["id"] },
-                                        { "start", start * spb }, { "length", length * spb } }))["id"].toString();
+                                        { "start", time.secondsAt (start) }, { "length", time.secondsIn (start, length) } }))["id"].toString();
         madeIds.add (id);
         return ok ({ { "clip_id", id } });
     }
@@ -605,10 +661,9 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         }
 
         // The clip grows to hold its notes (it never shrinks here: the user's length stays).
-        const auto spb = secondsPerBeat (song);
         auto command = object ({ { "type", "clip.setNotes" }, { "id", clip["id"] }, { "notes", notes }, { "action", "AI: Notes" } });
-        if (end * spb > (double) clip["length"] + 1.0e-6)
-            command.getDynamicObject()->setProperty ("length", end * spb);
+        if (const auto length = clipLengthFor (song, clip, end); length > (double) clip["length"] + 1.0e-6)
+            command.getDynamicObject()->setProperty ("length", length);
 
         call (command);
         return ok ({ { "notes", notes.size() } });
@@ -637,7 +692,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         const auto song = state();
         const auto clip = findClip (song, needText (args, "clip_id"));
         auto command = object ({ { "type", "clip.move" }, { "id", clip["id"] },
-                                 { "start", inRange (needNumber (args, "start_beat"), 0, 100000, "start_beat") * secondsPerBeat (song) } });
+                                 { "start", SongTime (song).secondsAt (inRange (needNumber (args, "start_beat"), 0, 100000, "start_beat")) } });
         if (args["track_id"].isString())
             command.getDynamicObject()->setProperty ("trackId", findTrack (song, args["track_id"].toString())["id"]);
         call (command);
@@ -794,10 +849,9 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                 ++added;
             }
 
-        const auto spb = secondsPerBeat (song);
         auto command = object ({ { "type", "clip.setNotes" }, { "id", clip["id"] }, { "notes", result }, { "action", "AI: Notes" } });
-        if (const auto end = notesEnd (result); end * spb > (double) clip["length"] + 1.0e-6)
-            set (command, "length", end * spb);
+        if (const auto length = clipLengthFor (song, clip, notesEnd (result)); length > (double) clip["length"] + 1.0e-6)
+            set (command, "length", length);
         call (command);
 
         return ok ({ { "changed", changed }, { "added", added }, { "removed", (int) removed.size() }, { "notes", result.size() } });
@@ -810,7 +864,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     {
         const auto song = state();
         const auto clip = findClip (song, needText (args, "clip_id"));
-        const auto spb = secondsPerBeat (song);
+        const SongTime time (song);
         const auto perBar = beatsPerBarOf (song);
         const auto notes = copyNotes (clip);
         if (notes.isEmpty())
@@ -830,7 +884,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                 lyrics.add (n["lyric"].toString());
         }
 
-        const auto clipStart = (double) clip["start"] / spb, clipBeats = (double) clip["length"] / spb;
+        const auto clipStart = time.beatAt ((double) clip["start"]), clipBeats = time.beatsIn ((double) clip["start"], (double) clip["length"]);
         const auto bars = std::max (1, (int) std::ceil (clipBeats / perBar - 1.0e-6));
         juce::Array<juce::var> chords, density;
         for (int b = 0; b < std::min (bars, 64); ++b)
@@ -861,7 +915,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
             if (on >= (int) mine.size() * 0.8)
             {
                 grid = name;
-                offMs = off / (double) mine.size() * spb * 1000.0;
+                offMs = off / (double) mine.size() * time.secondsPerBeatAt (clipStart) * 1000.0;
                 break;
             }
         }
@@ -880,7 +934,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     if (tool == "duplicate_bars")
     {
         const auto song = state();
-        const auto spb = secondsPerBeat (song);
+        const SongTime time (song);
         const auto perBar = beatsPerBarOf (song);
         const auto from = (int) inRange (needNumber (args, "from_bar"), 1, 10000, "from_bar");
         const auto to = (int) inRange (needNumber (args, "to_bar"), from, 10000, "to_bar");
@@ -907,7 +961,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                 if (auto* clips = t["clips"].getArray())
                     for (const auto& c : *clips)
                     {
-                        const auto clipStart = (double) c["start"] / spb;
+                        const auto clipStart = time.beatAt ((double) c["start"]);
                         for (auto n : copyNotes (c))
                         {
                             const auto start = clipStart + (double) n["start"];
@@ -923,8 +977,8 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                 if (copied.isEmpty())
                     continue;
 
-                const auto id = call (object ({ { "type", "clip.addMidi" }, { "trackId", t["id"] }, { "start", destStart * spb },
-                                                { "length", (rangeEnd - rangeStart) * spb } }))["id"].toString();
+                const auto id = call (object ({ { "type", "clip.addMidi" }, { "trackId", t["id"] }, { "start", time.secondsAt (destStart) },
+                                                { "length", time.secondsIn (destStart, rangeEnd - rangeStart) } }))["id"].toString();
                 madeIds.add (id);
                 call (object ({ { "type", "clip.setNotes" }, { "id", id }, { "notes", copied }, { "action", "AI: Duplicate" } }));
                 made.add (object ({ { "track", t["name"] }, { "clip_id", id }, { "notes", copied.size() } }));
@@ -940,7 +994,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     {
         if (args.hasProperty ("from_beat"))
             call (object ({ { "type", "transport.seek" },
-                            { "time", inRange (needNumber (args, "from_beat"), 0, 100000, "from_beat") * secondsPerBeat (state()) } }));
+                            { "time", SongTime (state()).secondsAt (inRange (needNumber (args, "from_beat"), 0, 100000, "from_beat")) } }));
         call (object ({ { "type", "transport.play" } }));
         return ok();
     }
@@ -957,7 +1011,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
 juce::var ToolRunner::transform (const juce::var& args)
 {
     const auto song = state();
-    const auto spb = secondsPerBeat (song);
+    const SongTime time (song);
     const auto perBar = beatsPerBarOf (song);
 
     // ---- What it's aimed at ----------------------------------------------------------------------
@@ -1040,7 +1094,7 @@ juce::var ToolRunner::transform (const juce::var& args)
     for (const auto& clip : clips)
     {
         auto notes = copyNotes (clip);
-        const auto clipStart = (double) clip["start"] / spb;
+        const auto clipStart = time.beatAt ((double) clip["start"]);
         int changed = 0, clamped = 0;
         std::vector<int> inRangeIdx;
 
@@ -1101,8 +1155,8 @@ juce::var ToolRunner::transform (const juce::var& args)
             continue;
 
         auto command = object ({ { "type", "clip.setNotes" }, { "id", clip["id"] }, { "notes", notes }, { "action", "AI: Transform" } });
-        if (const auto end = notesEnd (notes); end * spb > (double) clip["length"] + 1.0e-6)
-            set (command, "length", end * spb);
+        if (const auto length = clipLengthFor (song, clip, notesEnd (notes)); length > (double) clip["length"] + 1.0e-6)
+            set (command, "length", length);
         call (command);
 
         total += changed;

@@ -1,4 +1,5 @@
 #include "ai/Harness.h"
+#include "ai/SongTime.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,12 +9,6 @@ namespace label::ai
 
 namespace
 {
-    double secondsPerBeat (const juce::var& song)
-    {
-        const auto bpm = (double) song["bpm"];
-        return bpm > 0 ? 60.0 / bpm : 0.5;
-    }
-
     int beatsPerBarOf (const juce::var& song)
     {
         const auto& sig = song["timeSignature"];
@@ -60,7 +55,7 @@ juce::String barOf (double beat, int perBar)
 std::vector<music::Note> songNotes (const juce::var& song, bool includeVocals)
 {
     std::vector<music::Note> out;
-    const auto spb = secondsPerBeat (song);
+    const SongTime time (song);
 
     if (auto* tracks = song["tracks"].getArray())
         for (const auto& t : *tracks)
@@ -73,8 +68,8 @@ std::vector<music::Note> songNotes (const juce::var& song, bool includeVocals)
                 for (const auto& c : *clips)
                     if (auto* notes = c["notes"].getArray())
                     {
-                        const auto clipStart = (double) c["start"] / spb;
-                        const auto clipEnd = clipStart + (double) c["length"] / spb;
+                        const auto clipStart = time.beatAt ((double) c["start"]);
+                        const auto clipEnd = time.beatAt ((double) c["start"] + (double) c["length"]);
                         for (const auto& n : *notes)
                         {
                             const auto start = clipStart + (double) n["start"];
@@ -90,31 +85,27 @@ std::vector<music::Note> songNotes (const juce::var& song, bool includeVocals)
 
 juce::String describeContext (const juce::var& song, const Focus& focus)
 {
-    const auto spb = secondsPerBeat (song);
+    const SongTime time (song);
     const auto perBar = beatsPerBarOf (song);
     const auto& sig = song["timeSignature"];
     juce::StringArray lines;
 
     // ---- The song ------------------------------------------------------------------------------
-    const auto lengthBeats = (double) song["end"] / spb;
+    const auto lengthBeats = time.beatAt ((double) song["end"]);
     const auto bars = std::max (1, (int) std::ceil (lengthBeats / perBar - 1.0e-6));
-    lines.add ("Song: " + number ((double) song["bpm"]) + " BPM, " + juce::String ((int) sig[0]) + "/" + juce::String ((int) sig[1])
+    lines.add ("Song: " + number (time.startBpm()) + " BPM" + (time.hasChanges() ? juce::String (" at the start") : juce::String()) + ", " + juce::String ((int) sig[0]) + "/" + juce::String ((int) sig[1])
                + ", " + juce::String (bars) + " bars.");
 
-    // Tempo changes along the song (Vocal Pro step 6). The tools' bar and beat numbers still count
-    // at the starting tempo, so say where it changes.
-    if (const auto* tempos = song["tempos"].getArray(); tempos != nullptr && tempos->size() > 1)
+    // Tempo changes along the song (Vocal Pro step 6). Bars and beats in the tools follow them.
+    if (time.hasChanges())
     {
         juce::StringArray changes;
 
-        for (int i = 1; i < tempos->size(); ++i)
-        {
-            const auto beat = (double) (*tempos)[i]["beat"];
-            changes.add ("bar " + juce::String ((int) std::floor (beat / perBar + 1.0e-6) + 1) + " beat "
-                         + number (std::fmod (beat, (double) perBar) + 1.0) + ": " + number ((double) (*tempos)[i]["bpm"]) + " BPM");
-        }
+        for (const auto& c : time.changes())
+            if (c.beat > 0)
+                changes.add (barOf (c.beat, perBar) + ": " + number (c.bpm) + " BPM");
 
-        lines.add ("Tempo changes: " + changes.joinIntoString ("; ") + ". (Bar and beat numbers in tools count at the starting tempo.)");
+        lines.add ("Tempo changes: " + changes.joinIntoString ("; ") + ".");
     }
 
     const auto allNotes = songNotes (song, true);
@@ -170,8 +161,8 @@ juce::String describeContext (const juce::var& song, const Focus& focus)
             if (auto* clips = t["clips"].getArray())
                 for (const auto& c : *clips)
                 {
-                    const auto startBeat = (double) c["start"] / spb;
-                    const auto lengthBeatsClip = (double) c["length"] / spb;
+                    const auto startBeat = time.beatAt ((double) c["start"]);
+                    const auto lengthBeatsClip = time.beatsIn ((double) c["start"], (double) c["length"]);
                     juce::String cl = "      clip \"" + c["name"].toString() + "\" [" + c["id"].toString() + "] " + c["kind"].toString()
                                     + ", " + barsSpan (startBeat, lengthBeatsClip, perBar)
                                     + " (beat " + number (startBeat) + ", " + number (lengthBeatsClip) + " beats)";
@@ -211,9 +202,9 @@ juce::String describeContext (const juce::var& song, const Focus& focus)
 
     // ---- Where the user is ----------------------------------------------------------------------
     if (song.hasProperty ("position"))
-        lines.add ("Playhead: " + barOf ((double) song["position"] / spb, perBar) + ".");
+        lines.add ("Playhead: " + barOf (time.beatAt ((double) song["position"]), perBar) + ".");
     if (const auto& range = song["range"]; range.isObject())
-        lines.add ("Loop range: " + barOf ((double) range["start"] / spb, perBar) + " to " + barOf ((double) range["end"] / spb, perBar) + ".");
+        lines.add ("Loop range: " + barOf (time.beatAt ((double) range["start"]), perBar) + " to " + barOf (time.beatAt ((double) range["end"]), perBar) + ".");
 
     if (focus.selectedClips.isEmpty() && focus.editorClip.isEmpty())
         lines.add ("Nothing is selected.");

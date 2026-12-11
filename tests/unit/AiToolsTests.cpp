@@ -372,3 +372,120 @@ TEST_CASE ("AI harness: the context tells the AI the song, the key, chords by ba
     CHECK (ai::barOf (9.5, 4) == "bar 3, beat 2.5");
     CHECK (ai::describeContext (song, {}).contains ("Nothing is selected."));
 }
+
+namespace
+{
+    /** The fake song with a tempo map: 120 BPM, then 60 BPM from bar 3 (beat 8, at 4 s). */
+    void addTempoChange (FakeSession& session)
+    {
+        session.song.getDynamicObject()->setProperty ("tempos", json (R"([ { "beat": 0, "bpm": 120, "time": 0 },
+                                                                         { "beat": 8, "bpm": 60, "time": 4 } ])"));
+    }
+}
+
+TEST_CASE ("AI tools: positions follow the tempo map (beats and bars stay musical after a tempo change)")
+{
+    FakeSession session;
+    addTempoChange (session);
+    session.song.getDynamicObject()->setProperty ("end", 8.0);   // 4 s to beat 8, then 4 beats of 1 s
+    ai::ToolRunner runner (session);
+
+    // c1 runs 2 s-6 s: beats 4-8 at 120 BPM, then 2 s at 60 BPM = 2 beats.
+    const auto song = runner.run ("get_song", {});
+    CHECK ((double) song["length_beats"] == doctest::Approx (12.0));
+    CHECK ((double) song["tracks"][0]["clips"][0]["start_beat"] == doctest::Approx (4.0));
+    CHECK ((double) song["tracks"][0]["clips"][0]["length_beats"] == doctest::Approx (6.0));
+    REQUIRE (song["tempo_changes"].size() == 1);
+    CHECK ((int) song["tempo_changes"][0]["bar"] == 3);
+    CHECK ((double) song["tempo_changes"][0]["bpm"] == doctest::Approx (60.0));
+
+    // A clip at beat 10 for 2 beats: 4 s + 2 s = 6 s, lasting 2 s.
+    REQUIRE ((bool) runner.run ("add_midi_clip", json (R"({ "track_id": "t1", "start_beat": 10, "length_beats": 2 })"))["ok"]);
+    CHECK ((double) session.last()["start"] == doctest::Approx (6.0));
+    CHECK ((double) session.last()["length"] == doctest::Approx (2.0));
+
+    // Across the change: beats 6-10 = 1 s at 120 + 2 s at 60.
+    runner.run ("add_midi_clip", json (R"({ "track_id": "t1", "start_beat": 6, "length_beats": 4 })"));
+    CHECK ((double) session.last()["start"] == doctest::Approx (3.0));
+    CHECK ((double) session.last()["length"] == doctest::Approx (3.0));
+
+    // Moving and playing by beat.
+    runner.run ("move_clip", json (R"({ "clip_id": "c1", "start_beat": 9 })"));
+    CHECK ((double) session.last()["start"] == doctest::Approx (5.0));
+    runner.run ("play", json (R"({ "from_beat": 12 })"));
+    CHECK ((double) session.sent[session.sent.size() - 2]["time"] == doctest::Approx (8.0));
+
+    // Notes past c1's end grow it on the map: c1 starts at beat 4; notes to beat 8 from there
+    // end at beat 12 = 8 s, so the clip becomes 6 s long.
+    runner.run ("set_notes", json (R"({ "clip_id": "c1", "notes": [ { "pitch": 60, "start": 0, "length": 8 } ] })"));
+    CHECK ((double) session.last()["length"] == doctest::Approx (6.0));
+
+    // Bar 3 of the vocal track copied to bar 4: bar 4 starts at beat 12 = 8 s; 4 beats = 4 s.
+    const auto d = runner.run ("duplicate_bars", json (R"({ "from_bar": 1, "to_bar": 1, "to": 4, "track_ids": ["t2"] })"));
+    REQUIRE ((bool) d["ok"]);
+    const auto& add = session.sent[session.sent.size() - 2];
+    CHECK ((double) add["start"] == doctest::Approx (8.0));
+    CHECK ((double) add["length"] == doctest::Approx (4.0));
+}
+
+TEST_CASE ("AI tools: set_tempo sets the starting tempo or a change at a bar; remove_tempo_change takes one away")
+{
+    FakeSession session;
+    addTempoChange (session);
+    ai::ToolRunner runner (session);
+
+    REQUIRE ((bool) runner.run ("set_tempo", json (R"({ "bpm": 100 })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "tempo.set");
+    CHECK ((int) session.last()["index"] == 0);
+    CHECK ((double) session.last()["bpm"] == doctest::Approx (100.0));
+
+    // Bar 3 already has a change: it's set, not doubled.
+    REQUIRE ((bool) runner.run ("set_tempo", json (R"({ "bpm": 90, "from_bar": 3 })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "tempo.set");
+    CHECK ((int) session.last()["index"] == 1);
+
+    // Bar 5 has none: a new change at beat 16.
+    REQUIRE ((bool) runner.run ("set_tempo", json (R"({ "bpm": 140, "from_bar": 5 })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "tempo.add");
+    CHECK ((double) session.last()["beat"] == doctest::Approx (16.0));
+    CHECK ((double) session.last()["bpm"] == doctest::Approx (140.0));
+
+    REQUIRE ((bool) runner.run ("remove_tempo_change", json (R"({ "at_bar": 3 })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "tempo.remove");
+    CHECK ((int) session.last()["index"] == 1);
+
+    const auto before = session.sent.size();
+    CHECK (runner.run ("remove_tempo_change", json (R"({ "at_bar": 4 })"))["error"].toString().contains ("no tempo change"));
+    CHECK_FALSE ((bool) runner.run ("remove_tempo_change", json (R"({ "at_bar": 1 })"))["ok"]);
+    CHECK (session.sent.size() == before);
+}
+
+TEST_CASE ("AI tools: in x/8 a beat is an eighth note, so it lasts half as long as a quarter")
+{
+    FakeSession session;
+    session.song.getDynamicObject()->setProperty ("timeSignature", json ("[6, 8]"));
+    ai::ToolRunner runner (session);
+
+    // 120 quarter notes a minute = 240 eighths: a beat is 0.25 s, so c1 (2 s) starts at beat 8.
+    const auto song = runner.run ("get_song", {});
+    CHECK ((double) song["tracks"][0]["clips"][0]["start_beat"] == doctest::Approx (8.0));
+    runner.run ("add_midi_clip", json (R"({ "track_id": "t1", "start_beat": 6, "length_beats": 6 })"));
+    CHECK ((double) session.last()["start"] == doctest::Approx (1.5));
+    CHECK ((double) session.last()["length"] == doctest::Approx (1.5));
+}
+
+TEST_CASE ("AI harness: tempo changes are listed by bar, and bars after them count on the map")
+{
+    FakeSession session;
+    addTempoChange (session);
+    auto song = session.song;
+    song.getDynamicObject()->setProperty ("position", 5.0);   // 4 s = bar 3, then 1 s at 60 BPM = beat 2
+
+    const auto text = ai::describeContext (song, {});
+    CAPTURE (text);
+    CHECK (text.contains ("Song: 120 BPM at the start, 4/4"));
+    CHECK (text.contains ("Tempo changes: bar 3: 60 BPM."));
+    CHECK_FALSE (text.contains ("starting tempo"));
+    CHECK (text.contains ("Playhead: bar 3, beat 2."));
+    CHECK (text.contains ("clip \"Chords\" [c1] midi, bars 2-3 (beat 4, 6 beats)"));
+}
