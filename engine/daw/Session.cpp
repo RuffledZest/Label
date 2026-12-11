@@ -6,6 +6,7 @@
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
 #include "daw/SongEnd.h"
+#include "daw/Tempo.h"
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
 #include "vocal/core/VocalScore.h"
@@ -1170,16 +1171,37 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
-    if (type == "tempo.set")
+    // Tempo map (Vocal Pro step 6): the song's first tempo ("index" 0, the default) and changes
+    // along it, by beat. Each edit keeps the song's clips and automation on their beats.
+    if (type == "tempo.set" || type == "tempo.add" || type == "tempo.move" || type == "tempo.remove")
     {
+        const auto index = (int) number (c["index"], 0.0);
         const auto bpm = number (c["bpm"], 0.0);
+        const auto beat = number (c["beat"], -1.0);
 
-        if (bpm < 20.0 || bpm > 999.0)
+        // (A refused edit changes nothing, and JUCE keeps no empty undo step.)
+        const auto changes = tempo::changesOf (edit);
+        const auto exists = index >= 0 && index < (int) changes.size();
+
+        if (type == "tempo.set" && (bpm < tempo::minBpm || bpm > tempo::maxBpm))
             return reply (fail ("Tempo must be between 20 and 999 BPM."));
 
-        beginEdit ("Change Tempo");
-        edit.tempoSequence.getTempo (0)->setBpm (bpm);
-        return reply (ok());
+        if (type != "tempo.add" && ! exists)
+            return reply (fail ("That tempo change no longer exists."));
+
+        beginEdit (type == "tempo.set" ? "Change Tempo" : type == "tempo.add" ? "Add Tempo Change"
+                   : type == "tempo.move" ? "Move Tempo Change" : "Remove Tempo Change");
+
+        const auto problem = type == "tempo.set"  ? tempo::setBpm (edit, index, bpm)
+                           : type == "tempo.add"  ? tempo::add (edit, beat, c.hasProperty ("bpm") ? bpm
+                                                        : edit.tempoSequence.getTempoAt (tracktion::BeatPosition::fromBeats (juce::jmax (0.0, beat))).getBpm())
+                           : type == "tempo.move" ? tempo::move (edit, index, beat)
+                                                  : tempo::remove (edit, index);
+
+        if (problem.isNotEmpty())
+            return reply (fail (problem));
+
+        return reply (ok ({ { "tempos", tempo::describe (edit) } }));
     }
 
     // ---- Tracks ------------------------------------------------------------
@@ -3286,6 +3308,7 @@ juce::var Session::snapshot()
                      { "undoName", um.getUndoDescription() },
                      { "redoName", um.getRedoDescription() },
                      { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },
+                     { "tempos", tempo::describe (edit) },
                      { "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() } },
                      { "length", edit.getLength().inSeconds() },
                      { "end", songend::effectiveEnd (edit) },

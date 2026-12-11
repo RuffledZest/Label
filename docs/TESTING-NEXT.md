@@ -4,6 +4,21 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Vocal Pro step 6, tempo changes (11 Dec): try it
+
+- [ ] **The tempo lane** is the thin row under the ruler, with a "120" flag at the start.
+      Double-click it at a later bar, type a tempo (say 90), Enter: a new flag, and from there the
+      ruler's bars, the grid lines and your clips stretch to the new tempo (clips keep their bars).
+- [ ] **Drag a flag** to move the change (snaps to the grid; Alt for free). Double-click a flag
+      (or Enter on it) to type a new tempo; Up/Down nudge it by 1 BPM (Shift: 10); Delete removes
+      it. Ctrl+Z undoes each one. The + in the lane's header adds a change at the playhead.
+- [ ] **The BPM box in the transport bar** shows the tempo where the playhead is, and changes as
+      a song plays through a change. Typing there changes that part of the song.
+- [ ] **Play a song across a change** with a vocal and an instrument: both change speed at the
+      flag and stay on the bars. Export it; save, close and reopen it.
+- [ ] **A song in 6/8:** notes in the piano roll now line up with the arrangement and the
+      playhead (before, they were drawn twice as far apart in x/8 time signatures).
+
 ## Vocal Pro step 5, DiffSinger auditions (10 Dec): try it
 
 - [ ] **Drag a note on an Adachi Rei DS or CHiAKi track:** the first time over a pitch you hear a

@@ -37,6 +37,31 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* The tempo lane's row, under the ruler (TempoLane.tsx). */
+.arrange-tempo-header {
+  position: sticky;
+  top: var(--ruler-height, 28px);
+  left: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 0.75rem 0.375rem;
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+}
+
+.arrange-tempo {
+  position: sticky;
+  top: var(--ruler-height, 28px);
+  z-index: 3;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+
 .arrange-headers,
 .arrange-footer-header {
   position: sticky;
@@ -90,13 +115,27 @@
   position: relative;
   height: var(--track-height);
   border-bottom: 1px solid var(--border);
-  /* Bar lines, then beat lines, drawn by the browser instead of DOM nodes. */
-  background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.075) 1px, transparent 1px),
-    linear-gradient(to right, rgb(255 255 255 / 0.03) 1px, transparent 1px);
-  background-size:
-    var(--bar-px) 100%,
-    var(--beat-px) 100%;
+}
+
+/* Bar and beat lines, drawn by the browser instead of DOM nodes: a layer of the line colour,
+   masked to the lines (time.ts gridMask: one repeating gradient per tempo, so the lines follow
+   tempo changes). Clips and curves are positioned after it, so they cover it. */
+.lane::before,
+.arrange-footer::before,
+.automation-lane::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: var(--grid-line, rgb(255 255 255 / 0.075));
+  -webkit-mask-image: var(--grid-mask);
+  -webkit-mask-size: var(--grid-mask-size);
+  -webkit-mask-position: var(--grid-mask-position);
+  -webkit-mask-repeat: no-repeat;
+  mask-image: var(--grid-mask);
+  mask-size: var(--grid-mask-size);
+  mask-position: var(--grid-mask-position);
+  mask-repeat: no-repeat;
 }
 
 .arrange-footer {
@@ -1072,6 +1111,107 @@
 }
 
 .zoom-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ── Tempo lane ──────────────────────────────────────── */
+
+.tempo-lane {
+  position: relative;
+  height: 100%;
+  cursor: copy;
+}
+
+/* A flag per tempo: a line at its beat and the tempo beside it. */
+.tempo-flag {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 6px 0 5px;
+  border: 0;
+  border-left: 2px solid var(--text-muted);
+  border-radius: 0 4px 4px 0;
+  background: var(--surface-3);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  transition: background-color 120ms var(--ease-out);
+}
+
+.tempo-flag[data-first="true"] {
+  cursor: default;
+}
+
+.tempo-flag:hover {
+  background: color-mix(in oklab, var(--surface-3) 70%, var(--text-faint));
+}
+
+.tempo-flag:active,
+.tempo-flag[data-dragging="true"] {
+  border-left-color: var(--accent);
+}
+
+.tempo-flag:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tempo-field {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  width: 56px;
+  height: calc(100% - 2px);
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.tempo-add {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.tempo-add svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.tempo-add:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.tempo-add:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

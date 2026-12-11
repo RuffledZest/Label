@@ -101,6 +101,22 @@ juce::String describeContext (const juce::var& song, const Focus& focus)
     lines.add ("Song: " + number ((double) song["bpm"]) + " BPM, " + juce::String ((int) sig[0]) + "/" + juce::String ((int) sig[1])
                + ", " + juce::String (bars) + " bars.");
 
+    // Tempo changes along the song (Vocal Pro step 6). The tools' bar and beat numbers still count
+    // at the starting tempo, so say where it changes.
+    if (const auto* tempos = song["tempos"].getArray(); tempos != nullptr && tempos->size() > 1)
+    {
+        juce::StringArray changes;
+
+        for (int i = 1; i < tempos->size(); ++i)
+        {
+            const auto beat = (double) (*tempos)[i]["beat"];
+            changes.add ("bar " + juce::String ((int) std::floor (beat / perBar + 1.0e-6) + 1) + " beat "
+                         + number (std::fmod (beat, (double) perBar) + 1.0) + ": " + number ((double) (*tempos)[i]["bpm"]) + " BPM");
+        }
+
+        lines.add ("Tempo changes: " + changes.joinIntoString ("; ") + ". (Bar and beat numbers in tools count at the starting tempo.)");
+    }
+
     const auto allNotes = songNotes (song, true);
     if (! allNotes.empty())
     {

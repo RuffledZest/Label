@@ -208,7 +208,7 @@ fs.rmSync(song, { recursive: true, force: true });
 r = await app.send({ type: "project.saveAs", path: song });
 check("the song saves", r.ok, r.error ?? "");
 const json = JSON.parse(fs.readFileSync(path.join(song, "project.json"), "utf8"));
-check("project.json has the take folders", json.version === 7 && json.tracks[0].takeFolders?.length === 3);
+check("project.json has the take folders", json.version === 8 && json.tracks[0].takeFolders?.length === 3);
 await app.send({ type: "project.new", discardChanges: true });
 r = await app.send({ type: "project.open", path: song });
 s = await state();

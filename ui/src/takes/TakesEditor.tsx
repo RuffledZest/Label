@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { send } from "../bridge/client";
 import type { CompSegment, ProjectState, TakesClipState, TakeState, TrackState } from "../bridge/protocol";
 import { drawPeaksSpan, loadPeaks, prepareCanvas, type Peaks } from "../arrange/peaks";
-import { barSeconds } from "../arrange/time";
+import { gridLines, shortestBeatSeconds, type Grid } from "../arrange/time";
 import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import { transport } from "../state/transport";
 import { segmentAt, swipe } from "./comp";
@@ -297,11 +297,15 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
   };
 
   // Ruler: bar numbers; click or drag to move the playhead.
-  const bar = barSeconds({ bpm: project.bpm, timeSignature: project.timeSignature });
+  // Bars on the song's tempo map; every Nth when zoomed out (at its fastest tempo, so labels never collide).
+  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos };
+  const beatsPerBar = grid.timeSignature[0];
   let every = 1;
-  while (bar * every * pps < 40) every *= 2;
-  const marks: number[] = [];
-  for (let b = Math.floor(viewStart / bar / every) * every; b * bar <= viewEnd; b += every) if (b >= 0) marks.push(b);
+  while (shortestBeatSeconds(grid) * beatsPerBar * every * pps < 40) every *= 2;
+  const marks = gridLines(grid, Math.max(0, viewStart), viewEnd, beatsPerBar * every).map((line) => ({
+    bar: Math.round(line.beat / beatsPerBar),
+    time: line.time,
+  }));
 
   const playing = new Set(folder.comp.map((s) => s.take));
 
@@ -355,8 +359,8 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
               if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(timeAt(e.clientX));
             }}
           >
-            {marks.map((b) => (
-              <span key={b} style={{ transform: `translateX(${xOf(b * bar)}px)` }}>
+            {marks.map(({ bar: b, time }) => (
+              <span key={b} style={{ transform: `translateX(${xOf(time)}px)` }}>
                 {b + 1}
               </span>
             ))}

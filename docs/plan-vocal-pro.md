@@ -188,6 +188,32 @@ Runtime build now that its source is back.
   sing the word's sounds (they sent the raw word before). Tests: stand-in slow and quick singers
   in `VocalTrackTests`; the audition timing in the opt-in real-voice helper test.
 
+- **Step 6 (10-11 Dec 2026):** tempo changes along the song.
+  - Engine and song file (part 1): `daw/Tempo` reads and edits Tracktion's tempo sequence: the
+    first tempo at beat 0, then jumps to new tempos at later beats (no ramps). Adding, moving,
+    retiming and removing a change keep clips and automation on their beats. Commands `tempo.set`
+    (with an `index`), `tempo.add`, `tempo.move`, `tempo.remove`, one undo step each; the state
+    sends `tempos`. `project.json` version 8 keeps the list; version 7's one tempo is migrated.
+  - UI (part 2): a tempo lane under the ruler, one flag per tempo. Double-click it to add a change
+    (type the tempo, Enter); drag a flag to move it (snaps; Alt for free); double-click or Enter to
+    retype its tempo; Up/Down nudge it, Left/Right move it a grid step, Delete removes it; the +
+    in the lane's header adds one at the playhead. The ruler's bars, the grid lines (one repeating
+    pattern per tempo, `gridMask`), snapping, the song end's arrow keys, clip notes in the
+    arrangement, the piano roll, the takes editor's ruler and the Lyric sheet all work on the map
+    (`ui/src/arrange/time.ts`). The transport's BPM box shows the tempo at the playhead (it
+    follows playback) and edits that part of the song.
+  - Fixed on the way: in x/8 time signatures the piano roll placed notes as if a beat were a
+    quarter note, while Tracktion's beat is the time signature's note: notes were drawn twice as
+    far apart as they play. The piano roll now uses the song's beats (the plugin keeps its host's
+    quarter notes).
+  - Tests: `TempoTests` (editing rules, clips and a vocal phrase across a change, golden audio
+    `tests/golden/tempo-change.wav`, save/open and migration), `tests/ui/songTime.test.ts` (the
+    timeline maths), `tests/e2e/tempo-test.mjs` (the lane, ruler and readout, the piano roll's
+    playhead on a note across a change, an export with every note on its beat, an automation
+    point kept on its beat, undo, save and reopen).
+  - Not done: the AI assistant's tools still count bars at the first tempo (the model is told);
+    recording across a change records in time like any take (nothing tempo-specific to check).
+
 ## Not in Vocal Pro
 
 Pitch smart handles, vocal modes and AI retakes, GPU rendering, audio to notes (stage 5, "AI next"),

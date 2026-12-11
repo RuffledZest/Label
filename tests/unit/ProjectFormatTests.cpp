@@ -61,7 +61,7 @@ TEST_CASE ("project.json content")
 
     CHECK (json["format"].toString() == "label-project");
     CHECK ((int) json["version"] == format::currentVersion);
-    CHECK ((double) json["tempo"]["bpm"] == doctest::Approx (97.5));
+    CHECK ((double) json["tempo"]["changes"][0]["bpm"] == doctest::Approx (97.5));
     CHECK ((int) json["tempo"]["timeSignature"][0] == 3);
 
     const auto& tracks = *json["tracks"].getArray();

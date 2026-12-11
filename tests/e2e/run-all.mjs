@@ -57,7 +57,7 @@ try {
 // Suites that share one running app, then suites that launch and kill the app themselves.
 const shared = ["engine-test.mjs", "ui-test.mjs", ["edit-test.mjs", exe], "selection-test.mjs", "vocal-test.mjs",
   "pianoroll-test.mjs", "export-test.mjs", "mixer-test.mjs", "sends-test.mjs", "automation-test.mjs",
-  "m2-beat-test.mjs", "m3-song-test.mjs", "m4-editor-test.mjs", "sounds-test.mjs", "lyrics-sheet-test.mjs", "clip-voice-test.mjs", "english-test.mjs", "diffsinger-voice-test.mjs", "range-test.mjs", "empty-track-test.mjs", "ux-test.mjs", "song-end-test.mjs",
+  "m2-beat-test.mjs", "m3-song-test.mjs", "m4-editor-test.mjs", "sounds-test.mjs", "lyrics-sheet-test.mjs", "clip-voice-test.mjs", "english-test.mjs", "diffsinger-voice-test.mjs", "range-test.mjs", "empty-track-test.mjs", "ux-test.mjs", "song-end-test.mjs", "tempo-test.mjs",
   "vst3-test.mjs", "plugin-editor-test.mjs", "ai-tools-test.mjs", "ai-assistant-test.mjs", "ai-panel-test.mjs", "ai-chat-test.mjs", "mcp-test.mjs", "ai-evals-test.mjs", "asio-test.mjs"];
 const ownApp = ["crash-test.mjs", "dialog-test.mjs", "settings-test.mjs", "record-test.mjs", "takes-test.mjs"]
   .map((s) => [s, exe]);

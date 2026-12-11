@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { ClipState } from "../bridge/protocol";
 import { MIN_CLIP_LENGTH, TRACK_HEIGHT, trackIndexAt } from "./layout";
 import { drawNotes } from "./notes";
+import { clipBeats, type Grid } from "./time";
 import { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } from "./peaks";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
 
@@ -21,8 +22,8 @@ type Props = {
   trackTops: number[];
   colour: string;
   pxPerSecond: number;
-  /** For placing MIDI notes, which are stored in beats. */
-  secondsPerBeat: number;
+  /** The song's tempo map, for placing MIDI notes (stored in beats). */
+  grid: Grid;
   /** A vocal clip: its notes show their lyrics. */
   vocal?: boolean;
   /** Vocal clips: the track's rendered view (pitch lines and waveform), drawn behind the notes. */
@@ -163,13 +164,12 @@ export function Clip(props: Props) {
   useEffect(() => {
     if (!notes || canvasWidth <= 0 || !canvasRef.current) return;
     drawNotes(canvasRef.current, notes, {
-      secondsPerBeat: props.secondsPerBeat,
+      toSeconds: clipBeats(props.grid, { start: shown.start, offset: shown.offset }).toSeconds,
       pxPerSecond,
-      offset: shown.offset,
       fromPx: visibleFrom,
       lyrics: props.vocal,
     });
-  }, [notes, props.secondsPerBeat, props.vocal, pxPerSecond, shown.offset, visibleFrom, visibleTo, canvasWidth]);
+  }, [notes, props.grid.tempos, props.grid.bpm, props.grid.timeSignature, props.vocal, pxPerSecond, shown.start, shown.offset, visibleFrom, visibleTo, canvasWidth]);
 
   const editFrom = (e: React.PointerEvent, d: Drag): ClipEdit => {
     const dx = (e.clientX - d.pointerX) / pxPerSecond;

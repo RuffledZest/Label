@@ -8,7 +8,8 @@ import type { Note } from "../bridge/protocol";
 export function drawNotes(
   canvas: HTMLCanvasElement,
   notes: Note[],
-  o: { secondsPerBeat: number; pxPerSecond: number; offset: number; fromPx: number; lyrics?: boolean },
+  /** toSeconds: a note beat to seconds from the clip's start (the song's tempo map; time.ts clipBeats). */
+  o: { toSeconds: (beat: number) => number; pxPerSecond: number; fromPx: number; lyrics?: boolean },
 ) {
   const dpr = window.devicePixelRatio || 1;
   const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
@@ -34,15 +35,15 @@ export function drawNotes(
   const rows = hi - lo + 1;
   const rowHeight = height / rows;
   const barHeight = Math.max(dpr, Math.min(rowHeight - dpr, 4 * dpr));
-  const pxPerBeat = o.secondsPerBeat * o.pxPerSecond * dpr;
 
   ctx.fillStyle = "rgb(255 255 255 / 0.8)";
   ctx.font = `${10 * dpr}px system-ui, sans-serif`;
   ctx.textBaseline = "bottom";
   for (const n of notes) {
-    // Position within the clip: beats from the content start, minus the trimmed-off part.
-    const x = (n.start * o.secondsPerBeat - o.offset) * o.pxPerSecond * dpr - o.fromPx * dpr;
-    const w = Math.max(dpr, n.length * pxPerBeat - dpr);
+    // Position within the clip: its beats on the tempo map, from the clip's start.
+    const from = o.toSeconds(n.start);
+    const x = from * o.pxPerSecond * dpr - o.fromPx * dpr;
+    const w = Math.max(dpr, (o.toSeconds(n.start + n.length) - from) * o.pxPerSecond * dpr - dpr);
     if (x + w < 0 || x > width) continue;
     const y = (hi - n.pitch) * rowHeight + (rowHeight - barHeight) / 2;
     ctx.fillRect(x, y, w, barHeight);

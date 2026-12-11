@@ -1,0 +1,112 @@
+// The song's timeline maths on its tempo map (ui/src/arrange/time.ts): Vocal Pro step 6.
+// Beats are the time signature's note, tempos quarter notes per minute (Tracktion's
+// lengthOfOneBeatDependsOnTimeSignature). Run: node --test tests/ui
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  beatAt, bpmAtTime, clipBeats, formatBars, gridLines, gridMask, secondsAt, snap, snapStep, stepFrom, tempoSegments,
+  type Grid,
+} from "../../ui/src/arrange/time.ts";
+
+const near = (a: number, b: number, what = "") => assert.ok(Math.abs(a - b) < 1e-9, `${what} ${a} != ${b}`);
+
+// 120 bpm for two bars of 4/4 (8 beats, 4 s), then 60 bpm (a beat a second) for a bar, then 240.
+const changes: Grid = {
+  bpm: 120,
+  timeSignature: [4, 4],
+  tempos: [
+    { beat: 0, bpm: 120, time: 0 },
+    { beat: 8, bpm: 60, time: 4 },
+    { beat: 12, bpm: 240, time: 8 },
+  ],
+};
+
+test("one tempo, no map: as before (beats in proportion)", () => {
+  const g: Grid = { bpm: 120, timeSignature: [4, 4] };
+  near(secondsAt(g, 4), 2);
+  near(beatAt(g, 3), 6);
+  assert.equal(formatBars(2, g), "2.1.1");
+  assert.equal(tempoSegments(g).length, 1);
+});
+
+test("the beat is the time signature's note", () => {
+  // 6/8 at 120 quarter notes a minute: an eighth lasts 0.25 s, a bar 1.5 s.
+  const g: Grid = { bpm: 120, timeSignature: [6, 8], tempos: [{ beat: 0, bpm: 120, time: 0 }] };
+  near(secondsAt(g, 6), 1.5);
+  assert.equal(formatBars(1.5, g), "2.1.1");
+});
+
+test("across tempo changes, both ways, matching the engine's times", () => {
+  for (const c of changes.tempos!) near(secondsAt(changes, c.beat), c.time!, `beat ${c.beat}`);
+  near(secondsAt(changes, 10), 6);
+  near(secondsAt(changes, 14), 8.5);
+  for (const t of [0, 1.3, 4, 5.5, 8, 9.25]) near(secondsAt(changes, beatAt(changes, t)), t, `round trip ${t}`);
+  assert.equal(bpmAtTime(changes, 3.99), 120);
+  assert.equal(bpmAtTime(changes, 4), 60);
+  assert.equal(bpmAtTime(changes, 100), 240);
+});
+
+test("bars and beats read on the map", () => {
+  assert.equal(formatBars(4, changes), "3.1.1");
+  assert.equal(formatBars(5, changes), "3.2.1");
+  assert.equal(formatBars(8.25, changes), "4.2.1");
+});
+
+test("snapping lands on the map's beats, and steps by bars across changes", () => {
+  // Zoomed so a beat at the fastest tempo (240: 0.25 s) is 25 px: the step is one beat.
+  const step = snapStep(changes, 100);
+  assert.equal(step.beats, 1);
+  near(snap(4.4, step), 4); // the 60 bpm bar: beats a second apart
+  near(snap(4.6, step), 5);
+  near(snap(8.1, step), 8);
+  near(snap(8.2, step), 8.25); // the 240 bpm bar: a quarter second apart
+  const bar = { beats: 4, grid: changes };
+  near(stepFrom(0, 2, bar), 4);
+  near(stepFrom(4, 1, bar), 8);
+  near(stepFrom(8, -1, bar), 4);
+  near(stepFrom(0, -1, bar), 0); // never before the start
+});
+
+test("zoomed out, the step grows at the fastest tempo", () => {
+  // A beat at 240 bpm is 0.25 s: at 10 px a second it is 2.5 px, a bar 10 px: two bars.
+  assert.equal(snapStep(changes, 10).beats, 8);
+});
+
+test("a clip's notes: beats from its content start, on the map", () => {
+  // A clip starting at beat 6 (3 s), trimmed by a beat (0.5 s): its content starts at beat 5.
+  const c = clipBeats(changes, { start: 3, offset: 0.5 });
+  near(c.startBeat, 1);
+  near(c.toSeconds(1), 0); // the clip's start
+  near(c.toSeconds(3), 1); // beat 8 = 4 s
+  near(c.toSeconds(5), 3); // beat 10 = 6 s, at 60 bpm
+  near(c.toBeat(3), 5);
+});
+
+test("grid lines: every bar and beat at its time", () => {
+  const bars = gridLines(changes, 0, 9, 4);
+  assert.deepEqual(bars.map((l) => l.time), [0, 2, 4, 8, 9]); // bar 5 (beat 16) is a second after bar 4 at 240
+  assert.ok(bars.every((l) => l.bar));
+  const beats = gridLines(changes, 3.9, 5.1);
+  assert.deepEqual(beats.map((l) => l.beat), [8, 9]);
+  assert.deepEqual(beats.map((l) => l.bar), [true, false]);
+});
+
+test("the lane mask: a bar and a beat layer per tempo, each clipped to its stretch", () => {
+  const m = gridMask(changes, 10, 200);
+  assert.equal(m.image.split("repeating-linear-gradient").length - 1, 6);
+  // Stretches start at 0, 40 and 80 px; the last runs to the lanes' width.
+  assert.equal(m.position, "0px 0, 0px 0, 40px 0, 40px 0, 80px 0, 80px 0");
+  assert.equal(m.size, "40px 100%, 40px 100%, 40px 100%, 40px 100%, 120px 100%, 120px 100%");
+  // One tempo: one pair over the whole width.
+  const one = gridMask({ bpm: 120, timeSignature: [4, 4] }, 10, 200);
+  assert.equal(one.size, "200px 100%, 200px 100%");
+});
+
+test("a change off the bar keeps bar lines on the bars", () => {
+  // A change at beat 6 (mid-bar): the next bar line is 2 beats in, at the new tempo.
+  const g: Grid = { bpm: 120, timeSignature: [4, 4], tempos: [{ beat: 0, bpm: 120 }, { beat: 6, bpm: 60 }] };
+  const m = gridMask(g, 100, 2000);
+  // Second segment: a beat is 100 px, bars 400 px, phase 200 px: stops start at 200 - 400.
+  assert.ok(m.image.includes("rgb(0 0 0 / 1) -200px"), m.image);
+  near(secondsAt(g, 8), 5);
+});

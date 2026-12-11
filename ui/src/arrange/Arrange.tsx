@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { send, sendDroppedFiles } from "../bridge/client";
 import type { ClipState, InstrumentPreset, KnownPlugin, ProjectState } from "../bridge/protocol";
 import { Menu } from "../components/Menu";
@@ -11,6 +11,7 @@ import {
   MAX_PX_PER_SECOND,
   MIN_PX_PER_SECOND,
   RULER_HEIGHT,
+  TEMPO_HEIGHT,
   AUTOMATION_HEIGHT,
   TRACK_HEIGHT,
   trackIndexAt,
@@ -20,8 +21,9 @@ import { AutomationHeader, AutomationLane, masterOwner } from "../automation/Aut
 import { EmptySong } from "./EmptySong";
 import { Playhead } from "./Playhead";
 import { Ruler } from "./Ruler";
+import { TempoLane, addTempoAtPlayhead } from "./TempoLane";
 import { EndMarker, PastEnd } from "./SongEnd";
-import { barSeconds, beatSeconds, snap, snapStep } from "./time";
+import { beatAt, beatSeconds, gridMask, secondsAt, snap, snapStep, type Grid } from "./time";
 import { LiveTake } from "./LiveTake";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
@@ -59,7 +61,10 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const zoomAnchor = useRef<{ time: number; screenX: number } | null>(null);
 
-  const grid = { bpm: project.bpm, timeSignature: project.timeSignature };
+  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos };
+  const beatsPerBar = project.timeSignature[0];
+  /** Seconds of the first bars, from the song's start. */
+  const firstBars = (bars: number) => secondsAt(grid, bars * beatsPerBar);
   const tracks = project.tracks;
   // Rows: each track, then the automation lanes open under it.
   const rows = trackRows(tracks);
@@ -137,6 +142,8 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
   }, [pxPerSecond]);
 
   const step = snapStep(grid, pxPerSecond);
+  // Bar and beat lines behind the lanes (arrange.css), following the tempo map.
+  const mask = useMemo(() => gridMask(grid, pxPerSecond, contentWidth), [project.tempos, project.bpm, project.timeSignature, pxPerSecond, contentWidth]);
   const selected = new Set(selection);
 
   // Where each clip lives, for group drags.
@@ -261,7 +268,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
     const el = scroller.current!;
     const rect = el.getBoundingClientRect();
     const x = e.clientX - rect.left + el.scrollLeft - HEADER_WIDTH;
-    const y = e.clientY - rect.top + el.scrollTop - RULER_HEIGHT;
+    const y = e.clientY - rect.top + el.scrollTop - RULER_HEIGHT - TEMPO_HEIGHT;
     const trackIndex = trackIndexAt(rows.tops, rows.total, Math.max(0, y));
     return { trackIndex, time: e.altKey ? Math.max(0, x / pxPerSecond) : snap(x / pxPerSecond, step) };
   };
@@ -303,11 +310,15 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
           {
             width: HEADER_WIDTH + contentWidth,
             gridTemplateColumns: `${HEADER_WIDTH}px ${contentWidth}px`,
-            gridTemplateRows: `${RULER_HEIGHT}px ${lanesHeight}px minmax(${TRACK_HEIGHT * 2}px, 1fr)`,
+            gridTemplateRows: `${RULER_HEIGHT}px ${TEMPO_HEIGHT}px ${lanesHeight}px minmax(${TRACK_HEIGHT * 2}px, 1fr)`,
+            // A beat's width at the song's first tempo (tests read it; the lines come from the mask).
             "--beat-px": `${beatSeconds(grid) * pxPerSecond}px`,
-            "--bar-px": `${barSeconds(grid) * pxPerSecond}px`,
+            "--grid-mask": mask.image,
+            "--grid-mask-size": mask.size,
+            "--grid-mask-position": mask.position,
             "--track-height": `${TRACK_HEIGHT}px`,
             "--header-width": `${HEADER_WIDTH}px`,
+            "--ruler-height": `${RULER_HEIGHT}px`,
           } as React.CSSProperties
         }
       >
@@ -364,6 +375,24 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
           <Ruler grid={grid} pxPerSecond={pxPerSecond} viewLeft={view.left} viewWidth={view.width} onSeek={seek} />
           <RangeBar range={project.range} loop={project.loop} punch={project.punch} grid={grid} pxPerSecond={pxPerSecond} step={step} onSeek={seek} onNotice={onNotice} />
           <EndMarker end={project.end} auto={project.endAuto} loop={project.loop} grid={grid} pxPerSecond={pxPerSecond} step={step} onSeek={seek} />
+        </div>
+
+        <div className="arrange-tempo-header">
+          <span>Tempo</span>
+          <button
+            type="button"
+            className="tempo-add"
+            title="Add a tempo change at the playhead (or double-click the tempo lane)"
+            aria-label="Add a tempo change at the playhead"
+            onClick={() => addTempoAtPlayhead(grid, step, onNotice)}
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M6 2v8M2 6h8" />
+            </svg>
+          </button>
+        </div>
+        <div className="arrange-tempo">
+          <TempoLane grid={grid} pxPerSecond={pxPerSecond} step={step} onNotice={onNotice} />
         </div>
 
         <div className="arrange-headers">
@@ -425,9 +454,10 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                 // Instrument and vocal tracks: double-click empty space for a one-bar clip there.
                 if ((track.kind !== "instrument" && track.kind !== "vocal") || e.target !== e.currentTarget) return;
                 const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
-                const bar = barSeconds(grid);
-                const start = Math.floor(x / pxPerSecond / bar) * bar;
-                send({ type: "clip.addMidi", trackId: track.id, start, length: bar }).then((r) => {
+                // The bar under the pointer, on the song's tempo map.
+                const barBeat = Math.floor(beatAt(grid, x / pxPerSecond) / beatsPerBar + 1e-9) * beatsPerBar;
+                const start = secondsAt(grid, barBeat);
+                send({ type: "clip.addMidi", trackId: track.id, start, length: secondsAt(grid, barBeat + beatsPerBar) - start }).then((r) => {
                   if (r.ok) onSelect([r.id]);
                   else onNotice(r.error);
                 });
@@ -442,12 +472,12 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                 <button
                   type="button"
                   className="lane-placeholder"
-                  style={{ width: Math.max(140, 4 * barSeconds(grid) * pxPerSecond) }}
+                  style={{ width: Math.max(140, firstBars(4) * pxPerSecond) }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onDoubleClick={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
-                    send({ type: "clip.addMidi", trackId: track.id, start: 0, length: 4 * barSeconds(grid) }).then((r) => {
+                    send({ type: "clip.addMidi", trackId: track.id, start: 0, length: firstBars(4) }).then((r) => {
                       if (!r.ok) return onNotice(r.error);
                       onSelect([r.id]);
                       onOpenEditor(r.id);
@@ -455,7 +485,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                   }}
                 >
                   <span aria-hidden="true">+</span> {track.kind === "vocal" ? "Add notes to sing" : "Add a MIDI clip"}
-                  {4 * barSeconds(grid) * pxPerSecond >= 380 && (
+                  {firstBars(4) * pxPerSecond >= 380 && (
                     // Only when there's room (zoomed out, the ghost clip is short).
                     <span className="lane-placeholder-hint">or double-click anywhere on the track</span>
                   )}
@@ -469,7 +499,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
                   trackTops={rows.tops}
                   colour={track.colour}
                   pxPerSecond={pxPerSecond}
-                  secondsPerBeat={beatSeconds(grid)}
+                  grid={grid}
                   vocal={track.kind === "vocal"}
                   vocalView={track.vocal?.view}
                   selected={selected.has(clip.id)}

@@ -4,6 +4,7 @@
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
 #include "daw/Takes.h"
+#include "daw/Tempo.h"
 #include "daw/Vocals.h"
 
 namespace label::format
@@ -379,7 +380,17 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
 
     auto tempo = object();
     auto& tempoSequence = edit.tempoSequence;
-    set (tempo, "bpm", tempoSequence.getTempo (0)->getBpm());
+    juce::Array<juce::var> changes;
+
+    for (const auto& c : label::tempo::changesOf (edit))
+    {
+        auto change = object();
+        set (change, "beat", c.beat);
+        set (change, "bpm", c.bpm);
+        changes.add (change);
+    }
+
+    set (tempo, "changes", changes);
 
     auto* timeSig = tempoSequence.getTimeSig (0);
     set (tempo, "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() });
@@ -511,6 +522,21 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 6)
         set (project, "version", 7);
 
+    // v7 -> v8: the tempo map. One "bpm" becomes a one-entry list of changes.
+    if ((int) project["version"] == 7)
+    {
+        if (auto* tempo = project["tempo"].getDynamicObject())
+        {
+            auto first = object();
+            set (first, "beat", 0.0);
+            set (first, "bpm", number (project["tempo"], "bpm", 120.0));
+            tempo->setProperty ("changes", juce::Array<juce::var> { first });
+            tempo->removeProperty ("bpm");
+        }
+
+        set (project, "version", 8);
+    }
+
     return juce::Result::ok();
 }
 
@@ -522,14 +548,26 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         return result;
 
     const auto& tempo = project["tempo"];
-    edit.tempoSequence.getTempo (0)->setBpm (juce::jlimit (20.0, 999.0, number (tempo, "bpm", 120.0)));
 
+    // The time signature first: Tracktion's beats are counted in it.
     if (auto* sig = tempo["timeSignature"].getArray(); sig != nullptr && sig->size() == 2)
     {
         auto* timeSig = edit.tempoSequence.getTimeSig (0);
         timeSig->numerator = juce::jlimit (1, 32, (int) sig->getReference (0));
         timeSig->denominator = juce::jlimit (1, 32, (int) sig->getReference (1));
     }
+
+    std::vector<label::tempo::Change> changes;
+
+    if (auto* list = tempo["changes"].getArray())
+        for (const auto& c : *list)
+            changes.push_back ({ number (c, "beat", 0.0), juce::jlimit (label::tempo::minBpm, label::tempo::maxBpm, number (c, "bpm", 120.0)) });
+
+    if (changes.empty())
+        changes.push_back ({ 0.0, 120.0 });
+
+    changes.front().beat = 0.0; // the song's starting tempo, whatever the file says
+    label::tempo::setChanges (edit, std::move (changes));
 
     const auto& playback = project["playback"];
     songend::setManualEnd (edit, playback.hasProperty ("end") ? std::optional<double> (number (playback, "end", 0.0)) : std::nullopt, nullptr);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { ProjectState } from "../bridge/protocol";
-import { formatBars, formatClock, type Grid } from "../arrange/time";
+import { formatBars, formatClock, tempoSegments, type Grid } from "../arrange/time";
 import { Menu } from "../components/Menu";
 import type { Actions } from "../state/actions";
 import { transport, useIsPlaying } from "../state/transport";
@@ -22,7 +22,7 @@ const timeSignatures: [number, number][] = [[4, 4], [3, 4], [2, 4], [6, 8], [5, 
 
 export function TransportBar({ project, actions, hasSelection, mixerOpen, assistantOpen, onToggleAssistant }: Props) {
   const playing = useIsPlaying();
-  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature };
+  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos };
 
   return (
     <header className="transport-bar">
@@ -110,7 +110,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
 
       <Position grid={grid} />
       <div className="tempo-group">
-        <Tempo bpm={project.bpm} />
+        <Tempo grid={grid} />
         <Menu
           label="Time signature"
           buttonClassName="time-signature"
@@ -261,7 +261,7 @@ function Position({ grid }: { grid: Grid }) {
 
   useEffect(() => {
     barsRef.current!.textContent = formatBars(transport.positionNow(), grid);
-  }, [grid.bpm, grid.timeSignature[0], grid.timeSignature[1]]);
+  }, [grid.bpm, grid.tempos, grid.timeSignature[0], grid.timeSignature[1]]);
 
   return (
     <div className="position" aria-label="Playhead position">
@@ -271,19 +271,62 @@ function Position({ grid }: { grid: Grid }) {
   );
 }
 
-function Tempo({ bpm }: { bpm: number }) {
+/** Which of the tempo map's segments the playhead is in: followed each frame while playing, but
+    only a change of segment re-renders. */
+function useSegmentAtPlayhead(grid: Grid): number {
+  const segments = tempoSegments(grid);
+  const find = () => {
+    const t = transport.positionNow();
+    let i = 0;
+    while (i + 1 < segments.length && segments[i + 1].time <= t + 1e-9) i++;
+    return i;
+  };
+  const findRef = useRef(find);
+  findRef.current = find;
+  const [index, setIndex] = useState(find);
+
+  useEffect(() => {
+    let frame = 0;
+    const check = () => setIndex(findRef.current());
+    const loop = () => {
+      check();
+      frame = transport.get().playing ? requestAnimationFrame(loop) : 0;
+    };
+    const off = transport.subscribe((t) => {
+      if (t.playing && !frame) frame = requestAnimationFrame(loop);
+      if (!t.playing) check();
+    });
+    return () => {
+      off();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  // A new tempo map: the playhead may be in another segment now.
+  useEffect(() => setIndex(findRef.current()), [grid.tempos]);
+  return Math.min(index, segments.length - 1);
+}
+
+/** The tempo at the playhead: editing it changes that part of the song (the first tempo before
+    any change). */
+function Tempo({ grid }: { grid: Grid }) {
+  const index = useSegmentAtPlayhead(grid);
+  const segments = tempoSegments(grid);
+  const bpm = segments[index].bpm;
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? (Math.round(bpm * 100) / 100).toString();
+  const set = (value: number) => send({ type: "tempo.set", bpm: value, index });
 
   const commit = () => {
     if (draft === null) return;
     const value = Number(draft);
     setDraft(null);
-    if (Number.isFinite(value) && value >= 20 && value <= 999 && value !== bpm) send({ type: "tempo.set", bpm: value });
+    if (Number.isFinite(value) && value >= 20 && value <= 999 && value !== bpm) set(value);
   };
 
+  const which = segments.length > 1 ? (index === 0 ? " · the song's first tempo" : ` · tempo change ${index} of ${segments.length - 1}`) : "";
   return (
-    <label className="tempo" title="Tempo (20–999 BPM)">
+    <label className="tempo" title={`Tempo at the playhead (20–999 BPM)${which}`} data-changes={segments.length > 1}>
       <input
         inputMode="decimal"
         value={shown}
@@ -300,7 +343,7 @@ function Tempo({ bpm }: { bpm: number }) {
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {
             e.preventDefault();
             const next = Math.min(999, Math.max(20, Math.round(bpm) + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1)));
-            send({ type: "tempo.set", bpm: next });
+            set(next);
           }
         }}
       />

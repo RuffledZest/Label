@@ -1,4 +1,5 @@
 import type { Note } from "../bridge/protocol";
+import { beatAt, clipBeats, type Grid } from "../arrange/time.ts";
 
 /** A clip as the Lyrics panel reads it: where it sits (seconds) and its notes (beats from its content start). */
 export type LyricClip = { id: string; start: number; length: number; offset: number; notes: Note[] };
@@ -22,22 +23,26 @@ const isRest = (lyric: string) => {
 /**
  * The song's words, one line per phrase, in time order across a track's clips. A line ends at a
  * rest note or a gap of at least `breakBeats`; only notes inside a clip's visible range count.
+ * `timing` is the song's tempo map, or one tempo as seconds per beat.
  * Japanese lines join their syllables ("さくら", a held syllable as "ー"); English ones join words
  * with spaces and leave out the "+" of a word's further syllables (the line is split the same way
  * when it is applied: Session's track.setLyricLine).
  */
-export function lyricLines(clips: LyricClip[], secondsPerBeat: number, language: "ja" | "en", breakBeats = 1): LyricLine[] {
-  const notes = clips.flatMap((clip) =>
-    clip.notes
+export function lyricLines(clips: LyricClip[], timing: Grid | number, language: "ja" | "en", breakBeats = 1): LyricLine[] {
+  // One tempo in seconds per beat is a grid of 60 / secondsPerBeat quarter notes per minute.
+  const grid: Grid = typeof timing === "number" ? { bpm: 60 / timing, timeSignature: [4, 4] } : timing;
+  const notes = clips.flatMap((clip) => {
+    const inClip = clipBeats(grid, clip);
+    return clip.notes
       .map((n, index) => ({
         clipId: clip.id,
         index,
-        start: clip.start + n.start * secondsPerBeat - clip.offset,
-        end: clip.start + (n.start + n.length) * secondsPerBeat - clip.offset,
+        start: clip.start + inClip.toSeconds(n.start),
+        end: clip.start + inClip.toSeconds(n.start + n.length),
         lyric: n.lyric?.trim() || "a",
       }))
-      .filter((n) => n.start >= clip.start - 1e-9 && n.start < clip.start + clip.length - 1e-9),
-  );
+      .filter((n) => n.start >= clip.start - 1e-9 && n.start < clip.start + clip.length - 1e-9);
+  });
   notes.sort((a, b) => a.start - b.start);
 
   const lines: LyricLine[] = [];
@@ -59,7 +64,7 @@ export function lyricLines(clips: LyricClip[], secondsPerBeat: number, language:
       continue;
     }
     const last = current[current.length - 1];
-    if (last && n.start - last.end >= breakBeats * secondsPerBeat - 1e-9) flush();
+    if (last && beatAt(grid, n.start) - beatAt(grid, last.end) >= breakBeats - 1e-9) flush();
     current.push(n);
   }
   flush();

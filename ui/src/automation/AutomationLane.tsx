@@ -3,7 +3,7 @@ import { send } from "../bridge/client";
 import type { AutomationLane as Lane, AutomationMode, ProjectState, TrackState } from "../bridge/protocol";
 import { Menu, type MenuItem } from "../components/Menu";
 import { AUTOMATION_HEIGHT } from "../arrange/layout";
-import { snap } from "../arrange/time";
+import { snap, type Step } from "../arrange/time";
 import {
   addPoint, bendSegment, formatValue, fromUnit, movePoint, removePoint, segmentAt, toFlat, toPoints, toUnit, valueAt, type Point,
 } from "./curve";
@@ -24,8 +24,8 @@ type Props = {
   lane: Lane;
   colour: string;
   pxPerSecond: number;
-  /** Grid step in seconds (points snap to it unless Alt is held). */
-  step: number;
+  /** The grid step (points snap to it unless Alt is held). */
+  step: Step;
   viewLeft: number;
   viewWidth: number;
   onNotice: (message: string) => void;
