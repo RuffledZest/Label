@@ -258,11 +258,12 @@ Runtime build now that its source is back.
     Runtime's local logging provider ({929dd115-...}), which records only for a trace session
     someone starts. The DiffSinger golden check (Adachi Rei DS, reference recorded with the
     package) passes with ours: phoneme timing identical, pitch 11.9 cents from the reference
-    (33.6 allowed), loudness 0.63 dB.
+    (33.6 allowed), loudness 0.63 dB; and with CHiAKi in English: timing identical, pitch 29.9
+    cents (52.3 allowed), loudness -0.26 dB.
   - The library took about 30 minutes to configure and build with two parallel projects (its
     test programs then build too unless `--targets` limits it). A second run reconfigured and rebuilt everything and
     was stopped when the PC ran low on memory; the packed library is the first build's.
-  - Left: Linux and macOS scripts; deciding when releases switch to it; a CHiAKi golden check.
+  - Left: Linux and macOS scripts; deciding when releases switch to it.
 
 - **Step 9, the done-when (12 Dec 2026):** `tests/e2e/vocal-pro-test.mjs` runs it end to end: an
   OpenUtau file (USTX) with a Japanese and an English part and a tempo change at bar 3 imports as
