@@ -12,6 +12,10 @@
   terms, licence and credits files (also from the Vocal Editor's Voice menu). A DiffSinger voice's
   vocoder is included, and a vocoder whose licence says non-commercial is pointed out. Readmes
   saved as UTF-16 now read correctly.
+- **Import songs from UTAU, OpenUtau and MIDI**: File → Import… (or drop the file) takes UST,
+  USTX and MIDI files: a track per part with its notes, lyrics, tempo changes and time signature,
+  and the voice the file names when it's on this PC. MIDI tracks without lyrics come in as
+  instrument tracks.
 - **File → Song Credits**: every voice the song sings with, from the voices' own credits files, to
   copy or save next to a release.
 

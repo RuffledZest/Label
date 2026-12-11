@@ -36,7 +36,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
             { label: "Save", shortcut: "Ctrl+S", onSelect: actions.save },
             { label: "Save As…", shortcut: "Ctrl+Shift+S", onSelect: actions.saveAs },
             { separator: true },
-            { label: "Import Audio…", shortcut: "Ctrl+I", onSelect: actions.importAudio },
+            { label: "Import…", shortcut: "Ctrl+I", onSelect: actions.importAudio },
             { label: "Export…", shortcut: "Ctrl+E", onSelect: actions.exportSong },
             { label: "Song Credits…", onSelect: actions.credits },
             { separator: true },
@@ -180,7 +180,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
         <button type="button" className="text-button" aria-pressed={assistantOpen} onClick={onToggleAssistant} title="Assistant: ask your AI to compose, arrange and mix">
           Assistant
         </button>
-        <button type="button" className="text-button" onClick={actions.importAudio} title="Import audio (Ctrl+I)">
+        <button type="button" className="text-button" onClick={actions.importAudio} title="Import audio, MIDI, or a UTAU / OpenUtau song (UST, USTX) (Ctrl+I)">
           Import
         </button>
         <button type="button" className="text-button" onClick={actions.save} title="Save (Ctrl+S)">

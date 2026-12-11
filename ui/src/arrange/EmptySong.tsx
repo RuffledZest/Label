@@ -39,6 +39,9 @@ export function EmptySong({ presets, onImport, onOpen, onNotice }: Props) {
             <button type="button" className="chip" onClick={() => add({ type: "track.add", kind: "vocal" })}>
               Vocal track
             </button>
+            <button type="button" className="chip" onClick={onImport} title="A UTAU song (UST), an OpenUtau song (USTX) or a MIDI file with lyrics">
+              Import UST, USTX or MIDI…
+            </button>
           </div>
         </div>
 

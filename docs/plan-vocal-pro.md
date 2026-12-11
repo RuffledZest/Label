@@ -213,6 +213,33 @@ Runtime build now that its source is back.
     point kept on its beat, undo, save and reopen).
   - Not done: the AI assistant's tools still count bars at the first tempo (the model is told);
     recording across a change records in time like any take (nothing tempo-specific to check).
+    (The AI tools follow the tempo map since 12 Dec: `engine/ai/SongTime.h`.)
+
+- **Step 7 (12 Dec 2026):** imports: MIDI, UST, USTX.
+  - `vocal/core/ScoreImport` reads each format into quarter-note beats with its tempo changes and
+    time signature: UST (`[#SETTING]` Tempo, VoiceDir, ProjectName; per note Length, Lyric,
+    NoteNum, Intensity as velocity, a note's Tempo as a tempo change, VBR as vibrato; rests left
+    out); USTX (YAML: resolution, `tempos`, the first of `time_signatures`, tracks with singer,
+    phonemizer and name, voice parts at their positions, notes with tone, lyric and vibrato; audio
+    parts left out with a warning); MIDI (tempo and time-signature events, track names; a track
+    with lyric events becomes a vocal part, one without an instrument part, drums on channel 10
+    are left out with a warning). Lyrics as Label sings them: "a か" -> "か", OpenUtau's "+~"/"+*"
+    -> "+". Language from the lyrics (kana or romaji: Japanese) or USTX's phonemizer (ARPAsing,
+    English: English). `readMidiTrack` is shared with the Label Vocal plugin's MIDI import.
+  - File → Import… (and dropping files) takes .mid, .midi, .ust and .ustx besides audio. One undo
+    step per file: a track per part (vocal or instrument, named from the file), one clip from the
+    bar of its first note, the voice the file names if it's on this PC (a full path; else by
+    folder or voice name, also in another version, "Rei ver3.1.1" for "Rei ver3.5.0", in the
+    folders of the song's voices, the last voice used and the file's own folder, which finds a
+    voicebank's sample songs), and the language. A song with no clips yet takes the file's tempo
+    map and time signature; a song with clips keeps its own and says so.
+  - Checked with the two sample USTs that come with Adachi Rei's UTAU voicebank (UTAU-made,
+    Shift-JIS, `%VOICE%` paths to an older version): both import with her voice and sing.
+  - Not imported: UTAU's pitch bends (PBS/PBW/PBY, PitchBend) and envelopes, OpenUtau's pitch
+    curves and expressions; Label's automatic pitch sings instead. Candidates for later.
+  - Tests: `ScoreImportTests` (each format, lyrics, language, vibrato, warnings, errors),
+    `tests/e2e/song-import-test.mjs` (UST, USTX into a song with clips, MIDI in 6/8, one undo
+    step, it sings, a broken file).
 
 ## Not in Vocal Pro
 

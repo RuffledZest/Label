@@ -24,7 +24,7 @@ export const shortcutGroups: ShortcutGroup[] = [
       { keys: "Ctrl+O", what: "Open a song" },
       { keys: "Ctrl+S", what: "Save" },
       { keys: "Ctrl+Shift+S", what: "Save as" },
-      { keys: "Ctrl+I", what: "Import audio" },
+      { keys: "Ctrl+I", what: "Import audio, MIDI, UST or USTX" },
       { keys: "Ctrl+E", what: "Export" },
       { keys: "Ctrl+Z", what: "Undo" },
       { keys: "Ctrl+Shift+Z / Ctrl+Y", what: "Redo" },

@@ -44,6 +44,7 @@ target_sources(LabelTests PRIVATE
     unit/LinksTests.cpp
     unit/UndoHistoryTests.cpp
     unit/VoiceTermsTests.cpp
+    unit/ScoreImportTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test
     ${CMAKE_SOURCE_DIR}/engine/ai/Agent.cpp
@@ -75,6 +76,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalNotes.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalScore.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VoiceTerms.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/core/ScoreImport.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/diffsinger/Inputs.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/diffsinger/Voice.cpp
     ${CMAKE_SOURCE_DIR}/engine/voicehost/VoiceHost.cpp
