@@ -221,6 +221,7 @@ target_sources(LabelApp PRIVATE
     isolation/SharedMemory.cpp
     vocal/core/VocalNotes.cpp
     vocal/core/VocalScore.cpp
+    vocal/core/VoiceTerms.cpp
     vocal/english/English.cpp
     vocal/english/Pronounce.cpp
     vocal/english/Arpasing.cpp

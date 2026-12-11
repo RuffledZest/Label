@@ -19,6 +19,7 @@ type Deps = {
   openPlugins: () => void;
   openShortcuts: () => void;
   openAbout: () => void;
+  openCredits: () => void;
 };
 
 /** Everything the menus and keyboard shortcuts can do, in one place so they never drift apart. */
@@ -48,6 +49,7 @@ export function useActions(deps: Deps) {
       plugins: () => d().openPlugins(),
       shortcuts: () => d().openShortcuts(),
       about: () => d().openAbout(),
+      credits: () => d().openCredits(),
       undo: () => run({ type: "edit.undo" }),
       redo: () => run({ type: "edit.redo" }),
 

@@ -18,6 +18,9 @@ import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
 import { system } from "./settings/system";
+import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal/VoiceTerms";
+import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
+import { songVoices } from "./vocal/voices";
 
 type Pending = { kind: "switch"; command: SwitchCommand } | { kind: "quit" };
 
@@ -47,6 +50,12 @@ export function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const openAbout = useCallback(() => setAboutOpen(true), []);
   const [identity, setIdentity] = useState<AppIdentity | null>(null);
+  /** The voice whose terms are open (its folder), and whether Song credits is. */
+  const [termsPath, setTermsPath] = useState<string | null>(null);
+  const closeTerms = useCallback(() => setTermsPath(null), []);
+  const [creditsOpen, setCreditsOpen] = useState(false);
+  const openCredits = useCallback(() => setCreditsOpen(true), []);
+  useEffect(() => onVoiceTermsRequest(setTermsPath), []);
   const toggleMixer = useCallback(() => {
     setEditorClipId(null);
     setMixerOpen((m) => !m);
@@ -71,7 +80,7 @@ export function App() {
   );
 
   const openAudioSettings = useCallback(() => setSettingsOpen(true), []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openAbout });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openAbout, openCredits });
 
   useEffect(() => {
     if (!connected) return;
@@ -227,6 +236,10 @@ export function App() {
       {aboutOpen && <AboutDialog app={identity} onClose={() => setAboutOpen(false)} onNotice={setNotice} />}
       {pluginsOpen && <PluginsDialog plugins={knownPlugins} onPluginsChanged={setKnownPlugins} onClose={() => setPluginsOpen(false)} />}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} range={project?.range ?? null} />}
+
+      {termsPath && <VoiceTermsDialog path={termsPath} onClose={closeTerms} onNotice={setNotice} />}
+      {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
+      {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
 
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>

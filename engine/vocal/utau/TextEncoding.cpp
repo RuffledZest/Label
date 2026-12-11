@@ -77,6 +77,11 @@ juce::String decodeVoicebankText (const void* data, size_t size)
     if (size >= 3 && (juce::uint8) bytes[0] == 0xEF && (juce::uint8) bytes[1] == 0xBB && (juce::uint8) bytes[2] == 0xBF)
         return juce::String::fromUTF8 (bytes + 3, (int) size - 3);
 
+    // UTF-16 with a byte-order mark (Notepad's "Unicode"): some voicebanks' readmes and terms.
+    if (size >= 2 && (((juce::uint8) bytes[0] == 0xFF && (juce::uint8) bytes[1] == 0xFE)
+                      || ((juce::uint8) bytes[0] == 0xFE && (juce::uint8) bytes[1] == 0xFF)))
+        return juce::String::createStringFromData (data, (int) size);
+
     if (juce::CharPointer_UTF8::isValidString (bytes, (int) size))
         return juce::String::fromUTF8 (bytes, (int) size);
 

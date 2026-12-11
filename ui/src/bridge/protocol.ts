@@ -45,6 +45,14 @@ export type Command =
   | { type: "app.reveal"; path: string }
   /** About's links: only pages of the project's own site open (engine/bridge/Links.h). */
   | { type: "app.openLink"; url: string }
+  /** Saves text (a song's credits) to a file the user picks; `path` skips the dialog (tests). */
+  | { type: "app.saveText"; text: string; name: string; path?: string }
+  /** A voice's readme, terms, licence and credits files, and its vocoder's (brief: names only). */
+  | { type: "voice.terms"; path: string; brief?: boolean }
+  /** The user has read this version of a voice's terms (kept in Label's settings). */
+  | { type: "voice.markTermsRead"; path: string }
+  /** Credits for every voice the song sings with. */
+  | { type: "project.credits" }
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
@@ -587,8 +595,37 @@ export type ProjectState = {
   tracks: TrackState[];
 };
 
+/** A file a voice's author wrote for its users (vocal/core/VoiceTerms.h). Text only when not brief. */
+export type VoiceDocument = { name: string; path: string; text?: string; truncated?: boolean };
+
+export type VoiceTerms = {
+  path: string;
+  name: string;
+  author: string;
+  web: string;
+  kind: "utau" | "diffsinger";
+  documents: VoiceDocument[];
+  /** A DiffSinger voice's vocoder (null for UTAU). */
+  vocoder: {
+    name: string;
+    installed: boolean;
+    folder: string;
+    bundled: boolean;
+    documents: VoiceDocument[];
+    /** Its licence text says non-commercial (the line that does). */
+    nonCommercial: boolean;
+    nonCommercialLine: string;
+  } | null;
+  credits: string;
+  /** This version of the terms was read on this computer. */
+  read: boolean;
+};
+
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
+  "voice.terms": VoiceTerms;
+  "project.credits": { voices: number; text: string };
+  "app.saveText": { path?: string; cancelled?: boolean };
   "tempo.set": { tempos: ProjectState["tempos"] };
   "tempo.add": { tempos: ProjectState["tempos"] };
   "tempo.move": { tempos: ProjectState["tempos"] };

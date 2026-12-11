@@ -1,6 +1,7 @@
 import { send } from "../bridge/client";
 import type { MidiClipState } from "../bridge/protocol";
 import { Menu, type MenuItem } from "../components/Menu";
+import { requestVoiceTerms } from "./terms";
 import { voiceChoices, type Voice } from "./voices";
 
 /**
@@ -28,6 +29,9 @@ export function ClipVoiceMenu({ clip, trackVoice, voices, onNotice }: {
   ];
 
   const own = clip.voice;
+  const sung = own ?? trackVoice;
+  if (sung && !sung.error) items.push({ label: `Terms of ${sung.name}…`, onSelect: () => requestVoiceTerms(sung.path) });
+
   const name = own ? own.name : (trackVoice?.name ?? "No voice");
 
   return (

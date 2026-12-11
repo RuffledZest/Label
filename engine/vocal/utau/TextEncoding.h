@@ -10,7 +10,8 @@ namespace label::vocal
     Most voicebanks were made on Japanese Windows, so their text is Shift-JIS
     (code page 932), with no marker saying so. Newer ones use UTF-8. Rule: a UTF-8
     byte-order mark, or bytes that are valid UTF-8, mean UTF-8 (plain ASCII is
-    both); anything else is decoded as Shift-JIS.
+    both); a UTF-16 byte-order mark means UTF-16 (some readmes saved as Notepad's
+    "Unicode"); anything else is decoded as Shift-JIS.
 
     Shift-JIS decoding uses the operating system: MultiByteToWideChar on Windows,
     iconv on macOS and Linux.
