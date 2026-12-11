@@ -23,7 +23,7 @@ import { Playhead } from "./Playhead";
 import { Ruler } from "./Ruler";
 import { TempoLane, addTempoAtPlayhead } from "./TempoLane";
 import { EndMarker, PastEnd } from "./SongEnd";
-import { beatAt, gridMask, secondsAt, snap, snapStep, type Grid } from "./time";
+import { beatAt, beatSeconds, gridMask, secondsAt, snap, snapStep, type Grid } from "./time";
 import { LiveTake } from "./LiveTake";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
@@ -311,6 +311,8 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
             width: HEADER_WIDTH + contentWidth,
             gridTemplateColumns: `${HEADER_WIDTH}px ${contentWidth}px`,
             gridTemplateRows: `${RULER_HEIGHT}px ${TEMPO_HEIGHT}px ${lanesHeight}px minmax(${TRACK_HEIGHT * 2}px, 1fr)`,
+            // A beat's width at the song's first tempo (tests read it; the lines come from the mask).
+            "--beat-px": `${beatSeconds(grid) * pxPerSecond}px`,
             "--grid-mask": mask.image,
             "--grid-mask-size": mask.size,
             "--grid-mask-position": mask.position,

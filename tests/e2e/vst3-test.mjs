@@ -51,7 +51,10 @@ if (clapSynth) {
 }
 
 // A plugin that crashes while being checked is skipped, and Label keeps running.
-const crashing = path.resolve(fixtures, "..", "misbehaving-plugins", "LabelTestCrash_artefacts");
+// Only one build's copy: MSVC puts each configuration in its own folder, and a Release build
+// next to the Debug one would be found twice (as PluginHostTests does).
+const crashingAll = path.resolve(fixtures, "..", "misbehaving-plugins", "LabelTestCrash_artefacts");
+const crashing = ["Debug", "Release"].map((c) => path.join(crashingAll, c)).find((p) => fs.existsSync(p)) ?? crashingAll;
 if (fs.existsSync(crashing)) {
   const bad = await app.send({ type: "plugins.scan", folders: [crashing] });
   check("a plugin that crashes while being scanned is skipped, with why",
