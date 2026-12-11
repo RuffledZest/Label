@@ -27,8 +27,8 @@ Read it from top to bottom before building anything. Written 8 Dec 2026.
   carry personal addresses; that history stays as it is (never rewrite or force-push it).
 - **Keep Windows and Linux building.** Wrap Mac-only code in `#if JUCE_MAC` (C++) or `if(APPLE)`
   (CMake). Don't change shared behaviour to make the Mac work without saying so in the PR.
-- **CI minutes are rationed** (the account's free allowance; macOS counts 10x). Don't start GitHub
-  Actions runs. Build on your Mac.
+- **CI builds Windows, Linux and macOS** and runs the unit tests on every pull request. Build and
+  test on your Mac first; CI is the check that the other two still build.
 - **Clean room:** never copy code or assets from Logic, Synthesizer V, VOCALOID, Piapro or any
   closed tool. Open-source code only with a compatible licence, credited in `THIRD_PARTY.md`.
   **Ask the owner (in the PR) before adding a dependency** that isn't MIT/BSD/Apache/GPL-compatible.
