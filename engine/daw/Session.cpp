@@ -1939,7 +1939,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                                 juce::Array<juce::var> newlySkipped;
                                 for (const auto& skip : skippedNow)
                                     newlySkipped.add (object ({ { "file", skip.file },
-                                                                { "name", juce::File (skip.file).getFileNameWithoutExtension() },
+                                                                { "name", juce::File::isAbsolutePath (skip.file) ? juce::File (skip.file).getFileNameWithoutExtension() : skip.file }, // an AU has an identifier
                                                                 { "reason", skip.reason } }));
 
                                 reply (ok ({ { "count", count }, { "plugins", pluginLibrary.describeAll() },

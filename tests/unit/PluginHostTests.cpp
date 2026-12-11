@@ -1,4 +1,4 @@
-// Plugin hosting (VST3 and CLAP), using the test plugins built from tests/fixtures.
+// Plugin hosting (VST3 and CLAP, and Audio Units on macOS), using the test plugins built from tests/fixtures.
 #include "TestHelpers.h"
 #include "daw/Instruments.h"
 #include "daw/PluginLibrary.h"
@@ -510,3 +510,45 @@ TEST_CASE ("CLAP: inside Label too (the Run inside Label switch)")
     again->setStateInformation (state.getData(), (int) state.getSize());
     CHECK (again->getParameters()[0]->getValue() == doctest::Approx (1.0f));
 }
+
+#if JUCE_MAC
+TEST_CASE ("Audio Units (macOS): Apple's high-pass runs in a helper, filters a low tone, and survives save and reopen")
+{
+    // AUHipass ships with every Mac, so this needs nothing installed. Its cutoff starts far above
+    // 220 Hz: the tone comes out much quieter.
+    const auto hipass = idOf ("AUHipass");
+    REQUIRE_MESSAGE (hipass.isNotEmpty(), "Apple's AUHipass wasn't found by the scan");
+
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 1.0, 220.0, 0.5f) }, nullptr, {}, errors).size() == 1);
+    auto* track = te::getAudioTracks (song->getEdit())[0];
+    const auto dry = renderPeak (song->getEdit(), temp.dir.getChildFile ("dry.wav"));
+
+    juce::String error;
+    auto plugin = scannedLibrary().create (song->getEdit(), hipass, error);
+    REQUIRE_MESSAGE (plugin != nullptr, error);
+    instruments::appendUserPlugin (*track, plugin);
+
+    auto* external = dynamic_cast<te::ExternalPlugin*> (plugin.get());
+    REQUIRE (external != nullptr);
+    CHECK (dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()) != nullptr); // in LabelPluginHost
+
+    const auto filtered = renderPeak (song->getEdit(), temp.dir.getChildFile ("filtered.wav"));
+    CHECK (juce::Decibels::gainToDecibels (filtered / dry) < -20.0f);
+
+    REQUIRE (song->saveAs (temp.dir.getChildFile ("With AU")).wasOk());
+
+    juce::String openError;
+    juce::StringArray warnings;
+    auto reopened = Project::open (engine(), song->getBundle(), openError, warnings);
+    REQUIRE (reopened != nullptr);
+    CHECK (warnings.isEmpty());
+
+    auto plugins = instruments::userPlugins (*te::getAudioTracks (reopened->getEdit())[0]);
+    REQUIRE (plugins.size() == 1);
+    CHECK (plugins[0]->getName() == "AUHipass");
+    CHECK (renderPeak (reopened->getEdit(), temp.dir.getChildFile ("filtered2.wav")) == doctest::Approx (filtered).epsilon (0.01));
+}
+#endif
