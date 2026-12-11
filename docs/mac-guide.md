@@ -23,7 +23,8 @@ Read it from top to bottom before building anything. Written 8 Dec 2026.
 - **Never push to `main`.** Work on a branch named `mac/<topic>` and open a pull request to `main`.
   The owner reviews, builds it on Windows, and merges. Keep each PR to one topic.
 - **Commit with your GitHub noreply address** (github.com/settings/emails). Run
-  `git config core.hooksPath .githooks` once to enable the repo's commit checks.
+  `git config core.hooksPath .githooks` once to enable the repo's commit checks. Older commits
+  carry personal addresses; that history stays as it is (never rewrite or force-push it).
 - **Keep Windows and Linux building.** Wrap Mac-only code in `#if JUCE_MAC` (C++) or `if(APPLE)`
   (CMake). Don't change shared behaviour to make the Mac work without saying so in the PR.
 - **CI minutes are rationed** (the account's free allowance; macOS counts 10x). Don't start GitHub

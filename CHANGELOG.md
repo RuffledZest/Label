@@ -21,6 +21,15 @@ a Linux AppImage comes with it; macOS builds from source but hasn't been tried y
   in a helper program. Bring your own voices: Label never bundles or downloads any.
 - **Label Vocal**: the same engine as a VST3/CLAP plugin with its own Vocal Editor, for other DAWs
   (tested in REAPER).
+- **The Sounds lane**: see which sounds (UTAU) or phonemes (DiffSinger) each note sings, drag where
+  they start, change a crossfade, pick another sound, or spell a DiffSinger word yourself.
+- **The Lyric sheet**: a track's words, one line per phrase; edit a whole line at once.
+- **A voice per clip**: a clip can sing with its own voice, so one track can hold a duet.
+- **Native English**: English UTAU voicebanks recorded in ARPAsing sing with their own English
+  sounds, and English DiffSinger voices spell words the CMU dictionary knows. UTAU sounds are
+  levelled to one loudness, so no syllable jumps out.
+- DiffSinger notes are heard as you place or drag them (a soft tone stands in until the voice is
+  ready).
 
 **An AI assistant (optional, your own key)**
 - A chat panel that edits the song for you as one undo step, with Anthropic or any OpenAI-compatible
@@ -33,10 +42,12 @@ a Linux AppImage comes with it; macOS builds from source but hasn't been tried y
   their track; the voice shown in the Vocal Editor; File → About.
 - Fixed: a crash when a song or plugin closed while a voice was still being analysed; a plugin
   bounce that came out silent on a very busy PC; a song moved between Windows and macOS/Linux losing
-  its voicebank path; on macOS and Linux, the voice helper not ending.
+  its voicebank path; on macOS and Linux, the voice helper not ending; quiet, breathy UTAU vowels
+  sung as noise.
 
 **Known limits**
 - Unsigned: Windows SmartScreen says "Windows protected your PC" the first time. Click
   **More info → Run anyway**.
 - macOS hasn't been tried yet (help welcome: `docs/mac-guide.md`).
-- English is sung with a voicebank's Japanese sounds; native English needs an English DiffSinger voice.
+- English on a Japanese voicebank is sung with its Japanese sounds; native English needs an English
+  (ARPAsing) UTAU voicebank or an English DiffSinger voice.

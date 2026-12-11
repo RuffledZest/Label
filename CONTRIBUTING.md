@@ -20,6 +20,8 @@ Open an issue with:
 - Work on a branch and open a pull request to `main`. Keep each PR to one topic.
 - **Commit with your GitHub noreply address** (find it at https://github.com/settings/emails).
   Enable the repo's commit checks once per clone: `git config core.hooksPath .githooks`.
+  Older commits in the history carry personal addresses; that history stays as it is, so please
+  don't send changes that rewrite it.
 - **Every change lands with a test** where one can be written: C++ in `tests/unit` (doctest), UI
   logic in `tests/ui`, whole-app behaviour in `tests/e2e`. A change to how voices sound updates the
   golden audio in `tests/golden` and says why.

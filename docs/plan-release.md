@@ -61,7 +61,23 @@ from source. Windows first; the Linux AppImage rides along; macOS when the Mac w
   export-test,m3-song-test,diffsinger-voice-test,ux-test,crash-test`): 131/131; uninstalling left
   nothing behind and kept `%LOCALAPPDATA%\Label`. The runner needed one fix for that: an installed
   Label has no unit-test program beside it to write the test voicebank, so it uses the build's.
-- **Left:** a clean Windows (another PC), the Linux AppImage at 0.9.0, and publishing (a
+- **11 Dec 2026: rebuilt from main with Vocal Pro steps 1-5** (still 0.9.0: nothing was published).
+  The Release unit tests: 247 cases, all pass. The installer (56.7 MB), silent per-user, then the
+  same 8 e2e suites against the installed Label: 131/131; uninstalling left nothing behind and kept
+  `%LOCALAPPDATA%\Label`. `CHANGELOG.md` lists the Vocal Pro work. The Linux AppImage at 0.9.0
+  (42 MB, linux-release in WSL Ubuntu 24.04): on the clean distro (LabelClean, no -dev packages)
+  every library is found and it reaches "window loaded". A scan of every commit found no
+  keys or tokens, no voicebanks or models (one test fixture), and nothing over 1 MB but the CMU
+  dictionary.
+- **11 Dec 2026: what a clean Windows would miss, checked on this PC** (no Windows Sandbox or
+  Hyper-V on Windows Home; uninstalling Visual Studio wouldn't remove the C++ runtime other apps
+  installed). While the 8 e2e suites ran against the installed Label (131/131), every DLL it
+  loaded was recorded: the C++ runtime came from Label's own folder, the rest from Windows, the
+  graphics drivers and WebView2 (part of Windows 11). Every staged program's imports are either
+  staged or Windows' own. The installer script now refuses a program that would take a DLL from
+  Visual Studio's runtime in System32 instead of its own folder (the old check counted any
+  System32 file as found; tried by removing a helper's runtime DLLs: all three named).
+- **Left:** a real second PC is still the last word (Windows 10, other locales, other GPUs), and publishing (a
   GitHub Release once the repo is public; CI turned on then, and it builds the release).
 
 ## Decided (owner, 8 Dec 2026: "go with your recommendations")

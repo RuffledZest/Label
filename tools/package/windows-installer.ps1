@@ -106,8 +106,14 @@ $problems = @()
 foreach ($bin in Get-ChildItem $stage -Recurse -Include *.exe, *.dll, *.clap, *.vst3 -File | Where-Object { $_.FullName -notmatch "\\redist\\" }) {
     $deps = & $dumpbin.FullName /nologo /dependents $bin.FullName | Where-Object { $_ -match "^\s+\S+\.dll\s*$" } | ForEach-Object { $_.Trim() }
     foreach ($dll in $deps) {
-        $found = (Test-Path (Join-Path $bin.DirectoryName $dll)) -or (Test-Path (Join-Path $system $dll)) -or ($dll -match "^(api-ms-win|ext-ms-win)-")
+        $local = Test-Path (Join-Path $bin.DirectoryName $dll)
+        $found = $local -or (Test-Path (Join-Path $system $dll)) -or ($dll -match "^(api-ms-win|ext-ms-win)-")
         if (-not $found) { $problems += "$($bin.FullName.Substring($stage.Length + 1)) needs $dll" }
+        # System32 on a build PC also holds DLLs that Visual Studio or the C++ redistributable put
+        # there; a clean PC hasn't got them. Those must be staged next to the program instead.
+        elseif (-not $local -and (Get-Item (Join-Path $system $dll) -ErrorAction SilentlyContinue).VersionInfo.ProductName -match "Visual Studio|Visual C\+\+") {
+            $problems += "$($bin.FullName.Substring($stage.Length + 1)) needs $dll from Visual Studio's runtime (not part of Windows): stage it"
+        }
     }
 }
 if ($problems) { $problems | ForEach-Object { Write-Host "   MISSING: $_" }; throw "Some programs wouldn't start on a clean PC (above)." }
