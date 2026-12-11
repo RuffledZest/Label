@@ -607,7 +607,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
           <>
             <span className="piano-roll-swatch" aria-hidden="true" />
             <span className="piano-roll-title">
-              {clip.name} <span>· {track.name}</span>
+              {clip.name}
+              {/* New clips are named after their track: say the track only when it adds something. */}
+              {clip.name !== track.name && <span> · {track.name}</span>}
             </span>
           </>
         )}

@@ -145,7 +145,7 @@ export function App() {
   };
 
   return (
-    <div className="shell" data-editor={editorClipId !== null || mixerOpen} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen}>
+    <div className="shell" data-editor={editorClipId !== null || mixerOpen} data-mixer={mixerOpen && editorClipId === null} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen}>
       <TransportBar project={project} actions={actions} hasSelection={selection.length > 0} mixerOpen={mixerOpen}
         assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((a) => !a)} />
 
@@ -182,6 +182,7 @@ export function App() {
           {describeAudio(audio)}
         </button>
         <span className="status-spacer" />
+        {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
         <span className="status-hint">Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move</span>
         <button type="button" className="status-shortcuts" onClick={openShortcuts} title="Every keyboard shortcut (? or F1)">
           All shortcuts
@@ -239,7 +240,6 @@ export function App() {
 
       {termsPath && <VoiceTermsDialog path={termsPath} onClose={closeTerms} onNotice={setNotice} />}
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
-      {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
 
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>

@@ -117,62 +117,86 @@
   user-select: text;
 }
 
-/* The reminder: bottom left, over the track headers, never in the way of the timeline. */
+/* The reminder: a line in the status bar (App), so it never covers the timeline or an editor. */
 .terms-reminder {
-  position: fixed;
-  left: 0.75rem;
-  bottom: 2.25rem;
-  z-index: 9;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  max-width: min(30rem, calc(100vw - 1.5rem));
-  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-m);
+  gap: 0.375rem;
+  min-width: 0;
+  height: 20px;
+  padding: 0 2px 0 0.5rem;
+  border-radius: 4px;
   background: var(--surface-2);
-  font-size: 0.8125rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
-  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
-}
-
-.terms-reminder[data-warning="true"] {
-  border-color: color-mix(in srgb, var(--signal-warn) 45%, transparent);
+  color: var(--text-muted);
+  transition: opacity 200ms var(--ease-out);
 }
 
 @starting-style {
   .terms-reminder {
     opacity: 0;
-    transform: translateY(8px);
   }
 }
 
+/* While it shows, the shortcut hint makes room for it. */
+.status-bar:has(.terms-reminder) .status-hint {
+  display: none;
+}
+
+.terms-reminder-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.terms-reminder[data-warning="true"] .terms-reminder-dot {
+  background: var(--signal-warn);
+}
+
 .terms-reminder-text {
-  margin: 0;
-  line-height: 1.4;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.terms-reminder-text strong {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .terms-reminder-warning {
-  display: block;
   color: var(--signal-warn);
 }
 
 .terms-reminder-read {
   flex: none;
-  height: 28px;
-  padding: 0 0.75rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-s);
+  height: 18px;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 3px;
   background: var(--surface-3);
   color: var(--text);
   font: inherit;
-  font-weight: 550;
+  font-weight: 600;
   cursor: pointer;
-  transition: transform 100ms var(--ease-out);
+  transition: background-color 120ms var(--ease-out), transform 100ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .terms-reminder-read:hover {
+    background: color-mix(in srgb, var(--accent) 30%, var(--surface-3));
+  }
 }
 
 .terms-reminder-read:active {
   transform: scale(0.97);
+}
+
+.terms-reminder-close.notice-close {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 
 .dialog.credits-dialog {
@@ -196,8 +220,3 @@
   line-height: 1.5;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .terms-reminder {
-    transition: opacity 200ms ease;
-  }
-}

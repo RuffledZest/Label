@@ -85,10 +85,7 @@ await app.send({ type: "clip.setNotes", id: clip, action: "Notes", notes: [{ pit
 
 check("the reminder shows for its unread terms", await waitFor(async () => (await text(".terms-reminder"))?.includes("Terms Voice")),
   String(await text(".terms-reminder")));
-const reminder = await rect(".terms-reminder");
-const timeline = await rect(".arrange-scroll, .timeline, .tracks");
-check("it sits at the bottom left, clear of the toolbar", reminder && reminder.left < 40 && reminder.bottom > 400, JSON.stringify(reminder));
-if (timeline) check("(the timeline is still there to click)", timeline.width > 0);
+check("it sits in the status bar, covering nothing", await evaluate(`!!document.querySelector('.status-bar .terms-reminder')`));
 
 check("Read terms opens them", await clickOn(".terms-reminder-read") && await waitFor(async () => (await rect(".voice-terms-dialog")) !== null));
 check("the reminder steps aside while they're open", (await rect(".terms-reminder")) === null);

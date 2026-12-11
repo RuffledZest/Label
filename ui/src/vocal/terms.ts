@@ -14,7 +14,7 @@ export function needsReminder(terms: Pick<VoiceTerms, "read" | "documents" | "vo
 export function reminderText(terms: Pick<VoiceTerms, "name" | "documents" | "vocoder">): { lead: string; warning: string | null } {
   const warning = terms.vocoder?.nonCommercial ? `Its vocoder's licence limits commercial use.` : null;
   const lead = terms.documents.length > 0
-    ? "comes with terms of use. Read them before you share music made with it."
+    ? "has terms of use: read them before you share music made with it."
     : "has no terms file of its own.";
   return { lead, warning };
 }
