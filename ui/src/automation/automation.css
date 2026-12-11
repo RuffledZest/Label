@@ -11,13 +11,8 @@
   overflow: hidden;
   cursor: crosshair;
   background-color: color-mix(in oklab, var(--surface-1) 70%, var(--surface-0));
-  /* The same bar and beat lines as the track lanes. */
-  background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.06) 1px, transparent 1px),
-    linear-gradient(to right, rgb(255 255 255 / 0.025) 1px, transparent 1px);
-  background-size:
-    var(--bar-px) 100%,
-    var(--beat-px) 100%;
+  /* The same bar and beat lines as the track lanes (arrange.css), a little fainter. */
+  --grid-line: rgb(255 255 255 / 0.06);
 }
 
 .automation-lane:focus-visible {

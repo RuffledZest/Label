@@ -50,7 +50,13 @@ export type Command =
   | { type: "transport.stop" }
   | { type: "transport.toggle" }
   | { type: "transport.seek"; time: number }
-  | { type: "tempo.set"; bpm: number }
+  /** The tempo at a change of the tempo map ("index" 0, the default, is the song's first tempo). */
+  | { type: "tempo.set"; bpm: number; index?: number }
+  /** A tempo change at a beat (after the start); without bpm, at the tempo already playing there.
+      Clips and automation after it keep their beats. Replies { tempos }. */
+  | { type: "tempo.add"; beat: number; bpm?: number }
+  | { type: "tempo.move"; index: number; beat: number }
+  | { type: "tempo.remove"; index: number }
   /** Beats per bar (1..16) and the beat's note value (2, 4, 8 or 16). */
   | { type: "timeSignature.set"; numerator: number; denominator: number }
   /** Looping on: playback goes back to the start at the song's end. Off: it stops there. */
@@ -552,7 +558,11 @@ export type ProjectState = {
   canPaste: boolean;
   undoName: string;
   redoName: string;
+  /** The song's first tempo (tempos[0].bpm). */
   bpm: number;
+  /** The tempo map: the first tempo at beat 0, then each change (a jump, no ramp) at its beat,
+      with the time it falls at (seconds). */
+  tempos: { beat: number; bpm: number; time: number }[];
   timeSignature: [number, number];
   /** End of the last clip, in seconds. */
   length: number;
@@ -579,6 +589,10 @@ export type ProjectState = {
 
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
+  "tempo.set": { tempos: ProjectState["tempos"] };
+  "tempo.add": { tempos: ProjectState["tempos"] };
+  "tempo.move": { tempos: ProjectState["tempos"] };
+  "tempo.remove": { tempos: ProjectState["tempos"] };
   /** note: the device took the settings but not exactly (a buffer size its driver rounded). */
   "audio.set": { note?: string };
   "app.info": { name: string; version: string; repository: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[]; effects: EffectType[] };

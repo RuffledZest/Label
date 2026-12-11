@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
-import { formatBars, snap, type Grid } from "./time";
+import { formatBars, snap, type Grid, type Step } from "./time";
 
 type Span = { start: number; end: number };
 
@@ -10,7 +10,7 @@ type Props = {
   punch: boolean;
   grid: Grid;
   pxPerSecond: number;
-  step: number;
+  step: Step;
   onSeek: (seconds: number) => void;
   onNotice: (message: string) => void;
 };

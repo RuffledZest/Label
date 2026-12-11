@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { Gesture } from "../bridge/protocol";
-import { barSeconds, beatSeconds, formatBars, snap, type Grid } from "./time";
+import { beatSeconds, formatBars, snap, stepFrom, type Grid, type Step } from "./time";
 
 type Props = {
   end: number;
@@ -9,7 +9,7 @@ type Props = {
   loop: boolean;
   grid: Grid;
   pxPerSecond: number;
-  step: number;
+  step: Step;
   /** A click on the flag (no drag) moves the playhead there, like the rest of the ruler. */
   onSeek: (seconds: number) => void;
 };
@@ -94,11 +94,12 @@ export function EndMarker({ end, auto, loop, grid, pxPerSecond, step, onSeek }: 
         send({ type: "song.setEnd", time: null });
       }}
       onKeyDown={(e) => {
-        const by = e.shiftKey ? beatSeconds(grid) : barSeconds(grid);
+        // A bar (Shift: a beat) on the song's tempo map.
+        const by: Step = { beats: e.shiftKey ? 1 : grid.timeSignature[0], grid };
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           e.stopPropagation();
-          move(snap(end, by) + (e.key === "ArrowRight" ? by : -by));
+          move(stepFrom(end, e.key === "ArrowRight" ? 1 : -1, by));
         } else if (e.key === "Delete" || e.key === "Backspace") {
           e.preventDefault();
           e.stopPropagation();

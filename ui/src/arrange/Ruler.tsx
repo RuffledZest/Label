@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { barSeconds, snap, snapStep, type Grid } from "./time";
+import { gridLines, shortestBeatSeconds, snap, snapStep, type Grid } from "./time";
 
 type Props = {
   grid: Grid;
@@ -13,16 +13,17 @@ type Props = {
 /** Bar numbers along the top. Click or drag to move the playhead (snapped to the grid; Alt for free). */
 export function Ruler({ grid, pxPerSecond, viewLeft, viewWidth, onSeek }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const bar = barSeconds(grid);
+  const beatsPerBar = grid.timeSignature[0];
 
-  // Label every bar, or every Nth bar when zoomed out so labels never collide.
+  // Label every bar, or every Nth bar when zoomed out so labels never collide (at the song's
+  // fastest tempo, where bars are shortest).
   let every = 1;
-  while (bar * every * pxPerSecond < 40) every *= 2;
+  while (shortestBeatSeconds(grid) * beatsPerBar * every * pxPerSecond < 40) every *= 2;
 
-  const first = Math.max(0, Math.floor(viewLeft / pxPerSecond / bar / every) * every);
-  const last = Math.ceil((viewLeft + viewWidth) / pxPerSecond / bar);
-  const marks: number[] = [];
-  for (let b = first; b <= last; b += every) marks.push(b);
+  // Bars on the tempo map, from just before the view to its end.
+  const marks = gridLines(grid, Math.max(0, (viewLeft - 60) / pxPerSecond), (viewLeft + viewWidth) / pxPerSecond, beatsPerBar * every).map(
+    (line) => ({ bar: Math.round(line.beat / beatsPerBar), time: line.time }),
+  );
 
   const timeAt = (e: React.PointerEvent) => {
     const rect = ref.current!.getBoundingClientRect();
@@ -43,9 +44,9 @@ export function Ruler({ grid, pxPerSecond, viewLeft, viewWidth, onSeek }: Props)
         if (e.currentTarget.hasPointerCapture(e.pointerId)) onSeek(timeAt(e));
       }}
     >
-      {marks.map((b) => (
-        <span key={b} className="ruler-mark" style={{ transform: `translateX(${b * bar * pxPerSecond}px)` }}>
-          {b + 1}
+      {marks.map((m) => (
+        <span key={m.bar} className="ruler-mark" style={{ transform: `translateX(${m.time * pxPerSecond}px)` }}>
+          {m.bar + 1}
         </span>
       ))}
     </div>

@@ -3,6 +3,7 @@ import { send } from "../bridge/client";
 import type { CurveName, DiffSingerVoice, MidiClipState, Note, ProjectState, TrackState, UtauVoice } from "../bridge/protocol";
 import { toFlat, toPoints, type Point } from "../vocal/curves";
 import { tempoMap } from "../vocal/tempo";
+import { clipBeats, tempoSegments, type Grid, type TempoChange } from "../arrange/time";
 import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
 import { SoundLane } from "../vocal/SoundLane";
 import { withoutSoundEdits } from "../vocal/sounds";
@@ -44,6 +45,8 @@ export type PartEditorProps = {
   clip: MidiClipState;
   bpm: number;
   timeSignature: [number, number];
+  /** In Label: the song's tempo map (ProjectState.tempos). */
+  tempos?: TempoChange[];
   onClose: () => void;
   onNotice: (message: string) => void;
   expanded?: boolean;
@@ -110,14 +113,14 @@ export function PianoRoll(props: Props) {
   }, [found, clipId, onClose]);
 
   if (!found) return null;
-  return <PartEditor key={clipId} track={found.track} clip={found.clip} bpm={project.bpm} timeSignature={project.timeSignature}
+  return <PartEditor key={clipId} track={found.track} clip={found.clip} bpm={project.bpm} timeSignature={project.timeSignature} tempos={project.tempos}
     onClose={onClose} onNotice={onNotice} expanded={props.expanded} onToggleExpanded={props.onToggleExpanded}
     songClips={found.track.clips.filter((c): c is MidiClipState => c.kind === "midi")} onOpenClip={props.onOpenClip}
     voices={voices} />;
 }
 
 /** The note editor (the Vocal Editor on vocal tracks) for one clip or part. */
-export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices }: PartEditorProps) {
+export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices }: PartEditorProps) {
   const plugin = host?.kind === "plugin";
   const scroller = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState<Note[]>(clip.notes);
@@ -138,16 +141,28 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
     setSheetOpen(value);
   };
 
-  // The plugin's beats follow its host's tempo map; a clip in Label has its song's one tempo.
+  // The plugin's beats are quarter notes on its host's tempo map (as it heard it). A clip in Label
+  // has the song's beats (the time signature's note) on the song's tempo map (arrange/time.ts).
   const tempoKey = host?.tempo.join(",") ?? "";
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const tempo = useMemo(() => (host ? tempoMap(host.tempo) : null), [tempoKey]);
-  const secondsPerBeat = 60 / (tempo ? tempo.bpmAt(0) : bpm);
-  const beatsPerBar = timeSignature[0] * (4 / timeSignature[1]);
+  const song: Grid = useMemo(
+    () =>
+      tempo && host
+        ? // The host's map as a grid in quarter notes (for the Lyric sheet's lines).
+          { bpm: tempo.bpmAt(0), timeSignature: [timeSignature[0], 4], tempos: pairsOf(host.tempo) }
+        : { bpm, timeSignature, tempos },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tempo, bpm, timeSignature[0], timeSignature[1], tempos],
+  );
+  const inClip = useMemo(() => clipBeats(song, clip), [song, clip.start, clip.offset]);
+  /** Seconds per beat where the clip starts (for lengths shown in seconds: lead-ins, the inspector). */
+  const secondsPerBeat = tempo ? 60 / tempo.bpmAt(0) : tempoSegments(song).find((_, i, all) => i + 1 >= all.length || all[i + 1].time > clip.start)!.secondsPerBeat;
+  const beatsPerBar = plugin ? timeSignature[0] * (4 / timeSignature[1]) : timeSignature[0];
   // The clip plays the notes between these beats (offset trims its start). The plugin's part has
   // no end: it reaches its last note, and the grid always offers a few empty bars after it.
-  const regionStart = clip.offset / secondsPerBeat;
-  const savedEnd = plugin ? Math.max(0, ...clip.notes.map((n) => n.start + n.length)) : regionStart + clip.length / secondsPerBeat;
+  const regionStart = plugin ? 0 : inClip.startBeat;
+  const savedEnd = plugin ? Math.max(0, ...clip.notes.map((n) => n.start + n.length)) : inClip.toBeat(clip.length);
   const regionEnd = endPreview ?? savedEnd;
   const contentBeats = Math.max(regionEnd, ...notes.map((n) => n.start + n.length), plugin ? beatsPerBar * 12 : 0) + beatsPerBar * 4;
   const step = gridStep(pxPerBeat);
@@ -197,12 +212,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
   const view = useVocalView(vocal ? track.vocal?.view : undefined);
   // The grid's x axis is the clip's content beats; the rendered view is in timeline seconds.
   const toBeat = useCallback(
-    (seconds: number) => (tempo ? tempo.beatAt(seconds) : (seconds - clip.start) / secondsPerBeat + regionStart),
-    [tempo, clip.start, secondsPerBeat, regionStart],
+    (seconds: number) => (tempo ? tempo.beatAt(seconds) : inClip.toBeat(seconds - clip.start)),
+    [tempo, clip.start, inClip],
   );
   const toSeconds = useCallback(
-    (beat: number) => (tempo ? tempo.secondsAt(beat) : clip.start + (beat - regionStart) * secondsPerBeat),
-    [tempo, clip.start, secondsPerBeat, regionStart],
+    (beat: number) => (tempo ? tempo.secondsAt(beat) : clip.start + inClip.toSeconds(beat)),
+    [tempo, clip.start, inClip],
   );
   // Parsed once per song state, so a lane's drawn stroke stays until the curve really changes.
   const curves = useMemo(() => {
@@ -290,7 +305,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
     // in the same undo step. The clip never shrinks on its own.
     const lastEnd = Math.max(0, ...next.map((n) => n.start + n.length));
     const length =
-      !plugin && lastEnd > savedEnd + EPSILON ? (Math.ceil(lastEnd / beatsPerBar - EPSILON) * beatsPerBar - regionStart) * secondsPerBeat : undefined;
+      !plugin && lastEnd > savedEnd + EPSILON ? inClip.toSeconds(Math.ceil(lastEnd / beatsPerBar - EPSILON) * beatsPerBar) : undefined;
     const reply = await send({ type: "clip.setNotes", id: clip.id, notes: next, action, length });
     if (!reply.ok) {
       onNotice(reply.error);
@@ -341,7 +356,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
       type: "clip.trim",
       id: clip.id,
       start: clip.start,
-      length: (end - regionStart) * secondsPerBeat,
+      length: inClip.toSeconds(end),
       offset: clip.offset,
     });
     if (!reply.ok) onNotice(reply.error);
@@ -927,8 +942,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, onClose, onNotice,
             id: c.id, start: c.start, length: c.length, offset: c.offset, notes: c.notes,
           }))}
           currentClipId={clip.id}
-          secondsPerBeat={secondsPerBeat}
-          beatsPerBar={beatsPerBar}
+          timing={song}
+          beatsPerBar={plugin ? beatsPerBar : song.timeSignature[0]}
           language={track.vocal?.language === "en" ? "en" : "ja"}
           onJump={jumpToLine}
           onOpenClip={onOpenClip}
@@ -1085,4 +1100,11 @@ function VelocityLane(props: {
       </div>
     </div>
   );
+}
+
+/** The plugin host's flat [beat, bpm, ...] as tempo changes. */
+function pairsOf(flat: number[]): TempoChange[] {
+  const out: TempoChange[] = [];
+  for (let i = 0; i + 1 < flat.length; i += 2) out.push({ beat: flat[i], bpm: flat[i + 1] });
+  return out;
 }
