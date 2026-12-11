@@ -250,6 +250,9 @@ Runtime build now that its source is back.
   song exports; Save As and reopening keep the tempo map, voices, languages, the rewritten line
   and the hand-picked sound. 16 checks.
   - Measured on the test PC (Debug build, synthetic voices): import to sung 2.9 s, export 1.3 s.
+    With real voices (the first two lines of 故郷 by Adachi Rei's UTAU bank, then the first line
+    of Auld Lang Syne by Milk English, from one USTX found by singer name): 20 + 15 notes,
+    nothing missing, import to sung 10.8 s, export 2.7 s (Debug build).
 
 ## Not in Vocal Pro
 
