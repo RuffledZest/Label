@@ -259,8 +259,8 @@ Runtime build now that its source is back.
     someone starts. The DiffSinger golden check (Adachi Rei DS, reference recorded with the
     package) passes with ours: phoneme timing identical, pitch 11.9 cents from the reference
     (33.6 allowed), loudness 0.63 dB.
-  - The first full build took about 75 minutes with two parallel projects (its test programs
-    build too unless `--targets` limits it). A second run reconfigured and rebuilt everything and
+  - The library took about 30 minutes to configure and build with two parallel projects (its
+    test programs then build too unless `--targets` limits it). A second run reconfigured and rebuilt everything and
     was stopped when the PC ran low on memory; the packed library is the first build's.
   - Left: Linux and macOS scripts; deciding when releases switch to it; a CHiAKi golden check.
 
