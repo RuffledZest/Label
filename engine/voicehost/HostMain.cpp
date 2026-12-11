@@ -28,8 +28,11 @@ namespace
     /** Where the helper writes why it died: next to Label's own crash reports. */
     void writeReport (const juce::String& what)
     {
-        auto file = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                        .getChildFile ("Label").getChildFile ("Crashes")
+        auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+       #if JUCE_MAC
+        base = base.getChildFile ("Application Support"); // ~/Library on macOS (AppFolders.h)
+       #endif
+        auto file = base.getChildFile ("Label").getChildFile ("Crashes")
                         .getChildFile ("voice-helper-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".txt");
         file.getParentDirectory().createDirectory();
         file.replaceWithText (what + "\n\n" + juce::SystemStats::getStackBacktrace());

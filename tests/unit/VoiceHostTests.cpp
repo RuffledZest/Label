@@ -84,7 +84,11 @@ namespace
     /** Deletes the crash reports a test's deliberate crash wrote into the user's Crashes folder. */
     void removeReportsSince (juce::Time start)
     {
-        const auto crashes = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Label/Crashes");
+        auto crashes = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+       #if JUCE_MAC
+        crashes = crashes.getChildFile ("Application Support");
+       #endif
+        crashes = crashes.getChildFile ("Label/Crashes");
         for (const auto& f : crashes.findChildFiles (juce::File::findFiles, false, "voice-helper-*.txt"))
             if (f.getCreationTime() >= start - juce::RelativeTime::seconds (2))
                 f.deleteFile();

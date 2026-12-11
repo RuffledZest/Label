@@ -1,4 +1,5 @@
 #include "TestHelpers.h"
+#include "daw/AppFolders.h"
 #include "daw/PeakCache.h"
 #include "daw/Recovery.h"
 
@@ -30,6 +31,23 @@ TEST_CASE ("recovery snapshot: write, find, clear")
 
     recovery::clear();
     CHECK_FALSE (recovery::find().has_value());
+}
+
+TEST_CASE ("the data folder (untitled songs, recovery, crash notes) is the platform's per-user app data folder")
+{
+    const auto folder = label::localDataFolder();
+    CHECK (folder.getFileName() == LABEL_PRODUCT_NAME);
+
+   #if JUCE_MAC
+    // Not ~/Library itself, which is what JUCE's userApplicationDataDirectory is on macOS.
+    CHECK (folder.getParentDirectory() == juce::File ("~/Library/Application Support"));
+
+    // Tracktion's Settings.xml and temporary files go there too, not into ~/Library/<name>.
+    CHECK (engine().getPropertyStorage().getAppPrefsFolder() == folder);
+    CHECK (engine().getTemporaryFileManager().getTempDirectory().isAChildOf (folder));
+   #elif JUCE_WINDOWS
+    CHECK (folder.getParentDirectory() == juce::File::getSpecialLocation (juce::File::windowsLocalAppData));
+   #endif
 }
 
 TEST_CASE ("a damaged recovery file is ignored, not trusted")

@@ -80,7 +80,7 @@ open build/ci/engine/LabelApp_artefacts/Debug/Label.app
 | Voice helper (DiffSinger) | `engine/voicehost` | `LabelVoiceHost` in `Contents/Helpers`; loads `libonnxruntime.dylib` |
 | API keys (AI assistant) | `engine/ai/Keys.cpp` | macOS Keychain code exists, never run |
 | The plugin "Label Vocal" | `engine/plugin`, `engine/CMakeLists.txt` | Builds `FORMATS VST3` + CLAP only today: AU needs adding |
-| Crash notes | `engine/app/Main.cpp`, `engine/isolation/HostMain.cpp` | Label: `~/Library/Application Support/Label/Crashes`; plugin helpers: `~/Library/Label/Crashes` |
+| Crash notes | `engine/app/Main.cpp`, `engine/isolation/HostMain.cpp`, `engine/voicehost/HostMain.cpp` | `~/Library/Application Support/Label/Crashes` (Label and its helpers) |
 
 ## 5. What to do (most useful first)
 

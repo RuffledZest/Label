@@ -65,6 +65,7 @@ namespace
         options.folderName = LABEL_PRODUCT_NAME;
         options.filenameSuffix = ".xml";
         options.storageFormat = juce::PropertiesFile::storeAsXML;
+        options.osxLibrarySubFolder = "Application Support"; // as Label's own (DawEngine's openSettings)
 
        #if JUCE_LINUX || JUCE_BSD
         // Where Label keeps its settings on Linux (DawEngine's openSettings): ~/.config/Label.

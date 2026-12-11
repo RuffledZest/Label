@@ -7,6 +7,7 @@
 #include "isolation/IsolatedPlugin.h"
 #include "TestVoice.h"
 #include "daw/AppFolders.h"
+#include "daw/PropertyStorage.h"
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
 #include "daw/Recording.h"
@@ -32,7 +33,7 @@ te::Engine& engine()
 {
     if (sharedEngine == nullptr)
     {
-        sharedEngine = std::make_unique<te::Engine> (LABEL_PRODUCT_NAME, nullptr, std::make_unique<HeadlessBehaviour>());
+        sharedEngine = std::make_unique<te::Engine> (std::make_unique<PropertyStorage>(), nullptr, std::make_unique<HeadlessBehaviour>()); // as the app
         effects::registerBuiltIns (*sharedEngine);
         isolation::install (*sharedEngine, nullptr); // as the app: third-party plugins in helpers
     }

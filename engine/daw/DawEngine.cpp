@@ -4,6 +4,7 @@
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
 #include "daw/Log.h"
+#include "daw/PropertyStorage.h"
 #include "daw/Recording.h"
 #include "isolation/IsolatedPlugin.h"
 
@@ -35,6 +36,7 @@ namespace
         options.filenameSuffix = ".xml";
         options.storageFormat = juce::PropertiesFile::storeAsXML;
         options.millisecondsBeforeSaving = 500;
+        options.osxLibrarySubFolder = "Application Support"; // where JUCE put it anyway, minus its assertion
 
        #if JUCE_LINUX || JUCE_BSD
         // JUCE would put it in ~/Label, a folder in the user's home; Linux keeps app settings in
@@ -196,7 +198,7 @@ bool DawEngine::deviceIsRunning()
 
 DawEngine::DawEngine()
     : settings (openSettings()),
-      engine (LABEL_PRODUCT_NAME, nullptr, std::make_unique<LabelEngineBehaviour>()),
+      engine (std::make_unique<PropertyStorage>(), nullptr, std::make_unique<LabelEngineBehaviour>()),
       counter (std::make_unique<CallbackCounter>())
 {
     followSystemOutput = settings->getBoolValue ("followSystemOutput", true);
