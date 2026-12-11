@@ -56,13 +56,21 @@ export function TrackHeader({ track, inputs, onNotice }: { track: TrackState; in
       </div>
 
       <div className="track-controls">
-        {track.kind === "audio" && (
+        {(track.kind === "audio" || track.kind === "instrument") && (
           <button
             type="button"
             className="toggle toggle-arm"
             aria-pressed={!!track.armed}
             aria-label={`Arm ${track.name} for recording`}
-            title={track.armed ? "Armed: records when you press Record (R)" : "Arm for recording"}
+            title={
+              track.kind === "instrument"
+                ? track.armed
+                  ? "Armed: plays your MIDI keyboard (or musical typing, Ctrl+K) and records it when you press Record (R)"
+                  : "Arm to play it from a MIDI keyboard or musical typing (Ctrl+K), and to record"
+                : track.armed
+                  ? "Armed: records when you press Record (R)"
+                  : "Arm for recording"
+            }
             onClick={() =>
               send({ type: "track.setArm", id: track.id, on: !track.armed }).then((r) => {
                 if (!r.ok) onNotice(r.error);

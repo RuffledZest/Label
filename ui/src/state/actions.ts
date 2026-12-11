@@ -20,6 +20,7 @@ type Deps = {
   openShortcuts: () => void;
   openAbout: () => void;
   openCredits: () => void;
+  toggleMusicalTyping: () => void;
 };
 
 /** Everything the menus and keyboard shortcuts can do, in one place so they never drift apart. */
@@ -50,6 +51,7 @@ export function useActions(deps: Deps) {
       shortcuts: () => d().openShortcuts(),
       about: () => d().openAbout(),
       credits: () => d().openCredits(),
+      musicalTyping: () => d().toggleMusicalTyping(),
       undo: () => run({ type: "edit.undo" }),
       redo: () => run({ type: "edit.redo" }),
 

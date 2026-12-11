@@ -1,0 +1,48 @@
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+
+/** Playing and recording from MIDI keyboards (and the computer's own keys).
+
+    Plain terms: Tracktion lists every MIDI input the computer has, plus one it makes itself, "All
+    MIDI Ins", which merges them. Label uses only that one: arming an instrument track
+    connects all MIDI inputs to it, so whatever keyboard is plugged in plays the track at once, and
+    recording writes what's played into a MIDI clip (Tracktion records it; Label names the clip).
+    Several armed tracks all play (layering).
+
+    The computer's keys ("musical typing") and the on-screen keyboard press notes on the same
+    input, through Tracktion's keyboard state, so they travel exactly the path a hardware keyboard
+    does: live play, recording, the plugin helpers.
+
+    Arming is never saved, as for audio tracks (daw/Recording.h). */
+namespace label::midiinput
+{
+
+namespace te = tracktion::engine;
+
+/** Makes the merged input ready: asks Tracktion for its MIDI device list if it has none yet (it
+    comes a moment later), turns the input on and sets it to be heard while armed. Call at start;
+    harmless to call again. */
+void prepare (te::Engine&);
+
+/** The MIDI keyboards and controllers connected now, by name (not the merged input itself). */
+juce::StringArray deviceNames (te::Engine&);
+
+/** Instrument tracks take MIDI. (Vocal tracks sing rendered phrases, so a live note would be
+    silent there; audio tracks and buses don't take MIDI.) */
+bool takesMidi (te::AudioTrack&);
+
+bool isArmed (te::AudioTrack&);
+
+/** Arms (or disarms) the track for MIDI: it plays what the inputs play while armed, and records
+    it. False if the track can't take MIDI or the merged input isn't available. */
+bool setArmed (te::AudioTrack&, bool armed);
+
+/** Presses (velocity > 0) or lets go of a note on the merged input: musical typing and the
+    on-screen keyboard. Message thread. */
+void playNote (te::Engine&, int note, float velocity);
+
+/** Lets go of every note the computer's keys hold (focus lost, mode switched off). */
+void releaseAll (te::Engine&);
+
+} // namespace label::midiinput

@@ -45,6 +45,7 @@ target_sources(LabelTests PRIVATE
     unit/UndoHistoryTests.cpp
     unit/VoiceTermsTests.cpp
     unit/ScoreImportTests.cpp
+    unit/MidiInputTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test
     ${CMAKE_SOURCE_DIR}/engine/ai/Agent.cpp
@@ -67,6 +68,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/ProjectFormat.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Recording.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/MidiInput.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Takes.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Recovery.cpp
     ${CMAKE_SOURCE_DIR}/engine/dsp/Limiter.cpp

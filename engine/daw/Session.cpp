@@ -12,6 +12,7 @@
 #include "vocal/core/VocalScore.h"
 #include "vocal/core/VoiceTerms.h"
 #include "vocal/core/ScoreImport.h"
+#include "daw/MidiInput.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -100,6 +101,9 @@ Session::Session (DawEngine& d, Emit e)
 {
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
+
+    // MIDI keyboards: Tracktion lists its MIDI inputs only after a rescan (daw/MidiInput.h).
+    midiinput::prepare (d.getEngine());
 
     // The chat panel's assistant: tools run through the same runner as ai.beginTurn/ai.call.
     agent = std::make_unique<ai::Agent> (ai::Agent::Host {
@@ -1025,6 +1029,34 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         exporter.cancel();
         return reply (ok());
+    }
+
+    // Musical typing and the on-screen keyboard: a note on the merged MIDI input, as if played
+    // on a keyboard (daw/MidiInput.h). Armed instrument tracks play it and record it.
+    if (type == "midi.note")
+    {
+        midiinput::playNote (daw.getEngine(), (int) number (c["note"], -1.0), (float) number (c["velocity"], 0.0));
+        return reply (ok());
+    }
+
+    if (type == "midi.releaseAll")
+    {
+        midiinput::releaseAll (daw.getEngine());
+        return reply (ok());
+    }
+
+    if (type == "midi.devices")
+    {
+        // Every MIDI input Tracktion has (the merged one too), for diagnosis and settings.
+        if ((bool) c["rescan"])
+            daw.getEngine().getDeviceManager().rescanMidiDeviceList();
+
+        juce::Array<juce::var> all;
+        for (auto& d : daw.getEngine().getDeviceManager().getMidiInDevices())
+            if (d != nullptr)
+                all.add (object ({ { "id", d->getDeviceID() }, { "name", d->getName() }, { "type", (int) d->getDeviceType() },
+                                   { "enabled", d->isEnabled() } }));
+        return reply (ok ({ { "devices", juce::var (midiinput::deviceNames (daw.getEngine())) }, { "inputs", all } }));
     }
 
     if (type == "app.reveal")
@@ -3673,6 +3705,11 @@ juce::var Session::snapshot()
             d->setProperty ("armed", recording::isArmed (*track));
             d->setProperty ("monitor", recording::isMonitoring (*track));
         }
+        else if (midiinput::takesMidi (*track))
+        {
+            // Armed for MIDI: plays what the keyboards (and musical typing) play, and records it.
+            description.getDynamicObject()->setProperty ("armed", midiinput::isArmed (*track));
+        }
 
         if (vocals::isVocal (*track))
             description.getDynamicObject()->setProperty ("vocal", describeVocal (*track));
@@ -3868,6 +3905,16 @@ void Session::playbackContextChanged()
 //==============================================================================
 juce::var Session::armTrack (te::AudioTrack& track, bool on)
 {
+    // Instrument tracks take MIDI from every keyboard (daw/MidiInput.h): no device to open.
+    if (midiinput::takesMidi (track))
+    {
+        if (! midiinput::setArmed (track, on))
+            return fail ("Label's MIDI input isn't ready yet. Try again in a moment.");
+
+        triggerAsyncUpdate();
+        return ok();
+    }
+
     if (! on)
     {
         recording::setArmed (track, false);
@@ -3960,7 +4007,7 @@ juce::var Session::record()
 
     bool anyArmed = false;
     for (auto* track : te::getAudioTracks (edit))
-        anyArmed = anyArmed || recording::isArmed (*track);
+        anyArmed = anyArmed || recording::isArmed (*track) || midiinput::isArmed (*track);
 
     if (! anyArmed)
         return fail ("Arm a track first: the round button on its header.", "nothingArmed");
@@ -4009,9 +4056,14 @@ void Session::recordingFinished (te::InputDeviceInstance&, te::EditItemID target
 {
     std::erase_if (recordingTakes, [&] (const LiveTake& take) { return take.track == target; });
 
-    // Named like their files ("Vocal Take 2"), not Tracktion's "Vocal Recording 2".
+    // Named like their files ("Vocal Take 2"), not Tracktion's "Vocal Recording 2"; a MIDI
+    // recording after its track, as a new MIDI clip is.
     for (auto* clip : clips)
     {
+        if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+            if (auto* track = midi->getTrack())
+                midi->setName (track->getName());
+
         if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
         {
             wave->setName (wave->getSourceFileReference().getFile().getFileNameWithoutExtension());

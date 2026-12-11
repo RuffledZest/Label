@@ -18,6 +18,7 @@ import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
 import { system } from "./settings/system";
+import { MusicalTyping } from "./transport/MusicalTyping";
 import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal/VoiceTerms";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { songVoices } from "./vocal/voices";
@@ -55,6 +56,9 @@ export function App() {
   const closeTerms = useCallback(() => setTermsPath(null), []);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const openCredits = useCallback(() => setCreditsOpen(true), []);
+  /** Musical typing (Ctrl+K): the computer's keys play armed instrument tracks. */
+  const [musicalTyping, setMusicalTyping] = useState(false);
+  const toggleMusicalTyping = useCallback(() => setMusicalTyping((m) => !m), []);
   useEffect(() => onVoiceTermsRequest(setTermsPath), []);
   const toggleMixer = useCallback(() => {
     setEditorClipId(null);
@@ -80,7 +84,7 @@ export function App() {
   );
 
   const openAudioSettings = useCallback(() => setSettingsOpen(true), []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openAbout, openCredits });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openAbout, openCredits, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -182,6 +186,7 @@ export function App() {
           {describeAudio(audio)}
         </button>
         <span className="status-spacer" />
+        <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={project.tracks.some((t) => t.kind === "instrument" && t.armed)} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
         <span className="status-hint">Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move</span>
         <button type="button" className="status-shortcuts" onClick={openShortcuts} title="Every keyboard shortcut (? or F1)">
@@ -292,6 +297,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
         if (key === "d" && hasSelection) return handle(actions.duplicate);
         if (key === ",") return handle(actions.audioSettings);
         if (key === "e") return handle(actions.exportSong);
+        if (key === "k") return handle(actions.musicalTyping);
         return;
       }
 

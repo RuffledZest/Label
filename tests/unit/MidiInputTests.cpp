@@ -1,0 +1,111 @@
+// MIDI input (daw/MidiInput): instrument tracks arm for MIDI through Tracktion's merged input, many
+// at once; other tracks don't take MIDI; notes typed on the computer's keys reach the input.
+// The test engine opens no devices, and Tracktion makes its merged input ("All MIDI Ins") only
+// with them: without it, these check what doesn't need it (and that nothing breaks). The real
+// path, from the header's arm button to a recorded clip, is tests/e2e/midi-input-test.mjs.
+#include "TestHelpers.h"
+#include "daw/Instruments.h"
+#include "daw/MidiInput.h"
+#include "daw/Project.h"
+
+using namespace label;
+using namespace label::test;
+
+namespace
+{
+    te::MidiInputDevice* mergedInput()
+    {
+        for (auto& d : engine().getDeviceManager().getMidiInDevices())
+            if (d != nullptr && d->getDeviceID() == "all_midi_in")
+                return d.get();
+        return nullptr;
+    }
+
+    te::AudioTrack& addTrack (te::Edit& edit, const char* kind, const char* name)
+    {
+        auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+        REQUIRE (track != nullptr);
+        track->setName (name);
+        instruments::setKind (*track, kind);
+        if (juce::String (kind) == "instrument")
+            instruments::appendUserPlugin (*track, instruments::create (edit, "keys"));
+        return *track;
+    }
+
+    /** Collects what the merged input sends on (as a track's recording would see it). */
+    struct Listener final : juce::MidiKeyboardState::Listener
+    {
+        std::vector<std::pair<int, bool>> notes;
+        void handleNoteOn (juce::MidiKeyboardState*, int, int note, float) override  { notes.emplace_back (note, true); }
+        void handleNoteOff (juce::MidiKeyboardState*, int, int note, float) override { notes.emplace_back (note, false); }
+    };
+}
+
+TEST_CASE ("MIDI input: instrument tracks arm for MIDI (several at once); audio and vocal tracks don't take it")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    edit.getTransport().ensureContextAllocated();
+
+    auto& keys = addTrack (edit, "instrument", "Keys");
+    auto& bass = addTrack (edit, "instrument", "Bass");
+    auto& audio = addTrack (edit, "audio", "Audio");
+
+    CHECK (midiinput::takesMidi (keys));
+    CHECK_FALSE (midiinput::takesMidi (audio));
+    CHECK_FALSE (midiinput::isArmed (keys));
+
+    midiinput::prepare (engine());
+
+    CHECK_FALSE (midiinput::setArmed (audio, true));   // never through MIDI
+    CHECK (midiinput::setArmed (audio, false));
+
+    if (mergedInput() == nullptr)
+    {
+        CHECK_FALSE (midiinput::setArmed (keys, true));   // no input: says so, doesn't crash
+        return;
+    }
+
+    REQUIRE (midiinput::setArmed (keys, true));
+    REQUIRE (midiinput::setArmed (bass, true));
+    CHECK (midiinput::isArmed (keys));
+    CHECK (midiinput::isArmed (bass));   // layering: both play
+
+    CHECK (midiinput::setArmed (keys, false));
+    CHECK_FALSE (midiinput::isArmed (keys));
+    CHECK (midiinput::isArmed (bass));
+
+    CHECK (midiinput::setArmed (bass, false));
+}
+
+TEST_CASE ("MIDI input: typed notes go to the merged input, and all of them can be let go")
+{
+    midiinput::prepare (engine());
+    auto* merged = mergedInput();
+
+    if (merged == nullptr)
+    {
+        midiinput::playNote (engine(), 60, 0.8f);   // nowhere to go: ignored
+        midiinput::releaseAll (engine());
+        return;
+    }
+    CHECK (merged->isEnabled());
+
+    Listener listener;
+    merged->keyboardState.addListener (&listener);
+
+    midiinput::playNote (engine(), 60, 0.8f);
+    midiinput::playNote (engine(), 64, 0.5f);
+    CHECK (merged->keyboardState.isNoteOn (1, 60));
+    midiinput::playNote (engine(), 60, 0.0f);
+    CHECK_FALSE (merged->keyboardState.isNoteOn (1, 60));
+    midiinput::playNote (engine(), 200, 1.0f);   // not a note: ignored
+    midiinput::releaseAll (engine());
+    CHECK_FALSE (merged->keyboardState.isNoteOn (1, 64));
+
+    merged->keyboardState.removeListener (&listener);
+    REQUIRE (listener.notes.size() >= 4);
+    CHECK (listener.notes[0] == std::pair (60, true));
+    CHECK (listener.notes[1] == std::pair (64, true));
+    CHECK (listener.notes[2] == std::pair (60, false));
+}

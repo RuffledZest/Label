@@ -210,6 +210,7 @@ target_sources(LabelApp PRIVATE
     daw/Project.cpp
     daw/ProjectFormat.cpp
     daw/Recording.cpp
+    daw/MidiInput.cpp
     daw/Takes.cpp
     daw/Recovery.cpp
     daw/Session.cpp
