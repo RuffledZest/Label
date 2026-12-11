@@ -15,7 +15,7 @@ and why. Then docs/feature-spec.md and docs/architecture.md.
 ## On a Mac, or new to the repo as a contributor?
 Read docs/mac-guide.md first. macOS is the open part of M7 and is done by independent
 contributors (no tasks are assigned): the guide has the rules for working in this repo (branches,
-PRs, no CI runs), how to build on a Mac, what is known not to work yet, and what is most useful
+PRs, CI), how to build on a Mac, what is known not to work yet, and what is most useful
 to try or fix. The rest of this file is the owner's running status, written for his Windows PC
 sessions; its "Rules learned" notes apply everywhere.
 
@@ -82,7 +82,8 @@ The owner's own checklist of things to try: docs/TESTING-NEXT.md.
   clears its recovery file, so never while someone is using Label; `--no-mic` skips the suites
   that open a microphone; `--only a,b` runs some suites).
 - e2e drives Label on port 9339 (LABEL_CDP_PORT), not 9222, which a browser may hold.
-- CI (.github/workflows/ci.yml) builds Windows, Linux and macOS and runs the unit tests.
+- CI (.github/workflows/ci.yml) builds Windows, Linux and macOS and runs the unit tests on every push
+  to main and every PR (free once the repo is public; docs-only changes skip it).
 - Memory bugs in vocal rendering: tools/vocal-stress (the vocal engine alone, AddressSanitizer).
 - Linux: tools/wsl/linux-e2e.ps1 runs everything under WSL; AppImage via tools/package/linux-appimage.sh.
 - Windows installer: `pwsh -File tools/package/windows-installer.ps1` (Release build + Inno Setup,
