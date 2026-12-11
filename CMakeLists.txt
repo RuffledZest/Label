@@ -14,6 +14,14 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# The same sums on every platform: Clang and GCC may fuse a * b + c into one FMA instruction (one
+# rounding instead of two), MSVC doesn't. On Apple Silicon that changed the last bit of a frame's
+# time in the UTAU renderer, a frame came out voiced on one side and unvoiced on the other, and the
+# rest of the phrase was sung a few samples apart (English golden audio, macOS, Dec 2026).
+if(NOT MSVC)
+    add_compile_options(-ffp-contract=off)
+endif()
+
 # ON: the window loads the Vite dev server (hot reload while editing the UI).
 # OFF: the built UI is zipped and embedded in the executable.
 option(LABEL_UI_DEV_SERVER "Load the UI from the Vite dev server instead of embedding it" OFF)
