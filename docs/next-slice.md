@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 9 Dec 2026, early morning; refreshed 10 Dec 2026. A run reads only this file
+Written by the PC session, 9 Dec 2026, early morning; refreshed 11 Dec 2026. A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -44,8 +44,7 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      freed it while a render still used it); `tools/vocal-stress` finds such bugs with
      AddressSanitizer.
    - PR #41 (merged 8 Dec 2026): README and CONTRIBUTING written for a public repo; CLAUDE.md
-     shortened, its milestone log moved to `docs/history.md`. The repo is still private; the owner
-     decides when it goes public.
+     shortened, its milestone log moved to `docs/history.md`.
    - The owner's friend joined as a collaborator (8 Dec 2026) and built Label on a Mac for the first
      time (issue #42). PR #43 (merged 8 Dec 2026) fixed what that run found: the voice helper now
      ends on macOS and Linux, each helper pipe sends one message at a time, and the MP3 tests find
@@ -66,14 +65,23 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      all four recommendations: tempo changes along the song come into Vocal Pro (before the
      imports), our own ONNX Runtime from the `v1.32.0` tag with the package as fallback, voice
      changes per clip, English test voices suggested by Claude and OK'd by the owner.
-   - Vocal Pro started (9 Dec 2026), as open PRs waiting for the owner's review, not merged: #54
-     (step 1 for UTAU voices: a Sounds lane in the Vocal Editor to pick a note's sounds and move
-     where they start), #55 (the same lane for DiffSinger voices: move phonemes, spell a word), #56
-     (step 2: the Lyric sheet, the track's words one line per phrase, edited in place). Mention
-     them as open, never as merged.
-   Also set the brief's current milestone line to "Release 1.0 in progress (M7 done apart from
+   - Vocal Pro, merged 10-11 Dec 2026: #54 (step 1 for UTAU voices: a Sounds lane in the Vocal
+     Editor to pick a note's sounds and move where they start), #55 (the same lane for DiffSinger
+     voices: move phonemes, spell a word), #56 (step 2: the Lyric sheet, the track's words one line
+     per phrase, edited in place), #57 (step 4: a voice per clip), #58 (step 3: native English for
+     ARPAsing UTAU voices and English DiffSinger voices; UTAU sounds levelled), #59 (public-domain
+     demo songs in `tools/demos/songs.mjs`), #60 (step 5: DiffSinger auditions while dragging
+     notes), #64 (step 6: tempo changes along the song, with a tempo lane under the ruler).
+   - PR #61 (merged 10 Dec 2026): the 0.9.0 installer rebuilt with Vocal Pro steps 1-5 and its
+     changelog. PR #62 (merged 10 Dec 2026): contributors commit with noreply addresses only.
+   - The repo became public on 11 Dec 2026. PR #63 (merged 11 Dec 2026): CI builds Windows, Linux
+     and macOS and runs the unit tests on every push to `main` and every pull request.
+   - Issues #65 and #66 (open, 11 Dec 2026): the Mac contributor's reports. Two unit tests fail on
+     Apple Silicon (#65), and the first run of the app on a Mac (#66) works for playback, songs,
+     instruments and export, with fixes on the way. Mention them as open.
+   Also set the brief's current milestone line to "Vocal Pro in progress (M7 done apart from
    macOS)".
-   Done when: the heading date reads 9 Dec 2026 and nothing outside §3 changed.
+   Done when: the heading date reads 11 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
 
