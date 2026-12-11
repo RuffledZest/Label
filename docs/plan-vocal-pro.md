@@ -241,6 +241,16 @@ Runtime build now that its source is back.
     `tests/e2e/song-import-test.mjs` (UST, USTX into a song with clips, MIDI in 6/8, one undo
     step, it sings, a broken file).
 
+- **Step 9, the done-when (12 Dec 2026):** `tests/e2e/vocal-pro-test.mjs` runs it end to end: an
+  OpenUtau file (USTX) with a Japanese and an English part and a tempo change at bar 3 imports as
+  two vocal tracks with the voices it names (the synthetic test voices: `LabelTests
+  --make-test-voice-en` now writes the English one for the end-to-end suites too); both sing with
+  nothing missing; one sound is changed by hand in the Sounds lane's terms (the second さ sung with
+  し's sound); a line is rewritten through the Lyric sheet's command (`track.setLyricLine`); the
+  song exports; Save As and reopening keep the tempo map, voices, languages, the rewritten line
+  and the hand-picked sound. 16 checks.
+  - Measured on the test PC (Debug build, synthetic voices): import to sung 2.9 s, export 1.3 s.
+
 ## Not in Vocal Pro
 
 Pitch smart handles, vocal modes and AI retakes, GPU rendering, audio to notes (stage 5, "AI next"),
