@@ -1,16 +1,57 @@
 # ONNX Runtime 1.32.0 (MIT): runs DiffSinger's models, in the voice helper (LabelVoiceHost) only;
 # Label itself never loads it.
 #
-# For now this is Microsoft's official build, from NuGet (owner's decision, 6 Dec 2026): the source
-# repository (github.com/microsoft/onnxruntime) has been missing from GitHub since mid-November 2026,
-# so Label can't build it without telemetry yet (docs/plan-m6.md, step 1). Its telemetry is switched
-# off in the helper (engine/voicehost/Onnx.cpp). When the source is back, this module is replaced by
-# our own --no_telemetry build of the same version; the helper's code doesn't change.
+# Two ways to get it:
+# - Label's own build from source, with telemetry compiled out (Vocal Pro step 8): build it with
+#   tools/onnx/build-onnxruntime-windows.ps1 and configure with -DLABEL_ORT_BUILD=<its folder>.
+# - Otherwise Microsoft's official build, from NuGet (the default, and the fallback): its telemetry
+#   is switched off in the helper (engine/voicehost/Onnx.cpp).
+# The helper's code is the same for both.
 #
 # The package is fetched at configure time and checked against its SHA-256 (NuGet's own published
 # SHA-512 matched it on 6 Dec 2026). Only the headers, this platform's library and the notices are
 # unpacked from it.
 set(LABEL_ORT_VERSION 1.32.0)
+
+set(LABEL_ORT_BUILD "" CACHE PATH "Label's own ONNX Runtime build (a folder from tools/onnx/build-onnxruntime-*); empty: Microsoft's NuGet package")
+
+if(LABEL_ORT_BUILD)
+    if(WIN32)
+        set(library "${LABEL_ORT_BUILD}/lib/onnxruntime.dll")
+        set(LABEL_ORT_RUNTIME_NAME "onnxruntime.dll")
+    elseif(APPLE)
+        set(library "${LABEL_ORT_BUILD}/lib/libonnxruntime.dylib")
+        set(LABEL_ORT_RUNTIME_NAME "libonnxruntime.1.dylib")
+    else()
+        set(library "${LABEL_ORT_BUILD}/lib/libonnxruntime.so")
+        set(LABEL_ORT_RUNTIME_NAME "libonnxruntime.so.1")
+    endif()
+
+    foreach(needed "${library}" "${LABEL_ORT_BUILD}/include/onnxruntime_cxx_api.h" "${LABEL_ORT_BUILD}/LICENSE"
+                   "${LABEL_ORT_BUILD}/ThirdPartyNotices.txt" "${LABEL_ORT_BUILD}/BUILD-INFO.txt")
+        if(NOT EXISTS "${needed}")
+            message(FATAL_ERROR "LABEL_ORT_BUILD (${LABEL_ORT_BUILD}) has no ${needed}. Build it with tools/onnx/build-onnxruntime-windows.ps1, or leave LABEL_ORT_BUILD empty for Microsoft's package.")
+        endif()
+    endforeach()
+
+    file(STRINGS "${LABEL_ORT_BUILD}/BUILD-INFO.txt" _label_ort_info LIMIT_COUNT 2)
+    list(JOIN _label_ort_info " / " _label_ort_info)
+    message(STATUS "ONNX Runtime: Label's own build (${LABEL_ORT_BUILD}): ${_label_ort_info}")
+
+    add_library(label_onnxruntime SHARED IMPORTED GLOBAL)
+    set_target_properties(label_onnxruntime PROPERTIES
+        IMPORTED_LOCATION "${library}"
+        INTERFACE_INCLUDE_DIRECTORIES "${LABEL_ORT_BUILD}/include")
+    if(WIN32)
+        set_target_properties(label_onnxruntime PROPERTIES IMPORTED_IMPLIB "${LABEL_ORT_BUILD}/lib/onnxruntime.lib")
+    endif()
+
+    set(LABEL_ORT_RUNTIME "${library}" CACHE INTERNAL "")
+    set(LABEL_ORT_RUNTIME_NAME "${LABEL_ORT_RUNTIME_NAME}" CACHE INTERNAL "")
+    set(LABEL_ORT_NOTICES "${LABEL_ORT_BUILD}/LICENSE;${LABEL_ORT_BUILD}/ThirdPartyNotices.txt" CACHE INTERNAL "")
+    return()
+endif()
+
 set(LABEL_ORT_SHA256 a9150bc2992cbbb6722070da9910e1ffa989a8bfc67bdd5bb8e745ca755641db)
 set(LABEL_ORT_DIR "${CMAKE_BINARY_DIR}/_deps/onnxruntime-${LABEL_ORT_VERSION}")
 set(package "${LABEL_ORT_DIR}/Microsoft.ML.OnnxRuntime.${LABEL_ORT_VERSION}.nupkg")
