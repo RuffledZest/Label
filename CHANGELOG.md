@@ -24,7 +24,8 @@
   it. Clicking a track's header or one of its clips selects it (it's tinted), and a new track is
   selected as it's added. The round arm button is on instrument tracks too: armed tracks keep
   playing when you select another one, so several can play together. Audio Settings → MIDI →
-  "Selected track plays MIDI" turns the first part off, if you'd rather arm every track yourself.
+  "Selected track: Plays MIDI without arming" turns the first part off, if you'd rather arm every
+  track yourself.
 - **Play and record vocal tracks from a MIDI keyboard**: a selected (or armed) vocal track plays
   a soft tone for the notes you play on a MIDI keyboard or with musical typing (the voice can't
   sing a note before it's rendered), and Record or Capture MIDI writes them as notes for the voice

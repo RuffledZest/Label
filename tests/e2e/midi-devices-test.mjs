@@ -1,4 +1,4 @@
-// MIDI keyboards in Audio Settings (Audio Settings → MIDI → Keyboards): every MIDI keyboard or
+// MIDI keyboards in Audio Settings (Audio Settings → MIDI tab → Keyboards): every MIDI keyboard or
 // controller connected, each on or off, and "Look again" for one just plugged in. This PC may have
 // none, so the list part checks what's there; turning a keyboard off and on runs only when one is
 // connected, and puts it back as found (it's the user's real setting).
@@ -23,7 +23,11 @@ await app.evaluate("document.activeElement?.blur()");
 await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: ",", code: "Comma", windowsVirtualKeyCode: 188, modifiers: 2 });
 await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: ",", code: "Comma", windowsVirtualKeyCode: 188, modifiers: 2 });
 check("Audio Settings opens", await waitFor(async () => (await app.evaluate("document.querySelector('dialog[open] h2')?.textContent ?? null")) === "Audio Settings"));
-check("with a Keyboards row", await waitFor(async () => (await app.evaluate(`!!document.querySelector('dialog[open] .settings-keyboards')`)) === true));
+check("it opens on the Audio tab", await waitFor(async () => (await app.evaluate(`document.querySelector('dialog[open] [role=tab][aria-selected=true]')?.textContent ?? null`)) === "Audio"));
+check("the Audio tab has no MIDI rows", (await app.evaluate(`!!document.querySelector('dialog[open] .settings-keyboards')`)) === false);
+await app.evaluate(`[...document.querySelectorAll('dialog[open] [role=tab]')].find((t) => t.textContent === 'MIDI').click()`);
+check("the MIDI tab has a Keyboards row", await waitFor(async () => (await app.evaluate(`!!document.querySelector('dialog[open] #settings-panel-midi .settings-keyboards')`)) === true));
+check("and fits without scrolling", await app.evaluate(`(() => { const d = document.querySelector('dialog[open]'); return d.scrollHeight <= d.clientHeight + 1; })()`), await app.evaluate(`(() => { const d = document.querySelector('dialog[open]'); return d.scrollHeight + ' > ' + d.clientHeight; })()`));
 
 const shown = await app.evaluate(`JSON.stringify({
   boxes: document.querySelectorAll('dialog[open] .settings-keyboard-list input[type=checkbox]').length,
