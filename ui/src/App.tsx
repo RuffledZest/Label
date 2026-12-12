@@ -19,6 +19,7 @@ import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
 import { system } from "./settings/system";
 import { MusicalTyping } from "./transport/MusicalTyping";
+import { useCurrentTrack } from "./state/useCurrentTrack";
 import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal/VoiceTerms";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { songVoices } from "./vocal/voices";
@@ -56,7 +57,7 @@ export function App() {
   const closeTerms = useCallback(() => setTermsPath(null), []);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const openCredits = useCallback(() => setCreditsOpen(true), []);
-  /** Musical typing (Ctrl+K): the computer's keys play armed instrument tracks. */
+  /** Musical typing (Ctrl+K): the computer's keys play the current (or armed) instrument tracks. */
   const [musicalTyping, setMusicalTyping] = useState(false);
   const toggleMusicalTyping = useCallback(() => setMusicalTyping((m) => !m), []);
   useEffect(() => onVoiceTermsRequest(setTermsPath), []);
@@ -114,6 +115,7 @@ export function App() {
   // state arrives: a paste selects its clips from the reply, before the state that contains them.
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
+  const [currentTrack, chooseTrack] = useCurrentTrack(project, selection);
   useEffect(() => {
     if (!project || !selectionRef.current.length) return;
     const live = new Set(project.tracks.flatMap((t) => t.clips.map((c) => c.id)));
@@ -153,7 +155,8 @@ export function App() {
       <TransportBar project={project} actions={actions} hasSelection={selection.length > 0} mixerOpen={mixerOpen}
         assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((a) => !a)} />
 
-      <Arrange project={project} selection={selection} onSelect={setSelection} onNotice={setNotice} instrumentPresets={presets}
+      <Arrange project={project} selection={selection} onSelect={setSelection} currentTrack={currentTrack} onChooseTrack={chooseTrack}
+        onNotice={setNotice} instrumentPresets={presets}
         instrumentPlugins={knownPlugins.filter((p) => p.instrument)}
         onImport={actions.importAudio}
         onOpenSong={actions.open}
@@ -186,7 +189,7 @@ export function App() {
           {describeAudio(audio)}
         </button>
         <span className="status-spacer" />
-        <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={project.tracks.some((t) => t.kind === "instrument" && t.armed)} />
+        <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={project.tracks.some((t) => t.kind === "instrument" && t.live)} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
         <span className="status-hint">Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move</span>
         <button type="button" className="status-shortcuts" onClick={openShortcuts} title="Every keyboard shortcut (? or F1)">
