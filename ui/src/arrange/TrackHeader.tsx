@@ -10,7 +10,20 @@ const MAX_DB = 6;
 
 const formatDb = (db: number) => (db <= MIN_DB ? "−∞" : `${db > 0 ? "+" : db < 0 ? "−" : ""}${Math.abs(db).toFixed(1)}`);
 
-export function TrackHeader({ track, inputs, onNotice }: { track: TrackState; inputs: InputState[]; onNotice: (message: string) => void }) {
+export function TrackHeader({
+  track,
+  inputs,
+  onNotice,
+  current = false,
+  onChoose,
+}: {
+  track: TrackState;
+  inputs: InputState[];
+  onNotice: (message: string) => void;
+  /** The track the user is on (state/currentTrack.ts): highlighted; an instrument plays MIDI. */
+  current?: boolean;
+  onChoose?: (id: string) => void;
+}) {
   const [renaming, setRenaming] = useState(false);
   // While the fader is held, show the local value; send once on release (one undo step).
   const [volume, setVolume] = useState<number | null>(null);
@@ -22,6 +35,8 @@ export function TrackHeader({ track, inputs, onNotice }: { track: TrackState; in
     <div
       className="track-header"
       data-kind={track.kind}
+      data-current={current}
+      onPointerDown={() => onChoose?.(track.id)}
       data-recording-row={track.kind === "audio" && (track.armed || !!track.input)}
       style={{ "--track-colour": track.colour } as React.CSSProperties}
     >
@@ -56,13 +71,24 @@ export function TrackHeader({ track, inputs, onNotice }: { track: TrackState; in
       </div>
 
       <div className="track-controls">
-        {track.kind === "audio" && (
+        {(track.kind === "audio" || track.kind === "instrument") && (
           <button
             type="button"
             className="toggle toggle-arm"
             aria-pressed={!!track.armed}
             aria-label={`Arm ${track.name} for recording`}
-            title={track.armed ? "Armed: records when you press Record (R)" : "Arm for recording"}
+            data-live={track.kind === "instrument" && !track.armed && !!track.live}
+            title={
+              track.kind === "instrument"
+                ? track.armed
+                  ? "Armed: plays your MIDI keyboard (or musical typing, Ctrl+K) and records it when you press Record (R)"
+                  : track.live
+                    ? "Selected, so it plays your MIDI keyboard and musical typing (Ctrl+K) and records with R. Click to keep it armed when you select another track."
+                    : "Arm to play it from a MIDI keyboard or musical typing (Ctrl+K), and to record"
+                : track.armed
+                  ? "Armed: records when you press Record (R)"
+                  : "Arm for recording"
+            }
             onClick={() =>
               send({ type: "track.setArm", id: track.id, on: !track.armed }).then((r) => {
                 if (!r.ok) onNotice(r.error);

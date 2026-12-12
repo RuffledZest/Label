@@ -19,6 +19,15 @@
 - The mixer opens taller, so its faders have room (their M and S buttons were cut off in an
   800-pixel-high window). The Vocal Editor's title names the track only when the clip has a name
   of its own.
+- **Play and record from a MIDI keyboard**: the selected instrument track plays whatever MIDI
+  keyboard is connected, and Record (R) writes what you play into a MIDI clip on it, without arming
+  it. Clicking a track's header or one of its clips selects it (it's tinted), and a new track is
+  selected as it's added. The round arm button is on instrument tracks too: armed tracks keep
+  playing when you select another one, so several can play together. Audio Settings → MIDI →
+  "Selected track plays MIDI" turns the first part off, if you'd rather arm every track yourself.
+- **Musical typing** (Ctrl+K, or Edit → Musical Typing): the computer's keys play the selected (or
+  armed) instrument tracks, A to K the white keys and W E T Y U O P the black ones; Z/X change the octave, C/V the
+  velocity. The status bar shows it's on; letter shortcuts wait until it's off.
 - **File → Song Credits**: every voice the song sings with, from the voices' own credits files, to
   copy or save next to a release.
 

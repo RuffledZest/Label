@@ -35,6 +35,9 @@ type Props = {
   /** Selected clip ids, the most recently clicked last. */
   selection: string[];
   onSelect: (ids: string[]) => void;
+  /** The track the user is on (state/currentTrack.ts), and choosing one from its header. */
+  currentTrack: string | null;
+  onChooseTrack: (id: string) => void;
   onNotice: (message: string) => void;
   instrumentPresets: InstrumentPreset[];
   /** Third-party instruments (VST3) for the + Track menu. */
@@ -51,7 +54,7 @@ type Marquee = { x0: number; y0: number; x1: number; y1: number; base: string[];
 
 const MAGNET_PX = 10; // a dragged edge this close to another clip's edge sticks to it
 
-export function Arrange({ project, selection, onSelect, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong }: Props) {
+export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
   const [view, setView] = useState({ left: 0, width: 800 });
@@ -398,7 +401,7 @@ export function Arrange({ project, selection, onSelect, onNotice, instrumentPres
         <div className="arrange-headers">
           {tracks.map((track) => (
             <div key={track.id} className="track-rows">
-              <TrackHeader track={track} inputs={project.inputs} onNotice={onNotice} />
+              <TrackHeader track={track} inputs={project.inputs} onNotice={onNotice} current={track.id === currentTrack} onChoose={onChooseTrack} />
               {track.automation.lanes
                 .filter((lane) => lane.shown)
                 .map((lane, i) => (

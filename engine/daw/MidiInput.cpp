@@ -1,0 +1,122 @@
+#include "daw/MidiInput.h"
+#include "daw/Instruments.h"
+#include "daw/Sends.h"
+
+namespace label::midiinput
+{
+
+namespace
+{
+    constexpr const char* mergedId = "all_midi_in"; // Tracktion's "All MIDI Ins"
+
+    te::MidiInputDevice* merged (te::Engine& engine)
+    {
+        for (auto& d : engine.getDeviceManager().getMidiInDevices())
+            if (d != nullptr && d->getDeviceID() == mergedId)
+                return d.get();
+        return nullptr;
+    }
+
+    te::InputDeviceInstance* mergedInstance (te::Edit& edit)
+    {
+        for (auto* instance : edit.getAllInputDevices())
+            if (instance->getInputDevice().getDeviceID() == mergedId)
+                return instance;
+        return nullptr;
+    }
+}
+
+void prepare (te::Engine& engine)
+{
+    auto* device = merged (engine);
+
+    // Tracktion builds its MIDI device list on a rescan, which Label's start doesn't get (the
+    // list stays empty until one): ask for it. It arrives a moment later, on the message thread.
+    if (device == nullptr)
+    {
+        engine.getDeviceManager().rescanMidiDeviceList();
+        return;
+    }
+
+    if (! device->isEnabled())
+        device->setEnabled (true);
+
+    // Heard while armed (Tracktion's "automatic"), as audio inputs are.
+    if (device->getMonitorMode() != te::InputDevice::MonitorMode::automatic)
+        device->setMonitorMode (te::InputDevice::MonitorMode::automatic);
+}
+
+juce::StringArray deviceNames (te::Engine& engine)
+{
+    juce::StringArray names;
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+        if (d != nullptr && d->getDeviceType() == te::InputDevice::physicalMidiDevice && d->isEnabled())
+            names.add (d->getName());
+    return names;
+}
+
+bool takesMidi (te::AudioTrack& track)
+{
+    // Vocal tracks sing rendered phrases, so a live note would be silent: not yet.
+    return instruments::kindOf (track) == "instrument" && ! sends::isBus (track);
+}
+
+bool isArmed (te::AudioTrack& track)
+{
+    auto* instance = mergedInstance (track.edit);
+    return instance != nullptr && instance->getTargets().contains (track.itemID) && instance->isRecordingEnabled (track.itemID);
+}
+
+bool setArmed (te::AudioTrack& track, bool armed)
+{
+    if (! takesMidi (track))
+        return ! armed;
+
+    prepare (track.edit.engine);
+
+    // The edit makes an instance for a device once it's enabled.
+    if (mergedInstance (track.edit) == nullptr)
+    {
+        track.edit.engine.getDeviceManager().dispatchPendingUpdates();
+        track.edit.dispatchPendingUpdatesSynchronously();
+    }
+
+    auto* instance = mergedInstance (track.edit);
+    if (instance == nullptr)
+        return ! armed;
+
+    if (! armed)
+    {
+        if (instance->getTargets().contains (track.itemID))
+            (void) instance->removeTarget (track.itemID, nullptr);   // arming isn't an undoable edit
+        return true;
+    }
+
+    // Many tracks at once: moveToTrack false keeps the others connected.
+    if (! instance->getTargets().contains (track.itemID))
+        if (! instance->setTarget (track.itemID, false, nullptr).has_value())
+            return false;
+
+    instance->setRecordingEnabled (track.itemID, true);
+    return true;
+}
+
+void playNote (te::Engine& engine, int note, float velocity)
+{
+    auto* device = merged (engine);
+    if (device == nullptr || note < 0 || note > 127)
+        return;
+
+    if (velocity > 0)
+        device->keyboardState.noteOn (1, note, juce::jlimit (0.01f, 1.0f, velocity));
+    else
+        device->keyboardState.noteOff (1, note, 0.0f);
+}
+
+void releaseAll (te::Engine& engine)
+{
+    if (auto* device = merged (engine))
+        device->keyboardState.allNotesOff (1);
+}
+
+} // namespace label::midiinput

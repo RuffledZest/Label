@@ -1,0 +1,37 @@
+// Musical typing (ui/src/transport/typingKeys.ts): which key plays which note, the octave and
+// velocity keys, and which keys the mode leaves alone. Run: node --test tests/ui
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { applyControl, DEFAULT_TYPING, noteFor, octaveName, takesKey } from "../../ui/src/transport/typingKeys.ts";
+
+test("the home row is the white keys from C, the row above the black ones", () => {
+  assert.equal(noteFor("KeyA", DEFAULT_TYPING), 60);   // middle C
+  assert.equal(noteFor("KeyW", DEFAULT_TYPING), 61);
+  assert.equal(noteFor("KeyD", DEFAULT_TYPING), 64);
+  assert.equal(noteFor("KeyK", DEFAULT_TYPING), 72);
+  assert.equal(noteFor("Quote", DEFAULT_TYPING), 77);
+  assert.equal(noteFor("KeyQ", DEFAULT_TYPING), null);
+  assert.equal(noteFor("Quote", { octave: 9, velocity: 100 }), null);   // 137: past 127
+});
+
+test("Z/X move an octave, C/V change the velocity, within range", () => {
+  assert.equal(applyControl("KeyZ", DEFAULT_TYPING).octave, 3);
+  assert.equal(applyControl("KeyX", DEFAULT_TYPING).octave, 5);
+  assert.equal(applyControl("KeyZ", { octave: -1, velocity: 100 }).octave, -1);
+  assert.equal(applyControl("KeyV", DEFAULT_TYPING).velocity, 120);
+  assert.equal(applyControl("KeyV", { octave: 4, velocity: 120 }).velocity, 127);
+  assert.equal(applyControl("KeyC", { octave: 4, velocity: 10 }).velocity, 1);
+  assert.equal(octaveName(applyControl("KeyX", DEFAULT_TYPING)), "C5");
+});
+
+test("only plain note and control keys are taken; shortcuts with Ctrl, Alt or Meta aren't", () => {
+  const key = (code: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; metaKey: boolean }> = {}) =>
+    takesKey({ code, ctrlKey: false, altKey: false, metaKey: false, ...mods });
+  assert.equal(key("KeyS"), true);
+  assert.equal(key("KeyZ"), true);
+  assert.equal(key("KeyS", { ctrlKey: true }), false);    // Ctrl+S saves
+  assert.equal(key("KeyK", { ctrlKey: true }), false);    // Ctrl+K turns the mode off
+  assert.equal(key("Space"), false);                      // play
+  assert.equal(key("KeyR"), false);                       // record
+  assert.equal(key("KeyA", { altKey: true }), false);
+});

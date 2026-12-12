@@ -356,6 +356,11 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* The current track (state/currentTrack.ts): a quiet tint, as a selected row. */
+.track-header[data-current="true"] {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
 .track-colour {
   position: absolute;
   left: 0;
@@ -849,6 +854,12 @@
   background: var(--signal-clip);
   border-color: var(--signal-clip);
   color: #1f0504;
+}
+
+/* Playing MIDI because it's the current track, not armed: the arm colour as an outline. */
+.toggle-arm[data-live="true"] {
+  border-color: var(--signal-clip);
+  color: var(--signal-clip);
 }
 
 .toggle-monitor {

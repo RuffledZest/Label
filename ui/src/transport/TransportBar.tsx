@@ -62,6 +62,8 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
             { label: "Delete", shortcut: "Del", disabled: !hasSelection, onSelect: actions.deleteClip },
             { separator: true },
             { label: "Select All Clips", shortcut: "Ctrl+A", onSelect: actions.selectAll },
+            { separator: true },
+            { label: "Musical Typing", shortcut: "Ctrl+K", onSelect: actions.musicalTyping },
           ]}
         />
       </nav>

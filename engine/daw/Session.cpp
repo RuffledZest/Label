@@ -12,6 +12,7 @@
 #include "vocal/core/VocalScore.h"
 #include "vocal/core/VoiceTerms.h"
 #include "vocal/core/ScoreImport.h"
+#include "daw/MidiInput.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -101,6 +102,10 @@ Session::Session (DawEngine& d, Emit e)
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
 
+    // MIDI keyboards: Tracktion lists its MIDI inputs only after a rescan (daw/MidiInput.h).
+    midiinput::prepare (d.getEngine());
+    d.getEngine().getDeviceManager().addChangeListener (this);
+
     // The chat panel's assistant: tools run through the same runner as ai.beginTurn/ai.call.
     agent = std::make_unique<ai::Agent> (ai::Agent::Host {
         [this] (const juce::String& asked, const juce::var& focus)
@@ -182,6 +187,7 @@ Session::~Session()
 {
     *alive = false;
     isolation::setCrashListener (nullptr);
+    daw.getEngine().getDeviceManager().removeChangeListener (this);
     importThread.removeAllJobs (false, 30000); // let a copy in progress finish (no half-copied files)
     stopTimer();
     cancelPendingUpdate();
@@ -226,6 +232,8 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     }
 
     project = std::move (newProject);
+    midiArmed.clear();
+    midiCurrent = {};
 
     auto& edit = project->getEdit();
 
@@ -238,6 +246,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     edit.playInStopEnabled = true; // keep the graph running when stopped, so notes can be auditioned
     edit.getTransport().ensureContextAllocated();
     attachMeter();
+    syncMidiInput();
 
     // The assistant's chat about this song (a request still running for the last one stops).
     if (agent != nullptr)
@@ -1025,6 +1034,56 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         exporter.cancel();
         return reply (ok());
+    }
+
+    // Musical typing and the on-screen keyboard: a note on the merged MIDI input, as if played
+    // on a keyboard (daw/MidiInput.h). Armed instrument tracks play it and record it.
+    if (type == "midi.note")
+    {
+        midiinput::playNote (daw.getEngine(), (int) number (c["note"], -1.0), (float) number (c["velocity"], 0.0));
+        return reply (ok());
+    }
+
+    if (type == "midi.releaseAll")
+    {
+        midiinput::releaseAll (daw.getEngine());
+        return reply (ok());
+    }
+
+    if (type == "midi.setCurrentTrack")
+    {
+        // The track the user is on (its header or one of its clips clicked): it plays the MIDI
+        // inputs if the setting is on. Not an edit, nothing to undo.
+        midiCurrent = te::EditItemID::fromVar (c["id"]);
+        syncMidiInput();
+        triggerAsyncUpdate();
+        return reply (ok());
+    }
+
+    if (type == "midi.settings" || type == "midi.set")
+    {
+        if (type == "midi.set" && c.hasProperty ("followSelection"))
+        {
+            daw.getSettings().setValue ("midiFollowsSelection", (bool) c["followSelection"]);
+            daw.getSettings().saveIfNeeded();
+            syncMidiInput();
+            triggerAsyncUpdate();
+        }
+        return reply (ok ({ { "followSelection", midiFollowsSelection() } }));
+    }
+
+    if (type == "midi.devices")
+    {
+        // Every MIDI input Tracktion has (the merged one too), for diagnosis and settings.
+        if ((bool) c["rescan"])
+            daw.getEngine().getDeviceManager().rescanMidiDeviceList();
+
+        juce::Array<juce::var> all;
+        for (auto& d : daw.getEngine().getDeviceManager().getMidiInDevices())
+            if (d != nullptr)
+                all.add (object ({ { "id", d->getDeviceID() }, { "name", d->getName() }, { "type", (int) d->getDeviceType() },
+                                   { "enabled", d->isEnabled() } }));
+        return reply (ok ({ { "devices", juce::var (midiinput::deviceNames (daw.getEngine())) }, { "inputs", all } }));
     }
 
     if (type == "app.reveal")
@@ -3673,6 +3732,13 @@ juce::var Session::snapshot()
             d->setProperty ("armed", recording::isArmed (*track));
             d->setProperty ("monitor", recording::isMonitoring (*track));
         }
+        else if (midiinput::takesMidi (*track))
+        {
+            // Armed for MIDI by the user; "live" also when it plays the inputs because it's the
+            // current track (Session::syncMidiInput).
+            description.getDynamicObject()->setProperty ("armed", midiArmed.contains (track->itemID));
+            description.getDynamicObject()->setProperty ("live", midiinput::isArmed (*track));
+        }
 
         if (vocals::isVocal (*track))
             description.getDynamicObject()->setProperty ("vocal", describeVocal (*track));
@@ -3784,6 +3850,10 @@ void Session::handleAsyncUpdate()
     if (! recordedClips.empty())
         foldRecordings();
 
+    // MIDI input follows the current track; a click on another one while recording waited
+    // until now. (Cheap: nothing changes unless something should.)
+    syncMidiInput();
+
     pluginWindows.closeOrphans();
     updateVocals();
     songend::sync (project->getEdit());
@@ -3866,8 +3936,61 @@ void Session::playbackContextChanged()
 }
 
 //==============================================================================
+void Session::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    midiinput::prepare (daw.getEngine());
+    syncMidiInput();
+}
+
+bool Session::midiFollowsSelection() const
+{
+    return daw.getSettings().getBoolValue ("midiFollowsSelection", true);
+}
+
+void Session::syncMidiInput (bool evenWhileRecording)
+{
+    if (project == nullptr)
+        return;
+
+    // Clicking another track while recording doesn't move the recording (no take is cut off or
+    // started half-way): that waits until the recording lands (foldRecordings). Arming does.
+    if (! evenWhileRecording && project->getEdit().getTransport().isRecording())
+        return;
+
+    const auto follows = midiFollowsSelection();
+
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+    {
+        if (! midiinput::takesMidi (*track))
+            continue;
+
+        const auto wanted = midiArmed.contains (track->itemID) || (follows && track->itemID == midiCurrent);
+        if (wanted != midiinput::isArmed (*track))
+            (void) midiinput::setArmed (*track, wanted);
+    }
+}
+
 juce::var Session::armTrack (te::AudioTrack& track, bool on)
 {
+    // Instrument tracks take MIDI from every keyboard (daw/MidiInput.h): no device to open.
+    if (midiinput::takesMidi (track))
+    {
+        if (on)
+            midiArmed.addIfNotAlreadyThere (track.itemID);
+        else
+            midiArmed.removeAllInstancesOf (track.itemID);
+
+        syncMidiInput (true);
+        triggerAsyncUpdate();
+
+        if (on && ! midiinput::isArmed (track))
+        {
+            midiArmed.removeAllInstancesOf (track.itemID);
+            return fail ("Label's MIDI input isn't ready yet. Try again in a moment.");
+        }
+        return ok();
+    }
+
     if (! on)
     {
         recording::setArmed (track, false);
@@ -3960,7 +4083,7 @@ juce::var Session::record()
 
     bool anyArmed = false;
     for (auto* track : te::getAudioTracks (edit))
-        anyArmed = anyArmed || recording::isArmed (*track);
+        anyArmed = anyArmed || recording::isArmed (*track) || midiinput::isArmed (*track);
 
     if (! anyArmed)
         return fail ("Arm a track first: the round button on its header.", "nothingArmed");
@@ -4009,9 +4132,14 @@ void Session::recordingFinished (te::InputDeviceInstance&, te::EditItemID target
 {
     std::erase_if (recordingTakes, [&] (const LiveTake& take) { return take.track == target; });
 
-    // Named like their files ("Vocal Take 2"), not Tracktion's "Vocal Recording 2".
+    // Named like their files ("Vocal Take 2"), not Tracktion's "Vocal Recording 2"; a MIDI
+    // recording after its track, as a new MIDI clip is.
     for (auto* clip : clips)
     {
+        if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+            if (auto* track = midi->getTrack())
+                midi->setName (track->getName());
+
         if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
         {
             wave->setName (wave->getSourceFileReference().getFile().getFileNameWithoutExtension());
