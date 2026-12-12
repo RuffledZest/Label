@@ -19,6 +19,7 @@ import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
 import { system } from "./settings/system";
 import { MusicalTyping } from "./transport/MusicalTyping";
+import { MidiActivity } from "./transport/MidiActivity";
 import { useCurrentTrack } from "./state/useCurrentTrack";
 import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal/VoiceTerms";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
@@ -36,6 +37,8 @@ export function App() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [recoveryHandled, setRecoveryHandled] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The tab Audio Settings opens on (the MIDI light opens MIDI). */
+  const [settingsTab, setSettingsTab] = useState<"audio" | "midi">("audio");
   const [exportOpen, setExportOpen] = useState(false);
   const openExport = useCallback(() => setExportOpen(true), []);
   const [editorClipId, setEditorClipId] = useState<string | null>(null);
@@ -84,7 +87,14 @@ export function App() {
     [report],
   );
 
-  const openAudioSettings = useCallback(() => setSettingsOpen(true), []);
+  const openAudioSettings = useCallback(() => {
+    setSettingsTab("audio");
+    setSettingsOpen(true);
+  }, []);
+  const openMidiSettings = useCallback(() => {
+    setSettingsTab("midi");
+    setSettingsOpen(true);
+  }, []);
   const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openAbout, openCredits, toggleMusicalTyping });
 
   useEffect(() => {
@@ -188,6 +198,7 @@ export function App() {
           <span className="status-dot" data-ok={audio !== null} aria-hidden="true" />
           {describeAudio(audio)}
         </button>
+        <MidiActivity onOpen={openMidiSettings} />
         <span className="status-spacer" />
         <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={project.tracks.some((t) => (t.kind === "instrument" || t.kind === "vocal") && t.live)} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
@@ -240,7 +251,7 @@ export function App() {
         </Dialog>
       )}
 
-      {settingsOpen && <AudioSettings onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <AudioSettings initialTab={settingsTab} onClose={() => setSettingsOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {aboutOpen && <AboutDialog app={identity} onClose={() => setAboutOpen(false)} onNotice={setNotice} />}
       {pluginsOpen && <PluginsDialog plugins={knownPlugins} onPluginsChanged={setKnownPlugins} onClose={() => setPluginsOpen(false)} />}

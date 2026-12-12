@@ -168,6 +168,47 @@ dd {
   background: var(--signal-ok);
 }
 
+.status-midi {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .status-midi:hover {
+    background: var(--surface-3);
+    color: var(--text-muted);
+  }
+}
+
+.status-midi:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+/* Dim until a note comes in; lights at once, fades out over the next 160 ms. */
+.status-midi-light {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  transition: background-color 160ms ease-out;
+}
+
+.status-midi-light[data-on="true"] {
+  background: var(--signal-ok);
+  transition: none;
+}
+
 .status-spacer {
   flex: 1;
 }

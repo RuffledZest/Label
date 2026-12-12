@@ -11,13 +11,13 @@ const SYSTEM = "__system__";
 
 const kHz = (rate: number) => `${(rate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
 
-export function AudioSettings({ onClose }: { onClose: () => void }) {
+export function AudioSettings({ onClose, initialTab = "audio" }: { onClose: () => void; initialTab?: "audio" | "midi" }) {
   const [options, setOptions] = useState<AudioOptions | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   /** Audio (devices, buffer) or MIDI (keyboards, recording, quantize, key to sound). */
-  const [tab, setTab] = useState<"audio" | "midi">("audio");
+  const [tab, setTab] = useState<"audio" | "midi">(initialTab);
 
   const refresh = useCallback(async () => {
     const reply = await send({ type: "audio.options" });
