@@ -109,3 +109,29 @@ TEST_CASE ("MIDI input: typed notes go to the merged input, and all of them can 
     CHECK (listener.notes[1] == std::pair (64, true));
     CHECK (listener.notes[2] == std::pair (60, false));
 }
+
+TEST_CASE ("MIDI input: quantize grids by name, and snapping to them")
+{
+    CHECK (juce::String (midiinput::gridFor ("1/16").tracktion) == "1/4 beat");   // a quarter of a beat
+    CHECK (midiinput::gridFor ("1/8t").beats == doctest::Approx (1.0 / 3.0));
+    CHECK (juce::String (midiinput::gridFor ("nonsense").name) == "off");
+    CHECK (midiinput::grids().size() == 6);
+
+    CHECK (midiinput::snap (2.3, midiinput::gridFor ("off")) == doctest::Approx (2.3));
+    CHECK (midiinput::snap (2.3, midiinput::gridFor ("1/4")) == doctest::Approx (2.0));
+    CHECK (midiinput::snap (2.6, midiinput::gridFor ("1/4")) == doctest::Approx (3.0));
+    CHECK (midiinput::snap (2.3, midiinput::gridFor ("1/8")) == doctest::Approx (2.5));
+    CHECK (midiinput::snap (2.3, midiinput::gridFor ("1/8t")) == doctest::Approx (7.0 / 3.0));
+    CHECK (midiinput::snap (0.1, midiinput::gridFor ("1/16")) == doctest::Approx (0.0));
+
+    // Every grid divides a beat, so a snapped start never falls before the beat it was played in.
+    for (const auto& g : midiinput::grids())
+        if (g.beats > 0)
+            CHECK (std::fmod (1.0, g.beats) == doctest::Approx (0.0).epsilon (1e-9));
+}
+
+TEST_CASE ("MIDI input: setting a grid without a merged input does nothing (and doesn't crash)")
+{
+    midiinput::setQuantise (engine(), "1/16");
+    midiinput::setQuantise (engine(), "off");
+}

@@ -107,6 +107,7 @@ Session::Session (DawEngine& d, Emit e)
     // MIDI keyboards: Tracktion lists its MIDI inputs only after a rescan (daw/MidiInput.h).
     midiinput::prepare (d.getEngine());
     midiinput::setRecordingMode (d.getEngine(), midiRecordingMode());
+    midiinput::setQuantise (d.getEngine(), midiQuantise());
     vocal::LiveTone::setLiveSources (midiinput::liveSources (d.getEngine()));
     d.getEngine().getDeviceManager().addChangeListener (this);
 
@@ -1091,7 +1092,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             midiinput::setRecordingMode (daw.getEngine(), mode);
         }
 
-        return reply (ok ({ { "followSelection", midiFollowsSelection() }, { "recording", midiRecordingMode() } }));
+        if (type == "midi.set" && c.hasProperty ("quantise"))
+        {
+            const auto name = c["quantise"].toString();
+            if (juce::String (midiinput::gridFor (name).name) != name)
+                return reply (fail ("Quantize to off, 1/4, 1/8, 1/8t, 1/16 or 1/32."));
+
+            daw.getSettings().setValue ("midiQuantise", name);
+            daw.getSettings().saveIfNeeded();
+            midiinput::setQuantise (daw.getEngine(), name);
+        }
+
+        return reply (ok ({ { "followSelection", midiFollowsSelection() }, { "recording", midiRecordingMode() }, { "quantise", midiQuantise() } }));
     }
 
     if (type == "midi.devices")
@@ -4007,8 +4019,14 @@ void Session::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     midiinput::prepare (daw.getEngine());
     midiinput::setRecordingMode (daw.getEngine(), midiRecordingMode());
+    midiinput::setQuantise (daw.getEngine(), midiQuantise());
     vocal::LiveTone::setLiveSources (midiinput::liveSources (daw.getEngine())); // keyboards come and go
     syncMidiInput();
+}
+
+juce::String Session::midiQuantise() const
+{
+    return midiinput::gridFor (daw.getSettings().getValue ("midiQuantise", "off")).name;
 }
 
 juce::String Session::midiRecordingMode() const
@@ -4036,19 +4054,30 @@ juce::var Session::captureMidi()
     if (targets.isEmpty())
         return fail ("Select or arm an instrument or vocal track to capture into.", "noTrack");
 
-    // The clip runs from the beat at or before the first note to the beat after the last one ends.
+    // In beats, each note's start on the grid when quantize on input is on (as a recording's are:
+    // to the nearest step), its length as played.
     auto& tempo = edit.tempoSequence;
     const auto beatsAt = [&] (double t) { return tempo.toBeats (tracktion::TimePosition::fromSeconds (juce::jmax (0.0, t))).inBeats(); };
+    const auto grid = midiinput::gridFor (midiQuantise());
 
-    double first = notes.front().start, last = 0;
+    struct Placed { int pitch; double start, length; int velocity; };
+    std::vector<Placed> placed;
     for (const auto& n : notes)
     {
-        first = juce::jmin (first, n.start);
-        last = juce::jmax (last, n.start + n.length);
+        const auto played = beatsAt (n.start);
+        placed.push_back ({ n.pitch, juce::jmax (0.0, midiinput::snap (played, grid)), juce::jmax (0.01, beatsAt (n.start + n.length) - played), n.velocity });
     }
 
-    const auto startBeat = std::floor (beatsAt (first) + 1.0e-6);
-    const auto endBeat = juce::jmax (startBeat + 1.0, std::ceil (beatsAt (last) - 1.0e-6));
+    // The clip runs from the beat at or before the first note to the beat after the last one ends.
+    auto first = placed.front().start, last = 0.0;
+    for (const auto& p : placed)
+    {
+        first = juce::jmin (first, p.start);
+        last = juce::jmax (last, p.start + p.length);
+    }
+
+    const auto startBeat = std::floor (first + 1.0e-6);
+    const auto endBeat = juce::jmax (startBeat + 1.0, std::ceil (last - 1.0e-6));
     const tracktion::TimeRange range { tempo.toTime (tracktion::BeatPosition::fromBeats (startBeat)),
                                        tempo.toTime (tracktion::BeatPosition::fromBeats (endBeat)) };
 
@@ -4064,13 +4093,9 @@ juce::var Session::captureMidi()
             continue;
 
         auto& sequence = clip->getSequence();
-        for (const auto& n : notes)
-        {
-            const auto from = beatsAt (n.start) - startBeat;
-            const auto to = beatsAt (n.start + n.length) - startBeat;
-            sequence.addNote (n.pitch, tracktion::BeatPosition::fromBeats (juce::jmax (0.0, from)),
-                              tracktion::BeatDuration::fromBeats (juce::jmax (0.01, to - from)), n.velocity, 0, &um);
-        }
+        for (const auto& p : placed)
+            sequence.addNote (p.pitch, tracktion::BeatPosition::fromBeats (juce::jmax (0.0, p.start - startBeat)),
+                              tracktion::BeatDuration::fromBeats (p.length), p.velocity, 0, &um);
         ids.add (idOf (*clip));
     }
 

@@ -56,4 +56,27 @@ void releaseAll (te::Engine&);
 void setRecordingMode (te::Engine&, const juce::String& mode);
 juce::String recordingMode (te::Engine&);
 
+/** Quantize on input: recorded (and captured) notes snap to a grid as they come in. Label's names
+    for the grids, as the settings keep them: "off" (as played, the default), "1/4", "1/8", "1/8t"
+    (eighth-note triplets), "1/16", "1/32"; fractions of a quarter note. */
+struct Grid
+{
+    const char* name;      // Label's ("1/16")
+    const char* tracktion; // Tracktion's QuantisationType name ("1/4 beat": a quarter of a beat)
+    double beats;          // grid step in quarter-note beats (0: off)
+};
+
+/** The grid for a name; unknown names are "off". */
+Grid gridFor (const juce::String& name);
+
+/** Every grid, in the order the setting lists them. */
+const std::vector<Grid>& grids();
+
+/** Sets the grid on the merged input (Tracktion snaps note-ons to the nearest step and note-offs up
+    to the next one while recording). */
+void setQuantise (te::Engine&, const juce::String& name);
+
+/** A time in beats on the grid (unchanged when the grid is off). */
+double snap (double beats, const Grid&);
+
 } // namespace label::midiinput
