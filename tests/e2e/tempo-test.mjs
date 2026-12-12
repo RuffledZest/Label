@@ -186,7 +186,7 @@ check("undo brings it back", JSON.stringify(tempos(s)) === JSON.stringify([[0, 1
 
 // ---- The + adds a change at the playhead ------------------------------------------------------
 await seek(2);
-const plus = await rectOf(".tempo-add");
+const plus = await rectOf('[data-row="tempo"] .tempo-add');
 await click(plus.left + plus.width / 2, plus.top + plus.height / 2);
 s = await state();
 check("+ adds a change at the playhead (beat 4), at the tempo playing there", JSON.stringify(tempos(s)) === JSON.stringify([[0, 120], [4, 120], [12, 61]]), JSON.stringify(tempos(s)));

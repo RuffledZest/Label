@@ -2,6 +2,8 @@ import { useMemo, useRef } from "react";
 import { send } from "../bridge/client";
 import type { Command, ProjectState } from "../bridge/protocol";
 import { transport } from "./transport";
+import { addMarkerAtPlayhead } from "../arrange/MarkerLane";
+import { markerFrom } from "../arrange/markers";
 
 export type SwitchCommand = Extract<Command, { type: "project.new" | "project.open" }>;
 
@@ -149,7 +151,25 @@ export function useActions(deps: Deps) {
         transport.setLocal({ position: 0 });
         send({ type: "transport.seek", time: 0 });
       },
+      /** A marker at the playhead (on the nearest beat), its name field open. */
+      addMarker: () => {
+        const p = d().project;
+        if (!p) return;
+        addMarkerAtPlayhead({ bpm: p.bpm, timeSignature: p.timeSignature, tempos: p.tempos, meters: p.timeSignatures }, (message) =>
+          d().report({ ok: false, error: message }),
+        );
+      },
+      /** The playhead to the previous / next marker (nothing there: stays). */
+      previousMarker: () => jumpToMarker(-1),
+      nextMarker: () => jumpToMarker(1),
     };
+
+    function jumpToMarker(direction: 1 | -1) {
+      const marker = markerFrom(d().project?.markers ?? [], transport.positionNow(), direction);
+      if (!marker) return;
+      transport.setLocal({ position: marker.time });
+      send({ type: "transport.seek", time: marker.time });
+    }
   }, []);
 }
 
