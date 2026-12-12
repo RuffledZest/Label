@@ -560,3 +560,30 @@ TEST_CASE ("AI tools: set_marker names a bar (adding a marker or renaming the on
     CHECK (song["markers"][0]["at"].toString() == "bar 5");
     CHECK (ai::describeContext (session.song, {}).contains ("Markers: \"Verse\" at bar 5."));
 }
+
+TEST_CASE ("AI tools: edit_section duplicates, deletes or moves a section named by its marker")
+{
+    FakeSession session;
+    session.song.getDynamicObject()->setProperty ("markers", json (R"([ { "id": "m1", "beat": 0, "time": 0, "name": "Verse", "colour": "" },
+                                                                         { "id": "m2", "beat": 16, "time": 8, "name": "Chorus", "colour": "" } ])"));
+    ai::ToolRunner runner (session);
+
+    REQUIRE ((bool) runner.run ("edit_section", json (R"({ "marker": "chorus", "action": "duplicate" })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "section.duplicate");
+    CHECK (session.last()["id"].toString() == "m2");
+
+    REQUIRE ((bool) runner.run ("edit_section", json (R"({ "marker": "Chorus", "action": "move", "before": "Verse" })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "section.move");
+    CHECK (session.last()["before"].toString() == "m1");
+
+    REQUIRE ((bool) runner.run ("edit_section", json (R"({ "marker": "Verse", "action": "move" })"))["ok"]);
+    CHECK (session.last()["before"].toString().isEmpty());
+
+    REQUIRE ((bool) runner.run ("edit_section", json (R"({ "marker": "Verse", "action": "delete" })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "section.delete");
+
+    const auto before = session.sent.size();
+    CHECK (runner.run ("edit_section", json (R"({ "marker": "Bridge", "action": "delete" })"))["error"].toString().contains ("No marker"));
+    CHECK_FALSE ((bool) runner.run ("edit_section", json (R"({ "marker": "Verse", "action": "explode" })"))["ok"]);
+    CHECK (session.sent.size() == before);
+}

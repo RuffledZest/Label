@@ -7,7 +7,7 @@ Editing should work the way people coming from any studio DAW expect. Tempo chan
 were brought forward into Vocal Pro (step 6, done). This draft also carries the v1 editing items
 `docs/feature-spec.md` lists that aren't built yet (fades, normalize, reverse, templates).
 
-Step 1 is built (#86), step 2 is in review (#96), and step 3's markers are built (step 3a); the
+Steps 1 and 2 are merged (#86, #96); step 3's markers (#97) and sections are built; the
 decisions at the end were taken on 12 Dec 2026.
 
 ## What's there today
@@ -52,7 +52,14 @@ decisions at the end were taken on 12 Dec 2026.
    *Markers built 13 Dec (step 3a, branch pc/arrange-markers): a Markers lane above Tempo, M to
    add at the playhead, , and . to jump, nine colours, kept in beats (a tempo change keeps them on
    their bars), saved as an optional "markers" list (no version bump: older builds open these
-   songs and play them the same), MIDI marker events, and the AI's set_marker. Sections next (3b).*
+   songs and play them the same), MIDI marker events, and the AI's set_marker.*
+   *Sections built 13 Dec (step 3b, branch pc/arrange-sections, daw/Sections): duplicate, delete,
+   move (before another marker, or to the end) from the marker's editor or Ctrl+D / Alt+Left/Right
+   on it, and the AI's edit_section. Worked out in beats: the song is cut at the edges, each thing
+   gets its new beat or a copy, the tempo map and time signatures are rebuilt, then everything is
+   put at its new time; one undo step. The last marker's section runs to the end of the content,
+   rounded up to a bar. With time-signature changes in the song, sections must start and end on
+   bar lines (refused otherwise, saying so).*
 4. **Track order and folders.** Drag headers to reorder (the mixer follows). Choose a track's
    colour. Folder tracks, which collapse and sum their tracks (a folder is a bus with its own
    fader).

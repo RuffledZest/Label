@@ -137,7 +137,7 @@ juce::var describe (const te::Edit& edit)
     return items;
 }
 
-void setAll (te::Edit& edit, std::vector<Marker> list)
+void setAll (te::Edit& edit, std::vector<Marker> list, juce::UndoManager* um)
 {
     std::vector<Marker> kept;
     juce::StringArray ids;
@@ -172,7 +172,7 @@ void setAll (te::Edit& edit, std::vector<Marker> list)
         if (m.name.isEmpty())
             m.name = defaultName (kept);
 
-    write (edit, kept, nullptr);
+    write (edit, kept, um);
 }
 
 juce::String add (te::Edit& edit, double beat, juce::String name, juce::String colour, juce::String* madeId)

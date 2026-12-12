@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MARKER_COLOURS, markerFrom } from "../../ui/src/arrange/markers.ts";
+import { MARKER_COLOURS, markerFrom, sectionMoves } from "../../ui/src/arrange/markers.ts";
 import type { Marker } from "../../ui/src/bridge/protocol.ts";
 
 const at = (id: string, time: number): Marker => ({ id, beat: time * 2, time, name: id, colour: "" });
@@ -37,4 +37,11 @@ test("the UI offers exactly the engine's marker colours, the default first", () 
   const engineColours = [...listed[1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
   assert.equal(MARKER_COLOURS[0].id, "");
   assert.deepEqual(MARKER_COLOURS.slice(1).map((c) => c.id), engineColours);
+});
+
+test("a section moves before the previous marker, or after the next section (the end after the last)", () => {
+  assert.deepEqual(sectionMoves(list, 0), { earlier: undefined, later: "chorus" });
+  assert.deepEqual(sectionMoves(list, 1), { earlier: "intro", later: "" });
+  assert.deepEqual(sectionMoves(list, 2), { earlier: "verse", later: undefined });
+  assert.deepEqual(sectionMoves([at("only", 0)], 0), { earlier: undefined, later: undefined });
 });

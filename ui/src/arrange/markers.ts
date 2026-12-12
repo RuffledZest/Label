@@ -14,6 +14,16 @@ export const MARKER_COLOURS: { id: MarkerColour; name: string }[] = [
   { id: "pink", name: "Pink" },
 ];
 
+/** A section (a marker to the next one) moved one place: earlier goes before the previous marker;
+    later goes after the next section (before the marker after next, or "" for the end). Absent
+    where it can't go. */
+export function sectionMoves(markers: Marker[], index: number): { earlier?: string; later?: string } {
+  return {
+    earlier: index > 0 ? markers[index - 1].id : undefined,
+    later: index >= 0 && index < markers.length - 1 ? (markers[index + 2]?.id ?? "") : undefined,
+  };
+}
+
 /** The marker to jump to from a time: the next one after it, or the previous one before it (a few
     milliseconds away at least, so pressing again goes on to the one after). */
 export function markerFrom(markers: Marker[], seconds: number, direction: 1 | -1): Marker | undefined {

@@ -2,6 +2,12 @@
 
 ## Next release (not yet released)
 
+- **Sections**: the stretch from a marker to the next one can be duplicated, moved or deleted
+  as a whole, from the marker's editor (Enter or double-click on it) or with keys on the marker:
+  Ctrl+D duplicates it, Alt+Left/Right moves it before the previous section or after the next.
+  Every track's clips (take folders too), automation, tempo and time-signature changes and markers
+  in it go along, what follows moves to make room or close the gap, and Ctrl+Z undoes it in one
+  step. The AI assistant can do it too ("repeat the chorus").
 - **Markers**: a Markers lane above the tempo lane. Double-click it (or press M at the playhead)
   to add one and type its name; click a marker to go there, drag it to move it, double-click it
   or press Enter to rename it or pick one of nine colours, Delete to remove it. The , and . keys

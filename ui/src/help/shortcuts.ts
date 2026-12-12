@@ -83,6 +83,8 @@ export const shortcutGroups: ShortcutGroup[] = [
       { keys: "Click / drag a marker", what: "Go to it / move it (Alt: off the grid)" },
       { keys: "Double-click a marker or Enter", what: "Rename it or pick its colour" },
       { keys: "Delete / ← / →", what: "Remove the selected marker / move it a grid step" },
+      { keys: "Ctrl+D on a marker", what: "Duplicate its section (to the next marker), every track, tempo and automation" },
+      { keys: "Alt+← / Alt+→ on a marker", what: "Move its section before the previous one / after the next one" },
       { keys: "↑ / ↓", what: "Nudge the selected automation point (Shift: more)" },
       { keys: "Double-click a fader or knob", what: "Back to its default" },
     ],

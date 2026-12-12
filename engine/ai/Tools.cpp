@@ -83,6 +83,13 @@ namespace
             { "set_marker", "Names the start of a section (Intro, Verse, Chorus...): puts a marker at the start of a bar, or renames the one there. Markers show above the tracks and the user jumps between them.",
               arguments ({ { "name", text ("The section's name.") }, { "at_bar", integer ("The bar it starts at (bars count from 1).") } },
                          { "name", "at_bar" }) },
+            { "edit_section",
+              "Duplicates, deletes or moves a section: the stretch from a marker to the next one (the last marker's: to the end). Every track's clips, automation, tempo and markers in it go along, and what follows moves to make room or close the gap. Name the sections with set_marker first.",
+              arguments ({ { "marker", text ("The section's marker, by name (as get_song lists them).") },
+                           { "action", object ({ { "type", "string" }, { "enum", juce::Array<juce::var> { "duplicate", "delete", "move" } },
+                                                 { "description", "duplicate: a copy right after it; delete; move: before the marker in 'before' (or to the end)." } }) },
+                           { "before", text ("For move: the marker it goes before, by name. Leave out to move it to the end.") } },
+                         { "marker", "action" }) },
             { "set_time_signature", "Sets the song's time signature.",
               arguments ({ { "numerator", integer ("Beats per bar, 1-32.") }, { "denominator", integer ("The beat's note value: 2, 4, 8 or 16.") } },
                          { "numerator", "denominator" }) },
@@ -593,6 +600,34 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
 
         call (object ({ { "type", "marker.add" }, { "beat", beat }, { "name", name } }));
         return ok ({ { "bar", bar } });
+    }
+
+    if (tool == "edit_section")
+    {
+        const auto song = state();
+        const auto markerId = [&] (const juce::String& name)
+        {
+            if (auto* list = song["markers"].getArray())
+                for (const auto& m : *list)
+                    if (m["name"].toString().equalsIgnoreCase (name.trim()))
+                        return m["id"].toString();
+            fail ("No marker is called \"" + name + "\". get_song lists the markers.");
+        };
+
+        const auto id = markerId (needText (args, "marker"));
+        const auto action = needText (args, "action");
+
+        if (action == "duplicate")
+            call (object ({ { "type", "section.duplicate" }, { "id", id } }));
+        else if (action == "delete")
+            call (object ({ { "type", "section.delete" }, { "id", id } }));
+        else if (action == "move")
+            call (object ({ { "type", "section.move" }, { "id", id },
+                            { "before", args["before"].toString().isEmpty() ? juce::String() : markerId (args["before"].toString()) } }));
+        else
+            fail ("action is duplicate, delete or move.");
+
+        return ok();
     }
 
     if (tool == "remove_tempo_change")
