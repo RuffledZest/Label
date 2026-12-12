@@ -92,10 +92,19 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      Settings, a MIDI light in the status bar, a sustain pedal in musical typing and MIDI panic),
      #84 (UTAU's Mode2 pitch bends imported as the clip's pitch curve), #85 (`docs/plan-arrange.md`,
      the plan for arranging and editing, with five decisions for the owner).
-   - Open PR, 12 Dec 2026 (mention as open): #86 (arranging step 1: fades, clip gain, Normalize and
-     Reverse on audio clips, and Settings -> Editing).
+   - Merged 12 Dec 2026: #86 (arranging step 1: fades, clip gain, Normalize and Reverse on audio
+     clips, Settings -> Editing), #87-#92 (the Mac contributor's fixes for #65 and #66: same
+     floating-point sums on every platform, the bounce test's clock, the data folder in
+     Application Support, the microphone permission, Audio Unit hosting, UTF-8 kana in a test;
+     CI is now green on macOS too), #93 (audio files with a tempo in their name or loop data
+     played silent; they now play as recorded), #94 (a slow voice's stand-in tone waits its full
+     300 ms). Issue #65 is closed; #66 stays open for checks still to do by hand on a Mac.
+   - Open PRs, 13 Dec 2026 (mention as open): #95 (the clean ONNX Runtime build finished and
+     passes the DiffSinger golden checks), #96 (arranging step 2: time-signature changes along the
+     song).
    Also set the brief's current milestone line to "Vocal Pro and playing in from a MIDI keyboard
-   merged; arranging and editing started (M7 done apart from macOS)".
+   merged; arranging and editing in progress (step 1 merged, step 2 open; M7 done apart from
+   macOS)".
    Done when: the heading date reads 12 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
