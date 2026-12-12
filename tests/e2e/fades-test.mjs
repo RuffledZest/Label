@@ -181,13 +181,10 @@ try {
   const second = (await app.send({ type: "project.import", paths: [half], start: 0 })).clipIds[0];
   const reversed = await app.send({ type: "clip.reverse", id: second });
   check("Reverse turns the clip around", reversed.ok && reversed.reversed === true && (await clipOf(second)).reversed);
-  let backwards = false;
-  for (let i = 0; i < 40 && !backwards; i++) {
-    audio = await exportSong();
-    backwards = peak(audio, 0.05, 0.9) < 0.01 && peak(audio, 1.1, 1.9) > 0.45;
-    if (!backwards) await sleep(250); // the reversed copy of the file is made in the background
-  }
-  check("…and it plays backwards: the silent second first", backwards, `${peak(audio, 0.05, 0.9).toFixed(3)} then ${peak(audio, 1.1, 1.9).toFixed(3)}`);
+  // Exported straight away: the export waits for the reversed copy of the file (made in the background).
+  audio = await exportSong();
+  const backwards = peak(audio, 0.05, 0.9) < 0.01 && peak(audio, 1.1, 1.9) > 0.45;
+  check("…and an export straight away plays it backwards: the silent second first", backwards, `${peak(audio, 0.05, 0.9).toFixed(3)} then ${peak(audio, 1.1, 1.9).toFixed(3)}`);
   check("the reversed waveform is drawn mirrored", (await app.evaluate(`document.querySelector('.clip[data-clip-id="${second}"]').dataset.reversed`)) === "true");
   await key("z", "KeyZ", 90, 2);
   check("undo plays it forwards again", await waitFor(async () => (await clipOf(second)).reversed === false));

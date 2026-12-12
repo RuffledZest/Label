@@ -3076,8 +3076,16 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
     auto vocalsReady = [this]
     {
         for (auto* track : te::getAudioTracks (project->getEdit()))
+        {
             if (auto* vocal = vocals::pluginOf (*track); vocal != nullptr && ! vocal->getRenderer().getStatus().isReady())
                 return false;
+
+            // A clip reversed just now plays a reversed copy of its file, made in the background.
+            for (auto* clip : track->getClips())
+                if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && wave->getIsReversed()
+                                                                          && ! wave->getPlaybackFile().getFile().existsAsFile())
+                    return false;
+        }
         return true;
     };
 
