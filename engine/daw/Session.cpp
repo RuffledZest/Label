@@ -1098,12 +1098,22 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if ((bool) c["rescan"])
             daw.getEngine().getDeviceManager().rescanMidiDeviceList();
 
-        juce::Array<juce::var> all;
+        return reply (describeMidiDevices());
+    }
+
+    if (type == "midi.setDeviceEnabled")
+    {
+        // A keyboard turned off in Audio Settings is closed: it plays nothing until turned on.
+        // Tracktion keeps the choice with its device settings.
         for (auto& d : daw.getEngine().getDeviceManager().getMidiInDevices())
-            if (d != nullptr)
-                all.add (object ({ { "id", d->getDeviceID() }, { "name", d->getName() }, { "type", (int) d->getDeviceType() },
-                                   { "enabled", d->isEnabled() } }));
-        return reply (ok ({ { "devices", juce::var (midiinput::deviceNames (daw.getEngine())) }, { "inputs", all } }));
+        {
+            if (d != nullptr && d->getDeviceType() == te::InputDevice::physicalMidiDevice && d->getDeviceID() == c["id"].toString())
+            {
+                d->setEnabled ((bool) c["enabled"]);
+                return reply (describeMidiDevices());
+            }
+        }
+        return reply (fail ("That MIDI keyboard isn't connected any more."));
     }
 
     if (type == "app.reveal")
@@ -4066,6 +4076,27 @@ juce::var Session::captureMidi()
 
     midiCapture.clear(); // captured: the next capture is the next take
     return ok ({ { "ids", ids }, { "notes", (int) notes.size() } });
+}
+
+juce::var Session::describeMidiDevices()
+{
+    // Keyboards and controllers (physical inputs), and every input Tracktion has, the merged
+    // one too (for diagnosis).
+    juce::Array<juce::var> keyboards, all;
+    for (auto& d : daw.getEngine().getDeviceManager().getMidiInDevices())
+    {
+        if (d == nullptr)
+            continue;
+
+        auto entry = object ({ { "id", d->getDeviceID() }, { "name", d->getName() }, { "enabled", d->isEnabled() } });
+        if (d->getDeviceType() == te::InputDevice::physicalMidiDevice)
+            keyboards.add (entry);
+
+        entry.getDynamicObject()->setProperty ("type", (int) d->getDeviceType());
+        all.add (entry);
+    }
+
+    return ok ({ { "devices", juce::var (midiinput::deviceNames (daw.getEngine())) }, { "keyboards", keyboards }, { "inputs", all } });
 }
 
 bool Session::midiFollowsSelection() const
