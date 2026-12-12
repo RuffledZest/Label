@@ -1,5 +1,6 @@
 #include "daw/Recording.h"
 #include "daw/Recovery.h"
+#include "daw/PlainAudio.h"
 
 namespace label::recording
 {
@@ -346,6 +347,8 @@ te::WaveAudioClip* restoreTake (te::Edit& edit, const Take& take, juce::String& 
 
     if (clip == nullptr)
         error = "Couldn't put " + take.file.getFileName() + " back on its track.";
+    else
+        playAsRecorded (*clip, { start, start + length });
 
     return clip.get();
 }

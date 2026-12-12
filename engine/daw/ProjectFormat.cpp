@@ -2,6 +2,7 @@
 #include "daw/Automation.h"
 #include "daw/SongEnd.h"
 #include "daw/Instruments.h"
+#include "daw/PlainAudio.h"
 #include "daw/Sends.h"
 #include "daw/Takes.h"
 #include "daw/Tempo.h"
@@ -821,6 +822,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
                     if (clip != nullptr)
                     {
+                        playAsRecorded (*clip, { start, start + length }, offset);
                         clip->getSourceFileReference().setToFile (source, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
                         clip->setGainDB ((float) number (c, "gainDb", 0.0));
                     }

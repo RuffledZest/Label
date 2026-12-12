@@ -1,5 +1,6 @@
 #include "TestHelpers.h"
 #include "daw/Project.h"
+#include "daw/Exporter.h"
 
 #include <thread>
 
@@ -175,4 +176,82 @@ TEST_CASE ("importing copies on a worker thread and places the clips afterwards"
     CHECK (clips[0]->getPosition().getStart().inSeconds() == doctest::Approx (1.0));
     CHECK (clips[0]->getPosition().getLength().inSeconds() == doctest::Approx (3.0).epsilon (0.001));
     CHECK (clips[0]->getTrack()->getName() == "Long tone");
+}
+
+TEST_CASE ("loops play as recorded: a tempo in the name or ACID loop data doesn't silence a clip")
+{
+    // Tracktion treats such files as loops to stretch to the song's tempo with a stretcher Label
+    // doesn't ship, and they played nothing (the owner's "Kick 120bpm.wav" and loop-library WAVs).
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    song->getEdit().tempoSequence.getTempo (0)->setBpm (100.0); // a stretch would change the length
+
+    const auto named = writeSine (temp.dir.getChildFile ("Kick 120bpm.wav"), 4.0);
+
+    // A WAV with an ACID chunk: an 8-beat loop at 120 BPM.
+    const auto acid = temp.dir.getChildFile ("drum_loop.wav");
+    {
+        juce::AudioBuffer<float> buffer (2, 4 * 48000);
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                buffer.setSample (ch, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 220.0 * i / 48000.0));
+
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream (acid.createOutputStream().release());
+        const std::unordered_map<juce::String, juce::String> loop { { juce::WavAudioFormat::acidBeats, "8" }, { juce::WavAudioFormat::acidTempo, "120" },
+                                                                     { juce::WavAudioFormat::acidNumerator, "4" }, { juce::WavAudioFormat::acidDenominator, "4" },
+                                                                     { juce::WavAudioFormat::acidOneShot, "0" }, { juce::WavAudioFormat::acidStretch, "1" } };
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (48000).withNumChannels (2).withBitsPerSample (16)
+                                                       .withMetadataValues (loop));
+        REQUIRE (writer != nullptr);
+        writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
+    }
+
+    juce::StringArray errors;
+    const auto clips = song->importAudio ({ named, acid }, nullptr, tracktion::TimePosition(), errors);
+    REQUIRE (clips.size() == 2);
+
+    for (auto* clip : clips)
+    {
+        auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
+        REQUIRE (wave != nullptr);
+        INFO (wave->getName());
+        CHECK_FALSE (wave->getAutoTempo());
+        CHECK (wave->getPosition().getLength().inSeconds() == doctest::Approx (4.0));
+    }
+
+    // Saved and opened again (the load path inserts the clips anew): still as recorded.
+    const auto saved = song->toJson();
+    juce::String error;
+    juce::StringArray warnings;
+    auto reopened = Project::open (engine(), song->getBundle(), error, warnings, &saved);
+    REQUIRE (reopened != nullptr);
+
+    for (auto* track : te::getAudioTracks (reopened->getEdit()))
+        for (auto* clip : track->getClips())
+            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
+                CHECK_FALSE (wave->getAutoTempo());
+
+    // And they sound: each exported on its own (the other muted) plays at the tone's level.
+    const auto tracks = te::getAudioTracks (reopened->getEdit());
+    REQUIRE (tracks.size() == 2);
+
+    for (int playing = 0; playing < 2; ++playing)
+    {
+        for (int t = 0; t < 2; ++t)
+            tracks[t]->setMute (t != playing);
+
+        INFO (tracks[playing]->getName());
+        Exporter exporter;
+        Exporter::Settings s;
+        s.bitDepth = 32;
+        s.range = juce::Range<double> (0.5, 3.5);
+        bool done = false;
+        juce::File written;
+        exporter.start (reopened->getEdit(), s, temp.dir.getChildFile ("loop " + juce::String (playing) + ".wav"), [] (float) {},
+                        [&] (juce::Result r, juce::File f) { CHECK_MESSAGE (r.wasOk(), r.getErrorMessage()); written = f; done = true; });
+        REQUIRE (waitFor ([&] { return done; }, 30000));
+        const auto audio = readAudio (written);
+        CHECK (audio.getMagnitude (0, audio.getNumSamples()) == doctest::Approx (0.5).epsilon (0.1));
+    }
 }
