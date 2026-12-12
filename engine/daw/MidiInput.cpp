@@ -141,6 +141,39 @@ void setRecordingMode (te::Engine& engine, const juce::String& mode)
     }
 }
 
+const std::vector<Grid>& grids()
+{
+    // Tracktion counts in fractions of a beat: a sixteenth note is "1/4 beat" (in 4/4).
+    static const std::vector<Grid> all {
+        { "off", "(none)", 0.0 },
+        { "1/4", "1 beat", 1.0 },
+        { "1/8", "1/2 beat", 0.5 },
+        { "1/8t", "1/3 beat", 1.0 / 3.0 },
+        { "1/16", "1/4 beat", 0.25 },
+        { "1/32", "1/8 beat", 0.125 },
+    };
+    return all;
+}
+
+Grid gridFor (const juce::String& name)
+{
+    for (const auto& g : grids())
+        if (name == g.name)
+            return g;
+    return grids().front();
+}
+
+void setQuantise (te::Engine& engine, const juce::String& name)
+{
+    if (auto* device = merged (engine))
+        device->quantisation.setType (gridFor (name).tracktion);
+}
+
+double snap (double beats, const Grid& grid)
+{
+    return grid.beats > 0 ? std::round (beats / grid.beats) * grid.beats : beats;
+}
+
 juce::String recordingMode (te::Engine& engine)
 {
     auto* device = merged (engine);

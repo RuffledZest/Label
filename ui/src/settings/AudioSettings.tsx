@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { on, send } from "../bridge/client";
-import type { AudioOptions, Command, MidiDevices, MidiRecordingMode } from "../bridge/protocol";
+import type { AudioOptions, Command, MidiDevices, MidiGrid, MidiRecordingMode } from "../bridge/protocol";
+
+/** Quantize on input, as the select lists it. */
+const GRIDS: { value: MidiGrid; label: string }[] = [
+  { value: "off", label: "Off (as played)" },
+  { value: "1/4", label: "1/4 notes" },
+  { value: "1/8", label: "1/8 notes" },
+  { value: "1/8t", label: "1/8 triplets" },
+  { value: "1/16", label: "1/16 notes" },
+  { value: "1/32", label: "1/32 notes" },
+];
 import { Dialog } from "../components/Dialog";
 import { DRIVERS, system } from "./system";
 import "./settings.css";
@@ -18,6 +28,7 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
   const [followSelection, setFollowSelection] = useState<boolean | null>(null);
   /** Recording over a MIDI clip: merge the new notes into it, or replace what was there. */
   const [recordingMode, setRecordingMode] = useState<MidiRecordingMode>("merge");
+  const [quantise, setQuantise] = useState<MidiGrid>("off");
 
   /** MIDI keyboards and controllers connected, each on or off. */
   const [keyboards, setKeyboards] = useState<MidiDevices["keyboards"] | null>(null);
@@ -55,16 +66,19 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
       if (!r.ok) return;
       setFollowSelection(r.followSelection);
       setRecordingMode(r.recording);
+      setQuantise(r.quantise);
     });
   }, []);
 
-  const changeMidi = async (change: { followSelection?: boolean; recording?: MidiRecordingMode }) => {
+  const changeMidi = async (change: { followSelection?: boolean; recording?: MidiRecordingMode; quantise?: MidiGrid }) => {
     if (change.followSelection !== undefined) setFollowSelection(change.followSelection);
     if (change.recording) setRecordingMode(change.recording);
+    if (change.quantise) setQuantise(change.quantise);
     const reply = await send({ type: "midi.set", ...change });
     if (reply.ok) {
       setFollowSelection(reply.followSelection);
       setRecordingMode(reply.recording);
+      setQuantise(reply.quantise);
     } else setError(reply.error);
   };
 
@@ -246,6 +260,22 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
                 {recordingMode === "merge"
                   ? "Recording over a MIDI clip adds what you play to its notes; on a loop, each pass adds to the last."
                   : "Recording over a MIDI clip clears the stretch you record and puts what you play there."}
+              </p>
+
+              <label className="settings-row">
+                <span>Quantize</span>
+                <select value={quantise} onChange={(e) => changeMidi({ quantise: e.target.value as MidiGrid })}>
+                  {GRIDS.map((g) => (
+                    <option key={g.value} value={g.value}>
+                      {g.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="settings-note">
+                {quantise === "off"
+                  ? "Recorded and captured notes keep the timing you played."
+                  : "Recorded and captured notes start on the nearest step of this grid."}
               </p>
             </>
           )}

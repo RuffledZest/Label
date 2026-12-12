@@ -74,7 +74,7 @@ export type Command =
   /** followSelection: the current instrument track plays MIDI (on by default, as in Logic).
       recording: recording over a MIDI clip merges the new notes into it (the default) or replaces
       the recorded stretch. */
-  | { type: "midi.set"; followSelection?: boolean; recording?: MidiRecordingMode }
+  | { type: "midi.set"; followSelection?: boolean; recording?: MidiRecordingMode; quantise?: MidiGrid }
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
@@ -649,6 +649,11 @@ export type VoiceTerms = {
 
 export type MidiRecordingMode = "merge" | "replace";
 
+/** Quantize on input: recorded and captured notes snap to this grid ("off": as played). */
+export type MidiGrid = "off" | "1/4" | "1/8" | "1/8t" | "1/16" | "1/32";
+
+export type MidiSettings = { followSelection: boolean; recording: MidiRecordingMode; quantise: MidiGrid };
+
 /** devices: the names of the keyboards that are on; keyboards: every keyboard or controller
     connected, on or off. */
 export type MidiDevices = { devices: string[]; keyboards: { id: string; name: string; enabled: boolean }[] };
@@ -659,9 +664,9 @@ export type Replies = {
   "midi.devices": MidiDevices;
   "midi.setDeviceEnabled": MidiDevices;
   "project.exportMidi": { path?: string; cancelled?: boolean };
-  "midi.settings": { followSelection: boolean; recording: MidiRecordingMode };
+  "midi.settings": MidiSettings;
   "midi.capture": { ids: Id[]; notes: number };
-  "midi.set": { followSelection: boolean; recording: MidiRecordingMode };
+  "midi.set": MidiSettings;
   "project.credits": { voices: number; text: string };
   "app.saveText": { path?: string; cancelled?: boolean };
   "tempo.set": { tempos: ProjectState["tempos"] };

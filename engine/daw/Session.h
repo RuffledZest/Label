@@ -206,6 +206,8 @@ private:
     juce::var describeMidiDevices();
     /** Recording over a MIDI clip: "merge" (the default) or "replace" (daw/MidiInput.h). */
     juce::String midiRecordingMode() const;
+    /** Quantize on input: a grid name from midiinput::grids() ("off" by default). */
+    juce::String midiQuantise() const;
     /** Connects the MIDI inputs to exactly the armed tracks and the current one (if it follows). */
     void syncMidiInput (bool evenWhileRecording = false);
     /** What was played on the MIDI inputs, recording or not (daw/MidiCapture.h). */
