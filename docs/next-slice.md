@@ -90,7 +90,7 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      #76-#83 (Capture MIDI, recording over a MIDI clip, MIDI keyboards in Audio Settings, vocal
      tracks played from a keyboard, quantize on input, key-to-sound latency with Audio and MIDI
      tabs in Audio Settings, a MIDI light in the status bar, a sustain pedal in musical typing
-     and MIDI panic).
+     and MIDI panic), #84 (UTAU's Mode2 pitch bends imported as the clip's pitch curve).
    Also set the brief's current milestone line to "Vocal Pro steps 1-9 merged; playing in from a
    MIDI keyboard in progress (M7 done apart from macOS)".
    Done when: the heading date reads 12 Dec 2026 and nothing outside §3 changed.
