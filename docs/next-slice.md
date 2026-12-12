@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026. A run reads only this file
+Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice). A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -86,13 +86,16 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      or the computer's keys, and records), #73 (File -> Export MIDI), #74 (Vocal Pro step 8:
      ONNX Runtime built from source without telemetry, for Windows; releases still use
      Microsoft's package until the owner decides).
-   - Open PRs, 12 Dec 2026 (mention as open): #75 (notes on the ONNX Runtime build script),
-     #76-#83 (Capture MIDI, recording over a MIDI clip, MIDI keyboards in Audio Settings, vocal
-     tracks played from a keyboard, quantize on input, key-to-sound latency with Audio and MIDI
-     tabs in Audio Settings, a MIDI light in the status bar, a sustain pedal in musical typing
-     and MIDI panic), #84 (UTAU's Mode2 pitch bends imported as the clip's pitch curve).
-   Also set the brief's current milestone line to "Vocal Pro steps 1-9 merged; playing in from a
-   MIDI keyboard in progress (M7 done apart from macOS)".
+   - Also merged 12 Dec 2026: #75 (notes on the ONNX Runtime build script), #76-#83 (Capture
+     MIDI, recording over a MIDI clip, MIDI keyboards in Audio Settings, vocal tracks played from
+     a keyboard, quantize on input, key-to-sound latency with Audio and MIDI tabs in Audio
+     Settings, a MIDI light in the status bar, a sustain pedal in musical typing and MIDI panic),
+     #84 (UTAU's Mode2 pitch bends imported as the clip's pitch curve), #85 (`docs/plan-arrange.md`,
+     the plan for arranging and editing, with five decisions for the owner).
+   - Open PR, 12 Dec 2026 (mention as open): #86 (arranging step 1: fades, clip gain, Normalize and
+     Reverse on audio clips, and Settings -> Editing).
+   Also set the brief's current milestone line to "Vocal Pro and playing in from a MIDI keyboard
+   merged; arranging and editing started (M7 done apart from macOS)".
    Done when: the heading date reads 12 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
