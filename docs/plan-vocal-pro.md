@@ -284,6 +284,15 @@ Runtime build now that its source is back.
     terminal outside Claude Code (or start Claude Code with
     `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`); MSBuild picks up where it stopped in the same
     work folder (`%LOCALAPPDATA%\Label-dev\ort-clean`).
+  - **The clean run finished (12 Dec, 22:19-23:22).** Started as its own process (outside Claude
+    Code's shells), in the same work folder, `-Parallel 1`, other apps closed: it reconfigured, got
+    past the precompiled header, built `onnxruntime.dll` and packed it with `BUILD-INFO.txt`
+    (`--no_telemetry`; the build's own settings show `use_telemetry=False`) and `SHA256SUMS.txt`.
+    So the committed script runs end to end. Label configured with it
+    (`-DLABEL_ORT_BUILD=...\onnxruntime-1.32.0-label-clean`) passes the full unit suite (303 cases,
+    "ONNX Runtime's telemetry switched off" included) and both DiffSinger golden checks: Adachi Rei
+    DS timing identical, pitch 10.1 cents from the reference (21.4 allowed), loudness 0.23 dB;
+    CHiAKi in English timing identical, pitch 31.1 cents (64.1 allowed), loudness -0.67 dB.
   - Left: Linux and macOS scripts; deciding when releases switch to it.
 
 - **Step 9, the done-when (12 Dec 2026):** `tests/e2e/vocal-pro-test.mjs` runs it end to end: an
