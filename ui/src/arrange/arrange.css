@@ -1233,16 +1233,63 @@
   height: 100%;
 }
 
-.marker-colours {
-  display: flex;
-  gap: 4px;
+.marker-popover {
+  display: grid;
+  gap: 6px;
+  width: max-content;
   margin-top: 4px;
-  padding: 5px;
+  padding: 6px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-s);
   background: var(--surface-2);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
-  width: max-content;
+}
+
+.marker-colours {
+  display: flex;
+  gap: 4px;
+}
+
+/* The section's edits: a row of small text buttons under the colours. */
+.marker-actions {
+  display: flex;
+  gap: 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.marker-action {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .marker-action:hover:not(:disabled) {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+  .marker-action[data-action="delete"]:hover:not(:disabled) { color: var(--signal-clip); }
+}
+
+.marker-action:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.marker-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .marker-swatch {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { Marker, MarkerColour } from "../bridge/protocol";
 import { transport } from "../state/transport";
-import { MARKER_COLOURS } from "./markers";
+import { MARKER_COLOURS, sectionMoves } from "./markers";
 import { beatAt, formatBars, snap, stepFrom, type Grid, type Step } from "./time";
 
 type Props = {
@@ -64,6 +64,25 @@ export function MarkerLane({ markers, grid, pxPerSecond, step, onSeek, onNotice 
   };
 
   const edited = editing ? markers.find((m) => m.id === editing) : undefined;
+
+  /** A section edit: everything from the marker to the next one, in one undo step. */
+  const section = (m: Marker, action: SectionAction) => {
+    const moves = sectionMoves(markers, markers.indexOf(m));
+    if (action === "earlier" && moves.earlier === undefined) return;
+    if (action === "later" && moves.later === undefined) return;
+    send(
+      action === "duplicate" ? { type: "section.duplicate", id: m.id }
+      : action === "delete" ? { type: "section.delete", id: m.id }
+      : { type: "section.move", id: m.id, before: action === "earlier" ? moves.earlier : moves.later },
+    ).then((r) => {
+      if (!r.ok) return onNotice(r.error);
+      // The marker's id changes when its section moves: stay on the one with its name at its new place.
+      if (action === "earlier" || action === "later") {
+        const at = r.markers.find((x) => x.name === m.name && !markers.some((old) => old.id === x.id));
+        if (at) refocus.current = at.id;
+      } else if (action === "duplicate") refocus.current = m.id;
+    });
+  };
 
   return (
     <div
@@ -130,6 +149,14 @@ export function MarkerLane({ markers, grid, pxPerSecond, step, onSeek, onNotice 
                 e.preventDefault();
                 e.stopPropagation();
                 setEditing(m.id);
+              } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+                e.preventDefault();
+                e.stopPropagation();
+                section(m, "duplicate");
+              } else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+                e.preventDefault();
+                e.stopPropagation();
+                section(m, e.key === "ArrowLeft" ? "earlier" : "later");
               } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
                 e.preventDefault();
                 e.stopPropagation();
@@ -155,6 +182,8 @@ export function MarkerLane({ markers, grid, pxPerSecond, step, onSeek, onNotice 
             if (name.trim() && name.trim() !== edited.name) send({ type: "marker.set", id: edited.id, name: name.trim() }).then(reply);
           }}
           onColour={(colour) => send({ type: "marker.set", id: edited.id, colour }).then(reply)}
+          moves={sectionMoves(markers, markers.indexOf(edited))}
+          onSection={(action) => section(edited, action)}
           onClose={(focusFlag) => {
             if (focusFlag) refocus.current = edited.id;
             setEditing(null);
@@ -165,13 +194,18 @@ export function MarkerLane({ markers, grid, pxPerSecond, step, onSeek, onNotice 
   );
 }
 
-/** The name field on the lane, with the colours under it: Enter (or leaving it) renames, Escape
-    cancels; a colour applies at once and keeps the field open. */
-function MarkerEditor({ marker, x, onRename, onColour, onClose }: {
+type SectionAction = "duplicate" | "delete" | "earlier" | "later";
+
+/** The name field on the lane, with the colours and the section's edits under it: Enter (or
+    leaving it) renames, Escape cancels; a colour applies at once and keeps the field open; a
+    section edit closes it. */
+function MarkerEditor({ marker, x, moves, onRename, onColour, onSection, onClose }: {
   marker: Marker;
   x: number;
+  moves: { earlier?: string; later?: string };
   onRename: (name: string) => void;
   onColour: (colour: MarkerColour) => void;
+  onSection: (action: SectionAction) => void;
   onClose: (focusFlag: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -201,6 +235,7 @@ function MarkerEditor({ marker, x, onRename, onColour, onClose }: {
           else if (e.key === "Escape") finish(false, true);
         }}
       />
+      <div className="marker-popover">
       <div className="marker-colours" role="radiogroup" aria-label="Marker colour">
         {MARKER_COLOURS.map((c) => (
           <button
@@ -218,6 +253,33 @@ function MarkerEditor({ marker, x, onRename, onColour, onClose }: {
             onClick={() => onColour(c.id)}
           />
         ))}
+      </div>
+      <div className="marker-actions" role="group" aria-label={`Section ${marker.name} (to the next marker)`}>
+        {(
+          [
+            ["duplicate", "Duplicate", "Copy this section right after itself (Ctrl+D on the marker)", true],
+            ["earlier", "← Move", "Move this section before the previous one (Alt+← on the marker)", moves.earlier !== undefined],
+            ["later", "Move →", "Move this section after the next one (Alt+→ on the marker)", moves.later !== undefined],
+            ["delete", "Delete", "Delete this section: every track's clips, automation and tempo in it (Ctrl+Z undoes it)", true],
+          ] as const
+        ).map(([action, label, title, enabled]) => (
+          <button
+            key={action}
+            type="button"
+            className="marker-action"
+            data-action={action}
+            title={title}
+            disabled={!enabled}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              finish(false, false);
+              onSection(action);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       </div>
     </div>
   );

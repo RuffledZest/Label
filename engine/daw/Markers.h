@@ -42,9 +42,10 @@ std::vector<Marker> listOf (const te::Edit&);
 /** For the UI: [{ "id", "beat", "time" (seconds), "name", "colour" }, ...], sorted by beat. */
 juce::var describe (const te::Edit&);
 
-/** Replaces the whole list without an undo step (opening a song). Invalid entries are dropped,
-    names trimmed and cut, unknown colours made the default, missing or repeated ids replaced. */
-void setAll (te::Edit&, std::vector<Marker>);
+/** Replaces the whole list (opening a song: no undo manager; a section edit: the edit's). Invalid
+    entries are dropped, names trimmed and cut, unknown colours made the default, missing or
+    repeated ids replaced. */
+void setAll (te::Edit&, std::vector<Marker>, juce::UndoManager* = nullptr);
 
 /** Edits, each one undo step on the edit's undo manager (the caller names it). An empty string,
     or why it was refused (nothing changed then). add() gives the new marker's id in `madeId`.

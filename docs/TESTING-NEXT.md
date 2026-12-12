@@ -4,6 +4,17 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Arranging step 3b: sections (13 Dec): try it
+
+- [ ] Put markers at the start of each part of a song (Verse, Chorus...). Press Enter on the
+      Chorus marker: under the colours, **Duplicate**: a second chorus right after it, with every
+      track's clips, and the rest of the song moved along. Ctrl+Z takes it all back in one go.
+- [ ] Select a marker and press **Ctrl+D** (duplicate), **Alt+Left / Alt+Right** (swap with the
+      section before / after). Listen: it should sound like the parts were cut and pasted.
+- [ ] **Delete** a section from the editor: the gap closes.
+- [ ] Automation and a tempo change inside a section go with it; a vocal take folder too.
+- [ ] Ask the assistant to "repeat the chorus" or "move the bridge before the last chorus".
+
 ## Arranging step 3a: markers (13 Dec): try it
 
 - [ ] There's a **Markers** lane above Tempo. Double-click it at bar 5, type "Verse", Enter.

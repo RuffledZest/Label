@@ -121,7 +121,9 @@ tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice
 - **Markers (13 Dec 2026)** (branch pc/arrange-markers, arranging step 3a): the context lists the
   song's markers by bar, `get_song` has `markers` ([{ name, at }]), and `set_marker` names the
   start of a section at a bar (renames the marker there, or adds one). Unit tests in
-  AiToolsTests; e2e markers-test calls it in a turn.
+  AiToolsTests; e2e markers-test calls it in a turn. `edit_section` duplicates, deletes or moves
+  the section a marker starts (by the marker's name), as the marker's editor does
+  (`section.duplicate/delete/move`); unit test in AiToolsTests, e2e in sections-test.
 
 ## How it works
 

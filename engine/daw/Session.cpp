@@ -9,6 +9,7 @@
 #include "daw/ClipEdits.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
+#include "daw/Sections.h"
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
 #include "vocal/core/VocalScore.h"
@@ -1529,6 +1530,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         beginEdit (type == "marker.move" ? "Move Marker" : "Delete Marker");
         const auto problem = type == "marker.move" ? markers::move (edit, id, beat) : markers::remove (edit, id);
+        if (problem.isNotEmpty())
+            return reply (fail (problem));
+        return reply (ok ({ { "markers", markers::describe (edit) } }));
+    }
+
+    // ---- Sections ----------------------------------------------------------
+    // The stretch from a marker to the next one (arranging step 3b, daw/Sections.h): duplicated
+    // right after itself, deleted (what follows moves up), or moved before another marker ("before",
+    // absent = to the end). Every track's clips, automation, tempo, time signatures and markers in
+    // it go along, in one undo step.
+    if (type == "section.duplicate" || type == "section.delete" || type == "section.move")
+    {
+        const auto id = c["id"].toString();
+        beginEdit (type == "section.duplicate" ? "Duplicate Section" : type == "section.delete" ? "Delete Section" : "Move Section");
+
+        const auto problem = type == "section.duplicate" ? sections::duplicate (edit, id)
+                           : type == "section.delete"    ? sections::remove (edit, id)
+                                                         : sections::move (edit, id, c["before"].toString());
         if (problem.isNotEmpty())
             return reply (fail (problem));
         return reply (ok ({ { "markers", markers::describe (edit) } }));

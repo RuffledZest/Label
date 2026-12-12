@@ -112,6 +112,13 @@ export type Command =
   | { type: "marker.set"; id: string; name?: string; colour?: MarkerColour }
   | { type: "marker.move"; id: string; beat: number }
   | { type: "marker.remove"; id: string }
+  /** Sections (arranging step 3b): from marker `id` to the next one (the last: to the end of the
+      content). Duplicated right after itself, deleted (what follows moves up), or moved before
+      marker `before` ("" or absent: to the end). Every track's clips, automation, tempo, time
+      signatures and markers in it go along; one undo step. */
+  | { type: "section.duplicate"; id: string }
+  | { type: "section.delete"; id: string }
+  | { type: "section.move"; id: string; before?: string }
   /** Looping on: playback goes back to the start at the song's end. Off: it stops there. */
   | { type: "transport.setLoop"; on: boolean }
   /** The click on every beat while playing (not exported). */
@@ -751,6 +758,9 @@ export type Replies = {
   "marker.set": { markers: Marker[] };
   "marker.move": { markers: Marker[] };
   "marker.remove": { markers: Marker[] };
+  "section.duplicate": { markers: Marker[] };
+  "section.delete": { markers: Marker[] };
+  "section.move": { markers: Marker[] };
   "tempo.add": { tempos: ProjectState["tempos"] };
   "tempo.move": { tempos: ProjectState["tempos"] };
   "tempo.remove": { tempos: ProjectState["tempos"] };

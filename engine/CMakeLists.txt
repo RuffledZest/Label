@@ -230,6 +230,7 @@ target_sources(LabelApp PRIVATE
     daw/Session.cpp
     daw/ClipEdits.cpp
     daw/Markers.cpp
+    daw/Sections.cpp
     daw/SongEnd.cpp
     daw/Tempo.cpp
     dsp/Limiter.cpp
