@@ -24,7 +24,8 @@
   it. Clicking a track's header or one of its clips selects it (it's tinted), and a new track is
   selected as it's added. The round arm button is on instrument tracks too: armed tracks keep
   playing when you select another one, so several can play together. Audio Settings → MIDI →
-  "Selected track plays MIDI" turns the first part off, if you'd rather arm every track yourself.
+  "Selected track: Plays MIDI without arming" turns the first part off, if you'd rather arm every
+  track yourself.
 - **Play and record vocal tracks from a MIDI keyboard**: a selected (or armed) vocal track plays
   a soft tone for the notes you play on a MIDI keyboard or with musical typing (the voice can't
   sing a note before it's rendered), and Record or Capture MIDI writes them as notes for the voice
@@ -33,6 +34,8 @@
   keeps what you play on a MIDI keyboard or with musical typing, and Capture MIDI turns the latest
   take into a MIDI clip on the selected (or armed) instrument track. Played along with the song,
   the notes land where you played them; played while stopped, they start at the playhead.
+- **Key to sound**: Audio Settings → MIDI → Measure times how long a key takes to sound through
+  the selected track: in Label (measured, five notes) and in the audio device (as it reports it).
 - **Quantize on input**: Audio Settings → MIDI → Quantize snaps the notes you record or capture to
   1/4, 1/8, 1/8-triplet, 1/16 or 1/32 notes as they come in. Off (as played) by default.
 - **MIDI keyboards in Audio Settings**: Audio Settings → MIDI lists every MIDI keyboard or

@@ -11,7 +11,8 @@ Musical typing (Ctrl+K) stands in for a MIDI keyboard everywhere below; a real o
 - [ ] **The selected track plays:** add an instrument track (it's selected as it's added: its
       header is tinted), Ctrl+K, play A S D F. Add a second one: it takes over. Click the first
       one's header: it plays again. Arm one (round button) and it keeps playing when another is
-      selected. Audio Settings → MIDI → "Selected track plays MIDI" off: only armed tracks play.
+      selected. Audio Settings → MIDI → "Selected track: Plays MIDI without arming" off: only
+      armed tracks play.
 - [ ] **Capture MIDI (Shift+R):** play a phrase without recording, then Shift+R: it's a clip,
       starting at the playhead. Play along with the song (Space), stop, Shift+R: the notes land
       where you played them. Ctrl+Z takes it back.
@@ -24,6 +25,9 @@ Musical typing (Ctrl+K) stands in for a MIDI keyboard everywhere below; a real o
       it a moment later. Add lyrics in the Vocal Editor or the Lyric sheet.
 - [ ] **MIDI keyboards:** Audio Settings → MIDI → Keyboards lists what's plugged in, each with a
       switch. Plug one in, "Look again".
+- [ ] **Key to sound:** Audio Settings → MIDI → Measure, with a track selected: on this PC's
+      speakers at a 10 ms buffer it read about 28 ms (7.5 in Label + 20 in the device); a plugin
+      protected in a helper added about 9 ms. Try it with your audio interface and a smaller buffer.
 
 ## Vocal Pro step 6, tempo changes (11 Dec): try it
 

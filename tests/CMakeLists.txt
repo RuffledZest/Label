@@ -48,6 +48,7 @@ target_sources(LabelTests PRIVATE
     unit/MidiInputTests.cpp
     unit/MidiCaptureTests.cpp
     unit/LiveToneTests.cpp
+    unit/LatencyProbeTests.cpp
     unit/MidiExportTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test
@@ -73,6 +74,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/daw/Recording.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/MidiInput.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/MidiCapture.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/LatencyProbe.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/MidiExport.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Takes.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Recovery.cpp

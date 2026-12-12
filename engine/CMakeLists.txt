@@ -212,6 +212,7 @@ target_sources(LabelApp PRIVATE
     daw/Recording.cpp
     daw/MidiInput.cpp
     daw/MidiCapture.cpp
+    daw/LatencyProbe.cpp
     daw/MidiExport.cpp
     daw/Takes.cpp
     daw/Recovery.cpp
