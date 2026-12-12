@@ -44,7 +44,8 @@ const windows = process.platform === "win32";
 // ---- What changed ------------------------------------------------------------------------------
 
 const git = (...a) => {
-  const r = spawnSync("git", a, { cwd: repo, encoding: "utf8" });
+  // quotePath off: non-ASCII file names come back as they are, not quoted and escaped.
+  const r = spawnSync("git", ["-c", "core.quotePath=off", ...a], { cwd: repo, encoding: "utf8" });
   return r.status === 0 ? r.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : null;
 };
 let base = option("--base", "origin/main");
@@ -59,7 +60,8 @@ const changed = [...new Set([
 ])].map((f) => f.replace(/\\/g, "/")).sort();
 
 const isDoc = (f) => /\.(md|txt)$/i.test(f) || f.startsWith("docs/") || f === "LICENSE";
-const native = changed.some((f) => /^(engine|tests\/unit|tests\/golden|tests\/fixtures|patches|cmake)\//.test(f) || /(^|\/)CMakeLists\.txt$|^CMakePresets\.json$|^product\.json$/.test(f));
+const native = changed.some((f) => /^(engine|tests\/unit|tests\/golden|tests\/fixtures|patches|cmake|external)\//.test(f)
+  || /(^|\/)CMakeLists\.txt$|^CMakePresets\.json$|^product\.json$|^Directory\.Build\./.test(f) || /^external\/[^/]+$/.test(f));
 const ui = changed.some((f) => f.startsWith("ui/"));
 const uiTests = changed.some((f) => f.startsWith("tests/ui/"));
 const e2eFiles = changed.filter((f) => f.startsWith("tests/e2e/"));
@@ -67,6 +69,7 @@ const e2eFiles = changed.filter((f) => f.startsWith("tests/e2e/"));
 // ---- Which end-to-end suites cover which files -------------------------------------------------
 // Keep this next to the code: a new feature's suite gets a line here in the same PR.
 
+const aiSuites = ["ai-tools-test", "ai-panel-test", "ai-assistant-test", "ai-chat-test"];
 const map = [
   [/engine\/daw\/(Markers|Sections)|ui\/src\/arrange\/(MarkerLane|markers)/, ["markers-test", "sections-test"]],
   [/engine\/daw\/Tempo|ui\/src\/arrange\/(TempoLane|MeterLane|Ruler)/, ["tempo-test", "meters-test", "markers-test"]],
@@ -88,13 +91,17 @@ const map = [
   [/ui\/src\/pianoroll|ui\/src\/arrange\/notes/, ["pianoroll-test", "midi-quantise-test"]],
   [/engine\/daw\/Vocals|engine\/vocal\/(?!diffsinger)|engine\/voicehost|ui\/src\/vocal/, ["vocal-test", "m4-editor-test", "vocal-pro-test", "lyrics-sheet-test", "clip-voice-test", "english-test", "voice-terms-test"]],
   [/diffsinger|engine\/vocal\/onnx/i, ["diffsinger-voice-test"]],
-  [/engine\/ai|ui\/src\/assistant/, ["ai-tools-test", "ai-panel-test", "ai-assistant-test", "ai-chat-test"]],
+  [/engine\/ai|ui\/src\/assistant/, aiSuites],
   [/engine\/mcp/, ["mcp-test"]],
   [/engine\/daw\/(Project|ProjectFormat|Recovery|PeakCache)/, ["m3-song-test", "song-import-test", "crash-test"]],
   [/engine\/daw\/AudioDevices|ui\/src\/settings\/(AudioSettings|EditingSettings|system)/, ["settings-test"]],
   [/ui\/src\/components|ui\/src\/help/, ["dialog-test", "ux-test"]],
   [/ui\/src\/transport\/(TransportBar|MasterMeter)|ui\/src\/state\/transport/, ["engine-test", "ui-test", "ux-test"]],
 ];
+// The suites run-all.mjs knows (a *-test.mjs it doesn't list, like reaper-test, can't be run by it).
+const runAll = fs.readFileSync(path.join(repo, "tests", "e2e", "run-all.mjs"), "utf8");
+const knownSuites = new Set([...runAll.matchAll(/"([\w-]+-test)\.mjs"/g)].map((m) => m[1]));
+
 // Changes every feature leans on (the session, the bridge, the app shell) get a broad smoke run
 // rather than every suite.
 const smoke = ["engine-test", "ui-test", "edit-test", "ux-test", "markers-test"];
@@ -104,9 +111,13 @@ function suitesFor(files) {
   for (const f of files) {
     if (isDoc(f)) continue;
     if (f.startsWith("tests/e2e/")) {
-      const name = path.basename(f, ".mjs");
-      if (name.endsWith("-test")) out.add(name);
-      else if (/^(cdp|run-all|platform|hook|linux-input)$/.test(name)) smoke.forEach((s) => out.add(s));
+      const name = path.basename(f).replace(/\.[^.]+$/, "");
+      if (f.startsWith("tests/e2e/.work/")) continue;
+      // A deleted or renamed suite has nothing left to run.
+      if (name.endsWith("-test")) { if (fs.existsSync(path.join(repo, f))) out.add(name); }
+      else if (name === "mock-ai") aiSuites.forEach((s) => out.add(s));
+      else if (/^(reaper|reaper-driver)$/.test(name)) continue; // reaper-test runs on its own, not in run-all
+      else smoke.forEach((s) => out.add(s)); // cdp, run-all, platform, hook, the window and audio helpers
       continue;
     }
     if (!/^(engine|ui)\//.test(f)) continue;
@@ -117,11 +128,24 @@ function suitesFor(files) {
   return [...out];
 }
 
+if (everything && args.includes("--e2e")) {
+  console.error("--all runs every suite: leave out --e2e, or drop --all.");
+  process.exit(2);
+}
 const e2eChoice = everything ? "all" : option("--e2e", "auto");
-const suites = e2eChoice === "auto" ? suitesFor(changed)
+let suites = e2eChoice === "auto" ? suitesFor(changed)
   : e2eChoice === "all" ? "all"
   : e2eChoice === "none" ? []
   : e2eChoice.split(",").map((s) => s.trim().replace(/\.mjs$/, "")).filter(Boolean);
+if (Array.isArray(suites)) {
+  const unknownSuites = suites.filter((s) => !knownSuites.has(s));
+  if (unknownSuites.length && e2eChoice !== "auto") {
+    console.error(`--e2e: run-all.mjs has no suite named ${unknownSuites.join(", ")}.`);
+    process.exit(2);
+  }
+  if (unknownSuites.length) console.log(`(not in run-all.mjs, so not run: ${unknownSuites.join(", ")})`);
+  suites = suites.filter((s) => knownSuites.has(s));
+}
 
 // ---- The plan ----------------------------------------------------------------------------------
 
@@ -174,7 +198,9 @@ const results = [];
 for (const step of steps) {
   console.log(`\n==== ${step.name}`);
   const started = Date.now();
-  const r = spawnSync(step.cmd[0], step.cmd.slice(1), {
+  // A command that needs a shell (npm.cmd on Windows) goes as one string: Node warns about
+  // shell: true with an argument list.
+  const r = spawnSync(step.shell ? step.cmd.join(" ") : step.cmd[0], step.shell ? [] : step.cmd.slice(1), {
     cwd: step.cwd ?? repo,
     stdio: "inherit",
     shell: step.shell ?? false,
