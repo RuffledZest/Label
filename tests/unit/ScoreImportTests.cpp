@@ -123,7 +123,9 @@ TEST_CASE ("Song import: UTAU's pitch bends (Mode2) become the pitch curve, agai
         "[#0001]\r\nLength=480\r\nLyric=い\r\nNoteNum=62\r\nPBS=-50;3\r\nPBW=100\r\nPBY=0\r\nPBM=s\r\n"
         "[#0002]\r\nLength=480\r\nLyric=R\r\nNoteNum=60\r\n"
         // E4 after a rest: its first point isn't snapped (70 cents sharp), held.
-        "[#0003]\r\nLength=480\r\nLyric=う\r\nNoteNum=64\r\nPBS=0;7\r\n"
+        "[#0003]\r\nLength=480\r\nLyric=う\r\nNoteNum=64\r\nPBS=0;7\r\nPBW=100\r\nPBY=7\r\n"
+        // G4: a first point alone isn't a bend: flat.
+        "[#0004]\r\nLength=480\r\nLyric=え\r\nNoteNum=67\r\nPBS=0;9\r\n"
         "[#TRACKEND]\r\n");
 
     juce::String error;
@@ -143,8 +145,9 @@ TEST_CASE ("Song import: UTAU's pitch bends (Mode2) become the pitch curve, agai
     CHECK (curveAt (curve, 1.002) == doctest::Approx (-100.0f).epsilon (0.05));
     CHECK (std::abs (curveAt (curve, 1.5)) < 1.0f);
 
-    // E4 after the rest: 70 cents, as the file has it.
+    // E4 after the rest: 70 cents, as the file has it. G4 after it: flat.
     CHECK (curveAt (curve, 3.5) == doctest::Approx (70.0f).epsilon (0.02));
+    CHECK (std::abs (curveAt (curve, 4.5)) < 1.0f);
 
     // No bends: no curve, no warning.
     const auto plain = vocal::readUst (u8 ("[#SETTING]\nTempo=120\n[#0000]\nLength=480\nLyric=あ\nNoteNum=60\n[#TRACKEND]\n"), error);

@@ -142,6 +142,10 @@ namespace
             points.push_back ({ ms, i < heights.size() ? heights[i] : 0.0, {} });
         }
 
+        // A first point alone isn't a bend (as OpenUtau reads it: the note keeps the plain line).
+        if (points.size() < 2)
+            return {};
+
         const auto shapes = juce::StringArray::fromTokens (bend.pbm, ",", "");
         for (int i = 0; i < shapes.size() && i < (int) points.size(); ++i)
             points[(size_t) i].shape = shapes[i].trim();
