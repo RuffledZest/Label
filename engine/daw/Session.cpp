@@ -13,6 +13,7 @@
 #include "vocal/core/VoiceTerms.h"
 #include "vocal/core/ScoreImport.h"
 #include "daw/MidiInput.h"
+#include "daw/MidiExport.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -1180,6 +1181,40 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             }
 
         return reply (ok ({ { "voices", (int) voices.size() }, { "text", vocal::songCredits (voices, LABEL_PRODUCT_NAME) } }));
+    }
+
+    // The song's notes as a MIDI file (daw/MidiExport.h), where the user picks; `path` skips the
+    // dialog (tests).
+    if (type == "project.exportMidi")
+    {
+        juce::String why;
+        if (! midiexport::songToMidi (edit, why))
+            return reply (fail (why));
+
+        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
+        {
+            const juce::File target (c["path"].toString());
+            const auto result = midiexport::write (edit, target);
+            return reply (result.wasOk() ? ok ({ { "path", target.getFullPathName() } }) : fail (result.getErrorMessage()));
+        }
+
+        const auto folder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
+        chooser = std::make_unique<juce::FileChooser> ("Export MIDI", folder.getChildFile (project->getName() + ".mid"), "*.mid");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, reply] (const juce::FileChooser& fc)
+        {
+            auto target = fc.getResult();
+            if (target == juce::File())
+                return reply (ok ({ { "cancelled", true } }));
+            if (! target.hasFileExtension ("mid;midi"))
+                target = target.withFileExtension ("mid");
+            if (project == nullptr)
+                return reply (fail ("The song was closed."));
+            const auto result = midiexport::write (project->getEdit(), target);
+            reply (result.wasOk() ? ok ({ { "path", target.getFullPathName() } }) : fail (result.getErrorMessage()));
+        });
+        return;
     }
 
     // Saves text the page made (a song's credits) to a file the user picks.

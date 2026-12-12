@@ -53,6 +53,9 @@ export type Command =
   | { type: "voice.markTermsRead"; path: string }
   /** Credits for every voice the song sings with. */
   | { type: "project.credits" }
+  /** The song's notes (instrument and vocal tracks, lyrics, tempo map) as a MIDI file; `path`
+      skips the save dialog (tests). */
+  | { type: "project.exportMidi"; path?: string }
   /** A note on Label's MIDI input (musical typing): velocity 0..1, 0 lets go. Armed instrument
       tracks play it and record it, as from a MIDI keyboard. */
   | { type: "midi.note"; note: number; velocity: number }
@@ -641,6 +644,7 @@ export type VoiceTerms = {
 export type Replies = {
   "voice.terms": VoiceTerms;
   "midi.devices": { devices: string[] };
+  "project.exportMidi": { path?: string; cancelled?: boolean };
   "midi.settings": { followSelection: boolean };
   "midi.set": { followSelection: boolean };
   "project.credits": { voices: number; text: string };

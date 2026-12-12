@@ -1,0 +1,124 @@
+#include "daw/MidiExport.h"
+#include "daw/Instruments.h"
+#include "daw/Sends.h"
+#include "daw/Tempo.h"
+#include "daw/Vocals.h"
+
+namespace label::midiexport
+{
+
+std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
+{
+    auto& tempos = edit.tempoSequence;
+    const auto* sig = tempos.getTimeSig (0);
+    const auto denominator = sig != nullptr ? sig->denominator.get() : 4;
+    const auto numerator = sig != nullptr ? sig->numerator.get() : 4;
+
+    // Tracktion's beat is the time signature's note; a MIDI file counts quarter notes.
+    const auto quarters = 4.0 / juce::jmax (1, denominator);
+    const auto ticksAtTime = [&] (tracktion::TimePosition t)
+    {
+        return std::round (tempos.toBeats (t).inBeats() * quarters * ticksPerQuarterNote);
+    };
+
+    juce::MidiFile file;
+    file.setTicksPerQuarterNote (ticksPerQuarterNote);
+
+    // The conductor track: time signature, then each tempo (in quarter notes a minute).
+    juce::MidiMessageSequence conductor;
+    conductor.addEvent (juce::MidiMessage::textMetaEvent (3, edit.getName()), 0);
+    conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (numerator, denominator), 0);
+    for (const auto& change : tempo::changesOf (edit))
+        conductor.addEvent (juce::MidiMessage::tempoMetaEvent ((int) std::round (60000000.0 / change.bpm)),
+                            std::round (change.beat * quarters * ticksPerQuarterNote));
+
+    int channel = 1;
+    int written = 0;
+    std::vector<juce::MidiMessageSequence> parts;
+
+    for (auto* track : te::getAudioTracks (edit))
+    {
+        const auto kind = instruments::kindOf (*track);
+        if ((kind != "instrument" && kind != "vocal") || sends::isBus (*track))
+            continue;
+
+        const bool vocal = kind == "vocal";
+        const auto thisChannel = channel;
+        juce::MidiMessageSequence events;
+        int notes = 0;
+
+        for (auto* clip : track->getClips())
+        {
+            auto* midi = dynamic_cast<te::MidiClip*> (clip);
+            if (midi == nullptr || midi->isMuted())
+                continue;
+
+            const auto visible = midi->getPosition().time;
+
+            for (auto* note : midi->getSequence().getNotes())
+            {
+                if (note->isMute())
+                    continue;
+
+                const auto range = note->getEditTimeRange (*midi).getIntersectionWith (visible);
+                if (range.getLength().inSeconds() < 0.005)
+                    continue;
+
+                const auto on = ticksAtTime (range.getStart());
+                const auto off = juce::jmax (on + 1, ticksAtTime (range.getEnd()));
+
+                if (vocal)
+                    if (const auto lyric = vocals::lyricOf (*note); lyric.isNotEmpty())
+                        events.addEvent (juce::MidiMessage::textMetaEvent (5, lyric), on);   // UTF-8
+
+                events.addEvent (juce::MidiMessage::noteOn (thisChannel, note->getNoteNumber(), (juce::uint8) juce::jlimit (1, 127, note->getVelocity())), on);
+                events.addEvent (juce::MidiMessage::noteOff (thisChannel, note->getNoteNumber()), off);
+                ++notes;
+            }
+        }
+
+        if (notes == 0)
+            continue;
+
+        events.addEvent (juce::MidiMessage::textMetaEvent (3, track->getName()), 0);
+        events.sort();
+        events.updateMatchedPairs();
+        parts.push_back (std::move (events));
+        written += notes;
+
+        if (++channel == 10)
+            ++channel;
+        if (channel > 16)
+            channel = 1;
+    }
+
+    if (written == 0)
+    {
+        error = "This song has no notes to export: MIDI files hold the notes of instrument and vocal tracks.";
+        return std::nullopt;
+    }
+
+    file.addTrack (conductor);
+    for (const auto& part : parts)
+        file.addTrack (part);
+    return file;
+}
+
+juce::Result write (te::Edit& edit, const juce::File& target)
+{
+    juce::String error;
+    const auto midi = songToMidi (edit, error);
+    if (! midi)
+        return juce::Result::fail (error);
+
+    juce::MemoryOutputStream data;
+    if (! midi->writeTo (data, 1))
+        return juce::Result::fail ("Couldn't write the MIDI file.");
+
+    if (! target.replaceWithData (data.getData(), data.getDataSize()))
+        return juce::Result::fail ("Couldn't write " + target.getFullPathName() + ".");
+
+    return juce::Result::ok();
+}
+
+} // namespace label::midiexport

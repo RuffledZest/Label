@@ -51,6 +51,11 @@ export function useActions(deps: Deps) {
       shortcuts: () => d().openShortcuts(),
       about: () => d().openAbout(),
       credits: () => d().openCredits(),
+      exportMidi: async () => {
+        const reply = await send({ type: "project.exportMidi" });
+        if (reply.ok && reply.path) d().report({ ok: true, warnings: [`Saved ${reply.path}`] });
+        else d().report(reply);
+      },
       musicalTyping: () => d().toggleMusicalTyping(),
       undo: () => run({ type: "edit.undo" }),
       redo: () => run({ type: "edit.redo" }),

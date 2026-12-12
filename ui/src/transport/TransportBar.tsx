@@ -38,6 +38,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
             { separator: true },
             { label: "Import…", shortcut: "Ctrl+I", onSelect: actions.importAudio },
             { label: "Export…", shortcut: "Ctrl+E", onSelect: actions.exportSong },
+            { label: "Export MIDI…", onSelect: actions.exportMidi },
             { label: "Song Credits…", onSelect: actions.credits },
             { separator: true },
             { label: "Audio Settings…", shortcut: "Ctrl+,", onSelect: actions.audioSettings },

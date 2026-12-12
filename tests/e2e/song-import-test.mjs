@@ -3,7 +3,8 @@
 // its tempo change and finds its voice; the import is one undo step; it sings. A USTX into a song
 // that already has clips keeps the song's tempo and says so, and finds its singer by name. A MIDI
 // file with a 6/8 signature gives a vocal track (lyrics), an instrument track, and leaves the drums
-// out with a warning. The voice is the synthetic test voicebank. Label never ships voices.
+// out with a warning; exported again as MIDI (File → Export MIDI), it reads back the same. The voice
+// is the synthetic test voicebank. Label never ships voices.
 // Usage: node song-import-test.mjs   (app running with the DevTools port; test voicebank in .work/voice)
 import fs from "node:fs";
 import path from "node:path";
@@ -142,6 +143,21 @@ check("lyrics make a vocal track; no lyrics an instrument", lead?.kind === "voca
 check("notes in the song's beats (eighths in 6/8)", JSON.stringify(lead?.clips[0]?.notes.map((n) => [n.start, n.lyric])) === JSON.stringify([[0, "sa"], [2, "ku"]]),
   JSON.stringify(lead?.clips[0]?.notes.map((n) => [n.start, n.lyric])));
 check("the bass's half note lasts 4 eighths", near(bass?.clips[0]?.notes[0]?.length ?? 0, 4), JSON.stringify(bass?.clips[0]?.notes));
+
+// ---- And back out: File → Export MIDI, read in again ----------------------------------------------
+const exported = path.join(folder, "Exported.mid");
+r = await app.send({ type: "project.exportMidi", path: exported });
+check("the song exports as MIDI", r.ok && fs.existsSync(exported), JSON.stringify(r));
+await app.send({ type: "project.new", discardChanges: true });
+r = await app.send({ type: "project.import", paths: [exported] });
+s = await state();
+const again = s.tracks.find((t) => t.name === "Lead");
+check("and imports again the same: tracks, 6/8, notes and lyrics",
+  r.ok && s.tracks.map((t) => `${t.name}/${t.kind}`).join() === "Lead/vocal,Bass/instrument" && JSON.stringify(s.timeSignature) === "[6,8]"
+  && JSON.stringify(again?.clips[0]?.notes.map((n) => [n.start, n.pitch, n.lyric])) === JSON.stringify([[0, 64, "sa"], [2, 66, "ku"]]),
+  JSON.stringify({ tracks: s.tracks.map((t) => [t.name, t.kind, t.clips[0]?.notes.map((n) => [n.start, n.pitch, n.lyric])]), sig: s.timeSignature }));
+await app.send({ type: "project.new", discardChanges: true });
+check("a song without notes says so", !(await app.send({ type: "project.exportMidi", path: exported })).ok);
 
 // ---- Not a song file ---------------------------------------------------------------------------
 const broken = path.join(folder, "Broken.ustx");
