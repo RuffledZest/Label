@@ -15,7 +15,7 @@ export const shortcutGroups: ShortcutGroup[] = [
       { keys: "R", what: "Record into armed tracks" },
       { keys: "L", what: "Loop on or off" },
       { keys: "K", what: "Metronome on or off" },
-      { keys: "Ctrl+K", what: "Musical typing: the keys A–K play an armed instrument track (Z/X octave, C/V velocity)" },
+      { keys: "Ctrl+K", what: "Musical typing: the keys A–K play the selected (or armed) instrument track (Z/X octave, C/V velocity)" },
     ],
   },
   {

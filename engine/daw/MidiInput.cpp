@@ -42,7 +42,8 @@ void prepare (te::Engine& engine)
         device->setEnabled (true);
 
     // Heard while armed (Tracktion's "automatic"), as audio inputs are.
-    device->setMonitorMode (te::InputDevice::MonitorMode::automatic);
+    if (device->getMonitorMode() != te::InputDevice::MonitorMode::automatic)
+        device->setMonitorMode (te::InputDevice::MonitorMode::automatic);
 }
 
 juce::StringArray deviceNames (te::Engine& engine)

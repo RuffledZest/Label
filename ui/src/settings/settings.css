@@ -15,6 +15,17 @@
   font-size: 0.8125rem;
 }
 
+.settings-check > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.settings-check input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .settings-row select {
   min-width: 0;
   height: 30px;
