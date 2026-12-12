@@ -197,6 +197,7 @@ Session::~Session()
     {
         writingParameter = nullptr; // before its song goes
         passKeeper.reset();
+        midiCapture.detach();
         detachMeter();
         project->getEdit().getTransport().removeListener (this);
         project->getEdit().state.removeListener (this);
@@ -220,6 +221,8 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
             project->getEdit().getTransport().stop (false, true);
 
         detachMeter();
+        midiCapture.detach();
+        midiCapture.clear(); // another song's playing isn't this one's take
         project->getEdit().getTransport().removeListener (this);
         project->getEdit().state.removeListener (this);
 
@@ -1060,6 +1063,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         triggerAsyncUpdate();
         return reply (ok());
     }
+
+    if (type == "midi.capture")
+        return reply (captureMidi());
 
     if (type == "midi.settings" || type == "midi.set")
     {
@@ -3968,6 +3974,7 @@ void Session::detachMeter()
 void Session::playbackContextChanged()
 {
     attachMeter();
+    midiCapture.attach (project->getEdit()); // a new context has new input instances
 }
 
 //==============================================================================
@@ -3975,6 +3982,71 @@ void Session::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     midiinput::prepare (daw.getEngine());
     syncMidiInput();
+}
+
+juce::var Session::captureMidi()
+{
+    auto& edit = project->getEdit();
+    auto& transport = edit.getTransport();
+
+    if (transport.isRecording())
+        return fail ("You're recording: what you play is in the recording already.");
+
+    const auto notes = midicapture::latestTake (midiCapture.events(), transport.getPosition().inSeconds(), midicapture::Recorder::now());
+    if (notes.empty())
+        return fail ("Nothing to capture yet: play something on a MIDI keyboard or with musical typing (Ctrl+K), then Capture MIDI.", "nothingPlayed");
+
+    juce::Array<te::AudioTrack*> targets;
+    for (auto* track : te::getAudioTracks (edit))
+        if (midiinput::takesMidi (*track) && midiinput::isArmed (*track))
+            targets.add (track);
+
+    if (targets.isEmpty())
+        return fail ("Select or arm an instrument track to capture into.", "noTrack");
+
+    // The clip runs from the beat at or before the first note to the beat after the last one ends.
+    auto& tempo = edit.tempoSequence;
+    const auto beatsAt = [&] (double t) { return tempo.toBeats (tracktion::TimePosition::fromSeconds (juce::jmax (0.0, t))).inBeats(); };
+
+    double first = notes.front().start, last = 0;
+    for (const auto& n : notes)
+    {
+        first = juce::jmin (first, n.start);
+        last = juce::jmax (last, n.start + n.length);
+    }
+
+    const auto startBeat = std::floor (beatsAt (first) + 1.0e-6);
+    const auto endBeat = juce::jmax (startBeat + 1.0, std::ceil (beatsAt (last) - 1.0e-6));
+    const tracktion::TimeRange range { tempo.toTime (tracktion::BeatPosition::fromBeats (startBeat)),
+                                       tempo.toTime (tracktion::BeatPosition::fromBeats (endBeat)) };
+
+    beginEdit ("Capture MIDI");
+    auto& um = undo();
+    juce::Array<juce::var> ids;
+
+    for (auto* track : targets)
+    {
+        // Named after its track, as a recorded clip is.
+        auto clip = track->insertMIDIClip (track->getName(), range, nullptr);
+        if (clip == nullptr)
+            continue;
+
+        auto& sequence = clip->getSequence();
+        for (const auto& n : notes)
+        {
+            const auto from = beatsAt (n.start) - startBeat;
+            const auto to = beatsAt (n.start + n.length) - startBeat;
+            sequence.addNote (n.pitch, tracktion::BeatPosition::fromBeats (juce::jmax (0.0, from)),
+                              tracktion::BeatDuration::fromBeats (juce::jmax (0.01, to - from)), n.velocity, 0, &um);
+        }
+        ids.add (idOf (*clip));
+    }
+
+    if (ids.isEmpty())
+        return fail ("Couldn't create the clip.");
+
+    midiCapture.clear(); // captured: the next capture is the next take
+    return ok ({ { "ids", ids }, { "notes", (int) notes.size() } });
 }
 
 bool Session::midiFollowsSelection() const
@@ -3986,6 +4058,8 @@ void Session::syncMidiInput (bool evenWhileRecording)
 {
     if (project == nullptr)
         return;
+
+    midiCapture.attach (project->getEdit()); // the merged input may be new (harmless if not)
 
     // Clicking another track while recording doesn't move the recording (no take is cut off or
     // started half-way): that waits until the recording lands (foldRecordings). Arming does.
@@ -4150,6 +4224,8 @@ juce::var Session::record()
 
 void Session::recordingAboutToStart (te::InputDeviceInstance& input, te::EditItemID target)
 {
+    midiCapture.clear(); // what's played from now on is in the recording
+
     const auto file = input.getRecordingFile (target);
 
     if (file == juce::File())
