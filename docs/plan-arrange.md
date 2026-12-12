@@ -28,7 +28,8 @@ Nothing here is started. The decisions at the end are the owner's.
 
 ## Steps (recommended order)
 
-1. **Fades, clip gain, normalize, reverse** (audio clips; the v1 gaps first).
+1. **Fades, clip gain, normalize, reverse** (audio clips; the v1 gaps first). *Built 12 Dec
+   (branch pc/arrange-fades), with the recommended defaults below, each a setting.*
    - Fade handles at a clip's top corners: drag for length, right-click for the curve (linear,
      convex, concave, S). Overlapping audio clips on one track crossfade over their overlap.
    - A gain handle on the clip (drag up/down; double-click to type dB); the waveform follows it.
