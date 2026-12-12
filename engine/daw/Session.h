@@ -217,6 +217,10 @@ private:
     /** Tracktion's device list changed (its MIDI inputs arrive a moment after start, keyboards
         come and go): the merged input may be new, so connect it again. */
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    /** The status bar's MIDI light: a meter client on the merged input (attached when it appears). */
+    te::LevelMeasurer::Client midiActivity;
+    juce::WeakReference<te::LevelMeasurer> midiActivityMeter;
+    void watchMidiActivity();
     void attachMeter();
     void detachMeter();
 

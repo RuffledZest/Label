@@ -46,6 +46,10 @@ bool setArmed (te::AudioTrack&, bool armed);
     on-screen keyboard. Message thread. */
 void playNote (te::Engine&, int note, float velocity);
 
+/** The merged input's meter, which sees every note played on any keyboard or with musical typing
+    (for the status bar's MIDI light); null until the input exists. */
+te::LevelMeasurer* activityMeter (te::Engine&);
+
 /** Lets go of every note the computer's keys hold (focus lost, mode switched off). */
 void releaseAll (te::Engine&);
 

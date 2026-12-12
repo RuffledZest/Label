@@ -25,6 +25,8 @@ Musical typing (Ctrl+K) stands in for a MIDI keyboard everywhere below; a real o
       it a moment later. Add lyrics in the Vocal Editor or the Lyric sheet.
 - [ ] **MIDI keyboards:** Audio Settings → MIDI → Keyboards lists what's plugged in, each with a
       switch. Plug one in, "Look again".
+- [ ] **The MIDI light:** next to the audio device in the status bar. Play a key: it blinks, even
+      with no track to play it. Click it: Audio Settings opens on the MIDI tab.
 - [ ] **Key to sound:** Audio Settings → MIDI → Measure, with a track selected: on this PC's
       speakers at a 10 ms buffer it read about 28 ms (7.5 in Label + 20 in the device); a plugin
       protected in a helper added about 9 ms. Try it with your audio interface and a smaller buffer.

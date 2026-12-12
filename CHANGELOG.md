@@ -34,6 +34,8 @@
   keeps what you play on a MIDI keyboard or with musical typing, and Capture MIDI turns the latest
   take into a MIDI clip on the selected (or armed) instrument track. Played along with the song,
   the notes land where you played them; played while stopped, they start at the playhead.
+- **A MIDI light** in the status bar blinks when a note comes in from a MIDI keyboard or musical
+  typing, so it's plain whether Label hears your keyboard. Click it for the MIDI settings.
 - **Key to sound**: Audio Settings → MIDI → Measure times how long a key takes to sound through
   the selected track: in Label (measured, five notes) and in the audio device (as it reports it).
 - **Quantize on input**: Audio Settings → MIDI → Quantize snaps the notes you record or capture to

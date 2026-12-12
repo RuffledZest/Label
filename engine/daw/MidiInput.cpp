@@ -123,6 +123,16 @@ void playNote (te::Engine& engine, int note, float velocity)
         device->keyboardState.noteOff (1, note, 0.0f);
 }
 
+te::LevelMeasurer* activityMeter (te::Engine& engine)
+{
+    auto* device = merged (engine);
+    if (device == nullptr)
+        return nullptr;
+
+    device->levelMeasurer.setShowMidi (true);   // it keeps no MIDI levels otherwise
+    return &device->levelMeasurer;
+}
+
 void releaseAll (te::Engine& engine)
 {
     if (auto* device = merged (engine))

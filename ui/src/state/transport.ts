@@ -15,6 +15,8 @@ export type TransportSnapshot = {
   levels: Record<string, [number, number]>;
   /** While playing: automated parameters' values, by automation key. */
   automation: Record<string, number>;
+  /** A note came in on the MIDI input since the last tick (the status bar's MIDI light). */
+  midiIn?: boolean;
 };
 
 let current: TransportSnapshot = { playing: false, position: 0, at: 0, peakDb: [-100, -100], levels: {}, automation: {} };

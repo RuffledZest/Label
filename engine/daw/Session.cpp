@@ -194,6 +194,8 @@ Session::~Session()
     *alive = false;
     isolation::setCrashListener (nullptr);
     daw.getEngine().getDeviceManager().removeChangeListener (this);
+    if (auto* meter = midiActivityMeter.get())
+        meter->removeClient (midiActivity);
     importThread.removeAllJobs (false, 30000); // let a copy in progress finish (no half-copied files)
     stopTimer();
     cancelPendingUpdate();
@@ -4050,9 +4052,24 @@ void Session::playbackContextChanged()
 }
 
 //==============================================================================
+void Session::watchMidiActivity()
+{
+    auto* meter = midiinput::activityMeter (daw.getEngine());
+    if (meter == midiActivityMeter.get())
+        return;
+
+    if (auto* old = midiActivityMeter.get())
+        old->removeClient (midiActivity);
+
+    midiActivityMeter = meter;
+    if (meter != nullptr)
+        meter->addClient (midiActivity);
+}
+
 void Session::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     midiinput::prepare (daw.getEngine());
+    watchMidiActivity();
     midiinput::setRecordingMode (daw.getEngine(), midiRecordingMode());
     midiinput::setQuantise (daw.getEngine(), midiQuantise());
     vocal::LiveTone::setLiveSources (midiinput::liveSources (daw.getEngine())); // keyboards come and go
@@ -4467,7 +4484,10 @@ juce::var Session::tick()
     const auto right = meterClient.getNumChannelsUsed() > 1 ? meterClient.getAndClearAudioLevel (1).dB : left;
     const auto audible = left > meterFloorDb || right > meterFloorDb;
 
-    if (! playing && ! wasPlaying && ! audible && recordingTakes.empty())
+    // A note came in on a MIDI keyboard or musical typing since the last tick (the MIDI light).
+    const auto midiIn = midiActivityMeter.get() != nullptr && midiActivity.getAndClearMidiLevel().dB > -99.0f;
+
+    if (! playing && ! wasPlaying && ! audible && ! midiIn && recordingTakes.empty())
         return {};
 
     if (wasPlaying && ! playing)
@@ -4485,6 +4505,7 @@ juce::var Session::tick()
                      { "takes", liveTakes() },
                      { "levels", trackLevels() },
                      { "position", transport.getPosition().inSeconds() },
+                     { "midiIn", midiIn },
                      { "peakDb", juce::Array<juce::var> { juce::jmax (meterFloorDb, left), juce::jmax (meterFloorDb, right) } } });
 }
 
