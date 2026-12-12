@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { on, send } from "../bridge/client";
-import type { AudioOptions, Command } from "../bridge/protocol";
+import type { AudioOptions, Command, MidiRecordingMode } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { DRIVERS, system } from "./system";
 import "./settings.css";
@@ -16,16 +16,25 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
   const [note, setNote] = useState<string | null>(null);
   /** MIDI: the selected instrument track plays the keyboards without being armed (Logic's way). */
   const [followSelection, setFollowSelection] = useState<boolean | null>(null);
+  /** Recording over a MIDI clip: merge the new notes into it, or replace what was there. */
+  const [recordingMode, setRecordingMode] = useState<MidiRecordingMode>("merge");
 
   useEffect(() => {
-    void send({ type: "midi.settings" }).then((r) => r.ok && setFollowSelection(r.followSelection));
+    void send({ type: "midi.settings" }).then((r) => {
+      if (!r.ok) return;
+      setFollowSelection(r.followSelection);
+      setRecordingMode(r.recording);
+    });
   }, []);
 
-  const changeFollow = async (on: boolean) => {
-    setFollowSelection(on);
-    const reply = await send({ type: "midi.set", followSelection: on });
-    if (reply.ok) setFollowSelection(reply.followSelection);
-    else setError(reply.error);
+  const changeMidi = async (change: { followSelection?: boolean; recording?: MidiRecordingMode }) => {
+    if (change.followSelection !== undefined) setFollowSelection(change.followSelection);
+    if (change.recording) setRecordingMode(change.recording);
+    const reply = await send({ type: "midi.set", ...change });
+    if (reply.ok) {
+      setFollowSelection(reply.followSelection);
+      setRecordingMode(reply.recording);
+    } else setError(reply.error);
   };
 
   const refresh = useCallback(async () => {
@@ -161,7 +170,7 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
               <label className="settings-row settings-check">
                 <span>MIDI</span>
                 <span>
-                  <input type="checkbox" checked={followSelection} onChange={(e) => changeFollow(e.target.checked)} />
+                  <input type="checkbox" checked={followSelection} onChange={(e) => changeMidi({ followSelection: e.target.checked })} />
                   Selected track plays MIDI
                 </span>
               </label>
@@ -169,6 +178,19 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
                 {followSelection
                   ? "The selected instrument track plays your MIDI keyboard and musical typing (Ctrl+K), and records with R, without arming it. Armed tracks play too."
                   : "Only armed instrument tracks play your MIDI keyboard and musical typing (Ctrl+K)."}
+              </p>
+
+              <label className="settings-row">
+                <span>Over a clip</span>
+                <select value={recordingMode} onChange={(e) => changeMidi({ recording: e.target.value as MidiRecordingMode })}>
+                  <option value="merge">Merge new notes in</option>
+                  <option value="replace">Replace what was there</option>
+                </select>
+              </label>
+              <p className="settings-note">
+                {recordingMode === "merge"
+                  ? "Recording over a MIDI clip adds what you play to its notes; on a loop, each pass adds to the last."
+                  : "Recording over a MIDI clip clears the stretch you record and puts what you play there."}
               </p>
             </>
           )}
