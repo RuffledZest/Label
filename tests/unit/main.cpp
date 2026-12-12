@@ -138,6 +138,14 @@ int main (int argc, char** argv)
         return 0;
     }
 
+    // "LabelTests --make-test-voice-en <folder>": the same for the English (ARPAsing) test voice.
+    if (argc == 3 && juce::String (argv[1]) == "--make-test-voice-en")
+    {
+        const auto folder = label::test::makeTestEnglishVoicebank (juce::File (juce::String::fromUTF8 (argv[2])));
+        std::puts (folder.getFullPathName().toRawUTF8());
+        return 0;
+    }
+
     // A crash in a test should say where, not just "SIGSEGV".
     juce::SystemStats::setApplicationCrashHandler ([] (void*)
     {
