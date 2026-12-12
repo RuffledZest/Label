@@ -4,7 +4,7 @@
 #include "vocal/core/VocalNotes.h"
 #include <optional>
 
-namespace juce { class MidiFile; }
+namespace juce { class MidiFile; class MidiMessageSequence; }
 
 namespace label::vocal
 {
@@ -86,6 +86,10 @@ Expression expressionInSeconds (const Score&, double bpm);
     the part plays at its host's tempo. Empty, with the reason in `error`, if it has no notes or
     counts time in SMPTE frames rather than beats. */
 Score readMidiFile (const juce::MidiFile&, juce::String& error);
+
+/** One track of a MIDI file as a score: its notes, each with the lyric event at its start, in
+    beats (quarter notes) from the file's start. */
+Score readMidiTrack (const juce::MidiMessageSequence&, double ticksPerBeat);
 
 /** A typed lyric line as syllables, one per note: Japanese ("ja": kana or romaji, by mora,
     kana::splitLyrics) or English ("en": by word, a "+" per further syllable, english::splitLyrics). */

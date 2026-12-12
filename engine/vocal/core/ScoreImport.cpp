@@ -1,0 +1,508 @@
+#include "vocal/core/ScoreImport.h"
+#include "vocal/diffsinger/Yaml.h"
+#include "vocal/utau/Kana.h"
+#include "vocal/utau/TextEncoding.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+namespace label::vocal
+{
+
+namespace
+{
+    constexpr juce::int64 maxFileBytes = 32 * 1024 * 1024;
+
+    /** Tempos sorted, the first at beat 0, valid ones only (a later one at the same beat wins). */
+    std::vector<std::pair<double, double>> tidyTempos (std::vector<std::pair<double, double>> in, double fallback)
+    {
+        in.erase (std::remove_if (in.begin(), in.end(), [] (const auto& t)
+        {
+            return ! std::isfinite (t.first) || ! std::isfinite (t.second) || t.first < 0 || t.second < 10 || t.second > 1000;
+        }), in.end());
+
+        std::stable_sort (in.begin(), in.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
+
+        std::vector<std::pair<double, double>> out { { 0.0, fallback } };
+        for (const auto& [beat, bpm] : in)
+        {
+            if (beat <= out.back().first + 1.0e-9)
+                out.back().second = bpm;
+            else if (std::abs (bpm - out.back().second) > 1.0e-6)
+                out.emplace_back (beat, bpm);
+        }
+        return out;
+    }
+
+    bool hasKana (const juce::String& s)
+    {
+        for (auto p = s.getCharPointer(); ! p.isEmpty(); ++p)
+            if (*p >= 0x3040 && *p <= 0x30FF)
+                return true;
+        return false;
+    }
+
+    void sortNotes (std::vector<ScoreNote>& notes)
+    {
+        std::stable_sort (notes.begin(), notes.end(), [] (const ScoreNote& a, const ScoreNote& b) { return a.start < b.start; });
+    }
+
+    /** UST and USTX vibrato as Label's: depth in cents, period in ms, length as the share of the
+        note (from its end) that vibrates. Nothing (automatic) when there's none. */
+    NoteExpression vibratoFrom (double lengthPercent, double periodMs, double depthCents, double noteSeconds)
+    {
+        NoteExpression e;
+        if (lengthPercent > 0 && periodMs > 0 && depthCents > 0 && noteSeconds > 0)
+        {
+            e.vibratoDepth = (float) juce::jlimit (0.0, 2.0, depthCents / 100.0);
+            e.vibratoRate = (float) juce::jlimit (0.5, 15.0, 1000.0 / periodMs);
+            e.vibratoDelay = (float) juce::jmax (0.0, noteSeconds * (1.0 - juce::jmin (100.0, lengthPercent) / 100.0));
+        }
+        return e;
+    }
+}
+
+double ImportedSong::secondsAt (double beat) const
+{
+    double seconds = 0, at = 0, bpm = tempos.empty() ? 120.0 : tempos.front().second;
+    for (size_t i = 1; i < tempos.size() && tempos[i].first < beat; ++i)
+    {
+        seconds += (tempos[i].first - at) * 60.0 / bpm;
+        at = tempos[i].first;
+        bpm = tempos[i].second;
+    }
+    return seconds + (beat - at) * 60.0 / bpm;
+}
+
+bool isSongFile (const juce::File& f)
+{
+    return f.hasFileExtension ("mid;midi;ust;ustx");
+}
+
+juce::String importedLyric (const juce::String& raw)
+{
+    auto lyric = raw.trim();
+
+    if (kana::isRest (lyric))
+        return {};
+
+    // OpenUtau's extensions: "+", "+~" (keep the vowel), "+*" (a new breath on it).
+    if (lyric.startsWithChar ('+'))
+        return "+";
+
+    // A VCV lyric names the vowel before it: "a か", "- か", "* か".
+    if (const auto space = lyric.indexOfChar (' '); space > 0 && space <= 2)
+    {
+        const auto before = lyric.substring (0, space);
+        if (before.containsOnly ("aiueonN-*") && lyric.substring (space + 1).trim().isNotEmpty())
+            lyric = lyric.substring (space + 1).trim();
+    }
+
+    return lyric;
+}
+
+juce::String guessLanguage (const std::vector<ScoreNote>& notes)
+{
+    int japanese = 0, other = 0;
+    for (const auto& n : notes)
+    {
+        const auto& l = n.lyric;
+        if (l.isEmpty() || kana::isExtension (l) || kana::isRest (l))
+            continue;
+        if (hasKana (l) || kana::toHiragana (l) != l)
+            ++japanese;
+        else if (l.containsAnyOf ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+            ++other;
+    }
+
+    if (japanese == 0 && other == 0)
+        return {};
+    return other > japanese ? "en" : "ja";
+}
+
+//==============================================================================
+ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
+{
+    ImportedSong song;
+    song.format = "MIDI";
+
+    const auto ticksPerBeat = (double) file.getTimeFormat();
+    if (ticksPerBeat <= 0)
+    {
+        error = "This MIDI file counts time in SMPTE frames, not beats; Label can't read it.";
+        return {};
+    }
+
+    std::vector<std::pair<double, double>> tempos;
+    bool skippedDrums = false;
+
+    for (int t = 0; t < file.getNumTracks(); ++t)
+    {
+        const auto& track = *file.getTrack (t);
+        juce::String name;
+        bool lyrics = false;
+        std::map<int, int> notesByChannel;
+
+        for (const auto* e : track)
+        {
+            const auto& m = e->message;
+            const auto beat = m.getTimeStamp() / ticksPerBeat;
+
+            if (m.isTempoMetaEvent() && m.getTempoSecondsPerQuarterNote() > 0)
+                tempos.emplace_back (beat, 60.0 / m.getTempoSecondsPerQuarterNote());
+            else if (m.isTimeSignatureMetaEvent() && ! song.hasTimeSignature)
+            {
+                m.getTimeSignatureInfo (song.numerator, song.denominator);
+                song.hasTimeSignature = true;
+            }
+            else if (m.isTrackNameEvent() && name.isEmpty())
+                name = decodeVoicebankText (m.getMetaEventData(), (size_t) m.getMetaEventLength()).trim();
+            else if (m.isMetaEvent() && m.getMetaEventType() == 5)
+                lyrics = true;
+            else if (m.isNoteOn())
+                ++notesByChannel[m.getChannel()];
+        }
+
+        if (notesByChannel.empty())
+            continue;
+
+        // General MIDI drums (channel 10) have no instrument in Label yet.
+        if (! lyrics && notesByChannel.size() == 1 && notesByChannel.begin()->first == 10)
+        {
+            skippedDrums = true;
+            continue;
+        }
+
+        ImportedPart part;
+        part.name = name.isNotEmpty() ? name : (lyrics ? juce::String ("Vocal") : "Track " + juce::String (t + 1));
+        part.vocal = lyrics;
+        part.notes = readMidiTrack (track, ticksPerBeat).notes;
+        if (lyrics)
+            part.language = guessLanguage (part.notes);
+        if (! part.notes.empty())
+            song.parts.push_back (std::move (part));
+    }
+
+    song.tempos = tidyTempos (tempos, tempos.empty() ? 120.0 : tempos.front().second);
+    if (song.denominator <= 0 || ! juce::isPowerOfTwo (song.denominator) || song.numerator <= 0)
+    {
+        song.numerator = song.denominator = 4;
+        song.hasTimeSignature = false;
+    }
+
+    if (skippedDrums)
+        song.warnings.add ("The drum track (MIDI channel 10) was left out: Label has no drum instrument yet.");
+
+    if (song.parts.empty())
+        error = "This MIDI file has no notes.";
+
+    return song;
+}
+
+//==============================================================================
+ImportedSong readUst (const juce::String& text, juce::String& error)
+{
+    ImportedSong song;
+    song.format = "UST";
+
+    constexpr double ticksPerBeat = 480.0;
+    ImportedPart part;
+    part.name = "Vocal";
+    std::vector<std::pair<double, double>> tempos;
+    double songBpm = 120.0;
+    bool sawNote = false;
+
+    // Sections: [#SETTING], then [#0000], [#0001]... one per note or rest, back to back.
+    std::map<juce::String, juce::String> fields;
+    juce::String section;
+    double position = 0; // ticks
+
+    const auto finishSection = [&]
+    {
+        if (section == "SETTING")
+        {
+            if (fields.count ("Tempo")) songBpm = fields["Tempo"].getDoubleValue();
+            if (fields.count ("VoiceDir")) part.voice = fields["VoiceDir"].trim();
+            if (fields.count ("ProjectName") && fields["ProjectName"].trim().isNotEmpty()) part.name = fields["ProjectName"].trim();
+        }
+        else if (section.containsOnly ("0123456789") && section.isNotEmpty())
+        {
+            sawNote = true;
+            const auto length = fields.count ("Length") ? fields["Length"].getDoubleValue() : 0.0;
+
+            if (fields.count ("Tempo") && fields["Tempo"].trim().isNotEmpty())
+                tempos.emplace_back (position / ticksPerBeat, fields["Tempo"].getDoubleValue());
+
+            const auto lyric = importedLyric (fields.count ("Lyric") ? fields["Lyric"] : juce::String());
+
+            if (lyric.isNotEmpty() && length > 0 && fields.count ("NoteNum"))
+            {
+                ScoreNote n;
+                n.start = position / ticksPerBeat;
+                n.length = length / ticksPerBeat;
+                n.pitch = juce::jlimit (0, 127, fields["NoteNum"].getIntValue());
+                n.lyric = lyric;
+
+                // Intensity is the note's loudness (100 = as recorded).
+                if (fields.count ("Intensity") && fields["Intensity"].trim().isNotEmpty())
+                    n.velocity = juce::jlimit (1, 127, (int) std::round (fields["Intensity"].getDoubleValue()));
+
+                // VBR: length %, period ms, depth cents, ... (seconds filled in below).
+                if (fields.count ("VBR"))
+                {
+                    const auto v = juce::StringArray::fromTokens (fields["VBR"], ",", "");
+                    if (v.size() >= 3)
+                        n.expression = vibratoFrom (v[0].getDoubleValue(), v[1].getDoubleValue(), v[2].getDoubleValue(), 1.0);
+                }
+
+                part.notes.push_back (n);
+            }
+
+            position += juce::jmax (0.0, length);
+        }
+
+        fields.clear();
+    };
+
+    for (const auto& raw : juce::StringArray::fromLines (text))
+    {
+        const auto line = raw.trim();
+        if (line.startsWith ("[#") && line.endsWithChar (']'))
+        {
+            finishSection();
+            section = line.substring (2, line.length() - 1);
+            if (section == "TRACKEND")
+                break;
+            continue;
+        }
+
+        if (const auto eq = line.indexOfChar ('='); eq > 0)
+            fields[line.substring (0, eq).trim()] = line.substring (eq + 1);
+    }
+    finishSection();
+
+    if (! sawNote)
+    {
+        error = "This isn't a UTAU song (UST) Label can read: it has no notes.";
+        return {};
+    }
+
+    song.tempos = tidyTempos (tempos, songBpm);
+
+    // Vibrato delays are in seconds: now that the tempo is known.
+    for (auto& n : part.notes)
+        if (n.expression.vibratoDelay >= 0)
+        {
+            const auto seconds = song.secondsAt (n.end()) - song.secondsAt (n.start);
+            n.expression.vibratoDelay = (float) (seconds * n.expression.vibratoDelay);
+        }
+
+    part.language = guessLanguage (part.notes);
+    if (part.notes.empty())
+    {
+        error = "This UTAU song (UST) has only rests.";
+        return {};
+    }
+
+    song.parts.push_back (std::move (part));
+    return song;
+}
+
+//==============================================================================
+ImportedSong readUstx (const juce::String& text, juce::String& error)
+{
+    ImportedSong song;
+    song.format = "USTX";
+
+    yaml::Node root;
+    try
+    {
+        root = yaml::parse (text.toStdString(), "USTX");
+    }
+    catch (const yaml::Error& e)
+    {
+        error = "This OpenUtau song (USTX) couldn't be read: " + juce::String::fromUTF8 (e.what());
+        return {};
+    }
+
+    if (! root.isMap())
+    {
+        error = "This isn't an OpenUtau song (USTX).";
+        return {};
+    }
+
+    try
+    {
+        const auto resolution = root.number ("resolution").value_or (480.0);
+        if (resolution <= 0)
+        {
+            error = "This OpenUtau song (USTX) has no time resolution.";
+            return {};
+        }
+
+        const auto text8 = [] (const yaml::Node& n, const char* key) { return juce::String::fromUTF8 (n.text (key).value_or ("").c_str()); };
+
+        // Tempos: a list (newer files) or one "bpm" (older ones).
+        std::vector<std::pair<double, double>> tempos;
+        if (const auto* list = root.find ("tempos"); list != nullptr && list->isSequence())
+            for (const auto& t : list->items)
+                if (t.isMap())
+                    tempos.emplace_back (t.number ("position").value_or (0.0) / resolution, t.number ("bpm").value_or (0.0));
+        song.tempos = tidyTempos (tempos, tempos.empty() ? root.number ("bpm").value_or (120.0) : tempos.front().second);
+
+        if (const auto* sigs = root.find ("time_signatures"); sigs != nullptr && sigs->isSequence() && ! sigs->items.empty() && sigs->items.front().isMap())
+        {
+            song.numerator = (int) sigs->items.front().integer ("beat_per_bar").value_or (4);
+            song.denominator = (int) sigs->items.front().integer ("beat_unit").value_or (4);
+            song.hasTimeSignature = true;
+            if (sigs->items.size() > 1)
+                song.warnings.add ("Only the first time signature was kept: Label has one per song.");
+        }
+        else if (root.find ("beat_per_bar") != nullptr)
+        {
+            song.numerator = (int) root.integer ("beat_per_bar").value_or (4);
+            song.denominator = (int) root.integer ("beat_unit").value_or (4);
+            song.hasTimeSignature = true;
+        }
+
+        if (song.denominator <= 0 || ! juce::isPowerOfTwo (song.denominator) || song.numerator <= 0 || song.numerator > 32)
+        {
+            song.numerator = song.denominator = 4;
+            song.hasTimeSignature = false;
+        }
+
+        // Tracks: who sings, and in what language (from the phonemizer's name).
+        struct TrackInfo { juce::String name, singer, phonemizer; };
+        std::vector<TrackInfo> tracks;
+        if (const auto* list = root.find ("tracks"); list != nullptr && list->isSequence())
+            for (const auto& t : list->items)
+                if (t.isMap())
+                    tracks.push_back ({ text8 (t, "track_name"), text8 (t, "singer"), text8 (t, "phonemizer") });
+
+        // Parts: one clip each, on its track.
+        std::map<int, ImportedPart> byTrack;
+        int skippedWaves = 0;
+        if (const auto* waves = root.find ("wave_parts"); waves != nullptr && waves->isSequence())
+            skippedWaves = (int) waves->items.size();
+
+        if (const auto* parts = root.find ("voice_parts"); parts != nullptr && parts->isSequence())
+            for (const auto& p : parts->items)
+            {
+                if (! p.isMap())
+                    continue;
+
+                const auto trackNo = (int) p.integer ("track_no").value_or (0);
+                const auto partStart = p.number ("position").value_or (0.0);
+                auto& part = byTrack[trackNo];
+
+                if (const auto* notes = p.find ("notes"); notes != nullptr && notes->isSequence())
+                    for (const auto& n : notes->items)
+                    {
+                        if (! n.isMap())
+                            continue;
+
+                        const auto lyric = importedLyric (text8 (n, "lyric"));
+                        const auto duration = n.number ("duration").value_or (0.0);
+                        if (lyric.isEmpty() || duration <= 0)
+                            continue;
+
+                        ScoreNote note;
+                        note.start = (partStart + n.number ("position").value_or (0.0)) / resolution;
+                        note.length = duration / resolution;
+                        note.pitch = juce::jlimit (0, 127, (int) n.integer ("tone").value_or (60));
+                        note.lyric = lyric;
+
+                        if (const auto* v = n.find ("vibrato"); v != nullptr && v->isMap())
+                        {
+                            const auto seconds = song.secondsAt (note.end()) - song.secondsAt (note.start);
+                            note.expression = vibratoFrom (v->number ("length").value_or (0.0), v->number ("period").value_or (0.0),
+                                                           v->number ("depth").value_or (0.0), seconds);
+                        }
+
+                        part.notes.push_back (note);
+                    }
+            }
+
+        for (auto& [trackNo, part] : byTrack)
+        {
+            if (part.notes.empty())
+                continue;
+
+            sortNotes (part.notes);
+            const auto info = trackNo >= 0 && trackNo < (int) tracks.size() ? tracks[(size_t) trackNo] : TrackInfo {};
+            part.name = info.name.isNotEmpty() ? info.name : "Vocal " + juce::String (trackNo + 1);
+            part.voice = info.singer;
+
+            const auto p = info.phonemizer.toLowerCase();
+            part.language = p.contains ("arpasing") || p.contains ("english") || p.contains ("enxsampa") || p.contains (".en")
+                              || p.contains ("envccv") || p.contains ("en ")
+                            ? juce::String ("en") : guessLanguage (part.notes);
+
+            song.parts.push_back (std::move (part));
+        }
+
+        if (skippedWaves > 0)
+            song.warnings.add ("Audio parts were left out (" + juce::String (skippedWaves) + "): import their audio files on their own.");
+    }
+    catch (const yaml::Error& e)
+    {
+        error = "This OpenUtau song (USTX) couldn't be read: " + juce::String::fromUTF8 (e.what());
+        return {};
+    }
+
+    if (song.parts.empty())
+        error = "This OpenUtau song (USTX) has no notes.";
+
+    return song;
+}
+
+//==============================================================================
+ImportedSong importSong (const juce::File& file, juce::String& error)
+{
+    if (! file.existsAsFile())
+    {
+        error = file.getFileName() + " isn't there any more.";
+        return {};
+    }
+
+    if (file.getSize() > maxFileBytes)
+    {
+        error = file.getFileName() + " is too big to be a song file.";
+        return {};
+    }
+
+    if (file.hasFileExtension ("mid;midi"))
+    {
+        juce::FileInputStream in (file);
+        juce::MidiFile midi;
+        if (! in.openedOk() || ! midi.readFrom (in))
+        {
+            error = file.getFileName() + " isn't a MIDI file Label can read.";
+            return {};
+        }
+        return readMidiSong (midi, error);
+    }
+
+    if (file.hasFileExtension ("ust"))
+    {
+        auto song = readUst (readVoicebankText (file), error);
+
+        // UTAU's default project names say nothing: the file's name does.
+        for (auto& part : song.parts)
+            for (const auto* generic : { "\xe6\x96\xb0\xe8\xa6\x8f\xe3\x83\x97\xe3\x83\xad\xe3\x82\xb8\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88" /* 新規プロジェクト */,
+                                         "\xe7\x84\xa1\xe9\xa1\x8c" /* 無題 */, "New Project", "Untitled", "Vocal" })
+                if (part.name.equalsIgnoreCase (juce::String::fromUTF8 (generic)))
+                    part.name = file.getFileNameWithoutExtension().trim();
+
+        return song;
+    }
+
+    if (file.hasFileExtension ("ustx"))
+        return readUstx (readVoicebankText (file), error);
+
+    error = file.getFileName() + " isn't a MIDI, UST or USTX file.";
+    return {};
+}
+
+} // namespace label::vocal

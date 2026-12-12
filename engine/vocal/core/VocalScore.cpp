@@ -352,7 +352,17 @@ Score readMidiFile (const juce::MidiFile& file, juce::String& error)
         return {};
     }
 
-    juce::MidiMessageSequence sequence (*best);
+    auto score = readMidiTrack (*best, ticksPerBeat);
+
+    if (score.notes.empty())
+        error = "This MIDI file has no notes.";
+
+    return score;
+}
+
+Score readMidiTrack (const juce::MidiMessageSequence& track, double ticksPerBeat)
+{
+    juce::MidiMessageSequence sequence (track);
     sequence.updateMatchedPairs();
 
     Score score;
@@ -393,9 +403,6 @@ Score readMidiFile (const juce::MidiFile& file, juce::String& error)
         if (nearest != nullptr)
             nearest->lyric = text;
     }
-
-    if (score.notes.empty())
-        error = "This MIDI file has no notes.";
 
     return score;
 }

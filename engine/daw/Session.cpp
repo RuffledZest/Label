@@ -11,6 +11,7 @@
 #include "daw/AppFolders.h"
 #include "vocal/core/VocalScore.h"
 #include "vocal/core/VoiceTerms.h"
+#include "vocal/core/ScoreImport.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -2842,8 +2843,9 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
 
 void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
 {
-    const auto patterns = daw.getEngine().getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats();
-    chooser = std::make_unique<juce::FileChooser> ("Import audio", juce::File::getSpecialLocation (juce::File::userMusicDirectory), patterns);
+    // Audio, and songs from other tools: MIDI files, UTAU's UST and OpenUtau's USTX.
+    const auto patterns = daw.getEngine().getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats() + ";*.mid;*.midi;*.ust;*.ustx";
+    chooser = std::make_unique<juce::FileChooser> ("Import", juce::File::getSpecialLocation (juce::File::userMusicDirectory), patterns);
 
     const auto trackId = track != nullptr ? juce::var (idOf (*track)) : juce::var();
 
@@ -2861,8 +2863,60 @@ void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition st
     });
 }
 
-void Session::importFiles (const juce::Array<juce::File>& files, te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
+void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
 {
+    // Song files (MIDI, UST, USTX) become tracks at once; audio files go on below.
+    auto files = filesIn;
+    juce::Array<juce::var> songTracks;
+    juce::StringArray songWarnings, songErrors;
+
+    for (const auto& f : filesIn)
+        if (vocal::isSongFile (f))
+        {
+            files.removeFirstMatchingValue (f);
+            const auto result = importSongFile (f);
+
+            if (! (bool) result["ok"])
+                songErrors.add (result["error"].toString());
+            else
+            {
+                if (auto* ids = result["trackIds"].getArray())
+                    songTracks.addArray (*ids);
+                if (auto* w = result["warnings"].getArray())
+                    for (const auto& x : *w)
+                        songWarnings.add (x.toString());
+            }
+        }
+
+    if (files.isEmpty())
+    {
+        if (songTracks.isEmpty())
+            return reply (fail (songErrors.joinIntoString ("\n")));
+
+        songWarnings.addArray (songErrors);
+        return reply (ok ({ { "trackIds", songTracks }, { "warnings", songWarnings } }));
+    }
+
+    if (! songTracks.isEmpty() || ! songErrors.isEmpty())
+    {
+        // Both kinds at once: the song files' result goes with the audio's.
+        songWarnings.addArray (songErrors);
+        reply = [reply, songTracks, songWarnings] (juce::var result)
+        {
+            if (auto* o = result.getDynamicObject(); o != nullptr && (bool) result["ok"])
+            {
+                juce::Array<juce::var> warnings;
+                if (auto* w = result["warnings"].getArray())
+                    warnings.addArray (*w);
+                for (const auto& w : songWarnings)
+                    warnings.add (w);
+                o->setProperty ("warnings", warnings);
+                o->setProperty ("trackIds", songTracks);
+            }
+            reply (result);
+        };
+    }
+
     // Copying a big file takes a while: it happens on the import thread, and the clips are placed
     // (one undo step) once it's done. Paths are handed over as private copies: juce::File paths
     // share their text between copies, and reading one as wide characters writes into it.
@@ -2922,6 +2976,218 @@ void Session::importFiles (const juce::Array<juce::File>& files, te::AudioTrack*
     });
 }
 
+juce::File Session::findImportedVoice (const juce::String& named, const juce::File& songFile)
+{
+    auto name = named.trim().replace ("\\", "/");
+    if (name.isEmpty())
+        return {};
+
+    // A full path that's here.
+    if (juce::File::isAbsolutePath (name) && juce::File (name).isDirectory())
+        return juce::File (name);
+
+    // UTAU's "%VOICE%teto" (its own voice folder), or a path from another PC: the last part.
+    name = name.fromLastOccurrenceOf ("%", false, false);
+    name = name.fromLastOccurrenceOf ("/", false, false).trim();
+    if (name.isEmpty())
+        return {};
+
+    // Where voices live on this PC: the folders holding the voices this song and the last song
+    // used, and the song file's own folder.
+    juce::Array<juce::File> places;
+    const auto addPlace = [&] (const juce::File& f)
+    {
+        if (f.isDirectory() && ! places.contains (f))
+            places.add (f);
+    };
+
+    for (auto* t : te::getAudioTracks (project->getEdit()))
+        if (auto* plugin = vocals::pluginOf (*t))
+            addPlace (plugin->getVoiceFolder().getParentDirectory());
+    addPlace (juce::File (daw.getSettings().getValue ("lastVoicebank")).getParentDirectory());
+    addPlace (songFile.getParentDirectory());
+    // A voicebank's own sample song ("Rei/samples/song.ust"): the bank holds the song's folder.
+    addPlace (songFile.getParentDirectory().getParentDirectory());
+    addPlace (songFile.getParentDirectory().getParentDirectory().getParentDirectory());
+
+    // "Rei ver3.1.1" and "Rei_v3.5" are the same voice in other versions: compare without them.
+    const auto withoutVersion = [] (juce::String n)
+    {
+        n = n.trim();
+        const auto lower = n.toLowerCase();
+        for (int i = n.length() - 1; i > 0; --i)
+            if (! juce::CharacterFunctions::isDigit (n[i]) && n[i] != '.')
+            {
+                const auto digitsFrom = i + 1;
+                if (digitsFrom >= n.length())
+                    return n;
+                auto cut = i + 1;
+                if (lower.substring (0, cut).endsWith ("ver")) cut -= 3;
+                else if (lower.substring (0, cut).endsWith ("v")) cut -= 1;
+                return n.substring (0, cut).trimEnd().trimCharactersAtEnd ("_- ");
+            }
+        return n;
+    };
+
+    const auto matches = [&] (const juce::File& folder, bool loosely)
+    {
+        if (! folder.getChildFile ("oto.ini").existsAsFile() && ! folder.getChildFile ("character.txt").existsAsFile()
+            && ! folder.getChildFile ("character.yaml").existsAsFile() && ! folder.getChildFile ("dsconfig.yaml").existsAsFile())
+            return false;
+
+        const auto voiceName = vocal::readVoiceTerms (folder, {}).name;
+        if (folder.getFileName().equalsIgnoreCase (name) || voiceName.equalsIgnoreCase (name))
+            return true;
+
+        const auto wanted = withoutVersion (name);
+        return loosely && wanted.length() >= 2
+            && (withoutVersion (folder.getFileName()).equalsIgnoreCase (wanted) || withoutVersion (voiceName).equalsIgnoreCase (wanted));
+    };
+
+    // Exact names first, then the same name in another version.
+    for (const auto loosely : { false, true })
+        for (const auto& place : places)
+        {
+            if (matches (place, loosely))
+                return place;
+
+            for (const auto& folder : place.findChildFiles (juce::File::findDirectories, false))
+            {
+                if (matches (folder, loosely))
+                    return folder;
+
+                // A voice unpacked into a folder of its own ("Rei ver3.5/Rei ver3.5").
+                if (const auto inner = folder.findChildFiles (juce::File::findDirectories, false); inner.size() == 1 && matches (inner.getFirst(), loosely))
+                    return inner.getFirst();
+            }
+        }
+
+    return {};
+}
+
+juce::var Session::importSongFile (const juce::File& file)
+{
+    juce::String error;
+    const auto song = vocal::importSong (file, error);
+
+    if (song.parts.empty())
+        return fail (error.isNotEmpty() ? error : "There's nothing to import in " + file.getFileName() + ".");
+
+    if (inTurn)
+        return fail ("Wait until the assistant has finished, then import " + file.getFileName() + ".");
+
+    auto& edit = project->getEdit();
+    juce::StringArray warnings (song.warnings);
+
+    // An empty song takes the file's tempo map and time signature; a song with clips keeps its own
+    // (the notes land on the same bars and beats, at the song's tempo).
+    bool empty = true;
+    for (auto* t : te::getAudioTracks (edit))
+        empty = empty && t->getClips().isEmpty();
+
+    SessionCommands commands (*this);
+    const auto call = [&commands] (juce::var command) { return commands.send (command); };
+
+    beginTurn ("Import " + file.getFileName());
+
+    if (empty)
+    {
+        if (song.hasTimeSignature)
+            call (object ({ { "type", "timeSignature.set" }, { "numerator", song.numerator }, { "denominator", song.denominator } }));
+
+        const auto denominator = edit.tempoSequence.getTimeSig (0)->denominator.get();
+        call (object ({ { "type", "tempo.set" }, { "index", 0 }, { "bpm", song.tempos.front().second } }));
+
+        for (size_t i = 1; i < song.tempos.size(); ++i)
+            call (object ({ { "type", "tempo.add" }, { "beat", song.tempos[i].first * denominator / 4.0 }, { "bpm", song.tempos[i].second } }));
+    }
+    else if (std::abs (edit.tempoSequence.getTempo (0)->getBpm() - song.tempos.front().second) > 0.01 || song.tempos.size() > 1)
+    {
+        warnings.add ("The song keeps its own tempo; " + file.getFileName() + " was at "
+                      + juce::String (song.tempos.front().second, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " BPM"
+                      + (song.tempos.size() > 1 ? " with tempo changes." : "."));
+    }
+
+    // Label's beat is the time signature's denominator note; the file's are quarter notes.
+    const auto* sig = edit.tempoSequence.getTimeSig (0);
+    const auto toBeats = sig->denominator.get() / 4.0;
+    const auto bar = (double) juce::jmax (1, sig->numerator.get());
+    const auto secondsAt = [&edit] (double beat) { return edit.tempoSequence.toTime (tracktion::BeatPosition::fromBeats (beat)).inSeconds(); };
+
+    juce::Array<juce::var> trackIds;
+
+    for (const auto& part : song.parts)
+    {
+        const auto added = call (part.vocal ? object ({ { "type", "track.add" }, { "kind", "vocal" } })
+                                            : object ({ { "type", "track.add" }, { "kind", "instrument" }, { "preset", "keys" } }));
+        if (! (bool) added["ok"])
+        {
+            warnings.add (part.name + ": " + added["error"].toString());
+            continue;
+        }
+
+        const auto trackId = added["id"];
+        trackIds.add (trackId);
+        call (object ({ { "type", "track.rename" }, { "id", trackId }, { "name", part.name } }));
+
+        if (part.vocal)
+        {
+            if (const auto voice = findImportedVoice (part.voice, file); voice != juce::File())
+                call (object ({ { "type", "vocal.setVoice" }, { "trackId", trackId }, { "path", voice.getFullPathName() } }));
+            else if (part.voice.isNotEmpty())
+                warnings.add (part.name + ": the voice \"" + part.voice.fromLastOccurrenceOf ("%", false, false)
+                              + "\" isn't in a folder Label knows. Choose it in the track's header.");
+
+            if (part.language.isNotEmpty())
+                call (object ({ { "type", "vocal.setLanguage" }, { "trackId", trackId }, { "language", part.language } }));
+        }
+
+        // One clip from the bar of the first note to the end of the bar of the last.
+        double first = 1.0e12, last = 0;
+        for (const auto& n : part.notes)
+        {
+            first = std::min (first, n.start * toBeats);
+            last = std::max (last, n.end() * toBeats);
+        }
+
+        const auto clipStart = std::floor (first / bar + 1.0e-9) * bar;
+        const auto clipEnd = std::max (clipStart + bar, std::ceil (last / bar - 1.0e-9) * bar);
+        const auto clip = call (object ({ { "type", "clip.addMidi" }, { "trackId", trackId },
+                                          { "start", secondsAt (clipStart) }, { "length", secondsAt (clipEnd) - secondsAt (clipStart) } }));
+        if (! (bool) clip["ok"])
+            continue;
+
+        juce::Array<juce::var> notes;
+        for (const auto& n : part.notes)
+        {
+            auto note = object ({ { "pitch", n.pitch }, { "start", n.start * toBeats - clipStart }, { "length", n.length * toBeats },
+                                  { "velocity", n.velocity } });
+            if (part.vocal && n.lyric.isNotEmpty())
+                note.getDynamicObject()->setProperty ("lyric", n.lyric);
+            if (n.expression.vibratoDepth >= 0)
+            {
+                note.getDynamicObject()->setProperty ("vibratoDepth", n.expression.vibratoDepth);
+                note.getDynamicObject()->setProperty ("vibratoRate", n.expression.vibratoRate);
+                note.getDynamicObject()->setProperty ("vibratoDelay", n.expression.vibratoDelay);
+            }
+            notes.add (note);
+        }
+
+        call (object ({ { "type", "clip.setNotes" }, { "id", clip["id"] }, { "notes", notes }, { "action", "Import" } }));
+        call (object ({ { "type", "clip.rename" }, { "id", clip["id"] }, { "name", part.name } }));
+    }
+
+    endTurn();
+
+    if (trackIds.isEmpty())
+        return fail ("Nothing from " + file.getFileName() + " could be added." + (warnings.isEmpty() ? juce::String() : "\n" + warnings.joinIntoString ("\n")));
+
+    juce::Array<juce::var> w;
+    for (const auto& x : warnings)
+        w.add (x);
+    return ok ({ { "trackIds", trackIds }, { "format", song.format }, { "warnings", w } });
+}
+
 void Session::handleDrop (const juce::var& payload)
 {
     auto files = filesFrom (payload["__juce__files"]);
@@ -2937,7 +3203,7 @@ void Session::handleDrop (const juce::var& payload)
 
     if (files.isEmpty())
     {
-        emit ("app.notice", object ({ { "message", "Drop audio files to import them, or a ." LABEL_PROJECT_EXTENSION " song folder to open it." } }));
+        emit ("app.notice", object ({ { "message", "Drop audio, MIDI, UST or USTX files to import them, or a ." LABEL_PROJECT_EXTENSION " song folder to open it." } }));
         return;
     }
 
