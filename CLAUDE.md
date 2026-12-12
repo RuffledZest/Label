@@ -77,7 +77,8 @@ The owner's own checklist of things to try: docs/TESTING-NEXT.md.
 ## Building and testing (Windows)
 - Build: `cmake --preset windows`, then `cmake --build --preset windows-debug -- -m:1 -p:CL_MPCount=3`.
   Never plain `-m`: it ran ~22 compilers at once and used ~12.8 GB of a 16 GB laptop. Outside CI the
-  build refuses `-m` and caps each project at 3 compilers by itself (Directory.Build.props/.targets).
+  build refuses `-m` and caps each project at 3 compilers by itself (Directory.Build.props/.targets);
+  don't set CMAKE_BUILD_PARALLEL_LEVEL on Windows (it adds -m to every build, configure's included).
 - Unit tests: `ctest --preset windows` (or LabelTests.exe; doctest, ~215 cases, golden audio in
   tests/golden). End-to-end: `node tests/e2e/run-all.mjs` (drives the real app; closes Label and
   clears its recovery file, so never while someone is using Label; `--no-mic` skips the suites
