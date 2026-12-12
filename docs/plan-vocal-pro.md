@@ -263,6 +263,16 @@ Runtime build now that its source is back.
   - The library took about 30 minutes to configure and build with two parallel projects (its
     test programs then build too unless `--targets` limits it). A second run reconfigured and rebuilt everything and
     was stopped when the PC ran low on memory; the packed library is the first build's.
+  - The first library was built before `--targets onnxruntime` was added and packed by hand, so the
+    script as committed hasn't run end to end yet. A clean run of it (12 Dec, new work and output
+    folders, `-Parallel 1`, nothing else running) fetched the source, configured, and built
+    abseil, protobuf and onnx in about 25 minutes. It was then stopped by Claude Code's low-memory
+    guard while compiling ONNX Runtime's precompiled header (`cmake_pch.cxx`). Sampled every 20
+    seconds, free RAM never fell below 3.9 GB of 15.6 (commit 52% of its limit), so the trigger was
+    a short spike between samples, not a steady shortage. To finish it, run the script in a
+    terminal outside Claude Code (or start Claude Code with
+    `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`); MSBuild picks up where it stopped in the same
+    work folder (`%LOCALAPPDATA%\Label-dev\ort-clean`).
   - Left: Linux and macOS scripts; deciding when releases switch to it.
 
 - **Step 9, the done-when (12 Dec 2026):** `tests/e2e/vocal-pro-test.mjs` runs it end to end: an
