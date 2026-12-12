@@ -1,0 +1,10 @@
+<Project>
+  <!-- Refuse MSBuild's -m (several projects at once) outside CI: each project already compiles
+       3 files at once (Directory.Build.props), and several projects together ran a 16 GB laptop
+       out of memory. Build with -m:1 (or no -m). LABEL_ALLOW_PARALLEL=1 overrides it on a
+       machine with the memory for it. -->
+  <Target Name="LabelRefuseParallelProjects" BeforeTargets="PrepareForBuild"
+          Condition="'$(MSBuildNodeCount)' &gt; '1' And '$(CI)' != 'true' And '$(LABEL_ALLOW_PARALLEL)' != '1'">
+    <Error Text="Label: build with -m:1, not -m ($(MSBuildNodeCount) projects at once ran a 16 GB PC out of memory). cmake --build --preset windows-debug -- -m:1 -p:CL_MPCount=3. Set LABEL_ALLOW_PARALLEL=1 to override." />
+  </Target>
+</Project>

@@ -1,0 +1,58 @@
+# The engine code that both the app (engine/CMakeLists.txt) and the unit tests
+# (tests/CMakeLists.txt) compile, relative to engine/. A new engine .cpp goes here once, and both
+# get it (the tests used to keep a copy of this list, and a file missed there failed to link).
+# Files only the app compiles (its window, the bridge, the session) stay in engine/CMakeLists.txt.
+set(LABEL_ENGINE_SOURCES
+    ai/Agent.cpp
+    ai/Chat.cpp
+    ai/Harness.cpp
+    ai/Keys.cpp
+    ai/Music.cpp
+    ai/Provider.cpp
+    ai/Tools.cpp
+    clap/ClapFormat.cpp
+    daw/Automation.cpp
+    daw/ClipEdits.cpp
+    daw/Effects.cpp
+    daw/Exporter.cpp
+    daw/Instruments.cpp
+    daw/LatencyProbe.cpp
+    daw/Markers.cpp
+    daw/MidiCapture.cpp
+    daw/MidiExport.cpp
+    daw/MidiInput.cpp
+    daw/PeakCache.cpp
+    daw/PluginLibrary.cpp
+    daw/Project.cpp
+    daw/ProjectFormat.cpp
+    daw/Recording.cpp
+    daw/Recovery.cpp
+    daw/Sections.cpp
+    daw/Sends.cpp
+    daw/SongEnd.cpp
+    daw/Takes.cpp
+    daw/Tempo.cpp
+    daw/Vocals.cpp
+    dsp/Limiter.cpp
+    isolation/IsolatedPlugin.cpp
+    isolation/SharedMemory.cpp
+    vocal/core/LiveTone.cpp
+    vocal/core/PhraseSinger.cpp
+    vocal/core/ScoreImport.cpp
+    vocal/core/VocalNotes.cpp
+    vocal/core/VocalPlugin.cpp
+    vocal/core/VocalRenderer.cpp
+    vocal/core/VocalScore.cpp
+    vocal/core/VoiceTerms.cpp
+    vocal/diffsinger/Inputs.cpp
+    vocal/diffsinger/Voice.cpp
+    vocal/english/Arpasing.cpp
+    vocal/english/English.cpp
+    vocal/english/Pronounce.cpp
+    vocal/utau/Kana.cpp
+    vocal/utau/Phonemizer.cpp
+    vocal/utau/Synthesizer.cpp
+    vocal/utau/TextEncoding.cpp
+    vocal/utau/Voicebank.cpp
+    voicehost/VoiceHost.cpp
+)

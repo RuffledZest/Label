@@ -124,6 +124,19 @@ TEST_CASE ("migrate() guards the format version")
         CHECK (format::migrate (json).failed());
     }
 
+    SUBCASE ("every older version has a migration step up to the current one")
+    {
+        // Fails when currentVersion is bumped without a step in migrate() (CLAUDE.md: every
+        // format change ships a migration).
+        for (int v = 1; v < format::currentVersion; ++v)
+        {
+            CAPTURE (v);
+            auto json = make ("label-project", v);
+            CHECK (format::migrate (json).wasOk());
+            CHECK ((int) json["version"] == format::currentVersion);
+        }
+    }
+
     SUBCASE ("a newer version is refused with an explanation")
     {
         auto json = make ("label-project", format::currentVersion + 1);
