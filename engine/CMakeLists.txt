@@ -29,6 +29,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(LabelPluginHost PRIVATE rt) # shm_open on older glibc
 endif()
 
+if(APPLE)
+    # Audio Units: macOS's own plugin format (and every Apple effect). Hosted in the helper like
+    # VST3 and CLAP (isolation::isIsolatedFormat); Label and the tests turn it on too.
+    target_compile_definitions(LabelPluginHost PRIVATE JUCE_PLUGINHOST_AU=1)
+    target_link_libraries(LabelPluginHost PRIVATE "-framework CoreAudioKit") # AU editor windows
+endif()
+
 if(MSVC)
     target_compile_options(LabelPluginHost PRIVATE /utf-8)
 endif()
@@ -289,6 +296,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(APPLE)
+    target_compile_definitions(LabelApp PRIVATE JUCE_PLUGINHOST_AU=1) # Audio Units (see LabelPluginHost)
+    target_link_libraries(LabelApp PRIVATE "-framework CoreAudioKit")
     target_link_libraries(LabelApp PRIVATE iconv) # Shift-JIS voicebank text (vocal/utau/TextEncoding)
     target_link_libraries(LabelApp PRIVATE "-framework Security") # AI keys in the Keychain (ai/Keys)
 endif()

@@ -825,6 +825,12 @@ void IsolatedPlugin::timerCallback()
 //==============================================================================
 bool isIsolatedFormat (const juce::String& formatName)
 {
+   #if JUCE_MAC
+    // Audio Units (juce::AudioUnitPluginFormat's name): scanned and run in the helper like the others.
+    if (formatName == "AudioUnit")
+        return true;
+   #endif
+
     return formatName == "VST3" || formatName == clap::ClapPluginFormat::formatName;
 }
 
@@ -890,7 +896,8 @@ bool HelperScanner::findPluginTypesFor (juce::AudioPluginFormat& format, juce::O
         return true;
     }
 
-    const auto name = juce::File (file).getFileNameWithoutExtension();
+    // A file for VST3 and CLAP; an identifier for an Audio Unit ("AudioUnit:Effects/aufx,dely,appl").
+    const auto name = juce::File::isAbsolutePath (file) ? juce::File (file).getFileNameWithoutExtension() : file;
     juce::String reason;
 
     for (int attempt = 0; attempt < 2 && ! givingUp(); ++attempt)
