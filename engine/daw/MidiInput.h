@@ -53,6 +53,15 @@ te::LevelMeasurer* activityMeter (te::Engine&);
 /** Lets go of every note the computer's keys hold (focus lost, mode switched off). */
 void releaseAll (te::Engine&);
 
+/** A controller change on the merged input, as a keyboard's pedal or knob sends it (musical
+    typing's Tab is the sustain pedal, controller 64). Armed and selected tracks play it and
+    record it. Message thread. */
+void sendController (te::Engine&, int controller, int value);
+
+/** MIDI panic: lets go of every held key and pedal on the merged input, and tells every track's
+    instrument to stop every note (a note stuck after a plugin or a keyboard went away). */
+void panic (te::Engine&, te::Edit&);
+
 /** Recording over a MIDI clip: "merge" adds what's played to the clip's notes (overdub; Tracktion's
     and Label's default, and on a loop each pass adds to the last), "replace" clears the recorded
     stretch first. Set on the merged input; the session keeps the choice in Label's settings and

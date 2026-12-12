@@ -66,6 +66,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
             { separator: true },
             { label: "Musical Typing", shortcut: "Ctrl+K", onSelect: actions.musicalTyping },
             { label: "Capture MIDI", shortcut: "Shift+R", onSelect: actions.captureMidi },
+            { label: "MIDI Panic (All Notes Off)", onSelect: actions.midiPanic },
           ]}
         />
       </nav>

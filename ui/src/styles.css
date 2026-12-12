@@ -335,6 +335,10 @@ dd {
   color: var(--signal-warn);
 }
 
+.musical-typing-sustain {
+  color: var(--accent);
+}
+
 .musical-typing-close.notice-close {
   flex: none;
   width: 18px;

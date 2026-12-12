@@ -11,6 +11,9 @@ export const NOTE_KEYS: Record<string, number> = {
 /** The other keys the mode takes: octave down/up, velocity down/up. */
 export const CONTROL_KEYS = ["KeyZ", "KeyX", "KeyC", "KeyV"] as const;
 
+/** Held down, the sustain pedal (MIDI controller 64), as in Logic's musical typing. */
+export const SUSTAIN_KEY = "Tab";
+
 export type TypingState = { octave: number; velocity: number };
 
 /** C4 (middle C, MIDI 60) under A, at velocity 100. */
@@ -38,7 +41,7 @@ export function applyControl(code: string, state: TypingState): TypingState {
 /** Does the mode take this key? Plain keys only: Ctrl, Alt and Meta combinations stay shortcuts. */
 export function takesKey(e: Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "metaKey">): boolean {
   if (e.ctrlKey || e.altKey || e.metaKey) return false;
-  return e.code in NOTE_KEYS || (CONTROL_KEYS as readonly string[]).includes(e.code);
+  return e.code in NOTE_KEYS || (CONTROL_KEYS as readonly string[]).includes(e.code) || e.code === SUSTAIN_KEY;
 }
 
 /** "C4": the note under A, as the status line names the octave. */
