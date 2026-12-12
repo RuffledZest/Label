@@ -1,5 +1,6 @@
 #pragma once
 
+#include "daw/MidiCapture.h"
 #include "daw/Automation.h"
 #include "daw/DawEngine.h"
 #include "daw/Effects.h"
@@ -203,6 +204,10 @@ private:
     bool midiFollowsSelection() const;
     /** Connects the MIDI inputs to exactly the armed tracks and the current one (if it follows). */
     void syncMidiInput (bool evenWhileRecording = false);
+    /** What was played on the MIDI inputs, recording or not (daw/MidiCapture.h). */
+    midicapture::Recorder midiCapture;
+    /** Edit → Capture MIDI: the latest take as a MIDI clip on each track that plays MIDI. */
+    juce::var captureMidi();
     /** Tracktion's device list changed (its MIDI inputs arrive a moment after start, keyboards
         come and go): the merged input may be new, so connect it again. */
     void changeListenerCallback (juce::ChangeBroadcaster*) override;

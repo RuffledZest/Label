@@ -313,6 +313,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       if (key === "l") return handle(actions.toggleLoop);
       if (key === "k") return handle(actions.toggleMetronome);
       if (key === "a") return handle(actions.toggleAutomation);
+      if (key === "r" && e.shiftKey) return handle(actions.captureMidi);
       if (key === "r") return handle(actions.record);
       if (key === "z") return handle(() => requestZoom("fit"));
       if (e.key === "?" || e.key === "F1") return handle(actions.shortcuts);

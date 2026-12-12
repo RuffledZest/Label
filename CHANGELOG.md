@@ -25,6 +25,10 @@
   selected as it's added. The round arm button is on instrument tracks too: armed tracks keep
   playing when you select another one, so several can play together. Audio Settings → MIDI →
   "Selected track plays MIDI" turns the first part off, if you'd rather arm every track yourself.
+- **Capture MIDI** (Edit → Capture MIDI, Shift+R): played something good without recording? Label
+  keeps what you play on a MIDI keyboard or with musical typing, and Capture MIDI turns the latest
+  take into a MIDI clip on the selected (or armed) instrument track. Played along with the song,
+  the notes land where you played them; played while stopped, they start at the playhead.
 - **Musical typing** (Ctrl+K, or Edit → Musical Typing): the computer's keys play the selected (or
   armed) instrument tracks, A to K the white keys and W E T Y U O P the black ones; Z/X change the octave, C/V the
   velocity. The status bar shows it's on; letter shortcuts wait until it's off.

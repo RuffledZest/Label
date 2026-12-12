@@ -66,6 +66,9 @@ export type Command =
       the MIDI inputs and records while it's current, without being armed. */
   | { type: "midi.setCurrentTrack"; id: Id | null }
   | { type: "midi.settings" }
+  /** Capture MIDI: the latest take played on the MIDI inputs (recording or not) as a MIDI clip on
+      each track that plays MIDI. Fails with code "nothingPlayed" or "noTrack". */
+  | { type: "midi.capture" }
   /** followSelection: the current instrument track plays MIDI (on by default, as in Logic). */
   | { type: "midi.set"; followSelection?: boolean }
   // Transport (times in seconds)
@@ -646,6 +649,7 @@ export type Replies = {
   "midi.devices": { devices: string[] };
   "project.exportMidi": { path?: string; cancelled?: boolean };
   "midi.settings": { followSelection: boolean };
+  "midi.capture": { ids: Id[]; notes: number };
   "midi.set": { followSelection: boolean };
   "project.credits": { voices: number; text: string };
   "app.saveText": { path?: string; cancelled?: boolean };

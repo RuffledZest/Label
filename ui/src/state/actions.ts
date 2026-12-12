@@ -57,6 +57,12 @@ export function useActions(deps: Deps) {
         else d().report(reply);
       },
       musicalTyping: () => d().toggleMusicalTyping(),
+      /** Shift+R: what was just played, recording or not, becomes a clip (selected). */
+      captureMidi: async () => {
+        const reply = await send({ type: "midi.capture" });
+        if (reply.ok) d().setSelection(reply.ids);
+        d().report(reply);
+      },
       undo: () => run({ type: "edit.undo" }),
       redo: () => run({ type: "edit.redo" }),
 

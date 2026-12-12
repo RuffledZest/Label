@@ -12,7 +12,8 @@ export const shortcutGroups: ShortcutGroup[] = [
     items: [
       { keys: "Space", what: "Play or stop" },
       { keys: "Home / Enter", what: "Go to the start" },
-      { keys: "R", what: "Record into armed tracks" },
+      { keys: "R", what: "Record into armed tracks (and the selected instrument track)" },
+      { keys: "Shift+R", what: "Capture MIDI: what you just played, without recording, becomes a clip" },
       { keys: "L", what: "Loop on or off" },
       { keys: "K", what: "Metronome on or off" },
       { keys: "Ctrl+K", what: "Musical typing: the keys A–K play the selected (or armed) instrument track (Z/X octave, C/V velocity)" },
