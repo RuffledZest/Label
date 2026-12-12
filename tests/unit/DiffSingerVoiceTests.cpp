@@ -769,7 +769,11 @@ namespace
             const std::scoped_lock sl (oneAtATime);
             const auto cancelled = [cancel] { return cancel != nullptr && cancel->load(); };
 
-            for (int waited = 0; (waited < ms || stuck.load()) && ! cancelled(); waited += 10)
+            // Measured on the clock, not by counting sleeps: on a busy Mac a 10 ms sleep took ~37 ms,
+            // which made each 0.4 s phrase take 1.5 s and the bounce test see a stall that wasn't there.
+            const auto end = juce::Time::getMillisecondCounterHiRes() + ms;
+
+            while ((juce::Time::getMillisecondCounterHiRes() < end || stuck.load()) && ! cancelled())
                 juce::Thread::sleep (10);
 
             vocal::RenderedPhrase out;

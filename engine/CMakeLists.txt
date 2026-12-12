@@ -29,6 +29,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(LabelPluginHost PRIVATE rt) # shm_open on older glibc
 endif()
 
+if(APPLE)
+    # Audio Units: macOS's own plugin format (and every Apple effect). Hosted in the helper like
+    # VST3 and CLAP (isolation::isIsolatedFormat); Label and the tests turn it on too.
+    target_compile_definitions(LabelPluginHost PRIVATE JUCE_PLUGINHOST_AU=1)
+    target_link_libraries(LabelPluginHost PRIVATE "-framework CoreAudioKit") # AU editor windows
+endif()
+
 if(MSVC)
     target_compile_options(LabelPluginHost PRIVATE /utf-8)
 endif()
@@ -182,7 +189,11 @@ juce_add_gui_app(LabelApp
     # Placeholder until Label has a real icon (also the AppImage's and the installer's).
     ICON_BIG "${CMAKE_SOURCE_DIR}/tools/package/icon-256.png"
     NEEDS_WEB_BROWSER TRUE
-    NEEDS_WEBVIEW2 TRUE)
+    NEEDS_WEBVIEW2 TRUE
+    # macOS: without a reason in Info.plist (NSMicrophoneUsageDescription) the system never asks
+    # for the microphone and recording gets silence. Only the Mac reads these two.
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "Label records audio from your microphone or audio interface into your songs.")
 
 target_sources(LabelApp PRIVATE
     ai/Agent.cpp
@@ -286,6 +297,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(APPLE)
+    target_compile_definitions(LabelApp PRIVATE JUCE_PLUGINHOST_AU=1) # Audio Units (see LabelPluginHost)
+    target_link_libraries(LabelApp PRIVATE "-framework CoreAudioKit")
     target_link_libraries(LabelApp PRIVATE iconv) # Shift-JIS voicebank text (vocal/utau/TextEncoding)
     target_link_libraries(LabelApp PRIVATE "-framework Security") # AI keys in the Keychain (ai/Keys)
 endif()

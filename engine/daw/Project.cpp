@@ -3,6 +3,7 @@
 #include "daw/Takes.h"
 #include "daw/AppFolders.h"
 #include "daw/Log.h"
+#include "daw/PlainAudio.h"
 
 namespace label
 {
@@ -326,6 +327,7 @@ juce::Array<te::WaveAudioClip*> Project::placeImport (const std::vector<Prepared
 
         if (auto clip = track->insertWaveClip (file.getFileNameWithoutExtension(), source, { { start, start + length }, {} }, false))
         {
+            playAsRecorded (*clip, { start, start + length });
             // Absolute in memory so moving the bundle (Save As) can't break it; project.json stores it relative.
             clip->getSourceFileReference().setToFile (source, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
             created.add (clip.get());

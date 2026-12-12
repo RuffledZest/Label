@@ -2,6 +2,9 @@
 
 ## Next release (not yet released)
 
+- **Loops no longer play silent**: audio files with a tempo in their name ("Kick 120bpm.wav") or
+  loop data from a loop library (an ACID chunk) played nothing, and exporting a song with them
+  could hang or crash. They now play as recorded, at their own speed.
 - **Tempo changes along the song**: a tempo lane under the ruler (add, drag, delete changes); the
   ruler, grid, clips, the piano roll and the Lyric sheet follow it, and the BPM box shows the tempo
   at the playhead. Vocals, MIDI and automation stay on their beats.

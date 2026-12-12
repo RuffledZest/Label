@@ -490,8 +490,9 @@ TEST_CASE ("a slow voice's audition: a tone while it sings, then kept for next t
     // the voice, when it comes, isn't played over it.
     renderer.audition (singer, note);
     const auto first = listen (renderer, 1500);
-    // Not at once (timers aren't exact on a busy test run: 242 ms was seen in a full run).
-    CHECK (first.firstMs >= vocal::TrackRenderer::toneAfterMs / 2);
+    // Not before toneAfterMs (less the 10 ms blocks it's heard in). JUCE's timer thread can fire
+    // a new timer early, and the tone came at 15-140 ms in some runs until it checked the clock.
+    CHECK (first.firstMs >= vocal::TrackRenderer::toneAfterMs - 20);
     CHECK (first.firstMs < vocal::TrackRenderer::toneAfterMs + 400);
     CHECK (first.loudest > 0.05f);
     CHECK (first.loudest < 0.25f);

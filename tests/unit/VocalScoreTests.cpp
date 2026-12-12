@@ -275,7 +275,7 @@ TEST_CASE ("score: a lyric line onto chosen notes, from a note, and making new n
 TEST_CASE ("score: a Lyric sheet line onto a phrase (planLyricLine)")
 {
     using label::vocal::planLyricLine;
-    const juce::StringArray three { "さ", "く", "ら" };
+    const juce::StringArray three { u8 ("さ"), u8 ("く"), u8 ("ら") }; // u8: JUCE reads char* literals as Latin-1
 
     // One syllable per note.
     auto plan = planLyricLine (three, 3);
@@ -284,7 +284,7 @@ TEST_CASE ("score: a Lyric sheet line onto a phrase (planLyricLine)")
 
     // Fewer syllables: the notes left over hold the last one.
     plan = planLyricLine (three, 5);
-    CHECK (plan.lyrics == juce::StringArray { "さ", "く", "ら", "+", "+" });
+    CHECK (plan.lyrics == juce::StringArray { u8 ("さ"), u8 ("く"), u8 ("ら"), "+", "+" });
     CHECK (plan.split.isEmpty());
 
     // More syllables: the last note sings its own, then the rest on its split parts.

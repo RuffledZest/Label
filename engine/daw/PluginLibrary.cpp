@@ -8,7 +8,7 @@ namespace label
 
 namespace
 {
-    /** The formats Label offers: VST3 and CLAP (isolation::install adds CLAP). */
+    /** The formats Label offers: VST3 and CLAP (isolation::install adds CLAP), and Audio Units on macOS. */
     std::vector<juce::AudioPluginFormat*> thirdPartyFormats (te::Engine& engine)
     {
         std::vector<juce::AudioPluginFormat*> formats;
