@@ -49,4 +49,51 @@ juce::String add (te::Edit&, double beat, double bpm);
 juce::String move (te::Edit&, int index, double beat);
 juce::String remove (te::Edit&, int index);
 
+//==============================================================================
+/** Time-signature changes along the song (arranging step 2).
+
+    A change sits on a bar line and sets how many beats its bars have (the top number). The
+    beat itself (the bottom number) is the song's own and the same everywhere: a beat is the
+    time signature's denominator note, and notes, clips and automation are kept in beats, so a
+    different beat mid-song would play every later note at a different length. Changing the
+    bottom number changes it for the whole song (setMeter on index 0).
+
+    Because the beat never changes, adding, moving or removing a change moves nothing in time:
+    only the bar lines (and bar numbers) after it change. */
+struct Meter
+{
+    double beat = 0;
+    int numerator = 4;
+    bool operator== (const Meter&) const = default;
+};
+
+constexpr int maxNumerator = 16;
+
+/** True for the denominators Label offers (2, 4, 8, 16). */
+bool isDenominator (int);
+
+/** The song's meters, first at beat 0. */
+std::vector<Meter> metersOf (const te::Edit&);
+/** The song's bottom number (beat note). */
+int denominatorOf (const te::Edit&);
+
+/** For the UI: [{ "beat", "numerator", "denominator", "time" (seconds), "bar" (1-based) }, ...],
+    first at beat 0. */
+juce::var describeMeters (const te::Edit&);
+
+/** The beat where bar `bar` (1-based) starts, on the song's meters. */
+double beatOfBar (const te::Edit&, int bar);
+
+/** Replaces all meters (opening a song): the first from beat 0, the others at their beats,
+    sorted; any that isn't on a bar line of the ones before it, or isn't valid, is dropped. */
+void setMeters (te::Edit&, std::vector<Meter>, int denominator);
+
+/** Edits, each one undo step on the edit's undo manager (the caller names it). An empty
+    string, or why it was refused. Index 0 is the song's own time signature: it stays at the
+    start; setting it can change the bottom number (for the whole song). */
+juce::String setMeter (te::Edit&, int index, int numerator, int denominator);
+juce::String addMeter (te::Edit&, int bar, int numerator);
+juce::String moveMeter (te::Edit&, int index, int bar);
+juce::String removeMeter (te::Edit&, int index);
+
 } // namespace label::tempo

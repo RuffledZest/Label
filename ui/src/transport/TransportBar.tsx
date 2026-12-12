@@ -22,7 +22,7 @@ const timeSignatures: [number, number][] = [[4, 4], [3, 4], [2, 4], [6, 8], [5, 
 
 export function TransportBar({ project, actions, hasSelection, mixerOpen, assistantOpen, onToggleAssistant }: Props) {
   const playing = useIsPlaying();
-  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos };
+  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
 
   return (
     <header className="transport-bar">

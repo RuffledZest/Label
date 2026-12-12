@@ -404,6 +404,22 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
 
     auto* timeSig = tempoSequence.getTimeSig (0);
     set (tempo, "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() });
+
+    // Changes along the song (the first, at beat 0, is "timeSignature" above).
+    juce::Array<juce::var> meters;
+    for (const auto& m : label::tempo::metersOf (edit))
+    {
+        if (m.beat <= 0)
+            continue;
+
+        auto meter = object();
+        set (meter, "beat", m.beat);
+        set (meter, "numerator", m.numerator);
+        meters.add (meter);
+    }
+
+    if (! meters.isEmpty())
+        set (tempo, "meters", meters);
     set (project, "tempo", tempo);
 
     // The end marker (absent = automatic), looping and the metronome.
@@ -551,6 +567,10 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 8)
         set (project, "version", 9);
 
+    // v9 -> v10: time-signature changes along the song ("tempo": { "meters" }; absent = none).
+    if ((int) project["version"] == 9)
+        set (project, "version", 10);
+
     return juce::Result::ok();
 }
 
@@ -582,6 +602,18 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
     changes.front().beat = 0.0; // the song's starting tempo, whatever the file says
     label::tempo::setChanges (edit, std::move (changes));
+
+    // Time-signature changes, after the tempo map (they sit at beats).
+    if (auto* list = tempo["meters"].getArray(); list != nullptr && ! list->isEmpty())
+    {
+        auto meters = label::tempo::metersOf (edit); // the song's own, set above
+        meters.resize (1);
+
+        for (const auto& m : *list)
+            meters.push_back ({ number (m, "beat", 0.0), (int) number (m, "numerator", 0.0) });
+
+        label::tempo::setMeters (edit, std::move (meters), label::tempo::denominatorOf (edit));
+    }
 
     const auto& playback = project["playback"];
     songend::setManualEnd (edit, playback.hasProperty ("end") ? std::optional<double> (number (playback, "end", 0.0)) : std::nullopt, nullptr);

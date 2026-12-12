@@ -98,7 +98,14 @@ export type Command =
   | { type: "tempo.move"; index: number; beat: number }
   | { type: "tempo.remove"; index: number }
   /** Beats per bar (1..16) and the beat's note value (2, 4, 8 or 16). */
-  | { type: "timeSignature.set"; numerator: number; denominator: number }
+  /** The song's own time signature (index 0, the default; the denominator changes the beat for
+      the whole song), or a change's top number (index > 0; its denominator must be the song's). */
+  | { type: "timeSignature.set"; numerator: number; denominator?: number; index?: number }
+  /** A time-signature change at a bar (2 or later): its bars have `numerator` beats. Later
+      changes keep their bars; nothing moves in time. Each is one undo step. */
+  | { type: "timeSignature.add"; bar: number; numerator?: number }
+  | { type: "timeSignature.move"; index: number; bar: number }
+  | { type: "timeSignature.remove"; index: number }
   /** Looping on: playback goes back to the start at the song's end. Off: it stops there. */
   | { type: "transport.setLoop"; on: boolean }
   /** The click on every beat while playing (not exported). */
@@ -357,6 +364,10 @@ export type AudioClipState = ClipBase & {
   missing: boolean;
   peaks: { key: string; ready: boolean };
 };
+
+/** A time-signature change (the first is the song's own): from `beat` (bar `bar`, at `time`
+    seconds), bars of `numerator` beats; `denominator` is the song's beat note. */
+export type TimeSignatureChange = { beat: number; numerator: number; denominator: number; time: number; bar: number };
 
 export type FadeCurve = "linear" | "convex" | "concave" | "s";
 
@@ -637,6 +648,8 @@ export type ProjectState = {
       with the time it falls at (seconds). */
   tempos: { beat: number; bpm: number; time: number }[];
   timeSignature: [number, number];
+  /** Time-signature changes, first the song's own at beat 0 (bar 1). */
+  timeSignatures: TimeSignatureChange[];
   /** End of the last clip, in seconds. */
   length: number;
   /** Where the song ends (seconds): playback loops or stops there, exports stop there. */
@@ -716,6 +729,10 @@ export type Replies = {
   "project.credits": { voices: number; text: string };
   "app.saveText": { path?: string; cancelled?: boolean };
   "tempo.set": { tempos: ProjectState["tempos"] };
+  "timeSignature.set": { timeSignatures: TimeSignatureChange[] };
+  "timeSignature.add": { timeSignatures: TimeSignatureChange[] };
+  "timeSignature.move": { timeSignatures: TimeSignatureChange[] };
+  "timeSignature.remove": { timeSignatures: TimeSignatureChange[] };
   "tempo.add": { tempos: ProjectState["tempos"] };
   "tempo.move": { tempos: ProjectState["tempos"] };
   "tempo.remove": { tempos: ProjectState["tempos"] };

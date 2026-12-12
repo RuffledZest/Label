@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { gridLines, shortestBeatSeconds, snap, snapStep, type Grid } from "./time";
+import { barLines, meterSegments, shortestBeatSeconds, snap, snapStep, type Grid } from "./time";
 
 type Props = {
   grid: Grid;
@@ -13,17 +13,15 @@ type Props = {
 /** Bar numbers along the top. Click or drag to move the playhead (snapped to the grid; Alt for free). */
 export function Ruler({ grid, pxPerSecond, viewLeft, viewWidth, onSeek }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const beatsPerBar = grid.timeSignature[0];
+  // The shortest bar anywhere (its fewest beats at the fastest tempo) sets the spacing.
+  const beatsPerBar = Math.min(...meterSegments(grid).map((m) => m.numerator));
 
-  // Label every bar, or every Nth bar when zoomed out so labels never collide (at the song's
-  // fastest tempo, where bars are shortest).
+  // Label every bar, or every Nth bar when zoomed out so labels never collide.
   let every = 1;
   while (shortestBeatSeconds(grid) * beatsPerBar * every * pxPerSecond < 40) every *= 2;
 
-  // Bars on the tempo map, from just before the view to its end.
-  const marks = gridLines(grid, Math.max(0, (viewLeft - 60) / pxPerSecond), (viewLeft + viewWidth) / pxPerSecond, beatsPerBar * every).map(
-    (line) => ({ bar: Math.round(line.beat / beatsPerBar), time: line.time }),
-  );
+  // Bars on the tempo map and the time signatures, from just before the view to its end.
+  const marks = barLines(grid, Math.max(0, (viewLeft - 60) / pxPerSecond), (viewLeft + viewWidth) / pxPerSecond, every);
 
   const timeAt = (e: React.PointerEvent) => {
     const rect = ref.current!.getBoundingClientRect();
@@ -46,7 +44,7 @@ export function Ruler({ grid, pxPerSecond, viewLeft, viewWidth, onSeek }: Props)
     >
       {marks.map((m) => (
         <span key={m.bar} className="ruler-mark" style={{ transform: `translateX(${m.time * pxPerSecond}px)` }}>
-          {m.bar + 1}
+          {m.bar}
         </span>
       ))}
     </div>
