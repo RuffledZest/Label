@@ -81,8 +81,11 @@ await key("Enter", "Enter", 13);
 await waitFor(async () => (await state()).timeSignatures.length === 2);
 s = await state();
 check("typing 3 adds 3/4 at bar 3", meters(s) === "1:4/4 3:3/4", meters(s));
-const bar4 = await rulerMark(4);
-check("the ruler's bar 4 is a 3/4 bar after bar 3 (at 5.5 s, not 6 s)", bar4 !== null && Math.abs(bar4 - xAt(5.5)) < 3, `${bar4} vs ${xAt(5.5)}`);
+// Bars from 3 on are 3/4 (1.5 s at 120 bpm): bar n starts at 4 + (n - 3) * 1.5 s. Zoomed out, the
+// ruler labels every second or fourth bar, so check whichever of bars 4-7 it shows.
+const shown = (await Promise.all([4, 5, 6, 7].map(async (n) => [n, await rulerMark(n)]))).filter(([, x]) => x !== null);
+check("the ruler's bars after bar 3 are 3/4 bars (bar 4 at 5.5 s, bar 5 at 7 s, ...)",
+  shown.length > 0 && shown.every(([n, x]) => Math.abs(x - xAt(4 + (n - 3) * 1.5)) < 3), JSON.stringify(shown));
 
 // ---- Typed refusals --------------------------------------------------------------------------
 await doubleClick(xAt(11.0) + 3, laneY); // bar 8 (8 + 5 * 3 = beat 23 = 11.5 s; 11 s is nearer bar 7.67 -> bar 8)

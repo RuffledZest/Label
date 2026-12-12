@@ -219,7 +219,8 @@ namespace
     std::vector<std::pair<int, int>> barsAndNumerators (te::Edit& edit)
     {
         std::vector<std::pair<int, int>> out;
-        if (auto* list = tempo::describeMeters (edit).getArray())
+        const auto described = tempo::describeMeters (edit); // kept: the list lives inside it
+        if (auto* list = described.getArray())
             for (const auto& m : *list)
                 out.emplace_back ((int) m["bar"], (int) m["numerator"]);
         return out;

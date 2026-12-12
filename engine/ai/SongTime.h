@@ -94,7 +94,7 @@ public:
     int barAt (double beat) const
     {
         const auto& m = meterAt (std::max (0.0, beat));
-        return m.bar + (int) std::floor ((std::max (0.0, beat) - m.beat) / m.numerator + 1.0e-6);
+        return m.bar + (int) std::floor ((std::max (0.0, beat) - m.beat) / m.numerator + 1.0e-9);
     }
 
     /** The beat where a bar (1-based) starts. */
