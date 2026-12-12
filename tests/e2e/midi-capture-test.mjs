@@ -41,8 +41,11 @@ await note(60, 300);
 await sleep(500);
 await note(64, 300, 0.5);
 await sleep(300);
-const stopped = await app.send({ type: "midi.capture" });
-check("Capture MIDI after playing while stopped makes a clip", stopped.ok && stopped.ids?.length === 1 && stopped.notes === 2, JSON.stringify(stopped));
+// Shift+R, as a user would (the UI selects the new clip).
+await app.evaluate("document.activeElement?.blur()");
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "R", code: "KeyR", windowsVirtualKeyCode: 82, modifiers: 8 });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "R", code: "KeyR", windowsVirtualKeyCode: 82, modifiers: 8 });
+check("Shift+R after playing while stopped makes a clip", await waitFor(async () => (await state()).tracks[0]?.clips.length === 1));
 let s = await state();
 let clip = s.tracks[0]?.clips[0];
 let notes = notesOf(clip);
