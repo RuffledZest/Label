@@ -78,6 +78,11 @@ dd {
   grid-template-rows: auto minmax(120px, 1fr) minmax(220px, 46vh) auto;
 }
 
+/* The mixer needs height for its faders more than the arrangement does while mixing. */
+.shell[data-mixer="true"] {
+  grid-template-rows: auto minmax(120px, 1fr) minmax(300px, 60vh) auto;
+}
+
 /* Expanded: the editor takes the arrangement's space too (the arrangement stays mounted, hidden). */
 .shell[data-editor-expanded="true"] {
   grid-template-rows: auto 0 minmax(0, 1fr) auto;

@@ -20,7 +20,7 @@ test("the reminder shows for unread terms, and for a non-commercial vocoder even
 
 test("the reminder's words: the terms, and a warning only for a non-commercial vocoder", () => {
   assert.deepEqual(reminderText({ name: "Rei", documents: [doc("readme.txt")], vocoder: null }),
-    { lead: "comes with terms of use. Read them before you share music made with it.", warning: null });
+    { lead: "has terms of use: read them before you share music made with it.", warning: null });
   assert.match(reminderText({ name: "Rei", documents: [doc("readme.txt")], vocoder: vocoder(true) }).warning ?? "", /limits commercial use/);
   assert.equal(reminderText({ name: "Rei", documents: [], vocoder: vocoder(true) }).lead, "has no terms file of its own.");
 });

@@ -8,7 +8,7 @@
 - The AI assistant counts bars and beats on the tempo map, and can add, change and remove tempo
   changes at a bar. In 6/8 and other x/8 time signatures its beats are eighth notes, as in the
   timeline.
-- **A voice's terms of use**: the first time a song sings with a voice, a note offers its readme,
+- **A voice's terms of use**: the first time a song sings with a voice, the status bar offers its readme,
   terms, licence and credits files (also from the Vocal Editor's Voice menu). A DiffSinger voice's
   vocoder is included, and a vocoder whose licence says non-commercial is pointed out. Readmes
   saved as UTF-16 now read correctly.
@@ -16,6 +16,9 @@
   USTX and MIDI files: a track per part with its notes, lyrics, tempo changes and time signature,
   and the voice the file names when it's on this PC. MIDI tracks without lyrics come in as
   instrument tracks.
+- The mixer opens taller, so its faders have room (their M and S buttons were cut off in an
+  800-pixel-high window). The Vocal Editor's title names the track only when the clip has a name
+  of its own.
 - **File → Song Credits**: every voice the song sings with, from the voices' own credits files, to
   copy or save next to a release.
 

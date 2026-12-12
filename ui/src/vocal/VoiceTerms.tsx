@@ -119,8 +119,9 @@ export function VoiceTermsDialog({ path, onClose, onNotice }: { path: string; on
 
 /**
  * The first-use reminder: when the song sings with a voice whose terms haven't been read on this
- * PC, a small note offers to show them. It never blocks: dismissing it hides it until Label starts
- * again; reading the terms (Done) hides it for good, until the voice's files change.
+ * PC, a line in the status bar offers to show them. It never covers anything: dismissing it hides
+ * it until Label starts again; reading the terms (Done) hides it for good, until the voice's files
+ * change.
  */
 export function VoiceTermsReminder({ voices, onOpen }: { voices: Voice[]; onOpen: (path: string) => void }) {
   const asked = useRef(new Set<string>());
@@ -146,10 +147,11 @@ export function VoiceTermsReminder({ voices, onOpen }: { voices: Voice[]; onOpen
 
   return (
     <div className="terms-reminder" role="status" data-warning={!!text.warning}>
-      <p className="terms-reminder-text">
+      <span className="terms-reminder-dot" aria-hidden="true" />
+      <span className="terms-reminder-text" title={`${current.name} ${text.lead}${text.warning ? ` ${text.warning}` : ""}`}>
         <strong>{current.name}</strong> {text.lead}
-        {text.warning && <span className="terms-reminder-warning">{text.warning}</span>}
-      </p>
+        {text.warning && <span className="terms-reminder-warning"> {text.warning}</span>}
+      </span>
       <button
         type="button"
         className="terms-reminder-read"
@@ -160,7 +162,7 @@ export function VoiceTermsReminder({ voices, onOpen }: { voices: Voice[]; onOpen
       >
         Read terms
       </button>
-      <button type="button" className="notice-close" aria-label="Not now" title="Not now" onClick={dismiss}>
+      <button type="button" className="notice-close terms-reminder-close" aria-label="Not now" title="Not now" onClick={dismiss}>
         <svg viewBox="0 0 12 12" aria-hidden="true">
           <path d="M3 3l6 6M9 3l-6 6" />
         </svg>
