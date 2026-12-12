@@ -80,6 +80,9 @@ namespace
                          { "bpm" }) },
             { "remove_tempo_change", "Removes the tempo change at the start of a bar: the tempo before it carries on.",
               arguments ({ { "at_bar", integer ("The bar the change starts at (2 or later).") } }, { "at_bar" }) },
+            { "set_marker", "Names the start of a section (Intro, Verse, Chorus...): puts a marker at the start of a bar, or renames the one there. Markers show above the tracks and the user jumps between them.",
+              arguments ({ { "name", text ("The section's name.") }, { "at_bar", integer ("The bar it starts at (bars count from 1).") } },
+                         { "name", "at_bar" }) },
             { "set_time_signature", "Sets the song's time signature.",
               arguments ({ { "numerator", integer ("Beats per bar, 1-32.") }, { "denominator", integer ("The beat's note value: 2, 4, 8 or 16.") } },
                          { "numerator", "denominator" }) },
@@ -378,6 +381,15 @@ namespace
                 list.add (object ({ { "bar", (*meters)[i]["bar"] }, { "beats_per_bar", (*meters)[i]["numerator"] } }));
             summary.getDynamicObject()->setProperty ("time_signature_changes", list);
         }
+
+        // Markers (arranging step 3), where sections start: only when there are some.
+        if (auto* markerList = song["markers"].getArray(); markerList != nullptr && ! markerList->isEmpty())
+        {
+            juce::Array<juce::var> list;
+            for (const auto& m : *markerList)
+                list.add (object ({ { "name", m["name"] }, { "at", barOf ((double) m["beat"], time) } }));
+            summary.getDynamicObject()->setProperty ("markers", list);
+        }
         return summary;
     }
 }
@@ -561,6 +573,26 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
 
         call (object ({ { "type", "tempo.set" }, { "index", 0 }, { "bpm", bpm } }));
         return ok();
+    }
+
+    if (tool == "set_marker")
+    {
+        const auto name = needText (args, "name");
+        const auto bar = (int) inRange (needNumber (args, "at_bar"), 1, 10000, "at_bar");
+        const auto song = state();
+        const auto beat = SongTime (song).beatOfBar (bar);
+
+        // The one already at that bar is renamed; otherwise a new one.
+        if (auto* list = song["markers"].getArray())
+            for (const auto& m : *list)
+                if (std::abs ((double) m["beat"] - beat) < 1.0e-6)
+                {
+                    call (object ({ { "type", "marker.set" }, { "id", m["id"] }, { "name", name } }));
+                    return ok ({ { "bar", bar }, { "renamed", m["name"] } });
+                }
+
+        call (object ({ { "type", "marker.add" }, { "beat", beat }, { "name", name } }));
+        return ok ({ { "bar", bar } });
     }
 
     if (tool == "remove_tempo_change")

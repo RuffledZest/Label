@@ -7,7 +7,8 @@ Editing should work the way people coming from any studio DAW expect. Tempo chan
 were brought forward into Vocal Pro (step 6, done). This draft also carries the v1 editing items
 `docs/feature-spec.md` lists that aren't built yet (fades, normalize, reverse, templates).
 
-Step 1 is built (#86); the decisions at the end were taken on 12 Dec 2026.
+Step 1 is built (#86), step 2 is in review (#96), and step 3's markers are built (step 3a); the
+decisions at the end were taken on 12 Dec 2026.
 
 ## What's there today
 
@@ -48,6 +49,10 @@ Step 1 is built (#86); the decisions at the end were taken on 12 Dec 2026.
 3. **Markers and sections.** A marker lane (named, coloured; jump with keys). A section is the
    stretch between two markers: duplicate, move or delete a whole chorus. That means every
    track's clips, the tempo and automation in that stretch, in one undo step.
+   *Markers built 13 Dec (step 3a, branch pc/arrange-markers): a Markers lane above Tempo, M to
+   add at the playhead, , and . to jump, nine colours, kept in beats (a tempo change keeps them on
+   their bars), saved as an optional "markers" list (no version bump: older builds open these
+   songs and play them the same), MIDI marker events, and the AI's set_marker. Sections next (3b).*
 4. **Track order and folders.** Drag headers to reorder (the mixer follows). Choose a track's
    colour. Folder tracks, which collapse and sum their tracks (a folder is a bus with its own
    fader).

@@ -531,3 +531,32 @@ TEST_CASE ("the AI counts bars on the song's time-signature changes")
     CHECK (waltz.barAt (6) == 3);
     CHECK (ai::barOf (7, waltz) == ai::barOf (7, 3));
 }
+
+TEST_CASE ("AI tools: set_marker names a bar (adding a marker or renaming the one there); the song and context list markers")
+{
+    FakeSession session;
+    session.song.getDynamicObject()->setProperty ("markers", json (R"([ { "id": "m1", "beat": 16, "time": 8, "name": "Verse", "colour": "" } ])"));
+    ai::ToolRunner runner (session);
+
+    // Bar 5 (beat 16) has "Verse": renamed. Bar 9 has none: a new one at beat 32.
+    REQUIRE ((bool) runner.run ("set_marker", json (R"({ "name": "Verse 1", "at_bar": 5 })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "marker.set");
+    CHECK (session.last()["id"].toString() == "m1");
+    CHECK (session.last()["name"].toString() == "Verse 1");
+
+    REQUIRE ((bool) runner.run ("set_marker", json (R"({ "name": "Chorus", "at_bar": 9 })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "marker.add");
+    CHECK ((double) session.last()["beat"] == doctest::Approx (32.0));
+    CHECK (session.last()["name"].toString() == "Chorus");
+
+    const auto before = session.sent.size();
+    CHECK_FALSE ((bool) runner.run ("set_marker", json (R"({ "at_bar": 2 })"))["ok"]);
+    CHECK_FALSE ((bool) runner.run ("set_marker", json (R"({ "name": "X", "at_bar": 0 })"))["ok"]);
+    CHECK (session.sent.size() == before);
+
+    const auto song = runner.run ("get_song", {});
+    REQUIRE (song["markers"].size() == 1);
+    CHECK (song["markers"][0]["name"].toString() == "Verse");
+    CHECK (song["markers"][0]["at"].toString() == "bar 5");
+    CHECK (ai::describeContext (session.song, {}).contains ("Markers: \"Verse\" at bar 5."));
+}

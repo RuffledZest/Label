@@ -7,6 +7,7 @@
 #include "daw/Sends.h"
 #include "daw/Takes.h"
 #include "daw/Tempo.h"
+#include "daw/Markers.h"
 #include "daw/Vocals.h"
 
 namespace label::format
@@ -422,6 +423,22 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
         set (tempo, "meters", meters);
     set (project, "tempo", tempo);
 
+    // Markers (absent = none), in beats like the tempo map.
+    juce::Array<juce::var> markerList;
+    for (const auto& m : label::markers::listOf (edit))
+    {
+        auto marker = object();
+        set (marker, "id", m.id);
+        set (marker, "beat", m.beat);
+        set (marker, "name", m.name);
+        if (m.colour.isNotEmpty())
+            set (marker, "colour", m.colour);
+        markerList.add (marker);
+    }
+
+    if (! markerList.isEmpty())
+        set (project, "markers", markerList);
+
     // The end marker (absent = automatic), looping and the metronome.
     auto playback = object();
     if (const auto end = songend::manualEnd (edit))
@@ -614,6 +631,13 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
         label::tempo::setMeters (edit, std::move (meters), label::tempo::denominatorOf (edit));
     }
+
+    // Markers sit at beats, so after the tempo map too.
+    std::vector<label::markers::Marker> markerList;
+    if (auto* list = project["markers"].getArray())
+        for (const auto& m : *list)
+            markerList.push_back ({ m["id"].toString(), number (m, "beat", -1.0), m["name"].toString(), m["colour"].toString() });
+    label::markers::setAll (edit, std::move (markerList));
 
     const auto& playback = project["playback"];
     songend::setManualEnd (edit, playback.hasProperty ("end") ? std::optional<double> (number (playback, "end", 0.0)) : std::nullopt, nullptr);

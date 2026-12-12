@@ -120,6 +120,15 @@ juce::String describeContext (const juce::var& song, const Focus& focus)
         lines.add ("Time signature changes: " + changes.joinIntoString ("; ") + " (bars and beats in the tools follow them).");
     }
 
+    // Markers (arranging step 3): the user's names for where sections start.
+    if (auto* markerList = song["markers"].getArray(); markerList != nullptr && ! markerList->isEmpty())
+    {
+        juce::StringArray named;
+        for (const auto& m : *markerList)
+            named.add ("\"" + m["name"].toString() + "\" at " + barOf ((double) m["beat"], time));
+        lines.add ("Markers: " + named.joinIntoString ("; ") + ".");
+    }
+
     const auto allNotes = songNotes (song, true);
     if (! allNotes.empty())
     {

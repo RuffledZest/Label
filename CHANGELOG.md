@@ -2,6 +2,12 @@
 
 ## Next release (not yet released)
 
+- **Markers**: a Markers lane above the tempo lane. Double-click it (or press M at the playhead)
+  to add one and type its name; click a marker to go there, drag it to move it, double-click it
+  or press Enter to rename it or pick one of nine colours, Delete to remove it. The , and . keys
+  jump to the previous and next marker. Markers stay on their bars when the tempo changes, are
+  saved with the song, go into exported MIDI files, and the AI assistant can see and set them
+  ("mark bar 17 as the chorus").
 - **Time-signature changes along the song**: a Signature lane under the tempo lane. Double-click
   it to add a change at a bar (type 3, or 3/4), drag it to another bar, double-click or press
   Enter to change it, Up/Down for a beat more or less, Delete to remove it. The ruler, grid,

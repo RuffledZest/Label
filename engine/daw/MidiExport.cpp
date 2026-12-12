@@ -1,5 +1,6 @@
 #include "daw/MidiExport.h"
 #include "daw/Instruments.h"
+#include "daw/Markers.h"
 #include "daw/Sends.h"
 #include "daw/Tempo.h"
 #include "daw/Vocals.h"
@@ -35,6 +36,8 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
     for (const auto& change : tempo::changesOf (edit))
         conductor.addEvent (juce::MidiMessage::tempoMetaEvent ((int) std::round (60000000.0 / change.bpm)),
                             std::round (change.beat * quarters * ticksPerQuarterNote));
+    for (const auto& marker : markers::listOf (edit)) // marker meta events (arranging step 3)
+        conductor.addEvent (juce::MidiMessage::textMetaEvent (6, marker.name), std::round (marker.beat * quarters * ticksPerQuarterNote));
 
     int channel = 1;
     int written = 0;

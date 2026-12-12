@@ -64,7 +64,11 @@
   padding-inline: 0.75rem 0.375rem;
 }
 
-.tempo-header-row[data-row="tempo"] { height: var(--tempo-lane-height, 22px); }
+.tempo-header-row[data-row="marker"] { height: var(--marker-lane-height, 22px); }
+.tempo-header-row[data-row="tempo"] {
+  height: var(--tempo-lane-height, 22px);
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
 .tempo-header-row[data-row="meter"] { flex: 1; border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent); }
 
 .arrange-tempo {
@@ -1144,13 +1148,130 @@
 .tempo-lane {
   position: relative;
   height: var(--tempo-lane-height, 22px);
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   cursor: copy;
+}
+
+/* ── Marker lane (MarkerLane.tsx) ─────────────────────── */
+
+.marker-lane {
+  position: relative;
+  height: var(--marker-lane-height, 22px);
+  cursor: copy;
+}
+
+/* Each marker's colour, as --marker; "default" is a quiet grey. */
+[data-colour="default"] { --marker: #8b8b95; }
+[data-colour="red"] { --marker: #e5484d; }
+[data-colour="orange"] { --marker: #f0783c; }
+[data-colour="yellow"] { --marker: #e8b931; }
+[data-colour="green"] { --marker: #46a758; }
+[data-colour="teal"] { --marker: #12a594; }
+[data-colour="blue"] { --marker: #3e8ef0; }
+[data-colour="purple"] { --marker: #9a5cd0; }
+[data-colour="pink"] { --marker: #d6409f; }
+
+.marker-flag {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  min-width: 14px;
+  padding: 0 6px 0 5px;
+  border: 0;
+  border-left: 2px solid var(--marker);
+  border-radius: 0 4px 4px 0;
+  background: color-mix(in oklab, var(--marker) 22%, var(--surface-2));
+  color: var(--text);
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  transition: background-color 120ms var(--ease-out);
+}
+
+.marker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (hover: hover) {
+  .marker-flag:hover { background: color-mix(in oklab, var(--marker) 36%, var(--surface-2)); }
+}
+
+.marker-flag[data-dragging="true"] {
+  z-index: 1;
+  cursor: ew-resize;
+  background: color-mix(in oklab, var(--marker) 42%, var(--surface-2));
+}
+
+.marker-flag:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The name field and the colours under it, floating over the lanes below. */
+.marker-editor {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  z-index: 4;
+  height: calc(100% - 2px);
+}
+
+/* After .tempo-field in weight (it sets position: absolute further down). */
+.tempo-field.marker-field {
+  position: static;
+  width: 140px;
+  height: 100%;
+}
+
+.marker-colours {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+  width: max-content;
+}
+
+.marker-swatch {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--marker);
+  cursor: pointer;
+  transition: transform 100ms var(--ease-out);
+}
+
+.marker-swatch[aria-checked="true"] {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.marker-swatch:active { transform: scale(0.9); }
+
+.marker-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 /* Time signatures, under the tempos (MeterLane.tsx): same flags, a little lower and quieter. */
 .meter-lane {
   position: relative;
-  height: calc(100% - var(--tempo-lane-height, 22px));
+  height: var(--meter-lane-height, 20px);
   border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   cursor: copy;
 }

@@ -8,6 +8,7 @@
 #include "daw/SongEnd.h"
 #include "daw/ClipEdits.h"
 #include "daw/Tempo.h"
+#include "daw/Markers.h"
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
 #include "vocal/core/VocalScore.h"
@@ -1488,6 +1489,49 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         songend::sync (edit);
         return reply (ok());
+    }
+
+    // ---- Markers -----------------------------------------------------------
+    // Named, coloured points along the song (arranging step 3), by "id", at a "beat"
+    // (daw/Markers.h). Each edit is one undo step; a refused one changes nothing.
+    if (type == "marker.add" || type == "marker.set" || type == "marker.move" || type == "marker.remove")
+    {
+        const auto id = c["id"].toString();
+        const auto beat = number (c["beat"], -1.0);
+        juce::String made;
+
+        if (type == "marker.add")
+        {
+            beginEdit ("Add Marker");
+            if (const auto problem = markers::add (edit, beat, c["name"].toString(), c["colour"].toString(), &made); problem.isNotEmpty())
+                return reply (fail (problem));
+            return reply (ok ({ { "id", made }, { "markers", markers::describe (edit) } }));
+        }
+
+        if (type == "marker.set")
+        {
+            const auto renaming = c.hasProperty ("name"), recolouring = c.hasProperty ("colour");
+            // Checked first, so a refused half never leaves the other half done.
+            if (recolouring && c["colour"].toString().isNotEmpty() && ! markers::colours().contains (c["colour"].toString()))
+                return reply (fail ("Unknown marker colour."));
+            if (renaming && c["name"].toString().trim().isEmpty())
+                return reply (fail ("A marker needs a name."));
+            beginEdit (renaming && ! recolouring ? "Rename Marker" : recolouring && ! renaming ? "Change Marker Colour" : "Change Marker");
+
+            if (renaming)
+                if (const auto problem = markers::rename (edit, id, c["name"].toString()); problem.isNotEmpty())
+                    return reply (fail (problem));
+            if (recolouring)
+                if (const auto problem = markers::recolour (edit, id, c["colour"].toString()); problem.isNotEmpty())
+                    return reply (fail (problem));
+            return reply (ok ({ { "markers", markers::describe (edit) } }));
+        }
+
+        beginEdit (type == "marker.move" ? "Move Marker" : "Delete Marker");
+        const auto problem = type == "marker.move" ? markers::move (edit, id, beat) : markers::remove (edit, id);
+        if (problem.isNotEmpty())
+            return reply (fail (problem));
+        return reply (ok ({ { "markers", markers::describe (edit) } }));
     }
 
     // ---- Tempo -------------------------------------------------------------
@@ -4063,6 +4107,7 @@ juce::var Session::snapshot()
                      { "tempos", tempo::describe (edit) },
                      { "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() } },
                      { "timeSignatures", tempo::describeMeters (edit) },
+                     { "markers", markers::describe (edit) },
                      { "length", edit.getLength().inSeconds() },
                      { "end", songend::effectiveEnd (edit) },
                      { "endAuto", ! songend::manualEnd (edit).has_value() },

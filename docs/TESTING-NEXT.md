@@ -4,6 +4,17 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Arranging step 3a: markers (13 Dec): try it
+
+- [ ] There's a **Markers** lane above Tempo. Double-click it at bar 5, type "Verse", Enter.
+      Press Enter on the marker again and click a colour (the field stays open; Escape closes it).
+- [ ] Put the playhead somewhere and press **M**: a marker there, its name field open.
+- [ ] From the start, press **.** a few times, then **,**: the playhead jumps marker to marker.
+- [ ] Click a marker (the playhead goes there); drag it (snaps to the grid; Alt for free);
+      select it and press Left/Right, then Delete. Ctrl+Z undoes each one.
+- [ ] Change the tempo: the markers stay on their bars. Save, close, reopen: they're all there.
+- [ ] Ask the assistant to "mark the sections" of a song: markers appear at the bars it picks.
+
 ## Arranging step 2: time-signature changes (13 Dec): try it
 
 - [ ] Under the tempo lane there's now a **Signature** lane with "4/4" at bar 1. Double-click it

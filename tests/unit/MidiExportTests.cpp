@@ -4,6 +4,7 @@
 #include "TestHelpers.h"
 #include "daw/Instruments.h"
 #include "daw/MidiExport.h"
+#include "daw/Markers.h"
 #include "daw/Project.h"
 #include "daw/Tempo.h"
 #include "daw/Vocals.h"
@@ -157,4 +158,29 @@ TEST_CASE ("MIDI export: time-signature changes go in the conductor track, read 
     CHECK (read.meters[0].numerator == 3);
     CHECK (read.meters[1].bar == 6);
     CHECK (read.meters[1].numerator == 5);
+}
+
+TEST_CASE ("MIDI export: markers become marker events on the conductor track")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    CHECK (tempo::setMeter (edit, 0, 6, 8).isEmpty());   // a beat is an eighth: beat 12 is 6 quarters
+    CHECK (markers::add (edit, 12.0, "Chorus", {}).isEmpty());
+    addNote (addClip (addTrack (edit, "instrument", "Keys"), 0, 4), 60, 0, 1);
+
+    juce::String error;
+    const auto midi = midiexport::songToMidi (edit, error);
+    REQUIRE (midi.has_value());
+    const auto* conductor = midi->getTrack (0);
+    REQUIRE (conductor != nullptr);
+
+    int found = 0;
+    for (const auto* e : *conductor)
+        if (e->message.isMetaEvent() && e->message.getMetaEventType() == 6)
+        {
+            ++found;
+            CHECK (e->message.getTextFromTextMetaEvent() == "Chorus");
+            CHECK (e->message.getTimeStamp() == doctest::Approx (6.0 * midiexport::ticksPerQuarterNote));
+        }
+    CHECK (found == 1);
 }

@@ -13,6 +13,8 @@ import {
   RULER_HEIGHT,
   TEMPO_HEIGHT,
   TEMPO_LANE_HEIGHT,
+  MARKER_LANE_HEIGHT,
+  METER_LANE_HEIGHT,
   AUTOMATION_HEIGHT,
   TRACK_HEIGHT,
   trackIndexAt,
@@ -24,6 +26,7 @@ import { Playhead } from "./Playhead";
 import { Ruler } from "./Ruler";
 import { TempoLane, addTempoAtPlayhead } from "./TempoLane";
 import { MeterLane, addMeterAtPlayhead } from "./MeterLane";
+import { MarkerLane, addMarkerAtPlayhead } from "./MarkerLane";
 import { EndMarker, PastEnd } from "./SongEnd";
 import { barAt, beatAt, beatOfBar, beatSeconds, gridMask, secondsAt, snap, snapStep, type Grid } from "./time";
 import { LiveTake } from "./LiveTake";
@@ -324,6 +327,8 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
             "--header-width": `${HEADER_WIDTH}px`,
             "--ruler-height": `${RULER_HEIGHT}px`,
             "--tempo-lane-height": `${TEMPO_LANE_HEIGHT}px`,
+            "--marker-lane-height": `${MARKER_LANE_HEIGHT}px`,
+            "--meter-lane-height": `${METER_LANE_HEIGHT}px`,
           } as React.CSSProperties
         }
       >
@@ -383,6 +388,20 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
         </div>
 
         <div className="arrange-tempo-header">
+          <div className="tempo-header-row" data-row="marker">
+            <span>Markers</span>
+            <button
+              type="button"
+              className="tempo-add"
+              title="Add a marker at the playhead (M, or double-click the marker lane)"
+              aria-label="Add a marker at the playhead"
+              onClick={() => addMarkerAtPlayhead(grid, onNotice)}
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M6 2v8M2 6h8" />
+              </svg>
+            </button>
+          </div>
           <div className="tempo-header-row" data-row="tempo">
             <span>Tempo</span>
             <button
@@ -413,6 +432,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
           </div>
         </div>
         <div className="arrange-tempo">
+          <MarkerLane markers={project.markers ?? []} grid={grid} pxPerSecond={pxPerSecond} step={step} onSeek={seek} onNotice={onNotice} />
           <TempoLane grid={grid} pxPerSecond={pxPerSecond} step={step} onNotice={onNotice} />
           <MeterLane grid={grid} pxPerSecond={pxPerSecond} onNotice={onNotice} />
         </div>

@@ -118,6 +118,11 @@ tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice
   playback and duplicates across a change and in 6/8; e2e ai-tools-test adds a change and places a
   clip after it.
 
+- **Markers (13 Dec 2026)** (branch pc/arrange-markers, arranging step 3a): the context lists the
+  song's markers by bar, `get_song` has `markers` ([{ name, at }]), and `set_marker` names the
+  start of a section at a bar (renames the marker there, or adds one). Unit tests in
+  AiToolsTests; e2e markers-test calls it in a turn.
+
 ## How it works
 
 - **Tools are Label's commands.** A curated catalogue (`engine/ai/Tools`) of the Session commands
