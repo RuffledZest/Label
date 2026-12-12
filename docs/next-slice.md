@@ -99,11 +99,11 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      CI is now green on macOS too), #93 (audio files with a tempo in their name or loop data
      played silent; they now play as recorded), #94 (a slow voice's stand-in tone waits its full
      300 ms). Issue #65 is closed; #66 stays open for checks still to do by hand on a Mac.
-   - Open PRs, 13 Dec 2026 (mention as open): #95 (the clean ONNX Runtime build finished and
-     passes the DiffSinger golden checks), #96 (arranging step 2: time-signature changes along the
-     song).
+   - Merged 13 Dec 2026: #95 (the clean ONNX Runtime build finished and passes the DiffSinger
+     golden checks), #96 (arranging step 2: time-signature changes along the song).
+   - Open PR, 13 Dec 2026 (mention as open): #97 (arranging step 3a: song markers).
    Also set the brief's current milestone line to "Vocal Pro and playing in from a MIDI keyboard
-   merged; arranging and editing in progress (step 1 merged, step 2 open; M7 done apart from
+   merged; arranging and editing in progress (steps 1-2 merged, markers open; M7 done apart from
    macOS)".
    Done when: the heading date reads 12 Dec 2026 and nothing outside §3 changed.
 
