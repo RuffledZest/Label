@@ -1,0 +1,74 @@
+# Arranging and editing: plan (draft, 12 Dec 2026)
+
+The stage after Vocal Pro in the order decided on 8 Dec (`docs/plan-m7.md` "Decided": "arranging
+and editing: tempo/time-signature changes along the song, folder tracks and groups, crossfades,
+slip/ripple editing, clip gain, time-stretch and pitch-shift, MIDI CC lanes, groove quantize").
+Editing should work the way people coming from any studio DAW expect. Tempo changes along the song
+were brought forward into Vocal Pro (step 6, done). This draft also carries the v1 editing items
+`docs/feature-spec.md` lists that aren't built yet (fades, normalize, reverse, templates).
+
+Nothing here is started. The decisions at the end are the owner's.
+
+## What's there today
+
+- **Clips:** move, trim, split, duplicate, copy/paste, delete, snap to grid, zoom (`clip.*`).
+  Audio clips have a gain in the song state (`gainDb`), but nothing in the UI changes it. No fades,
+  except inside take folders (`daw/Takes`: comps crossfade their joins). No normalize or reverse.
+- **Tempo:** a tempo map with a lane under the ruler (Vocal Pro step 6). **Time signature:** one
+  per song (`timeSignature.set`); an import with several keeps the first, and says so.
+- **Tracks:** audio, instrument, vocal, bus; colour (picked automatically), rename, delete.
+  Track order is the order of adding: there's no reorder, no folder tracks, no groups.
+- **Piano roll:** draw, move, resize, delete, quantize (to the grid), velocity lane; vocal tracks
+  also have the Sounds lane and expression curves. No note copy/paste, split or merge, no CC or
+  pitch-bend lanes, no swing.
+- **Recording:** audio takes with comping (M5), MIDI from keyboards and musical typing (#72, #76-#83
+  if merged). Loop recording into MIDI takes isn't there (Tracktion can do it; Label would need
+  to show and switch takes, and save them).
+- **No** markers, sections, templates, key-command editor or undo history panel.
+
+## Steps (recommended order)
+
+1. **Fades, clip gain, normalize, reverse** (audio clips; the v1 gaps first).
+   - Fade handles at a clip's top corners: drag for length, right-click for the curve (linear,
+     convex, concave, S). Overlapping audio clips on one track crossfade over their overlap.
+   - A gain handle on the clip (drag up/down; double-click to type dB); the waveform follows it.
+   - Normalize sets the clip's gain so its peak reaches a target. Reverse plays it backwards
+     (Tracktion's clips do it without touching the file).
+   - `project.json` gets fades, curve, gain and reverse, with a migration; golden audio for each.
+2. **Time-signature changes along the song**, in the tempo lane's row or a second row beside it.
+   The ruler, grid, bar numbers, the piano roll, MIDI import/export and the AI's bar counting
+   follow (they already use the tempo map). Migration: one signature becomes a one-entry list.
+3. **Markers and sections.** A marker lane (named, coloured; jump with keys). A section is the
+   stretch between two markers: duplicate, move or delete a whole chorus. That means every
+   track's clips, the tempo and automation in that stretch, in one undo step.
+4. **Track order and folders.** Drag headers to reorder (the mixer follows). Choose a track's
+   colour. Folder tracks, which collapse and sum their tracks (a folder is a bus with its own
+   fader).
+5. **Slip, ripple, nudge.** Move a clip's content inside it (a modifier while dragging). A ripple
+   switch: moving, deleting or trimming a clip shifts what's after it on that track. Arrow keys
+   nudge the selection by a grid step.
+6. **Piano roll and MIDI.** Note copy/paste, split and merge; quantize strength and swing; a CC
+   lane (mod wheel, expression, sustain, any number) and a pitch-bend lane on MIDI clips; MIDI
+   takes from loop recording (Stage 2's leftover: show, switch, keep).
+7. **Workflow:** song and track templates (New from template), a key-command editor (with
+   "reset to defaults", so nothing can be lost), an undo history panel.
+8. **Done when:** a song arranged from scratch uses each of the above. Two sections are
+   rearranged with sections, and a part is comped with fades. The result plays, exports and
+   reopens the same. Every format change ships a migration, with golden audio for fades and gain.
+
+Time-stretch and pitch-shift of audio clips are left out on purpose. They're the hardest engine
+work (warp markers, quality) and deserve a stage of their own, after the mixer.
+
+## Decisions for the owner
+
+1. **Order of the steps** above (fades and gain first because they're v1 gaps), or time
+   signatures first. Recommendation: as listed.
+2. **Behaviour defaults**, each with a setting, as agreed for questions like these (12 Dec):
+   - overlapping audio clips crossfade automatically: **on**;
+   - a short fade (about 5 ms) at every audio clip's edges, so cuts never click: **on**;
+   - ripple editing: **off** (a switch in the toolbar);
+   - normalize target: **-1 dB peak**.
+3. **Folder tracks sum** (they're buses), or only group and collapse. Recommendation: sum. A
+   folder's fader then turns its whole section up or down.
+4. **Time-stretch and pitch-shift** wait for their own stage (recommended), or come in here.
+5. **Key-command editor in this stage** (recommended, with reset), or later.
