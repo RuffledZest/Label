@@ -327,6 +327,9 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       if (key === "r" && e.shiftKey) return handle(actions.captureMidi);
       if (key === "r") return handle(actions.record);
       if (key === "z") return handle(() => requestZoom("fit"));
+      if (key === "m" && !e.shiftKey) return handle(actions.addMarker);
+      if (e.key === ",") return handle(actions.previousMarker);
+      if (e.key === ".") return handle(actions.nextMarker);
       if (e.key === "?" || e.key === "F1") return handle(actions.shortcuts);
       if (hasSelection && (e.key === "Delete" || e.key === "Backspace")) return handle(actions.deleteClip);
       if (hasSelection && key === "s" && !e.shiftKey) return handle(actions.split);

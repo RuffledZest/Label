@@ -58,6 +58,9 @@
          each on a bar line of the one before (the first, at beat 0, stays "timeSignature"). The
          beat (the bottom number) is the song's own throughout. Absent = none. The bump keeps
          older builds, which would count every bar in the first signature, from opening newer songs.
+         Optional since 10: "markers": [{ id, beat, name, colour }] (arranging step 3; absent = none;
+         colour absent = the default). Older builds open these songs and play them the same; they
+         only leave the markers out.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

@@ -106,6 +106,12 @@ export type Command =
   | { type: "timeSignature.add"; bar: number; numerator?: number }
   | { type: "timeSignature.move"; index: number; bar: number }
   | { type: "timeSignature.remove"; index: number }
+  /** Song markers (arranging step 3), at beats. A missing name becomes "Marker N"; colour is one
+      of MarkerColour ("" = the default). Each is one undo step; a refused one changes nothing. */
+  | { type: "marker.add"; beat: number; name?: string; colour?: MarkerColour }
+  | { type: "marker.set"; id: string; name?: string; colour?: MarkerColour }
+  | { type: "marker.move"; id: string; beat: number }
+  | { type: "marker.remove"; id: string }
   /** Looping on: playback goes back to the start at the song's end. Off: it stops there. */
   | { type: "transport.setLoop"; on: boolean }
   /** The click on every beat while playing (not exported). */
@@ -368,6 +374,12 @@ export type AudioClipState = ClipBase & {
 /** A time-signature change (the first is the song's own): from `beat` (bar `bar`, at `time`
     seconds), bars of `numerator` beats; `denominator` is the song's beat note. */
 export type TimeSignatureChange = { beat: number; numerator: number; denominator: number; time: number; bar: number };
+
+/** A marker's colour ("" = the default). The engine keeps the same list (daw/Markers.cpp). */
+export type MarkerColour = "" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+
+/** A named point along the song (arranging step 3), at a beat; `time` is where it falls now (seconds). */
+export type Marker = { id: string; beat: number; time: number; name: string; colour: MarkerColour };
 
 export type FadeCurve = "linear" | "convex" | "concave" | "s";
 
@@ -650,6 +662,8 @@ export type ProjectState = {
   timeSignature: [number, number];
   /** Time-signature changes, first the song's own at beat 0 (bar 1). */
   timeSignatures: TimeSignatureChange[];
+  /** Song markers, sorted by beat. */
+  markers: Marker[];
   /** End of the last clip, in seconds. */
   length: number;
   /** Where the song ends (seconds): playback loops or stops there, exports stop there. */
@@ -733,6 +747,10 @@ export type Replies = {
   "timeSignature.add": { timeSignatures: TimeSignatureChange[] };
   "timeSignature.move": { timeSignatures: TimeSignatureChange[] };
   "timeSignature.remove": { timeSignatures: TimeSignatureChange[] };
+  "marker.add": { id: string; markers: Marker[] };
+  "marker.set": { markers: Marker[] };
+  "marker.move": { markers: Marker[] };
+  "marker.remove": { markers: Marker[] };
   "tempo.add": { tempos: ProjectState["tempos"] };
   "tempo.move": { tempos: ProjectState["tempos"] };
   "tempo.remove": { tempos: ProjectState["tempos"] };

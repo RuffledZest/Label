@@ -1,10 +1,12 @@
 // Arrange view geometry, in CSS pixels. Mirrored as custom properties in arrange.css.
 export const HEADER_WIDTH = 232;
 export const RULER_HEIGHT = 28;
-/** The tempo lane (TempoLane.tsx) and the time-signature lane under it (MeterLane.tsx), under the ruler. */
+/** Under the ruler: the marker lane (MarkerLane.tsx), the tempo lane (TempoLane.tsx) and the
+    time-signature lane (MeterLane.tsx). TEMPO_HEIGHT is the three together. */
+export const MARKER_LANE_HEIGHT = 22;
 export const TEMPO_LANE_HEIGHT = 22;
 export const METER_LANE_HEIGHT = 20;
-export const TEMPO_HEIGHT = TEMPO_LANE_HEIGHT + METER_LANE_HEIGHT;
+export const TEMPO_HEIGHT = MARKER_LANE_HEIGHT + TEMPO_LANE_HEIGHT + METER_LANE_HEIGHT;
 export const TRACK_HEIGHT = 76;
 
 export const MIN_PX_PER_SECOND = 8;
