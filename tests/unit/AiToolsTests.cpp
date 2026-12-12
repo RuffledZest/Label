@@ -4,6 +4,8 @@
 #include "TestHelpers.h"
 
 #include "ai/Tools.h"
+#include "ai/Harness.h"
+#include "ai/SongTime.h"
 
 #include <set>
 
@@ -488,4 +490,44 @@ TEST_CASE ("AI harness: tempo changes are listed by bar, and bars after them cou
     CHECK_FALSE (text.contains ("starting tempo"));
     CHECK (text.contains ("Playhead: bar 3, beat 2."));
     CHECK (text.contains ("clip \"Chords\" [c1] midi, bars 2-3 (beat 4, 6 beats)"));
+}
+
+TEST_CASE ("the AI counts bars on the song's time-signature changes")
+{
+    // 4/4, then 3/4 from bar 3 (beat 8), then 5/4 from bar 6 (beat 17).
+    juce::DynamicObject::Ptr song = new juce::DynamicObject();
+    song->setProperty ("bpm", 120.0);
+    song->setProperty ("timeSignature", juce::Array<juce::var> { 4, 4 });
+    juce::Array<juce::var> meters;
+    for (auto [beat, numerator, bar] : { std::tuple { 0.0, 4, 1 }, std::tuple { 8.0, 3, 3 }, std::tuple { 17.0, 5, 6 } })
+    {
+        juce::DynamicObject::Ptr m = new juce::DynamicObject();
+        m->setProperty ("beat", beat);
+        m->setProperty ("numerator", numerator);
+        m->setProperty ("bar", bar);
+        meters.add (juce::var (m.get()));
+    }
+    song->setProperty ("timeSignatures", meters);
+
+    const ai::SongTime time { juce::var (song.get()) };
+    CHECK (time.hasMeterChanges());
+    CHECK (time.barAt (0) == 1);
+    CHECK (time.barAt (8) == 3);
+    CHECK (time.barAt (11) == 4);
+    CHECK (time.barAt (21.9) == 6);
+    CHECK (time.barAt (22) == 7);
+    CHECK (time.beatOfBar (4) == doctest::Approx (11.0));
+    CHECK (time.beatOfBar (7) == doctest::Approx (22.0));
+    CHECK (time.beatsPerBarAt (12) == 3);
+    CHECK (ai::barOf (12.5, time) == "bar 4, beat 2.5");
+    CHECK (ai::barOf (17, time) == "bar 6");
+
+    // Without changes, the same as counting in the one time signature.
+    juce::DynamicObject::Ptr plain = new juce::DynamicObject();
+    plain->setProperty ("bpm", 120.0);
+    plain->setProperty ("timeSignature", juce::Array<juce::var> { 3, 4 });
+    const ai::SongTime waltz { juce::var (plain.get()) };
+    CHECK_FALSE (waltz.hasMeterChanges());
+    CHECK (waltz.barAt (6) == 3);
+    CHECK (ai::barOf (7, waltz) == ai::barOf (7, 3));
 }

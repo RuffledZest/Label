@@ -3418,6 +3418,20 @@ juce::var Session::importSongFile (const juce::File& file)
         if (song.hasTimeSignature)
             call (object ({ { "type", "timeSignature.set" }, { "numerator", song.numerator }, { "denominator", song.denominator } }));
 
+        // Changes along the song, at their bars. Label keeps one beat note per song (daw/Tempo.h).
+        juce::StringArray otherBeat;
+        for (const auto& m : song.meters)
+        {
+            if (m.denominator != song.denominator)
+                otherBeat.add (juce::String (m.numerator) + "/" + juce::String (m.denominator) + " at bar " + juce::String (m.bar));
+            else
+                call (object ({ { "type", "timeSignature.add" }, { "bar", m.bar }, { "numerator", m.numerator } }));
+        }
+
+        if (! otherBeat.isEmpty())
+            warnings.add ("Left out (Label keeps the song's beat note, " + juce::String (song.denominator) + ", throughout): "
+                          + otherBeat.joinIntoString (", ") + ".");
+
         const auto denominator = edit.tempoSequence.getTimeSig (0)->denominator.get();
         call (object ({ { "type", "tempo.set" }, { "index", 0 }, { "bpm", song.tempos.front().second } }));
 
@@ -3434,7 +3448,6 @@ juce::var Session::importSongFile (const juce::File& file)
     // Label's beat is the time signature's denominator note; the file's are quarter notes.
     const auto* sig = edit.tempoSequence.getTimeSig (0);
     const auto toBeats = sig->denominator.get() / 4.0;
-    const auto bar = (double) juce::jmax (1, sig->numerator.get());
     const auto secondsAt = [&edit] (double beat) { return edit.tempoSequence.toTime (tracktion::BeatPosition::fromBeats (beat)).inSeconds(); };
 
     juce::Array<juce::var> trackIds;
@@ -3473,8 +3486,9 @@ juce::var Session::importSongFile (const juce::File& file)
             last = std::max (last, n.end() * toBeats);
         }
 
-        const auto clipStart = std::floor (first / bar + 1.0e-9) * bar;
-        const auto clipEnd = std::max (clipStart + bar, std::ceil (last / bar - 1.0e-9) * bar);
+        const auto clipStart = tempo::beatOfBar (edit, tempo::barAt (edit, first));
+        const auto lastBar = tempo::barAt (edit, std::max (first, last - 1.0e-9));
+        const auto clipEnd = std::max (tempo::beatOfBar (edit, tempo::barAt (edit, first) + 1), tempo::beatOfBar (edit, lastBar + 1));
         const auto clip = call (object ({ { "type", "clip.addMidi" }, { "trackId", trackId },
                                           { "start", secondsAt (clipStart) }, { "length", secondsAt (clipEnd) - secondsAt (clipStart) } }));
         if (! (bool) clip["ok"])

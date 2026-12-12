@@ -48,6 +48,14 @@ struct ImportedSong
     int numerator = 4, denominator = 4;
     bool hasTimeSignature = false;
 
+    /** Time-signature changes after the first: from bar `bar` (1-based), `numerator` beats of
+        `denominator` notes. Each on a bar line of the one before it. */
+    struct Meter
+    {
+        int bar = 1, numerator = 4, denominator = 4;
+    };
+    std::vector<Meter> meters;
+
     std::vector<ImportedPart> parts;
     juce::StringArray warnings;     // things left out, worth telling the user
 

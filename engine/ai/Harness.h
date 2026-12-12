@@ -34,4 +34,8 @@ juce::String describeContext (const juce::var& song, const Focus&);
 /** "bar 3" for beat 8 in 4/4 (counted from 1); "bar 3, beat 2" off the bar line. */
 juce::String barOf (double beat, int beatsPerBar);
 
+class SongTime;
+/** The same on the song's time signatures, changes included (arranging step 2). */
+juce::String barOf (double beat, const SongTime&);
+
 } // namespace label::ai

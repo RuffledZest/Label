@@ -299,6 +299,19 @@ double beatOfBar (const te::Edit& edit, int bar)
     return meters[i].beat + (bar - bars[i].bar) * (double) meters[i].numerator;
 }
 
+int barAt (const te::Edit& edit, double beat)
+{
+    const auto meters = metersOf (edit);
+    const auto bars = inBars (meters);
+    beat = std::max (0.0, beat);
+    size_t i = 0;
+
+    while (i + 1 < meters.size() && meters[i + 1].beat <= beat + 1.0e-9)
+        ++i;
+
+    return bars[i].bar + (int) std::floor ((beat - meters[i].beat) / meters[i].numerator + 1.0e-9);
+}
+
 void setMeters (te::Edit& edit, std::vector<Meter> meters, int denominator)
 {
     if (! isDenominator (denominator))

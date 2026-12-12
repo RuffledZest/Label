@@ -357,7 +357,7 @@ namespace
         if (time.hasChanges())
             for (const auto& c : time.changes())
                 if (c.beat > 0)
-                    tempoChanges.add (object ({ { "bar", (int) std::floor (c.beat / time.beatsPerBar() + 1.0e-6) + 1 },
+                    tempoChanges.add (object ({ { "bar", time.barAt (c.beat + 1.0e-6) },
                                                 { "beat", round3 (c.beat) }, { "bpm", round3 (c.bpm) } }));
 
         const auto& sig = song["timeSignature"];
@@ -369,6 +369,15 @@ namespace
                          { "tracks", tracks } });
         if (! tempoChanges.isEmpty())
             summary.getDynamicObject()->setProperty ("tempo_changes", tempoChanges);
+
+        // Time-signature changes by bar (arranging step 2): only when there are some.
+        if (auto* meters = song["timeSignatures"].getArray(); meters != nullptr && meters->size() > 1)
+        {
+            juce::Array<juce::var> list;
+            for (int i = 1; i < meters->size(); ++i)
+                list.add (object ({ { "bar", (*meters)[i]["bar"] }, { "beats_per_bar", (*meters)[i]["numerator"] } }));
+            summary.getDynamicObject()->setProperty ("time_signature_changes", list);
+        }
         return summary;
     }
 }
@@ -379,12 +388,6 @@ namespace
     {
         if (auto* d = o.getDynamicObject())
             d->setProperty (name, value);
-    }
-
-    int beatsPerBarOf (const juce::var& song)
-    {
-        const auto& sig = song["timeSignature"];
-        return sig.size() > 0 && (int) sig[0] > 0 ? (int) sig[0] : 4;
     }
 
     /** A clip's notes, each a full copy (lyric and how it's sung included), so a change to some
@@ -406,10 +409,10 @@ namespace
         return end;
     }
 
-    juce::String barsLabel (double startBeat, double lengthBeats, int perBar)
+    juce::String barsLabel (double startBeat, double lengthBeats, const SongTime& time)
     {
-        const auto first = (int) std::floor (startBeat / perBar + 1.0e-6) + 1;
-        const auto last = (int) std::floor ((startBeat + lengthBeats) / perBar - 1.0e-6) + 1;
+        const auto first = time.barAt (startBeat + 1.0e-6);
+        const auto last = std::max (first, time.barAt (startBeat + lengthBeats - 1.0e-6));
         return first >= last ? "bar " + juce::String (first) : "bars " + juce::String (first) + "-" + juce::String (last);
     }
 
@@ -542,7 +545,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         {
             // A change at that bar: the one already there, or a new one.
             const SongTime time (state());
-            const auto beat = (bar - 1) * (double) time.beatsPerBar();
+            const auto beat = time.beatOfBar (bar);
             const auto changes = time.changes();
 
             for (size_t i = 1; i < changes.size(); ++i)
@@ -564,7 +567,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     {
         const auto bar = (int) inRange (needNumber (args, "at_bar"), 2, 10000, "at_bar");
         const SongTime time (state());
-        const auto beat = (bar - 1) * (double) time.beatsPerBar();
+        const auto beat = time.beatOfBar (bar);
         const auto changes = time.changes();
 
         for (size_t i = 1; i < changes.size(); ++i)
@@ -865,7 +868,6 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         const auto song = state();
         const auto clip = findClip (song, needText (args, "clip_id"));
         const SongTime time (song);
-        const auto perBar = beatsPerBarOf (song);
         const auto notes = copyNotes (clip);
         if (notes.isEmpty())
             return ok ({ { "clip_id", clip["id"] }, { "notes", 0 }, { "empty", true } });
@@ -885,16 +887,19 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         }
 
         const auto clipStart = time.beatAt ((double) clip["start"]), clipBeats = time.beatsIn ((double) clip["start"], (double) clip["length"]);
-        const auto bars = std::max (1, (int) std::ceil (clipBeats / perBar - 1.0e-6));
+        // Bar by bar on the song's time signatures, in beats from the clip's start (as its notes are).
+        const auto firstBar = time.barAt (clipStart + 1.0e-6);
+        const auto lastBar = std::max (firstBar, time.barAt (clipStart + clipBeats - 1.0e-6));
         juce::Array<juce::var> chords, density;
-        for (int b = 0; b < std::min (bars, 64); ++b)
+        for (int bar = firstBar; bar <= std::min (lastBar, firstBar + 63); ++bar)
         {
+            const auto from = std::max (0.0, time.beatOfBar (bar) - clipStart), to = time.beatOfBar (bar + 1) - clipStart;
             int inBar = 0;
             for (const auto& n : mine)
-                if (n.start >= b * perBar && n.start < (b + 1) * perBar)
+                if (n.start >= from && n.start < to)
                     ++inBar;
-            const auto chord = music::chordIn (mine, b * perBar, (b + 1) * perBar);
-            chords.add (barOf (clipStart + b * perBar, perBar) + ": " + (chord.isNotEmpty() ? chord : juce::String ("-")));
+            const auto chord = music::chordIn (mine, from, to);
+            chords.add (barOf (clipStart + from, time) + ": " + (chord.isNotEmpty() ? chord : juce::String ("-")));
             density.add (inBar);
         }
 
@@ -921,7 +926,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         }
 
         const auto key = music::detectKey (mine);
-        return ok ({ { "clip_id", clip["id"] }, { "notes", notes.size() }, { "bars", barsLabel (clipStart, clipBeats, perBar) },
+        return ok ({ { "clip_id", clip["id"] }, { "notes", notes.size() }, { "bars", barsLabel (clipStart, clipBeats, time) },
                      { "range", music::noteName (low) + "-" + music::noteName (high) },
                      { "key", key.name() + (key.confidence < 0.2 ? " (unsure)" : "") },
                      { "song_key", music::detectKey (songNotes (song, true)).name() },
@@ -935,12 +940,11 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     {
         const auto song = state();
         const SongTime time (song);
-        const auto perBar = beatsPerBarOf (song);
         const auto from = (int) inRange (needNumber (args, "from_bar"), 1, 10000, "from_bar");
         const auto to = (int) inRange (needNumber (args, "to_bar"), from, 10000, "to_bar");
         const auto dest = (int) inRange (needNumber (args, "to"), 1, 10000, "to");
-        const auto rangeStart = (from - 1) * (double) perBar, rangeEnd = to * (double) perBar;
-        const auto destStart = (dest - 1) * (double) perBar;
+        const auto rangeStart = time.beatOfBar (from), rangeEnd = time.beatOfBar (to + 1);
+        const auto destStart = time.beatOfBar (dest);
 
         juce::StringArray only;
         if (auto* ids = args["track_ids"].getArray())
@@ -987,7 +991,7 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         if (made.isEmpty())
             fail ("Nothing to copy: no notes start in bars " + juce::String (from) + "-" + juce::String (to) + ".");
 
-        return ok ({ { "copied", made }, { "at", barOf (destStart, perBar) } });
+        return ok ({ { "copied", made }, { "at", barOf (destStart, time) } });
     }
 
     if (tool == "play")
@@ -1012,7 +1016,6 @@ juce::var ToolRunner::transform (const juce::var& args)
 {
     const auto song = state();
     const SongTime time (song);
-    const auto perBar = beatsPerBarOf (song);
 
     // ---- What it's aimed at ----------------------------------------------------------------------
     juce::Array<juce::var> clips;
@@ -1046,8 +1049,8 @@ juce::var ToolRunner::transform (const juce::var& args)
     if (clips.isEmpty())
         fail ("Say which notes: clip_ids, track_ids or selection (MIDI and vocal clips), with from_bar/to_bar if only part of them.");
 
-    const auto fromBeat = args.hasProperty ("from_bar") ? ((int) inRange (needNumber (args, "from_bar"), 1, 10000, "from_bar") - 1) * (double) perBar : -1.0e9;
-    const auto toBeat = args.hasProperty ("to_bar") ? (int) inRange (needNumber (args, "to_bar"), 1, 10000, "to_bar") * (double) perBar : 1.0e9;
+    const auto fromBeat = args.hasProperty ("from_bar") ? time.beatOfBar ((int) inRange (needNumber (args, "from_bar"), 1, 10000, "from_bar")) : -1.0e9;
+    const auto toBeat = args.hasProperty ("to_bar") ? time.beatOfBar ((int) inRange (needNumber (args, "to_bar"), 1, 10000, "to_bar") + 1) : 1.0e9;
 
     // ---- What it does ------------------------------------------------------------------------------
     const auto semitones = (int) inRange (optionalNumber (args, "transpose_semitones", 0), -48, 48, "transpose_semitones");

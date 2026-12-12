@@ -320,6 +320,8 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
     }
 
     std::vector<std::pair<double, double>> tempos;
+    struct Signature { double quarters; int numerator, denominator; };
+    std::vector<Signature> signatures;
     bool skippedDrums = false;
 
     for (int t = 0; t < file.getNumTracks(); ++t)
@@ -336,10 +338,11 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
 
             if (m.isTempoMetaEvent() && m.getTempoSecondsPerQuarterNote() > 0)
                 tempos.emplace_back (beat, 60.0 / m.getTempoSecondsPerQuarterNote());
-            else if (m.isTimeSignatureMetaEvent() && ! song.hasTimeSignature)
+            else if (m.isTimeSignatureMetaEvent())
             {
-                m.getTimeSignatureInfo (song.numerator, song.denominator);
-                song.hasTimeSignature = true;
+                int n = 0, d = 0;
+                m.getTimeSignatureInfo (n, d);
+                signatures.push_back ({ beat, n, d });
             }
             else if (m.isTrackNameEvent() && name.isEmpty())
                 name = decodeVoicebankText (m.getMetaEventData(), (size_t) m.getMetaEventLength()).trim();
@@ -370,10 +373,52 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
     }
 
     song.tempos = tidyTempos (tempos, tempos.empty() ? 120.0 : tempos.front().second);
+
+    // Time signatures, by quarter-note position: the first is the song's, later ones become
+    // changes at the bar they start (one that isn't on a bar line is left out).
+    std::stable_sort (signatures.begin(), signatures.end(), [] (const auto& a, const auto& b) { return a.quarters < b.quarters; });
+    const auto valid = [] (int n, int d) { return n > 0 && n <= 32 && d > 0 && juce::isPowerOfTwo (d) && d <= 32; };
+    double barStart = 0;
+    int bar = 1, n = 4, d = 4;
+    bool offBar = false;
+
+    for (const auto& sig : signatures)
+    {
+        if (! valid (sig.numerator, sig.denominator))
+            continue;
+
+        if (! song.hasTimeSignature || sig.quarters <= 1.0e-6)
+        {
+            song.numerator = n = sig.numerator;
+            song.denominator = d = sig.denominator;
+            song.hasTimeSignature = true;
+            continue;
+        }
+
+        const auto barQuarters = n * 4.0 / d;
+        const auto bars = (sig.quarters - barStart) / barQuarters;
+
+        if (bars < 1 - 1.0e-6 || std::abs (bars - std::round (bars)) > 1.0e-3)
+        {
+            offBar = true;
+            continue;
+        }
+
+        bar += (int) std::lround (bars);
+        barStart = sig.quarters;
+        n = sig.numerator;
+        d = sig.denominator;
+        song.meters.push_back ({ bar, n, d });
+    }
+
+    if (offBar)
+        song.warnings.add ("A time signature change that doesn't start a bar was left out.");
+
     if (song.denominator <= 0 || ! juce::isPowerOfTwo (song.denominator) || song.numerator <= 0)
     {
         song.numerator = song.denominator = 4;
         song.hasTimeSignature = false;
+        song.meters.clear();
     }
 
     if (skippedDrums)
@@ -555,8 +600,15 @@ ImportedSong readUstx (const juce::String& text, juce::String& error)
             song.numerator = (int) sigs->items.front().integer ("beat_per_bar").value_or (4);
             song.denominator = (int) sigs->items.front().integer ("beat_unit").value_or (4);
             song.hasTimeSignature = true;
-            if (sigs->items.size() > 1)
-                song.warnings.add ("Only the first time signature was kept: Label has one per song.");
+
+            // Later ones at their bars (OpenUtau counts bars from 0).
+            for (size_t i = 1; i < sigs->items.size(); ++i)
+                if (const auto& s = sigs->items[i]; s.isMap())
+                {
+                    const auto bar = (int) s.integer ("bar_position").value_or (0) + 1;
+                    if (bar > (song.meters.empty() ? 1 : song.meters.back().bar))
+                        song.meters.push_back ({ bar, (int) s.integer ("beat_per_bar").value_or (4), (int) s.integer ("beat_unit").value_or (4) });
+                }
         }
         else if (root.find ("beat_per_bar") != nullptr)
         {

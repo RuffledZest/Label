@@ -9,12 +9,6 @@ namespace label::ai
 
 namespace
 {
-    int beatsPerBarOf (const juce::var& song)
-    {
-        const auto& sig = song["timeSignature"];
-        return sig.size() > 0 && (int) sig[0] > 0 ? (int) sig[0] : 4;
-    }
-
     juce::String number (double v)
     {
         const auto r = std::round (v * 100.0) / 100.0;
@@ -26,11 +20,11 @@ namespace
         return text;
     }
 
-    /** "bars 1–4", "bar 3" (the span a clip covers, counted from 1). */
-    juce::String barsSpan (double startBeat, double lengthBeats, int perBar)
+    /** "bars 1–4", "bar 3" (the span a clip covers, counted from 1, on the song's meters). */
+    juce::String barsSpan (double startBeat, double lengthBeats, const SongTime& time)
     {
-        const auto first = (int) std::floor (startBeat / perBar + 1.0e-6) + 1;
-        const auto last = (int) std::floor ((startBeat + lengthBeats) / perBar - 1.0e-6) + 1;
+        const auto first = time.barAt (startBeat + 1.0e-6);
+        const auto last = std::max (first, time.barAt (startBeat + lengthBeats - 1.0e-6));
         return first >= last ? "bar " + juce::String (first) : "bars " + juce::String (first) + "-" + juce::String (last);
     }
 }
@@ -49,6 +43,13 @@ juce::String barOf (double beat, int perBar)
 {
     const auto bar = (int) std::floor (beat / perBar + 1.0e-9) + 1;
     const auto rest = beat - (bar - 1) * perBar;
+    return rest > 1.0e-6 ? "bar " + juce::String (bar) + ", beat " + number (rest + 1) : "bar " + juce::String (bar);
+}
+
+juce::String barOf (double beat, const SongTime& time)
+{
+    const auto bar = time.barAt (beat + 1.0e-9);
+    const auto rest = beat - time.beatOfBar (bar);
     return rest > 1.0e-6 ? "bar " + juce::String (bar) + ", beat " + number (rest + 1) : "bar " + juce::String (bar);
 }
 
@@ -86,13 +87,12 @@ std::vector<music::Note> songNotes (const juce::var& song, bool includeVocals)
 juce::String describeContext (const juce::var& song, const Focus& focus)
 {
     const SongTime time (song);
-    const auto perBar = beatsPerBarOf (song);
     const auto& sig = song["timeSignature"];
     juce::StringArray lines;
 
     // ---- The song ------------------------------------------------------------------------------
     const auto lengthBeats = time.beatAt ((double) song["end"]);
-    const auto bars = std::max (1, (int) std::ceil (lengthBeats / perBar - 1.0e-6));
+    const auto bars = std::max (1, time.barAt (lengthBeats - 1.0e-6));
     lines.add ("Song: " + number (time.startBpm()) + " BPM" + (time.hasChanges() ? juce::String (" at the start") : juce::String()) + ", " + juce::String ((int) sig[0]) + "/" + juce::String ((int) sig[1])
                + ", " + juce::String (bars) + " bars.");
 
@@ -103,9 +103,21 @@ juce::String describeContext (const juce::var& song, const Focus& focus)
 
         for (const auto& c : time.changes())
             if (c.beat > 0)
-                changes.add (barOf (c.beat, perBar) + ": " + number (c.bpm) + " BPM");
+                changes.add (barOf (c.beat, time) + ": " + number (c.bpm) + " BPM");
 
         lines.add ("Tempo changes: " + changes.joinIntoString ("; ") + ".");
+    }
+
+    // Time-signature changes (arranging step 2): bars after them have that many beats.
+    if (auto* meters = song["timeSignatures"].getArray(); meters != nullptr && meters->size() > 1)
+    {
+        juce::StringArray changes;
+
+        for (int i = 1; i < meters->size(); ++i)
+            changes.add ("bar " + juce::String ((int) (*meters)[i]["bar"]) + ": " + juce::String ((int) (*meters)[i]["numerator"])
+                         + "/" + juce::String ((int) sig[1]));
+
+        lines.add ("Time signature changes: " + changes.joinIntoString ("; ") + " (bars and beats in the tools follow them).");
     }
 
     const auto allNotes = songNotes (song, true);
@@ -122,7 +134,7 @@ juce::String describeContext (const juce::var& song, const Focus& focus)
             juce::StringArray chords;
             for (int b = 0; b < std::min (bars, 64); ++b)
             {
-                const auto c = music::chordIn (harmony, b * perBar, (b + 1) * perBar);
+                const auto c = music::chordIn (harmony, time.beatOfBar (b + 1), time.beatOfBar (b + 2));
                 chords.add (juce::String (b + 1) + ":" + (c.isNotEmpty() ? c : "-"));
             }
             lines.add ("Chords by bar: " + chords.joinIntoString (" ") + (bars > 64 ? " ..." : ""));
@@ -164,7 +176,7 @@ juce::String describeContext (const juce::var& song, const Focus& focus)
                     const auto startBeat = time.beatAt ((double) c["start"]);
                     const auto lengthBeatsClip = time.beatsIn ((double) c["start"], (double) c["length"]);
                     juce::String cl = "      clip \"" + c["name"].toString() + "\" [" + c["id"].toString() + "] " + c["kind"].toString()
-                                    + ", " + barsSpan (startBeat, lengthBeatsClip, perBar)
+                                    + ", " + barsSpan (startBeat, lengthBeatsClip, time)
                                     + " (beat " + number (startBeat) + ", " + number (lengthBeatsClip) + " beats)";
 
                     if (auto* notes = c["notes"].getArray(); notes != nullptr && ! notes->isEmpty())
@@ -202,9 +214,9 @@ juce::String describeContext (const juce::var& song, const Focus& focus)
 
     // ---- Where the user is ----------------------------------------------------------------------
     if (song.hasProperty ("position"))
-        lines.add ("Playhead: " + barOf (time.beatAt ((double) song["position"]), perBar) + ".");
+        lines.add ("Playhead: " + barOf (time.beatAt ((double) song["position"]), time) + ".");
     if (const auto& range = song["range"]; range.isObject())
-        lines.add ("Loop range: " + barOf (time.beatAt ((double) range["start"]), perBar) + " to " + barOf (time.beatAt ((double) range["end"]), perBar) + ".");
+        lines.add ("Loop range: " + barOf (time.beatAt ((double) range["start"]), time) + " to " + barOf (time.beatAt ((double) range["end"]), time) + ".");
 
     if (focus.selectedClips.isEmpty() && focus.editorClip.isEmpty())
         lines.add ("Nothing is selected.");

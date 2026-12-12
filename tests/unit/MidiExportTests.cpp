@@ -139,3 +139,22 @@ TEST_CASE ("MIDI export: a song without notes says so")
     TempFolder temp;
     CHECK (midiexport::write (song->getEdit(), temp.dir.getChildFile ("song.mid")).failed());
 }
+
+TEST_CASE ("MIDI export: time-signature changes go in the conductor track, read back at their bars")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    REQUIRE (tempo::addMeter (edit, 3, 3).isEmpty());   // 3/4 from bar 3
+    REQUIRE (tempo::addMeter (edit, 6, 5).isEmpty());   // 5/4 from bar 6
+
+    auto& keys = addTrack (edit, "instrument", "Keys");
+    addNote (addClip (keys, 0, 4), 60, 0, 1, 90);
+
+    const auto read = roundTrip (edit);
+    CHECK (read.numerator == 4);
+    REQUIRE (read.meters.size() == 2);
+    CHECK (read.meters[0].bar == 3);
+    CHECK (read.meters[0].numerator == 3);
+    CHECK (read.meters[1].bar == 6);
+    CHECK (read.meters[1].numerator == 5);
+}

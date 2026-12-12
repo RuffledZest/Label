@@ -14,7 +14,11 @@
 
     A beat is the time signature's denominator note and a tempo is in quarter notes per minute,
     so one beat lasts (60 / bpm) * (4 / denominator) seconds. Each change is a jump (no ramps).
-    A state without `tempos` (an older Label, or a test) is one tempo: `bpm`. */
+    A state without `tempos` (an older Label, or a test) is one tempo: `bpm`.
+
+    Bars follow `timeSignatures` (arranging step 2): [{ beat, numerator }], first at beat 0; a
+    change sets how many beats its bars have (the beat note is the song's own throughout). A
+    state without them counts every bar in `timeSignature`. */
 namespace label::ai
 {
 
@@ -42,6 +46,31 @@ public:
 
         std::stable_sort (changes.begin(), changes.end(), [] (auto& a, auto& b) { return a.first < b.first; });
 
+        // Meters: the song's own from bar 1, then each change on a bar line of the one before.
+        meters.push_back ({ 0.0, 1, perBar });
+        if (const auto* list = song["timeSignatures"].getArray())
+        {
+            std::vector<std::pair<double, int>> found;   // beat, numerator
+            for (const auto& m : *list)
+            {
+                const auto beat = (double) m["beat"];
+                const auto numerator = (int) m["numerator"];
+                if (std::isfinite (beat) && beat >= 0 && numerator > 0)
+                    found.emplace_back (beat, numerator);
+            }
+            std::stable_sort (found.begin(), found.end(), [] (auto& a, auto& b) { return a.first < b.first; });
+
+            for (const auto& [beat, numerator] : found)
+            {
+                auto& last = meters.back();
+                if (beat <= 1.0e-9) { last.numerator = numerator; perBar = numerator; continue; }
+                const auto bars = (beat - last.beat) / last.numerator;
+                if (bars < 1 - 1.0e-9 || std::abs (bars - std::round (bars)) > 1.0e-6)
+                    continue;
+                meters.push_back ({ beat, last.bar + (int) std::lround (bars), numerator });
+            }
+        }
+
         for (const auto& [beat, bpm] : changes)
         {
             auto& last = segments.back();
@@ -56,7 +85,29 @@ public:
         }
     }
 
+    /** Beats in a bar at the start (the song's own time signature). */
     int beatsPerBar() const                 { return perBar; }
+    /** True when the time signature changes along the song. */
+    bool hasMeterChanges() const            { return meters.size() > 1; }
+
+    /** The bar (1-based) a beat is in. */
+    int barAt (double beat) const
+    {
+        const auto& m = meterAt (std::max (0.0, beat));
+        return m.bar + (int) std::floor ((std::max (0.0, beat) - m.beat) / m.numerator + 1.0e-6);
+    }
+
+    /** The beat where a bar (1-based) starts. */
+    double beatOfBar (int bar) const
+    {
+        size_t i = 0;
+        while (i + 1 < meters.size() && meters[i + 1].bar <= bar)
+            ++i;
+        return meters[i].beat + (bar - meters[i].bar) * (double) meters[i].numerator;
+    }
+
+    /** How many beats the bar holding a beat has. */
+    int beatsPerBarAt (double beat) const   { return meterAt (std::max (0.0, beat)).numerator; }
     bool hasChanges() const                 { return segments.size() > 1; }
     double startBpm() const                 { return segments.front().bpm; }
 
@@ -128,7 +179,22 @@ private:
         return segments[i];
     }
 
+    struct Meter
+    {
+        double beat;
+        int bar, numerator;
+    };
+
+    const Meter& meterAt (double beat) const
+    {
+        size_t i = 0;
+        while (i + 1 < meters.size() && meters[i + 1].beat <= beat + 1.0e-9)
+            ++i;
+        return meters[i];
+    }
+
     std::vector<Segment> segments;
+    std::vector<Meter> meters;
     int perBar = 4;
 };
 

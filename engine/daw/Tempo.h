@@ -83,6 +83,8 @@ juce::var describeMeters (const te::Edit&);
 
 /** The beat where bar `bar` (1-based) starts, on the song's meters. */
 double beatOfBar (const te::Edit&, int bar);
+/** The bar (1-based) a beat is in. */
+int barAt (const te::Edit&, double beat);
 
 /** Replaces all meters (opening a song): the first from beat 0, the others at their beats,
     sorted; any that isn't on a bar line of the ones before it, or isn't valid, is dropped. */
