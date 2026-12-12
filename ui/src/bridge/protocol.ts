@@ -60,6 +60,10 @@ export type Command =
       tracks play it and record it, as from a MIDI keyboard. */
   | { type: "midi.note"; note: number; velocity: number }
   | { type: "midi.releaseAll" }
+  /** A controller change on the MIDI input (musical typing's Tab: the sustain pedal, 64). */
+  | { type: "midi.controller"; controller: number; value: number }
+  /** MIDI panic: every held key and pedal let go, every track's instrument told to stop every note. */
+  | { type: "midi.panic" }
   /** The MIDI keyboards connected now (rescan: look for new ones; the list updates a moment later). */
   | { type: "midi.devices"; rescan?: boolean }
   /** Turns a MIDI keyboard (an id from midi.devices' keyboards) on or off; kept for next time. */

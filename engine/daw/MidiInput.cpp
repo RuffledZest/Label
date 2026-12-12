@@ -123,6 +123,29 @@ void playNote (te::Engine& engine, int note, float velocity)
         device->keyboardState.noteOff (1, note, 0.0f);
 }
 
+void sendController (te::Engine& engine, int controller, int value)
+{
+    if (auto* device = merged (engine); device != nullptr && controller >= 0 && controller < 128)
+        device->handleIncomingMidiMessage (juce::MidiMessage::controllerEvent (1, controller, juce::jlimit (0, 127, value)),
+                                           device->getMPESourceID());
+}
+
+void panic (te::Engine& engine, te::Edit& edit)
+{
+    releaseAll (engine);
+    sendController (engine, 64, 0);    // sustain off
+    sendController (engine, 123, 0);   // all notes off, through the live path (vocal tracks' tone too)
+
+    // And straight to every track's instrument, on every channel, whether it plays MIDI now or not.
+    static const auto source = te::createUniqueMPESourceID();
+    for (auto* track : te::getAudioTracks (edit))
+        for (int channel = 1; channel <= 16; ++channel)
+        {
+            track->injectLiveMidiMessage (juce::MidiMessage::controllerEvent (channel, 64, 0), source);
+            track->injectLiveMidiMessage (juce::MidiMessage::allNotesOff (channel), source);
+        }
+}
+
 te::LevelMeasurer* activityMeter (te::Engine& engine)
 {
     auto* device = merged (engine);

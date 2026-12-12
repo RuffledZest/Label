@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
-import { applyControl, DEFAULT_TYPING, noteFor, octaveName, takesKey, type TypingState } from "./typingKeys";
+import { applyControl, DEFAULT_TYPING, noteFor, octaveName, SUSTAIN_KEY, takesKey, type TypingState } from "./typingKeys";
 
 /**
  * Musical typing: while on (Ctrl+K, or the status line's ×), the computer's keys play notes on
  * Label's MIDI input, the same path a MIDI keyboard takes: armed instrument tracks play them and
  * record them. A S D F G H J K are the white keys from C, W E T Y U O P the black ones, Z/X change
- * the octave, C/V the velocity. Ctrl, Alt and Space combinations stay shortcuts.
+ * the octave, C/V the velocity, Tab is the sustain pedal. Ctrl, Alt and Space combinations stay
+ * shortcuts.
  *
  * The keys are caught before anything else sees them (a capture listener on the window), so the
  * letter shortcuts (S split, K click, L loop...) wait while it's on. Every held note is let go when
@@ -17,12 +18,22 @@ export function MusicalTyping({ on, onClose, anyArmed }: { on: boolean; onClose:
   const stateRef = useRef(state);
   stateRef.current = state;
   const held = useRef(new Map<string, number>());
+  const [sustain, setSustain] = useState(false);
+  const sustainRef = useRef(false);
 
   useEffect(() => {
     if (!on) return;
 
+    const pedal = (down: boolean) => {
+      if (sustainRef.current === down) return;
+      sustainRef.current = down;
+      setSustain(down);
+      void send({ type: "midi.controller", controller: 64, value: down ? 127 : 0 });
+    };
+
     const releaseAll = () => {
       held.current.clear();
+      pedal(false);
       void send({ type: "midi.releaseAll" });
     };
 
@@ -32,6 +43,7 @@ export function MusicalTyping({ on, onClose, anyArmed }: { on: boolean; onClose:
       if (!takesKey(e)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (e.code === SUSTAIN_KEY) return pedal(true);
       if (e.repeat || held.current.has(e.code)) return;
 
       const note = noteFor(e.code, stateRef.current);
@@ -44,6 +56,11 @@ export function MusicalTyping({ on, onClose, anyArmed }: { on: boolean; onClose:
     };
 
     const onUp = (e: KeyboardEvent) => {
+      if (e.code === SUSTAIN_KEY && sustainRef.current) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return pedal(false);
+      }
       const note = held.current.get(e.code);
       if (note === undefined) return;
       e.preventDefault();
@@ -73,7 +90,8 @@ export function MusicalTyping({ on, onClose, anyArmed }: { on: boolean; onClose:
       </svg>
       <span className="musical-typing-text">
         <strong>Musical typing</strong> {octaveName(state)} · velocity {state.velocity}
-        <span className="musical-typing-help"> · A–K play · Z/X octave · C/V velocity</span>
+        {sustain && <span className="musical-typing-sustain"> · sustain</span>}
+        <span className="musical-typing-help"> · A–K play · Z/X octave · C/V velocity · Tab sustain</span>
         {!anyArmed && <span className="musical-typing-warning"> · select or arm an instrument or vocal track to hear it</span>}
       </span>
       <button type="button" className="notice-close musical-typing-close" aria-label="Turn musical typing off (Ctrl+K)" title="Turn off (Ctrl+K)" onClick={onClose}>

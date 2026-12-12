@@ -2,7 +2,7 @@
 // velocity keys, and which keys the mode leaves alone. Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyControl, DEFAULT_TYPING, noteFor, octaveName, takesKey } from "../../ui/src/transport/typingKeys.ts";
+import { applyControl, DEFAULT_TYPING, noteFor, octaveName, SUSTAIN_KEY, takesKey } from "../../ui/src/transport/typingKeys.ts";
 
 test("the home row is the white keys from C, the row above the black ones", () => {
   assert.equal(noteFor("KeyA", DEFAULT_TYPING), 60);   // middle C
@@ -34,4 +34,11 @@ test("only plain note and control keys are taken; shortcuts with Ctrl, Alt or Me
   assert.equal(key("Space"), false);                      // play
   assert.equal(key("KeyR"), false);                       // record
   assert.equal(key("KeyA", { altKey: true }), false);
+});
+
+test("Tab is the sustain pedal: the mode takes it, it plays no note", () => {
+  assert.equal(SUSTAIN_KEY, "Tab");
+  assert.equal(takesKey({ code: "Tab", ctrlKey: false, altKey: false, metaKey: false }), true);
+  assert.equal(takesKey({ code: "Tab", ctrlKey: true, altKey: false, metaKey: false }), false);   // Ctrl+Tab stays the system's
+  assert.equal(noteFor("Tab", DEFAULT_TYPING), null);
 });

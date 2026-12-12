@@ -57,6 +57,8 @@ export function useActions(deps: Deps) {
         else d().report(reply);
       },
       musicalTyping: () => d().toggleMusicalTyping(),
+      /** Stuck notes: every instrument stops every note. */
+      midiPanic: () => run({ type: "midi.panic" }),
       /** Shift+R: what was just played, recording or not, becomes a clip (selected). */
       captureMidi: async () => {
         const reply = await send({ type: "midi.capture" });

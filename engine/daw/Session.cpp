@@ -1061,6 +1061,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    if (type == "midi.controller")
+    {
+        // Musical typing's sustain pedal (Tab), on the merged input like a keyboard's pedal.
+        midiinput::sendController (daw.getEngine(), (int) number (c["controller"], -1.0), (int) number (c["value"], 0.0));
+        return reply (ok());
+    }
+
+    if (type == "midi.panic")
+    {
+        midiinput::panic (daw.getEngine(), project->getEdit());
+        return reply (ok());
+    }
+
     if (type == "midi.setCurrentTrack")
     {
         // The track the user is on (its header or one of its clips clicked): it plays the MIDI
