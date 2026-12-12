@@ -1088,8 +1088,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         const auto outputMs = (double) daw.describeOutputDevice()["outputLatencyMs"];
         latency::measure (daw.getEngine(), [this] { return meteredLevels.get(); }, outputMs, 5, alive,
-                          [reply, trackName] (latency::Result r)
+                          [this, reply, trackName] (latency::Result r)
         {
+            // Its notes went through the MIDI input like a player's: not a take to capture.
+            midiCapture.clear();
+
             if (r.error.isNotEmpty())
                 return reply (fail (r.error));
 

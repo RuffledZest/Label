@@ -38,6 +38,8 @@ console.log(`      built-in Keys: ${describe(builtIn)}`);
 check("measures through a built-in instrument", builtIn.ok && builtIn.notes.length === 5, describe(builtIn));
 check("in Label: within a few buffers (0-100 ms)", builtIn.ok && builtIn.engineMs >= 0 && builtIn.engineMs < 100, describe(builtIn));
 check("the device's part is what it reports (more than 0)", builtIn.ok && builtIn.outputMs > 0, describe(builtIn));
+const afterProbe = await app.send({ type: "midi.capture" });
+check("its notes aren't left for Capture MIDI to pick up", !afterProbe.ok && afterProbe.code === "nothingPlayed", JSON.stringify(afterProbe));
 
 await app.send({ type: "transport.play" });
 await sleep(300);
