@@ -1,4 +1,5 @@
 #include "daw/Takes.h"
+#include "daw/PlainAudio.h"
 
 namespace label::takes
 {
@@ -71,6 +72,8 @@ namespace
 
             if (clip == nullptr)
                 continue;
+
+            playAsRecorded (*clip, { start, end }, tracktion::TimeDuration::fromSeconds (p.offset));
 
             // Absolute in memory, as imported clips are (project.json stores folders relative).
             clip->getSourceFileReference().setToFile (take->file, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
