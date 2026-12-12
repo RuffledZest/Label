@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { on, send } from "../bridge/client";
-import type { AudioOptions, Command, MidiRecordingMode } from "../bridge/protocol";
+import type { AudioOptions, Command, MidiDevices, MidiRecordingMode } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { DRIVERS, system } from "./system";
 import "./settings.css";
@@ -18,6 +18,37 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
   const [followSelection, setFollowSelection] = useState<boolean | null>(null);
   /** Recording over a MIDI clip: merge the new notes into it, or replace what was there. */
   const [recordingMode, setRecordingMode] = useState<MidiRecordingMode>("merge");
+
+  /** MIDI keyboards and controllers connected, each on or off. */
+  const [keyboards, setKeyboards] = useState<MidiDevices["keyboards"] | null>(null);
+  const [lookingForKeyboards, setLookingForKeyboards] = useState(false);
+
+  const refreshKeyboards = useCallback(async (rescan = false) => {
+    const reply = await send({ type: "midi.devices", rescan });
+    if (reply.ok) setKeyboards(reply.keyboards);
+  }, []);
+
+  useEffect(() => {
+    void refreshKeyboards();
+  }, [refreshKeyboards]);
+
+  const lookForKeyboards = async () => {
+    setLookingForKeyboards(true);
+    await refreshKeyboards(true);
+    // The list arrives a moment after the search (daw/MidiInput.h).
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await refreshKeyboards();
+    setLookingForKeyboards(false);
+  };
+
+  const enableKeyboard = async (id: string, enabled: boolean) => {
+    const reply = await send({ type: "midi.setDeviceEnabled", id, enabled });
+    if (reply.ok) setKeyboards(reply.keyboards);
+    else {
+      setError(reply.error);
+      await refreshKeyboards();
+    }
+  };
 
   useEffect(() => {
     void send({ type: "midi.settings" }).then((r) => {
@@ -179,6 +210,30 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
                   ? "The selected instrument track plays your MIDI keyboard and musical typing (Ctrl+K), and records with R, without arming it. Armed tracks play too."
                   : "Only armed instrument tracks play your MIDI keyboard and musical typing (Ctrl+K)."}
               </p>
+
+              <div className="settings-row settings-keyboards">
+                <span>Keyboards</span>
+                <div>
+                  {keyboards && keyboards.length > 0 ? (
+                    <ul className="settings-keyboard-list" aria-label="MIDI keyboards">
+                      {keyboards.map((k) => (
+                        <li key={k.id}>
+                          <label className="settings-check-inline">
+                            <input type="checkbox" checked={k.enabled} onChange={(e) => enableKeyboard(k.id, e.target.checked)} />
+                            {k.name}
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <span className="settings-keyboards-none">{keyboards ? "No MIDI keyboard connected." : "Looking…"}</span>
+                  )}
+                  <button type="button" className="settings-button settings-keyboards-rescan" disabled={lookingForKeyboards} onClick={lookForKeyboards}>
+                    {lookingForKeyboards ? "Looking…" : "Look again"}
+                  </button>
+                </div>
+              </div>
+              <p className="settings-note">Every keyboard that's on plays the selected (or armed) instrument tracks. Plugged one in? Look again.</p>
 
               <label className="settings-row">
                 <span>Over a clip</span>

@@ -60,8 +60,10 @@ export type Command =
       tracks play it and record it, as from a MIDI keyboard. */
   | { type: "midi.note"; note: number; velocity: number }
   | { type: "midi.releaseAll" }
-  /** The MIDI keyboards connected now, by name. */
-  | { type: "midi.devices" }
+  /** The MIDI keyboards connected now (rescan: look for new ones; the list updates a moment later). */
+  | { type: "midi.devices"; rescan?: boolean }
+  /** Turns a MIDI keyboard (an id from midi.devices' keyboards) on or off; kept for next time. */
+  | { type: "midi.setDeviceEnabled"; id: string; enabled: boolean }
   /** The track the user is on (null: none). With followSelection on, an instrument track plays
       the MIDI inputs and records while it's current, without being armed. */
   | { type: "midi.setCurrentTrack"; id: Id | null }
@@ -647,10 +649,15 @@ export type VoiceTerms = {
 
 export type MidiRecordingMode = "merge" | "replace";
 
+/** devices: the names of the keyboards that are on; keyboards: every keyboard or controller
+    connected, on or off. */
+export type MidiDevices = { devices: string[]; keyboards: { id: string; name: string; enabled: boolean }[] };
+
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
   "voice.terms": VoiceTerms;
-  "midi.devices": { devices: string[] };
+  "midi.devices": MidiDevices;
+  "midi.setDeviceEnabled": MidiDevices;
   "project.exportMidi": { path?: string; cancelled?: boolean };
   "midi.settings": { followSelection: boolean; recording: MidiRecordingMode };
   "midi.capture": { ids: Id[]; notes: number };

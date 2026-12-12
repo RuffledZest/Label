@@ -26,6 +26,45 @@
   accent-color: var(--accent);
 }
 
+.settings-keyboards {
+  align-items: start;
+}
+
+.settings-keyboards > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+}
+
+.settings-keyboard-list {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.settings-check-inline input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.settings-keyboards-none {
+  color: var(--text-muted);
+}
+
+.settings-keyboards-rescan {
+  height: 26px;
+}
+
 .settings-row select {
   min-width: 0;
   height: 30px;
