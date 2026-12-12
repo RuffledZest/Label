@@ -1,0 +1,203 @@
+/* A voice's terms (VoiceTerms.tsx): the dialog, the first-use reminder, the song's credits. */
+
+.dialog.voice-terms-dialog {
+  width: min(48rem, calc(100vw - 2rem));
+}
+
+.terms {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.terms-who,
+.terms-loading,
+.terms-note,
+.terms-empty {
+  margin: 0;
+}
+
+.terms-web {
+  color: var(--text);
+  user-select: text;
+}
+
+.terms-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--signal-warn) 45%, transparent);
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--signal-warn) 10%, var(--surface-1));
+  color: var(--text);
+}
+
+.terms-warning-line {
+  color: var(--text-muted);
+  font-style: italic;
+  user-select: text;
+}
+
+.terms-docs {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr);
+  gap: 0.75rem;
+  height: min(55vh, 28rem);
+}
+
+.terms-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.terms-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  padding: 0.375rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+}
+
+.terms-tab-name {
+  overflow-wrap: anywhere;
+}
+
+.terms-tab-group {
+  margin: 0.75rem 0.5rem 0.125rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+@media (hover: hover) {
+  .terms-tab:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+}
+
+.terms-tab[aria-selected="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.terms-tab:focus-visible,
+.terms-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.terms-text {
+  margin: 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* The reminder: bottom left, over the track headers, never in the way of the timeline. */
+.terms-reminder {
+  position: fixed;
+  left: 0.75rem;
+  bottom: 2.25rem;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: min(30rem, calc(100vw - 1.5rem));
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  font-size: 0.8125rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+}
+
+.terms-reminder[data-warning="true"] {
+  border-color: color-mix(in srgb, var(--signal-warn) 45%, transparent);
+}
+
+@starting-style {
+  .terms-reminder {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.terms-reminder-text {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.terms-reminder-warning {
+  display: block;
+  color: var(--signal-warn);
+}
+
+.terms-reminder-read {
+  flex: none;
+  height: 28px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-3);
+  color: var(--text);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+  transition: transform 100ms var(--ease-out);
+}
+
+.terms-reminder-read:active {
+  transform: scale(0.97);
+}
+
+.dialog.credits-dialog {
+  width: min(36rem, calc(100vw - 2rem));
+}
+
+.credits-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: min(45vh, 20rem);
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terms-reminder {
+    transition: opacity 200ms ease;
+  }
+}

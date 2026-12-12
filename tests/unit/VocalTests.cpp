@@ -74,13 +74,19 @@ namespace
     double cents (double hz, int midiNote)     { return 1200.0 * std::log2 (hz / (440.0 * std::pow (2.0, (midiNote - 69) / 12.0))); }
 }
 
-TEST_CASE ("voicebank text: UTF-8 with or without a BOM, otherwise Shift-JIS")
+TEST_CASE ("voicebank text: UTF-8 with or without a BOM, UTF-16 with one, otherwise Shift-JIS")
 {
     const unsigned char shiftJis[] = { 0x82, 0xA0, 0x82, 0xA9 }; // あか
     CHECK (decodeVoicebankText (shiftJis, sizeof (shiftJis)) == u8 ("あか"));
 
     const unsigned char utf8Bom[] = { 0xEF, 0xBB, 0xBF, 0xE3, 0x81, 0x8B }; // BOM + か
     CHECK (decodeVoicebankText (utf8Bom, sizeof (utf8Bom)) == u8 ("か"));
+
+    // A readme saved as UTF-16 (Notepad's "Unicode"), little- and big-endian.
+    const unsigned char utf16le[] = { 0xFF, 0xFE, 0x0C, 0x30, 0x4B, 0x30, 0x41, 0x00 }; // 「かA
+    CHECK (decodeVoicebankText (utf16le, sizeof (utf16le)) == u8 ("「かA"));
+    const unsigned char utf16be[] = { 0xFE, 0xFF, 0x30, 0x4B, 0x00, 0x41 };             // かA
+    CHECK (decodeVoicebankText (utf16be, sizeof (utf16be)) == u8 ("かA"));
 
     const auto plain = u8 ("さ.wav=さ,1,2,3,4,5");
     CHECK (decodeVoicebankText (plain.toRawUTF8(), plain.getNumBytesAsUTF8()) == plain);

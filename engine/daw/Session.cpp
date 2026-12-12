@@ -10,6 +10,7 @@
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
 #include "vocal/core/VocalScore.h"
+#include "vocal/core/VoiceTerms.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -1031,6 +1032,124 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             f.revealToUser();
 
         return reply (ok());
+    }
+
+    // A voice's own readme, terms, licence and credits files, and its vocoder's
+    // (vocal/core/VoiceTerms.h). "read" says the user has seen this version of them on this PC.
+    if (type == "voice.terms")
+    {
+        const auto path = c["path"].toString();
+        if (! juce::File::isAbsolutePath (path) || ! juce::File (path).isDirectory())
+            return reply (fail ("That voice folder isn't on this computer."));
+
+        const auto terms = vocal::readVoiceTerms (juce::File (path), juce::File (daw.getSettings().getValue ("vocodersFolder")));
+        const auto brief = (bool) c["brief"];
+
+        const auto documents = [brief] (const std::vector<vocal::VoiceDocument>& list)
+        {
+            juce::Array<juce::var> out;
+            for (const auto& d : list)
+            {
+                auto* o = new juce::DynamicObject();
+                o->setProperty ("name", d.name);
+                o->setProperty ("path", d.path);
+                if (! brief)
+                {
+                    o->setProperty ("text", d.text);
+                    o->setProperty ("truncated", d.truncated);
+                }
+                out.add (juce::var (o));
+            }
+            return out;
+        };
+
+        juce::var vocoder;
+        if (terms.hasVocoder)
+            vocoder = ok ({ { "name", terms.vocoder.name }, { "installed", terms.vocoder.folder != juce::File() },
+                            { "folder", terms.vocoder.folder.getFullPathName() }, { "bundled", terms.vocoder.bundled },
+                            { "documents", documents (terms.vocoder.documents) }, { "nonCommercial", terms.vocoder.nonCommercial },
+                            { "nonCommercialLine", terms.vocoder.nonCommercialLine } });
+        if (auto* o = vocoder.getDynamicObject())
+            o->removeProperty ("ok");
+
+        const auto read = juce::JSON::parse (daw.getSettings().getValue ("voiceTermsRead"))[juce::Identifier (path)].toString();
+
+        return reply (ok ({ { "path", path }, { "name", terms.name }, { "author", terms.author }, { "web", terms.web },
+                            { "kind", terms.diffSinger ? "diffsinger" : "utau" }, { "documents", documents (terms.documents) },
+                            { "vocoder", vocoder }, { "credits", terms.credits }, { "read", read.isNotEmpty() && read == terms.fingerprint } }));
+    }
+
+    if (type == "voice.markTermsRead")
+    {
+        const auto path = c["path"].toString();
+        if (! juce::File::isAbsolutePath (path) || ! juce::File (path).isDirectory())
+            return reply (fail ("That voice folder isn't on this computer."));
+
+        const auto terms = vocal::readVoiceTerms (juce::File (path), juce::File (daw.getSettings().getValue ("vocodersFolder")));
+        auto read = juce::JSON::parse (daw.getSettings().getValue ("voiceTermsRead"));
+        if (! read.isObject())
+            read = juce::var (new juce::DynamicObject());
+        read.getDynamicObject()->setProperty (juce::Identifier (path), terms.fingerprint);
+        daw.getSettings().setValue ("voiceTermsRead", juce::JSON::toString (read, true));
+        return reply (ok());
+    }
+
+    // The song's credits: every voice it sings with (tracks' and clips' own), in track order.
+    if (type == "project.credits")
+    {
+        std::vector<vocal::VoiceTerms> voices;
+        juce::StringArray seen;
+        const juce::File vocoders (daw.getSettings().getValue ("vocodersFolder"));
+
+        const auto add = [&] (const juce::String& path)
+        {
+            if (const auto folder = vocals::folderOfVoicePath (path); folder.isDirectory() && ! seen.contains (folder.getFullPathName()))
+            {
+                seen.add (folder.getFullPathName());
+                voices.push_back (vocal::readVoiceTerms (folder, vocoders));
+            }
+        };
+
+        for (auto* t : te::getAudioTracks (edit))
+            if (auto* plugin = vocals::pluginOf (*t))
+            {
+                add (plugin->getVoicePath());
+                for (auto* clip : t->getClips())
+                    if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+                        add (vocals::voicePathOf (*midi));
+            }
+
+        return reply (ok ({ { "voices", (int) voices.size() }, { "text", vocal::songCredits (voices, LABEL_PRODUCT_NAME) } }));
+    }
+
+    // Saves text the page made (a song's credits) to a file the user picks.
+    if (type == "app.saveText")
+    {
+        const auto text = c["text"].toString();
+        auto name = juce::File::createLegalFileName (c["name"].toString().isNotEmpty() ? c["name"].toString() : juce::String ("Untitled.txt"));
+        if (! name.endsWithIgnoreCase (".txt"))
+            name << ".txt";
+
+        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))   // scripted (tests)
+        {
+            const juce::File target (c["path"].toString());
+            return reply (target.replaceWithText (text, false, false, "\r\n") ? ok ({ { "path", target.getFullPathName() } })
+                                                                             : fail ("Couldn't write " + target.getFullPathName() + "."));
+        }
+
+        const auto folder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
+        chooser = std::make_unique<juce::FileChooser> ("Save", folder.getChildFile (name), "*.txt");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [text, reply] (const juce::FileChooser& fc)
+        {
+            const auto target = fc.getResult();
+            if (target == juce::File())
+                return reply (ok ({ { "cancelled", true } }));
+            return reply (target.replaceWithText (text, false, false, "\r\n") ? ok ({ { "path", target.getFullPathName() } })
+                                                                             : fail ("Couldn't write " + target.getFullPathName() + "."));
+        });
+        return;
     }
 
     if (type == "project.import")
