@@ -92,6 +92,71 @@ TEST_CASE ("Song import: a UST's notes, rests, tempo changes, voice, loudness an
     CHECK (error.contains ("no notes"));
 }
 
+namespace
+{
+    /** The imported curve's value at a beat, as Label reads a curve (straight lines between points). */
+    float curveAt (const std::vector<std::pair<double, float>>& curve, double beat)
+    {
+        vocal::Curve c;
+        c.points = curve;
+        return c.valueAt (beat);
+    }
+}
+
+TEST_CASE ("Song import: beats and seconds on a UST's tempo map, both ways")
+{
+    vocal::ImportedSong song;
+    song.tempos = { { 0.0, 120.0 }, { 4.0, 60.0 } };
+    for (const auto beat : { 0.0, 1.5, 4.0, 5.25 })
+        CHECK (song.beatAt (song.secondsAt (beat)) == doctest::Approx (beat));
+    CHECK (song.beatAt (3.0) == doctest::Approx (5.0));
+}
+
+TEST_CASE ("Song import: UTAU's pitch bends (Mode2) become the pitch curve, against flat notes")
+{
+    // 120 BPM: a beat is 500 ms. Bends in ms from the note's start, tenths of a semitone.
+    const auto ust = u8 (
+        "[#SETTING]\r\nTempo=120\r\n"
+        // C4 at beat 0: flat until 0 ms, then straight up half a semitone by 100 ms, held.
+        "[#0000]\r\nLength=480\r\nLyric=あ\r\nNoteNum=60\r\nPBS=-40;0\r\nPBW=40,100\r\nPBY=0,5\r\nPBM=,s\r\n"
+        // D4 right after: starts at C4's pitch (snapped), 50 ms before its start, straight to D4 50 ms in.
+        "[#0001]\r\nLength=480\r\nLyric=い\r\nNoteNum=62\r\nPBS=-50;3\r\nPBW=100\r\nPBY=0\r\nPBM=s\r\n"
+        "[#0002]\r\nLength=480\r\nLyric=R\r\nNoteNum=60\r\n"
+        // E4 after a rest: its first point isn't snapped (70 cents sharp), held.
+        "[#0003]\r\nLength=480\r\nLyric=う\r\nNoteNum=64\r\nPBS=0;7\r\n"
+        "[#TRACKEND]\r\n");
+
+    juce::String error;
+    const auto song = vocal::readUst (ust, error);
+    REQUIRE (song.parts.size() == 1);
+    const auto& curve = song.parts[0].pitchCurve;
+    REQUIRE_FALSE (curve.empty());
+    CHECK (song.warnings.joinIntoString (" ").contains ("automatic pitch off"));
+
+    // C4: 25 cents halfway up (50 ms = 0.1 beat), 50 cents once held.
+    CHECK (curveAt (curve, 0.1) == doctest::Approx (25.0f).epsilon (0.05));
+    CHECK (curveAt (curve, 0.5) == doctest::Approx (50.0f).epsilon (0.02));
+
+    // D4's bend runs from C4's pitch 50 ms before it: 25 ms before (beat 0.95) a quarter of the
+    // way up, still over C4's flat line: +50 cents. Just after D4 starts, halfway: -100 from D4.
+    CHECK (curveAt (curve, 0.95) == doctest::Approx (50.0f).epsilon (0.05));
+    CHECK (curveAt (curve, 1.002) == doctest::Approx (-100.0f).epsilon (0.05));
+    CHECK (std::abs (curveAt (curve, 1.5)) < 1.0f);
+
+    // E4 after the rest: 70 cents, as the file has it.
+    CHECK (curveAt (curve, 3.5) == doctest::Approx (70.0f).epsilon (0.02));
+
+    // No bends: no curve, no warning.
+    const auto plain = vocal::readUst (u8 ("[#SETTING]\nTempo=120\n[#0000]\nLength=480\nLyric=あ\nNoteNum=60\n[#TRACKEND]\n"), error);
+    CHECK (plain.parts[0].pitchCurve.empty());
+    CHECK (plain.warnings.isEmpty());
+
+    // UTAU's older bends (Mode1) are left out, and it says so.
+    const auto mode1 = vocal::readUst (u8 ("[#SETTING]\nTempo=120\n[#0000]\nLength=480\nLyric=あ\nNoteNum=60\nPitchBend=0,5,10\n[#TRACKEND]\n"), error);
+    CHECK (mode1.parts[0].pitchCurve.empty());
+    CHECK (mode1.warnings.joinIntoString (" ").contains ("Mode1"));
+}
+
 TEST_CASE ("Song import: a USTX's tracks, parts, singers, tempos, time signature and vibrato")
 {
     const auto ustx = u8 (R"(name: Duet

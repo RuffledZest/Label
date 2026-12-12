@@ -14,7 +14,10 @@
     denominator note, so a song in 6/8 converts there).
 
     Written from the formats as documented and as files show them; no code from UTAU, OpenUtau
-    or any other tool. */
+    or any other tool. UTAU's pitch bends (Mode2) have no official description; what their fields
+    mean was read from OpenUtau's UST reader (MIT licence), which documents them: PBS is the first
+    point (ms from the note's start; tenths of a semitone from the note), PBW the ms between
+    points, PBY each later point's tenths of a semitone, PBM each segment's shape. */
 namespace label::vocal
 {
 
@@ -28,6 +31,11 @@ struct ImportedPart
         singer (a name). Empty: none. */
     juce::String voice;
     juce::String language;          // "ja", "en", or empty (Label's default)
+
+    /** UST pitch bends (Mode2) as Label's pitch curve: (quarter-note beat from the song's start,
+        cents from the flat line of the note sounding then). Empty: no bends. They are drawn
+        against flat notes, so a part with them sings with automatic pitch off. */
+    std::vector<std::pair<double, float>> pitchCurve;
 };
 
 struct ImportedSong
@@ -45,6 +53,9 @@ struct ImportedSong
 
     /** Seconds at a quarter-note beat, on `tempos`. */
     double secondsAt (double beat) const;
+
+    /** The quarter-note beat at a time in seconds, on `tempos`. */
+    double beatAt (double seconds) const;
 };
 
 /** Is this a file importSong reads (by extension: .mid, .midi, .ust, .ustx)? */
@@ -61,6 +72,20 @@ ImportedSong readUstx (const juce::String& text, juce::String& error);
 /** A lyric as UTAU and OpenUtau files write it, as Label sings it: a VCV prefix goes ("a か" ->
     "か"), OpenUtau's extensions ("+~", "+*") become "+", and rests ("R") become empty. */
 juce::String importedLyric (const juce::String&);
+
+/** One UST note's pitch bend as its fields have it (PBS, PBW, PBY, PBM), before the tempo is
+    known. Empty `pbs`: the note has none. */
+struct UstBend
+{
+    juce::String pbs, pbw, pby, pbm;
+};
+
+/** The pitch curve for a part's notes and their bends (one per note, in the same order): each
+    note's points as OpenUtau reads them (a note right after another starts at that note's pitch),
+    shaped (s: straight, r: easing out, j: easing in, empty: both), held to the note's end, a later
+    note's bend over an earlier one's, sampled every 10 ms. See ImportedPart::pitchCurve. */
+std::vector<std::pair<double, float>> pitchCurveFrom (const std::vector<ScoreNote>&, const std::vector<UstBend>&,
+                                                      const ImportedSong& tempoMap);
 
 /** "ja" if the lyrics are kana or romaji, "en" if they're mostly other words, else empty. */
 juce::String guessLanguage (const std::vector<ScoreNote>&);
