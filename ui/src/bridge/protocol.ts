@@ -71,6 +71,10 @@ export type Command =
   /** Capture MIDI: the latest take played on the MIDI inputs (recording or not) as a MIDI clip on
       each track that plays MIDI. Fails with code "nothingPlayed" or "noTrack". */
   | { type: "midi.capture" }
+  /** Key-to-sound latency through the track that plays MIDI now: plays 5 short notes on the MIDI
+      input and times each to the master output (engineMs: the middle one; worstMs), plus the
+      device's output latency as it reports it (outputMs). Needs the song stopped. */
+  | { type: "midi.measureLatency" }
   /** followSelection: the current instrument track plays MIDI (on by default, as in Logic).
       recording: recording over a MIDI clip merges the new notes into it (the default) or replaces
       the recorded stretch. */
@@ -666,6 +670,7 @@ export type Replies = {
   "project.exportMidi": { path?: string; cancelled?: boolean };
   "midi.settings": MidiSettings;
   "midi.capture": { ids: Id[]; notes: number };
+  "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };
   "midi.set": MidiSettings;
   "project.credits": { voices: number; text: string };
   "app.saveText": { path?: string; cancelled?: boolean };

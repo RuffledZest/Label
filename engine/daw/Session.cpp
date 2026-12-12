@@ -13,6 +13,7 @@
 #include "vocal/core/VoiceTerms.h"
 #include "vocal/core/ScoreImport.h"
 #include "daw/MidiInput.h"
+#include "daw/LatencyProbe.h"
 #include "vocal/core/LiveTone.h"
 #include "daw/MidiExport.h"
 #include "vocal/english/English.h"
@@ -1070,6 +1071,37 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "midi.capture")
         return reply (captureMidi());
+
+    if (type == "midi.measureLatency")
+    {
+        // Key-to-sound latency through the track that plays MIDI now (daw/LatencyProbe.h).
+        if (project->getEdit().getTransport().isPlaying())
+            return reply (fail ("Stop the song first: the measurement needs quiet."));
+
+        juce::String trackName;
+        for (auto* track : te::getAudioTracks (project->getEdit()))
+            if (trackName.isEmpty() && midiinput::takesMidi (*track) && midiinput::isArmed (*track))
+                trackName = track->getName();
+
+        if (trackName.isEmpty())
+            return reply (fail ("Select or arm an instrument track to measure through.", "noTrack"));
+
+        const auto outputMs = (double) daw.describeOutputDevice()["outputLatencyMs"];
+        latency::measure (daw.getEngine(), [this] { return meteredLevels.get(); }, outputMs, 5, alive,
+                          [reply, trackName] (latency::Result r)
+        {
+            if (r.error.isNotEmpty())
+                return reply (fail (r.error));
+
+            juce::Array<juce::var> each;
+            for (auto ms : r.engineMs)
+                each.add (ms);
+
+            reply (ok ({ { "track", trackName }, { "engineMs", r.median() }, { "worstMs", r.worst() },
+                         { "outputMs", r.outputMs }, { "totalMs", r.median() + r.outputMs }, { "notes", each } }));
+        });
+        return;
+    }
 
     if (type == "midi.settings" || type == "midi.set")
     {

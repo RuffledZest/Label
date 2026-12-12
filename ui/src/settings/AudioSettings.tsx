@@ -30,6 +30,22 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
   const [recordingMode, setRecordingMode] = useState<MidiRecordingMode>("merge");
   const [quantise, setQuantise] = useState<MidiGrid>("off");
 
+  /** Key to sound: the last measurement, or why it couldn't measure. */
+  const [latency, setLatency] = useState<string | null>(null);
+  const [measuring, setMeasuring] = useState(false);
+
+  const measureLatency = async () => {
+    setMeasuring(true);
+    setLatency(null);
+    const reply = await send({ type: "midi.measureLatency" });
+    setMeasuring(false);
+    setLatency(
+      reply.ok
+        ? `About ${Math.round(reply.totalMs)} ms on ${reply.track}: ${Math.round(reply.engineMs)} ms in Label (at most ${Math.round(reply.worstMs)}), ${Math.round(reply.outputMs)} ms in the audio device.`
+        : reply.error,
+    );
+  };
+
   /** MIDI keyboards and controllers connected, each on or off. */
   const [keyboards, setKeyboards] = useState<MidiDevices["keyboards"] | null>(null);
   const [lookingForKeyboards, setLookingForKeyboards] = useState(false);
@@ -260,6 +276,17 @@ export function AudioSettings({ onClose }: { onClose: () => void }) {
                 {recordingMode === "merge"
                   ? "Recording over a MIDI clip adds what you play to its notes; on a loop, each pass adds to the last."
                   : "Recording over a MIDI clip clears the stretch you record and puts what you play there."}
+              </p>
+
+              <div className="settings-row">
+                <span>Key to sound</span>
+                <button type="button" className="settings-button settings-measure-latency" disabled={measuring} onClick={measureLatency}>
+                  {measuring ? "Measuring…" : "Measure"}
+                </button>
+              </div>
+              <p className="settings-note settings-latency" role="status">
+                {latency ??
+                  "How long a key takes to sound through the selected track. Plugins protected in a helper add one buffer; a smaller buffer or Run inside Label is faster."}
               </p>
 
               <label className="settings-row">
