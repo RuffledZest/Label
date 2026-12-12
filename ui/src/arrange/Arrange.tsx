@@ -12,6 +12,7 @@ import {
   MIN_PX_PER_SECOND,
   RULER_HEIGHT,
   TEMPO_HEIGHT,
+  TEMPO_LANE_HEIGHT,
   AUTOMATION_HEIGHT,
   TRACK_HEIGHT,
   trackIndexAt,
@@ -22,8 +23,9 @@ import { EmptySong } from "./EmptySong";
 import { Playhead } from "./Playhead";
 import { Ruler } from "./Ruler";
 import { TempoLane, addTempoAtPlayhead } from "./TempoLane";
+import { MeterLane, addMeterAtPlayhead } from "./MeterLane";
 import { EndMarker, PastEnd } from "./SongEnd";
-import { beatAt, beatSeconds, gridMask, secondsAt, snap, snapStep, type Grid } from "./time";
+import { barAt, beatAt, beatOfBar, beatSeconds, gridMask, secondsAt, snap, snapStep, type Grid } from "./time";
 import { LiveTake } from "./LiveTake";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
@@ -64,10 +66,9 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const zoomAnchor = useRef<{ time: number; screenX: number } | null>(null);
 
-  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos };
-  const beatsPerBar = project.timeSignature[0];
+  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
   /** Seconds of the first bars, from the song's start. */
-  const firstBars = (bars: number) => secondsAt(grid, bars * beatsPerBar);
+  const firstBars = (bars: number) => secondsAt(grid, beatOfBar(grid, bars + 1));
   const tracks = project.tracks;
   // Rows: each track, then the automation lanes open under it.
   const rows = trackRows(tracks);
@@ -146,7 +147,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
 
   const step = snapStep(grid, pxPerSecond);
   // Bar and beat lines behind the lanes (arrange.css), following the tempo map.
-  const mask = useMemo(() => gridMask(grid, pxPerSecond, contentWidth), [project.tempos, project.bpm, project.timeSignature, pxPerSecond, contentWidth]);
+  const mask = useMemo(() => gridMask(grid, pxPerSecond, contentWidth), [project.tempos, project.bpm, project.timeSignature, project.timeSignatures, pxPerSecond, contentWidth]);
   const selected = new Set(selection);
 
   // Where each clip lives, for group drags.
@@ -322,6 +323,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
             "--track-height": `${TRACK_HEIGHT}px`,
             "--header-width": `${HEADER_WIDTH}px`,
             "--ruler-height": `${RULER_HEIGHT}px`,
+            "--tempo-lane-height": `${TEMPO_LANE_HEIGHT}px`,
           } as React.CSSProperties
         }
       >
@@ -381,21 +383,38 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
         </div>
 
         <div className="arrange-tempo-header">
-          <span>Tempo</span>
-          <button
-            type="button"
-            className="tempo-add"
-            title="Add a tempo change at the playhead (or double-click the tempo lane)"
-            aria-label="Add a tempo change at the playhead"
-            onClick={() => addTempoAtPlayhead(grid, step, onNotice)}
-          >
-            <svg viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M6 2v8M2 6h8" />
-            </svg>
-          </button>
+          <div className="tempo-header-row" data-row="tempo">
+            <span>Tempo</span>
+            <button
+              type="button"
+              className="tempo-add"
+              title="Add a tempo change at the playhead (or double-click the tempo lane)"
+              aria-label="Add a tempo change at the playhead"
+              onClick={() => addTempoAtPlayhead(grid, step, onNotice)}
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M6 2v8M2 6h8" />
+              </svg>
+            </button>
+          </div>
+          <div className="tempo-header-row" data-row="meter">
+            <span>Signature</span>
+            <button
+              type="button"
+              className="tempo-add"
+              title="Add a time signature change at the bar by the playhead (or double-click the signature lane)"
+              aria-label="Add a time signature change at the playhead"
+              onClick={() => addMeterAtPlayhead(grid, onNotice)}
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M6 2v8M2 6h8" />
+              </svg>
+            </button>
+          </div>
         </div>
         <div className="arrange-tempo">
           <TempoLane grid={grid} pxPerSecond={pxPerSecond} step={step} onNotice={onNotice} />
+          <MeterLane grid={grid} pxPerSecond={pxPerSecond} onNotice={onNotice} />
         </div>
 
         <div className="arrange-headers">
@@ -458,9 +477,9 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                 if ((track.kind !== "instrument" && track.kind !== "vocal") || e.target !== e.currentTarget) return;
                 const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
                 // The bar under the pointer, on the song's tempo map.
-                const barBeat = Math.floor(beatAt(grid, x / pxPerSecond) / beatsPerBar + 1e-9) * beatsPerBar;
+                const barBeat = beatOfBar(grid, barAt(grid, beatAt(grid, x / pxPerSecond)).bar);
                 const start = secondsAt(grid, barBeat);
-                send({ type: "clip.addMidi", trackId: track.id, start, length: secondsAt(grid, barBeat + beatsPerBar) - start }).then((r) => {
+                send({ type: "clip.addMidi", trackId: track.id, start, length: secondsAt(grid, barBeat + barAt(grid, barBeat).numerator) - start }).then((r) => {
                   if (r.ok) onSelect([r.id]);
                   else onNotice(r.error);
                 });

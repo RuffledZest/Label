@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { send } from "../bridge/client";
 import type { CompSegment, ProjectState, TakesClipState, TakeState, TrackState } from "../bridge/protocol";
 import { drawPeaksSpan, loadPeaks, prepareCanvas, type Peaks } from "../arrange/peaks";
-import { gridLines, shortestBeatSeconds, type Grid } from "../arrange/time";
+import { barLines, meterSegments, shortestBeatSeconds, type Grid } from "../arrange/time";
 import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import { transport } from "../state/transport";
 import { segmentAt, swipe } from "./comp";
@@ -298,14 +298,12 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
 
   // Ruler: bar numbers; click or drag to move the playhead.
   // Bars on the song's tempo map; every Nth when zoomed out (at its fastest tempo, so labels never collide).
-  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos };
-  const beatsPerBar = grid.timeSignature[0];
+  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
+  const beatsPerBar = Math.min(...meterSegments(grid).map((m) => m.numerator));
   let every = 1;
   while (shortestBeatSeconds(grid) * beatsPerBar * every * pps < 40) every *= 2;
-  const marks = gridLines(grid, Math.max(0, viewStart), viewEnd, beatsPerBar * every).map((line) => ({
-    bar: Math.round(line.beat / beatsPerBar),
-    time: line.time,
-  }));
+  // 0-based bar numbers, as this ruler always drew them (+1 where shown).
+  const marks = barLines(grid, Math.max(0, viewStart), viewEnd, every).map((line) => ({ bar: line.bar - 1, time: line.time }));
 
   const playing = new Set(folder.comp.map((s) => s.take));
 

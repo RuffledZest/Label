@@ -210,3 +210,127 @@ TEST_CASE ("tempo map golden audio: a vocal phrase sung across a tempo change")
 
     CHECK (10.0 * std::log10 (signal / std::max (difference, 1e-30)) > 50.0);
 }
+
+//==============================================================================
+// Time-signature changes (arranging step 2).
+
+namespace
+{
+    std::vector<std::pair<int, int>> barsAndNumerators (te::Edit& edit)
+    {
+        std::vector<std::pair<int, int>> out;
+        const auto described = tempo::describeMeters (edit); // kept: the list lives inside it
+        if (auto* list = described.getArray())
+            for (const auto& m : *list)
+                out.emplace_back ((int) m["bar"], (int) m["numerator"]);
+        return out;
+    }
+}
+
+TEST_CASE ("time signatures: changes at bars, later ones keep their bars, nothing moves in time")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    CHECK (tempo::metersOf (edit) == std::vector<tempo::Meter> { { 0.0, 4 } });
+
+    // A MIDI clip with a note at beat 20: it must stay where it plays, whatever the bars do.
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    auto clip = track->insertMIDIClip ("Line", { tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (20.0) }, nullptr);
+    clip->getSequence().addNote (60, tracktion::BeatPosition::fromBeats (20.0), tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+    const auto noteTime = [&] { return clip->getTimeOfContentBeat (tracktion::BeatPosition::fromBeats (20.0)).inSeconds(); };
+    const auto before = noteTime();
+
+    // 3/4 from bar 3 (beat 8), 5/4 from bar 6 (8 + 3 * 3 = beat 17).
+    CHECK (tempo::addMeter (edit, 3, 3).isEmpty());
+    CHECK (tempo::addMeter (edit, 6, 5).isEmpty());
+    CHECK (tempo::metersOf (edit) == std::vector<tempo::Meter> { { 0.0, 4 }, { 8.0, 3 }, { 17.0, 5 } });
+    CHECK (barsAndNumerators (edit) == std::vector<std::pair<int, int>> { { 1, 4 }, { 3, 3 }, { 6, 5 } });
+    CHECK (tempo::beatOfBar (edit, 4) == doctest::Approx (11.0));
+    CHECK (tempo::beatOfBar (edit, 7) == doctest::Approx (22.0));
+    CHECK (noteTime() == doctest::Approx (before));
+
+    // Tracktion counts bars the same way (the ruler, MIDI export and recording use it).
+    const auto barsAt = [&] (double beat) { return edit.tempoSequence.toBarsAndBeats (edit.tempoSequence.toTime (tracktion::BeatPosition::fromBeats (beat))); };
+    CHECK (barsAt (11.0).bars == 3); // bar 4 (0-based 3)
+    CHECK (barsAt (11.0).numerator == 3);
+    CHECK (barsAt (22.0).bars == 6);
+    CHECK (barsAt (22.0).numerator == 5);
+
+    // The 3/4 becomes 2/4: the 5/4 stays at bar 6 (now beat 8 + 3 * 2 = 14).
+    CHECK (tempo::setMeter (edit, 1, 2, 4).isEmpty());
+    CHECK (tempo::metersOf (edit) == std::vector<tempo::Meter> { { 0.0, 4 }, { 8.0, 2 }, { 14.0, 5 } });
+
+    // Moved to bar 4, removed; refusals change nothing.
+    CHECK (tempo::moveMeter (edit, 1, 4).isEmpty());
+    CHECK (barsAndNumerators (edit) == std::vector<std::pair<int, int>> { { 1, 4 }, { 4, 2 }, { 6, 5 } });
+    CHECK (tempo::addMeter (edit, 4, 7).isNotEmpty());         // already one at bar 4
+    CHECK (tempo::addMeter (edit, 1, 3).isNotEmpty());         // bar 1 is the song's own
+    CHECK (tempo::addMeter (edit, 9, 0).isNotEmpty());         // no beats
+    CHECK (tempo::setMeter (edit, 1, 3, 8).isNotEmpty());      // a change keeps the song's beat
+    CHECK (tempo::moveMeter (edit, 0, 3).isNotEmpty());
+    CHECK (tempo::removeMeter (edit, 0).isNotEmpty());
+    CHECK (barsAndNumerators (edit) == std::vector<std::pair<int, int>> { { 1, 4 }, { 4, 2 }, { 6, 5 } });
+
+    CHECK (tempo::removeMeter (edit, 1).isEmpty());
+    CHECK (barsAndNumerators (edit) == std::vector<std::pair<int, int>> { { 1, 4 }, { 6, 5 } });
+    CHECK (noteTime() == doctest::Approx (before));
+
+    // Undo, one step per edit.
+    auto& um = edit.getUndoManager();
+    um.beginNewTransaction();
+    CHECK (tempo::addMeter (edit, 8, 7).isEmpty());
+    CHECK (tempo::metersOf (edit).size() == 3);
+    um.undo();
+    CHECK (barsAndNumerators (edit) == std::vector<std::pair<int, int>> { { 1, 4 }, { 6, 5 } });
+}
+
+TEST_CASE ("time signatures: saved and opened; older songs and bad files")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    CHECK (tempo::setMeter (edit, 0, 6, 8).isEmpty());
+    CHECK (tempo::addMeter (edit, 5, 9).isEmpty());   // 9/8 from bar 5 (beat 24)
+    CHECK (tempo::add (edit, 30.0, 140.0).isEmpty()); // and a tempo change after it
+
+    const auto json = format::write (edit, temp.dir);
+    CHECK ((int) json["version"] == format::currentVersion);
+    CHECK (json["tempo"]["timeSignature"][0] == juce::var (6));
+    CHECK (json["tempo"]["timeSignature"][1] == juce::var (8));
+    REQUIRE (json["tempo"]["meters"].size() == 1);
+    CHECK ((double) json["tempo"]["meters"][0]["beat"] == doctest::Approx (24.0));
+
+    auto reopened = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (json, reopened->getEdit(), temp.dir, warnings).wasOk());
+    CHECK (tempo::metersOf (reopened->getEdit()) == tempo::metersOf (edit));
+    CHECK (tempo::denominatorOf (reopened->getEdit()) == 8);
+    CHECK (tempo::changesOf (reopened->getEdit()) == tempo::changesOf (edit));
+
+    // A change off a bar line (beat 25 in 6/8 bars), or with no beats, is dropped on opening.
+    auto bad = json;
+    juce::Array<juce::var> meters;
+    for (auto [beat, numerator] : { std::pair { 25.0, 3 }, std::pair { 36.0, 0 }, std::pair { 36.0, 5 } })
+    {
+        juce::DynamicObject::Ptr m = new juce::DynamicObject();
+        m->setProperty ("beat", beat);
+        m->setProperty ("numerator", numerator);
+        meters.add (juce::var (m.get()));
+    }
+    bad["tempo"].getDynamicObject()->setProperty ("meters", meters);
+    auto lenient = Project::createUntitled (engine());
+    REQUIRE (format::read (bad, lenient->getEdit(), temp.dir, warnings).wasOk());
+    CHECK (tempo::metersOf (lenient->getEdit()) == std::vector<tempo::Meter> { { 0.0, 6 }, { 36.0, 5 } });
+
+    // A version 9 song (no "meters") opens with its one signature.
+    juce::DynamicObject::Ptr v9 = new juce::DynamicObject();
+    v9->setProperty ("format", format::formatName);
+    v9->setProperty ("version", 9);
+    juce::DynamicObject::Ptr t9 = new juce::DynamicObject();
+    t9->setProperty ("timeSignature", juce::Array<juce::var> { 3, 4 });
+    v9->setProperty ("tempo", juce::var (t9.get()));
+    v9->setProperty ("tracks", juce::Array<juce::var>());
+    auto old = Project::createUntitled (engine());
+    REQUIRE (format::read (juce::var (v9.get()), old->getEdit(), temp.dir, warnings).wasOk());
+    CHECK (tempo::metersOf (old->getEdit()) == std::vector<tempo::Meter> { { 0.0, 3 } });
+}

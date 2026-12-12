@@ -2,6 +2,12 @@
 
 ## Next release (not yet released)
 
+- **Time-signature changes along the song**: a Signature lane under the tempo lane. Double-click
+  it to add a change at a bar (type 3, or 3/4), drag it to another bar, double-click or press
+  Enter to change it, Up/Down for a beat more or less, Delete to remove it. The ruler, grid,
+  snapping, bar numbers, MIDI import and export and the AI assistant all count bars on them.
+  A change keeps the song's beat note (the bottom number), so nothing moves in time; only the
+  bar lines do.
 - **Loops no longer play silent**: audio files with a tempo in their name ("Kick 120bpm.wav") or
   loop data from a loop library (an ACID chunk) played nothing, and exporting a song with them
   could hang or crash. They now play as recorded, at their own speed.

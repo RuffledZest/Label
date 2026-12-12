@@ -149,4 +149,263 @@ juce::String remove (te::Edit& edit, int index)
     return {};
 }
 
+//==============================================================================
+// Meters. Every edit is made in bar numbers (where a change sits on the ruler) and turned back
+// into beats: with one beat length for the whole song, a bar is `numerator` beats.
+namespace
+{
+    struct BarMeter
+    {
+        int bar = 1;            // 1-based
+        int numerator = 4;
+    };
+
+    std::vector<BarMeter> inBars (const std::vector<Meter>& meters)
+    {
+        std::vector<BarMeter> out;
+        double bar = 1;
+
+        for (size_t i = 0; i < meters.size(); ++i)
+        {
+            if (i > 0)
+                bar += (meters[i].beat - meters[i - 1].beat) / juce::jmax (1, meters[i - 1].numerator);
+
+            out.push_back ({ (int) std::llround (bar), meters[i].numerator });
+        }
+
+        return out;
+    }
+
+    std::vector<Meter> inBeats (const std::vector<BarMeter>& bars)
+    {
+        std::vector<Meter> out;
+
+        for (size_t i = 0; i < bars.size(); ++i)
+        {
+            const auto beat = i == 0 ? 0.0 : out.back().beat + (bars[i].bar - bars[i - 1].bar) * (double) bars[i - 1].numerator;
+            out.push_back ({ beat, bars[i].numerator });
+        }
+
+        return out;
+    }
+
+    juce::String checkNumerator (int numerator)
+    {
+        if (numerator < 1 || numerator > maxNumerator)
+            return "A bar has from 1 to " + juce::String (maxNumerator) + " beats.";
+
+        return {};
+    }
+
+    /** Makes Tracktion's time signatures exactly `meters` (sorted, first at beat 0). */
+    void apply (te::Edit& edit, const std::vector<Meter>& meters, int denominator)
+    {
+        auto& sequence = edit.tempoSequence;
+
+        for (int i = sequence.getNumTimeSigs(); --i > 0;)
+            sequence.removeTimeSig (i);
+
+        auto* first = sequence.getTimeSig (0);
+        first->numerator = meters.front().numerator;
+        first->denominator = denominator;
+
+        for (size_t i = 1; i < meters.size(); ++i)
+        {
+            if (auto ts = sequence.insertTimeSig (beats (meters[i].beat)))
+            {
+                ts->startBeatNumber = beats (meters[i].beat);
+                ts->numerator = meters[i].numerator;
+                ts->denominator = denominator;
+            }
+        }
+    }
+
+    /** Applies an edit made in bars: sorted, first at bar 1, no two at one bar. */
+    juce::String applyBars (te::Edit& edit, std::vector<BarMeter> bars, int denominator)
+    {
+        std::stable_sort (bars.begin(), bars.end(), [] (const BarMeter& a, const BarMeter& b) { return a.bar < b.bar; });
+
+        if (bars.empty() || bars.front().bar != 1)
+            return "The song's own time signature stays at the start.";
+
+        for (size_t i = 1; i < bars.size(); ++i)
+            if (bars[i].bar == bars[i - 1].bar)
+                return "There's already a time signature change at bar " + juce::String (bars[i].bar) + ".";
+
+        apply (edit, inBeats (bars), denominator);
+        return {};
+    }
+}
+
+bool isDenominator (int d)
+{
+    return d == 2 || d == 4 || d == 8 || d == 16;
+}
+
+std::vector<Meter> metersOf (const te::Edit& edit)
+{
+    std::vector<Meter> out;
+    auto& sequence = edit.tempoSequence;
+
+    for (int i = 0; i < sequence.getNumTimeSigs(); ++i)
+        if (auto* ts = sequence.getTimeSig (i))
+            out.push_back ({ i == 0 ? 0.0 : ts->getStartBeat().inBeats(), ts->numerator.get() });
+
+    if (out.empty())
+        out.push_back ({});
+
+    std::stable_sort (out.begin(), out.end(), [] (const Meter& a, const Meter& b) { return a.beat < b.beat; });
+    return out;
+}
+
+int denominatorOf (const te::Edit& edit)
+{
+    if (auto* ts = edit.tempoSequence.getTimeSig (0))
+        return ts->denominator.get();
+
+    return 4;
+}
+
+juce::var describeMeters (const te::Edit& edit)
+{
+    const auto meters = metersOf (edit);
+    const auto bars = inBars (meters);
+    const auto denominator = denominatorOf (edit);
+    juce::Array<juce::var> list;
+
+    for (size_t i = 0; i < meters.size(); ++i)
+    {
+        juce::DynamicObject::Ptr o = new juce::DynamicObject();
+        o->setProperty ("beat", meters[i].beat);
+        o->setProperty ("numerator", meters[i].numerator);
+        o->setProperty ("denominator", denominator);
+        o->setProperty ("time", edit.tempoSequence.toTime (beats (meters[i].beat)).inSeconds());
+        o->setProperty ("bar", bars[i].bar);
+        list.add (juce::var (o.get()));
+    }
+
+    return list;
+}
+
+double beatOfBar (const te::Edit& edit, int bar)
+{
+    const auto meters = metersOf (edit);
+    const auto bars = inBars (meters);
+    size_t i = 0;
+
+    while (i + 1 < bars.size() && bars[i + 1].bar <= bar)
+        ++i;
+
+    return meters[i].beat + (bar - bars[i].bar) * (double) meters[i].numerator;
+}
+
+int barAt (const te::Edit& edit, double beat)
+{
+    const auto meters = metersOf (edit);
+    const auto bars = inBars (meters);
+    beat = std::max (0.0, beat);
+    size_t i = 0;
+
+    while (i + 1 < meters.size() && meters[i + 1].beat <= beat + 1.0e-9)
+        ++i;
+
+    return bars[i].bar + (int) std::floor ((beat - meters[i].beat) / meters[i].numerator + 1.0e-9);
+}
+
+void setMeters (te::Edit& edit, std::vector<Meter> meters, int denominator)
+{
+    if (! isDenominator (denominator))
+        denominator = 4;
+
+    meters.erase (std::remove_if (meters.begin(), meters.end(), [] (const Meter& m)
+                                  { return ! std::isfinite (m.beat) || m.beat < 0 || checkNumerator (m.numerator).isNotEmpty(); }),
+                  meters.end());
+    std::stable_sort (meters.begin(), meters.end(), [] (const Meter& a, const Meter& b) { return a.beat < b.beat; });
+
+    if (meters.empty())
+        meters.push_back ({});
+
+    meters.front().beat = 0;
+
+    // Each change on a bar line of the one before it (whole bars between them).
+    std::vector<Meter> kept { meters.front() };
+
+    for (size_t i = 1; i < meters.size(); ++i)
+    {
+        const auto bars = (meters[i].beat - kept.back().beat) / kept.back().numerator;
+
+        if (bars >= 1 - 1e-9 && std::abs (bars - std::round (bars)) < 1e-6)
+            kept.push_back ({ kept.back().beat + std::round (bars) * kept.back().numerator, meters[i].numerator });
+    }
+
+    apply (edit, kept, denominator);
+}
+
+juce::String setMeter (te::Edit& edit, int index, int numerator, int denominator)
+{
+    if (const auto why = checkNumerator (numerator); why.isNotEmpty())
+        return why;
+
+    auto bars = inBars (metersOf (edit));
+
+    if (index < 0 || index >= (int) bars.size())
+        return "That time signature change no longer exists.";
+
+    const auto song = denominatorOf (edit);
+
+    if (index == 0 && ! isDenominator (denominator))
+        return "The beat is a half, quarter, eighth or sixteenth note (2, 4, 8 or 16).";
+
+    if (index > 0 && denominator != song)
+        return "A change keeps the song's beat (the bottom number, " + juce::String (song)
+             + "). Change the song's own time signature to change it everywhere.";
+
+    bars[(size_t) index].numerator = numerator;
+    return applyBars (edit, std::move (bars), index == 0 ? denominator : song);
+}
+
+juce::String addMeter (te::Edit& edit, int bar, int numerator)
+{
+    if (const auto why = checkNumerator (numerator); why.isNotEmpty())
+        return why;
+
+    if (bar < 2 || bar > 100000)
+        return "A time signature change goes at bar 2 or later (bar 1 is the song's own).";
+
+    auto bars = inBars (metersOf (edit));
+    bars.push_back ({ bar, numerator });
+    return applyBars (edit, std::move (bars), denominatorOf (edit));
+}
+
+juce::String moveMeter (te::Edit& edit, int index, int bar)
+{
+    auto bars = inBars (metersOf (edit));
+
+    if (index == 0)
+        return "The song's own time signature stays at the start.";
+
+    if (index < 0 || index >= (int) bars.size())
+        return "That time signature change no longer exists.";
+
+    if (bar < 2 || bar > 100000)
+        return "A time signature change goes at bar 2 or later (bar 1 is the song's own).";
+
+    bars[(size_t) index].bar = bar;
+    return applyBars (edit, std::move (bars), denominatorOf (edit));
+}
+
+juce::String removeMeter (te::Edit& edit, int index)
+{
+    auto bars = inBars (metersOf (edit));
+
+    if (index == 0)
+        return "The song's own time signature can't be removed.";
+
+    if (index < 0 || index >= (int) bars.size())
+        return "That time signature change no longer exists.";
+
+    bars.erase (bars.begin() + index);
+    return applyBars (edit, std::move (bars), denominatorOf (edit));
+}
+
 } // namespace label::tempo

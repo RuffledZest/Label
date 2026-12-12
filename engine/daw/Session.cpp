@@ -1491,19 +1491,39 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     }
 
     // ---- Tempo -------------------------------------------------------------
-    if (type == "timeSignature.set")
+    // Time signatures (arranging step 2): the song's own ("index" 0, the default) and changes
+    // along it, at bars. A change sets how many beats its bars have; the beat (the bottom
+    // number) is the song's, so nothing moves in time, only the bar lines (daw/Tempo.h).
+    if (type == "timeSignature.set" || type == "timeSignature.add" || type == "timeSignature.move" || type == "timeSignature.remove")
     {
+        const auto index = (int) number (c["index"], 0.0);
         const auto numerator = (int) number (c["numerator"], 0.0);
-        const auto denominator = (int) number (c["denominator"], 0.0);
+        const auto bar = (int) number (c["bar"], 0.0);
+        const auto song = tempo::denominatorOf (edit);
+        const auto denominator = c.hasProperty ("denominator") ? (int) number (c["denominator"], 0.0) : song;
 
-        if (numerator < 1 || numerator > 16 || ! (denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16))
+        if (type == "timeSignature.set" && index == 0
+            && (numerator < 1 || numerator > tempo::maxNumerator || ! tempo::isDenominator (denominator)))
             return reply (fail ("Time signatures go from 1 to 16 beats of a half, quarter, eighth or sixteenth note."));
 
-        beginEdit ("Change Time Signature");
-        auto* timeSig = edit.tempoSequence.getTimeSig (0);
-        timeSig->numerator = numerator;
-        timeSig->denominator = denominator;
-        return reply (ok());
+        const auto exists = index >= 0 && index < (int) tempo::metersOf (edit).size();
+
+        if (type != "timeSignature.add" && ! exists)
+            return reply (fail ("That time signature change no longer exists."));
+
+        // A refused edit changes nothing, and JUCE keeps no empty undo step.
+        beginEdit (type == "timeSignature.set" ? "Change Time Signature" : type == "timeSignature.add" ? "Add Time Signature Change"
+                   : type == "timeSignature.move" ? "Move Time Signature Change" : "Remove Time Signature Change");
+
+        const auto problem = type == "timeSignature.set"  ? tempo::setMeter (edit, index, numerator, denominator)
+                           : type == "timeSignature.add"  ? tempo::addMeter (edit, bar, numerator > 0 ? numerator : tempo::metersOf (edit).front().numerator)
+                           : type == "timeSignature.move" ? tempo::moveMeter (edit, index, bar)
+                                                          : tempo::removeMeter (edit, index);
+
+        if (problem.isNotEmpty()) // refused before anything changed: no undo step is left
+            return reply (fail (problem));
+
+        return reply (ok ({ { "timeSignatures", tempo::describeMeters (edit) } }));
     }
 
     // Tempo map (Vocal Pro step 6): the song's first tempo ("index" 0, the default) and changes
@@ -3398,6 +3418,20 @@ juce::var Session::importSongFile (const juce::File& file)
         if (song.hasTimeSignature)
             call (object ({ { "type", "timeSignature.set" }, { "numerator", song.numerator }, { "denominator", song.denominator } }));
 
+        // Changes along the song, at their bars. Label keeps one beat note per song (daw/Tempo.h).
+        juce::StringArray otherBeat;
+        for (const auto& m : song.meters)
+        {
+            if (m.denominator != song.denominator)
+                otherBeat.add (juce::String (m.numerator) + "/" + juce::String (m.denominator) + " at bar " + juce::String (m.bar));
+            else
+                call (object ({ { "type", "timeSignature.add" }, { "bar", m.bar }, { "numerator", m.numerator } }));
+        }
+
+        if (! otherBeat.isEmpty())
+            warnings.add ("Left out (Label keeps the song's beat note, " + juce::String (song.denominator) + ", throughout): "
+                          + otherBeat.joinIntoString (", ") + ".");
+
         const auto denominator = edit.tempoSequence.getTimeSig (0)->denominator.get();
         call (object ({ { "type", "tempo.set" }, { "index", 0 }, { "bpm", song.tempos.front().second } }));
 
@@ -3414,7 +3448,6 @@ juce::var Session::importSongFile (const juce::File& file)
     // Label's beat is the time signature's denominator note; the file's are quarter notes.
     const auto* sig = edit.tempoSequence.getTimeSig (0);
     const auto toBeats = sig->denominator.get() / 4.0;
-    const auto bar = (double) juce::jmax (1, sig->numerator.get());
     const auto secondsAt = [&edit] (double beat) { return edit.tempoSequence.toTime (tracktion::BeatPosition::fromBeats (beat)).inSeconds(); };
 
     juce::Array<juce::var> trackIds;
@@ -3453,8 +3486,9 @@ juce::var Session::importSongFile (const juce::File& file)
             last = std::max (last, n.end() * toBeats);
         }
 
-        const auto clipStart = std::floor (first / bar + 1.0e-9) * bar;
-        const auto clipEnd = std::max (clipStart + bar, std::ceil (last / bar - 1.0e-9) * bar);
+        const auto clipStart = tempo::beatOfBar (edit, tempo::barAt (edit, first));
+        const auto lastBar = tempo::barAt (edit, std::max (first, last - 1.0e-9));
+        const auto clipEnd = std::max (tempo::beatOfBar (edit, tempo::barAt (edit, first) + 1), tempo::beatOfBar (edit, lastBar + 1));
         const auto clip = call (object ({ { "type", "clip.addMidi" }, { "trackId", trackId },
                                           { "start", secondsAt (clipStart) }, { "length", secondsAt (clipEnd) - secondsAt (clipStart) } }));
         if (! (bool) clip["ok"])
@@ -4028,6 +4062,7 @@ juce::var Session::snapshot()
                      { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },
                      { "tempos", tempo::describe (edit) },
                      { "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() } },
+                     { "timeSignatures", tempo::describeMeters (edit) },
                      { "length", edit.getLength().inSeconds() },
                      { "end", songend::effectiveEnd (edit) },
                      { "endAuto", ! songend::manualEnd (edit).has_value() },

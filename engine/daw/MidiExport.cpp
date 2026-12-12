@@ -28,6 +28,10 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
     juce::MidiMessageSequence conductor;
     conductor.addEvent (juce::MidiMessage::textMetaEvent (3, edit.getName()), 0);
     conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (numerator, denominator), 0);
+    for (const auto& meter : tempo::metersOf (edit)) // changes along the song (arranging step 2)
+        if (meter.beat > 0)
+            conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (meter.numerator, denominator),
+                                std::round (meter.beat * quarters * ticksPerQuarterNote));
     for (const auto& change : tempo::changesOf (edit))
         conductor.addEvent (juce::MidiMessage::tempoMetaEvent ((int) std::round (60000000.0 / change.bpm)),
                             std::round (change.beat * quarters * ticksPerQuarterNote));

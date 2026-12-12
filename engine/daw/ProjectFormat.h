@@ -54,6 +54,10 @@
          user's own; absent = 0), "fadeInCurve", "fadeOutCurve" ("linear" | "convex" | "concave"
          | "s"; absent = linear), "reversed" (absent = false). Nothing to convert; the bump keeps
          older builds, which would play them without fades and forwards, from opening newer songs.
+     10  Time-signature changes along the song: "tempo": { "meters": [{ beat, numerator }, ...] },
+         each on a bar line of the one before (the first, at beat 0, stays "timeSignature"). The
+         beat (the bottom number) is the song's own throughout. Absent = none. The bump keeps
+         older builds, which would count every bar in the first signature, from opening newer songs.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -64,7 +68,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 9;
+constexpr int currentVersion = 10;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

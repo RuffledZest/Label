@@ -220,5 +220,5 @@ TEST_CASE ("an older song (format 8) opens with no fades, forwards")
     project.getDynamicObject()->setProperty ("format", format::formatName);
     project.getDynamicObject()->setProperty ("version", 8);
     REQUIRE (format::migrate (project).wasOk());
-    CHECK ((int) project["version"] == 9);
+    CHECK ((int) project["version"] == format::currentVersion);
 }

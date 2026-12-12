@@ -110,3 +110,58 @@ test("a change off the bar keeps bar lines on the bars", () => {
   assert.ok(m.image.includes("rgb(0 0 0 / 1) -200px"), m.image);
   near(secondsAt(g, 8), 5);
 });
+
+// ---- Time-signature changes (arranging step 2) -------------------------------------------------
+import { barAt, barLines, beatOfBar, gridLines as lines2, meterSegments, snap as snap2, stepFrom as stepFrom2, type Grid as G2 } from "../../ui/src/arrange/time.ts";
+
+// 4/4, then 3/4 from bar 3 (beat 8), then 5/4 from bar 6 (beat 17); 120 bpm (half a second a beat).
+const meters: G2 = {
+  bpm: 120,
+  timeSignature: [4, 4],
+  meters: [{ beat: 0, numerator: 4 }, { beat: 8, numerator: 3 }, { beat: 17, numerator: 5 }],
+};
+
+test("meters: bar numbers along the song", () => {
+  assert.deepEqual(meterSegments(meters).map((m) => [m.bar, m.numerator]), [[1, 4], [3, 3], [6, 5]]);
+  assert.deepEqual(barAt(meters, 0), { bar: 1, beatInBar: 0, numerator: 4 });
+  assert.equal(barAt(meters, 9).bar, 3);
+  assert.equal(barAt(meters, 11).bar, 4);
+  assert.equal(barAt(meters, 11).beatInBar, 0);
+  assert.equal(barAt(meters, 21.5).bar, 6);
+  assert.equal(barAt(meters, 22).bar, 7);
+  assert.equal(beatOfBar(meters, 4), 11);
+  assert.equal(beatOfBar(meters, 7), 22);
+  assert.equal(formatBars(5.5, meters), "4.1.1"); // beat 11
+});
+
+test("meters: a change off a bar line is ignored, as the engine drops it", () => {
+  const bad: G2 = { ...meters, meters: [{ beat: 0, numerator: 4 }, { beat: 6, numerator: 3 }] };
+  assert.equal(meterSegments(bad).length, 1);
+});
+
+test("meters: grid lines mark each bar's start; ruler marks count bars", () => {
+  const bars = lines2(meters, 0, 11).filter((l) => l.bar).map((l) => l.beat);
+  assert.deepEqual(bars, [0, 4, 8, 11, 14, 17, 22]);
+  assert.deepEqual(barLines(meters, 0, 11).map((l) => l.bar), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(barLines(meters, 0, 11, 2).map((l) => l.bar), [1, 3, 5, 7]);
+});
+
+test("meters: snapping and stepping by bars land on the uneven bar lines", () => {
+  const step = { beats: 4, grid: meters, bars: 1 };
+  assert.equal(snap2(4.4, step), 4.0); // beat 8.8 -> bar 3 at beat 8
+  assert.equal(snap2(4.9, step), 5.5); // beat 9.8 -> bar 4 at beat 11
+  assert.equal(stepFrom2(4.0, 1, step), 5.5); // bar 3 -> bar 4
+  assert.equal(stepFrom2(8.5, 1, step), 11); // bar 6 (beat 17) -> bar 7 (beat 22)
+  assert.equal(stepFrom2(5.5, -1, step), 4.0);
+});
+
+import { parseSignature } from "../../ui/src/arrange/time.ts";
+
+test("a typed time signature: beats alone, or beats/beat note", () => {
+  assert.deepEqual(parseSignature("3"), { numerator: 3, denominator: undefined });
+  assert.deepEqual(parseSignature(" 7 / 8 "), { numerator: 7, denominator: 8 });
+  assert.equal(parseSignature("0"), null);
+  assert.equal(parseSignature("17"), null);
+  assert.equal(parseSignature("3/5"), null);
+  assert.equal(parseSignature("three"), null);
+});

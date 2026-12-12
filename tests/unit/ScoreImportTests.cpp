@@ -331,3 +331,61 @@ TEST_CASE ("Song import: files by extension, and what isn't one")
     CHECK (error.contains ("isn't a MIDI file"));
     CHECK (vocal::importSong (temp.dir.getChildFile ("gone.ust"), error).parts.empty());
 }
+
+TEST_CASE ("Song import: time-signature changes from a USTX and a MIDI file, at their bars")
+{
+    // OpenUtau: 4/4, 3/4 from bar 5 (bar_position 4), 7/8 from bar 9 (another beat note).
+    const auto ustx = u8 (R"(name: Meters
+ustx_version: '0.6'
+resolution: 480
+time_signatures:
+- bar_position: 0
+  beat_per_bar: 4
+  beat_unit: 4
+- bar_position: 4
+  beat_per_bar: 3
+  beat_unit: 4
+- bar_position: 8
+  beat_per_bar: 7
+  beat_unit: 8
+tempos:
+- position: 0
+  bpm: 120
+tracks: []
+voice_parts: []
+)");
+    juce::String error;
+    const auto fromUstx = vocal::readUstx (ustx, error); // (no notes: says so, the time signatures are read all the same)
+    CHECK (fromUstx.numerator == 4);
+    REQUIRE (fromUstx.meters.size() == 2);
+    CHECK (fromUstx.meters[0].bar == 5);
+    CHECK (fromUstx.meters[0].numerator == 3);
+    CHECK (fromUstx.meters[1].bar == 9);
+    CHECK (fromUstx.meters[1].denominator == 8);
+
+    // MIDI: 4/4, then 3/4 at quarter note 16 (bar 5), then 5/4 at quarter note 25 (bar 8), and
+    // one at quarter note 26 that doesn't start a bar.
+    juce::MidiMessageSequence conductor;
+    conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0);
+    conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (3, 4), 16 * 480);
+    conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (5, 4), 25 * 480);
+    conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (2, 4), 26 * 480);
+    juce::MidiMessageSequence notes;
+    notes.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+    notes.addEvent (juce::MidiMessage::noteOff (1, 60), 480);
+    juce::MidiFile file;
+    file.setTicksPerQuarterNote (480);
+    file.addTrack (conductor);
+    file.addTrack (notes);
+
+    juce::String midiError;
+    const auto fromMidi = vocal::readMidiSong (file, midiError);
+    CHECK (midiError.isEmpty());
+    CHECK (fromMidi.numerator == 4);
+    REQUIRE (fromMidi.meters.size() == 2);
+    CHECK (fromMidi.meters[0].bar == 5);
+    CHECK (fromMidi.meters[0].numerator == 3);
+    CHECK (fromMidi.meters[1].bar == 8);
+    CHECK (fromMidi.meters[1].numerator == 5);
+    CHECK (fromMidi.warnings.joinIntoString (" ").contains ("doesn't start a bar"));
+}

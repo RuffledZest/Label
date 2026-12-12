@@ -95,7 +95,7 @@ export function EndMarker({ end, auto, loop, grid, pxPerSecond, step, onSeek }: 
       }}
       onKeyDown={(e) => {
         // A bar (Shift: a beat) on the song's tempo map.
-        const by: Step = { beats: e.shiftKey ? 1 : grid.timeSignature[0], grid };
+        const by: Step = e.shiftKey ? { beats: 1, grid } : { beats: grid.timeSignature[0], grid, bars: 1 };
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           e.stopPropagation();
