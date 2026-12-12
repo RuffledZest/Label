@@ -18,6 +18,10 @@ inline juce::File localDataFolder()
 {
    #if JUCE_WINDOWS
     const auto base = juce::File::getSpecialLocation (juce::File::windowsLocalAppData);
+   #elif JUCE_MAC
+    // JUCE's userApplicationDataDirectory is ~/Library itself on macOS: apps keep their data in
+    // its Application Support folder (where Label's Preferences.xml already was).
+    const auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Application Support");
    #else
     const auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
    #endif

@@ -21,8 +21,11 @@ namespace
     /** Where a helper writes why it died: next to Label's own crash reports. */
     juce::File crashReport()
     {
-        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-            .getChildFile ("Label").getChildFile ("Crashes")
+        auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+       #if JUCE_MAC
+        base = base.getChildFile ("Application Support"); // ~/Library on macOS (AppFolders.h)
+       #endif
+        return base.getChildFile ("Label").getChildFile ("Crashes")
             .getChildFile ("plugin-helper-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".txt");
     }
 
