@@ -47,6 +47,7 @@ target_sources(LabelTests PRIVATE
     unit/ScoreImportTests.cpp
     unit/MidiInputTests.cpp
     unit/MidiCaptureTests.cpp
+    unit/LiveToneTests.cpp
     unit/MidiExportTests.cpp
     unit/VoiceDiagnosis.cpp
     # Engine code under test
@@ -90,6 +91,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/vocal/english/Pronounce.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/english/Arpasing.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalPlugin.cpp
+    ${CMAKE_SOURCE_DIR}/engine/vocal/core/LiveTone.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalRenderer.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/core/PhraseSinger.cpp
     ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Kana.cpp

@@ -230,6 +230,7 @@ target_sources(LabelApp PRIVATE
     vocal/english/Pronounce.cpp
     vocal/english/Arpasing.cpp
     vocal/core/VocalPlugin.cpp
+    vocal/core/LiveTone.cpp
     vocal/core/VocalRenderer.cpp
     vocal/core/PhraseSinger.cpp
     vocal/diffsinger/Inputs.cpp

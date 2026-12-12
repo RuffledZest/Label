@@ -13,6 +13,7 @@
 #include "vocal/core/VoiceTerms.h"
 #include "vocal/core/ScoreImport.h"
 #include "daw/MidiInput.h"
+#include "vocal/core/LiveTone.h"
 #include "daw/MidiExport.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
@@ -106,6 +107,7 @@ Session::Session (DawEngine& d, Emit e)
     // MIDI keyboards: Tracktion lists its MIDI inputs only after a rescan (daw/MidiInput.h).
     midiinput::prepare (d.getEngine());
     midiinput::setRecordingMode (d.getEngine(), midiRecordingMode());
+    vocal::LiveTone::setLiveSources (midiinput::liveSources (d.getEngine()));
     d.getEngine().getDeviceManager().addChangeListener (this);
 
     // The chat panel's assistant: tools run through the same runner as ai.beginTurn/ai.call.
@@ -4005,6 +4007,7 @@ void Session::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     midiinput::prepare (daw.getEngine());
     midiinput::setRecordingMode (daw.getEngine(), midiRecordingMode());
+    vocal::LiveTone::setLiveSources (midiinput::liveSources (daw.getEngine())); // keyboards come and go
     syncMidiInput();
 }
 
@@ -4031,7 +4034,7 @@ juce::var Session::captureMidi()
             targets.add (track);
 
     if (targets.isEmpty())
-        return fail ("Select or arm an instrument track to capture into.", "noTrack");
+        return fail ("Select or arm an instrument or vocal track to capture into.", "noTrack");
 
     // The clip runs from the beat at or before the first note to the beat after the last one ends.
     auto& tempo = edit.tempoSequence;

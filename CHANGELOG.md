@@ -25,6 +25,10 @@
   selected as it's added. The round arm button is on instrument tracks too: armed tracks keep
   playing when you select another one, so several can play together. Audio Settings → MIDI →
   "Selected track plays MIDI" turns the first part off, if you'd rather arm every track yourself.
+- **Play and record vocal tracks from a MIDI keyboard**: a selected (or armed) vocal track plays
+  a soft tone for the notes you play on a MIDI keyboard or with musical typing (the voice can't
+  sing a note before it's rendered), and Record or Capture MIDI writes them as notes for the voice
+  to sing. Add the lyrics after, in the Vocal Editor or the Lyric sheet.
 - **Capture MIDI** (Edit → Capture MIDI, Shift+R): played something good without recording? Label
   keeps what you play on a MIDI keyboard or with musical typing, and Capture MIDI turns the latest
   take into a MIDI clip on the selected (or armed) instrument track. Played along with the song,

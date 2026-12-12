@@ -1,5 +1,6 @@
 #pragma once
 
+#include "vocal/core/LiveTone.h"
 #include "vocal/core/VocalRenderer.h"
 #include <tracktion_engine/tracktion_engine.h>
 
@@ -61,8 +62,14 @@ public:
 
     vocal::TrackRenderer& getRenderer() noexcept            { return renderer; }
 
+    /** Notes played live on this track (a MIDI keyboard, musical typing) sounding now. */
+    int liveNotesSounding() const noexcept                  { return liveSounding.load(); }
+
 private:
     vocal::TrackRenderer renderer;
+    /** The stand-in sound for live notes (LiveTone.h). Audio thread only. */
+    vocal::LiveTone liveTone;
+    std::atomic<int> liveSounding { 0 };
     std::atomic<double> sampleRate { 48000.0 };
 };
 

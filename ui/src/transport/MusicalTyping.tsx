@@ -74,7 +74,7 @@ export function MusicalTyping({ on, onClose, anyArmed }: { on: boolean; onClose:
       <span className="musical-typing-text">
         <strong>Musical typing</strong> {octaveName(state)} · velocity {state.velocity}
         <span className="musical-typing-help"> · A–K play · Z/X octave · C/V velocity</span>
-        {!anyArmed && <span className="musical-typing-warning"> · select or arm an instrument track to hear it</span>}
+        {!anyArmed && <span className="musical-typing-warning"> · select or arm an instrument or vocal track to hear it</span>}
       </span>
       <button type="button" className="notice-close musical-typing-close" aria-label="Turn musical typing off (Ctrl+K)" title="Turn off (Ctrl+K)" onClick={onClose}>
         <svg viewBox="0 0 12 12" aria-hidden="true">
