@@ -4,6 +4,20 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Arranging step 2: time-signature changes (13 Dec): try it
+
+- [ ] Under the tempo lane there's now a **Signature** lane with "4/4" at bar 1. Double-click it
+      around bar 5, type 3, Enter: bars from 5 on are 3/4. The ruler's numbers and the grid follow.
+- [ ] Drag that "3/4" flag to another bar; click it and press Up/Down (beats), Left/Right (a bar),
+      Delete. Ctrl+Z undoes each one.
+- [ ] Notes and audio don't move when you add or change one (only the bar lines do).
+- [ ] Type 3/8 at a bar in a 4/4 song: it's refused, saying why (the song's beat note stays).
+      Double-click the 4/4 at bar 1 and type 6/8: the whole song becomes 6/8.
+- [ ] Import a MIDI file with a time-signature change (or Export MIDI and open it in another DAW):
+      the changes come through at their bars.
+- [ ] Ask the assistant "what's in bar 6?" after a change: it counts the same bars as the ruler.
+- [ ] Known gap: the piano roll's bar lines still use one bar length (step 6 fixes it).
+
 ## Arranging step 1: fades, gain, Normalize, Reverse (12 Dec): try it
 
 Import any song or loop from the test audio folder.
