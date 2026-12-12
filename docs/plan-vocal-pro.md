@@ -235,8 +235,19 @@ Runtime build now that its source is back.
     map and time signature; a song with clips keeps its own and says so.
   - Checked with the two sample USTs that come with Adachi Rei's UTAU voicebank (UTAU-made,
     Shift-JIS, `%VOICE%` paths to an older version): both import with her voice and sing.
-  - Not imported: UTAU's pitch bends (PBS/PBW/PBY, PitchBend) and envelopes, OpenUtau's pitch
+  - Not imported: UTAU's older pitch bends (Mode1, PitchBend) and envelopes, OpenUtau's pitch
     curves and expressions; Label's automatic pitch sings instead. Candidates for later.
+  - UTAU's Mode2 pitch bends (12 Dec 2026) come in as the clip's pitch curve. There's no official
+    description of PBS/PBW/PBY/PBM; their meaning was read from OpenUtau's UST reader (MIT),
+    whose comments document it: PBS is the first point (ms from the note's start; tenths of a
+    semitone from the note), PBW the ms between points, PBY each later point's tenths of a
+    semitone, PBM each segment's shape (s straight, r easing out, j easing in, empty both); a
+    note right after another starts at that note's pitch. Label's own code builds the absolute
+    line (a later note's bend over an earlier one's, held to the note's end), samples it every
+    10 ms as cents from the flat line of the note sounding, and turns the track's automatic
+    pitch off so the bends sing as drawn (a warning says how to turn it back up). Adachi Rei's
+    "Chatsumi" sample (108 bends on 116 notes) imports with 853 curve points and sings in tune:
+    sung pitch at 60 notes' middles, by harmonic sum, median 2 cents from the note.
   - Tests: `ScoreImportTests` (each format, lyrics, language, vibrato, warnings, errors),
     `tests/e2e/song-import-test.mjs` (UST, USTX into a song with clips, MIDI in 6/8, one undo
     step, it sings, a broken file).

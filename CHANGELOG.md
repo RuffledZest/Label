@@ -16,6 +16,9 @@
   USTX and MIDI files: a track per part with its notes, lyrics, tempo changes and time signature,
   and the voice the file names when it's on this PC. MIDI tracks without lyrics come in as
   instrument tracks.
+- **UTAU's pitch bends** (Mode2: PBS, PBW, PBY, PBM) now import as the Vocal Editor's pitch
+  curve, so a UST sings with the bends its author drew; the track's automatic pitch is turned off
+  for them (turn it back up in the Vocal Editor's Track panel).
 - The mixer opens taller, so its faders have room (their M and S buttons were cut off in an
   800-pixel-high window). The Vocal Editor's title names the track only when the clip has a name
   of its own.

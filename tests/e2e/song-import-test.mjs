@@ -165,5 +165,27 @@ fs.writeFileSync(broken, "name: [unclosed");
 r = await app.send({ type: "project.import", paths: [broken] });
 check("a broken file is refused with a reason", !r.ok && /couldn't be read/.test(r.error ?? ""), JSON.stringify(r));
 
+// ---- UTAU's pitch bends (Mode2) -----------------------------------------------------------------
+await app.send({ type: "project.new", discardChanges: true });
+const bent = path.join(folder, "Bent.ust");
+fs.writeFileSync(bent, ["[#SETTING]", "Tempo=120", `VoiceDir=${testVoice}`,
+  "[#0000]", "Length=480", "Lyric=あ", "NoteNum=60", "PBS=-40;0", "PBW=40,100", "PBY=0,5", "PBM=,s",
+  "[#0001]", "Length=480", "Lyric=い", "NoteNum=62", "PBS=-50;0", "PBW=100", "PBY=0", "PBM=s",
+  "[#TRACKEND]", ""].join("\r\n"));
+r = await app.send({ type: "project.import", paths: [bent] });
+check("a UST with pitch bends imports, and says how they came in", r.ok && r.warnings?.some((w) => /pitch curve/.test(w)), JSON.stringify(r.warnings));
+s = await state();
+const bentTrack = s.tracks.find((t) => t.kind === "vocal");
+const pitchCurve = bentTrack?.clips[0]?.curves?.pitch ?? [];
+check("its bends are the clip's pitch curve", pitchCurve.length >= 4, JSON.stringify(pitchCurve.slice(0, 12)));
+// Curve points are [beat, cents, ...] from the clip's start (bar 1): C4 held 50 cents sharp at beat 0.5.
+const centsAt = (beat) => { for (let i = 0; i + 3 < pitchCurve.length; i += 2) if (pitchCurve[i] <= beat && beat <= pitchCurve[i + 2]) return pitchCurve[i + 1] + (pitchCurve[i + 3] - pitchCurve[i + 1]) * (beat - pitchCurve[i]) / ((pitchCurve[i + 2] - pitchCurve[i]) || 1); return null; };
+check("C4 bends up half a semitone and holds it", near(centsAt(0.5) ?? 0, 50, 1), String(centsAt(0.5)));
+check("the track sings them against flat notes (automatic pitch off)", bentTrack?.vocal?.expression === 0, String(bentTrack?.vocal?.expression));
+check("and it sings", await waitFor(async () => {
+  const v = (await state()).tracks.find((t) => t.kind === "vocal")?.vocal;
+  return v && v.phrases > 0 && v.rendered === v.phrases;
+}));
+
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

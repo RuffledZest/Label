@@ -75,6 +75,191 @@ double ImportedSong::secondsAt (double beat) const
     return seconds + (beat - at) * 60.0 / bpm;
 }
 
+double ImportedSong::beatAt (double seconds) const
+{
+    double at = 0, atSeconds = 0, bpm = tempos.empty() ? 120.0 : tempos.front().second;
+    for (size_t i = 1; i < tempos.size(); ++i)
+    {
+        const auto next = atSeconds + (tempos[i].first - at) * 60.0 / bpm;
+        if (next > seconds)
+            break;
+        atSeconds = next;
+        at = tempos[i].first;
+        bpm = tempos[i].second;
+    }
+    return at + (seconds - atSeconds) * bpm / 60.0;
+}
+
+//==============================================================================
+namespace
+{
+    /** A bend point: ms from its note's start, tenths of a semitone from the note, and the shape
+        of the segment that starts here. */
+    struct BendPoint
+    {
+        double ms = 0, tenths = 0;
+        juce::String shape;
+    };
+
+    std::vector<double> numbersIn (const juce::String& list, const char* separators)
+    {
+        std::vector<double> values;
+        for (const auto& s : juce::StringArray::fromTokens (list, separators, ""))
+            values.push_back (s.trim().getDoubleValue());   // an empty one is 0, as UTAU writes them
+        return values;
+    }
+
+    /** 0..1 along a segment, eased by its shape (PBM: s straight, r eases out, j eases in, empty
+        eases in and out). */
+    double eased (double f, const juce::String& shape)
+    {
+        constexpr auto pi = juce::MathConstants<double>::pi;
+        if (shape == "s") return f;
+        if (shape == "r") return std::sin (f * pi / 2.0);
+        if (shape == "j") return 1.0 - std::cos (f * pi / 2.0);
+        return (1.0 - std::cos (f * pi)) / 2.0;
+    }
+
+    /** A note's bend as points (empty: it has none). */
+    std::vector<BendPoint> bendPoints (const UstBend& bend, const ScoreNote* previous, const ScoreNote& note)
+    {
+        if (bend.pbs.trim().isEmpty())
+            return {};
+
+        const auto first = numbersIn (bend.pbs, bend.pbs.containsChar (';') ? ";" : ",");
+        std::vector<BendPoint> points { { first.empty() ? 0.0 : first[0], first.size() > 1 ? first[1] : 0.0, {} } };
+
+        // A note right after another (no rest) starts its bend at that note's pitch.
+        if (previous != nullptr && std::abs (previous->end() - note.start) < 1.0e-6)
+            points[0].tenths = (previous->pitch - note.pitch) * 10.0;
+
+        const auto widths = numbersIn (bend.pbw, ",");
+        const auto heights = numbersIn (bend.pby, ",");
+        auto ms = points[0].ms;
+        for (size_t i = 0; i < widths.size(); ++i)
+        {
+            ms += widths[i];
+            points.push_back ({ ms, i < heights.size() ? heights[i] : 0.0, {} });
+        }
+
+        // A first point alone isn't a bend (as OpenUtau reads it: the note keeps the plain line).
+        if (points.size() < 2)
+            return {};
+
+        const auto shapes = juce::StringArray::fromTokens (bend.pbm, ",", "");
+        for (int i = 0; i < shapes.size() && i < (int) points.size(); ++i)
+            points[(size_t) i].shape = shapes[i].trim();
+
+        return points;
+    }
+
+    /** Tenths of a semitone at `ms` from the note's start: held before the first point and
+        after the last. */
+    double bendAt (const std::vector<BendPoint>& points, double ms)
+    {
+        if (ms <= points.front().ms)
+            return points.front().tenths;
+
+        for (size_t i = 0; i + 1 < points.size(); ++i)
+        {
+            const auto& a = points[i];
+            const auto& b = points[i + 1];
+            if (ms <= b.ms)
+                return b.ms > a.ms ? a.tenths + (b.tenths - a.tenths) * eased ((ms - a.ms) / (b.ms - a.ms), a.shape) : b.tenths;
+        }
+
+        return points.back().tenths;
+    }
+}
+
+std::vector<std::pair<double, float>> pitchCurveFrom (const std::vector<ScoreNote>& notes, const std::vector<UstBend>& bends,
+                                                      const ImportedSong& tempoMap)
+{
+    // Each bent note: its points, and the stretch of the song it covers (its own length, and
+    // more where its points reach before or after it).
+    struct Bent
+    {
+        size_t note;
+        std::vector<BendPoint> points;
+        double from, to, startSeconds;   // seconds
+    };
+
+    std::vector<Bent> bent;
+    for (size_t i = 0; i < notes.size() && i < bends.size(); ++i)
+    {
+        auto points = bendPoints (bends[i], i > 0 ? &notes[i - 1] : nullptr, notes[i]);
+        if (points.empty())
+            continue;
+
+        const auto start = tempoMap.secondsAt (notes[i].start);
+        const auto end = tempoMap.secondsAt (notes[i].end());
+        bent.push_back ({ i, points, std::min (start, start + points.front().ms / 1000.0),
+                          std::max (end, start + points.back().ms / 1000.0), start });
+    }
+
+    if (bent.empty())
+        return {};
+
+    // Where to sample: every 10 ms across the bends, and either side of each note's edges (the
+    // curve is relative to the note sounding, which steps there).
+    std::vector<double> times;
+    const auto from = std::min_element (bent.begin(), bent.end(), [] (auto& a, auto& b) { return a.from < b.from; })->from;
+    const auto to = std::max_element (bent.begin(), bent.end(), [] (auto& a, auto& b) { return a.to < b.to; })->to;
+    for (auto t = from; t < to; t += 0.01)
+        times.push_back (t);
+    times.push_back (to);
+    for (const auto& n : notes)
+        for (const auto edge : { tempoMap.secondsAt (n.start), tempoMap.secondsAt (n.end()) })
+            if (edge > from && edge < to)
+            {
+                times.push_back (edge - 0.0005);
+                times.push_back (edge + 0.0005);
+            }
+    std::sort (times.begin(), times.end());
+
+    std::vector<std::pair<double, float>> curve;
+    for (const auto t : times)
+    {
+        // The latest note whose bend covers this moment (a note's bend overrides the one before).
+        const Bent* owner = nullptr;
+        for (const auto& b : bent)
+            if (t >= b.from && t <= b.to)
+                owner = &b;
+
+        const auto beat = tempoMap.beatAt (t);
+        if (owner == nullptr)
+        {
+            curve.emplace_back (beat, 0.0f);
+            continue;
+        }
+
+        // Cents from the flat line of the note sounding now (in a rest: the bent note's own).
+        const auto absolute = notes[owner->note].pitch * 100.0 + 10.0 * bendAt (owner->points, (t - owner->startSeconds) * 1000.0);
+        auto sounding = notes[owner->note].pitch;
+        for (const auto& n : notes)
+            if (beat >= n.start && beat < n.end())
+                sounding = n.pitch;
+
+        curve.emplace_back (beat, (float) (absolute - sounding * 100.0));
+    }
+
+    // Drop points a straight line between their neighbours already gives (within half a cent).
+    std::vector<std::pair<double, float>> kept;
+    for (size_t i = 0; i < curve.size(); ++i)
+    {
+        if (! kept.empty() && i + 1 < curve.size())
+        {
+            const auto& a = kept.back();
+            const auto& c = curve[i + 1];
+            const auto f = c.first > a.first ? (curve[i].first - a.first) / (c.first - a.first) : 0.0;
+            if (std::abs (a.second + (c.second - a.second) * f - curve[i].second) < 0.5)
+                continue;
+        }
+        kept.push_back (curve[i]);
+    }
+    return kept;
+}
+
 bool isSongFile (const juce::File& f)
 {
     return f.hasFileExtension ("mid;midi;ust;ustx");
@@ -217,6 +402,8 @@ ImportedSong readUst (const juce::String& text, juce::String& error)
     std::map<juce::String, juce::String> fields;
     juce::String section;
     double position = 0; // ticks
+    std::vector<UstBend> bends;   // one per note in part.notes
+    bool mode1Bends = false;
 
     const auto finishSection = [&]
     {
@@ -257,6 +444,11 @@ ImportedSong readUst (const juce::String& text, juce::String& error)
                 }
 
                 part.notes.push_back (n);
+
+                // Mode2 pitch bends, read once the tempo is known (pitchCurveFrom).
+                const auto field = [&fields] (const char* name) { return fields.count (name) ? fields[name] : juce::String(); };
+                bends.push_back ({ field ("PBS"), field ("PBW"), field ("PBY"), field ("PBM") });
+                mode1Bends = mode1Bends || (fields.count ("PitchBend") && ! fields.count ("PBS"));
             }
 
             position += juce::jmax (0.0, length);
@@ -304,6 +496,13 @@ ImportedSong readUst (const juce::String& text, juce::String& error)
         error = "This UTAU song (UST) has only rests.";
         return {};
     }
+
+    part.pitchCurve = pitchCurveFrom (part.notes, bends, song);
+    if (! part.pitchCurve.empty())
+        song.warnings.add ("Its pitch bends came in as the Vocal Editor's pitch curve, with automatic pitch off on the track so "
+                           "they sing as drawn (turn it back up in the Vocal Editor's Track panel).");
+    if (mode1Bends)
+        song.warnings.add ("UTAU's older pitch bends (Mode1) were left out; Label's automatic pitch sings instead.");
 
     song.parts.push_back (std::move (part));
     return song;

@@ -3362,6 +3362,20 @@ juce::var Session::importSongFile (const juce::File& file)
 
         call (object ({ { "type", "clip.setNotes" }, { "id", clip["id"] }, { "notes", notes }, { "action", "Import" } }));
         call (object ({ { "type", "clip.rename" }, { "id", clip["id"] }, { "name", part.name } }));
+
+        // UTAU's pitch bends: the clip's pitch curve, sung against flat notes (automatic pitch
+        // off), as they were drawn (vocal::pitchCurveFrom).
+        if (part.vocal && ! part.pitchCurve.empty())
+        {
+            juce::Array<juce::var> points;
+            for (const auto& [beat, cents] : part.pitchCurve)
+            {
+                points.add (beat * toBeats - clipStart);
+                points.add (cents);
+            }
+            call (object ({ { "type", "clip.setCurve" }, { "id", clip["id"] }, { "param", "pitch" }, { "points", points }, { "action", "Import" } }));
+            call (object ({ { "type", "vocal.setExpression" }, { "trackId", trackId }, { "strength", 0.0 } }));
+        }
     }
 
     endTurn();
