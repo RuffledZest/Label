@@ -2,7 +2,9 @@
 // plays what the MIDI inputs play; musical typing (Ctrl+K) turns the computer's keys into a
 // keyboard on that input; recording while typing writes the notes into a MIDI clip named after
 // the track, one undo step. The letter shortcuts wait while typing is on and work again after.
-// No microphone is opened: only MIDI is armed.
+// The selected (current) instrument track plays MIDI without arming, as in Logic: a new track at
+// once, another one when its header is clicked, and R records into it; Audio Settings' "Selected
+// track plays MIDI" turns that off (put back as found). No microphone is opened: only MIDI is armed.
 // Usage: node midi-input-test.mjs   (app running with the DevTools port)
 import { connect, sleep } from "./cdp.mjs";
 
@@ -37,11 +39,23 @@ const waitFor = async (fn, ms = 8000) => {
 };
 const statusText = () => app.evaluate(`document.querySelector('.musical-typing')?.textContent ?? null`);
 
+const userSetting = (await app.send({ type: "midi.settings" })).followSelection;
+await app.send({ type: "midi.set", followSelection: true });
+
 await app.send({ type: "project.new", discardChanges: true });
 await app.send({ type: "tempo.set", index: 0, bpm: 120 });
 const added = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
 check("an instrument track", added.ok);
 await sleep(500);
+
+// ---- The selected track plays without arming (the default) -------------------------------------
+check("a new instrument track is current and plays MIDI at once, unarmed",
+  await waitFor(async () => { const t = (await state()).tracks[0]; return t?.live === true && !t.armed; }), JSON.stringify((await state()).tracks[0]?.live));
+check("its header shows it's current", (await app.evaluate(`document.querySelector('.track-header')?.dataset.current ?? null`)) === "true");
+await app.send({ type: "midi.set", followSelection: false });
+check("with the setting off it doesn't", await waitFor(async () => (await state()).tracks[0]?.live === false));
+await app.send({ type: "midi.set", followSelection: true });
+check("and on again it does", await waitFor(async () => (await state()).tracks[0]?.live === true));
 
 // ---- Arm it from its header --------------------------------------------------------------------
 const arm = await rect(`.track-header .toggle-arm`);
@@ -93,7 +107,32 @@ await press("l", "KeyL", 76);
 
 const header = await rect(`.track-header .toggle-arm`);
 if (header) await click(header);
-check("disarming lets the inputs go", await waitFor(async () => (await state()).tracks[0]?.armed === false));
+check("disarming", await waitFor(async () => (await state()).tracks[0]?.armed === false));
+check("leaves it playing while it's the current track", (await state()).tracks[0]?.live === true);
+
+// ---- Another track: MIDI follows the click -----------------------------------------------------
+await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+check("a second track takes over the MIDI input",
+  await waitFor(async () => { const t = (await state()).tracks; return t[1]?.live === true && t[0]?.live === false; }),
+  JSON.stringify((await state()).tracks.map((t) => t.live)));
+const firstName = await rect(`.track-header .track-name`);
+if (firstName) await click(firstName);
+check("clicking the first track's header gives it back",
+  await waitFor(async () => { const t = (await state()).tracks; return t[0]?.live === true && t[1]?.live === false; }),
+  JSON.stringify((await state()).tracks.map((t) => t.live)));
+
+const rec2 = await app.send({ type: "transport.record" });
+check("R records the selected track with nothing armed", rec2.ok && rec2.recording, JSON.stringify(rec2));
+await sleep(500);
+await app.send({ type: "midi.note", note: 62, velocity: 0.8 });
+await sleep(300);
+await app.send({ type: "midi.note", note: 62, velocity: 0 });
+await sleep(300);
+await app.send({ type: "transport.record" });
+check("into a MIDI clip on that track only", await waitFor(async () => (await state()).tracks[0]?.clips.length === 1, 10000) && (await state()).tracks[1]?.clips.length === 0,
+  JSON.stringify((await state()).tracks.map((t) => t.clips.map((c) => c.notes?.map((n) => n.pitch)))));
+
+await app.send({ type: "midi.set", followSelection: userSetting });
 
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

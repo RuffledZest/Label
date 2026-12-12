@@ -62,6 +62,12 @@ export type Command =
   | { type: "midi.releaseAll" }
   /** The MIDI keyboards connected now, by name. */
   | { type: "midi.devices" }
+  /** The track the user is on (null: none). With followSelection on, an instrument track plays
+      the MIDI inputs and records while it's current, without being armed. */
+  | { type: "midi.setCurrentTrack"; id: Id | null }
+  | { type: "midi.settings" }
+  /** followSelection: the current instrument track plays MIDI (on by default, as in Logic). */
+  | { type: "midi.set"; followSelection?: boolean }
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
@@ -464,6 +470,8 @@ export type TrackState = {
   /** Audio tracks: armed to record their input. Instrument tracks: armed for MIDI (they play what
       MIDI keyboards and musical typing play, and record it). */
   armed?: boolean;
+  /** Instrument tracks: playing the MIDI inputs now (armed, or the current track). */
+  live?: boolean;
   monitor?: boolean;
   automation: TrackAutomation;
 };
@@ -637,6 +645,8 @@ export type Replies = {
   "voice.terms": VoiceTerms;
   "midi.devices": { devices: string[] };
   "project.exportMidi": { path?: string; cancelled?: boolean };
+  "midi.settings": { followSelection: boolean };
+  "midi.set": { followSelection: boolean };
   "project.credits": { voices: number; text: string };
   "app.saveText": { path?: string; cancelled?: boolean };
   "tempo.set": { tempos: ProjectState["tempos"] };

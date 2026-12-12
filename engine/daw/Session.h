@@ -31,6 +31,7 @@ namespace label
 class Session final : private juce::ValueTree::Listener,
                       private juce::AsyncUpdater,
                       private juce::Timer,
+                      private juce::ChangeListener,
                       private te::TransportControl::Listener
 {
 public:
@@ -192,6 +193,19 @@ private:
     };
     std::vector<LiveTake> recordingTakes;
     bool openedInputForArming = false; // closed again when nothing is armed
+
+    /** MIDI input (daw/MidiInput.h). Instrument tracks the user armed, and the track the user is
+        on (the UI's current track): with the "selected track plays MIDI" setting on (the
+        default), that one plays the MIDI inputs and records without being armed, as in Logic.
+        Neither is saved with the song. */
+    juce::Array<te::EditItemID> midiArmed;
+    te::EditItemID midiCurrent;
+    bool midiFollowsSelection() const;
+    /** Connects the MIDI inputs to exactly the armed tracks and the current one (if it follows). */
+    void syncMidiInput (bool evenWhileRecording = false);
+    /** Tracktion's device list changed (its MIDI inputs arrive a moment after start, keyboards
+        come and go): the merged input may be new, so connect it again. */
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void attachMeter();
     void detachMeter();
 
