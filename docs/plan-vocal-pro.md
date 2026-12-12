@@ -241,6 +241,30 @@ Runtime build now that its source is back.
     `tests/e2e/song-import-test.mjs` (UST, USTX into a song with clips, MIDI in 6/8, one undo
     step, it sings, a broken file).
 
+- **Step 8 (12 Dec 2026):** our own ONNX Runtime build, Windows.
+  - `tools/onnx/build-onnxruntime-windows.ps1` fetches the `v1.32.0` tag (shallow, with
+    submodules), refuses to build unless it is commit `fab30a4` (the one Microsoft's DLL names),
+    builds the shared library only (`--build_shared_lib --no_telemetry --targets onnxruntime`,
+    Release, `--parallel 2` for a 16 GB PC) and packs the headers, the DLL and import library,
+    `LICENSE`, `ThirdPartyNotices.txt`, `BUILD-INFO.txt` and `SHA256SUMS.txt` into one folder.
+    1.32 turns telemetry on by default in builds from source (its 1DS backend), so
+    `--no_telemetry` matters.
+  - `cmake --preset windows -DLABEL_ORT_BUILD=<that folder>` uses it; empty (the default, and CI)
+    keeps Microsoft's NuGet package. The helper's code is the same for both.
+  - Checked on the test PC: with telemetry off, ONNX Runtime's Windows environment uses its no-op
+    telemetry class. In the running voice helper, Microsoft's package registers the
+    "Microsoft.ML.ONNXRuntime" telemetry provider ({3a26b1ff-7484-7484-7484-15261f42614d}) and ours
+    doesn't (`logman query providers -pid`, sampled through a render); both register ONNX
+    Runtime's local logging provider ({929dd115-...}), which records only for a trace session
+    someone starts. The DiffSinger golden check (Adachi Rei DS, reference recorded with the
+    package) passes with ours: phoneme timing identical, pitch 11.9 cents from the reference
+    (33.6 allowed), loudness 0.63 dB; and with CHiAKi in English: timing identical, pitch 29.9
+    cents (52.3 allowed), loudness -0.26 dB.
+  - The library took about 30 minutes to configure and build with two parallel projects (its
+    test programs then build too unless `--targets` limits it). A second run reconfigured and rebuilt everything and
+    was stopped when the PC ran low on memory; the packed library is the first build's.
+  - Left: Linux and macOS scripts; deciding when releases switch to it.
+
 - **Step 9, the done-when (12 Dec 2026):** `tests/e2e/vocal-pro-test.mjs` runs it end to end: an
   OpenUtau file (USTX) with a Japanese and an English part and a tempo change at bar 3 imports as
   two vocal tracks with the voices it names (the synthetic test voices: `LabelTests
