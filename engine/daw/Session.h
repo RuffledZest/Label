@@ -202,6 +202,8 @@ private:
     juce::Array<te::EditItemID> midiArmed;
     te::EditItemID midiCurrent;
     bool midiFollowsSelection() const;
+    /** Recording over a MIDI clip: "merge" (the default) or "replace" (daw/MidiInput.h). */
+    juce::String midiRecordingMode() const;
     /** Connects the MIDI inputs to exactly the armed tracks and the current one (if it follows). */
     void syncMidiInput (bool evenWhileRecording = false);
     /** What was played on the MIDI inputs, recording or not (daw/MidiCapture.h). */

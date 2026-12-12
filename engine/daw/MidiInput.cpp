@@ -119,4 +119,22 @@ void releaseAll (te::Engine& engine)
         device->keyboardState.allNotesOff (1);
 }
 
+void setRecordingMode (te::Engine& engine, const juce::String& mode)
+{
+    if (auto* device = merged (engine))
+    {
+        // Tracktion's two switches (MidiInputDevice::addMidiAsTransaction): merge into an
+        // overlapping clip, or delete the recorded range before adding the new clip. Both off would
+        // make loop passes takes inside one clip, which Label can't show yet.
+        device->replaceExistingClips = mode == "replace";
+        device->mergeRecordings = ! device->replaceExistingClips;
+    }
+}
+
+juce::String recordingMode (te::Engine& engine)
+{
+    auto* device = merged (engine);
+    return device != nullptr && device->replaceExistingClips ? "replace" : "merge";
+}
+
 } // namespace label::midiinput

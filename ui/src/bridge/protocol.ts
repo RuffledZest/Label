@@ -69,8 +69,10 @@ export type Command =
   /** Capture MIDI: the latest take played on the MIDI inputs (recording or not) as a MIDI clip on
       each track that plays MIDI. Fails with code "nothingPlayed" or "noTrack". */
   | { type: "midi.capture" }
-  /** followSelection: the current instrument track plays MIDI (on by default, as in Logic). */
-  | { type: "midi.set"; followSelection?: boolean }
+  /** followSelection: the current instrument track plays MIDI (on by default, as in Logic).
+      recording: recording over a MIDI clip merges the new notes into it (the default) or replaces
+      the recorded stretch. */
+  | { type: "midi.set"; followSelection?: boolean; recording?: MidiRecordingMode }
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
@@ -643,14 +645,16 @@ export type VoiceTerms = {
   read: boolean;
 };
 
+export type MidiRecordingMode = "merge" | "replace";
+
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
   "voice.terms": VoiceTerms;
   "midi.devices": { devices: string[] };
   "project.exportMidi": { path?: string; cancelled?: boolean };
-  "midi.settings": { followSelection: boolean };
+  "midi.settings": { followSelection: boolean; recording: MidiRecordingMode };
   "midi.capture": { ids: Id[]; notes: number };
-  "midi.set": { followSelection: boolean };
+  "midi.set": { followSelection: boolean; recording: MidiRecordingMode };
   "project.credits": { voices: number; text: string };
   "app.saveText": { path?: string; cancelled?: boolean };
   "tempo.set": { tempos: ProjectState["tempos"] };

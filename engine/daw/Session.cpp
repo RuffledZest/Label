@@ -105,6 +105,7 @@ Session::Session (DawEngine& d, Emit e)
 
     // MIDI keyboards: Tracktion lists its MIDI inputs only after a rescan (daw/MidiInput.h).
     midiinput::prepare (d.getEngine());
+    midiinput::setRecordingMode (d.getEngine(), midiRecordingMode());
     d.getEngine().getDeviceManager().addChangeListener (this);
 
     // The chat panel's assistant: tools run through the same runner as ai.beginTurn/ai.call.
@@ -1076,7 +1077,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             syncMidiInput();
             triggerAsyncUpdate();
         }
-        return reply (ok ({ { "followSelection", midiFollowsSelection() } }));
+
+        if (type == "midi.set" && c.hasProperty ("recording"))
+        {
+            const auto mode = c["recording"].toString();
+            if (mode != "merge" && mode != "replace")
+                return reply (fail ("Recording over a clip either merges notes or replaces them."));
+
+            daw.getSettings().setValue ("midiRecording", mode);
+            daw.getSettings().saveIfNeeded();
+            midiinput::setRecordingMode (daw.getEngine(), mode);
+        }
+
+        return reply (ok ({ { "followSelection", midiFollowsSelection() }, { "recording", midiRecordingMode() } }));
     }
 
     if (type == "midi.devices")
@@ -3981,7 +3994,13 @@ void Session::playbackContextChanged()
 void Session::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     midiinput::prepare (daw.getEngine());
+    midiinput::setRecordingMode (daw.getEngine(), midiRecordingMode());
     syncMidiInput();
+}
+
+juce::String Session::midiRecordingMode() const
+{
+    return daw.getSettings().getValue ("midiRecording", "merge") == "replace" ? "replace" : "merge";
 }
 
 juce::var Session::captureMidi()

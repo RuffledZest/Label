@@ -29,6 +29,8 @@
   keeps what you play on a MIDI keyboard or with musical typing, and Capture MIDI turns the latest
   take into a MIDI clip on the selected (or armed) instrument track. Played along with the song,
   the notes land where you played them; played while stopped, they start at the playhead.
+- Recording MIDI over a MIDI clip merges the new notes into it, as before; Audio Settings → MIDI →
+  "Over a clip" can make it replace what was there instead.
 - **Musical typing** (Ctrl+K, or Edit → Musical Typing): the computer's keys play the selected (or
   armed) instrument tracks, A to K the white keys and W E T Y U O P the black ones; Z/X change the octave, C/V the
   velocity. The status bar shows it's on; letter shortcuts wait until it's off.
