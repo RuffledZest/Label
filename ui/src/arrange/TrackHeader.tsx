@@ -71,15 +71,21 @@ export function TrackHeader({
       </div>
 
       <div className="track-controls">
-        {(track.kind === "audio" || track.kind === "instrument") && (
+        {(track.kind === "audio" || track.kind === "instrument" || track.kind === "vocal") && (
           <button
             type="button"
             className="toggle toggle-arm"
             aria-pressed={!!track.armed}
             aria-label={`Arm ${track.name} for recording`}
-            data-live={track.kind === "instrument" && !track.armed && !!track.live}
+            data-live={track.kind !== "audio" && !track.armed && !!track.live}
             title={
-              track.kind === "instrument"
+              track.kind === "vocal"
+                ? track.armed
+                  ? "Armed: your MIDI keyboard (or musical typing, Ctrl+K) plays a tone for the notes, and R records them for the voice to sing"
+                  : track.live
+                    ? "Selected, so your MIDI keyboard and musical typing (Ctrl+K) play a tone for the notes, and R records them to sing. Click to keep it armed."
+                    : "Arm to play notes from a MIDI keyboard or musical typing (Ctrl+K), and to record them to sing"
+                : track.kind === "instrument"
                 ? track.armed
                   ? "Armed: plays your MIDI keyboard (or musical typing, Ctrl+K) and records it when you press Record (R)"
                   : track.live

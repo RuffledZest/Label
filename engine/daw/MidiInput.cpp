@@ -57,8 +57,18 @@ juce::StringArray deviceNames (te::Engine& engine)
 
 bool takesMidi (te::AudioTrack& track)
 {
-    // Vocal tracks sing rendered phrases, so a live note would be silent: not yet.
-    return instruments::kindOf (track) == "instrument" && ! sends::isBus (track);
+    // Vocal tracks play a stand-in tone for live notes (vocal/core/LiveTone.h).
+    const auto kind = instruments::kindOf (track);
+    return (kind == "instrument" || kind == "vocal") && ! sends::isBus (track);
+}
+
+std::vector<uint32_t> liveSources (te::Engine& engine)
+{
+    std::vector<uint32_t> sources;
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+        if (d != nullptr)
+            sources.push_back (d->getMPESourceID());
+    return sources;
 }
 
 bool isArmed (te::AudioTrack& track)

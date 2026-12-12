@@ -40,6 +40,32 @@ void VocalPlugin::applyToBuffer (const te::PluginRenderContext& fc)
         renderer.render (fc.editTime.getStart().inSeconds(), sampleRate.load(), *fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
     else
         renderer.renderAudition (sampleRate.load(), *fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
+
+    // Notes played live (the track is selected or armed for MIDI): a tone stands in for the voice,
+    // which can't sing a note before it's rendered. Only messages from the MIDI inputs: the
+    // track's own clips reach this plugin as MIDI too, and the voice sings those. Never in an
+    // export.
+    if (fc.isRendering)
+        return;
+
+    if (fc.bufferForMidiMessages != nullptr)
+    {
+        for (auto& m : *fc.bufferForMidiMessages)
+        {
+            if (! vocal::LiveTone::isLiveSource (m.mpeSourceID))
+                continue;
+
+            if (m.isNoteOn())
+                liveTone.noteOn (m.getNoteNumber(), m.getFloatVelocity());
+            else if (m.isNoteOff())
+                liveTone.noteOff (m.getNoteNumber());
+            else if (m.isAllNotesOff() || m.isAllSoundOff())
+                liveTone.allNotesOff();
+        }
+    }
+
+    liveTone.render (*fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples, sampleRate.load());
+    liveSounding.store (liveTone.sounding());
 }
 
 juce::File VocalPlugin::getVoiceFolder() const

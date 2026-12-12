@@ -28,9 +28,13 @@ void prepare (te::Engine&);
 /** The MIDI keyboards and controllers connected now, by name (not the merged input itself). */
 juce::StringArray deviceNames (te::Engine&);
 
-/** Instrument tracks take MIDI. (Vocal tracks sing rendered phrases, so a live note would be
-    silent there; audio tracks and buses don't take MIDI.) */
+/** Instrument and vocal tracks take MIDI (a vocal track plays a stand-in tone for live notes,
+    vocal/core/LiveTone.h, and records them as notes to sing); audio tracks and buses don't. */
 bool takesMidi (te::AudioTrack&);
+
+/** The sources Tracktion stamps on messages from the MIDI inputs (the merged input and each
+    keyboard), so a vocal track can tell live notes from its clips' (LiveTone::setLiveSources). */
+std::vector<uint32_t> liveSources (te::Engine&);
 
 bool isArmed (te::AudioTrack&);
 
