@@ -1,5 +1,6 @@
 #include "daw/ProjectFormat.h"
 #include "daw/Automation.h"
+#include "daw/ClipEdits.h"
 #include "daw/SongEnd.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
@@ -54,6 +55,14 @@ namespace
         set (c, "length", position.getLength().inSeconds());
         set (c, "offset", position.getOffset().inSeconds());
         set (c, "gainDb", clip.getGainDB());
+
+        // Only what differs from the defaults, so plain clips stay short.
+        const auto fades = clipedits::fadesOf (clip);
+        if (fades.in > 0)  set (c, "fadeIn", fades.in);
+        if (fades.out > 0) set (c, "fadeOut", fades.out);
+        if (fades.inCurve != te::AudioFadeCurve::linear)  set (c, "fadeInCurve", clipedits::nameOf (fades.inCurve));
+        if (fades.outCurve != te::AudioFadeCurve::linear) set (c, "fadeOutCurve", clipedits::nameOf (fades.outCurve));
+        if (clip.getIsReversed()) set (c, "reversed", true);
         return c;
     }
 
@@ -537,6 +546,10 @@ juce::Result migrate (juce::var& project)
         set (project, "version", 8);
     }
 
+    // v8 -> v9: audio clips' fades and reverse (all optional; absent = none, forwards).
+    if ((int) project["version"] == 8)
+        set (project, "version", 9);
+
     return juce::Result::ok();
 }
 
@@ -823,6 +836,21 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                     {
                         clip->getSourceFileReference().setToFile (source, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
                         clip->setGainDB ((float) number (c, "gainDb", 0.0));
+
+                        clipedits::Fades fades;
+                        fades.in = number (c, "fadeIn", 0.0);
+                        fades.out = number (c, "fadeOut", 0.0);
+                        fades.inCurve = clipedits::curveNamed (c["fadeInCurve"].toString()).value_or (te::AudioFadeCurve::linear);
+                        fades.outCurve = clipedits::curveNamed (c["fadeOutCurve"].toString()).value_or (te::AudioFadeCurve::linear);
+                        clipedits::setFades (*clip, fades, nullptr);
+
+                        // Reversing moves the offset to play the same stretch backwards; the
+                        // saved offset is already the reversed one, so it's put back.
+                        if (flag (c, "reversed", false))
+                        {
+                            clip->setIsReversed (true);
+                            clip->setOffset (offset);
+                        }
                     }
                 }
             }

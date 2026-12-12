@@ -36,10 +36,10 @@ export function loadPeaks(key: string): Promise<Peaks | null> {
  * Draws the part of the source between `fromSec` and `toSec` across the canvas width.
  * Each pixel column shows the min/max of all bins it covers.
  */
-export function drawPeaks(canvas: HTMLCanvasElement, peaks: Peaks, fromSec: number, toSec: number, colour: string) {
+export function drawPeaks(canvas: HTMLCanvasElement, peaks: Peaks, fromSec: number, toSec: number, colour: string, scale = 1) {
   const ctx = prepareCanvas(canvas);
   if (!ctx) return;
-  drawPeaksSpan(ctx, peaks, fromSec, toSec, 0, canvas.width, colour);
+  drawPeaksSpan(ctx, peaks, fromSec, toSec, 0, canvas.width, colour, scale);
 }
 
 /** Sizes a canvas to its CSS box (device pixels) and clears it. */
@@ -55,7 +55,7 @@ export function prepareCanvas(canvas: HTMLCanvasElement) {
 }
 
 /** Draws the source from `fromSec` to `toSec` between canvas columns x0 and x1 (device pixels). */
-export function drawPeaksSpan(ctx: CanvasRenderingContext2D, peaks: Peaks, fromSec: number, toSec: number, x0: number, x1: number, colour: string) {
+export function drawPeaksSpan(ctx: CanvasRenderingContext2D, peaks: Peaks, fromSec: number, toSec: number, x0: number, x1: number, colour: string, scale = 1) {
   const height = ctx.canvas.height;
   const width = x1 - x0;
   if (width <= 0) return;
@@ -76,8 +76,9 @@ export function drawPeaksSpan(ctx: CanvasRenderingContext2D, peaks: Peaks, fromS
       lo = Math.min(lo, peaks.data[b * 2]);
       hi = Math.max(hi, peaks.data[b * 2 + 1]);
     }
-    const top = mid - hi * mid;
-    const bottom = mid - lo * mid;
+    // Clip gain scales the drawing (a clipped peak stops at the edge).
+    const top = mid - Math.min(1, hi * scale) * mid;
+    const bottom = mid - Math.max(-1, lo * scale) * mid;
     ctx.fillRect(x, top, 1, Math.max(1, bottom - top));
   }
 }

@@ -6,6 +6,7 @@
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
 #include "daw/SongEnd.h"
+#include "daw/ClipEdits.h"
 #include "daw/Tempo.h"
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
@@ -1119,6 +1120,33 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                          { "outputMs", r.outputMs }, { "totalMs", r.median() + r.outputMs }, { "notes", each } }));
         });
         return;
+    }
+
+    if (type == "editing.settings" || type == "editing.set")
+    {
+        auto& settings = daw.getSettings();
+
+        if (type == "editing.set")
+        {
+            if (c.hasProperty ("normalizeDb"))
+            {
+                const auto db = number (c["normalizeDb"], 1.0);
+                if (! (db >= -60.0 && db <= 0.0))
+                    return reply (fail ("Normalize to a peak between -60 and 0 dB."));
+                settings.setValue ("normalizeDb", db);
+            }
+
+            if (c.hasProperty ("autoCrossfade")) settings.setValue ("autoCrossfade", (bool) c["autoCrossfade"]);
+            if (c.hasProperty ("edgeFades"))     settings.setValue ("edgeFades", (bool) c["edgeFades"]);
+
+            settings.saveIfNeeded();
+            syncClipEdits();
+            triggerAsyncUpdate();
+        }
+
+        const auto behaviour = clipBehaviour();
+        return reply (ok ({ { "autoCrossfade", behaviour.autoCrossfade }, { "edgeFades", behaviour.edgeFades },
+                            { "normalizeDb", normalizeTargetDb() } }));
     }
 
     if (type == "midi.settings" || type == "midi.set")
@@ -2735,6 +2763,76 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (ok());
         }
 
+        if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse")
+        {
+            auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
+
+            if (wave == nullptr || takes::folderIdOf (*wave).isNotEmpty())
+                return reply (fail ("Only audio clips have fades, gain and reverse."));
+
+            if (type == "clip.setFades")
+            {
+                auto fades = clipedits::fadesOf (*wave);
+
+                if (c.hasProperty ("fadeIn"))  fades.in = juce::jmax (0.0, number (c["fadeIn"], 0.0));
+                if (c.hasProperty ("fadeOut")) fades.out = juce::jmax (0.0, number (c["fadeOut"], 0.0));
+
+                for (auto [key, curve] : { std::pair<const char*, te::AudioFadeCurve::Type*> { "fadeInCurve", &fades.inCurve },
+                                           std::pair<const char*, te::AudioFadeCurve::Type*> { "fadeOutCurve", &fades.outCurve } })
+                {
+                    if (! c.hasProperty (key))
+                        continue;
+
+                    const auto named = clipedits::curveNamed (c[key].toString());
+                    if (! named.has_value())
+                        return reply (fail ("A fade's curve is linear, convex, concave or s."));
+
+                    *curve = *named;
+                }
+
+                beginEdit (c["action"].isString() ? c["action"].toString() : juce::String ("Fade"));
+                clipedits::setFades (*wave, fades, &undo());
+                syncClipEdits();
+
+                const auto now = clipedits::fadesOf (*wave);
+                return reply (ok ({ { "fadeIn", now.in }, { "fadeOut", now.out } }));
+            }
+
+            if (type == "clip.setGain")
+            {
+                if (! c.hasProperty ("gainDb"))
+                    return reply (fail ("Say the clip's gain in dB (gainDb)."));
+
+                beginEdit ("Clip Gain");
+                wave->setGainDB ((float) juce::jlimit (-100.0, 24.0, number (c["gainDb"], 0.0)));
+                return reply (ok ({ { "gainDb", wave->getGainDB() } }));
+            }
+
+            if (type == "clip.normalize")
+            {
+                const auto target = c.hasProperty ("peakDb") ? number (c["peakDb"], 1.0) : normalizeTargetDb();
+
+                if (! (target >= -60.0 && target <= 0.0))
+                    return reply (fail ("Normalize to a peak between -60 and 0 dB."));
+
+                // Reads the part of the file the clip plays (a long clip takes a moment).
+                const auto peak = clipedits::peakDb (*wave);
+
+                if (! peak.has_value())
+                    return reply (fail ("The clip is silent, or its file can't be read: there's nothing to normalize."));
+
+                beginEdit ("Normalize");
+                wave->setGainDB ((float) clipedits::normalizeGain (*peak, target));
+                return reply (ok ({ { "gainDb", wave->getGainDB() }, { "peakDb", *peak } }));
+            }
+
+            // clip.reverse: Tracktion plays a reversed copy of the file, made in the background.
+            const auto reversed = c.hasProperty ("reversed") ? (bool) c["reversed"] : ! wave->getIsReversed();
+            beginEdit ("Reverse Clip");
+            wave->setIsReversed (reversed);
+            return reply (ok ({ { "reversed", wave->getIsReversed() } }));
+        }
+
         if (type == "clip.move")
         {
             beginEdit ("Move Clip");
@@ -2770,7 +2868,16 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 beginEdit ("Split Clip");
 
                 if (auto* newClip = track->splitClip (*clip, at))
+                {
+                    // The cut has no fade of its own on either side (the left keeps its fade-in,
+                    // the right its fade-out).
+                    auto* left = dynamic_cast<te::AudioClipBase*> (clip);
+                    auto* right = dynamic_cast<te::AudioClipBase*> (newClip);
+                    if (left != nullptr && right != nullptr)
+                        clipedits::afterSplit (*left, *right, &undo());
+
                     return reply (ok ({ { "id", idOf (*newClip) } }));
+                }
             }
 
             return reply (fail ("Couldn't split the clip."));
@@ -2958,6 +3065,7 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
 void Session::startExport (const Exporter::Settings& settings, const juce::File& target, Reply reply)
 {
     emit ("export.progress", object ({ { "progress", 0.0 } }));
+    syncClipEdits(); // a fade set just now plays in the export
 
     // Vocals still rendering would export as silence: wait for them first (the UI stays
     // responsive; checked every 100 ms). DiffSinger phrases sung as drafts while editing are
@@ -3824,6 +3932,7 @@ juce::var Session::snapshot()
                 continue;
 
             const auto pos = wave->getPosition();
+            const auto fades = clipedits::fadesOf (*wave);
             bool peaksReady = false;
             const auto peakKey = peaks.request (wave->getSourceFileReference().getFile(), project->getCacheFolder(), peaksReady);
 
@@ -3835,6 +3944,14 @@ juce::var Session::snapshot()
                                  { "offset", pos.getOffset().inSeconds() },
                                  { "sourceLength", wave->getSourceLength().inSeconds() },
                                  { "gainDb", wave->getGainDB() },
+                                 { "fadeIn", fades.in },
+                                 { "fadeOut", fades.out },
+                                 { "fadeInCurve", clipedits::nameOf (fades.inCurve) },
+                                 { "fadeOutCurve", clipedits::nameOf (fades.outCurve) },
+                                 // What plays: a crossfade over an overlap, or the anti-click fade.
+                                 { "playedFadeIn", wave->getFadeIn().inSeconds() },
+                                 { "playedFadeOut", wave->getFadeOut().inSeconds() },
+                                 { "reversed", wave->getIsReversed() },
                                  { "missing", ! wave->getSourceFileReference().getFile().existsAsFile() },
                                  { "peaks", object ({ { "key", peakKey }, { "ready", peaksReady } }) } }));
         }
@@ -3999,6 +4116,7 @@ void Session::handleAsyncUpdate()
     pluginWindows.closeOrphans();
     updateVocals();
     songend::sync (project->getEdit());
+    syncClipEdits();
 
     const auto state = snapshot();
     const auto text = juce::JSON::toString (state, true);
@@ -4101,6 +4219,28 @@ void Session::changeListenerCallback (juce::ChangeBroadcaster*)
     midiinput::setQuantise (daw.getEngine(), midiQuantise());
     vocal::LiveTone::setLiveSources (midiinput::liveSources (daw.getEngine())); // keyboards come and go
     syncMidiInput();
+}
+
+clipedits::Behaviour Session::clipBehaviour() const
+{
+    auto& settings = daw.getSettings();
+    return { settings.getBoolValue ("autoCrossfade", true), settings.getBoolValue ("edgeFades", true) };
+}
+
+double Session::normalizeTargetDb() const
+{
+    return juce::jlimit (-60.0, 0.0, daw.getSettings().getDoubleValue ("normalizeDb", clipedits::defaultNormalizeDb));
+}
+
+void Session::syncClipEdits()
+{
+    const auto behaviour = clipBehaviour();
+
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+        for (auto* clip : track->getClips())
+            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
+                if (takes::folderIdOf (*wave).isEmpty()) // a comp's joins have fades of their own
+                    clipedits::sync (*wave, behaviour);
 }
 
 juce::String Session::midiQuantise() const

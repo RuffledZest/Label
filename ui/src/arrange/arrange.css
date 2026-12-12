@@ -1226,3 +1226,136 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* Audio clips: fades, gain and the clip menu (arranging step 1). */
+.clip-fades {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.clip-fade-area {
+  fill: rgb(0 0 0 / 0.28);
+}
+
+.clip-fade-line {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.8);
+  stroke-width: 1;
+}
+
+.clip[data-reversed="true"] .clip-wave:not(.clip-voice) {
+  transform: scaleX(-1);
+}
+
+.clip-fade-handle {
+  position: absolute;
+  top: 1px;
+  z-index: 3;
+  width: 9px;
+  height: 9px;
+  margin-left: -4px;
+  margin-right: -4px;
+  border-radius: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+  cursor: ew-resize;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+  touch-action: none;
+}
+
+/* At the very edge, the handle sits inside the clip. */
+.clip-fade-handle[data-edge="in"][data-active="false"] { margin-left: 1px; }
+.clip-fade-handle[data-edge="out"][data-active="false"] { margin-right: 1px; }
+
+.clip:hover .clip-fade-handle,
+.clip[data-selected="true"] .clip-fade-handle,
+.clip-fade-handle[data-active="true"],
+.clip-fade-handle:focus-visible {
+  opacity: 1;
+}
+
+.clip-fade-handle:focus-visible,
+.clip-gain:focus-visible {
+  outline: 2px solid var(--accent, var(--text));
+  outline-offset: 1px;
+}
+
+.clip-tools {
+  position: absolute;
+  top: 1px;
+  right: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.clip:hover .clip-tools,
+.clip[data-selected="true"] .clip-tools,
+.clip-tools:focus-within {
+  opacity: 1;
+}
+
+.clip-gain {
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  color: var(--text);
+  background: rgb(0 0 0 / 0.35);
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+/* A gain other than 0 dB always shows, so a quiet or boosted clip reads at a glance. */
+.clip:not(:hover):not([data-selected="true"]) .clip-tools:has(.clip-gain[data-set="true"]) {
+  opacity: 1;
+}
+
+.clip:not(:hover):not([data-selected="true"]) .clip-tools .clip-menu-button {
+  visibility: hidden;
+}
+
+.clip-gain-input {
+  width: 3.5rem;
+  height: 15px;
+  padding: 0 4px;
+  border: 1px solid var(--text);
+  border-radius: 3px;
+  font: inherit;
+  font-size: 0.625rem;
+  color: var(--text);
+  background: var(--surface-1);
+}
+
+.clip-menu-button {
+  width: 16px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  font-size: 0.625rem;
+  line-height: 15px;
+  color: var(--text);
+  background: rgb(0 0 0 / 0.35);
+  cursor: pointer;
+}
+
+.clip-menu-button:hover,
+.clip-menu-button[aria-expanded="true"] {
+  background: rgb(0 0 0 / 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clip-fade-handle,
+  .clip-tools {
+    transition: none;
+  }
+}

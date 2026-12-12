@@ -3,6 +3,7 @@ import { on, send } from "../bridge/client";
 import type { AudioOptions, Command } from "../bridge/protocol";
 
 import { Dialog } from "../components/Dialog";
+import { EditingSettings } from "./EditingSettings";
 import { MidiSettings } from "./MidiSettings";
 import { DRIVERS, system } from "./system";
 import "./settings.css";
@@ -11,13 +12,20 @@ const SYSTEM = "__system__";
 
 const kHz = (rate: number) => `${(rate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
 
-export function AudioSettings({ onClose, initialTab = "audio" }: { onClose: () => void; initialTab?: "audio" | "midi" }) {
+type Tab = "audio" | "midi" | "editing";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "audio", label: "Audio" },
+  { id: "midi", label: "MIDI" },
+  { id: "editing", label: "Editing" },
+];
+
+export function AudioSettings({ onClose, initialTab = "audio" }: { onClose: () => void; initialTab?: Tab }) {
   const [options, setOptions] = useState<AudioOptions | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  /** Audio (devices, buffer) or MIDI (keyboards, recording, quantize, key to sound). */
-  const [tab, setTab] = useState<"audio" | "midi">(initialTab);
+  /** Audio (devices, buffer), MIDI (keyboards, recording, quantize, key to sound) or Editing (fades, normalize). */
+  const [tab, setTab] = useState<Tab>(initialTab);
 
   const refresh = useCallback(async () => {
     const reply = await send({ type: "audio.options" });
@@ -60,11 +68,12 @@ export function AudioSettings({ onClose, initialTab = "audio" }: { onClose: () =
             onKeyDown={(e) => {
               if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
                 e.preventDefault();
-                setTab((t) => (t === "audio" ? "midi" : "audio"));
+                const step = e.key === "ArrowRight" ? 1 : TABS.length - 1;
+                setTab((t) => TABS[(TABS.findIndex((x) => x.id === t) + step) % TABS.length].id);
               }
             }}
           >
-            {(["audio", "midi"] as const).map((t) => (
+            {TABS.map(({ id: t, label }) => (
               <button
                 key={t}
                 type="button"
@@ -75,12 +84,16 @@ export function AudioSettings({ onClose, initialTab = "audio" }: { onClose: () =
                 tabIndex={tab === t ? 0 : -1}
                 onClick={() => setTab(t)}
               >
-                {t === "audio" ? "Audio" : "MIDI"}
+                {label}
               </button>
             ))}
           </div>
 
-          {tab === "midi" ? (
+          {tab === "editing" ? (
+            <div className="settings-panel" role="tabpanel" id="settings-panel-editing" aria-labelledby="settings-tab-editing">
+              <EditingSettings onError={setError} />
+            </div>
+          ) : tab === "midi" ? (
             <div className="settings-panel" role="tabpanel" id="settings-panel-midi" aria-labelledby="settings-tab-midi">
               <MidiSettings onError={setError} />
             </div>

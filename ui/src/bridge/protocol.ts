@@ -72,6 +72,8 @@ export type Command =
       the MIDI inputs and records while it's current, without being armed. */
   | { type: "midi.setCurrentTrack"; id: Id | null }
   | { type: "midi.settings" }
+  | { type: "editing.settings" }
+  | ({ type: "editing.set" } & Partial<EditingSettings>)
   /** Capture MIDI: the latest take played on the MIDI inputs (recording or not) as a MIDI clip on
       each track that plays MIDI. Fails with code "nothingPlayed" or "noTrack". */
   | { type: "midi.capture" }
@@ -202,6 +204,13 @@ export type Command =
   | { type: "clip.move"; moves: ClipMove[] }
   | { type: "clip.trim"; id: Id; start: number; length: number; offset: number }
   | { type: "clip.split"; id: Id; time: number }
+  /** Audio clips: the user's fades (seconds) and curves; what's left out stays. One undo step. */
+  | { type: "clip.setFades"; id: Id; fadeIn?: number; fadeOut?: number; fadeInCurve?: FadeCurve; fadeOutCurve?: FadeCurve; action?: string }
+  | { type: "clip.setGain"; id: Id; gainDb: number }
+  /** Sets the clip's gain so its loudest sample reaches peakDb (default: the Editing setting). */
+  | { type: "clip.normalize"; id: Id; peakDb?: number }
+  /** Plays the clip backwards (reversed: true), forwards (false), or the other way (absent). */
+  | { type: "clip.reverse"; id: Id; reversed?: boolean }
   // The selection commands take one clip (id) or several (ids), always as one undo step.
   | ({ type: "clip.delete" } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
@@ -335,8 +344,30 @@ export type AudioClipState = ClipBase & {
   /** Full length of the source file; trims can't go past it. */
   sourceLength: number;
   gainDb: number;
+  /** The user's fades (seconds) and their curves. */
+  fadeIn: number;
+  fadeOut: number;
+  fadeInCurve: FadeCurve;
+  fadeOutCurve: FadeCurve;
+  /** What plays: a crossfade over an overlapping clip, or the short anti-click fade. */
+  playedFadeIn: number;
+  playedFadeOut: number;
+  /** Plays backwards. */
+  reversed: boolean;
   missing: boolean;
   peaks: { key: string; ready: boolean };
+};
+
+export type FadeCurve = "linear" | "convex" | "concave" | "s";
+
+/** Arranging behaviour (Settings → Editing), kept with the app, not the song. */
+export type EditingSettings = {
+  /** Overlapping audio clips on a track crossfade over the overlap. */
+  autoCrossfade: boolean;
+  /** Every audio clip's edges fade over 5 ms, so cuts never click. */
+  edgeFades: boolean;
+  /** Normalize's target peak, dBFS. */
+  normalizeDb: number;
 };
 
 /** A note. Times are in beats from the clip's content start (before offset).
@@ -673,6 +704,12 @@ export type Replies = {
   "midi.setDeviceEnabled": MidiDevices;
   "project.exportMidi": { path?: string; cancelled?: boolean };
   "midi.settings": MidiSettings;
+  "editing.settings": EditingSettings;
+  "editing.set": EditingSettings;
+  "clip.setFades": { fadeIn: number; fadeOut: number };
+  "clip.setGain": { gainDb: number };
+  "clip.normalize": { gainDb: number; peakDb: number };
+  "clip.reverse": { reversed: boolean };
   "midi.capture": { ids: Id[]; notes: number };
   "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };
   "midi.set": MidiSettings;
