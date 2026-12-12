@@ -701,8 +701,19 @@ void TrackRenderer::audition (std::shared_ptr<const PhraseSinger> singer, Phrase
         const auto pitch = notes.front().pitch;
         const auto seconds = notes.back().end - notes.front().start;
 
-        juce::Timer::callAfterDelay (toneAfterMs, [shared = core, id, pitch, seconds]
+        // JUCE's timer thread can fire a new timer early (it counts time that passed before the
+        // timer was added), so the tone checks the clock and waits out what's left.
+        const auto due = juce::Time::getMillisecondCounterHiRes() + toneAfterMs;
+        auto tone = std::make_shared<std::function<void()>>();
+        *tone = [shared = core, id, pitch, seconds, due, weak = std::weak_ptr<std::function<void()>> (tone)]
         {
+            if (const auto left = due - juce::Time::getMillisecondCounterHiRes(); left > 1)
+            {
+                if (auto again = weak.lock())
+                    juce::Timer::callAfterDelay ((int) std::ceil (left), [again] { (*again)(); });
+                return;
+            }
+
             const std::scoped_lock sl (shared->lock);
 
             if (shared->owner != nullptr && id == shared->auditionRequested && shared->auditionReadyId != id)
@@ -712,7 +723,8 @@ void TrackRenderer::audition (std::shared_ptr<const PhraseSinger> singer, Phrase
                 shared->auditionToneSeconds = seconds;
                 shared->owner->triggerAsyncUpdate();
             }
-        });
+        };
+        juce::Timer::callAfterDelay (toneAfterMs, [tone] { (*tone)(); });
     }
 
     engine->getAuditionPool().addJob ([shared = core, singer = std::move (singer), notes = std::move (notes), id, quick, key,
