@@ -16,10 +16,10 @@ namespace
     {
         file.deleteFile();
         juce::WavAudioFormat wav;
-        std::unique_ptr<juce::OutputStream> out (file.createOutputStream().release());
-        std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (out.get(), rate, 1, 32, {}, 0));
+        std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (32)
+                                                       .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
         REQUIRE (writer != nullptr);
-        out.release();
 
         juce::AudioBuffer<float> buffer (1, (int) (totalSeconds * rate));
         buffer.clear();
@@ -89,7 +89,8 @@ TEST_CASE ("fades: the user's lengths stay inside the clip; edge fades and cross
     CHECK (clip->getFadeIn().inSeconds() == 0);
     CHECK_FALSE (clip->getAutoCrossfade());
 
-    // The user's fades, longer than the clip together: both shrink in proportion.
+    // The user's fades, longer than the clip together: each is held to the clip's length (3 s
+    // becomes 2 s), then both shrink in proportion (2 + 1 -> 4/3 + 2/3).
     clipedits::Fades f;
     f.in = 3.0;
     f.out = 1.0;
@@ -97,11 +98,11 @@ TEST_CASE ("fades: the user's lengths stay inside the clip; edge fades and cross
     clipedits::setFades (*clip, f, nullptr);
     const auto stored = clipedits::fadesOf (*clip);
     CHECK (stored.in + stored.out == doctest::Approx (2.0));
-    CHECK (stored.in == doctest::Approx (1.5));
+    CHECK (stored.in == doctest::Approx (4.0 / 3.0));
     CHECK (stored.outCurve == te::AudioFadeCurve::sCurve);
 
     clipedits::sync (*clip, {});
-    CHECK (clip->getFadeIn().inSeconds() == doctest::Approx (1.5));
+    CHECK (clip->getFadeIn().inSeconds() == doctest::Approx (4.0 / 3.0));
     CHECK (clip->getFadeOutType() == te::AudioFadeCurve::sCurve);
 
     // Undo puts the user's value back in one step.
@@ -110,7 +111,7 @@ TEST_CASE ("fades: the user's lengths stay inside the clip; edge fades and cross
     clipedits::setFades (*clip, { 0.25, 0.25 }, &um);
     CHECK (clipedits::fadesOf (*clip).in == doctest::Approx (0.25));
     um.undo();
-    CHECK (clipedits::fadesOf (*clip).in == doctest::Approx (1.5));
+    CHECK (clipedits::fadesOf (*clip).in == doctest::Approx (4.0 / 3.0));
 }
 
 TEST_CASE ("a split leaves no fade at the cut")

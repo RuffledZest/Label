@@ -147,7 +147,7 @@ notes = [...(track?.clips[0]?.notes ?? [])].sort((a, b) => a.start - b.start);
 check("the vocal track, its voice and its lyrics come back",
       track?.vocal?.voice?.name === "Label Test Voice" && notes.map((n) => n.lyric).join(" ") === "さ mo ら さ", notes.map((n) => n.lyric).join(" "));
 const json = JSON.parse(fs.readFileSync(path.join(bundle, "project.json"), "utf8"));
-check("project.json is version 8 with a vocal track", json.version === 8 && json.tracks[0].kind === "vocal" && json.tracks[0].voice === voice);
+check("project.json is version 9 with a vocal track", json.version === 9 && json.tracks[0].kind === "vocal" && json.tracks[0].voice === voice);
 
 await app.screenshot(path.join(scratch, "vocal-test.png"));
 await app.send({ type: "project.new", discardChanges: true });

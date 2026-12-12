@@ -131,7 +131,7 @@ TEST_CASE ("tempo map: saved and opened; a version 7 song's one tempo becomes th
     CHECK (tempo::add (edit, 16.5, 72.0).isEmpty());
 
     const auto json = format::write (edit, temp.dir);
-    CHECK ((int) json["version"] == 8);
+    CHECK ((int) json["version"] >= 8); // the tempo map arrived in version 8
     REQUIRE (json["tempo"]["changes"].size() == 3);
     CHECK ((double) json["tempo"]["changes"][2]["beat"] == doctest::Approx (16.5));
     CHECK_FALSE (json["tempo"].hasProperty ("bpm"));
