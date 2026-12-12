@@ -24,6 +24,7 @@ target_sources(LabelTests PRIVATE
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
     unit/SongEndTests.cpp
+    unit/ClipEditsTests.cpp
     unit/TestVoice.cpp
     unit/DiffSingerInputsTests.cpp
     unit/DiffSingerVoiceTests.cpp
@@ -65,6 +66,7 @@ target_sources(LabelTests PRIVATE
     ${CMAKE_SOURCE_DIR}/engine/daw/Exporter.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Instruments.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Sends.cpp
+    ${CMAKE_SOURCE_DIR}/engine/daw/ClipEdits.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/SongEnd.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/Tempo.cpp
     ${CMAKE_SOURCE_DIR}/engine/daw/PeakCache.cpp

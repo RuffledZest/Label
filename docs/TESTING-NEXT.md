@@ -4,6 +4,25 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Arranging step 1: fades, gain, Normalize, Reverse (12 Dec): try it
+
+Import any song or loop from the test audio folder.
+
+- [ ] **Fades:** hover an audio clip: small squares appear at its top corners. Drag one inwards:
+      the fade is drawn on the clip and you hear it. Ctrl+Z takes it back.
+- [ ] **Curves:** the ▾ at the clip's top right: Fade in / Fade out with Linear, Convex (fast),
+      Concave (slow), S-curve. Do they sound like the shapes drawn?
+- [ ] **Gain:** drag the "0.0 dB" badge up or down (Shift: finer), or double-click it and type.
+      The waveform grows and shrinks with it.
+- [ ] **Normalize** (▾ menu): the clip peaks at -1 dB; the status line says by how much it moved.
+- [ ] **Reverse** (▾ menu): plays backwards after a moment (a reversed copy is made in the background);
+      the waveform is mirrored.
+- [ ] **Crossfades:** drag one clip so it overlaps another on the same track: the overlap
+      crossfades. Settings (Ctrl+,) → Editing turns that and the 5 ms anti-click edge fades off.
+- [ ] Save, close and reopen the song: fades, curves, gain and reverse are all still there.
+
+Defaults chosen as recommended in docs/plan-arrange.md (decision 2); each has a setting.
+
 ## Playing in from a keyboard (12 Dec, PRs #72 and #76-#80): try it
 
 Musical typing (Ctrl+K) stands in for a MIDI keyboard everywhere below; a real one works the same.

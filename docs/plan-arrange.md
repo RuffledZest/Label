@@ -1,4 +1,4 @@
-# Arranging and editing: plan (draft, 12 Dec 2026)
+# Arranging and editing: plan (12 Dec 2026)
 
 The stage after Vocal Pro in the order decided on 8 Dec (`docs/plan-m7.md` "Decided": "arranging
 and editing: tempo/time-signature changes along the song, folder tracks and groups, crossfades,
@@ -7,7 +7,7 @@ Editing should work the way people coming from any studio DAW expect. Tempo chan
 were brought forward into Vocal Pro (step 6, done). This draft also carries the v1 editing items
 `docs/feature-spec.md` lists that aren't built yet (fades, normalize, reverse, templates).
 
-Nothing here is started. The decisions at the end are the owner's.
+Step 1 is built (#86); the decisions at the end were taken on 12 Dec 2026.
 
 ## What's there today
 
@@ -28,7 +28,8 @@ Nothing here is started. The decisions at the end are the owner's.
 
 ## Steps (recommended order)
 
-1. **Fades, clip gain, normalize, reverse** (audio clips; the v1 gaps first).
+1. **Fades, clip gain, normalize, reverse** (audio clips; the v1 gaps first). *Built 12 Dec
+   (branch pc/arrange-fades), with the recommended defaults below, each a setting.*
    - Fade handles at a clip's top corners: drag for length, right-click for the curve (linear,
      convex, concave, S). Overlapping audio clips on one track crossfade over their overlap.
    - A gain handle on the clip (drag up/down; double-click to type dB); the waveform follows it.
@@ -59,7 +60,18 @@ Nothing here is started. The decisions at the end are the owner's.
 Time-stretch and pitch-shift of audio clips are left out on purpose. They're the hardest engine
 work (warp markers, quality) and deserve a stage of their own, after the mixer.
 
-## Decisions for the owner
+## Decided (12 Dec 2026)
+
+All five as recommended:
+
+1. The steps in the order listed (fades and gain first).
+2. The behaviour defaults below, each with a setting (step 1 ships them).
+3. Folder tracks sum: a folder is a bus, and its fader turns its whole section up or down.
+4. Time-stretch and pitch-shift get a stage of their own, after the mixer. Until then audio clips
+   play as recorded, loops included (#93).
+5. The key-command editor comes in this stage, with "reset to defaults".
+
+## Decisions as they were put
 
 1. **Order of the steps** above (fades and gain first because they're v1 gaps), or time
    signatures first. Recommendation: as listed.

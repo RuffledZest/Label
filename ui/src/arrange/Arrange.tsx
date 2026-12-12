@@ -516,6 +516,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                   onPreview={showPreview}
                   onCommit={commit}
                   onOpen={onOpenEditor}
+                  onNotice={onNotice}
                 />
               ))}
               {track.kind === "audio" && track.armed && (

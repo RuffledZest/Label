@@ -5,6 +5,7 @@ import { drawNotes } from "./notes";
 import { clipBeats, type Grid } from "./time";
 import { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } from "./peaks";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
+import { ClipAudioTools } from "./ClipAudioTools";
 
 /** What a drag would do if released now. */
 export type ClipEdit = {
@@ -46,6 +47,8 @@ type Props = {
   onCommit: (edit: ClipEdit, kind: "move" | "trim") => void;
   /** Double-click a MIDI clip to edit its notes, a take folder to comp its takes. */
   onOpen?: (id: string) => void;
+  /** A message for the status line (an audio clip's menu: Normalize's result, or why it failed). */
+  onNotice?: (message: string) => void;
 };
 
 const EDGE_PX = 8;          // grab zone for trimming
@@ -90,12 +93,15 @@ export function Clip(props: Props) {
       if (cancelled || !peaks || !canvasRef.current) return;
       const from = shown.offset + visibleFrom / pxPerSecond;
       const to = shown.offset + visibleTo / pxPerSecond;
-      drawPeaks(canvasRef.current, peaks, from, to, "rgb(255 255 255 / 0.62)");
+      const scale = Math.pow(10, (audio.gainDb ?? 0) / 20);
+      // A reversed clip plays its file backwards from the end: draw that stretch, mirrored (CSS).
+      if (audio.reversed) drawPeaks(canvasRef.current, peaks, audio.sourceLength - to, audio.sourceLength - from, "rgb(255 255 255 / 0.62)", scale);
+      else drawPeaks(canvasRef.current, peaks, from, to, "rgb(255 255 255 / 0.62)", scale);
     });
     return () => {
       cancelled = true;
     };
-  }, [audio?.peaks.key, audio?.peaks.ready, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
+  }, [audio?.peaks.key, audio?.peaks.ready, audio?.gainDb, audio?.reversed, audio?.sourceLength, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
 
   // Take folders: the comp, each segment from its take's waveform.
   const compKey = folder ? JSON.stringify([folder.comp, folder.takes.map((t) => [t.id, t.peaks.key, t.peaks.ready, t.start, t.offset])]) : "";
@@ -217,6 +223,7 @@ export function Clip(props: Props) {
       data-kind={clip.kind}
       data-dragging={preview !== null}
       data-narrow={width <= EDGE_PX * 4}
+      data-reversed={audio?.reversed ?? false}
       style={{ transform: `translate(${left}px, ${laneShift}px)`, width, "--clip-colour": colour } as React.CSSProperties}
       aria-label={label}
       onPointerDown={(e) => {
@@ -293,6 +300,9 @@ export function Clip(props: Props) {
       )}
       {canvasWidth > 0 && (
         <canvas ref={canvasRef} className="clip-wave" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
+      )}
+      {audio && width > EDGE_PX * 4 && (
+        <ClipAudioTools clip={audio} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} />
       )}
     </div>
   );

@@ -50,6 +50,10 @@
          change at beat 0 (the song's starting tempo), then jumps to a new tempo at later beats.
          It replaces "tempo": { "bpm" } (migrated to a one-entry list). The bump keeps older
          builds, which would play the whole song at one tempo, from opening newer songs.
+      9  Audio clips' fades and reverse (arranging step 1): "fadeIn", "fadeOut" (seconds, the
+         user's own; absent = 0), "fadeInCurve", "fadeOutCurve" ("linear" | "convex" | "concave"
+         | "s"; absent = linear), "reversed" (absent = false). Nothing to convert; the bump keeps
+         older builds, which would play them without fades and forwards, from opening newer songs.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -60,7 +64,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 8;
+constexpr int currentVersion = 9;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

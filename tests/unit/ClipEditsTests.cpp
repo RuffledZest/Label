@@ -1,0 +1,224 @@
+#include "TestHelpers.h"
+#include "daw/ClipEdits.h"
+#include "daw/Exporter.h"
+#include "daw/Project.h"
+#include "daw/ProjectFormat.h"
+
+using namespace label;
+using namespace label::test;
+
+namespace
+{
+    constexpr double rate = 48000.0;
+
+    /** A 48 kHz mono 32-bit float WAV: a 220 Hz sine at 0.5 for `loudSeconds`, then silence. */
+    juce::File writeHalfLoud (const juce::File& file, double loudSeconds, double totalSeconds)
+    {
+        file.deleteFile();
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (32)
+                                                       .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+        REQUIRE (writer != nullptr);
+
+        juce::AudioBuffer<float> buffer (1, (int) (totalSeconds * rate));
+        buffer.clear();
+        for (int i = 0; i < (int) (loudSeconds * rate); ++i)
+            buffer.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 220.0 * i / rate));
+
+        writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
+        return file;
+    }
+
+    te::WaveAudioClip* importOne (Project& song, const juce::File& file)
+    {
+        juce::StringArray errors;
+        const auto clips = song.importAudio ({ file }, nullptr, tracktion::TimePosition(), errors);
+        REQUIRE (clips.size() == 1);
+        return dynamic_cast<te::WaveAudioClip*> (clips[0]);
+    }
+
+    juce::AudioBuffer<float> exportSong (te::Edit& edit, const juce::File& dest, double sampleRate)
+    {
+        Exporter exporter;
+        Exporter::Settings s;
+        s.bitDepth = 32;
+        s.sampleRate = sampleRate;
+        s.tailSeconds = 0;
+        bool done = false;
+        juce::File written;
+        exporter.start (edit, s, dest, [] (float) {}, [&] (juce::Result r, juce::File f) { CHECK_MESSAGE (r.wasOk(), r.getErrorMessage()); written = f; done = true; });
+        REQUIRE (waitFor ([&] { return done; }, 30000));
+        return readAudio (written);
+    }
+
+    /** Peak level (linear) of channel 0 between two times. */
+    float peakBetween (const juce::AudioBuffer<float>& audio, double from, double to)
+    {
+        const auto a = juce::jlimit (0, audio.getNumSamples(), (int) (from * rate));
+        const auto b = juce::jlimit (0, audio.getNumSamples(), (int) (to * rate));
+        return b > a ? audio.getMagnitude (0, a, b - a) : 0.0f;
+    }
+}
+
+TEST_CASE ("fade curves by name, and back")
+{
+    for (const auto* name : { "linear", "convex", "concave", "s" })
+        CHECK (clipedits::nameOf (*clipedits::curveNamed (name)) == name);
+
+    CHECK_FALSE (clipedits::curveNamed ("exponential").has_value());
+    CHECK_FALSE (clipedits::curveNamed ("").has_value());
+}
+
+TEST_CASE ("fades: the user's lengths stay inside the clip; edge fades and crossfades are derived")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto* clip = importOne (*song, writeSine (temp.dir.getChildFile ("Tone.wav"), 2.0));
+    REQUIRE (clip != nullptr);
+
+    // Nothing set: no user fades, and with the defaults Tracktion plays 5 ms edge fades.
+    CHECK (clipedits::fadesOf (*clip).in == 0);
+    clipedits::sync (*clip, {});
+    CHECK (clip->getFadeIn().inSeconds() == doctest::Approx (clipedits::edgeFadeSeconds));
+    CHECK (clip->getFadeOut().inSeconds() == doctest::Approx (clipedits::edgeFadeSeconds));
+    CHECK (clip->getAutoCrossfade());
+
+    // Edge fades off: nothing at the edges.
+    clipedits::sync (*clip, { false, false });
+    CHECK (clip->getFadeIn().inSeconds() == 0);
+    CHECK_FALSE (clip->getAutoCrossfade());
+
+    // The user's fades, longer than the clip together: each is held to the clip's length (3 s
+    // becomes 2 s), then both shrink in proportion (2 + 1 -> 4/3 + 2/3).
+    clipedits::Fades f;
+    f.in = 3.0;
+    f.out = 1.0;
+    f.outCurve = te::AudioFadeCurve::sCurve;
+    clipedits::setFades (*clip, f, nullptr);
+    const auto stored = clipedits::fadesOf (*clip);
+    CHECK (stored.in + stored.out == doctest::Approx (2.0));
+    CHECK (stored.in == doctest::Approx (4.0 / 3.0));
+    CHECK (stored.outCurve == te::AudioFadeCurve::sCurve);
+
+    clipedits::sync (*clip, {});
+    CHECK (clip->getFadeIn().inSeconds() == doctest::Approx (4.0 / 3.0));
+    CHECK (clip->getFadeOutType() == te::AudioFadeCurve::sCurve);
+
+    // Undo puts the user's value back in one step.
+    auto& um = song->getEdit().getUndoManager();
+    um.beginNewTransaction();
+    clipedits::setFades (*clip, { 0.25, 0.25 }, &um);
+    CHECK (clipedits::fadesOf (*clip).in == doctest::Approx (0.25));
+    um.undo();
+    CHECK (clipedits::fadesOf (*clip).in == doctest::Approx (4.0 / 3.0));
+}
+
+TEST_CASE ("a split leaves no fade at the cut")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto* clip = importOne (*song, writeSine (temp.dir.getChildFile ("Tone.wav"), 2.0));
+    clipedits::setFades (*clip, { 0.3, 0.4 }, nullptr);
+
+    auto* track = dynamic_cast<te::ClipTrack*> (clip->getTrack());
+    auto* right = dynamic_cast<te::AudioClipBase*> (track->splitClip (*clip, tracktion::TimePosition::fromSeconds (1.0)));
+    REQUIRE (right != nullptr);
+    clipedits::afterSplit (*clip, *right, nullptr);
+
+    CHECK (clipedits::fadesOf (*clip).in == doctest::Approx (0.3));
+    CHECK (clipedits::fadesOf (*clip).out == 0);
+    CHECK (clipedits::fadesOf (*right).in == 0);
+    CHECK (clipedits::fadesOf (*right).out == doctest::Approx (0.4));
+}
+
+TEST_CASE ("a fade-in plays: silent at the start, half way up half way through (linear)")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto* clip = importOne (*song, writeSine (temp.dir.getChildFile ("Tone.wav"), 2.0, 220.0, 0.5f));
+    clipedits::setFades (*clip, { 1.0, 0.0 }, nullptr);
+    clipedits::sync (*clip, {});
+
+    const auto audio = exportSong (song->getEdit(), temp.dir.getChildFile ("fade.wav"), rate);
+    CHECK (peakBetween (audio, 0.0, 0.02) < 0.02f);
+    CHECK (peakBetween (audio, 0.48, 0.52) == doctest::Approx (0.25).epsilon (0.1));
+    CHECK (peakBetween (audio, 1.2, 1.8) == doctest::Approx (0.5).epsilon (0.05));
+}
+
+TEST_CASE ("normalize: the gain that brings the clip's peak to the target")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto* clip = importOne (*song, writeSine (temp.dir.getChildFile ("Tone.wav"), 2.0, 220.0, 0.5f));
+
+    const auto peak = clipedits::peakDb (*clip);
+    REQUIRE (peak.has_value());
+    CHECK (*peak == doctest::Approx (-6.02).epsilon (0.01));
+    CHECK (clipedits::normalizeGain (*peak, -1.0) == doctest::Approx (5.02).epsilon (0.01));
+    CHECK (clipedits::normalizeGain (-200.0, -1.0) == 24.0); // clamped to Tracktion's range
+
+    clip->setGainDB ((float) clipedits::normalizeGain (*peak, -1.0));
+    clipedits::sync (*clip, {});
+    const auto audio = exportSong (song->getEdit(), temp.dir.getChildFile ("normalized.wav"), rate);
+    CHECK (juce::Decibels::gainToDecibels (peakBetween (audio, 0.1, 1.9)) == doctest::Approx (-1.0).epsilon (0.05));
+
+    // Only the part the clip plays counts: a clip over the silent half has nothing to normalize.
+    auto* quiet = importOne (*song, writeHalfLoud (temp.dir.getChildFile ("Half.wav"), 1.0, 2.0));
+    quiet->setPosition ({ { quiet->getPosition().getStart(), quiet->getPosition().getStart() + tracktion::TimeDuration::fromSeconds (0.5) },
+                          tracktion::TimeDuration::fromSeconds (1.2) });
+    CHECK_FALSE (clipedits::peakDb (*quiet).has_value());
+}
+
+TEST_CASE ("reverse plays the clip backwards, and the song reopens the same")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto* clip = importOne (*song, writeHalfLoud (temp.dir.getChildFile ("Half.wav"), 1.0, 2.0));
+    REQUIRE (clip != nullptr);
+
+    clip->setIsReversed (true);
+    CHECK (clip->getPosition().getOffset().inSeconds() == doctest::Approx (0.0)); // the whole file, backwards
+    clipedits::setFades (*clip, { 0.0, 0.25, te::AudioFadeCurve::linear, te::AudioFadeCurve::concave }, nullptr);
+    clipedits::sync (*clip, {});
+
+    // Tracktion plays a reversed copy of the file, made in the background.
+    auto& edit = song->getEdit();
+    const auto audio = [&]
+    {
+        juce::AudioBuffer<float> result;
+        waitFor ([&]
+        {
+            result = exportSong (edit, temp.dir.getChildFile ("reversed.wav"), rate);
+            return peakBetween (result, 1.1, 1.6) > 0.4f;
+        }, 20000);
+        return result;
+    }();
+
+    CHECK (peakBetween (audio, 0.05, 0.9) < 0.01f);  // the silent half first
+    CHECK (peakBetween (audio, 1.1, 1.6) == doctest::Approx (0.5).epsilon (0.05));
+
+    // Saved and reopened: still reversed, over the same stretch, with the same fades.
+    const auto saved = song->toJson();
+    const auto& c = saved["tracks"][0]["clips"][0];
+    CHECK ((bool) c["reversed"]);
+    CHECK ((double) c["fadeOut"] == doctest::Approx (0.25));
+    CHECK (c["fadeOutCurve"].toString() == "concave");
+    CHECK_FALSE (c.hasProperty ("fadeIn"));
+    CHECK ((int) saved["version"] == format::currentVersion);
+
+    juce::StringArray warnings;
+    juce::String error;
+    auto reopened = Project::open (engine(), song->getBundle(), error, warnings, &saved);
+    REQUIRE (reopened != nullptr);
+    CHECK (juce::JSON::toString (reopened->toJson(), true) == juce::JSON::toString (saved, true));
+}
+
+TEST_CASE ("an older song (format 8) opens with no fades, forwards")
+{
+    juce::var project (new juce::DynamicObject());
+    project.getDynamicObject()->setProperty ("format", format::formatName);
+    project.getDynamicObject()->setProperty ("version", 8);
+    REQUIRE (format::migrate (project).wasOk());
+    CHECK ((int) project["version"] == 9);
+}

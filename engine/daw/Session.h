@@ -2,6 +2,7 @@
 
 #include "daw/MidiCapture.h"
 #include "daw/Automation.h"
+#include "daw/ClipEdits.h"
 #include "daw/DawEngine.h"
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
@@ -206,6 +207,14 @@ private:
     juce::var describeMidiDevices();
     /** Recording over a MIDI clip: "merge" (the default) or "replace" (daw/MidiInput.h). */
     juce::String midiRecordingMode() const;
+    /** Arranging behaviour (Settings, saved with the app, not the song): auto crossfade and
+        anti-click edge fades, both on by default (daw/ClipEdits.h). */
+    clipedits::Behaviour clipBehaviour() const;
+    /** Normalize's target peak (dBFS, -1 by default). */
+    double normalizeTargetDb() const;
+    /** Applies the behaviour to every audio clip outside take folders (what Tracktion plays
+        follows the user's fades). Cheap when nothing changed. */
+    void syncClipEdits();
     /** Quantize on input: a grid name from midiinput::grids() ("off" by default). */
     juce::String midiQuantise() const;
     /** Connects the MIDI inputs to exactly the armed tracks and the current one (if it follows). */
