@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 9 Dec 2026, early morning; refreshed 11 Dec 2026. A run reads only this file
+Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026. A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -79,9 +79,19 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
    - Issues #65 and #66 (open, 11 Dec 2026): the Mac contributor's reports. Two unit tests fail on
      Apple Silicon (#65), and the first run of the app on a Mac (#66) works for playback, songs,
      instruments and export, with fixes on the way. Mention them as open.
-   Also set the brief's current milestone line to "Vocal Pro in progress (M7 done apart from
-   macOS)".
-   Done when: the heading date reads 11 Dec 2026 and nothing outside §3 changed.
+   - Merged 12 Dec 2026: #67 (the AI assistant counts bars on the tempo map), #68 (a voice's terms
+     shown on first use, a non-commercial vocoder pointed out, File -> Song Credits), #69 (Vocal
+     Pro step 7: import UST, USTX and MIDI), #70 (UI polish), #71 (Vocal Pro step 9, the done-when,
+     as an end-to-end test), #72 (MIDI input: the selected instrument track plays a MIDI keyboard
+     or the computer's keys, and records), #73 (File -> Export MIDI), #74 (Vocal Pro step 8:
+     ONNX Runtime built from source without telemetry, for Windows; releases still use
+     Microsoft's package until the owner decides).
+   - Open PRs, 12 Dec 2026 (mention as open): #75 (notes on the ONNX Runtime build script),
+     #76-#80 (Capture MIDI, recording over a MIDI clip, MIDI keyboards in Audio Settings, vocal
+     tracks played from a keyboard, quantize on input).
+   Also set the brief's current milestone line to "Vocal Pro steps 1-9 merged; playing in from a
+   MIDI keyboard in progress (M7 done apart from macOS)".
+   Done when: the heading date reads 12 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
 
