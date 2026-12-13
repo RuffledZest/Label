@@ -4,6 +4,13 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Arranging step 5: slip, ripple, nudge (13 Dec): try it
+
+- [ ] Put three clips in a row on a track. Turn on **Ripple** (transport bar), drag the first one
+      later: the other two follow. Trim its end shorter: they move up. Delete it: the gap closes.
+- [ ] Click a clip, press → and ←: it moves a grid step. Alt+arrow: a tiny step.
+- [ ] Ctrl+Alt+drag an audio clip: the sound slides inside the clip, the clip stays.
+
 ## Arranging step 4b: folder tracks (13 Dec): try it
 
 - [ ] + Track > Folder. Drag a track's name onto the folder's lower half: it goes in. Alt+Up on the

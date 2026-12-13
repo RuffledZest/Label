@@ -45,6 +45,8 @@ export const shortcutGroups: ShortcutGroup[] = [
       { keys: "Ctrl+D", what: "Duplicate the selected clips" },
       { keys: "Delete", what: "Delete the selected clips" },
       { keys: "Alt+drag", what: "Move or resize without snapping" },
+      { keys: "← / →", what: "Nudge the selected clips a grid step (Alt: 10 ms)" },
+      { keys: "Ctrl+Alt+drag a clip", what: "Slip: slide its content inside it" },
       { keys: "Double-click a track", what: "Add a clip (instrument and vocal tracks)" },
       { keys: "Z", what: "Show the whole song" },
       { keys: "M", what: "Add a marker at the playhead (then type its name)" },

@@ -160,6 +160,18 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
         >
           Punch
         </TextToggle>
+        <TextToggle
+          label={
+            project.ripple
+              ? "Ripple on: moving, trimming or deleting a clip moves what comes after it on its track"
+              : "Ripple off: other clips stay where they are"
+          }
+          pressed={!!project.ripple}
+          className="ripple"
+          onClick={actions.toggleRipple}
+        >
+          Ripple
+        </TextToggle>
       </div>
 
       <MasterMeter />

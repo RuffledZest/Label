@@ -4,7 +4,7 @@ import type { ClipState, InstrumentPreset, KnownPlugin, ProjectState } from "../
 import { Menu } from "../components/Menu";
 import { onePerPlugin, pluginMenuName } from "../settings/pluginName";
 import { transport } from "../state/transport";
-import { Clip, type ClipEdit } from "./Clip";
+import { Clip, type ClipEdit, type DragKind } from "./Clip";
 import {
   DEFAULT_PX_PER_SECOND,
   HEADER_WIDTH,
@@ -33,6 +33,7 @@ import { LiveTake } from "./LiveTake";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
 import { dropTarget, visibleTracks, type Move, type TrackRows } from "./trackOrder";
+import { nudgeDelta } from "./nudge";
 import { fitZoom, onZoomRequest, ZOOM_STEP, type ZoomRequest } from "./zoom";
 import "./arrange.css";
 
@@ -71,6 +72,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   // A track header being dragged to a new place: which, and where its line is (null: it stays).
   const [reorder, setReorder] = useState<{ id: string; lineY: number | null } | null>(null);
   const headersRef = useRef<HTMLDivElement>(null);
+  const nudgeRef = useRef<((direction: -1 | 1, fine: boolean) => boolean) | null>(null);
   // Ends a header drag still going (without moving the track) when the view goes away.
   const endReorder = useRef<(() => void) | null>(null);
   useEffect(() => () => endReorder.current?.(), []);
@@ -176,6 +178,21 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
       el.removeEventListener("scroll", schedule);
       cancelAnimationFrame(frame);
     };
+  }, []);
+
+  // ← / → (Alt: fine) when the keyboard isn't in a field, a slider, a marker or another control
+  // with its own arrow keys.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const target = e.target as HTMLElement;
+      if (target !== document.body && !target.closest(".arrange-lanes")) return;
+      if (target.closest("input, textarea, select, [contenteditable='true'], [role=slider], .automation-lane")) return;
+      if (nudgeRef.current?.(e.key === "ArrowLeft" ? -1 : 1, e.altKey)) e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   // Ctrl + wheel zooms around the pointer: the time under it stays under it.
@@ -291,7 +308,19 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   const onClipRows = (edits: ClipEdit[]) =>
     edits.map((e) => (holdsClips(e.trackIndex) ? e : { ...e, trackIndex: located.get(e.clipId)?.trackIndex ?? e.trackIndex }));
 
-  const showPreview = (edit: ClipEdit | null, kind: "move" | "trim") => {
+  // ← / → nudge the selected clips by a grid step (Alt: 10 ms), as one move (ripple applies).
+  nudgeRef.current = (direction: -1 | 1, fine: boolean) => {
+    const members = selection.map((id) => located.get(id)).filter((m) => m !== undefined);
+    if (members.length === 0) return false;
+    const dt = nudgeDelta(members.map((m) => m.clip.start), direction, step, fine);
+    if (Math.abs(dt) < 1e-9) return true;
+    send({ type: "clip.move", moves: members.map((m) => ({ id: m.clip.id, start: m.clip.start + dt })) }).then((r) => {
+      if (!r.ok) onNotice(r.error);
+    });
+    return true;
+  };
+
+  const showPreview = (edit: ClipEdit | null, kind: DragKind) => {
     if (!edit) return setPreviews({});
     const edits = onClipRows(kind === "move" ? groupEdits(edit) : [edit]);
     setPreviews(Object.fromEntries(edits.map((e) => [e.clipId, e])));
@@ -316,7 +345,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     send({ type: "transport.seek", time });
   };
 
-  const commit = async (edit: ClipEdit, kind: "move" | "trim") => {
+  const commit = async (edit: ClipEdit, kind: DragKind) => {
     const edits = onClipRows(kind === "move" ? groupEdits(edit) : [edit]);
     setPreviews(Object.fromEntries(edits.map((e) => [e.clipId, e])));
     const reply =
@@ -329,7 +358,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
               trackId: e.trackIndex !== located.get(e.clipId)?.trackIndex ? tracks[e.trackIndex]?.id : undefined,
             })),
           })
-        : await send({ type: "clip.trim", id: edit.clipId, start: edit.start, length: edit.length, offset: edit.offset });
+        : await send({ type: "clip.trim", id: edit.clipId, start: edit.start, length: edit.length, offset: edit.offset, ...(kind === "slip" ? { slip: true } : {}) });
     if (!reply.ok) {
       setPreviews({});
       onNotice(reply.error);

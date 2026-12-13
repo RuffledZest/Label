@@ -78,6 +78,7 @@ const map = [
   [/ui\/src\/arrange\/(Range|Arrange|TrackHeader|layout|zoom|time)/, ["range-test", "selection-test", "ux-test"]],
   [/engine\/daw\/(TrackOrder|Folders)|ui\/src\/arrange\/(TrackHeader|trackOrder|Arrange)|ui\/src\/components\/Menu/, ["tracks-test", "folders-test"]],
   [/ui\/src\/mixer/, ["folders-test"]],
+  [/engine\/daw\/Ripple|ui\/src\/arrange\/(Clip|nudge|Arrange)|ui\/src\/transport\/TransportBar/, ["ripple-test"]],
   [/ui\/src\/arrange\/EmptySong/, ["empty-track-test"]],
   [/engine\/daw\/Takes|ui\/src\/takes|ui\/src\/state\/takes/, ["takes-test"]],
   [/engine\/daw\/Recording|ui\/src\/arrange\/LiveTake/, ["record-test", "takes-test"]],

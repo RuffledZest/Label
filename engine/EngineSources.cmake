@@ -28,6 +28,7 @@ set(LABEL_ENGINE_SOURCES
     daw/ProjectFormat.cpp
     daw/Recording.cpp
     daw/Recovery.cpp
+    daw/Ripple.cpp
     daw/Sections.cpp
     daw/Sends.cpp
     daw/SongEnd.cpp

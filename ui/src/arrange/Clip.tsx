@@ -43,19 +43,22 @@ type Props = {
   onPress: (id: string, toggle: boolean) => boolean;
   /** A plain click (no drag) on a clip that was already selected: select it alone. */
   onClick: (id: string) => void;
-  onPreview: (edit: ClipEdit | null, kind: "move" | "trim") => void;
-  onCommit: (edit: ClipEdit, kind: "move" | "trim") => void;
+  onPreview: (edit: ClipEdit | null, kind: DragKind) => void;
+  onCommit: (edit: ClipEdit, kind: DragKind) => void;
   /** Double-click a MIDI clip to edit its notes, a take folder to comp its takes. */
   onOpen?: (id: string) => void;
   /** A message for the status line (an audio clip's menu: Normalize's result, or why it failed). */
   onNotice?: (message: string) => void;
 };
 
+/** What a drag does: move the clip, trim an edge, or slip its content inside it (Ctrl+Alt). */
+export type DragKind = "move" | "trim" | "slip";
+
 const EDGE_PX = 8;          // grab zone for trimming
 const DRAG_THRESHOLD_PX = 3; // movement before a press becomes a drag
 
 type Drag = {
-  kind: "move" | "trim-start" | "trim-end";
+  kind: "move" | "trim-start" | "trim-end" | "slip";
   pointerX: number;
   pointerY: number;
   started: boolean;
@@ -192,6 +195,13 @@ export function Clip(props: Props) {
       return { clipId: clip.id, trackIndex: trackIndexNow, start, length: clip.length, offset: clip.offset };
     }
 
+    if (d.kind === "slip") {
+      // The content slides under the clip, which stays put: dragging right shows earlier content.
+      const maxOffset = sourced ? Math.max(0, sourced.sourceLength - clip.length) : Infinity;
+      const offset = Math.min(maxOffset, Math.max(0, clip.offset - dx));
+      return { clipId: clip.id, trackIndex, start: clip.start, length: clip.length, offset };
+    }
+
     if (d.kind === "trim-end") {
       const maxEnd = sourced ? clip.start + (sourced.sourceLength - clip.offset) : Infinity;
       const newEnd = Math.min(maxEnd, Math.max(clip.start + MIN_CLIP_LENGTH, props.snapEdge(clip.id, end + dx, trackIndex, free)));
@@ -204,6 +214,8 @@ export function Clip(props: Props) {
     const delta = newStart - clip.start;
     return { clipId: clip.id, trackIndex, start: newStart, length: clip.length - delta, offset: clip.offset + delta };
   };
+
+  const kindOf = (d: Drag): DragKind => (d.kind === "move" ? "move" : d.kind === "slip" ? "slip" : "trim");
 
   const kindAt = (e: React.PointerEvent): Drag["kind"] => {
     const x = e.clientX - (e.currentTarget as HTMLElement).getBoundingClientRect().left;
@@ -229,13 +241,15 @@ export function Clip(props: Props) {
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
+        // Ctrl+Alt: slip the content (not a take folder, whose takes are comped instead).
+        const slip = (e.ctrlKey || e.metaKey) && e.altKey && clip.kind !== "takes";
         // Selection changes on press (instant feedback), not on release.
-        const toggle = e.ctrlKey || e.metaKey || e.shiftKey;
+        const toggle = !slip && (e.ctrlKey || e.metaKey || e.shiftKey);
         const wasSelected = selected;
         if (!props.onPress(clip.id, toggle)) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         drag.current = {
-          kind: kindAt(e),
+          kind: slip ? "slip" : kindAt(e),
           pointerX: e.clientX,
           pointerY: e.clientY,
           started: false,
@@ -252,7 +266,7 @@ export function Clip(props: Props) {
         }
         if (!d.started && Math.hypot(e.clientX - d.pointerX, e.clientY - d.pointerY) < DRAG_THRESHOLD_PX) return;
         d.started = true;
-        props.onPreview(editFrom(e, d), d.kind === "move" ? "move" : "trim");
+        props.onPreview(editFrom(e, d), kindOf(d));
       }}
       onPointerUp={(e) => {
         const d = drag.current;
@@ -263,7 +277,7 @@ export function Clip(props: Props) {
           return;
         }
         const edit = editFrom(e, d);
-        const kind = d.kind === "move" ? "move" : "trim";
+        const kind = kindOf(d);
         const changed =
           edit.start !== clip.start || edit.length !== clip.length || edit.offset !== clip.offset || edit.trackIndex !== trackIndex;
         if (changed) props.onCommit(edit, kind);
