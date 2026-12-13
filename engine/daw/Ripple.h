@@ -38,4 +38,10 @@ struct Span
     each shift is measured in the song as it was; overlapping spans on a track close as one). */
 void closeGaps (std::vector<Span>, juce::UndoManager*);
 
+/** Before inserting into these spans (where the new clips will lie): what starts at or after each
+    moves later by its length (earlier ones first; overlapping spans on a track open as one). The
+    exact inverse of closeGaps on the same spans: a cut pasted back where it was restores the song,
+    and closeGaps takes back an insert that then failed. */
+void openGaps (std::vector<Span>, juce::UndoManager*);
+
 } // namespace label::ripple

@@ -269,9 +269,13 @@ private:
         juce::var trackId;   // where it came from (the default paste target)
         int trackOffset = 0; // tracks below the group's top track
         double offset = 0;   // seconds after the group's start
+        double length = 0;   // seconds
     };
     std::vector<ClipboardItem> clipboard;
     double clipboardLength = 0;
+    /** Where a cut group started: a paste back there with ripple on reopens exactly the gaps the
+        cut closed (ripple::openGaps), so cut then paste puts the song back. */
+    std::optional<double> clipboardCutFrom;
 
     /** Repeated pastes without moving the playhead go end to end instead of piling up
         on one spot: pasteNext is where that next paste goes, pasteMarker the playhead

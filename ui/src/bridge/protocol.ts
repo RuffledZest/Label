@@ -145,7 +145,8 @@ export type Command =
   /** A bar of clicks before recording starts. */
   | { type: "transport.setCountIn"; on: boolean }
   /** Ripple editing (arranging step 5): moving, trimming the end of, deleting or cutting a clip
-      moves what follows it on its track (in the same undo step). Saved with the song. */
+      moves what follows it on its track, and a paste or duplicate goes in as an insert (in the
+      same undo step). Saved with the song. */
   | { type: "edit.setRipple"; on: boolean }
   /** The range on the ruler (seconds): looping plays it, recording with looping on records a take
       per pass through it, punch records only inside it. Without start/end it is removed. */

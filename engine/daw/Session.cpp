@@ -636,6 +636,7 @@ void Session::copyToClipboard (const juce::Array<Clip*>& clips, const juce::Stri
         entry.trackId = item.track != nullptr ? juce::var (idOf (*item.track)) : juce::var();
         entry.trackOffset = index >= 0 && top != std::numeric_limits<int>::max() ? index - top : 0;
         entry.offset = item.start - from;
+        entry.length = item.end - item.start;
         clipboard.push_back (std::move (entry));
     }
 
@@ -643,6 +644,7 @@ void Session::copyToClipboard (const juce::Array<Clip*>& clips, const juce::Stri
                       { return a.trackOffset != b.trackOffset ? a.trackOffset < b.trackOffset : a.offset < b.offset; });
 
     clipboardLength = to - from;
+    clipboardCutFrom = cut ? std::optional<double> (from) : std::nullopt;
 
     // Paste without moving the playhead: a copy goes right after the originals, a cut back in place.
     pasteNext = cut ? from : to;
@@ -2747,15 +2749,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         juce::Array<juce::var> ids;
 
         // Ripple: the paste goes in as an insert. On each track it lands on, what starts at or
-        // after it moves later by the group's length first (so the tracks stay lined up).
+        // after it moves later by the group's length first (so the tracks stay lined up). A cut
+        // pasted back where it was reopens exactly the gaps the cut closed instead, so the song
+        // comes back as it was (clips between the cut ones included).
+        std::vector<ripple::Span> opened;
         if (ripple::isOn (edit))
         {
-            std::set<te::AudioTrack*> receiving;
+            const auto restoring = clipboardCutFrom.has_value() && std::abs (at - *clipboardCutFrom) < 0.005;
             for (const auto& item : clipboard)
-                receiving.insert (trackFor (item));
-            for (auto* track : receiving)
-                if (track != nullptr)
-                    ripple::shift (*track, at, clipboardLength, {}, &undo());
+                opened.push_back (restoring ? ripple::Span { trackFor (item), at + item.offset, at + item.offset + item.length }
+                                            : ripple::Span { trackFor (item), at, at + clipboardLength });
+            ripple::openGaps (opened, &undo());
         }
 
         for (const auto& item : clipboard)
@@ -2782,7 +2786,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         if (ids.isEmpty())
+        {
+            ripple::closeGaps (opened, &undo()); // nothing went in: the room it made closes again
             return reply (fail ("Couldn't paste the clip."));
+        }
 
         pasteNext = at + clipboardLength;
         pasteMarker = playhead;
@@ -2927,16 +2934,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         // Ripple: the copy goes in as an insert, so what follows the group on its tracks moves
         // later by the group's length first.
+        std::vector<ripple::Span> opened;
         if (ripple::isOn (edit))
         {
-            std::set<te::AudioTrack*> tracksOfGroup;
             for (auto* clip : clips)
-                tracksOfGroup.insert (dynamic_cast<te::AudioTrack*> (clip->getTrack()));
+                opened.push_back ({ dynamic_cast<te::AudioTrack*> (clip->getTrack()), to.inSeconds(), (to + (to - from)).inSeconds() });
             for (const auto& [folder, owner] : folderCopies)
-                tracksOfGroup.insert (owner);
-            for (auto* track : tracksOfGroup)
-                if (track != nullptr)
-                    ripple::shift (*track, to.inSeconds(), (to - from).inSeconds(), {}, &undo());
+                opened.push_back ({ owner, to.inSeconds(), (to + (to - from)).inSeconds() });
+            ripple::openGaps (opened, &undo());
         }
 
         for (auto [folder, owner] : folderCopies)
@@ -2958,7 +2963,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         if (ids.isEmpty())
+        {
+            ripple::closeGaps (opened, &undo()); // nothing went in: the room it made closes again
             return reply (fail ("Couldn't duplicate the clip."));
+        }
 
         return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
     }

@@ -203,8 +203,15 @@ const dup = await app.send({ type: "clip.duplicate", id: pasted });
 check("duplicating the first clip puts the copy right after it and pushes the rest along", dup.ok && (await keysClips()) === "0-2 2-4 4-6 8-10", await keysClips());
 await app.send({ type: "edit.undo" });
 check("undo takes the copy out and the rest back", (await keysClips()) === "0-2 2-4 6-8", await keysClips());
+// Cut two clips with one between them, paste back in place: the song is as it was.
+const keysIds = async () => (await state()).tracks.find((t) => t.name === "Keys").clips.sort((a, b) => a.start - b.start).map((c) => c.id);
+const [k0, , k2] = await keysIds(); // 0-2 and 6-8 (2-4 stays)
+await app.send({ type: "clip.cut", ids: [k0, k2] });
+check("cutting 0-2 and 6-8 closes both gaps", (await keysClips()) === "0-2", await keysClips());
+await app.send({ type: "clip.paste", trackId: keys.id, start: 0 });
+check("…and pasting back at 0 s puts every clip where it was, the one between them too", (await keysClips()) === "0-2 2-4 6-8", await keysClips());
 await app.send({ type: "edit.setRipple", on: false });
-await app.send({ type: "clip.duplicate", id: pasted });
+await app.send({ type: "clip.duplicate", id: (await keysIds())[0] });
 check("with ripple off, the copy lands on what's there and nothing moves", (await keysClips()) === "0-2 2-4 2-4 6-8", await keysClips());
 await app.send({ type: "edit.undo" });
 
