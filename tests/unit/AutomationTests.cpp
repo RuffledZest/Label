@@ -361,6 +361,16 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
     };
     const auto at = [&] (double seconds) { return volume.getCurve().getValueAt (tracktion::TimePosition::fromSeconds (seconds), -1.0f); };
 
+    // Hears the transport's change notices. All of a broadcaster's listeners are called in one go,
+    // so once this has heard one, Tracktion's automation recorder has too.
+    struct Heard : juce::ChangeListener
+    {
+        bool heard = false;
+        void changeListenerCallback (juce::ChangeBroadcaster*) override { heard = true; }
+    } started;
+    transport.addChangeListener (&started);
+    const juce::ScopeGuard stopListening ([&] { transport.removeChangeListener (&started); });
+
     // One pass from the start: grab the control at 0.3 s, move it, let go at 0.8 s, stop at 1.4 s.
     // `prepare` sets up the curve and the mode, again before each new attempt.
     const auto pass = [&] (float value, std::function<void()> prepare)
@@ -396,7 +406,16 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
             }
 
             transport.setPosition (tracktion::TimePosition());
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20); // older transport notices first
+            started.heard = false;
             transport.play (false);
+
+            // Tracktion punches a write pass in from an async "transport changed" notice, at the
+            // transport position it reads then. Let that notice arrive before any audio plays:
+            // on a slow runner the playhead had moved ~0.29 s first and the pass started there.
+            for (const auto giveUp = juce::Time::getMillisecondCounter() + 5000;
+                 ! started.heard && juce::Time::getMillisecondCounter() < giveUp;)
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
 
             // Bounded by the clock, not by blocks: until the graph is ready, blocks cost nothing.
             // The first play after the song is made can take seconds on a slow CI machine.
