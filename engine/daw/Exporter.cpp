@@ -216,7 +216,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
             auto spec = base;
             spec.tracks = { track->itemID };
             spec.includeSourceTracks = true; // a bus's senders play into it, unheard
-            te::Track* named = track;
+            auto stemName = track->getName();
 
             if (auto* folder = folders::folderOf (*track); folder != nullptr && s.stemsByFolder)
             {
@@ -233,7 +233,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
                     else
                         spec.mutedTracks.addIfNotAlreadyThere (inside->itemID);
                 }
-                named = folder;
+                stemName = folders::nameOf (*folder); // Label keeps folder names itself
             }
             else if (folder != nullptr)
             {
@@ -245,7 +245,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
                         spec.mutedTracks.addIfNotAlreadyThere (other->itemID);
             }
 
-            auto name = juce::File::createLegalFileName (named->getName()).trim();
+            auto name = juce::File::createLegalFileName (stemName).trim();
             if (name.isEmpty())
                 name = "Track";
 
@@ -253,12 +253,12 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
 
             if (auto job = te::createRenderJob (e, spec))
             {
-                jobNames.push_back (named->getName());
+                jobNames.push_back (stemName);
                 jobs.push_back (std::move (*job));
             }
             else
             {
-                return fail ("Couldn't export " + named->getName() + ": " + te::validateRenderSpecification (e, spec).getErrorMessage());
+                return fail ("Couldn't export " + stemName + ": " + te::validateRenderSpecification (e, spec).getErrorMessage());
             }
         }
 
