@@ -1,0 +1,71 @@
+.shortcut-editor-intro {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--text) 65%, transparent);
+}
+
+.shortcut-editor-group h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: color-mix(in oklab, var(--text) 60%, transparent);
+}
+
+.shortcut-editor-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcut-editor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6rem, auto) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+  font-size: 0.8125rem;
+}
+
+.shortcut-editor-row[data-changed="true"] .shortcut-editor-label::after {
+  content: " · changed";
+  color: color-mix(in oklab, var(--text) 55%, transparent);
+}
+
+.shortcut-editor-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.shortcut-editor-keys em {
+  font-style: normal;
+  color: color-mix(in oklab, var(--text) 55%, transparent);
+}
+
+.shortcut-editor-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.shortcut-conflict {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid color-mix(in oklab, var(--accent, #4c8dff) 60%, transparent);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+}
+
+.shortcut-conflict-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.shortcut-editor-footer {
+  margin-top: 0.75rem;
+}

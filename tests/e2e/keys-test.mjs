@@ -1,0 +1,123 @@
+// The key-command editor (arranging step 7c; Settings → Shortcuts): a command gets new keys, the
+// app acts on them (and no longer on the old ones), a key another command uses moves only after
+// saying so, and Reset / Reset All bring the defaults back. The user's own shortcuts are put back
+// as they were.
+// Usage: node keys-test.mjs   (app running with the DevTools port)
+import { connect, sleep, shot } from "./cdp.mjs";
+
+const app = await connect();
+const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
+const state = async () => (await app.send({ type: "project.state" })).state;
+const waitFor = async (fn, ms = 3000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await fn()) return true;
+  return false;
+};
+const key = async (k, code, vk, modifiers = 0) => {
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+};
+const clickText = (sel, text) =>
+  app.evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(sel)})].find(e => e.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return !!b; })()`);
+const row = (id) => `.shortcut-editor-row[data-command="${id}"]`;
+const rowKeys = (id) => app.evaluate(`[...document.querySelectorAll('${row(id)} kbd')].map(k => k.textContent).join(" ")`);
+
+const user = await app.send({ type: "keys.get" });
+check("the user's shortcut changes can be read", user.ok && typeof user.bindings === "object", JSON.stringify(user));
+await app.send({ type: "project.new", discardChanges: true });
+
+// Settings → Shortcuts.
+await key(",", "Comma", 188, 2); // Ctrl+,
+await waitFor(async () => app.evaluate(`!!document.querySelector(".settings-tabs, [role=tablist]")`));
+check("the Shortcuts tab is in Settings", await clickText("[role=tab]", "Shortcuts"));
+await sleep(300);
+// Start from the defaults, through the editor itself (the user's changes come back at the end).
+await clickText(".shortcut-editor-footer button", "Reset All to Defaults");
+await sleep(300);
+check("it lists the commands with their keys", (await rowKeys("toggleLoop")) === "L" && (await rowKeys("redo")) === "Ctrl+Shift+Z Ctrl+Y");
+
+// Loop on F6.
+await app.evaluate(`document.querySelector('${row("toggleLoop")} button').click(); true`);
+await sleep(200);
+check("Change waits for keys", (await app.evaluate(`document.querySelector('${row("toggleLoop")} .shortcut-editor-keys').textContent`)) === "Press keys…");
+await key("F6", "F6", 117);
+await sleep(300);
+check("F6 becomes Loop's key", (await rowKeys("toggleLoop")) === "F6");
+check("…and is saved", JSON.stringify((await app.send({ type: "keys.get" })).bindings) === JSON.stringify({ toggleLoop: ["F6"] }));
+
+// A key another command has: Mixer on K asks first.
+await app.evaluate(`document.querySelector('${row("toggleMixer")} button').click(); true`);
+await sleep(200);
+await key("k", "KeyK", 75);
+await sleep(300);
+const alert = await app.evaluate(`document.querySelector(".shortcut-conflict")?.textContent ?? ""`);
+check("a key in use says which command has it", alert.includes("Metronome on or off"), alert);
+await shot(app, "keys-conflict");
+check("…and changes nothing until told", (await rowKeys("toggleMetronome")) === "K" && (await rowKeys("toggleMixer")) === "X");
+await clickText(".shortcut-conflict button", "Use it here");
+await sleep(300);
+check("Use it here moves K to the mixer", (await rowKeys("toggleMixer")) === "K" && (await rowKeys("toggleMetronome")) === "");
+await shot(app, "keys-editor");
+
+// Close Settings: the app uses the new keys.
+await clickText(".dialog-actions button", "Done");
+await sleep(400);
+const loopBefore = (await state()).loop;
+await key("F6", "F6", 117);
+check("F6 now turns looping on or off", await waitFor(async () => (await state()).loop !== loopBefore));
+const loopNow = (await state()).loop;
+await key("l", "KeyL", 76);
+await sleep(400);
+check("…and L no longer does", (await state()).loop === loopNow);
+const loopLabel = await app.evaluate(`[...document.querySelectorAll("[aria-label], [title]")].map(e => e.getAttribute("aria-label") || e.title).find(t => /^Loop/.test(t)) ?? ""`);
+check("the Loop button's label shows the new key", loopLabel.endsWith("(F6)"), loopLabel);
+
+// A clip command on a new key: D duplicates the selected clip, but not while the piano roll is
+// open (there the clip being edited is selected, and D must not copy it).
+await key(",", "Comma", 188, 2);
+await waitFor(async () => app.evaluate(`!!document.querySelector("[role=tablist]")`));
+await clickText("[role=tab]", "Shortcuts");
+await sleep(300);
+await app.evaluate(`document.querySelector('${row("duplicate")} button').click(); true`);
+await sleep(200);
+await key("d", "KeyD", 68);
+await sleep(300);
+check("D becomes Duplicate's key", (await rowKeys("duplicate")) === "D");
+await clickText(".dialog-actions button", "Done");
+await sleep(400);
+const rect = (sel) => app.evaluate(`JSON.stringify(document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+const click = async (x, y, clickCount = 1) => {
+  for (const type of ["mousePressed", "mouseReleased"])
+    await app.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount });
+  await sleep(250);
+};
+const t = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+const c = await app.send({ type: "clip.addMidi", trackId: t.id, start: 0, length: 8 });
+const clipCount = async () => (await state()).tracks.find((x) => x.id === t.id).clips.length;
+let clipBox = null;
+for (let i = 0; i < 50 && !clipBox; i++) { await sleep(100); clipBox = await rect(`[data-clip-id="${c.id}"]`); }
+await click(clipBox.left + 40, clipBox.top + 40);
+await key("d", "KeyD", 68);
+check("D duplicates the selected clip", await waitFor(async () => (await clipCount()) === 2), `${await clipCount()} clips`);
+await click(clipBox.left + 40, clipBox.top + 40, 2);
+check("double-clicking the clip opens the piano roll", await waitFor(async () => (await rect(".piano-roll")) !== null));
+await key("d", "KeyD", 68);
+await sleep(600);
+check("…where D leaves the clip alone", (await clipCount()) === 2 && (await rect(".piano-roll")) !== null, `${await clipCount()} clips`);
+await key("Escape", "Escape", 27);
+await sleep(300);
+
+// Reset All.
+await key(",", "Comma", 188, 2);
+await waitFor(async () => app.evaluate(`!!document.querySelector("[role=tablist]")`));
+await clickText("[role=tab]", "Shortcuts");
+await sleep(300);
+check("Reset All to Defaults is offered", await clickText(".shortcut-editor-footer button", "Reset All to Defaults"));
+await sleep(300);
+check("…and brings every default back", (await rowKeys("toggleLoop")) === "L" && (await rowKeys("toggleMixer")) === "X" && (await rowKeys("toggleMetronome")) === "K" && (await rowKeys("duplicate")) === "Ctrl+D");
+check("…with nothing left saved", JSON.stringify((await app.send({ type: "keys.get" })).bindings) === "{}");
+
+// The user's own shortcuts back in Label's settings (the app reads them when it next starts).
+await app.send({ type: "keys.set", bindings: user.bindings ?? {} });
+await clickText(".dialog-actions button", "Done");
+await app.send({ type: "project.new", discardChanges: true });
+app.close();

@@ -28,6 +28,10 @@ export type Command =
   | { type: "project.new"; discardChanges?: boolean; template?: string }
   /** Song templates: the built-in ones, then the user's own (saved with template.save). */
   | { type: "template.list" }
+  /** Keyboard shortcuts: the user's changes to the default keys (keys/keymap.ts), kept in Label's
+      settings; { commandId: ["Ctrl+K", ...] }. keys.set replaces them all. */
+  | { type: "keys.get" }
+  | { type: "keys.set"; bindings: Record<string, string[]> }
   /** Saves the song as it is now, audio included, as the user's template `name`. A name in use
       fails with code "exists" unless overwrite is set. The song itself is unchanged. */
   | { type: "template.save"; name: string; overwrite?: boolean }
@@ -292,8 +296,10 @@ export type Command =
   // Undo
   | { type: "edit.undo" }
   | { type: "edit.redo" }
-  /** The undo history panel: undo (steps < 0) or redo (steps > 0) that many steps at once. */
+  /** Undo or redo several steps: `steps` back (< 0) or forward, or `to` a place in the history
+      (the number of steps done once there, from the song's start). */
   | { type: "edit.jump"; steps: number }
+  | { type: "edit.jump"; to: number }
   // The Label Vocal plugin's window only (engine/plugin/PluginBridge.cpp). There the Vocal Editor's
   // commands above edit the plugin's one part (their track and clip ids are ignored); a part has
   // no clip end, so clip.setNotes ignores `length`.
@@ -790,6 +796,7 @@ export type MidiDevices = { devices: string[]; keyboards: { id: string; name: st
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
   "template.list": { templates: SongTemplate[] };
+  "keys.get": { bindings: Record<string, string[]> };
   "template.save": { id: string };
   "voice.terms": VoiceTerms;
   "midi.devices": MidiDevices;

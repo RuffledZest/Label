@@ -51,11 +51,18 @@ await mouse("mouseReleased", start.x + 20, start.y + start.height / 2, 0);
 check("clicking Song opened undoes everything", await waitFor(async () => (await state()).tracks.length === 0));
 const after = await app.evaluate(`JSON.stringify([...document.querySelectorAll(".history-step")].map(b => b.dataset.state))`).then(JSON.parse);
 check("…the panel stays open and shows every step undone", after[0] === "current" && after.slice(1).every((x) => x === "undone"), JSON.stringify(after));
+// A double-click (both clicks before the list updates) lands on the step clicked, not past it.
+await app.evaluate(`(() => { const b = document.querySelectorAll(".history-step")[2]; b.click(); b.click(); return true; })()`);
+await waitFor(async () => (await state()).tracks.length > 0);
+await sleep(500);
+s = await state();
+check("double-clicking a step goes to it, not past it", s.tracks.length === 2 && s.history.undo.length === 2 && s.history.redo.length === 2,
+  `${s.tracks.length} tracks, ${JSON.stringify(s.history)}`);
 
 await app.evaluate(`[...document.querySelectorAll(".history-dialog button")].find(b => b.textContent === "Close").click(); true`);
 await app.send({ type: "track.add", kind: "audio" });
 s = await state();
-check("a new edit after going back replaces the undone steps", s.history.undo.length === 1 && s.history.redo.length === 0, JSON.stringify(s.history));
+check("a new edit after going back replaces the undone steps", s.history.undo.length === 3 && s.history.redo.length === 0, JSON.stringify(s.history));
 
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

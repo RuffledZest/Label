@@ -1058,6 +1058,25 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return chooseAndOpen (std::move (reply));
     }
 
+    // ---- Keyboard shortcuts (arranging step 7c) -------------------------------
+    // The UI owns the commands and their default keys (ui/src/keys/keymap.ts); Label's settings
+    // keep only the user's changes, { commandId: ["Ctrl+K", ...] }, with the app, not the song.
+    if (type == "keys.get")
+    {
+        auto bindings = juce::JSON::parse (daw.getSettings().getValue ("keyBindings", "{}"));
+        return reply (ok ({ { "bindings", bindings.isObject() ? bindings : juce::var (new juce::DynamicObject()) } }));
+    }
+
+    if (type == "keys.set")
+    {
+        if (! c["bindings"].isObject())
+            return reply (fail ("Shortcuts are { command: [keys] }."));
+
+        daw.getSettings().setValue ("keyBindings", juce::JSON::toString (c["bindings"], true));
+        daw.getSettings().saveIfNeeded();
+        return reply (ok());
+    }
+
     // ---- Templates (arranging step 7b, daw/Templates) --------------------------
     if (type == "template.list")
     {
@@ -1077,16 +1096,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Give the template a name."));
 
         const auto bundle = templates::bundleFor ("user:" + name);
-        if (bundle.exists())
-        {
-            if (! (bool) c["overwrite"])
-                return reply (fail ("A template named " + name + " already exists.", "exists"));
-            if (! bundle.deleteRecursively())
-                return reply (fail ("Couldn't replace the template " + name + "."));
-        }
+        if (bundle.exists() && ! (bool) c["overwrite"])
+            return reply (fail ("A template named " + name + " already exists.", "exists"));
 
+        // Written aside and swapped in: a failed save keeps the template it was replacing.
         templates::folder().createDirectory();
-        if (auto result = project->saveAsTemplate (bundle); result.failed())
+        if (auto result = templates::replaceBundle (bundle, [this] (const juce::File& f) { return project->saveAsTemplate (f); }); result.failed())
             return reply (fail (result.getErrorMessage()));
 
         return reply (ok ({ { "id", "user:" + name } }));
@@ -3399,8 +3414,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "edit.jump")
     {
-        // The undo history panel: back (steps < 0) or forward through several steps at once.
-        const auto steps = (int) number (c["steps"], 0.0);
+        // The undo history panel: back (steps < 0) or forward through several steps at once, or to
+        // a place in the history (`to`: the steps done once there). The panel sends `to`, so a
+        // second click that arrives before the list updates asks for the same place, not more.
+        const auto steps = c.hasProperty ("to") ? (int) number (c["to"], 0.0) - undo().getUndoDescriptions().size()
+                                                : (int) number (c["steps"], 0.0);
         if (steps != 0 && endsAgentTurn())
             endAiTurn();
 

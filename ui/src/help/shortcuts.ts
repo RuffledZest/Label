@@ -1,66 +1,28 @@
-// Every keyboard and mouse shortcut, for the shortcut sheet (? or F1). The keys themselves are
-// handled where they act: App.tsx (useShortcuts), the piano roll, the automation lanes, the ruler.
-// When you add or change one there, change it here too (tests/ui/shortcuts.test.ts checks that
-// the sheet lists every key App.tsx handles).
+// The shortcut sheet (? or F1). App-wide commands come from keys/keymap.ts with the user's changes
+// (Settings → Shortcuts); the rest are keys and gestures that act in one place (the timeline's
+// mouse, the piano roll, a focused marker or track), handled where they act and listed here.
+// When you add or change one of those, change it here too.
+import { keyCommands, keysFor, type KeyOverrides } from "../keys/keymap.ts";
 
 export type Shortcut = { keys: string; what: string };
 export type ShortcutGroup = { title: string; items: Shortcut[] };
 
-export const shortcutGroups: ShortcutGroup[] = [
+/** Keys and gestures that act in one place, by the group they're shown in. */
+export const placeShortcuts: ShortcutGroup[] = [
   {
     title: "Playing and recording",
-    items: [
-      { keys: "Space", what: "Play or stop" },
-      { keys: "Home / Enter", what: "Go to the start" },
-      { keys: "R", what: "Record into armed tracks (and the selected instrument track)" },
-      { keys: "Shift+R", what: "Capture MIDI: what you just played, without recording, becomes a clip" },
-      { keys: "L", what: "Loop on or off" },
-      { keys: "K", what: "Metronome on or off" },
-      { keys: "Ctrl+K", what: "Musical typing: the keys A–K play the selected (or armed) instrument or vocal track (Z/X octave, C/V velocity, Tab sustain)" },
-    ],
-  },
-  {
-    title: "Song",
-    items: [
-      { keys: "Ctrl+N", what: "New song" },
-      { keys: "Ctrl+O", what: "Open a song" },
-      { keys: "Ctrl+S", what: "Save" },
-      { keys: "Ctrl+Shift+S", what: "Save as" },
-      { keys: "Ctrl+I", what: "Import audio, MIDI, UST or USTX" },
-      { keys: "Ctrl+E", what: "Export" },
-      { keys: "Ctrl+Z", what: "Undo" },
-      { keys: "Ctrl+Shift+Z / Ctrl+Y", what: "Redo" },
-      { keys: "Ctrl+Alt+Z", what: "Undo history: every step by name; click one to go back (or forward) to it" },
-      { keys: "Ctrl+,", what: "Audio Settings" },
-    ],
+    items: [{ keys: "Z / X, C / V, Tab", what: "While musical typing is on: octave, velocity, sustain (A–K play notes)" }],
   },
   {
     title: "Timeline",
     items: [
       { keys: "Click / Ctrl+click / Shift+click", what: "Select a clip / add to the selection" },
       { keys: "Drag on empty space", what: "Select clips in a box" },
-      { keys: "Ctrl+A", what: "Select all clips" },
-      { keys: "Escape", what: "Select nothing" },
-      { keys: "S", what: "Split the selected clips at the playhead" },
-      { keys: "Ctrl+C / Ctrl+X / Ctrl+V", what: "Copy / cut / paste (at the playhead)" },
-      { keys: "Ctrl+D", what: "Duplicate the selected clips" },
-      { keys: "Delete", what: "Delete the selected clips" },
       { keys: "Alt+drag", what: "Move or resize without snapping" },
       { keys: "← / →", what: "Nudge the selected clips a grid step (Alt: 10 ms)" },
       { keys: "Ctrl+Alt+drag a clip", what: "Slip: slide its content inside it" },
       { keys: "Double-click a track", what: "Add a clip (instrument and vocal tracks)" },
-      { keys: "Z", what: "Show the whole song" },
-      { keys: "M", what: "Add a marker at the playhead (then type its name)" },
-      { keys: ", / .", what: "Go to the previous / next marker" },
       { keys: "Ctrl+scroll", what: "Zoom" },
-    ],
-  },
-  {
-    title: "Windows and panels",
-    items: [
-      { keys: "X", what: "Mixer" },
-      { keys: "A", what: "Show or hide automation lanes" },
-      { keys: "? / F1", what: "This list" },
     ],
   },
   {
@@ -100,3 +62,21 @@ export const shortcutGroups: ShortcutGroup[] = [
     ],
   },
 ];
+
+/** The whole sheet: each group's commands with their keys now, then that group's place-specific keys. */
+export function shortcutGroups(overrides: KeyOverrides = {}): ShortcutGroup[] {
+  const groups: ShortcutGroup[] = [];
+  for (const command of keyCommands) {
+    const keys = keysFor(command.id, overrides);
+    let group = groups.find((g) => g.title === command.group);
+    if (!group) groups.push((group = { title: command.group, items: [] }));
+    group.items.push({ keys: keys.length ? keys.join(" / ") : "No key", what: command.label });
+  }
+  for (const place of placeShortcuts) {
+    const group = groups.find((g) => g.title === place.title);
+    if (group) group.items.push(...place.items);
+    else groups.push({ title: place.title, items: [...place.items] });
+  }
+  return groups;
+}
+

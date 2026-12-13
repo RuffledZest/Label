@@ -20,9 +20,9 @@ export function HistoryDialog({ history, onClose, onError }: { history: UndoHist
     currentRef.current?.scrollIntoView({ block: "nearest" });
   }, [current, rows.length]);
 
-  const jump = async (steps: number) => {
-    if (steps === 0) return;
-    const reply = await send({ type: "edit.jump", steps });
+  const jump = async (row: { steps: number; to: number }) => {
+    if (row.steps === 0) return;
+    const reply = await send({ type: "edit.jump", to: row.to });
     if (!reply.ok && reply.error) onError(reply.error);
   };
 
@@ -37,7 +37,7 @@ export function HistoryDialog({ history, onClose, onError }: { history: UndoHist
               className="history-step"
               data-state={row.state}
               aria-current={row.state === "current" ? "step" : undefined}
-              onClick={() => void jump(row.steps)}
+              onClick={() => void jump(row)}
             >
               <span className="history-name">{row.name}</span>
               {row.state === "current" && <span className="history-now">Now</span>}
