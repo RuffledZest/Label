@@ -362,12 +362,16 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
     const auto at = [&] (double seconds) { return volume.getCurve().getValueAt (tracktion::TimePosition::fromSeconds (seconds), -1.0f); };
 
     // One pass from the start: grab the control at 0.3 s, move it, let go at 0.8 s, stop at 1.4 s.
-    const auto pass = [&] (float value)
+    // `prepare` sets up the curve and the mode, again before each new attempt.
+    const auto pass = [&] (float value, std::function<void()> prepare)
     {
         // Grab only once playback is really under way. The playback context's position is the
         // playhead's own (the transport's lags behind it). On CI the first play after the song is
-        // made sometimes never starts (seen on Windows and Linux runners, never on a desktop):
-        // like a user, press play again if nothing moves.
+        // made can take seconds to start, or sometimes never starts (seen on Windows, Linux and
+        // macOS runners, never on a desktop): like a user, press play again if nothing moves.
+        // A write pass is never restarted: one stopped early has already been written and has
+        // switched the track to latch (a second attempt then wrote from the wrong place), and
+        // Tracktion asserts when a write pass stops with nothing recorded.
         const auto playhead = [&]
         {
             auto* context = transport.getCurrentPlaybackContext();
@@ -376,20 +380,27 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
 
         const auto underWay = [&] { return playhead() >= 0.29 && playhead() < 1.0; };
 
+        const auto writing = [&] { return automation::modeOf (*s.track) == te::AutomationMode::write; };
+        prepare();
+        const bool canRetry = ! writing();
+
         for (int attempt = 0; attempt < 3 && (attempt == 0 || ! underWay()); ++attempt)
         {
             if (attempt > 0)
             {
+                REQUIRE_MESSAGE (canRetry, "playback didn't start within 10 s; a write pass can't be restarted");
                 MESSAGE ("playback didn't start; playing again (attempt " << attempt + 1 << ")");
                 transport.stop (false, false);
                 waitFor ([&] { return ! transport.isPlaying(); });
+                prepare(); // the stopped attempt may have recorded
             }
 
             transport.setPosition (tracktion::TimePosition());
             transport.play (false);
 
             // Bounded by the clock, not by blocks: until the graph is ready, blocks cost nothing.
-            for (const auto giveUp = juce::Time::getMillisecondCounter() + 2000;
+            // The first play after the song is made can take seconds on a slow CI machine.
+            for (const auto giveUp = juce::Time::getMillisecondCounter() + (attempt == 0 ? 10000 : 5000);
                  ! underWay() && juce::Time::getMillisecondCounter() < giveUp;)
             {
                 player.process (441);
@@ -416,9 +427,7 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
 
     SUBCASE ("touch: the curve goes back to the earlier pass once the control is let go")
     {
-        earlier();
-        automation::setMode (*s.track, te::AutomationMode::touch);
-        pass (0.3f);
+        pass (0.3f, [&] { earlier(); automation::setMode (*s.track, te::AutomationMode::touch); });
         CHECK (at (0.1) == doctest::Approx (0.9f).epsilon (0.02));
         CHECK (at (0.6) == doctest::Approx (0.3f).epsilon (0.1));
         CHECK (at (1.3) == doctest::Approx (0.9f).epsilon (0.02));
@@ -428,9 +437,7 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
 
     SUBCASE ("latch: the last value holds until playback stops; the earlier pass is kept after that")
     {
-        earlier();
-        automation::setMode (*s.track, te::AutomationMode::latch);
-        pass (0.3f);
+        pass (0.3f, [&] { earlier(); automation::setMode (*s.track, te::AutomationMode::latch); });
         CHECK (at (0.1) == doctest::Approx (0.9f).epsilon (0.02));
         CHECK (at (0.6) == doctest::Approx (0.3f).epsilon (0.1));
         CHECK (at (1.2) == doctest::Approx (0.3f).epsilon (0.1)); // let go at 0.8 s, still the held value
@@ -440,10 +447,12 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
 
     SUBCASE ("write: the whole pass is written from where playback started, then the track is in latch")
     {
-        earlier();
-        volume.setParameter (0.5f, juce::sendNotificationSync);
-        automation::setMode (*s.track, te::AutomationMode::write);
-        pass (0.3f);
+        pass (0.3f, [&]
+        {
+            earlier();
+            volume.setParameter (0.5f, juce::sendNotificationSync);
+            automation::setMode (*s.track, te::AutomationMode::write);
+        });
         CHECK (at (0.1) == doctest::Approx (0.5f).epsilon (0.1));  // written before the control was touched
         CHECK (at (0.6) == doctest::Approx (0.3f).epsilon (0.1));
         CHECK (at (1.9) == doctest::Approx (0.9f).epsilon (0.02)); // after the stop: untouched
@@ -454,11 +463,13 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
 
     SUBCASE ("each pass is one undo step")
     {
-        earlier();
         auto& um = edit.getUndoManager();
-        um.beginNewTransaction();
-        automation::setMode (*s.track, te::AutomationMode::latch);
-        pass (0.3f);
+        pass (0.3f, [&]
+        {
+            earlier();
+            um.beginNewTransaction();
+            automation::setMode (*s.track, te::AutomationMode::latch);
+        });
         um.beginNewTransaction();
         REQUIRE (um.undo());
         CHECK (volume.getCurve().getNumPoints() == 2); // the pass and the point after it, together
