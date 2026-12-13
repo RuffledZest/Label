@@ -29,8 +29,14 @@ std::optional<int> typeOf (const juce::String& lane);
     (program changes, aftertouch, ...: kept, but not shown). */
 juce::String laneOf (int type);
 
-/** The clip's lanes as { lane: [beat, value, ...] }, events in beat order. Void when it has none. */
+/** An event's value in MIDI units (CC 0..127, pitch bend -8192..8191). */
+int valueOf (const te::MidiControllerEvent&);
+
+/** The clip's lanes as { lane: [beat, value, ...] }, events in beat order. Void when it has none.
+    A clip with takes: the playing take's (each take has its own lanes; the MidiList version
+    reads any one). */
 juce::var toJson (const te::MidiClip&);
+juce::var toJson (const te::MidiList&);
 
 /** Why `flat` can't be one lane's points (an error message), or empty when it can. setLane
     checks this first and changes nothing when it fails. */
@@ -40,9 +46,11 @@ juce::String check (const juce::String& lane, const juce::var& flat);
     range, beats below 0 are dropped, events at the same beat keep the last. Returns an error
     message, or empty when it worked. */
 juce::String setLane (te::MidiClip&, const juce::String& lane, const juce::var& flat, juce::UndoManager*);
+juce::String setLane (te::MidiList&, const juce::String& lane, const juce::var& flat, juce::UndoManager*);
 
 /** Sets every lane in `lanes` (as toJson gives), leaving lanes it doesn't name alone. Unknown
     keys are skipped. For opening songs and imports. */
 void setLanes (te::MidiClip&, const juce::var& lanes, juce::UndoManager*);
+void setLanes (te::MidiList&, const juce::var& lanes, juce::UndoManager*);
 
 } // namespace label::controllers

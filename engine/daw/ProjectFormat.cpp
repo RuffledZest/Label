@@ -11,6 +11,7 @@
 #include "daw/Takes.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
+#include "daw/MidiTakes.h"
 #include "daw/Vocals.h"
 
 namespace label::format
@@ -114,6 +115,14 @@ namespace
         // Controller lanes (CCs, pitch bend), only when the clip has any.
         if (const auto lanes = controllers::toJson (clip); ! lanes.isVoid())
             set (c, "controllers", lanes);
+
+        // Takes (loop-recorded passes): every take, and which one plays. "notes" and "controllers"
+        // above are the playing take's.
+        if (const auto takes = miditakes::toJson (clip); ! takes.isVoid())
+        {
+            set (c, "takes", takes["takes"]);
+            set (c, "take", takes["take"]);
+        }
 
         // Vocal Editor curves, as flat [beat, value, beat, value, ...] arrays.
         auto curves = object();
@@ -946,6 +955,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                             }
 
                             controllers::setLanes (*clip, c["controllers"], nullptr);
+                            miditakes::fromJson (*clip, c["takes"], c["take"]);
 
                             if (auto* curves = c["curves"].getDynamicObject())
                             {
