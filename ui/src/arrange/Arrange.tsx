@@ -22,6 +22,7 @@ import {
 } from "./layout";
 import { AutomationHeader, AutomationLane, masterOwner } from "../automation/AutomationLane";
 import { EmptySong } from "./EmptySong";
+import { refreshTrackTemplates, useTrackTemplates } from "../templates/trackTemplates";
 import { Playhead } from "./Playhead";
 import { Ruler } from "./Ruler";
 import { TempoLane, addTempoAtPlayhead } from "./TempoLane";
@@ -65,6 +66,7 @@ const MAGNET_PX = 10; // a dragged edge this close to another clip's edge sticks
 
 export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong, onStartFromTemplate }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
+  const trackTemplates = useTrackTemplates();
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
   const [view, setView] = useState({ left: 0, width: 800 });
   // The drag in progress, per clip: one entry, or one per selected clip for a group move.
@@ -452,7 +454,8 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
           } as React.CSSProperties
         }
       >
-        <div className="arrange-corner">
+        {/* Opening + Track reads the track templates again (one may have been saved since). */}
+        <div className="arrange-corner" onPointerDownCapture={() => void refreshTrackTemplates()}>
           <Menu
             label="Add track"
             buttonClassName="add-track"
@@ -480,6 +483,14 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                 label: pluginMenuName(p, listed, true),
                 onSelect: () =>
                   send({ type: "track.add", kind: "instrument", plugin: p.id }).then((r) => {
+                    if (!r.ok) onNotice(r.error);
+                  }),
+              })),
+              ...(trackTemplates.length ? [{ separator: true as const }] : []),
+              ...trackTemplates.map((name) => ({
+                label: `Template: ${name}`,
+                onSelect: () =>
+                  send({ type: "track.add", template: name }).then((r) => {
                     if (!r.ok) onNotice(r.error);
                   }),
               })),

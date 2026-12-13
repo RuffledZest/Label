@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SaveTemplateDialog } from "../templates/TemplatesDialog";
 import { send } from "../bridge/client";
 import type { DiffSingerVoice, InputState, TrackState, VocalState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
@@ -34,6 +35,7 @@ export function TrackHeader({
   onReorderStart?: (e: React.PointerEvent<HTMLDivElement>, id: string) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   // While the fader is held, show the local value; send once on release (one undo step).
   const [volume, setVolume] = useState<number | null>(null);
   // An automated volume shows where its curve is (at the playhead, or live while playing).
@@ -87,6 +89,17 @@ export function TrackHeader({
           buttonContent={<span className="sr-only">Colour and order of {track.name}</span>}
           items={menuItems()}
         />
+        {savingTemplate && (
+          <SaveTemplateDialog
+            suggestedName={track.name}
+            trackId={track.id}
+            onClose={() => setSavingTemplate(false)}
+            onDone={(message) => {
+              setSavingTemplate(false);
+              onNotice(message);
+            }}
+          />
+        )}
       </div>
 
       <div className="track-title">
@@ -278,6 +291,10 @@ export function TrackHeader({
         const items = folderItems();
         return items.length ? [{ separator: true as const }, ...items] : [];
       })(),
+      // A track's setup as a template (+ Track adds it): not folders or buses.
+      ...(isFolder || track.kind === "bus"
+        ? []
+        : [{ separator: true as const }, { label: "Save as Track Template…", onSelect: () => setSavingTemplate(true) }]),
     ];
   }
 

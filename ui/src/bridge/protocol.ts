@@ -161,6 +161,13 @@ export type Command =
   | { type: "track.add"; kind?: "audio" | "instrument" | "vocal" | "bus"; preset?: string; plugin?: string; effect?: string }
   /** A folder (arranging step 4b): at the end, or holding `tracks` where the first of them was. */
   | { type: "track.add"; kind: "folder"; tracks?: Id[] }
+  /** Adds a copy of the user's track template `template` at the end (its sounds, effects, mix). */
+  | { type: "track.add"; template: string }
+  /** Track templates: one track's setup without its clips, automation, sends or inputs, kept in
+      Label's Templates/Tracks folder. A name in use fails with code "exists" unless overwrite. */
+  | { type: "trackTemplate.list" }
+  | { type: "trackTemplate.save"; id: Id; name: string; overwrite?: boolean }
+  | { type: "trackTemplate.delete"; name: string }
   /** A folder's tracks move out to where it was, and the folder goes (one undo step). */
   | { type: "folder.unpack"; id: Id }
   /** Hides or shows a folder's tracks in the arrange view (saved with the song; not an undo step). */
@@ -796,6 +803,7 @@ export type MidiDevices = { devices: string[]; keyboards: { id: string; name: st
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
   "template.list": { templates: SongTemplate[] };
+  "trackTemplate.list": { templates: string[] };
   "keys.get": { bindings: Record<string, string[]> };
   "template.save": { id: string };
   "voice.terms": VoiceTerms;

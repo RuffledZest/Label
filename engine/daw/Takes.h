@@ -118,6 +118,9 @@ void store (te::AudioTrack&, const Folder&, juce::UndoManager*);
 /** Removes a folder and the clips that play it. */
 void remove (te::Edit&, const juce::String& id, juce::UndoManager*);
 
+/** True for a folder's own state on a track (a child of the track's state). */
+bool isFolderState (const juce::ValueTree&);
+
 /** Turns a folder into ordinary clips (what it plays now) and drops its takes. The recordings
     stay in the song's audio folder. */
 void flatten (te::Edit&, const juce::String& id, juce::UndoManager*);

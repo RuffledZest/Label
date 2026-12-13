@@ -10,6 +10,13 @@ const state = async () => (await app.send({ type: "project.state" })).state;
 const kinds = (s) => s.tracks.map((t) => `${t.kind}:${t.name}`).join(", ");
 const NAME = "E2E Template " + Date.now();
 
+// Templates left by an earlier run that stopped part-way are in the user's real Templates folder
+// (and menus): they go first.
+for (const t of (await app.send({ type: "template.list" })).templates ?? [])
+  if (t.id.startsWith("user:E2E Template ")) await app.send({ type: "template.delete", id: t.id });
+for (const name of (await app.send({ type: "trackTemplate.list" })).templates ?? [])
+  if (name.startsWith("E2E Track ")) await app.send({ type: "trackTemplate.delete", name });
+
 let list = await app.send({ type: "template.list" });
 check("the built-in templates are listed first", list.ok && list.templates.slice(0, 3).map((t) => t.id).join() === "song,vocal,instrumental",
   JSON.stringify(list.templates?.map((t) => t.id)));
@@ -80,6 +87,36 @@ r = await app.send({ type: "template.delete", id: "user:" + NAME });
 list = await app.send({ type: "template.list" });
 check("the user's template can be deleted", r.ok && !list.templates.some((t) => t.id === "user:" + NAME));
 check("a built-in one can't", !(await app.send({ type: "template.delete", id: "song" })).ok);
+
+// ---- Track templates: one track's sound and mix, added from + Track ------------------------
+const TRACK = "E2E Track " + Date.now();
+await app.send({ type: "project.new", discardChanges: true });
+await app.send({ type: "track.add", kind: "instrument", preset: "bass" });
+s = await state();
+await app.send({ type: "track.rename", id: s.tracks[0].id, name: "Sub" });
+await app.send({ type: "track.setVolume", id: s.tracks[0].id, db: -9 });
+const bassClip = await app.send({ type: "clip.addMidi", trackId: s.tracks[0].id, start: 0, length: 2 });
+r = await app.send({ type: "trackTemplate.save", id: s.tracks[0].id, name: TRACK });
+check("a track saves as a track template", r.ok, JSON.stringify(r));
+check("a name in use asks first", (await app.send({ type: "trackTemplate.save", id: s.tracks[0].id, name: TRACK })).code === "exists");
+check("a bus can't be one", !(await app.send({ type: "trackTemplate.save", id: (await app.send({ type: "track.add", kind: "bus" })).id, name: TRACK + " bus" })).ok);
+await sleep(300);
+const plus = await app.evaluate(`(() => { const b = document.querySelector(".add-track"); b.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true })); return true; })()`);
+await sleep(300);
+const offered = await app.evaluate(`[...document.querySelectorAll("[role^=menuitem]")].map(b => b.textContent).filter(t => t.startsWith("Template: "))`);
+check("+ Track offers it", plus && offered.includes("Template: " + TRACK), JSON.stringify(offered));
+await app.evaluate(`[...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent === ${JSON.stringify("Template: " + TRACK)}).click(); true`);
+await sleep(500);
+s = await state();
+const copy = s.tracks.find((t) => t.name === "Sub" && t.id !== s.tracks[0].id);
+check("choosing it adds the track: its name, kind and mix, no clips", !!copy && copy.kind === "instrument" && Math.round(copy.volumeDb) === -9 && copy.clips.length === 0,
+  JSON.stringify(s.tracks.map((t) => [t.name, t.kind, t.volumeDb, t.clips.length])));
+const menuHas = await app.evaluate(`(() => { const b = document.querySelector(".track-colour"); b.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true })); return true; })()`);
+await sleep(300);
+check("a track's menu has Save as Track Template…", menuHas && (await app.evaluate(`[...document.querySelectorAll("[role^=menuitem]")].some(b => b.textContent === "Save as Track Template…")`)));
+await app.evaluate(`document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); true`);
+check("a track template can be deleted", (await app.send({ type: "trackTemplate.delete", name: TRACK })).ok && !(await app.send({ type: "trackTemplate.list" })).templates.includes(TRACK));
+void bassClip;
 
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

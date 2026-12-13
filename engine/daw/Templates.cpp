@@ -1,6 +1,8 @@
 #include "daw/Templates.h"
 
 #include "daw/AppFolders.h"
+#include "daw/Automation.h"
+#include "daw/Takes.h"
 
 namespace label::templates
 {
@@ -91,6 +93,124 @@ juce::Result replaceBundle (const juce::File& target, const std::function<juce::
     old.deleteRecursively();
     tidy();
     return juce::Result::ok();
+}
+
+//==============================================================================
+namespace te = tracktion::engine;
+
+juce::File trackFolder()
+{
+    return folder().getChildFile ("Tracks");
+}
+
+juce::StringArray trackTemplates()
+{
+    juce::StringArray names;
+    for (const auto& f : trackFolder().findChildFiles (juce::File::findFiles, false, "*.xml"))
+        names.add (f.getFileNameWithoutExtension());
+    names.sort (true);
+    return names;
+}
+
+namespace
+{
+    juce::File trackFile (const juce::String& name)
+    {
+        const auto clean = cleanName (name);
+        return clean.isEmpty() ? juce::File() : trackFolder().getChildFile (clean + ".xml");
+    }
+
+    /** Removes what isn't part of a track's setup: clips, take folders (their takes are this
+        song's recordings), automation, sends, launcher slots. */
+    void strip (juce::ValueTree tree)
+    {
+        for (int i = tree.getNumChildren(); --i >= 0;)
+        {
+            const auto child = tree.getChild (i);
+            const auto isSend = child.hasType (te::IDs::PLUGIN) && child[te::IDs::type].toString() == te::AuxSendPlugin::xmlTypeName;
+
+            if (te::Clip::isClipState (child) || takes::isFolderState (child) || child.hasType (te::IDs::AUTOMATIONCURVE)
+                || child.hasType (te::IDs::CLIPSLOTS) || isSend)
+                tree.removeChild (i, nullptr);
+            else
+                strip (child);
+        }
+    }
+}
+
+juce::Result saveTrack (te::AudioTrack& track, const juce::String& name, bool overwrite)
+{
+    const auto file = trackFile (name);
+    if (file == juce::File())
+        return juce::Result::fail ("Give the track template a name.");
+    if (file.exists() && ! overwrite)
+        return juce::Result::fail ("exists:A track template named " + file.getFileNameWithoutExtension() + " already exists.");
+
+    // Plugins write their current settings into their state first (4OSC through the base class,
+    // as ProjectFormat does: its own flush rewrites its modulation matrix every time).
+    for (auto* plugin : track.pluginList)
+    {
+        if (dynamic_cast<te::FourOscPlugin*> (plugin) != nullptr)
+            plugin->te::Plugin::flushPluginStateToValueTree();
+        else
+            plugin->flushPluginStateToValueTree();
+    }
+
+    auto copy = track.state.createCopy();
+
+    // Each plugin as the user set it: playback writes an automated parameter's value under the
+    // playhead into its state (a fade's end would save as silence). Volume and pan included.
+    for (auto* plugin : track.pluginList)
+    {
+        const auto saved = copy.getChildWithProperty (te::IDs::id, plugin->itemID.toVar());
+        if (saved.isValid() && saved.hasType (te::IDs::PLUGIN))
+        {
+            const auto index = copy.indexOf (saved);
+            copy.removeChild (index, nullptr);
+            copy.addChild (automation::stableStateOf (*plugin), index, nullptr);
+        }
+    }
+
+    // How the track was being played at the time, not its setup: a template saved while soloed
+    // would silence the song every time it's added; one in Write mode would write over curves.
+    for (const auto& id : { te::IDs::mute, te::IDs::solo, te::IDs::soloIsolate, te::IDs::automationMode })
+        copy.removeProperty (id, nullptr);
+    automation::forgetLanes (copy);
+
+    strip (copy);
+
+    auto xml = copy.createXml();
+    if (xml == nullptr || ! trackFolder().createDirectory() || ! xml->writeTo (file))
+        return juce::Result::fail ("Couldn't write the track template.");
+    return juce::Result::ok();
+}
+
+te::AudioTrack* addTrack (te::Edit& edit, const juce::String& name, juce::String& error)
+{
+    const auto file = trackFile (name);
+    auto xml = file.existsAsFile() ? juce::parseXML (file) : nullptr;
+    auto tree = xml != nullptr ? juce::ValueTree::fromXml (*xml) : juce::ValueTree();
+
+    if (! tree.hasType (te::IDs::TRACK))
+    {
+        error = "That track template is missing or damaged.";
+        return nullptr;
+    }
+
+    // New ids for the track and everything in it, as Tracktion's track paste gives them.
+    te::EditItemID::remapIDs (tree, nullptr, edit);
+    auto track = edit.insertTrack (te::TrackInsertPoint::getEndOfTracks (edit), tree, nullptr);
+    auto* audio = dynamic_cast<te::AudioTrack*> (track.get());
+
+    if (audio == nullptr)
+        error = "Couldn't add the track.";
+    return audio;
+}
+
+bool deleteTrack (const juce::String& name)
+{
+    const auto file = trackFile (name);
+    return file.existsAsFile() && file.deleteFile();
 }
 
 } // namespace label::templates

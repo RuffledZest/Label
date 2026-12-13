@@ -388,6 +388,11 @@ std::optional<juce::Identifier> propertyOf (te::AutomatableParameter& param)
     return std::nullopt; // not written yet (still at its default); asked again next time
 }
 
+void forgetLanes (juce::ValueTree trackState)
+{
+    trackState.removeProperty (lanesProperty, nullptr);
+}
+
 juce::ValueTree stableStateOf (te::Plugin& plugin)
 {
     auto state = plugin.state.createCopy();
