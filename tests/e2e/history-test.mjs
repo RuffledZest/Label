@@ -1,0 +1,61 @@
+// The undo history panel (arranging step 7a; Edit → Undo History…, Ctrl+Alt+Z): the song state's
+// history lists every step by name, edit.jump goes back or forward several steps at once, and
+// clicking a step in the panel jumps there.
+// Usage: node history-test.mjs   (app running with the DevTools port)
+import { connect, sleep, shot } from "./cdp.mjs";
+
+const app = await connect();
+const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
+const state = async () => (await app.send({ type: "project.state" })).state;
+const waitFor = async (fn, ms = 3000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await fn()) return true;
+  return false;
+};
+const key = async (k, code, vk, modifiers = 0) => {
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+};
+const mouse = (type, x, y, buttons) => app.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+
+await app.send({ type: "project.new", discardChanges: true });
+await sleep(300);
+let s = await state();
+check("a new song has no steps", s.history && s.history.undo.length === 0 && s.history.redo.length === 0, JSON.stringify(s.history));
+
+for (const kind of ["audio", "instrument", "audio"]) await app.send({ type: "track.add", kind });
+const first = (await state()).tracks[0].id;
+await app.send({ type: "track.rename", id: first, name: "Lead" });
+s = await state();
+check("each edit is a step, oldest first", s.history.undo.length === 4 && s.history.undo[3].startsWith("Rename"), JSON.stringify(s.history.undo));
+
+const back = await app.send({ type: "edit.jump", steps: -3 });
+s = await state();
+check("jumping back 3 steps undoes three at once", back.ok && s.tracks.length === 1 && s.history.undo.length === 1 && s.history.redo.length === 3,
+  `${s.tracks.length} tracks, ${JSON.stringify(s.history)}`);
+await app.send({ type: "edit.jump", steps: 2 });
+s = await state();
+check("jumping forward 2 redoes two", s.tracks.length === 3 && s.history.redo.length === 1, `${s.tracks.length} tracks`);
+await app.send({ type: "edit.jump", steps: 9 });
+s = await state();
+check("jumping past the end stops at the newest step", s.tracks.length === 3 && s.history.redo.length === 0 && s.tracks[0].name === "Lead");
+
+// The panel: Ctrl+Alt+Z opens it; clicking "Song opened" goes back to the start.
+await key("z", "KeyZ", 90, 1 | 2); // Alt, Ctrl
+check("Ctrl+Alt+Z opens the panel", await waitFor(async () => (await app.evaluate(`!!document.querySelector(".history-dialog")`)) === true));
+const rows = await app.evaluate(`JSON.stringify([...document.querySelectorAll(".history-step")].map(b => [b.textContent, b.dataset.state]))`).then(JSON.parse);
+check("it lists the start and every step, the newest marked now", rows.length === 5 && rows[0][0] === "Song opened" && rows[4][1] === "current", JSON.stringify(rows));
+await shot(app, "history-panel");
+const start = await app.evaluate(`JSON.stringify(document.querySelector(".history-step").getBoundingClientRect())`).then(JSON.parse);
+await mouse("mousePressed", start.x + 20, start.y + start.height / 2, 1);
+await mouse("mouseReleased", start.x + 20, start.y + start.height / 2, 0);
+check("clicking Song opened undoes everything", await waitFor(async () => (await state()).tracks.length === 0));
+const after = await app.evaluate(`JSON.stringify([...document.querySelectorAll(".history-step")].map(b => b.dataset.state))`).then(JSON.parse);
+check("…the panel stays open and shows every step undone", after[0] === "current" && after.slice(1).every((x) => x === "undone"), JSON.stringify(after));
+
+await app.evaluate(`[...document.querySelectorAll(".history-dialog button")].find(b => b.textContent === "Close").click(); true`);
+await app.send({ type: "track.add", kind: "audio" });
+s = await state();
+check("a new edit after going back replaces the undone steps", s.history.undo.length === 1 && s.history.redo.length === 0, JSON.stringify(s.history));
+
+await app.send({ type: "project.new", discardChanges: true });
+app.close();

@@ -116,6 +116,11 @@ decisions at the end were taken on 12 Dec 2026.
    choosing takes, comping MIDI takes.*
 7. **Workflow:** song and track templates (New from template), a key-command editor (with
    "reset to defaults", so nothing can be lost), an undo history panel.
+   *7a built 13 Dec (branch pc/arrange-workflow, ui/src/history): Edit → Undo History…
+   (Ctrl+Alt+Z) lists every step by name, oldest first, from "Song opened"; the current one is
+   marked and undone ones stay dimmed until a new edit replaces them. A click goes back or forward
+   to just after that step (edit.jump: several undos or redos at once). The song state carries
+   history { undo (newest 100), redo, earlier }. Next: 7b templates, 7c key-command editor.*
 8. **Done when:** a song arranged from scratch uses each of the above. Two sections are
    rearranged with sections, and a part is comped with fades. The result plays, exports and
    reopens the same. Every format change ships a migration, with golden audio for fades and gain.

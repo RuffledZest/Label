@@ -13,6 +13,7 @@ import { Mixer } from "./mixer/Mixer";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { requestZoom } from "./arrange/zoom";
 import { ShortcutsDialog } from "./help/ShortcutsDialog";
+import { HistoryDialog } from "./history/HistoryDialog";
 import { AboutDialog, type AppIdentity } from "./help/AboutDialog";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
@@ -53,6 +54,8 @@ export function App() {
   const openPlugins = useCallback(() => setPluginsOpen(true), []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const openHistory = useCallback(() => setHistoryOpen(true), []);
   const [aboutOpen, setAboutOpen] = useState(false);
   const openAbout = useCallback(() => setAboutOpen(true), []);
   const [identity, setIdentity] = useState<AppIdentity | null>(null);
@@ -96,7 +99,7 @@ export function App() {
     setSettingsTab("midi");
     setSettingsOpen(true);
   }, []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openAbout, openCredits, toggleMusicalTyping });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openHistory, openAbout, openCredits, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -255,6 +258,7 @@ export function App() {
 
       {settingsOpen && <AudioSettings initialTab={settingsTab} onClose={() => setSettingsOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
+      {historyOpen && project && <HistoryDialog history={project.history} onClose={() => setHistoryOpen(false)} onError={setNotice} />}
       {aboutOpen && <AboutDialog app={identity} onClose={() => setAboutOpen(false)} onNotice={setNotice} />}
       {pluginsOpen && <PluginsDialog plugins={knownPlugins} onPluginsChanged={setKnownPlugins} onClose={() => setPluginsOpen(false)} />}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} range={project?.range ?? null} />}
@@ -299,6 +303,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       if (ctrl) {
         // Holding undo/redo repeats them. Nothing else repeats: a held Ctrl+V used to paste
         // several copies onto one spot.
+        if (key === "z" && e.altKey) return handle(actions.history);
         if (key === "z" && !e.shiftKey) return handle(actions.undo);
         if ((key === "z" && e.shiftKey) || key === "y") return handle(actions.redo);
         if (e.repeat) return e.preventDefault();

@@ -34,6 +34,31 @@ using namespace tracktion::literals;
 
 namespace
 {
+    /** The undo history panel's list: the steps that can be undone, oldest first (the newest
+        historyLimit), and those that can be redone, next first. Unnamed steps read "Edit". */
+    constexpr int historyLimit = 100;
+
+    juce::var describeHistory (const juce::UndoManager& um)
+    {
+        const auto named = [] (const juce::String& name) { return juce::var (name.isEmpty() ? juce::String ("Edit") : name); };
+
+        juce::Array<juce::var> done, undone;
+        const auto undos = um.getUndoDescriptions(); // newest first
+        for (int i = juce::jmin (undos.size(), historyLimit); --i >= 0;)
+            done.add (named (undos[i]));
+        for (const auto& name : um.getRedoDescriptions())
+            undone.add (named (name));
+
+        auto* history = new juce::DynamicObject();
+        history->setProperty ("undo", done);
+        history->setProperty ("redo", undone);
+        history->setProperty ("earlier", juce::jmax (0, undos.size() - historyLimit)); // steps not listed
+        return juce::var (history);
+    }
+}
+
+namespace
+{
     constexpr int tickRateHz = 30;
     constexpr juce::uint32 autosaveDelayMs = 1500;   // after the last edit
     constexpr float meterFloorDb = -100.0f;
@@ -3324,6 +3349,20 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "edit.undo")   { undo().undo(); return reply (ok()); }
     if (type == "edit.redo")   { undo().redo(); return reply (ok()); }
 
+    if (type == "edit.jump")
+    {
+        // The undo history panel: back (steps < 0) or forward through several steps at once.
+        const auto steps = (int) number (c["steps"], 0.0);
+        if (steps != 0 && endsAgentTurn())
+            endAiTurn();
+
+        for (int i = 0; i < std::abs (steps); ++i)
+            if (! (steps < 0 ? undo().undo() : undo().redo()))
+                break;
+
+        return reply (ok());
+    }
+
     // ---- Quit --------------------------------------------------------------
     if (type == "app.quit")
     {
@@ -4469,6 +4508,7 @@ juce::var Session::snapshot()
                      { "canPaste", ! clipboard.empty() },
                      { "undoName", um.getUndoDescription() },
                      { "redoName", um.getRedoDescription() },
+                     { "history", describeHistory (um) },
                      { "bpm", edit.tempoSequence.getTempo (0)->getBpm() },
                      { "tempos", tempo::describe (edit) },
                      { "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() } },

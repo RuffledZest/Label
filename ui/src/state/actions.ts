@@ -20,6 +20,7 @@ type Deps = {
   toggleMixer: () => void;
   openPlugins: () => void;
   openShortcuts: () => void;
+  openHistory: () => void;
   openAbout: () => void;
   openCredits: () => void;
   toggleMusicalTyping: () => void;
@@ -51,6 +52,7 @@ export function useActions(deps: Deps) {
       toggleMixer: () => d().toggleMixer(),
       plugins: () => d().openPlugins(),
       shortcuts: () => d().openShortcuts(),
+      history: () => d().openHistory(),
       about: () => d().openAbout(),
       credits: () => d().openCredits(),
       exportMidi: async () => {

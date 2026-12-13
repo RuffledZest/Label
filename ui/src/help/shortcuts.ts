@@ -30,6 +30,7 @@ export const shortcutGroups: ShortcutGroup[] = [
       { keys: "Ctrl+E", what: "Export" },
       { keys: "Ctrl+Z", what: "Undo" },
       { keys: "Ctrl+Shift+Z / Ctrl+Y", what: "Redo" },
+      { keys: "Ctrl+Alt+Z", what: "Undo history: every step by name; click one to go back (or forward) to it" },
       { keys: "Ctrl+,", what: "Audio Settings" },
     ],
   },
