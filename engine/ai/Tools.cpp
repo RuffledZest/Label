@@ -339,7 +339,8 @@ namespace
                 names.add (p.name.toString());
             summary.getDynamicObject()->setProperty ("lanes", names.joinIntoString (" "));
         }
-        if (clip["takes"].isObject())
+        // (A take folder's "takes" is a list of recordings, not this.)
+        if (clip["kind"].toString() == "midi" && clip["takes"].getDynamicObject() != nullptr)
             summary.getDynamicObject()->setProperty ("takes", object ({ { "count", clip["takes"]["count"] },
                                                                         { "playing", (int) clip["takes"]["current"] + 1 } }));
 
@@ -837,10 +838,19 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
 
     if (tool == "set_lane")
     {
-        const auto clip = findClip (state(), needText (args, "clip_id"));
+        const auto song = state();
+        const auto clip = findClip (song, needText (args, "clip_id"));
         if (clip["kind"].toString() != "midi")
             fail ("Only MIDI clips have controller lanes.");
+        if (auto* tracks = song["tracks"].getArray())
+            for (const auto& t : *tracks)
+                if (auto* clips = t["clips"].getArray())
+                    for (const auto& c : *clips)
+                        if (c["id"] == clip["id"] && t["kind"].toString() == "vocal")
+                            fail ("Vocal clips have no controller lanes (their expression is in how each note is sung).");
 
+        const auto lane = needText (args, "lane");
+        const auto bend = lane == "pitchBend";
         juce::Array<juce::var> flat;
         if (! args["points"].isArray())
             fail ("\"points\" must be a list of [beat, value] pairs.");
@@ -848,18 +858,20 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         {
             if (! p.isArray() || p.size() != 2 || ! (p[0].isDouble() || p[0].isInt() || p[0].isInt64()) || ! (p[1].isDouble() || p[1].isInt() || p[1].isInt64()))
                 fail ("Each point must be [beat, value] (two numbers).");
-            flat.add (p[0]);
-            flat.add (juce::roundToInt ((double) p[1]));
+            const auto pair = object ({ { "beat", p[0] }, { "value", p[1] } });
+            flat.add (inRange (needNumber (pair, "beat"), 0, 100000, "beat"));
+            flat.add (juce::roundToInt (bend ? inRange (needNumber (pair, "value"), -8192, 8191, "value")
+                                             : inRange (needNumber (pair, "value"), 0, 127, "value")));
         }
 
-        call (object ({ { "type", "clip.setControllers" }, { "id", clip["id"] }, { "lane", needText (args, "lane") }, { "points", flat } }));
+        call (object ({ { "type", "clip.setControllers" }, { "id", clip["id"] }, { "lane", lane }, { "points", flat } }));
         return ok();
     }
 
     if (tool == "choose_take")
     {
         const auto clip = findClip (state(), needText (args, "clip_id"));
-        if (! clip["takes"].isObject())
+        if (clip["kind"].toString() != "midi" || clip["takes"].getDynamicObject() == nullptr)
             fail ("That clip has no takes (only a MIDI clip recorded with looping on has them).");
 
         const auto action = needText (args, "action");

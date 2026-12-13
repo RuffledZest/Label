@@ -36,3 +36,10 @@ test("reading tools are left out of the activity list", () => {
   assert.ok(readsOnly("get_song"));
   assert.ok(!readsOnly("set_notes"));
 });
+
+test("lanes and takes read in plain words", () => {
+  assert.equal(describeTool("set_lane", { lane: "cc64" }, 4), "Drew a clip's sustain pedal lane");
+  assert.equal(describeTool("set_lane", { lane: "cc74" }, 4), "Drew a clip's CC 74 lane");
+  assert.equal(describeTool("choose_take", { action: "delete", take: 2 }, 4), "Deleted take 2 of a clip");
+  assert.equal(describeTool("choose_take", { action: "keep_only" }, 4), "Kept only the playing take of a clip");
+});

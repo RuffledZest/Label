@@ -45,6 +45,18 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
     case "set_language": return `Made a vocal sing in ${str(args.language) === "en" ? "English" : "Japanese"}`;
     case "move_clip": return num(args.start_beat) !== null ? `Moved a clip to ${barOf(num(args.start_beat)!, beatsPerBar)}` : "Moved a clip";
     case "delete_clip": return "Deleted a clip";
+    case "set_lane": {
+      const lane = str(args.lane);
+      const named: Record<string, string> = { cc1: "mod wheel", cc11: "expression", cc64: "sustain pedal", pitchBend: "pitch bend" };
+      return `Drew a clip's ${named[lane] ?? (lane.startsWith("cc") ? "CC " + lane.slice(2) : "controller")} lane`;
+    }
+    case "choose_take": {
+      const take = num(args.take);
+      const action = str(args.action);
+      if (action === "delete") return take !== null ? `Deleted take ${take} of a clip` : "Deleted a take";
+      if (action === "keep_only") return "Kept only the playing take of a clip";
+      return take !== null ? `Played take ${take} of a clip` : "Chose a take";
+    }
     case "set_volume": {
       const db = num(args.db);
       const what = str(args.track_id) === "master" ? "the master volume" : "a track's volume";
