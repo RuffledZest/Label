@@ -3994,32 +3994,60 @@ juce::var Session::importSongFile (const juce::File& file)
 
         // Controller lanes (mod wheel, sustain, pitch bend, ...), in the clip's beats like its
         // notes. A value set before the clip starts (a file's set-up at its very start) is the
-        // one in effect there, so it goes at the clip's start.
+        // one in effect there, so it goes at the clip's start; one at or after its end (a pedal
+        // let go on the last bar line) goes just inside it, or it would never be sent. A value
+        // repeating the one before it is left out.
+        const auto clipBeats = clipEnd - clipStart;
         for (const auto& [lane, events] : part.controllers)
         {
-            juce::Array<juce::var> points;
-            const auto add = [&points] (double beat, int value) { points.add (beat); points.add (value); };
+            std::vector<std::pair<double, int>> kept;
             std::optional<int> before;
             for (const auto& [beat, value] : events)
             {
-                const auto at = beat * toBeats - clipStart;
+                const auto at = juce::jmin (beat * toBeats - clipStart, clipBeats - 1.0 / 64.0);
                 if (at < 0)
                 {
                     before = value;
                     continue;
                 }
                 if (before.has_value() && at > 1.0e-9)
-                    add (0.0, *before);
+                    kept.emplace_back (0.0, *before);
                 before.reset();
-                add (at, value);
+                kept.emplace_back (at, value);
             }
             if (before.has_value())
-                add (0.0, *before);
+                kept.emplace_back (0.0, *before);
+
+            std::vector<std::pair<double, int>> changes;
+            for (const auto& e : kept)
+                if (changes.empty() || changes.back().second != e.second)
+                    changes.push_back (e);
+
+            // A lane holds controllers::maxEvents: a denser one (a bend on every tick) is thinned
+            // evenly, its last value kept.
+            const auto readable = lane == "pitchBend" ? juce::String ("pitch bend") : "CC " + lane.fromFirstOccurrenceOf ("cc", false, false);
+            if ((int) changes.size() > controllers::maxEvents)
+            {
+                const auto step = (double) changes.size() / (double) (controllers::maxEvents - 1);
+                std::vector<std::pair<double, int>> thinned;
+                for (double i = 0; (size_t) i < changes.size() - 1 && (int) thinned.size() < controllers::maxEvents - 1; i += step)
+                    thinned.push_back (changes[(size_t) i]);
+                thinned.push_back (changes.back());
+                changes = std::move (thinned);
+                warnings.add (part.name + ": its " + readable + " had more events than a lane holds; every few were kept.");
+            }
+
+            juce::Array<juce::var> points;
+            for (const auto& [at, value] : changes)
+            {
+                points.add (at);
+                points.add (value);
+            }
 
             if (! points.isEmpty())
                 if (const auto set = call (object ({ { "type", "clip.setControllers" }, { "id", clip["id"] }, { "lane", lane }, { "points", points }, { "action", "Import" } }));
                     ! (bool) set["ok"])
-                    warnings.add (part.name + ": its " + lane + " lane was left out (" + set["error"].toString() + ").");
+                    warnings.add (part.name + ": its " + readable + " was left out (" + set["error"].toString() + ").");
         }
 
         // UTAU's pitch bends: the clip's pitch curve, sung against flat notes (automatic pitch

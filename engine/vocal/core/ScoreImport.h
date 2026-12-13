@@ -41,8 +41,9 @@ struct ImportedPart
 
     /** A MIDI file's controller lanes (instrument parts only), by Label's lane key ("cc1",
         "cc64", "pitchBend"): (quarter-note beat from the song's start, value in MIDI's units:
-        0-127 for a CC, -8192..8191 for pitch bend), in file order. Channel-mode messages
-        (CC 120-127: all notes off, reset controllers, ...) are left out. */
+        0-127 for a CC, -8192..8191 for pitch bend), in file order, from the part's own channel
+        (the one with most notes). Left out: channel-mode messages (CC 120-127: all notes off,
+        reset controllers, ...), bank select (0, 32) and the RPN/NRPN set-up (6, 38, 96-101). */
     std::map<juce::String, std::vector<std::pair<double, int>>> controllers;
 };
 

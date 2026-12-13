@@ -274,6 +274,9 @@ TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without
     bass.addEvent (juce::MidiMessage::controllerEvent (2, 64, 127), 48);    // sustain down, up
     bass.addEvent (juce::MidiMessage::controllerEvent (2, 64, 0), 144);
     bass.addEvent (juce::MidiMessage::pitchWheel (2, 12288), 96);           // bend up a quarter of the range
+    bass.addEvent (juce::MidiMessage::controllerEvent (3, 1, 99), 0);       // another channel's: not this part's
+    for (const auto& [cc, value] : { std::pair { 101, 0 }, std::pair { 100, 0 }, std::pair { 6, 12 }, std::pair { 38, 0 } })
+        bass.addEvent (juce::MidiMessage::controllerEvent (2, cc, value), 0); // RPN 0: bend range 12 semitones
     bass.addEvent (juce::MidiMessage::noteOff (2, 40), 192);
     file.addTrack (bass);
 
@@ -320,6 +323,10 @@ TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without
     REQUIRE (lanes.count ("pitchBend") == 1);
     CHECK (lanes.at ("pitchBend") == std::vector<std::pair<double, int>> { { 1.0, 4096 } });
     CHECK (lanes.count ("cc121") == 0);
+    for (const auto* setUp : { "cc6", "cc38", "cc100", "cc101" })
+        CHECK (lanes.count (setUp) == 0);
+    CHECK (song.warnings.joinIntoString (" ").contains ("only channel 2's controllers"));
+    CHECK (song.warnings.joinIntoString (" ").contains ("pitch-bend range of 12 semitones"));
     CHECK (song.warnings.joinIntoString (" ").contains ("drum track"));
 }
 
