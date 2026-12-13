@@ -2743,11 +2743,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         const auto playhead = juce::jmax (0.0, number (c["start"], transport.getPosition().inSeconds()));
         const auto at = pasteNext.has_value() && std::abs (playhead - pasteMarker) < 0.005 ? *pasteNext : playhead;
         const auto top = tracks.indexOf (target);
+        const auto trackFor = [&] (const ClipboardItem& item) { return tracks[juce::jlimit (0, tracks.size() - 1, top + item.trackOffset)]; };
         juce::Array<juce::var> ids;
+
+        // Ripple: the paste goes in as an insert. On each track it lands on, what starts at or
+        // after it moves later by the group's length first (so the tracks stay lined up).
+        if (ripple::isOn (edit))
+        {
+            std::set<te::AudioTrack*> receiving;
+            for (const auto& item : clipboard)
+                receiving.insert (trackFor (item));
+            for (auto* track : receiving)
+                if (track != nullptr)
+                    ripple::shift (*track, at, clipboardLength, {}, &undo());
+        }
 
         for (const auto& item : clipboard)
         {
-            auto* track = tracks[juce::jlimit (0, tracks.size() - 1, top + item.trackOffset)];
+            auto* track = trackFor (item);
 
             if (item.folder.isValid())
             {
@@ -2911,6 +2924,20 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         beginEdit (plural ? "Duplicate Clips" : "Duplicate Clip");
         juce::Array<juce::var> ids;
+
+        // Ripple: the copy goes in as an insert, so what follows the group on its tracks moves
+        // later by the group's length first.
+        if (ripple::isOn (edit))
+        {
+            std::set<te::AudioTrack*> tracksOfGroup;
+            for (auto* clip : clips)
+                tracksOfGroup.insert (dynamic_cast<te::AudioTrack*> (clip->getTrack()));
+            for (const auto& [folder, owner] : folderCopies)
+                tracksOfGroup.insert (owner);
+            for (auto* track : tracksOfGroup)
+                if (track != nullptr)
+                    ripple::shift (*track, to.inSeconds(), (to - from).inSeconds(), {}, &undo());
+        }
 
         for (auto [folder, owner] : folderCopies)
         {

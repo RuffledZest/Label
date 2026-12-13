@@ -171,7 +171,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
         <TextToggle
           label={
             project.ripple
-              ? "Ripple on: moving, trimming or deleting a clip moves what comes after it on its track"
+              ? "Ripple on: moving, trimming, deleting, pasting or duplicating a clip moves what comes after it on its track"
               : "Ripple off: other clips stay where they are"
           }
           pressed={!!project.ripple}

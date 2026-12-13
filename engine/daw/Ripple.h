@@ -8,7 +8,9 @@
 
     With the song's Ripple switch on, an edit to a clip moves what comes after it on the same
     track: moving a clip later or earlier takes the clips after it along, trimming its end pushes
-    or pulls them by the change, and deleting (or cutting) a clip closes the space it took. Other
+    or pulls them by the change, deleting (or cutting) a clip closes the space it took, and pasting
+    or duplicating goes in as an insert (what starts at or after the new clips moves later by
+    their length, on each track they land on). Other
     tracks, the tempo map, markers and automation stay where they are. The switch is a mode, saved
     with the song but not an undo step (like looping); the shifts are part of the edit's own undo
     step.
