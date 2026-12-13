@@ -20,6 +20,9 @@ const juce::StringArray& palette();
     the track already is changes nothing. Returns "" or what went wrong. */
 juce::String move (te::Edit&, te::AudioTrack& track, te::AudioTrack* before);
 
+/** "#rrggbb" (or "rrggbb") as an opaque colour, or nothing if it isn't one. */
+std::optional<juce::Colour> parseColour (const juce::String& hex);
+
 /** Sets the track's colour from "#rrggbb" (or "rrggbb"). Returns "" or what went wrong. */
 juce::String setColour (te::AudioTrack&, const juce::String& hex);
 

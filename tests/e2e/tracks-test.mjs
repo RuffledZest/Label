@@ -138,12 +138,42 @@ await app.evaluate(`document.querySelector('.track-rows[data-track="${keys}"] .t
 await key("ArrowDown", "ArrowDown", 40, 1);
 await waitFor(async () => names(await state()) === "Drums Bass Keys");
 check("Alt+Down on Keys moves it down one", names(await state()) === "Drums Bass Keys", names(await state()));
+check("…and Keys's name keeps the keyboard", (await app.evaluate(`document.activeElement?.textContent ?? ""`)) === "Keys", await app.evaluate(`document.activeElement?.className ?? ""`));
+await key("ArrowUp", "ArrowUp", 38, 1);
+await waitFor(async () => names(await state()) === "Drums Keys Bass");
+await key("ArrowUp", "ArrowUp", 38, 1);
+await waitFor(async () => names(await state()) === "Keys Drums Bass");
+check("Alt+Up twice more, without clicking again, takes it to the top", names(await state()) === "Keys Drums Bass", names(await state()));
+await key("ArrowDown", "ArrowDown", 40, 1);
+await waitFor(async () => names(await state()) === "Drums Keys Bass");
+await key("ArrowDown", "ArrowDown", 40, 1);
+await waitFor(async () => names(await state()) === "Drums Bass Keys");
+check("…and Alt+Down twice back to the bottom", names(await state()) === "Drums Bass Keys", names(await state()));
 
 await app.send({ type: "edit.undo" });
 await waitFor(async () => names(await state()) === "Drums Keys Bass");
-check("undo puts it back", names(await state()) === "Drums Keys Bass", names(await state()));
+check("undo puts the last move back", names(await state()) === "Drums Keys Bass", names(await state()));
 await app.send({ type: "edit.redo" });
 await waitFor(async () => names(await state()) === "Drums Bass Keys");
+
+{
+  // Mid-press, the window loses focus (Alt+Tab, another app's window): the press is over, so
+  // moving on and letting go later doesn't drag the track.
+  const was = names(await state());
+  const r = await header(keys);
+  const x = r.left + 10;
+  const y = r.top + r.height / 2;
+  await mouse("mousePressed", x, y, 1);
+  await mouse("mouseMoved", x, y + 2, 1);
+  await app.evaluate(`window.dispatchEvent(new Event("blur")); true`);
+  await mouse("mouseMoved", x, y + 60, 1);
+  await mouse("mouseMoved", x, y - 80, 1);
+  await sleep(200);
+  check("a press cut short by the window losing focus doesn't drag", !(await dropLine()));
+  await mouse("mouseReleased", x, y - 80, 0);
+  await sleep(400);
+  check("…and letting go moves nothing", names(await state()) === was, `${names(await state())} (was ${was})`);
+}
 
 // ---- The colour bar's menu ------------------------------------------------------------------------
 const bassColour = await colourOf("Bass");

@@ -2402,6 +2402,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "track.setColour")
         {
+            // Checked first, so a refused colour doesn't end the gesture in progress.
+            if (! trackorder::parseColour (c["colour"].toString()))
+                return reply (fail ("A track colour is #rrggbb."));
+
             beginEdit ("Change Track Colour");
 
             if (const auto problem = trackorder::setColour (*track, c["colour"].toString()); problem.isNotEmpty())

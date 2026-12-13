@@ -26,14 +26,24 @@ juce::String move (te::Edit& edit, te::AudioTrack& track, te::AudioTrack* before
     return {};
 }
 
-juce::String setColour (te::AudioTrack& track, const juce::String& hex)
+std::optional<juce::Colour> parseColour (const juce::String& hex)
 {
     const auto digits = hex.trim().trimCharactersAtStart ("#");
 
     if (digits.length() != 6 || ! digits.containsOnly ("0123456789abcdefABCDEF"))
+        return std::nullopt;
+
+    return juce::Colour ((juce::uint32) (0xff000000u | (juce::uint32) digits.getHexValue32()));
+}
+
+juce::String setColour (te::AudioTrack& track, const juce::String& hex)
+{
+    const auto colour = parseColour (hex);
+
+    if (! colour)
         return "A track colour is #rrggbb.";
 
-    track.setColour (juce::Colour ((juce::uint32) (0xff000000u | (juce::uint32) digits.getHexValue32())));
+    track.setColour (*colour);
     return {};
 }
 

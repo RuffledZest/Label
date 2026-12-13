@@ -71,6 +71,9 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   // A track header being dragged to a new place: which, and where its line is (null: it stays).
   const [reorder, setReorder] = useState<{ id: string; lineY: number | null } | null>(null);
   const headersRef = useRef<HTMLDivElement>(null);
+  // Ends a header drag still going (without moving the track) when the view goes away.
+  const endReorder = useRef<(() => void) | null>(null);
+  useEffect(() => () => endReorder.current?.(), []);
   const zoomAnchor = useRef<{ time: number; screenX: number } | null>(null);
 
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
@@ -93,7 +96,10 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
         const r = row.getBoundingClientRect();
         return { id: row.dataset.track!, top: r.top, bottom: r.bottom };
       });
+    endReorder.current?.();
     const finish = () => {
+      endReorder.current = null;
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
@@ -102,6 +108,8 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     };
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
+      // The release went somewhere this window didn't hear (another app, a plugin's window).
+      if (ev.buttons === 0) return finish();
       if (!active && Math.abs(ev.clientY - startY) < 5) return;
       if (!active) {
         active = true;
@@ -130,6 +138,9 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
       active = false;
       finish();
     };
+    const onBlur = () => finish();
+    endReorder.current = finish;
+    window.addEventListener("blur", onBlur);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);

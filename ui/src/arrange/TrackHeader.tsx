@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { DiffSingerVoice, InputState, TrackState, VocalState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
@@ -38,6 +38,15 @@ export function TrackHeader({
   // An automated volume shows where its curve is (at the playhead, or live while playing).
   const automated = useAutomatedValue(automatedLane(track, track.automation.volume));
   const shownVolume = volume ?? Math.max(MIN_DB, automated !== undefined ? faderToDb(automated) : track.volumeDb);
+  // After Alt+Up/Down (or the menu's Move), the name keeps the keyboard: the browser drops focus
+  // from an element whose node moves, which a track moving down does.
+  const nameRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    nameRef.current?.focus();
+  }, [order]);
 
   return (
     <div
@@ -46,6 +55,8 @@ export function TrackHeader({
       data-current={current}
       onPointerDown={(e) => {
         onChoose?.(track.id);
+        // Presses in the colour menu (a portal, but React passes its events up here) aren't drags.
+        if (!e.currentTarget.contains(e.target as Node)) return;
         // The header's own controls (and the name being typed) keep their presses.
         const target = e.target as HTMLElement;
         if (e.button === 0 && !renaming && !target.closest("input, select, .track-controls, .track-delete, .track-colour, .track-input, .track-voice, button:not(.track-name)"))
@@ -54,6 +65,9 @@ export function TrackHeader({
       onKeyDown={(e) => {
         // Alt+Up/Down on the header (its name has the keyboard) moves the track one place.
         if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || renaming) return;
+        // Not from the header's other controls (Alt+Down opens a list; the slider has its own keys).
+        const from = e.target as HTMLElement;
+        if (from !== e.currentTarget && !from.closest(".track-name")) return;
         e.preventDefault();
         e.stopPropagation();
         move(e.key === "ArrowUp" ? -1 : 1);
@@ -80,7 +94,7 @@ export function TrackHeader({
             }}
           />
         ) : (
-          <button type="button" className="track-name" title="Double-click to rename" onDoubleClick={() => setRenaming(true)}>
+          <button ref={nameRef} type="button" className="track-name" title="Double-click to rename" onDoubleClick={() => setRenaming(true)}>
             {track.name}
           </button>
         )}
@@ -182,8 +196,11 @@ export function TrackHeader({
   function move(direction: -1 | 1) {
     const before = neighbourMove(order, track.id, direction);
     if (before === null) return;
+    refocus.current = true;
     send({ type: "track.move", id: track.id, before }).then((r) => {
-      if (!r.ok) onNotice(r.error);
+      if (r.ok) return;
+      refocus.current = false;
+      onNotice(r.error);
     });
   }
 

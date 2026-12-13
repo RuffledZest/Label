@@ -63,6 +63,12 @@ decisions at the end were taken on 12 Dec 2026.
 4. **Track order and folders.** Drag headers to reorder (the mixer follows). Choose a track's
    colour. Folder tracks, which collapse and sum their tracks (a folder is a bus with its own
    fader).
+   *Order and colour built 13 Dec (step 4a, branch pc/arrange-tracks, daw/TrackOrder): drag a
+   header (a line shows where it lands, Escape cancels), Alt+Up/Down on a track's name, and the
+   colour bar's menu (eight colours, Move Up/Down). Tracktion's moveTrack keeps the song's own
+   tempo, marker and chord tracks first; the mixer and project.json follow the edit's order, so
+   no format change. Folder tracks are step 4b (a format bump: older builds must refuse songs
+   with folders).*
 5. **Slip, ripple, nudge.** Move a clip's content inside it (a modifier while dragging). A ripple
    switch: moving, deleting or trimming a clip shifts what's after it on that track. Arrow keys
    nudge the selection by a grid step.
