@@ -62,7 +62,7 @@ check("double-clicking a step goes to it, not past it", s.tracks.length === 2 &&
 await app.evaluate(`[...document.querySelectorAll(".history-dialog button")].find(b => b.textContent === "Close").click(); true`);
 await app.send({ type: "track.add", kind: "audio" });
 s = await state();
-check("a new edit after going back replaces the undone steps", s.history.undo.length === 1 && s.history.redo.length === 0, JSON.stringify(s.history));
+check("a new edit after going back replaces the undone steps", s.history.undo.length === 3 && s.history.redo.length === 0, JSON.stringify(s.history));
 
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

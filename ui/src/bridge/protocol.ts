@@ -296,7 +296,6 @@ export type Command =
   // Undo
   | { type: "edit.undo" }
   | { type: "edit.redo" }
-  /** The undo history panel: undo (steps < 0) or redo (steps > 0) that many steps at once. */
   /** Undo or redo several steps: `steps` back (< 0) or forward, or `to` a place in the history
       (the number of steps done once there, from the song's start). */
   | { type: "edit.jump"; steps: number }

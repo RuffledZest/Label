@@ -335,6 +335,15 @@ TEST_CASE ("replacing a template writes the new one aside first: a failed save k
     CHECK (jsonOf().contains ("91"));
     CHECK (! target.getParentDirectory().getChildFile (".saving").exists());
     CHECK (target.getParentDirectory().findChildFiles (juce::File::findFilesAndDirectories, false).size() == 1);
+
+    // Label cut off mid-swap (the old one moved aside, the new one not yet in): the next save puts
+    // the old one back before anything else, so a failing save then still leaves it.
+    const auto kept = jsonOf();
+    const auto aside = target.getParentDirectory().getChildFile (".saving").getChildFile ("Mine.label.old");
+    REQUIRE (aside.getParentDirectory().createDirectory());
+    REQUIRE (target.moveFileTo (aside));
+    CHECK (templates::replaceBundle (target, failing).failed());
+    CHECK (jsonOf() == kept);
 }
 
 TEST_CASE ("a song just opened has nothing to undo, even once Tracktion and its plugins have settled")

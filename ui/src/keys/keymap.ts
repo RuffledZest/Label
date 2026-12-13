@@ -53,9 +53,10 @@ type KeyCommandSpec = {
   keys: readonly Chord[];
   /** Only acts with clips selected (otherwise the key does nothing). */
   needsSelection?: boolean;
-  /** Selects or edits clips: does nothing while a piano roll, Vocal Editor or Takes editor is open,
-   *  whose own keys act on notes or takes there. (They catch their default keys first; a key the
-   *  user moved one of these commands to would otherwise reach the clip being edited.) */
+  /** Selects or edits clips: does nothing while a piano roll or Vocal Editor is open, whose own
+   *  keys act on notes there. (It catches these commands' default keys first; a key the user moved
+   *  one of them to would otherwise reach the clip being edited.) The Takes editor has no such keys:
+   *  clip keys act on the arrangement's selection there, whichever keys they are on. */
   editsClips?: boolean;
   /** Repeats while the key is held (undo, delete); others act once per press. */
   repeats?: boolean;

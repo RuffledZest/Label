@@ -354,7 +354,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       // paste several copies onto one spot.
       if (e.repeat && !command.repeats) return e.preventDefault();
       if (command.needsSelection && ref.current.selection.length === 0) return;
-      if (command.editsClips && document.querySelector(".piano-roll")) return;
+      if (command.editsClips && document.querySelector(".piano-roll:not(.takes-editor)")) return;
       e.preventDefault();
       run[id]();
     };
