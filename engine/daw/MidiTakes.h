@@ -21,21 +21,26 @@ namespace label::miditakes
 
 namespace te = tracktion::engine;
 
-/** A take list can hold this many takes (older ones beyond it are dropped when recording). */
+/** A recording keeps at most this many passes (the newest); takes that were there before it are
+    always kept. */
 constexpr int maxTakes = 64;
 
 /** How many takes the clip has (1 for a plain clip), and which one plays (0-based). */
 int count (const te::MidiClip&);
 int current (const te::MidiClip&);
 
-/** One take's content: { "notes": [...], "controllers": {...} }, notes as in project.json (on a
-    vocal track they keep their lyrics and how they're sung). */
+/** One take's content: { "notes": [...], "events": [beat, type, value, metadata, ...] }. Notes as
+    in project.json (on a vocal track they keep their lyrics and how they're sung); events are
+    every controller event as Tracktion keeps it (CCs, pitch bend, aftertouch, program changes:
+    shown in a lane or not), so switching takes swaps all of them and no lane size limit applies.
+    A take of a vocal clip also has "curves" (the Vocal Editor's, as in project.json); this
+    function, for a bare note list, never writes them. */
 juce::var contentOf (const te::MidiList&, bool vocal);
 
-/** Replaces a note list's notes and controller lanes with `content`. */
+/** Replaces a note list's notes and every controller event with `content`'s. */
 void setContent (te::MidiList&, const juce::var& content, juce::UndoManager*);
 
-/** Every take's content, oldest first (the playing one as it is now). */
+/** Every take's content, oldest first (the playing one as it is now, curves included). */
 juce::Array<juce::var> contentsOf (const te::MidiClip&);
 
 /** Makes the clip's takes these (oldest first), playing `playing` (clamped). One content makes a
@@ -54,8 +59,9 @@ void keepOnlyPlaying (te::MidiClip&, juce::UndoManager*);
 
 /** Straight after a recording made in takes mode: Tracktion's passes become the clip's takes, and
     the other MIDI clips on its track that it overlaps give up that stretch, what they played there
-    (notes, and controllers with the value in effect where it starts) becoming the first take. The
-    newest pass plays. */
+    (notes, events with the value in effect where each starts being heard, vocal curves) becoming
+    the first takes: one, or as many as the most takes one of those clips had (take k holds each
+    clip's take k), so recording again over takes keeps them all. The newest pass plays. */
 void fromRecording (te::MidiClip& recorded, juce::UndoManager*);
 
 /** For project.json: the takes ({ "takes": [...], "take": playing }) or void for a plain clip. */

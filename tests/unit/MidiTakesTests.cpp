@@ -1,9 +1,11 @@
 #include "TestHelpers.h"
 #include "daw/Controllers.h"
+#include "daw/Instruments.h"
 #include "daw/MidiTakes.h"
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
 #include "daw/Tempo.h"
+#include "daw/Vocals.h"
 
 using namespace label;
 using namespace label::test;
@@ -31,6 +33,27 @@ namespace
     {
         return juce::JSON::parse ("{ \"notes\": [ { \"pitch\": " + juce::String (pitch) + ", \"start\": " + juce::String (start)
                                   + ", \"length\": 1, \"velocity\": 100 } ] }");
+    }
+
+    /** A take's events of one type, as "beat=value" in beat order. */
+    juce::String eventsOfType (const juce::var& content, int type)
+    {
+        juce::StringArray out;
+        if (auto* flat = content["events"].getArray())
+            for (int i = 0; i + 3 < flat->size(); i += 4)
+                if ((int) (*flat)[i + 1] == type)
+                    out.add (juce::String ((double) (*flat)[i], 2) + "=" + juce::String ((int) (*flat)[i + 2]));
+        return out.joinIntoString (" ");
+    }
+
+    /** Adds a pass as Tracktion's take list holds it: one note of this pitch at edit time `at`. */
+    void addPass (te::MidiClip& clip, int pitch, double at)
+    {
+        juce::MidiMessageSequence pass;
+        pass.addEvent (juce::MidiMessage::noteOn (1, pitch, (juce::uint8) 100), at);
+        pass.addEvent (juce::MidiMessage::noteOff (1, pitch), at + 0.25);
+        pass.updateMatchedPairs();
+        clip.addTake (pass, te::MidiList::NoteAutomationType::none);
     }
 
     /** The pitches the clip plays now, in time order. */
@@ -141,7 +164,7 @@ TEST_CASE ("MIDI takes: a recording's passes become takes; MIDI under it becomes
     REQUIRE (takes[0]["notes"].size() == 1);
     CHECK ((int) takes[0]["notes"][0]["pitch"] == 52);
     CHECK ((double) takes[0]["notes"][0]["start"] == doctest::Approx (1.0));
-    CHECK (juce::JSON::toString (takes[0]["controllers"]["cc1"], true) == "[0.0, 90]");
+    CHECK (eventsOfType (takes[0], 1) == "0.00=" + juce::String (90 << 7)); // cc1 (Tracktion units): the value in effect, at the start
     CHECK ((int) takes[takes.size() - 2]["notes"][0]["pitch"] == 60);
 
     // The clip that was there keeps what's outside the recording.
@@ -175,7 +198,7 @@ TEST_CASE ("MIDI takes: saved and opened with every take; plain clips write none
     CHECK (saved["takes"].size() == 3);
     CHECK ((int) saved["take"] == 1);
     CHECK ((int) saved["notes"][0]["pitch"] == 62); // the playing take, as before for older readers
-    CHECK (saved["takes"][1]["controllers"]["pitchBend"].size() == 2);
+    CHECK (saved["takes"][1]["events"].size() == 4); // the pitch bend event: beat, type, value, metadata
 
     auto reopened = Project::createUntitled (engine());
     juce::StringArray warnings;
@@ -191,4 +214,139 @@ TEST_CASE ("MIDI takes: saved and opened with every take; plain clips write none
     auto plain = Project::createUntitled (engine());
     addClip (addTrack (plain->getEdit()), 0, 4);
     CHECK_FALSE (format::write (plain->getEdit(), temp.dir)["tracks"][0]["clips"][0].hasProperty ("takes"));
+}
+
+TEST_CASE ("MIDI takes keep every event of their own, however many: aftertouch and program changes too")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto& clip = addClip (addTrack (edit), 0, 64);
+    miditakes::setTakes (clip, { take (60), take (62) }, 1, nullptr);
+
+    // The playing take: a dense pitch-bend lane (past a lane's edit limit) and aftertouch.
+    auto& sequence = clip.getSequence();
+    const auto bends = controllers::maxEvents + 4000;
+    for (int i = 0; i < bends; ++i)
+        sequence.addControllerEvent (tracktion::BeatPosition::fromBeats (i * 0.003), te::MidiControllerEvent::pitchWheelType, 8192 + i % 100, nullptr);
+    sequence.addControllerEvent (tracktion::BeatPosition::fromBeats (1.0), te::MidiControllerEvent::channelPressureType, 70 << 7, nullptr);
+    sequence.addControllerEvent ({}, te::MidiControllerEvent::programChangeType, 5 << 7, nullptr);
+
+    REQUIRE (miditakes::select (clip, 0, nullptr));
+    CHECK (sequence.getNumControllerEvents() == 0); // take 1 has none of them
+
+    REQUIRE (miditakes::select (clip, 1, nullptr));
+    CHECK (sequence.getNumControllerEvents() == bends + 2);
+    int pressure = 0, programs = 0;
+    for (auto* e : sequence.getControllerEvents())
+    {
+        pressure += e->getType() == te::MidiControllerEvent::channelPressureType && e->getControllerValue() == (70 << 7);
+        programs += e->getType() == te::MidiControllerEvent::programChangeType && e->getControllerValue() == (5 << 7);
+    }
+    CHECK (pressure == 1);
+    CHECK (programs == 1);
+}
+
+TEST_CASE ("MIDI takes: what was there before is never dropped, and recording again over takes keeps them all")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto& track = addTrack (edit);
+    tempo::setBpm (edit, 0, 120.0); // a beat is half a second
+
+    SUBCASE ("a long jam: the newest passes up to the limit, and the old notes as take 1")
+    {
+        auto& old = addClip (track, 0, 4);
+        old.getSequence().addNote (48, {}, tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+
+        auto& recorded = addClip (track, 0, 4);
+        recorded.getSequence().addNote (60, {}, tracktion::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+        for (int i = 1; i < miditakes::maxTakes + 6; ++i)
+            addPass (recorded, 60 + i % 12, 0.0);
+
+        miditakes::fromRecording (recorded, nullptr);
+        const auto takes = miditakes::contentsOf (recorded);
+        REQUIRE (takes.size() == miditakes::maxTakes + 1);
+        CHECK ((int) takes[0]["notes"][0]["pitch"] == 48);
+        CHECK (miditakes::current (recorded) == miditakes::maxTakes);
+    }
+
+    SUBCASE ("over a clip with three takes: all three, then the new pass")
+    {
+        auto& old = addClip (track, 4, 8);
+        miditakes::setTakes (old, { take (60), take (62), take (64) }, 1, nullptr);
+
+        auto& recorded = addClip (track, 4, 8);
+        recorded.getSequence().addNote (67, {}, tracktion::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+        miditakes::fromRecording (recorded, nullptr);
+
+        const auto takes = miditakes::contentsOf (recorded);
+        REQUIRE (takes.size() == 4);
+        CHECK ((int) takes[0]["notes"][0]["pitch"] == 60);
+        CHECK ((int) takes[1]["notes"][0]["pitch"] == 62);
+        CHECK ((int) takes[2]["notes"][0]["pitch"] == 64);
+        CHECK ((int) takes[3]["notes"][0]["pitch"] == 67);
+        CHECK (miditakes::current (recorded) == 3);
+    }
+}
+
+TEST_CASE ("MIDI takes: the value carried into take 1 comes only from what the old clip played")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto& track = addTrack (edit);
+    tempo::setBpm (edit, 0, 120.0);
+    auto& tempos = edit.tempoSequence;
+
+    // Content from beat 0 with sustain down at beat 1, but the clip is trimmed to start at beat 2:
+    // the sustain is never heard. The mod wheel at beat 3 is.
+    auto& old = addClip (track, 0, 8);
+    old.getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (1.0), 64, 127 << 7, nullptr);
+    old.getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (3.0), 1, 40 << 7, nullptr);
+    old.setStart (tempos.toTime (tracktion::BeatPosition::fromBeats (2.0)), true, false);
+    REQUIRE (old.getPosition().getStart().inSeconds() == doctest::Approx (1.0));
+
+    auto& recorded = addClip (track, 4, 8);
+    miditakes::fromRecording (recorded, nullptr);
+    const auto takes = miditakes::contentsOf (recorded);
+    REQUIRE (takes.size() == 2);
+    CHECK (eventsOfType (takes[0], 64) == "");
+    CHECK (eventsOfType (takes[0], 1) == "0.00=" + juce::String (40 << 7));
+
+    // An old clip that starts inside the recording: its value is carried to where it starts.
+    auto& later = addClip (track, 13, 16);
+    later.getSequence().addControllerEvent ({}, 1, 90 << 7, nullptr);
+    auto& over = addClip (track, 12, 16);
+    miditakes::fromRecording (over, nullptr);
+    CHECK (eventsOfType (miditakes::contentsOf (over)[0], 1) == "1.00=" + juce::String (90 << 7));
+}
+
+TEST_CASE ("MIDI takes on a vocal track carry their Vocal Editor curves")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto& track = addTrack (edit);
+    instruments::setKind (track, "vocal");
+    tempo::setBpm (edit, 0, 120.0);
+
+    // An old vocal clip over beats 0-8 with a pitch curve rising from 0 to 800 cents.
+    auto& old = addClip (track, 0, 8);
+    old.getSequence().addNote (60, tracktion::BeatPosition::fromBeats (4.5), tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+    vocals::setCurve (old, vocal::Param::pitch, { { 0.0, 0.0f }, { 6.0, 600.0f }, { 8.0, 800.0f } }, nullptr);
+
+    auto& recorded = addClip (track, 4, 8);
+    recorded.getSequence().addNote (62, {}, tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+    miditakes::fromRecording (recorded, nullptr);
+
+    // The new pass plays, with no curve; take 1 has the old curve's stretch (from 400 cents).
+    CHECK (vocals::curveOf (recorded, vocal::Param::pitch).empty());
+    REQUIRE (miditakes::select (recorded, 0, nullptr));
+    const auto curve = vocals::curveOf (recorded, vocal::Param::pitch);
+    REQUIRE (curve.size() == 3);
+    CHECK (curve[0].first == doctest::Approx (0.0));
+    CHECK (curve[0].second == doctest::Approx (400.0f));
+    CHECK (curve[1].first == doctest::Approx (2.0));
+    CHECK (curve[1].second == doctest::Approx (600.0f));
+    CHECK (curve[2].second == doctest::Approx (800.0f));
+    REQUIRE (miditakes::select (recorded, 1, nullptr));
+    CHECK (vocals::curveOf (recorded, vocal::Param::pitch).empty());
 }

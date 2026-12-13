@@ -1,11 +1,11 @@
 #include "daw/MidiTakes.h"
 
-#include "daw/Controllers.h"
 #include "daw/Vocals.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
-#include <optional>
 
 namespace label::miditakes
 {
@@ -57,13 +57,78 @@ namespace
         return juce::var (n);
     }
 
-    /** What the other MIDI clips on the recorded clip's track play in its stretch, in its beats;
-        those clips give that stretch up. Nothing when there are none. */
-    std::optional<juce::var> takeOverUnder (te::MidiClip& recorded)
+    /** Every controller event (CCs, pitch bend, aftertouch, program changes, ...: what Label
+        shows and what it doesn't) as Tracktion keeps it, flat: [beat, type, value, metadata, ...]. */
+    juce::var eventsOf (const te::MidiList& sequence)
+    {
+        juce::Array<juce::var> flat;
+        for (auto* e : sequence.getControllerEvents())
+        {
+            flat.add (e->getBeatPosition().inBeats());
+            flat.add (e->getType());
+            flat.add (e->getControllerValue());
+            flat.add (e->getMetadata());
+        }
+        return flat;
+    }
+
+    /** A vocal clip's Vocal Editor curves as { name: [beat, value, ...] }; void when it has none. */
+    juce::var curvesOf (const te::MidiClip& clip)
+    {
+        auto* object = new juce::DynamicObject();
+        for (int p = 0; p < (int) vocal::Param::count; ++p)
+        {
+            juce::Array<juce::var> flat;
+            for (const auto& [beat, value] : vocals::curveOf (clip, (vocal::Param) p))
+            {
+                flat.add (beat);
+                flat.add (value);
+            }
+            if (! flat.isEmpty())
+                object->setProperty (vocals::nameOf ((vocal::Param) p), flat);
+        }
+        return object->getProperties().isEmpty() ? juce::var() : juce::var (object);
+    }
+
+    void setCurves (te::MidiClip& clip, const juce::var& curves, juce::UndoManager* um)
+    {
+        for (int p = 0; p < (int) vocal::Param::count; ++p)
+        {
+            vocals::BeatCurve curve;
+            if (auto* flat = curves[vocals::nameOf ((vocal::Param) p)].getArray())
+                for (int i = 0; i + 1 < flat->size(); i += 2)
+                    curve.emplace_back (number ((*flat)[i], 0.0), (float) number ((*flat)[i + 1], 0.0));
+            vocals::setCurve (clip, (vocal::Param) p, std::move (curve), um);
+        }
+    }
+
+    /** The playing take as it is now: the clip's notes and events, and its curves on a vocal track. */
+    juce::var liveContent (const te::MidiClip& clip)
+    {
+        auto content = contentOf (clip.getSequence(), vocalOf (clip));
+        if (vocalOf (clip))
+            if (const auto curves = curvesOf (clip); ! curves.isVoid())
+                content.getDynamicObject()->setProperty ("curves", curves);
+        return content;
+    }
+
+    /** Makes `content` the clip's playing take: notes, events and (vocal track) curves. */
+    void apply (te::MidiClip& clip, const juce::var& content, juce::UndoManager* um)
+    {
+        setContent (clip.getSequence(), content, um);
+        if (vocalOf (clip))
+            setCurves (clip, content["curves"], um);
+    }
+
+    /** What the other MIDI clips on the recorded clip's track play in its stretch, in its beats, as
+        takes; those clips give that stretch up. One take when none of them has takes; when some
+        do, take k holds each clip's take k (or its playing take once it has no more), so every
+        take of every clip is kept. Empty when there are no such clips. */
+    juce::Array<juce::var> takeOverUnder (te::MidiClip& recorded)
     {
         auto* track = recorded.getClipTrack();
         if (track == nullptr)
-            return std::nullopt;
+            return {};
 
         auto& tempo = recorded.edit.tempoSequence;
         const auto range = recorded.getPosition().time;
@@ -79,73 +144,153 @@ namespace
                     under.add (midi);
 
         if (under.isEmpty())
-            return std::nullopt;
+            return {};
 
-        juce::Array<juce::var> notes;
-        std::map<juce::String, std::map<double, int>> lanes;
-        std::map<juce::String, std::pair<double, int>> before; // lane -> latest before the stretch (time, value)
-
+        int takesUnder = 1;
         for (auto* old : under)
-        {
-            const auto heard = old->getPosition().time.getIntersectionWith (range);
-            const auto& sequence = old->getSequence();
+            takesUnder = juce::jmax (takesUnder, count (*old));
 
-            for (auto* note : sequence.getNotes())
+        juce::Array<juce::var> result;
+        for (int k = 0; k < takesUnder; ++k)
+        {
+            juce::Array<juce::var> notes;
+            std::map<double, std::vector<std::array<int, 3>>> events;      // beat -> (type, value, metadata)
+            std::map<juce::String, std::map<double, float>> curves;        // vocal: name -> beat -> value
+
+            for (auto* old : under)
             {
-                const auto span = note->getEditTimeRange (*old).getIntersectionWith (heard);
-                if (span.getLength().inSeconds() < 0.005)
-                    continue;
-                const auto start = beatOf (span.getStart()) - origin;
-                notes.add (noteJson (*note, start, beatOf (span.getEnd()) - origin - start, vocal));
+                // This clip's take k (its playing take once it has no more), as a note list.
+                const auto oldTakes = count (*old);
+                const auto index = k < oldTakes ? k : current (*old);
+                te::MidiList kept;
+                const te::MidiList* sequence = &old->getSequence();
+                juce::var oldCurves = vocal ? curvesOf (*old) : juce::var();
+                if (oldTakes > 1 && index != current (*old))
+                {
+                    const auto content = stored (*old)["takes"][index];
+                    setContent (kept, content, nullptr);
+                    sequence = &kept;
+                    oldCurves = content["curves"];
+                }
+
+                const auto visible = old->getPosition().time;
+                const auto heard = visible.getIntersectionWith (range);
+                const auto heardStart = rounded (beatOf (heard.getStart()) - origin);
+
+                for (auto* note : sequence->getNotes())
+                {
+                    const auto span = note->getEditTimeRange (*old).getIntersectionWith (heard);
+                    if (span.getLength().inSeconds() < 0.005)
+                        continue;
+                    const auto start = beatOf (span.getStart()) - origin;
+                    notes.add (noteJson (*note, start, beatOf (span.getEnd()) - origin - start, vocal));
+                }
+
+                // Events heard in the stretch, and for each kind the one in effect where this
+                // clip starts being heard (only from what the clip plays: not its trimmed-off head).
+                std::map<std::pair<int, int>, std::pair<double, int>> inEffect; // (type, metadata) -> (time, value)
+                for (auto* e : sequence->getControllerEvents())
+                {
+                    const auto time = e->getEditTime (*old);
+                    if (time >= visible.getStart() && time < heard.getStart())
+                    {
+                        const auto key = std::make_pair (e->getType(), e->getMetadata());
+                        if (auto found = inEffect.find (key); found == inEffect.end() || time.inSeconds() >= found->second.first)
+                            inEffect[key] = { time.inSeconds(), e->getControllerValue() };
+                    }
+                    else if (time >= heard.getStart() && time < heard.getEnd())
+                    {
+                        events[rounded (beatOf (time) - origin)].push_back ({ e->getType(), e->getControllerValue(), e->getMetadata() });
+                    }
+                }
+                for (const auto& [key, latest] : inEffect)
+                {
+                    auto& at = events[heardStart];
+                    if (std::none_of (at.begin(), at.end(), [&] (const auto& e) { return e[0] == key.first && e[2] == key.second; }))
+                        at.push_back ({ key.first, latest.second, key.second });
+                }
+
+                // Vocal curves: the points heard in the stretch, and the curve's value at its edges.
+                if (auto* object = oldCurves.getDynamicObject())
+                {
+                    const auto oldOrigin = beatOf (old->getPosition().getStartOfSource());
+                    const auto from = beatOf (heard.getStart()) - oldOrigin;
+                    const auto to = beatOf (heard.getEnd()) - oldOrigin;
+
+                    for (const auto& [name, value] : object->getProperties())
+                    {
+                        auto* flat = value.getArray();
+                        if (flat == nullptr)
+                            continue;
+
+                        std::vector<std::pair<double, float>> points;
+                        for (int i = 0; i + 1 < flat->size(); i += 2)
+                            points.emplace_back (number ((*flat)[i], 0.0), (float) number ((*flat)[i + 1], 0.0));
+                        if (points.empty())
+                            continue;
+
+                        const auto at = [&] (double beat)
+                        {
+                            if (beat <= points.front().first) return points.front().second;
+                            if (beat >= points.back().first) return points.back().second;
+                            for (size_t i = 1; i < points.size(); ++i)
+                                if (beat <= points[i].first)
+                                {
+                                    const auto& [b0, v0] = points[i - 1];
+                                    const auto& [b1, v1] = points[i];
+                                    return b1 > b0 ? v0 + (v1 - v0) * (float) ((beat - b0) / (b1 - b0)) : v1;
+                                }
+                            return points.back().second;
+                        };
+
+                        auto& curve = curves[name.toString()];
+                        const auto shift = oldOrigin - origin;
+                        curve[rounded (from + shift)] = at (from);
+                        for (const auto& [beat, v] : points)
+                            if (beat > from && beat < to)
+                                curve[rounded (beat + shift)] = v;
+                        curve[rounded (to + shift)] = at (to);
+                    }
+                }
             }
 
-            for (auto* e : sequence.getControllerEvents())
-            {
-                const auto lane = controllers::laneOf (e->getType());
-                if (lane.isEmpty())
-                    continue;
+            auto* content = new juce::DynamicObject();
+            content->setProperty ("notes", notes);
 
-                const auto time = e->getEditTime (*old);
-                if (time < heard.getStart())
-                {
-                    auto found = before.find (lane);
-                    if (found == before.end() || time.inSeconds() >= found->second.first)
-                        before[lane] = { time.inSeconds(), controllers::valueOf (*e) };
-                }
-                else if (time < heard.getEnd())
-                {
-                    lanes[lane][rounded (beatOf (time) - origin)] = controllers::valueOf (*e);
-                }
-            }
-        }
-
-        const auto startBeat = rounded (beatOf (range.getStart()) - origin);
-        for (const auto& [lane, latest] : before)
-            if (lanes[lane].count (startBeat) == 0)
-                lanes[lane][startBeat] = latest.second;
-
-        auto* content = new juce::DynamicObject();
-        content->setProperty ("notes", notes);
-        if (! lanes.empty())
-        {
-            auto* object = new juce::DynamicObject();
-            for (const auto& [lane, events] : lanes)
-            {
-                juce::Array<juce::var> flat;
-                for (const auto& [beat, value] : events)
+            juce::Array<juce::var> flat;
+            for (const auto& [beat, list] : events)
+                for (const auto& e : list)
                 {
                     flat.add (beat);
-                    flat.add (value);
+                    flat.add (e[0]);
+                    flat.add (e[1]);
+                    flat.add (e[2]);
                 }
-                object->setProperty (lane, flat);
+            content->setProperty ("events", flat);
+
+            if (! curves.empty())
+            {
+                auto* object = new juce::DynamicObject();
+                for (const auto& [name, points] : curves)
+                {
+                    juce::Array<juce::var> pairs;
+                    for (const auto& [beat, v] : points)
+                    {
+                        pairs.add (beat);
+                        pairs.add (v);
+                    }
+                    object->setProperty (name, pairs);
+                }
+                content->setProperty ("curves", juce::var (object));
             }
-            content->setProperty ("controllers", juce::var (object));
+
+            result.add (juce::var (content));
         }
 
         for (auto* old : under)
             track->deleteRegionOfClip (old, range, nullptr);
 
-        return juce::var (content);
+        return result;
     }
 }
 
@@ -168,8 +313,7 @@ juce::var contentOf (const te::MidiList& sequence, bool vocal)
 
     auto* content = new juce::DynamicObject();
     content->setProperty ("notes", notes);
-    if (const auto lanes = controllers::toJson (sequence); ! lanes.isVoid())
-        content->setProperty ("controllers", lanes);
+    content->setProperty ("events", eventsOf (sequence));
     return juce::var (content);
 }
 
@@ -195,19 +339,20 @@ void setContent (te::MidiList& sequence, const juce::var& content, juce::UndoMan
             vocals::setSoundEdits (*note, vocal::readSoundEdits (n), um);
         }
 
-    // Every lane Label shows goes, then the content's lanes come back.
-    juce::StringArray lanes;
-    for (auto* e : sequence.getControllerEvents())
-        lanes.addIfNotAlreadyThere (controllers::laneOf (e->getType()));
-    for (const auto& lane : lanes)
-        if (lane.isNotEmpty())
-            controllers::setLane (sequence, lane, juce::Array<juce::var>(), um);
-    controllers::setLanes (sequence, content["controllers"], um);
+    // Every controller event goes (shown in a lane or not), then the take's come back as they were.
+    for (int i = sequence.getNumControllerEvents(); --i >= 0;)
+        sequence.removeControllerEvent (*sequence.getControllerEvent (i), um);
+
+    if (auto* flat = content["events"].getArray())
+        for (int i = 0; i + 3 < flat->size(); i += 4)
+            sequence.addControllerEvent (tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number ((*flat)[i], 0.0))),
+                                         (int) number ((*flat)[i + 1], 0.0), (int) number ((*flat)[i + 2], 0.0),
+                                         (int) number ((*flat)[i + 3], 0.0), um);
 }
 
 juce::Array<juce::var> contentsOf (const te::MidiClip& clip)
 {
-    const auto live = contentOf (clip.getSequence(), vocalOf (clip));
+    const auto live = liveContent (clip);
     if (count (clip) < 2)
         return { live };
 
@@ -221,16 +366,10 @@ void setTakes (te::MidiClip& clip, const juce::Array<juce::var>& given, int play
     if (given.isEmpty())
         return;
 
-    // The newest maxTakes.
-    juce::Array<juce::var> contents (given);
-    if (contents.size() > maxTakes)
-    {
-        playing -= contents.size() - maxTakes;
-        contents.removeRange (0, contents.size() - maxTakes);
-    }
+    const auto& contents = given;
     playing = juce::jlimit (0, contents.size() - 1, playing);
 
-    setContent (clip.getSequence(), contents[playing], um);
+    apply (clip, contents[playing], um);
 
     if (contents.size() < 2)
     {
@@ -296,8 +435,12 @@ void fromRecording (te::MidiClip& recorded, juce::UndoManager* um)
         passes.add (contentOf (recorded.getSequence(), vocal));
     }
 
-    if (auto under = takeOverUnder (recorded))
-        passes.insert (0, *under);
+    // A long jam keeps its newest maxTakes passes; what was there before is always kept.
+    if (passes.size() > maxTakes)
+        passes.removeRange (0, passes.size() - maxTakes);
+
+    const auto under = takeOverUnder (recorded);
+    passes.insertArray (0, under.begin(), under.size());
 
     setTakes (recorded, passes, passes.size() - 1, um);
 }

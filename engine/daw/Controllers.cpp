@@ -51,21 +51,11 @@ juce::String laneOf (int type)
     return {};
 }
 
-int valueOf (const te::MidiControllerEvent& e)
-{
-    return fromTracktion (e.getType(), e.getControllerValue());
-}
-
 juce::var toJson (const te::MidiClip& clip)
-{
-    return toJson (clip.getSequence());
-}
-
-juce::var toJson (const te::MidiList& sequence)
 {
     std::map<juce::String, std::vector<std::pair<double, int>>> lanes;
 
-    for (auto* e : sequence.getControllerEvents())
+    for (auto* e : clip.getSequence().getControllerEvents())
         if (const auto lane = laneOf (e->getType()); lane.isNotEmpty())
             lanes[lane].emplace_back (e->getBeatPosition().inBeats(), fromTracktion (e->getType(), e->getControllerValue()));
 
@@ -107,11 +97,6 @@ juce::String check (const juce::String& lane, const juce::var& flat)
 
 juce::String setLane (te::MidiClip& clip, const juce::String& lane, const juce::var& flat, juce::UndoManager* um)
 {
-    return setLane (clip.getSequence(), lane, flat, um);
-}
-
-juce::String setLane (te::MidiList& sequence, const juce::String& lane, const juce::var& flat, juce::UndoManager* um)
-{
     if (const auto error = check (lane, flat); error.isNotEmpty())
         return error;
 
@@ -129,6 +114,7 @@ juce::String setLane (te::MidiList& sequence, const juce::String& lane, const ju
                 events[std::round (beat * 1.0e6) / 1.0e6] = value;
         }
 
+    auto& sequence = clip.getSequence();
     juce::Array<te::MidiControllerEvent*> old;
     for (auto* e : sequence.getControllerEvents())
         if (e->getType() == *type)
@@ -144,15 +130,10 @@ juce::String setLane (te::MidiList& sequence, const juce::String& lane, const ju
 
 void setLanes (te::MidiClip& clip, const juce::var& lanes, juce::UndoManager* um)
 {
-    setLanes (clip.getSequence(), lanes, um);
-}
-
-void setLanes (te::MidiList& sequence, const juce::var& lanes, juce::UndoManager* um)
-{
     if (auto* object = lanes.getDynamicObject())
         for (const auto& [name, flat] : object->getProperties())
             if (typeOf (name.toString()).has_value())
-                setLane (sequence, name.toString(), flat, um);
+                setLane (clip, name.toString(), flat, um);
 }
 
 } // namespace label::controllers
