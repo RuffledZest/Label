@@ -3,6 +3,8 @@
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
 
+#include <tracktion_engine/testing/tracktion_EnginePlayer.h>
+
 using namespace label;
 using namespace label::test;
 
@@ -219,4 +221,49 @@ TEST_CASE ("saving a song with instruments adds nothing to the undo history")
     }
 
     CHECK_FALSE (um.canUndo());
+}
+
+TEST_CASE ("a note removed while it sounds stops: MIDI clips stop notes an edit takes away during playback")
+{
+    te::test_utilities::EnginePlayer player (engine(), { .sampleRate = 44100.0, .blockSize = 512, .inputChannels = 0, .outputChannels = 2,
+                                                         .inputNames = {}, .outputNames = {} });
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    instruments::setKind (*track, "instrument");
+    instruments::appendUserPlugin (*track, instruments::create (edit, "keys"));
+
+    // One long held note (as a take's last beat, still sounding when another take is chosen).
+    auto clip = track->insertMIDIClip ("Held", { tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (8.0) }, nullptr);
+    REQUIRE (clip != nullptr);
+    CHECK_FALSE (clip->canUseProxy()); // Label's setting for new MIDI clips
+    clip->getSequence().addNote (60, {}, tracktion::BeatDuration::fromBeats (14.0), 110, 0, nullptr);
+
+    auto& transport = edit.getTransport();
+    transport.ensureContextAllocated();
+    edit.dispatchPendingUpdatesSynchronously();
+
+    const auto loudest = [&] (double seconds)
+    {
+        float peak = 0.0f;
+        for (int i = 0; i < (int) (seconds * 20); ++i)
+        {
+            const auto out = player.process (2205);
+            peak = juce::jmax (peak, out.getMagnitude (0, out.getNumSamples()));
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (2);
+        }
+        return peak;
+    };
+
+    transport.play (false);
+    REQUIRE (waitFor ([&] { player.process (441); return transport.getCurrentPlaybackContext() != nullptr
+                                                          && transport.getCurrentPlaybackContext()->getPosition().inSeconds() > 0.2; }));
+    CHECK (loudest (0.5) > 0.01f); // it sounds
+
+    // The note goes while it sounds (a deleted note, or another take chosen).
+    clip->getSequence().removeAllNotes (nullptr);
+    loudest (2.0);                  // the graph catches up, the release dies away
+    CHECK (loudest (0.5) < 1.0e-4f); // silence: the note was stopped, not left droning
+    transport.stop (false, false);
 }

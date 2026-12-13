@@ -10,6 +10,7 @@
 #include "daw/PropertyStorage.h"
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
+#include "daw/Instruments.h"
 #include "daw/Recording.h"
 
 namespace label::test
@@ -24,6 +25,7 @@ namespace
         juce::String getDefaultAudioRecordingFilePattern() override { return recording::takeFilePattern(); }
         // As in the app (DawEngine.cpp): muted tracks feed no buses, but for stem renders.
         bool shouldProcessAuxSendWhenTrackIsMuted (te::AuxSendPlugin& send) override { return Exporter::sendsWhileMuted (send); }
+        void newClipCreated (te::Clip& clip, bool) override { instruments::newClipCreated (clip); }
     };
 
     std::unique_ptr<te::Engine> sharedEngine;

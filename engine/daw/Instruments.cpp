@@ -82,6 +82,12 @@ void setKind (te::Track& track, const juce::String& kind)
     track.state.setProperty (kindProperty, kind, nullptr);
 }
 
+void newClipCreated (te::Clip& clip)
+{
+    if (auto* midi = dynamic_cast<te::MidiClip*> (&clip))
+        midi->setUsesProxy (false);
+}
+
 juce::Array<te::Plugin*> userPlugins (te::AudioTrack& track)
 {
     juce::Array<te::Plugin*> result;

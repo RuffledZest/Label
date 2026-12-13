@@ -3,6 +3,7 @@
 #include "daw/AudioDevices.h"
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
+#include "daw/Instruments.h"
 #include "daw/Log.h"
 #include "daw/PropertyStorage.h"
 #include "daw/Recording.h"
@@ -26,6 +27,9 @@ namespace
         // A muted track is silent everywhere, including the buses it sends to (except while a
         // stem render mutes it to hear only what it sends).
         bool shouldProcessAuxSendWhenTrackIsMuted (te::AuxSendPlugin& send) override { return Exporter::sendsWhileMuted (send); }
+
+        // MIDI clips play through the node that stops notes an edit removes (daw/Instruments.h).
+        void newClipCreated (te::Clip& clip, bool) override { instruments::newClipCreated (clip); }
     };
 
     std::unique_ptr<juce::PropertiesFile> openSettings()
