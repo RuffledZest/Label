@@ -113,6 +113,44 @@ bool waitFor (std::function<bool()> condition, int timeoutMs)
     return true;
 }
 
+BusyBackgroundThreads::BusyBackgroundThreads()
+{
+    struct Hold final : juce::ThreadPoolJob
+    {
+        explicit Hold (BusyBackgroundThreads& o) : juce::ThreadPoolJob ("busy"), owner (o) {}
+
+        JobStatus runJob() override
+        {
+            ++owner.busy;
+            owner.released.wait (30000);
+            --owner.busy;
+            return jobHasFinished;
+        }
+
+        BusyBackgroundThreads& owner;
+    };
+
+    auto& pool = engine().getBackgroundJobs().getPool();
+    for (int i = 0; i < pool.getNumThreads(); ++i)
+        pool.addJob (new Hold (*this), true);
+
+    REQUIRE (waitFor ([&] { return busy.load() == pool.getNumThreads(); }, 10000));
+}
+
+BusyBackgroundThreads::~BusyBackgroundThreads()
+{
+    release();
+
+    // The holds refer to this object: wait for them to end (they only wait for `released`).
+    while (busy.load() > 0)
+        juce::Thread::sleep (1);
+}
+
+void BusyBackgroundThreads::release()
+{
+    released.signal();
+}
+
 } // namespace label::test
 
 int main (int argc, char** argv)
