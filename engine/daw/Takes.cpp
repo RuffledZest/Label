@@ -606,4 +606,9 @@ juce::String addRecording (te::AudioTrack& track, te::WaveAudioClip& recorded, j
     return f.id;
 }
 
+bool isFolderState (const juce::ValueTree& tree)
+{
+    return tree.hasType (folderType);
+}
+
 } // namespace label::takes

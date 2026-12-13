@@ -1,6 +1,8 @@
 #include "daw/Templates.h"
 
 #include "daw/AppFolders.h"
+#include "daw/Automation.h"
+#include "daw/Takes.h"
 
 namespace label::templates
 {
@@ -118,7 +120,8 @@ namespace
         return clean.isEmpty() ? juce::File() : trackFolder().getChildFile (clean + ".xml");
     }
 
-    /** Removes what isn't part of a track's setup: clips, automation, sends, launcher slots. */
+    /** Removes what isn't part of a track's setup: clips, take folders (their takes are this
+        song's recordings), automation, sends, launcher slots. */
     void strip (juce::ValueTree tree)
     {
         for (int i = tree.getNumChildren(); --i >= 0;)
@@ -126,7 +129,8 @@ namespace
             const auto child = tree.getChild (i);
             const auto isSend = child.hasType (te::IDs::PLUGIN) && child[te::IDs::type].toString() == te::AuxSendPlugin::xmlTypeName;
 
-            if (te::Clip::isClipState (child) || child.hasType (te::IDs::AUTOMATIONCURVE) || child.hasType (te::IDs::CLIPSLOTS) || isSend)
+            if (te::Clip::isClipState (child) || takes::isFolderState (child) || child.hasType (te::IDs::AUTOMATIONCURVE)
+                || child.hasType (te::IDs::CLIPSLOTS) || isSend)
                 tree.removeChild (i, nullptr);
             else
                 strip (child);
@@ -153,6 +157,26 @@ juce::Result saveTrack (te::AudioTrack& track, const juce::String& name, bool ov
     }
 
     auto copy = track.state.createCopy();
+
+    // Each plugin as the user set it: playback writes an automated parameter's value under the
+    // playhead into its state (a fade's end would save as silence). Volume and pan included.
+    for (auto* plugin : track.pluginList)
+    {
+        const auto saved = copy.getChildWithProperty (te::IDs::id, plugin->itemID.toVar());
+        if (saved.isValid() && saved.hasType (te::IDs::PLUGIN))
+        {
+            const auto index = copy.indexOf (saved);
+            copy.removeChild (index, nullptr);
+            copy.addChild (automation::stableStateOf (*plugin), index, nullptr);
+        }
+    }
+
+    // How the track was being played at the time, not its setup: a template saved while soloed
+    // would silence the song every time it's added; one in Write mode would write over curves.
+    for (const auto& id : { te::IDs::mute, te::IDs::solo, te::IDs::soloIsolate, te::IDs::automationMode })
+        copy.removeProperty (id, nullptr);
+    automation::forgetLanes (copy);
+
     strip (copy);
 
     auto xml = copy.createXml();

@@ -61,6 +61,8 @@ juce::var pointsOf (te::AutomatableParameter&);
 /** Opens or closes a lane. Opening one `instead` of an open lane puts it in that lane's place. */
 void setShown (te::AudioTrack&, const juce::String& key, bool shown, const juce::String& instead = {});
 juce::StringArray shownLanes (te::AudioTrack&);
+/** Takes the shown-lanes list off a copy of a track's state (it names lanes by this song's ids). */
+void forgetLanes (juce::ValueTree trackState);
 
 /** The master's open lanes (kept on the edit's master volume state). */
 void setMasterShown (te::Edit&, const juce::String& key, bool shown, const juce::String& instead = {});
