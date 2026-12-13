@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice), and 13 Dec 2026. A run reads only this file
+Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice), 13 Dec and 14 Dec 2026. A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -106,13 +106,23 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      that builds and runs the tests a change needs), #100 (build and format rules checked by the
      build and the tests: one list of engine sources, MSBuild refuses `-m` outside CI, a project
      format bump without its migration fails a test).
-   - Open PRs, 13 Dec 2026 (mention as open): #101 (arranging step 4a: track order and colour),
-     #102 (arranging step 4b: folder tracks; project format 11), #103 (`tools/verify.mjs` keeps its
-     screenshots between runs), and arranging step 5 (slip, ripple and nudge).
+   - Also merged 13 Dec 2026: #101 (arranging step 4a: track order and colour), #102 (step 4b:
+     folder tracks; project format 11), #103 (`tools/verify.mjs` keeps its screenshots between
+     runs), #104 (step 5: slip, ripple and nudge), #105 and #106 (render jobs: a cancelled job
+     leaves the pool, exports wait for reversed copies; the Tracktion patch linked to upstream
+     #543), #107 and #110 (automation test fixes), #108 (step 6a: note copy and paste, duplicate,
+     split, join; quantize strength and swing), #109 (step 6b: CC and pitch-bend lanes on MIDI
+     clips), #111 (step 6c: MIDI takes from loop recording), #112 (notes left sounding after a MIDI
+     edit during playback, and Space after a menu choice, fixed), #113 (CI: a compiler cache on
+     Linux and macOS), #114 (step 7a: an undo history panel), #115 (step 7b: song templates),
+     #116 (`CLAUDE.md`: a table of the rules and the checks that enforce them), #117 (step 7c: a
+     key-command editor, Settings -> Shortcuts).
+   - Open PRs, 14 Dec 2026 (mention as open): #118 (track templates), #119 (CI: a compiler cache
+     on Windows), #120 (ripple for paste and duplicate).
    Also set the brief's current milestone line to "Vocal Pro and playing in from a MIDI keyboard
-   merged; arranging and editing in progress (steps 1-3 merged, 4-5 open; M7 done apart from
-   macOS)".
-   Done when: the heading date reads 13 Dec 2026 and nothing outside §3 changed.
+   merged; arranging and editing in progress (steps 1-7 merged, follow-ups open; M7 done apart
+   from macOS)".
+   Done when: the heading date reads 14 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
 
