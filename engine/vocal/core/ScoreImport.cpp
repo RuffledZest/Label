@@ -368,6 +368,20 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
         part.notes = readMidiTrack (track, ticksPerBeat).notes;
         if (lyrics)
             part.language = guessLanguage (part.notes);
+        else
+        {
+            // Mod wheel, expression, sustain and the rest, and pitch bend: the clip's lanes.
+            for (const auto* e : track)
+            {
+                const auto& m = e->message;
+                const auto beat = m.getTimeStamp() / ticksPerBeat;
+
+                if (m.isController() && m.getControllerNumber() < 120)
+                    part.controllers["cc" + juce::String (m.getControllerNumber())].emplace_back (beat, m.getControllerValue());
+                else if (m.isPitchWheel())
+                    part.controllers["pitchBend"].emplace_back (beat, m.getPitchWheelValue() - 8192);
+            }
+        }
         if (! part.notes.empty())
             song.parts.push_back (std::move (part));
     }

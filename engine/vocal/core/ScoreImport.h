@@ -4,6 +4,8 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include <map>
+
 /** Songs from other singing tools and DAWs (Vocal Pro step 7): MIDI files, UTAU's UST and
     OpenUtau's USTX, read into one shape Label can add to a song as tracks.
 
@@ -36,6 +38,12 @@ struct ImportedPart
         cents from the flat line of the note sounding then). Empty: no bends. They are drawn
         against flat notes, so a part with them sings with automatic pitch off. */
     std::vector<std::pair<double, float>> pitchCurve;
+
+    /** A MIDI file's controller lanes (instrument parts only), by Label's lane key ("cc1",
+        "cc64", "pitchBend"): (quarter-note beat from the song's start, value in MIDI's units:
+        0-127 for a CC, -8192..8191 for pitch bend), in file order. Channel-mode messages
+        (CC 120-127: all notes off, reset controllers, ...) are left out. */
+    std::map<juce::String, std::vector<std::pair<double, int>>> controllers;
 };
 
 struct ImportedSong

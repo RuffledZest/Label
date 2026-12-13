@@ -3992,6 +3992,36 @@ juce::var Session::importSongFile (const juce::File& file)
         call (object ({ { "type", "clip.setNotes" }, { "id", clip["id"] }, { "notes", notes }, { "action", "Import" } }));
         call (object ({ { "type", "clip.rename" }, { "id", clip["id"] }, { "name", part.name } }));
 
+        // Controller lanes (mod wheel, sustain, pitch bend, ...), in the clip's beats like its
+        // notes. A value set before the clip starts (a file's set-up at its very start) is the
+        // one in effect there, so it goes at the clip's start.
+        for (const auto& [lane, events] : part.controllers)
+        {
+            juce::Array<juce::var> points;
+            const auto add = [&points] (double beat, int value) { points.add (beat); points.add (value); };
+            std::optional<int> before;
+            for (const auto& [beat, value] : events)
+            {
+                const auto at = beat * toBeats - clipStart;
+                if (at < 0)
+                {
+                    before = value;
+                    continue;
+                }
+                if (before.has_value() && at > 1.0e-9)
+                    add (0.0, *before);
+                before.reset();
+                add (at, value);
+            }
+            if (before.has_value())
+                add (0.0, *before);
+
+            if (! points.isEmpty())
+                if (const auto set = call (object ({ { "type", "clip.setControllers" }, { "id", clip["id"] }, { "lane", lane }, { "points", points }, { "action", "Import" } }));
+                    ! (bool) set["ok"])
+                    warnings.add (part.name + ": its " + lane + " lane was left out (" + set["error"].toString() + ").");
+        }
+
         // UTAU's pitch bends: the clip's pitch curve, sung against flat notes (automatic pitch
         // off), as they were drawn (vocal::pitchCurveFrom).
         if (part.vocal && ! part.pitchCurve.empty())
