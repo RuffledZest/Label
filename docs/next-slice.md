@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice). A run reads only this file
+Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice), and 13 Dec 2026. A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -101,12 +101,18 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      300 ms). Issue #65 is closed; #66 stays open for checks still to do by hand on a Mac.
    - Merged 13 Dec 2026: #95 (the clean ONNX Runtime build finished and passes the DiffSinger
      golden checks), #96 (arranging step 2: time-signature changes along the song).
-   - Open PRs, 13 Dec 2026 (mention as open): #97 (arranging step 3a: song markers), #98
-     (arranging step 3b: sections, duplicated, moved or deleted between markers).
+   - Also merged 13 Dec 2026: #97 (arranging step 3a: song markers), #98 (arranging step 3b:
+     sections, duplicated, moved or deleted between markers), #99 (`tools/verify.mjs`, one command
+     that builds and runs the tests a change needs), #100 (build and format rules checked by the
+     build and the tests: one list of engine sources, MSBuild refuses `-m` outside CI, a project
+     format bump without its migration fails a test).
+   - Open PRs, 13 Dec 2026 (mention as open): #101 (arranging step 4a: track order and colour),
+     #102 (arranging step 4b: folder tracks; project format 11), #103 (`tools/verify.mjs` keeps its
+     screenshots between runs), and arranging step 5 (slip, ripple and nudge).
    Also set the brief's current milestone line to "Vocal Pro and playing in from a MIDI keyboard
-   merged; arranging and editing in progress (steps 1-2 merged, markers open; M7 done apart from
+   merged; arranging and editing in progress (steps 1-3 merged, 4-5 open; M7 done apart from
    macOS)".
-   Done when: the heading date reads 12 Dec 2026 and nothing outside §3 changed.
+   Done when: the heading date reads 13 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
 
