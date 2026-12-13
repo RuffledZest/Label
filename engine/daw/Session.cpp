@@ -1827,6 +1827,49 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     }
 
     // ---- Tracks ------------------------------------------------------------
+    // ---- Track templates (arranging step 7b, daw/Templates) --------------------
+    if (type == "trackTemplate.list")
+    {
+        juce::Array<juce::var> names;
+        for (const auto& name : templates::trackTemplates())
+            names.add (name);
+        return reply (ok ({ { "templates", names } }));
+    }
+
+    if (type == "trackTemplate.save")
+    {
+        auto* track = findTrack (c["id"]);
+        if (track == nullptr)
+            return reply (fail ("That track no longer exists."));
+        if (sends::isBus (*track))
+            return reply (fail ("A bus can't be a track template (each bus has its own number in the song)."));
+
+        const auto result = templates::saveTrack (*track, c["name"].toString(), (bool) c["overwrite"]);
+        if (result.failed())
+        {
+            const auto message = result.getErrorMessage();
+            return reply (message.startsWith ("exists:") ? fail (message.fromFirstOccurrenceOf ("exists:", false, false), "exists") : fail (message));
+        }
+        return reply (ok ({ { "name", templates::cleanName (c["name"].toString()) } }));
+    }
+
+    if (type == "trackTemplate.delete")
+    {
+        if (! templates::deleteTrack (c["name"].toString()))
+            return reply (fail ("That track template no longer exists."));
+        return reply (ok());
+    }
+
+    if (type == "track.add" && c["template"].isString())
+    {
+        beginEdit ("Add Track");
+        juce::String error;
+        auto* track = templates::addTrack (edit, c["template"].toString(), error);
+        if (track == nullptr)
+            return reply (fail (error));
+        return reply (ok ({ { "id", idOf (*track) } }));
+    }
+
     if (type == "track.add" && c["kind"].toString() == "bus")
     {
         beginEdit ("Add Bus");

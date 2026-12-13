@@ -367,3 +367,45 @@ TEST_CASE ("a song just opened has nothing to undo, even once Tracktion and its 
     CHECK_FALSE (opened->getEdit().getUndoManager().canUndo());
     CHECK_FALSE (opened->hasUnsavedChanges());
 }
+
+TEST_CASE ("a track template keeps the track's sound and mix, not its clips or automation, and adds as a new track")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    track->setName ("Warm Keys");
+    instruments::setKind (*track, "instrument");
+    instruments::appendUserPlugin (*track, instruments::create (edit, "keys"));
+    auto* vp = track->getVolumePlugin();
+    REQUIRE (vp != nullptr);
+    vp->setVolumeDb (-7.0f);
+    auto clip = track->insertMIDIClip ({ tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (2.0) }, nullptr);
+    REQUIRE (clip != nullptr);
+    clip->getSequence().addNote (60, {}, tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+    vp->volParam->getCurve().addPoint (tracktion::TimePosition::fromSeconds (1.0), 0.5f, 0.0f, nullptr);
+
+    REQUIRE (templates::saveTrack (*track, "Warm Keys", false).wasOk());
+    CHECK (templates::trackTemplates().contains ("Warm Keys"));
+    CHECK (templates::saveTrack (*track, "Warm Keys", false).getErrorMessage().startsWith ("exists:"));
+    CHECK (templates::saveTrack (*track, "Warm Keys", true).wasOk());
+
+    juce::String error;
+    auto* added = templates::addTrack (edit, "Warm Keys", error);
+    REQUIRE_MESSAGE (added != nullptr, error);
+    CHECK (added != track.get());
+    CHECK (added->itemID != track->itemID);
+    CHECK (added->getName() == "Warm Keys");
+    CHECK (instruments::kindOf (*added) == "instrument");
+    CHECK (instruments::userPlugins (*added).size() == 1);
+    CHECK (instruments::userPlugins (*added)[0]->itemID != instruments::userPlugins (*track)[0]->itemID);
+    REQUIRE (added->getVolumePlugin() != nullptr);
+    CHECK (added->getVolumePlugin()->getVolumeDb() == doctest::Approx (-7.0f).epsilon (0.01));
+    CHECK (added->getClips().isEmpty());                                       // not its clips
+    CHECK (added->getVolumePlugin()->volParam->getCurve().getNumPoints() == 0); // nor its automation
+    CHECK (track->getClips().size() == 1);                                      // the original is untouched
+
+    CHECK (templates::addTrack (edit, "Nope", error) == nullptr);
+    CHECK (templates::deleteTrack ("Warm Keys"));
+    CHECK_FALSE (templates::trackTemplates().contains ("Warm Keys"));
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
 import type { SongTemplate } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
+import { refreshTrackTemplates } from "./trackTemplates";
 import "./templates.css";
 
 /** The song templates, built-in first (template.list); reloads after a delete. */
@@ -87,13 +88,25 @@ export function TemplatesDialog({ onChoose, onClose, onError }: { onChoose: (id:
  * File → Save as Template…: the song as it is now (tracks, sounds, mixer, clips and their audio)
  * becomes one of the user's templates. The song itself stays as it is.
  */
-export function SaveTemplateDialog({ suggestedName, onClose, onDone }: { suggestedName: string; onClose: () => void; onDone: (message: string) => void }) {
+export function SaveTemplateDialog({ suggestedName, trackId, onClose, onDone }: {
+  suggestedName: string;
+  /** Saves this track as a track template instead of the song as a song template. */
+  trackId?: string;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
   const [name, setName] = useState(suggestedName);
   const [error, setError] = useState<string | null>(null);
   const [replacing, setReplacing] = useState(false);
 
   const save = async (overwrite: boolean) => {
-    const reply = await send({ type: "template.save", name, overwrite });
+    const reply = trackId
+      ? await send({ type: "trackTemplate.save", id: trackId, name, overwrite })
+      : await send({ type: "template.save", name, overwrite });
+    if (reply.ok && trackId) {
+      void refreshTrackTemplates();
+      return onDone(`Saved the track template “${name.trim()}”. + Track adds it.`);
+    }
     if (reply.ok) return onDone(`Saved the template “${name.trim()}”. File → New from Template… starts a song from it.`);
     if (reply.code === "exists") return setReplacing(true);
     setError(reply.error);
@@ -101,7 +114,7 @@ export function SaveTemplateDialog({ suggestedName, onClose, onDone }: { suggest
 
   return (
     <Dialog
-      title="Save as Template"
+      title={trackId ? "Save as Track Template" : "Save as Template"}
       className="templates-dialog"
       actions={
         replacing
@@ -134,7 +147,10 @@ export function SaveTemplateDialog({ suggestedName, onClose, onDone }: { suggest
       <p className="templates-note" role="status">
         {replacing
           ? `A template named “${name.trim()}” already exists. Replace it?`
-          : (error ?? "Keeps the tracks, sounds, mixer and clips (audio included). New from Template… starts a new song from it.")}
+          : (error ??
+            (trackId
+              ? "Keeps the track's sound, effects and mix (not its clips, automation or sends). + Track adds a copy."
+              : "Keeps the tracks, sounds, mixer and clips (audio included). New from Template… starts a new song from it."))}
       </p>
     </Dialog>
   );
