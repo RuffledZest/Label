@@ -51,7 +51,9 @@ export type Command =
       and sampleRate must be 44100 or 48000. */
   | { type: "project.export"; format: "wav" | "flac" | "mp3"; bitDepth: number; sampleRate: number; path?: string;
       mp3Kbps?: number;
-      what?: "song" | "range" | "stems"; loudness?: number; truePeak?: number }
+      /** stems: a file per track and bus; folderStems: a file per folder (its tracks together),
+          per track outside folders, and per bus. */
+      what?: "song" | "range" | "stems" | "folderStems"; loudness?: number; truePeak?: number }
   | { type: "project.cancelExport" }
   /** Shows a file in Explorer. */
   | { type: "app.reveal"; path: string }

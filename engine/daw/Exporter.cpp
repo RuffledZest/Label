@@ -209,23 +209,43 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
         if (tracks.isEmpty())
             return fail ("There's nothing to export: no track has clips.");
 
+        std::set<te::Track*> foldersDone;
+
         for (auto* track : tracks)
         {
             auto spec = base;
             spec.tracks = { track->itemID };
             spec.includeSourceTracks = true; // a bus's senders play into it, unheard
+            te::Track* named = track;
 
-            // A track in a folder sounds as in the mix: through the folder's fader and pan, with
-            // the folder's other tracks muted for this render only.
-            if (auto* folder = folders::folderOf (*track))
+            if (auto* folder = folders::folderOf (*track); folder != nullptr && s.stemsByFolder)
             {
+                // By folder: the folder's tracks that get a stem make one, through its fader and pan
+                // (its muted tracks stay silent, as in the mix).
+                if (! foldersDone.insert (folder).second)
+                    continue;
+
+                spec.tracks = { folder->itemID };
+                for (auto* inside : folders::tracksIn (*folder))
+                {
+                    if (auto* audio = dynamic_cast<te::AudioTrack*> (inside); audio != nullptr && tracks.contains (audio))
+                        spec.tracks.add (inside->itemID);
+                    else
+                        spec.mutedTracks.addIfNotAlreadyThere (inside->itemID);
+                }
+                named = folder;
+            }
+            else if (folder != nullptr)
+            {
+                // A track in a folder sounds as in the mix: through the folder's fader and pan, with
+                // the folder's other tracks muted for this render only.
                 spec.tracks = { folder->itemID, track->itemID }; // the folder renders the tracks listed
                 for (auto* other : folders::tracksIn (*folder))
                     if (other != track)
                         spec.mutedTracks.addIfNotAlreadyThere (other->itemID);
             }
 
-            auto name = juce::File::createLegalFileName (track->getName()).trim();
+            auto name = juce::File::createLegalFileName (named->getName()).trim();
             if (name.isEmpty())
                 name = "Track";
 
@@ -233,12 +253,12 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
 
             if (auto job = te::createRenderJob (e, spec))
             {
-                jobNames.push_back (track->getName());
+                jobNames.push_back (named->getName());
                 jobs.push_back (std::move (*job));
             }
             else
             {
-                return fail ("Couldn't export " + track->getName() + ": " + te::validateRenderSpecification (e, spec).getErrorMessage());
+                return fail ("Couldn't export " + named->getName() + ": " + te::validateRenderSpecification (e, spec).getErrorMessage());
             }
         }
 
