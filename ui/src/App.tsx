@@ -13,7 +13,7 @@ import { TakesEditor } from "./takes/TakesEditor";
 import { Mixer } from "./mixer/Mixer";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { requestZoom } from "./arrange/zoom";
-import { chordOf, commandById, resolve, type CommandId, type KeyOverrides } from "./keys/keymap";
+import { chordOf, commandById, resolve, type AppCommandId, type KeyOverrides } from "./keys/keymap";
 import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
 import { SaveTemplateDialog, TemplatesDialog } from "./templates/TemplatesDialog";
@@ -325,7 +325,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
 
   useEffect(() => {
     // What each keyboard command does (the keys are in keys/keymap.ts, the user's changes on top).
-    const run: Record<CommandId, () => void> = {
+    const run: Record<AppCommandId, () => void> = {
       togglePlay: actions.togglePlay, goToStart: actions.goToStart, record: actions.record, captureMidi: actions.captureMidi,
       toggleLoop: actions.toggleLoop, toggleMetronome: actions.toggleMetronome, musicalTyping: actions.musicalTyping,
       newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, importAudio: actions.importAudio,
@@ -356,7 +356,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       if (command.needsSelection && ref.current.selection.length === 0) return;
       if (command.editsClips && document.querySelector(".piano-roll:not(.takes-editor)")) return;
       e.preventDefault();
-      run[id]();
+      run[id as AppCommandId](); // resolve() in the app's scope gives only these
     };
 
     window.addEventListener("keydown", onKey);

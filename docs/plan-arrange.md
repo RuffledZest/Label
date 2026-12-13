@@ -151,6 +151,12 @@ decisions at the end were taken on 12 Dec 2026.
    only on "Use it here", Reset per command and Reset All to Defaults. App.tsx's handler, the
    menus, the transport's tooltips and the shortcut sheet all read the keymap; Label's settings
    keep only the changes (keys.get / keys.set). Not yet: the piano roll's own keys.*
+   *The piano roll's keys built 14 Dec (branch pc/keys-piano-roll): its commands (select all, copy,
+   cut, paste, duplicate, delete, split, join, quantize, the Vocal Editor's two tools) are keymap
+   commands with scope "pianoRoll", listed and changed in Settings → Shortcuts like the rest. Two
+   commands clash when both would act at once: app-wide ones always, the piano roll's with each
+   other and with app-wide ones that still act while it's open (play, undo; not the clip commands,
+   which wait). Escape and the arrows stay fixed.*
 8. **Done when:** a song arranged from scratch uses each of the above. Two sections are
    rearranged with sections, and a part is comped with fades. The result plays, exports and
    reopens the same. Every format change ships a migration, with golden audio for fades and gain.

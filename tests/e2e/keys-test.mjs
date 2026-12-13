@@ -106,6 +106,33 @@ check("…where D leaves the clip alone", (await clipCount()) === 2 && (await re
 await key("Escape", "Escape", 27);
 await sleep(300);
 
+// The piano roll's own keys change here too: Select all notes on Ctrl+Shift+A.
+await app.send({ type: "clip.setNotes", id: c.id, notes: [{ pitch: 60, start: 0, length: 1, velocity: 100 }, { pitch: 64, start: 1, length: 1, velocity: 100 }] });
+await key(",", "Comma", 188, 2);
+await waitFor(async () => app.evaluate(`!!document.querySelector("[role=tablist]")`));
+await clickText("[role=tab]", "Shortcuts");
+await sleep(300);
+check("the piano roll's keys are listed", (await rowKeys("notesSelectAll")) === "Ctrl+A" && (await rowKeys("notesQuantize")) === "Q");
+await app.evaluate(`document.querySelector('${row("notesSelectAll")} button').click(); true`);
+await sleep(200);
+await key("A", "KeyA", 65, 2 | 8); // Ctrl+Shift
+await sleep(300);
+check("Ctrl+Shift+A becomes Select all notes' key", (await rowKeys("notesSelectAll")) === "Ctrl+Shift+A", await rowKeys("notesSelectAll"));
+await clickText(".dialog-actions button", "Done");
+await sleep(400);
+const selectedNotes = () => app.evaluate(`document.querySelectorAll('.piano-roll [data-note][data-selected="true"]').length`);
+clipBox = await rect(`[data-clip-id="${c.id}"]`);
+await click(clipBox.left + 40, clipBox.top + 40, 2);
+await waitFor(async () => (await rect(".piano-roll")) !== null);
+await key("A", "KeyA", 65, 2 | 8);
+check("in the piano roll, Ctrl+Shift+A selects every note", await waitFor(async () => (await selectedNotes()) === 2), `${await selectedNotes()} selected`);
+await key("Escape", "Escape", 27); // select nothing
+await key("a", "KeyA", 65, 2);
+await sleep(400);
+check("…and Ctrl+A no longer does (nor selects clips behind it)", (await selectedNotes()) === 0 && (await rect(".piano-roll")) !== null, `${await selectedNotes()} selected`);
+await key("Escape", "Escape", 27);
+await sleep(300);
+
 // Reset All.
 await key(",", "Comma", 188, 2);
 await waitFor(async () => app.evaluate(`!!document.querySelector("[role=tablist]")`));
@@ -113,7 +140,7 @@ await clickText("[role=tab]", "Shortcuts");
 await sleep(300);
 check("Reset All to Defaults is offered", await clickText(".shortcut-editor-footer button", "Reset All to Defaults"));
 await sleep(300);
-check("…and brings every default back", (await rowKeys("toggleLoop")) === "L" && (await rowKeys("toggleMixer")) === "X" && (await rowKeys("toggleMetronome")) === "K" && (await rowKeys("duplicate")) === "Ctrl+D");
+check("…and brings every default back", (await rowKeys("toggleLoop")) === "L" && (await rowKeys("toggleMixer")) === "X" && (await rowKeys("toggleMetronome")) === "K" && (await rowKeys("duplicate")) === "Ctrl+D" && (await rowKeys("notesSelectAll")) === "Ctrl+A");
 check("…with nothing left saved", JSON.stringify((await app.send({ type: "keys.get" })).bindings) === "{}");
 
 // The user's own shortcuts back in Label's settings (the app reads them when it next starts).

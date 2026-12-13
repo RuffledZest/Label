@@ -5,7 +5,7 @@ import "./keys.css";
 type Props = { overrides: KeyOverrides; onChange: (next: KeyOverrides) => void };
 
 /**
- * Settings → Shortcuts (arranging step 7c): every app-wide command with its keys. "Change" waits
+ * Settings → Shortcuts (arranging step 7c): every keyboard command with its keys, the piano roll's too. "Change" waits
  * for the next key press (Escape, or Cancel, leaves it as it was); a key another command uses is
  * moved only after saying which one. "Reset" per command, and "Reset All" for everything, so a
  * change can always be taken back.
@@ -38,7 +38,7 @@ export function ShortcutEditor({ overrides, onChange }: Props) {
   return (
     <div className="shortcut-editor">
       <p className="shortcut-editor-intro">
-        Click Change, then press the new keys. Escape (alone) cancels. Keys that only work in one place, like the piano roll's, aren't listed here.
+        Click Change, then press the new keys. Escape (alone) cancels. The piano roll's keys can share a key with the timeline's clip commands, which wait while it's open.
       </p>
       {pending && (
         <div className="shortcut-conflict" role="alert">

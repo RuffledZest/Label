@@ -16,6 +16,8 @@ import type { LyricLine } from "../vocal/lyricLines";
 import { useVocalView } from "../vocal/view";
 import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
+import { chordOf, resolve } from "../keys/keymap";
+import { currentKeyOverrides } from "../keys/useKeyBindings";
 import { ControllerLane } from "./ControllerLane";
 import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
 import { Menu, type MenuItem } from "../components/Menu";
@@ -458,7 +460,6 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
       if ((e.target as HTMLElement).closest("input, textarea, dialog, [role=menu]")) return;
       // A focused sound in the Sounds lane has its own keys (arrows, Delete): only Escape is ours.
       if ((e.target as HTMLElement).closest(".pr-sounds") && e.key !== "Escape") return;
-      const ctrl = e.ctrlKey || e.metaKey;
       const sel = [...selected];
       const handled = () => {
         e.preventDefault();
@@ -471,60 +472,64 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
         else if (!plugin) onClose();
         return;
       }
-      if (ctrl && e.key.toLowerCase() === "a") {
+
+      // The piano roll's commands, on the user's keys (Settings → Shortcuts; keys/keymap.ts).
+      const chord = chordOf(e);
+      const command = chord ? resolve(chord, currentKeyOverrides(), "pianoRoll") : null;
+
+      if (command === "notesSelectAll") {
         handled();
         setSelected(new Set(notes.map((_, i) => i)));
         return;
       }
-      if (e.key.toLowerCase() === "q" && !ctrl && !e.altKey) {
+      if (command === "notesQuantize") {
         handled();
         if (!e.repeat) quantize();
         return;
       }
-      // Ctrl+V always pastes notes here (or says there are none), never a clip on the timeline.
-      if (ctrl && !e.altKey && e.key.toLowerCase() === "v") {
+      // Paste always pastes notes here (or says there are none), never a clip on the timeline.
+      if (command === "notesPaste") {
         handled();
         if (!e.repeat) paste();
         return;
       }
-      // Vocal Editor tools: N notes, P pitch pen.
-      if (vocal && !ctrl && !e.altKey && (e.key.toLowerCase() === "n" || e.key.toLowerCase() === "p")) {
+      // Vocal Editor tools: notes, pitch pen.
+      if (vocal && (command === "toolNotes" || command === "toolPitch")) {
         handled();
-        setTool(e.key.toLowerCase() === "p" ? "pitch" : "notes");
+        setTool(command === "toolPitch" ? "pitch" : "notes");
         return;
       }
       // While editing notes, keys that act on notes must never fall through to the arrangement and
       // delete, cut, split or duplicate the clip being edited.
       if (!sel.length) {
-        const k = e.key.toLowerCase();
-        if (e.key === "Delete" || e.key === "Backspace" || (ctrl && !e.altKey && (k === "c" || k === "x" || k === "d"))) handled();
-        else if (!ctrl && !e.altKey && (k === "s" || k === "j")) {
+        if (command === "notesDelete" || command === "notesCopy" || command === "notesCut" || command === "notesDuplicate") handled();
+        else if (command === "notesSplit" || command === "notesJoin") {
           handled();
-          if (!e.repeat) onNotice(`Select the notes to ${k === "s" ? "split" : "join"} first.`);
+          if (!e.repeat) onNotice(`Select the notes to ${command === "notesSplit" ? "split" : "join"} first.`);
         }
         return;
       }
 
-      if (e.key === "Delete" || e.key === "Backspace") {
+      if (command === "notesDelete") {
         handled();
         setSelected(new Set());
         commit(notes.filter((_, i) => !selected.has(i)), sel.length > 1 ? "Delete Notes" : "Delete Note");
-      } else if (ctrl && !e.altKey && e.key.toLowerCase() === "c") {
+      } else if (command === "notesCopy") {
         handled();
         copySelection();
-      } else if (ctrl && !e.altKey && e.key.toLowerCase() === "x") {
+      } else if (command === "notesCut") {
         handled();
         if (e.repeat || !copySelection()) return;
         setSelected(new Set());
         commit(notes.filter((_, i) => !selected.has(i)), sel.length > 1 ? "Cut Notes" : "Cut Note");
-      } else if (ctrl && !e.altKey && e.key.toLowerCase() === "d") {
+      } else if (command === "notesDuplicate") {
         handled();
         const edited = !e.repeat && duplicateNotes(notes, sel, step, vocal);
         if (edited) apply(edited, sel.length > 1 ? "Duplicate Notes" : "Duplicate Note");
-      } else if (!ctrl && !e.altKey && e.key.toLowerCase() === "s") {
+      } else if (command === "notesSplit") {
         handled();
         if (!e.repeat) split(sel);
-      } else if (!ctrl && !e.altKey && e.key.toLowerCase() === "j") {
+      } else if (command === "notesJoin") {
         handled();
         if (!e.repeat) join(sel);
       } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
