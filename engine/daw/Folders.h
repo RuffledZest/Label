@@ -25,7 +25,7 @@ te::FolderTrack* create (te::Edit&, const juce::String& name, juce::Colour, te::
 juce::String nameOf (const te::FolderTrack&);
 void setName (te::FolderTrack&, const juce::String&, juce::UndoManager*);
 
-/** "Folder N", N one more than the folders already in the song. */
+/** "Folder N", the lowest N no folder in the song is named with. */
 juce::String nextName (const te::Edit&);
 
 /** The folder a track is in, or null at the top level. */

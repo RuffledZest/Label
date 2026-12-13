@@ -383,7 +383,15 @@ std::optional<juce::var> Session::folderCommand (const juce::String& type, const
         return ok();
     }
 
-    if (type == "track.rename")   { beginEdit ("Rename Folder"); folders::setName (*folder, c["name"].toString(), &undo()); return ok(); }
+    if (type == "track.rename")
+    {
+        if (c["name"].toString().trim().isEmpty())
+            return fail ("A folder needs a name.");
+
+        beginEdit ("Rename Folder");
+        folders::setName (*folder, c["name"].toString(), &undo());
+        return ok();
+    }
     if (type == "track.setMute")  { beginEdit ("Mute"); folder->setMute ((bool) c["on"]); return ok(); }
     if (type == "track.setSolo")  { beginEdit ("Solo"); folder->setSolo ((bool) c["on"]); return ok(); }
 

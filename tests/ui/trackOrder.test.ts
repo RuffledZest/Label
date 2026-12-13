@@ -136,6 +136,17 @@ test("dragging onto an open folder's lower half puts the track at the folder's t
   const empty = [track("a"), folder("f"), track("b")];
   const er = empty.map((t, i) => ({ ...t, top: i * 80, bottom: (i + 1) * 80 }));
   assert.deepEqual(dropTarget(er, 130, "a", empty), { before: "", into: "f", lineY: 160 });
+  // The folder is the last row: its lower half still drops into it; below every row, the end.
+  const lastFolder = [track("a"), track("b"), folder("f")];
+  const lr = lastFolder.map((t, i) => ({ ...t, top: i * 80, bottom: (i + 1) * 80 }));
+  assert.deepEqual(dropTarget(lr, 220, "a", lastFolder), { before: "", into: "f", lineY: 240 });
+  assert.deepEqual(dropTarget(lr, 300, "a", lastFolder), { before: "", lineY: 240 });
+  // Over the lower half of the last folder's last track: into that folder, last.
+  assert.deepEqual(dropTarget(r, 380, "drums", song), { before: "", lineY: 400 }); // vox is top-level
+  const tail = [track("a"), folder("f"), track("b", "f"), track("c", "f")];
+  const tr = tail.map((t, i) => ({ ...t, top: i * 80, bottom: (i + 1) * 80 }));
+  assert.deepEqual(dropTarget(tr, 300, "a", tail), { before: "", into: "f", lineY: 320 });
+  assert.deepEqual(dropTarget(tr, 400, "a", tail), { before: "", lineY: 320 });
 });
 
 test("the colours match the engine's list", () => {

@@ -188,6 +188,51 @@ TEST_CASE ("folders: their fader and mute act on what their tracks play")
     CHECK (muted < 1.0e-4f);
 }
 
+TEST_CASE ("folders: stems of their tracks go through the folder's fader, like the mix")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Low.wav"), 1.0, 220.0, 0.25f),
+                                  writeSine (temp.dir.getChildFile ("High.wav"), 1.0, 880.0, 0.25f),
+                                  writeSine (temp.dir.getChildFile ("Out.wav"), 1.0, 440.0, 0.25f) },
+                                nullptr, {}, errors).size() == 3);
+    auto tracks = te::getAudioTracks (edit);
+    auto* folder = folders::create (edit, "Folder", juce::Colours::orange, te::TrackInsertPoint (*tracks[0], true));
+    trackorder::move (edit, *tracks[0], nullptr, folder);
+    trackorder::move (edit, *tracks[1], nullptr, folder);
+    folders::volumeOf (*folder)->setVolumeDb (-12.0f);
+
+    Exporter exporter;
+    Exporter::Settings settings;
+    settings.stems = true;
+    settings.bitDepth = 32;
+    bool done = false;
+    const auto dir = temp.dir.getChildFile ("Stems");
+    exporter.start (edit, settings, dir, [] (float) {}, [&] (juce::Result r, juce::File)
+    {
+        CHECK_MESSAGE (r.wasOk(), r.getErrorMessage());
+        done = true;
+    });
+    REQUIRE (waitFor ([&] { return done; }, 60000));
+    REQUIRE (exporter.files().size() == 3);
+
+    const auto expected = 0.25f * juce::Decibels::decibelsToGain (-12.0f);
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto audio = readAudio (exporter.files()[(size_t) i].file);
+        CAPTURE (exporter.files()[(size_t) i].name);
+        // Its own tone only (the folder's other track is muted for this stem), 12 dB down.
+        CHECK (audio.getMagnitude (0, audio.getNumSamples()) == doctest::Approx (expected).epsilon (0.05));
+    }
+    const auto outside = readAudio (exporter.files()[2].file);
+    CHECK (outside.getMagnitude (0, outside.getNumSamples()) == doctest::Approx (0.25f).epsilon (0.05));
+    // And the user's mutes are as they were.
+    for (auto* t : te::getAudioTracks (edit))
+        CHECK_FALSE (t->isMuted (false));
+}
+
 TEST_CASE ("folders: saved and opened (format 11); collapsed kept; a bad folder index opens at the top level")
 {
     TempFolder temp;

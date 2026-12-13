@@ -283,9 +283,17 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     }));
   };
 
+  /** Folder and bus rows hold no clips: a clip dragged over one stays on its own track. */
+  const holdsClips = (trackIndex: number) => {
+    const kind = tracks[trackIndex]?.kind;
+    return kind !== undefined && kind !== "folder" && kind !== "bus";
+  };
+  const onClipRows = (edits: ClipEdit[]) =>
+    edits.map((e) => (holdsClips(e.trackIndex) ? e : { ...e, trackIndex: located.get(e.clipId)?.trackIndex ?? e.trackIndex }));
+
   const showPreview = (edit: ClipEdit | null, kind: "move" | "trim") => {
     if (!edit) return setPreviews({});
-    const edits = kind === "move" ? groupEdits(edit) : [edit];
+    const edits = onClipRows(kind === "move" ? groupEdits(edit) : [edit]);
     setPreviews(Object.fromEntries(edits.map((e) => [e.clipId, e])));
   };
 
@@ -309,7 +317,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   };
 
   const commit = async (edit: ClipEdit, kind: "move" | "trim") => {
-    const edits = kind === "move" ? groupEdits(edit) : [edit];
+    const edits = onClipRows(kind === "move" ? groupEdits(edit) : [edit]);
     setPreviews(Object.fromEntries(edits.map((e) => [e.clipId, e])));
     const reply =
       kind === "move"

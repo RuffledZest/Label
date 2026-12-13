@@ -68,7 +68,7 @@ namespace
     {
         return {
             { "get_song",
-              "Reads the song: tempo, time signature, and every track with its id, kind, mix settings, effects and clips (positions in beats). Call this first, and again after changes when you need ids.",
+              "Reads the song: tempo, time signature, and every track with its id, kind, mix settings, effects and clips (positions in beats). A track of kind \"folder\" holds the tracks whose in_folder is its id: they play through its volume, pan, mute and solo. Call this first, and again after changes when you need ids.",
               arguments ({}, {}) },
             { "get_notes",
               "Reads a MIDI or vocal clip's notes (pitch, start and length in beats from the clip's start, velocity, lyric).",
@@ -357,6 +357,11 @@ namespace
                     o->setProperty ("voice", vocal["voice"].isObject() ? vocal["voice"]["name"] : vocal["voice"]);
                     o->setProperty ("language", vocal["language"]);
                 }
+
+                // Folders (arranging step 4b): a folder's tracks play through its volume, pan,
+                // mute and solo; a track in one names it.
+                if (t["parent"].isString())
+                    track.getDynamicObject()->setProperty ("in_folder", t["parent"]);
 
                 tracks.add (track);
             }
@@ -685,8 +690,24 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
 
     if (tool == "delete_track")
     {
-        const auto track = findTrack (state(), needText (args, "track_id"));
-        mayDelete (track["id"].toString(), "the track \"" + track["name"].toString() + "\"");
+        const auto song = state();
+        const auto track = findTrack (song, needText (args, "track_id"));
+        juce::String what = "the track \"" + track["name"].toString() + "\"";
+
+        // A folder goes with its tracks: say which.
+        if (track["kind"].toString() == "folder")
+        {
+            juce::StringArray inside;
+            if (auto* all = song["tracks"].getArray())
+                for (const auto& t : *all)
+                    if (t["parent"] == track["id"])
+                        inside.add ("\"" + t["name"].toString() + "\"");
+
+            what = "the folder \"" + track["name"].toString() + "\""
+                 + (inside.isEmpty() ? juce::String() : " and the tracks in it (" + inside.joinIntoString (", ") + ")");
+        }
+
+        mayDelete (track["id"].toString(), what);
         call (object ({ { "type", "track.delete" }, { "id", track["id"] } }));
         return ok();
     }

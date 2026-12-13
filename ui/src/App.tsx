@@ -24,6 +24,7 @@ import { useCurrentTrack } from "./state/useCurrentTrack";
 import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal/VoiceTerms";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { songVoices } from "./vocal/voices";
+import { visibleTracks } from "./arrange/trackOrder";
 
 type Pending = { kind: "switch"; command: SwitchCommand } | { kind: "quit" };
 
@@ -128,7 +129,8 @@ export function App() {
   const [currentTrack, chooseTrack] = useCurrentTrack(project, selection);
   useEffect(() => {
     if (!project || !selectionRef.current.length) return;
-    const live = new Set(project.tracks.flatMap((t) => t.clips.map((c) => c.id)));
+    // Clips on tracks the arrange view shows (a collapsed folder hides its tracks' clips).
+    const live = new Set(visibleTracks(project.tracks).flatMap((t) => t.clips.map((c) => c.id)));
     const kept = selectionRef.current.filter((id) => live.has(id));
     if (kept.length !== selectionRef.current.length) setSelection(kept);
   }, [project]);

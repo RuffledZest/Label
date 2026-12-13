@@ -215,6 +215,16 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
             spec.tracks = { track->itemID };
             spec.includeSourceTracks = true; // a bus's senders play into it, unheard
 
+            // A track in a folder sounds as in the mix: through the folder's fader and pan, with
+            // the folder's other tracks muted for this render only.
+            if (auto* folder = folders::folderOf (*track))
+            {
+                spec.tracks = { folder->itemID, track->itemID }; // the folder renders the tracks listed
+                for (auto* other : folders::tracksIn (*folder))
+                    if (other != track)
+                        spec.mutedTracks.addIfNotAlreadyThere (other->itemID);
+            }
+
             auto name = juce::File::createLegalFileName (track->getName()).trim();
             if (name.isEmpty())
                 name = "Track";
@@ -237,7 +247,9 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
         for (auto* track : te::getAudioTracks (e))
         {
             mutesBefore[track->itemID] = track->isMuted (false);
-            if (! track->isMuted (false))
+            // In a muted folder it's silent in the mix, so its sends feed no bus stem either.
+            auto* folder = folders::folderOf (*track);
+            if (! track->isMuted (false) && (folder == nullptr || ! folder->isMuted (false)))
                 unmuted.insert (track->itemID);
         }
         setTracksMutedForStems (std::move (unmuted));

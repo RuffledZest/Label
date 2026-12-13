@@ -35,12 +35,14 @@ void setName (te::FolderTrack& folder, const juce::String& name, juce::UndoManag
 
 juce::String nextName (const te::Edit& edit)
 {
-    int count = 0;
+    juce::StringArray taken;
     for (auto* t : te::getAllTracks (edit))
-        if (dynamic_cast<te::FolderTrack*> (t) != nullptr)
-            ++count;
+        if (auto* f = dynamic_cast<te::FolderTrack*> (t))
+            taken.add (nameOf (*f));
 
-    return "Folder " + juce::String (count + 1);
+    for (int n = 1;; ++n)
+        if (! taken.contains ("Folder " + juce::String (n)))
+            return "Folder " + juce::String (n);
 }
 
 te::FolderTrack* folderOf (const te::Track& track)
@@ -55,7 +57,8 @@ juce::Array<te::Track*> tracksIn (const te::FolderTrack& folder)
 
 te::VolumeAndPanPlugin* volumeOf (const te::FolderTrack& folder)
 {
-    // Not FolderTrack::getVolumePlugin(): that is updated asynchronously after the plugin is added.
+    // Straight from the plugin list: FolderTrack::getVolumePlugin() reads a pointer cached when
+    // the list changes, which a just-made folder may not have caught up with.
     return folder.pluginList.findFirstPluginOfType<te::VolumeAndPanPlugin>();
 }
 

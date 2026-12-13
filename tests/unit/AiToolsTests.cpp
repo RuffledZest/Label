@@ -201,6 +201,29 @@ TEST_CASE ("AI tools: deleting the user's own track or clip needs their OK; the 
     CHECK (session.last()["type"].toString() == "clip.delete");
 }
 
+TEST_CASE ("AI tools: folders show in get_song, and deleting one names the tracks it takes along")
+{
+    FakeSession session;
+    auto* tracks = session.song["tracks"].getArray();
+    tracks->insert (0, json (R"({ "id": "f1", "name": "Keys Group", "kind": "folder", "parent": null, "volumeDb": -6, "pan": 0,
+                                  "mute": false, "solo": false, "plugins": [], "sends": [], "clips": [] })"));
+    (*tracks)[1].getDynamicObject()->setProperty ("parent", "f1"); // Piano is in it
+    ai::ToolRunner runner (session);
+
+    const auto song = runner.run ("get_song", {});
+    REQUIRE ((bool) song["ok"]);
+    const auto& listed = song["tracks"];
+    CHECK (listed[0]["kind"].toString() == "folder");
+    CHECK (listed[1]["in_folder"].toString() == "f1");
+    CHECK_FALSE (listed[2].hasProperty ("in_folder")); // Vocal, at the top level
+
+    juce::String asked;
+    runner.confirmDelete = [&] (const juce::String& what) { asked = what; return false; };
+    CHECK_FALSE ((bool) runner.run ("delete_track", json (R"({ "track_id": "f1" })"))["ok"]);
+    CHECK (asked.contains ("folder \"Keys Group\""));
+    CHECK (asked.contains ("\"Piano\""));
+}
+
 TEST_CASE ("AI tools: mixing, effects, sends and playback become Label's commands")
 {
     FakeSession session;

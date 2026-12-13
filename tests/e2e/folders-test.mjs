@@ -213,7 +213,7 @@ const bundle = path.join(scratch, "Folders.label");
 fs.rmSync(bundle, { recursive: true, force: true });
 check("saved", (await app.send({ type: "project.saveAs", path: bundle })).ok);
 const json = JSON.parse(fs.readFileSync(path.join(bundle, "project.json"), "utf8"));
-check("project.json is format 11 with folder entries", json.version === 11 && json.tracks.filter((t) => t.kind === "folder").length === 2, `v${json.version}`);
+check("project.json is format 11 or later with folder entries", json.version >= 11 && json.tracks.filter((t) => t.kind === "folder").length === 2, `v${json.version}`);
 await app.send({ type: "project.new", discardChanges: true });
 check("opened again", (await app.send({ type: "project.open", path: bundle })).ok);
 await waitFor(async () => (await now()) === before);

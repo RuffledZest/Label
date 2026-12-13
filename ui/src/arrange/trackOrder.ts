@@ -75,8 +75,13 @@ export function dropTarget(rows: TrackRows[], y: number, dragged: string, all: P
   let move: Move;
   let lineY: number;
   if (at < 0) {
-    move = { before: "" };
+    // Below the last row's middle. Still over that row: if it's in a folder, or is an open
+    // (empty) folder, the track goes in last; past every row, to the end of the song.
+    const last = candidates[candidates.length - 1];
     lineY = rows[rows.length - 1].bottom;
+    if (!topLevelOnly(me) && y < last.bottom && last.parent) move = { before: "", into: last.parent };
+    else if (!topLevelOnly(me) && y < last.bottom && last.kind === "folder" && !last.collapsed) move = { before: "", into: last.id };
+    else move = { before: "" };
   } else {
     move = { before: candidates[at].id };
     lineY = candidates[at].top;
