@@ -20,6 +20,7 @@ set(LABEL_ENGINE_SOURCES
     daw/LatencyProbe.cpp
     daw/Markers.cpp
     daw/Controllers.cpp
+    daw/MidiTakes.cpp
     daw/MidiCapture.cpp
     daw/MidiExport.cpp
     daw/MidiInput.cpp

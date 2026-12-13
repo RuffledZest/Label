@@ -83,8 +83,9 @@ export type Command =
   | { type: "midi.measureLatency" }
   /** followSelection: the current instrument track plays MIDI (on by default, as in Logic).
       recording: recording over a MIDI clip merges the new notes into it (the default) or replaces
-      the recorded stretch. */
-  | { type: "midi.set"; followSelection?: boolean; recording?: MidiRecordingMode; quantise?: MidiGrid }
+      the recorded stretch. loopTakes: loop-recording MIDI keeps each pass as a take of one clip
+      (on by default); off, passes merge or replace as `recording` says. */
+  | { type: "midi.set"; followSelection?: boolean; recording?: MidiRecordingMode; loopTakes?: boolean; quantise?: MidiGrid }
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
@@ -189,6 +190,12 @@ export type Command =
       [beat, value, ...], beats as for notes, values in MIDI units (CC 0..127, pitch bend
       -8192..8191; each holds until the next). One undo step named by `action`. */
   | { type: "clip.setControllers"; id: Id; lane: string; points: number[]; action?: string }
+  /** MIDI takes (a loop recording's passes; clip.takes): play take `take` (0-based, oldest first),
+      delete one (the take before it plays if it was playing; the last take can't go), or keep
+      only the playing one. One undo step each. */
+  | { type: "clip.selectTake"; id: Id; take: number }
+  | { type: "clip.deleteTake"; id: Id; take: number }
+  | { type: "clip.keepTake"; id: Id }
   | { type: "track.delete"; id: Id }
   | { type: "track.rename"; id: Id; name: string }
   | { type: "track.setMute"; id: Id; on: boolean }
@@ -476,6 +483,9 @@ export type MidiClipState = ClipBase & {
   /** Controller lanes with events: "cc1", "cc64", "pitchBend", ... -> flat [beat, value, ...]
       (see clip.setControllers). Absent when the clip has none. */
   controllers?: Record<string, number[]>;
+  /** Loop-recorded takes: how many, and which one plays (0-based, oldest first). The clip's
+      notes and controllers are that take's. Absent for a plain clip (one take). */
+  takes?: { count: number; current: number };
 };
 
 /** One recording in a take folder, where it was recorded on the timeline. */
@@ -753,7 +763,7 @@ export type MidiRecordingMode = "merge" | "replace";
 /** Quantize on input: recorded and captured notes snap to this grid ("off": as played). */
 export type MidiGrid = "off" | "1/4" | "1/8" | "1/8t" | "1/16" | "1/32";
 
-export type MidiSettings = { followSelection: boolean; recording: MidiRecordingMode; quantise: MidiGrid };
+export type MidiSettings = { followSelection: boolean; recording: MidiRecordingMode; loopTakes: boolean; quantise: MidiGrid };
 
 /** devices: the names of the keyboards that are on; keyboards: every keyboard or controller
     connected, on or off. */

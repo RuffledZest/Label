@@ -104,6 +104,16 @@ decisions at the end were taken on 12 Dec 2026.
    (no format bump); clip.setControllers (one undo step per lane); MIDI export writes them, a
    trimmed clip starting with the value in effect. Not yet: CCs from imported MIDI files, the AI
    editing lanes.*
+   *6c built 13 Dec (branch pc/arrange-midi-takes, daw/MidiTakes, ui/src/arrange/ClipTakes.tsx):
+   recording with looping on keeps each MIDI pass as a take of one clip (Tracktion's takes mode,
+   turned into Label's own takes once the recording lands, in the same "Record" undo step). MIDI
+   already under the loop gives up that stretch and becomes the first take, so nothing is lost.
+   The playing take is the clip's own notes and lanes (piano roll, playback and export unchanged);
+   the others are kept on the clip and saved as optional "takes"/"take" in project.json (no format
+   bump). A "Take 2/3" badge on the clip opens its menu: play another take, delete this one, keep
+   only this one (clip.selectTake / deleteTake / keepTake, one undo step each). Audio Settings →
+   MIDI → "Each pass is a take" (on by default) brings back merging passes. Not yet: the AI
+   choosing takes, comping MIDI takes.*
 7. **Workflow:** song and track templates (New from template), a key-command editor (with
    "reset to defaults", so nothing can be lost), an undo history panel.
 8. **Done when:** a song arranged from scratch uses each of the above. Two sections are

@@ -20,6 +20,7 @@
 #include "vocal/core/VoiceTerms.h"
 #include "vocal/core/ScoreImport.h"
 #include "daw/MidiInput.h"
+#include "daw/MidiTakes.h"
 #include "daw/LatencyProbe.h"
 #include "vocal/core/LiveTone.h"
 #include "daw/MidiExport.h"
@@ -114,7 +115,7 @@ Session::Session (DawEngine& d, Emit e)
 
     // MIDI keyboards: Tracktion lists its MIDI inputs only after a rescan (daw/MidiInput.h).
     midiinput::prepare (d.getEngine());
-    midiinput::setRecordingMode (d.getEngine(), midiRecordingMode());
+    applyMidiRecordingMode();
     midiinput::setQuantise (d.getEngine(), midiQuantise());
     vocal::LiveTone::setLiveSources (midiinput::liveSources (d.getEngine()));
     d.getEngine().getDeviceManager().addChangeListener (this);
@@ -1268,7 +1269,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
             daw.getSettings().setValue ("midiRecording", mode);
             daw.getSettings().saveIfNeeded();
-            midiinput::setRecordingMode (daw.getEngine(), mode);
+            applyMidiRecordingMode();
+        }
+
+        if (type == "midi.set" && c.hasProperty ("loopTakes"))
+        {
+            daw.getSettings().setValue ("midiLoopTakes", (bool) c["loopTakes"]);
+            daw.getSettings().saveIfNeeded();
+            applyMidiRecordingMode();
         }
 
         if (type == "midi.set" && c.hasProperty ("quantise"))
@@ -1282,7 +1290,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             midiinput::setQuantise (daw.getEngine(), name);
         }
 
-        return reply (ok ({ { "followSelection", midiFollowsSelection() }, { "recording", midiRecordingMode() }, { "quantise", midiQuantise() } }));
+        return reply (ok ({ { "followSelection", midiFollowsSelection() }, { "recording", midiRecordingMode() },
+                            { "loopTakes", midiLoopTakes() }, { "quantise", midiQuantise() } }));
     }
 
     if (type == "midi.devices")
@@ -3001,6 +3010,43 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (ok());
         }
 
+        if (type == "clip.selectTake" || type == "clip.deleteTake" || type == "clip.keepTake")
+        {
+            // MIDI takes (loop-recorded passes, daw/MidiTakes): each choice is one undo step.
+            auto* midi = dynamic_cast<te::MidiClip*> (clip);
+
+            if (midi == nullptr || miditakes::count (*midi) < 2)
+                return reply (fail ("That clip has no takes."));
+
+            if (type == "clip.keepTake")
+            {
+                beginEdit ("Keep Take");
+                miditakes::keepOnlyPlaying (*midi, &undo());
+                return reply (ok());
+            }
+
+            const auto take = (int) number (c["take"], -1.0);
+            if (take < 0 || take >= miditakes::count (*midi))
+                return reply (fail ("That take no longer exists."));
+
+            if (type == "clip.selectTake")
+            {
+                if (take != miditakes::current (*midi))
+                {
+                    beginEdit ("Choose Take");
+                    miditakes::select (*midi, take, &undo());
+                }
+
+                return reply (ok());
+            }
+
+            beginEdit ("Delete Take");
+            if (const auto error = miditakes::remove (*midi, take, &undo()); error.isNotEmpty())
+                return reply (fail (error));
+
+            return reply (ok());
+        }
+
         if (type == "clip.setLyrics")
         {
             // A typed lyric line, one syllable per note in time order: from note index "from"
@@ -4287,6 +4333,10 @@ juce::var Session::snapshot()
                 if (const auto lanes = controllers::toJson (*midi); ! lanes.isVoid())
                     description.getDynamicObject()->setProperty ("controllers", lanes);
 
+                // Takes (loop-recorded passes): how many, and which one plays.
+                if (const auto count = miditakes::count (*midi); count > 1)
+                    description.getDynamicObject()->setProperty ("takes", object ({ { "count", count }, { "current", miditakes::current (*midi) } }));
+
                 if (vocal)
                 {
                     auto curves = object ({});
@@ -4511,8 +4561,16 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
 
 void Session::handleAsyncUpdate()
 {
-    if (! recordedClips.empty())
+    if (! recordedClips.empty() || ! recordedMidiTakes.empty())
         foldRecordings();
+
+    // A takes-mode recording has ended (every input has handed in its clips by now): the MIDI
+    // recorder goes back to the plain mode.
+    if (midiTakesThisRecording && ! project->getEdit().getTransport().isRecording())
+    {
+        midiTakesThisRecording = false;
+        applyMidiRecordingMode();
+    }
 
     // MIDI input follows the current track; a click on another one while recording waited
     // until now. (Cheap: nothing changes unless something should.)
@@ -4620,7 +4678,7 @@ void Session::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     midiinput::prepare (daw.getEngine());
     watchMidiActivity();
-    midiinput::setRecordingMode (daw.getEngine(), midiRecordingMode());
+    applyMidiRecordingMode();
     midiinput::setQuantise (daw.getEngine(), midiQuantise());
     vocal::LiveTone::setLiveSources (midiinput::liveSources (daw.getEngine())); // keyboards come and go
     syncMidiInput();
@@ -4656,6 +4714,18 @@ juce::String Session::midiQuantise() const
 juce::String Session::midiRecordingMode() const
 {
     return daw.getSettings().getValue ("midiRecording", "merge") == "replace" ? "replace" : "merge";
+}
+
+bool Session::midiLoopTakes() const
+{
+    return daw.getSettings().getBoolValue ("midiLoopTakes", true);
+}
+
+void Session::applyMidiRecordingMode()
+{
+    // Tracktion reads the mode when a recording ends; a device change during one sets it again.
+    const auto recording = project != nullptr && project->getEdit().getTransport().isRecording();
+    midiinput::setRecordingMode (daw.getEngine(), recording && midiTakesThisRecording ? "takes" : midiRecordingMode());
 }
 
 juce::var Session::captureMidi()
@@ -4920,6 +4990,10 @@ juce::var Session::record()
     songend::sync (edit);
     transport.looping = songend::isLoopRecording (edit);
     passKeeper->watch();
+
+    // MIDI loop passes become takes of one clip (Settings can make them merge instead).
+    midiTakesThisRecording = transport.looping && midiLoopTakes();
+    midiinput::setRecordingMode (daw.getEngine(), midiTakesThisRecording ? "takes" : midiRecordingMode());
     transport.record (false);
     return ok ({ { "recording", transport.isRecording() } });
 }
@@ -4950,8 +5024,13 @@ void Session::recordingFinished (te::InputDeviceInstance&, te::EditItemID target
     for (auto* clip : clips)
     {
         if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+        {
             if (auto* track = midi->getTrack())
                 midi->setName (track->getName());
+
+            if (midiTakesThisRecording)
+                recordedMidiTakes.push_back (midi->itemID);
+        }
 
         if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
         {
@@ -4994,6 +5073,11 @@ void Session::foldRecordings()
         if (track != nullptr && clip != nullptr && clip->getTrack() == track)
             (void) takes::addRecording (*track, *clip, &undo());
     }
+
+    // MIDI recorded in takes mode: its passes, and what it covers on its track, become its takes.
+    for (const auto& id : std::exchange (recordedMidiTakes, {}))
+        if (auto* clip = dynamic_cast<te::MidiClip*> (te::findClipForID (edit, id)))
+            miditakes::fromRecording (*clip, &undo());
 }
 
 void Session::writeTakesJournal()
