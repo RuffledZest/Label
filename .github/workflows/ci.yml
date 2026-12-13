@@ -61,15 +61,24 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ninja
 
-      # Compiler cache (Linux, macOS): most of a build is JUCE and Tracktion, which rarely change,
-      # so a run compiles only what did. Each run saves the cache; pull requests start from main's.
-      # (Windows builds with Visual Studio's generator, which can't use a compiler cache.)
+      # Compiler cache: most of a build is JUCE and Tracktion, which rarely change, so a run
+      # compiles only what did. Each run saves the cache; pull requests start from main's.
+      # ccache on Linux and macOS; sccache on Windows, which builds with Ninja and MSVC for it
+      # (Visual Studio's own generator can't use a compiler launcher). Debug info goes into the
+      # objects there (/Z7, the ci-windows preset): a shared .pdb can't be cached. JUCE adds /Zi
+      # unless policy CMP0141 is on in its own folder, so the preset turns it on by default.
       - name: Compiler cache
-        if: runner.os != 'Windows'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: ${{ matrix.name }}
           max-size: 2G
+          variant: ${{ runner.os == 'Windows' && 'sccache' || 'ccache' }}
+
+      - name: MSVC developer environment (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
       - name: WebView2 SDK (Windows)
         if: runner.os == 'Windows'
@@ -83,8 +92,8 @@ jobs:
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
         env:
-          CMAKE_C_COMPILER_LAUNCHER: ${{ runner.os != 'Windows' && 'ccache' || '' }}
-          CMAKE_CXX_COMPILER_LAUNCHER: ${{ runner.os != 'Windows' && 'ccache' || '' }}
+          CMAKE_C_COMPILER_LAUNCHER: ${{ runner.os == 'Windows' && 'sccache' || 'ccache' }}
+          CMAKE_CXX_COMPILER_LAUNCHER: ${{ runner.os == 'Windows' && 'sccache' || 'ccache' }}
 
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }} --parallel

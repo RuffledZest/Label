@@ -19,9 +19,10 @@
     },
     {
       "name": "ci-windows",
-      "displayName": "CI: Windows (newest Visual Studio on the machine)",
-      "architecture": "x64",
+      "displayName": "CI: Windows (Ninja and MSVC, in a developer environment; a compiler cache can wrap it)",
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/ci",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "Embedded", "CMAKE_POLICY_DEFAULT_CMP0141": "NEW" },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
     },
     {
