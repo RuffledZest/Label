@@ -1,0 +1,85 @@
+// Song templates (arranging step 7b): built-in ones (Song, Vocal only, Instrumental), the user's
+// own (File → Save as Template…, kept in Label's Templates folder), New from Template… and the
+// empty song's template chips. The test's own templates are deleted at the end.
+// Usage: node templates-test.mjs   (app running with the DevTools port)
+import { connect, sleep, shot } from "./cdp.mjs";
+
+const app = await connect();
+const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
+const state = async () => (await app.send({ type: "project.state" })).state;
+const kinds = (s) => s.tracks.map((t) => `${t.kind}:${t.name}`).join(", ");
+const NAME = "E2E Template " + Date.now();
+
+let list = await app.send({ type: "template.list" });
+check("the built-in templates are listed first", list.ok && list.templates.slice(0, 3).map((t) => t.id).join() === "song,vocal,instrumental",
+  JSON.stringify(list.templates?.map((t) => t.id)));
+
+await app.send({ type: "project.new", discardChanges: true });
+let r = await app.send({ type: "project.new", template: "song" });
+await sleep(500);
+let s = await state();
+check("Song: a vocal with keys, bass and pad", r.ok && s.tracks.length === 4 && s.tracks[0].kind === "vocal" && s.tracks.slice(1).every((t) => t.kind === "instrument"), kinds(s));
+check("…a new untitled song with nothing to undo", s.untitled && !s.canUndo, JSON.stringify({ untitled: s.untitled, canUndo: s.canUndo }));
+
+r = await app.send({ type: "project.new", template: "vocal", discardChanges: true });
+s = await state();
+check("Vocal only: one vocal track", r.ok && s.tracks.length === 1 && s.tracks[0].kind === "vocal", kinds(s));
+r = await app.send({ type: "project.new", template: "instrumental", discardChanges: true });
+s = await state();
+check("Instrumental: four instrument tracks", r.ok && s.tracks.length === 4 && s.tracks.every((t) => t.kind === "instrument"), kinds(s));
+
+// The user's own: tempo, a renamed track and a MIDI clip come back in a new song.
+await app.send({ type: "tempo.set", index: 0, bpm: 96 });
+await app.send({ type: "track.rename", id: s.tracks[0].id, name: "Chords" });
+const clip = await app.send({ type: "clip.addMidi", trackId: s.tracks[0].id, start: 0, length: 2 });
+await app.send({ type: "clip.setNotes", id: clip.id, notes: [{ pitch: 60, start: 0, length: 1, velocity: 100 }] });
+r = await app.send({ type: "template.save", name: NAME });
+check("Save as Template saves it", r.ok && r.id === "user:" + NAME, JSON.stringify(r));
+s = await state();
+check("…and the song stays as it was (untitled, unsaved)", s.untitled && s.dirty);
+r = await app.send({ type: "template.save", name: NAME });
+check("a name in use asks first (code exists)", !r.ok && r.code === "exists", JSON.stringify(r));
+check("…and replaces it when told to", (await app.send({ type: "template.save", name: NAME, overwrite: true })).ok);
+check("an empty name is refused", !(await app.send({ type: "template.save", name: "  " })).ok);
+list = await app.send({ type: "template.list" });
+check("it's listed with the user's templates", list.templates.some((t) => t.id === "user:" + NAME && !t.builtIn));
+
+r = await app.send({ type: "project.new", template: "user:" + NAME });
+check("New from it asks about the unsaved song first", !r.ok && r.code === "unsaved");
+r = await app.send({ type: "project.new", template: "user:" + NAME, discardChanges: true });
+s = await state();
+check("New from it: the tempo, the track and its clip are back", r.ok && Math.round(s.bpm) === 96 && s.tracks[0].name === "Chords" && s.tracks[0].clips[0]?.notes.length === 1,
+  JSON.stringify({ bpm: s.bpm, first: s.tracks[0]?.name, clips: s.tracks[0]?.clips.length }));
+check("…as a new untitled song", s.untitled);
+
+// The dialog and the empty song's chips.
+await app.send({ type: "project.new", discardChanges: true });
+await sleep(400);
+const chips = await app.evaluate(`JSON.stringify([...document.querySelectorAll(".empty-song-templates .chip")].map(b => b.textContent))`).then(JSON.parse);
+check("the empty song offers the templates", chips.includes("Song") && chips.includes("Vocal only") && chips.includes(NAME), JSON.stringify(chips));
+await app.evaluate(`[...document.querySelectorAll(".empty-song-templates .chip")].find(b => b.textContent === "Vocal only").click(); true`);
+await sleep(500);
+s = await state();
+check("a chip starts the song from that template", s.tracks.length === 1 && s.tracks[0].kind === "vocal", kinds(s));
+
+await app.send({ type: "project.new", discardChanges: true });
+await sleep(300);
+await app.evaluate(`document.querySelector("nav .menu button").dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true })); true`);
+await sleep(200);
+await app.evaluate(`[...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent.includes("New from Template")).click(); true`);
+await sleep(500);
+const names = await app.evaluate(`JSON.stringify([...document.querySelectorAll(".templates-dialog .template-name")].map(e => e.textContent))`).then(JSON.parse);
+check("File → New from Template… lists them all", names.slice(0, 3).join() === "Song,Vocal only,Instrumental" && names.includes(NAME), JSON.stringify(names));
+await shot(app, "templates-dialog");
+await app.evaluate(`[...document.querySelectorAll(".templates-dialog .template")].find(b => b.textContent.startsWith("Instrumental")).click(); true`);
+await sleep(600);
+s = await state();
+check("choosing one starts the song", s.tracks.length === 4 && !(await app.evaluate(`!!document.querySelector(".templates-dialog")`)), kinds(s));
+
+r = await app.send({ type: "template.delete", id: "user:" + NAME });
+list = await app.send({ type: "template.list" });
+check("the user's template can be deleted", r.ok && !list.templates.some((t) => t.id === "user:" + NAME));
+check("a built-in one can't", !(await app.send({ type: "template.delete", id: "song" })).ok);
+
+await app.send({ type: "project.new", discardChanges: true });
+app.close();

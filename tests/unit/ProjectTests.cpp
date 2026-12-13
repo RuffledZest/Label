@@ -1,4 +1,5 @@
 #include "TestHelpers.h"
+#include "daw/Instruments.h"
 #include "daw/Project.h"
 #include "daw/Exporter.h"
 
@@ -254,4 +255,74 @@ TEST_CASE ("loops play as recorded: a tempo in the name or ACID loop data doesn'
         const auto audio = readAudio (written);
         CHECK (audio.getMagnitude (0, audio.getNumSamples()) == doctest::Approx (0.5).epsilon (0.1));
     }
+}
+
+TEST_CASE ("a song saved as a template starts new untitled songs, audio included, and is never written to")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    song->importAudio ({ writeSine (temp.dir.getChildFile ("Pad.wav"), 1.0) }, nullptr, {}, errors);
+    te::getAudioTracks (song->getEdit())[0]->setName ("Pad track");
+    const auto songBundle = song->getBundle();
+
+    // Saving as a template leaves the song where it was.
+    const auto templateBundle = temp.dir.getChildFile ("Templates").getChildFile ("My Start");
+    REQUIRE (templateBundle.getParentDirectory().createDirectory());
+    REQUIRE (song->saveAsTemplate (templateBundle).wasOk());
+    const auto written = templateBundle.withFileExtension ("label");
+    CHECK (written.getChildFile ("project.json").existsAsFile());
+    CHECK (written.getChildFile ("audio/Pad.wav").existsAsFile());
+    CHECK (song->getBundle() == songBundle);
+    CHECK (song->isUntitled());
+    CHECK (song->saveAsTemplate (templateBundle).failed()); // the name is taken
+
+    // A song from it: untitled, its own copy of the audio, the template's tracks.
+    juce::String error;
+    juce::StringArray warnings;
+    auto fresh = Project::createFromTemplate (engine(), written, error, warnings);
+    REQUIRE_MESSAGE (fresh != nullptr, error);
+    CHECK (warnings.isEmpty());
+    CHECK (fresh->isUntitled());
+    CHECK (fresh->getBundle() != written);
+    CHECK (fresh->getBundle().getChildFile ("audio/Pad.wav").existsAsFile());
+    auto tracks = te::getAudioTracks (fresh->getEdit());
+    REQUIRE (tracks.size() == 1);
+    CHECK (tracks[0]->getName() == "Pad track");
+    auto* wave = dynamic_cast<te::WaveAudioClip*> (tracks[0]->getClips()[0]);
+    REQUIRE (wave != nullptr);
+    CHECK (wave->getSourceFileReference().getFile().isAChildOf (fresh->getBundle()));
+
+    // Saving the new song doesn't touch the template.
+    const auto templateJson = written.getChildFile ("project.json").loadFileAsString();
+    fresh->getEdit().tempoSequence.getTempo (0)->setBpm (90.0);
+    REQUIRE (fresh->saveAs (temp.dir.getChildFile ("From template")).wasOk());
+    CHECK (written.getChildFile ("project.json").loadFileAsString() == templateJson);
+
+    // A missing template is an error, not a crash.
+    CHECK (Project::createFromTemplate (engine(), temp.dir.getChildFile ("Nope.label"), error, warnings) == nullptr);
+    CHECK (error.isNotEmpty());
+    fresh.reset();
+}
+
+TEST_CASE ("a song just opened has nothing to undo, even once Tracktion and its plugins have settled")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    track->setName ("Keys"); // as Label names every track (Tracktion fills in a blank name later)
+    instruments::setKind (*track, "instrument");
+    instruments::appendUserPlugin (*track, instruments::create (edit, "keys"));
+    REQUIRE (song->saveAs (temp.dir.getChildFile ("Settled")).wasOk());
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto opened = Project::open (engine(), temp.dir.getChildFile ("Settled.label"), error, warnings);
+    REQUIRE_MESSAGE (opened != nullptr, error);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (300); // Tracktion's own async tidy-ups
+    (void) opened->toJson();                                          // and a save or autosave
+    CHECK_FALSE (opened->getEdit().getUndoManager().canUndo());
+    CHECK_FALSE (opened->hasUnsavedChanges());
 }

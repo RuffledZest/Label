@@ -35,6 +35,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Sends.cpp
     daw/SongEnd.cpp
     daw/Takes.cpp
+    daw/Templates.cpp
     daw/Tempo.cpp
     daw/TrackOrder.cpp
     daw/Vocals.cpp

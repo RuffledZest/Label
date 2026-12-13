@@ -1,0 +1,97 @@
+.templates-dialog {
+  width: min(30rem, calc(100vw - 2rem));
+}
+
+.templates-list {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.template-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.template {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid color-mix(in oklab, var(--text) 14%, transparent);
+  border-radius: 6px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+}
+
+.template:hover {
+  background: var(--surface-2, rgb(255 255 255 / 0.06));
+}
+
+.template:focus-visible,
+.template-delete:focus-visible {
+  outline: 2px solid var(--accent, var(--text));
+  outline-offset: 1px;
+}
+
+.template-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.template-description,
+.templates-note {
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--text) 65%, transparent);
+}
+
+.templates-heading {
+  margin: 0.5rem 0 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: color-mix(in oklab, var(--text) 60%, transparent);
+}
+
+.template-confirm {
+  display: flex;
+  gap: 4px;
+}
+
+.template-delete {
+  padding: 0 0.6rem;
+  border: 1px solid color-mix(in oklab, var(--text) 14%, transparent);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+}
+
+.template-delete[data-danger="true"] {
+  border-color: var(--signal-clip, #e5484d);
+  color: var(--signal-clip, #e5484d);
+}
+
+.templates-name {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8125rem;
+}
+
+.templates-name input {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid color-mix(in oklab, var(--text) 25%, transparent);
+  border-radius: 5px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-1);
+}

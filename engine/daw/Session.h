@@ -214,6 +214,10 @@ private:
     juce::var describeMidiDevices();
     /** Recording over a MIDI clip: "merge" (the default) or "replace" (daw/MidiInput.h). */
     juce::String midiRecordingMode() const;
+    /** project.new with a template: a built-in's tracks, or a copy of the user's template. */
+    juce::var newFromTemplate (const juce::String& id);
+    /** A song just made from a built-in template: its undo history is cleared once it settles. */
+    bool clearHistoryWhenSettled = false;
     /** Loop-recording MIDI keeps each pass as a take of one clip (on by default; off: passes
         merge or replace as midiRecordingMode says). A Settings choice, not saved with the song. */
     bool midiLoopTakes() const;

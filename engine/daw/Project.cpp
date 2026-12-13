@@ -110,16 +110,26 @@ std::unique_ptr<Project> Project::open (te::Engine& engine, const juce::File& bu
         return nullptr;
     }
 
-    edit->getUndoManager().clearUndoHistory();
-
     const auto untitled = bundle.isAChildOf (untitledFolder());
     auto project = std::unique_ptr<Project> (new Project (std::move (edit), location, untitled));
 
+    const auto opened = toText (project->forgetHistory());
+
     // A recovered project differs from the file on disk until it is saved again.
     if (projectJson == nullptr && ! untitled)
-        project->savedJson = toText (project->toJson());
+        project->savedJson = opened;
 
     return project;
+}
+
+juce::var Project::forgetHistory()
+{
+    te::TrackList::sortTracksByType (edit->state, nullptr);
+    auto json = toJson(); // plugins write their parameters into their state the first time
+    auto& um = edit->getUndoManager();
+    um.beginNewTransaction(); // no step name left pending for a later write to take
+    um.clearUndoHistory();
+    return json;
 }
 
 juce::var Project::toJson()
@@ -130,6 +140,59 @@ juce::var Project::toJson()
 bool Project::hasUnsavedChanges()
 {
     return savedJson.isEmpty() || toText (toJson()) != savedJson;
+}
+
+std::unique_ptr<Project> Project::createFromTemplate (te::Engine& engine, const juce::File& templateBundle, juce::String& error,
+                                                      juce::StringArray& warnings)
+{
+    if (! templateBundle.getChildFile (projectFileName).existsAsFile())
+    {
+        error = "That template is missing or damaged.";
+        return nullptr;
+    }
+
+    const auto name = "Untitled " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S");
+    const auto bundle = untitledFolder().getNonexistentChildFile (name, "." LABEL_PROJECT_EXTENSION, false);
+
+    if (! templateBundle.copyDirectoryTo (bundle))
+    {
+        bundle.deleteRecursively();
+        error = "Couldn't copy the template.";
+        return nullptr;
+    }
+
+    auto project = open (engine, bundle, error, warnings);
+    if (project == nullptr)
+        bundle.deleteRecursively();
+    return project;
+}
+
+juce::Result Project::saveAsTemplate (const juce::File& requested)
+{
+    const auto target = requested.withFileExtension (LABEL_PROJECT_EXTENSION);
+
+    if (target.exists())
+        return juce::Result::fail (target.getFileNameWithoutExtension() + " already exists.");
+
+    if (! target.createDirectory())
+        return juce::Result::fail ("Couldn't create " + target.getFullPathName());
+
+    // Paths in project.json are relative to this song's bundle ("audio/..."); the template gets
+    // the same audio folder, so they hold there too.
+    const auto json = toJson();
+    if (getAudioFolder().isDirectory() && ! getAudioFolder().copyDirectoryTo (target.getChildFile ("audio")))
+    {
+        target.deleteRecursively();
+        return juce::Result::fail ("Couldn't copy the song's audio into the template.");
+    }
+
+    if (auto result = writeProjectFile (target, json); result.failed())
+    {
+        target.deleteRecursively();
+        return result;
+    }
+
+    return juce::Result::ok();
 }
 
 juce::Result Project::writeProjectFile (const juce::File& bundleDir, const juce::var& json)

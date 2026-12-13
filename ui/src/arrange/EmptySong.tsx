@@ -1,15 +1,19 @@
 import { send } from "../bridge/client";
 import type { InstrumentPreset } from "../bridge/protocol";
+import { useTemplates } from "../templates/TemplatesDialog";
 
 type Props = {
   presets: InstrumentPreset[];
   onImport: () => void;
   onOpen: () => void;
+  /** Starts from a template: this empty song is replaced by it. */
+  onTemplate: (id: string) => void;
   onNotice: (message: string) => void;
 };
 
 /** What an empty song shows: the ways to start, and where the song's basics live. */
-export function EmptySong({ presets, onImport, onOpen, onNotice }: Props) {
+export function EmptySong({ presets, onImport, onOpen, onTemplate, onNotice }: Props) {
+  const { templates } = useTemplates(onNotice);
   const add = (command: Parameters<typeof send>[0]) =>
     send(command).then((r) => {
       if (!r.ok) onNotice(r.error);
@@ -58,6 +62,19 @@ export function EmptySong({ presets, onImport, onOpen, onNotice }: Props) {
           </div>
         </div>
       </div>
+
+      {templates && templates.length > 0 && (
+        <div className="empty-song-templates">
+          <h3>Or start from a template</h3>
+          <div className="empty-song-chips">
+            {templates.map((t) => (
+              <button key={t.id} type="button" className="chip" title={t.description || undefined} onClick={() => onTemplate(t.id)}>
+                {t.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <p className="empty-song-tips">
         Set the tempo and time signature at the top. <kbd>K</kbd> turns the click on, <kbd>L</kbd> loops at the song's
