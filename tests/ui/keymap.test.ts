@@ -1,7 +1,7 @@
 // The keyboard commands and the user's changes to their keys (ui/src/keys/keymap.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assign, chordOf, conflictOf, keyCommands, keysFor, parseOverrides, reset, resolve } from "../../ui/src/keys/keymap.ts";
+import { assign, chordOf, conflictOf, conflictsOf, keyCommands, keysFor, parseOverrides, reset, resolve } from "../../ui/src/keys/keymap.ts";
 
 const press = (key: string, mods: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean } = {}) =>
   chordOf({ key, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, altKey: !!mods.alt, shiftKey: !!mods.shift });
@@ -66,4 +66,15 @@ test("a change back to the defaults isn't kept as a change", () => {
 test("stored changes are read back safely", () => {
   assert.deepEqual(parseOverrides({ record: ["F5"], nonsense: ["X"], save: "Ctrl+S", undo: [""] }), { record: ["F5"] });
   assert.deepEqual(parseOverrides(null), {});
+});
+
+test("a key the user saved before the piano roll's keys could change stays theirs", () => {
+  const read = parseOverrides({ toggleMixer: ["N"] });
+  assert.deepEqual(read, { toggleMixer: ["N"], toolNotes: [] });
+  assert.equal(resolve("N", read, "pianoRoll"), null);
+});
+
+test("a conflict names every command that loses the key", () => {
+  assert.deepEqual(conflictsOf("Ctrl+C", "toggleLoop", {}).sort(), ["copy", "notesCopy"]);
+  assert.deepEqual(assign("Ctrl+C", "toggleLoop", {}), { toggleLoop: ["Ctrl+C"], copy: [], notesCopy: [] });
 });

@@ -35,7 +35,8 @@ test("the app's handler acts on the keymap, not on keys of its own", () => {
 test("the piano roll's handler acts on the keymap too, looking only at Escape and the arrows itself", () => {
   const roll = fs.readFileSync(path.join(here, "../../ui/src/pianoroll/PianoRoll.tsx"), "utf8");
   const keys = roll.slice(roll.indexOf("// ---- Keyboard"), roll.indexOf("// ---- Notes: create"));
-  assert.match(keys, /resolve\(chord, currentKeyOverrides\(\), "pianoRoll"\)/);
+  assert.match(keys, /currentKeyOverrides\(\)/);
+  assert.match(keys, /resolve\(chord, overrides, "pianoRoll"\)/);
   const own = [...keys.matchAll(/e\.key(?:\.toLowerCase\(\))? === "([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(own)].sort(), ["ArrowDown", "ArrowUp", "Escape"]);
 });

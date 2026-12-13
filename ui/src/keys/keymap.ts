@@ -176,13 +176,20 @@ function normalise(overrides: KeyOverrides): KeyOverrides {
   return out;
 }
 
-/** Overrides read back from storage: unknown commands and bad keys are dropped. */
+/** Overrides read back from storage: unknown commands and bad keys are dropped. A command's
+    default key that the user gave another command before this command existed (N for the mixer,
+    before the piano roll's keys could change) stays with the user's choice. */
 export function parseOverrides(value: unknown): KeyOverrides {
   const out: KeyOverrides = {};
   if (!value || typeof value !== "object") return out;
   for (const c of keyCommands) {
     const keys = (value as Record<string, unknown>)[c.id];
     if (Array.isArray(keys) && keys.every((k) => typeof k === "string" && k.length > 0)) out[c.id] = keys as Chord[];
+  }
+  for (const c of keyCommands) {
+    if (out[c.id]) continue;
+    const kept = c.keys.filter((k) => !conflictsOf(k, c.id, out).some((other) => out[other]?.includes(k)));
+    if (kept.length !== c.keys.length) out[c.id] = kept;
   }
   return normalise(out);
 }

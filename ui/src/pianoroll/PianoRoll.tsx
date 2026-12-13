@@ -16,7 +16,7 @@ import type { LyricLine } from "../vocal/lyricLines";
 import { useVocalView } from "../vocal/view";
 import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
-import { chordOf, resolve } from "../keys/keymap";
+import { chordOf, keysFor, resolve, type CommandId } from "../keys/keymap";
 import { currentKeyOverrides } from "../keys/useKeyBindings";
 import { ControllerLane } from "./ControllerLane";
 import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
@@ -24,6 +24,13 @@ import { Menu, type MenuItem } from "../components/Menu";
 import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quantizeNotes, splitNotes, type Edited, type NoteClip } from "./noteEdits";
 import "./pianoroll.css";
 import "../vocal/vocal.css";
+
+
+/** " (Q)": a piano-roll command's first key now, for a tooltip; nothing when it has none. */
+const keyHint = (id: CommandId) => {
+  const key = keysFor(id, currentKeyOverrides())[0];
+  return key ? ` (${key})` : "";
+};
 
 type Props = {
   project: ProjectState;
@@ -474,8 +481,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
       }
 
       // The piano roll's commands, on the user's keys (Settings → Shortcuts; keys/keymap.ts).
+      // Shift held with a key (S while Shift-clicking notes, Ctrl+Shift+V) acts as the key without
+      // it, unless Shift+that key is itself a command, as these keys always have.
       const chord = chordOf(e);
-      const command = chord ? resolve(chord, currentKeyOverrides(), "pianoRoll") : null;
+      const overrides = currentKeyOverrides();
+      const command = chord
+        ? (resolve(chord, overrides, "pianoRoll") ?? (e.shiftKey ? resolve(chord.replace("Shift+", ""), overrides, "pianoRoll") : null))
+        : null;
 
       if (command === "notesSelectAll") {
         handled();
@@ -733,14 +745,14 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
         )}
         {vocal && (
           <div className="pr-tools" role="radiogroup" aria-label="Tool">
-            <button type="button" role="radio" aria-checked={tool === "notes"} onClick={() => setTool("notes")} title="Notes: add, move and resize notes (N)">
+            <button type="button" role="radio" aria-checked={tool === "notes"} onClick={() => setTool("notes")} title={`Notes: add, move and resize notes${keyHint("toolNotes")}`}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <rect x="2" y="5" width="8" height="3.5" rx="1" />
                 <rect x="7" y="9.5" width="7" height="3.5" rx="1" />
               </svg>
               Notes
             </button>
-            <button type="button" role="radio" aria-checked={tool === "pitch"} onClick={() => setTool("pitch")} title="Pitch pen: draw the pitch line (P)">
+            <button type="button" role="radio" aria-checked={tool === "pitch"} onClick={() => setTool("pitch")} title={`Pitch pen: draw the pitch line${keyHint("toolPitch")}`}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M1.5 11c2-5 3.5-5 5-1.5S10 13 14.5 5" />
               </svg>
@@ -776,7 +788,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
           className="text-button"
           disabled={!notes.length}
           onClick={quantize}
-          title={selected.size ? "Snap the selected notes to the grid (Q)" : "Snap all notes to the grid (Q)"}
+          title={(selected.size ? "Snap the selected notes to the grid" : "Snap all notes to the grid") + keyHint("notesQuantize")}
         >
           Quantize
         </button>
