@@ -31,6 +31,14 @@ test("copy keeps the selected notes' spacing from the first one; paste puts them
   assert.deepEqual(notes.length, 3); // the clip's own notes aren't changed in place
 });
 
+test("pasting into a vocal clip gives lyric-less notes \"a\"; into an instrument clip, singing details are dropped", () => {
+  const fromMidi = copyNotes([note(60, 0, 1)], [0])!;
+  assert.equal(pasteNotes([], fromMidi, 0, true).notes[0].lyric, "a");
+  const fromVocal = copyNotes([note(60, 0, 1, { lyric: "ka", vibratoDepth: 0.5, glide: 0.1, sounds: [{ alias: "- ka" }], soundsFor: "ka" })], [0])!;
+  assert.equal(pasteNotes([], fromVocal, 0, true).notes[0].lyric, "ka"); // vocal to vocal: kept
+  assert.deepEqual(pasteNotes([], fromVocal, 2, false).notes[0], { pitch: 60, start: 2, length: 1, velocity: 100 });
+});
+
 test("a paste lands at the playhead inside the clip, else after the copied notes, else at the clip's start", () => {
   const region = { start: 0, end: 8 };
   assert.equal(pastePosition(3, region, 5), 3);
@@ -97,6 +105,11 @@ test("swing moves every second grid line later, by up to a third of a step", () 
   close(swungGridLine(0.26, 0.25, 0.5), 0.25 + 0.25 / 6);
   close(swungGridLine(0.49, 0.25, 1), 0.5); // even lines stay
   close(swungGridLine(0.49, 0, 1), 0.49); // no grid
+  // A clip whose content starts on an odd song line: its own line 0 is a song off-beat, so it
+  // swings, and its line 1 (a song on-beat) doesn't. The same notes as the AI's (song grid).
+  close(swungGridLine(0, 1, 1, 1), 1 / 3);
+  close(swungGridLine(1, 1, 1, 1), 1);
+  close(swungGridLine(0, 1, 1, 2), 0);
 });
 
 test("quantize at full strength, no swing: as the Q key always did (on the grid, at least a step long)", () => {

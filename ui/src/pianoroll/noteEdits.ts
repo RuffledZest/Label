@@ -25,10 +25,16 @@ export function copyNotes(notes: Note[], selected: Iterable<number>): NoteClip |
   return { notes: picked.map((n) => ({ ...n, start: n.start - first })).sort(byTime), length: end - first };
 }
 
-/** The clipboard's notes added at `at` (beats); the pasted notes are selected. */
-export function pasteNotes(notes: Note[], clip: NoteClip, at: number): Edited {
+/** The clipboard's notes added at `at` (beats); the pasted notes are selected. Into a vocal clip,
+    a note without a lyric gets "a" (as a drawn note does); into an instrument clip, notes lose
+    what only singing uses (lyric, sounds, vibrato, glide). */
+export function pasteNotes(notes: Note[], clip: NoteClip, at: number, vocal = false): Edited {
   const start = Math.max(0, at);
-  const pasted = clip.notes.map((n) => ({ ...n, start: n.start + start }));
+  const pasted = clip.notes.map((n): Note => {
+    const placed = { ...n, start: n.start + start };
+    if (vocal) return placed.lyric ? placed : { ...placed, lyric: "a" };
+    return { pitch: placed.pitch, start: placed.start, length: placed.length, velocity: placed.velocity };
+  });
   return { notes: [...notes, ...pasted], select: pasted.map((_, i) => notes.length + i) };
 }
 
@@ -41,13 +47,13 @@ export function pastePosition(playhead: number | null, region: { start: number; 
 
 /** A copy of the selected notes right after them (the copy starts where the selection ends, on
     the grid step after it when the selection doesn't end on one); the copies are selected. */
-export function duplicateNotes(notes: Note[], selected: Iterable<number>, grid: number): Edited | null {
+export function duplicateNotes(notes: Note[], selected: Iterable<number>, grid: number, vocal = false): Edited | null {
   const picked = [...selected].filter((i) => notes[i]);
   const clip = copyNotes(notes, picked);
   if (!clip) return null;
   const first = Math.min(...picked.map((i) => notes[i].start));
   const span = grid > 0 ? Math.max(grid, Math.ceil(clip.length / grid - EPSILON) * grid) : clip.length;
-  return pasteNotes(notes, clip, first + span);
+  return pasteNotes(notes, clip, first + span, vocal);
 }
 
 // ---- Split and join -----------------------------------------------------------------------------
@@ -123,13 +129,18 @@ export type Quantize = {
   /** 0..1: how late every second grid line is played. 0 is straight; 1 moves it a third of a step
       later, so a pair of steps plays long-short as triplets (2:1). Same as the AI's quantize. */
   swing: number;
+  /** The song beat where the notes' beat 0 is (the clip's content start), so the lines that swing
+      are the song's off-beats, as for the AI, wherever the clip starts. Default 0. */
+  origin?: number;
 };
 
-/** The grid line nearest `beat`, with swing: every odd line (the second of each pair) is later. */
-export function swungGridLine(beat: number, grid: number, swing: number): number {
+/** The grid line nearest `beat`, with swing: every odd line of the song's grid (the second of each
+    pair) is later. `origin` is the song beat of `beat` 0. */
+export function swungGridLine(beat: number, grid: number, swing: number, origin = 0): number {
   if (grid <= 0) return beat;
   const line = Math.round(beat / grid);
-  const late = Math.abs(line % 2) === 1 ? (grid * clamp01(swing)) / 3 : 0;
+  const songLine = line + Math.round(origin / grid);
+  const late = Math.abs(songLine % 2) === 1 ? (grid * clamp01(swing)) / 3 : 0;
   return line * grid + late;
 }
 
@@ -143,8 +154,8 @@ export function quantizeNotes(notes: Note[], indices: Iterable<number>, q: Quant
 
   const next = notes.map((n, i) => {
     if (!targets.has(i) || q.grid <= 0) return n;
-    const startLine = Math.max(0, swungGridLine(n.start, q.grid, q.swing));
-    const endLine = Math.max(startLine + minimumAfter(startLine, q), swungGridLine(n.start + n.length, q.grid, q.swing));
+    const startLine = Math.max(0, swungGridLine(n.start, q.grid, q.swing, q.origin));
+    const endLine = Math.max(startLine + minimumAfter(startLine, q), swungGridLine(n.start + n.length, q.grid, q.swing, q.origin));
     const start = Math.max(0, n.start + (startLine - n.start) * strength);
     const end = n.start + n.length + (endLine - (n.start + n.length)) * strength;
     const length = Math.max(MIN_NOTE, end - start);
@@ -157,7 +168,7 @@ export function quantizeNotes(notes: Note[], indices: Iterable<number>, q: Quant
 
 /** The next swung grid line after `line`, as a distance (a note on the grid is at least that long). */
 function minimumAfter(line: number, q: Quantize) {
-  return swungGridLine(line + q.grid, q.grid, q.swing) - line;
+  return swungGridLine(line + q.grid, q.grid, q.swing, q.origin) - line;
 }
 
 function clamp01(x: number) {

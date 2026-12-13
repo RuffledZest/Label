@@ -3,7 +3,7 @@ import { send } from "../bridge/client";
 import type { CurveName, DiffSingerVoice, MidiClipState, Note, ProjectState, TrackState, UtauVoice } from "../bridge/protocol";
 import { toFlat, toPoints, type Point } from "../vocal/curves";
 import { tempoMap } from "../vocal/tempo";
-import { clipBeats, tempoSegments, type Grid, type TempoChange } from "../arrange/time";
+import { beatAt, clipBeats, tempoSegments, type Grid, type TempoChange } from "../arrange/time";
 import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
 import { SoundLane } from "../vocal/SoundLane";
 import { withoutSoundEdits } from "../vocal/sounds";
@@ -179,7 +179,10 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
 
   // A new song state replaces the local copy, unless a gesture is in progress.
   useEffect(() => {
-    if (!drag.current) setNotes(clip.notes);
+    if (drag.current) return;
+    setNotes(clip.notes);
+    // An undo or another edit can leave fewer notes: drop selected indices that no longer exist.
+    setSelected((s) => ([...s].some((i) => i >= clip.notes.length) ? new Set([...s].filter((i) => i < clip.notes.length)) : s));
   }, [clip.notes]);
 
   // Open scrolled to the notes (or middle C), with the clip's start in view.
@@ -335,7 +338,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
   const quantize = () => {
     const targets = selected.size ? selected : new Set(notes.map((_, i) => i));
     if (!targets.size) return;
-    const { notes: next, changed } = quantizeNotes(notes, targets, { grid: step, ...quantizeOptions });
+    // Swing follows the song's off-beats wherever the clip starts (the plugin's part starts on its beat 0).
+    const origin = plugin ? 0 : beatAt(song, clip.start - clip.offset);
+    const { notes: next, changed } = quantizeNotes(notes, targets, { grid: step, ...quantizeOptions, origin });
     const scope = selected.size ? "selected notes are" : "notes are";
     if (!changed) return onNotice(`The ${scope} already on the ${gridName(step)} grid. Zoom in for a finer grid.`);
     commit(next, "Quantize");
@@ -358,18 +363,24 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
     commit(edited.notes, action);
   };
   const copySelection = () => {
-    const copied = copyNotes(notes, selected);
+    const picked = [...selected].filter((i) => notes[i]);
+    const copied = copyNotes(notes, picked);
     if (!copied) return false;
-    const first = Math.min(...[...selected].map((i) => notes[i].start));
+    const first = Math.min(...picked.map((i) => notes[i].start));
     noteClipboard = { clip: copied, clipId: clip.id, end: first + copied.length };
     return true;
   };
   const paste = () => {
     if (!noteClipboard) return onNotice("Copy some notes first (select them, then Ctrl+C).");
+    const playhead = playheadBeat();
+    const region = { start: regionStart, end: regionEnd };
     const after = noteClipboard.clipId === clip.id ? noteClipboard.end : null;
-    const at = pastePosition(playheadBeat(), { start: regionStart, end: regionEnd }, after);
+    const at = pastePosition(playhead, region, after);
     const n = noteClipboard.clip.notes.length;
-    apply(pasteNotes(notes, noteClipboard.clip, at), n > 1 ? "Paste Notes" : "Paste Note");
+    apply(pasteNotes(notes, noteClipboard.clip, at, vocal), n > 1 ? "Paste Notes" : "Paste Note");
+    // Not at the playhead: the next paste follows this one, rather than landing on top of it.
+    if (pastePosition(playhead, region, null) !== playhead || playhead === null)
+      noteClipboard = { ...noteClipboard, clipId: clip.id, end: at + noteClipboard.clip.length };
   };
   const split = (sel: number[]) => {
     const at = playheadBeat();
@@ -448,7 +459,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
         if (!e.repeat) quantize();
         return;
       }
-      if (ctrl && !e.altKey && e.key.toLowerCase() === "v" && noteClipboard) {
+      // Ctrl+V always pastes notes here (or says there are none), never a clip on the timeline.
+      if (ctrl && !e.altKey && e.key.toLowerCase() === "v") {
         handled();
         if (!e.repeat) paste();
         return;
@@ -459,9 +471,15 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
         setTool(e.key.toLowerCase() === "p" ? "pitch" : "notes");
         return;
       }
-      // While editing notes, Delete must never fall through and delete the whole clip.
+      // While editing notes, keys that act on notes must never fall through to the arrangement and
+      // delete, cut, split or duplicate the clip being edited.
       if (!sel.length) {
-        if (e.key === "Delete" || e.key === "Backspace") handled();
+        const k = e.key.toLowerCase();
+        if (e.key === "Delete" || e.key === "Backspace" || (ctrl && !e.altKey && (k === "c" || k === "x" || k === "d"))) handled();
+        else if (!ctrl && !e.altKey && (k === "s" || k === "j")) {
+          handled();
+          if (!e.repeat) onNotice(`Select the notes to ${k === "s" ? "split" : "join"} first.`);
+        }
         return;
       }
 
@@ -479,7 +497,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
         commit(notes.filter((_, i) => !selected.has(i)), sel.length > 1 ? "Cut Notes" : "Cut Note");
       } else if (ctrl && !e.altKey && e.key.toLowerCase() === "d") {
         handled();
-        const edited = !e.repeat && duplicateNotes(notes, sel, step);
+        const edited = !e.repeat && duplicateNotes(notes, sel, step, vocal);
         if (edited) apply(edited, sel.length > 1 ? "Duplicate Notes" : "Duplicate Note");
       } else if (!ctrl && !e.altKey && e.key.toLowerCase() === "s") {
         handled();

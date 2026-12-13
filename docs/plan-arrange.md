@@ -89,6 +89,12 @@ decisions at the end were taken on 12 Dec 2026.
 6. **Piano roll and MIDI.** Note copy/paste, split and merge; quantize strength and swing; a CC
    lane (mod wheel, expression, sustain, any number) and a pitch-bend lane on MIDI clips; MIDI
    takes from loop recording (Stage 2's leftover: show, switch, keep).
+   *6a built 13 Dec (branch pc/arrange-notes, ui/src/pianoroll/noteEdits.ts): Ctrl+C / X / V notes
+   (also between clips; a paste lands at the playhead inside the clip, else right after the
+   copied notes), Ctrl+D duplicate, S split at the playhead (vocal: the second part holds the
+   sound, "+"), J join (per pitch, gaps filled), and Quantize's menu: strength 100/75/50/25%,
+   swing up to 100% (every second grid line a third of a step later). The AI's transform_notes
+   takes quantize_swing (same formula). Next: 6b CC and pitch-bend lanes, 6c MIDI takes.*
 7. **Workflow:** song and track templates (New from template), a key-command editor (with
    "reset to defaults", so nothing can be lost), an undo history panel.
 8. **Done when:** a song arranged from scratch uses each of the above. Two sections are

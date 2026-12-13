@@ -42,8 +42,18 @@ await click(clipBox.left + 40, clipBox.top + 40, 2);
 await sleep(500);
 check("the piano roll opens", (await rect(".piano-roll")) !== null);
 
-// ---- Copy and paste ---------------------------------------------------------------------------------
+// ---- With no notes selected, note keys never act on the clip being edited ------------------------
 await setNotes([[60, 0, 1], [64, 1, 1]]);
+const clipsNow = async () => (await state()).tracks.find((x) => x.id === t.id).clips.length;
+await seekBeat(0.5);
+await sleep(300);
+for (const [k, mods] of [["x", CTRL], ["d", CTRL], ["s", 0], ["v", CTRL]]) await letter(k, mods);
+check("with no notes selected, Ctrl+X / Ctrl+D / S / Ctrl+V leave the clip alone",
+  (await clipsNow()) === 1 && (await state()).tracks.find((x) => x.id === t.id).clips[0].id === c.id && (await rect(".piano-roll")) !== null,
+  `${await clipsNow()} clip(s)`);
+
+// ---- Copy and paste ---------------------------------------------------------------------------------
+await setNotes([[60, 0, 1], [64, 1, 1]]); // as before (a note clipboard from an earlier run may have pasted)
 await letter("a", CTRL);
 await letter("c", CTRL);
 await seekBeat(4);
@@ -69,6 +79,10 @@ await sleep(300);
 await letter("v", CTRL);
 notes = await notesNow();
 check("with the playhead outside the clip, the paste goes right after the copied notes", summary(notes) === "[[60,0,1],[64,1,1],[60,2,1],[64,3,1]]", summary(notes));
+await letter("v", CTRL);
+notes = await notesNow();
+check("…and a second paste follows the first, not on top of it", summary(notes) === "[[60,0,1],[64,1,1],[60,2,1],[64,3,1],[60,4,1],[64,5,1]]", summary(notes));
+await letter("z", CTRL);
 await letter("z", CTRL);
 
 // ---- Duplicate ----------------------------------------------------------------------------------
