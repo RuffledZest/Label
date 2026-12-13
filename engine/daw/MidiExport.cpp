@@ -1,9 +1,12 @@
 #include "daw/MidiExport.h"
+#include "daw/Controllers.h"
 #include "daw/Instruments.h"
 #include "daw/Markers.h"
 #include "daw/Sends.h"
 #include "daw/Tempo.h"
 #include "daw/Vocals.h"
+
+#include <map>
 
 namespace label::midiexport
 {
@@ -82,6 +85,35 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
                 events.addEvent (juce::MidiMessage::noteOff (thisChannel, note->getNoteNumber()), off);
                 ++notes;
             }
+
+            // Controller lanes (CCs, pitch bend): the events heard, and for each lane the value in
+            // effect where a trimmed clip starts.
+            const auto message = [thisChannel] (const te::MidiControllerEvent& e)
+            {
+                return e.getType() == te::MidiControllerEvent::pitchWheelType
+                         ? juce::MidiMessage::pitchWheel (thisChannel, juce::jlimit (0, 16383, e.getControllerValue()))
+                         : juce::MidiMessage::controllerEvent (thisChannel, e.getType(), juce::jlimit (0, 127, e.getControllerValue() >> 7));
+            };
+            std::map<int, std::pair<double, const te::MidiControllerEvent*>> inEffect; // type -> latest before the start
+            for (auto* e : midi->getSequence().getControllerEvents())
+            {
+                if (controllers::laneOf (e->getType()).isEmpty())
+                    continue;
+
+                const auto time = e->getEditTime (*midi);
+                if (time < visible.getStart())
+                {
+                    auto& latest = inEffect[e->getType()];
+                    if (latest.second == nullptr || time.inSeconds() >= latest.first)
+                        latest = { time.inSeconds(), e };
+                }
+                else if (time < visible.getEnd())
+                {
+                    events.addEvent (message (*e), ticksAtTime (time));
+                }
+            }
+            for (const auto& [type, latest] : inEffect)
+                events.addEvent (message (*latest.second), ticksAtTime (visible.getStart()));
         }
 
         if (notes == 0)

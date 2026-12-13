@@ -185,6 +185,10 @@ export type Command =
   | { type: "track.setLyricLine"; trackId: Id; notes: { clipId: Id; index: number }[]; text: string }
   /** With length (seconds), the clip is resized in the same undo step (notes drawn past its end). */
   | { type: "clip.setNotes"; id: Id; notes: Note[]; action?: string; length?: number }
+  /** Replaces one controller lane of a MIDI clip ("cc0".."cc127" or "pitchBend"): flat
+      [beat, value, ...], beats as for notes, values in MIDI units (CC 0..127, pitch bend
+      -8192..8191; each holds until the next). One undo step named by `action`. */
+  | { type: "clip.setControllers"; id: Id; lane: string; points: number[]; action?: string }
   | { type: "track.delete"; id: Id }
   | { type: "track.rename"; id: Id; name: string }
   | { type: "track.setMute"; id: Id; on: boolean }
@@ -469,6 +473,9 @@ export type MidiClipState = ClipBase & {
   curves?: Record<CurveName, number[]>;
   /** A vocal clip sung by its own voice instead of its track's (absent: the track's). */
   voice?: UtauVoice | DiffSingerVoice;
+  /** Controller lanes with events: "cc1", "cc64", "pitchBend", ... -> flat [beat, value, ...]
+      (see clip.setControllers). Absent when the clip has none. */
+  controllers?: Record<string, number[]>;
 };
 
 /** One recording in a take folder, where it was recorded on the timeline. */

@@ -16,6 +16,8 @@ import type { LyricLine } from "../vocal/lyricLines";
 import { useVocalView } from "../vocal/view";
 import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
+import { ControllerLane } from "./ControllerLane";
+import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
 import { Menu, type MenuItem } from "../components/Menu";
 import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quantizeNotes, splitNotes, type Edited, type NoteClip } from "./noteEdits";
 import "./pianoroll.css";
@@ -90,6 +92,9 @@ function gridStep(pxPerBeat: number) {
 const gridName = (step: number) => (step >= 4 ? "1 bar" : `1/${Math.round(4 / step)}`);
 
 const EPSILON = 1e-6;
+
+/** The lane under an instrument clip's notes, kept while Label runs (the editor remounts per clip). */
+let instrumentLaneChoice: "velocity" | ControllerKey = "velocity";
 
 /** Notes copied in any clip's editor (Ctrl+C / Ctrl+X), with where they were. */
 let noteClipboard: { clip: NoteClip; clipId: string; end: number } | null = null;
@@ -212,6 +217,23 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
   /** "pitch": the grid draws the pitch line instead of notes. */
   const [tool, setTool] = useState<"notes" | "pitch">("notes");
   const [chosenLane, setLane] = useState<LaneParam | "velocity" | "sounds">(vocal ? "volume" : "velocity");
+  // Instrument clips: velocity or a controller lane (a CC, pitch bend).
+  const [instrumentLane, setInstrumentLaneState] = useState<"velocity" | ControllerKey>(instrumentLaneChoice);
+  const setInstrumentLane = (next: "velocity" | ControllerKey) => {
+    instrumentLaneChoice = next;
+    setInstrumentLaneState(next);
+  };
+  const [otherCc, setOtherCc] = useState<string | null>(null); // the "CC number" field, while open
+  const controllerInfo = !vocal && instrumentLane !== "velocity" ? laneInfo(instrumentLane) : null;
+  const lanesWithData = Object.keys(clip.controllers ?? {}).filter((k) => (clip.controllers?.[k]?.length ?? 0) > 0 && laneInfo(k));
+  // Tabs: velocity, the main lanes, then any other lane this clip has or the user picked.
+  const extraLanes = [...new Set([...lanesWithData, ...(controllerInfo ? [controllerInfo.key] : [])])].filter(
+    (k) => !MAIN_LANES.some((l) => l.key === k),
+  ) as ControllerKey[];
+  const commitControllers = async (key: ControllerKey, events: ControllerEvent[], action: string) => {
+    const reply = await send({ type: "clip.setControllers", id: clip.id, lane: key, points: eventsToFlat(events), action });
+    if (!reply.ok) onNotice(reply.error);
+  };
   // The voice this clip sings with: its own, else the track's. A DiffSinger voice reacts only to
   // some lanes (e.g. no Tension or Breath): the rest are hidden.
   const voice = clip.voice ?? track.vocal?.voice;
@@ -989,7 +1011,65 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
           </span>
         </div>
       )}
-      {lane === "sounds" && voice ? (
+      {!vocal && !plugin && (
+        <div className="pr-lane-tabs" role="tablist" aria-label="Lane">
+          {(["velocity", ...MAIN_LANES.map((l) => l.key), ...extraLanes] as const).map((key) => (
+            <button key={key} type="button" role="tab" aria-selected={instrumentLane === key} data-has-events={lanesWithData.includes(key)}
+              onClick={() => setInstrumentLane(key)}>
+              {key === "velocity" ? "Velocity" : laneInfo(key)!.name}
+            </button>
+          ))}
+          <Menu
+            label="More controller lanes"
+            buttonClassName="pr-lane-more"
+            buttonContent={<>More<span aria-hidden="true"> ▾</span></>}
+            items={[
+              ...MORE_CCS.map((n) => ({ label: laneInfo(`cc${n}`)!.name, checked: instrumentLane === `cc${n}`, onSelect: () => setInstrumentLane(`cc${n}`) })),
+              { separator: true as const },
+              { label: "Other CC number…", onSelect: () => setOtherCc("") },
+            ]}
+          />
+          {otherCc !== null && (
+            <input
+              className="pr-lane-cc"
+              aria-label="CC number (0-127)"
+              inputMode="numeric"
+              autoFocus
+              placeholder="0-127"
+              value={otherCc}
+              onChange={(e) => setOtherCc(e.target.value.replace(/\D/g, "").slice(0, 3))}
+              onBlur={() => setOtherCc(null)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Escape") setOtherCc(null);
+                if (e.key !== "Enter") return;
+                const info = laneInfo(`cc${Number(otherCc)}`);
+                if (otherCc && info) {
+                  setInstrumentLane(info.key);
+                  setOtherCc(null);
+                } else onNotice("A CC number is 0 to 127.");
+              }}
+            />
+          )}
+          <span className="pr-lane-hint">
+            {controllerInfo ? "Drag to draw (one step per grid line) · Alt-drag or right-drag to erase" : "Drag a bar to set a note's loudness"}
+          </span>
+        </div>
+      )}
+      {controllerInfo ? (
+        <ControllerLane
+          key={controllerInfo.key}
+          info={controllerInfo}
+          events={toEvents(clip.controllers?.[controllerInfo.key])}
+          notes={notes}
+          pxPerBeat={pxPerBeat}
+          width={width}
+          grid={step}
+          colour={track.colour}
+          scroller={scroller}
+          onCommit={(events, action) => commitControllers(controllerInfo.key, events, action)}
+        />
+      ) : lane === "sounds" && voice ? (
         <SoundLane
           kind={voice.kind}
           trackId={track.id}

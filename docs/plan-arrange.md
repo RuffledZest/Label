@@ -95,6 +95,15 @@ decisions at the end were taken on 12 Dec 2026.
    sound, "+"), J join (per pitch, gaps filled), and Quantize's menu: strength 100/75/50/25%,
    swing up to 100% (every second grid line a third of a step later). The AI's transform_notes
    takes quantize_swing (same formula). Next: 6b CC and pitch-bend lanes, 6c MIDI takes.*
+   *6b built 13 Dec (branch pc/arrange-cc, daw/Controllers, ui/src/pianoroll/controllers.ts): lanes
+   under instrument clips' notes as tabs (Velocity, Mod wheel, Expression, Sustain, Pitch bend,
+   More: named CCs and any CC number); a stroke puts one event per grid line, and the value in
+   effect after it (or the lane's resting value) comes back where it ends; Alt- or right-drag
+   erases. MIDI units (CC 0-127, bend -8192..8191), stored as Tracktion's controller events, so
+   they play, record and copy with the clip. Optional "controllers" per clip in project.json
+   (no format bump); clip.setControllers (one undo step per lane); MIDI export writes them, a
+   trimmed clip starting with the value in effect. Not yet: CCs from imported MIDI files, the AI
+   editing lanes.*
 7. **Workflow:** song and track templates (New from template), a key-command editor (with
    "reset to defaults", so nothing can be lost), an undo history panel.
 8. **Done when:** a song arranged from scratch uses each of the above. Two sections are

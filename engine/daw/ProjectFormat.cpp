@@ -1,6 +1,7 @@
 #include "daw/ProjectFormat.h"
 #include "daw/Automation.h"
 #include "daw/ClipEdits.h"
+#include "daw/Controllers.h"
 #include "daw/Folders.h"
 #include "daw/Ripple.h"
 #include "daw/SongEnd.h"
@@ -109,6 +110,10 @@ namespace
         }
 
         set (c, "notes", notes);
+
+        // Controller lanes (CCs, pitch bend), only when the clip has any.
+        if (const auto lanes = controllers::toJson (clip); ! lanes.isVoid())
+            set (c, "controllers", lanes);
 
         // Vocal Editor curves, as flat [beat, value, beat, value, ...] arrays.
         auto curves = object();
@@ -939,6 +944,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                                     }
                                 }
                             }
+
+                            controllers::setLanes (*clip, c["controllers"], nullptr);
 
                             if (auto* curves = c["curves"].getDynamicObject())
                             {
