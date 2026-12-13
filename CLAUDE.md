@@ -81,6 +81,10 @@ The owner's own checklist of things to try: docs/TESTING-NEXT.md.
   tests/golden). End-to-end: `node tests/e2e/run-all.mjs` (drives the real app; closes Label and
   clears its recovery file, so never while someone is using Label; `--no-mic` skips the suites
   that open a microphone; `--only a,b` runs some suites).
+- Before a PR: `node tools/verify.mjs` builds, then runs the type check, UI logic tests, unit tests and
+  the e2e suites mapped to the changed files (`--dry-run` shows the plan, `--all` runs everything,
+  `--e2e a,b` picks suites). It saves the suites' screenshots (`shot()` in cdp.mjs) for review. A new
+  feature's suite gets a line in its map.
 - e2e drives Label on port 9339 (LABEL_CDP_PORT), not 9222, which a browser may hold.
 - CI (.github/workflows/ci.yml) builds Windows, Linux and macOS and runs the unit tests on every push
   to main and every PR (free once the repo is public; docs-only changes skip it).

@@ -129,3 +129,19 @@ async function connectCdp(atPort, avoid, loaded) {
   return { evaluate, send, call, screenshot, logs, close: () => ws.close(), url: page.url, id: page.id };
 }
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** A screenshot for whoever reviews the change: written only when LABEL_E2E_SHOTS names a folder
+ *  (tools/verify.mjs sets it), as <suite>-<name>.png. Ordinary runs skip it. */
+export async function shot(app, name) {
+  const dir = process.env.LABEL_E2E_SHOTS;
+  if (!dir) return;
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  fs.mkdirSync(dir, { recursive: true });
+  const suite = path.basename(process.argv[1] ?? "suite", ".mjs").replace(/-test$/, "");
+  try {
+    await app.screenshot(path.join(dir, `${suite}-${name}.png`));
+  } catch (e) {
+    console.log(`(no screenshot ${name}: ${e.message})`);
+  }
+}

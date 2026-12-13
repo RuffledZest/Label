@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 // Usage: node markers-test.mjs   (expects the app already running with the DevTools port)
 import fs from "node:fs";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
 fs.mkdirSync(scratch, { recursive: true });
@@ -108,6 +108,7 @@ await key("Enter", "Enter", 13);
 check("Enter on a flag opens its editor", (await focused()).includes("marker-field"), await focused());
 const swatch = await rectOf('.marker-swatch[data-colour="red"]');
 check("…with the colours under the name", swatch !== null);
+await shot(app, "1-editor");
 await click(swatch.left + swatch.width / 2, swatch.top + swatch.height / 2);
 await waitFor(async () => (await state()).markers[0]?.colour === "red");
 check("clicking red colours it red", (await state()).markers[0]?.colour === "red", listed(await state()));
@@ -129,6 +130,7 @@ await key("Enter", "Enter", 13);
 await waitFor(async () => (await state()).markers[1]?.name === "Chorus");
 s = await state();
 check("named Chorus", listed(s) === "Verse@8:red Chorus@16", listed(s));
+await shot(app, "2-two-markers");
 
 // ---- Refusals: nothing changes -------------------------------------------------------------------
 const twice = await app.send({ type: "marker.add", beat: 16, name: "Again" });

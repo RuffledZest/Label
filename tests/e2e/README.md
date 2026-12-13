@@ -19,6 +19,8 @@ node tests/e2e/run-all.mjs --no-mic
 
 Dropping files from another app can't be simulated on Linux, so those two checks skip there; `asio-test` skips without ASIO. `LABEL_E2E_DRIVER=hook` runs the hook on Windows too (DevTools still does the input), which is how it's checked there. What differs between the systems (paths, finding and closing the app) is in `platform.mjs`.
 
+**Checking one change:** `node tools/verify.mjs` builds and runs only the suites mapped to the files the branch changed (plus the unit and UI tests); see its header. Suites call `shot(app, "name")` from `cdp.mjs` at the moments a reviewer should see; the screenshots are written only when `LABEL_E2E_SHOTS` names a folder, which `verify.mjs` sets (`tests/e2e/.work/verify/<time>/`).
+
 **They close any running Label and clear its recovery file.** Save your work first; the runner refuses to start while Label is open (pass `--force` to override).
 
 | Suite | Checks |

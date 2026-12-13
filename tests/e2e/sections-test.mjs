@@ -2,7 +2,7 @@
 // deleted from the marker's editor and with keys on the marker (Ctrl+D, Alt+Left/Right), with
 // every track's clips and the tempo going along, one undo step each, and the AI's edit_section.
 // Usage: node sections-test.mjs   (expects the app already running with the DevTools port)
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const app = await connect();
 let failed = 0;
@@ -61,6 +61,7 @@ await focusMarker("Chorus");
 await key("Enter", "Enter", 13);
 const dup = await rectOf('.marker-action[data-action="duplicate"]');
 check("the marker's editor offers the section's edits", dup !== null);
+await shot(app, "1-section-actions");
 await click(dup.left + dup.width / 2, dup.top + dup.height / 2);
 await waitFor(async () => (await state()).markers.length === 4);
 s = await state();
@@ -68,6 +69,7 @@ check("Duplicate copies the Chorus right after itself", markers(s) === "Verse@0 
 check("…with its clip, and the Outro moves along", clips(s) === "0:60 8:64 16:64 24:67", clips(s));
 check("…in one undo step", s.undoName === "Duplicate Section", s.undoName);
 check("…and the editor closes", !(await app.evaluate(`!!document.querySelector(".marker-editor")`)));
+await shot(app, "2-duplicated");
 await key("z", "KeyZ", 90, 2);
 await waitFor(async () => (await state()).markers.length === 3);
 s = await state();
