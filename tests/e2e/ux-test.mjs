@@ -18,7 +18,8 @@ const check = (label, cond, extra = "") => {
 };
 const q = JSON.stringify;
 const state = async () => (await app.send({ type: "project.state" })).state;
-const rect = (js) => app.evaluate(`JSON.stringify((${js})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+// Scrolled into view first: a long menu scrolls, and a click must land on what it means.
+const rect = (js) => app.evaluate(`(() => { const e = (${js}); e?.scrollIntoView({ block: "nearest" }); return JSON.stringify(e?.getBoundingClientRect() ?? null); })()`).then(JSON.parse);
 const mouse = (type, x, y, buttons, clickCount = 1) => app.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount });
 const click = async (r, count = 1) => {
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
