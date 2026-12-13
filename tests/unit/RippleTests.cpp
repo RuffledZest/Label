@@ -100,6 +100,32 @@ TEST_CASE ("ripple: overlapping deleted spans close as one")
     CHECK (layout (*track) == "10.00-12.00 14.00-15.00");
 }
 
+TEST_CASE ("ripple: openGaps is closeGaps' inverse: spans closed then opened again put every clip back")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    // Clips at 2-4 (kept, between the cut ones), 8-9 and 12-13 (after them); 0-2 and 6-8 are cut.
+    clipAt (*track, 2, 4);
+    clipAt (*track, 8, 9);
+    clipAt (*track, 12, 13);
+    const std::vector<ripple::Span> cut { { track.get(), 0, 2 }, { track.get(), 6, 8 } };
+    auto& um = edit.getUndoManager();
+
+    ripple::closeGaps (cut, &um);
+    CHECK (layout (*track) == "0.00-2.00 4.00-5.00 8.00-9.00");
+
+    // Reopened where the cut clips go back: the one between them returns to 2-4, the rest too.
+    ripple::openGaps (cut, &um);
+    CHECK (layout (*track) == "2.00-4.00 8.00-9.00 12.00-13.00");
+
+    // A span opened then closed (an insert that failed): nothing moved.
+    ripple::openGaps ({ { track.get(), 3, 5 } }, &um);
+    CHECK (layout (*track) == "2.00-4.00 10.00-11.00 14.00-15.00");
+    ripple::closeGaps ({ { track.get(), 3, 5 } }, &um);
+    CHECK (layout (*track) == "2.00-4.00 8.00-9.00 12.00-13.00");
+}
+
 TEST_CASE ("ripple: the switch is off by default, and saved with the song")
 {
     TempFolder temp;

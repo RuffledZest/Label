@@ -45,30 +45,49 @@ void shift (te::AudioTrack& track, double from, double by, const std::set<juce::
             takes::store (track, takes::shifted (folder, juce::jmax (-folder.start, by)), um);
 }
 
+namespace
+{
+    /** Overlapping or touching spans on a track as one (their union), or what follows would move
+        by the overlap twice. */
+    std::vector<Span> merged (std::vector<Span> spans)
+    {
+        std::sort (spans.begin(), spans.end(), [] (const Span& a, const Span& b)
+                   { return a.track != b.track ? a.track < b.track : a.start < b.start; });
+
+        std::vector<Span> out;
+        for (const auto& s : spans)
+        {
+            if (s.track == nullptr || s.end <= s.start)
+                continue;
+
+            if (! out.empty() && out.back().track == s.track && s.start <= out.back().end + epsilon)
+                out.back().end = juce::jmax (out.back().end, s.end);
+            else
+                out.push_back (s);
+        }
+        return out;
+    }
+}
+
 void closeGaps (std::vector<Span> spans, juce::UndoManager* um)
 {
-    // Overlapping or touching spans on a track close as one (their union), or what follows would
-    // move by the overlap twice.
-    std::sort (spans.begin(), spans.end(), [] (const Span& a, const Span& b)
-               { return a.track != b.track ? a.track < b.track : a.start < b.start; });
-
-    std::vector<Span> merged;
-    for (const auto& s : spans)
-    {
-        if (s.track == nullptr || s.end <= s.start)
-            continue;
-
-        if (! merged.empty() && merged.back().track == s.track && s.start <= merged.back().end + epsilon)
-            merged.back().end = juce::jmax (merged.back().end, s.end);
-        else
-            merged.push_back (s);
-    }
-
     // Later ones first, so each shift is measured in the song as it was.
-    std::sort (merged.begin(), merged.end(), [] (const Span& a, const Span& b) { return a.start > b.start; });
+    auto list = merged (std::move (spans));
+    std::sort (list.begin(), list.end(), [] (const Span& a, const Span& b) { return a.start > b.start; });
 
-    for (const auto& s : merged)
+    for (const auto& s : list)
         shift (*s.track, s.end, -(s.end - s.start), {}, um);
+}
+
+void openGaps (std::vector<Span> spans, juce::UndoManager* um)
+{
+    // Earlier ones first: each span is where it will be once all are open, so what lies between
+    // two spans has already moved past the first when the second opens.
+    auto list = merged (std::move (spans));
+    std::sort (list.begin(), list.end(), [] (const Span& a, const Span& b) { return a.start < b.start; });
+
+    for (const auto& s : list)
+        shift (*s.track, s.start, s.end - s.start, {}, um);
 }
 
 } // namespace label::ripple

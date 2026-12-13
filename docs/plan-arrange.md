@@ -86,6 +86,11 @@ decisions at the end were taken on 12 Dec 2026.
    ones first), take folders included, so the AI's edits ripple too. ← / → nudge the selection to
    the next grid line (Alt: 10 ms). Ctrl+Alt+drag slips (clip.trim with only the offset; "Slip
    Clip"); not on take folders. Not yet: rippling paste and duplicate.*
+   *Ripple paste and duplicate built 14 Dec (branch pc/arrange-ripple-paste): with Ripple on, a
+   paste or duplicate goes in as an insert: on each track the new clips land on, what starts at or
+   after them moves later by the group's length first (tracks stay lined up), in the same undo
+   step. A clip that starts before the insert point and runs past it stays (the new clip overlaps
+   it), as with ripple off.*
 6. **Piano roll and MIDI.** Note copy/paste, split and merge; quantize strength and swing; a CC
    lane (mod wheel, expression, sustain, any number) and a pitch-bend lane on MIDI clips; MIDI
    takes from loop recording (Stage 2's leftover: show, switch, keep).
