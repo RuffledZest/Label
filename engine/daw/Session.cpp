@@ -1096,16 +1096,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Give the template a name."));
 
         const auto bundle = templates::bundleFor ("user:" + name);
-        if (bundle.exists())
-        {
-            if (! (bool) c["overwrite"])
-                return reply (fail ("A template named " + name + " already exists.", "exists"));
-            if (! bundle.deleteRecursively())
-                return reply (fail ("Couldn't replace the template " + name + "."));
-        }
+        if (bundle.exists() && ! (bool) c["overwrite"])
+            return reply (fail ("A template named " + name + " already exists.", "exists"));
 
+        // Written aside and swapped in: a failed save keeps the template it was replacing.
         templates::folder().createDirectory();
-        if (auto result = project->saveAsTemplate (bundle); result.failed())
+        if (auto result = templates::replaceBundle (bundle, [this] (const juce::File& f) { return project->saveAsTemplate (f); }); result.failed())
             return reply (fail (result.getErrorMessage()));
 
         return reply (ok ({ { "id", "user:" + name } }));

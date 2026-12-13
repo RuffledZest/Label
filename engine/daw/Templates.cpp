@@ -49,4 +49,44 @@ juce::String cleanName (const juce::String& name)
     return juce::File::createLegalFileName (name.trim()).trim().trimCharactersAtStart (".").substring (0, 80);
 }
 
+juce::Result replaceBundle (const juce::File& target, const std::function<juce::Result (const juce::File&)>& write)
+{
+    const auto staging = target.getParentDirectory().getChildFile (".saving");
+    const auto fresh = staging.getChildFile (target.getFileName());
+    const auto old = staging.getChildFile (target.getFileName() + ".old");
+    const auto tidy = [&] { if (staging.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0) staging.deleteFile(); };
+
+    // Leftovers from a save cut short (a crash) go first.
+    fresh.deleteRecursively();
+    old.deleteRecursively();
+    if (! staging.createDirectory())
+        return juce::Result::fail ("Couldn't create " + staging.getFullPathName());
+
+    if (auto result = write (fresh); result.failed())
+    {
+        fresh.deleteRecursively();
+        tidy();
+        return result;
+    }
+
+    const auto failed = [&] (const juce::String& why) {
+        fresh.deleteRecursively();
+        tidy();
+        return juce::Result::fail (why);
+    };
+    const bool replacing = target.exists();
+    if (replacing && ! target.moveFileTo (old))
+        return failed ("Couldn't replace " + target.getFileNameWithoutExtension() + " (is a file in it open?).");
+    if (! fresh.moveFileTo (target))
+    {
+        if (replacing)
+            old.moveFileTo (target);
+        return failed ("Couldn't save " + target.getFileNameWithoutExtension() + ".");
+    }
+
+    old.deleteRecursively();
+    tidy();
+    return juce::Result::ok();
+}
+
 } // namespace label::templates

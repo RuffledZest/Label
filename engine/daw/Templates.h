@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
+#include <functional>
 #include <vector>
 
 /** Song templates (arranging step 7b): File → New from Template, and the empty song's chips.
@@ -40,5 +41,10 @@ juce::File bundleFor (const juce::String& id);
 
 /** A name made safe as a file name (empty if nothing usable is left). */
 juce::String cleanName (const juce::String&);
+
+/** Writes a template bundle with `write` into a staging folder next to `target` (".saving", which
+    userTemplates doesn't list), then swaps it in for `target`, which may exist. A failed write or
+    swap leaves the old template as it was: replacing a template never loses both. */
+juce::Result replaceBundle (const juce::File& target, const std::function<juce::Result (const juce::File&)>& write);
 
 } // namespace label::templates

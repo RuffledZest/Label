@@ -1,6 +1,7 @@
 #include "TestHelpers.h"
 #include "daw/Instruments.h"
 #include "daw/Project.h"
+#include "daw/Templates.h"
 #include "daw/Exporter.h"
 
 #include <thread>
@@ -303,6 +304,37 @@ TEST_CASE ("a song saved as a template starts new untitled songs, audio included
     CHECK (Project::createFromTemplate (engine(), temp.dir.getChildFile ("Nope.label"), error, warnings) == nullptr);
     CHECK (error.isNotEmpty());
     fresh.reset();
+}
+
+TEST_CASE ("replacing a template writes the new one aside first: a failed save keeps the old one")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    const auto target = temp.dir.getChildFile ("Templates").getChildFile ("Mine.label");
+    REQUIRE (target.getParentDirectory().createDirectory());
+    const auto save = [&] (const juce::File& f) { return song->saveAsTemplate (f); };
+    const auto jsonOf = [&] { return target.getChildFile ("project.json").loadFileAsString(); };
+
+    REQUIRE (templates::replaceBundle (target, save).wasOk());
+    const auto first = jsonOf();
+    CHECK (first.isNotEmpty());
+
+    // A save that fails partway (a full disk): the old template is still there, unchanged.
+    const auto failing = [] (const juce::File& f) {
+        f.getChildFile ("half").create();
+        return juce::Result::fail ("disk full");
+    };
+    CHECK (templates::replaceBundle (target, failing).getErrorMessage() == "disk full");
+    CHECK (jsonOf() == first);
+    CHECK (! target.getChildFile ("half").exists());
+
+    // A save that works replaces it, and leaves nothing staged behind.
+    song->getEdit().tempoSequence.getTempo (0)->setBpm (91.0);
+    REQUIRE (templates::replaceBundle (target, save).wasOk());
+    CHECK (jsonOf() != first);
+    CHECK (jsonOf().contains ("91"));
+    CHECK (! target.getParentDirectory().getChildFile (".saving").exists());
+    CHECK (target.getParentDirectory().findChildFiles (juce::File::findFilesAndDirectories, false).size() == 1);
 }
 
 TEST_CASE ("a song just opened has nothing to undo, even once Tracktion and its plugins have settled")
