@@ -175,6 +175,7 @@ namespace
                            { "shift_beats", number ("Move notes later (negative: earlier) by beats.") },
                            { "quantize_grid", number ("Pull starts toward a grid, in beats (0.25 = 16ths in 4/4).") },
                            { "quantize_strength", number ("0-1, how far toward the grid (default 1).") },
+                           { "quantize_swing", number ("0-1, swing with the quantize: every second grid line later, by up to a third of a step (1 = triplet feel; default 0).") },
                            { "velocity_scale", number ("Multiply velocities (0.8 = softer).") },
                            { "velocity_add", integer ("Add to velocities (negative: softer).") },
                            { "set_velocity", integer ("Every velocity to this (1-127).") },
@@ -1148,6 +1149,7 @@ juce::var ToolRunner::transform (const juce::var& args)
     const auto shift = inRange (optionalNumber (args, "shift_beats", 0), -10000, 10000, "shift_beats");
     const auto grid = inRange (optionalNumber (args, "quantize_grid", 0), 0, 16, "quantize_grid");
     const auto strength = inRange (optionalNumber (args, "quantize_strength", 1), 0, 1, "quantize_strength");
+    const auto swing = inRange (optionalNumber (args, "quantize_swing", 0), 0, 1, "quantize_swing");
     const auto velScale = inRange (optionalNumber (args, "velocity_scale", 1), 0, 4, "velocity_scale");
     const auto velAdd = (int) inRange (optionalNumber (args, "velocity_add", 0), -127, 127, "velocity_add");
     const auto setVel = (int) inRange (optionalNumber (args, "set_velocity", 0), 0, 127, "set_velocity");
@@ -1209,7 +1211,7 @@ juce::var ToolRunner::transform (const juce::var& args)
 
             auto start = (double) n["start"] + shift;
             if (grid > 0)
-                start = music::quantize (clipStart + start, grid, strength) - clipStart; // on the song's grid
+                start = music::quantize (clipStart + start, grid, strength, swing) - clipStart; // on the song's grid
             if (start < 0)
             {
                 start = 0;

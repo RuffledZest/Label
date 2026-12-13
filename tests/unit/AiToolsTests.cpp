@@ -314,6 +314,12 @@ TEST_CASE ("AI tools: transform_notes does the maths in key, on what it's aimed 
     runner.run ("transform_notes", json (R"({ "track_ids": ["t1"], "quantize_grid": 0.25 })"));
     CHECK ((double) session.last()["notes"][0]["start"] == doctest::Approx (0.0));
 
+    // With swing: song beat 4.26 is nearest line 17 (an off-beat 16th), played a third of a step late.
+    session.song["tracks"][0]["clips"][0]["notes"][0].getDynamicObject()->setProperty ("start", 0.26);
+    runner.run ("transform_notes", json (R"({ "track_ids": ["t1"], "quantize_grid": 0.25, "quantize_swing": 1 })"));
+    CHECK ((double) session.last()["notes"][0]["start"] == doctest::Approx (0.25 + 0.25 / 3));
+    CHECK_FALSE ((bool) runner.run ("transform_notes", json (R"({ "track_ids": ["t1"], "quantize_grid": 0.25, "quantize_swing": 2 })"))["ok"]);
+
     // Earlier than the clip's start: held at its start, and said so.
     r = runner.run ("transform_notes", json (R"({ "clip_ids": ["c1"], "shift_beats": -2 })"));
     CHECK (r["warnings"].toString().contains ("before the clip's start"));

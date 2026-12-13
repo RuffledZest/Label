@@ -94,6 +94,16 @@ TEST_CASE ("AI music: quantizing moves a start toward the grid by its strength")
     CHECK (quantize (1.2, 0.0, 1.0) == doctest::Approx (1.2));    // no grid: unchanged
 }
 
+TEST_CASE ("AI music: swing moves every second grid line late, as the piano roll's Quantize")
+{
+    // The same values as tests/ui/noteEdits.test.ts ("swing moves every second grid line later").
+    CHECK (quantize (0.26, 0.25, 1.0, 0.0) == doctest::Approx (0.25));
+    CHECK (quantize (0.26, 0.25, 1.0, 1.0) == doctest::Approx (0.25 + 0.25 / 3));
+    CHECK (quantize (0.26, 0.25, 1.0, 0.5) == doctest::Approx (0.25 + 0.25 / 6));
+    CHECK (quantize (0.49, 0.25, 1.0, 1.0) == doctest::Approx (0.5));       // even lines stay
+    CHECK (quantize (0.3, 0.25, 0.5, 1.0) == doctest::Approx (0.3 + (0.25 + 0.25 / 3 - 0.3) / 2)); // half strength
+}
+
 TEST_CASE ("AI music: chords are named from what sounds in a span")
 {
     CHECK (chordIn (chord ({ 57, 60, 64 }), 0, 4) == "Am");

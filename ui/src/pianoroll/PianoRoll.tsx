@@ -16,6 +16,8 @@ import type { LyricLine } from "../vocal/lyricLines";
 import { useVocalView } from "../vocal/view";
 import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
+import { Menu, type MenuItem } from "../components/Menu";
+import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quantizeNotes, splitNotes, type Edited, type NoteClip } from "./noteEdits";
 import "./pianoroll.css";
 import "../vocal/vocal.css";
 
@@ -88,6 +90,14 @@ function gridStep(pxPerBeat: number) {
 const gridName = (step: number) => (step >= 4 ? "1 bar" : `1/${Math.round(4 / step)}`);
 
 const EPSILON = 1e-6;
+
+/** Notes copied in any clip's editor (Ctrl+C / Ctrl+X), with where they were. */
+let noteClipboard: { clip: NoteClip; clipId: string; end: number } | null = null;
+/** Quantize's strength and swing (0..1), kept while Label runs: the defaults snap fully, straight. */
+let quantizeChoice = { strength: 1, swing: 0 };
+const STRENGTHS = [1, 0.75, 0.5, 0.25];
+const SWINGS = [0, 0.25, 0.5, 0.75, 1];
+const percent = (x: number) => `${Math.round(x * 100)}%`;
 
 export function PianoRoll(props: Props) {
   const { project, clipId, onClose, onNotice } = props;
@@ -315,22 +325,62 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
 
   const snapBeat = (beat: number, free: boolean) => (free ? Math.max(0, beat) : Math.max(0, Math.round(beat / step) * step));
 
-  /** Q: snaps starts and ends to the grid, for the selected notes (or all of them), and says what it did. */
+  /** Q: moves starts and ends toward the grid (Quantize's strength and swing), for the selected
+      notes (or all of them), and says what it did. */
+  const [quantizeOptions, setQuantizeOptions] = useState(quantizeChoice);
+  const chooseQuantize = (change: Partial<typeof quantizeChoice>) => {
+    quantizeChoice = { ...quantizeChoice, ...change };
+    setQuantizeOptions(quantizeChoice);
+  };
   const quantize = () => {
     const targets = selected.size ? selected : new Set(notes.map((_, i) => i));
     if (!targets.size) return;
-    let changed = 0;
-    const next = notes.map((n, i) => {
-      if (!targets.has(i)) return n;
-      const start = Math.max(0, Math.round(n.start / step) * step);
-      const end = Math.max(start + step, Math.round((n.start + n.length) / step) * step);
-      if (Math.abs(start - n.start) > EPSILON || Math.abs(end - start - n.length) > EPSILON) changed++;
-      return { ...n, start, length: end - start };
-    });
+    const { notes: next, changed } = quantizeNotes(notes, targets, { grid: step, ...quantizeOptions });
     const scope = selected.size ? "selected notes are" : "notes are";
     if (!changed) return onNotice(`The ${scope} already on the ${gridName(step)} grid. Zoom in for a finer grid.`);
     commit(next, "Quantize");
-    onNotice(`Quantized ${changed} note${changed > 1 ? "s" : ""} to ${gridName(step)}.`);
+    const how = [quantizeOptions.strength < 1 ? `${percent(quantizeOptions.strength)} strength` : "", quantizeOptions.swing > 0 ? `${percent(quantizeOptions.swing)} swing` : ""]
+      .filter(Boolean)
+      .join(", ");
+    onNotice(`Quantized ${changed} note${changed > 1 ? "s" : ""} to ${gridName(step)}${how ? ` (${how})` : ""}.`);
+  };
+  const quantizeMenu: MenuItem[] = [
+    ...STRENGTHS.map((s) => ({ label: `Strength ${percent(s)}`, checked: Math.abs(quantizeOptions.strength - s) < EPSILON, onSelect: () => chooseQuantize({ strength: s }) })),
+    { separator: true },
+    ...SWINGS.map((s) => ({ label: s ? `Swing ${percent(s)}` : "No swing", checked: Math.abs(quantizeOptions.swing - s) < EPSILON, onSelect: () => chooseQuantize({ swing: s }) })),
+  ];
+
+  // ---- Copy, paste, duplicate, split, join -----------------------------------
+  /** The playhead in this clip's beats (none in the plugin: its host owns the playhead). */
+  const playheadBeat = () => (plugin ? null : inClip.toBeat(transport.positionNow() - clip.start));
+  const apply = (edited: Edited, action: string) => {
+    setSelected(new Set(edited.select));
+    commit(edited.notes, action);
+  };
+  const copySelection = () => {
+    const copied = copyNotes(notes, selected);
+    if (!copied) return false;
+    const first = Math.min(...[...selected].map((i) => notes[i].start));
+    noteClipboard = { clip: copied, clipId: clip.id, end: first + copied.length };
+    return true;
+  };
+  const paste = () => {
+    if (!noteClipboard) return onNotice("Copy some notes first (select them, then Ctrl+C).");
+    const after = noteClipboard.clipId === clip.id ? noteClipboard.end : null;
+    const at = pastePosition(playheadBeat(), { start: regionStart, end: regionEnd }, after);
+    const n = noteClipboard.clip.notes.length;
+    apply(pasteNotes(notes, noteClipboard.clip, at), n > 1 ? "Paste Notes" : "Paste Note");
+  };
+  const split = (sel: number[]) => {
+    const at = playheadBeat();
+    const edited = at === null ? null : splitNotes(notes, sel, at, vocal);
+    if (!edited) return onNotice(plugin ? "Splitting notes needs Label's playhead: split them in Label." : "Put the playhead inside the selected notes to split them there.");
+    apply(edited, "Split Notes");
+  };
+  const join = (sel: number[]) => {
+    const edited = joinNotes(notes, sel);
+    if (!edited) return onNotice("Select two or more notes of the same pitch to join them.");
+    apply(edited, "Join Notes");
   };
 
   // ---- Clip length: drag the end marker in the ruler -------------------------
@@ -398,6 +448,11 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
         if (!e.repeat) quantize();
         return;
       }
+      if (ctrl && !e.altKey && e.key.toLowerCase() === "v" && noteClipboard) {
+        handled();
+        if (!e.repeat) paste();
+        return;
+      }
       // Vocal Editor tools: N notes, P pitch pen.
       if (vocal && !ctrl && !e.altKey && (e.key.toLowerCase() === "n" || e.key.toLowerCase() === "p")) {
         handled();
@@ -414,6 +469,24 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
         handled();
         setSelected(new Set());
         commit(notes.filter((_, i) => !selected.has(i)), sel.length > 1 ? "Delete Notes" : "Delete Note");
+      } else if (ctrl && !e.altKey && e.key.toLowerCase() === "c") {
+        handled();
+        copySelection();
+      } else if (ctrl && !e.altKey && e.key.toLowerCase() === "x") {
+        handled();
+        if (e.repeat || !copySelection()) return;
+        setSelected(new Set());
+        commit(notes.filter((_, i) => !selected.has(i)), sel.length > 1 ? "Cut Notes" : "Cut Note");
+      } else if (ctrl && !e.altKey && e.key.toLowerCase() === "d") {
+        handled();
+        const edited = !e.repeat && duplicateNotes(notes, sel, step);
+        if (edited) apply(edited, sel.length > 1 ? "Duplicate Notes" : "Duplicate Note");
+      } else if (!ctrl && !e.altKey && e.key.toLowerCase() === "s") {
+        handled();
+        if (!e.repeat) split(sel);
+      } else if (!ctrl && !e.altKey && e.key.toLowerCase() === "j") {
+        handled();
+        if (!e.repeat) join(sel);
       } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         handled();
         const by = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 12 : 1);
@@ -662,6 +735,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
         >
           Quantize
         </button>
+        <Menu label="Quantize strength and swing" items={quantizeMenu} buttonClassName="text-button pr-quantize-options"
+          buttonContent={<span aria-hidden="true">▾</span>} />
         {!plugin && (<>
         <button
           type="button"
