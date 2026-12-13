@@ -115,6 +115,10 @@ export function useActions(deps: Deps) {
         const project = d().project;
         if (project) run({ type: "transport.setCountIn", on: !project.countIn });
       },
+      toggleRipple: () => {
+        const project = d().project;
+        if (project) run({ type: "edit.setRipple", on: !project.ripple });
+      },
       togglePunch: () => {
         const project = d().project;
         if (project) run({ type: "transport.setPunch", on: !project.punch });

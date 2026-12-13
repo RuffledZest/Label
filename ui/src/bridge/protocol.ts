@@ -131,6 +131,9 @@ export type Command =
   | { type: "transport.record" }
   /** A bar of clicks before recording starts. */
   | { type: "transport.setCountIn"; on: boolean }
+  /** Ripple editing (arranging step 5): moving, trimming the end of, deleting or cutting a clip
+      moves what follows it on its track (in the same undo step). Saved with the song. */
+  | { type: "edit.setRipple"; on: boolean }
   /** The range on the ruler (seconds): looping plays it, recording with looping on records a take
       per pass through it, punch records only inside it. Without start/end it is removed. */
   | { type: "transport.setRange"; start?: number; end?: number }
@@ -232,7 +235,8 @@ export type Command =
   | { type: "clip.move"; id: Id; start: number; trackId?: Id }
   /** A group drag: every clip in one undo step. */
   | { type: "clip.move"; moves: ClipMove[] }
-  | { type: "clip.trim"; id: Id; start: number; length: number; offset: number }
+  /** slip: only the offset changes (the content slides inside the clip): named "Slip Clip". */
+  | { type: "clip.trim"; id: Id; start: number; length: number; offset: number; slip?: boolean }
   | { type: "clip.split"; id: Id; time: number }
   /** Audio clips: the user's fades (seconds) and curves; what's left out stays. One undo step. */
   | { type: "clip.setFades"; id: Id; fadeIn?: number; fadeOut?: number; fadeInCurve?: FadeCurve; fadeOutCurve?: FadeCurve; action?: string }
@@ -696,6 +700,8 @@ export type ProjectState = {
   metronome: boolean;
   /** A bar of clicks before recording starts. */
   countIn: boolean;
+  /** Ripple editing is on (edit.setRipple). */
+  ripple?: boolean;
   /** The range on the ruler, if one is set (seconds). */
   range: { start: number; end: number } | null;
   /** Punch in/out: recording only inside the range (with looping off). */

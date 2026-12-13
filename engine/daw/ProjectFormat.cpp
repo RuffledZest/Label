@@ -2,6 +2,7 @@
 #include "daw/Automation.h"
 #include "daw/ClipEdits.h"
 #include "daw/Folders.h"
+#include "daw/Ripple.h"
 #include "daw/SongEnd.h"
 #include "daw/Instruments.h"
 #include "daw/PlainAudio.h"
@@ -471,6 +472,9 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
     if (songend::isCountInOn (edit))
         set (playback, "countIn", true);
 
+    if (ripple::isOn (edit))
+        set (playback, "ripple", true); // optional since 11 (arranging step 5)
+
     if (const auto range = songend::rangeOf (edit))
     {
         auto r = object();
@@ -691,6 +695,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
     songend::setLooping (edit, playback.hasProperty ("loop") ? (bool) playback["loop"] : true);
     songend::setMetronome (edit, (bool) playback["metronome"]);
     songend::setCountIn (edit, (bool) playback["countIn"]);
+    ripple::setOn (edit, (bool) playback["ripple"]);
     songend::setPunch (edit, (bool) playback["punch"]);
 
     if (const auto& range = playback["range"]; range.isObject())

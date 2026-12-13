@@ -11,6 +11,7 @@
 #include "daw/Markers.h"
 #include "daw/TrackOrder.h"
 #include "daw/Folders.h"
+#include "daw/Ripple.h"
 #include "daw/Sections.h"
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
@@ -1569,6 +1570,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    // Ripple editing (arranging step 5): a mode, not an undo step; saved with the song.
+    if (type == "edit.setRipple")
+    {
+        ripple::setOn (edit, (bool) c["on"]);
+        triggerAsyncUpdate();
+        return reply (ok());
+    }
+
     // The end marker: a time in seconds, or null to make it automatic again. A drag sends
     // a gesture (one undo step).
     if (type == "song.setEnd")
@@ -2678,6 +2687,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             // Every clip of a group drag in one undo step.
             beginEdit (c["moves"].size() > 1 ? "Move Clips" : "Move Clip");
 
+            // Ripple: what follows a moved clip on its track (it stays on that track) moves by as much.
+            struct Rippled { double from = 1.0e12, by = 0; };
+            std::map<te::AudioTrack*, Rippled> rippled;
+            // Everything this move places itself (one arriving from another track too): never shifted again.
+            std::set<juce::String> moved;
+            for (const auto& m : *c["moves"].getArray())
+                moved.insert (m["id"].toString());
+            const auto noteRipple = [&] (te::AudioTrack* track, const juce::String& id, double oldStart, double newStart, const juce::var& targetId)
+            {
+                if (! ripple::isOn (edit) || track == nullptr || (! targetId.isVoid() && findClipTrack (targetId) != track))
+                    return;
+
+                auto& r = rippled[track];
+                r.from = juce::jmin (r.from, oldStart);
+                r.by = newStart - oldStart;
+                juce::ignoreUnused (id);
+            };
+
             for (const auto& m : *c["moves"].getArray())
             {
                 te::AudioTrack* owner = nullptr;
@@ -2685,6 +2712,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 if (auto folder = takes::findFolder (edit, m["id"].toString(), &owner))
                 {
                     auto* target = m["trackId"].isVoid() ? owner : findClipTrack (m["trackId"]);
+                    noteRipple (owner, folder->id, folder->start, number (m["start"], folder->start), m["trackId"]);
                     takes::store (target != nullptr ? *target : *owner, takes::shifted (*folder, number (m["start"], folder->start) - folder->start), &undo());
                     continue;
                 }
@@ -2694,12 +2722,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 if (clip == nullptr)
                     continue;
 
+                noteRipple (dynamic_cast<te::AudioTrack*> (clip->getTrack()), idOf (*clip), clip->getPosition().getStart().inSeconds(),
+                            seconds (m["start"]).inSeconds(), m["trackId"]);
+
                 if (! m["trackId"].isVoid())
                     if (auto* target = findClipTrack (m["trackId"]); target != nullptr && target != clip->getTrack())
                         clip->moveTo (*target);
 
                 clip->setStart (seconds (m["start"]), false, true);
             }
+
+            for (auto& [track, r] : rippled)
+                ripple::shift (*track, r.from, r.by, moved, &undo());
 
             return reply (ok());
         }
@@ -2712,12 +2746,28 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         const auto plural = clips.size() + folders.size() > 1;
 
+        // Ripple: the spans cut or deleted close up on their tracks.
+        std::vector<ripple::Span> gone;
+        if (ripple::isOn (edit) && (type == "clip.cut" || type == "clip.delete"))
+        {
+            for (auto* clip : clips)
+                gone.push_back ({ dynamic_cast<te::AudioTrack*> (clip->getTrack()), clip->getPosition().getStart().inSeconds(), clip->getPosition().getEnd().inSeconds() });
+
+            for (const auto& id : folders)
+            {
+                te::AudioTrack* owner = nullptr;
+                if (auto folder = takes::findFolder (edit, id, &owner))
+                    gone.push_back ({ owner, folder->start, folder->end });
+            }
+        }
+
         if (type == "clip.copy" || type == "clip.cut")
         {
             if (type == "clip.cut")
                 beginEdit (plural ? "Cut Clips" : "Cut Clip");
 
             copyToClipboard (clips, folders, type == "clip.cut");
+            ripple::closeGaps (gone, &undo());
             triggerAsyncUpdate(); // canPaste changed
             return reply (ok());
         }
@@ -2732,6 +2782,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             for (const auto& id : folders)
                 takes::remove (edit, id, &undo());
 
+            ripple::closeGaps (gone, &undo());
             return reply (ok());
         }
 
@@ -2798,15 +2849,25 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             {
                 beginEdit ("Move Clip");
                 auto* target = c["trackId"].isVoid() ? owner : findClipTrack (c["trackId"]);
-                takes::store (target != nullptr ? *target : *owner, takes::shifted (*folder, number (c["start"], folder->start) - folder->start), &undo());
+                const auto by = number (c["start"], folder->start) - folder->start;
+                takes::store (target != nullptr ? *target : *owner, takes::shifted (*folder, by), &undo());
+
+                if (ripple::isOn (edit) && (target == nullptr || target == owner))
+                    ripple::shift (*owner, folder->start, by, { folder->id }, &undo());
+
                 return reply (ok());
             }
 
             if (type == "clip.trim")
             {
                 const auto start = number (c["start"], folder->start);
+                const auto end = start + juce::jmax (0.01, number (c["length"], 0.01));
                 beginEdit ("Trim Clip");
-                takes::store (*owner, takes::trimmed (*folder, start, start + juce::jmax (0.01, number (c["length"], 0.01))), &undo());
+                takes::store (*owner, takes::trimmed (*folder, start, end), &undo());
+
+                if (ripple::isOn (edit))
+                    ripple::shift (*owner, folder->end, end - folder->end, { folder->id }, &undo());
+
                 return reply (ok());
             }
 
@@ -3097,12 +3158,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (type == "clip.move")
         {
             beginEdit ("Move Clip");
+            auto* from = dynamic_cast<te::AudioTrack*> (clip->getTrack());
+            const auto oldStart = clip->getPosition().getStart().inSeconds();
 
             if (! c["trackId"].isVoid())
                 if (auto* target = findClipTrack (c["trackId"]); target != nullptr && target != clip->getTrack())
                     clip->moveTo (*target);
 
             clip->setStart (seconds (c["start"]), false, true);
+
+            if (ripple::isOn (edit) && from != nullptr && clip->getTrack() == from)
+                ripple::shift (*from, oldStart, clip->getPosition().getStart().inSeconds() - oldStart, { idOf (*clip) }, &undo());
+
             return reply (ok());
         }
 
@@ -3111,9 +3178,15 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             const auto start = seconds (c["start"]);
             const auto length = tracktion::TimeDuration::fromSeconds (juce::jmax (0.01, number (c["length"], 0.01)));
             const auto offset = tracktion::TimeDuration::fromSeconds (juce::jmax (0.0, number (c["offset"], 0.0)));
+            const auto oldEnd = clip->getPosition().getEnd().inSeconds();
 
-            beginEdit ("Trim Clip");
+            beginEdit ((bool) c["slip"] ? "Slip Clip" : "Trim Clip");
             clip->setPosition ({ { start, start + length }, offset });
+
+            // Ripple: what follows moves by as much as the end did.
+            if (auto* track = dynamic_cast<te::AudioTrack*> (clip->getTrack()); track != nullptr && ripple::isOn (edit))
+                ripple::shift (*track, oldEnd, clip->getPosition().getEnd().inSeconds() - oldEnd, { idOf (*clip) }, &undo());
+
             return reply (ok());
         }
 
@@ -4339,6 +4412,7 @@ juce::var Session::snapshot()
                      { "loop", songend::isLooping (edit) },
                      { "metronome", songend::isMetronomeOn (edit) },
                      { "countIn", songend::isCountInOn (edit) },
+                     { "ripple", ripple::isOn (edit) },
                      { "range", [&]
                        {
                            const auto range = songend::rangeOf (edit);

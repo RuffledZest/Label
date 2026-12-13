@@ -80,6 +80,12 @@ decisions at the end were taken on 12 Dec 2026.
 5. **Slip, ripple, nudge.** Move a clip's content inside it (a modifier while dragging). A ripple
    switch: moving, deleting or trimming a clip shifts what's after it on that track. Arrow keys
    nudge the selection by a grid step.
+   *Built 13 Dec (branch pc/arrange-ripple, daw/Ripple): the Ripple switch is a song mode (saved,
+   optional "playback.ripple"; not an undo step), applied by the engine to clip.move (group and
+   single), clip.trim (by how far the end moved), clip.delete and clip.cut (gaps close, later
+   ones first), take folders included, so the AI's edits ripple too. ← / → nudge the selection to
+   the next grid line (Alt: 10 ms). Ctrl+Alt+drag slips (clip.trim with only the offset; "Slip
+   Clip"); not on take folders. Not yet: rippling paste and duplicate.*
 6. **Piano roll and MIDI.** Note copy/paste, split and merge; quantize strength and swing; a CC
    lane (mod wheel, expression, sustain, any number) and a pitch-bend lane on MIDI clips; MIDI
    takes from loop recording (Stage 2's leftover: show, switch, keep).

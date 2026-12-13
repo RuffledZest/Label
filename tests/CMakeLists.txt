@@ -44,6 +44,7 @@ target_sources(LabelTests PRIVATE
     unit/SectionsTests.cpp
     unit/TrackOrderTests.cpp
     unit/FoldersTests.cpp
+    unit/RippleTests.cpp
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp
