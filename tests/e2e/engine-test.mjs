@@ -49,7 +49,9 @@ const bundle = path.join(out, "Round Trip.label");
 const saved = await app.send({ type: "project.saveAs", path: bundle });
 check("save as", saved.ok, saved.error ?? "");
 const json = JSON.parse(fs.readFileSync(path.join(bundle, "project.json"), "utf8"));
-check("project.json is versioned", json.format === "label-project" && json.version === 10);
+// The version the engine writes (engine/daw/ProjectFormat.h), so a format bump doesn't need this edited.
+const formatVersion = Number(fs.readFileSync(new URL("../../engine/daw/ProjectFormat.h", import.meta.url), "utf8").match(/currentVersion = (\d+)/)?.[1]);
+check("project.json is versioned", json.format === "label-project" && json.version === formatVersion, `v${json.version}, engine ${formatVersion}`);
 check("audio copied into bundle", fs.existsSync(path.join(bundle, "audio", "Drums.wav")) && json.tracks[0].clips[0].source === "audio/Drums.wav",
       json.tracks[0].clips[0].source);
 const before = await stateOf();

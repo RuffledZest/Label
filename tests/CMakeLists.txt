@@ -43,6 +43,7 @@ target_sources(LabelTests PRIVATE
     unit/MarkersTests.cpp
     unit/SectionsTests.cpp
     unit/TrackOrderTests.cpp
+    unit/FoldersTests.cpp
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
     unit/VocalTrackTests.cpp

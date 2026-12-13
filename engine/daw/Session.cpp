@@ -10,6 +10,7 @@
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
 #include "daw/TrackOrder.h"
+#include "daw/Folders.h"
 #include "daw/Sections.h"
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
@@ -345,6 +346,101 @@ juce::var Session::recover (bool restore)
 te::AudioTrack* Session::findTrack (const juce::var& id) const
 {
     return dynamic_cast<te::AudioTrack*> (te::findTrackForID (project->getEdit(), te::EditItemID::fromVar (id)));
+}
+
+te::FolderTrack* Session::findFolder (const juce::var& id) const
+{
+    return dynamic_cast<te::FolderTrack*> (te::findTrackForID (project->getEdit(), te::EditItemID::fromVar (id)));
+}
+
+std::optional<juce::var> Session::folderCommand (const juce::String& type, const juce::var& c)
+{
+    auto* folder = findFolder (c["id"]);
+
+    if (folder == nullptr)
+        return std::nullopt;
+
+    auto& edit = project->getEdit();
+
+    if (type == "track.delete")
+    {
+        // The folder and its tracks (Ctrl+Z brings them all back); folder.unpack keeps the tracks.
+        beginEdit ("Delete Folder");
+        edit.deleteTrack (folder);
+        return ok();
+    }
+
+    if (type == "folder.unpack")
+    {
+        beginEdit ("Unpack Folder");
+        folders::unpack (edit, *folder);
+        return ok();
+    }
+
+    if (type == "folder.setCollapsed")
+    {
+        folders::setCollapsed (*folder, (bool) c["on"]);
+        return ok();
+    }
+
+    if (type == "track.rename")
+    {
+        if (c["name"].toString().trim().isEmpty())
+            return fail ("A folder needs a name.");
+
+        beginEdit ("Rename Folder");
+        folders::setName (*folder, c["name"].toString(), &undo());
+        return ok();
+    }
+    if (type == "track.setMute")  { beginEdit ("Mute"); folder->setMute ((bool) c["on"]); return ok(); }
+    if (type == "track.setSolo")  { beginEdit ("Solo"); folder->setSolo ((bool) c["on"]); return ok(); }
+
+    if (type == "track.setVolume" || type == "track.setPan")
+    {
+        if (auto* vp = folders::volumeOf (*folder))
+        {
+            if (type == "track.setVolume")
+                setParameter (*vp->volParam, te::decibelsToVolumeFaderPosition ((float) juce::jlimit (-100.0, 12.0, number (c["db"], 0.0))),
+                              idOf (*folder) + "/volume", c["gesture"].toString(), "Folder Volume");
+            else
+            {
+                const auto pan = (float) juce::jlimit (-1.0, 1.0, number (c["pan"], 0.0));
+                setParameter (*vp->panParam, std::abs (pan) < 0.005f ? 0.0f : pan, idOf (*folder) + "/pan", c["gesture"].toString(), "Pan");
+            }
+        }
+
+        return ok();
+    }
+
+    if (type == "track.setColour")
+    {
+        if (! trackorder::parseColour (c["colour"].toString()))
+            return fail ("A track colour is #rrggbb.");
+
+        beginEdit ("Change Folder Colour");
+        trackorder::setColour (*folder, c["colour"].toString());
+        return ok();
+    }
+
+    if (type == "track.move")
+    {
+        te::Track* before = nullptr;
+
+        if (c["before"].toString().isNotEmpty() && (before = te::findTrackForID (edit, te::EditItemID::fromVar (c["before"]))) == nullptr)
+            return fail ("That track no longer exists.");
+
+        if (c["into"].toString().isNotEmpty())
+            return fail ("A folder can't go inside another folder.");
+
+        if (const auto problem = trackorder::problemWith (edit, *folder, before); problem.isNotEmpty())
+            return fail (problem);
+
+        beginEdit ("Move Folder");
+        trackorder::move (edit, *folder, before);
+        return ok();
+    }
+
+    return fail ("Folders don't do that (they hold tracks, and have a fader, mute and solo).");
 }
 
 te::Plugin* Session::findPlugin (const juce::var& id) const
@@ -1921,6 +2017,43 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }, std::move (reply));
     }
 
+    if (type == "track.add" && c["kind"].toString() == "folder")
+    {
+        // A new folder at the end, or holding "tracks" (ids, in the order they're listed), where
+        // the first of them was.
+        juce::Array<te::AudioTrack*> into;
+
+        if (auto* ids = c["tracks"].getArray())
+        {
+            for (const auto& id : *ids)
+            {
+                auto* track = findTrack (id);
+
+                if (track == nullptr)
+                    return reply (fail ("That track no longer exists."));
+
+                if (sends::isBus (*track))
+                    return reply (fail ("Buses stay outside folders (a bus already gathers what's sent to it)."));
+
+                into.addIfNotAlreadyThere (track);
+            }
+        }
+
+        beginEdit ("Add Folder");
+        const auto where = into.isEmpty() ? te::TrackInsertPoint::getEndOfTracks (edit)
+                         : folders::folderOf (*into.getFirst()) != nullptr ? te::TrackInsertPoint (*folders::folderOf (*into.getFirst()), true)
+                                                                           : te::TrackInsertPoint (*into.getFirst(), true);
+        auto* folder = folders::create (edit, folders::nextName (edit), project->nextTrackColour(), where);
+
+        if (folder == nullptr)
+            return reply (fail ("Couldn't add a folder."));
+
+        for (auto* track : into)
+            trackorder::move (edit, *track, nullptr, folder);
+
+        return reply (ok ({ { "id", idOf (*folder) } }));
+    }
+
     if (type == "track.add")
     {
         const auto instrument = c["kind"].toString() == "instrument";
@@ -2220,6 +2353,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    if (type.startsWith ("track.") || type.startsWith ("folder."))
+        if (auto result = folderCommand (type, c))
+            return reply (*result);
+
+    if (type.startsWith ("folder."))
+        return reply (fail ("That folder no longer exists."));
+
     if (type == "track.setPan")
     {
         auto* track = findTrack (c["id"]);
@@ -2387,15 +2527,21 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         // "" for the end. The mixer and the saved song follow the same order.
         if (type == "track.move")
         {
-            te::AudioTrack* before = nullptr;
+            // "before": a track or folder; "into": a folder (to its end, when there's no "before").
+            te::Track* before = nullptr;
+            te::FolderTrack* into = nullptr;
 
-            if (c["before"].toString().isNotEmpty() && (before = findTrack (c["before"])) == nullptr)
+            if (c["before"].toString().isNotEmpty() && (before = te::findTrackForID (edit, te::EditItemID::fromVar (c["before"]))) == nullptr)
                 return reply (fail ("That track no longer exists."));
 
-            beginEdit ("Move Track");
+            if (c["into"].toString().isNotEmpty() && (into = findFolder (c["into"])) == nullptr)
+                return reply (fail ("That folder no longer exists."));
 
-            if (const auto problem = trackorder::move (edit, *track, before); problem.isNotEmpty())
+            if (const auto problem = trackorder::problemWith (edit, *track, before, into); problem.isNotEmpty())
                 return reply (fail (problem));
+
+            beginEdit ("Move Track");
+            trackorder::move (edit, *track, before, into);
 
             return reply (ok());
         }
@@ -3941,8 +4087,34 @@ juce::var Session::snapshot()
 
     juce::Array<juce::var> tracks;
 
-    for (auto* track : te::getAudioTracks (edit))
+    // In the arrange view's order: a folder (arranging step 4b), then its tracks ("parent").
+    for (auto* listed : folders::tracksInOrder (edit))
     {
+        if (auto* folder = dynamic_cast<te::FolderTrack*> (listed))
+        {
+            auto* vp = folders::volumeOf (*folder);
+            tracks.add (object ({ { "id", idOf (*folder) },
+                                  { "kind", "folder" },
+                                  { "parent", juce::var() },
+                                  { "collapsed", folders::isCollapsed (*folder) },
+                                  { "plugins", juce::Array<juce::var>() },
+                                  { "sends", juce::Array<juce::var>() },
+                                  { "name", folders::nameOf (*folder) },
+                                  { "colour", trackorder::colourOf (*folder) },
+                                  { "mute", folder->isMuted (false) },
+                                  { "solo", folder->isSolo (false) },
+                                  { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
+                                  { "pan", vp != nullptr ? vp->getPan() : 0.0f },
+                                  { "clips", juce::Array<juce::var>() },
+                                  { "automation", object ({ { "mode", "read" }, { "volume", "" }, { "pan", "" },
+                                                            { "lanes", juce::Array<juce::var>() } }) } }));
+            continue;
+        }
+
+        auto* track = dynamic_cast<te::AudioTrack*> (listed);
+        if (track == nullptr)
+            continue;
+
         juce::Array<juce::var> clips;
         juce::StringArray folderIds;
 
@@ -4140,6 +4312,8 @@ juce::var Session::snapshot()
             description.getDynamicObject()->setProperty ("vocal", describeVocal (*track));
 
         description.getDynamicObject()->setProperty ("automation", automation::describe (*track));
+        auto* parent = folders::folderOf (*track);
+        description.getDynamicObject()->setProperty ("parent", parent != nullptr ? juce::var (idOf (*parent)) : juce::var());
         tracks.add (description);
     }
 
@@ -4820,9 +4994,11 @@ juce::var Session::trackLevels()
     auto* levels = new juce::DynamicObject();
     std::map<juce::String, std::unique_ptr<TrackMeter>> live;
 
-    for (auto* track : te::getAudioTracks (project->getEdit()))
+    // Tracks and folders (a folder's meter sits after its fader, like a track's).
+    for (auto* track : folders::tracksInOrder (project->getEdit()))
     {
-        auto* meterPlugin = track->getLevelMeterPlugin();
+        auto* audio = dynamic_cast<te::AudioTrack*> (track);
+        auto* meterPlugin = audio != nullptr ? audio->getLevelMeterPlugin() : track->pluginList.findFirstPluginOfType<te::LevelMeterPlugin>();
 
         if (meterPlugin == nullptr)
             continue;

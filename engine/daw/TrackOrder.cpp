@@ -1,4 +1,6 @@
 #include "daw/TrackOrder.h"
+#include "daw/Folders.h"
+#include "daw/Sends.h"
 
 namespace label::trackorder
 {
@@ -10,17 +12,41 @@ const juce::StringArray& palette()
     return colours;
 }
 
-juce::String move (te::Edit& edit, te::AudioTrack& track, te::AudioTrack* before)
+juce::String problemWith (const te::Edit& edit, te::Track& track, te::Track* before, te::FolderTrack* into)
 {
     if (before == &track)
         return {};
 
-    if (before != nullptr && &before->edit != &edit)
+    if ((before != nullptr && &before->edit != &edit) || (into != nullptr && &into->edit != &edit))
         return "That track isn't in this song.";
 
-    // Before a track: Tracktion finds the track preceding it (the first audio track follows the
-    // song's tempo, marker and chord tracks, which stay first). To the end: after the last one.
+    auto* parent = before != nullptr ? folders::folderOf (*before) : into;
+
+    if (parent != nullptr)
+    {
+        if (dynamic_cast<te::FolderTrack*> (&track) != nullptr)
+            return "A folder can't go inside another folder.";
+
+        if (auto* audio = dynamic_cast<te::AudioTrack*> (&track); audio != nullptr && sends::isBus (*audio))
+            return "Buses stay outside folders (a bus already gathers what's sent to it).";
+    }
+
+    return {};
+}
+
+juce::String move (te::Edit& edit, te::Track& track, te::Track* before, te::FolderTrack* into)
+{
+    if (before == &track)
+        return {};
+
+    if (const auto problem = problemWith (edit, track, before, into); problem.isNotEmpty())
+        return problem;
+
+    // Before a track: Tracktion finds the track preceding it in that track's folder (the first
+    // track of the song follows its tempo, marker and chord tracks, which stay first). Into a
+    // folder: after its last track. To the end: after the last one at the top level.
     const auto destination = before != nullptr ? te::TrackInsertPoint (*before, true)
+                           : into != nullptr   ? te::TrackInsertPoint (into, folders::tracksIn (*into).getLast())
                                                : te::TrackInsertPoint::getEndOfTracks (edit);
     edit.moveTrack (&track, destination);
     return {};
@@ -36,7 +62,7 @@ std::optional<juce::Colour> parseColour (const juce::String& hex)
     return juce::Colour ((juce::uint32) (0xff000000u | (juce::uint32) digits.getHexValue32()));
 }
 
-juce::String setColour (te::AudioTrack& track, const juce::String& hex)
+juce::String setColour (te::Track& track, const juce::String& hex)
 {
     const auto colour = parseColour (hex);
 

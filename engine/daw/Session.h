@@ -110,6 +110,10 @@ private:
     void rememberFolder (const juce::File& song);
 
     te::AudioTrack* findTrack (const juce::var& id) const;
+    /** A folder track (arranging step 4b), or null. */
+    te::FolderTrack* findFolder (const juce::var& id) const;
+    /** Handles the track.* and folder.* commands a folder takes; nothing if `id` isn't a folder. */
+    std::optional<juce::var> folderCommand (const juce::String& type, const juce::var& c);
     te::Plugin* findPlugin (const juce::var& id) const;
 
     /** A track that can hold clips (not a bus), or nullptr. */

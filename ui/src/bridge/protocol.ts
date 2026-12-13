@@ -121,7 +121,7 @@ export type Command =
   | { type: "section.move"; id: string; before?: string }
   /** Track order and colour (arranging step 4): moved in front of track `before` ("" = to the end;
       the mixer and the saved song follow), or coloured "#rrggbb". One undo step each. */
-  | { type: "track.move"; id: Id; before: Id | "" }
+  | { type: "track.move"; id: Id; before: Id | ""; into?: Id }
   | { type: "track.setColour"; id: Id; colour: string }
   /** Looping on: playback goes back to the start at the song's end. Off: it stops there. */
   | { type: "transport.setLoop"; on: boolean }
@@ -143,6 +143,12 @@ export type Command =
   /** kind "instrument" creates the track with a built-in sound (preset id from app.info) or a
       plugin; kind "bus" creates a bus (effects only, fed by sends), optionally with a built-in effect. */
   | { type: "track.add"; kind?: "audio" | "instrument" | "vocal" | "bus"; preset?: string; plugin?: string; effect?: string }
+  /** A folder (arranging step 4b): at the end, or holding `tracks` where the first of them was. */
+  | { type: "track.add"; kind: "folder"; tracks?: Id[] }
+  /** A folder's tracks move out to where it was, and the folder goes (one undo step). */
+  | { type: "folder.unpack"; id: Id }
+  /** Hides or shows a folder's tracks in the arrange view (saved with the song; not an undo step). */
+  | { type: "folder.setCollapsed"; id: Id; on: boolean }
   /** A vocal track's voice: the folder at path, or (without path) one the user picks. A UTAU
       voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml). */
   | { type: "vocal.setVoice"; trackId: Id; path?: string }
@@ -530,7 +536,12 @@ export type TrackState = {
   /** "instrument" tracks play MIDI clips through their first plugin; "vocal" tracks sing
       their MIDI clips' notes with a voicebank; "bus" tracks hold effects (no clips) and play
       what other tracks send them. */
-  kind: "audio" | "instrument" | "vocal" | "bus";
+  kind: "audio" | "instrument" | "vocal" | "bus" | "folder";
+  /** The folder this track is in (arranging step 4b), or null at the top level. A folder holds
+      tracks one level deep, has its own volume, pan, mute and solo, and no clips, plugins or sends. */
+  parent?: Id | null;
+  /** Folders: their tracks are hidden in the arrange view. */
+  collapsed?: boolean;
   /** Vocal tracks only. */
   vocal?: VocalState;
   /** Instruments and effects the user added, in processing order. */

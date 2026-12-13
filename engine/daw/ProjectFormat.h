@@ -61,6 +61,11 @@
          Optional since 10: "markers": [{ id, beat, name, colour }] (arranging step 3; absent = none;
          colour absent = the default). Older builds open these songs and play them the same; they
          only leave the markers out.
+     11  Folder tracks (arranging step 4b): "tracks" can hold { "kind": "folder", name, colour, mute,
+         solo, volumeDb, pan, "collapsed" (absent = false) }, and a track in a folder has
+         "folder": the index in "tracks" of its folder entry, which comes before it. Absent = at
+         the top level. The bump keeps older builds, which would play a folder's tracks without its
+         fader, mute and solo, from opening newer songs.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -71,7 +76,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 10;
+constexpr int currentVersion = 11;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

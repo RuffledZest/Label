@@ -5,7 +5,7 @@ import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
 import { AutomationToggle } from "../automation/AutomationLane";
 import { Menu, type MenuItem } from "../components/Menu";
-import { TRACK_COLOURS, neighbourMove } from "./trackOrder";
+import { TRACK_COLOURS, neighbourMove, type Move } from "./trackOrder";
 
 const MIN_DB = -60;
 const MAX_DB = 6;
@@ -18,7 +18,7 @@ export function TrackHeader({
   onNotice,
   current = false,
   onChoose,
-  order = [],
+  all = [],
   onReorderStart,
 }: {
   track: TrackState;
@@ -27,8 +27,9 @@ export function TrackHeader({
   /** The track the user is on (state/currentTrack.ts): highlighted; an instrument plays MIDI. */
   current?: boolean;
   onChoose?: (id: string) => void;
-  /** Every track's id, top to bottom (for Alt+Up/Down and the Move items). */
-  order?: string[];
+  /** Every track, folders and collapsed folders' tracks included, top to bottom (for Alt+Up/Down,
+      the Move items and the folder items). */
+  all?: TrackState[];
   /** A press on the header that may become a drag to reorder (Arrange draws where it lands). */
   onReorderStart?: (e: React.PointerEvent<HTMLDivElement>, id: string) => void;
 }) {
@@ -46,12 +47,16 @@ export function TrackHeader({
     if (!refocus.current) return;
     refocus.current = false;
     nameRef.current?.focus();
-  }, [order]);
+  }, [all]);
+  const isFolder = track.kind === "folder";
+  const folder = track.parent ? all.find((t) => t.id === track.parent) : undefined;
+  const inFolder = isFolder ? all.filter((t) => t.parent === track.id).length : 0;
 
   return (
     <div
       className="track-header"
       data-kind={track.kind}
+      data-in-folder={!!track.parent}
       data-current={current}
       onPointerDown={(e) => {
         onChoose?.(track.id);
@@ -85,6 +90,20 @@ export function TrackHeader({
       </div>
 
       <div className="track-title">
+        {isFolder && (
+          <button
+            type="button"
+            className="folder-toggle"
+            aria-expanded={!track.collapsed}
+            aria-label={`${track.collapsed ? "Show" : "Hide"} the tracks in ${track.name}`}
+            title={track.collapsed ? "Show its tracks" : "Hide its tracks (they still play)"}
+            onClick={() => send({ type: "folder.setCollapsed", id: track.id, on: !track.collapsed })}
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M4 2.5L8 6l-4 3.5" />
+            </svg>
+          </button>
+        )}
         {renaming ? (
           <RenameField
             initial={track.name}
@@ -98,12 +117,17 @@ export function TrackHeader({
             {track.name}
           </button>
         )}
+        {isFolder && (
+          <span className="folder-count" title={`${inFolder} track${inFolder === 1 ? "" : "s"} play through this folder's fader`}>
+            {inFolder}
+          </span>
+        )}
 
         <button
           type="button"
           className="track-delete"
-          aria-label={`Delete track ${track.name}`}
-          title="Delete track (undo with Ctrl+Z)"
+          aria-label={isFolder ? `Delete folder ${track.name} and its tracks` : `Delete track ${track.name}`}
+          title={isFolder ? "Delete the folder and its tracks (undo with Ctrl+Z; the colour bar's menu can unpack it instead)" : "Delete track (undo with Ctrl+Z)"}
           onClick={() => send({ type: "track.delete", id: track.id })}
         >
           <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -168,7 +192,7 @@ export function TrackHeader({
         >
           S
         </button>
-        <AutomationToggle track={track} onNotice={onNotice} />
+        {!isFolder && <AutomationToggle track={track} onNotice={onNotice} />}
 
         <label className="track-volume">
           <span className="sr-only">Volume for {track.name}</span>
@@ -194,14 +218,46 @@ export function TrackHeader({
   );
 
   function move(direction: -1 | 1) {
-    const before = neighbourMove(order, track.id, direction);
-    if (before === null) return;
+    const to = neighbourMove(all, track.id, direction);
+    if (to) moveTo(to);
+  }
+
+  function moveTo(to: Move) {
     refocus.current = true;
-    send({ type: "track.move", id: track.id, before }).then((r) => {
+    send({ type: "track.move", id: track.id, before: to.before, ...(to.into ? { into: to.into } : {}) }).then((r) => {
       if (r.ok) return;
       refocus.current = false;
       onNotice(r.error);
     });
+  }
+
+  /** Folder items: unpack a folder; put a track in a new folder, into another one, or out. */
+  function folderItems(): MenuItem[] {
+    if (isFolder)
+      return [
+        {
+          label: "Unpack Folder",
+          disabled: inFolder === 0,
+          onSelect: () => send({ type: "folder.unpack", id: track.id }).then((r) => !r.ok && onNotice(r.error)),
+        },
+      ];
+    if (track.kind === "bus") return [];
+    const others = all.filter((t) => t.kind === "folder" && t.id !== track.parent);
+    return [
+      {
+        label: "New Folder With This Track",
+        onSelect: () => send({ type: "track.add", kind: "folder", tracks: [track.id] }).then((r) => !r.ok && onNotice(r.error)),
+      },
+      ...others.map((f) => ({ label: `Move Into ${f.name}`, onSelect: () => moveTo({ before: "", into: f.id }) })),
+      ...(folder ? [{ label: `Take Out of ${folder.name}`, onSelect: () => moveTo({ before: nextTopLevelAfter(folder.id) }) }] : []),
+    ];
+  }
+
+  /** The top-level item after a folder ("" at the end): where a track taken out of it goes. */
+  function nextTopLevelAfter(folderId: string) {
+    const tops = all.filter((t) => !t.parent);
+    const i = tops.findIndex((t) => t.id === folderId);
+    return tops[i + 1]?.id ?? "";
   }
 
   function menuItems(): MenuItem[] {
@@ -216,8 +272,12 @@ export function TrackHeader({
         },
       })),
       { separator: true as const },
-      { label: "Move Up", shortcut: "Alt+↑", disabled: neighbourMove(order, track.id, -1) === null, onSelect: () => move(-1) },
-      { label: "Move Down", shortcut: "Alt+↓", disabled: neighbourMove(order, track.id, 1) === null, onSelect: () => move(1) },
+      { label: "Move Up", shortcut: "Alt+↑", disabled: neighbourMove(all, track.id, -1) === null, onSelect: () => move(-1) },
+      { label: "Move Down", shortcut: "Alt+↓", disabled: neighbourMove(all, track.id, 1) === null, onSelect: () => move(1) },
+      ...(() => {
+        const items = folderItems();
+        return items.length ? [{ separator: true as const }, ...items] : [];
+      })(),
     ];
   }
 

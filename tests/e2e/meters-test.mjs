@@ -148,7 +148,7 @@ fs.rmSync(bundle, { recursive: true, force: true });
 const before = meters(await state());
 check("saved", (await app.send({ type: "project.saveAs", path: bundle })).ok);
 const json = JSON.parse(fs.readFileSync(path.join(bundle, "project.json"), "utf8"));
-check("project.json is version 10 with the changes", json.version === 10 && json.tempo.meters?.length === 2, JSON.stringify(json.tempo));
+check("project.json is version 10 or later with the changes", json.version >= 10 && json.tempo.meters?.length === 2, JSON.stringify(json.tempo));
 await app.send({ type: "project.new", discardChanges: true });
 check("opened again", (await app.send({ type: "project.open", path: bundle })).ok);
 await waitFor(async () => (await state()).timeSignatures.length === 3);

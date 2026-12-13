@@ -1,5 +1,6 @@
 #include "daw/Exporter.h"
 
+#include "daw/Folders.h"
 #include "daw/Sends.h"
 
 namespace label
@@ -95,14 +96,21 @@ juce::Array<te::AudioTrack*> Exporter::stemTracks (te::Edit& edit)
     juce::Array<te::AudioTrack*> tracks;
     std::set<int> fedBuses;
 
+    // Muted by the user, or in a folder the user muted (silent in the mix either way).
+    const auto muted = [] (te::AudioTrack& t)
+    {
+        auto* folder = folders::folderOf (t);
+        return t.isMuted (false) || (folder != nullptr && folder->isMuted (false));
+    };
+
     for (auto* t : te::getAudioTracks (edit))
-        if (! t->isMuted (false))
+        if (! muted (*t))
             for (auto* send : sends::sendsOf (*t))
                 fedBuses.insert (send->getBusNumber());
 
     for (auto* t : te::getAudioTracks (edit))
     {
-        if (t->isMuted (false))
+        if (muted (*t))
             continue;
 
         if (sends::isBus (*t) ? fedBuses.count (sends::busNumberOf (*t)) > 0 : ! t->getClips().isEmpty())
@@ -207,6 +215,16 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
             spec.tracks = { track->itemID };
             spec.includeSourceTracks = true; // a bus's senders play into it, unheard
 
+            // A track in a folder sounds as in the mix: through the folder's fader and pan, with
+            // the folder's other tracks muted for this render only.
+            if (auto* folder = folders::folderOf (*track))
+            {
+                spec.tracks = { folder->itemID, track->itemID }; // the folder renders the tracks listed
+                for (auto* other : folders::tracksIn (*folder))
+                    if (other != track)
+                        spec.mutedTracks.addIfNotAlreadyThere (other->itemID);
+            }
+
             auto name = juce::File::createLegalFileName (track->getName()).trim();
             if (name.isEmpty())
                 name = "Track";
@@ -229,7 +247,9 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
         for (auto* track : te::getAudioTracks (e))
         {
             mutesBefore[track->itemID] = track->isMuted (false);
-            if (! track->isMuted (false))
+            // In a muted folder it's silent in the mix, so its sends feed no bus stem either.
+            auto* folder = folders::folderOf (*track);
+            if (! track->isMuted (false) && (folder == nullptr || ! folder->isMuted (false)))
                 unmuted.insert (track->itemID);
         }
         setTracksMutedForStems (std::move (unmuted));

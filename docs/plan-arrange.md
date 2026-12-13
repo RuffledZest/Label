@@ -69,6 +69,14 @@ decisions at the end were taken on 12 Dec 2026.
    tempo, marker and chord tracks first; the mixer and project.json follow the edit's order, so
    no format change. Folder tracks are step 4b (a format bump: older builds must refuse songs
    with folders).*
+   *Folders built 13 Dec (step 4b, branch pc/arrange-folders, daw/Folders): Tracktion's submix
+   folder track (its tracks sum through its volume and pan; mute and solo follow), one level deep,
+   no buses inside. Format 11 ("kind": "folder" entries, a track's "folder" index). In: drag onto a
+   folder's lower half or between its tracks, Alt+Up/Down (stepping in and out), the colour bar's
+   menu (New Folder With This Track, Move Into, Take Out Of); a collapse arrow (saved, not an undo
+   step); the lane shows its tracks' clips; a mixer strip with its meter; Unpack or Delete (with its
+   tracks). Label keeps folder names itself (Tracktion clears "Folder N" names). Not yet: folder
+   automation lanes, stems per folder, the AI seeing folders.*
 5. **Slip, ripple, nudge.** Move a clip's content inside it (a modifier while dragging). A ripple
    switch: moving, deleting or trimming a clip shifts what's after it on that track. Arrow keys
    nudge the selection by a grid step.

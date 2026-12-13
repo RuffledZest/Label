@@ -1,4 +1,5 @@
 #include "daw/Project.h"
+#include "daw/Folders.h"
 #include "daw/TrackOrder.h"
 #include "daw/ProjectFormat.h"
 #include "daw/Takes.h"
@@ -239,7 +240,7 @@ void Project::adoptClipAudio (te::Clip& clip)
 juce::Colour Project::nextTrackColour() const
 {
     const auto& colours = trackorder::palette();
-    const auto hex = colours[te::getAudioTracks (*edit).size() % colours.size()];
+    const auto hex = colours[folders::tracksInOrder (*edit).size() % colours.size()]; // folders count too
     return juce::Colour ((juce::uint32) (0xff000000u | (juce::uint32) hex.substring (1).getHexValue32()));
 }
 
