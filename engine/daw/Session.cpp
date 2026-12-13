@@ -3414,8 +3414,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "edit.jump")
     {
-        // The undo history panel: back (steps < 0) or forward through several steps at once.
-        const auto steps = (int) number (c["steps"], 0.0);
+        // The undo history panel: back (steps < 0) or forward through several steps at once, or to
+        // a place in the history (`to`: the steps done once there). The panel sends `to`, so a
+        // second click that arrives before the list updates asks for the same place, not more.
+        const auto steps = c.hasProperty ("to") ? (int) number (c["to"], 0.0) - undo().getUndoDescriptions().size()
+                                                : (int) number (c["steps"], 0.0);
         if (steps != 0 && endsAgentTurn())
             endAiTurn();
 
