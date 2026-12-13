@@ -4,6 +4,14 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Arranging step 4a: track order and colour (13 Dec): try it
+
+- [ ] Drag a track's header (its name) above another track: a blue line shows where it lands.
+      Press Escape mid-drag to cancel. Open the mixer (X): same order.
+- [ ] Click a track's name, then Alt+Up / Alt+Down.
+- [ ] Click the thin colour bar on a track's left edge: pick a colour, or Move Up / Move Down.
+- [ ] Ctrl+Z after each; save, reopen: order and colours kept.
+
 ## Arranging step 3b: sections (13 Dec): try it
 
 - [ ] Put markers at the start of each part of a song (Verse, Chorus...). Press Enter on the

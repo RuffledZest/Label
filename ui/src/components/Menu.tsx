@@ -4,7 +4,8 @@ import "./menu.css";
 
 export type MenuItem =
   /** checked: one of a set of choices (a ✓ marks the current one). */
-  | { label: string; shortcut?: string; disabled?: boolean; checked?: boolean; onSelect: () => void }
+  /** swatch: a colour dot in front of the label (a track's colour choices). */
+  | { label: string; shortcut?: string; disabled?: boolean; checked?: boolean; swatch?: string; onSelect: () => void }
   | { separator: true };
 
 /**
@@ -148,7 +149,10 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
                   item.onSelect();
                 }}
               >
-                <span>{item.label}</span>
+                <span className="menu-label">
+                  {item.swatch && <span className="menu-swatch" style={{ background: item.swatch }} aria-hidden="true" />}
+                  {item.label}
+                </span>
                 {item.shortcut && <kbd>{item.shortcut}</kbd>}
                 {item.checked && (
                   <svg className="menu-check" viewBox="0 0 12 12" aria-hidden="true">

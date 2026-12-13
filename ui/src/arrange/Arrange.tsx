@@ -32,6 +32,7 @@ import { barAt, beatAt, beatOfBar, beatSeconds, gridMask, secondsAt, snap, snapS
 import { LiveTake } from "./LiveTake";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
+import { dropTarget, type TrackRows } from "./trackOrder";
 import { fitZoom, onZoomRequest, ZOOM_STEP, type ZoomRequest } from "./zoom";
 import "./arrange.css";
 
@@ -67,12 +68,84 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   const [previews, setPreviews] = useState<Record<string, ClipEdit>>({});
   const [marquee, setMarquee] = useState<Marquee | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
+  // A track header being dragged to a new place: which, and where its line is (null: it stays).
+  const [reorder, setReorder] = useState<{ id: string; lineY: number | null } | null>(null);
+  const headersRef = useRef<HTMLDivElement>(null);
+  // Ends a header drag still going (without moving the track) when the view goes away.
+  const endReorder = useRef<(() => void) | null>(null);
+  useEffect(() => () => endReorder.current?.(), []);
   const zoomAnchor = useRef<{ time: number; screenX: number } | null>(null);
 
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
   /** Seconds of the first bars, from the song's start. */
   const firstBars = (bars: number) => secondsAt(grid, beatOfBar(grid, bars + 1));
   const tracks = project.tracks;
+  const trackOrder = useMemo(() => tracks.map((t) => t.id), [tracks]);
+
+  // Dragging a track header (past a few pixels, so clicks and double-clicks stay clicks) moves the
+  // track; Escape cancels. The line shows where it lands; the engine moves it on release.
+  const startReorder = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
+    const container = headersRef.current;
+    if (!container) return;
+    const { pointerId, clientY: startY } = e;
+    const header = e.currentTarget;
+    let active = false;
+    let target: { before: string; lineY: number } | null = null;
+    const rows = (): TrackRows[] =>
+      [...container.querySelectorAll<HTMLElement>(":scope > .track-rows[data-track]")].map((row) => {
+        const r = row.getBoundingClientRect();
+        return { id: row.dataset.track!, top: r.top, bottom: r.bottom };
+      });
+    endReorder.current?.();
+    const finish = () => {
+      endReorder.current = null;
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey, true);
+      setReorder(null);
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      // The release went somewhere this window didn't hear (another app, a plugin's window).
+      if (ev.buttons === 0) return finish();
+      if (!active && Math.abs(ev.clientY - startY) < 5) return;
+      if (!active) {
+        active = true;
+        try {
+          header.setPointerCapture(pointerId);
+        } catch {}
+      }
+      target = dropTarget(rows(), ev.clientY, id);
+      setReorder({ id, lineY: target ? target.lineY - container.getBoundingClientRect().top : null });
+    };
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      finish();
+      if (active && target)
+        send({ type: "track.move", id, before: target.before }).then((r) => {
+          if (!r.ok) onNotice(r.error);
+        });
+    };
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId === pointerId) finish();
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape" || !active) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      active = false;
+      finish();
+    };
+    const onBlur = () => finish();
+    endReorder.current = finish;
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey, true);
+  };
   // Rows: each track, then the automation lanes open under it.
   const rows = trackRows(tracks);
   const busNames = new Map(tracks.filter((t) => t.kind === "bus").map((t) => [t.id, t.name]));
@@ -437,10 +510,18 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
           <MeterLane grid={grid} pxPerSecond={pxPerSecond} onNotice={onNotice} />
         </div>
 
-        <div className="arrange-headers">
+        <div className="arrange-headers" ref={headersRef} data-reordering={reorder !== null}>
           {tracks.map((track) => (
-            <div key={track.id} className="track-rows">
-              <TrackHeader track={track} inputs={project.inputs} onNotice={onNotice} current={track.id === currentTrack} onChoose={onChooseTrack} />
+            <div key={track.id} className="track-rows" data-track={track.id} data-dragging={reorder?.id === track.id}>
+              <TrackHeader
+                track={track}
+                inputs={project.inputs}
+                onNotice={onNotice}
+                current={track.id === currentTrack}
+                onChoose={onChooseTrack}
+                order={trackOrder}
+                onReorderStart={startReorder}
+              />
               {track.automation.lanes
                 .filter((lane) => lane.shown)
                 .map((lane, i) => (
@@ -448,6 +529,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                 ))}
             </div>
           ))}
+          {reorder?.lineY != null && <div className="track-drop-line" style={{ top: reorder.lineY }} aria-hidden="true" />}
           {masterLanes.length > 0 && (
             <div className="track-rows master-rows">
               {masterLanes.map((lane, i) => (

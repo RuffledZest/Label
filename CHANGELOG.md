@@ -2,6 +2,10 @@
 
 ## Next release (not yet released)
 
+- **Track order and colour**: drag a track's header up or down to move the track (a line shows
+  where it lands; Escape cancels), or press Alt+Up/Down on its name. Click the colour bar on a
+  track's left edge to pick one of eight colours, or to move the track. The mixer and the saved
+  song follow the new order, and each change is one undo step.
 - **Sections**: the stretch from a marker to the next one can be duplicated, moved or deleted
   as a whole, from the marker's editor (Enter or double-click on it) or with keys on the marker:
   Ctrl+D duplicates it, Alt+Left/Right moves it before the previous section or after the next.

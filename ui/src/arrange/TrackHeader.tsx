@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { DiffSingerVoice, InputState, TrackState, VocalState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
 import { AutomationToggle } from "../automation/AutomationLane";
+import { Menu, type MenuItem } from "../components/Menu";
+import { TRACK_COLOURS, neighbourMove } from "./trackOrder";
 
 const MIN_DB = -60;
 const MAX_DB = 6;
@@ -16,6 +18,8 @@ export function TrackHeader({
   onNotice,
   current = false,
   onChoose,
+  order = [],
+  onReorderStart,
 }: {
   track: TrackState;
   inputs: InputState[];
@@ -23,6 +27,10 @@ export function TrackHeader({
   /** The track the user is on (state/currentTrack.ts): highlighted; an instrument plays MIDI. */
   current?: boolean;
   onChoose?: (id: string) => void;
+  /** Every track's id, top to bottom (for Alt+Up/Down and the Move items). */
+  order?: string[];
+  /** A press on the header that may become a drag to reorder (Arrange draws where it lands). */
+  onReorderStart?: (e: React.PointerEvent<HTMLDivElement>, id: string) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   // While the fader is held, show the local value; send once on release (one undo step).
@@ -30,17 +38,51 @@ export function TrackHeader({
   // An automated volume shows where its curve is (at the playhead, or live while playing).
   const automated = useAutomatedValue(automatedLane(track, track.automation.volume));
   const shownVolume = volume ?? Math.max(MIN_DB, automated !== undefined ? faderToDb(automated) : track.volumeDb);
+  // After Alt+Up/Down (or the menu's Move), the name keeps the keyboard: the browser drops focus
+  // from an element whose node moves, which a track moving down does.
+  const nameRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    nameRef.current?.focus();
+  }, [order]);
 
   return (
     <div
       className="track-header"
       data-kind={track.kind}
       data-current={current}
-      onPointerDown={() => onChoose?.(track.id)}
+      onPointerDown={(e) => {
+        onChoose?.(track.id);
+        // Presses in the colour menu (a portal, but React passes its events up here) aren't drags.
+        if (!e.currentTarget.contains(e.target as Node)) return;
+        // The header's own controls (and the name being typed) keep their presses.
+        const target = e.target as HTMLElement;
+        if (e.button === 0 && !renaming && !target.closest("input, select, .track-controls, .track-delete, .track-colour, .track-input, .track-voice, button:not(.track-name)"))
+          onReorderStart?.(e, track.id);
+      }}
+      onKeyDown={(e) => {
+        // Alt+Up/Down on the header (its name has the keyboard) moves the track one place.
+        if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || renaming) return;
+        // Not from the header's other controls (Alt+Down opens a list; the slider has its own keys).
+        const from = e.target as HTMLElement;
+        if (from !== e.currentTarget && !from.closest(".track-name")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        move(e.key === "ArrowUp" ? -1 : 1);
+      }}
       data-recording-row={track.kind === "audio" && (track.armed || !!track.input)}
       style={{ "--track-colour": track.colour } as React.CSSProperties}
     >
-      <span className="track-colour" aria-hidden="true" />
+      <div className="track-colour-slot">
+        <Menu
+          label={`Colour and order of ${track.name}`}
+          buttonClassName="track-colour"
+          buttonContent={<span className="sr-only">Colour and order of {track.name}</span>}
+          items={menuItems()}
+        />
+      </div>
 
       <div className="track-title">
         {renaming ? (
@@ -52,7 +94,7 @@ export function TrackHeader({
             }}
           />
         ) : (
-          <button type="button" className="track-name" title="Double-click to rename" onDoubleClick={() => setRenaming(true)}>
+          <button ref={nameRef} type="button" className="track-name" title="Double-click to rename" onDoubleClick={() => setRenaming(true)}>
             {track.name}
           </button>
         )}
@@ -150,6 +192,34 @@ export function TrackHeader({
       {track.kind === "audio" && (track.armed || !!track.input) && <InputRow track={track} inputs={inputs} onNotice={onNotice} />}
     </div>
   );
+
+  function move(direction: -1 | 1) {
+    const before = neighbourMove(order, track.id, direction);
+    if (before === null) return;
+    refocus.current = true;
+    send({ type: "track.move", id: track.id, before }).then((r) => {
+      if (r.ok) return;
+      refocus.current = false;
+      onNotice(r.error);
+    });
+  }
+
+  function menuItems(): MenuItem[] {
+    const colour = track.colour.toLowerCase();
+    return [
+      ...TRACK_COLOURS.map((c) => ({
+        label: c.name,
+        swatch: c.colour,
+        checked: c.colour === colour,
+        onSelect: () => {
+          if (c.colour !== colour) send({ type: "track.setColour", id: track.id, colour: c.colour });
+        },
+      })),
+      { separator: true as const },
+      { label: "Move Up", shortcut: "Alt+↑", disabled: neighbourMove(order, track.id, -1) === null, onSelect: () => move(-1) },
+      { label: "Move Down", shortcut: "Alt+↓", disabled: neighbourMove(order, track.id, 1) === null, onSelect: () => move(1) },
+    ];
+  }
 
   function commitVolume() {
     if (volume === null) return;

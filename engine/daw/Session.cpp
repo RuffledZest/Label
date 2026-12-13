@@ -9,6 +9,7 @@
 #include "daw/ClipEdits.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
+#include "daw/TrackOrder.h"
 #include "daw/Sections.h"
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
@@ -2381,6 +2382,37 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (ok());
         }
         if (type == "track.rename")      { beginEdit ("Rename Track"); track->setName (c["name"].toString().trim().substring (0, 100)); return reply (ok()); }
+
+        // Track order and colour (arranging step 4). "before": the track it goes in front of, or
+        // "" for the end. The mixer and the saved song follow the same order.
+        if (type == "track.move")
+        {
+            te::AudioTrack* before = nullptr;
+
+            if (c["before"].toString().isNotEmpty() && (before = findTrack (c["before"])) == nullptr)
+                return reply (fail ("That track no longer exists."));
+
+            beginEdit ("Move Track");
+
+            if (const auto problem = trackorder::move (edit, *track, before); problem.isNotEmpty())
+                return reply (fail (problem));
+
+            return reply (ok());
+        }
+
+        if (type == "track.setColour")
+        {
+            // Checked first, so a refused colour doesn't end the gesture in progress.
+            if (! trackorder::parseColour (c["colour"].toString()))
+                return reply (fail ("A track colour is #rrggbb."));
+
+            beginEdit ("Change Track Colour");
+
+            if (const auto problem = trackorder::setColour (*track, c["colour"].toString()); problem.isNotEmpty())
+                return reply (fail (problem));
+
+            return reply (ok());
+        }
         if (type == "track.setMute")     { beginEdit ("Mute"); track->setMute ((bool) c["on"]); return reply (ok()); }
         if (type == "track.setArm")      return reply (armTrack (*track, (bool) c["on"]));
 
@@ -4081,7 +4113,7 @@ juce::var Session::snapshot()
                               { "plugins", plugins },
                               { "sends", trackSends },
                               { "name", track->getName() },
-                              { "colour", "#" + track->getColour().toDisplayString (false) },
+                              { "colour", trackorder::colourOf (*track) },
                               { "mute", exporter.userMute (*track).value_or (track->isMuted (false)) },
                               { "solo", track->isSolo (false) },
                               { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },

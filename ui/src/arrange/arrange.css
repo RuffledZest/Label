@@ -378,13 +378,77 @@
   background: color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
+/* The colour bar down the header's left edge; a press opens the colour and order menu. Wider than
+   it looks, so it is easy to hit. */
+.track-colour-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  z-index: 1;
+}
+
+.track-colour-slot .menu {
+  height: 100%;
+}
+
 .track-colour {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.track-colour::before {
+  content: "";
   position: absolute;
   left: 0;
   top: 0;
   bottom: 0;
   width: 4px;
   background: var(--track-colour);
+  transition: width 120ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .track-colour:hover::before {
+    width: 7px;
+  }
+}
+
+.track-colour[data-open="true"]::before {
+  width: 7px;
+}
+
+.track-colour:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+/* Reordering: the header being dragged dims, and a line shows where it will land. */
+.track-rows[data-dragging="true"] {
+  opacity: 0.45;
+}
+
+.track-drop-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.arrange-headers[data-reordering="true"],
+.arrange-headers[data-reordering="true"] * {
+  cursor: grabbing;
 }
 
 .track-title {

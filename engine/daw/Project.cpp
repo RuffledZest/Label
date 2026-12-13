@@ -1,4 +1,5 @@
 #include "daw/Project.h"
+#include "daw/TrackOrder.h"
 #include "daw/ProjectFormat.h"
 #include "daw/Takes.h"
 #include "daw/AppFolders.h"
@@ -13,9 +14,6 @@ namespace
     constexpr const char* projectFileName = "project.json";
 
     // Distinct, mid-lightness hues that read well on the dark timeline.
-    const juce::uint32 trackPalette[] { 0xff5b8def, 0xff3ccf7a, 0xffe8b931, 0xffef6b5b,
-                                        0xffb07cf0, 0xff3fc6d6, 0xfff08cc0, 0xffa3c95b };
-
     juce::String toText (const juce::var& json)    { return juce::JSON::toString (json, false); }
 }
 
@@ -240,8 +238,9 @@ void Project::adoptClipAudio (te::Clip& clip)
 
 juce::Colour Project::nextTrackColour() const
 {
-    const auto index = (size_t) te::getAudioTracks (*edit).size() % std::size (trackPalette);
-    return juce::Colour (trackPalette[index]);
+    const auto& colours = trackorder::palette();
+    const auto hex = colours[te::getAudioTracks (*edit).size() % colours.size()];
+    return juce::Colour ((juce::uint32) (0xff000000u | (juce::uint32) hex.substring (1).getHexValue32()));
 }
 
 juce::Array<te::WaveAudioClip*> Project::importAudio (const juce::Array<juce::File>& files,
