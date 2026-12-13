@@ -115,7 +115,29 @@ const menuHas = await app.evaluate(`(() => { const b = document.querySelector(".
 await sleep(300);
 check("a track's menu has Save as Track Template…", menuHas && (await app.evaluate(`[...document.querySelectorAll("[role^=menuitem]")].some(b => b.textContent === "Save as Track Template…")`)));
 await app.evaluate(`document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); true`);
-check("a track template can be deleted", (await app.send({ type: "trackTemplate.delete", name: TRACK })).ok && !(await app.send({ type: "trackTemplate.list" })).templates.includes(TRACK));
+// + Track → Track Templates… lists them; Delete… asks, then removes it.
+await sleep(300);
+await app.evaluate(`(() => { const b = document.querySelector(".add-track"); b.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true })); return true; })()`);
+await sleep(300);
+check("+ Track has Track Templates…", await app.evaluate(`(() => { const m = [...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent === "Track Templates…"); m?.click(); return !!m; })()`));
+await sleep(400);
+const listed = await app.evaluate(`[...document.querySelectorAll(".templates-dialog .template-name")].map(e => e.textContent)`);
+check("…which lists the user's track templates", listed.includes(TRACK), JSON.stringify(listed));
+await shot(app, "track-templates");
+await app.evaluate(`document.querySelector(${JSON.stringify(`[aria-label="Delete track template ${TRACK}"]`)}).click(); true`);
+await sleep(200);
+check("Delete… asks first (nothing gone yet)", (await app.send({ type: "trackTemplate.list" })).templates.includes(TRACK));
+await app.evaluate(`[...document.querySelectorAll(".templates-dialog .template-delete")].find(b => b.textContent === "Delete").click(); true`);
+check("…and Delete removes it", await (async () => {
+  for (let i = 0; i < 30; i++) {
+    if (!(await app.send({ type: "trackTemplate.list" })).templates.includes(TRACK)) return true;
+    await sleep(100);
+  }
+  return false;
+})());
+await sleep(300);
+check("…from the dialog's list too", !(await app.evaluate(`[...document.querySelectorAll(".templates-dialog .template-name")].map(e => e.textContent)`)).includes(TRACK));
+await app.evaluate(`[...document.querySelectorAll(".dialog-actions button")].find(b => b.textContent === "Close").click(); true`);
 void bassClip;
 
 await app.send({ type: "project.new", discardChanges: true });
