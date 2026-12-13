@@ -13,7 +13,8 @@
 //
 // It refuses to start while Label is running: the build can't replace a running app, and the
 // end-to-end suites close Label and clear its recovery file.
-// Screenshots go to tests/e2e/.work/verify/<time>/ (tests call shot() from tests/e2e/cdp.mjs).
+// Screenshots go to tests/e2e/.shots/<time>/ (tests call shot() from tests/e2e/cdp.mjs). Not under
+// .work, which run-all.mjs clears at the start of every run; the newest 20 runs are kept.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -165,7 +166,10 @@ if (everything || ui) steps.push({ name: "type check", cmd: [windows ? "npm.cmd"
 if (everything || ui || uiTests) steps.push({ name: "UI logic tests", cmd: [process.execPath, "--experimental-strip-types", "--test", "tests/ui/*.test.ts"] });
 if (everything || native) steps.push({ name: "unit tests", cmd: ["ctest", "--preset", testPreset] });
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-const shots = path.join(repo, "tests", "e2e", ".work", "verify", stamp);
+const shotsRoot = path.join(repo, "tests", "e2e", ".shots");
+const shots = path.join(shotsRoot, stamp);
+if (fs.existsSync(shotsRoot) && !flag("--dry-run"))
+  for (const old of fs.readdirSync(shotsRoot).sort().slice(0, -19)) fs.rmSync(path.join(shotsRoot, old), { recursive: true, force: true });
 if (runE2e) {
   const e2eArgs = [path.join(repo, "tests", "e2e", "run-all.mjs")];
   if (suites !== "all") e2eArgs.push("--only", suites.join(","));
