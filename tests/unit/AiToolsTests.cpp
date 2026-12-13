@@ -695,7 +695,7 @@ TEST_CASE ("AI tools: controller lanes and MIDI takes: get_song and get_notes sh
     CHECK_FALSE ((bool) runner.run ("choose_take", json (R"({ "clip_id": "c2", "action": "play", "take": 1 })"))["ok"]); // no takes
 
     // Values out of range, and a vocal clip, are refused (nothing sent).
-    const before = session.sent.size();
+    const auto before = session.sent.size();
     CHECK_FALSE ((bool) runner.run ("set_lane", json (R"({ "clip_id": "c1", "lane": "cc1", "points": [[0, 200]] })"))["ok"]);
     CHECK_FALSE ((bool) runner.run ("set_lane", json (R"({ "clip_id": "c1", "lane": "pitchBend", "points": [[0, 9000]] })"))["ok"]);
     CHECK_FALSE ((bool) runner.run ("set_lane", json (R"({ "clip_id": "c1", "lane": "cc1", "points": [[-1, 10]] })"))["ok"]);
@@ -711,10 +711,10 @@ TEST_CASE ("AI tools: an audio take folder isn't a MIDI clip's takes")
     session.song["tracks"][0]["clips"].getArray()->add (json (R"({ "id": "f1", "kind": "takes", "name": "Vocal takes", "start": 6, "length": 2,
         "takes": [ { "id": 1, "name": "Take 1" }, { "id": 2, "name": "Take 2" } ] })"));
 
-    const song = runner.run ("get_song", json ("{}"));
+    const auto song = runner.run ("get_song", json ("{}"));
     CHECK_FALSE (song["tracks"][0]["clips"][1].hasProperty ("takes"));
     runner.confirmDelete = [] (const juce::String&) { return true; };
-    const sent = session.sent.size();
+    const auto sent = session.sent.size();
     CHECK_FALSE ((bool) runner.run ("choose_take", json (R"({ "clip_id": "f1", "action": "keep_only" })"))["ok"]);
     CHECK (session.sent.size() == sent);
 }
