@@ -109,6 +109,10 @@ decisions at the end were taken on 12 Dec 2026.
    (no format bump); clip.setControllers (one undo step per lane); MIDI export writes them, a
    trimmed clip starting with the value in effect. Not yet: CCs from imported MIDI files, the AI
    editing lanes.*
+   *CCs from imported MIDI files built 14 Dec (branch pc/midi-import-cc): an imported MIDI file's
+   instrument parts bring their CCs (0-119; channel-mode messages left out) and pitch bend as the
+   clip's lanes, in the song's beats like the notes; a value set before the clip starts is put at
+   its start. Vocal parts take none. Export then import gives the lanes back.*
    *6c built 13 Dec (branch pc/arrange-midi-takes, daw/MidiTakes, ui/src/arrange/ClipTakes.tsx):
    recording with looping on keeps each MIDI pass as a take of one clip (Tracktion's takes mode,
    turned into Label's own takes once the recording lands, in the same "Record" undo step). MIDI

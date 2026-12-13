@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <optional>
+#include <tuple>
 
 namespace label::vocal
 {
@@ -368,6 +370,56 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
         part.notes = readMidiTrack (track, ticksPerBeat).notes;
         if (lyrics)
             part.language = guessLanguage (part.notes);
+        else
+        {
+            // Mod wheel, expression, sustain and the rest, and pitch bend: the clip's lanes. Only
+            // the part's own channel (the one with most notes, not drums): a track that plays on
+            // several channels (a type 0 file) would otherwise bend and sustain every part at once.
+            int channel = 0, most = 0;
+            for (const auto& [ch, count] : notesByChannel)
+                if (ch != 10 && count > most)
+                    std::tie (channel, most) = std::make_pair (ch, count);
+
+            // Left out: bank select (0, 32; no program change comes in), and the RPN/NRPN set-up
+            // (6, 38, 96-101), which only works as messages in order, not as lanes. RPN 0 (the
+            // pitch-bend range) is worth telling the user about.
+            const auto isSetUp = [] (int cc) { return cc == 0 || cc == 32 || cc == 6 || cc == 38 || (cc >= 96 && cc <= 101); };
+            int rpnMsb = 127, rpnLsb = 127;
+            std::optional<int> bendRange;
+            bool otherChannels = false;
+
+            for (const auto* e : track)
+            {
+                const auto& m = e->message;
+                const auto beat = m.getTimeStamp() / ticksPerBeat;
+
+                if ((m.isController() || m.isPitchWheel()) && m.getChannel() != channel)
+                {
+                    otherChannels = otherChannels || m.getChannel() != 10;
+                    continue;
+                }
+
+                if (m.isController())
+                {
+                    const auto cc = m.getControllerNumber();
+                    if (cc == 101) rpnMsb = m.getControllerValue();
+                    else if (cc == 100) rpnLsb = m.getControllerValue();
+                    else if (cc == 6 && rpnMsb == 0 && rpnLsb == 0) bendRange = m.getControllerValue();
+
+                    if (cc < 120 && ! isSetUp (cc))
+                        part.controllers["cc" + juce::String (cc)].emplace_back (beat, m.getControllerValue());
+                }
+                else if (m.isPitchWheel())
+                    part.controllers["pitchBend"].emplace_back (beat, m.getPitchWheelValue() - 8192);
+            }
+
+            if (otherChannels)
+                song.warnings.add (part.name + ": it plays on several MIDI channels; only channel " + juce::String (channel)
+                                   + "'s controllers and pitch bend came in.");
+            if (bendRange.has_value() && *bendRange != 2 && part.controllers.count ("pitchBend") > 0)
+                song.warnings.add (part.name + ": the file sets a pitch-bend range of " + juce::String (*bendRange)
+                                   + " semitones; its bends play with the instrument's own range.");
+        }
         if (! part.notes.empty())
             song.parts.push_back (std::move (part));
     }

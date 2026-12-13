@@ -244,7 +244,7 @@ wave_parts:
     CHECK (vocal::readUstx ("just text", error).parts.empty());
 }
 
-TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without an instrument part, drums left out")
+TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without an instrument part (with its CCs and pitch bend), drums left out")
 {
     juce::MidiFile file;
     file.setTicksPerQuarterNote (96);
@@ -264,10 +264,19 @@ TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without
         vocal.addEvent (juce::MidiMessage::noteOn (1, 69 + i, (juce::uint8) 100), i * 96);
         vocal.addEvent (juce::MidiMessage::noteOff (1, 69 + i), i * 96 + 90);
     }
+    vocal.addEvent (juce::MidiMessage::controllerEvent (1, 1, 50), 0); // a vocal part has no lanes
     file.addTrack (vocal);
 
     juce::MidiMessageSequence bass;
+    bass.addEvent (juce::MidiMessage::controllerEvent (2, 1, 64), 0);       // mod wheel
+    bass.addEvent (juce::MidiMessage::controllerEvent (2, 121, 0), 0);      // reset all controllers: not a lane
     bass.addEvent (juce::MidiMessage::noteOn (2, 40, (juce::uint8) 90), 0);
+    bass.addEvent (juce::MidiMessage::controllerEvent (2, 64, 127), 48);    // sustain down, up
+    bass.addEvent (juce::MidiMessage::controllerEvent (2, 64, 0), 144);
+    bass.addEvent (juce::MidiMessage::pitchWheel (2, 12288), 96);           // bend up a quarter of the range
+    bass.addEvent (juce::MidiMessage::controllerEvent (3, 1, 99), 0);       // another channel's: not this part's
+    for (const auto& [cc, value] : { std::pair { 101, 0 }, std::pair { 100, 0 }, std::pair { 6, 12 }, std::pair { 38, 0 } })
+        bass.addEvent (juce::MidiMessage::controllerEvent (2, cc, value), 0); // RPN 0: bend range 12 semitones
     bass.addEvent (juce::MidiMessage::noteOff (2, 40), 192);
     file.addTrack (bass);
 
@@ -303,6 +312,21 @@ TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without
     CHECK (song.parts[0].notes[1].start == doctest::Approx (1.0));
     CHECK_FALSE (song.parts[1].vocal);
     CHECK (song.parts[1].notes[0].length == doctest::Approx (2.0));
+
+    CHECK (song.parts[0].controllers.empty());
+    const auto& lanes = song.parts[1].controllers;
+    CHECK (lanes.size() == 3);
+    REQUIRE (lanes.count ("cc1") == 1);
+    CHECK (lanes.at ("cc1") == std::vector<std::pair<double, int>> { { 0.0, 64 } });
+    REQUIRE (lanes.count ("cc64") == 1);
+    CHECK (lanes.at ("cc64") == std::vector<std::pair<double, int>> { { 0.5, 127 }, { 1.5, 0 } });
+    REQUIRE (lanes.count ("pitchBend") == 1);
+    CHECK (lanes.at ("pitchBend") == std::vector<std::pair<double, int>> { { 1.0, 4096 } });
+    CHECK (lanes.count ("cc121") == 0);
+    for (const auto* setUp : { "cc6", "cc38", "cc100", "cc101" })
+        CHECK (lanes.count (setUp) == 0);
+    CHECK (song.warnings.joinIntoString (" ").contains ("only channel 2's controllers"));
+    CHECK (song.warnings.joinIntoString (" ").contains ("pitch-bend range of 12 semitones"));
     CHECK (song.warnings.joinIntoString (" ").contains ("drum track"));
 }
 

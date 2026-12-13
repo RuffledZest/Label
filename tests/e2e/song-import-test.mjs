@@ -128,7 +128,10 @@ fs.writeFileSync(midi, Buffer.concat([
   chunk("MThd", [0, 1, 0, 4, 0, 96]),
   track([[0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20], [0, 0xff, 0x58, 4, 6, 3, 24, 8]]), // 120 BPM, 6/8
   track([[0, ...text(3, "Lead")], [0, ...text(5, "sa")], [0, 0x90, 64, 100], [90, 0x80, 64, 0], [6, ...text(5, "ku")], [0, 0x90, 66, 100], [90, 0x80, 66, 0]]),
-  track([[0, ...text(3, "Bass")], [0, 0x91, 40, 90], [192, 0x81, 40, 0]]),
+  // Bass: mod wheel 64 (sent twice: the repeat is left out), sustain down an eighth in, a bend
+  // up (12288 = +4096) a quarter in, and the pedal let go on the clip's end (6/8: 3 quarters).
+  track([[0, ...text(3, "Bass")], [0, 0xb1, 1, 64], [0, 0x91, 40, 90], [48, 0xb1, 64, 127], [48, 0xe1, 0, 96], [24, 0xb1, 1, 64],
+    [72, 0x81, 40, 0], [96, 0xb1, 64, 0]]),
   track([[0, 0x99, 36, 100], [48, 0x89, 36, 0]]),
 ]));
 await app.send({ type: "project.new", discardChanges: true });
@@ -143,6 +146,11 @@ check("lyrics make a vocal track; no lyrics an instrument", lead?.kind === "voca
 check("notes in the song's beats (eighths in 6/8)", JSON.stringify(lead?.clips[0]?.notes.map((n) => [n.start, n.lyric])) === JSON.stringify([[0, "sa"], [2, "ku"]]),
   JSON.stringify(lead?.clips[0]?.notes.map((n) => [n.start, n.lyric])));
 check("the bass's half note lasts 4 eighths", near(bass?.clips[0]?.notes[0]?.length ?? 0, 4), JSON.stringify(bass?.clips[0]?.notes));
+const lanes = bass?.clips[0]?.controllers ?? {};
+const lanesAre = (want) => Object.keys(lanes).sort().join() === Object.keys(want).sort().join()
+  && Object.entries(want).every(([k, v]) => lanes[k].length === v.length && v.every((x, i) => near(lanes[k][i], x)));
+check("its mod wheel, sustain and pitch bend come in as the clip's lanes, in eighths",
+  lanesAre({ cc1: [0, 64], cc64: [1, 127, 6 - 1 / 64, 0], pitchBend: [2, 4096] }), JSON.stringify(lanes));
 
 // ---- And back out: File → Export MIDI, read in again ----------------------------------------------
 const exported = path.join(folder, "Exported.mid");
