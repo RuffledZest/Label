@@ -10,6 +10,13 @@ const state = async () => (await app.send({ type: "project.state" })).state;
 const kinds = (s) => s.tracks.map((t) => `${t.kind}:${t.name}`).join(", ");
 const NAME = "E2E Template " + Date.now();
 
+// Templates left by an earlier run that stopped part-way are in the user's real Templates folder
+// (and menus): they go first.
+for (const t of (await app.send({ type: "template.list" })).templates ?? [])
+  if (t.id.startsWith("user:E2E Template ")) await app.send({ type: "template.delete", id: t.id });
+for (const name of (await app.send({ type: "trackTemplate.list" })).templates ?? [])
+  if (name.startsWith("E2E Track ")) await app.send({ type: "trackTemplate.delete", name });
+
 let list = await app.send({ type: "template.list" });
 check("the built-in templates are listed first", list.ok && list.templates.slice(0, 3).map((t) => t.id).join() === "song,vocal,instrumental",
   JSON.stringify(list.templates?.map((t) => t.id)));
