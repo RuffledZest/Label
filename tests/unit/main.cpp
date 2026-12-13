@@ -121,9 +121,9 @@ BusyBackgroundThreads::BusyBackgroundThreads()
 
         JobStatus runJob() override
         {
-            ++owner.busy;
+            ++owner.started;
             owner.released.wait (30000);
-            --owner.busy;
+            ++owner.ended; // the last use of owner
             return jobHasFinished;
         }
 
@@ -131,19 +131,23 @@ BusyBackgroundThreads::BusyBackgroundThreads()
     };
 
     auto& pool = engine().getBackgroundJobs().getPool();
-    for (int i = 0; i < pool.getNumThreads(); ++i)
+    for (queued = 0; queued < pool.getNumThreads(); ++queued)
         pool.addJob (new Hold (*this), true);
-
-    REQUIRE (waitFor ([&] { return busy.load() == pool.getNumThreads(); }, 10000));
 }
 
 BusyBackgroundThreads::~BusyBackgroundThreads()
 {
     release();
 
-    // The holds refer to this object: wait for them to end (they only wait for `released`).
-    while (busy.load() > 0)
+    // Every hold refers to this object, including any still queued behind another job: wait
+    // for all of them to end (once released, each ends as soon as it runs).
+    while (ended.load() < queued)
         juce::Thread::sleep (1);
+}
+
+bool BusyBackgroundThreads::allBusy (int timeoutMs)
+{
+    return waitFor ([this] { return started.load() == queued; }, timeoutMs);
 }
 
 void BusyBackgroundThreads::release()

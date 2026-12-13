@@ -40,6 +40,7 @@ TEST_CASE ("render job: one cancelled while it waits in the pool leaves the pool
 
     // Keep every pool thread busy, so the render job stays in the queue.
     BusyBackgroundThreads busy;
+    REQUIRE (busy.allBusy());
 
     std::atomic<bool> deleted { false };
     te::RenderManager::Job::Ptr job (new EmptyRenderJob (e, temp.dir.getChildFile ("proxy.wav"), deleted));

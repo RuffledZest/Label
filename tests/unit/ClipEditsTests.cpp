@@ -182,6 +182,7 @@ TEST_CASE ("an export waits for a reversed copy until Tracktion has finished it,
 
     // With the background threads busy, the job making the reversed copy waits in the queue.
     BusyBackgroundThreads busy;
+    REQUIRE (busy.allBusy());
     clip->setIsReversed (true);
     const auto copy = clip->getPlaybackFile();
     REQUIRE (waitFor ([&] { return engine().getRenderManager().isProxyBeingGenerated (copy); }));

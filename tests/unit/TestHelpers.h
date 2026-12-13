@@ -31,15 +31,20 @@ juce::AudioBuffer<float> readAudio (const juce::File& file, double* sampleRate =
 bool waitFor (std::function<bool()> condition, int timeoutMs = 5000);
 
 /** Keeps every thread of Tracktion's background job pool busy until release() (or until this
-    goes away), so a render job started meanwhile waits in the pool's queue. */
+    goes away), so a render job started meanwhile waits in the pool's queue. Construct it, then
+    REQUIRE (allBusy()). The destructor waits for every job it queued to end, run or not. */
 struct BusyBackgroundThreads
 {
     BusyBackgroundThreads();
     ~BusyBackgroundThreads();
+
+    /** Pumps the message loop until every pool thread is held (false after timeoutMs). */
+    bool allBusy (int timeoutMs = 10000);
     void release();
 
     juce::WaitableEvent released { true };
-    std::atomic<int> busy { 0 };
+    std::atomic<int> started { 0 }, ended { 0 };
+    int queued = 0;
 };
 
 } // namespace label::test
