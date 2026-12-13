@@ -24,6 +24,13 @@ te::Plugin::Ptr create (te::Edit&, const juce::String& presetId);
 juce::String kindOf (const te::Track&);
 void setKind (te::Track&, const juce::String& kind);
 
+/** Label's settings for a clip Tracktion has just made (te::EngineBehaviour::newClipCreated; the
+    app's and the unit tests' engines both call it). A MIDI clip plays through Tracktion's beat-based
+    node (no "proxy"): when its notes change during playback, that node stops the notes that no
+    longer play. The other node left them sounding until playback stopped, so a deleted note or a
+    take switched mid-note droned on. Copies, pastes and splits keep the setting with the clip. */
+void newClipCreated (te::Clip&);
+
 /** Plugins the user added (instruments and effects), in order, excluding the
     track's own volume/pan and meter (shown as the track's controls), a bus's
     return / a track's sends (shown in the strip's Sends section, see Sends.h) and a

@@ -168,7 +168,19 @@ try {
   const items = await app.evaluate(`JSON.stringify([...document.querySelectorAll("[role^=menuitem]")].map(b => b.textContent))`).then(JSON.parse);
   check("the clip's menu has the curves, Normalize and Reverse", items.some((t) => t.includes("Fade in: Convex")) && items.some((t) => t.includes("Normalize")) && items.some((t) => t.includes("Reverse")),
     items.join(" | "));
-  await app.evaluate(`[...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent.includes("Normalize")).click(); true`);
+  // Chosen with the mouse, as a user does: afterwards Space plays, not reopens the menu (focus
+  // used to go back to the menu's button, which took Space for itself).
+  const normalize = await app.evaluate(`JSON.stringify([...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent.includes("Normalize")).getBoundingClientRect())`).then(JSON.parse);
+  await click(normalize.x + normalize.width / 2, normalize.y + normalize.height / 2);
+  await sleep(200);
+  check("a menu item chosen with the mouse leaves no focus on the menu's button",
+    (await app.evaluate(`!document.activeElement?.closest(".menu")`)) === true, await app.evaluate(`document.activeElement?.className ?? ""`));
+  await key(" ", "Space", 32);
+  await sleep(300);
+  check("…so Space plays the song instead of opening the menu again",
+    (await app.evaluate(`!document.querySelector("[role=menu]") && !!document.querySelector('[aria-label="Stop (Space)"]')`)) === true);
+  await key(" ", "Space", 32);
+  await sleep(300);
   check("Normalize brings the peak to -1 dB (gain +5.0 for a -6 dB tone)", await waitFor(async () => near((await clipOf(id)).gainDb, 5.0, 0.1)), `${(await clipOf(id)).gainDb}`);
   audio = await exportSong();
   const dbPeak = 20 * Math.log10(peak(audio, 1, 3));

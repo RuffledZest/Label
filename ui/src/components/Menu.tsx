@@ -144,8 +144,12 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
                 aria-checked={item.checked}
                 className="menu-item"
                 disabled={item.disabled}
-                onClick={() => {
-                  closeAndFocus();
+                onClick={(e) => {
+                  // Chosen with the keyboard: focus goes back to the button, to carry on from
+                  // there. With the mouse it goes nowhere, so Space plays the song again instead
+                  // of reopening the menu (the button would take Space for itself).
+                  if (e.detail > 0) setOpen(false);
+                  else closeAndFocus();
                   item.onSelect();
                 }}
               >
