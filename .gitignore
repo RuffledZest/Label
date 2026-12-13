@@ -22,3 +22,4 @@ Thumbs.db
 
 # End-to-end test output
 tests/e2e/.work/
+tests/e2e/.shots/
