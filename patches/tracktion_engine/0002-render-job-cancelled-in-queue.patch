@@ -1,0 +1,15 @@
+diff --git a/modules/tracktion_engine/model/export/tracktion_RenderManager.cpp b/modules/tracktion_engine/model/export/tracktion_RenderManager.cpp
+index daabbc7e2d4..ec405f7c4b2 100644
+--- a/modules/tracktion_engine/model/export/tracktion_RenderManager.cpp
++++ b/modules/tracktion_engine/model/export/tracktion_RenderManager.cpp
+@@ -137,7 +137,9 @@ void RenderManager::Job::handleMessage (const juce::Message& message)
+ 
+         case UpdateMessage::succeded:
+         case UpdateMessage::cancelled:
+-            if (isRunning())
++            // A job cancelled before a pool thread picked it up is still in the pool's queue: take
++            // it out (only if it isn't running) before it can be deleted, or a thread runs it later.
++            if (isRunning() || ! engine.getBackgroundJobs().getPool().removeJob (this, false, 0))
+             {
+                 const juce::ScopedLock sl (messageLock);
+                 messagesToResend.addIfNotAlreadyThere (type);
