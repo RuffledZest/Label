@@ -1646,3 +1646,98 @@
     transition: none;
   }
 }
+
+/* ---- Folders (arranging step 4b) -------------------------------------------------------------- */
+
+/* A track in a folder sits further in, with the folder's colour running down its left. */
+.track-header[data-in-folder="true"] {
+  padding-left: 1.75rem;
+}
+
+.track-header[data-in-folder="true"] .track-colour-slot {
+  left: 10px;
+}
+
+.track-header[data-kind="folder"] {
+  background: color-mix(in oklab, var(--track-colour) 7%, var(--surface-1));
+}
+
+.track-header[data-kind="folder"] .track-name {
+  font-weight: 650;
+}
+
+.folder-toggle {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.folder-toggle svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: rotate(90deg);
+  transition: transform 140ms var(--ease-out);
+}
+
+.folder-toggle[aria-expanded="false"] svg {
+  transform: rotate(0deg);
+}
+
+@media (hover: hover) {
+  .folder-toggle:hover {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+}
+
+.folder-toggle:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.folder-count {
+  flex-shrink: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--track-colour) 22%, transparent);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+
+.lane[data-kind="folder"] {
+  background: color-mix(in oklab, var(--track-colour) 4%, transparent);
+}
+
+/* Each track in the folder gets a row; its clips are thin bars there. */
+.folder-overview {
+  position: absolute;
+  inset: 8px 0;
+  pointer-events: none;
+}
+
+.folder-overview-clip {
+  position: absolute;
+  top: calc(var(--row) * (100% / var(--rows)) + 1px);
+  height: max(2px, calc(100% / var(--rows) - 2px));
+  max-height: 10px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--clip-colour) 70%, transparent);
+}

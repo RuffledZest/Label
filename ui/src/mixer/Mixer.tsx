@@ -58,7 +58,13 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
           needs and the faders line up across strips. The filler keeps Master at the right. */}
       <div className="mixer-strips" style={{ "--strip-count": project.tracks.length } as React.CSSProperties}>
         {project.tracks.map((track) => (
-          <TrackStrip key={track.id} track={track} buses={buses} inserts={insertProps} />
+          <TrackStrip
+            key={track.id}
+            track={track}
+            buses={buses}
+            inserts={insertProps}
+            folderSize={track.kind === "folder" ? project.tracks.filter((t) => t.parent === track.id).length : 0}
+          />
         ))}
         <div className="strips-fill" aria-hidden="true" />
         <MasterStrip project={project} inserts={insertProps} />
@@ -69,17 +75,28 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   );
 }
 
-function TrackStrip({ track, buses, inserts }: { track: TrackState; buses: TrackState[]; inserts: InsertProps }) {
+function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackState; buses: TrackState[]; inserts: InsertProps; folderSize?: number }) {
   // While playing, automated controls follow their curves.
   const liveVolume = useAutomatedValue(automatedLane(track, track.automation.volume));
   const livePan = useAutomatedValue(automatedLane(track, track.automation.pan));
+  const isFolder = track.kind === "folder";
 
   return (
-    <div className="strip" data-kind={track.kind} style={{ "--track-colour": track.colour } as React.CSSProperties}>
+    <div className="strip" data-kind={track.kind} data-in-folder={!!track.parent} style={{ "--track-colour": track.colour } as React.CSSProperties}>
       <div className="strip-name" title={track.name}>
         {track.name}
       </div>
 
+      {isFolder ? (
+        <>
+          <div className="strip-spacer" />
+          <div className="strip-spacer" />
+          <div className="sends sends-bus" title="The tracks in this folder play through its pan, fader, mute and solo">
+            Folder · {folderSize} track{folderSize === 1 ? "" : "s"}
+          </div>
+        </>
+      ) : (
+        <>
       <label className="strip-automation" data-mode={track.automation.mode} title="Automation: Read plays the curves; Touch, Latch and Write record the controls you move while playing">
         <span className="sr-only">Automation mode for {track.name}</span>
         <select
@@ -99,6 +116,8 @@ function TrackStrip({ track, buses, inserts }: { track: TrackState; buses: Track
         <div className="sends sends-bus">Bus</div>
       ) : (
         <Sends track={track} buses={buses} onNotice={inserts.onNotice} />
+      )}
+        </>
       )}
 
       <Knob

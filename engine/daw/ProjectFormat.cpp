@@ -1,6 +1,7 @@
 #include "daw/ProjectFormat.h"
 #include "daw/Automation.h"
 #include "daw/ClipEdits.h"
+#include "daw/Folders.h"
 #include "daw/SongEnd.h"
 #include "daw/Instruments.h"
 #include "daw/PlainAudio.h"
@@ -278,6 +279,27 @@ namespace
         }
     }
 
+    juce::var writeFolder (te::FolderTrack& folder)
+    {
+        auto t = object();
+        set (t, "kind", "folder");
+        set (t, "name", folders::nameOf (folder));
+        set (t, "colour", "#" + folder.getColour().toDisplayString (false));
+        set (t, "mute", folder.isMuted (false));
+        set (t, "solo", folder.isSolo (false));
+
+        if (auto* vp = folders::volumeOf (folder))
+        {
+            set (t, "volumeDb", te::volumeFaderPositionToDB (automation::userValueOf (*vp->volParam)));
+            set (t, "pan", automation::userValueOf (*vp->panParam));
+        }
+
+        if (folders::isCollapsed (folder))
+            set (t, "collapsed", true);
+
+        return t;
+    }
+
     juce::var writeTrack (te::AudioTrack& track, const juce::File& bundleDir)
     {
         auto t = object();
@@ -485,9 +507,25 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
     set (project, "master", master);
 
     juce::Array<juce::var> tracks;
+    std::map<te::FolderTrack*, int> folderIndex; // a folder's entry in "tracks"
 
-    for (auto* track : te::getAudioTracks (edit))
-        tracks.add (writeTrack (*track, bundleDir));
+    for (auto* t : folders::tracksInOrder (edit))
+    {
+        if (auto* folder = dynamic_cast<te::FolderTrack*> (t))
+        {
+            folderIndex[folder] = tracks.size();
+            tracks.add (writeFolder (*folder));
+        }
+        else if (auto* track = dynamic_cast<te::AudioTrack*> (t))
+        {
+            auto written = writeTrack (*track, bundleDir);
+
+            if (auto* holder = folders::folderOf (*track); holder != nullptr && folderIndex.count (holder) > 0)
+                set (written, "folder", folderIndex[holder]);
+
+            tracks.add (written);
+        }
+    }
 
     set (project, "tracks", tracks);
     return project;
@@ -587,6 +625,10 @@ juce::Result migrate (juce::var& project)
     // v9 -> v10: time-signature changes along the song ("tempo": { "meters" }; absent = none).
     if ((int) project["version"] == 9)
         set (project, "version", 10);
+
+    // v10 -> v11: folder tracks ("kind": "folder", a track's "folder"; absent = none).
+    if ((int) project["version"] == 10)
+        set (project, "version", 11);
 
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
@@ -704,9 +746,39 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
     if (auto* tracks = project["tracks"].getArray())
     {
-        for (const auto& t : *tracks)
+        std::map<int, te::FolderTrack*> foldersRead; // by index in "tracks"
+
+        for (int index = 0; index < tracks->size(); ++index)
         {
+            const auto& t = tracks->getReference (index);
             const auto kind = t["kind"].toString();
+
+            if (kind == "folder")
+            {
+                auto* folder = folders::create (edit, t["name"].toString(), juce::Colours::grey, te::TrackInsertPoint::getEndOfTracks (edit));
+
+                if (folder != nullptr)
+                    folders::setName (*folder, t["name"].toString(), nullptr);
+
+                if (folder == nullptr)
+                    return juce::Result::fail ("Couldn't create a folder.");
+
+                if (const auto hex = t["colour"].toString().trimCharactersAtStart ("#"); hex.length() == 6 && hex.containsOnly ("0123456789abcdefABCDEF"))
+                    folder->setColour (juce::Colour ((juce::uint32) (0xff000000u | (juce::uint32) hex.getHexValue32())));
+
+                folder->setMute (flag (t, "mute", false));
+                folder->setSolo (flag (t, "solo", false));
+
+                if (auto* vp = folders::volumeOf (*folder))
+                {
+                    vp->setVolumeDb ((float) number (t, "volumeDb", 0.0));
+                    vp->setPan ((float) number (t, "pan", 0.0));
+                }
+
+                folders::setCollapsed (*folder, flag (t, "collapsed", false));
+                foldersRead[index] = folder;
+                continue;
+            }
 
             if (kind != "audio" && kind != "instrument" && kind != "bus" && kind != "vocal")
             {
@@ -714,7 +786,15 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 continue;
             }
 
-            auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+            // In a folder read earlier (a bus never is): after its last track. Otherwise at the end.
+            te::FolderTrack* holder = nullptr;
+            if (t.hasProperty ("folder") && kind != "bus")
+                if (const auto it = foldersRead.find ((int) t["folder"]); it != foldersRead.end())
+                    holder = it->second;
+
+            auto track = edit.insertNewAudioTrack (holder != nullptr ? te::TrackInsertPoint (holder, folders::tracksIn (*holder).getLast())
+                                                                     : te::TrackInsertPoint::getEndOfTracks (edit),
+                                                   nullptr);
 
             if (track == nullptr)
                 return juce::Result::fail ("Couldn't create a track.");

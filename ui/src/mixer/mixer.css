@@ -72,6 +72,17 @@
   background: var(--surface-1);
 }
 
+/* A folder's strip (arranging step 4b) is tinted in its colour; its tracks' names sit a little
+   lower under a thin line, so the group reads at a glance. */
+.strip[data-kind="folder"] {
+  background: color-mix(in oklab, var(--track-colour) 7%, var(--surface-1));
+}
+
+.strip[data-in-folder="true"] .strip-name {
+  border-top-width: 1px;
+  padding-top: 8px;
+}
+
 .strip-master {
   border-left: 1px solid var(--border-strong);
   background: var(--surface-2);

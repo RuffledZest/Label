@@ -32,7 +32,7 @@ import { barAt, beatAt, beatOfBar, beatSeconds, gridMask, secondsAt, snap, snapS
 import { LiveTake } from "./LiveTake";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
-import { dropTarget, type TrackRows } from "./trackOrder";
+import { dropTarget, visibleTracks, type Move, type TrackRows } from "./trackOrder";
 import { fitZoom, onZoomRequest, ZOOM_STEP, type ZoomRequest } from "./zoom";
 import "./arrange.css";
 
@@ -79,8 +79,8 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
   /** Seconds of the first bars, from the song's start. */
   const firstBars = (bars: number) => secondsAt(grid, beatOfBar(grid, bars + 1));
-  const tracks = project.tracks;
-  const trackOrder = useMemo(() => tracks.map((t) => t.id), [tracks]);
+  // The rows the arrange view shows: a collapsed folder's tracks are hidden (they still play).
+  const tracks = useMemo(() => visibleTracks(project.tracks), [project.tracks]);
 
   // Dragging a track header (past a few pixels, so clicks and double-clicks stay clicks) moves the
   // track; Escape cancels. The line shows where it lands; the engine moves it on release.
@@ -90,11 +90,13 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     const { pointerId, clientY: startY } = e;
     const header = e.currentTarget;
     let active = false;
-    let target: { before: string; lineY: number } | null = null;
+    let target: (Move & { lineY: number }) | null = null;
+    const all = project.tracks;
     const rows = (): TrackRows[] =>
       [...container.querySelectorAll<HTMLElement>(":scope > .track-rows[data-track]")].map((row) => {
         const r = row.getBoundingClientRect();
-        return { id: row.dataset.track!, top: r.top, bottom: r.bottom };
+        const t = all.find((x) => x.id === row.dataset.track);
+        return { id: row.dataset.track!, kind: t?.kind ?? "", parent: t?.parent ?? null, collapsed: t?.collapsed, top: r.top, bottom: r.bottom };
       });
     endReorder.current?.();
     const finish = () => {
@@ -117,14 +119,14 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
           header.setPointerCapture(pointerId);
         } catch {}
       }
-      target = dropTarget(rows(), ev.clientY, id);
+      target = dropTarget(rows(), ev.clientY, id, all);
       setReorder({ id, lineY: target ? target.lineY - container.getBoundingClientRect().top : null });
     };
     const onUp = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
       finish();
       if (active && target)
-        send({ type: "track.move", id, before: target.before }).then((r) => {
+        send({ type: "track.move", id, before: target.before, ...(target.into ? { into: target.into } : {}) }).then((r) => {
           if (!r.ok) onNotice(r.error);
         });
     };
@@ -422,6 +424,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
               { label: "Vocal Track", onSelect: () => send({ type: "track.add", kind: "vocal" }) },
               { label: "Bus", onSelect: () => send({ type: "track.add", kind: "bus" }) },
               { label: "Reverb Bus", onSelect: () => send({ type: "track.add", kind: "bus", effect: "reverb" }) },
+              { label: "Folder", onSelect: () => send({ type: "track.add", kind: "folder" }) },
               { separator: true },
               ...instrumentPresets.map((p) => ({
                 label: `Instrument: ${p.name}`,
@@ -512,14 +515,19 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
 
         <div className="arrange-headers" ref={headersRef} data-reordering={reorder !== null}>
           {tracks.map((track) => (
-            <div key={track.id} className="track-rows" data-track={track.id} data-dragging={reorder?.id === track.id}>
+            <div
+              key={track.id}
+              className="track-rows"
+              data-track={track.id}
+              data-dragging={reorder?.id === track.id || (!!reorder && track.parent === reorder.id)}
+            >
               <TrackHeader
                 track={track}
                 inputs={project.inputs}
                 onNotice={onNotice}
                 current={track.id === currentTrack}
                 onChoose={onChooseTrack}
-                order={trackOrder}
+                all={project.tracks}
                 onReorderStart={startReorder}
               />
               {track.automation.lanes
@@ -589,6 +597,14 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
             >
               {track.kind === "bus" && (
                 <span className="lane-note">Bus · tracks send here from the mixer (X)</span>
+              )}
+              {track.kind === "folder" && (
+                <FolderOverview
+                  inside={project.tracks.filter((t) => t.parent === track.id)}
+                  pxPerSecond={pxPerSecond}
+                  viewLeft={view.left}
+                  viewWidth={view.width}
+                />
               )}
               {(track.kind === "instrument" || track.kind === "vocal") && track.clips.length === 0 && (
                 // An empty instrument or vocal track says what to do next: one click makes a clip
@@ -710,6 +726,34 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
           <Playhead pxPerSecond={pxPerSecond} scroller={scroller} headerWidth={HEADER_WIDTH} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A folder's lane: its tracks' clips as thin bars, one row per track, in each track's colour (it
+    holds no clips of its own). Only what's on screen is drawn. */
+function FolderOverview({ inside, pxPerSecond, viewLeft, viewWidth }: {
+  inside: ProjectState["tracks"];
+  pxPerSecond: number;
+  viewLeft: number;
+  viewWidth: number;
+}) {
+  if (inside.length === 0) return <span className="lane-note">Empty folder · drag tracks onto it, or use a track's colour bar</span>;
+  const from = viewLeft / pxPerSecond - 1;
+  const to = (viewLeft + viewWidth) / pxPerSecond + 1;
+  return (
+    <div className="folder-overview" style={{ "--rows": inside.length } as React.CSSProperties} aria-hidden="true">
+      {inside.map((t, row) =>
+        t.clips
+          .filter((c) => c.start < to && c.start + c.length > from)
+          .map((c) => (
+            <span
+              key={c.id}
+              className="folder-overview-clip"
+              style={{ left: c.start * pxPerSecond, width: Math.max(2, c.length * pxPerSecond), "--row": row, "--clip-colour": t.colour } as React.CSSProperties}
+            />
+          )),
+      )}
     </div>
   );
 }

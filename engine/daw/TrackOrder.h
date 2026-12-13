@@ -16,15 +16,21 @@ namespace te = tracktion::engine;
 /** The colours the track header offers, as "#rrggbb". New tracks take them in turn. */
 const juce::StringArray& palette();
 
-/** Moves the track to just before `before`, or to the end when `before` is null. A move to where
-    the track already is changes nothing. Returns "" or what went wrong. */
-juce::String move (te::Edit&, te::AudioTrack& track, te::AudioTrack* before);
+/** Moves a track or a folder (with its tracks) to just before `before`, into `before`'s folder if
+    it is in one. With no `before`: to the end of `into` (a folder), or of the song. A move to where
+    the track already is changes nothing. Refused (returns what's wrong, changes nothing): a folder
+    into a folder, a bus into a folder. Returns "" when done. */
+juce::String move (te::Edit&, te::Track& track, te::Track* before, te::FolderTrack* into = nullptr);
+
+/** Why that move would be refused, or "" (checked by move() too; callers check it first to refuse
+    before starting an undo step). */
+juce::String problemWith (const te::Edit&, te::Track& track, te::Track* before, te::FolderTrack* into = nullptr);
 
 /** "#rrggbb" (or "rrggbb") as an opaque colour, or nothing if it isn't one. */
 std::optional<juce::Colour> parseColour (const juce::String& hex);
 
 /** Sets the track's colour from "#rrggbb" (or "rrggbb"). Returns "" or what went wrong. */
-juce::String setColour (te::AudioTrack&, const juce::String& hex);
+juce::String setColour (te::Track&, const juce::String& hex);
 
 /** The track's colour as "#rrggbb" (lower case). */
 juce::String colourOf (const te::Track&);

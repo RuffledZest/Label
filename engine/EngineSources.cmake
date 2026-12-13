@@ -15,6 +15,7 @@ set(LABEL_ENGINE_SOURCES
     daw/ClipEdits.cpp
     daw/Effects.cpp
     daw/Exporter.cpp
+    daw/Folders.cpp
     daw/Instruments.cpp
     daw/LatencyProbe.cpp
     daw/Markers.cpp

@@ -2,6 +2,12 @@
 
 ## Next release (not yet released)
 
+- **Folder tracks**: + Track > Folder, or "New Folder With This Track" on a track's colour bar.
+  A folder holds tracks and plays them through its own fader, pan, mute and solo (it has a strip
+  in the mixer too). Put tracks in by dragging them onto it, with Alt+Up/Down (they step into and
+  out of folders), or from the colour bar's menu. The arrow on the folder hides its tracks (they
+  still play) and its lane shows their clips at a glance. Unpack a folder to keep its tracks, or
+  delete it with them. Songs with folders need this version of Label to open.
 - **Track order and colour**: drag a track's header up or down to move the track (a line shows
   where it lands; Escape cancels), or press Alt+Up/Down on its name. Click the colour bar on a
   track's left edge to pick one of eight colours, or to move the track. The mixer and the saved

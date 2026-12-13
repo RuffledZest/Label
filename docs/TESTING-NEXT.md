@@ -4,6 +4,14 @@ Build first: `cmake --build --preset windows-debug`, then run
 `build\windows\engine\LabelApp_artefacts\Debug\Label.exe`. Test audio is in
 `C:\Users\Asus\Music\Label Test Audio`.
 
+## Arranging step 4b: folder tracks (13 Dec): try it
+
+- [ ] + Track > Folder. Drag a track's name onto the folder's lower half: it goes in. Alt+Up on the
+      track just below the folder also puts it in; Alt+Down takes it out again.
+- [ ] Play: pull the folder's fader down or press its M. Everything in it follows.
+- [ ] Click the arrow on the folder: its tracks hide but keep playing. Open the mixer (X).
+- [ ] Colour bar on the folder: Unpack Folder (Ctrl+Z puts it back). Save, reopen.
+
 ## Arranging step 4a: track order and colour (13 Dec): try it
 
 - [ ] Drag a track's header (its name) above another track: a blue line shows where it lands.
