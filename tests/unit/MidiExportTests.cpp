@@ -184,3 +184,73 @@ TEST_CASE ("MIDI export: markers become marker events on the conductor track")
         }
     CHECK (found == 1);
 }
+
+TEST_CASE ("MIDI export: controller lanes go with the notes; a trimmed clip starts with the value in effect")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    tempo::setBpm (edit, 0, 120.0); // 4/4: a beat is a quarter note, half a second
+
+    auto& keys = addTrack (edit, "instrument", "Keys");
+    auto& first = addClip (keys, 0, 8);
+    addNote (first, 60, 0, 1);
+    auto& seq = first.getSequence();
+    seq.addControllerEvent (tracktion::BeatPosition::fromBeats (0.0), 1, 10 << 7, nullptr);
+    seq.addControllerEvent (tracktion::BeatPosition::fromBeats (2.0), 1, 100 << 7, nullptr);
+    seq.addControllerEvent (tracktion::BeatPosition::fromBeats (9.0), 1, 50 << 7, nullptr);       // past the end: not heard
+    seq.addControllerEvent (tracktion::BeatPosition::fromBeats (1.0), te::MidiControllerEvent::pitchWheelType, 8192 - 4096, nullptr);
+    seq.addControllerEvent (tracktion::BeatPosition::fromBeats (0.0), te::MidiControllerEvent::programChangeType, 3 << 7, nullptr); // no lane: not exported
+
+    // Trimmed by 2 beats: its CC at content beat 1 is before what's heard, so it's sent at the start.
+    auto& second = addClip (keys, 8, 16);
+    second.setOffset (tracktion::TimeDuration::fromSeconds (1.0));
+    addNote (second, 62, 2, 1);
+    second.getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (1.0), 11, 30 << 7, nullptr);
+    second.getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (3.0), 11, 70 << 7, nullptr);
+
+    juce::String error;
+    const auto midi = midiexport::songToMidi (edit, error);
+    REQUIRE (midi.has_value());
+    const auto perQuarter = (double) midi->getTimeFormat();
+    juce::StringArray events;
+    for (int t = 0; t < midi->getNumTracks(); ++t)
+        for (auto* e : *midi->getTrack (t))
+        {
+            const auto beat = juce::String (e->message.getTimeStamp() / perQuarter, 2);
+            if (e->message.isController())
+                events.add ("cc" + juce::String (e->message.getControllerNumber()) + "=" + juce::String (e->message.getControllerValue()) + "@" + beat);
+            else if (e->message.isPitchWheel())
+                events.add ("bend=" + juce::String (e->message.getPitchWheelValue() - 8192) + "@" + beat);
+            else if (e->message.isProgramChange())
+                events.add ("program@" + beat);
+        }
+
+    CHECK (events.joinIntoString (" ") == "cc1=10@0.00 bend=-4096@1.00 cc1=100@2.00 cc11=30@8.00 cc11=70@9.00");
+}
+
+TEST_CASE ("MIDI export: an event right at a trimmed clip's start wins over the one before it, and comes before its notes")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    tempo::setBpm (edit, 0, 120.0);
+
+    auto& keys = addTrack (edit, "instrument", "Keys");
+    auto& clip = addClip (keys, 0, 8);
+    clip.setOffset (tracktion::TimeDuration::fromSeconds (1.0)); // trimmed by 2 beats
+    addNote (clip, 60, 2, 1);                                    // starts right where the clip does
+    clip.getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (0.0), 1, 0, nullptr);
+    clip.getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (2.0), 1, 127 << 7, nullptr);
+
+    juce::String error;
+    const auto midi = midiexport::songToMidi (edit, error);
+    REQUIRE (midi.has_value());
+    juce::StringArray order;
+    for (int t = 0; t < midi->getNumTracks(); ++t)
+        for (auto* e : *midi->getTrack (t))
+            if (e->message.isController())
+                order.add ("cc" + juce::String (e->message.getControllerNumber()) + "=" + juce::String (e->message.getControllerValue()));
+            else if (e->message.isNoteOn())
+                order.add ("on");
+
+    CHECK (order.joinIntoString (" ") == "cc1=127 on");
+}

@@ -7,6 +7,7 @@
 #include "daw/Sends.h"
 #include "daw/SongEnd.h"
 #include "daw/ClipEdits.h"
+#include "daw/Controllers.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
 #include "daw/TrackOrder.h"
@@ -2949,7 +2950,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             beginEdit (c["action"].isString() ? c["action"].toString() : juce::String ("Edit Notes"));
             auto& um = undo();
             auto& sequence = midi->getSequence();
-            sequence.clear (&um);
+            sequence.removeAllNotes (&um); // only the notes: the clip's controller lanes stay
 
             if (auto* notes = c["notes"].getArray())
             {
@@ -2977,6 +2978,25 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 const auto position = midi->getPosition();
                 midi->setPosition ({ { position.getStart(), tracktion::TimeDuration::fromSeconds (length) }, position.getOffset() });
             }
+
+            return reply (ok());
+        }
+
+        if (type == "clip.setControllers")
+        {
+            // One controller lane (a CC or pitch bend) replaced in one undo step.
+            auto* midi = dynamic_cast<te::MidiClip*> (clip);
+
+            if (midi == nullptr)
+                return reply (fail ("Only MIDI clips have controller lanes."));
+
+            const auto lane = c["lane"].toString();
+            if (const auto error = controllers::check (lane, c["points"]); error.isNotEmpty())
+                return reply (fail (error)); // before the undo step: a refused edit leaves none
+
+            beginEdit (c["action"].isString() ? c["action"].toString() : juce::String ("Edit Controller"));
+            if (const auto error = controllers::setLane (*midi, lane, c["points"], &undo()); error.isNotEmpty())
+                return reply (fail (error));
 
             return reply (ok());
         }
@@ -4262,6 +4282,10 @@ juce::var Session::snapshot()
                                              { "length", pos.getLength().inSeconds() },
                                              { "offset", pos.getOffset().inSeconds() },
                                              { "notes", notes } });
+
+                // Controller lanes (CCs, pitch bend), when the clip has any.
+                if (const auto lanes = controllers::toJson (*midi); ! lanes.isVoid())
+                    description.getDynamicObject()->setProperty ("controllers", lanes);
 
                 if (vocal)
                 {

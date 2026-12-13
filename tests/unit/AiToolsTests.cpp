@@ -372,6 +372,27 @@ TEST_CASE ("AI tools: analyze_clip and duplicate_bars")
     CHECK (runner.made().contains (d["copied"][0]["clip_id"].toString()));
 
     CHECK_FALSE ((bool) runner.run ("duplicate_bars", json (R"({ "from_bar": 7, "to_bar": 8, "to": 9 })"))["ok"]);
+
+    // Controller lanes go with the notes. c1 starts at beat 4 (bar 2): its mod wheel events are at
+    // song beats 4, 7 and 9; a second note at song beat 8.5 puts notes in bar 3 too.
+    auto& c1 = session.song["tracks"][0]["clips"][0];
+    c1.getDynamicObject()->setProperty ("controllers", json (R"({ "cc1": [0, 10, 3, 90, 5, 30] })"));
+    c1["notes"].getArray()->add (json (R"({ "pitch": 64, "start": 4.5, "length": 1, "velocity": 90 })"));
+    const auto lane = [&]
+    {
+        for (int i = session.sent.size(); --i >= 0;)
+            if (session.sent[i]["type"].toString() == "clip.setControllers")
+                return session.sent[i];
+        return juce::var();
+    };
+
+    REQUIRE ((bool) runner.run ("duplicate_bars", json (R"({ "from_bar": 2, "to_bar": 2, "to": 5, "track_ids": ["t1"] })"))["ok"]);
+    CHECK (lane()["lane"].toString() == "cc1");
+    CHECK (juce::JSON::toString (lane()["points"], true) == "[0.0, 10.0, 3.0, 90.0]");
+
+    // Bar 3 starts after the 90 at song beat 7: the copy starts with it, then the 30 at beat 9.
+    REQUIRE ((bool) runner.run ("duplicate_bars", json (R"({ "from_bar": 3, "to_bar": 3, "to": 6, "track_ids": ["t1"] })"))["ok"]);
+    CHECK (juce::JSON::toString (lane()["points"], true) == "[0.0, 90.0, 1.0, 30.0]");
 }
 
 TEST_CASE ("AI harness: the context tells the AI the song, the key, chords by bar, and what the user is looking at")

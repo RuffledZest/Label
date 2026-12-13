@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <initializer_list>
+#include <map>
 #include <utility>
 
 namespace label::ai
@@ -1050,12 +1051,32 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                 if (t["kind"].toString() != "instrument" && t["kind"].toString() != "vocal")
                     continue;
 
-                // The notes starting in the range, from every MIDI clip, in beats from the range's start.
+                // The notes starting in the range, from every MIDI clip, in beats from the range's start;
+                // and the controller lanes there (CCs, pitch bend), each starting with the value in
+                // effect at the range's start.
                 juce::Array<juce::var> copied;
+                std::map<juce::String, std::map<double, double>> lanes;          // lane -> beat -> value
+                std::map<juce::String, std::pair<double, double>> lanesBefore;   // lane -> latest before the range
                 if (auto* clips = t["clips"].getArray())
                     for (const auto& c : *clips)
                     {
                         const auto clipStart = time.beatAt ((double) c["start"]);
+                        if (auto* object = c["controllers"].getDynamicObject())
+                            for (const auto& [lane, flat] : object->getProperties())
+                                if (auto* values = flat.getArray())
+                                    for (int i = 0; i + 1 < values->size(); i += 2)
+                                    {
+                                        const auto beat = clipStart + (double) (*values)[i];
+                                        const auto value = (double) (*values)[i + 1];
+                                        if (beat >= rangeStart - 1.0e-9 && beat < rangeEnd - 1.0e-9)
+                                            lanes[lane.toString()][std::round ((beat - rangeStart) * 1.0e6) / 1.0e6] = value;
+                                        else if (beat < rangeStart - 1.0e-9)
+                                        {
+                                            auto found = lanesBefore.find (lane.toString());
+                                            if (found == lanesBefore.end() || beat >= found->second.first)
+                                                lanesBefore[lane.toString()] = { beat, value };
+                                        }
+                                    }
                         for (auto n : copyNotes (c))
                         {
                             const auto start = clipStart + (double) n["start"];
@@ -1075,6 +1096,20 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                                                 { "length", time.secondsIn (destStart, rangeEnd - rangeStart) } }))["id"].toString();
                 madeIds.add (id);
                 call (object ({ { "type", "clip.setNotes" }, { "id", id }, { "notes", copied }, { "action", "AI: Duplicate" } }));
+
+                for (const auto& [lane, before] : lanesBefore)
+                    if (lanes[lane].count (0.0) == 0)
+                        lanes[lane][0.0] = before.second;
+                for (const auto& [lane, events] : lanes)
+                {
+                    juce::Array<juce::var> flat;
+                    for (const auto& [beat, value] : events)
+                    {
+                        flat.add (beat);
+                        flat.add (value);
+                    }
+                    call (object ({ { "type", "clip.setControllers" }, { "id", id }, { "lane", lane }, { "points", flat }, { "action", "AI: Duplicate" } }));
+                }
                 made.add (object ({ { "track", t["name"] }, { "clip_id", id }, { "notes", copied.size() } }));
             }
 

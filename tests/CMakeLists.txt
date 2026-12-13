@@ -31,6 +31,7 @@ target_sources(LabelTests PRIVATE
     unit/SongEndTests.cpp
     unit/ClipEditsTests.cpp
     unit/RenderJobTests.cpp
+    unit/ControllersTests.cpp
     unit/TestVoice.cpp
     unit/DiffSingerInputsTests.cpp
     unit/DiffSingerVoiceTests.cpp
