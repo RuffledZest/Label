@@ -20,6 +20,7 @@
 #include "vocal/core/VoiceTerms.h"
 #include "vocal/core/ScoreImport.h"
 #include "daw/MidiInput.h"
+#include "daw/Templates.h"
 #include "daw/MidiTakes.h"
 #include "daw/LatencyProbe.h"
 #include "vocal/core/LiveTone.h"
@@ -1042,6 +1043,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (hasUnsavedChanges() && ! (bool) c["discardChanges"])
             return reply (fail ("The current song has unsaved changes.", "unsaved"));
 
+        if (type == "project.new" && c["template"].isString())
+            return reply (newFromTemplate (c["template"].toString()));
+
         if (type == "project.new")
         {
             recovery::clear();
@@ -1052,6 +1056,50 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (openSong (juce::File (c["path"].toString())));
 
         return chooseAndOpen (std::move (reply));
+    }
+
+    // ---- Templates (arranging step 7b, daw/Templates) --------------------------
+    if (type == "template.list")
+    {
+        juce::Array<juce::var> list;
+        for (const auto& t : templates::builtIns())
+            list.add (object ({ { "id", t.id }, { "name", t.name }, { "description", t.description }, { "builtIn", true } }));
+        for (const auto& bundle : templates::userTemplates())
+            list.add (object ({ { "id", "user:" + bundle.getFileNameWithoutExtension() }, { "name", bundle.getFileNameWithoutExtension() },
+                                { "description", juce::String() }, { "builtIn", false } }));
+        return reply (ok ({ { "templates", list } }));
+    }
+
+    if (type == "template.save")
+    {
+        const auto name = templates::cleanName (c["name"].toString());
+        if (name.isEmpty())
+            return reply (fail ("Give the template a name."));
+
+        const auto bundle = templates::bundleFor ("user:" + name);
+        if (bundle.exists())
+        {
+            if (! (bool) c["overwrite"])
+                return reply (fail ("A template named " + name + " already exists.", "exists"));
+            if (! bundle.deleteRecursively())
+                return reply (fail ("Couldn't replace the template " + name + "."));
+        }
+
+        templates::folder().createDirectory();
+        if (auto result = project->saveAsTemplate (bundle); result.failed())
+            return reply (fail (result.getErrorMessage()));
+
+        return reply (ok ({ { "id", "user:" + name } }));
+    }
+
+    if (type == "template.delete")
+    {
+        const auto bundle = templates::bundleFor (c["id"].toString());
+        if (! bundle.isDirectory())
+            return reply (fail ("That template no longer exists."));
+        if (! bundle.deleteRecursively())
+            return reply (fail ("Couldn't delete the template."));
+        return reply (ok());
     }
 
     if (type == "project.save")
@@ -4544,6 +4592,43 @@ juce::var Session::snapshot()
                      { "tracks", tracks } });
 }
 
+juce::var Session::newFromTemplate (const juce::String& id)
+{
+    if (const auto* builtIn = templates::findBuiltIn (id))
+    {
+        recovery::clear();
+        auto result = openProject (Project::createUntitled (daw.getEngine()));
+        if (! (bool) result["ok"])
+            return result;
+
+        // Its tracks, made as the + Track menu makes them (a vocal track takes the last voice used).
+        for (const auto& track : builtIn->tracks)
+            handle ("track.add", object ({ { "type", "track.add" }, { "kind", track.kind }, { "preset", track.preset } }), [] (juce::var) {});
+
+        // A new song: nothing to undo yet. Cleared once the song has settled (handleAsyncUpdate):
+        // what settling writes (the song's end, new plugins) would otherwise be a step of its own.
+        clearHistoryWhenSettled = true;
+        triggerAsyncUpdate();
+        return result;
+    }
+
+    const auto bundle = templates::bundleFor (id);
+    if (! bundle.isDirectory())
+        return fail ("That template no longer exists.");
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto made = Project::createFromTemplate (daw.getEngine(), bundle, error, warnings);
+    if (made == nullptr)
+        return fail (error);
+
+    recovery::clear();
+    auto result = openProject (std::move (made));
+    if ((bool) result["ok"] && ! warnings.isEmpty())
+        result.getDynamicObject()->setProperty ("warnings", juce::var (warnings));
+    return result;
+}
+
 bool Session::hasUnsavedChanges()
 {
     // Stem renders mute bus senders for a while; that isn't the user changing the song.
@@ -4620,6 +4705,9 @@ void Session::handleAsyncUpdate()
     updateVocals();
     songend::sync (project->getEdit());
     syncClipEdits();
+
+    if (std::exchange (clearHistoryWhenSettled, false))
+        (void) project->forgetHistory();
 
     const auto state = snapshot();
     const auto text = juce::JSON::toString (state, true);

@@ -27,6 +27,11 @@ public:
     static std::unique_ptr<Project> open (te::Engine&, const juce::File& bundle, juce::String& error,
                                           juce::StringArray& warnings, const juce::var* projectJson = nullptr);
 
+    /** A new untitled song made from a template (a bundle saved by saveAsTemplate): the template
+        is copied, audio included, so the song's saves never touch it. */
+    static std::unique_ptr<Project> createFromTemplate (te::Engine&, const juce::File& templateBundle, juce::String& error,
+                                                        juce::StringArray& warnings);
+
     ~Project();
 
     te::Edit& getEdit() noexcept                    { return *edit; }
@@ -39,11 +44,23 @@ public:
     /** The project as project.json content. */
     juce::var toJson();
 
+    /** Starts the undo history afresh (a song just opened or made from a template). What Tracktion
+        and the plugins still do to a new song by themselves happens first, without undo: the track
+        list's tidy-up sort (Tracktion sorts after tracks are added, later, through the undo
+        manager) and the plugins' first write of their parameters. Otherwise those became the song's
+        first undo step, a nameless one, with Ctrl+Z live straight after opening. Returns the song
+        as project.json content. */
+    juce::var forgetHistory();
+
     /** True if the song differs from what was last saved (or it was never saved). */
     bool hasUnsavedChanges();
 
     juce::Result save();
     juce::Result saveAs (const juce::File& newBundle);
+
+    /** Writes the song as it is now, audio included, to a new bundle that isn't this song's (a
+        template); the song stays where it is, unsaved changes and all. Fails if it exists. */
+    juce::Result saveAsTemplate (const juce::File& templateBundle);
 
     /** Copies each file into audio/ and adds it as a clip. With no target track,
         each file gets a new track named after it. Returns the clips created.

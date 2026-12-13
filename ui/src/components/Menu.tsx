@@ -46,7 +46,8 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
         bottom: up ? window.innerHeight - button.top + 4 : "auto",
         left: alignRight ? "auto" : button.left,
         right: alignRight ? window.innerWidth - button.right : "auto",
-        maxHeight: `min(26rem, ${Math.max(120, up ? above : below)}px)`,
+        // As tall as the room allows: the File menu outgrew a fixed 26rem and hid About below a scroll.
+        maxHeight: `${Math.max(120, up ? above : below)}px`,
       },
     });
   }, [open, alignRight]);

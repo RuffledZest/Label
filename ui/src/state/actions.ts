@@ -21,6 +21,8 @@ type Deps = {
   openPlugins: () => void;
   openShortcuts: () => void;
   openHistory: () => void;
+  openTemplates: () => void;
+  openSaveTemplate: () => void;
   openAbout: () => void;
   openCredits: () => void;
   toggleMusicalTyping: () => void;
@@ -43,6 +45,10 @@ export function useActions(deps: Deps) {
 
     return {
       newSong: () => d().switchSong({ type: "project.new" }),
+      newFromTemplate: () => d().openTemplates(),
+      /** Starts a song from template `id` (asks about unsaved changes first). */
+      startFromTemplate: (id: string) => d().switchSong({ type: "project.new", template: id }),
+      saveAsTemplate: () => d().openSaveTemplate(),
       open: () => d().switchSong({ type: "project.open" }),
       save: () => run({ type: "project.save" }),
       saveAs: () => run({ type: "project.saveAs" }),

@@ -121,6 +121,13 @@ decisions at the end were taken on 12 Dec 2026.
    marked and undone ones stay dimmed until a new edit replaces them. A click goes back or forward
    to just after that step (edit.jump: several undos or redos at once). The song state carries
    history { undo (newest 100), redo, earlier }. Next: 7b templates, 7c key-command editor.*
+   *7b built 13 Dec (branch pc/arrange-templates, daw/Templates, ui/src/templates): File → New
+   from Template… and the empty song's chips start a song from a built-in template (Song: vocal,
+   keys, bass, pad; Vocal only; Instrumental: keys, bass, lead, pad) or one of the user's own.
+   File → Save as Template… saves the song as it is, audio included, as a .label bundle in Label's
+   local app-data Templates folder (the song itself stays put); a new song from it is an untitled
+   copy, so its saves never touch the template. template.list / save (code "exists" unless
+   overwrite) / delete; project.new { template }. Next: track templates, then 7c.*
 8. **Done when:** a song arranged from scratch uses each of the above. Two sections are
    rearranged with sections, and a part is comped with fades. The result plays, exports and
    reopens the same. Every format change ships a migration, with golden audio for fades and gain.

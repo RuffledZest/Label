@@ -24,7 +24,15 @@ export type Command =
   | { type: "app.quit"; save: boolean }
   // Project. Commands without a path open a native file dialog.
   | { type: "project.state" }
-  | { type: "project.new"; discardChanges?: boolean }
+  /** template: start from a template (template.list's id) instead of an empty song. */
+  | { type: "project.new"; discardChanges?: boolean; template?: string }
+  /** Song templates: the built-in ones, then the user's own (saved with template.save). */
+  | { type: "template.list" }
+  /** Saves the song as it is now, audio included, as the user's template `name`. A name in use
+      fails with code "exists" unless overwrite is set. The song itself is unchanged. */
+  | { type: "template.save"; name: string; overwrite?: boolean }
+  /** Deletes one of the user's templates (built-in ones can't be). */
+  | { type: "template.delete"; id: string }
   | { type: "project.open"; path?: string; discardChanges?: boolean }
   | { type: "project.save" }
   | { type: "project.saveAs"; path?: string }
@@ -763,6 +771,9 @@ export type VoiceTerms = {
   read: boolean;
 };
 
+/** A song template: built in ("song", "vocal", "instrumental") or the user's ("user:<name>"). */
+export type SongTemplate = { id: string; name: string; description: string; builtIn: boolean };
+
 export type UndoHistory = { undo: string[]; redo: string[]; earlier: number };
 
 export type MidiRecordingMode = "merge" | "replace";
@@ -778,6 +789,8 @@ export type MidiDevices = { devices: string[]; keyboards: { id: string; name: st
 
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
+  "template.list": { templates: SongTemplate[] };
+  "template.save": { id: string };
   "voice.terms": VoiceTerms;
   "midi.devices": MidiDevices;
   "midi.setDeviceEnabled": MidiDevices;
@@ -863,8 +876,9 @@ export type Reply<T extends Command["type"]> =
   | ({ ok: true } & ReplyPayload<T>)
   /** code: "unsaved" (asks first), "noInput" (no microphone/input to record from),
       "nothingArmed" (record pressed with no armed track), "noRange" (punch without a range),
-      "rangeTooShort" (loop recording over a range under 2 s). */
-  | { ok: false; error: string; code?: "unsaved" | "noInput" | "nothingArmed" | "noRange" | "rangeTooShort" };
+      "rangeTooShort" (loop recording over a range under 2 s), "exists" (template.save: the name
+      is taken). */
+  | { ok: false; error: string; code?: "unsaved" | "noInput" | "nothingArmed" | "noRange" | "rangeTooShort" | "exists" };
 
 /** Events the engine pushes to the UI. */
 export type Events = {

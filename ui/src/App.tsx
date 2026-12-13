@@ -14,6 +14,7 @@ import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { requestZoom } from "./arrange/zoom";
 import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
+import { SaveTemplateDialog, TemplatesDialog } from "./templates/TemplatesDialog";
 import { AboutDialog, type AppIdentity } from "./help/AboutDialog";
 import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
@@ -56,6 +57,10 @@ export function App() {
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const [historyOpen, setHistoryOpen] = useState(false);
   const openHistory = useCallback(() => setHistoryOpen(true), []);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const openTemplates = useCallback(() => setTemplatesOpen(true), []);
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const openSaveTemplate = useCallback(() => setSaveTemplateOpen(true), []);
   const [aboutOpen, setAboutOpen] = useState(false);
   const openAbout = useCallback(() => setAboutOpen(true), []);
   const [identity, setIdentity] = useState<AppIdentity | null>(null);
@@ -99,7 +104,7 @@ export function App() {
     setSettingsTab("midi");
     setSettingsOpen(true);
   }, []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openHistory, openAbout, openCredits, toggleMusicalTyping });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -175,6 +180,7 @@ export function App() {
         instrumentPlugins={knownPlugins.filter((p) => p.instrument)}
         onImport={actions.importAudio}
         onOpenSong={actions.open}
+        onStartFromTemplate={actions.startFromTemplate}
         onOpenEditor={(id) => {
           setSelection([id]);
           setMixerOpen(false);
@@ -258,6 +264,26 @@ export function App() {
 
       {settingsOpen && <AudioSettings initialTab={settingsTab} onClose={() => setSettingsOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
+      {templatesOpen && (
+        <TemplatesDialog
+          onChoose={(id) => {
+            setTemplatesOpen(false);
+            actions.startFromTemplate(id);
+          }}
+          onClose={() => setTemplatesOpen(false)}
+          onError={setNotice}
+        />
+      )}
+      {saveTemplateOpen && project && (
+        <SaveTemplateDialog
+          suggestedName={project.untitled ? "" : project.name}
+          onClose={() => setSaveTemplateOpen(false)}
+          onDone={(message) => {
+            setSaveTemplateOpen(false);
+            setNotice(message);
+          }}
+        />
+      )}
       {historyOpen && project && <HistoryDialog history={project.history} onClose={() => setHistoryOpen(false)} onError={setNotice} />}
       {aboutOpen && <AboutDialog app={identity} onClose={() => setAboutOpen(false)} onNotice={setNotice} />}
       {pluginsOpen && <PluginsDialog plugins={knownPlugins} onPluginsChanged={setKnownPlugins} onClose={() => setPluginsOpen(false)} />}

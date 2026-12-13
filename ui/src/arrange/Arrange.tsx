@@ -52,6 +52,8 @@ type Props = {
   onOpenEditor: (clipId: string) => void;
   onImport: () => void;
   onOpenSong: () => void;
+  /** Starts a new song from a template (the empty song's template chips). */
+  onStartFromTemplate: (id: string) => void;
 };
 
 type DropTarget = { trackIndex: number; time: number };
@@ -61,7 +63,7 @@ type Marquee = { x0: number; y0: number; x1: number; y1: number; base: string[];
 
 const MAGNET_PX = 10; // a dragged edge this close to another clip's edge sticks to it
 
-export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong }: Props) {
+export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong, onStartFromTemplate }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
   const [view, setView] = useState({ left: 0, width: 800 });
@@ -753,7 +755,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
         <div className="arrange-footer" data-drop={drop?.trackIndex === tracks.length}>
           {tracks.length === 0 ? (
             <div className="empty-song-place" style={{ left: Math.max(0, view.left), width: view.width > 0 ? view.width : undefined }}>
-              <EmptySong presets={instrumentPresets} onImport={onImport} onOpen={onOpenSong} onNotice={onNotice} />
+              <EmptySong presets={instrumentPresets} onImport={onImport} onOpen={onOpenSong} onTemplate={onStartFromTemplate} onNotice={onNotice} />
             </div>
           ) : (
             <p className="drop-hint" style={{ left: Math.max(0, view.left) + 16 }}>

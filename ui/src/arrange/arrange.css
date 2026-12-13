@@ -847,6 +847,16 @@
   font-weight: 600;
 }
 
+.empty-song-templates {
+  margin-top: 1rem;
+}
+
+.empty-song-templates h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 .empty-song-option p {
   margin: 0.125rem 0 0.75rem;
   font-size: 0.8125rem;

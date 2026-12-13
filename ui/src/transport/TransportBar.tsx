@@ -31,10 +31,12 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
           label="File"
           items={[
             { label: "New Song", shortcut: "Ctrl+N", onSelect: actions.newSong },
+            { label: "New from Template…", onSelect: actions.newFromTemplate },
             { label: "Open Song…", shortcut: "Ctrl+O", onSelect: actions.open },
             { separator: true },
             { label: "Save", shortcut: "Ctrl+S", onSelect: actions.save },
             { label: "Save As…", shortcut: "Ctrl+Shift+S", onSelect: actions.saveAs },
+            { label: "Save as Template…", onSelect: actions.saveAsTemplate },
             { separator: true },
             { label: "Import…", shortcut: "Ctrl+I", onSelect: actions.importAudio },
             { label: "Export…", shortcut: "Ctrl+E", onSelect: actions.exportSong },
