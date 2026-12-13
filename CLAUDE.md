@@ -96,6 +96,25 @@ The owner's own checklist of things to try: docs/TESTING-NEXT.md.
   per-user; checks every staged file and DLL). In PowerShell, quote MSBuild's `'-m:1'` and use
   `Get-ChildItem "dir\*" -Exclude` (without `\*`, -Exclude silently copies nothing).
 
+## Rules and the checks that enforce them
+A rule with a check can't be broken quietly; a new check must first fail on the real mistake it
+guards against, on every OS it runs on. Rules marked "prose" have no check yet: add one when it
+fits (a type, a lint, a test, a script) and move the rule here.
+
+| Rule | Enforced by |
+| --- | --- |
+| Engine .cpp files are listed once for the app and the tests | `engine/EngineSources.cmake` (one list) |
+| Never build with MSBuild's `-m` on the laptop | `Directory.Build.props/.targets` refuse it |
+| Every project.json format change ships a migration | `format::migrate` fails short of `currentVersion`; tests/unit/ProjectFormatTests |
+| Commits, trailers and PRs use the noreply address | `.githooks` (core.hooksPath), `tools/check-emails.sh` |
+| The shortcut sheet lists every key App.tsx handles | `tests/ui/shortcuts.test.ts` |
+| A concise `useEffect` only sets state, subscribes or returns a cleanup | `tests/ui/effects.test.ts` (#114) |
+| Vocal renders don't change silently | golden audio in tests/golden (unit tests) |
+| Dependency patches still apply | the root CMakeLists stops naming the patch |
+| The unit-test engine behaves as the app's | shared functions (`Exporter::sendsWhileMuted`, `instruments::newClipCreated`); otherwise prose |
+| Audio thread: no allocation, locks, file I/O or UI calls | prose |
+| A feature's e2e suite is mapped in tools/verify.mjs | prose (verify falls back to smoke suites) |
+
 ## Rules learned (details and dates in docs/history.md)
 Threads and JUCE
 - Never call JUCE file methods on a juce::File (or its String) shared across threads: Windows text
