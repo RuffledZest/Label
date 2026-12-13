@@ -322,6 +322,9 @@ private:
     std::unique_ptr<ai::AgentPipe> agentPipe;
     static juce::File mcpHelper();
     bool wasPlaying = false;
+    /** The position the last tick showed: a stopped playhead moved by anyone but the UI (the AI,
+        LabelMCP) gets one tick, so the UI shows it there. */
+    double lastTickPosition = -1.0;
 
     te::LevelMeasurer::Client meterClient;
     juce::WeakReference<te::LevelMeasurer> meteredLevels;

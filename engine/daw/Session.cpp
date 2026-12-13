@@ -5035,8 +5035,13 @@ juce::var Session::tick()
     // A note came in on a MIDI keyboard or musical typing since the last tick (the MIDI light).
     const auto midiIn = midiActivityMeter.get() != nullptr && midiActivity.getAndClearMidiLevel().dB > -99.0f;
 
-    if (! playing && ! wasPlaying && ! audible && ! midiIn && recordingTakes.empty())
+    const auto position = transport.getPosition().inSeconds();
+    const auto moved = std::abs (position - lastTickPosition) > 1.0e-6;
+
+    if (! playing && ! wasPlaying && ! audible && ! midiIn && recordingTakes.empty() && ! moved)
         return {};
+
+    lastTickPosition = position;
 
     if (wasPlaying && ! playing)
     {
@@ -5052,7 +5057,7 @@ juce::var Session::tick()
                      { "recording", transport.isRecording() },
                      { "takes", liveTakes() },
                      { "levels", trackLevels() },
-                     { "position", transport.getPosition().inSeconds() },
+                     { "position", position },
                      { "midiIn", midiIn },
                      { "peakDb", juce::Array<juce::var> { juce::jmax (meterFloorDb, left), juce::jmax (meterFloorDb, right) } } });
 }

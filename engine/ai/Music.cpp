@@ -159,11 +159,13 @@ int moveByScaleSteps (int pitch, int steps, const Key& key)
     return p;
 }
 
-double quantize (double start, double grid, double strength)
+double quantize (double start, double grid, double strength, double swing)
 {
     if (grid <= 0)
         return start;
-    const auto target = std::round (start / grid) * grid;
+    const auto line = std::round (start / grid);
+    const auto late = std::fmod (std::abs (line), 2.0) == 1.0 ? grid * juce::jlimit (0.0, 1.0, swing) / 3.0 : 0.0;
+    const auto target = line * grid + late;
     return start + (target - start) * juce::jlimit (0.0, 1.0, strength);
 }
 

@@ -92,7 +92,7 @@ const map = [
   [/engine\/daw\/(MidiInput|MidiCapture)|ui\/src\/transport\/(MusicalTyping|MidiActivity|typingKeys)|ui\/src\/settings\/MidiSettings/,
     ["midi-input-test", "midi-capture-test", "midi-record-modes-test", "midi-devices-test", "midi-activity-test", "midi-sustain-test"]],
   [/engine\/daw\/LatencyProbe/, ["midi-latency-test"]],
-  [/ui\/src\/pianoroll|ui\/src\/arrange\/notes/, ["pianoroll-test", "midi-quantise-test"]],
+  [/ui\/src\/pianoroll|ui\/src\/arrange\/notes/, ["pianoroll-test", "midi-quantise-test", "notes-test"]],
   [/engine\/daw\/Vocals|engine\/vocal\/(?!diffsinger)|engine\/voicehost|ui\/src\/vocal/, ["vocal-test", "m4-editor-test", "vocal-pro-test", "lyrics-sheet-test", "clip-voice-test", "english-test", "voice-terms-test"]],
   [/diffsinger|engine\/vocal\/onnx/i, ["diffsinger-voice-test"]],
   [/engine\/ai|ui\/src\/assistant/, aiSuites],
