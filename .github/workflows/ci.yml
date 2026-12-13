@@ -65,7 +65,8 @@ jobs:
       # compiles only what did. Each run saves the cache; pull requests start from main's.
       # ccache on Linux and macOS; sccache on Windows, which builds with Ninja and MSVC for it
       # (Visual Studio's own generator can't use a compiler launcher). Debug info goes into the
-      # objects there (/Z7, the ci-windows preset): a shared .pdb can't be cached.
+      # objects there (/Z7, the ci-windows preset): a shared .pdb can't be cached. JUCE adds /Zi
+      # unless policy CMP0141 is on in its own folder, so the preset turns it on by default.
       - name: Compiler cache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
