@@ -61,6 +61,16 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ninja
 
+      # Compiler cache (Linux, macOS): most of a build is JUCE and Tracktion, which rarely change,
+      # so a run compiles only what did. Each run saves the cache; pull requests start from main's.
+      # (Windows builds with Visual Studio's generator, which can't use a compiler cache.)
+      - name: Compiler cache
+        if: runner.os != 'Windows'
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ matrix.name }}
+          max-size: 2G
+
       - name: WebView2 SDK (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -72,6 +82,9 @@ jobs:
 
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ${{ runner.os != 'Windows' && 'ccache' || '' }}
+          CMAKE_CXX_COMPILER_LAUNCHER: ${{ runner.os != 'Windows' && 'ccache' || '' }}
 
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }} --parallel
