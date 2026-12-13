@@ -33,7 +33,7 @@ struct Span
 };
 
 /** After deleting these spans: what came after each moves up by its length (later ones first, so
-    each shift is measured in the song as it was). */
+    each shift is measured in the song as it was; overlapping spans on a track close as one). */
 void closeGaps (std::vector<Span>, juce::UndoManager*);
 
 } // namespace label::ripple

@@ -47,11 +47,28 @@ void shift (te::AudioTrack& track, double from, double by, const std::set<juce::
 
 void closeGaps (std::vector<Span> spans, juce::UndoManager* um)
 {
-    std::sort (spans.begin(), spans.end(), [] (const Span& a, const Span& b) { return a.start > b.start; });
+    // Overlapping or touching spans on a track close as one (their union), or what follows would
+    // move by the overlap twice.
+    std::sort (spans.begin(), spans.end(), [] (const Span& a, const Span& b)
+               { return a.track != b.track ? a.track < b.track : a.start < b.start; });
 
+    std::vector<Span> merged;
     for (const auto& s : spans)
-        if (s.track != nullptr && s.end > s.start)
-            shift (*s.track, s.end, -(s.end - s.start), {}, um);
+    {
+        if (s.track == nullptr || s.end <= s.start)
+            continue;
+
+        if (! merged.empty() && merged.back().track == s.track && s.start <= merged.back().end + epsilon)
+            merged.back().end = juce::jmax (merged.back().end, s.end);
+        else
+            merged.push_back (s);
+    }
+
+    // Later ones first, so each shift is measured in the song as it was.
+    std::sort (merged.begin(), merged.end(), [] (const Span& a, const Span& b) { return a.start > b.start; });
+
+    for (const auto& s : merged)
+        shift (*s.track, s.end, -(s.end - s.start), {}, um);
 }
 
 } // namespace label::ripple

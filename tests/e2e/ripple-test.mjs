@@ -81,6 +81,13 @@ await shot(app, "1-ripple-on");
 
 // ---- Moving a clip takes what follows along ----------------------------------------------------------------
 const first = await idAt(0);
+// Zoomed in enough for the clips' trim handles (an earlier suite may have zoomed out).
+for (let i = 0; i < 12 && (await clipRect(first)).width < 160; i++)
+  await app.evaluate(`document.querySelector('button[aria-label="Zoom in"]')?.click(); true`), await sleep(150);
+for (let i = 0; i < 12 && (await clipRect(first)).width > 320; i++)
+  await app.evaluate(`document.querySelector('button[aria-label="Zoom out"]')?.click(); true`), await sleep(150);
+await app.evaluate(`document.querySelector(".arrange").scrollLeft = 0; true`); // zooming keeps the middle in place
+await sleep(300);
 const r = await clipRect(first);
 const pps = r.width / 2;
 await drag(r.left + r.width / 2, r.top + r.height / 2, r.left + r.width / 2 + 2 * pps, r.top + r.height / 2);
@@ -131,6 +138,28 @@ await waitFor(async () => {
 });
 const fine = (await state()).tracks.find((t) => t.name === "Lead").clips.map((c) => c.start).sort((a, b) => a - b)[0];
 check("Alt+← nudges it 10 ms earlier", Math.abs(fine - (afterStep - 0.01)) < 0.001, String(fine));
+
+// ---- With the piano roll open, the arrows are the editor's, not a nudge ---------------------------------------
+{
+  const startsNow = (await state()).tracks.find((t) => t.name === "Lead").clips.map((c) => c.start).sort((a, b) => a - b);
+  const c = await clipRect((await state()).tracks.find((t) => t.name === "Lead").clips.sort((a, b) => a.start - b.start)[0].id);
+  await mouse("mousePressed", c.left + c.width / 2, c.top + c.height / 2, 1);
+  await mouse("mouseReleased", c.left + c.width / 2, c.top + c.height / 2, 0);
+  await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x: c.left + c.width / 2, y: c.top + c.height / 2, button: "left", buttons: 1, clickCount: 2 });
+  await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: c.left + c.width / 2, y: c.top + c.height / 2, button: "left", buttons: 0, clickCount: 2 });
+  await waitFor(() => app.evaluate(`!!document.querySelector(".piano-roll")`));
+  await blur();
+  await key("ArrowLeft", "ArrowLeft", 37);
+  await sleep(300);
+  const still = (await state()).tracks.find((t) => t.name === "Lead").clips.map((c) => c.start).sort((a, b) => a - b);
+  check("with the piano roll open, ← doesn't move the clip", still.join() === startsNow.join(), `${startsNow} -> ${still}`);
+  await key("Escape", "Escape", 27);
+  await key("Escape", "Escape", 27);
+  await waitFor(async () => !(await app.evaluate(`!!document.querySelector(".piano-roll")`)));
+  const again = await clipRect((await state()).tracks.find((t) => t.name === "Lead").clips.sort((a, b) => a.start - b.start)[0].id);
+  await click(again.left + again.width / 2, again.top + again.height / 2);
+  await blur();
+}
 
 // ---- Ripple off: only the clip moves -----------------------------------------------------------------------
 await app.send({ type: "edit.setRipple", on: false });

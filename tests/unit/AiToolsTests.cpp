@@ -216,6 +216,7 @@ TEST_CASE ("AI tools: folders show in get_song, and deleting one names the track
     CHECK (listed[0]["kind"].toString() == "folder");
     CHECK (listed[1]["in_folder"].toString() == "f1");
     CHECK_FALSE (listed[2].hasProperty ("in_folder")); // Vocal, at the top level
+    CHECK_FALSE ((bool) song["ripple"]); // the song's Ripple switch (arranging step 5), off here
 
     juce::String asked;
     runner.confirmDelete = [&] (const juce::String& what) { asked = what; return false; };

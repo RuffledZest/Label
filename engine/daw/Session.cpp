@@ -2688,8 +2688,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             beginEdit (c["moves"].size() > 1 ? "Move Clips" : "Move Clip");
 
             // Ripple: what follows a moved clip on its track (it stays on that track) moves by as much.
-            struct Rippled { double from = 1.0e12, by = 0; std::set<juce::String> moved; };
+            struct Rippled { double from = 1.0e12, by = 0; };
             std::map<te::AudioTrack*, Rippled> rippled;
+            // Everything this move places itself (one arriving from another track too): never shifted again.
+            std::set<juce::String> moved;
+            for (const auto& m : *c["moves"].getArray())
+                moved.insert (m["id"].toString());
             const auto noteRipple = [&] (te::AudioTrack* track, const juce::String& id, double oldStart, double newStart, const juce::var& targetId)
             {
                 if (! ripple::isOn (edit) || track == nullptr || (! targetId.isVoid() && findClipTrack (targetId) != track))
@@ -2698,7 +2702,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 auto& r = rippled[track];
                 r.from = juce::jmin (r.from, oldStart);
                 r.by = newStart - oldStart;
-                r.moved.insert (id);
+                juce::ignoreUnused (id);
             };
 
             for (const auto& m : *c["moves"].getArray())
@@ -2729,7 +2733,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             }
 
             for (auto& [track, r] : rippled)
-                ripple::shift (*track, r.from, r.by, r.moved, &undo());
+                ripple::shift (*track, r.from, r.by, moved, &undo());
 
             return reply (ok());
         }

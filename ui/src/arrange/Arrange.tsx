@@ -189,6 +189,12 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
       const target = e.target as HTMLElement;
       if (target !== document.body && !target.closest(".arrange-lanes")) return;
       if (target.closest("input, textarea, select, [contenteditable='true'], [role=slider], .automation-lane")) return;
+      // Alt+arrow is also the WebView's Back/Forward: never let it through from here.
+      if (e.altKey) e.preventDefault();
+      // An open piano roll, Vocal Editor or Takes editor has the clip selected: its keys are its own.
+      if (document.querySelector(".piano-roll")) return;
+      // A held key: one nudge per press (repeats would send moves from positions not yet updated).
+      if (e.repeat) return e.preventDefault();
       if (nudgeRef.current?.(e.key === "ArrowLeft" ? -1 : 1, e.altKey)) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);

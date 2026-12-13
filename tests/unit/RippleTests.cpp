@@ -87,6 +87,19 @@ TEST_CASE ("ripple: deleted spans close up, later ones first; take folders move 
     CHECK (layout (*track) == "4.00-5.00 [6.00-8.00]");
 }
 
+TEST_CASE ("ripple: overlapping deleted spans close as one")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    clipAt (*track, 16, 18);
+    clipAt (*track, 20, 21);
+
+    // A 10-14 and B 12-16 were deleted: one 6 s gap (10-16), so E (16) goes to 10 and D (20) to 14.
+    ripple::closeGaps ({ { track.get(), 10, 14 }, { track.get(), 12, 16 } }, &edit.getUndoManager());
+    CHECK (layout (*track) == "10.00-12.00 14.00-15.00");
+}
+
 TEST_CASE ("ripple: the switch is off by default, and saved with the song")
 {
     TempFolder temp;

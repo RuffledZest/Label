@@ -119,11 +119,11 @@ namespace
                          { "clip_id", "text" }) },
             { "set_language", "Sets the language a vocal track sings in.",
               arguments ({ { "track_id", text (trackId) }, { "language", oneOf ("Japanese or English.", { "ja", "en" }) } }, { "track_id", "language" }) },
-            { "move_clip", "Moves a clip to another time, and optionally to another track.",
+            { "move_clip", "Moves a clip to another time, and optionally to another track. With ripple on (get_song's ripple), the clips after it on its track move by as much: re-read get_song before the next move.",
               arguments ({ { "clip_id", text (clipId) }, { "start_beat", number ("The new start, in beats from the start of the song.") },
                            { "track_id", text ("The track to move it to (optional).") } },
                          { "clip_id", "start_beat" }) },
-            { "delete_clip", "Deletes a clip. Deleting a clip the user made asks the user first.",
+            { "delete_clip", "Deletes a clip. Deleting a clip the user made asks the user first. With ripple on (get_song's ripple), the clips after it on its track move up to close the gap.",
               arguments ({ { "clip_id", text (clipId) } }, { "clip_id" }) },
             { "set_volume", "Sets a track's volume, or the master's (track_id \"master\").",
               arguments ({ { "track_id", text ("A track's id, or \"master\".") }, { "db", number ("Decibels, -60 to +6; 0 is unchanged.") } }, { "track_id", "db" }) },
@@ -377,6 +377,7 @@ namespace
 
         const auto& sig = song["timeSignature"];
         auto summary = object ({ { "bpm", round3 (time.startBpm()) }, { "time_signature", sig },
+                         { "ripple", (bool) song["ripple"] },
                          { "beats_per_bar", sig.size() > 0 ? sig[0] : juce::var (4) },
                          { "length_beats", round3 (time.beatAt ((double) song["end"])) },
                          { "master", object ({ { "volume_db", round3 ((double) song["master"]["volumeDb"]) },
