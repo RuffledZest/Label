@@ -227,3 +227,30 @@ TEST_CASE ("MIDI export: controller lanes go with the notes; a trimmed clip star
 
     CHECK (events.joinIntoString (" ") == "cc1=10@0.00 bend=-4096@1.00 cc1=100@2.00 cc11=30@8.00 cc11=70@9.00");
 }
+
+TEST_CASE ("MIDI export: an event right at a trimmed clip's start wins over the one before it, and comes before its notes")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    tempo::setBpm (edit, 0, 120.0);
+
+    auto& keys = addTrack (edit, "instrument", "Keys");
+    auto& clip = addClip (keys, 0, 8);
+    clip.setOffset (tracktion::TimeDuration::fromSeconds (1.0)); // trimmed by 2 beats
+    addNote (clip, 60, 2, 1);                                    // starts right where the clip does
+    clip.getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (0.0), 1, 0, nullptr);
+    clip.getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (2.0), 1, 127 << 7, nullptr);
+
+    juce::String error;
+    const auto midi = midiexport::songToMidi (edit, error);
+    REQUIRE (midi.has_value());
+    juce::StringArray order;
+    for (int t = 0; t < midi->getNumTracks(); ++t)
+        for (auto* e : *midi->getTrack (t))
+            if (e->message.isController())
+                order.add ("cc" + juce::String (e->message.getControllerNumber()) + "=" + juce::String (e->message.getControllerValue()));
+            else if (e->message.isNoteOn())
+                order.add ("on");
+
+    CHECK (order.joinIntoString (" ") == "cc1=127 on");
+}

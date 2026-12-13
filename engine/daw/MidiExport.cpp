@@ -7,6 +7,7 @@
 #include "daw/Vocals.h"
 
 #include <map>
+#include <set>
 
 namespace label::midiexport
 {
@@ -65,6 +66,44 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
 
             const auto visible = midi->getPosition().time;
 
+            // Controller lanes (CCs, pitch bend): the events heard, and for each lane the value in
+            // effect where a trimmed clip starts (unless the lane has an event right there). Added
+            // before the notes, so at the same moment the controller comes first.
+            const auto message = [thisChannel] (const te::MidiControllerEvent& e)
+            {
+                return e.getType() == te::MidiControllerEvent::pitchWheelType
+                         ? juce::MidiMessage::pitchWheel (thisChannel, juce::jlimit (0, 16383, e.getControllerValue()))
+                         : juce::MidiMessage::controllerEvent (thisChannel, e.getType(), juce::jlimit (0, 127, e.getControllerValue() >> 7));
+            };
+            std::map<int, std::pair<double, const te::MidiControllerEvent*>> inEffect; // type -> latest before the start
+            std::set<int> atStart;
+            juce::MidiMessageSequence heard;
+            const auto startTick = ticksAtTime (visible.getStart());
+            for (auto* e : midi->getSequence().getControllerEvents())
+            {
+                if (controllers::laneOf (e->getType()).isEmpty())
+                    continue;
+
+                const auto time = e->getEditTime (*midi);
+                if (time < visible.getStart())
+                {
+                    auto& latest = inEffect[e->getType()];
+                    if (latest.second == nullptr || time.inSeconds() >= latest.first)
+                        latest = { time.inSeconds(), e };
+                }
+                else if (time < visible.getEnd())
+                {
+                    const auto tick = ticksAtTime (time);
+                    if (tick <= startTick)
+                        atStart.insert (e->getType());
+                    heard.addEvent (message (*e), tick);
+                }
+            }
+            for (const auto& [type, latest] : inEffect)
+                if (atStart.count (type) == 0)
+                    events.addEvent (message (*latest.second), startTick);
+            events.addSequence (heard, 0);
+
             for (auto* note : midi->getSequence().getNotes())
             {
                 if (note->isMute())
@@ -86,34 +125,6 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
                 ++notes;
             }
 
-            // Controller lanes (CCs, pitch bend): the events heard, and for each lane the value in
-            // effect where a trimmed clip starts.
-            const auto message = [thisChannel] (const te::MidiControllerEvent& e)
-            {
-                return e.getType() == te::MidiControllerEvent::pitchWheelType
-                         ? juce::MidiMessage::pitchWheel (thisChannel, juce::jlimit (0, 16383, e.getControllerValue()))
-                         : juce::MidiMessage::controllerEvent (thisChannel, e.getType(), juce::jlimit (0, 127, e.getControllerValue() >> 7));
-            };
-            std::map<int, std::pair<double, const te::MidiControllerEvent*>> inEffect; // type -> latest before the start
-            for (auto* e : midi->getSequence().getControllerEvents())
-            {
-                if (controllers::laneOf (e->getType()).isEmpty())
-                    continue;
-
-                const auto time = e->getEditTime (*midi);
-                if (time < visible.getStart())
-                {
-                    auto& latest = inEffect[e->getType()];
-                    if (latest.second == nullptr || time.inSeconds() >= latest.first)
-                        latest = { time.inSeconds(), e };
-                }
-                else if (time < visible.getEnd())
-                {
-                    events.addEvent (message (*e), ticksAtTime (time));
-                }
-            }
-            for (const auto& [type, latest] : inEffect)
-                events.addEvent (message (*latest.second), ticksAtTime (visible.getStart()));
         }
 
         if (notes == 0)

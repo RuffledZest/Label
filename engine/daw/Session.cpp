@@ -2950,7 +2950,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             beginEdit (c["action"].isString() ? c["action"].toString() : juce::String ("Edit Notes"));
             auto& um = undo();
             auto& sequence = midi->getSequence();
-            sequence.clear (&um);
+            sequence.removeAllNotes (&um); // only the notes: the clip's controller lanes stay
 
             if (auto* notes = c["notes"].getArray())
             {

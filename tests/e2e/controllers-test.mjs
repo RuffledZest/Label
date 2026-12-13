@@ -85,6 +85,18 @@ check("pitch bend draws up to the top", bend[1] > 8000 && bend[0] === 1, JSON.st
 check("…and comes back to the centre after the stroke", bend.at(-1) === 0, JSON.stringify(bend));
 check("the other lanes are left alone", ((await lanes()).cc1 ?? []).length === cc1.length);
 
+// ---- Editing notes keeps the lanes -------------------------------------------------------------------
+const lanesBefore = JSON.stringify(await lanes());
+const g = await rect(".pr-grid");
+const noteBox = await rect('.piano-roll [data-note="0"]');
+await mouse("mousePressed", noteBox.left + 10, noteBox.top + 5, 1);
+for (let i = 1; i <= 6; i++) await mouse("mouseMoved", noteBox.left + 10, noteBox.top + 5 - i * 7, 1);
+await mouse("mouseReleased", noteBox.left + 10, noteBox.top + 5 - 42, 0);
+await sleep(400);
+const movedNote = (await state()).tracks.find((x) => x.id === t.id).clips[0].notes[0];
+check("moving a note keeps every controller lane", movedNote.pitch !== 60 && JSON.stringify(await lanes()) === lanesBefore, `pitch ${movedNote.pitch}; ${JSON.stringify(await lanes())}`);
+void g;
+
 // ---- More lanes: from the menu, and any CC number --------------------------------------------------
 const more = await rect(".pr-lane-more");
 await mouse("mousePressed", more.left + 8, more.top + 6, 1);
