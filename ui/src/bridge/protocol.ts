@@ -28,6 +28,10 @@ export type Command =
   | { type: "project.new"; discardChanges?: boolean; template?: string }
   /** Song templates: the built-in ones, then the user's own (saved with template.save). */
   | { type: "template.list" }
+  /** Keyboard shortcuts: the user's changes to the default keys (keys/keymap.ts), kept in Label's
+      settings; { commandId: ["Ctrl+K", ...] }. keys.set replaces them all. */
+  | { type: "keys.get" }
+  | { type: "keys.set"; bindings: Record<string, string[]> }
   /** Saves the song as it is now, audio included, as the user's template `name`. A name in use
       fails with code "exists" unless overwrite is set. The song itself is unchanged. */
   | { type: "template.save"; name: string; overwrite?: boolean }
@@ -790,6 +794,7 @@ export type MidiDevices = { devices: string[]; keyboards: { id: string; name: st
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
   "template.list": { templates: SongTemplate[] };
+  "keys.get": { bindings: Record<string, string[]> };
   "template.save": { id: string };
   "voice.terms": VoiceTerms;
   "midi.devices": MidiDevices;

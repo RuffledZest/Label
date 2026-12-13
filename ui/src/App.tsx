@@ -4,7 +4,8 @@ import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin } from 
 import { Arrange } from "./arrange/Arrange";
 import { Assistant } from "./assistant/Assistant";
 import { Dialog, Notice } from "./components/Dialog";
-import { AudioSettings } from "./settings/AudioSettings";
+import { AudioSettings, type Tab as SettingsTab } from "./settings/AudioSettings";
+import { useKeyBindings } from "./keys/useKeyBindings";
 import { ExportDialog } from "./settings/ExportDialog";
 import { PluginsDialog } from "./settings/PluginsDialog";
 import { PianoRoll } from "./pianoroll/PianoRoll";
@@ -12,6 +13,7 @@ import { TakesEditor } from "./takes/TakesEditor";
 import { Mixer } from "./mixer/Mixer";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { requestZoom } from "./arrange/zoom";
+import { chordOf, commandById, resolve, type CommandId, type KeyOverrides } from "./keys/keymap";
 import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
 import { SaveTemplateDialog, TemplatesDialog } from "./templates/TemplatesDialog";
@@ -41,7 +43,7 @@ export function App() {
   const [recoveryHandled, setRecoveryHandled] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** The tab Audio Settings opens on (the MIDI light opens MIDI). */
-  const [settingsTab, setSettingsTab] = useState<"audio" | "midi">("audio");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("audio");
   const [exportOpen, setExportOpen] = useState(false);
   const openExport = useCallback(() => setExportOpen(true), []);
   const [editorClipId, setEditorClipId] = useState<string | null>(null);
@@ -128,7 +130,8 @@ export function App() {
     return () => offs.forEach((off) => off());
   }, [connected, switchSong]);
 
-  useShortcuts(actions, selection, setSelection);
+  const keyBindings = useKeyBindings(setNotice);
+  useShortcuts(actions, selection, setSelection, keyBindings.overrides);
 
   // Selected clips that no longer exist (deleted, undone) drop out. Checked only when a new song
   // state arrives: a paste selects its clips from the reply, before the state that contains them.
@@ -172,7 +175,7 @@ export function App() {
 
   return (
     <div className="shell" data-editor={editorClipId !== null || mixerOpen} data-mixer={mixerOpen && editorClipId === null} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen}>
-      <TransportBar project={project} actions={actions} hasSelection={selection.length > 0} mixerOpen={mixerOpen}
+      <TransportBar project={project} actions={actions} keys={keyBindings.overrides} hasSelection={selection.length > 0} mixerOpen={mixerOpen}
         assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((a) => !a)} />
 
       <Arrange project={project} selection={selection} onSelect={setSelection} currentTrack={currentTrack} onChooseTrack={chooseTrack}
@@ -262,8 +265,20 @@ export function App() {
         </Dialog>
       )}
 
-      {settingsOpen && <AudioSettings initialTab={settingsTab} onClose={() => setSettingsOpen(false)} />}
-      {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
+      {settingsOpen && (
+        <AudioSettings initialTab={settingsTab} onClose={() => setSettingsOpen(false)} keys={keyBindings.overrides} onKeysChange={keyBindings.change} />
+      )}
+      {shortcutsOpen && (
+        <ShortcutsDialog
+          keys={keyBindings.overrides}
+          onClose={() => setShortcutsOpen(false)}
+          onEdit={() => {
+            setShortcutsOpen(false);
+            setSettingsTab("shortcuts");
+            setSettingsOpen(true);
+          }}
+        />
+      )}
       {templatesOpen && (
         <TemplatesDialog
           onChoose={(id) => {
@@ -304,11 +319,23 @@ function describeAudio(audio: AudioDeviceInfo | null) {
   return `${device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms latency`;
 }
 
-function useShortcuts(actions: Actions, selection: string[], setSelection: (ids: string[]) => void) {
-  const ref = useRef({ selection, setSelection });
-  ref.current = { selection, setSelection };
+function useShortcuts(actions: Actions, selection: string[], setSelection: (ids: string[]) => void, keys: KeyOverrides) {
+  const ref = useRef({ selection, setSelection, keys });
+  ref.current = { selection, setSelection, keys };
 
   useEffect(() => {
+    // What each keyboard command does (the keys are in keys/keymap.ts, the user's changes on top).
+    const run: Record<CommandId, () => void> = {
+      togglePlay: actions.togglePlay, goToStart: actions.goToStart, record: actions.record, captureMidi: actions.captureMidi,
+      toggleLoop: actions.toggleLoop, toggleMetronome: actions.toggleMetronome, musicalTyping: actions.musicalTyping,
+      newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, importAudio: actions.importAudio,
+      exportSong: actions.exportSong, undo: actions.undo, redo: actions.redo, history: actions.history, audioSettings: actions.audioSettings,
+      selectAll: actions.selectAll, deselect: () => ref.current.setSelection([]), split: actions.split, cut: actions.cut, copy: actions.copy,
+      paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, zoomToFit: () => requestZoom("fit"),
+      addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
+      toggleMixer: actions.toggleMixer, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
+    };
+
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const target = e.target as HTMLElement;
@@ -318,54 +345,17 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       if (!slider && target.closest("input, textarea, [contenteditable='true'], dialog, [role=menu]")) return;
       if (slider && (target.closest("dialog") || e.key === "Home" || e.key === "End")) return;
 
-      const ctrl = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-      const hasSelection = ref.current.selection.length > 0;
-      const handle = (fn: () => void) => {
-        e.preventDefault();
-        fn();
-      };
+      const chord = chordOf(e);
+      const id = chord ? resolve(chord, ref.current.keys) : null;
+      if (!id) return;
 
-      if (ctrl) {
-        // Holding undo/redo repeats them. Nothing else repeats: a held Ctrl+V used to paste
-        // several copies onto one spot.
-        if (key === "z" && e.altKey) return handle(actions.history);
-        if (key === "z" && !e.shiftKey) return handle(actions.undo);
-        if ((key === "z" && e.shiftKey) || key === "y") return handle(actions.redo);
-        if (e.repeat) return e.preventDefault();
-        if (key === "a") return handle(actions.selectAll);
-        if (key === "s") return handle(e.shiftKey ? actions.saveAs : actions.save);
-        if (key === "o") return handle(actions.open);
-        if (key === "n") return handle(actions.newSong);
-        if (key === "i") return handle(actions.importAudio);
-        if (key === "x" && hasSelection) return handle(actions.cut);
-        if (key === "c" && hasSelection) return handle(actions.copy);
-        if (key === "v") return handle(actions.paste);
-        if (key === "d" && hasSelection) return handle(actions.duplicate);
-        if (key === ",") return handle(actions.audioSettings);
-        if (key === "e") return handle(actions.exportSong);
-        if (key === "k") return handle(actions.musicalTyping);
-        return;
-      }
-
-      if (e.altKey) return;
-      if (e.repeat && e.key !== "Delete" && e.key !== "Backspace") return e.preventDefault();
-      if (e.code === "Space") return handle(actions.togglePlay);
-      if (e.key === "Home" || e.key === "Enter") return handle(actions.goToStart);
-      if (e.key === "Escape") return ref.current.setSelection([]);
-      if (key === "x") return handle(actions.toggleMixer);
-      if (key === "l") return handle(actions.toggleLoop);
-      if (key === "k") return handle(actions.toggleMetronome);
-      if (key === "a") return handle(actions.toggleAutomation);
-      if (key === "r" && e.shiftKey) return handle(actions.captureMidi);
-      if (key === "r") return handle(actions.record);
-      if (key === "z") return handle(() => requestZoom("fit"));
-      if (key === "m" && !e.shiftKey) return handle(actions.addMarker);
-      if (e.key === ",") return handle(actions.previousMarker);
-      if (e.key === ".") return handle(actions.nextMarker);
-      if (e.key === "?" || e.key === "F1") return handle(actions.shortcuts);
-      if (hasSelection && (e.key === "Delete" || e.key === "Backspace")) return handle(actions.deleteClip);
-      if (hasSelection && key === "s" && !e.shiftKey) return handle(actions.split);
+      const command = commandById(id);
+      // Holding undo/redo or Delete repeats them. Nothing else repeats: a held Ctrl+V used to
+      // paste several copies onto one spot.
+      if (e.repeat && !command.repeats) return e.preventDefault();
+      if (command.needsSelection && ref.current.selection.length === 0) return;
+      e.preventDefault();
+      run[id]();
     };
 
     window.addEventListener("keydown", onKey);

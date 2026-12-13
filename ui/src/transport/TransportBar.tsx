@@ -4,6 +4,7 @@ import type { ProjectState } from "../bridge/protocol";
 import { formatBars, formatClock, tempoSegments, type Grid } from "../arrange/time";
 import { Menu } from "../components/Menu";
 import type { Actions } from "../state/actions";
+import { keysFor, type CommandId, type KeyOverrides } from "../keys/keymap";
 import { transport, useIsPlaying } from "../state/transport";
 import { MasterMeter } from "./MasterMeter";
 import "./transport.css";
@@ -11,6 +12,8 @@ import "./transport.css";
 type Props = {
   project: ProjectState;
   actions: Actions;
+  /** The user's keyboard shortcuts (Settings → Shortcuts), for the menus and tooltips. */
+  keys: KeyOverrides;
   hasSelection: boolean;
   mixerOpen: boolean;
   assistantOpen: boolean;
@@ -20,7 +23,9 @@ type Props = {
 /** The time signatures offered: the common ones, in the order musicians reach for them. */
 const timeSignatures: [number, number][] = [[4, 4], [3, 4], [2, 4], [6, 8], [5, 4], [7, 8], [12, 8], [9, 8], [2, 2]];
 
-export function TransportBar({ project, actions, hasSelection, mixerOpen, assistantOpen, onToggleAssistant }: Props) {
+export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, assistantOpen, onToggleAssistant }: Props) {
+  /** A command's first key now ("" when it has none). */
+  const key = (id: CommandId) => keysFor(id, keys)[0] ?? "";
   const playing = useIsPlaying();
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
 
@@ -30,45 +35,45 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
         <Menu
           label="File"
           items={[
-            { label: "New Song", shortcut: "Ctrl+N", onSelect: actions.newSong },
+            { label: "New Song", shortcut: key("newSong"), onSelect: actions.newSong },
             { label: "New from Template…", onSelect: actions.newFromTemplate },
-            { label: "Open Song…", shortcut: "Ctrl+O", onSelect: actions.open },
+            { label: "Open Song…", shortcut: key("open"), onSelect: actions.open },
             { separator: true },
-            { label: "Save", shortcut: "Ctrl+S", onSelect: actions.save },
-            { label: "Save As…", shortcut: "Ctrl+Shift+S", onSelect: actions.saveAs },
+            { label: "Save", shortcut: key("save"), onSelect: actions.save },
+            { label: "Save As…", shortcut: key("saveAs"), onSelect: actions.saveAs },
             { label: "Save as Template…", onSelect: actions.saveAsTemplate },
             { separator: true },
-            { label: "Import…", shortcut: "Ctrl+I", onSelect: actions.importAudio },
-            { label: "Export…", shortcut: "Ctrl+E", onSelect: actions.exportSong },
+            { label: "Import…", shortcut: key("importAudio"), onSelect: actions.importAudio },
+            { label: "Export…", shortcut: key("exportSong"), onSelect: actions.exportSong },
             { label: "Export MIDI…", onSelect: actions.exportMidi },
             { label: "Song Credits…", onSelect: actions.credits },
             { separator: true },
-            { label: "Audio Settings…", shortcut: "Ctrl+,", onSelect: actions.audioSettings },
+            { label: "Audio Settings…", shortcut: key("audioSettings"), onSelect: actions.audioSettings },
             { label: "Plugins…", onSelect: actions.plugins },
             { separator: true },
-            { label: "Keyboard Shortcuts…", shortcut: "?", onSelect: actions.shortcuts },
+            { label: "Keyboard Shortcuts…", shortcut: key("shortcuts"), onSelect: actions.shortcuts },
             { label: "About Label", onSelect: actions.about },
           ]}
         />
         <Menu
           label="Edit"
           items={[
-            { label: project.canUndo ? `Undo ${project.undoName}` : "Undo", shortcut: "Ctrl+Z", disabled: !project.canUndo, onSelect: actions.undo },
-            { label: project.canRedo ? `Redo ${project.redoName}` : "Redo", shortcut: "Ctrl+Shift+Z", disabled: !project.canRedo, onSelect: actions.redo },
-            { label: "Undo History…", shortcut: "Ctrl+Alt+Z", onSelect: actions.history },
+            { label: project.canUndo ? `Undo ${project.undoName}` : "Undo", shortcut: key("undo"), disabled: !project.canUndo, onSelect: actions.undo },
+            { label: project.canRedo ? `Redo ${project.redoName}` : "Redo", shortcut: key("redo"), disabled: !project.canRedo, onSelect: actions.redo },
+            { label: "Undo History…", shortcut: key("history"), onSelect: actions.history },
             { separator: true },
-            { label: "Cut", shortcut: "Ctrl+X", disabled: !hasSelection, onSelect: actions.cut },
-            { label: "Copy", shortcut: "Ctrl+C", disabled: !hasSelection, onSelect: actions.copy },
-            { label: "Paste", shortcut: "Ctrl+V", disabled: !project.canPaste, onSelect: actions.paste },
-            { label: "Duplicate", shortcut: "Ctrl+D", disabled: !hasSelection, onSelect: actions.duplicate },
+            { label: "Cut", shortcut: key("cut"), disabled: !hasSelection, onSelect: actions.cut },
+            { label: "Copy", shortcut: key("copy"), disabled: !hasSelection, onSelect: actions.copy },
+            { label: "Paste", shortcut: key("paste"), disabled: !project.canPaste, onSelect: actions.paste },
+            { label: "Duplicate", shortcut: key("duplicate"), disabled: !hasSelection, onSelect: actions.duplicate },
             { separator: true },
-            { label: "Split at Playhead", shortcut: "S", disabled: !hasSelection, onSelect: actions.split },
-            { label: "Delete", shortcut: "Del", disabled: !hasSelection, onSelect: actions.deleteClip },
+            { label: "Split at Playhead", shortcut: key("split"), disabled: !hasSelection, onSelect: actions.split },
+            { label: "Delete", shortcut: key("deleteClip"), disabled: !hasSelection, onSelect: actions.deleteClip },
             { separator: true },
-            { label: "Select All Clips", shortcut: "Ctrl+A", onSelect: actions.selectAll },
+            { label: "Select All Clips", shortcut: key("selectAll"), onSelect: actions.selectAll },
             { separator: true },
-            { label: "Musical Typing", shortcut: "Ctrl+K", onSelect: actions.musicalTyping },
-            { label: "Capture MIDI", shortcut: "Shift+R", onSelect: actions.captureMidi },
+            { label: "Musical Typing", shortcut: key("musicalTyping"), onSelect: actions.musicalTyping },
+            { label: "Capture MIDI", shortcut: key("captureMidi"), onSelect: actions.captureMidi },
             { label: "MIDI Panic (All Notes Off)", onSelect: actions.midiPanic },
           ]}
         />
@@ -86,7 +91,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
           <path d="M3 3v10M13 3L6 8l7 5z" />
         </IconButton>
         <IconButton
-          label={playing ? "Stop (Space)" : "Play (Space)"}
+          label={playing ? `Stop (${key("togglePlay")})` : `Play (${key("togglePlay")})`}
           pressed={playing}
           className="play-button"
           onClick={actions.togglePlay}
@@ -94,7 +99,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
           {playing ? <rect x="4" y="4" width="8" height="8" rx="1" /> : <path d="M5 3l8 5-8 5z" />}
         </IconButton>
         <IconButton
-          label={project.recording ? "Stop recording (R or Space)" : "Record into armed tracks (R)"}
+          label={project.recording ? `Stop recording (${key("record")} or ${key("togglePlay")})` : `Record into armed tracks (${key("record")})`}
           pressed={project.recording}
           className="record-button"
           onClick={actions.record}
@@ -105,9 +110,9 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
           label={
             project.loop
               ? project.range
-                ? "Looping the range on the ruler; recording records a take per pass (L)"
-                : "Looping: plays back to the start at the song's end (L)"
-              : "Loop off: stops at the song's end (L)"
+                ? `Looping the range on the ruler; recording records a take per pass (${key("toggleLoop")})`
+                : `Looping: plays back to the start at the song's end (${key("toggleLoop")})`
+              : `Loop off: stops at the song's end (${key("toggleLoop")})`
           }
           pressed={project.loop}
           className="toggle-button"
@@ -131,7 +136,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
           }))}
         />
         <IconButton
-          label={project.metronome ? "Metronome on (K)" : "Metronome off (K)"}
+          label={project.metronome ? `Metronome on (${key("toggleMetronome")})` : `Metronome off (${key("toggleMetronome")})`}
           pressed={project.metronome}
           className="toggle-button"
           onClick={actions.toggleMetronome}
@@ -181,14 +186,14 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
 
       <div className="bar-actions">
         <IconButton
-          label={project.canUndo ? `Undo ${project.undoName} (Ctrl+Z)` : "Nothing to undo"}
+          label={project.canUndo ? `Undo ${project.undoName} (${key("undo")})` : "Nothing to undo"}
           disabled={!project.canUndo}
           onClick={actions.undo}
         >
           <path d="M6 4L3 7l3 3M3 7h6.5a3.5 3.5 0 010 7H7" />
         </IconButton>
         <IconButton
-          label={project.canRedo ? `Redo ${project.redoName} (Ctrl+Shift+Z)` : "Nothing to redo"}
+          label={project.canRedo ? `Redo ${project.redoName} (${key("redo")})` : "Nothing to redo"}
           disabled={!project.canRedo}
           onClick={actions.redo}
         >
@@ -200,10 +205,10 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
         <button type="button" className="text-button" aria-pressed={assistantOpen} onClick={onToggleAssistant} title="Assistant: ask your AI to compose, arrange and mix">
           Assistant
         </button>
-        <button type="button" className="text-button" onClick={actions.importAudio} title="Import audio, MIDI, or a UTAU / OpenUtau song (UST, USTX) (Ctrl+I)">
+        <button type="button" className="text-button" onClick={actions.importAudio} title={`Import audio, MIDI, or a UTAU / OpenUtau song (UST, USTX) (${key("importAudio")})`}>
           Import
         </button>
-        <button type="button" className="text-button" onClick={actions.save} title="Save (Ctrl+S)">
+        <button type="button" className="text-button" onClick={actions.save} title={`Save (${key("save")})`}>
           Save
         </button>
       </div>

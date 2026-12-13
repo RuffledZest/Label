@@ -128,6 +128,12 @@ decisions at the end were taken on 12 Dec 2026.
    local app-data Templates folder (the song itself stays put); a new song from it is an untitled
    copy, so its saves never touch the template. template.list / save (code "exists" unless
    overwrite) / delete; project.new { template }. Next: track templates, then 7c.*
+   *7c built 13 Dec (branch pc/arrange-keys, ui/src/keys): Settings → Shortcuts lists every
+   app-wide command (keys/keymap.ts: id, group, default keys, needs a selection, repeats) with its
+   keys; Change waits for the next key press, a key in use says which command has it and moves
+   only on "Use it here", Reset per command and Reset All to Defaults. App.tsx's handler, the
+   menus, the transport's tooltips and the shortcut sheet all read the keymap; Label's settings
+   keep only the changes (keys.get / keys.set). Not yet: the piano roll's own keys.*
 8. **Done when:** a song arranged from scratch uses each of the above. Two sections are
    rearranged with sections, and a part is comped with fades. The result plays, exports and
    reopens the same. Every format change ships a migration, with golden audio for fades and gain.

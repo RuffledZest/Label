@@ -1,14 +1,23 @@
 import { Dialog } from "../components/Dialog";
 import { shortcutGroups } from "./shortcuts";
+import type { KeyOverrides } from "../keys/keymap";
 import "./help.css";
 
-/** Every shortcut on one sheet (? or F1, or the status bar's Shortcuts button). */
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+/** Every shortcut on one sheet (? or F1, or the status bar's Shortcuts button), with the user's keys. */
+export function ShortcutsDialog({ keys, onClose, onEdit }: { keys: KeyOverrides; onClose: () => void; onEdit: () => void }) {
   return (
-    <Dialog title="Keyboard shortcuts" className="shortcuts-dialog" actions={[{ label: "Close", kind: "primary", onClick: onClose }]} onCancel={onClose}>
+    <Dialog
+      title="Keyboard shortcuts"
+      className="shortcuts-dialog"
+      actions={[
+        { label: "Change Shortcuts…", onClick: onEdit },
+        { label: "Close", kind: "primary", onClick: onClose },
+      ]}
+      onCancel={onClose}
+    >
       <div className="shortcuts-scroll" tabIndex={0} aria-label="Shortcuts">
       <div className="shortcuts">
-        {shortcutGroups.map((group, g) => (
+        {shortcutGroups(keys).map((group, g) => (
           <section key={group.title} className="shortcut-group" aria-labelledby={`shortcut-group-${g}`}>
             <h3 id={`shortcut-group-${g}`}>{group.title}</h3>
             <dl>

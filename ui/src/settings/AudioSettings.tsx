@@ -5,6 +5,8 @@ import type { AudioOptions, Command } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { EditingSettings } from "./EditingSettings";
 import { MidiSettings } from "./MidiSettings";
+import { ShortcutEditor } from "../keys/ShortcutEditor";
+import type { KeyOverrides } from "../keys/keymap";
 import { DRIVERS, system } from "./system";
 import "./settings.css";
 
@@ -12,14 +14,23 @@ const SYSTEM = "__system__";
 
 const kHz = (rate: number) => `${(rate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
 
-type Tab = "audio" | "midi" | "editing";
+export type Tab = "audio" | "midi" | "editing" | "shortcuts";
 const TABS: { id: Tab; label: string }[] = [
   { id: "audio", label: "Audio" },
   { id: "midi", label: "MIDI" },
   { id: "editing", label: "Editing" },
+  { id: "shortcuts", label: "Shortcuts" },
 ];
 
-export function AudioSettings({ onClose, initialTab = "audio" }: { onClose: () => void; initialTab?: Tab }) {
+type Props = {
+  onClose: () => void;
+  initialTab?: Tab;
+  /** The keyboard shortcuts the user changed, and how to change them (Shortcuts tab). */
+  keys: KeyOverrides;
+  onKeysChange: (next: KeyOverrides) => void;
+};
+
+export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChange }: Props) {
   const [options, setOptions] = useState<AudioOptions | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +100,11 @@ export function AudioSettings({ onClose, initialTab = "audio" }: { onClose: () =
             ))}
           </div>
 
-          {tab === "editing" ? (
+          {tab === "shortcuts" ? (
+            <div className="settings-panel" role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts">
+              <ShortcutEditor overrides={keys} onChange={onKeysChange} />
+            </div>
+          ) : tab === "editing" ? (
             <div className="settings-panel" role="tabpanel" id="settings-panel-editing" aria-labelledby="settings-tab-editing">
               <EditingSettings onError={setError} />
             </div>

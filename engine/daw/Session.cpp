@@ -1058,6 +1058,25 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return chooseAndOpen (std::move (reply));
     }
 
+    // ---- Keyboard shortcuts (arranging step 7c) -------------------------------
+    // The UI owns the commands and their default keys (ui/src/keys/keymap.ts); Label's settings
+    // keep only the user's changes, { commandId: ["Ctrl+K", ...] }, with the app, not the song.
+    if (type == "keys.get")
+    {
+        auto bindings = juce::JSON::parse (daw.getSettings().getValue ("keyBindings", "{}"));
+        return reply (ok ({ { "bindings", bindings.isObject() ? bindings : juce::var (new juce::DynamicObject()) } }));
+    }
+
+    if (type == "keys.set")
+    {
+        if (! c["bindings"].isObject())
+            return reply (fail ("Shortcuts are { command: [keys] }."));
+
+        daw.getSettings().setValue ("keyBindings", juce::JSON::toString (c["bindings"], true));
+        daw.getSettings().saveIfNeeded();
+        return reply (ok());
+    }
+
     // ---- Templates (arranging step 7b, daw/Templates) --------------------------
     if (type == "template.list")
     {
