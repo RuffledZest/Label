@@ -289,7 +289,7 @@ TEST_CASE ("MIDI takes: what was there before is never dropped, and recording ag
     }
 }
 
-TEST_CASE ("MIDI takes: the value carried into take 1 comes only from what the old clip played")
+TEST_CASE ("MIDI takes: take 1 starts with the values in effect where each old clip starts being heard")
 {
     auto song = Project::createUntitled (engine());
     auto& edit = song->getEdit();
@@ -297,8 +297,9 @@ TEST_CASE ("MIDI takes: the value carried into take 1 comes only from what the o
     tempo::setBpm (edit, 0, 120.0);
     auto& tempos = edit.tempoSequence;
 
-    // Content from beat 0 with sustain down at beat 1, but the clip is trimmed to start at beat 2:
-    // the sustain is never heard. The mod wheel at beat 3 is.
+    // Content from beat 0 with sustain down at beat 1, but the clip is trimmed to start at beat 2.
+    // Tracktion still sends that sustain as the clip starts (and an export starts with it), so it
+    // is in effect, as is the mod wheel at beat 3.
     auto& old = addClip (track, 0, 8);
     old.getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (1.0), 64, 127 << 7, nullptr);
     old.getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (3.0), 1, 40 << 7, nullptr);
@@ -309,7 +310,7 @@ TEST_CASE ("MIDI takes: the value carried into take 1 comes only from what the o
     miditakes::fromRecording (recorded, nullptr);
     const auto takes = miditakes::contentsOf (recorded);
     REQUIRE (takes.size() == 2);
-    CHECK (eventsOfType (takes[0], 64) == "");
+    CHECK (eventsOfType (takes[0], 64) == "0.00=" + juce::String (127 << 7));
     CHECK (eventsOfType (takes[0], 1) == "0.00=" + juce::String (40 << 7));
 
     // An old clip that starts inside the recording: its value is carried to where it starts.
@@ -337,16 +338,54 @@ TEST_CASE ("MIDI takes on a vocal track carry their Vocal Editor curves")
     recorded.getSequence().addNote (62, {}, tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
     miditakes::fromRecording (recorded, nullptr);
 
-    // The new pass plays, with no curve; take 1 has the old curve's stretch (from 400 cents).
+    // The new pass plays, with no curve; take 1 has the old curve's stretch (from 400 cents), and
+    // 0 (no curve) after it.
     CHECK (vocals::curveOf (recorded, vocal::Param::pitch).empty());
     REQUIRE (miditakes::select (recorded, 0, nullptr));
     const auto curve = vocals::curveOf (recorded, vocal::Param::pitch);
-    REQUIRE (curve.size() == 3);
+    REQUIRE (curve.size() == 4);
     CHECK (curve[0].first == doctest::Approx (0.0));
     CHECK (curve[0].second == doctest::Approx (400.0f));
     CHECK (curve[1].first == doctest::Approx (2.0));
     CHECK (curve[1].second == doctest::Approx (600.0f));
-    CHECK (curve[2].second == doctest::Approx (800.0f));
+    CHECK (curve[2].first == doctest::Approx (4.0).epsilon (0.001));
+    CHECK (curve[2].second == doctest::Approx (800.0f).epsilon (0.001));
+    CHECK (curve[3].first == doctest::Approx (4.0));
+    CHECK (curve[3].second == doctest::Approx (0.0f));
     REQUIRE (miditakes::select (recorded, 1, nullptr));
     CHECK (vocals::curveOf (recorded, vocal::Param::pitch).empty());
+}
+
+TEST_CASE ("MIDI takes on a vocal track: one old clip's curve doesn't spill onto a neighbour without one")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto& track = addTrack (edit);
+    instruments::setKind (track, "vocal");
+    tempo::setBpm (edit, 0, 120.0);
+
+    // Clip A (beats 0-2) sings 200 cents sharp all along; clip B (2-4) has no curve.
+    auto& a = addClip (track, 0, 2);
+    vocals::setCurve (a, vocal::Param::pitch, { { 0.0, 200.0f }, { 2.0, 200.0f } }, nullptr);
+    auto& b = addClip (track, 2, 4);
+    b.getSequence().addNote (64, {}, tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+
+    auto& recorded = addClip (track, 0, 4);
+    miditakes::fromRecording (recorded, nullptr);
+    REQUIRE (miditakes::select (recorded, 0, nullptr));
+
+    const auto curve = vocals::curveOf (recorded, vocal::Param::pitch);
+    const auto valueAt = [&] (double beat)
+    {
+        float value = curve.front().second;
+        for (size_t i = 0; i < curve.size(); ++i)
+            if (curve[i].first <= beat)
+                value = i + 1 < curve.size() && curve[i + 1].first > curve[i].first
+                            ? curve[i].second + (curve[i + 1].second - curve[i].second) * (float) ((beat - curve[i].first) / (curve[i + 1].first - curve[i].first))
+                            : curve[i].second;
+        return value;
+    };
+    CHECK (valueAt (1.0) == doctest::Approx (200.0f));
+    CHECK (valueAt (2.5) == doctest::Approx (0.0f));
+    CHECK (valueAt (3.9) == doctest::Approx (0.0f));
 }

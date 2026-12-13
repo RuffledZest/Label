@@ -156,6 +156,8 @@ namespace
             juce::Array<juce::var> notes;
             std::map<double, std::vector<std::array<int, 3>>> events;      // beat -> (type, value, metadata)
             std::map<juce::String, std::map<double, float>> curves;        // vocal: name -> beat -> value
+            struct CurvePart { double from, to, shift; juce::var curves; }; // recorded clip's beats
+            std::vector<CurvePart> curveParts;
 
             for (auto* old : under)
             {
@@ -173,8 +175,7 @@ namespace
                     oldCurves = content["curves"];
                 }
 
-                const auto visible = old->getPosition().time;
-                const auto heard = visible.getIntersectionWith (range);
+                const auto heard = old->getPosition().time.getIntersectionWith (range);
                 const auto heardStart = rounded (beatOf (heard.getStart()) - origin);
 
                 for (auto* note : sequence->getNotes())
@@ -187,12 +188,13 @@ namespace
                 }
 
                 // Events heard in the stretch, and for each kind the one in effect where this
-                // clip starts being heard (only from what the clip plays: not its trimmed-off head).
+                // clip starts being heard, placed there. A trimmed-off head counts: Tracktion
+                // sends its values as the clip starts, and an export starts with them too.
                 std::map<std::pair<int, int>, std::pair<double, int>> inEffect; // (type, metadata) -> (time, value)
                 for (auto* e : sequence->getControllerEvents())
                 {
                     const auto time = e->getEditTime (*old);
-                    if (time >= visible.getStart() && time < heard.getStart())
+                    if (time < heard.getStart())
                     {
                         const auto key = std::make_pair (e->getType(), e->getMetadata());
                         if (auto found = inEffect.find (key); found == inEffect.end() || time.inSeconds() >= found->second.first)
@@ -210,47 +212,67 @@ namespace
                         at.push_back ({ key.first, latest.second, key.second });
                 }
 
-                // Vocal curves: the points heard in the stretch, and the curve's value at its edges.
-                if (auto* object = oldCurves.getDynamicObject())
-                {
-                    const auto oldOrigin = beatOf (old->getPosition().getStartOfSource());
-                    const auto from = beatOf (heard.getStart()) - oldOrigin;
-                    const auto to = beatOf (heard.getEnd()) - oldOrigin;
+                // Vocal curves: the points heard in the stretch, and the curve's value at its edges
+                // (the end a hair inside, so a neighbour's start can differ). Drawn after every
+                // clip is read: a clip without a curve holds 0 (no curve) there, never a
+                // neighbour's value.
+                if (vocal)
+                    curveParts.push_back ({ beatOf (heard.getStart()) - origin, beatOf (heard.getEnd()) - origin,
+                                            beatOf (old->getPosition().getStartOfSource()) - origin, oldCurves });
+            }
 
+            // Every curve any of the clips has: each clip's part of it (0 where it has none), and
+            // 0 around them where no clip is heard.
+            constexpr double hair = 1.0e-4;
+            juce::StringArray names;
+            for (const auto& part : curveParts)
+                if (auto* object = part.curves.getDynamicObject())
                     for (const auto& [name, value] : object->getProperties())
-                    {
-                        auto* flat = value.getArray();
-                        if (flat == nullptr)
-                            continue;
+                        if (value.isArray() && value.size() >= 2)
+                            names.addIfNotAlreadyThere (name.toString());
 
-                        std::vector<std::pair<double, float>> points;
+            for (const auto& name : names)
+            {
+                auto& curve = curves[name];
+                for (const auto& part : curveParts)
+                {
+                    std::vector<std::pair<double, float>> points;
+                    if (auto* flat = part.curves[juce::Identifier (name)].getArray())
                         for (int i = 0; i + 1 < flat->size(); i += 2)
                             points.emplace_back (number ((*flat)[i], 0.0), (float) number ((*flat)[i + 1], 0.0));
-                        if (points.empty())
-                            continue;
+                    std::stable_sort (points.begin(), points.end(), [] (const auto& x, const auto& y) { return x.first < y.first; });
 
-                        const auto at = [&] (double beat)
-                        {
-                            if (beat <= points.front().first) return points.front().second;
-                            if (beat >= points.back().first) return points.back().second;
-                            for (size_t i = 1; i < points.size(); ++i)
-                                if (beat <= points[i].first)
-                                {
-                                    const auto& [b0, v0] = points[i - 1];
-                                    const auto& [b1, v1] = points[i];
-                                    return b1 > b0 ? v0 + (v1 - v0) * (float) ((beat - b0) / (b1 - b0)) : v1;
-                                }
-                            return points.back().second;
-                        };
+                    // Points are in the old clip's beats: shift to the recorded clip's.
+                    const auto at = [&] (double beat) -> float
+                    {
+                        if (points.empty()) return 0.0f;
+                        if (beat <= points.front().first) return points.front().second;
+                        if (beat >= points.back().first) return points.back().second;
+                        for (size_t i = 1; i < points.size(); ++i)
+                            if (beat <= points[i].first)
+                            {
+                                const auto& [b0, v0] = points[i - 1];
+                                const auto& [b1, v1] = points[i];
+                                return b1 > b0 ? v0 + (v1 - v0) * (float) ((beat - b0) / (b1 - b0)) : v1;
+                            }
+                        return points.back().second;
+                    };
 
-                        auto& curve = curves[name.toString()];
-                        const auto shift = oldOrigin - origin;
-                        curve[rounded (from + shift)] = at (from);
-                        for (const auto& [beat, v] : points)
-                            if (beat > from && beat < to)
-                                curve[rounded (beat + shift)] = v;
-                        curve[rounded (to + shift)] = at (to);
-                    }
+                    const auto from = part.from - part.shift;
+                    const auto to = part.to - part.shift;
+                    curve[rounded (part.from)] = at (from);
+                    for (const auto& [beat, v] : points)
+                        if (beat > from && beat < to - hair)
+                            curve[rounded (beat + part.shift)] = v;
+                    curve[rounded (part.to - hair)] = at (to - hair);
+                }
+
+                // Where no clip is heard: 0 (only where no clip's own point already is).
+                for (const auto& part : curveParts)
+                {
+                    if (part.from - hair >= 0.0)
+                        curve.emplace (rounded (part.from - hair), 0.0f);
+                    curve.emplace (rounded (part.to), 0.0f);
                 }
             }
 
