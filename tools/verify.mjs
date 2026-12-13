@@ -76,6 +76,7 @@ const map = [
   [/engine\/daw\/SongEnd|ui\/src\/arrange\/SongEnd/, ["song-end-test"]],
   [/engine\/daw\/ClipEdits|ui\/src\/arrange\/(Clip|ClipAudioTools|fades|peaks)/, ["edit-test", "fades-test", "selection-test"]],
   [/ui\/src\/arrange\/(Range|Arrange|TrackHeader|layout|zoom|time)/, ["range-test", "selection-test", "ux-test"]],
+  [/engine\/daw\/TrackOrder|ui\/src\/arrange\/(TrackHeader|trackOrder|Arrange)|ui\/src\/components\/Menu/, ["tracks-test"]],
   [/ui\/src\/arrange\/EmptySong/, ["empty-track-test"]],
   [/engine\/daw\/Takes|ui\/src\/takes|ui\/src\/state\/takes/, ["takes-test"]],
   [/engine\/daw\/Recording|ui\/src\/arrange\/LiveTake/, ["record-test", "takes-test"]],

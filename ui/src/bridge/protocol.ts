@@ -119,6 +119,10 @@ export type Command =
   | { type: "section.duplicate"; id: string }
   | { type: "section.delete"; id: string }
   | { type: "section.move"; id: string; before?: string }
+  /** Track order and colour (arranging step 4): moved in front of track `before` ("" = to the end;
+      the mixer and the saved song follow), or coloured "#rrggbb". One undo step each. */
+  | { type: "track.move"; id: Id; before: Id | "" }
+  | { type: "track.setColour"; id: Id; colour: string }
   /** Looping on: playback goes back to the start at the song's end. Off: it stops there. */
   | { type: "transport.setLoop"; on: boolean }
   /** The click on every beat while playing (not exported). */

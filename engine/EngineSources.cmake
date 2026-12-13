@@ -32,6 +32,7 @@ set(LABEL_ENGINE_SOURCES
     daw/SongEnd.cpp
     daw/Takes.cpp
     daw/Tempo.cpp
+    daw/TrackOrder.cpp
     daw/Vocals.cpp
     dsp/Limiter.cpp
     isolation/IsolatedPlugin.cpp

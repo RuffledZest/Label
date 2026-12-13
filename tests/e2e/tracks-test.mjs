@@ -1,0 +1,202 @@
+import { fileURLToPath } from "node:url";
+// Track order and colour (arranging step 4): dragging a track's header to a new place (the line
+// where it lands, Escape to cancel, a click staying a click), Alt+Up/Down, the colour bar's menu
+// (colours, Move Up/Down), undo, refusals, the mixer following, and save and reopen.
+// Usage: node tracks-test.mjs   (expects the app already running with the DevTools port)
+import fs from "node:fs";
+import path from "node:path";
+import { connect, shot, sleep } from "./cdp.mjs";
+
+const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
+fs.mkdirSync(scratch, { recursive: true });
+const app = await connect();
+let failed = 0;
+const check = (label, cond, extra = "") => {
+  if (!cond) failed++;
+  console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
+};
+const state = async () => (await app.send({ type: "project.state" })).state;
+const mouse = (type, x, y, buttons, modifiers = 0) =>
+  app.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1, modifiers });
+const key = async (k, code, vk, modifiers = 0) => {
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await sleep(400);
+};
+const waitFor = async (fn, ms = 4000) => {
+  for (let t = 0; t < ms; t += 100) {
+    if (await fn()) return true;
+    await sleep(100);
+  }
+  return false;
+};
+const names = (s) => s.tracks.map((t) => t.name).join(" ");
+const idOf = async (name) => (await state()).tracks.find((t) => t.name === name)?.id;
+const colourOf = async (name) => (await state()).tracks.find((t) => t.name === name)?.colour;
+// A track's header on screen (its name button, which a drag starts from).
+const header = (id) =>
+  app.evaluate(`JSON.stringify(document.querySelector('.track-rows[data-track="${id}"] .track-name')?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+const rows = (id) =>
+  app.evaluate(`JSON.stringify(document.querySelector('.track-rows[data-track="${id}"]')?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+const headerOrder = () => app.evaluate(`[...document.querySelectorAll(".arrange-headers .track-rows[data-track] .track-name")].map((b) => b.textContent).join(" ")`);
+const dropLine = () => app.evaluate(`!!document.querySelector(".track-drop-line")`);
+const notices = () => app.evaluate(`document.querySelector('.notice')?.textContent ?? ""`);
+const clickMenuItem = (text) =>
+  app.evaluate(`(() => { const b = [...document.querySelectorAll(".menu-list .menu-item")].find((i) => i.textContent.trim().startsWith(${JSON.stringify(text)})); b?.click(); return !!b; })()`);
+const pressColourBar = async (id) => {
+  const r = await app.evaluate(`JSON.stringify(document.querySelector('.track-rows[data-track="${id}"] .track-colour')?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  await mouse("mousePressed", r.left + r.width / 2, r.top + r.height / 2, 1);
+  await mouse("mouseReleased", r.left + r.width / 2, r.top + r.height / 2, 0);
+  await sleep(300);
+};
+// Presses a header, moves to y in steps, and (unless told not to) lets go.
+async function dragHeader(id, toY, { release = true } = {}) {
+  const r = await header(id);
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  await mouse("mousePressed", x, y, 1);
+  for (let i = 1; i <= 8; i++) await mouse("mouseMoved", x, y + ((toY - y) * i) / 8, 1);
+  await sleep(150);
+  if (release) {
+    await mouse("mouseReleased", x, toY, 0);
+    await sleep(500);
+  }
+  return { x, y: toY };
+}
+
+// ---- A song with three tracks: Drums, Bass, Keys -------------------------------------------------
+await app.send({ type: "project.new", discardChanges: true });
+for (const name of ["Drums", "Bass", "Keys"]) {
+  const t = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+  await app.send({ type: "track.rename", id: t.id, name });
+}
+await waitFor(async () => (await headerOrder()) === "Drums Bass Keys");
+check("the song: Drums, Bass, Keys", names(await state()) === "Drums Bass Keys" && (await headerOrder()) === "Drums Bass Keys", await headerOrder());
+const drums = await idOf("Drums");
+const bass = await idOf("Bass");
+const keys = await idOf("Keys");
+
+// ---- Dragging a header ----------------------------------------------------------------------------
+{
+  const top = await rows(drums);
+  const at = await dragHeader(keys, top.top + 6, { release: false });
+  check("while dragging Keys over Drums, a line shows where it lands", await dropLine());
+  check("…and Keys's rows dim", (await app.evaluate(`document.querySelector('.track-rows[data-track="${keys}"]')?.dataset.dragging`)) === "true");
+  await shot(app, "1-dragging");
+  await mouse("mouseReleased", at.x, at.y, 0);
+  await sleep(500);
+}
+await waitFor(async () => names(await state()) === "Keys Drums Bass");
+check("letting go puts Keys first", names(await state()) === "Keys Drums Bass", names(await state()));
+check("…the headers follow", (await headerOrder()) === "Keys Drums Bass", await headerOrder());
+check("…the line is gone", !(await dropLine()));
+check("…in one undo step", (await state()).undoName === "Move Track", (await state()).undoName);
+
+{
+  const last = await rows(bass);
+  await dragHeader(drums, last.bottom - 4);
+}
+await waitFor(async () => names(await state()) === "Keys Bass Drums");
+check("dragging Drums below Bass's middle puts it last", names(await state()) === "Keys Bass Drums", names(await state()));
+
+{
+  const r = await header(bass);
+  await mouse("mousePressed", r.left + r.width / 2, r.top + r.height / 2, 1);
+  await mouse("mouseReleased", r.left + r.width / 2, r.top + r.height / 2, 0);
+  await sleep(400);
+}
+check("a click on a header doesn't move it", names(await state()) === "Keys Bass Drums", names(await state()));
+
+{
+  const top = await rows(keys);
+  const at = await dragHeader(drums, top.top + 4, { release: false });
+  await key("Escape", "Escape", 27);
+  check("Escape mid-drag takes the line away", !(await dropLine()));
+  await mouse("mouseReleased", at.x, at.y, 0);
+  await sleep(500);
+  check("…and the track stays where it was", names(await state()) === "Keys Bass Drums", names(await state()));
+}
+
+{
+  const own = await rows(bass);
+  await dragHeader(bass, own.top + 8);
+  check("dropping a track where it already is changes nothing", names(await state()) === "Keys Bass Drums" && (await state()).undoName === "Move Track");
+}
+
+// ---- Alt+Up / Alt+Down ----------------------------------------------------------------------------
+await app.evaluate(`document.querySelector('.track-rows[data-track="${drums}"] .track-name')?.focus(); true`);
+await key("ArrowUp", "ArrowUp", 38, 1);
+await waitFor(async () => names(await state()) === "Keys Drums Bass");
+check("Alt+Up on Drums's name moves it up one", names(await state()) === "Keys Drums Bass", names(await state()));
+await app.evaluate(`document.querySelector('.track-rows[data-track="${drums}"] .track-name')?.focus(); true`);
+await key("ArrowUp", "ArrowUp", 38, 1);
+await waitFor(async () => names(await state()) === "Drums Keys Bass");
+await app.evaluate(`document.querySelector('.track-rows[data-track="${drums}"] .track-name')?.focus(); true`);
+await key("ArrowUp", "ArrowUp", 38, 1);
+check("…and at the top it stays", names(await state()) === "Drums Keys Bass", names(await state()));
+await app.evaluate(`document.querySelector('.track-rows[data-track="${keys}"] .track-name')?.focus(); true`);
+await key("ArrowDown", "ArrowDown", 40, 1);
+await waitFor(async () => names(await state()) === "Drums Bass Keys");
+check("Alt+Down on Keys moves it down one", names(await state()) === "Drums Bass Keys", names(await state()));
+
+await app.send({ type: "edit.undo" });
+await waitFor(async () => names(await state()) === "Drums Keys Bass");
+check("undo puts it back", names(await state()) === "Drums Keys Bass", names(await state()));
+await app.send({ type: "edit.redo" });
+await waitFor(async () => names(await state()) === "Drums Bass Keys");
+
+// ---- The colour bar's menu ------------------------------------------------------------------------
+const bassColour = await colourOf("Bass");
+await pressColourBar(bass);
+check("pressing Bass's colour bar opens its menu", await app.evaluate(`!!document.querySelector(".menu-list")`));
+check("…with the 8 colours, its own ticked",
+  (await app.evaluate(`[...document.querySelectorAll(".menu-list .menu-swatch")].length`)) === 8 &&
+  (await app.evaluate(`document.querySelector(".menu-list [aria-checked='true'] .menu-swatch")?.style.background ?? ""`)) !== "");
+await shot(app, "2-colour-menu");
+check("picking Purple colours Bass purple", await clickMenuItem("Purple"));
+await waitFor(async () => (await colourOf("Bass")) === "#b07cf0");
+check("…in the state", (await colourOf("Bass")) === "#b07cf0", `${await colourOf("Bass")} (was ${bassColour})`);
+check("…and on its header", (await app.evaluate(`document.querySelector('.track-rows[data-track="${bass}"] .track-header')?.style.getPropertyValue("--track-colour")`)) === "#b07cf0");
+check("…in one undo step", (await state()).undoName === "Change Track Colour", (await state()).undoName);
+
+await pressColourBar(keys);
+check("the menu's Move Up moves Keys above Bass", await clickMenuItem("Move Up"));
+await waitFor(async () => names(await state()) === "Drums Keys Bass");
+check("…to Drums Keys Bass", names(await state()) === "Drums Keys Bass", names(await state()));
+await pressColourBar(drums);
+check("…and on the first track Move Up is greyed out",
+  (await app.evaluate(`[...document.querySelectorAll(".menu-list .menu-item")].find((i) => i.textContent.startsWith("Move Up"))?.disabled`)) === true);
+await key("Escape", "Escape", 27);
+
+// ---- Refusals ------------------------------------------------------------------------------------
+const badColour = await app.send({ type: "track.setColour", id: bass, colour: "red" });
+check("a colour that isn't #rrggbb is refused", !badColour.ok && /rrggbb/.test(badColour.error), badColour.error);
+const gone = await app.send({ type: "track.move", id: bass, before: "12345" });
+check("moving in front of a track that doesn't exist is refused", !gone.ok, gone.error);
+check("…and neither changed anything", names(await state()) === "Drums Keys Bass" && (await colourOf("Bass")) === "#b07cf0");
+
+// ---- The mixer follows -------------------------------------------------------------------------------
+await app.evaluate(`document.activeElement?.blur(); true`);
+await key("x", "KeyX", 88);
+await waitFor(() => app.evaluate(`!!document.querySelector(".mixer")`));
+const strips = await app.evaluate(`[...document.querySelectorAll(".mixer .strip .strip-name")].map((s) => s.textContent).join(" ")`);
+check("the mixer's strips are in the same order", strips.startsWith("Drums Keys Bass"), strips);
+await shot(app, "3-mixer");
+await key("x", "KeyX", 88);
+
+// ---- Save and reopen ------------------------------------------------------------------------------
+const bundle = path.join(scratch, "Tracks.label");
+fs.rmSync(bundle, { recursive: true, force: true });
+check("saved", (await app.send({ type: "project.saveAs", path: bundle })).ok);
+await app.send({ type: "project.new", discardChanges: true });
+check("opened again", (await app.send({ type: "project.open", path: bundle })).ok);
+await waitFor(async () => names(await state()) === "Drums Keys Bass");
+check("…with the same order", names(await state()) === "Drums Keys Bass", names(await state()));
+check("…and Bass still purple", (await colourOf("Bass")) === "#b07cf0", await colourOf("Bass"));
+
+const stray = await notices();
+check("no error notices along the way", !/couldn't|error/i.test(stray), stray);
+
+await app.send({ type: "project.new", discardChanges: true });
+console.log(failed ? `\n${failed} failed` : "\nall passed");
+process.exit(failed ? 1 : 0);
