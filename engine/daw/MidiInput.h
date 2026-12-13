@@ -64,8 +64,9 @@ void panic (te::Engine&, te::Edit&);
 
 /** Recording over a MIDI clip: "merge" adds what's played to the clip's notes (overdub; Tracktion's
     and Label's default, and on a loop each pass adds to the last), "replace" clears the recorded
-    stretch first. Set on the merged input; the session keeps the choice in Label's settings and
-    sets it again when the input appears. */
+    stretch first, "takes" makes a new clip whose passes are takes (loop recording, daw/MidiTakes).
+    Set on the merged input; the session keeps the choice in Label's settings and sets it again
+    when the input appears or a recording starts. */
 void setRecordingMode (te::Engine&, const juce::String& mode);
 juce::String recordingMode (te::Engine&);
 

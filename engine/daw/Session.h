@@ -189,6 +189,9 @@ private:
         Done after Tracktion's recording callback returns, not inside it. */
     void foldRecordings();
     std::vector<std::pair<te::EditItemID, te::EditItemID>> recordedClips; // track, clip
+    std::vector<te::EditItemID> recordedMidiTakes; // MIDI clips recorded in takes mode
+    /** This recording loops with "loop passes are takes" on: MIDI records in takes mode. */
+    bool midiTakesThisRecording = false;
 
     struct LiveTake
     {
@@ -211,6 +214,12 @@ private:
     juce::var describeMidiDevices();
     /** Recording over a MIDI clip: "merge" (the default) or "replace" (daw/MidiInput.h). */
     juce::String midiRecordingMode() const;
+    /** Loop-recording MIDI keeps each pass as a take of one clip (on by default; off: passes
+        merge or replace as midiRecordingMode says). A Settings choice, not saved with the song. */
+    bool midiLoopTakes() const;
+    /** Sets the MIDI recorder's mode: takes while a loop recording with midiLoopTakes runs,
+        otherwise midiRecordingMode. */
+    void applyMidiRecordingMode();
     /** Arranging behaviour (Settings, saved with the app, not the song): auto crossfade and
         anti-click edge fades, both on by default (daw/ClipEdits.h). */
     clipedits::Behaviour clipBehaviour() const;

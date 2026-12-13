@@ -167,10 +167,11 @@ void setRecordingMode (te::Engine& engine, const juce::String& mode)
     if (auto* device = merged (engine))
     {
         // Tracktion's two switches (MidiInputDevice::addMidiAsTransaction): merge into an
-        // overlapping clip, or delete the recorded range before adding the new clip. Both off would
-        // make loop passes takes inside one clip, which Label can't show yet.
+        // overlapping clip, or delete the recorded range before adding the new clip. Both off make
+        // a loop's passes takes inside one clip (and a single pass a clip of its own over what was
+        // there), which the session turns into Label's takes (daw/MidiTakes).
         device->replaceExistingClips = mode == "replace";
-        device->mergeRecordings = ! device->replaceExistingClips;
+        device->mergeRecordings = mode != "replace" && mode != "takes";
     }
 }
 
@@ -210,7 +211,9 @@ double snap (double beats, const Grid& grid)
 juce::String recordingMode (te::Engine& engine)
 {
     auto* device = merged (engine);
-    return device != nullptr && device->replaceExistingClips ? "replace" : "merge";
+    if (device == nullptr || device->mergeRecordings)
+        return "merge";
+    return device->replaceExistingClips ? "replace" : "takes";
 }
 
 } // namespace label::midiinput

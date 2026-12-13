@@ -6,6 +6,7 @@ import { clipBeats, type Grid } from "./time";
 import { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } from "./peaks";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
 import { ClipAudioTools } from "./ClipAudioTools";
+import { ClipTakes } from "./ClipTakes";
 
 /** What a drag would do if released now. */
 export type ClipEdit = {
@@ -68,13 +69,20 @@ type Drag = {
 
 export function Clip(props: Props) {
   const { clip, trackIndex, colour, pxPerSecond, selected, preview, viewLeft, viewWidth } = props;
-  const label = clip.kind === "takes" ? `Take folder ${clip.name}, ${clip.takes.length} takes (double-click to comp)` : `Clip ${clip.name}`;
+  const label =
+    clip.kind === "takes"
+      ? `Take folder ${clip.name}, ${clip.takes.length} takes (double-click to comp)`
+      : clip.kind === "midi" && clip.takes
+        ? `Clip ${clip.name}, take ${clip.takes.current + 1} of ${clip.takes.count}`
+        : `Clip ${clip.name}`;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // MIDI clips have no audio file: no waveform, no source-length limit, never "missing".
   const audio = clip.kind === "audio" ? clip : null;
   // Take folders trim like audio, as far as their takes reach.
   const sourced = clip.kind === "audio" || clip.kind === "takes" ? clip : null;
   const folder = clip.kind === "takes" ? clip : null;
+  // A loop-recorded MIDI clip: its takes (one of them plays).
+  const midiTakes = clip.kind === "midi" && clip.takes ? { ...clip, takes: clip.takes } : null;
   const drag = useRef<Drag | null>(null);
 
   // Drag maths always uses the saved clip (`clip`); the preview is only drawn.
@@ -296,7 +304,7 @@ export function Clip(props: Props) {
       <span className="clip-grip" data-edge="start" aria-hidden="true" />
       <span className="clip-grip" data-edge="end" aria-hidden="true" />
       <div className="clip-name">
-        {folder && (
+        {(folder || midiTakes) && (
           <svg className="clip-takes-icon" viewBox="0 0 12 12" aria-hidden="true">
             <path d="M2 3.5h8M2 6h8M2 8.5h5" />
           </svg>
@@ -318,6 +326,7 @@ export function Clip(props: Props) {
       {audio && width > EDGE_PX * 4 && (
         <ClipAudioTools clip={audio} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} />
       )}
+      {midiTakes && width > EDGE_PX * 4 && <ClipTakes clip={midiTakes} onNotice={props.onNotice} />}
     </div>
   );
 }

@@ -19,6 +19,7 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
   const [followSelection, setFollowSelection] = useState<boolean | null>(null);
   /** Recording over a MIDI clip: merge the new notes into it, or replace what was there. */
   const [recordingMode, setRecordingMode] = useState<MidiRecordingMode>("merge");
+  const [loopTakes, setLoopTakes] = useState(true);
   const [quantise, setQuantise] = useState<MidiGrid>("off");
 
   /** Key to sound: the last measurement, or why it couldn't measure. */
@@ -73,18 +74,26 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
       if (!r.ok) return;
       setFollowSelection(r.followSelection);
       setRecordingMode(r.recording);
+      setLoopTakes(r.loopTakes);
       setQuantise(r.quantise);
     });
   }, []);
 
-  const changeMidi = async (change: { followSelection?: boolean; recording?: MidiRecordingMode; quantise?: MidiGrid }) => {
+  const changeMidi = async (change: {
+    followSelection?: boolean;
+    recording?: MidiRecordingMode;
+    loopTakes?: boolean;
+    quantise?: MidiGrid;
+  }) => {
     if (change.followSelection !== undefined) setFollowSelection(change.followSelection);
     if (change.recording) setRecordingMode(change.recording);
+    if (change.loopTakes !== undefined) setLoopTakes(change.loopTakes);
     if (change.quantise) setQuantise(change.quantise);
     const reply = await send({ type: "midi.set", ...change });
     if (reply.ok) {
       setFollowSelection(reply.followSelection);
       setRecordingMode(reply.recording);
+      setLoopTakes(reply.loopTakes);
       setQuantise(reply.quantise);
     } else onError(reply.error);
   };
@@ -144,8 +153,23 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
       </label>
       <p className="settings-note">
         {recordingMode === "merge"
-          ? "Recording over a MIDI clip adds what you play to its notes; on a loop, each pass adds to the last."
+          ? "Recording over a MIDI clip adds what you play to its notes."
           : "Recording over a MIDI clip clears the stretch you record and puts what you play there."}
+      </p>
+
+      <label className="settings-row settings-check">
+        <span>Loop recording</span>
+        <span>
+          <input type="checkbox" checked={loopTakes} onChange={(e) => changeMidi({ loopTakes: e.target.checked })} />
+          Each pass is a take
+        </span>
+      </label>
+      <p className="settings-note">
+        {loopTakes
+          ? "Recording with looping on keeps every pass as a take of one clip; the clip's Take menu picks the one that plays. What was there before is the first take."
+          : recordingMode === "merge"
+            ? "Recording with looping on adds each pass to the last."
+            : "Recording with looping on keeps only the last pass."}
       </p>
 
       <label className="settings-row">

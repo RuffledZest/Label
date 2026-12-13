@@ -1640,6 +1640,37 @@
   background: rgb(0 0 0 / 0.55);
 }
 
+/* A MIDI clip's take badge (step 6c): always shown, since which take plays is part of the song. */
+.clip-take-tools,
+.clip:not(:hover):not([data-selected="true"]) .clip-take-tools {
+  opacity: 1;
+}
+
+.clip-take-button {
+  height: 15px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  white-space: nowrap;
+  color: var(--text);
+  background: rgb(0 0 0 / 0.35);
+  cursor: pointer;
+}
+
+.clip-take-button:hover,
+.clip-take-button[aria-expanded="true"] {
+  background: rgb(0 0 0 / 0.55);
+}
+
+.clip-take-button:focus-visible {
+  outline: 2px solid var(--accent, var(--text));
+  outline-offset: 1px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .clip-fade-handle,
   .clip-tools {
