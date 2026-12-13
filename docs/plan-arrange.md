@@ -123,6 +123,10 @@ decisions at the end were taken on 12 Dec 2026.
    only this one (clip.selectTake / deleteTake / keepTake, one undo step each). Audio Settings →
    MIDI → "Each pass is a take" (on by default) brings back merging passes. Not yet: the AI
    choosing takes, comping MIDI takes.*
+   *The AI and steps 6b/6c, built 14 Dec (branch pc/ai-lanes-takes): get_song lists a clip's lanes
+   and takes (count, playing; numbered from 1), get_notes its lanes as [beat, value] pairs;
+   set_lane draws one lane (clip.setControllers), choose_take plays, deletes or keeps only a take
+   (deleting asks the user first, as deleting their clips does).*
 7. **Workflow:** song and track templates (New from template), a key-command editor (with
    "reset to defaults", so nothing can be lost), an undo history panel.
    *7a built 13 Dec (branch pc/arrange-workflow, ui/src/history): Edit → Undo History…

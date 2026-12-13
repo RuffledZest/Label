@@ -37,6 +37,7 @@ const vocalClip = await call("add_midi_clip", { track_id: vocal.track_id, start_
 results.push(vocalClip);
 results.push(await call("set_notes", { clip_id: vocalClip.clip_id, notes: [
   { pitch: 69, start: 0, length: 1, lyric: "ra" }, { pitch: 71, start: 1, length: 1, lyric: "ra" }, { pitch: 72, start: 2, length: 2, lyric: "ra" } ] }));
+results.push(await call("set_lane", { clip_id: bassClip.clip_id, lane: "cc1", points: [[0, 0], [2, 64], [4, 127]] }));
 results.push(await call("set_volume", { track_id: bass.track_id, db: -6 }));
 const reverb = await call("add_effect", { track_id: vocal.track_id, effect: "reverb" });
 results.push(reverb);
@@ -55,6 +56,7 @@ const bc = b?.clips[0];
 check("the clip starts on beat 4 and holds its notes (it grew to fit them)",
   bc && Math.abs(bc.start - 4 * secondsPerBeat) < 1e-3 && bc.notes.length === 4 && Math.abs(bc.length - 10 * secondsPerBeat) < 1e-3,
   bc ? `start ${bc.start.toFixed(3)} s, length ${bc.length.toFixed(3)} s, ${bc.notes.length} notes` : "no clip");
+check("set_lane draws the bass's mod wheel", JSON.stringify(bc?.controllers?.cc1) === JSON.stringify([0, 0, 2, 64, 4, 127]), JSON.stringify(bc?.controllers));
 check("the vocal notes have their lyrics", v?.clips[0]?.notes.map((n) => n.lyric).join(" ") === "ra ra ra", JSON.stringify(v?.clips[0]?.notes.map((n) => n.lyric)));
 check("the mix and the effect are set", Math.abs(b?.volumeDb + 6) < 0.01 && v?.plugins.some((p) => p.id === reverb.effect_id), `bass ${b?.volumeDb} dB`);
 

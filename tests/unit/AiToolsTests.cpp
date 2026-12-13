@@ -638,3 +638,59 @@ TEST_CASE ("AI tools: edit_section duplicates, deletes or moves a section named 
     CHECK_FALSE ((bool) runner.run ("edit_section", json (R"({ "marker": "Verse", "action": "explode" })"))["ok"]);
     CHECK (session.sent.size() == before);
 }
+
+TEST_CASE ("AI tools: controller lanes and MIDI takes: get_song and get_notes show them, set_lane and choose_take edit them")
+{
+    FakeSession session;
+    ai::ToolRunner runner (session);
+    auto* chords = session.song["tracks"][0]["clips"][0].getDynamicObject();
+    chords->setProperty ("controllers", json (R"({ "cc1": [0, 20, 2.5, 90], "pitchBend": [1, -4096] })"));
+    chords->setProperty ("takes", json (R"({ "count": 3, "current": 2 })"));
+
+    const auto song = runner.run ("get_song", json ("{}"));
+    const auto& clip = song["tracks"][0]["clips"][0];
+    CHECK (clip["lanes"].toString() == "cc1 pitchBend");
+    CHECK ((int) clip["takes"]["count"] == 3);
+    CHECK ((int) clip["takes"]["playing"] == 3); // numbered from 1
+    CHECK_FALSE (song["tracks"][1]["clips"][0].hasProperty ("lanes"));
+
+    const auto notes = runner.run ("get_notes", json (R"({ "clip_id": "c1" })"));
+    const auto& lanes = notes["lanes"];
+    REQUIRE (lanes["cc1"].size() == 2);
+    CHECK ((double) lanes["cc1"][1][0] == doctest::Approx (2.5));
+    CHECK ((int) lanes["cc1"][1][1] == 90);
+    REQUIRE (lanes["pitchBend"].size() == 1);
+    CHECK ((int) lanes["pitchBend"][0][1] == -4096);
+
+    // set_lane: [beat, value] pairs become the lane's flat list, values rounded.
+    REQUIRE ((bool) runner.run ("set_lane", json (R"({ "clip_id": "c1", "lane": "cc64", "points": [[0, 127], [3.5, 0.4]] })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "clip.setControllers");
+    CHECK (session.last()["lane"].toString() == "cc64");
+    const auto& points = session.last()["points"];
+    REQUIRE (points.size() == 4);
+    CHECK ((int) points[1] == 127);
+    CHECK ((double) points[2] == doctest::Approx (3.5));
+    CHECK ((int) points[3] == 0);
+    const auto sent = session.sent.size();
+    CHECK_FALSE ((bool) runner.run ("set_lane", json (R"({ "clip_id": "c1", "lane": "cc1", "points": [[0]] })"))["ok"]);
+    CHECK_FALSE ((bool) runner.run ("set_lane", json (R"({ "clip_id": "c1", "lane": "cc1", "points": 5 })"))["ok"]);
+    CHECK (session.sent.size() == sent);
+
+    // choose_take: numbered from 1; deleting asks the user first.
+    REQUIRE ((bool) runner.run ("choose_take", json (R"({ "clip_id": "c1", "action": "play", "take": 1 })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "clip.selectTake");
+    CHECK ((int) session.last()["take"] == 0);
+    CHECK_FALSE ((bool) runner.run ("choose_take", json (R"({ "clip_id": "c1", "action": "play", "take": 4 })"))["ok"]);
+    const auto refused = runner.run ("choose_take", json (R"({ "clip_id": "c1", "action": "delete", "take": 2 })"));
+    CHECK_FALSE ((bool) refused["ok"]);
+    CHECK ((bool) refused["needsConfirmation"]);
+    juce::String asked;
+    runner.confirmDelete = [&] (const juce::String& what) { asked = what; return true; };
+    REQUIRE ((bool) runner.run ("choose_take", json (R"({ "clip_id": "c1", "action": "delete", "take": 2 })"))["ok"]);
+    CHECK (asked.contains ("take 2"));
+    CHECK (session.last()["type"].toString() == "clip.deleteTake");
+    CHECK ((int) session.last()["take"] == 1);
+    REQUIRE ((bool) runner.run ("choose_take", json (R"({ "clip_id": "c1", "action": "keep_only" })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "clip.keepTake");
+    CHECK_FALSE ((bool) runner.run ("choose_take", json (R"({ "clip_id": "c2", "action": "play", "take": 1 })"))["ok"]); // no takes
+}
