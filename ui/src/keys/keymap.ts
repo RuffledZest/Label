@@ -27,14 +27,14 @@ export const keyCommands = [
   { id: "history", group: "Song", label: "Undo history", keys: ["Ctrl+Alt+Z"] },
   { id: "audioSettings", group: "Song", label: "Audio Settings", keys: ["Ctrl+,"] },
   // Timeline
-  { id: "selectAll", group: "Timeline", label: "Select all clips", keys: ["Ctrl+A"] },
+  { id: "selectAll", group: "Timeline", label: "Select all clips", keys: ["Ctrl+A"], editsClips: true },
   { id: "deselect", group: "Timeline", label: "Select nothing", keys: ["Escape"] },
-  { id: "split", group: "Timeline", label: "Split the selected clips at the playhead", keys: ["S"], needsSelection: true },
-  { id: "cut", group: "Timeline", label: "Cut", keys: ["Ctrl+X"], needsSelection: true },
-  { id: "copy", group: "Timeline", label: "Copy", keys: ["Ctrl+C"], needsSelection: true },
-  { id: "paste", group: "Timeline", label: "Paste (at the playhead)", keys: ["Ctrl+V"] },
-  { id: "duplicate", group: "Timeline", label: "Duplicate the selected clips", keys: ["Ctrl+D"], needsSelection: true },
-  { id: "deleteClip", group: "Timeline", label: "Delete the selected clips", keys: ["Delete", "Backspace"], needsSelection: true, repeats: true },
+  { id: "split", group: "Timeline", label: "Split the selected clips at the playhead", keys: ["S"], needsSelection: true, editsClips: true },
+  { id: "cut", group: "Timeline", label: "Cut", keys: ["Ctrl+X"], needsSelection: true, editsClips: true },
+  { id: "copy", group: "Timeline", label: "Copy", keys: ["Ctrl+C"], needsSelection: true, editsClips: true },
+  { id: "paste", group: "Timeline", label: "Paste (at the playhead)", keys: ["Ctrl+V"], editsClips: true },
+  { id: "duplicate", group: "Timeline", label: "Duplicate the selected clips", keys: ["Ctrl+D"], needsSelection: true, editsClips: true },
+  { id: "deleteClip", group: "Timeline", label: "Delete the selected clips", keys: ["Delete", "Backspace"], needsSelection: true, editsClips: true, repeats: true },
   { id: "zoomToFit", group: "Timeline", label: "Show the whole song", keys: ["Z"] },
   { id: "addMarker", group: "Timeline", label: "Add a marker at the playhead", keys: ["M"] },
   { id: "previousMarker", group: "Timeline", label: "Go to the previous marker", keys: [","] },
@@ -53,6 +53,10 @@ type KeyCommandSpec = {
   keys: readonly Chord[];
   /** Only acts with clips selected (otherwise the key does nothing). */
   needsSelection?: boolean;
+  /** Selects or edits clips: does nothing while a piano roll, Vocal Editor or Takes editor is open,
+   *  whose own keys act on notes or takes there. (They catch their default keys first; a key the
+   *  user moved one of these commands to would otherwise reach the clip being edited.) */
+  editsClips?: boolean;
   /** Repeats while the key is held (undo, delete); others act once per press. */
   repeats?: boolean;
 };
