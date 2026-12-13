@@ -1,0 +1,10 @@
+<Project>
+  <!-- Visual Studio builds of Label (MSBuild reads this file for every project under the repo,
+       the CMake-generated ones in build/ included).
+       Each project compiles at most 3 files at once unless the command line says otherwise
+       (-p:CL_MPCount=N). With JUCE's /MP and no limit, one project started a compiler per core;
+       together with MSBuild's -m that was ~22 compilers and ~12.8 GB on a 16 GB laptop. -->
+  <PropertyGroup Condition="'$(CI)' != 'true'">
+    <CL_MPCount Condition="'$(CL_MPCount)' == ''">3</CL_MPCount>
+  </PropertyGroup>
+</Project>

@@ -588,6 +588,11 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 9)
         set (project, "version", 10);
 
+    // A version bump without its step above would otherwise open old files as if they were current.
+    if ((int) project["version"] != currentVersion)
+        return juce::Result::fail ("No migration from project format version " + project["version"].toString()
+                                   + " (a bug in " LABEL_PRODUCT_NAME ").");
+
     return juce::Result::ok();
 }
 

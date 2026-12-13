@@ -195,67 +195,18 @@ juce_add_gui_app(LabelApp
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Label records audio from your microphone or audio interface into your songs.")
 
+include(EngineSources.cmake)
+
 target_sources(LabelApp PRIVATE
-    ai/Agent.cpp
-    ai/Chat.cpp
-    ai/Keys.cpp
-    ai/Harness.cpp
-    ai/Music.cpp
-    ai/Provider.cpp
-    ai/Tools.cpp
+    ${LABEL_ENGINE_SOURCES}
     app/Main.cpp
     app/MainComponent.cpp
     app/NativeWindow.cpp
     bridge/Bridge.cpp
     bridge/EmbeddedUI.cpp
-    clap/ClapFormat.cpp
-    daw/Automation.cpp
     daw/DawEngine.cpp
-    daw/Effects.cpp
-    daw/Exporter.cpp
-    daw/Instruments.cpp
-    daw/Sends.cpp
-    daw/PeakCache.cpp
-    daw/PluginLibrary.cpp
     daw/PluginWindows.cpp
-    daw/Project.cpp
-    daw/ProjectFormat.cpp
-    daw/Recording.cpp
-    daw/MidiInput.cpp
-    daw/MidiCapture.cpp
-    daw/LatencyProbe.cpp
-    daw/MidiExport.cpp
-    daw/Takes.cpp
-    daw/Recovery.cpp
-    daw/Session.cpp
-    daw/ClipEdits.cpp
-    daw/Markers.cpp
-    daw/Sections.cpp
-    daw/SongEnd.cpp
-    daw/Tempo.cpp
-    dsp/Limiter.cpp
-    daw/Vocals.cpp
-    isolation/IsolatedPlugin.cpp
-    isolation/SharedMemory.cpp
-    vocal/core/VocalNotes.cpp
-    vocal/core/VocalScore.cpp
-    vocal/core/VoiceTerms.cpp
-    vocal/core/ScoreImport.cpp
-    vocal/english/English.cpp
-    vocal/english/Pronounce.cpp
-    vocal/english/Arpasing.cpp
-    vocal/core/VocalPlugin.cpp
-    vocal/core/LiveTone.cpp
-    vocal/core/VocalRenderer.cpp
-    vocal/core/PhraseSinger.cpp
-    vocal/diffsinger/Inputs.cpp
-    vocal/diffsinger/Voice.cpp
-    voicehost/VoiceHost.cpp
-    vocal/utau/Kana.cpp
-    vocal/utau/Phonemizer.cpp
-    vocal/utau/Synthesizer.cpp
-    vocal/utau/TextEncoding.cpp
-    vocal/utau/Voicebank.cpp)
+    daw/Session.cpp)
 
 target_include_directories(LabelApp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 

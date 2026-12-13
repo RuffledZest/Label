@@ -7,7 +7,12 @@ add_subdirectory(fixtures/misbehaving ${CMAKE_CURRENT_BINARY_DIR}/misbehaving-pl
 
 juce_add_console_app(LabelTests PRODUCT_NAME "LabelTests")
 
+# The engine code under test: the same list the app compiles (engine/EngineSources.cmake).
+include(${CMAKE_SOURCE_DIR}/engine/EngineSources.cmake)
+list(TRANSFORM LABEL_ENGINE_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/engine/" OUTPUT_VARIABLE label_engine_sources)
+
 target_sources(LabelTests PRIVATE
+    ${label_engine_sources}
     unit/main.cpp
     unit/AudioDevicesTests.cpp
     unit/AutomationTests.cpp
@@ -53,60 +58,7 @@ target_sources(LabelTests PRIVATE
     unit/LiveToneTests.cpp
     unit/LatencyProbeTests.cpp
     unit/MidiExportTests.cpp
-    unit/VoiceDiagnosis.cpp
-    # Engine code under test
-    ${CMAKE_SOURCE_DIR}/engine/ai/Agent.cpp
-    ${CMAKE_SOURCE_DIR}/engine/ai/Chat.cpp
-    ${CMAKE_SOURCE_DIR}/engine/ai/Keys.cpp
-    ${CMAKE_SOURCE_DIR}/engine/ai/Harness.cpp
-    ${CMAKE_SOURCE_DIR}/engine/ai/Music.cpp
-    ${CMAKE_SOURCE_DIR}/engine/ai/Provider.cpp
-    ${CMAKE_SOURCE_DIR}/engine/ai/Tools.cpp
-    ${CMAKE_SOURCE_DIR}/engine/clap/ClapFormat.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Automation.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Effects.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Exporter.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Instruments.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Sends.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/ClipEdits.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Markers.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Sections.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/SongEnd.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Tempo.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/PeakCache.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/PluginLibrary.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Project.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/ProjectFormat.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Recording.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/MidiInput.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/MidiCapture.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/LatencyProbe.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/MidiExport.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Takes.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Recovery.cpp
-    ${CMAKE_SOURCE_DIR}/engine/dsp/Limiter.cpp
-    ${CMAKE_SOURCE_DIR}/engine/daw/Vocals.cpp
-    ${CMAKE_SOURCE_DIR}/engine/isolation/IsolatedPlugin.cpp
-    ${CMAKE_SOURCE_DIR}/engine/isolation/SharedMemory.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalNotes.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalScore.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/core/VoiceTerms.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/core/ScoreImport.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/diffsinger/Inputs.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/diffsinger/Voice.cpp
-    ${CMAKE_SOURCE_DIR}/engine/voicehost/VoiceHost.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/english/English.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/english/Pronounce.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/english/Arpasing.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalPlugin.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/core/LiveTone.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/core/VocalRenderer.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/core/PhraseSinger.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Kana.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Phonemizer.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Synthesizer.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/utau/TextEncoding.cpp
-    ${CMAKE_SOURCE_DIR}/engine/vocal/utau/Voicebank.cpp)
+    unit/VoiceDiagnosis.cpp)
 
 target_include_directories(LabelTests PRIVATE
     "${CMAKE_SOURCE_DIR}/engine"
