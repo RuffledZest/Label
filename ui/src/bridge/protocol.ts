@@ -284,6 +284,8 @@ export type Command =
   // Undo
   | { type: "edit.undo" }
   | { type: "edit.redo" }
+  /** The undo history panel: undo (steps < 0) or redo (steps > 0) that many steps at once. */
+  | { type: "edit.jump"; steps: number }
   // The Label Vocal plugin's window only (engine/plugin/PluginBridge.cpp). There the Vocal Editor's
   // commands above edit the plugin's one part (their track and clip ids are ignored); a part has
   // no clip end, so clip.setNotes ignores `length`.
@@ -697,6 +699,9 @@ export type ProjectState = {
   canPaste: boolean;
   undoName: string;
   redoName: string;
+  /** Every step for the undo history panel: `undo` oldest first (the newest 100; `earlier` more
+      before them), `redo` next first. Names as the Edit menu shows them. */
+  history: UndoHistory;
   /** The song's first tempo (tempos[0].bpm). */
   bpm: number;
   /** The tempo map: the first tempo at beat 0, then each change (a jump, no ramp) at its beat,
@@ -757,6 +762,8 @@ export type VoiceTerms = {
   /** This version of the terms was read on this computer. */
   read: boolean;
 };
+
+export type UndoHistory = { undo: string[]; redo: string[]; earlier: number };
 
 export type MidiRecordingMode = "merge" | "replace";
 

@@ -1,0 +1,59 @@
+.history-dialog {
+  width: min(26rem, calc(100vw - 2rem));
+}
+
+.history-list {
+  max-height: min(24rem, 60vh);
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.history-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+}
+
+.history-step:hover {
+  background: var(--surface-2, rgb(255 255 255 / 0.06));
+}
+
+.history-step:focus-visible {
+  outline: 2px solid var(--accent, var(--text));
+  outline-offset: -2px;
+}
+
+.history-step[data-state="current"] {
+  background: color-mix(in oklab, var(--accent, #4c8dff) 22%, transparent);
+}
+
+.history-step[data-state="undone"] {
+  color: color-mix(in oklab, var(--text) 45%, transparent);
+  font-style: italic;
+}
+
+.history-now {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  color: color-mix(in oklab, var(--text) 70%, transparent);
+}
+
+.history-earlier,
+.history-hint {
+  margin: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--text) 60%, transparent);
+}

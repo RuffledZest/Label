@@ -1191,7 +1191,9 @@ function LyricsPanel(props: { selectedCount: number; noteCount: number; english:
   const [text, setText] = useState("");
   const [create, setCreate] = useState(true);
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => ref.current?.focus(), []);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
   const target = props.selectedCount > 0 ? `the ${props.selectedCount} selected note${props.selectedCount > 1 ? "s" : ""}` : `all ${props.noteCount} notes`;
 
   return (

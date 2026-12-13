@@ -53,6 +53,7 @@ export function TransportBar({ project, actions, hasSelection, mixerOpen, assist
           items={[
             { label: project.canUndo ? `Undo ${project.undoName}` : "Undo", shortcut: "Ctrl+Z", disabled: !project.canUndo, onSelect: actions.undo },
             { label: project.canRedo ? `Redo ${project.redoName}` : "Redo", shortcut: "Ctrl+Shift+Z", disabled: !project.canRedo, onSelect: actions.redo },
+            { label: "Undo History…", shortcut: "Ctrl+Alt+Z", onSelect: actions.history },
             { separator: true },
             { label: "Cut", shortcut: "Ctrl+X", disabled: !hasSelection, onSelect: actions.cut },
             { label: "Copy", shortcut: "Ctrl+C", disabled: !hasSelection, onSelect: actions.copy },

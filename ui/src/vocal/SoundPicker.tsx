@@ -76,7 +76,9 @@ export function SoundPicker({ trackId, clipId, voicePath, anchor, current, lyric
   useEffect(() => setActive(0), [query]);
 
   useLayoutEffect(() => setStyle(placeBeside(anchor)), [anchor]);
-  useEffect(() => search.current?.focus(), []);
+  useEffect(() => {
+    search.current?.focus();
+  }, []);
 
   // Closes on a press outside it, or when the window resizes.
   useEffect(() => {
