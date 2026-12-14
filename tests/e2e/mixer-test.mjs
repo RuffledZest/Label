@@ -111,6 +111,14 @@ const ticks = await app.evaluate("window.__ticks");
 const trackPeak = Math.max(-100, ...ticks.map((tk) => Math.max(...(tk.levels?.[t.id] ?? [-100]))));
 const lastTick = ticks.filter((tk) => tk.playing).slice(-1).map((tk) => JSON.stringify({ position: tk.position, master: tk.peakDb, levels: tk.levels }))[0] ?? "no playing tick";
 check("per-track levels arrive while playing", trackPeak > -30, `${trackPeak.toFixed(1)} dB` + (trackPeak > -30 ? "" : `; last tick ${lastTick}`));
+// Loudness (mixing step 5): the ticks carry it and the master strip shows it.
+const loudTicks = ticks.filter((tk) => tk.loudness && tk.loudness.momentary !== null);
+const lastLoud = loudTicks.slice(-1)[0]?.loudness;
+check("ticks carry live loudness while playing", !!lastLoud && lastLoud.momentary > -40 && lastLoud.integrated !== null && lastLoud.truePeak !== null, JSON.stringify(lastLoud));
+const readout = await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`);
+check("the master strip shows the integrated loudness", /^-?\d+\.\d LUFS$/.test(readout.trim()), readout);
+await click(await box(`document.querySelector(".strip-master .loudness")`));
+check("clicking it starts the integrated loudness again", (await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`)).startsWith("–"));
 
 await key("x", "KeyX", 88);
 check("X closes the mixer", (await box(`document.querySelector(".mixer")`)) === null);

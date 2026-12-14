@@ -101,6 +101,9 @@ export type Command =
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
+  /** Starts the live integrated loudness and true peak again (they also restart when playback
+      starts from the top). */
+  | { type: "loudness.reset" }
   | { type: "transport.toggle" }
   | { type: "transport.seek"; time: number }
   /** The tempo at a change of the tempo map ("index" 0, the default, is the song's first tempo). */
@@ -901,7 +904,7 @@ export type Events = {
   /** The whole song, sent whenever anything in it changes. */
   "project.state": ProjectState;
   /** ~30×/s while playing or while there is signal. */
-  "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]> };
+  "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]>; loudness?: Loudness };
   /** The output device changed (system default switched, device unplugged, settings changed). */
   "audio.device": AudioDeviceInfo | null;
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */
@@ -938,3 +941,6 @@ export type AiSavedEntry =
   | { role: "assistant"; text?: string; tools?: AiSavedTool[]; error?: string; stopped?: boolean; refused?: boolean };
 
 export type AiToolResult = { ok: boolean; error?: string; needsConfirmation?: boolean; [field: string]: unknown };
+
+/** Live loudness of what Label plays (EBU R128): LUFS, true peak in dBTP; null while silent. */
+export type Loudness = { momentary: number | null; shortTerm: number | null; integrated: number | null; truePeak: number | null };

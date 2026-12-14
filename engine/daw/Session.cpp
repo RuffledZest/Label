@@ -1595,6 +1595,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "transport.play")     { play(); return reply (ok()); }
     if (type == "transport.stop")     { stopTransport(); return reply (ok()); }
+    if (type == "loudness.reset")     { daw.getLoudnessMeter().reset(); return reply (ok()); }
 
     if (type == "transport.toggle")
     {
@@ -5440,9 +5441,21 @@ juce::var Session::tick()
         triggerAsyncUpdate();
     }
 
+    // Loudness: integrated and the true peak start again when playback starts from the top.
+    auto& loudness = daw.getLoudnessMeter();
+    if (playing && ! wasPlaying && position < 0.05)
+        loudness.reset();
+    loudness.update();
+
     wasPlaying = playing;
 
+    const auto lufs = [] (std::optional<double> v) { return v.has_value() ? juce::var (std::round (*v * 10.0) / 10.0) : juce::var(); };
+
     return object ({ { "playing", playing },
+                     { "loudness", object ({ { "momentary", lufs (loudness.momentary()) },
+                                             { "shortTerm", lufs (loudness.shortTerm()) },
+                                             { "integrated", lufs (loudness.integrated()) },
+                                             { "truePeak", lufs (loudness.truePeak()) } }) },
                      { "automation", playing ? automation::liveValues (project->getEdit()) : juce::var() },
                      { "recording", transport.isRecording() },
                      { "takes", liveTakes() },

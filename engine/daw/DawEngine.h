@@ -2,6 +2,8 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "dsp/Loudness.h"
+
 namespace label
 {
 
@@ -29,6 +31,10 @@ public:
     bool runsInsideLabel (const juce::String& pluginId) const;
     void setRunsInsideLabel (const juce::String& pluginId, bool inside);
     juce::AudioDeviceManager& getDeviceManager() noexcept { return engine.getDeviceManager().deviceManager; }
+
+    /** Live loudness of everything Label sends to the audio device (mixing step 5): read it on
+        the message thread after update(). */
+    LoudnessMeter& getLoudnessMeter() noexcept          { return loudness->meter; }
 
     /** Current output device as a bridge-ready object (null var if none). */
     juce::var describeOutputDevice();
@@ -60,6 +66,8 @@ public:
     void cancelResume();
 
 private:
+    LoudnessTap* loudness = nullptr; // owned by Tracktion's device manager (its global output processor)
+
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void followSystemDefaultOutput();
     void routeMasterToOutputPair (int pair);

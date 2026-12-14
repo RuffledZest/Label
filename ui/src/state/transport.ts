@@ -4,6 +4,7 @@
 
 import { useSyncExternalStore } from "react";
 import { on } from "../bridge/client";
+import type { Loudness } from "../bridge/protocol";
 
 export type TransportSnapshot = {
   playing: boolean;
@@ -17,6 +18,8 @@ export type TransportSnapshot = {
   automation: Record<string, number>;
   /** A note came in on the MIDI input since the last tick (the status bar's MIDI light). */
   midiIn?: boolean;
+  /** Live loudness of the output (mixing step 5). */
+  loudness?: Loudness;
 };
 
 let current: TransportSnapshot = { playing: false, position: 0, at: 0, peakDb: [-100, -100], levels: {}, automation: {} };

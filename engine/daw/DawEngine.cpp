@@ -220,6 +220,11 @@ DawEngine::DawEngine()
 
     getDeviceManager().addAudioCallback (counter.get());
     getDeviceManager().addChangeListener (this);
+
+    // Loudness of what goes out to the device: Tracktion runs this on the final output.
+    auto tap = std::make_unique<LoudnessTap>();
+    loudness = tap.get();
+    engine.getDeviceManager().setGlobalOutputAudioProcessor (std::move (tap));
     followSystemDefaultOutput();
 
     // A driver saved last time that opens but doesn't play (stuck, or taken by another app):

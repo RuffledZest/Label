@@ -9,6 +9,7 @@ import { Menu } from "../components/Menu";
 import { ChannelMeter } from "./ChannelMeter";
 import { EffectEditor } from "./EffectEditor";
 import "./mixer.css";
+import { LoudnessReadout } from "./LoudnessReadout";
 
 const MIN_DB = -60;
 const MAX_DB = 6;
@@ -170,7 +171,7 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
       <div className="strip-name">Master</div>
       <div className="strip-spacer" />
       <Inserts slots={project.master.plugins} target="master" {...inserts} />
-      <div className="strip-spacer" />
+      <LoudnessReadout />
       <div className="strip-spacer" />
       <FaderWithMeter
         label="Master volume"
