@@ -152,7 +152,7 @@ check("Pre puts the send before the fader", s.tracks[0].sends[0]?.pre === true &
 check("…and shows pressed", (await app.evaluate(`${strip}.querySelector(".send-pre")?.getAttribute("aria-pressed")`)) === "true");
 // What plays follows: with the track's fader all the way down, the bus still hears a pre-fader send.
 const busLevel = async () => {
-  await app.evaluate(`window.__busTicks = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__busTicks.push(t.levels?.[${JSON.stringify(sendTo.busId)}] ?? [-100, -100])); true`);
+  await app.evaluate(`window.__busTicks = []; window.__busListening ??= window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__busTicks.push(t.levels?.[${JSON.stringify(sendTo.busId)}] ?? [-100, -100])); true`);
   await app.send({ type: "transport.seek", time: 0 });
   await app.send({ type: "transport.play" });
   await sleep(900);
@@ -163,8 +163,9 @@ await app.send({ type: "track.setVolume", id: t.id, db: -100 });
 const preLevel = await busLevel();
 check("…the bus hears it with the track's fader down", preLevel > -40, `${preLevel.toFixed(1)} dB`);
 await app.send({ type: "send.setPre", id: sendTo.id, on: false });
+await sleep(300); // Tracktion rebuilds what plays a moment later (asynchronously)
 const postLevel = await busLevel();
-check("…and post-fader again, it doesn't", postLevel < -80, `${postLevel.toFixed(1)} dB`);
+check("…and post-fader again, it doesn't", postLevel < -80, `${postLevel.toFixed(1)} dB ` + JSON.stringify(await app.evaluate("window.__busTicks.map((l) => Math.round(Math.max(...l)))")));
 await app.send({ type: "send.setPre", id: sendTo.id, on: true });
 await app.send({ type: "track.setVolume", id: t.id, db: 12 });
 const saved = path.join(scratch, "Channel.label");
