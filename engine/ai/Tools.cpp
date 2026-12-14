@@ -187,6 +187,20 @@ namespace
             { "analyze_clip",
               "What a clip holds musically: its key, chords by bar, pitch range, notes per bar, how tight to the grid it is, its velocities and lyrics. Use it before reworking a part.",
               arguments ({ { "clip_id", text (clipId) } }, { "clip_id" }) },
+            { "set_lane",
+              "Draws one controller lane of a MIDI clip on an instrument track: mod wheel \"cc1\", expression \"cc11\", sustain \"cc64\" (127 down, 0 up), any CC as \"ccN\" (0-127), or \"pitchBend\" (-8192 to 8191, 0 = centre). Points are [beat, value] pairs, beats from the clip's start like notes; each value holds until the next (MIDI sends steps: for a swell or a bend give a point every 16th or so, and end a bend back at 0). Replaces the whole lane; an empty list clears it. get_notes lists a clip's lanes.",
+              arguments ({ { "clip_id", text (clipId) },
+                           { "lane", text ("\"cc1\", \"cc11\", \"cc64\", any \"ccN\", or \"pitchBend\".") },
+                           { "points", object ({ { "type", "array" }, { "description", "[beat, value] pairs." },
+                                                 { "items", object ({ { "type", "array" }, { "items", object ({ { "type", "number" } }) },
+                                                                      { "minItems", 2 }, { "maxItems", 2 } }) } }) } },
+                         { "clip_id", "lane", "points" }) },
+            { "choose_take",
+              "A loop-recorded MIDI clip keeps each pass as a take (get_song shows a clip's takes as count and playing, numbered from 1, oldest first). play: make another take the clip's notes; delete: remove one take (asks the user first); keep_only: keep the playing take and drop the rest (asks the user first).",
+              arguments ({ { "clip_id", text (clipId) },
+                           { "action", oneOf ("What to do.", { "play", "delete", "keep_only" }) },
+                           { "take", integer ("The take's number, from 1 (play and delete).") } },
+                         { "clip_id", "action" }) },
             { "duplicate_bars",
               "Copies a range of bars (all MIDI and vocal tracks, or the ones given) onto new clips starting at another bar: for repeating a chorus or extending a section. The originals stay as they are.",
               arguments ({ { "from_bar", integer ("First bar to copy (bars count from 1).") }, { "to_bar", integer ("Last bar to copy.") },
@@ -316,6 +330,19 @@ namespace
         // A vocal clip sung by its own voice rather than its track's.
         if (clip["voice"].isObject())
             summary.getDynamicObject()->setProperty ("voice", clip["voice"]["name"]);
+
+        // Controller lanes with events (get_notes has their points), and loop-recorded takes.
+        if (auto* lanes = clip["controllers"].getDynamicObject(); lanes != nullptr && ! lanes->getProperties().isEmpty())
+        {
+            juce::StringArray names;
+            for (const auto& p : lanes->getProperties())
+                names.add (p.name.toString());
+            summary.getDynamicObject()->setProperty ("lanes", names.joinIntoString (" "));
+        }
+        // (A take folder's "takes" is a list of recordings, not this.)
+        if (clip["kind"].toString() == "midi" && clip["takes"].getDynamicObject() != nullptr)
+            summary.getDynamicObject()->setProperty ("takes", object ({ { "count", clip["takes"]["count"] },
+                                                                        { "playing", (int) clip["takes"]["current"] + 1 } }));
 
         return summary;
     }
@@ -559,8 +586,24 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                 notes.add (note);
             }
 
-        return ok ({ { "clip_id", clip["id"] }, { "start_beat", round3 (time.beatAt ((double) clip["start"])) },
-                     { "length_beats", round3 (time.beatsIn ((double) clip["start"], (double) clip["length"])) }, { "notes", notes } });
+        auto result = ok ({ { "clip_id", clip["id"] }, { "start_beat", round3 (time.beatAt ((double) clip["start"])) },
+                            { "length_beats", round3 (time.beatsIn ((double) clip["start"], (double) clip["length"])) }, { "notes", notes } });
+
+        // Controller lanes as [beat, value] pairs, as set_lane takes them.
+        if (auto* lanes = clip["controllers"].getDynamicObject(); lanes != nullptr && ! lanes->getProperties().isEmpty())
+        {
+            auto out = object ({});
+            for (const auto& p : lanes->getProperties())
+            {
+                juce::Array<juce::var> pairs;
+                if (auto* flat = p.value.getArray())
+                    for (int i = 0; i + 1 < flat->size(); i += 2)
+                        pairs.add (juce::Array<juce::var> { round3 ((double) (*flat)[i]), (*flat)[i + 1] });
+                out.getDynamicObject()->setProperty (p.name, pairs);
+            }
+            result.getDynamicObject()->setProperty ("lanes", out);
+        }
+        return result;
     }
 
     if (tool == "set_tempo")
@@ -790,6 +833,67 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         if (args["track_id"].isString())
             command.getDynamicObject()->setProperty ("trackId", findTrack (song, args["track_id"].toString())["id"]);
         call (command);
+        return ok();
+    }
+
+    if (tool == "set_lane")
+    {
+        const auto song = state();
+        const auto clip = findClip (song, needText (args, "clip_id"));
+        if (clip["kind"].toString() != "midi")
+            fail ("Only MIDI clips have controller lanes.");
+        if (auto* tracks = song["tracks"].getArray())
+            for (const auto& t : *tracks)
+                if (auto* clips = t["clips"].getArray())
+                    for (const auto& c : *clips)
+                        if (c["id"] == clip["id"] && t["kind"].toString() == "vocal")
+                            fail ("Vocal clips have no controller lanes (their expression is in how each note is sung).");
+
+        const auto lane = needText (args, "lane");
+        const auto bend = lane == "pitchBend";
+        juce::Array<juce::var> flat;
+        if (! args["points"].isArray())
+            fail ("\"points\" must be a list of [beat, value] pairs.");
+        for (const auto& p : *args["points"].getArray())
+        {
+            if (! p.isArray() || p.size() != 2 || ! (p[0].isDouble() || p[0].isInt() || p[0].isInt64()) || ! (p[1].isDouble() || p[1].isInt() || p[1].isInt64()))
+                fail ("Each point must be [beat, value] (two numbers).");
+            const auto pair = object ({ { "beat", p[0] }, { "value", p[1] } });
+            flat.add (inRange (needNumber (pair, "beat"), 0, 100000, "beat"));
+            flat.add (juce::roundToInt (bend ? inRange (needNumber (pair, "value"), -8192, 8191, "value")
+                                             : inRange (needNumber (pair, "value"), 0, 127, "value")));
+        }
+
+        call (object ({ { "type", "clip.setControllers" }, { "id", clip["id"] }, { "lane", lane }, { "points", flat } }));
+        return ok();
+    }
+
+    if (tool == "choose_take")
+    {
+        const auto clip = findClip (state(), needText (args, "clip_id"));
+        if (clip["kind"].toString() != "midi" || clip["takes"].getDynamicObject() == nullptr)
+            fail ("That clip has no takes (only a MIDI clip recorded with looping on has them).");
+
+        const auto action = needText (args, "action");
+        const auto count = (int) clip["takes"]["count"];
+        const auto take = [&] { return (int) inRange (needNumber (args, "take"), 1, count, "take") - 1; };
+        const auto what = [&] (const juce::String& takes) { return takes + " of the clip \"" + clip["name"].toString() + "\""; };
+
+        if (action == "play")
+            call (object ({ { "type", "clip.selectTake" }, { "id", clip["id"] }, { "take", take() } }));
+        else if (action == "delete")
+        {
+            const auto index = take();
+            mayDelete (clip["id"].toString() + "/take", what ("take " + juce::String (index + 1)));
+            call (object ({ { "type", "clip.deleteTake" }, { "id", clip["id"] }, { "take", index } }));
+        }
+        else if (action == "keep_only")
+        {
+            mayDelete (clip["id"].toString() + "/takes", what ("every take but the playing one"));
+            call (object ({ { "type", "clip.keepTake" }, { "id", clip["id"] } }));
+        }
+        else
+            fail ("\"action\" must be play, delete or keep_only.");
         return ok();
     }
 
