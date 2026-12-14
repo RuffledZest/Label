@@ -153,7 +153,7 @@
   user-select: none;
 }
 
-/* Where a dragged effect will go. */
+/* Where a dragged effect will go; with Alt held, a copy goes there (a "+" at the line's start). */
 .insert-drop-line {
   position: fixed;
   height: 2px;
@@ -161,6 +161,17 @@
   background: var(--accent);
   pointer-events: none;
   z-index: 20;
+}
+
+.insert-drop-line[data-copy]::before {
+  content: "+";
+  position: absolute;
+  left: -10px;
+  top: -8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
 }
 
 .insert[data-crashed="true"] {

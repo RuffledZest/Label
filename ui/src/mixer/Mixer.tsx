@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import { onePerPlugin, pluginMenuName } from "../settings/pluginName";
 import type { AutomationMode, EffectType, Gesture, KnownPlugin, PluginState, ProjectState, SendState, TrackState } from "../bridge/protocol";
@@ -68,14 +68,20 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   // Dragging an effect: where it would land (a line across that strip), or null.
   const [drop, setDrop] = useState<InsertDrop | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [copying, setCopying] = useState(false);
   const section = useRef<HTMLElement>(null);
   const dragEndedAt = useRef(0);
+  const cancelDrag = useRef<(() => void) | null>(null);
+  // The mixer closing mid-drag (X) drops nothing.
+  useEffect(() => () => cancelDrag.current?.(), []);
   const onDragStart = (e: React.PointerEvent, p: PluginState, from: string) => {
     if (e.button !== 0) return;
     const { pointerId, clientX: startX, clientY: startY } = e;
     let active = false;
     let target: InsertDrop | null = null;
     const finish = () => {
+      cancelDrag.current = null;
+      window.removeEventListener("keyup", onAlt, true);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
@@ -84,7 +90,10 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
       if (active) dragEndedAt.current = performance.now();
       setDrop(null);
       setDragging(false);
+      setCopying(false);
     };
+    // Holding Alt shows that the drop will put a copy.
+    const onAlt = (ev: KeyboardEvent) => ev.key === "Alt" && setCopying(ev.type === "keydown");
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
       // The release went somewhere this window didn't hear (another app, a plugin's window).
@@ -96,6 +105,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
       }
       target = section.current ? insertDropTarget(stripBoxes(section.current), ev.clientX, ev.clientY, p.id, from) : null;
       setDrop(target);
+      setCopying(ev.altKey);
     };
     const onUp = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
@@ -110,9 +120,14 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
       if (ev.pointerId === pointerId) finish();
     };
     const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Alt") return onAlt(ev);
       if (ev.key !== "Escape" || !active) return;
       ev.preventDefault();
       ev.stopPropagation();
+      target = null;
+      finish();
+    };
+    cancelDrag.current = () => {
       target = null;
       finish();
     };
@@ -120,6 +135,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
     window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onAlt, true);
     window.addEventListener("blur", finish);
   };
   const justDragged = () => performance.now() - dragEndedAt.current < 300;
@@ -160,6 +176,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
         <div
           className="insert-drop-line"
           aria-hidden="true"
+          data-copy={copying || undefined}
           style={{ top: drop.lineY - 1, left: drop.left + 4, width: drop.right - drop.left - 8 }}
         />
       )}
@@ -312,8 +329,19 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onDragStar
   // Effects move by dragging their slot, within a track or bus or onto another one; the
   // instrument stays first, and the master's chain isn't a track's.
   const movable = (p: PluginState) => target !== "master" && !p.instrument;
+  // After Alt+Up/Down the moved effect keeps the keyboard: the browser drops focus from an element
+  // whose node moves (as in the track headers), so focus it again once the new order is here.
+  const list = useRef<HTMLDivElement>(null);
+  const refocus = useRef<{ id: string; order: string } | null>(null);
+  const order = slots.map((s) => s.id).join(",");
+  useLayoutEffect(() => {
+    if (!refocus.current || refocus.current.order === order) return;
+    const id = refocus.current.id;
+    refocus.current = null;
+    list.current?.querySelector<HTMLElement>(`.insert[data-plugin="${id}"] .insert-name`)?.focus();
+  }, [order]);
   return (
-    <div className="inserts" data-target={target !== "master" ? target : undefined}>
+    <div className="inserts" ref={list} data-target={target !== "master" ? target : undefined}>
       {slots.map((p) => (
         <div
           key={p.id}
@@ -348,7 +376,12 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onDragStar
               const at = slots.indexOf(p);
               const index = e.key === "ArrowUp" ? at - 1 : at + 1;
               if (index < 0 || index >= slots.length) return;
-              send({ type: "plugin.move", id: p.id, target, index }).then((r) => !r.ok && onNotice(r.error));
+              refocus.current = { id: p.id, order };
+              send({ type: "plugin.move", id: p.id, target, index }).then((r) => {
+                if (r.ok) return;
+                refocus.current = null;
+                onNotice(r.error);
+              });
             }}
             title={p.crashed ? `${p.name} crashed. Click to reload it` : p.external ? `Open ${p.name}` : `Edit ${p.name}`}
           >

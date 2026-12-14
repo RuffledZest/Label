@@ -46,8 +46,14 @@ void appendUserPlugin (te::AudioTrack&, const te::Plugin::Ptr&);
     isn't reloaded) and its automation goes with it. The index is kept after the track's
     instrument and before its fader section (pre-fader sends, volume/pan). Recorded in the edit's
     undo history, in whatever step is open.
-    Returns the plugin now there, or nullptr when an instrument or a voice was asked to move
-    (they're the track's sound and stay first). */
+    Only a track's or bus's own effects move (isMovableEffect): not its instrument or voice (the
+    track's sound, first), its sends, fader or input stage, nor the master's effects. A lane open
+    for one of its parameters is shown on the destination too.
+    Returns the plugin now there, or nullptr if it can't go (not a movable effect, or a copy that
+    couldn't be made). */
 te::Plugin* placeUserPlugin (te::Plugin&, te::AudioTrack& dest, int index, bool copy);
+
+/** True for an effect the user put on a track or bus (one of its userPlugins, not its instrument). */
+bool isMovableEffect (te::Plugin&);
 
 } // namespace label::instruments

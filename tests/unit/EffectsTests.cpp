@@ -1,7 +1,10 @@
 #include "TestHelpers.h"
+#include "daw/Automation.h"
+#include "daw/Channel.h"
 #include "daw/Effects.h"
 #include "daw/Instruments.h"
 #include "daw/Project.h"
+#include "daw/Sends.h"
 
 using namespace label;
 using namespace label::test;
@@ -249,4 +252,95 @@ TEST_CASE ("inserts: an effect moves to another track with its automation; a cop
     um.undo();
     CHECK (instruments::userPlugins (*s.other).isEmpty());
     CHECK (instruments::userPlugins (*s.keys).size() == 4);
+}
+
+TEST_CASE ("inserts: on a bus and a track with an input stage and a pre-fader send, effects stay between them")
+{
+    InsertsSong s;
+    auto& edit = s.song->getEdit();
+    auto& um = edit.getUndoManager();
+
+    // A bus (its return first) with a Reverb; the instrument track gets an input stage and a
+    // pre-fader send to it.
+    auto* bus = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
+    sends::makeBus (*bus, sends::nextFreeBus (edit));
+    auto busReverb = effects::create (edit, "reverb");
+    instruments::appendUserPlugin (*bus, busReverb);
+    REQUIRE (channel::ensureInput (*s.keys) != nullptr);
+    auto* send = sends::addSend (*s.keys, sends::busNumberOf (*bus), 0.0f);
+    REQUIRE (send != nullptr);
+    channel::setPreFader (*send, true, nullptr);
+    um.clearUndoHistory();
+
+    const auto inOrder = [] (te::AudioTrack& track)
+    {
+        // input stage < every user effect < every send < volume/pan
+        const auto at = [&] (te::Plugin* p) { return track.pluginList.indexOf (p); };
+        const auto input = channel::inputOf (track) != nullptr ? at (channel::inputOf (track)) : -1;
+        const auto fader = at (track.getVolumePlugin());
+        for (auto* p : instruments::userPlugins (track))
+        {
+            if (! p->isSynth() && at (p) < input) return false;
+            for (auto* send : sends::sendsOf (track))
+                if (channel::isPreFader (*send) && at (p) > at (send)) return false;
+            if (at (p) > fader) return false;
+        }
+        return true;
+    };
+
+    um.beginNewTransaction();
+    REQUIRE (instruments::placeUserPlugin (*s.eq, *s.keys, 99, false) != nullptr); // to the end: still before the send
+    CHECK (s.order (*s.keys).joinIntoString (",") == "synth,reverb,delay,eq");
+    CHECK (inOrder (*s.keys));
+
+    um.beginNewTransaction();
+    REQUIRE (instruments::placeUserPlugin (*s.delay, *bus, 0, false) != nullptr); // onto the bus, before its Reverb
+    CHECK (instruments::userPlugins (*bus).getFirst() == s.delay.get());
+    CHECK (instruments::userPlugins (*bus)[1] == busReverb.get());
+    CHECK (bus->pluginList.indexOf (s.delay.get()) > 0); // after the bus's return
+    CHECK (inOrder (*bus));
+
+    um.beginNewTransaction();
+    REQUIRE (instruments::placeUserPlugin (*busReverb, *s.keys, 1, true) != nullptr); // a copy onto the track
+    CHECK (inOrder (*s.keys));
+}
+
+TEST_CASE ("inserts: only a track's effects move (not its sends, fader, input stage, nor the master's effects)")
+{
+    InsertsSong s;
+    auto& edit = s.song->getEdit();
+    auto* bus = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
+    sends::makeBus (*bus, sends::nextFreeBus (edit));
+    auto* send = sends::addSend (*s.keys, sends::busNumberOf (*bus), 0.0f);
+    auto* input = channel::ensureInput (*s.keys);
+    auto master = effects::create (edit, "limiter");
+    edit.getMasterPluginList().insertPlugin (master, 0, nullptr);
+
+    CHECK (instruments::isMovableEffect (*s.eq));
+    for (auto* other : { static_cast<te::Plugin*> (send), static_cast<te::Plugin*> (input), static_cast<te::Plugin*> (s.keys->getVolumePlugin()),
+                         static_cast<te::Plugin*> (master.get()), s.synth.get() })
+    {
+        CAPTURE (other->getName());
+        CHECK_FALSE (instruments::isMovableEffect (*other));
+        CHECK (instruments::placeUserPlugin (*other, *s.other, 0, false) == nullptr);
+        CHECK (instruments::placeUserPlugin (*other, *s.other, 0, true) == nullptr);
+    }
+    CHECK (instruments::userPlugins (*s.other).isEmpty());
+    CHECK (s.order (*s.keys).joinIntoString (",") == "synth,eq,reverb,delay");
+}
+
+TEST_CASE ("inserts: a lane open for a moved effect shows on the track it goes to")
+{
+    InsertsSong s;
+    auto* gain = s.eq->getAutomatableParameters()[0];
+    const auto key = s.eq->itemID.toString() + "/" + gain->paramID;
+    automation::setShown (*s.keys, key, true);
+
+    s.song->getEdit().getUndoManager().beginNewTransaction();
+    REQUIRE (instruments::placeUserPlugin (*s.eq, *s.other, 0, false) != nullptr);
+    CHECK (automation::shownLanes (*s.other).contains (key));
+
+    // A copy has its own parameters: nothing of the original's opens for it.
+    REQUIRE (instruments::placeUserPlugin (*s.reverb, *s.other, 0, true) != nullptr);
+    CHECK (automation::shownLanes (*s.other).size() == 1);
 }

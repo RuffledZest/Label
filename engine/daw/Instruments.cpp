@@ -130,11 +130,18 @@ void appendUserPlugin (te::AudioTrack& track, const te::Plugin::Ptr& plugin)
     track.pluginList.insertPlugin (plugin, endOfInserts (track), nullptr);
 }
 
+bool isMovableEffect (te::Plugin& plugin)
+{
+    auto* owner = dynamic_cast<te::AudioTrack*> (plugin.getOwnerTrack()); // null on the master
+    return owner != nullptr && ! plugin.isSynth() && userPlugins (*owner).contains (&plugin);
+}
+
 te::Plugin* placeUserPlugin (te::Plugin& plugin, te::AudioTrack& dest, int index, bool copy)
 {
-    if (plugin.isSynth() || dynamic_cast<VocalPlugin*> (&plugin) != nullptr)
+    if (! isMovableEffect (plugin))
         return nullptr;
 
+    auto& source = *dynamic_cast<te::AudioTrack*> (plugin.getOwnerTrack());
     auto& edit = dest.edit;
     auto* um = &edit.getUndoManager();
     const auto moving = ! copy;
@@ -198,6 +205,15 @@ te::Plugin* placeUserPlugin (te::Plugin& plugin, te::AudioTrack& dest, int index
     {
         placed = &plugin;
         plugin.removeFromParent(); // in the open undo step, like the insert below
+
+        // Lanes the user opened for its parameters show on the track it goes to. (Which lanes
+        // are open is view state, outside undo: the source keeps its entries, so they show
+        // again if the move is undone or the effect comes back.)
+        const auto prefix = plugin.itemID.toString() + "/";
+
+        for (const auto& key : automation::shownLanes (source))
+            if (key.startsWith (prefix))
+                automation::setShown (dest, key, true);
     }
 
     const auto listIndex = before != nullptr ? dest.pluginList.indexOf (before) : endOfInserts (dest);

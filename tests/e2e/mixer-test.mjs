@@ -83,15 +83,20 @@ await app.send({ type: "plugin.add", target: t.id, effect: "reverb" });
 const names = async () => (await state()).tracks[0].plugins.map((p) => p.name).join(",");
 check("the strip lists the synth, EQ, Reverb", (await names()).endsWith("EQ,Reverb"), await names());
 const slotBox = (name) => box(`[...document.querySelectorAll(".strip:not(.strip-master) .insert")].find(e => e.querySelector(".insert-name")?.textContent === ${JSON.stringify(name)})`);
-const dragSlot = async (name, toY, { alt = false, escape = false } = {}) => {
+// Drags a slot by its name to (toX, toY), then waits for the song to change (up to 2 s: a drop
+// that changes nothing, as on the instrument, waits it out).
+const dragSlot = async (name, toY, { toX, alt = false, escape = false } = {}) => {
   const from = await slotBox(name);
   const x = from.left + from.width / 2, y = from.top + from.height / 2;
+  const endX = toX ?? x;
+  const before = JSON.stringify((await state()).tracks.map((tr) => tr.plugins.map((p) => p.id)));
   await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
-  for (let i = 1; i <= 6; i++) await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: y + ((toY - y) * i) / 6, button: "left", buttons: 1 });
+  for (let i = 1; i <= 6; i++)
+    await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + ((endX - x) * i) / 6, y: y + ((toY - y) * i) / 6, button: "left", buttons: 1, modifiers: alt ? 1 : 0 });
   const line = await app.evaluate(`!!document.querySelector(".insert-drop-line")`);
   if (escape) await key("Escape", "Escape", 27);
-  await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y: toY, button: "left", buttons: 0, clickCount: 1, modifiers: alt ? 1 : 0 });
-  await sleep(400);
+  await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: endX, y: toY, button: "left", buttons: 0, clickCount: 1, modifiers: alt ? 1 : 0 });
+  for (let i = 0; i < 20 && JSON.stringify((await state()).tracks.map((tr) => tr.plugins.map((p) => p.id))) === before; i++) await sleep(100);
   return line;
 };
 const eqBox = await slotBox("EQ");
@@ -112,6 +117,16 @@ await key("ArrowDown", "ArrowDown", 40, 1);
 check("Alt+Down moves the focused effect", (await names()).endsWith("Reverb,EQ"), await names());
 await key("ArrowUp", "ArrowUp", 38, 1);
 check("…and Alt+Up back", (await names()).endsWith("EQ,Reverb"), await names());
+check("…keeping the keyboard on it", (await app.evaluate(`document.activeElement?.textContent ?? ""`)) === "EQ");
+// Onto another track's strip.
+const other = await app.send({ type: "track.add", kind: "audio" });
+for (let i = 0; i < 30 && !(await app.evaluate(`!!document.querySelector(".inserts[data-target=${JSON.stringify(other.id)}]")`)); i++) await sleep(100);
+const otherInserts = await box(`document.querySelector(".inserts[data-target=${JSON.stringify(other.id)}]")`);
+await dragSlot("Reverb", otherInserts.top + 4, { toX: otherInserts.left + otherInserts.width / 2 });
+s = await state();
+check("an effect dragged onto another track's strip moves there", s.tracks.find((tr) => tr.id === other.id)?.plugins.some((p) => p.name === "Reverb") && !(await names()).includes("Reverb"), JSON.stringify(s.tracks.map((tr) => tr.plugins.map((p) => p.name))));
+await key("z", "KeyZ", 90, 2);
+await app.send({ type: "track.delete", id: other.id });
 await app.send({ type: "plugin.remove", id: (await state()).tracks[0].plugins.find((p) => p.name === "Reverb").id });
 
 // Bypass and remove.
