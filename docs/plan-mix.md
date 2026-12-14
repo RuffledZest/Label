@@ -1,0 +1,62 @@
+# Mixing and routing: plan (14 Dec 2026)
+
+The stage after arranging and editing (`docs/plan-m7.md` "Decided", item 4: "sidechain, pre/post
+sends, LUFS meters, de-esser/gate/saturation/chorus, vocal pitch correction, the instrument
+browser, a drum machine"). This stage covers the mixing and routing half: a full song should be
+mixable without leaving Label. Instruments, the browser and a drum machine come with sounds,
+later; vocal pitch correction on recorded audio needs time-stretch and comes with it.
+
+## What's there today
+
+- **Channel strip:** fader, pan, mute/solo, meter, inserts (built-in effects, VST3, CLAP), sends to
+  buses. Sends are always post-fader (`daw/Sends`: the Aux Send sits after volume/pan).
+- **Buses and folders:** buses with effects; folder tracks sum their tracks through their fader
+  (arranging step 4b) and have volume/pan lanes.
+- **Automation:** volume, pan, sends and built-in effect parameters; read/touch/latch/write.
+  Third-party plugin parameters can't be automated (they run in helper processes).
+- **Meters:** peak meters per strip and on the master; loudness (LUFS, true peak) only in the
+  export report.
+- **Effects:** EQ, Compressor, Limiter, Reverb, Delay, Filter, Pitch Shift. Tracktion also ships a
+  chorus and a phaser that Label doesn't offer yet.
+- **No** sidechain, pre-fader sends, phase invert, input trim, VCA faders, plugin presets or A/B,
+  effect reordering by drag, freeze or bounce in place.
+
+## Steps (recommended order)
+
+1. **Channel basics.** Per send: pre- or post-fader (a toggle on the send; post by default).
+   Per track: input trim (-24..+24 dB, before the inserts) and phase invert (Ø), in the strip's
+   header. Saved per track; automation of trim like volume.
+2. **Effect chain.** Drag inserts to reorder (also between tracks with Alt: copy). Bypass shown on
+   each slot. Plugin presets: save/load a plugin's state by name (Label's own preset folder, any
+   format), and an A/B compare per plugin window. Channel-strip presets (the whole insert chain
+   and sends layout) saved and applied like track templates.
+3. **Sidechain.** The Compressor (and the new gate, step 6) gets a sidechain input picked from any
+   track or bus ("Key: Kick"). Third-party plugins with a sidechain bus get the same picker when
+   they run inside Label; in a helper process it follows once the helper carries a second input.
+4. **VCA faders and groups.** A folder can be a VCA (its fader scales its tracks' faders without
+   summing them), a setting on the folder. Selecting several faders moves them together (relative).
+5. **Live loudness.** Momentary/short-term/integrated LUFS and true peak on the master strip (and
+   in a bigger meter panel), reset on play-from-start.
+6. **New effects, to the standard of the existing ones.** Chorus and Phaser (Tracktion's, with
+   Label's UI), a gate (with sidechain), a de-esser and a saturation (Label's own DSP, golden
+   audio for each).
+7. **Plugin automation.** Any VST3/CLAP parameter gets a lane: parameter changes go to the helper
+   as timestamped events per block; touch/latch/write read the plugin's own gestures back.
+8. **Freeze and bounce in place.** Freeze a track (render it with its inserts, play the file,
+   unload the plugins; unfreeze brings them back). Bounce in place makes a new audio track or
+   replaces the clips.
+9. **Done when:** a song is mixed in Label from start to finish using the above; a 200-track
+   session's CPU and dropout figures are recorded; latency compensation nulls with plugins in
+   helpers and inside Label; every format change ships a migration.
+
+## Questions, and the defaults used until decided
+
+Each is built with the default below and a setting where it is a behaviour choice; anything can
+be changed later.
+
+1. **Order of the steps**: as listed (channel basics first: small, used in every mix).
+2. **New sends: post-fader** (as now); pre-fader is a per-send toggle.
+3. **Phase invert and trim in the strip's header** (not a plugin), so they're always there.
+4. **Plugin presets in Label's own folder**, readable by any format, rather than each format's own
+   preset files (those can still be loaded from the plugin's window).
+5. **VCA is a folder setting** rather than a separate track kind.

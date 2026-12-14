@@ -67,6 +67,9 @@
          the top level. The bump keeps older builds, which would play a folder's tracks without its
          fader, mute and solo, from opening newer songs.
          Optional since 11: "playback": { "ripple": true } (arranging step 5; absent = off).
+         Optional since 11 (format 11 isn't in a release yet): a track's "trimDb" (input trim,
+         -24..24; absent = 0) and "invert" (phase; absent = false), a send's "pre": true
+         (pre-fader; absent = post-fader), and lanes with "target": "trim" (mixing step 1).
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

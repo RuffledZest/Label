@@ -6,6 +6,7 @@
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
 #include "daw/SongEnd.h"
+#include "daw/Channel.h"
 #include "daw/ClipEdits.h"
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
@@ -1926,7 +1927,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "id", send->itemID.toString() }, { "busId", idOf (*bus) } }));
     }
 
-    if (type == "send.setLevel" || type == "send.remove")
+    if (type == "send.setLevel" || type == "send.remove" || type == "send.setPre")
     {
         auto* send = dynamic_cast<te::AuxSendPlugin*> (findPlugin (c["id"]));
 
@@ -1937,6 +1938,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             beginEdit ("Remove Send");
             send->deleteFromParent();
+            return reply (ok());
+        }
+
+        if (type == "send.setPre")
+        {
+            const auto pre = (bool) c["on"];
+            beginEdit (pre ? "Pre-Fader Send" : "Post-Fader Send");
+            channel::setPreFader (*send, pre, &undo());
             return reply (ok());
         }
 
@@ -2746,6 +2755,38 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                               "Track Volume");
             }
 
+            return reply (ok());
+        }
+
+        // Input trim and phase invert (mixing step 1, daw/Channel).
+        if (type == "track.setTrim")
+        {
+            const auto control = idOf (*track) + "/trim";
+            auto gesture = c["gesture"].toString();
+
+            if (channel::inputOf (*track) == nullptr)
+            {
+                // The first trim makes the track's input stage in the same undo step as the
+                // change: open the step, make it, then join the step with the change.
+                beginEdit ("Track Trim");
+                channel::ensureInput (*track);
+                activeGesture = control;
+                if (gesture != "end")
+                    gesture = "update";
+            }
+
+            if (auto* input = channel::inputOf (*track))
+                setParameter (*input->trimParam, (float) juce::jlimit ((double) ChannelInputPlugin::minTrimDb, (double) ChannelInputPlugin::maxTrimDb, number (c["db"], 0.0)),
+                              control, gesture, "Track Trim");
+
+            return reply (ok());
+        }
+
+        if (type == "track.setInvert")
+        {
+            const auto on = (bool) c["on"];
+            beginEdit (on ? "Invert Phase" : "Phase Back to Normal");
+            channel::setInverted (*track, on, &undo());
             return reply (ok());
         }
     }
@@ -4654,7 +4695,8 @@ juce::var Session::snapshot()
             trackSends.add (object ({ { "id", send->itemID.toString() },
                                       { "key", automation::keyOf (*send->gain) },
                                       { "busId", bus != nullptr ? juce::var (idOf (*bus)) : juce::var() },
-                                      { "levelDb", send->getGainDb() } }));
+                                      { "levelDb", send->getGainDb() },
+                                      { "pre", channel::isPreFader (*send) } }));
         }
 
         auto* vp = track->getVolumePlugin();
@@ -4672,6 +4714,8 @@ juce::var Session::snapshot()
                               { "solo", track->isSolo (false) },
                               { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
                               { "pan", vp != nullptr ? vp->getPan() : 0.0f },
+                              { "trimDb", channel::trimDbOf (*track) },
+                              { "invert", channel::isInverted (*track) },
                               { "clips", clips } });
 
         if (instruments::kindOf (*track) == "audio")

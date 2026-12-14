@@ -228,12 +228,18 @@ export type Command =
   /** Hear the input while the track is armed (on by default). */
   | { type: "track.setMonitor"; id: Id; on: boolean }
   | { type: "track.setVolume"; id: Id; db: number; gesture?: Gesture }
+  /** Input trim (-24..24 dB), before the inserts; it can have a lane like the fader. */
+  | { type: "track.setTrim"; id: Id; db: number; gesture?: Gesture }
+  /** Phase (polarity) invert at the start of the track's chain. One undo step. */
+  | { type: "track.setInvert"; id: Id; on: boolean }
   /** -1 (left) .. 1 (right). gesture: a drag sends start, updates, end (one undo step). */
   | { type: "track.setPan"; id: Id; pan: number; gesture?: Gesture }
   // Sends (post-fader) from a track to a bus
   /** To an existing bus (busId), or to a new one (newBus, optionally starting with a built-in effect). */
   | { type: "send.add"; trackId: Id; busId?: Id; newBus?: boolean; effect?: string; db?: number }
   | { type: "send.setLevel"; id: Id; db: number; gesture?: Gesture }
+  /** A send taps before the fader (true) or after it (false, the default). One undo step. */
+  | { type: "send.setPre"; id: Id; on: boolean }
   | { type: "send.remove"; id: Id }
   // Effects (target: a track id or "master") and the master channel
   /** A built-in effect (effect id) or a third-party plugin (plugin id from plugins.list). */
@@ -574,6 +580,8 @@ export type SendState = {
   /** The bus track it feeds (null if that bus is gone). */
   busId: Id | null;
   levelDb: number;
+  /** Taps before the fader (the fader doesn't change what it sends). */
+  pre: boolean;
 };
 
 export type TrackState = {
@@ -591,7 +599,7 @@ export type TrackState = {
   vocal?: VocalState;
   /** Instruments and effects the user added, in processing order. */
   plugins: PluginState[];
-  /** Post-fader sends to buses (always empty on a bus). */
+  /** Sends to buses, post-fader unless `pre` (always empty on a bus). */
   sends: SendState[];
   name: string;
   colour: string;
@@ -599,6 +607,9 @@ export type TrackState = {
   solo: boolean;
   volumeDb: number;
   pan: number;
+  /** Input trim in dB (0 unless changed) and phase invert; not on folders. */
+  trimDb?: number;
+  invert?: boolean;
   clips: ClipState[];
   /** Audio tracks only: the input it records from (an id from ProjectState.inputs, or null),
       whether it is armed, and whether the input is heard while armed. */
@@ -638,6 +649,8 @@ export type TrackAutomation = {
   /** Keys of the track's volume and pan (for live values while playing). */
   volume: string;
   pan: string;
+  /** The input trim's key, once the track has been trimmed or inverted (else ""). */
+  trim?: string;
   /** Open lanes first, in the order they were opened, then closed lanes that have points. */
   lanes: AutomationLane[];
 };

@@ -1,4 +1,5 @@
 #include "daw/Effects.h"
+#include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
 #include "isolation/IsolatedPlugin.h"
 #include "vocal/core/VocalPlugin.h"
@@ -43,6 +44,7 @@ namespace
 void registerBuiltIns (te::Engine& engine)
 {
     engine.getPluginManager().createBuiltInType<LimiterPlugin>();
+    engine.getPluginManager().createBuiltInType<ChannelInputPlugin>(); // trim and phase invert (daw/Channel)
     engine.getPluginManager().createBuiltInType<VocalPlugin>(); // a Vocal track's voice (Vocals.h)
 }
 

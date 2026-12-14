@@ -243,6 +243,7 @@ export function automatableOf(track: AutomationOwner, busNames: Map<string, stri
   const list = [
     { key: track.automation.volume, label: "Volume" },
     { key: track.automation.pan, label: "Pan" },
+    { key: track.automation.trim ?? "", label: "Trim" },
     ...track.sends.map((s) => ({ key: s.key, label: `Send to ${(s.busId && busNames.get(s.busId)) || "bus"}` })),
     ...track.plugins.filter((p) => !p.external).flatMap((p) => p.params.map((param) => ({ key: `${p.id}/${param.id}`, label: `${p.name} · ${param.name}` }))),
   ];
