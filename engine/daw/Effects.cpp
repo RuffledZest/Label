@@ -1,6 +1,7 @@
 #include "daw/Effects.h"
 #include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
+#include "dsp/Modulation.h"
 #include "isolation/IsolatedPlugin.h"
 #include "vocal/core/VocalPlugin.h"
 
@@ -25,7 +26,9 @@ namespace
             { { "limiter", "Limiter" }, LimiterPlugin::xmlTypeName, {} },
             { { "reverb", "Reverb" }, te::ReverbPlugin::xmlTypeName, {} },
             { { "delay", "Delay" }, te::DelayPlugin::xmlTypeName, {} },
-            // Chorus and Phaser are left out until they expose automatable parameters the UI can control.
+            // Label's own (dsp/Modulation): Tracktion's keep their settings outside automatable parameters.
+            { { "chorus", "Chorus" }, ChorusEffect::xmlTypeName, {} },
+            { { "phaser", "Phaser" }, PhaserEffect::xmlTypeName, {} },
             { { "filter", "Filter" }, te::LowPassPlugin::xmlTypeName, {} },
             { { "pitch", "Pitch Shift" }, te::PitchShiftPlugin::xmlTypeName, {} },
         };
@@ -44,6 +47,8 @@ namespace
 void registerBuiltIns (te::Engine& engine)
 {
     engine.getPluginManager().createBuiltInType<LimiterPlugin>();
+    engine.getPluginManager().createBuiltInType<ChorusEffect>();
+    engine.getPluginManager().createBuiltInType<PhaserEffect>();
     engine.getPluginManager().createBuiltInType<ChannelInputPlugin>(); // trim and phase invert (daw/Channel)
     engine.getPluginManager().createBuiltInType<VocalPlugin>(); // a Vocal track's voice (Vocals.h)
 }

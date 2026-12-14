@@ -1,0 +1,103 @@
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+
+namespace label
+{
+
+namespace te = tracktion::engine;
+
+/** Label's Chorus and Phaser (mixing step 6): JUCE's dsp::Chorus and dsp::Phaser with five
+    automatable parameters each, so Label's effect editor, automation lanes, presets and A/B all
+    work with them. (Tracktion's own chorus and phaser keep their settings outside automatable
+    parameters, so Label didn't offer them.)
+
+    Plain terms:
+    - a chorus plays the sound again a few milliseconds late, the delay gently wobbling, mixed
+      with the original: it thickens and widens it (as several players would);
+    - a phaser sweeps notches up and down the spectrum: the "whooshing" of a jet or a swirling
+      guitar.
+    Rate is how fast the wobble or sweep goes; Depth how far; Feedback feeds some of the result
+    back in (a stronger, more resonant effect); Mix how much of it is heard.
+
+    Audio-thread rules: the JUCE processor allocates in initialise(); applyToBuffer() only sets
+    its parameters (plain arithmetic) and processes. */
+class ModulationPlugin : public te::Plugin
+{
+public:
+    /** One parameter: its id, name, range, default and how it reads. */
+    struct Param
+    {
+        const char* id;
+        const char* name;
+        juce::NormalisableRange<float> range;
+        float byDefault;
+        std::function<juce::String (float)> text;
+    };
+
+    ModulationPlugin (te::PluginCreationInfo, const std::vector<Param>&);
+    ~ModulationPlugin() override;
+
+    juce::String getSelectableDescription() override        { return getName(); }
+    BusLayout getBusses() const override                    { return BusLayout::singlePassThrough(); }
+
+    void initialise (const te::PluginInitialisationInfo&) override;
+    void deinitialise() override {}
+    void applyToBuffer (const te::PluginRenderContext&) override;
+    void restorePluginStateFromValueTree (const juce::ValueTree&) override;
+
+    /** The parameter's current value (follows automation). */
+    float valueOf (int index) const { return params[(size_t) index]->getCurrentValue(); }
+
+protected:
+    /** Prepare the JUCE processor (allocates), and reset it. */
+    virtual void prepareProcessor (const juce::dsp::ProcessSpec&) = 0;
+    virtual void resetProcessor() = 0;
+    /** Set the processor's parameters from valueOf, then process the block in place. */
+    virtual void process (juce::dsp::ProcessContextReplacing<float>&) = 0;
+
+private:
+    std::vector<te::AutomatableParameter::Ptr> params;
+    std::vector<std::unique_ptr<juce::CachedValue<float>>> values;
+    static constexpr int maxChannels = 2;
+
+    void reset() override { resetProcessor(); }
+};
+
+class ChorusEffect final : public ModulationPlugin
+{
+public:
+    static const char* xmlTypeName;
+    static const char* getPluginName()  { return "Chorus"; }
+    explicit ChorusEffect (te::PluginCreationInfo);
+    ~ChorusEffect() override;
+
+    juce::String getName() const override  { return getPluginName(); }
+    juce::String getPluginType() override  { return xmlTypeName; }
+
+private:
+    juce::dsp::Chorus<float> chorus;
+    void prepareProcessor (const juce::dsp::ProcessSpec& spec) override  { chorus.prepare (spec); }
+    void resetProcessor() override                                         { chorus.reset(); }
+    void process (juce::dsp::ProcessContextReplacing<float>&) override;
+};
+
+class PhaserEffect final : public ModulationPlugin
+{
+public:
+    static const char* xmlTypeName;
+    static const char* getPluginName()  { return "Phaser"; }
+    explicit PhaserEffect (te::PluginCreationInfo);
+    ~PhaserEffect() override;
+
+    juce::String getName() const override  { return getPluginName(); }
+    juce::String getPluginType() override  { return xmlTypeName; }
+
+private:
+    juce::dsp::Phaser<float> phaser;
+    void prepareProcessor (const juce::dsp::ProcessSpec& spec) override  { phaser.prepare (spec); }
+    void resetProcessor() override                                         { phaser.reset(); }
+    void process (juce::dsp::ProcessContextReplacing<float>&) override;
+};
+
+} // namespace label
