@@ -155,6 +155,21 @@ private:
     struct ParameterChange;
     ParameterChange* openParameterChange = nullptr; // owned by the UndoManager while its gesture is open
 
+    /** An effect's whole settings changed in one undoable step: a preset loaded, or A/B switched. */
+    struct SettingsChange;
+    void changeSettings (te::Plugin&, const juce::ValueTree& settings, const juce::String& undoName);
+    /** effects::describe, plus the effect's A/B side. */
+    juce::var describePlugin (te::Plugin&);
+
+    /** A/B compare per effect (mixing step 2b): the side not playing now, and which side plays.
+        Kept for this song only, while it's open. */
+    struct Compare
+    {
+        juce::ValueTree other;
+        bool onB = false;
+    };
+    std::map<te::EditItemID, Compare> compares;
+
     /** A control held while playing on a track that writes automation: Tracktion records its
         moves into the curve between these (touch mode punches out at the end). */
     te::AutomatableParameter::Ptr writingParameter;

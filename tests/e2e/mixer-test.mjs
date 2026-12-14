@@ -59,6 +59,45 @@ s = await state();
 const undone = s.tracks[0].plugins.find((p) => p.id === eq.id)?.params[0].value;
 check("one Ctrl+Z undoes the whole drag", Math.abs(undone - before) < 1e-6, `${undone}`);
 
+// Presets and A/B (mixing step 2b), from the editor's preset bar. The preset is the real app's
+// (in the user's Presets folder): deleted at the end.
+const eqValue = async () => (await state()).tracks[0].plugins.find((p) => p.id === eq.id).params[0].value;
+const setEq = (value) => app.send({ type: "plugin.setParam", id: eq.id, param: eq.params[0].id, value });
+const presetName = "E2E Preset";
+await app.send({ type: "plugin.deletePreset", id: eq.id, name: presetName });
+const range = { min: eq.params[0].min, max: eq.params[0].max };
+await setEq(range.min + (range.max - range.min) * 0.8);
+const saved = await eqValue();
+await click(await box(`[...document.querySelectorAll(".insert-name")].find(e => e.textContent === "EQ")`));
+await click(await box(`document.querySelector("dialog[open] .preset-save")`));
+await app.call("Input.insertText", { text: presetName });
+await click(await box(`document.querySelector("dialog[open] .preset-name button[type=submit]")`));
+let listed = [];
+for (let i = 0; i < 20 && !listed.includes(presetName); i++) {
+  await sleep(100);
+  listed = await app.evaluate(`[...document.querySelectorAll("dialog[open] .preset-pick option")].map((o) => o.value)`);
+}
+check("Save Preset… saves it, and the list has it", listed.includes(presetName), JSON.stringify(listed));
+await setEq(range.min + (range.max - range.min) * 0.2);
+await app.send({ type: "plugin.loadPreset", id: eq.id, name: presetName });
+check("loading the preset brings its settings back", Math.abs((await eqValue()) - saved) < 1e-4, `${await eqValue()} vs ${saved}`);
+check("…as one undo step", (await state()).undoName === `Load Preset ${presetName}`, (await state()).undoName);
+await key("z", "KeyZ", 90, 2);
+check("…which undo takes back", Math.abs((await eqValue()) - saved) > 1e-3, `${await eqValue()}`);
+// A/B: the first switch copies A to B; a change on B; switching back plays A again.
+const a = await eqValue();
+await click(await box(`document.querySelector("dialog[open] .preset-compare")`));
+for (let i = 0; i < 20 && (await state()).tracks[0].plugins.find((p) => p.id === eq.id).compare !== "B"; i++) await sleep(100);
+check("A/B switches to B (a copy of A)", (await state()).tracks[0].plugins.find((p) => p.id === eq.id).compare === "B" && Math.abs((await eqValue()) - a) < 1e-4);
+await setEq(range.min + (range.max - range.min) * 0.9);
+const b = await eqValue();
+await app.send({ type: "plugin.compare", id: eq.id });
+check("…and back to A, as it was", Math.abs((await eqValue()) - a) < 1e-4, `${await eqValue()} vs ${a}`);
+await app.send({ type: "plugin.compare", id: eq.id });
+check("…and B keeps its change", Math.abs((await eqValue()) - b) < 1e-4, `${await eqValue()} vs ${b}`);
+await key("Escape", "Escape", 27);
+await app.send({ type: "plugin.deletePreset", id: eq.id, name: presetName });
+
 // The track's fader: a drag is one undo step too.
 const faderBefore = (await state()).tracks[0].volumeDb;
 const fader = await box(`document.querySelector(".strip:not(.strip-master) .fader")`);

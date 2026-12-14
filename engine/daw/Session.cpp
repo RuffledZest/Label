@@ -4,6 +4,7 @@
 #include "ai/Tools.h"
 #include "isolation/IsolatedPlugin.h"
 #include "daw/Instruments.h"
+#include "daw/Presets.h"
 #include "daw/Sends.h"
 #include "daw/SongEnd.h"
 #include "daw/Channel.h"
@@ -278,6 +279,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     }
 
     project = std::move (newProject);
+    compares.clear();
     midiArmed.clear();
     midiCurrent = {};
 
@@ -982,6 +984,47 @@ struct Session::ParameterChange final : juce::UndoableAction
     te::AutomatableParameter::Ptr held;
     float before, after;
 };
+
+struct Session::SettingsChange final : juce::UndoableAction
+{
+    SettingsChange (te::Edit& e, te::Plugin& p, juce::ValueTree from, juce::ValueTree to)
+        : edit (e), pluginId (p.itemID), before (std::move (from)), after (std::move (to)) {}
+
+    bool perform() override   { apply (after); return true; }
+    bool undo() override      { apply (before); return true; }
+    int getSizeInUnits() override { return 1; }
+
+    /** Looked up each time, as ParameterChange does: undo can bring back a new object for it. */
+    void apply (const juce::ValueTree& settings)
+    {
+        if (auto plugin = edit.getPluginCache().getPluginFor (pluginId); plugin != nullptr && plugin->state.getParent().isValid())
+            presets::apply (*plugin, settings);
+    }
+
+    te::Edit& edit;
+    te::EditItemID pluginId;
+    juce::ValueTree before, after;
+};
+
+juce::var Session::describePlugin (te::Plugin& plugin)
+{
+    auto d = effects::describe (plugin);
+
+    // Which side of an A/B compare plays, once one was started.
+    if (const auto found = compares.find (plugin.itemID); found != compares.end())
+        d.getDynamicObject()->setProperty ("compare", found->second.onB ? "B" : "A");
+
+    return d;
+}
+
+void Session::changeSettings (te::Plugin& plugin, const juce::ValueTree& settings, const juce::String& undoName)
+{
+    auto& um = project->getEdit().getUndoManager();
+    um.beginNewTransaction (undoName);
+    um.perform (new SettingsChange (project->getEdit(), plugin, presets::settingsOf (plugin), settings), undoName);
+    um.beginNewTransaction();
+    triggerAsyncUpdate();
+}
 
 void Session::endAutomationGesture()
 {
@@ -2514,6 +2557,47 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             beginEdit ("Remove " + name);
             plugin->deleteFromParent();
             return reply (ok());
+        }
+
+        // Presets (mixing step 2b): { id } lists them; savePreset { id, name, overwrite? };
+        // loadPreset { id, name } (one undo step); deletePreset { id, name }.
+        if (type == "plugin.presets")
+            return reply (ok ({ { "presets", juce::var (presets::list (*plugin)) } }));
+
+        if (type == "plugin.savePreset")
+        {
+            const auto result = presets::save (*plugin, c["name"].toString(), (bool) c["overwrite"]);
+            return reply (result.wasOk() ? ok() : fail (result.getErrorMessage()));
+        }
+
+        if (type == "plugin.deletePreset")
+        {
+            const auto result = presets::remove (*plugin, c["name"].toString());
+            return reply (result.wasOk() ? ok() : fail (result.getErrorMessage()));
+        }
+
+        if (type == "plugin.loadPreset")
+        {
+            const auto settings = presets::load (*plugin, c["name"].toString());
+
+            if (! settings.isValid())
+                return reply (fail ("There's no preset named " + c["name"].toString() + " for " + name + "."));
+
+            changeSettings (*plugin, settings, "Load Preset " + c["name"].toString());
+            return reply (ok());
+        }
+
+        // A/B compare { id }: the first switch makes B a copy of A; then each switch swaps
+        // them (one undo step each). Editing changes the side that's playing.
+        if (type == "plugin.compare")
+        {
+            auto& compare = compares[plugin->itemID];
+            auto now = presets::settingsOf (*plugin);
+            auto other = compare.other.isValid() ? compare.other : now.createCopy();
+            compare.other = now;
+            compare.onB = ! compare.onB;
+            changeSettings (*plugin, other, compare.onB ? "Compare B" : "Compare A");
+            return reply (ok ({ { "compare", compare.onB ? "B" : "A" } }));
         }
 
         if (type == "plugin.setEnabled")
@@ -4772,7 +4856,7 @@ juce::var Session::snapshot()
         auto* vp = track->getVolumePlugin();
         juce::Array<juce::var> plugins;
         for (auto* plugin : instruments::userPlugins (*track))
-            plugins.add (effects::describe (*plugin));
+            plugins.add (describePlugin (*plugin));
 
         auto description = object ({ { "id", idOf (*track) },
                               { "kind", instruments::kindOf (*track) },
@@ -4850,7 +4934,7 @@ juce::var Session::snapshot()
                        {
                            juce::Array<juce::var> masterPlugins;
                            for (auto* plugin : edit.getMasterPluginList())
-                               masterPlugins.add (effects::describe (*plugin));
+                               masterPlugins.add (describePlugin (*plugin));
 
                            auto mv = edit.getMasterVolumePlugin();
                            return object ({ { "volumeDb", mv != nullptr ? mv->getVolumeDb() : 0.0f },
