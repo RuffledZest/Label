@@ -220,6 +220,7 @@ DawEngine::DawEngine()
 
     getDeviceManager().addAudioCallback (counter.get());
     getDeviceManager().addChangeListener (this);
+
     followSystemDefaultOutput();
 
     // A driver saved last time that opens but doesn't play (stuck, or taken by another app):
@@ -256,6 +257,7 @@ DawEngine::DawEngine()
         getDeviceManager().getCurrentAudioDevice() != nullptr && fitToSoundServer (setup, getDeviceManager().getCurrentAudioDeviceType()))
         getDeviceManager().setAudioDeviceSetup (setup, true);
 
+    updateLoudnessTap();
     logOutputDevice();
     stallTimer.startTimer (checkMs);
 }
@@ -379,6 +381,7 @@ void DawEngine::restartStalledDevice()
 DawEngine::~DawEngine()
 {
     stallTimer.stopTimer();
+    engine.getDeviceManager().setGlobalOutputAudioProcessor (nullptr);
     getDeviceManager().removeAudioCallback (counter.get());
     getDeviceManager().removeChangeListener (this);
     engine.getDeviceManager().saveSettings();
@@ -668,10 +671,30 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
     return ok();
 }
 
+void DawEngine::updateLoudnessTap()
+{
+    auto* device = getDeviceManager().getCurrentAudioDevice();
+    const auto outputs = device != nullptr ? device->getActiveOutputChannels().countNumberOfSetBits() : 0;
+    const auto wanted = device != nullptr && outputs <= LoudnessTap::maxOutputChannels;
+
+    if (wanted == loudnessTapInstalled)
+        return;
+
+    // Only ever one tap: Tracktion prepares a new processor before it swaps it in, and two taps
+    // would share the meter while the old one still plays.
+    if (wanted)
+        engine.getDeviceManager().setGlobalOutputAudioProcessor (std::make_unique<LoudnessTap> (loudnessMeter));
+    else
+        engine.getDeviceManager().setGlobalOutputAudioProcessor (nullptr);
+
+    loudnessTapInstalled = wanted;
+}
+
 void DawEngine::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     // Fires when devices appear/disappear, the system default changes, or settings change.
     followSystemDefaultOutput();
+    updateLoudnessTap();
 
     // Only tell the UI about real changes; the device manager broadcasts often.
     logOutputDevice();

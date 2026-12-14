@@ -103,6 +103,9 @@ export type Command =
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
+  /** Starts the live integrated loudness and true peak again (they also restart when playback
+      starts from the top). */
+  | { type: "loudness.reset" }
   | { type: "transport.toggle" }
   | { type: "transport.seek"; time: number }
   /** The tempo at a change of the tempo map ("index" 0, the default, is the song's first tempo). */
@@ -271,6 +274,13 @@ export type Command =
       kept after the instrument), or puts a copy there. One undo step. */
   | { type: "plugin.move"; id: Id; target: Id; index: number; copy?: boolean }
   | { type: "plugin.setEnabled"; id: Id; on: boolean }
+  /** Presets (mixing step 2b): an effect's settings by name, in Label's own folder. */
+  | { type: "plugin.presets"; id: Id }
+  | { type: "plugin.savePreset"; id: Id; name: string; overwrite?: boolean }
+  | { type: "plugin.loadPreset"; id: Id; name: string }
+  | { type: "plugin.deletePreset"; id: Id; name: string }
+  /** A/B compare: the first switch makes B a copy of A, then each swaps them (one undo step each). */
+  | { type: "plugin.compare"; id: Id }
   | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
@@ -565,6 +575,8 @@ export type PluginState = {
   enabled: boolean;
   /** The track's instrument (its sound): listed first, and it stays there. */
   instrument?: boolean;
+  /** Which side of an A/B compare plays, once one was started. */
+  compare?: "A" | "B";
   external: boolean;
   isolated?: boolean;
   crashed?: boolean;
@@ -879,6 +891,8 @@ export type Replies = {
   "send.add": { id: Id; busId: Id };
   "plugin.add": { id: Id };
   "plugin.move": { id: Id };
+  "plugin.presets": { presets: string[] };
+  "plugin.compare": { compare: "A" | "B" };
   "plugins.list": { plugins: KnownPlugin[]; scanning: boolean; skipped: SkippedPlugin[] };
   "plugins.scan": { count: number; plugins: KnownPlugin[]; skipped: SkippedPlugin[]; newlySkipped: SkippedPlugin[] };
   "plugins.addFolder": { folder?: string; cancelled?: boolean };
@@ -923,7 +937,7 @@ export type Events = {
   /** The whole song, sent whenever anything in it changes. */
   "project.state": ProjectState;
   /** ~30×/s while playing or while there is signal. */
-  "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]> };
+  "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]>; loudness?: Loudness };
   /** The output device changed (system default switched, device unplugged, settings changed). */
   "audio.device": AudioDeviceInfo | null;
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */
@@ -961,3 +975,8 @@ export type AiSavedEntry =
   | { role: "assistant"; text?: string; tools?: AiSavedTool[]; error?: string; stopped?: boolean; refused?: boolean };
 
 export type AiToolResult = { ok: boolean; error?: string; needsConfirmation?: boolean; [field: string]: unknown };
+
+/** Live loudness of what Label plays (EBU R128): LUFS, true peak in dBTP; null while silent. */
+/** Live loudness of what Label plays. measured: false while the device has too many outputs open
+    to measure them (32 or more: choosing an output pair in Audio settings opens two). */
+export type Loudness = { measured?: boolean; momentary: number | null; shortTerm: number | null; integrated: number | null; truePeak: number | null };

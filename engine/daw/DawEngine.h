@@ -2,6 +2,8 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "dsp/Loudness.h"
+
 namespace label
 {
 
@@ -29,6 +31,12 @@ public:
     bool runsInsideLabel (const juce::String& pluginId) const;
     void setRunsInsideLabel (const juce::String& pluginId, bool inside);
     juce::AudioDeviceManager& getDeviceManager() noexcept { return engine.getDeviceManager().deviceManager; }
+
+    /** Live loudness of everything Label sends to the audio device (mixing step 5), read on the
+        message thread. Measured only while the device has fewer than 32 outputs open (see
+        LoudnessTap); loudnessMeasured() says whether it is. */
+    LoudnessMeter& getLoudnessMeter() noexcept          { return loudnessMeter; }
+    bool loudnessMeasured() const noexcept              { return loudnessTapInstalled; }
 
     /** Current output device as a bridge-ready object (null var if none). */
     juce::var describeOutputDevice();
@@ -60,6 +68,11 @@ public:
     void cancelResume();
 
 private:
+    /** Installs the loudness tap as Tracktion's global output processor while the open device
+        has few enough outputs for it, and takes it away when not. */
+    void updateLoudnessTap();
+    bool loudnessTapInstalled = false;
+
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void followSystemDefaultOutput();
     void routeMasterToOutputPair (int pair);
@@ -97,6 +110,7 @@ private:
     struct CallbackCounter;
 
     std::unique_ptr<juce::PropertiesFile> settings;
+    LoudnessMeter loudnessMeter; // before the engine: the tap the engine owns uses it until it goes
     te::Engine engine;
     std::unique_ptr<CallbackCounter> counter;
     juce::String startupNotice;

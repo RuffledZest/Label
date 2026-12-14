@@ -9,7 +9,10 @@ import { Menu } from "../components/Menu";
 import { ChannelMeter } from "./ChannelMeter";
 import { EffectEditor } from "./EffectEditor";
 import { insertDropTarget, type InsertDrop, type StripBox } from "./insertDrop";
+import { PresetBar } from "./PresetBar";
+import { Dialog } from "../components/Dialog";
 import "./mixer.css";
+import { LoudnessReadout } from "./LoudnessReadout";
 
 const MIN_DB = -60;
 const MAX_DB = 6;
@@ -30,6 +33,8 @@ type InsertProps = {
   plugins: KnownPlugin[];
   onEdit: (p: PluginState) => void;
   onNotice: (m: string) => void;
+  /** A third-party plugin's presets and A/B (its own window is the plugin's: they live in a dialog). */
+  onPresets: (p: PluginState) => void;
   /** A press on an effect's slot that may become a drag (to move it, or with Alt copy it). */
   onDragStart: (e: React.PointerEvent, p: PluginState, from: string) => void;
   /** True right after a drag ended: the release's click doesn't open the effect. */
@@ -57,6 +62,7 @@ function stripBoxes(root: HTMLElement): StripBox[] {
 /** The mixer: one strip per track plus the master, under the arrange view. */
 export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
+  const [presetsFor, setPresetsFor] = useState<string | null>(null);
   // Built-in effects open Label's editor; third-party plugins open their own window, or come
   // back if they crashed.
   const onEdit = (p: PluginState) =>
@@ -139,9 +145,10 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
     window.addEventListener("blur", finish);
   };
   const justDragged = () => performance.now() - dragEndedAt.current < 300;
-  const insertProps: InsertProps = { effects, plugins, onEdit, onNotice, onDragStart, justDragged };
+  const insertProps: InsertProps = { effects, plugins, onEdit, onNotice, onDragStart, justDragged, onPresets: (p) => setPresetsFor(p.id) };
   const allPlugins = [...project.tracks.flatMap((t) => t.plugins), ...project.master.plugins];
   const editingPlugin = allPlugins.find((p) => p.id === editing) ?? null;
+  const presetsPlugin = allPlugins.find((p) => p.id === presetsFor) ?? null;
   const buses = project.tracks.filter((t) => t.kind === "bus");
 
   return (
@@ -181,7 +188,12 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
         />
       )}
 
-      {editingPlugin && <EffectEditor plugin={editingPlugin} onClose={() => setEditing(null)} />}
+      {editingPlugin && <EffectEditor plugin={editingPlugin} onClose={() => setEditing(null)} onNotice={onNotice} />}
+      {presetsPlugin && (
+        <Dialog title={`${presetsPlugin.name}: presets`} onCancel={() => setPresetsFor(null)} actions={[{ label: "Done", kind: "primary", onClick: () => setPresetsFor(null) }]}>
+          <PresetBar plugin={presetsPlugin} onNotice={onNotice} />
+        </Dialog>
+      )}
     </section>
   );
 }
@@ -310,7 +322,7 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
       <div className="strip-name">Master</div>
       <div className="strip-spacer" />
       <Inserts slots={project.master.plugins} target="master" {...inserts} />
-      <div className="strip-spacer" />
+      <LoudnessReadout />
       <div className="strip-spacer" />
       <FaderWithMeter
         label="Master volume"
@@ -325,7 +337,7 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
   );
 }
 
-function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onDragStart, justDragged }: { slots: PluginState[]; target: string } & InsertProps) {
+function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onDragStart, justDragged, onPresets }: { slots: PluginState[]; target: string } & InsertProps) {
   // Effects move by dragging their slot, within a track or bus or onto another one; the
   // instrument stays first, and the master's chain isn't a track's.
   const movable = (p: PluginState) => target !== "master" && !p.instrument;
@@ -397,6 +409,7 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onDragStar
                 p.crashed
                   ? { label: "Reload", onSelect: () => onEdit(p) }
                   : { label: "Open Window", onSelect: () => onEdit(p) },
+                { label: "Presets and A/B…", onSelect: () => onPresets(p) },
                 { separator: true },
                 {
                   label: "Run inside Label (faster, no crash protection)",
