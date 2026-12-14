@@ -2,7 +2,9 @@
 # (The end-to-end tests in tests/e2e need a real audio device and a desktop, so they run locally.)
 #
 # Runs on every push to main and every pull request, on all three platforms (GitHub-hosted runners
-# are free for public repositories). Changes to docs alone don't start a run. To run it by hand:
+# are free for public repositories); a draft pull request builds on Linux only, and all three run
+# once it's marked ready (macOS runners are scarce: queued drafts kept starving them). Changes to
+# docs alone don't start a run. To run it by hand:
 #   gh workflow run CI -f platforms=all|linux|windows|macos
 name: CI
 
@@ -11,6 +13,7 @@ on:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
     inputs:
@@ -35,6 +38,7 @@ jobs:
         include: ${{ fromJSON(inputs.platforms == 'linux' && '[{"name":"Linux","os":"ubuntu-24.04","preset":"ci-unix"}]'
           || inputs.platforms == 'windows' && '[{"name":"Windows","os":"windows-2025","preset":"ci-windows"}]'
           || inputs.platforms == 'macos' && '[{"name":"macOS","os":"macos-15","preset":"ci-unix"}]'
+          || github.event.pull_request.draft && '[{"name":"Linux","os":"ubuntu-24.04","preset":"ci-unix"}]'
           || '[{"name":"Windows","os":"windows-2025","preset":"ci-windows"},{"name":"Linux","os":"ubuntu-24.04","preset":"ci-unix"},{"name":"macOS","os":"macos-15","preset":"ci-unix"}]') }}
 
     steps:
@@ -62,7 +66,9 @@ jobs:
         run: brew install ninja
 
       # Compiler cache: most of a build is JUCE and Tracktion, which rarely change, so a run
-      # compiles only what did. Each run saves the cache; pull requests start from main's.
+      # compiles only what did. Only main saves it; pull requests start from main's and don't
+      # save their own (each PR's copy, 1-2 GB, pushed main's out of the 10 GB the repo gets,
+      # and PRs then compiled everything again: 25+ minutes instead of 6-9).
       # ccache on Linux and macOS; sccache on Windows, which builds with Ninja and MSVC for it
       # (Visual Studio's own generator can't use a compiler launcher). Debug info goes into the
       # objects there (/Z7, the ci-windows preset): a shared .pdb can't be cached. JUCE adds /Zi
@@ -72,6 +78,7 @@ jobs:
         with:
           key: ${{ matrix.name }}
           max-size: 2G
+          save: ${{ github.ref == 'refs/heads/main' }}
           variant: ${{ runner.os == 'Windows' && 'sccache' || 'ccache' }}
 
       - name: MSVC developer environment (Windows)

@@ -89,7 +89,8 @@ The owner's own checklist of things to try: docs/TESTING-NEXT.md.
   feature's suite gets a line in its map.
 - e2e drives Label on port 9339 (LABEL_CDP_PORT), not 9222, which a browser may hold.
 - CI (.github/workflows/ci.yml) builds Windows, Linux and macOS and runs the unit tests on every push
-  to main and every PR (free once the repo is public; docs-only changes skip it).
+  to main and every PR (free once the repo is public; docs-only changes skip it). A draft PR builds on
+  Linux only; marking it ready runs all three. Only main saves the compiler cache; PRs read it.
 - Memory bugs in vocal rendering: tools/vocal-stress (the vocal engine alone, AddressSanitizer).
 - Linux: tools/wsl/linux-e2e.ps1 runs everything under WSL; AppImage via tools/package/linux-appimage.sh.
 - Windows installer: `pwsh -File tools/package/windows-installer.ps1` (Release build + Inno Setup,
