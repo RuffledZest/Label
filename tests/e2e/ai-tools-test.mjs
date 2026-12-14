@@ -144,6 +144,15 @@ check("move_track puts a track into a folder and one out to the end", tidied.res
 check("set_track_colour colours the folder", s.tracks.find((t) => t.id === folderId)?.colour?.toLowerCase() === "#e0457b",
   s.tracks.find((t) => t.id === folderId)?.colour);
 check("…in one undo step for the turn", s.undoName === "AI: lead in, bass out, colour", s.undoName);
+await app.send({ type: "edit.undo" });
+s = await state();
+check("…and one undo takes back both moves and the colour", !s.tracks.find((t) => t.id === lead.id)?.parent
+  && s.tracks.find((t) => t.id === drumsB.id)?.parent === folderId && s.tracks.find((t) => t.id === folderId)?.colour?.toLowerCase() !== "#e0457b",
+  JSON.stringify(s.tracks.map((t) => [t.name, t.parent ?? "", t.colour])));
+await app.send({ type: "edit.redo" });
+s = await state();
+check("…redo puts them back", s.tracks.find((t) => t.id === lead.id)?.parent === folderId && !s.tracks.find((t) => t.id === drumsB.id)?.parent);
+const beforeUnpack = s.tracks.map((t) => t.id).filter((id) => id !== folderId);
 // A folder from an earlier turn is the user's now: unpacking it asks, as a delete does.
 const asked = await app.send({ type: "ai.run", turn: "no folders", calls: [{ name: "unpack_folder", args: { folder_id: folderId } }] });
 s = await state();
@@ -153,6 +162,8 @@ const unpacked = await app.send({ type: "ai.run", turn: "no folders", confirmDel
 s = await state();
 check("…and with the user's OK the folder goes and its tracks stay", unpacked.results?.[0]?.ok && !s.tracks.some((t) => t.kind === "folder")
   && [drumsA.id, drumsB.id, lead.id].every((id) => s.tracks.some((t) => t.id === id)), JSON.stringify(unpacked.results));
+check("…in the order they had, where the folder was", JSON.stringify(s.tracks.map((t) => t.id)) === JSON.stringify(beforeUnpack),
+  JSON.stringify(s.tracks.map((t) => t.name)));
 
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

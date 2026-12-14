@@ -233,6 +233,8 @@ namespace
     {
         juce::String message;
         bool needsConfirmation = false;
+        /** What the user is asked to agree to: { verb: "delete" or "unpack", what }. */
+        juce::var confirm = {};
     };
 
     [[noreturn]] void fail (const juce::String& message)    { throw Failure { message }; }
@@ -567,6 +569,8 @@ juce::var ToolRunner::run (const juce::String& tool, const juce::var& args)
         auto out = object ({ { "ok", false }, { "error", f.message } });
         if (f.needsConfirmation)
             out.getDynamicObject()->setProperty ("needsConfirmation", true);
+        if (f.confirm.isObject())
+            out.getDynamicObject()->setProperty ("confirm", f.confirm);
         return out;
     }
 }
@@ -574,12 +578,16 @@ juce::var ToolRunner::run (const juce::String& tool, const juce::var& args)
 juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& args)
 {
     const auto ok = [] (std::initializer_list<Field> fields = {}) { return object (fields); };
-    const auto mayDelete = [this] (const juce::String& id, const juce::String& what)
+    // The user's own work (not made this turn) changes only with their OK. verb: what the
+    // question asks ("delete", or "unpack" for a folder whose tracks stay).
+    const auto mayChange = [this] (const juce::String& id, const juce::String& what, const juce::String& verb)
     {
         if (madeIds.contains (id) || (confirmDelete != nullptr && confirmDelete (what)))
             return;
-        throw Failure { "The user didn't agree to delete " + what + ".", confirmDelete == nullptr };
+        throw Failure { "The user didn't agree to " + verb + " " + what + ".", confirmDelete == nullptr,
+                        object ({ { "verb", verb }, { "what", what } }) };
     };
+    const auto mayDelete = [&] (const juce::String& id, const juce::String& what) { mayChange (id, what, "delete"); };
 
     if (tool == "get_song")
         return summariseSong (state());
@@ -787,7 +795,8 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         const auto song = state();
         juce::Array<juce::var> ids;
 
-        if (args.hasProperty ("track_ids"))
+        // null counts as not given (some providers send null for unused optional fields).
+        if (args.hasProperty ("track_ids") && ! args["track_ids"].isVoid())
         {
             auto* list = args["track_ids"].getArray();
             if (list == nullptr)
@@ -837,8 +846,8 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     if (tool == "unpack_folder")
     {
         const auto folder = needFolder (state(), needText (args, "folder_id"));
-        // The tracks stay; only the folder (and its fader) goes: ask as for a delete if the user made it.
-        mayDelete (folder["id"].toString(), "the folder \"" + folder["name"].toString() + "\" (its tracks stay)");
+        // The tracks stay; only the folder (and its fader) goes: ask first if it's the user's.
+        mayChange (folder["id"].toString(), "the folder \"" + folder["name"].toString() + "\" (its tracks stay)", "unpack");
         call (object ({ { "type", "folder.unpack" }, { "id", folder["id"] } }));
         return ok();
     }

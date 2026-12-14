@@ -260,6 +260,11 @@ TEST_CASE ("AI tools: folders and track order: add_folder, move_track, unpack_fo
     CHECK_FALSE ((bool) runner.run ("add_folder", json (R"({ "track_ids": ["nope"] })"))["ok"]);
     CHECK_FALSE ((bool) runner.run ("add_folder", json (R"({ "track_ids": "t1" })"))["ok"]);
     CHECK (session.sent.empty());
+    // null is "not given": an empty folder.
+    CHECK ((bool) runner.run ("add_folder", json (R"({ "track_ids": null })"))["ok"]);
+    REQUIRE (session.sent.size() == 1);
+    CHECK_FALSE (session.sent[0].hasProperty ("tracks"));
+    session.sent.clear();
 
     // move_track: in front of a track, into a folder, or to the end.
     CHECK ((bool) runner.run ("move_track", json (R"({ "track_id": "t2", "before_track_id": "t1" })"))["ok"]);
@@ -284,14 +289,43 @@ TEST_CASE ("AI tools: folders and track order: add_folder, move_track, unpack_fo
     // Unpacking the user's folder asks first; with their OK it becomes folder.unpack.
     juce::String asked;
     runner.confirmDelete = [&] (const juce::String& what) { asked = what; return false; };
-    CHECK_FALSE ((bool) runner.run ("unpack_folder", json (R"({ "folder_id": "f1" })"))["ok"]);
+    const auto declined = runner.run ("unpack_folder", json (R"({ "folder_id": "f1" })"));
+    CHECK_FALSE ((bool) declined["ok"]);
     CHECK (asked.contains ("folder \"Keys Group\""));
+    CHECK (declined["error"].toString().startsWith ("The user didn't agree to unpack "));
     CHECK (session.sent.size() == count);
-    CHECK_FALSE ((bool) runner.run ("unpack_folder", json (R"({ "folder_id": "t1" })"))["ok"]);
+    // A track isn't a folder: refused before anyone is asked.
+    asked.clear();
+    const auto notAFolder = runner.run ("unpack_folder", json (R"({ "folder_id": "t1" })"));
+    CHECK_FALSE ((bool) notAFolder["ok"]);
+    CHECK (notAFolder["error"].toString().contains ("isn't a folder"));
+    CHECK (asked.isEmpty());
+    // With no one to ask, the refusal says what it would have asked (the chat panel's question).
+    runner.confirmDelete = nullptr;
+    const auto unasked = runner.run ("unpack_folder", json (R"({ "folder_id": "f1" })"));
+    CHECK ((bool) unasked["needsConfirmation"]);
+    CHECK (unasked["confirm"]["verb"].toString() == "unpack");
+    CHECK (unasked["confirm"]["what"].toString() == "the folder \"Keys Group\" (its tracks stay)");
+    CHECK (session.sent.size() == count);
     runner.confirmDelete = [] (const juce::String&) { return true; };
     CHECK ((bool) runner.run ("unpack_folder", json (R"({ "folder_id": "f1" })"))["ok"]);
     CHECK (session.last()["type"].toString() == "folder.unpack");
     CHECK (session.last()["id"].toString() == "f1");
+
+    // A folder this turn made goes without asking.
+    const auto own = runner.run ("add_folder", json ("{}"));
+    REQUIRE ((bool) own["ok"]);
+    const auto ownId = own["folder_id"].toString();
+    const auto ownEntry = R"({ "id": ")" + ownId.toStdString() + R"(", "name": "Folder 2", "kind": "folder", "volumeDb": 0, "pan": 0,
+                            "colour": "#4f9dde", "mute": false, "solo": false, "plugins": [], "sends": [], "clips": [] })";
+    tracks->add (json (ownEntry.c_str()));
+    asked.clear();
+    runner.confirmDelete = [&] (const juce::String& what) { asked = what; return false; };
+    const auto ownUnpack = R"({ "folder_id": ")" + ownId.toStdString() + R"(" })";
+    CHECK ((bool) runner.run ("unpack_folder", json (ownUnpack.c_str()))["ok"]);
+    CHECK (asked.isEmpty());
+    CHECK (session.last()["type"].toString() == "folder.unpack");
+    CHECK (session.last()["id"].toString() == ownId);
 
     CHECK ((bool) runner.run ("set_track_colour", json (R"({ "track_id": "t1", "colour": "#e0457b" })"))["ok"]);
     CHECK (session.last()["type"].toString() == "track.setColour");

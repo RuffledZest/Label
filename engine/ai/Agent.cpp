@@ -217,7 +217,7 @@ juce::String Agent::restartFromSummary (const juce::String& why)
     return summary;
 }
 
-bool Agent::askUser (const juce::String& question)
+bool Agent::askUser (const juce::String& question, const juce::String& action)
 {
     auto q = std::make_shared<Question>();
     {
@@ -226,7 +226,7 @@ bool Agent::askUser (const juce::String& question)
         pendingQuestion = q;
     }
 
-    emit ("ai.confirm", object ({ { "id", q->id }, { "question", question } }));
+    emit ("ai.confirm", object ({ { "id", q->id }, { "question", question }, { "action", action } }));
 
     while (! q->answered.wait (100))
         if (cancel.load() || ! alive->load())
@@ -366,8 +366,13 @@ void Agent::run (juce::String text, juce::var focus)
 
                     if (attempt == 0 && (bool) result["needsConfirmation"])
                     {
-                        const auto what = result["error"].toString().fromFirstOccurrenceOf ("delete ", false, false).upToLastOccurrenceOf (".", false, false);
-                        if (askUser ("The assistant wants to delete " + what + ". Delete it?"))
+                        const auto& confirm = result["confirm"];
+                        const auto verb = confirm["verb"].toString().isNotEmpty() ? confirm["verb"].toString() : juce::String ("delete");
+                        const auto what = confirm["what"].toString().isNotEmpty()
+                                              ? confirm["what"].toString()
+                                              : result["error"].toString().fromFirstOccurrenceOf (verb + " ", false, false).upToLastOccurrenceOf (".", false, false);
+                        const auto action = verb.substring (0, 1).toUpperCase() + verb.substring (1);
+                        if (askUser ("The assistant wants to " + verb + " " + what + ". " + action + " it?", action))
                         {
                             confirmed = true;
                             continue;
