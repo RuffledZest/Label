@@ -303,7 +303,19 @@ TEST_CASE ("folders: volume and pan lanes play through the folder, are found by 
     CHECK (params[1] == vp->panParam.get());
     CHECK (automation::find (edit, automation::keyOf (*vp->volParam)) == vp->volParam.get());
     CHECK (automation::find (edit, automation::keyOf (*vp->panParam)) == vp->panParam.get());
-    CHECK_FALSE (params.contains (track->getVolumePlugin()->volParam.get()));
+    // A deleted folder's keys find nothing; undo brings them back.
+    const auto volKey = automation::keyOf (*vp->volParam);
+    edit.getUndoManager().beginNewTransaction();
+    edit.deleteTrack (folder); // takes its track along
+    CHECK (automation::find (edit, volKey) == nullptr);
+    edit.getUndoManager().undo();
+    folder = te::getTracksOfType<te::FolderTrack> (edit, true).getFirst();
+    REQUIRE (folder != nullptr);
+    vp = folders::volumeOf (*folder);
+    REQUIRE (vp != nullptr);
+    CHECK (automation::find (edit, volKey) == vp->volParam.get());
+    REQUIRE (te::getAudioTracks (edit).size() == 1);
+    CHECK (folders::folderOf (*te::getAudioTracks (edit)[0]) == folder);
 
     // Full for the first second, -12 dB from 1.05 s: the folder's fader stays at 0 dB.
     const auto unity = (double) te::decibelsToVolumeFaderPosition (0.0f);
@@ -343,9 +355,11 @@ TEST_CASE ("folders: volume and pan lanes play through the folder, are found by 
     CHECK ((bool) described["lanes"][0]["shown"]);
     CHECK (described["lanes"][0]["name"] == "Volume");
 
-    // Playback moves the folder's volume; the song keeps the user's 0 dB and the curve.
+    // Playback moves the folder's volume; that isn't an edit (the song isn't marked unsaved), and
+    // the song keeps the user's 0 dB and the curve.
     vp->volParam->updateToFollowCurve (tracktion::TimePosition::fromSeconds (1.5));
     juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+    CHECK (automation::isPlaybackChange (edit, vp->state, te::IDs::volume));
     const auto json = format::write (edit, temp.dir);
     CHECK ((double) json["tracks"][0]["volumeDb"] == doctest::Approx (0.0).epsilon (0.001));
     REQUIRE (json["tracks"][0]["automation"]["lanes"].size() == 1);

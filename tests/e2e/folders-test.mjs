@@ -242,7 +242,9 @@ await app.send({ type: "project.new", discardChanges: true });
 check("opened again", (await app.send({ type: "project.open", path: bundle })).ok);
 await waitFor(async () => (await now()) === before);
 check("…with the same folders and tracks", (await now()) === before, `${await now()} vs ${before}`);
-check("…Folder 1 still collapsed, at -6 dB", (await byName("Folder 1"))?.collapsed === true && Math.abs((await byName("Folder 1")).volumeDb + 6) < 0.05);
+// Its fader is -6 dB as the user set it; the live value follows its volume curve, so read the file.
+check("…Folder 1 still collapsed, its fader saved at -6 dB", (await byName("Folder 1"))?.collapsed === true
+  && Math.abs(json.tracks.find((t) => t.kind === "folder" && t.name === "Folder 1")?.volumeDb + 6) < 0.05);
 const reopened = (await byName("Folder 1"))?.automation;
 check("…with Folder 1's volume curve and open lane", reopened?.lanes.length === 1 && reopened.lanes[0].shown && reopened.lanes[0].points.length === 6, JSON.stringify(reopened?.lanes));
 check("project.json keeps the folder's lane", json.tracks.find((t) => t.kind === "folder" && t.name === "Folder 1")?.automation?.lanes?.[0]?.target === "volume");

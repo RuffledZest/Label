@@ -83,7 +83,7 @@ const map = [
   [/ui\/src\/arrange\/EmptySong/, ["empty-track-test"]],
   [/engine\/daw\/Takes|ui\/src\/takes|ui\/src\/state\/takes/, ["takes-test"]],
   [/engine\/daw\/Recording|ui\/src\/arrange\/LiveTake/, ["record-test", "takes-test"]],
-  [/engine\/daw\/Automation|ui\/src\/automation/, ["automation-test"]],
+  [/engine\/daw\/Automation|ui\/src\/automation/, ["automation-test", "folders-test"]],
   [/engine\/daw\/(Sends|Effects)|ui\/src\/mixer/, ["mixer-test", "sends-test"]],
   [/engine\/daw\/Instruments|engine\/dsp/, ["sounds-test", "m2-beat-test"]],
   [/engine\/daw\/(PluginLibrary|PluginWindows)|engine\/(isolation|clap)|ui\/src\/settings\/(PluginsDialog|pluginName)/, ["vst3-test", "plugin-editor-test"]],
