@@ -5,8 +5,9 @@ export const EMPTY_LOUDNESS: Loudness = { momentary: null, shortTerm: null, inte
 const lufs = (v: number | null) => (v === null ? "–" : v.toFixed(1));
 
 /** Text for each reading, so the readout re-renders only when a shown number changes. */
-export function loudnessText(l: Loudness): { momentary: string; shortTerm: string; integrated: string; truePeak: string; over: boolean } {
+export function loudnessText(l: Loudness): { measured: boolean; momentary: string; shortTerm: string; integrated: string; truePeak: string; over: boolean } {
   return {
+    measured: l.measured !== false,
     momentary: lufs(l.momentary),
     shortTerm: lufs(l.shortTerm),
     integrated: lufs(l.integrated),

@@ -947,4 +947,6 @@ export type AiSavedEntry =
 export type AiToolResult = { ok: boolean; error?: string; needsConfirmation?: boolean; [field: string]: unknown };
 
 /** Live loudness of what Label plays (EBU R128): LUFS, true peak in dBTP; null while silent. */
-export type Loudness = { momentary: number | null; shortTerm: number | null; integrated: number | null; truePeak: number | null };
+/** Live loudness of what Label plays. measured: false while the device has too many outputs open
+    to measure them (32 or more: choosing an output pair in Audio settings opens two). */
+export type Loudness = { measured?: boolean; momentary: number | null; shortTerm: number | null; integrated: number | null; truePeak: number | null };

@@ -18,11 +18,18 @@ export function LoudnessReadout() {
     [],
   );
 
+  if (!text.measured)
+    return (
+      <p className="loudness loudness-off">
+        Loudness isn't measured while 32 or more outputs are open. Choose an output pair in Audio settings.
+      </p>
+    );
+
   return (
     <button
       type="button"
       className="loudness"
-      title="Loudness of what Label plays (EBU R128). Integrated: the whole song since playback started at the top; M: the last 0.4 s; S: the last 3 s; TP: true peak. Click to start again."
+      title="Loudness of everything Label plays out (EBU R128), the click and monitored inputs included. Integrated: since playback started at the top; M: the last 0.4 s; S: the last 3 s; TP: true peak. Click to start again."
       aria-label={`Loudness: integrated ${text.integrated} LUFS, momentary ${text.momentary}, short-term ${text.shortTerm}, true peak ${text.truePeak} dBTP. Reset`}
       onClick={() => {
         send({ type: "loudness.reset" });

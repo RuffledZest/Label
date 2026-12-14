@@ -35,7 +35,7 @@ public:
     void process (const float* const* channels, int numChannels, int numSamples) noexcept;
 
     /** Starts integrated loudness, the peaks and the held maxima again. The readings are empty
-        from now until the audio thread has measured a block from the new start. */
+        from now until the audio thread has applied the reset (its next block). */
     void reset();
 
     /** LUFS, or nothing when it's silent (below -70 LUFS, the absolute gate). */
@@ -50,20 +50,26 @@ public:
 
 private:
     te::LoudnessMeter meter;
-    std::atomic<uint64_t> blocksMeasured { 0 }; // counted by process()
-    uint64_t blocksAtReset = 0;                 // message thread
+    std::atomic<uint32_t> resetsWanted { 0 };   // counted by reset()
+    std::atomic<uint32_t> resetsApplied { 0 };  // the last of them the audio thread has applied
 
     std::optional<te::LoudnessMeter::Readings> readings() const;
 };
 
 /** What Tracktion runs on everything Label sends to the audio device (its global output
-    processor): measures it with a LoudnessMeter and passes the audio through unchanged. */
+    processor): measures it with a LoudnessMeter and passes the audio through unchanged. The
+    meter belongs to DawEngine and outlives the tap; one tap at a time uses it. */
 class LoudnessTap final : public juce::AudioProcessor
 {
 public:
-    LoudnessTap() = default;
+    explicit LoudnessTap (LoudnessMeter& m) : meter (m) {}
 
-    LoudnessMeter meter;
+    /** Tracktion wraps the device's output channels in a juce::AudioBuffer for this processor,
+        which allocates its channel list on every block from 32 channels up: Label installs the
+        tap only below that (DawEngine::updateLoudnessTap). */
+    static constexpr int maxOutputChannels = 31;
+
+    LoudnessMeter& meter;
 
     const juce::String getName() const override                    { return "Label loudness"; }
     void prepareToPlay (double sampleRate, int blockSize) override  { meter.prepare (sampleRate, blockSize); }

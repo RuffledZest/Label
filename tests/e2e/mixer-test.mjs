@@ -117,8 +117,18 @@ const lastLoud = loudTicks.slice(-1)[0]?.loudness;
 check("ticks carry live loudness while playing", !!lastLoud && lastLoud.momentary > -40 && lastLoud.integrated !== null && lastLoud.truePeak !== null, JSON.stringify(lastLoud));
 const readout = await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`);
 check("the master strip shows the integrated loudness", /^-?\d+\.\d LUFS$/.test(readout.trim()), readout);
+// Momentary and short-term fall away after the stop (up to 3 s), and the readout follows.
+const msText = () => app.evaluate(`document.querySelector(".strip-master .loudness .loudness-row")?.textContent ?? ""`);
+for (let i = 0; i < 50 && (await msText()) !== "M –S –"; i++) await sleep(100);
+check("after a stop, M and S clear", (await msText()) === "M –S –", await msText());
 await click(await box(`document.querySelector(".strip-master .loudness")`));
 check("clicking it starts the integrated loudness again", (await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`)).startsWith("–"));
+// …in the engine too, not only on screen: the next tick (a seek sends one) has none.
+await app.evaluate("window.__ticks = []; true");
+await app.send({ type: "transport.seek", time: 0.5 });
+for (let i = 0; i < 40 && !(await app.evaluate("window.__ticks.length")); i++) await sleep(50);
+const afterReset = await app.evaluate("window.__ticks.slice(-1)[0]?.loudness ?? null");
+check("…in the engine too", afterReset !== null && afterReset.integrated === null && afterReset.truePeak === null, JSON.stringify(afterReset));
 
 await key("x", "KeyX", 88);
 check("X closes the mixer", (await box(`document.querySelector(".mixer")`)) === null);

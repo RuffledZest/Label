@@ -6,7 +6,7 @@ namespace label
 void LoudnessMeter::prepare (double sampleRate, int maxBlockSize)
 {
     meter.prepare (sampleRate > 0 ? sampleRate : 48000.0, 2, juce::jmax (64, maxBlockSize));
-    blocksAtReset = blocksMeasured.load();
+    resetsApplied.store (resetsWanted.load()); // prepare() starts from nothing anyway
 }
 
 void LoudnessMeter::process (const float* const* channels, int numChannels, int numSamples) noexcept
@@ -14,22 +14,30 @@ void LoudnessMeter::process (const float* const* channels, int numChannels, int 
     if (channels == nullptr || numChannels <= 0 || numSamples <= 0)
         return;
 
+    // A reset asked for since the last block: Tracktion applies it as this block starts (and
+    // publishes empty readings then); only after that may the message thread read again.
+    const auto wanted = resetsWanted.load (std::memory_order_acquire);
+    const auto resetting = wanted != resetsApplied.load (std::memory_order_relaxed);
+
+    if (resetting)
+        meter.requestReset();
+
     meter.process (channels, juce::jmin (numChannels, 2), numSamples);
-    blocksMeasured.fetch_add (1, std::memory_order_release);
+
+    if (resetting)
+        resetsApplied.store (wanted, std::memory_order_release);
 }
 
 void LoudnessMeter::reset()
 {
-    // Tracktion starts again at the beginning of its next block. A block already under way
-    // may still publish the old readings once (a few milliseconds), then the new start shows.
-    meter.requestReset();
-    blocksAtReset = blocksMeasured.load (std::memory_order_acquire);
+    resetsWanted.fetch_add (1, std::memory_order_release);
 }
 
 std::optional<te::LoudnessMeter::Readings> LoudnessMeter::readings() const
 {
-    if (blocksMeasured.load (std::memory_order_acquire) == blocksAtReset)
-        return {}; // nothing measured since prepare() or reset()
+    // Until the audio thread has applied the last reset, what Tracktion publishes is from before it.
+    if (resetsApplied.load (std::memory_order_acquire) != resetsWanted.load (std::memory_order_acquire))
+        return {};
 
     return meter.getReadings();
 }

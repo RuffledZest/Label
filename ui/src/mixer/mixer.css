@@ -486,3 +486,16 @@
 .loudness-row[data-over="true"] {
   color: var(--signal-clip);
 }
+
+/* Not measured (32 or more outputs open): a note, not a button. */
+.loudness-off {
+  margin: 0;
+  font-size: 0.625rem;
+  line-height: 1.3;
+  text-align: center;
+  cursor: default;
+}
+
+.loudness-off:hover {
+  border-color: var(--border);
+}

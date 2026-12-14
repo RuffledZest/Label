@@ -107,6 +107,14 @@ TEST_CASE ("loudness: silence reads nothing; quiet gaps don't pull integrated do
     gated.reset();
     CHECK_FALSE (gated.integrated().has_value());
     CHECK_FALSE (gated.truePeak().has_value());
+
+    // The audio thread applies the reset: what follows is measured on its own (-40 LUFS, not
+    // a mix with the -20 LUFS before it), and the true peak is the new audio's.
+    const auto after = run (gated, sine (2, 5.0, 997.0, 0.01f));
+    REQUIRE (after.integrated.has_value());
+    CHECK (*after.integrated == near (-40.0, 0.15));
+    REQUIRE (after.truePeak.has_value());
+    CHECK (*after.truePeak == near (-40.0, 0.2));
 }
 
 TEST_CASE ("loudness: true peak sees the peak between samples")
