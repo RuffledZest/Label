@@ -101,7 +101,7 @@ try {
   const b = await eqValue();
   await app.send({ type: "plugin.compare", id: eq.id });
   check("…and back to A, as it was", (await side()) === "A" && Math.abs((await eqValue()) - a) < 1e-4, `${await eqValue()} vs ${a}`);
-  await key("z", "KeyZ", 90, 2);
+  await app.send({ type: "edit.undo" }); // what undo does to A/B (the keys are checked above)
   check("undo of a switch puts B back, and says so", (await side()) === "B" && Math.abs((await eqValue()) - b) < 1e-4, `${await side()} ${await eqValue()}`);
   await app.send({ type: "plugin.compare", id: eq.id });
   check("…and A is still there to switch to", (await side()) === "A" && Math.abs((await eqValue()) - a) < 1e-4, `${await side()} ${await eqValue()} vs ${a}`);
