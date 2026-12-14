@@ -24,7 +24,7 @@ ChannelInputPlugin* inputOf (te::AudioTrack&);
 
 /** The track's input plugin, made if it has none. Making it is recorded in the undo step that
     is open: open the step for the change that needs it first. */
-ChannelInputPlugin* ensureInput (te::AudioTrack&);
+ChannelInputPlugin* ensureInput (te::AudioTrack&, float initialTrimDb = 0.0f);
 
 float trimDbOf (te::AudioTrack&);
 bool isInverted (te::AudioTrack&);

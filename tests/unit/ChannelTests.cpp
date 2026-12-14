@@ -149,9 +149,12 @@ TEST_CASE ("channel: a pre-fader send keeps sending with the fader down; undo pu
     um.undo();
     CHECK (channel::isPreFader (*send));
 
-    // Setting what it already is changes nothing.
+    // Setting what it already is changes nothing (no move).
+    const auto order = s.a->pluginList.indexOf (send);
+    um.beginNewTransaction();
     channel::setPreFader (*send, true, &um);
     CHECK (channel::isPreFader (*send));
+    CHECK (s.a->pluginList.indexOf (send) == order);
 }
 
 TEST_CASE ("channel: trim, invert, a trim lane and pre-fader sends are saved and reopened")
@@ -187,4 +190,39 @@ TEST_CASE ("channel: trim, invert, a trim lane and pre-fader sends are saved and
     REQUIRE (sends::sendsOf (*tracks[1]).size() == 1);
     CHECK (channel::isPreFader (*sends::sendsOf (*tracks[1])[0]));
     CHECK (instruments::userPlugins (*tracks[0]).isEmpty());
+}
+
+TEST_CASE ("channel: an instrument track's input stage goes after the instrument")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    instruments::setKind (*track, "instrument");
+    auto synth = instruments::create (edit, instruments::presets()[0].id);
+    REQUIRE (synth != nullptr);
+    instruments::appendUserPlugin (*track, synth);
+    REQUIRE (track->pluginList.indexOf (synth.get()) == 0);
+
+    auto* input = channel::ensureInput (*track, 3.0f);
+    REQUIRE (input != nullptr);
+    CHECK (track->pluginList.indexOf (input) == 1);
+    CHECK (input->trimDb.get() == doctest::Approx (3.0f)); // made at the value asked for
+    CHECK (input->trimParam->getCurrentValue() == doctest::Approx (3.0f));
+}
+
+TEST_CASE ("channel: undo and redo of the step that made the input stage bring back its value")
+{
+    ChannelSong s;
+    auto& um = s.song->getEdit().getUndoManager();
+    um.beginNewTransaction ("Track Trim");
+    REQUIRE (channel::ensureInput (*s.a, -4.5f) != nullptr);
+
+    um.undo();
+    CHECK (channel::inputOf (*s.a) == nullptr);
+    // Tracktion's plugin cache lets go of the removed plugin after a moment: redo must not need it.
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (1500);
+    um.redo();
+    auto* again = channel::inputOf (*s.a);
+    REQUIRE (again != nullptr);
+    CHECK (again->trimParam->getCurrentValue() == doctest::Approx (-4.5f));
 }

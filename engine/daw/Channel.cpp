@@ -17,7 +17,7 @@ int inputIndex (te::AudioTrack& track)
     return 0;
 }
 
-ChannelInputPlugin* ensureInput (te::AudioTrack& track)
+ChannelInputPlugin* ensureInput (te::AudioTrack& track, float initialTrimDb)
 {
     if (auto* existing = inputOf (track))
         return existing;
@@ -26,6 +26,10 @@ ChannelInputPlugin* ensureInput (te::AudioTrack& track)
 
     if (plugin == nullptr)
         return nullptr;
+
+    // The value goes in before the plugin joins the song, so the step that adds it carries it.
+    if (auto* input = dynamic_cast<ChannelInputPlugin*> (plugin.get()))
+        input->trimDb.setValue (juce::jlimit (ChannelInputPlugin::minTrimDb, ChannelInputPlugin::maxTrimDb, initialTrimDb), nullptr);
 
     // Recorded in the edit's undo history, in whatever step is open: the caller opens the step
     // its change goes into, so one undo takes both away.

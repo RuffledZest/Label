@@ -167,7 +167,7 @@ private:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
     void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override       { valueTreeChanged(); }
     void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override { valueTreeChanged(); }
-    void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override         { valueTreeChanged(); }
+    void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override;
     void handleAsyncUpdate() override;
     void timerCallback() override;
     /** Writes the recovery snapshot if the song has unsaved changes (or always, with force:

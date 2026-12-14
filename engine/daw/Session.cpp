@@ -945,14 +945,41 @@ void Session::runTools (const juce::var& command, Reply reply)
 
 struct Session::ParameterChange final : juce::UndoableAction
 {
-    ParameterChange (te::AutomatableParameter& p, float from, float to)
-        : param (&p), before (from), after (to) {}
+    ParameterChange (te::Edit& e, te::AutomatableParameter& p, float from, float to)
+        : edit (e), param (&p), pluginId (p.getOwnerID()), paramId (p.paramID), before (from), after (to)
+    {
+        if (p.getPlugin() == nullptr)
+            held = &p; // not a plugin's (nothing to look up by): keep it alive instead
+    }
 
-    bool perform() override   { param->setParameter (after, juce::sendNotificationSync); return true; }
-    bool undo() override      { param->setParameter (before, juce::sendNotificationSync); return true; }
+    bool perform() override   { apply (after); return true; }
+    bool undo() override      { apply (before); return true; }
     int getSizeInUnits() override { return 1; }
 
-    te::AutomatableParameter::Ptr param;
+    /** The parameter is looked up each time: undoing and redoing the step that added its plugin
+        (an effect, or a track's input stage) brings back a new object for the same plugin, and
+        the old one may be gone. */
+    void apply (float value)
+    {
+        if (held != nullptr)
+            return held->setParameter (value, juce::sendNotificationSync);
+
+        te::Plugin::Ptr plugin = edit.getMasterVolumePlugin();
+        if (plugin == nullptr || plugin->itemID != pluginId)
+            plugin = edit.getPluginCache().getPluginFor (pluginId);
+
+        if (plugin == nullptr || (plugin.get() != edit.getMasterVolumePlugin().get() && ! plugin->state.getParent().isValid()))
+            return;
+
+        if (auto p = plugin->getAutomatableParameterByID (paramId))
+            p->setParameter (value, juce::sendNotificationSync);
+    }
+
+    te::Edit& edit;
+    te::AutomatableParameter* param; // identity only, while its gesture is open (never read through)
+    te::EditItemID pluginId;
+    juce::String paramId;
+    te::AutomatableParameter::Ptr held;
     float before, after;
 };
 
@@ -1008,7 +1035,7 @@ void Session::setParameter (te::AutomatableParameter& param, float value, const 
         return;
     }
 
-    auto* change = new ParameterChange (param, param.getCurrentValue(), value);
+    auto* change = new ParameterChange (project->getEdit(), param, param.getCurrentValue(), value);
     undo().perform (change);
     openParameterChange = change;
     triggerAsyncUpdate(); // parameter changes don't touch the edit's tree synchronously
@@ -2568,11 +2595,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         auto* track = findTrack (c["trackId"]);
+        auto key = c["key"].toString();
+
+        // "<track id>/trim": the Trim lane of a track that has no input stage yet; opening it makes
+        // one (at 0 dB, its own undo step) so the lane has a parameter to draw.
+        if (track != nullptr && param == nullptr && (bool) c["on"] && key == idOf (*track) + "/trim")
+        {
+            beginEdit ("Add Trim Lane");
+            if (auto* input = channel::ensureInput (*track))
+            {
+                param = input->trimParam.get();
+                key = automation::keyOf (*param);
+            }
+        }
 
         if (track == nullptr || param == nullptr || param->getTrack() != track)
             return reply (fail ("That parameter no longer exists."));
 
-        automation::setShown (*track, c["key"].toString(), (bool) c["on"], c["replace"].toString());
+        automation::setShown (*track, key, (bool) c["on"], c["replace"].toString());
         return reply (ok());
     }
 
@@ -2762,22 +2802,36 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (type == "track.setTrim")
         {
             const auto control = idOf (*track) + "/trim";
-            auto gesture = c["gesture"].toString();
+            const auto gesture = c["gesture"].toString();
+            const auto db = (float) juce::jlimit ((double) ChannelInputPlugin::minTrimDb, (double) ChannelInputPlugin::maxTrimDb, number (c["db"], 0.0));
 
             if (channel::inputOf (*track) == nullptr)
             {
-                // The first trim makes the track's input stage in the same undo step as the
-                // change: open the step, make it, then join the step with the change.
+                const auto writing = transport.isPlaying() && automation::modeOf (*track) != te::AutomationMode::read;
+
+                if (! writing)
+                {
+                    // Nothing to change yet (a click on the knob at 0 dB): no input stage.
+                    if (std::abs (db) < 0.001f)
+                        return reply (ok());
+
+                    // The first trim makes the track's input stage already at the value, in one
+                    // undo step (redo brings it back with the value). A drag joins that step.
+                    beginEdit ("Track Trim");
+                    channel::ensureInput (*track, db);
+                    activeGesture = control;
+                    return reply (ok());
+                }
+
+                // Recording automation: the input stage is its own step, then the move goes to
+                // Tracktion as any held control's does (its gesture as sent).
                 beginEdit ("Track Trim");
                 channel::ensureInput (*track);
-                activeGesture = control;
-                if (gesture != "end")
-                    gesture = "update";
+                activeGesture.clear();
             }
 
             if (auto* input = channel::inputOf (*track))
-                setParameter (*input->trimParam, (float) juce::jlimit ((double) ChannelInputPlugin::minTrimDb, (double) ChannelInputPlugin::maxTrimDb, number (c["db"], 0.0)),
-                              control, gesture, "Track Trim");
+                setParameter (*input->trimParam, db, control, gesture, "Track Trim");
 
             return reply (ok());
         }
@@ -4866,6 +4920,17 @@ void Session::valueTreeChanged()
 {
     lastChangeTime = juce::Time::getMillisecondCounter();
     triggerAsyncUpdate();
+}
+
+void Session::valueTreeChildOrderChanged (juce::ValueTree& parent, int, int newIndex)
+{
+    // Tracktion rebuilds what plays when a plugin is added or removed, not when one moves in a
+    // chain (a send switched pre- or post-fader, or that undone): rebuild it, or playback keeps
+    // the old order until something else changes.
+    if (project != nullptr && parent.getChild (newIndex).hasType (te::IDs::PLUGIN))
+        project->getEdit().restartPlayback();
+
+    valueTreeChanged();
 }
 
 void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
