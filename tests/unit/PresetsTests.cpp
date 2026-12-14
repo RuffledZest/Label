@@ -103,13 +103,32 @@ TEST_CASE ("presets: settings from one synth sound make another the same, plain 
     const auto wanted = presets::settingsOf (*from);
     REQUIRE_FALSE (wanted.isEquivalentTo (presets::settingsOf (*to)));
 
+    // Every parameter ends where the source's is, and every saved setting is there. (A parameter
+    // moved back to its default writes that default out, so the trees can differ in properties
+    // that hold defaults; what plays is the parameters and the settings.)
     presets::apply (*to, wanted);
     const auto got = presets::settingsOf (*to);
-    CHECK (got.getNumProperties() == wanted.getNumProperties());
     for (int i = 0; i < wanted.getNumProperties(); ++i)
     {
         const auto property = wanted.getPropertyName (i);
         CAPTURE (property.toString());
         CHECK (got[property].toString() == wanted[property].toString());
     }
+    for (auto* param : from->getAutomatableParameters())
+    {
+        CAPTURE (param->paramID);
+        auto* other = to->getAutomatableParameterByID (param->paramID).get();
+        REQUIRE (other != nullptr);
+        CHECK (other->getCurrentValue() == doctest::Approx (param->getCurrentValue()));
+    }
+    for (int i = 0; i < got.getNumProperties(); ++i) // nothing of the other sound is left
+        if (const auto property = got.getPropertyName (i); ! wanted.hasProperty (property))
+        {
+            CAPTURE (property.toString());
+            bool isParameterAtDefault = false;
+            for (auto* param : to->getAutomatableParameters())
+                if (const auto byDefault = param->getDefaultValue(); byDefault && (float) got[property] == doctest::Approx (*byDefault))
+                    isParameterAtDefault = true;
+            CHECK (isParameterAtDefault);
+        }
 }
