@@ -274,8 +274,13 @@ namespace
 
             const auto& r = reply["result"];
             if ((bool) r["needsConfirmation"])
+            {
+                if (r["confirm"]["verb"].toString() == "unpack")
+                    return result ("Label doesn't let outside agents unpack the user's own folders. Ask the user to unpack it in Label "
+                                   "if they want it gone (its tracks stay).", true);
                 return result ("Label doesn't let outside agents delete the user's own tracks or clips. Ask the user to delete it in Label "
                                "if they want it gone.", true);
+            }
 
             return result (juce::JSON::toString (r, true), ! (bool) r["ok"]);
         }

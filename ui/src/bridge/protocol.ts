@@ -922,8 +922,9 @@ export type Events = {
   "ai.text": { text: string };
   /** A tool the assistant used, and how it went. */
   "ai.tool": { name: string; args: Record<string, unknown>; ok: boolean; error?: string };
-  /** The assistant wants to delete the user's own work: answer with ai.confirm. */
-  "ai.confirm": { id: number; question: string };
+  /** The assistant wants to delete (or unpack) the user's own work: answer with ai.confirm.
+      action: the yes button's label ("Delete", "Unpack"). */
+  "ai.confirm": { id: number; question: string; action?: string };
   "ai.done": { error?: string; stopped?: boolean; refused?: boolean };
   "ai.busy": { busy: boolean };
   /** The AI got Label's summary of the chat instead of the whole of it (shown before the current request). */

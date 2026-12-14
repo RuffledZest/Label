@@ -110,7 +110,8 @@ private:
     /** Runs `f` on the message thread and waits for it (false: stopped, or Label is closing). */
     bool onMessageThread (std::function<void()> f);
     void emit (const juce::Identifier&, juce::var payload);
-    bool askUser (const juce::String& question);
+    /** action: the yes button's label ("Delete", "Unpack"). */
+    bool askUser (const juce::String& question, const juce::String& action);
 };
 
 } // namespace label::ai

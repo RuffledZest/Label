@@ -80,6 +80,9 @@ decisions at the end were taken on 12 Dec 2026.
    *Stems by folder built 14 Dec (branch pc/export-folder-stems): Export → "Stems by folder" writes
    one file per folder (its tracks that sound, through the folder's fader and pan, named after it),
    one per track outside folders and one per bus (project.export what "folderStems").*
+   *The AI with folders built 14 Dec (branch pc/ai-folders): it already saw them in get_song; now
+   add_folder, move_track, unpack_folder and set_track_colour let it group, order and colour
+   tracks (docs/plan-ai.md).*
 5. **Slip, ripple, nudge.** Move a clip's content inside it (a modifier while dragging). A ripple
    switch: moving, deleting or trimming a clip shifts what's after it on that track. Arrow keys
    nudge the selection by a grid step.
