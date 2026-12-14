@@ -3,7 +3,7 @@ import { send } from "../bridge/client";
 import type { CurveName, DiffSingerVoice, MidiClipState, Note, ProjectState, TrackState, UtauVoice } from "../bridge/protocol";
 import { toFlat, toPoints, type Point } from "../vocal/curves";
 import { tempoMap } from "../vocal/tempo";
-import { beatAt, clipBeats, tempoSegments, type Grid, type TempoChange } from "../arrange/time";
+import { beatAt, clipBeats, tempoSegments, type Grid, type MeterChange, type TempoChange } from "../arrange/time";
 import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
 import { SoundLane } from "../vocal/SoundLane";
 import { withoutSoundEdits } from "../vocal/sounds";
@@ -18,6 +18,7 @@ import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
 import { chordOf, keysFor, resolve, type CommandId } from "../keys/keymap";
 import { currentKeyOverrides } from "../keys/useKeyBindings";
+import { barEndAfter, editorBars } from "./bars";
 import { ControllerLane } from "./ControllerLane";
 import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
 import { Menu, type MenuItem } from "../components/Menu";
@@ -60,6 +61,8 @@ export type PartEditorProps = {
   timeSignature: [number, number];
   /** In Label: the song's tempo map (ProjectState.tempos). */
   tempos?: TempoChange[];
+  /** In Label: the song's time-signature changes (ProjectState.timeSignatures), for its bar lines. */
+  meters?: MeterChange[];
   onClose: () => void;
   onNotice: (message: string) => void;
   expanded?: boolean;
@@ -138,13 +141,14 @@ export function PianoRoll(props: Props) {
 
   if (!found) return null;
   return <PartEditor key={clipId} track={found.track} clip={found.clip} bpm={project.bpm} timeSignature={project.timeSignature} tempos={project.tempos}
+    meters={project.timeSignatures}
     onClose={onClose} onNotice={onNotice} expanded={props.expanded} onToggleExpanded={props.onToggleExpanded}
     songClips={found.track.clips.filter((c): c is MidiClipState => c.kind === "midi")} onOpenClip={props.onOpenClip}
     voices={voices} />;
 }
 
 /** The note editor (the Vocal Editor on vocal tracks) for one clip or part. */
-export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices }: PartEditorProps) {
+export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices }: PartEditorProps) {
   const plugin = host?.kind === "plugin";
   const scroller = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState<Note[]>(clip.notes);
@@ -175,14 +179,18 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
       tempo && host
         ? // The host's map as a grid in quarter notes (for the Lyric sheet's lines).
           { bpm: tempo.bpmAt(0), timeSignature: [timeSignature[0], 4], tempos: pairsOf(host.tempo) }
-        : { bpm, timeSignature, tempos },
+        : { bpm, timeSignature, tempos, meters },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tempo, bpm, timeSignature[0], timeSignature[1], tempos],
+    [tempo, bpm, timeSignature[0], timeSignature[1], tempos, meters],
   );
   const inClip = useMemo(() => clipBeats(song, clip), [song, clip.start, clip.offset]);
   /** Seconds per beat where the clip starts (for lengths shown in seconds: lead-ins, the inspector). */
   const secondsPerBeat = tempo ? 60 / tempo.bpmAt(0) : tempoSegments(song).find((_, i, all) => i + 1 >= all.length || all[i + 1].time > clip.start)!.secondsPerBeat;
   const beatsPerBar = plugin ? timeSignature[0] * (4 / timeSignature[1]) : timeSignature[0];
+  /** The song beat at the clip's beat 0 (its content start). Bars are the song's (pianoroll/bars.ts):
+      a clip can start partway through a bar, and the time signature can change along the song.
+      The plugin's part starts at the host's beat 0, in bars of one length. */
+  const firstBeat = plugin ? 0 : beatAt(song, clip.start - clip.offset);
   // The clip plays the notes between these beats (offset trims its start). The plugin's part has
   // no end: it reaches its last note, and the grid always offers a few empty bars after it.
   const regionStart = plugin ? 0 : inClip.startBeat;
@@ -349,7 +357,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
     // in the same undo step. The clip never shrinks on its own.
     const lastEnd = Math.max(0, ...next.map((n) => n.start + n.length));
     const length =
-      !plugin && lastEnd > savedEnd + EPSILON ? inClip.toSeconds(Math.ceil(lastEnd / beatsPerBar - EPSILON) * beatsPerBar) : undefined;
+      !plugin && lastEnd > savedEnd + EPSILON ? inClip.toSeconds(barEndAfter(song, firstBeat, lastEnd - EPSILON)) : undefined;
     const reply = await send({ type: "clip.setNotes", id: clip.id, notes: next, action, length });
     if (!reply.ok) {
       onNotice(reply.error);
@@ -728,7 +736,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
 
   const width = contentBeats * pxPerBeat;
   const height = 128 * ROW;
-  const bars = Array.from({ length: Math.ceil(contentBeats / beatsPerBar) }, (_, i) => i);
+  const bars = plugin
+    ? Array.from({ length: Math.ceil(contentBeats / beatsPerBar) }, (_, i) => ({ beat: i * beatsPerBar, bar: i + 1 }))
+    : editorBars(song, firstBeat, contentBeats);
 
   return (
     <section className="piano-roll" aria-label={`Piano roll: ${clip.name} on ${track.name}`} style={{ "--track-colour": track.colour } as React.CSSProperties}>
@@ -839,8 +849,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
             }}
           >
             {bars.map((b) => (
-              <span key={b} style={{ transform: `translateX(${b * beatsPerBar * pxPerBeat}px)` }}>
-                {b + 1}
+              <span key={b.bar} style={{ transform: `translateX(${b.beat * pxPerBeat}px)` }}>
+                {b.bar}
               </span>
             ))}
             {!plugin && <div
@@ -888,7 +898,6 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
                 width,
                 height,
                 "--beat": `${pxPerBeat}px`,
-                "--bar": `${pxPerBeat * beatsPerBar}px`,
                 "--step": `${pxPerBeat * step}px`,
                 "--row": `${ROW}px`,
               } as React.CSSProperties
@@ -910,6 +919,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, onClose, o
           >
             {BLACK_ROWS.map((pitch) => (
               <div key={pitch} className="pr-black-row" style={{ top: (127 - pitch) * ROW }} />
+            ))}
+            {bars.map((b) => (
+              <div key={b.bar} className="pr-bar-line" style={{ transform: `translateX(${b.beat * pxPerBeat}px)` }} />
             ))}
             <div className="pr-outside" style={{ width: regionStart * pxPerBeat }} />
             {!plugin && <div className="pr-outside" style={{ left: regionEnd * pxPerBeat, right: 0 }} />}

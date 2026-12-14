@@ -1,12 +1,12 @@
 import { fileURLToPath } from "node:url";
 // Time-signature changes along the song (arranging step 2): the Signature lane under the tempo
 // lane (double-click to add, type "3" or "3/4"; drag to another bar; keys to change, move and
-// delete), the ruler counting bars on them, nothing moving in time, refusals, undo, a change to
-// the song's own beat note, save and reopen.
+// delete), the ruler and the piano roll counting bars on them, nothing moving in time, refusals,
+// undo, a change to the song's own beat note, save and reopen.
 // Usage: node meters-test.mjs   (expects the app already running with the DevTools port)
 import fs from "node:fs";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
 fs.mkdirSync(scratch, { recursive: true });
@@ -133,6 +133,23 @@ check("changing the first change keeps the second at its bar", meters(s) === "1:
 const clipNow = s.tracks.flatMap((t) => t.clips).find((c) => c.id === clip.id);
 check("the MIDI clip and its note stay where they were (in seconds and beats)", clipNow.start === 0 && clipNow.length === 16 && clipNow.notes[0].start === 20,
   JSON.stringify({ start: clipNow.start, length: clipNow.length, note: clipNow.notes[0].start }));
+
+// ---- The piano roll draws the song's bars: 4 beats to bar 5, 3 to bar 8, then 5 ------------------
+clipBox = await rectOf(`[data-clip-id="${clip.id}"]`);
+await doubleClick(clipBox.left + 20, clipBox.top + clipBox.height / 2);
+await waitFor(async () => (await rectOf(".piano-roll")) !== null);
+const prBars = await app.evaluate(`JSON.stringify([...document.querySelectorAll(".pr-ruler span")].map((e) => ({ bar: +e.textContent, x: e.getBoundingClientRect().left })))`).then(JSON.parse);
+const xOfBar = (n) => prBars.find((b) => b.bar === n)?.x;
+const perBeat = (xOfBar(2) - xOfBar(1)) / 4;
+const beatsBetween = (a, b) => Math.round(((xOfBar(b) - xOfBar(a)) / perBeat) * 100) / 100;
+check("the piano roll numbers the song's bars", [1, 5, 8, 9].every((n) => xOfBar(n) !== undefined), prBars.map((b) => b.bar).join(" "));
+check("…a 3/4 bar is three beats and a 5/4 bar five", beatsBetween(1, 5) === 16 && beatsBetween(5, 6) === 3 && beatsBetween(8, 9) === 5,
+  `1-5: ${beatsBetween(1, 5)}, 5-6: ${beatsBetween(5, 6)}, 8-9: ${beatsBetween(8, 9)}`);
+const lines = await app.evaluate(`document.querySelectorAll(".pr-bar-line").length`);
+check("…with a line in the grid for each bar", lines === prBars.length, `${lines} lines, ${prBars.length} numbers`);
+await shot(app, "piano-roll-meters");
+await key("Escape", "Escape", 27);
+await waitFor(async () => (await rectOf(".piano-roll")) === null);
 
 // ---- The song's own beat note: 6/8 for the whole song --------------------------------------------
 const sixEight = await app.send({ type: "timeSignature.set", index: 0, numerator: 6, denominator: 8 });
