@@ -13,6 +13,7 @@ list(TRANSFORM LABEL_ENGINE_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/engine/" OUTPUT
 
 target_sources(LabelTests PRIVATE
     ${label_engine_sources}
+    unit/LoudnessTests.cpp
     unit/main.cpp
     unit/AudioDevicesTests.cpp
     unit/AutomationTests.cpp
@@ -26,6 +27,7 @@ target_sources(LabelTests PRIVATE
     unit/LabelVocalPluginTests.cpp
     unit/ExportTests.cpp
     unit/EffectsTests.cpp
+    unit/PresetsTests.cpp
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
     unit/SongEndTests.cpp

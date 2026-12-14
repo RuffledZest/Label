@@ -59,6 +59,57 @@ s = await state();
 const undone = s.tracks[0].plugins.find((p) => p.id === eq.id)?.params[0].value;
 check("one Ctrl+Z undoes the whole drag", Math.abs(undone - before) < 1e-6, `${undone}`);
 
+// Presets and A/B (mixing step 2b), from the editor's preset bar. The preset is the real app's
+// (in the user's Presets folder): deleted at the end, whatever happens in between.
+const eqValue = async () => (await state()).tracks[0].plugins.find((p) => p.id === eq.id).params[0].value;
+const setEq = (value) => app.send({ type: "plugin.setParam", id: eq.id, param: eq.params[0].id, value });
+const presetName = "E2E Preset";
+await app.send({ type: "plugin.deletePreset", id: eq.id, name: presetName });
+try {
+  const range = { min: eq.params[0].min, max: eq.params[0].max };
+  await setEq(range.min + (range.max - range.min) * 0.8);
+  const saved = await eqValue();
+  await click(await box(`[...document.querySelectorAll(".insert-name")].find(e => e.textContent === "EQ")`));
+  await click(await box(`document.querySelector("dialog[open] .preset-save")`));
+  await app.call("Input.insertText", { text: presetName });
+  await click(await box(`document.querySelector("dialog[open] .preset-name button[type=submit]")`));
+  for (let i = 0; i < 20 && !(await app.evaluate(`!!document.querySelector("dialog[open] .preset-save")`)); i++) await sleep(100);
+  check("Save Preset… saves it, and the keyboard goes back to the bar", (await app.evaluate(`document.activeElement?.className ?? ""`)) === "preset-save");
+  await setEq(range.min + (range.max - range.min) * 0.2);
+  // Load it from the Presets menu.
+  await click(await box(`document.querySelector("dialog[open] .preset-pick")`));
+  const listed = await app.evaluate(`[...document.querySelectorAll("[role=menuitem]")].map((e) => e.textContent)`);
+  check("the Presets menu lists it", listed.includes(presetName), JSON.stringify(listed));
+  await click(await box(`[...document.querySelectorAll("[role=menuitem]")].find((e) => e.textContent === ${JSON.stringify(presetName)})`));
+  for (let i = 0; i < 20 && Math.abs((await eqValue()) - saved) > 1e-4; i++) await sleep(100);
+  check("loading the preset brings its settings back", Math.abs((await eqValue()) - saved) < 1e-4, `${await eqValue()} vs ${saved}`);
+  check("…as one undo step", (await state()).undoName === `Load Preset ${presetName}`, (await state()).undoName);
+  await key("z", "KeyZ", 90, 2);
+  check("…which undo takes back", Math.abs((await eqValue()) - saved) > 1e-3, `${await eqValue()}`);
+  // Escape in the name field closes the field, not the editor.
+  await click(await box(`document.querySelector("dialog[open] .preset-save")`));
+  await key("Escape", "Escape", 27);
+  check("Escape in the name field keeps the editor open", await app.evaluate(`!!document.querySelector("dialog[open] .preset-save")`));
+  // A/B: the first switch copies A to B; a change on B; switching back plays A again; undo
+  // puts the side back with the settings.
+  const a = await eqValue();
+  const side = async () => (await state()).tracks[0].plugins.find((p) => p.id === eq.id).compare;
+  await click(await box(`document.querySelector("dialog[open] .preset-compare")`));
+  for (let i = 0; i < 20 && (await side()) !== "B"; i++) await sleep(100);
+  check("A/B switches to B (a copy of A)", (await side()) === "B" && Math.abs((await eqValue()) - a) < 1e-4);
+  await setEq(range.min + (range.max - range.min) * 0.9);
+  const b = await eqValue();
+  await app.send({ type: "plugin.compare", id: eq.id });
+  check("…and back to A, as it was", (await side()) === "A" && Math.abs((await eqValue()) - a) < 1e-4, `${await eqValue()} vs ${a}`);
+  await app.send({ type: "edit.undo" }); // what undo does to A/B (the keys are checked above)
+  check("undo of a switch puts B back, and says so", (await side()) === "B" && Math.abs((await eqValue()) - b) < 1e-4, `${await side()} ${await eqValue()}`);
+  await app.send({ type: "plugin.compare", id: eq.id });
+  check("…and A is still there to switch to", (await side()) === "A" && Math.abs((await eqValue()) - a) < 1e-4, `${await side()} ${await eqValue()} vs ${a}`);
+  await key("Escape", "Escape", 27);
+} finally {
+  await app.send({ type: "plugin.deletePreset", id: eq.id, name: presetName });
+}
+
 // The track's fader: a drag is one undo step too.
 const faderBefore = (await state()).tracks[0].volumeDb;
 const fader = await box(`document.querySelector(".strip:not(.strip-master) .fader")`);
@@ -106,11 +157,32 @@ await app.evaluate(`window.__ticks = []; window.__JUCE__.backend.addEventListene
 await app.send({ type: "transport.seek", time: 0 });
 await app.send({ type: "transport.play" });
 await sleep(1000);
+// Momentary loudness needs 0.4 s of sound, and a first run after a build can start playing late.
+for (let i = 0; i < 30 && !(await app.evaluate("window.__ticks.some((tk) => tk.loudness?.momentary != null)")); i++) await sleep(100);
 await app.send({ type: "transport.stop" });
 const ticks = await app.evaluate("window.__ticks");
 const trackPeak = Math.max(-100, ...ticks.map((tk) => Math.max(...(tk.levels?.[t.id] ?? [-100]))));
 const lastTick = ticks.filter((tk) => tk.playing).slice(-1).map((tk) => JSON.stringify({ position: tk.position, master: tk.peakDb, levels: tk.levels }))[0] ?? "no playing tick";
 check("per-track levels arrive while playing", trackPeak > -30, `${trackPeak.toFixed(1)} dB` + (trackPeak > -30 ? "" : `; last tick ${lastTick}`));
+// Loudness (mixing step 5): the ticks carry it and the master strip shows it.
+const loudTicks = ticks.filter((tk) => tk.loudness && tk.loudness.momentary !== null);
+const lastLoud = loudTicks.slice(-1)[0]?.loudness;
+check("ticks carry live loudness while playing", !!lastLoud && lastLoud.momentary > -40 && lastLoud.integrated !== null && lastLoud.truePeak !== null, JSON.stringify(lastLoud));
+const readout = await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`);
+check("the master strip shows the integrated loudness", /^-?\d+\.\d LUFS$/.test(readout.trim()), readout);
+// Momentary and short-term fall away after the stop (short-term once the sound has left its 3 s
+// window, after any effect's tail), and the readout follows.
+const msText = () => app.evaluate(`document.querySelector(".strip-master .loudness .loudness-row")?.textContent ?? ""`);
+for (let i = 0; i < 100 && (await msText()) !== "M –S –"; i++) await sleep(100);
+check("after a stop, M and S clear", (await msText()) === "M –S –", await msText());
+await click(await box(`document.querySelector(".strip-master .loudness")`));
+check("clicking it starts the integrated loudness again", (await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`)).startsWith("–"));
+// …in the engine too, not only on screen: the next tick (a seek sends one) has none.
+await app.evaluate("window.__ticks = []; true");
+await app.send({ type: "transport.seek", time: 0.5 });
+for (let i = 0; i < 40 && !(await app.evaluate("window.__ticks.length")); i++) await sleep(50);
+const afterReset = await app.evaluate("window.__ticks.slice(-1)[0]?.loudness ?? null");
+check("…in the engine too", afterReset !== null && afterReset.integrated === null && afterReset.truePeak === null, JSON.stringify(afterReset));
 
 // ---- Channel basics (mixing step 1): Ø, input trim, a pre-fader send ----------------------------
 const strip = `[...document.querySelectorAll(".strip:not(.strip-master)")].find((e) => e.querySelector(".strip-name")?.textContent === ${JSON.stringify((await state()).tracks[0].name)})`;

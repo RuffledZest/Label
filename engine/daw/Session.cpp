@@ -4,6 +4,7 @@
 #include "ai/Tools.h"
 #include "isolation/IsolatedPlugin.h"
 #include "daw/Instruments.h"
+#include "daw/Presets.h"
 #include "daw/Sends.h"
 #include "daw/SongEnd.h"
 #include "daw/Channel.h"
@@ -278,6 +279,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     }
 
     project = std::move (newProject);
+    compares.clear();
     midiArmed.clear();
     midiCurrent = {};
 
@@ -983,6 +985,68 @@ struct Session::ParameterChange final : juce::UndoableAction
     float before, after;
 };
 
+struct Session::SettingsChange final : juce::UndoableAction
+{
+    SettingsChange (te::Edit& e, te::Plugin& p, juce::ValueTree from, juce::ValueTree to,
+                    std::map<te::EditItemID, Compare>& map, std::optional<Compare> compareFrom, std::optional<Compare> compareTo)
+        : edit (e), pluginId (p.itemID), before (std::move (from)), after (std::move (to)),
+          compares (map), compareBefore (std::move (compareFrom)), compareAfter (std::move (compareTo)) {}
+
+    bool perform() override   { apply (after, compareAfter); return true; }
+    bool undo() override      { apply (before, compareBefore); return true; }
+    int getSizeInUnits() override { return 1; }
+
+    /** Looked up each time, as ParameterChange does: undo can bring back a new object for it.
+        An A/B switch puts its side back too, so the label and the other side match what plays. */
+    void apply (const juce::ValueTree& settings, const std::optional<Compare>& compare)
+    {
+        if (compareAfter.has_value())
+        {
+            if (compare.has_value())
+                compares[pluginId] = *compare;
+            else
+                compares.erase (pluginId);
+        }
+
+        if (auto plugin = edit.getPluginCache().getPluginFor (pluginId); plugin != nullptr && plugin->state.getParent().isValid())
+            presets::apply (*plugin, settings);
+    }
+
+    te::Edit& edit;
+    te::EditItemID pluginId;
+    juce::ValueTree before, after;
+    std::map<te::EditItemID, Compare>& compares; // Session's: it outlives every song's undo history
+    std::optional<Compare> compareBefore, compareAfter;
+};
+
+juce::var Session::describePlugin (te::Plugin& plugin)
+{
+    auto d = effects::describe (plugin);
+
+    // Which side of an A/B compare plays, once one was started.
+    if (const auto found = compares.find (plugin.itemID); found != compares.end())
+        d.getDynamicObject()->setProperty ("compare", found->second.onB ? "B" : "A");
+
+    return d;
+}
+
+void Session::changeSettings (te::Plugin& plugin, const juce::ValueTree& settings, const juce::String& undoName,
+                              std::optional<Compare> compareAfter)
+{
+    auto& um = project->getEdit().getUndoManager();
+    std::optional<Compare> compareBefore;
+
+    if (const auto found = compares.find (plugin.itemID); found != compares.end())
+        compareBefore = found->second;
+
+    um.beginNewTransaction (undoName);
+    um.perform (new SettingsChange (project->getEdit(), plugin, presets::settingsOf (plugin), settings,
+                                    compares, compareBefore, compareAfter),
+                undoName);
+    um.beginNewTransaction();
+    triggerAsyncUpdate();
+}
+
 void Session::endAutomationGesture()
 {
     if (auto param = std::exchange (writingParameter, nullptr))
@@ -1618,12 +1682,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (transport.getPosition().inSeconds() >= songend::effectiveEnd (edit) - 0.01)
             transport.setPosition (tracktion::TimePosition());
 
+        // Played from the top: integrated loudness and the true peak start again (here, before
+        // the first block, so the song's opening counts).
+        if (transport.getPosition().inSeconds() < 0.05)
+            daw.getLoudnessMeter().reset();
+
         passKeeper->watch(); // write mode starts its pass as playback starts
         transport.play (false);
     };
 
     if (type == "transport.play")     { play(); return reply (ok()); }
     if (type == "transport.stop")     { stopTransport(); return reply (ok()); }
+    if (type == "loudness.reset")     { daw.getLoudnessMeter().reset(); return reply (ok()); }
 
     if (type == "transport.toggle")
     {
@@ -2508,6 +2578,55 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             beginEdit ("Remove " + name);
             plugin->deleteFromParent();
             return reply (ok());
+        }
+
+        // Presets (mixing step 2b): { id } lists them; savePreset { id, name, overwrite? };
+        // loadPreset { id, name } (one undo step); deletePreset { id, name }.
+        if (type == "plugin.presets")
+            return reply (ok ({ { "presets", juce::var (presets::list (*plugin)) } }));
+
+        if (type == "plugin.savePreset")
+        {
+            const auto result = presets::save (*plugin, c["name"].toString(), (bool) c["overwrite"]);
+            return reply (result.wasOk() ? ok() : fail (result.getErrorMessage()));
+        }
+
+        if (type == "plugin.deletePreset")
+        {
+            const auto result = presets::remove (*plugin, c["name"].toString());
+            return reply (result.wasOk() ? ok() : fail (result.getErrorMessage()));
+        }
+
+        if (type == "plugin.loadPreset")
+        {
+            const auto settings = presets::load (*plugin, c["name"].toString());
+
+            if (! settings.isValid())
+                return reply (fail ("There's no preset named " + c["name"].toString() + " for " + name + "."));
+
+            if (! presets::hasSettings (*plugin, settings))
+                return reply (fail ("The preset " + c["name"].toString() + " holds no settings for " + name + "."));
+
+            changeSettings (*plugin, settings, "Load Preset " + c["name"].toString());
+            return reply (ok());
+        }
+
+        // A/B compare { id }: the first switch makes B a copy of A; then each switch swaps
+        // them (one undo step each). Editing changes the side that's playing.
+        if (type == "plugin.compare")
+        {
+            const auto now = presets::settingsOf (*plugin);
+
+            if (! presets::hasSettings (*plugin, now))
+                return reply (fail (name + " has no settings of its own to compare."));
+
+            const auto found = compares.find (plugin->itemID);
+            Compare next;
+            const auto other = found != compares.end() && found->second.other.isValid() ? found->second.other : now.createCopy();
+            next.other = now;
+            next.onB = found == compares.end() || ! found->second.onB;
+            changeSettings (*plugin, other, next.onB ? "Compare B" : "Compare A", next);
+            return reply (ok ({ { "compare", next.onB ? "B" : "A" } }));
         }
 
         if (type == "plugin.setEnabled")
@@ -4766,7 +4885,7 @@ juce::var Session::snapshot()
         auto* vp = track->getVolumePlugin();
         juce::Array<juce::var> plugins;
         for (auto* plugin : instruments::userPlugins (*track))
-            plugins.add (effects::describe (*plugin));
+            plugins.add (describePlugin (*plugin));
 
         auto description = object ({ { "id", idOf (*track) },
                               { "kind", instruments::kindOf (*track) },
@@ -4844,7 +4963,7 @@ juce::var Session::snapshot()
                        {
                            juce::Array<juce::var> masterPlugins;
                            for (auto* plugin : edit.getMasterPluginList())
-                               masterPlugins.add (effects::describe (*plugin));
+                               masterPlugins.add (describePlugin (*plugin));
 
                            auto mv = edit.getMasterVolumePlugin();
                            return object ({ { "volumeDb", mv != nullptr ? mv->getVolumeDb() : 0.0f },
@@ -5547,7 +5666,14 @@ juce::var Session::tick()
     const auto position = transport.getPosition().inSeconds();
     const auto moved = std::abs (position - lastTickPosition) > 1.0e-6;
 
-    if (! playing && ! wasPlaying && ! audible && ! midiIn && recordingTakes.empty() && ! moved)
+    // Momentary and short-term loudness fall for up to 3 s after the sound stops: keep ticking
+    // until they're gone, and once more after (the tick that says so), so the readout doesn't
+    // keep the last values it was sent.
+    auto& loudness = daw.getLoudnessMeter();
+    const auto loudnessShowing = loudness.momentary().has_value() || loudness.shortTerm().has_value();
+    const auto loudnessWasShowing = std::exchange (lastTickShowedLoudness, loudnessShowing);
+
+    if (! playing && ! wasPlaying && ! audible && ! midiIn && recordingTakes.empty() && ! moved && ! loudnessShowing && ! loudnessWasShowing)
         return {};
 
     lastTickPosition = position;
@@ -5561,7 +5687,14 @@ juce::var Session::tick()
 
     wasPlaying = playing;
 
+    const auto lufs = [] (std::optional<double> v) { return v.has_value() ? juce::var (std::round (*v * 10.0) / 10.0) : juce::var(); };
+
     return object ({ { "playing", playing },
+                     { "loudness", object ({ { "measured", daw.loudnessMeasured() },
+                                             { "momentary", lufs (loudness.momentary()) },
+                                             { "shortTerm", lufs (loudness.shortTerm()) },
+                                             { "integrated", lufs (loudness.integrated()) },
+                                             { "truePeak", lufs (loudness.truePeak()) } }) },
                      { "automation", playing ? automation::liveValues (project->getEdit()) : juce::var() },
                      { "recording", transport.isRecording() },
                      { "takes", liveTakes() },

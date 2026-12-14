@@ -8,7 +8,10 @@ import { AutomationToggle, masterOwner } from "../automation/AutomationLane";
 import { Menu } from "../components/Menu";
 import { ChannelMeter } from "./ChannelMeter";
 import { EffectEditor } from "./EffectEditor";
+import { PresetBar } from "./PresetBar";
+import { Dialog } from "../components/Dialog";
 import "./mixer.css";
+import { LoudnessReadout } from "./LoudnessReadout";
 
 const MIN_DB = -60;
 const MAX_DB = 6;
@@ -24,11 +27,19 @@ type Props = {
   onNotice: (message: string) => void;
 };
 
-type InsertProps = { effects: EffectType[]; plugins: KnownPlugin[]; onEdit: (p: PluginState) => void; onNotice: (m: string) => void };
+type InsertProps = {
+  effects: EffectType[];
+  plugins: KnownPlugin[];
+  onEdit: (p: PluginState) => void;
+  onNotice: (m: string) => void;
+  /** A third-party plugin's presets and A/B (its own window is the plugin's: they live in a dialog). */
+  onPresets: (p: PluginState) => void;
+};
 
 /** The mixer: one strip per track plus the master, under the arrange view. */
 export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
+  const [presetsFor, setPresetsFor] = useState<string | null>(null);
   // Built-in effects open Label's editor; third-party plugins open their own window, or come
   // back if they crashed.
   const onEdit = (p: PluginState) =>
@@ -37,9 +48,10 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
       : p.external
         ? send({ type: "plugin.openEditor", id: p.id }).then((r) => !r.ok && onNotice(r.error))
         : setEditing(p.id);
-  const insertProps: InsertProps = { effects, plugins, onEdit, onNotice };
+  const insertProps: InsertProps = { effects, plugins, onEdit, onNotice, onPresets: (p) => setPresetsFor(p.id) };
   const allPlugins = [...project.tracks.flatMap((t) => t.plugins), ...project.master.plugins];
   const editingPlugin = allPlugins.find((p) => p.id === editing) ?? null;
+  const presetsPlugin = allPlugins.find((p) => p.id === presetsFor) ?? null;
   const buses = project.tracks.filter((t) => t.kind === "bus");
 
   return (
@@ -70,7 +82,12 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
         <MasterStrip project={project} inserts={insertProps} />
       </div>
 
-      {editingPlugin && <EffectEditor plugin={editingPlugin} onClose={() => setEditing(null)} />}
+      {editingPlugin && <EffectEditor plugin={editingPlugin} onClose={() => setEditing(null)} onNotice={onNotice} />}
+      {presetsPlugin && (
+        <Dialog title={`${presetsPlugin.name}: presets`} onCancel={() => setPresetsFor(null)} actions={[{ label: "Done", kind: "primary", onClick: () => setPresetsFor(null) }]}>
+          <PresetBar plugin={presetsPlugin} onNotice={onNotice} />
+        </Dialog>
+      )}
     </section>
   );
 }
@@ -199,7 +216,7 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
       <div className="strip-name">Master</div>
       <div className="strip-spacer" />
       <Inserts slots={project.master.plugins} target="master" {...inserts} />
-      <div className="strip-spacer" />
+      <LoudnessReadout />
       <div className="strip-spacer" />
       <FaderWithMeter
         label="Master volume"
@@ -214,7 +231,7 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
   );
 }
 
-function Inserts({ slots, target, effects, plugins, onEdit, onNotice }: { slots: PluginState[]; target: string } & InsertProps) {
+function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onPresets }: { slots: PluginState[]; target: string } & InsertProps) {
   return (
     <div className="inserts">
       {slots.map((p) => (
@@ -245,6 +262,7 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice }: { slots:
                 p.crashed
                   ? { label: "Reload", onSelect: () => onEdit(p) }
                   : { label: "Open Window", onSelect: () => onEdit(p) },
+                { label: "Presets and A/B…", onSelect: () => onPresets(p) },
                 { separator: true },
                 {
                   label: "Run inside Label (faster, no crash protection)",
