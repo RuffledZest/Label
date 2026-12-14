@@ -1,7 +1,7 @@
 // The keyboard commands and the user's changes to their keys (ui/src/keys/keymap.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assign, chordOf, conflictOf, keyCommands, keysFor, parseOverrides, reset, resolve } from "../../ui/src/keys/keymap.ts";
+import { assign, chordOf, conflictOf, conflictsOf, keyCommands, keysFor, parseOverrides, reset, resolve } from "../../ui/src/keys/keymap.ts";
 
 const press = (key: string, mods: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean } = {}) =>
   chordOf({ key, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, altKey: !!mods.alt, shiftKey: !!mods.shift });
@@ -20,13 +20,25 @@ test("key presses become chords", () => {
   assert.equal(press("ArrowLeft"), null); // arrows move things where they act
 });
 
-test("no two commands share a default key", () => {
-  const seen = new Map<string, string>();
-  for (const c of keyCommands)
-    for (const k of c.keys) {
-      assert.ok(!seen.has(k), `${k}: ${seen.get(k)} and ${c.id}`);
-      seen.set(k, c.id);
-    }
+test("no two commands that act in the same place share a default key", () => {
+  for (const c of keyCommands) for (const k of c.keys) assert.equal(conflictOf(k, c.id, {}), null, `${k}: ${c.id} and ${conflictOf(k, c.id, {})}`);
+});
+
+test("the piano roll's keys: its own handler's, shared only with clip commands that wait while it's open", () => {
+  assert.equal(resolve("Ctrl+D", {}), "duplicate");
+  assert.equal(resolve("Ctrl+D", {}, "pianoRoll"), "notesDuplicate");
+  assert.equal(resolve("Space", {}, "pianoRoll"), null); // play is the app's, in the piano roll too
+  assert.equal(conflictOf("Space", "notesQuantize", {}), "togglePlay");
+  assert.equal(conflictOf("Q", "toggleLoop", {}), "notesQuantize"); // the loop key would act there too
+  assert.equal(conflictOf("Ctrl+D", "notesQuantize", {}), "notesDuplicate"); // not the clip duplicate
+  assert.equal(conflictOf("J", "duplicate", {}), null); // a clip command waits while the piano roll is open
+
+  // Q for the loop takes it from quantize (both act in the piano roll); quantize then has no key.
+  const changed = assign("Q", "toggleLoop", {});
+  assert.deepEqual(changed, { toggleLoop: ["Q"], notesQuantize: [] });
+  assert.equal(resolve("Q", changed, "pianoRoll"), null);
+  assert.equal(resolve("Q", changed), "toggleLoop");
+  assert.deepEqual(reset("notesQuantize", changed), { toggleLoop: [] });
 });
 
 test("defaults resolve; a change takes the key from the command that had it", () => {
@@ -54,4 +66,15 @@ test("a change back to the defaults isn't kept as a change", () => {
 test("stored changes are read back safely", () => {
   assert.deepEqual(parseOverrides({ record: ["F5"], nonsense: ["X"], save: "Ctrl+S", undo: [""] }), { record: ["F5"] });
   assert.deepEqual(parseOverrides(null), {});
+});
+
+test("a key the user saved before the piano roll's keys could change stays theirs", () => {
+  const read = parseOverrides({ toggleMixer: ["N"] });
+  assert.deepEqual(read, { toggleMixer: ["N"], toolNotes: [] });
+  assert.equal(resolve("N", read, "pianoRoll"), null);
+});
+
+test("a conflict names every command that loses the key", () => {
+  assert.deepEqual(conflictsOf("Ctrl+C", "toggleLoop", {}).sort(), ["copy", "notesCopy"]);
+  assert.deepEqual(assign("Ctrl+C", "toggleLoop", {}), { toggleLoop: ["Ctrl+C"], copy: [], notesCopy: [] });
 });

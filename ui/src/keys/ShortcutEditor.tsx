@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
-import { assign, chordOf, commandById, conflictOf, keyCommands, keysFor, reset, type Chord, type CommandId, type KeyOverrides } from "./keymap";
+import { assign, chordOf, commandById, conflictsOf, keyCommands, keysFor, reset, type Chord, type CommandId, type KeyOverrides } from "./keymap";
 import "./keys.css";
 
 type Props = { overrides: KeyOverrides; onChange: (next: KeyOverrides) => void };
 
 /**
- * Settings → Shortcuts (arranging step 7c): every app-wide command with its keys. "Change" waits
+ * Settings → Shortcuts (arranging step 7c): every keyboard command with its keys, the piano roll's too. "Change" waits
  * for the next key press (Escape, or Cancel, leaves it as it was); a key another command uses is
  * moved only after saying which one. "Reset" per command, and "Reset All" for everything, so a
  * change can always be taken back.
  */
 export function ShortcutEditor({ overrides, onChange }: Props) {
   const [listening, setListening] = useState<CommandId | null>(null);
-  const [pending, setPending] = useState<{ id: CommandId; chord: Chord; other: CommandId } | null>(null);
+  const [pending, setPending] = useState<{ id: CommandId; chord: Chord; others: CommandId[] } | null>(null);
 
   useEffect(() => {
     if (!listening) return;
@@ -23,9 +23,11 @@ export function ShortcutEditor({ overrides, onChange }: Props) {
       const chord = chordOf(e);
       if (!chord) return; // a modifier on its own: wait for the key
       const id = listening;
+      // The piano roll keeps every Escape for itself (select nothing, close): not a key for its commands.
+      if (commandById(id).scope === "pianoRoll" && chord.endsWith("Escape")) return;
       setListening(null);
-      const other = conflictOf(chord, id, overrides);
-      if (other) setPending({ id, chord, other });
+      const others = conflictsOf(chord, id, overrides);
+      if (others.length) setPending({ id, chord, others });
       else onChange(assign(chord, id, overrides));
     };
     window.addEventListener("keydown", onKey, true);
@@ -38,12 +40,12 @@ export function ShortcutEditor({ overrides, onChange }: Props) {
   return (
     <div className="shortcut-editor">
       <p className="shortcut-editor-intro">
-        Click Change, then press the new keys. Escape (alone) cancels. Keys that only work in one place, like the piano roll's, aren't listed here.
+        Click Change, then press the new keys. Escape (alone) cancels. The piano roll's keys can share a key with the timeline's clip commands, which wait while it's open.
       </p>
       {pending && (
         <div className="shortcut-conflict" role="alert">
           <span>
-            <kbd>{pending.chord}</kbd> is used by “{commandById(pending.other).label}”. Use it for “{commandById(pending.id).label}” instead?
+            <kbd>{pending.chord}</kbd> is used by {pending.others.map((o) => `“${commandById(o).label}”`).join(" and ")}. Use it for “{commandById(pending.id).label}” instead?
           </span>
           <span className="shortcut-conflict-actions">
             <button type="button" className="settings-button" onClick={() => setPending(null)}>

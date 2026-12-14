@@ -1,10 +1,13 @@
-// The app-wide keyboard commands (arranging step 7c): each command's name, group and default keys,
-// and the user's changes on top (Settings → Shortcuts). App.tsx's handler acts on these; the menus
-// and the shortcut sheet show them. Keys that only work in one place (the piano roll, a focused
-// marker or track) stay where they act, listed in help/shortcuts.ts.
+// The keyboard commands (arranging step 7c): each command's name, group and default keys, and the
+// user's changes on top (Settings → Shortcuts). App.tsx's handler acts on the app-wide ones, the
+// piano roll's on its own (scope "pianoRoll"); the menus and the shortcut sheet show them. Keys
+// that only work in one other place (a focused marker or track, the timeline's mouse) and the
+// arrow keys stay where they act, listed in help/shortcuts.ts.
 
 /** A key with its modifiers, as shown and stored: "Space", "R", "Shift+R", "Ctrl+Shift+Z", "?". */
 export type Chord = string;
+
+const PIANO_ROLL = "Piano roll and Vocal Editor";
 
 export const keyCommands = [
   // Playing and recording
@@ -43,6 +46,18 @@ export const keyCommands = [
   { id: "toggleMixer", group: "Windows and panels", label: "Mixer", keys: ["X"] },
   { id: "toggleAutomation", group: "Windows and panels", label: "Show or hide automation lanes", keys: ["A"] },
   { id: "shortcuts", group: "Windows and panels", label: "Keyboard shortcuts", keys: ["?", "F1"] },
+  // The piano roll and Vocal Editor (their keys act on notes while one is open)
+  { id: "notesSelectAll", group: PIANO_ROLL, label: "Select all notes", keys: ["Ctrl+A"], scope: "pianoRoll" },
+  { id: "notesCopy", group: PIANO_ROLL, label: "Copy notes", keys: ["Ctrl+C"], scope: "pianoRoll" },
+  { id: "notesCut", group: PIANO_ROLL, label: "Cut notes", keys: ["Ctrl+X"], scope: "pianoRoll" },
+  { id: "notesPaste", group: PIANO_ROLL, label: "Paste notes (at the playhead in the clip, else after the copied ones)", keys: ["Ctrl+V"], scope: "pianoRoll" },
+  { id: "notesDuplicate", group: PIANO_ROLL, label: "Duplicate the selected notes right after them", keys: ["Ctrl+D"], scope: "pianoRoll" },
+  { id: "notesDelete", group: PIANO_ROLL, label: "Delete the selected notes", keys: ["Delete", "Backspace"], scope: "pianoRoll", repeats: true },
+  { id: "notesSplit", group: PIANO_ROLL, label: "Split the selected notes at the playhead", keys: ["S"], scope: "pianoRoll" },
+  { id: "notesJoin", group: PIANO_ROLL, label: "Join the selected notes of each pitch into one", keys: ["J"], scope: "pianoRoll" },
+  { id: "notesQuantize", group: PIANO_ROLL, label: "Quantize the selected notes (or all)", keys: ["Q"], scope: "pianoRoll" },
+  { id: "toolNotes", group: PIANO_ROLL, label: "Notes tool (Vocal Editor)", keys: ["N"], scope: "pianoRoll" },
+  { id: "toolPitch", group: PIANO_ROLL, label: "Pitch pen (Vocal Editor)", keys: ["P"], scope: "pianoRoll" },
 ] as const satisfies readonly KeyCommandSpec[];
 
 type KeyCommandSpec = {
@@ -60,9 +75,17 @@ type KeyCommandSpec = {
   editsClips?: boolean;
   /** Repeats while the key is held (undo, delete); others act once per press. */
   repeats?: boolean;
+  /** Where it acts: everywhere (the default), or only in the piano roll and Vocal Editor. */
+  scope?: Scope;
 };
 
+/** Where a command acts. In the piano roll both act, except app-wide commands that edit clips. */
+export type Scope = "app" | "pianoRoll";
+const scopeOf = (c: KeyCommandSpec): Scope => c.scope ?? "app";
+
 export type CommandId = (typeof keyCommands)[number]["id"];
+/** The commands App.tsx's handler acts on (the piano roll's act in its own). */
+export type AppCommandId = Exclude<(typeof keyCommands)[number], { scope: "pianoRoll" }>["id"];
 export type KeyCommand = KeyCommandSpec & { id: CommandId };
 
 /** The user's changes: a command's keys instead of its defaults ([] = no key). */
@@ -75,10 +98,19 @@ export function keysFor(id: CommandId, overrides: KeyOverrides): Chord[] {
   return [...(overrides[id] ?? commandById(id).keys)];
 }
 
-/** Which command a chord runs, with the user's changes. */
-export function resolve(chord: Chord, overrides: KeyOverrides): CommandId | null {
-  for (const c of keyCommands) if (keysFor(c.id, overrides).includes(chord)) return c.id;
+/** Which command a chord runs where `scope`'s handler listens, with the user's changes. */
+export function resolve(chord: Chord, overrides: KeyOverrides, scope: Scope = "app"): CommandId | null {
+  for (const c of keyCommands) if (scopeOf(c) === scope && keysFor(c.id, overrides).includes(chord)) return c.id;
   return null;
+}
+
+/** Can a and b act at the same moment (so a key can't be both's)? App-wide ones always can; the
+    piano roll's with each other, and with app-wide ones that still act while it's open (play,
+    undo, ...: not those that edit clips, which wait while it's open). */
+function sharePlace(a: KeyCommandSpec, b: KeyCommandSpec): boolean {
+  if (scopeOf(a) === scopeOf(b)) return true;
+  const app = scopeOf(a) === "app" ? a : b;
+  return !app.editsClips;
 }
 
 const named: Record<string, string> = {
@@ -106,17 +138,21 @@ export function chordOf(e: { key: string; ctrlKey: boolean; metaKey: boolean; al
   return [...mods, key].join("+");
 }
 
-/** Another command already using `chord` (not `id` itself), if any. */
-export function conflictOf(chord: Chord, id: CommandId, overrides: KeyOverrides): CommandId | null {
-  const other = resolve(chord, overrides);
-  return other && other !== id ? other : null;
+/** The commands already using `chord` that act where `id` does (not `id` itself). */
+export function conflictsOf(chord: Chord, id: CommandId, overrides: KeyOverrides): CommandId[] {
+  const self = commandById(id);
+  return keyCommands.filter((c) => c.id !== id && sharePlace(self, c) && keysFor(c.id, overrides).includes(chord)).map((c) => c.id);
 }
 
-/** Gives `id` the single key `chord`, taking it from any other command that had it. Returns the new overrides. */
+/** Another command already using `chord` where `id` acts, if any. */
+export function conflictOf(chord: Chord, id: CommandId, overrides: KeyOverrides): CommandId | null {
+  return conflictsOf(chord, id, overrides)[0] ?? null;
+}
+
+/** Gives `id` the single key `chord`, taking it from the commands that had it where `id` acts. Returns the new overrides. */
 export function assign(chord: Chord, id: CommandId, overrides: KeyOverrides): KeyOverrides {
   const next: KeyOverrides = { ...overrides };
-  const other = conflictOf(chord, id, overrides);
-  if (other) next[other] = keysFor(other, overrides).filter((k) => k !== chord);
+  for (const other of conflictsOf(chord, id, overrides)) next[other] = keysFor(other, overrides).filter((k) => k !== chord);
   next[id] = [chord];
   return normalise(next);
 }
@@ -125,10 +161,8 @@ export function assign(chord: Chord, id: CommandId, overrides: KeyOverrides): Ke
 export function reset(id: CommandId, overrides: KeyOverrides): KeyOverrides {
   const next: KeyOverrides = { ...overrides };
   delete next[id];
-  for (const chord of commandById(id).keys) {
-    const other = conflictOf(chord, id, next);
-    if (other) next[other] = keysFor(other, next).filter((k) => k !== chord);
-  }
+  for (const chord of commandById(id).keys)
+    for (const other of conflictsOf(chord, id, next)) next[other] = keysFor(other, next).filter((k) => k !== chord);
   return normalise(next);
 }
 
@@ -142,13 +176,20 @@ function normalise(overrides: KeyOverrides): KeyOverrides {
   return out;
 }
 
-/** Overrides read back from storage: unknown commands and bad keys are dropped. */
+/** Overrides read back from storage: unknown commands and bad keys are dropped. A command's
+    default key that the user gave another command before this command existed (N for the mixer,
+    before the piano roll's keys could change) stays with the user's choice. */
 export function parseOverrides(value: unknown): KeyOverrides {
   const out: KeyOverrides = {};
   if (!value || typeof value !== "object") return out;
   for (const c of keyCommands) {
     const keys = (value as Record<string, unknown>)[c.id];
     if (Array.isArray(keys) && keys.every((k) => typeof k === "string" && k.length > 0)) out[c.id] = keys as Chord[];
+  }
+  for (const c of keyCommands) {
+    if (out[c.id]) continue;
+    const kept = c.keys.filter((k) => !conflictsOf(k, c.id, out).some((other) => out[other]?.includes(k)));
+    if (kept.length !== c.keys.length) out[c.id] = kept;
   }
   return normalise(out);
 }
