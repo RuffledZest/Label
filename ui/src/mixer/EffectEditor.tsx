@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
 import type { Gesture, PluginState } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
+import { PresetBar } from "./PresetBar";
 
 /**
  * Generic editor for any effect: one slider per parameter, so built-in effects
@@ -41,6 +42,7 @@ export function EffectEditor({
         { label: "Done", kind: "primary", onClick: onClose },
       ]}
     >
+      <PresetBar plugin={plugin} onNotice={onNotice} />
       {plugin.key !== undefined && (
         <label className="effect-key">
           <span>Key</span>

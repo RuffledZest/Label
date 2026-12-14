@@ -28,6 +28,7 @@ target_sources(LabelTests PRIVATE
     unit/ExportTests.cpp
     unit/EffectsTests.cpp
     unit/SidechainTests.cpp
+    unit/PresetsTests.cpp
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
     unit/SongEndTests.cpp

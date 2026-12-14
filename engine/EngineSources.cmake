@@ -27,6 +27,7 @@ set(LABEL_ENGINE_SOURCES
     daw/MidiInput.cpp
     daw/PeakCache.cpp
     daw/PluginLibrary.cpp
+    daw/Presets.cpp
     daw/Project.cpp
     daw/ProjectFormat.cpp
     daw/Recording.cpp
