@@ -1,4 +1,5 @@
 #include "daw/Effects.h"
+#include "daw/Sidechain.h"
 #include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
 #include "isolation/IsolatedPlugin.h"
@@ -110,6 +111,16 @@ juce::var describe (te::Plugin& plugin)
                      { "type", plugin.getPluginType() },
                      { "name", labelName.isNotEmpty() ? labelName : plugin.getName() },
                      { "enabled", plugin.isEnabled() },
+                     // A sidechain key (mixing step 3): which track drives it ("" none), and which
+                     // can; absent for an effect without a key input.
+                     { "key", sidechain::hasKey (plugin) ? juce::var (sidechain::keyOf (plugin) != nullptr ? sidechain::keyOf (plugin)->itemID.toString() : juce::String()) : juce::var() },
+                     { "keySources", [&]
+                       {
+                           juce::Array<juce::var> ids;
+                           for (auto* t : sidechain::keySources (plugin))
+                               ids.add (t->itemID.toString());
+                           return sidechain::hasKey (plugin) ? juce::var (ids) : juce::var();
+                       }() },
                      { "external", external },
                      // Third-party plugins run in a helper (crash protection) unless switched to
                      // run inside Label; a crashed one is silent until reloaded.

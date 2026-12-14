@@ -34,6 +34,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Ripple.cpp
     daw/Sections.cpp
     daw/Sends.cpp
+    daw/Sidechain.cpp
     daw/SongEnd.cpp
     daw/Takes.cpp
     daw/Templates.cpp

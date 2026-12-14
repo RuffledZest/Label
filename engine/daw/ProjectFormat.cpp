@@ -9,6 +9,7 @@
 #include "daw/Instruments.h"
 #include "daw/PlainAudio.h"
 #include "daw/Sends.h"
+#include "daw/Sidechain.h"
 #include "daw/Takes.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
@@ -575,6 +576,31 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
         }
     }
 
+    // Sidechain keys (mixing step 3) as indexes into "tracks": ids aren't kept across a save.
+    {
+        // Entries in "tracks" as written above: a folder or an audio track each, in this order.
+        std::map<te::AudioTrack*, int> indexOf;
+        int entry = 0;
+
+        for (auto* t : folders::tracksInOrder (edit))
+        {
+            if (auto* track = dynamic_cast<te::AudioTrack*> (t))
+                indexOf[track] = entry++;
+            else if (dynamic_cast<te::FolderTrack*> (t) != nullptr)
+                ++entry;
+        }
+
+        for (const auto& [track, i] : indexOf)
+        {
+            const auto plugins = instruments::userPlugins (*track);
+
+            for (int j = 0; j < plugins.size(); ++j)
+                if (auto* key = sidechain::keyOf (*plugins[j]); key != nullptr && indexOf.count (key) > 0)
+                    if (auto* written = tracks.getReference (i)["plugins"][j].getDynamicObject())
+                        written->setProperty ("key", indexOf[key]);
+        }
+    }
+
     set (project, "tracks", tracks);
     return project;
 }
@@ -796,6 +822,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
     if (auto* tracks = project["tracks"].getArray())
     {
         std::map<int, te::FolderTrack*> foldersRead; // by index in "tracks"
+        std::map<int, te::AudioTrack*> tracksRead;   // likewise
+        std::vector<std::pair<te::Plugin*, int>> keysToSet; // an effect and its key's index
 
         for (int index = 0; index < tracks->size(); ++index)
         {
@@ -864,6 +892,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 return juce::Result::fail ("Couldn't create a track.");
 
             instruments::setKind (*track, kind);
+            tracksRead[index] = track.get();
 
             if (kind == "bus")
             {
@@ -928,6 +957,11 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         instruments::appendUserPlugin (*track, plugin);
                         plugin->setEnabled (flag (p, "enabled", true));
                         loadedPlugins.back() = plugin.get();
+
+                        // Its key is set once every track exists (the saved state's id is stale).
+                        plugin->setSidechainSourceID ({});
+                        if (p.hasProperty ("key"))
+                            keysToSet.push_back ({ plugin.get(), (int) number (p, "key", -1.0) });
                     }
                     else
                     {
@@ -1112,6 +1146,14 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         takes::store (*track, f, nullptr);
                 }
             }
+        }
+
+        for (const auto& [plugin, keyIndex] : keysToSet)
+        {
+            const auto found = tracksRead.find (keyIndex);
+
+            if (found == tracksRead.end() || ! sidechain::setKey (*plugin, found->second))
+                warnings.add (plugin->getName() + " lost its sidechain key (the key track isn't in the song).");
         }
     }
 

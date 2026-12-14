@@ -7,7 +7,18 @@ import { Dialog } from "../components/Dialog";
  * Generic editor for any effect: one slider per parameter, so built-in effects
  * and (later) VST3 plugins work without custom panels. A drag is one undo step.
  */
-export function EffectEditor({ plugin, onClose }: { plugin: PluginState; onClose: () => void }) {
+export function EffectEditor({
+  plugin,
+  tracks,
+  onClose,
+  onNotice,
+}: {
+  plugin: PluginState;
+  /** The song's tracks, for the sidechain key's names. */
+  tracks: { id: string; name: string }[];
+  onClose: () => void;
+  onNotice: (m: string) => void;
+}) {
   // Local values while dragging; the engine's state wins otherwise.
   const [local, setLocal] = useState<Record<string, number>>({});
 
@@ -30,6 +41,26 @@ export function EffectEditor({ plugin, onClose }: { plugin: PluginState; onClose
         { label: "Done", kind: "primary", onClick: onClose },
       ]}
     >
+      {plugin.key !== undefined && (
+        <label className="effect-key">
+          <span>Key</span>
+          <select
+            value={plugin.key}
+            title="Sidechain: another track's sound drives this effect (a compressor on the bass that ducks when the kick plays)"
+            onChange={(e) => send({ type: "plugin.setKey", id: plugin.id, source: e.target.value || null }).then((r) => !r.ok && onNotice(r.error))}
+          >
+            <option value="">None</option>
+            {(plugin.keySources ?? []).map((id) => (
+              <option key={id} value={id}>
+                {tracks.find((t) => t.id === id)?.name ?? "Track"}
+              </option>
+            ))}
+            {plugin.key && !(plugin.keySources ?? []).includes(plugin.key) && (
+              <option value={plugin.key}>{tracks.find((t) => t.id === plugin.key)?.name ?? "Track"}</option>
+            )}
+          </select>
+        </label>
+      )}
       <div className="effect-params" data-bypassed={!plugin.enabled}>
         {plugin.params.map((p) => {
           const value = local[p.id] ?? p.value;

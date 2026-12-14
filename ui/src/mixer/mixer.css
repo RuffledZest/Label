@@ -427,6 +427,17 @@
   margin-top: 0.75rem;
 }
 
+/* The sidechain key, lined up with the parameter rows under it. */
+.effect-key {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--text);
+}
+
 .effect-params[data-bypassed="true"] {
   opacity: 0.55;
 }

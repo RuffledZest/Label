@@ -71,7 +71,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
         <MasterStrip project={project} inserts={insertProps} />
       </div>
 
-      {editingPlugin && <EffectEditor plugin={editingPlugin} onClose={() => setEditing(null)} />}
+      {editingPlugin && <EffectEditor plugin={editingPlugin} tracks={project.tracks} onClose={() => setEditing(null)} onNotice={onNotice} />}
     </section>
   );
 }

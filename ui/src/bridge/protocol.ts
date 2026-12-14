@@ -271,6 +271,8 @@ export type Command =
   | { type: "plugins.forget"; id: string }
   | { type: "plugin.remove"; id: Id }
   | { type: "plugin.setEnabled"; id: Id; on: boolean }
+  /** Sidechain (mixing step 3): the track or bus whose sound drives the effect (null: none). */
+  | { type: "plugin.setKey"; id: Id; source: Id | null }
   | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
@@ -563,6 +565,10 @@ export type PluginState = {
   type: string;
   name: string;
   enabled: boolean;
+  /** A sidechain key: the id of the track that drives it ("" none); absent without a key input. */
+  key?: Id;
+  /** Tracks and buses that can be its key (not its own, nor buses its sound reaches). */
+  keySources?: Id[];
   external: boolean;
   isolated?: boolean;
   crashed?: boolean;

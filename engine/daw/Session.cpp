@@ -5,6 +5,7 @@
 #include "isolation/IsolatedPlugin.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
+#include "daw/Sidechain.h"
 #include "daw/SongEnd.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
@@ -2513,6 +2514,26 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             beginEdit ("Remove " + name);
             plugin->deleteFromParent();
+            return reply (ok());
+        }
+
+        if (type == "plugin.setKey")
+        {
+            // { id, source: a track's or bus's id, or null }: the track that drives it.
+            if (! sidechain::hasKey (*plugin))
+                return reply (fail (name + " has no sidechain input."));
+
+            te::AudioTrack* source = nullptr;
+
+            if (! c["source"].isVoid() && ! c["source"].toString().isEmpty())
+                if ((source = findTrack (c["source"])) == nullptr)
+                    return reply (fail ("That track no longer exists."));
+
+            beginEdit (source != nullptr ? name + " Key: " + source->getName() : name + " Key: None");
+
+            if (! sidechain::setKey (*plugin, source))
+                return reply (fail (source->getName() + " can't drive " + name + ": its sound reaches this track's effects."));
+
             return reply (ok());
         }
 
