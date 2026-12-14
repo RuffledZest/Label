@@ -10,6 +10,12 @@ namespace
 {
     constexpr double rate = 48000.0;
 
+    /** Within a fixed margin of a value (doctest's epsilon is relative to 1 + the larger value). */
+    doctest::Approx near (double value, double margin)
+    {
+        return doctest::Approx (value).epsilon (margin / (1.0 + std::abs (value)));
+    }
+
     /** Runs a buffer through the meter in device-sized blocks, reading it as the UI would. */
     struct Measured
     {
@@ -68,7 +74,7 @@ TEST_CASE ("loudness: a 997 Hz full-scale sine in one channel reads -3.01 LUFS (
     // The same sine in both channels is 3 dB louder.
     LoudnessMeter stereo;
     stereo.prepare (rate);
-    CHECK (*run (stereo, sine (2, 5.0, 997.0, 1.0f)).integrated == doctest::Approx (0.0).margin (0.1));
+    CHECK (*run (stereo, sine (2, 5.0, 997.0, 1.0f)).integrated == near (0.0, 0.1));
 }
 
 TEST_CASE ("loudness: silence reads nothing; quiet gaps don't pull integrated down; reset starts again")
@@ -94,7 +100,7 @@ TEST_CASE ("loudness: silence reads nothing; quiet gaps don't pull integrated do
     gated.prepare (rate);
     const auto m = run (gated, song);
     REQUIRE (m.integrated.has_value());
-    CHECK (*m.integrated == doctest::Approx (-20.0).margin (0.15)); // 0.1 full-scale both channels = -20 LUFS
+    CHECK (*m.integrated == near (-20.0, 0.15)); // 0.1 full-scale both channels = -20 LUFS
     CHECK_FALSE (gated.momentary().has_value());                     // it ended quiet
 
     gated.reset();
@@ -115,7 +121,7 @@ TEST_CASE ("loudness: true peak sees the peak between samples")
     meter.prepare (rate);
     const auto m = run (meter, b);
     REQUIRE (m.truePeak.has_value());
-    CHECK (*m.truePeak == doctest::Approx (juce::Decibels::gainToDecibels (0.5)).margin (0.5));
+    CHECK (*m.truePeak == near (juce::Decibels::gainToDecibels (0.5), 0.5));
 }
 
 TEST_CASE ("loudness: the live meter agrees with Tracktion's file analyser (the export report)")
@@ -149,9 +155,9 @@ TEST_CASE ("loudness: the live meter agrees with Tracktion's file analyser (the 
              << " TP " << live.truePeak.value_or (-999) << "; file: " << juce::JSON::toString (levels, true));
 
     REQUIRE (live.integrated.has_value());
-    CHECK (*live.integrated == doctest::Approx ((double) levels["integratedLufs"]).margin (0.2));
+    CHECK (*live.integrated == near ((double) levels["integratedLufs"], 0.2));
     if (levels.hasProperty ("maxMomentaryLufs"))
-        CHECK (*live.maxMomentary == doctest::Approx ((double) levels["maxMomentaryLufs"]).margin (0.3));
-    CHECK (*live.maxShortTerm == doctest::Approx ((double) levels["maxShortTermLufs"]).margin (0.3));
-    CHECK (*live.truePeak == doctest::Approx ((double) levels["truePeakDb"]).margin (0.3));
+        CHECK (*live.maxMomentary == near ((double) levels["maxMomentaryLufs"], 0.3));
+    CHECK (*live.maxShortTerm == near ((double) levels["maxShortTermLufs"], 0.3));
+    CHECK (*live.truePeak == near ((double) levels["truePeakDb"], 0.3));
 }
