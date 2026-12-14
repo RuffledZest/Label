@@ -487,7 +487,7 @@ TEST_CASE ("AI tools: analyze_clip and duplicate_bars")
     c1["notes"].getArray()->add (json (R"({ "pitch": 64, "start": 4.5, "length": 1, "velocity": 90 })"));
     const auto lane = [&]
     {
-        for (int i = session.sent.size(); --i >= 0;)
+        for (int i = (int) session.sent.size(); --i >= 0;)
             if (session.sent[i]["type"].toString() == "clip.setControllers")
                 return session.sent[i];
         return juce::var();
