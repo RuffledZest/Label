@@ -13,11 +13,12 @@ namespace
     constexpr const char* extension = ".labelpreset";
 
     /** What kind of plugin this is, as a preset records it: a third-party plugin's format,
-        maker and name (its presets are its own data, for that plugin), or a built-in's type. */
+        maker and name (its presets are its own data, for that plugin; the format first, so a
+        long name cut to fit a folder name keeps it), or a built-in's type. */
     juce::String kindOf (te::Plugin& plugin)
     {
         if (auto* external = dynamic_cast<te::ExternalPlugin*> (&plugin))
-            return external->desc.manufacturerName + " " + external->desc.name + " (" + external->desc.pluginFormatName + ")";
+            return external->desc.pluginFormatName + " - " + external->desc.manufacturerName + " " + external->desc.name;
 
         return "Label " + plugin.getPluginType();
     }
@@ -57,27 +58,42 @@ juce::StringArray list (te::Plugin& plugin)
 
 juce::ValueTree settingsOf (te::Plugin& plugin)
 {
-    // 4OSC's own flush rewrites its modulation matrix through the undo manager every time (see
-    // ProjectFormat): its parameters are written by the base class flush.
-    if (dynamic_cast<te::FourOscPlugin*> (&plugin) != nullptr)
-        plugin.te::Plugin::flushPluginStateToValueTree();
-    else
-        plugin.flushPluginStateToValueTree();
+    // A third-party plugin's settings are its own data, asked of it directly as Tracktion's
+    // flush does, but without writing them into the song (that write goes through the undo
+    // history: a nameless step each time). The rest of its state describes this copy of it.
+    if (auto* external = dynamic_cast<te::ExternalPlugin*> (&plugin))
+    {
+        juce::ValueTree settings (plugin.state.getType());
 
-    // The values the user set, not where automation has them now; no curves.
+        if (auto* instance = external->getAudioPluginInstance())
+        {
+            juce::MemoryBlock chunk;
+            instance->suspendProcessing (true);
+            instance->getStateInformation (chunk);
+            instance->suspendProcessing (false);
+
+            if (chunk.getSize() > 0)
+                settings.setProperty (te::IDs::state, chunk.toBase64Encoding(), nullptr);
+        }
+
+        return settings;
+    }
+
+    // A built-in keeps its settings in its state already: the values the user set (not where
+    // automation has them now), no curves.
     const auto stable = automation::stableStateOf (plugin);
     juce::ValueTree settings (stable.getType());
 
     for (int i = 0; i < stable.getNumProperties(); ++i)
-    {
-        const auto property = stable.getPropertyName (i);
-
-        // A third-party plugin's settings are its own data; the rest describes this copy of it.
-        if (isExternal (plugin) ? property == te::IDs::state : ! belongsToThisCopy (property))
+        if (const auto property = stable.getPropertyName (i); ! belongsToThisCopy (property))
             settings.setProperty (property, stable[property], nullptr);
-    }
 
     return settings;
+}
+
+bool hasSettings (te::Plugin& plugin, const juce::ValueTree& settings)
+{
+    return ! isExternal (plugin) || settings.hasProperty (te::IDs::state);
 }
 
 juce::Result save (te::Plugin& plugin, const juce::String& name, bool overwrite)
@@ -87,6 +103,11 @@ juce::Result save (te::Plugin& plugin, const juce::String& name, bool overwrite)
     if (file == juce::File())
         return juce::Result::fail ("Give the preset a name.");
 
+    const auto settings = settingsOf (plugin);
+
+    if (! hasSettings (plugin, settings))
+        return juce::Result::fail (plugin.getName() + " has no settings of its own to save.");
+
     if (file.exists() && ! overwrite)
         return juce::Result::fail ("exists:A preset named " + file.getFileNameWithoutExtension() + " already exists.");
 
@@ -95,7 +116,7 @@ juce::Result save (te::Plugin& plugin, const juce::String& name, bool overwrite)
 
     juce::ValueTree preset (presetTag);
     preset.setProperty (pluginKey, kindOf (plugin), nullptr);
-    preset.appendChild (settingsOf (plugin), nullptr);
+    preset.appendChild (settings, nullptr);
 
     const auto xml = preset.createXml();
 
@@ -112,7 +133,14 @@ juce::Result remove (te::Plugin& plugin, const juce::String& name)
     if (file == juce::File() || ! file.existsAsFile())
         return juce::Result::fail ("There's no preset named " + name + ".");
 
-    return file.deleteFile() ? juce::Result::ok() : juce::Result::fail ("Label couldn't delete " + file.getFullPathName() + ".");
+    if (! file.deleteFile())
+        return juce::Result::fail ("Label couldn't delete " + file.getFullPathName() + ".");
+
+    // The last one gone: no empty folder left behind.
+    if (const auto folder = file.getParentDirectory(); folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0)
+        folder.deleteFile();
+
+    return juce::Result::ok();
 }
 
 juce::ValueTree load (te::Plugin& plugin, const juce::String& name)
@@ -147,20 +175,28 @@ void apply (te::Plugin& plugin, const juce::ValueTree& settings)
         return;
     }
 
-    // Parameters the settings don't mention go to their defaults (a preset saved before a
-    // parameter was ever moved doesn't list it). Found first, while their properties exist.
-    for (auto* param : plugin.getAutomatableParameters())
-        if (const auto property = automation::propertyOf (*param); property && ! settings.hasProperty (*property))
-            if (const auto byDefault = param->getDefaultValue())
-                state.setProperty (*property, *byDefault, nullptr);
+    // Anything the settings don't mention goes back to its default: a property that isn't
+    // there reads as its default (Tracktion's cached values), for parameters and plain settings
+    // alike (a synth's wave shape, chorus on/off). Only this copy's own properties stay.
+    juce::Array<juce::Identifier> stale;
+
+    for (int i = 0; i < state.getNumProperties(); ++i)
+        if (const auto property = state.getPropertyName (i); ! belongsToThisCopy (property) && ! settings.hasProperty (property))
+            stale.add (property);
+
+    for (const auto& property : stale)
+        state.removeProperty (property, nullptr);
 
     for (int i = 0; i < settings.getNumProperties(); ++i)
         if (const auto property = settings.getPropertyName (i); ! belongsToThisCopy (property))
             state.setProperty (property, settings[property], nullptr);
 
-    // A parameter reads its attached value again only when told (as in daw/Channel).
+    // A parameter reads its attached value again only when told (as in daw/Channel). An
+    // automated one follows its curve instead (and moving it would write into the curve
+    // through the undo history, which can't happen while a step is being undone).
     for (auto* param : plugin.getAutomatableParameters())
-        param->updateFromAttachedValue();
+        if (! automation::isAutomated (*param))
+            param->updateFromAttachedValue();
 }
 
 } // namespace label::presets

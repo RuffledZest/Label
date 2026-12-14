@@ -33,14 +33,19 @@ juce::Result remove (te::Plugin&, const juce::String& name);
     this kind of plugin's). */
 juce::ValueTree load (te::Plugin&, const juce::String& name);
 
-/** The plugin's current settings: what a preset (or one side of an A/B compare) holds. A
-    third-party plugin writes them into its state first. */
+/** The plugin's current settings: what a preset (or one side of an A/B compare) holds. Read
+    without writing anything into the song (so nothing lands in the undo history): a third-party
+    plugin is asked for its data directly. */
 juce::ValueTree settingsOf (te::Plugin&);
+
+/** False for a third-party plugin that has no data of its own to save (it reports none). */
+bool hasSettings (te::Plugin&, const juce::ValueTree& settings);
 
 /** Puts settings on the plugin. Outside the undo history: the caller's undo action calls this
     both ways (a third-party plugin doesn't reload when its saved data changes, so undo must put
-    the data back into the plugin itself). Parameters a preset doesn't mention go to their
-    defaults. */
+    the data back into the plugin itself). Anything a built-in's settings don't mention goes back
+    to its default (parameters and plain settings alike, such as a synth's wave shape). An
+    automated parameter keeps following its curve. */
 void apply (te::Plugin&, const juce::ValueTree& settings);
 
 } // namespace label::presets

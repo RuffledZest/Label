@@ -2,6 +2,7 @@
 // what a preset leaves out (this copy's id, bypass, window, automation); defaults for the rest.
 #include "TestHelpers.h"
 #include "daw/Effects.h"
+#include "daw/Instruments.h"
 #include "daw/Presets.h"
 #include "daw/Project.h"
 
@@ -84,5 +85,31 @@ TEST_CASE ("presets: settings leave out this copy's id, bypass and automation; m
         set (param, range.getStart() + range.getLength() * 0.3f);
         presets::apply (*delay, juce::ValueTree (settings.getType()));
         CHECK (param.getCurrentValue() == doctest::Approx (*byDefault));
+    }
+}
+
+TEST_CASE ("presets: settings from one synth sound make another the same, plain settings included")
+{
+    // Two of Label's instrument sounds (4OSC with different wave shapes, voices, chorus...):
+    // one's settings applied to the other leave nothing of the other behind.
+    auto song = Project::createUntitled (engine());
+    const auto& sounds = instruments::presets();
+    REQUIRE (sounds.size() >= 2);
+    auto from = instruments::create (song->getEdit(), sounds[0].id);
+    auto to = instruments::create (song->getEdit(), sounds[sounds.size() - 1].id);
+    REQUIRE (from != nullptr);
+    REQUIRE (to != nullptr);
+
+    const auto wanted = presets::settingsOf (*from);
+    REQUIRE_FALSE (wanted.isEquivalentTo (presets::settingsOf (*to)));
+
+    presets::apply (*to, wanted);
+    const auto got = presets::settingsOf (*to);
+    CHECK (got.getNumProperties() == wanted.getNumProperties());
+    for (int i = 0; i < wanted.getNumProperties(); ++i)
+    {
+        const auto property = wanted.getPropertyName (i);
+        CAPTURE (property.toString());
+        CHECK (got[property].toString() == wanted[property].toString());
     }
 }

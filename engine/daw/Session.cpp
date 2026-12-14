@@ -987,16 +987,27 @@ struct Session::ParameterChange final : juce::UndoableAction
 
 struct Session::SettingsChange final : juce::UndoableAction
 {
-    SettingsChange (te::Edit& e, te::Plugin& p, juce::ValueTree from, juce::ValueTree to)
-        : edit (e), pluginId (p.itemID), before (std::move (from)), after (std::move (to)) {}
+    SettingsChange (te::Edit& e, te::Plugin& p, juce::ValueTree from, juce::ValueTree to,
+                    std::map<te::EditItemID, Compare>& map, std::optional<Compare> compareFrom, std::optional<Compare> compareTo)
+        : edit (e), pluginId (p.itemID), before (std::move (from)), after (std::move (to)),
+          compares (map), compareBefore (std::move (compareFrom)), compareAfter (std::move (compareTo)) {}
 
-    bool perform() override   { apply (after); return true; }
-    bool undo() override      { apply (before); return true; }
+    bool perform() override   { apply (after, compareAfter); return true; }
+    bool undo() override      { apply (before, compareBefore); return true; }
     int getSizeInUnits() override { return 1; }
 
-    /** Looked up each time, as ParameterChange does: undo can bring back a new object for it. */
-    void apply (const juce::ValueTree& settings)
+    /** Looked up each time, as ParameterChange does: undo can bring back a new object for it.
+        An A/B switch puts its side back too, so the label and the other side match what plays. */
+    void apply (const juce::ValueTree& settings, const std::optional<Compare>& compare)
     {
+        if (compareAfter.has_value())
+        {
+            if (compare.has_value())
+                compares[pluginId] = *compare;
+            else
+                compares.erase (pluginId);
+        }
+
         if (auto plugin = edit.getPluginCache().getPluginFor (pluginId); plugin != nullptr && plugin->state.getParent().isValid())
             presets::apply (*plugin, settings);
     }
@@ -1004,6 +1015,8 @@ struct Session::SettingsChange final : juce::UndoableAction
     te::Edit& edit;
     te::EditItemID pluginId;
     juce::ValueTree before, after;
+    std::map<te::EditItemID, Compare>& compares; // Session's: it outlives every song's undo history
+    std::optional<Compare> compareBefore, compareAfter;
 };
 
 juce::var Session::describePlugin (te::Plugin& plugin)
@@ -1017,11 +1030,19 @@ juce::var Session::describePlugin (te::Plugin& plugin)
     return d;
 }
 
-void Session::changeSettings (te::Plugin& plugin, const juce::ValueTree& settings, const juce::String& undoName)
+void Session::changeSettings (te::Plugin& plugin, const juce::ValueTree& settings, const juce::String& undoName,
+                              std::optional<Compare> compareAfter)
 {
     auto& um = project->getEdit().getUndoManager();
+    std::optional<Compare> compareBefore;
+
+    if (const auto found = compares.find (plugin.itemID); found != compares.end())
+        compareBefore = found->second;
+
     um.beginNewTransaction (undoName);
-    um.perform (new SettingsChange (project->getEdit(), plugin, presets::settingsOf (plugin), settings), undoName);
+    um.perform (new SettingsChange (project->getEdit(), plugin, presets::settingsOf (plugin), settings,
+                                    compares, compareBefore, compareAfter),
+                undoName);
     um.beginNewTransaction();
     triggerAsyncUpdate();
 }
@@ -2583,6 +2604,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (! settings.isValid())
                 return reply (fail ("There's no preset named " + c["name"].toString() + " for " + name + "."));
 
+            if (! presets::hasSettings (*plugin, settings))
+                return reply (fail ("The preset " + c["name"].toString() + " holds no settings for " + name + "."));
+
             changeSettings (*plugin, settings, "Load Preset " + c["name"].toString());
             return reply (ok());
         }
@@ -2591,13 +2615,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         // them (one undo step each). Editing changes the side that's playing.
         if (type == "plugin.compare")
         {
-            auto& compare = compares[plugin->itemID];
-            auto now = presets::settingsOf (*plugin);
-            auto other = compare.other.isValid() ? compare.other : now.createCopy();
-            compare.other = now;
-            compare.onB = ! compare.onB;
-            changeSettings (*plugin, other, compare.onB ? "Compare B" : "Compare A");
-            return reply (ok ({ { "compare", compare.onB ? "B" : "A" } }));
+            const auto now = presets::settingsOf (*plugin);
+
+            if (! presets::hasSettings (*plugin, now))
+                return reply (fail (name + " has no settings of its own to compare."));
+
+            const auto found = compares.find (plugin->itemID);
+            Compare next;
+            const auto other = found != compares.end() && found->second.other.isValid() ? found->second.other : now.createCopy();
+            next.other = now;
+            next.onB = found == compares.end() || ! found->second.onB;
+            changeSettings (*plugin, other, next.onB ? "Compare B" : "Compare A", next);
+            return reply (ok ({ { "compare", next.onB ? "B" : "A" } }));
         }
 
         if (type == "plugin.setEnabled")

@@ -157,7 +157,11 @@ private:
 
     /** An effect's whole settings changed in one undoable step: a preset loaded, or A/B switched. */
     struct SettingsChange;
-    void changeSettings (te::Plugin&, const juce::ValueTree& settings, const juce::String& undoName);
+    struct Compare;
+    /** Applies settings as one named undo step. With compareAfter: an A/B switch, whose side
+        undo and redo put back too. */
+    void changeSettings (te::Plugin&, const juce::ValueTree& settings, const juce::String& undoName,
+                         std::optional<Compare> compareAfter = std::nullopt);
     /** effects::describe, plus the effect's A/B side. */
     juce::var describePlugin (te::Plugin&);
 
