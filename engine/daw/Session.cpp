@@ -1618,12 +1618,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (transport.getPosition().inSeconds() >= songend::effectiveEnd (edit) - 0.01)
             transport.setPosition (tracktion::TimePosition());
 
+        // Played from the top: integrated loudness and the true peak start again (here, before
+        // the first block, so the song's opening counts).
+        if (transport.getPosition().inSeconds() < 0.05)
+            daw.getLoudnessMeter().reset();
+
         passKeeper->watch(); // write mode starts its pass as playback starts
         transport.play (false);
     };
 
     if (type == "transport.play")     { play(); return reply (ok()); }
     if (type == "transport.stop")     { stopTransport(); return reply (ok()); }
+    if (type == "loudness.reset")     { daw.getLoudnessMeter().reset(); return reply (ok()); }
 
     if (type == "transport.toggle")
     {
@@ -5547,7 +5553,14 @@ juce::var Session::tick()
     const auto position = transport.getPosition().inSeconds();
     const auto moved = std::abs (position - lastTickPosition) > 1.0e-6;
 
-    if (! playing && ! wasPlaying && ! audible && ! midiIn && recordingTakes.empty() && ! moved)
+    // Momentary and short-term loudness fall for up to 3 s after the sound stops: keep ticking
+    // until they're gone, and once more after (the tick that says so), so the readout doesn't
+    // keep the last values it was sent.
+    auto& loudness = daw.getLoudnessMeter();
+    const auto loudnessShowing = loudness.momentary().has_value() || loudness.shortTerm().has_value();
+    const auto loudnessWasShowing = std::exchange (lastTickShowedLoudness, loudnessShowing);
+
+    if (! playing && ! wasPlaying && ! audible && ! midiIn && recordingTakes.empty() && ! moved && ! loudnessShowing && ! loudnessWasShowing)
         return {};
 
     lastTickPosition = position;
@@ -5561,7 +5574,14 @@ juce::var Session::tick()
 
     wasPlaying = playing;
 
+    const auto lufs = [] (std::optional<double> v) { return v.has_value() ? juce::var (std::round (*v * 10.0) / 10.0) : juce::var(); };
+
     return object ({ { "playing", playing },
+                     { "loudness", object ({ { "measured", daw.loudnessMeasured() },
+                                             { "momentary", lufs (loudness.momentary()) },
+                                             { "shortTerm", lufs (loudness.shortTerm()) },
+                                             { "integrated", lufs (loudness.integrated()) },
+                                             { "truePeak", lufs (loudness.truePeak()) } }) },
                      { "automation", playing ? automation::liveValues (project->getEdit()) : juce::var() },
                      { "recording", transport.isRecording() },
                      { "takes", liveTakes() },

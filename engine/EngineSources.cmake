@@ -42,6 +42,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Vocals.cpp
     dsp/ChannelInput.cpp
     dsp/Limiter.cpp
+    dsp/Loudness.cpp
     isolation/IsolatedPlugin.cpp
     isolation/SharedMemory.cpp
     vocal/core/LiveTone.cpp

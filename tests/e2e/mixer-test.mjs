@@ -106,11 +106,32 @@ await app.evaluate(`window.__ticks = []; window.__JUCE__.backend.addEventListene
 await app.send({ type: "transport.seek", time: 0 });
 await app.send({ type: "transport.play" });
 await sleep(1000);
+// Momentary loudness needs 0.4 s of sound, and a first run after a build can start playing late.
+for (let i = 0; i < 30 && !(await app.evaluate("window.__ticks.some((tk) => tk.loudness?.momentary != null)")); i++) await sleep(100);
 await app.send({ type: "transport.stop" });
 const ticks = await app.evaluate("window.__ticks");
 const trackPeak = Math.max(-100, ...ticks.map((tk) => Math.max(...(tk.levels?.[t.id] ?? [-100]))));
 const lastTick = ticks.filter((tk) => tk.playing).slice(-1).map((tk) => JSON.stringify({ position: tk.position, master: tk.peakDb, levels: tk.levels }))[0] ?? "no playing tick";
 check("per-track levels arrive while playing", trackPeak > -30, `${trackPeak.toFixed(1)} dB` + (trackPeak > -30 ? "" : `; last tick ${lastTick}`));
+// Loudness (mixing step 5): the ticks carry it and the master strip shows it.
+const loudTicks = ticks.filter((tk) => tk.loudness && tk.loudness.momentary !== null);
+const lastLoud = loudTicks.slice(-1)[0]?.loudness;
+check("ticks carry live loudness while playing", !!lastLoud && lastLoud.momentary > -40 && lastLoud.integrated !== null && lastLoud.truePeak !== null, JSON.stringify(lastLoud));
+const readout = await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`);
+check("the master strip shows the integrated loudness", /^-?\d+\.\d LUFS$/.test(readout.trim()), readout);
+// Momentary and short-term fall away after the stop (short-term once the sound has left its 3 s
+// window, after any effect's tail), and the readout follows.
+const msText = () => app.evaluate(`document.querySelector(".strip-master .loudness .loudness-row")?.textContent ?? ""`);
+for (let i = 0; i < 100 && (await msText()) !== "M –S –"; i++) await sleep(100);
+check("after a stop, M and S clear", (await msText()) === "M –S –", await msText());
+await click(await box(`document.querySelector(".strip-master .loudness")`));
+check("clicking it starts the integrated loudness again", (await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`)).startsWith("–"));
+// …in the engine too, not only on screen: the next tick (a seek sends one) has none.
+await app.evaluate("window.__ticks = []; true");
+await app.send({ type: "transport.seek", time: 0.5 });
+for (let i = 0; i < 40 && !(await app.evaluate("window.__ticks.length")); i++) await sleep(50);
+const afterReset = await app.evaluate("window.__ticks.slice(-1)[0]?.loudness ?? null");
+check("…in the engine too", afterReset !== null && afterReset.integrated === null && afterReset.truePeak === null, JSON.stringify(afterReset));
 
 // ---- Channel basics (mixing step 1): Ø, input trim, a pre-fader send ----------------------------
 const strip = `[...document.querySelectorAll(".strip:not(.strip-master)")].find((e) => e.querySelector(".strip-name")?.textContent === ${JSON.stringify((await state()).tracks[0].name)})`;
