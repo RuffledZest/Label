@@ -1163,9 +1163,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         settings.mp3Kbps = (int) number (c["mp3Kbps"], 320.0);
         settings.sampleRate = number (c["sampleRate"], 48000.0);
 
-        // What: the song, the ruler range, or a file per track and bus.
+        // What: the song, the ruler range, or a file per track and bus (or per folder).
         const auto what = c["what"].toString();
-        settings.stems = what == "stems";
+        settings.stems = what == "stems" || what == "folderStems";
+        settings.stemsByFolder = what == "folderStems";
 
         if (what == "range")
         {
@@ -2556,6 +2557,16 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return reply (fail ("That parameter no longer exists."));
 
             automation::setMasterShown (edit, c["key"].toString(), (bool) c["on"], c["replace"].toString());
+            return reply (ok());
+        }
+
+        // A folder's lanes (its volume and pan).
+        if (auto* folder = findFolder (c["trackId"]))
+        {
+            if (param == nullptr || ! automation::folderParameters (*folder).contains (param))
+                return reply (fail ("That parameter no longer exists."));
+
+            automation::setShown (*folder, c["key"].toString(), (bool) c["on"], c["replace"].toString());
             return reply (ok());
         }
 
@@ -4481,8 +4492,7 @@ juce::var Session::snapshot()
                                   { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
                                   { "pan", vp != nullptr ? vp->getPan() : 0.0f },
                                   { "clips", juce::Array<juce::var>() },
-                                  { "automation", object ({ { "mode", "read" }, { "volume", "" }, { "pan", "" },
-                                                            { "lanes", juce::Array<juce::var>() } }) } }));
+                                  { "automation", automation::describeFolder (*folder) } }));
             continue;
         }
 

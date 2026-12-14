@@ -120,5 +120,50 @@ const removed = await app.send({ type: "ai.run", turn: "steady tempo", calls: [{
 s = await state();
 check("remove_tempo_change takes it away", removed.results?.[0]?.ok && s.tempos?.length === 1, JSON.stringify(s.tempos));
 
+// Folders and track order (arranging step 4): the AI groups tracks, moves one out, colours one.
+await app.send({ type: "project.new", discardChanges: true });
+const drumsA = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+const drumsB = await app.send({ type: "track.add", kind: "instrument", preset: "bass" });
+const lead = await app.send({ type: "track.add", kind: "instrument", preset: "lead" });
+const grouped = await app.send({ type: "ai.run", turn: "group the rhythm section", calls: [
+  { name: "add_folder", args: { name: "Rhythm", track_ids: [drumsA.id, drumsB.id] } }] });
+const folderId = grouped.results?.[0]?.folder_id;
+s = await state();
+const folder = s.tracks.find((t) => t.id === folderId);
+check("add_folder makes a named folder holding the tracks", grouped.results?.[0]?.ok && folder?.kind === "folder" && folder.name === "Rhythm"
+  && s.tracks.filter((t) => t.parent === folderId).length === 2, JSON.stringify(s.tracks.map((t) => [t.name, t.kind, t.parent ?? ""])));
+const tidied = await app.send({ type: "ai.run", turn: "lead in, bass out, colour", calls: [
+  { name: "move_track", args: { track_id: lead.id, into_folder_id: folderId } },
+  { name: "move_track", args: { track_id: drumsB.id } },
+  { name: "set_track_colour", args: { track_id: folderId, colour: "#e0457b" } }] });
+s = await state();
+const order = s.tracks.map((t) => t.id);
+check("move_track puts a track into a folder and one out to the end", tidied.results?.every((r) => r.ok)
+  && s.tracks.find((t) => t.id === lead.id)?.parent === folderId && !s.tracks.find((t) => t.id === drumsB.id)?.parent
+  && order[order.length - 1] === drumsB.id, JSON.stringify(tidied.results));
+check("set_track_colour colours the folder", s.tracks.find((t) => t.id === folderId)?.colour?.toLowerCase() === "#e0457b",
+  s.tracks.find((t) => t.id === folderId)?.colour);
+check("…in one undo step for the turn", s.undoName === "AI: lead in, bass out, colour", s.undoName);
+await app.send({ type: "edit.undo" });
+s = await state();
+check("…and one undo takes back both moves and the colour", !s.tracks.find((t) => t.id === lead.id)?.parent
+  && s.tracks.find((t) => t.id === drumsB.id)?.parent === folderId && s.tracks.find((t) => t.id === folderId)?.colour?.toLowerCase() !== "#e0457b",
+  JSON.stringify(s.tracks.map((t) => [t.name, t.parent ?? "", t.colour])));
+await app.send({ type: "edit.redo" });
+s = await state();
+check("…redo puts them back", s.tracks.find((t) => t.id === lead.id)?.parent === folderId && !s.tracks.find((t) => t.id === drumsB.id)?.parent);
+const beforeUnpack = s.tracks.map((t) => t.id).filter((id) => id !== folderId);
+// A folder from an earlier turn is the user's now: unpacking it asks, as a delete does.
+const asked = await app.send({ type: "ai.run", turn: "no folders", calls: [{ name: "unpack_folder", args: { folder_id: folderId } }] });
+s = await state();
+check("unpacking a folder from an earlier turn asks first", asked.results?.[0]?.ok === false && asked.results[0].needsConfirmation
+  && s.tracks.some((t) => t.id === folderId), JSON.stringify(asked.results));
+const unpacked = await app.send({ type: "ai.run", turn: "no folders", confirmDeletes: true, calls: [{ name: "unpack_folder", args: { folder_id: folderId } }] });
+s = await state();
+check("…and with the user's OK the folder goes and its tracks stay", unpacked.results?.[0]?.ok && !s.tracks.some((t) => t.kind === "folder")
+  && [drumsA.id, drumsB.id, lead.id].every((id) => s.tracks.some((t) => t.id === id)), JSON.stringify(unpacked.results));
+check("…in the order they had, where the folder was", JSON.stringify(s.tracks.map((t) => t.id)) === JSON.stringify(beforeUnpack),
+  JSON.stringify(s.tracks.map((t) => t.name)));
+
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

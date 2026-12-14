@@ -23,6 +23,7 @@ import {
 import { AutomationHeader, AutomationLane, masterOwner } from "../automation/AutomationLane";
 import { EmptySong } from "./EmptySong";
 import { refreshTrackTemplates, useTrackTemplates } from "../templates/trackTemplates";
+import { TrackTemplatesDialog } from "../templates/TrackTemplatesDialog";
 import { Playhead } from "./Playhead";
 import { Ruler } from "./Ruler";
 import { TempoLane, addTempoAtPlayhead } from "./TempoLane";
@@ -67,6 +68,7 @@ const MAGNET_PX = 10; // a dragged edge this close to another clip's edge sticks
 export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong, onStartFromTemplate }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const trackTemplates = useTrackTemplates();
+  const [trackTemplatesOpen, setTrackTemplatesOpen] = useState(false);
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
   const [view, setView] = useState({ left: 0, width: 800 });
   // The drag in progress, per clip: one entry, or one per selected clip for a group move.
@@ -494,8 +496,10 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                     if (!r.ok) onNotice(r.error);
                   }),
               })),
+              ...(trackTemplates.length ? [{ label: "Track Templates…", onSelect: () => setTrackTemplatesOpen(true) }] : []),
             ]}
           />
+          {trackTemplatesOpen && <TrackTemplatesDialog onClose={() => setTrackTemplatesOpen(false)} onNotice={onNotice} />}
           <div className="zoom-buttons" role="group" aria-label="Zoom">
             <button type="button" className="zoom-button" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out" disabled={pxPerSecond <= MIN_PX_PER_SECOND} onClick={() => zoom("out")}>
               <svg viewBox="0 0 12 12" aria-hidden="true">

@@ -223,9 +223,12 @@ const MODES: { mode: AutomationMode; label: string; hint: string }[] = [
   { mode: "write", label: "Write", hint: "Writes from the start of playback (then Latch)" },
 ];
 
-/** What lanes belong to: a track, or the master (id "master"; no sends, and no mode to choose:
-    its lanes are drawn, not recorded). */
-export type AutomationOwner = Pick<TrackState, "id" | "name" | "colour" | "automation" | "sends" | "plugins">;
+/** What lanes belong to: a track, a folder or the master (id "master"). Folders and the master
+    have no sends and no mode to choose: their lanes are drawn, not recorded. */
+export type AutomationOwner = Pick<TrackState, "id" | "name" | "colour" | "automation" | "sends" | "plugins"> & Partial<Pick<TrackState, "kind">>;
+
+/** Folders and the master: lanes are drawn and played, never recorded live. */
+export const drawnOnly = (owner: AutomationOwner) => owner.id === "master" || owner.kind === "folder";
 
 export const MASTER_COLOUR = "#9b9ba4";
 
@@ -308,8 +311,8 @@ export function AutomationHeader({ track, lane, busNames, first, onNotice }: {
         </button>
       </div>
       <div className="automation-header-bottom">
-        {first && track.id === "master" ? (
-          <span className="automation-owner">Master</span>
+        {first && drawnOnly(track) ? (
+          <span className="automation-owner">{track.id === "master" ? "Master" : "Folder"}</span>
         ) : first ? (
           <label className="automation-mode" data-mode={track.automation.mode} title={MODES.find((m) => m.mode === track.automation.mode)?.hint}>
             <span className="sr-only">Automation mode for {track.name}</span>

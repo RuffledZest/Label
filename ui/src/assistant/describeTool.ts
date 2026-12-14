@@ -32,6 +32,14 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
     }
     case "rename_track": return `Renamed a track to ${quoted(args.name)}`;
     case "delete_track": return "Deleted a track";
+    case "add_folder": {
+      const count = Array.isArray(args.track_ids) ? args.track_ids.length : 0;
+      return `Added a folder${quoted(args.name) ? " " + quoted(args.name) : ""}${count ? ` holding ${count} track${count === 1 ? "" : "s"}` : ""}`;
+    }
+    case "move_track":
+      return str(args.into_folder_id) ? "Moved a track into a folder" : str(args.before_track_id) ? "Moved a track" : "Moved a track to the end";
+    case "unpack_folder": return "Unpacked a folder (its tracks stay)";
+    case "set_track_colour": return "Changed a track's colour";
     case "add_midi_clip": {
       const start = num(args.start_beat), length = num(args.length_beats);
       const bars = length !== null ? +(length / beatsPerBar).toFixed(2) : null;

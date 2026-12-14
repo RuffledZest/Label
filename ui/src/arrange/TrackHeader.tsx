@@ -205,7 +205,7 @@ export function TrackHeader({
         >
           S
         </button>
-        {!isFolder && <AutomationToggle track={track} onNotice={onNotice} />}
+        <AutomationToggle track={track} onNotice={onNotice} />
 
         <label className="track-volume">
           <span className="sr-only">Volume for {track.name}</span>
