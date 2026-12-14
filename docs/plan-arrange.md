@@ -77,6 +77,9 @@ decisions at the end were taken on 12 Dec 2026.
    step); the lane shows its tracks' clips; a mixer strip with its meter; Unpack or Delete (with its
    tracks). Label keeps folder names itself (Tracktion clears "Folder N" names). Not yet: folder
    automation lanes, stems per folder, the AI seeing folders.*
+   *The AI with folders built 14 Dec (branch pc/ai-folders): it already saw them in get_song; now
+   add_folder, move_track, unpack_folder and set_track_colour let it group, order and colour
+   tracks (docs/plan-ai.md).*
 5. **Slip, ripple, nudge.** Move a clip's content inside it (a modifier while dragging). A ripple
    switch: moving, deleting or trimming a clip shifts what's after it on that track. Arrow keys
    nudge the selection by a grid step.

@@ -225,6 +225,79 @@ TEST_CASE ("AI tools: folders show in get_song, and deleting one names the track
     CHECK (asked.contains ("\"Piano\""));
 }
 
+TEST_CASE ("AI tools: folders and track order: add_folder, move_track, unpack_folder, set_track_colour")
+{
+    FakeSession session;
+    auto* tracks = session.song["tracks"].getArray();
+    tracks->add (json (R"({ "id": "f1", "name": "Keys Group", "kind": "folder", "volumeDb": 0, "pan": 0, "colour": "#4f9dde",
+                            "mute": false, "solo": false, "plugins": [], "sends": [], "clips": [] })"));
+    ai::ToolRunner runner (session);
+
+    // get_song shows each track's colour.
+    CHECK (runner.run ("get_song", {})["tracks"][2]["colour"].toString() == "#4f9dde");
+
+    // A folder holding two tracks, in the order given, named after it is made; the AI made it.
+    const auto made = runner.run ("add_folder", json (R"({ "name": "Band", "track_ids": ["t2", "t1"] })"));
+    REQUIRE ((bool) made["ok"]);
+    REQUIRE (session.sent.size() == 2);
+    CHECK (session.sent[0]["type"].toString() == "track.add");
+    CHECK (session.sent[0]["kind"].toString() == "folder");
+    CHECK (session.sent[0]["tracks"].size() == 2);
+    CHECK (session.sent[0]["tracks"][0].toString() == "t2");
+    CHECK (session.sent[1]["type"].toString() == "track.rename");
+    CHECK (session.sent[1]["name"].toString() == "Band");
+    CHECK (runner.made().contains (made["folder_id"].toString()));
+
+    // An empty folder at the end: no "tracks", no rename.
+    session.sent.clear();
+    CHECK ((bool) runner.run ("add_folder", json ("{}"))["ok"]);
+    CHECK (session.sent.size() == 1);
+    CHECK_FALSE (session.sent[0].hasProperty ("tracks"));
+
+    // A folder can't be put in one, and an unknown id says so; nothing is sent.
+    session.sent.clear();
+    CHECK_FALSE ((bool) runner.run ("add_folder", json (R"({ "track_ids": ["f1"] })"))["ok"]);
+    CHECK_FALSE ((bool) runner.run ("add_folder", json (R"({ "track_ids": ["nope"] })"))["ok"]);
+    CHECK_FALSE ((bool) runner.run ("add_folder", json (R"({ "track_ids": "t1" })"))["ok"]);
+    CHECK (session.sent.empty());
+
+    // move_track: in front of a track, into a folder, or to the end.
+    CHECK ((bool) runner.run ("move_track", json (R"({ "track_id": "t2", "before_track_id": "t1" })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "track.move");
+    CHECK (session.last()["before"].toString() == "t1");
+    CHECK_FALSE (session.last().hasProperty ("into"));
+    CHECK ((bool) runner.run ("move_track", json (R"({ "track_id": "t1", "into_folder_id": "f1" })"))["ok"]);
+    CHECK (session.last()["into"].toString() == "f1");
+    CHECK (session.last()["before"].toString().isEmpty());
+    CHECK ((bool) runner.run ("move_track", json (R"({ "track_id": "t1" })"))["ok"]);
+    CHECK (session.last()["before"].toString().isEmpty());
+    CHECK_FALSE (session.last().hasProperty ("into"));
+
+    // Refused: into something that isn't a folder, or both places at once.
+    const auto count = session.sent.size();
+    const auto notFolder = runner.run ("move_track", json (R"({ "track_id": "t1", "into_folder_id": "t2" })"));
+    CHECK_FALSE ((bool) notFolder["ok"]);
+    CHECK (notFolder["error"].toString().contains ("isn't a folder"));
+    CHECK_FALSE ((bool) runner.run ("move_track", json (R"({ "track_id": "t1", "into_folder_id": "f1", "before_track_id": "t2" })"))["ok"]);
+    CHECK (session.sent.size() == count);
+
+    // Unpacking the user's folder asks first; with their OK it becomes folder.unpack.
+    juce::String asked;
+    runner.confirmDelete = [&] (const juce::String& what) { asked = what; return false; };
+    CHECK_FALSE ((bool) runner.run ("unpack_folder", json (R"({ "folder_id": "f1" })"))["ok"]);
+    CHECK (asked.contains ("folder \"Keys Group\""));
+    CHECK (session.sent.size() == count);
+    CHECK_FALSE ((bool) runner.run ("unpack_folder", json (R"({ "folder_id": "t1" })"))["ok"]);
+    runner.confirmDelete = [] (const juce::String&) { return true; };
+    CHECK ((bool) runner.run ("unpack_folder", json (R"({ "folder_id": "f1" })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "folder.unpack");
+    CHECK (session.last()["id"].toString() == "f1");
+
+    CHECK ((bool) runner.run ("set_track_colour", json (R"({ "track_id": "t1", "colour": "#e0457b" })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "track.setColour");
+    CHECK (session.last()["colour"].toString() == "#e0457b");
+}
+
 TEST_CASE ("AI tools: mixing, effects, sends and playback become Label's commands")
 {
     FakeSession session;
