@@ -228,3 +228,19 @@ TEST_CASE ("sidechain: a track template leaves its keys behind")
     }
     templates::deleteTrack ("Keyed Bass");
 }
+
+TEST_CASE ("sidechain: a keyed effect moved onto its key track loses the key (it would key itself)")
+{
+    KeySong s;
+    REQUIRE (sidechain::setKey (*s.compressor, s.kick));
+    s.song->getEdit().getUndoManager().beginNewTransaction ("Move Compressor");
+    REQUIRE (instruments::placeUserPlugin (*s.compressor, *s.kick, 0, false) != nullptr);
+    CHECK (sidechain::keyOf (*s.compressor) == nullptr);
+
+    // Moved elsewhere (not its key track), it keeps the key.
+    s.song->getEdit().getUndoManager().undo();
+    REQUIRE (sidechain::keyOf (*s.compressor) == s.kick);
+    auto* other = s.song->getEdit().insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (s.song->getEdit()), nullptr).get();
+    REQUIRE (instruments::placeUserPlugin (*s.compressor, *other, 0, false) != nullptr);
+    CHECK (sidechain::keyOf (*s.compressor) == s.kick);
+}

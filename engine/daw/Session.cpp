@@ -19,6 +19,7 @@
 #include "daw/Sections.h"
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
+#include "vocal/core/VocalPlugin.h"
 #include "vocal/core/VocalScore.h"
 #include "vocal/core/VoiceTerms.h"
 #include "vocal/core/ScoreImport.h"
@@ -2608,6 +2609,31 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return reply (fail (source->getName() + " can't drive " + name + ": its sound reaches this track's effects."));
 
             return reply (ok());
+        }
+
+        if (type == "plugin.move")
+        {
+            // { id, target (a track or bus id), index (among its effects slots, as listed),
+            //   copy? }: a drag in the mixer, within a strip or onto another (Alt: a copy).
+            auto* dest = findTrack (c["target"]);
+
+            if (dest == nullptr)
+                return reply (fail ("That track no longer exists."));
+
+            if (plugin->isSynth() || dynamic_cast<VocalPlugin*> (plugin) != nullptr)
+                return reply (fail (name + " is the track's sound: it stays first."));
+
+            if (! instruments::isMovableEffect (*plugin))
+                return reply (fail ("Only a track's or bus's effects can be moved."));
+
+            const auto copy = (bool) c["copy"];
+            beginEdit ((copy ? "Copy " : "Move ") + name);
+            auto* placed = instruments::placeUserPlugin (*plugin, *dest, (int) number (c["index"], 0.0), copy);
+
+            if (placed == nullptr)
+                return reply (fail ("Label couldn't copy " + name + "."));
+
+            return reply (ok ({ { "id", placed->itemID.toString() } }));
         }
 
         // Presets (mixing step 2b): { id } lists them; savePreset { id, name, overwrite? };

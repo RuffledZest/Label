@@ -126,6 +126,7 @@ juce::var describe (te::Plugin& plugin)
                                ids.add (t->itemID.toString());
                            return sidechain::hasKey (plugin) ? juce::var (ids) : juce::var();
                        }() },
+                     { "instrument", plugin.isSynth() }, // the track's sound: it stays first
                      { "external", external },
                      // Third-party plugins run in a helper (crash protection) unless switched to
                      // run inside Label; a crashed one is silent until reloaded.

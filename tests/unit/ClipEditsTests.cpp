@@ -252,3 +252,85 @@ TEST_CASE ("an older song (format 8) opens with no fades, forwards")
     REQUIRE (format::migrate (project).wasOk());
     CHECK ((int) project["version"] == format::currentVersion);
 }
+
+// Arranging step 8: fades, crossfades and clip gain together, against a reference render, so a
+// Tracktion update or a change in clipedits::sync can't change what a comped part sounds like
+// without someone listening first.
+TEST_CASE ("fades and clip gain golden audio: a convex fade-in, a crossfade, an s-curve fade-out, two gains")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+
+    // A: 220 Hz from 0 s to 2 s, fading in over 0.5 s (convex), at -6 dB.
+    auto* a = importOne (*song, writeSine (temp.dir.getChildFile ("A.wav"), 2.0, 220.0, 0.5f));
+    REQUIRE (a != nullptr);
+    auto* track = dynamic_cast<te::AudioTrack*> (a->getTrack());
+    REQUIRE (track != nullptr);
+
+    // B: 330 Hz from 1.5 s to 3.5 s on the same track (the half second they overlap is a derived
+    // crossfade), fading out over 0.75 s (s-curve), at +3 dB.
+    const auto bFile = writeSine (temp.dir.getChildFile ("B.wav"), 2.0, 330.0, 0.5f);
+    auto bClip = track->insertWaveClip ("B", bFile, { { tracktion::TimePosition::fromSeconds (1.5), tracktion::TimePosition::fromSeconds (3.5) }, {} }, false);
+    auto* b = dynamic_cast<te::WaveAudioClip*> (bClip.get());
+    REQUIRE (b != nullptr);
+
+    clipedits::Fades fa;
+    fa.in = 0.5;
+    fa.inCurve = te::AudioFadeCurve::convex;
+    clipedits::setFades (*a, fa, nullptr);
+    a->setGainDB (-6.0f);
+
+    clipedits::Fades fb;
+    fb.out = 0.75;
+    fb.outCurve = te::AudioFadeCurve::sCurve;
+    clipedits::setFades (*b, fb, nullptr);
+    b->setGainDB (3.0f);
+
+    clipedits::sync (*a, {});
+    clipedits::sync (*b, {});
+
+    const auto audio = exportSong (edit, temp.dir.getChildFile ("mix.wav"), rate);
+    REQUIRE (audio.getNumSamples() >= (int) (3.4 * rate));
+
+    // The shape, in words: silent at the start, A at -6 dB, B at +3 dB, silent at the end.
+    CHECK (peakBetween (audio, 0.0, 0.01) < 0.02f);
+    CHECK (juce::Decibels::gainToDecibels (peakBetween (audio, 0.7, 1.4)) == doctest::Approx (-6.0 - 6.02).epsilon (0.03));
+    CHECK (juce::Decibels::gainToDecibels (peakBetween (audio, 2.1, 2.7)) == doctest::Approx (3.0 - 6.02).epsilon (0.05));
+    CHECK (peakBetween (audio, 3.49, 3.5) < 0.02f);
+
+    // If this fails after an intended change, listen to both files, then update the reference
+    // with LABEL_UPDATE_GOLDEN=1 and commit it.
+    const auto golden = juce::File (LABEL_GOLDEN_DIR).getChildFile ("fades-gain.wav");
+    juce::AudioBuffer<float> mono (1, audio.getNumSamples());
+    mono.copyFrom (0, 0, audio, 0, 0, audio.getNumSamples());
+
+    if (juce::SystemStats::getEnvironmentVariable ("LABEL_UPDATE_GOLDEN", {}).isNotEmpty() || ! golden.existsAsFile())
+    {
+        golden.getParentDirectory().createDirectory();
+        golden.deleteFile();
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream (golden.createOutputStream().release());
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (24));
+        REQUIRE (writer != nullptr);
+        writer->writeFromAudioSampleBuffer (mono, 0, mono.getNumSamples());
+        writer.reset();
+        FAIL_CHECK ("Wrote a new golden file (" << golden.getFullPathName() << "): listen to it, then commit it.");
+        return;
+    }
+
+    const auto reference = readAudio (golden);
+    REQUIRE (reference.getNumSamples() == mono.getNumSamples());
+
+    double signal = 0, difference = 0;
+    for (int i = 0; i < reference.getNumSamples(); ++i)
+    {
+        const auto r = (double) reference.getSample (0, i);
+        const auto d = r - mono.getSample (0, i);
+        signal += r * r;
+        difference += d * d;
+    }
+
+    // 24-bit reference: rounding alone stays far above this.
+    CHECK (10.0 * std::log10 (signal / std::max (difference, 1e-30)) > 60.0);
+}
