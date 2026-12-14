@@ -168,7 +168,9 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
             ),
           )}
         </div>,
-        document.body,
+        // Inside a modal dialog (an effect's editor) the list goes into the dialog: everything
+        // outside an open modal <dialog> is inert, so clicks on it would do nothing.
+        buttonRef.current?.closest("dialog") ?? document.body,
       )}
     </div>
   );

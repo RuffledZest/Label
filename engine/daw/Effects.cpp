@@ -115,6 +115,7 @@ juce::var describe (te::Plugin& plugin)
                      { "type", plugin.getPluginType() },
                      { "name", labelName.isNotEmpty() ? labelName : plugin.getName() },
                      { "enabled", plugin.isEnabled() },
+                     { "instrument", plugin.isSynth() }, // the track's sound: it stays first
                      { "external", external },
                      // Third-party plugins run in a helper (crash protection) unless switched to
                      // run inside Label; a crashed one is silent until reloaded.
