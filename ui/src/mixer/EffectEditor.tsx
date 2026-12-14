@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
 import type { Gesture, PluginState } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
+import { PresetBar } from "./PresetBar";
 
 /**
  * Generic editor for any effect: one slider per parameter, so built-in effects
  * and (later) VST3 plugins work without custom panels. A drag is one undo step.
  */
-export function EffectEditor({ plugin, onClose }: { plugin: PluginState; onClose: () => void }) {
+export function EffectEditor({ plugin, onClose, onNotice }: { plugin: PluginState; onClose: () => void; onNotice: (m: string) => void }) {
   // Local values while dragging; the engine's state wins otherwise.
   const [local, setLocal] = useState<Record<string, number>>({});
 
@@ -30,6 +31,7 @@ export function EffectEditor({ plugin, onClose }: { plugin: PluginState; onClose
         { label: "Done", kind: "primary", onClick: onClose },
       ]}
     >
+      <PresetBar plugin={plugin} onNotice={onNotice} />
       <div className="effect-params" data-bypassed={!plugin.enabled}>
         {plugin.params.map((p) => {
           const value = local[p.id] ?? p.value;
