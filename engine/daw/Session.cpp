@@ -5429,9 +5429,6 @@ juce::var Session::tick()
     const auto position = transport.getPosition().inSeconds();
     const auto moved = std::abs (position - lastTickPosition) > 1.0e-6;
 
-    // Read the loudness blocks every tick, even quiet ones, so its queue never fills up.
-    daw.getLoudnessMeter().update();
-
     if (! playing && ! wasPlaying && ! audible && ! midiIn && recordingTakes.empty() && ! moved)
         return {};
 

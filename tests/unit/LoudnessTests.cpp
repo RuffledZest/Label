@@ -30,7 +30,6 @@ namespace
             const auto n = juce::jmin (blockSize, audio.getNumSamples() - start);
             const float* channels[2] = { audio.getReadPointer (0, start), audio.getNumChannels() > 1 ? audio.getReadPointer (1, start) : nullptr };
             meter.process (channels, audio.getNumChannels(), n);
-            meter.update();
 
             if (auto v = meter.momentary(); v && (! m.maxMomentary || *v > *m.maxMomentary)) m.maxMomentary = v;
             if (auto v = meter.shortTerm(); v && (! m.maxShortTerm || *v > *m.maxShortTerm)) m.maxShortTerm = v;
@@ -81,7 +80,9 @@ TEST_CASE ("loudness: silence reads nothing; quiet gaps don't pull integrated do
 {
     LoudnessMeter meter;
     meter.prepare (rate);
-    const auto silent = run (meter, juce::AudioBuffer<float> (2, (int) rate * 2));
+    juce::AudioBuffer<float> silence (2, (int) rate * 2);
+    silence.clear(); // JUCE doesn't zero a new buffer
+    const auto silent = run (meter, silence);
     CHECK_FALSE (silent.integrated.has_value());
     CHECK_FALSE (silent.maxMomentary.has_value());
     CHECK_FALSE (silent.truePeak.has_value());
