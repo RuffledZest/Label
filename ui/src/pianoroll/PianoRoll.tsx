@@ -739,6 +739,11 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const bars = plugin
     ? Array.from({ length: Math.ceil(contentBeats / beatsPerBar) }, (_, i) => ({ beat: i * beatsPerBar, bar: i + 1 }))
     : editorBars(song, firstBeat, contentBeats);
+  // Number every bar, or every 2nd, 4th... when bars are narrow (short bars, zoomed out), so the
+  // numbers never run into each other. Every bar keeps its line.
+  const shortestBar = Math.min(...bars.slice(1).map((b, i) => b.beat - bars[i].beat), beatsPerBar);
+  let numberEvery = 1;
+  while (shortestBar * numberEvery * pxPerBeat < 28 && numberEvery < 64) numberEvery *= 2;
 
   return (
     <section className="piano-roll" aria-label={`Piano roll: ${clip.name} on ${track.name}`} style={{ "--track-colour": track.colour } as React.CSSProperties}>
@@ -848,7 +853,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
               if (e.currentTarget.hasPointerCapture(e.pointerId)) seekTo(e);
             }}
           >
-            {bars.map((b) => (
+            {bars.filter((b) => (b.bar - 1) % numberEvery === 0).map((b) => (
               <span key={b.bar} style={{ transform: `translateX(${b.beat * pxPerBeat}px)` }}>
                 {b.bar}
               </span>
@@ -1147,7 +1152,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           }))}
           currentClipId={clip.id}
           timing={song}
-          beatsPerBar={plugin ? beatsPerBar : song.timeSignature[0]}
+          beatsPerBar={plugin ? beatsPerBar : undefined}
           language={track.vocal?.language === "en" ? "en" : "ja"}
           onJump={jumpToLine}
           onOpenClip={onOpenClip}

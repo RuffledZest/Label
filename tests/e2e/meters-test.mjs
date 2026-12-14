@@ -146,7 +146,8 @@ check("the piano roll numbers the song's bars", [1, 5, 8, 9].every((n) => xOfBar
 check("…a 3/4 bar is three beats and a 5/4 bar five", beatsBetween(1, 5) === 16 && beatsBetween(5, 6) === 3 && beatsBetween(8, 9) === 5,
   `1-5: ${beatsBetween(1, 5)}, 5-6: ${beatsBetween(5, 6)}, 8-9: ${beatsBetween(8, 9)}`);
 const lines = await app.evaluate(`document.querySelectorAll(".pr-bar-line").length`);
-check("…with a line in the grid for each bar", lines === prBars.length, `${lines} lines, ${prBars.length} numbers`);
+// The clip is 32 beats and the editor shows 16 more: 48 beats are bars 1-12 (bar 12 starts at beat 45).
+check("…with a line in the grid for each bar", lines === 12, `${lines} lines`);
 await shot(app, "piano-roll-meters");
 await key("Escape", "Escape", 27);
 await waitFor(async () => (await rectOf(".piano-roll")) === null);
