@@ -270,7 +270,17 @@ export type Command =
   /** Removes a plugin from the list (songs using it are untouched). */
   | { type: "plugins.forget"; id: string }
   | { type: "plugin.remove"; id: Id }
+  /** Moves an effect to `index` among a track's or bus's slots (as listed, without the moved one;
+      kept after the instrument), or puts a copy there. One undo step. */
+  | { type: "plugin.move"; id: Id; target: Id; index: number; copy?: boolean }
   | { type: "plugin.setEnabled"; id: Id; on: boolean }
+  /** Presets (mixing step 2b): an effect's settings by name, in Label's own folder. */
+  | { type: "plugin.presets"; id: Id }
+  | { type: "plugin.savePreset"; id: Id; name: string; overwrite?: boolean }
+  | { type: "plugin.loadPreset"; id: Id; name: string }
+  | { type: "plugin.deletePreset"; id: Id; name: string }
+  /** A/B compare: the first switch makes B a copy of A, then each swaps them (one undo step each). */
+  | { type: "plugin.compare"; id: Id }
   | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
@@ -563,6 +573,10 @@ export type PluginState = {
   type: string;
   name: string;
   enabled: boolean;
+  /** The track's instrument (its sound): listed first, and it stays there. */
+  instrument?: boolean;
+  /** Which side of an A/B compare plays, once one was started. */
+  compare?: "A" | "B";
   external: boolean;
   isolated?: boolean;
   crashed?: boolean;
@@ -876,6 +890,9 @@ export type Replies = {
   "track.add": { id: Id };
   "send.add": { id: Id; busId: Id };
   "plugin.add": { id: Id };
+  "plugin.move": { id: Id };
+  "plugin.presets": { presets: string[] };
+  "plugin.compare": { compare: "A" | "B" };
   "plugins.list": { plugins: KnownPlugin[]; scanning: boolean; skipped: SkippedPlugin[] };
   "plugins.scan": { count: number; plugins: KnownPlugin[]; skipped: SkippedPlugin[]; newlySkipped: SkippedPlugin[] };
   "plugins.addFolder": { folder?: string; cancelled?: boolean };

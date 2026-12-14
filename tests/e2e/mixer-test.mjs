@@ -59,6 +59,57 @@ s = await state();
 const undone = s.tracks[0].plugins.find((p) => p.id === eq.id)?.params[0].value;
 check("one Ctrl+Z undoes the whole drag", Math.abs(undone - before) < 1e-6, `${undone}`);
 
+// Presets and A/B (mixing step 2b), from the editor's preset bar. The preset is the real app's
+// (in the user's Presets folder): deleted at the end, whatever happens in between.
+const eqValue = async () => (await state()).tracks[0].plugins.find((p) => p.id === eq.id).params[0].value;
+const setEq = (value) => app.send({ type: "plugin.setParam", id: eq.id, param: eq.params[0].id, value });
+const presetName = "E2E Preset";
+await app.send({ type: "plugin.deletePreset", id: eq.id, name: presetName });
+try {
+  const range = { min: eq.params[0].min, max: eq.params[0].max };
+  await setEq(range.min + (range.max - range.min) * 0.8);
+  const saved = await eqValue();
+  await click(await box(`[...document.querySelectorAll(".insert-name")].find(e => e.textContent === "EQ")`));
+  await click(await box(`document.querySelector("dialog[open] .preset-save")`));
+  await app.call("Input.insertText", { text: presetName });
+  await click(await box(`document.querySelector("dialog[open] .preset-name button[type=submit]")`));
+  for (let i = 0; i < 20 && !(await app.evaluate(`!!document.querySelector("dialog[open] .preset-save")`)); i++) await sleep(100);
+  check("Save Preset… saves it, and the keyboard goes back to the bar", (await app.evaluate(`document.activeElement?.className ?? ""`)) === "preset-save");
+  await setEq(range.min + (range.max - range.min) * 0.2);
+  // Load it from the Presets menu.
+  await click(await box(`document.querySelector("dialog[open] .preset-pick")`));
+  const listed = await app.evaluate(`[...document.querySelectorAll("[role=menuitem]")].map((e) => e.textContent)`);
+  check("the Presets menu lists it", listed.includes(presetName), JSON.stringify(listed));
+  await click(await box(`[...document.querySelectorAll("[role=menuitem]")].find((e) => e.textContent === ${JSON.stringify(presetName)})`));
+  for (let i = 0; i < 20 && Math.abs((await eqValue()) - saved) > 1e-4; i++) await sleep(100);
+  check("loading the preset brings its settings back", Math.abs((await eqValue()) - saved) < 1e-4, `${await eqValue()} vs ${saved}`);
+  check("…as one undo step", (await state()).undoName === `Load Preset ${presetName}`, (await state()).undoName);
+  await key("z", "KeyZ", 90, 2);
+  check("…which undo takes back", Math.abs((await eqValue()) - saved) > 1e-3, `${await eqValue()}`);
+  // Escape in the name field closes the field, not the editor.
+  await click(await box(`document.querySelector("dialog[open] .preset-save")`));
+  await key("Escape", "Escape", 27);
+  check("Escape in the name field keeps the editor open", await app.evaluate(`!!document.querySelector("dialog[open] .preset-save")`));
+  // A/B: the first switch copies A to B; a change on B; switching back plays A again; undo
+  // puts the side back with the settings.
+  const a = await eqValue();
+  const side = async () => (await state()).tracks[0].plugins.find((p) => p.id === eq.id).compare;
+  await click(await box(`document.querySelector("dialog[open] .preset-compare")`));
+  for (let i = 0; i < 20 && (await side()) !== "B"; i++) await sleep(100);
+  check("A/B switches to B (a copy of A)", (await side()) === "B" && Math.abs((await eqValue()) - a) < 1e-4);
+  await setEq(range.min + (range.max - range.min) * 0.9);
+  const b = await eqValue();
+  await app.send({ type: "plugin.compare", id: eq.id });
+  check("…and back to A, as it was", (await side()) === "A" && Math.abs((await eqValue()) - a) < 1e-4, `${await eqValue()} vs ${a}`);
+  await app.send({ type: "edit.undo" }); // what undo does to A/B (the keys are checked above)
+  check("undo of a switch puts B back, and says so", (await side()) === "B" && Math.abs((await eqValue()) - b) < 1e-4, `${await side()} ${await eqValue()}`);
+  await app.send({ type: "plugin.compare", id: eq.id });
+  check("…and A is still there to switch to", (await side()) === "A" && Math.abs((await eqValue()) - a) < 1e-4, `${await side()} ${await eqValue()} vs ${a}`);
+  await key("Escape", "Escape", 27);
+} finally {
+  await app.send({ type: "plugin.deletePreset", id: eq.id, name: presetName });
+}
+
 // The track's fader: a drag is one undo step too.
 const faderBefore = (await state()).tracks[0].volumeDb;
 const fader = await box(`document.querySelector(".strip:not(.strip-master) .fader")`);
@@ -76,6 +127,58 @@ check("dragging the fader turns the track down", dragged < faderBefore - 6, `${f
 await key("z", "KeyZ", 90, 2);
 const faderUndone = (await state()).tracks[0].volumeDb;
 check("one Ctrl+Z puts the whole fader drag back", Math.abs(faderUndone - faderBefore) < 0.05, `${faderUndone.toFixed(2)} dB`);
+
+// Moving effects (mixing step 2a): drag a slot within its strip; Alt-drag puts a copy; Escape
+// cancels; Alt+Up/Down moves the focused one. The instrument stays first.
+await app.send({ type: "plugin.add", target: t.id, effect: "reverb" });
+const names = async () => (await state()).tracks[0].plugins.map((p) => p.name).join(",");
+check("the strip lists the synth, EQ, Reverb", (await names()).endsWith("EQ,Reverb"), await names());
+const slotBox = (name) => box(`[...document.querySelectorAll(".strip:not(.strip-master) .insert")].find(e => e.querySelector(".insert-name")?.textContent === ${JSON.stringify(name)})`);
+// Drags a slot by its name to (toX, toY), then waits for the song to change (up to 2 s: a drop
+// that changes nothing, as on the instrument, waits it out).
+const dragSlot = async (name, toY, { toX, alt = false, escape = false } = {}) => {
+  const from = await slotBox(name);
+  const x = from.left + from.width / 2, y = from.top + from.height / 2;
+  const endX = toX ?? x;
+  const before = JSON.stringify((await state()).tracks.map((tr) => tr.plugins.map((p) => p.id)));
+  await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 6; i++)
+    await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + ((endX - x) * i) / 6, y: y + ((toY - y) * i) / 6, button: "left", buttons: 1, modifiers: alt ? 1 : 0 });
+  const line = await app.evaluate(`!!document.querySelector(".insert-drop-line")`);
+  if (escape) await key("Escape", "Escape", 27);
+  await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: endX, y: toY, button: "left", buttons: 0, clickCount: 1, modifiers: alt ? 1 : 0 });
+  for (let i = 0; i < 20 && JSON.stringify((await state()).tracks.map((tr) => tr.plugins.map((p) => p.id))) === before; i++) await sleep(100);
+  return line;
+};
+const eqBox = await slotBox("EQ");
+check("dragging shows where it will go", await dragSlot("Reverb", eqBox.top + 3));
+check("…and drops it there, before the EQ", (await names()).endsWith("Reverb,EQ"), await names());
+check("…as one undo step", (await state()).undoName === "Move Reverb", (await state()).undoName);
+check("the release doesn't open the effect", (await app.evaluate(`!!document.querySelector("dialog[open]")`)) === false);
+const synthBox = await slotBox((await state()).tracks[0].plugins[0].name);
+await dragSlot("EQ", synthBox.top + 2);
+check("nothing goes above the instrument", (await names()).endsWith("EQ,Reverb") && !(await names()).startsWith("EQ"), await names());
+await dragSlot("Reverb", (await slotBox("EQ")).top + 3, { escape: true });
+check("Escape cancels a drag", (await names()).endsWith("EQ,Reverb"), await names());
+await dragSlot("EQ", (await slotBox("Reverb")).bottom + 6, { alt: true });
+check("Alt-drag puts a copy", (await names()).endsWith("EQ,Reverb,EQ") && (await state()).undoName === "Copy EQ", await names());
+await key("z", "KeyZ", 90, 2);
+await app.evaluate(`[...document.querySelectorAll(".strip:not(.strip-master) .insert-name")].find(e => e.textContent === "EQ").focus(); true`);
+await key("ArrowDown", "ArrowDown", 40, 1);
+check("Alt+Down moves the focused effect", (await names()).endsWith("Reverb,EQ"), await names());
+await key("ArrowUp", "ArrowUp", 38, 1);
+check("…and Alt+Up back", (await names()).endsWith("EQ,Reverb"), await names());
+check("…keeping the keyboard on it", (await app.evaluate(`document.activeElement?.textContent ?? ""`)) === "EQ");
+// Onto another track's strip.
+const other = await app.send({ type: "track.add", kind: "audio" });
+for (let i = 0; i < 30 && !(await app.evaluate(`!!document.querySelector(".inserts[data-target='${other.id}']")`)); i++) await sleep(100);
+const otherInserts = await box(`document.querySelector(".inserts[data-target='${other.id}']")`);
+await dragSlot("Reverb", otherInserts.top + 4, { toX: otherInserts.left + otherInserts.width / 2 });
+s = await state();
+check("an effect dragged onto another track's strip moves there", s.tracks.find((tr) => tr.id === other.id)?.plugins.some((p) => p.name === "Reverb") && !(await names()).includes("Reverb"), JSON.stringify(s.tracks.map((tr) => tr.plugins.map((p) => p.name))));
+await key("z", "KeyZ", 90, 2);
+await app.send({ type: "track.delete", id: other.id });
+await app.send({ type: "plugin.remove", id: (await state()).tracks[0].plugins.find((p) => p.name === "Reverb").id });
 
 // Bypass and remove.
 // (The first slot on an instrument track is the synth itself; bypass the EQ.)
