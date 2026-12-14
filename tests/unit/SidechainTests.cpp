@@ -8,6 +8,7 @@
 #include "daw/ProjectFormat.h"
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
+#include "daw/Templates.h"
 
 using namespace label;
 using namespace label::test;
@@ -162,4 +163,68 @@ TEST_CASE ("sidechain: the key is saved as a track and comes back on reopening")
             compressor = p;
     REQUIRE (compressor != nullptr);
     CHECK (sidechain::keyOf (*compressor) == kick);
+}
+
+TEST_CASE ("sidechain: deleting the key track takes the key away in the same undo step")
+{
+    KeySong s;
+    auto& edit = s.song->getEdit();
+    auto& um = edit.getUndoManager();
+    REQUIRE (sidechain::setKey (*s.compressor, s.kick));
+    um.beginNewTransaction ("Delete Track");
+    sidechain::forgetSource (*s.kick);
+    edit.deleteTrack (s.kick);
+    CHECK_FALSE (s.compressor->getSidechainSourceID().isValid());
+    CHECK_FALSE ((bool) s.compressor->state[te::IDs::sidechainTrigger]); // listens to the bass again
+
+    um.undo();
+    auto* kick = te::getAudioTracks (edit)[1];
+    REQUIRE (kick->getName() == "Kick");
+    CHECK (sidechain::keyOf (*s.compressor) == kick);
+}
+
+TEST_CASE ("sidechain: loops through keys are refused, and so is a send that would close one")
+{
+    KeySong s;
+    auto& edit = s.song->getEdit();
+    // The kick gets a Compressor too.
+    auto kickCompressor = effects::create (edit, "compressor");
+    instruments::appendUserPlugin (*s.kick, kickCompressor);
+
+    REQUIRE (sidechain::setKey (*s.compressor, s.kick));       // the kick drives the bass
+    CHECK_FALSE (sidechain::keySources (*kickCompressor).contains (s.bass));
+    CHECK_FALSE (sidechain::setKey (*kickCompressor, s.bass)); // and the bass can't drive the kick back
+    CHECK (sidechain::keySources (*s.compressor).contains (s.kick)); // its own key stays offered
+
+    // The kick's sound reaches the bus through the bass (key, then send): the bus can't key
+    // the kick either.
+    CHECK (sidechain::reaches (*s.kick, *s.bus));
+    CHECK_FALSE (sidechain::setKey (*kickCompressor, s.bus));
+
+    // What send.add checks: a send from a track to a bus loops when the bus's sound already
+    // reaches the track. The kick sending to the bus is fine; nothing of the bus reaches it.
+    CHECK_FALSE (sidechain::reaches (*s.bus, *s.kick));
+    // Once the bass's Compressor has no key, the bass may key the kick (the other way round).
+    REQUIRE (sidechain::setKey (*s.compressor, nullptr));
+    CHECK (sidechain::setKey (*kickCompressor, s.bass));
+    CHECK (sidechain::reaches (*s.bass, *s.kick));
+}
+
+TEST_CASE ("sidechain: a track template leaves its keys behind")
+{
+    KeySong s;
+    REQUIRE (sidechain::setKey (*s.compressor, s.kick));
+    templates::deleteTrack ("Keyed Bass");
+    REQUIRE (templates::saveTrack (*s.bass, "Keyed Bass", true).wasOk());
+
+    auto other = Project::createUntitled (engine());
+    juce::String error;
+    auto* added = templates::addTrack (other->getEdit(), "Keyed Bass", error);
+    REQUIRE_MESSAGE (added != nullptr, error);
+    for (auto* p : instruments::userPlugins (*added))
+    {
+        CHECK_FALSE (p->getSidechainSourceID().isValid());
+        CHECK_FALSE ((bool) p->state[te::IDs::sidechainTrigger]);
+    }
+    templates::deleteTrack ("Keyed Bass");
 }

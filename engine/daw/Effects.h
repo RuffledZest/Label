@@ -28,6 +28,9 @@ te::Plugin::Ptr create (te::Edit&, const juce::String& id);
     Works for any plugin, built-in or VST3, so the UI needs no per-effect code. */
 juce::var describe (te::Plugin&);
 
+/** The name the user sees (describe's "name", without describing everything else). */
+juce::String nameOf (te::Plugin&);
+
 /** Sets a parameter by its id; false if the plugin has no such parameter. */
 bool setParameter (te::Plugin&, const juce::String& paramId, float value);
 

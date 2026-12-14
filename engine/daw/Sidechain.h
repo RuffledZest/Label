@@ -15,12 +15,17 @@ namespace te = tracktion::engine;
     output to the effect's extra input (Plugin::setSidechainSourceID); the Compressor then
     listens to that input instead of its own (its "sidechain trigger"). */
 
-/** True if the effect has a key input: Label's Compressor, or a third-party plugin with a
-    sidechain bus that runs inside Label (in a helper it can't receive a second input yet). */
+/** True if the effect has a key input: Label's Compressor on a track or bus. (Third-party
+    plugins with a sidechain bus come later, with a way to pick their key from their window;
+    the master's chain has no track to take a key into.) */
 bool hasKey (te::Plugin&);
 
-/** Tracks and buses that can key it: all but its own track, and the buses its track feeds
-    (directly or through other buses), which would feed its own sound back into its key. */
+/** True if a's sound reaches b: through sends to buses, and through keys (a track keying an
+    effect on another reaches that one), as far as they go. */
+bool reaches (te::AudioTrack& a, te::AudioTrack& b, const te::Plugin* ignoringKeyOf = nullptr);
+
+/** Tracks and buses that can key it: all but its own track and the ones its track's sound
+    already reaches (by sends or other keys), which would feed its own sound back into its key. */
 juce::Array<te::AudioTrack*> keySources (te::Plugin&);
 
 /** Its key track, or nullptr. */
@@ -29,5 +34,13 @@ te::AudioTrack* keyOf (te::Plugin&);
 /** Sets the key (nullptr: none) in the edit's undo history, in whatever step is open. False if
     the effect has no key input or that track can't key it. */
 bool setKey (te::Plugin&, te::AudioTrack* source);
+
+/** Takes away every key that a track drives (it's being deleted): in the open undo step, so
+    undoing the delete brings the keys back with it. */
+void forgetSource (te::AudioTrack& source);
+
+/** Removes keys from a copy of a track's state (a track template): they name tracks of the song
+    it came from. */
+void stripKeys (juce::ValueTree trackState);
 
 } // namespace label::sidechain

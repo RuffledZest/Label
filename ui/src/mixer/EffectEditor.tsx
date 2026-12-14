@@ -46,7 +46,7 @@ export function EffectEditor({
           <span>Key</span>
           <select
             value={plugin.key}
-            title="Sidechain: another track's sound drives this effect (a compressor on the bass that ducks when the kick plays)"
+            title="Sidechain: another track's sound drives this effect (a compressor on the bass that ducks when the kick plays). The key track's level after its fader counts; muted, it still drives it (a silent trigger track)."
             onChange={(e) => send({ type: "plugin.setKey", id: plugin.id, source: e.target.value || null }).then((r) => !r.ok && onNotice(r.error))}
           >
             <option value="">None</option>

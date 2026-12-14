@@ -1,7 +1,6 @@
 #include "daw/Sidechain.h"
 
 #include "daw/Sends.h"
-#include "isolation/IsolatedPlugin.h"
 
 namespace label::sidechain
 {
@@ -10,36 +9,55 @@ namespace
 {
     te::AudioTrack* ownerOf (te::Plugin& plugin) { return dynamic_cast<te::AudioTrack*> (plugin.getOwnerTrack()); }
 
-    /** The buses a track's sound reaches through its sends, and theirs, and so on. */
-    juce::Array<te::AudioTrack*> busesFedBy (te::AudioTrack& track)
+    /** Where a track's sound goes besides the master: the buses it sends to, and the tracks
+        whose effects it keys. */
+    juce::Array<te::AudioTrack*> next (te::AudioTrack& track, const te::Plugin* ignoring)
     {
-        juce::Array<te::AudioTrack*> reached;
-        juce::Array<te::AudioTrack*> toVisit { &track };
+        juce::Array<te::AudioTrack*> to;
 
-        while (! toVisit.isEmpty())
-        {
-            auto* from = toVisit.removeAndReturn (toVisit.size() - 1);
+        for (auto* send : sends::sendsOf (track))
+            if (auto* bus = sends::findBus (track.edit, send->getBusNumber()))
+                to.addIfNotAlreadyThere (bus);
 
-            for (auto* send : sends::sendsOf (*from))
-                if (auto* bus = sends::findBus (track.edit, send->getBusNumber()); bus != nullptr && ! reached.contains (bus))
-                {
-                    reached.add (bus);
-                    toVisit.add (bus);
-                }
-        }
+        for (auto* other : te::getAudioTracks (track.edit))
+            for (auto* p : other->pluginList)
+                if (p != ignoring && p->getSidechainSourceID() == track.itemID)
+                    to.addIfNotAlreadyThere (other);
 
-        return reached;
+        return to;
+    }
+
+    void clearKey (te::Plugin& plugin)
+    {
+        plugin.setSidechainSourceID ({});
+
+        if (auto* compressor = dynamic_cast<te::CompressorPlugin*> (&plugin))
+            compressor->useSidechainTrigger = false;
     }
 }
 
 bool hasKey (te::Plugin& plugin)
 {
-    if (dynamic_cast<te::CompressorPlugin*> (&plugin) != nullptr)
-        return true;
+    return dynamic_cast<te::CompressorPlugin*> (&plugin) != nullptr && ownerOf (plugin) != nullptr;
+}
 
-    // A third-party plugin with more inputs than its main ones, running inside Label.
-    if (auto* external = dynamic_cast<te::ExternalPlugin*> (&plugin))
-        return dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()) == nullptr && plugin.canSidechain();
+bool reaches (te::AudioTrack& a, te::AudioTrack& b, const te::Plugin* ignoring)
+{
+    juce::Array<te::AudioTrack*> seen { &a };
+    juce::Array<te::AudioTrack*> toVisit { &a };
+
+    while (! toVisit.isEmpty())
+        for (auto* to : next (*toVisit.removeAndReturn (toVisit.size() - 1), ignoring))
+        {
+            if (to == &b)
+                return true;
+
+            if (! seen.contains (to))
+            {
+                seen.add (to);
+                toVisit.add (to);
+            }
+        }
 
     return false;
 }
@@ -52,10 +70,10 @@ juce::Array<te::AudioTrack*> keySources (te::Plugin& plugin)
     if (owner == nullptr || ! hasKey (plugin))
         return sources;
 
-    const auto fed = busesFedBy (*owner);
-
+    // A key S makes S's sound reach the owner: refused when the owner's already reaches S.
+    // (The key this effect has now doesn't count against changing it.)
     for (auto* track : te::getAudioTracks (plugin.edit))
-        if (track != owner && ! fed.contains (track))
+        if (track != owner && ! reaches (*owner, *track, &plugin))
             sources.add (track);
 
     return sources;
@@ -67,21 +85,49 @@ te::AudioTrack* keyOf (te::Plugin& plugin)
     return id.isValid() ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (plugin.edit, id)) : nullptr;
 }
 
+void forgetSource (te::AudioTrack& source)
+{
+    for (auto* track : te::getAudioTracks (source.edit))
+        for (auto* p : track->pluginList)
+            if (p->getSidechainSourceID() == source.itemID)
+                clearKey (*p);
+}
+
+void stripKeys (juce::ValueTree trackState)
+{
+    for (auto child : trackState)
+    {
+        if (child.hasType (te::IDs::PLUGIN))
+        {
+            child.removeProperty (te::IDs::sidechainSourceID, nullptr);
+            child.removeProperty (te::IDs::sidechainTrigger, nullptr);
+        }
+
+        stripKeys (child);
+    }
+}
+
 bool setKey (te::Plugin& plugin, te::AudioTrack* source)
 {
     if (! hasKey (plugin) || (source != nullptr && ! keySources (plugin).contains (source)))
         return false;
 
-    plugin.setSidechainSourceID (source != nullptr ? source->itemID : te::EditItemID());
+    if (source == nullptr)
+    {
+        clearKey (plugin);
+        return true;
+    }
+
+    plugin.setSidechainSourceID (source->itemID);
 
     // The key's channels go to the effect's extra input (Tracktion's guess: the key's two
     // channels to the inputs after the main ones), once.
-    if (source != nullptr && plugin.getNumWires() == 0)
+    if (plugin.getNumWires() == 0)
         plugin.guessSidechainRouting();
 
     // The Compressor listens to its key input only when told to.
     if (auto* compressor = dynamic_cast<te::CompressorPlugin*> (&plugin))
-        compressor->useSidechainTrigger = source != nullptr;
+        compressor->useSidechainTrigger = true;
 
     return true;
 }
