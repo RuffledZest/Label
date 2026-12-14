@@ -44,6 +44,10 @@ decisions at the end were taken on 12 Dec 2026.
    every later note at another length. Changing the bottom number changes it for the whole song.
    Mixed beat notes (4/4 to 6/8) can come later, with the notes converted. Left for step 6: the
    piano roll's bar lines (it draws one bar length from the clip's start).*
+   *Piano roll bar lines built 14 Dec (branch pc/pianoroll-bars, ui/src/pianoroll/bars.ts): the
+   note editor draws and numbers the song's bars (time-signature changes, and a clip that starts
+   partway through a bar), and a clip grown by its notes ends on a song bar line. Snapping stays
+   in the clip's beats, which match the song's when the clip starts on a beat.*
    The ruler, grid, bar numbers, the piano roll, MIDI import/export and the AI's bar counting
    follow (they already use the tempo map). Migration: one signature becomes a one-entry list.
 3. **Markers and sections.** A marker lane (named, coloured; jump with keys). A section is the
