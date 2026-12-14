@@ -1163,9 +1163,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         settings.mp3Kbps = (int) number (c["mp3Kbps"], 320.0);
         settings.sampleRate = number (c["sampleRate"], 48000.0);
 
-        // What: the song, the ruler range, or a file per track and bus.
+        // What: the song, the ruler range, or a file per track and bus (or per folder).
         const auto what = c["what"].toString();
-        settings.stems = what == "stems";
+        settings.stems = what == "stems" || what == "folderStems";
+        settings.stemsByFolder = what == "folderStems";
 
         if (what == "range")
         {
