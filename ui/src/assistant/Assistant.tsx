@@ -31,7 +31,7 @@ export function Assistant({ open, project, selection, editorClip, onClose }: Pro
   const [showSettings, setShowSettings] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [busy, setBusy] = useState(false);
-  const [question, setQuestion] = useState<{ id: number; question: string } | null>(null);
+  const [question, setQuestion] = useState<{ id: number; question: string; action?: string } | null>(null);
   const [draft, setDraft] = useState("");
   const [askError, setAskError] = useState<string | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -191,7 +191,7 @@ export function Assistant({ open, project, selection, editorClip, onClose }: Pro
                 <p>{question.question}</p>
                 <div>
                   <button type="button" className="dialog-button" onClick={() => answer(false)}>Keep it</button>
-                  <button type="button" className="dialog-button dialog-button-danger" onClick={() => answer(true)}>Delete</button>
+                  <button type="button" className="dialog-button dialog-button-danger" onClick={() => answer(true)}>{question.action || "Delete"}</button>
                 </div>
               </li>
             )}

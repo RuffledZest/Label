@@ -44,6 +44,10 @@ decisions at the end were taken on 12 Dec 2026.
    every later note at another length. Changing the bottom number changes it for the whole song.
    Mixed beat notes (4/4 to 6/8) can come later, with the notes converted. Left for step 6: the
    piano roll's bar lines (it draws one bar length from the clip's start).*
+   *Piano roll bar lines built 14 Dec (branch pc/pianoroll-bars, ui/src/pianoroll/bars.ts): the
+   note editor draws and numbers the song's bars (time-signature changes, and a clip that starts
+   partway through a bar), and a clip grown by its notes ends on a song bar line. Snapping stays
+   in the clip's beats, which match the song's when the clip starts on a beat.*
    The ruler, grid, bar numbers, the piano roll, MIDI import/export and the AI's bar counting
    follow (they already use the tempo map). Migration: one signature becomes a one-entry list.
 3. **Markers and sections.** A marker lane (named, coloured; jump with keys). A section is the
@@ -77,6 +81,16 @@ decisions at the end were taken on 12 Dec 2026.
    step); the lane shows its tracks' clips; a mixer strip with its meter; Unpack or Delete (with its
    tracks). Label keeps folder names itself (Tracktion clears "Folder N" names). Not yet: folder
    automation lanes, stems per folder, the AI seeing folders.*
+   *Folder automation lanes built 14 Dec (branch pc/folder-automation): a folder has Volume and
+   Pan lanes, drawn and played like the master's (no Touch/Latch/Write: "Folder" shows where a
+   track's mode is); the A button on its header; sections copy and move its curves; saved as the
+   folder entry's optional "automation" (no format bump: older builds ignore it).*
+   *Stems by folder built 14 Dec (branch pc/export-folder-stems): Export → "Stems by folder" writes
+   one file per folder (its tracks that sound, through the folder's fader and pan, named after it),
+   one per track outside folders and one per bus (project.export what "folderStems").*
+   *The AI with folders built 14 Dec (branch pc/ai-folders): it already saw them in get_song; now
+   add_folder, move_track, unpack_folder and set_track_colour let it group, order and colour
+   tracks (docs/plan-ai.md).*
 5. **Slip, ripple, nudge.** Move a clip's content inside it (a modifier while dragging). A ripple
    switch: moving, deleting or trimming a clip shifts what's after it on that track. Arrow keys
    nudge the selection by a grid step.
@@ -147,8 +161,8 @@ decisions at the end were taken on 12 Dec 2026.
    them ("Template: name") and adds a copy with new ids at the end, one undo step. Folders and
    buses can't be saved. trackTemplate.list / save (code "exists" unless overwrite) / delete;
    track.add { template }. Replacing a song template writes the new one aside and swaps it in
-   (templates::replaceBundle). Not yet: deleting a track template from the app (only
-   trackTemplate.delete, or the file).*
+   (templates::replaceBundle). + Track → Track Templates… (once there are some) lists them: click
+   one to add it, Delete… asks, then removes it.*
    *7c built 13 Dec (branch pc/arrange-keys, ui/src/keys): Settings → Shortcuts lists every
    app-wide command (keys/keymap.ts: id, group, default keys, needs a selection, repeats) with its
    keys; Change waits for the next key press, a key in use says which command has it and moves

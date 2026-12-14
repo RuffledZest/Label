@@ -24,6 +24,11 @@ test("each change reads as what happened to the song", () => {
   assert.equal(describeTool("add_effect", { track_id: "master", effect: "limiter" }), "Added Limiter to the master");
   assert.equal(describeTool("add_send", {}), "Sent a track to a new bus");
   assert.equal(describeTool("set_lyrics", { text: "さくら" }), "Set the lyrics “さくら”");
+  assert.equal(describeTool("add_folder", { name: "Drums", track_ids: ["1", "2"] }), "Added a folder “Drums” holding 2 tracks");
+  assert.equal(describeTool("add_folder", {}), "Added a folder");
+  assert.equal(describeTool("move_track", { track_id: "1", into_folder_id: "9" }), "Moved a track into a folder");
+  assert.equal(describeTool("move_track", { track_id: "1" }), "Moved a track to the end");
+  assert.equal(describeTool("unpack_folder", { folder_id: "9" }), "Unpacked a folder (its tracks stay)");
 });
 
 test("odd or missing arguments still read sensibly", () => {

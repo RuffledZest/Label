@@ -1,5 +1,7 @@
 #include "daw/Automation.h"
 
+#include "daw/Channel.h"
+#include "daw/Folders.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
 
@@ -94,6 +96,9 @@ namespace
         if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (plugin))
             return &param == vp->panParam.get() ? "Pan" : "Volume";
 
+        if (dynamic_cast<ChannelInputPlugin*> (plugin) != nullptr)
+            return "Trim";
+
         if (auto* send = dynamic_cast<te::AuxSendPlugin*> (plugin))
         {
             auto* bus = sends::findBus (plugin->edit, send->getBusNumber());
@@ -119,6 +124,10 @@ juce::Array<te::AutomatableParameter*> parametersOf (te::AudioTrack& track)
         params.add (vp->volParam.get());
         params.add (vp->panParam.get());
     }
+
+    // Input trim, once the track has its input stage (daw/Channel).
+    if (auto* input = channel::inputOf (track))
+        params.add (input->trimParam.get());
 
     for (auto* send : sends::sendsOf (track))
         params.add (send->gain.get());
@@ -149,6 +158,19 @@ juce::Array<te::AutomatableParameter*> masterParameters (te::Edit& edit)
     return params;
 }
 
+juce::Array<te::AutomatableParameter*> folderParameters (te::FolderTrack& folder)
+{
+    juce::Array<te::AutomatableParameter*> params;
+
+    if (auto* vp = folders::volumeOf (folder))
+    {
+        params.add (vp->volParam.get());
+        params.add (vp->panParam.get());
+    }
+
+    return params;
+}
+
 bool isMasterParameter (te::Edit& edit, te::AutomatableParameter& param)
 {
     return masterParameters (edit).contains (&param);
@@ -174,9 +196,16 @@ te::AutomatableParameter* find (te::Edit& edit, const juce::String& key)
         return nullptr;
 
     auto param = plugin->getAutomatableParameterByID (paramId);
+
+    if (param == nullptr)
+        return nullptr;
+
+    if (auto* folder = dynamic_cast<te::FolderTrack*> (plugin->getOwnerTrack()))
+        return folderParameters (*folder).contains (param.get()) ? param.get() : nullptr;
+
     auto* track = dynamic_cast<te::AudioTrack*> (plugin->getOwnerTrack());
 
-    if (param == nullptr || track == nullptr || ! parametersOf (*track).contains (param.get()))
+    if (track == nullptr || ! parametersOf (*track).contains (param.get()))
         return nullptr;
 
     return param.get();
@@ -242,12 +271,12 @@ bool setPoints (te::AutomatableParameter& param, const juce::var& flatPoints, ju
     return true;
 }
 
-juce::StringArray shownLanes (te::AudioTrack& track)
+juce::StringArray shownLanes (te::Track& track)
 {
     return lanesOn (track.state);
 }
 
-void setShown (te::AudioTrack& track, const juce::String& key, bool shown, const juce::String& instead)
+void setShown (te::Track& track, const juce::String& key, bool shown, const juce::String& instead)
 {
     setLanesOn (track.state, key, shown, instead);
 }
@@ -293,12 +322,20 @@ namespace
 
 juce::var describe (te::AudioTrack& track)
 {
-    return describeLanes (parametersOf (track), shownLanes (track), modeName (modeOf (track)), track.getVolumePlugin());
+    auto described = describeLanes (parametersOf (track), shownLanes (track), modeName (modeOf (track)), track.getVolumePlugin());
+    auto* input = channel::inputOf (track);
+    described.getDynamicObject()->setProperty ("trim", input != nullptr ? keyOf (*input->trimParam) : juce::String());
+    return described;
 }
 
 juce::var describeMaster (te::Edit& edit)
 {
     return describeLanes (masterParameters (edit), shownMasterLanes (edit), "read", edit.getMasterVolumePlugin().get());
+}
+
+juce::var describeFolder (te::FolderTrack& folder)
+{
+    return describeLanes (folderParameters (folder), shownLanes (folder), "read", folders::volumeOf (folder));
 }
 
 namespace
@@ -451,6 +488,11 @@ juce::var liveValues (te::Edit& edit)
 
     for (auto* track : te::getAudioTracks (edit))
         for (auto* p : parametersOf (*track))
+            if (isAutomated (*p))
+                values->setProperty (keyOf (*p), p->getCurrentValue());
+
+    for (auto* folder : te::getTracksOfType<te::FolderTrack> (edit, true))
+        for (auto* p : folderParameters (*folder))
             if (isAutomated (*p))
                 values->setProperty (keyOf (*p), p->getCurrentValue());
 

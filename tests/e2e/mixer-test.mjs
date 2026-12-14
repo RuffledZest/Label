@@ -112,6 +112,70 @@ const trackPeak = Math.max(-100, ...ticks.map((tk) => Math.max(...(tk.levels?.[t
 const lastTick = ticks.filter((tk) => tk.playing).slice(-1).map((tk) => JSON.stringify({ position: tk.position, master: tk.peakDb, levels: tk.levels }))[0] ?? "no playing tick";
 check("per-track levels arrive while playing", trackPeak > -30, `${trackPeak.toFixed(1)} dB` + (trackPeak > -30 ? "" : `; last tick ${lastTick}`));
 
+// ---- Channel basics (mixing step 1): Ø, input trim, a pre-fader send ----------------------------
+const strip = `[...document.querySelectorAll(".strip:not(.strip-master)")].find((e) => e.querySelector(".strip-name")?.textContent === ${JSON.stringify((await state()).tracks[0].name)})`;
+await click(await box(`${strip}.querySelector(".toggle-invert")`));
+s = await state();
+check("Ø on the strip inverts the track's phase", s.tracks[0].invert === true && s.undoName === "Invert Phase", `${s.tracks[0].invert} ${s.undoName}`);
+check("…and shows pressed", await app.evaluate(`${strip}.querySelector(".toggle-invert").getAttribute("aria-pressed") === "true"`));
+await app.send({ type: "edit.undo" });
+check("…one undo puts it back", (await state()).tracks[0].invert === false);
+check("the strip has an input trim", await app.evaluate(`!!${strip}.querySelector('input[aria-label^="Input trim for"]')`));
+await app.send({ type: "track.setTrim", id: t.id, db: -4.5 });
+s = await state();
+check("track.setTrim sets it, in one undo step", Math.abs(s.tracks[0].trimDb + 4.5) < 0.01 && s.undoName === "Track Trim", `${s.tracks[0].trimDb} ${s.undoName}`);
+check("…and it can have a lane", !!s.tracks[0].automation.trim);
+const trimShown = () => app.evaluate(`${strip}.querySelector(".strip-trim .knob-value")?.textContent ?? ""`);
+for (let i = 0; i < 40 && (await trimShown()) !== "-4.5 dB"; i++) await sleep(100);
+check("…its value shows on the strip", (await trimShown()) === "-4.5 dB", await trimShown());
+await app.send({ type: "edit.undo" });
+s = await state();
+check("…one undo takes it away again (the input stage too)", Math.abs(s.tracks[0].trimDb ?? 0) < 0.01 && s.tracks[0].automation.trim === "", JSON.stringify([s.tracks[0].trimDb, s.tracks[0].automation.trim]));
+await app.send({ type: "edit.redo" });
+s = await state();
+check("…and redo brings it back at -4.5 dB", Math.abs(s.tracks[0].trimDb + 4.5) < 0.01, `${s.tracks[0].trimDb}`);
+await app.send({ type: "edit.undo" });
+check("a click on the trim at 0 dB changes nothing", (await app.send({ type: "track.setTrim", id: t.id, db: 0, gesture: "start" })).ok && (await state()).tracks[0].automation.trim === "");
+const trimLane = await app.send({ type: "automation.show", trackId: t.id, key: `${t.id}/trim`, on: true });
+s = await state();
+check("the Trim lane opens on a track never trimmed", trimLane.ok && s.tracks[0].automation.lanes.some((l) => l.name === "Trim" && l.shown), JSON.stringify(s.tracks[0].automation.lanes.map((l) => l.name)));
+await app.send({ type: "automation.show", trackId: t.id, key: s.tracks[0].automation.trim, on: false });
+const sendTo = await app.send({ type: "send.add", trackId: t.id, newBus: true });
+await waitForSend();
+async function waitForSend() {
+  for (let i = 0; i < 40 && !(await app.evaluate(`!!${strip}.querySelector(".send-pre")`)); i++) await sleep(100);
+}
+check("a send has a Pre switch, off (post-fader) at first", (await app.evaluate(`${strip}.querySelector(".send-pre")?.getAttribute("aria-pressed")`)) === "false");
+await click(await box(`${strip}.querySelector(".send-pre")`));
+s = await state();
+check("Pre puts the send before the fader", s.tracks[0].sends[0]?.pre === true && s.undoName === "Pre-Fader Send", JSON.stringify(s.tracks[0].sends));
+check("…and shows pressed", (await app.evaluate(`${strip}.querySelector(".send-pre")?.getAttribute("aria-pressed")`)) === "true");
+// What plays follows: with the track's fader all the way down, the bus still hears a pre-fader send.
+const busLevel = async () => {
+  await app.evaluate(`window.__busTicks = []; window.__busListening ??= window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__busTicks.push(t.levels?.[${JSON.stringify(sendTo.busId)}] ?? [-100, -100])); true`);
+  await app.send({ type: "transport.seek", time: 0 });
+  await app.send({ type: "transport.play" });
+  await sleep(900);
+  await app.send({ type: "transport.stop" });
+  return Math.max(-100, ...(await app.evaluate("window.__busTicks")).map((l) => Math.max(...l)));
+};
+await app.send({ type: "track.setVolume", id: t.id, db: -100 });
+const preLevel = await busLevel();
+check("…the bus hears it with the track's fader down", preLevel > -40, `${preLevel.toFixed(1)} dB`);
+await app.send({ type: "send.setPre", id: sendTo.id, on: false });
+await sleep(300); // Tracktion rebuilds what plays a moment later (asynchronously)
+const postLevel = await busLevel();
+check("…and post-fader again, it doesn't", postLevel < -80, `${postLevel.toFixed(1)} dB ` + JSON.stringify(await app.evaluate("window.__busTicks.map((l) => Math.round(Math.max(...l)))")));
+await app.send({ type: "send.setPre", id: sendTo.id, on: true });
+await app.send({ type: "track.setVolume", id: t.id, db: 12 });
+const saved = path.join(scratch, "Channel.label");
+fs.rmSync(saved, { recursive: true, force: true });
+await app.send({ type: "track.setInvert", id: t.id, on: true });
+await app.send({ type: "project.saveAs", path: saved });
+const savedJson = JSON.parse(fs.readFileSync(path.join(saved, "project.json"), "utf8"));
+check("project.json keeps invert and the pre-fader send", savedJson.tracks[0].invert === true && savedJson.tracks[0].sends[0]?.pre === true, JSON.stringify(savedJson.tracks[0].sends));
+await app.send({ type: "send.remove", id: sendTo.id });
+
 await key("x", "KeyX", 88);
 check("X closes the mixer", (await box(`document.querySelector(".mixer")`)) === null);
 

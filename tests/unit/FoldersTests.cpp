@@ -2,6 +2,7 @@
 // and out, the rules (one level, no buses), unpacking and deleting with undo, the folder's fader
 // and mute on what its tracks play, and saving and opening (format 11).
 #include "TestHelpers.h"
+#include "daw/Automation.h"
 #include "daw/Exporter.h"
 #include "daw/Folders.h"
 #include "daw/Project.h"
@@ -277,4 +278,104 @@ TEST_CASE ("folders: saved and opened (format 11); collapsed kept; a bad folder 
     auto lenient = Project::createUntitled (engine());
     REQUIRE (format::read (broken, lenient->getEdit(), temp.dir, warnings).wasOk());
     CHECK (layout (lenient->getEdit()) == "Drums Group[Bass Keys] Vox Empty[]");
+}
+
+TEST_CASE ("folders: volume and pan lanes play through the folder, are found by key, saved and reopened")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Sine.wav"), 2.0, 220.0, 0.25f) }, nullptr, {}, errors).size() == 1);
+    auto* track = te::getAudioTracks (edit)[0];
+    auto* folder = folders::create (edit, "Folder", juce::Colours::orange, te::TrackInsertPoint (*track, true));
+    REQUIRE (folder != nullptr);
+    trackorder::move (edit, *track, nullptr, folder);
+
+    auto* vp = folders::volumeOf (*folder);
+    REQUIRE (vp != nullptr);
+    vp->setVolumeDb (0.0f);
+
+    // Its lanes: volume then pan, keys that find them, nothing else (a track's volume isn't one).
+    const auto params = automation::folderParameters (*folder);
+    REQUIRE (params.size() == 2);
+    CHECK (params[0] == vp->volParam.get());
+    CHECK (params[1] == vp->panParam.get());
+    CHECK (automation::find (edit, automation::keyOf (*vp->volParam)) == vp->volParam.get());
+    CHECK (automation::find (edit, automation::keyOf (*vp->panParam)) == vp->panParam.get());
+    // A deleted folder's keys find nothing; undo brings them back.
+    const auto volKey = automation::keyOf (*vp->volParam);
+    edit.getUndoManager().beginNewTransaction();
+    edit.deleteTrack (folder); // takes its track along
+    CHECK (automation::find (edit, volKey) == nullptr);
+    edit.getUndoManager().undo();
+    folder = te::getTracksOfType<te::FolderTrack> (edit, true).getFirst();
+    REQUIRE (folder != nullptr);
+    vp = folders::volumeOf (*folder);
+    REQUIRE (vp != nullptr);
+    CHECK (automation::find (edit, volKey) == vp->volParam.get());
+    REQUIRE (te::getAudioTracks (edit).size() == 1);
+    CHECK (folders::folderOf (*te::getAudioTracks (edit)[0]) == folder);
+
+    // Full for the first second, -12 dB from 1.05 s: the folder's fader stays at 0 dB.
+    const auto unity = (double) te::decibelsToVolumeFaderPosition (0.0f);
+    const auto down = (double) te::decibelsToVolumeFaderPosition (-12.0f);
+    REQUIRE (automation::setPoints (*vp->volParam, juce::Array<juce::var> { 0.0, unity, 0.0, 1.0, unity, 0.0, 1.05, down, 0.0 }, nullptr));
+    automation::setShown (*folder, automation::keyOf (*vp->volParam), true);
+
+    const auto out = temp.dir.getChildFile ("out.wav");
+    Exporter exporter;
+    Exporter::Settings settings;
+    settings.bitDepth = 32;
+    settings.tailSeconds = 0.0;
+    bool done = false;
+    exporter.start (edit, settings, out, [] (float) {}, [&] (juce::Result r, juce::File)
+    {
+        CHECK_MESSAGE (r.wasOk(), r.getErrorMessage());
+        done = true;
+    });
+    REQUIRE (waitFor ([&] { return done; }, 30000));
+    double rate = 48000.0;
+    const auto audio = readAudio (out, &rate);
+    const auto peak = [&] (double from, double to)
+    {
+        const auto start = (int) (from * rate);
+        return audio.getMagnitude (0, start, juce::jmin ((int) (to * rate), audio.getNumSamples()) - start);
+    };
+    const auto before = peak (0.2, 0.9), after = peak (1.2, 1.9);
+    MESSAGE ("peaks: before the drop " << before << ", after " << after);
+    CHECK (before > 0.1f);
+    CHECK (juce::Decibels::gainToDecibels (after / before) == doctest::Approx (-12.0).epsilon (0.05));
+
+    // Described like the master's: always "read", the open lane first.
+    const auto described = automation::describeFolder (*folder);
+    CHECK (described["mode"] == "read");
+    CHECK (described["volume"] == automation::keyOf (*vp->volParam));
+    REQUIRE (described["lanes"].size() == 1);
+    CHECK ((bool) described["lanes"][0]["shown"]);
+    CHECK (described["lanes"][0]["name"] == "Volume");
+
+    // Playback moves the folder's volume; that isn't an edit (the song isn't marked unsaved), and
+    // the song keeps the user's 0 dB and the curve.
+    vp->volParam->updateToFollowCurve (tracktion::TimePosition::fromSeconds (1.5));
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+    CHECK (automation::isPlaybackChange (edit, vp->state, te::IDs::volume));
+    const auto json = format::write (edit, temp.dir);
+    CHECK ((double) json["tracks"][0]["volumeDb"] == doctest::Approx (0.0).epsilon (0.001));
+    REQUIRE (json["tracks"][0]["automation"]["lanes"].size() == 1);
+
+    auto copy = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (juce::JSON::parse (juce::JSON::toString (json)), copy->getEdit(), temp.dir, warnings).wasOk());
+    auto* copied = te::getTracksOfType<te::FolderTrack> (copy->getEdit(), true).getFirst();
+    REQUIRE (copied != nullptr);
+    auto* copiedVp = folders::volumeOf (*copied);
+    CHECK (juce::JSON::toString (automation::pointsOf (*copiedVp->volParam)) == juce::JSON::toString (automation::pointsOf (*vp->volParam)));
+    CHECK (automation::shownLanes (*copied) == juce::StringArray { automation::keyOf (*copiedVp->volParam) });
+    CHECK (automation::pointsOf (*copiedVp->panParam).size() == 0);
+
+    // A folder without curves writes no automation entry (older builds read it as before).
+    automation::setPoints (*vp->volParam, juce::Array<juce::var>(), nullptr);
+    automation::setShown (*folder, automation::keyOf (*vp->volParam), false);
+    CHECK_FALSE (format::write (edit, temp.dir)["tracks"][0].hasProperty ("automation"));
 }

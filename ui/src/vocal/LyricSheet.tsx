@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import { lyricLines, type LyricClip, type LyricLine } from "./lyricLines";
-import { beatAt, type Grid } from "../arrange/time";
+import { barAt, beatAt, type Grid } from "../arrange/time";
 
 /** Whether the sheet is open, kept while the editor switches clips (it remounts per clip). */
 let open = false;
@@ -19,7 +19,9 @@ type Props = {
   currentClipId: string;
   /** The song's tempo map (beats and bars of the lines). */
   timing: Grid;
-  beatsPerBar: number;
+  /** Bars of one length (the Label Vocal plugin, in the host's quarter notes); without it, the
+      song's bars on `timing`, time-signature changes included. */
+  beatsPerBar?: number;
   language: "ja" | "en";
   /** A line was chosen. `clicked`: by pointer (move the playhead there too). */
   onJump: (line: LyricLine, clicked: boolean) => void;
@@ -98,7 +100,7 @@ export function LyricSheet(props: Props) {
                 // By position: a line keeps its field (and focus) when an edit renumbers the notes after it.
                 key={i}
                 line={line}
-                bar={Math.floor(beatAt(props.timing, line.start) / props.beatsPerBar + 1e-6) + 1}
+                bar={props.beatsPerBar ? Math.floor(beatAt(props.timing, line.start) / props.beatsPerBar + 1e-6) + 1 : barAt(props.timing, beatAt(props.timing, line.start) + 1e-6).bar}
                 here={line.notes.some((n) => n.clipId === props.currentClipId)}
                 onChoose={(clicked) => choose(line, clicked)}
                 onCommit={(text) => commit(line, text)}

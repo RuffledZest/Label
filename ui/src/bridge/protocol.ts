@@ -51,7 +51,9 @@ export type Command =
       and sampleRate must be 44100 or 48000. */
   | { type: "project.export"; format: "wav" | "flac" | "mp3"; bitDepth: number; sampleRate: number; path?: string;
       mp3Kbps?: number;
-      what?: "song" | "range" | "stems"; loudness?: number; truePeak?: number }
+      /** stems: a file per track and bus; folderStems: a file per folder (its tracks together),
+          per track outside folders, and per bus. */
+      what?: "song" | "range" | "stems" | "folderStems"; loudness?: number; truePeak?: number }
   | { type: "project.cancelExport" }
   /** Shows a file in Explorer. */
   | { type: "app.reveal"; path: string }
@@ -228,12 +230,18 @@ export type Command =
   /** Hear the input while the track is armed (on by default). */
   | { type: "track.setMonitor"; id: Id; on: boolean }
   | { type: "track.setVolume"; id: Id; db: number; gesture?: Gesture }
+  /** Input trim (-24..24 dB), before the inserts; it can have a lane like the fader. */
+  | { type: "track.setTrim"; id: Id; db: number; gesture?: Gesture }
+  /** Phase (polarity) invert at the start of the track's chain. One undo step. */
+  | { type: "track.setInvert"; id: Id; on: boolean }
   /** -1 (left) .. 1 (right). gesture: a drag sends start, updates, end (one undo step). */
   | { type: "track.setPan"; id: Id; pan: number; gesture?: Gesture }
   // Sends (post-fader) from a track to a bus
   /** To an existing bus (busId), or to a new one (newBus, optionally starting with a built-in effect). */
   | { type: "send.add"; trackId: Id; busId?: Id; newBus?: boolean; effect?: string; db?: number }
   | { type: "send.setLevel"; id: Id; db: number; gesture?: Gesture }
+  /** A send taps before the fader (true) or after it (false, the default). One undo step. */
+  | { type: "send.setPre"; id: Id; on: boolean }
   | { type: "send.remove"; id: Id }
   // Effects (target: a track id or "master") and the master channel
   /** A built-in effect (effect id) or a third-party plugin (plugin id from plugins.list). */
@@ -297,7 +305,8 @@ export type Command =
   /** Replaces a lane's points (flat [seconds, value, curve, ...]); one undo step named by `action`. */
   | { type: "automation.setPoints"; key: string; points: number[]; action?: string }
   /** Opens or closes a lane under its track (a view: not undoable). With `replace` (an open lane's
-      key), the lane opens in that one's place and it closes. trackId "master": the master's lanes. */
+      key), the lane opens in that one's place and it closes. trackId "master": the master's lanes;
+      a folder's id: its volume and pan lanes. */
   | { type: "automation.show"; trackId: Id; key: string; on: boolean; replace?: string }
   /** How the track's controls write automation while playing. */
   | { type: "automation.setMode"; trackId: Id; mode: AutomationMode }
@@ -574,6 +583,8 @@ export type SendState = {
   /** The bus track it feeds (null if that bus is gone). */
   busId: Id | null;
   levelDb: number;
+  /** Taps before the fader (the fader doesn't change what it sends). */
+  pre: boolean;
 };
 
 export type TrackState = {
@@ -591,7 +602,7 @@ export type TrackState = {
   vocal?: VocalState;
   /** Instruments and effects the user added, in processing order. */
   plugins: PluginState[];
-  /** Post-fader sends to buses (always empty on a bus). */
+  /** Sends to buses, post-fader unless `pre` (always empty on a bus). */
   sends: SendState[];
   name: string;
   colour: string;
@@ -599,6 +610,9 @@ export type TrackState = {
   solo: boolean;
   volumeDb: number;
   pan: number;
+  /** Input trim in dB (0 unless changed) and phase invert; not on folders. */
+  trimDb?: number;
+  invert?: boolean;
   clips: ClipState[];
   /** Audio tracks only: the input it records from (an id from ProjectState.inputs, or null),
       whether it is armed, and whether the input is heard while armed. */
@@ -638,6 +652,8 @@ export type TrackAutomation = {
   /** Keys of the track's volume and pan (for live values while playing). */
   volume: string;
   pan: string;
+  /** The input trim's key, once the track has been trimmed or inverted (else ""). */
+  trim?: string;
   /** Open lanes first, in the order they were opened, then closed lanes that have points. */
   lanes: AutomationLane[];
 };
@@ -920,8 +936,9 @@ export type Events = {
   "ai.text": { text: string };
   /** A tool the assistant used, and how it went. */
   "ai.tool": { name: string; args: Record<string, unknown>; ok: boolean; error?: string };
-  /** The assistant wants to delete the user's own work: answer with ai.confirm. */
-  "ai.confirm": { id: number; question: string };
+  /** The assistant wants to delete (or unpack) the user's own work: answer with ai.confirm.
+      action: the yes button's label ("Delete", "Unpack"). */
+  "ai.confirm": { id: number; question: string; action?: string };
   "ai.done": { error?: string; stopped?: boolean; refused?: boolean };
   "ai.busy": { busy: boolean };
   /** The AI got Label's summary of the chat instead of the whole of it (shown before the current request). */

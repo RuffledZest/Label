@@ -6,7 +6,7 @@ import { formatClock } from "../arrange/time";
 import { advice, formatLufs, TARGETS, TRUE_PEAK_CEILING } from "./loudness";
 import "./settings.css";
 
-type What = "song" | "range" | "stems";
+type What = "song" | "range" | "stems" | "folderStems";
 
 type Phase =
   | { kind: "settings" }
@@ -31,6 +31,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
   range: { start: number; end: number } | null;
 }) {
   const [what, setWhat] = useState<What>("song");
+  const stems = what === "stems" || what === "folderStems";
   const [format, setFormat] = useState<Format>("wav");
   const [bitDepth, setBitDepth] = useState(24);
   const [mp3Kbps, setMp3Kbps] = useState(320);
@@ -59,7 +60,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
   const start = async () => {
     setPhase({ kind: "running", progress: 0 });
     // Stems keep the mix's levels: normalised one by one, they wouldn't add up to the song.
-    const lufs = what === "stems" ? undefined : TARGETS.find((t) => t.id === target)?.lufs;
+    const lufs = stems ? undefined : TARGETS.find((t) => t.id === target)?.lufs;
     const reply = await send({
       type: "project.export",
       format,
@@ -71,7 +72,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
     });
     if (!reply.ok) setPhase({ kind: "error", message: reply.error });
     else if (reply.cancelled || !reply.path) setPhase({ kind: "settings" });
-    else setPhase({ kind: "done", path: reply.path, files: reply.files ?? [], stems: what === "stems" });
+    else setPhase({ kind: "done", path: reply.path, files: reply.files ?? [], stems });
   };
 
   if (phase.kind === "running") {
@@ -93,7 +94,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
       onCancel={onClose}
       actions={[
         { label: "Cancel", onClick: onClose },
-        { label: what === "stems" ? "Choose Folder…" : "Export…", kind: "primary", onClick: start },
+        { label: stems ? "Choose Folder…" : "Export…", kind: "primary", onClick: start },
       ]}
     >
       <div className="settings-form">
@@ -105,6 +106,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
               {range ? `The range (${formatClock(range.start)} – ${formatClock(range.end)})` : "The range (set one on the ruler first)"}
             </option>
             <option value="stems">Stems: a file per track and bus</option>
+            <option value="folderStems">Stems by folder: a file per folder, track and bus</option>
           </select>
         </label>
         <p className="settings-note">
@@ -112,6 +114,8 @@ export function ExportDialog({ onClose, deviceRate, range }: {
           {what === "range" && "Exactly the range on the ruler."}
           {what === "stems" &&
             "Each track's own sound (not its sends) and each bus, without the master's effects. Played together they make the song. They go in a new folder."}
+          {what === "folderStems" &&
+            "Each folder's tracks together, through the folder's fader; each track outside a folder and each bus on its own. Without the master's effects. Played together they make the song. They go in a new folder."}
         </p>
         <label className="settings-row">
           <span>Format</span>
@@ -154,7 +158,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
         </label>
         <label className="settings-row">
           <span>Loudness</span>
-          <select value={what === "stems" ? "none" : target} disabled={what === "stems"} onChange={(e) => setTarget(e.target.value)}>
+          <select value={stems ? "none" : target} disabled={stems} onChange={(e) => setTarget(e.target.value)}>
             <option value="none">As mixed</option>
             {TARGETS.map((t) => (
               <option key={t.id} value={t.id}>
@@ -164,7 +168,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
           </select>
         </label>
         <p className="settings-note">
-          {what === "stems"
+          {stems
             ? "Stems keep the levels of the mix, so together they still make the song."
             : target === "none"
               ? "The level you mixed at. The report afterwards shows how loud it is."

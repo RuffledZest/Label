@@ -125,6 +125,13 @@ tracks, clips, notes and lyrics and mixing them. Audio analysis is a later slice
   the section a marker starts (by the marker's name), as the marker's editor does
   (`section.duplicate/delete/move`); unit test in AiToolsTests, e2e in sections-test.
 
+- **Folders and track order (14 Dec 2026)** (branch pc/ai-folders, arranging step 4): `add_folder`
+  (a name, and tracks to put in it in order), `move_track` (in front of a track, into a folder, or
+  to the end), `unpack_folder` (asks first, as a delete does, unless the turn made the folder) and
+  `set_track_colour`, as the track headers' commands (`track.add` folder, `track.move`,
+  `folder.unpack`, `track.setColour`). `get_song` gives each track's `colour`. Unit test in
+  AiToolsTests; e2e ai-tools-test groups, moves, colours and unpacks in turns.
+
 ## How it works
 
 - **Tools are Label's commands.** A curated catalogue (`engine/ai/Tools`) of the Session commands

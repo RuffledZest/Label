@@ -104,6 +104,21 @@ namespace
               arguments ({ { "track_id", text (trackId) }, { "name", text ("The new name.") } }, { "track_id", "name" }) },
             { "delete_track", "Deletes a track and its clips. Deleting a track the user made asks the user first.",
               arguments ({ { "track_id", text (trackId) } }, { "track_id" }) },
+            { "add_folder",
+              "Adds a folder track. Its tracks play through its volume, pan, mute and solo, so one fader turns a whole section up or down. With track_ids, those tracks go into it in that order and it takes the first one's place; otherwise it goes at the end, empty. Folders can't hold folders or buses. Returns its id.",
+              arguments ({ { "name", text ("A name for the folder, such as \"Drums\" or \"Backing vocals\".") },
+                           { "track_ids", object ({ { "type", "array" }, { "items", text (trackId) }, { "description", "Tracks to put in it." } }) } },
+                         {}) },
+            { "move_track",
+              "Moves a track or folder in the track list (the mixer follows). With before_track_id it goes in front of that track, joining its folder if it is in one; with into_folder_id it goes to the end of that folder; with neither it goes to the end of the song, outside any folder.",
+              arguments ({ { "track_id", text (trackId) },
+                           { "before_track_id", text ("The track it goes in front of, from get_song.") },
+                           { "into_folder_id", text ("A folder's id, from get_song.") } },
+                         { "track_id" }) },
+            { "unpack_folder", "Moves a folder's tracks out to where the folder was and removes the folder (its own volume and pan go with it; the tracks and their clips stay).",
+              arguments ({ { "folder_id", text ("The folder's id, from get_song.") } }, { "folder_id" }) },
+            { "set_track_colour", "Sets a track's or folder's colour in the arrangement and the mixer.",
+              arguments ({ { "track_id", text (trackId) }, { "colour", text ("#rrggbb, such as \"#4f9dde\".") } }, { "track_id", "colour" }) },
             { "add_midi_clip", "Adds an empty MIDI clip to an instrument or vocal track. Returns its id; fill it with set_notes.",
               arguments ({ { "track_id", text (trackId) },
                            { "start_beat", number ("Where it starts, in beats from the start of the song (0 = the first beat).") },
@@ -218,6 +233,8 @@ namespace
     {
         juce::String message;
         bool needsConfirmation = false;
+        /** What the user is asked to agree to: { verb: "delete" or "unpack", what }. */
+        juce::var confirm = {};
     };
 
     [[noreturn]] void fail (const juce::String& message)    { throw Failure { message }; }
@@ -377,7 +394,7 @@ namespace
 
                 auto track = object ({ { "id", t["id"] }, { "name", t["name"] }, { "kind", t["kind"] },
                                        { "volume_db", round3 ((double) t["volumeDb"]) }, { "pan", round3 ((double) t["pan"]) },
-                                       { "mute", t["mute"] }, { "solo", t["solo"] },
+                                       { "mute", t["mute"] }, { "solo", t["solo"] }, { "colour", t["colour"] },
                                        { "plugins", summarisePlugins (t["plugins"]) }, { "sends", sends }, { "clips", clips } });
 
                 if (const auto& vocal = t["vocal"]; vocal.isObject())
@@ -552,6 +569,8 @@ juce::var ToolRunner::run (const juce::String& tool, const juce::var& args)
         auto out = object ({ { "ok", false }, { "error", f.message } });
         if (f.needsConfirmation)
             out.getDynamicObject()->setProperty ("needsConfirmation", true);
+        if (f.confirm.isObject())
+            out.getDynamicObject()->setProperty ("confirm", f.confirm);
         return out;
     }
 }
@@ -559,12 +578,16 @@ juce::var ToolRunner::run (const juce::String& tool, const juce::var& args)
 juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& args)
 {
     const auto ok = [] (std::initializer_list<Field> fields = {}) { return object (fields); };
-    const auto mayDelete = [this] (const juce::String& id, const juce::String& what)
+    // The user's own work (not made this turn) changes only with their OK. verb: what the
+    // question asks ("delete", or "unpack" for a folder whose tracks stay).
+    const auto mayChange = [this] (const juce::String& id, const juce::String& what, const juce::String& verb)
     {
         if (madeIds.contains (id) || (confirmDelete != nullptr && confirmDelete (what)))
             return;
-        throw Failure { "The user didn't agree to delete " + what + ".", confirmDelete == nullptr };
+        throw Failure { "The user didn't agree to " + verb + " " + what + ".", confirmDelete == nullptr,
+                        object ({ { "verb", verb }, { "what", what } }) };
     };
+    const auto mayDelete = [&] (const juce::String& id, const juce::String& what) { mayChange (id, what, "delete"); };
 
     if (tool == "get_song")
         return summariseSong (state());
@@ -755,6 +778,84 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
 
         mayDelete (track["id"].toString(), what);
         call (object ({ { "type", "track.delete" }, { "id", track["id"] } }));
+        return ok();
+    }
+
+    // Folders and track order (arranging step 4).
+    const auto needFolder = [] (const juce::var& song, const juce::String& id)
+    {
+        const auto folder = findTrack (song, id);
+        if (folder["kind"].toString() != "folder")
+            fail ("\"" + folder["name"].toString() + "\" isn't a folder. Folders have kind \"folder\" in get_song.");
+        return folder;
+    };
+
+    if (tool == "add_folder")
+    {
+        const auto song = state();
+        juce::Array<juce::var> ids;
+
+        // null counts as not given (some providers send null for unused optional fields).
+        if (args.hasProperty ("track_ids") && ! args["track_ids"].isVoid())
+        {
+            auto* list = args["track_ids"].getArray();
+            if (list == nullptr)
+                fail ("\"track_ids\" is a list of track ids.");
+            for (const auto& id : *list)
+            {
+                const auto track = findTrack (song, id.toString());
+                if (track["kind"].toString() == "folder")
+                    fail ("A folder can't go inside another folder.");
+                ids.addIfNotAlreadyThere (track["id"]);
+            }
+        }
+
+        auto command = object ({ { "type", "track.add" }, { "kind", "folder" } });
+        if (! ids.isEmpty())
+            command.getDynamicObject()->setProperty ("tracks", ids);
+
+        const auto id = call (command)["id"].toString();
+        madeIds.add (id);
+
+        if (args["name"].isString() && args["name"].toString().trim().isNotEmpty())
+            call (object ({ { "type", "track.rename" }, { "id", id }, { "name", args["name"].toString().trim() } }));
+
+        return ok ({ { "folder_id", id } });
+    }
+
+    if (tool == "move_track")
+    {
+        const auto song = state();
+        const auto track = findTrack (song, needText (args, "track_id"));
+        const auto before = args["before_track_id"].toString().trim();
+        const auto into = args["into_folder_id"].toString().trim();
+
+        if (before.isNotEmpty() && into.isNotEmpty())
+            fail ("Give before_track_id or into_folder_id, not both.");
+
+        auto command = object ({ { "type", "track.move" }, { "id", track["id"] }, { "before", "" } });
+        if (before.isNotEmpty())
+            command.getDynamicObject()->setProperty ("before", findTrack (song, before)["id"]);
+        if (into.isNotEmpty())
+            command.getDynamicObject()->setProperty ("into", needFolder (song, into)["id"]);
+
+        call (command);
+        return ok();
+    }
+
+    if (tool == "unpack_folder")
+    {
+        const auto folder = needFolder (state(), needText (args, "folder_id"));
+        // The tracks stay; only the folder (and its fader) goes: ask first if it's the user's.
+        mayChange (folder["id"].toString(), "the folder \"" + folder["name"].toString() + "\" (its tracks stay)", "unpack");
+        call (object ({ { "type", "folder.unpack" }, { "id", folder["id"] } }));
+        return ok();
+    }
+
+    if (tool == "set_track_colour")
+    {
+        const auto track = findTrack (state(), needText (args, "track_id"));
+        call (object ({ { "type", "track.setColour" }, { "id", track["id"] }, { "colour", needText (args, "colour") } }));
         return ok();
     }
 

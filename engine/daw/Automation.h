@@ -23,7 +23,8 @@
 
     The master channel has lanes too (its volume, pan and built-in effects), drawn and played
     but not recorded live: Tracktion keeps the master's volume and effects outside any track, so
-    no track mode applies to them.
+    no track mode applies to them. Folder tracks (arranging step 4b) have lanes for their volume
+    and pan the same way: drawn and played, not recorded live (a folder has no automation mode).
 
     Not yet: third-party (VST3) plugin parameters, and automation that moves with clips.
 */
@@ -44,6 +45,9 @@ juce::Array<te::AutomatableParameter*> parametersOf (te::AudioTrack&);
 /** The master's parameters that can have a lane: volume, pan, then its built-in effects. */
 juce::Array<te::AutomatableParameter*> masterParameters (te::Edit&);
 
+/** A folder's parameters that can have a lane: its volume and pan. */
+juce::Array<te::AutomatableParameter*> folderParameters (te::FolderTrack&);
+
 /** { mode, volume, pan, lanes: [{ key, name, kind, min, max, value, shown, points }] }: the
     keys of the track's volume and pan, and the lanes that are open or have points, open ones
     first in the order they were opened. */
@@ -52,15 +56,19 @@ juce::var describe (te::AudioTrack&);
 /** The same for the master (mode is always "read": its lanes are drawn, not recorded). */
 juce::var describeMaster (te::Edit&);
 
+/** The same for a folder (mode is always "read", as for the master). */
+juce::var describeFolder (te::FolderTrack&);
+
 /** Replaces a curve's points (flat [seconds, value, curve, ...]); values are clamped to the
     parameter's range, points sorted by time. Returns false for malformed input. */
 bool setPoints (te::AutomatableParameter&, const juce::var& flatPoints, juce::UndoManager*);
 
 juce::var pointsOf (te::AutomatableParameter&);
 
-/** Opens or closes a lane. Opening one `instead` of an open lane puts it in that lane's place. */
-void setShown (te::AudioTrack&, const juce::String& key, bool shown, const juce::String& instead = {});
-juce::StringArray shownLanes (te::AudioTrack&);
+/** Opens or closes a lane of a track or folder. Opening one `instead` of an open lane puts it in
+    that lane's place. */
+void setShown (te::Track&, const juce::String& key, bool shown, const juce::String& instead = {});
+juce::StringArray shownLanes (te::Track&);
 /** Takes the shown-lanes list off a copy of a track's state (it names lanes by this song's ids). */
 void forgetLanes (juce::ValueTree trackState);
 

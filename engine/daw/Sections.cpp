@@ -46,12 +46,14 @@ namespace
         return out;
     }
 
-    /** Every parameter that can have a curve: the tracks' and the master's. */
+    /** Every parameter that can have a curve: the tracks', the folders' and the master's. */
     juce::Array<te::AutomatableParameter*> parametersOf (te::Edit& edit)
     {
         juce::Array<te::AutomatableParameter*> out;
         for (auto* track : te::getAudioTracks (edit))
             out.addArray (automation::parametersOf (*track));
+        for (auto* folder : te::getTracksOfType<te::FolderTrack> (edit, true))
+            out.addArray (automation::folderParameters (*folder));
         out.addArray (automation::masterParameters (edit));
         return out;
     }
