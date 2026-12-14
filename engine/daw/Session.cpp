@@ -2510,6 +2510,25 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (ok());
         }
 
+        if (type == "plugin.move")
+        {
+            // { id, target (a track or bus id), index (among its effects slots, as listed),
+            //   copy? }: a drag in the mixer, within a strip or onto another (Alt: a copy).
+            auto* dest = findTrack (c["target"]);
+
+            if (dest == nullptr)
+                return reply (fail ("That track no longer exists."));
+
+            const auto copy = (bool) c["copy"];
+            beginEdit ((copy ? "Copy " : "Move ") + name);
+            auto* placed = instruments::placeUserPlugin (*plugin, *dest, (int) number (c["index"], 0.0), copy);
+
+            if (placed == nullptr)
+                return reply (fail (name + " is the track's sound: it stays first."));
+
+            return reply (ok ({ { "id", placed->itemID.toString() } }));
+        }
+
         if (type == "plugin.setEnabled")
         {
             beginEdit ((bool) c["on"] ? "Turn On " + name : "Bypass " + name);

@@ -40,4 +40,14 @@ juce::Array<te::Plugin*> userPlugins (te::AudioTrack&);
 /** Inserts a user plugin after the existing user plugins (before volume/pan). */
 void appendUserPlugin (te::AudioTrack&, const te::Plugin::Ptr&);
 
+/** Moves an effect to `index` among `dest`'s user plugins (counted without the moved one), or
+    with `copy` puts a copy of it there: its settings, not its automation, which stays with the
+    original. The same track or another; a move keeps the plugin itself (a third-party plugin
+    isn't reloaded) and its automation goes with it. The index is kept after the track's
+    instrument and before its fader section (pre-fader sends, volume/pan). Recorded in the edit's
+    undo history, in whatever step is open.
+    Returns the plugin now there, or nullptr when an instrument or a voice was asked to move
+    (they're the track's sound and stay first). */
+te::Plugin* placeUserPlugin (te::Plugin&, te::AudioTrack& dest, int index, bool copy);
+
 } // namespace label::instruments

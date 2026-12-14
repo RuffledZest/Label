@@ -267,6 +267,9 @@ export type Command =
   /** Removes a plugin from the list (songs using it are untouched). */
   | { type: "plugins.forget"; id: string }
   | { type: "plugin.remove"; id: Id }
+  /** Moves an effect to `index` among a track's or bus's slots (as listed, without the moved one;
+      kept after the instrument), or puts a copy there. One undo step. */
+  | { type: "plugin.move"; id: Id; target: Id; index: number; copy?: boolean }
   | { type: "plugin.setEnabled"; id: Id; on: boolean }
   | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
@@ -560,6 +563,8 @@ export type PluginState = {
   type: string;
   name: string;
   enabled: boolean;
+  /** The track's instrument (its sound): listed first, and it stays there. */
+  instrument?: boolean;
   external: boolean;
   isolated?: boolean;
   crashed?: boolean;
@@ -873,6 +878,7 @@ export type Replies = {
   "track.add": { id: Id };
   "send.add": { id: Id; busId: Id };
   "plugin.add": { id: Id };
+  "plugin.move": { id: Id };
   "plugins.list": { plugins: KnownPlugin[]; scanning: boolean; skipped: SkippedPlugin[] };
   "plugins.scan": { count: number; plugins: KnownPlugin[]; skipped: SkippedPlugin[]; newlySkipped: SkippedPlugin[] };
   "plugins.addFolder": { folder?: string; cancelled?: boolean };

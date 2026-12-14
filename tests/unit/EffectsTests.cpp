@@ -121,3 +121,132 @@ TEST_CASE ("master and track effects, with their settings, survive save and reop
     CHECK_FALSE (plugins[0]->isEnabled());
     CHECK (plugins[0]->getAutomatableParameters()[0]->getCurrentValue() == doctest::Approx (delayValue));
 }
+
+namespace
+{
+    /** An instrument track (synth, EQ, Reverb, Delay) and an empty audio track, history cleared. */
+    struct InsertsSong
+    {
+        std::unique_ptr<Project> song = Project::createUntitled (engine());
+        te::AudioTrack* keys = nullptr;
+        te::AudioTrack* other = nullptr;
+        te::Plugin::Ptr synth, eq, reverb, delay;
+
+        InsertsSong()
+        {
+            auto& edit = song->getEdit();
+            keys = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
+            instruments::setKind (*keys, "instrument");
+            synth = instruments::create (edit, instruments::presets()[0].id);
+            instruments::appendUserPlugin (*keys, synth);
+
+            const auto add = [&] (te::Plugin::Ptr& plugin, const char* type)
+            {
+                plugin = effects::create (edit, type);
+                REQUIRE (plugin != nullptr);
+                instruments::appendUserPlugin (*keys, plugin);
+            };
+            add (eq, "eq");
+            add (reverb, "reverb");
+            add (delay, "delay");
+
+            other = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (500); // let Tracktion settle
+            edit.getUndoManager().clearUndoHistory();
+        }
+
+        juce::StringArray order (te::AudioTrack& track) const
+        {
+            juce::StringArray names;
+            for (auto* p : instruments::userPlugins (track))
+                names.add (p == synth.get() ? "synth" : p == eq.get() ? "eq" : p == reverb.get() ? "reverb" : p == delay.get() ? "delay" : p->getName());
+            return names;
+        }
+
+        /** True if every user plugin comes before the track's own volume/pan. */
+        static bool insertsBeforeFader (te::AudioTrack& track)
+        {
+            const auto fader = track.pluginList.indexOf (track.getVolumePlugin());
+            for (auto* p : instruments::userPlugins (track))
+                if (track.pluginList.indexOf (p) > fader)
+                    return false;
+            return true;
+        }
+    };
+}
+
+TEST_CASE ("inserts: an effect moves within its track, after the instrument, in one undo step")
+{
+    InsertsSong s;
+    auto& um = s.song->getEdit().getUndoManager();
+
+    um.beginNewTransaction ("Move Delay");
+    CHECK (instruments::placeUserPlugin (*s.delay, *s.keys, 1, false) == s.delay.get()); // the same plugin, not a reload
+    CHECK (s.order (*s.keys).joinIntoString (",") == "synth,delay,eq,reverb");
+
+    um.beginNewTransaction ("Move EQ");
+    instruments::placeUserPlugin (*s.eq, *s.keys, 99, false); // past the end: last
+    CHECK (s.order (*s.keys).joinIntoString (",") == "synth,delay,reverb,eq");
+
+    um.beginNewTransaction ("Move Reverb");
+    instruments::placeUserPlugin (*s.reverb, *s.keys, 0, false); // above the instrument: just after it
+    CHECK (s.order (*s.keys).joinIntoString (",") == "synth,reverb,delay,eq");
+    CHECK (InsertsSong::insertsBeforeFader (*s.keys));
+
+    um.undo();
+    CHECK (s.order (*s.keys).joinIntoString (",") == "synth,delay,reverb,eq");
+    um.undo();
+    um.undo();
+    CHECK (s.order (*s.keys).joinIntoString (",") == "synth,eq,reverb,delay");
+
+    // The instrument is the track's sound: it doesn't move.
+    CHECK (instruments::placeUserPlugin (*s.synth, *s.keys, 2, false) == nullptr);
+    CHECK (instruments::placeUserPlugin (*s.synth, *s.other, 0, true) == nullptr);
+}
+
+TEST_CASE ("inserts: an effect moves to another track with its automation; a copy takes its settings, not its automation")
+{
+    InsertsSong s;
+    auto& edit = s.song->getEdit();
+    auto& um = edit.getUndoManager();
+    auto* gain = s.eq->getAutomatableParameters()[0];
+    gain->getCurve().addPoint (tracktion::TimePosition::fromSeconds (0.0), gain->getValueRange().getStart(), 0.0f, nullptr);
+    gain->getCurve().addPoint (tracktion::TimePosition::fromSeconds (1.0), gain->getValueRange().getEnd(), 0.0f, nullptr);
+    um.clearUndoHistory();
+
+    um.beginNewTransaction ("Move EQ");
+    REQUIRE (instruments::placeUserPlugin (*s.eq, *s.other, 0, false) == s.eq.get());
+    CHECK (s.order (*s.keys).joinIntoString (",") == "synth,reverb,delay");
+    CHECK (s.order (*s.other).joinIntoString (",") == "eq");
+    CHECK (s.eq->getOwnerTrack() == s.other);
+    CHECK (gain->getCurve().getNumPoints() == 2);
+    CHECK (InsertsSong::insertsBeforeFader (*s.other));
+
+    um.undo();
+    CHECK (s.order (*s.keys).joinIntoString (",") == "synth,eq,reverb,delay");
+    CHECK (instruments::userPlugins (*s.other).isEmpty());
+
+    // A copy: new ids, the same settings, no curves; the original stays where it is.
+    s.reverb->getAutomatableParameters()[0]->setParameter (0.25f, juce::sendNotificationSync);
+    um.beginNewTransaction ("Copy EQ");
+    auto* copy = instruments::placeUserPlugin (*s.eq, *s.other, 0, true);
+    REQUIRE (copy != nullptr);
+    CHECK (copy != s.eq.get());
+    CHECK (copy->itemID != s.eq->itemID);
+    CHECK (copy->getPluginType() == s.eq->getPluginType());
+    CHECK (copy->getAutomatableParameters()[0]->getCurve().getNumPoints() == 0);
+    CHECK (gain->getCurve().getNumPoints() == 2);
+    CHECK (s.order (*s.keys).joinIntoString (",") == "synth,eq,reverb,delay");
+
+    um.beginNewTransaction ("Copy Reverb");
+    auto* reverbCopy = instruments::placeUserPlugin (*s.reverb, *s.keys, 1, true); // a copy on its own track
+    REQUIRE (reverbCopy != nullptr);
+    CHECK (reverbCopy->getAutomatableParameters()[0]->getCurrentValue() == doctest::Approx (0.25f));
+    CHECK (instruments::userPlugins (*s.keys).size() == 5);
+    CHECK (instruments::userPlugins (*s.keys)[1] == reverbCopy);
+
+    um.undo();
+    um.undo();
+    CHECK (instruments::userPlugins (*s.other).isEmpty());
+    CHECK (instruments::userPlugins (*s.keys).size() == 4);
+}
