@@ -339,6 +339,7 @@ private:
     std::unique_ptr<ai::AgentPipe> agentPipe;
     static juce::File mcpHelper();
     bool wasPlaying = false;
+    bool lastTickShowedLoudness = false; // momentary or short-term had a value at the last tick
     /** The position the last tick showed: a stopped playhead moved by anyone but the UI (the AI,
         LabelMCP) gets one tick, so the UI shows it there. */
     double lastTickPosition = -1.0;

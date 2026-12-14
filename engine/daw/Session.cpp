@@ -5445,11 +5445,13 @@ juce::var Session::tick()
     const auto moved = std::abs (position - lastTickPosition) > 1.0e-6;
 
     // Momentary and short-term loudness fall for up to 3 s after the sound stops: keep ticking
-    // until they're gone, so the readout doesn't keep the last values it was sent.
+    // until they're gone, and once more after (the tick that says so), so the readout doesn't
+    // keep the last values it was sent.
     auto& loudness = daw.getLoudnessMeter();
-    const auto loudnessFalling = loudness.momentary().has_value() || loudness.shortTerm().has_value();
+    const auto loudnessShowing = loudness.momentary().has_value() || loudness.shortTerm().has_value();
+    const auto loudnessWasShowing = std::exchange (lastTickShowedLoudness, loudnessShowing);
 
-    if (! playing && ! wasPlaying && ! audible && ! midiIn && recordingTakes.empty() && ! moved && ! loudnessFalling)
+    if (! playing && ! wasPlaying && ! audible && ! midiIn && recordingTakes.empty() && ! moved && ! loudnessShowing && ! loudnessWasShowing)
         return {};
 
     lastTickPosition = position;

@@ -106,6 +106,8 @@ await app.evaluate(`window.__ticks = []; window.__JUCE__.backend.addEventListene
 await app.send({ type: "transport.seek", time: 0 });
 await app.send({ type: "transport.play" });
 await sleep(1000);
+// Momentary loudness needs 0.4 s of sound, and a first run after a build can start playing late.
+for (let i = 0; i < 30 && !(await app.evaluate("window.__ticks.some((tk) => tk.loudness?.momentary != null)")); i++) await sleep(100);
 await app.send({ type: "transport.stop" });
 const ticks = await app.evaluate("window.__ticks");
 const trackPeak = Math.max(-100, ...ticks.map((tk) => Math.max(...(tk.levels?.[t.id] ?? [-100]))));
@@ -117,9 +119,10 @@ const lastLoud = loudTicks.slice(-1)[0]?.loudness;
 check("ticks carry live loudness while playing", !!lastLoud && lastLoud.momentary > -40 && lastLoud.integrated !== null && lastLoud.truePeak !== null, JSON.stringify(lastLoud));
 const readout = await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`);
 check("the master strip shows the integrated loudness", /^-?\d+\.\d LUFS$/.test(readout.trim()), readout);
-// Momentary and short-term fall away after the stop (up to 3 s), and the readout follows.
+// Momentary and short-term fall away after the stop (short-term once the sound has left its 3 s
+// window, after any effect's tail), and the readout follows.
 const msText = () => app.evaluate(`document.querySelector(".strip-master .loudness .loudness-row")?.textContent ?? ""`);
-for (let i = 0; i < 50 && (await msText()) !== "M –S –"; i++) await sleep(100);
+for (let i = 0; i < 100 && (await msText()) !== "M –S –"; i++) await sleep(100);
 check("after a stop, M and S clear", (await msText()) === "M –S –", await msText());
 await click(await box(`document.querySelector(".strip-master .loudness")`));
 check("clicking it starts the integrated loudness again", (await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`)).startsWith("–"));
