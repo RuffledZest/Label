@@ -126,6 +126,28 @@ const ticks = await app.evaluate("window.__ticks");
 const loud = Math.max(-100, ...ticks.map((t) => Math.max(...t.peakDb)));
 check("playback and meters still work after an export", ticks.filter((t) => t.playing).length > 10 && loud > -40, `ticks=${ticks.length} peak=${loud.toFixed(1)}`);
 
+// Stems by folder: a folder's two tracks make one file, named after it; a track outside gets its own.
+await app.send({ type: "project.new", discardChanges: true });
+const inFolder = [];
+for (const pitch of [60, 64, 67]) {
+  const tr = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+  const cl = await app.send({ type: "clip.addMidi", trackId: tr.id, start: 0, length: 2 });
+  await app.send({ type: "clip.setNotes", id: cl.id, notes: [{ pitch, start: 0, length: 2, velocity: 100 }] });
+  inFolder.push(tr.id);
+}
+const outside = inFolder.pop();
+await app.send({ type: "track.rename", id: outside, name: "Lead" });
+const folderTrack = await app.send({ type: "track.add", kind: "folder", tracks: inFolder });
+await app.send({ type: "track.rename", id: folderTrack.id, name: "Chords" });
+const folderDir = path.join(scratch, "Folder Stems");
+fs.rmSync(folderDir, { recursive: true, force: true });
+const byFolder = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: folderDir, what: "folderStems" });
+const folderNames = (byFolder.files ?? []).map((f) => f.name).sort();
+check("stems by folder: one file for the folder's tracks, one for the track outside", byFolder.ok && folderNames.join() === "Chords,Lead" && fs.readdirSync(folderDir).length === 2,
+  JSON.stringify(byFolder.files?.map((f) => f.name) ?? byFolder));
+const levels = Object.fromEntries((byFolder.files ?? []).map((f) => [f.name, f.lufs]));
+check("…the folder's stem holds both its tracks (louder than one alone)", levels.Chords > levels.Lead + 1.5, JSON.stringify(levels));
+
 // Nothing to export in an empty song.
 await app.send({ type: "project.new", discardChanges: true });
 const empty = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: path.join(scratch, "empty.wav") });

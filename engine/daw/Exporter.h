@@ -43,6 +43,9 @@ public:
             sound (its effects, volume, pan and automation; not its sends); a bus's stem is what
             the tracks send it, through its effects. The master's effects aren't on stems. */
         bool stems = false;
+        /** Stems by folder: a folder's tracks make one stem, through its fader and pan, named after
+            it; tracks outside folders and buses still get their own. */
+        bool stemsByFolder = false;
     };
 
     /** What was written: one entry per file. Loudness values are null when the file is
