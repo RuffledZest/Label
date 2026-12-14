@@ -51,7 +51,9 @@ export type Command =
       and sampleRate must be 44100 or 48000. */
   | { type: "project.export"; format: "wav" | "flac" | "mp3"; bitDepth: number; sampleRate: number; path?: string;
       mp3Kbps?: number;
-      what?: "song" | "range" | "stems"; loudness?: number; truePeak?: number }
+      /** stems: a file per track and bus; folderStems: a file per folder (its tracks together),
+          per track outside folders, and per bus. */
+      what?: "song" | "range" | "stems" | "folderStems"; loudness?: number; truePeak?: number }
   | { type: "project.cancelExport" }
   /** Shows a file in Explorer. */
   | { type: "app.reveal"; path: string }
@@ -303,7 +305,8 @@ export type Command =
   /** Replaces a lane's points (flat [seconds, value, curve, ...]); one undo step named by `action`. */
   | { type: "automation.setPoints"; key: string; points: number[]; action?: string }
   /** Opens or closes a lane under its track (a view: not undoable). With `replace` (an open lane's
-      key), the lane opens in that one's place and it closes. trackId "master": the master's lanes. */
+      key), the lane opens in that one's place and it closes. trackId "master": the master's lanes;
+      a folder's id: its volume and pan lanes. */
   | { type: "automation.show"; trackId: Id; key: string; on: boolean; replace?: string }
   /** How the track's controls write automation while playing. */
   | { type: "automation.setMode"; trackId: Id; mode: AutomationMode }
@@ -933,8 +936,9 @@ export type Events = {
   "ai.text": { text: string };
   /** A tool the assistant used, and how it went. */
   "ai.tool": { name: string; args: Record<string, unknown>; ok: boolean; error?: string };
-  /** The assistant wants to delete the user's own work: answer with ai.confirm. */
-  "ai.confirm": { id: number; question: string };
+  /** The assistant wants to delete (or unpack) the user's own work: answer with ai.confirm.
+      action: the yes button's label ("Delete", "Unpack"). */
+  "ai.confirm": { id: number; question: string; action?: string };
   "ai.done": { error?: string; stopped?: boolean; refused?: boolean };
   "ai.busy": { busy: boolean };
   /** The AI got Label's summary of the chat instead of the whole of it (shown before the current request). */

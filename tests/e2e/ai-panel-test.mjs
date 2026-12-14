@@ -122,6 +122,22 @@ try {
   s = await state();
   check("Delete lets it go ahead", !s.tracks.some((t) => t.id === mine.id));
 
+  // Unpacking the user's folder asks to unpack (its tracks stay), not to delete.
+  const pad = await app.send({ type: "track.add", kind: "instrument", preset: "pad" });
+  const group = await app.send({ type: "track.add", kind: "folder", tracks: [pad.id] });
+  ai.requests.length = 0;
+  ai.script((req, n) => n === 1 ? { calls: [{ name: "unpack_folder", args: { folder_id: group.id } }] } : { text: "Unpacked it." });
+  await typeInto(".assistant-compose textarea", "no folders please");
+  await pressEnter();
+  const askedUnpack = await waitFor(async () => /unpack/.test((await text(".assistant-question")) ?? ""));
+  const buttons = await all(".assistant-question button");
+  check("unpacking the user's folder asks to unpack it, with an Unpack button", askedUnpack && buttons.includes("Unpack") && !buttons.includes("Delete"),
+    `${(await text(".assistant-question")) ?? ""} ${JSON.stringify(buttons)}`);
+  await clickText("Unpack", ".assistant-question");
+  await waitFor(async () => (await text(".assistant-reply:last-child .assistant-text")) === "Unpacked it.");
+  s = await state();
+  check("Unpack lets it go ahead; the track stays", !s.tracks.some((t) => t.id === group.id) && s.tracks.some((t) => t.id === pad.id));
+
   // Stop while the AI is still thinking.
   ai.script(() => ({ stall: true }));
   await typeInto(".assistant-compose textarea", "take your time");

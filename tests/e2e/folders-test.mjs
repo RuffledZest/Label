@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 // Folder tracks (arranging step 4b): + Track > Folder, putting tracks in (the colour bar's menu,
 // Alt+Up/Down, dragging onto the folder's header), the folder's lane overview, collapsing, its
-// fader and mute, its mixer strip, unpacking and deleting with undo, refusals, and save and reopen.
+// fader and mute, its automation lanes, its mixer strip, unpacking and deleting with undo, refusals, and save and reopen.
 // Usage: node folders-test.mjs   (expects the app already running with the DevTools port)
 import fs from "node:fs";
 import path from "node:path";
@@ -206,6 +206,30 @@ check("a track's menu offers New Folder With This Track", await clickMenuItem("N
 await waitFor(async () => (await now()).includes("Folder 2[Vox]"));
 check("…which wraps it where it was", (await now()) === "Drums Folder 1[Keys Bass] Folder 2[Vox] Reverb", await now());
 
+// ---- Folder automation -------------------------------------------------------------------------------
+const folderState = async () => (await state()).tracks.find((t) => t.id === folder);
+const header = `.arrange-headers .track-rows[data-track="${folder}"]`;
+check("a folder's header has the automation button", await app.evaluate(`!!document.querySelector('${header} .toggle-automation')`));
+await app.evaluate(`document.querySelector('${header} .toggle-automation')?.click(); true`);
+await waitFor(async () => (await folderState())?.automation.lanes.some((l) => l.shown));
+const fa = (await folderState())?.automation;
+check("…which opens its Volume lane", fa?.lanes.length === 1 && fa.lanes[0].shown && fa.lanes[0].key === fa.volume, JSON.stringify(fa?.lanes.map((l) => l.name)));
+await waitFor(() => app.evaluate(`!!document.querySelector('${header} .automation-owner')`));
+check("…its lane says Folder where a track's lane has the Read/Touch/Latch/Write choice",
+  (await app.evaluate(`document.querySelector('${header} .automation-owner')?.textContent ?? ""`)) === "Folder" &&
+  !(await app.evaluate(`!!document.querySelector('${header} .automation-mode')`)));
+check("…and the lane is drawn in the arrange view", await app.evaluate(`document.querySelectorAll('.automation-lane').length === 1`));
+await shot(app, "folders-automation-lane");
+const volKey = fa?.volume;
+check("a curve on the folder's volume is taken", (await app.send({ type: "automation.setPoints", key: volKey, points: [0, 0.8, 0, 2, 0.3, 0] })).ok);
+await waitFor(async () => (await folderState())?.automation.lanes[0]?.points.length === 6);
+check("…and shows in the folder's lane", (await folderState())?.automation.lanes[0]?.points.length === 6);
+check("the folder's pan can have a lane too",
+  (await app.send({ type: "automation.show", trackId: folder, key: fa?.pan, on: true })).ok &&
+  (await waitFor(async () => (await folderState())?.automation.lanes.filter((l) => l.shown).length === 2)));
+await app.send({ type: "automation.show", trackId: folder, key: fa?.pan, on: false });
+check("a track's parameter can't be shown on the folder", !(await app.send({ type: "automation.show", trackId: folder, key: (await byName("Keys"))?.automation.volume, on: true })).ok);
+
 // ---- Save and reopen ----------------------------------------------------------------------------------
 await app.send({ type: "folder.setCollapsed", id: folder, on: true });
 const before = await now();
@@ -218,7 +242,12 @@ await app.send({ type: "project.new", discardChanges: true });
 check("opened again", (await app.send({ type: "project.open", path: bundle })).ok);
 await waitFor(async () => (await now()) === before);
 check("…with the same folders and tracks", (await now()) === before, `${await now()} vs ${before}`);
-check("…Folder 1 still collapsed, at -6 dB", (await byName("Folder 1"))?.collapsed === true && Math.abs((await byName("Folder 1")).volumeDb + 6) < 0.05);
+// Its fader is -6 dB as the user set it; the live value follows its volume curve, so read the file.
+check("…Folder 1 still collapsed, its fader saved at -6 dB", (await byName("Folder 1"))?.collapsed === true
+  && Math.abs(json.tracks.find((t) => t.kind === "folder" && t.name === "Folder 1")?.volumeDb + 6) < 0.05);
+const reopened = (await byName("Folder 1"))?.automation;
+check("…with Folder 1's volume curve and open lane", reopened?.lanes.length === 1 && reopened.lanes[0].shown && reopened.lanes[0].points.length === 6, JSON.stringify(reopened?.lanes));
+check("project.json keeps the folder's lane", json.tracks.find((t) => t.kind === "folder" && t.name === "Folder 1")?.automation?.lanes?.[0]?.target === "volume");
 
 const stray = await notices();
 check("no error notices along the way", !/couldn't|error/i.test(stray), stray);

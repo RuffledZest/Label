@@ -205,17 +205,26 @@
   position: absolute;
   cursor: crosshair;
   touch-action: none;
-  /* Bars, beats, grid steps (vertical) and semitone rows (horizontal), drawn by the browser. */
+  /* Beats, grid steps (vertical) and semitone rows (horizontal), drawn by the browser. Bar lines
+     are elements (.pr-bar-line): they are the song's bars, which can change length. */
   background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.11) 1px, transparent 1px),
     linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
     linear-gradient(to right, rgb(255 255 255 / 0.025) 1px, transparent 1px),
     linear-gradient(to bottom, rgb(255 255 255 / 0.03) 1px, transparent 1px);
   background-size:
-    var(--bar) 100%,
     var(--beat) 100%,
     var(--step) 100%,
     100% var(--row);
+}
+
+.pr-bar-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgb(255 255 255 / 0.11);
+  pointer-events: none;
 }
 
 /* Darker rows for black keys, so pitch is readable without looking at the keyboard. */

@@ -321,6 +321,16 @@ namespace
         if (folders::isCollapsed (folder))
             set (t, "collapsed", true);
 
+        // Its volume and pan lanes, as the master's (optional; older builds play the folder at its
+        // fader's level).
+        if (const auto lanes = writeLanes (folder.edit, automation::folderParameters (folder), automation::shownLanes (folder), {});
+            ! lanes.isEmpty())
+        {
+            auto a = object();
+            set (a, "lanes", lanes);
+            set (t, "automation", a);
+        }
+
         return t;
     }
 
@@ -815,6 +825,21 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 }
 
                 folders::setCollapsed (*folder, flag (t, "collapsed", false));
+
+                if (auto* lanes = t["automation"]["lanes"].getArray())
+                {
+                    for (const auto& lane : *lanes)
+                    {
+                        if (auto* param = laneParameter (lane, folders::volumeOf (*folder), nullptr, {}))
+                        {
+                            automation::setPoints (*param, lane["points"], nullptr);
+
+                            if (flag (lane, "shown", false))
+                                automation::setShown (*folder, automation::keyOf (*param), true);
+                        }
+                    }
+                }
+
                 foldersRead[index] = folder;
                 continue;
             }
