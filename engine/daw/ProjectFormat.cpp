@@ -1,5 +1,6 @@
 #include "daw/ProjectFormat.h"
 #include "daw/Automation.h"
+#include "daw/Channel.h"
 #include "daw/ClipEdits.h"
 #include "daw/Controllers.h"
 #include "daw/Folders.h"
@@ -206,6 +207,10 @@ namespace
             {
                 set (lane, "target", p == vp->panParam.get() ? "pan" : "volume");
             }
+            else if (dynamic_cast<ChannelInputPlugin*> (plugin) != nullptr)
+            {
+                set (lane, "target", "trim");
+            }
             else if (auto* send = dynamic_cast<te::AuxSendPlugin*> (plugin))
             {
                 set (lane, "target", "send");
@@ -237,6 +242,10 @@ namespace
 
         if (target == "pan" && vp != nullptr)
             return vp->panParam.get();
+
+        if (target == "trim" && track != nullptr)
+            if (auto* input = channel::ensureInput (*track))
+                return input->trimParam.get();
 
         if (target == "send" && track != nullptr)
             if (auto* send = sends::findSend (*track, (int) number (lane, "bus", -1.0)))
@@ -355,12 +364,23 @@ namespace
             set (t, "language", vocal->getLanguage());
         }
 
+        // Input trim and phase invert (optional since 11; absent = 0 dB, not inverted).
+        if (auto* input = channel::inputOf (track))
+        {
+            if (const auto trim = automation::userValueOf (*input->trimParam); std::abs (trim) > 0.0001f)
+                set (t, "trimDb", trim);
+            if (input->invert.get())
+                set (t, "invert", true);
+        }
+
         juce::Array<juce::var> trackSends;
         for (auto* send : sends::sendsOf (track))
         {
             auto s = object();
             set (s, "bus", send->getBusNumber());
             set (s, "levelDb", te::volumeFaderPositionToDB (automation::userValueOf (*send->gain)));
+            if (channel::isPreFader (*send))
+                set (s, "pre", true); // optional since 11; absent = post-fader
             trackSends.add (s);
         }
         set (t, "sends", trackSends);
@@ -938,7 +958,19 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                     const auto bus = (int) number (s, "bus", -1.0);
 
                     if (bus >= 0 && bus < sends::maxBuses && sends::findSend (*track, bus) == nullptr)
-                        sends::addSend (*track, bus, (float) juce::jlimit (-100.0, 6.0, number (s, "levelDb", 0.0)));
+                        if (auto* send = sends::addSend (*track, bus, (float) juce::jlimit (-100.0, 6.0, number (s, "levelDb", 0.0))))
+                            if (flag (s, "pre", false))
+                                channel::setPreFader (*send, true, nullptr);
+                }
+            }
+
+            if (t.hasProperty ("trimDb") || flag (t, "invert", false))
+            {
+                if (auto* input = channel::ensureInput (*track))
+                {
+                    input->trimParam->setParameter ((float) juce::jlimit ((double) ChannelInputPlugin::minTrimDb, (double) ChannelInputPlugin::maxTrimDb,
+                                                                          number (t, "trimDb", 0.0)), juce::dontSendNotification);
+                    input->invert.setValue (flag (t, "invert", false), nullptr);
                 }
             }
 

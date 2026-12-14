@@ -12,6 +12,7 @@ set(LABEL_ENGINE_SOURCES
     ai/Tools.cpp
     clap/ClapFormat.cpp
     daw/Automation.cpp
+    daw/Channel.cpp
     daw/ClipEdits.cpp
     daw/Effects.cpp
     daw/Exporter.cpp
@@ -39,6 +40,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Tempo.cpp
     daw/TrackOrder.cpp
     daw/Vocals.cpp
+    dsp/ChannelInput.cpp
     dsp/Limiter.cpp
     isolation/IsolatedPlugin.cpp
     isolation/SharedMemory.cpp

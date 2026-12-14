@@ -1,5 +1,6 @@
 #include "daw/Automation.h"
 
+#include "daw/Channel.h"
 #include "daw/Folders.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
@@ -95,6 +96,9 @@ namespace
         if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (plugin))
             return &param == vp->panParam.get() ? "Pan" : "Volume";
 
+        if (dynamic_cast<ChannelInputPlugin*> (plugin) != nullptr)
+            return "Trim";
+
         if (auto* send = dynamic_cast<te::AuxSendPlugin*> (plugin))
         {
             auto* bus = sends::findBus (plugin->edit, send->getBusNumber());
@@ -120,6 +124,10 @@ juce::Array<te::AutomatableParameter*> parametersOf (te::AudioTrack& track)
         params.add (vp->volParam.get());
         params.add (vp->panParam.get());
     }
+
+    // Input trim, once the track has its input stage (daw/Channel).
+    if (auto* input = channel::inputOf (track))
+        params.add (input->trimParam.get());
 
     for (auto* send : sends::sendsOf (track))
         params.add (send->gain.get());
@@ -314,7 +322,10 @@ namespace
 
 juce::var describe (te::AudioTrack& track)
 {
-    return describeLanes (parametersOf (track), shownLanes (track), modeName (modeOf (track)), track.getVolumePlugin());
+    auto described = describeLanes (parametersOf (track), shownLanes (track), modeName (modeOf (track)), track.getVolumePlugin());
+    auto* input = channel::inputOf (track);
+    described.getDynamicObject()->setProperty ("trim", input != nullptr ? keyOf (*input->trimParam) : juce::String());
+    return described;
 }
 
 juce::var describeMaster (te::Edit& edit)

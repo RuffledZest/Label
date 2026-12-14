@@ -1,5 +1,6 @@
 #include "daw/Instruments.h"
 #include "vocal/core/VocalPlugin.h"
+#include "dsp/ChannelInput.h"
 
 namespace label::instruments
 {
@@ -95,7 +96,7 @@ juce::Array<te::Plugin*> userPlugins (te::AudioTrack& track)
     for (auto* plugin : track.pluginList)
         if (dynamic_cast<te::VolumeAndPanPlugin*> (plugin) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (plugin) == nullptr
             && dynamic_cast<te::AuxSendPlugin*> (plugin) == nullptr && dynamic_cast<te::AuxReturnPlugin*> (plugin) == nullptr
-            && dynamic_cast<VocalPlugin*> (plugin) == nullptr)
+            && dynamic_cast<VocalPlugin*> (plugin) == nullptr && dynamic_cast<ChannelInputPlugin*> (plugin) == nullptr)
             result.add (plugin);
 
     return result;
@@ -103,12 +104,14 @@ juce::Array<te::Plugin*> userPlugins (te::AudioTrack& track)
 
 void appendUserPlugin (te::AudioTrack& track, const te::Plugin::Ptr& plugin)
 {
-    // Track plugins run top to bottom; user plugins go before the track's own volume/pan.
+    // Track plugins run top to bottom; user plugins go before the track's own volume/pan, and
+    // before any pre-fader send (which taps the chain's end, after the inserts).
     int index = 0;
 
     for (auto* existing : track.pluginList)
     {
-        if (dynamic_cast<te::VolumeAndPanPlugin*> (existing) != nullptr || dynamic_cast<te::LevelMeterPlugin*> (existing) != nullptr)
+        if (dynamic_cast<te::VolumeAndPanPlugin*> (existing) != nullptr || dynamic_cast<te::LevelMeterPlugin*> (existing) != nullptr
+            || dynamic_cast<te::AuxSendPlugin*> (existing) != nullptr)
             break;
 
         ++index;

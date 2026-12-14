@@ -79,6 +79,7 @@ function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackSta
   // While playing, automated controls follow their curves.
   const liveVolume = useAutomatedValue(automatedLane(track, track.automation.volume));
   const livePan = useAutomatedValue(automatedLane(track, track.automation.pan));
+  const liveTrim = useAutomatedValue(automatedLane(track, track.automation.trim));
   const isFolder = track.kind === "folder";
 
   return (
@@ -97,18 +98,32 @@ function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackSta
         </>
       ) : (
         <>
-      <label className="strip-automation" data-mode={track.automation.mode} title="Automation: Read plays the curves; Touch, Latch and Write record the controls you move while playing">
-        <span className="sr-only">Automation mode for {track.name}</span>
-        <select
-          value={track.automation.mode}
-          onChange={(e) => send({ type: "automation.setMode", trackId: track.id, mode: e.target.value as AutomationMode }).then((r) => !r.ok && inserts.onNotice(r.error))}
-        >
-          <option value="read">Read</option>
-          <option value="touch">Touch</option>
-          <option value="latch">Latch</option>
-          <option value="write">Write</option>
-        </select>
-      </label>
+      <div className="strip-input">
+        <label className="strip-automation" data-mode={track.automation.mode} title="Automation: Read plays the curves; Touch, Latch and Write record the controls you move while playing">
+          <span className="sr-only">Automation mode for {track.name}</span>
+          <select
+            value={track.automation.mode}
+            onChange={(e) => send({ type: "automation.setMode", trackId: track.id, mode: e.target.value as AutomationMode }).then((r) => !r.ok && inserts.onNotice(r.error))}
+          >
+            <option value="read">Read</option>
+            <option value="touch">Touch</option>
+            <option value="latch">Latch</option>
+            <option value="write">Write</option>
+          </select>
+        </label>
+        {/* Input trim, before the inserts (double-click: 0 dB). */}
+        <div className="strip-trim" title="Input trim: the level going into the effects (double-click for 0 dB)">
+          <Knob
+            label={`Input trim for ${track.name}`}
+            value={liveTrim ?? track.trimDb ?? 0}
+            min={-24}
+            max={24}
+            reset={0}
+            format={formatTrim}
+            onChange={(db, gesture) => send({ type: "track.setTrim", id: track.id, db, gesture })}
+          />
+        </div>
+      </div>
 
       <Inserts slots={track.plugins} target={track.id} {...inserts} />
 
@@ -156,10 +171,24 @@ function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackSta
         >
           S
         </button>
+        {!isFolder && (
+          <button
+            type="button"
+            className="toggle toggle-invert"
+            aria-pressed={!!track.invert}
+            aria-label={`Invert the phase of ${track.name}`}
+            title="Phase invert: flips the track's waveform (for a mic that cancels another)"
+            onClick={() => send({ type: "track.setInvert", id: track.id, on: !track.invert }).then((r) => !r.ok && inserts.onNotice(r.error))}
+          >
+            Ø
+          </button>
+        )}
       </div>
     </div>
   );
 }
+
+const formatTrim = (db: number) => (Math.abs(db) < 0.05 ? "0 dB" : `${db > 0 ? "+" : ""}${db.toFixed(1)} dB`);
 
 function MasterStrip({ project, inserts }: { project: ProjectState; inserts: InsertProps }) {
   const master = masterOwner(project);
@@ -250,7 +279,7 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice }: { slots:
   );
 }
 
-/** Post-fader sends: one row per bus this track feeds, plus a menu to add more. */
+/** Sends: one row per bus this track feeds (post-fader unless switched to Pre), plus a menu to add more. */
 function Sends({ track, buses, onNotice }: { track: TrackState; buses: TrackState[]; onNotice: (m: string) => void }) {
   const fed = new Set(track.sends.map((s) => s.busId));
   const report = (r: { ok: boolean; error?: string }) => !r.ok && r.error && onNotice(r.error);
@@ -293,6 +322,16 @@ function SendRow({ send: s, track, busName, trackName }: { send: SendState; trac
           {busName}
         </span>
         <span className="send-value">{formatDb(shown)}</span>
+        <button
+          type="button"
+          className="send-pre"
+          aria-pressed={s.pre}
+          aria-label={`Send to ${busName} before the fader`}
+          title={s.pre ? "Pre-fader: the fader doesn't change what this sends (click for post-fader)" : "Post-fader: the fader turns this send down too (click for pre-fader)"}
+          onClick={() => send({ type: "send.setPre", id: s.id, on: !s.pre })}
+        >
+          Pre
+        </button>
         <button type="button" className="insert-remove send-remove" aria-label={`Remove the send to ${busName}`} title="Remove" onClick={() => send({ type: "send.remove", id: s.id })}>
           ×
         </button>
