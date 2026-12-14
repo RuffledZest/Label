@@ -150,8 +150,8 @@ decisions at the end were taken on 12 Dec 2026.
    them ("Template: name") and adds a copy with new ids at the end, one undo step. Folders and
    buses can't be saved. trackTemplate.list / save (code "exists" unless overwrite) / delete;
    track.add { template }. Replacing a song template writes the new one aside and swaps it in
-   (templates::replaceBundle). Not yet: deleting a track template from the app (only
-   trackTemplate.delete, or the file).*
+   (templates::replaceBundle). + Track → Track Templates… (once there are some) lists them: click
+   one to add it, Delete… asks, then removes it.*
    *7c built 13 Dec (branch pc/arrange-keys, ui/src/keys): Settings → Shortcuts lists every
    app-wide command (keys/keymap.ts: id, group, default keys, needs a selection, repeats) with its
    keys; Change waits for the next key press, a key in use says which command has it and moves
