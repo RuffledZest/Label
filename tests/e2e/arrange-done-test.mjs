@@ -79,8 +79,8 @@ await must({ type: "marker.add", beat: 16, name: "Chorus", colour: "red" });
 await must({ type: "marker.add", beat: 32, name: "Outro" });
 
 // Guitar: take 1 from 0 s, take 2 over its last 2 s (6 s to 16 s): the overlap is a crossfade comp.
-const s0 = await state();
-const guitarId = s0.tracks.find((t) => t.kind === "audio")?.id;
+// A new song has no tracks: the guitar track comes first.
+const guitarId = (await must({ type: "track.add", kind: "audio" })).id;
 const first = await must({ type: "project.import", paths: [takeA], trackId: guitarId, start: 0 });
 const second = await must({ type: "project.import", paths: [takeB], trackId: guitarId, start: 6 });
 const [clipA] = first.clipIds ?? [];
@@ -95,7 +95,8 @@ await must({ type: "clip.setGain", id: clipB, gainDb: 2 });
 // Keys: a MIDI part over the Verse with a mod-wheel lane.
 const keys = await must({ type: "track.add", kind: "instrument", preset: "keys" });
 await must({ type: "track.rename", id: keys.id, name: "Keys" });
-const midi = await must({ type: "clip.addMidi", trackId: keys.id, start: 0, length: 8 });
+// From bar 2: the song opens with the guitar alone, on its fade-in.
+const midi = await must({ type: "clip.addMidi", trackId: keys.id, start: 2, length: 8 });
 const notes = [0, 4, 8, 12].map((beat, i) => ({ pitch: [60, 64, 67, 72][i], start: beat, length: 3.5, velocity: 100 }));
 await must({ type: "clip.setNotes", id: midi.id, notes });
 await must({ type: "clip.setControllers", id: midi.id, lane: "cc1", points: [0, 0, 8, 64, 15, 127] });
@@ -171,9 +172,23 @@ const after = await exportOnce("after.wav");
 check("it exports again", !!after);
 if (before && after) {
   check("…the same length", after.samples.length === before.samples.length, `${before.samples.length} vs ${after.samples.length}`);
-  let worst = 0;
-  for (let i = 0; i < Math.min(before.samples.length, after.samples.length); i++) worst = Math.max(worst, Math.abs(before.samples[i] - after.samples[i]));
-  check("…and the same sound (sample for sample, within 1e-4)", worst < 1e-4, `largest difference ${worst.toExponential(2)}`);
+  // The same sound, but not sample for sample: Tracktion's synth oscillators start at a random
+  // phase on every render. Loudness in 100 ms windows doesn't depend on that, and a lost clip,
+  // fade, gain or note would show in it.
+  const windowRms = ({ samples, rate, channels }) => {
+    const size = Math.round(rate * 0.1) * channels, out = [];
+    for (let i = 0; i + size <= samples.length; i += size) {
+      let sum = 0;
+      for (let j = i; j < i + size; j++) sum += samples[j] * samples[j];
+      out.push(10 * Math.log10(Math.max(sum / size, 1e-12)));
+    }
+    return out;
+  };
+  const a = windowRms(before), b = windowRms(after);
+  let worst = 0, at = 0;
+  for (let i = 0; i < Math.min(a.length, b.length); i++)
+    if (Math.max(a[i], b[i]) > -60 && Math.abs(a[i] - b[i]) > worst) [worst, at] = [Math.abs(a[i] - b[i]), i / 10];
+  check("…and the same sound (loudness in 100 ms windows within 1 dB)", worst < 1, `largest difference ${worst.toFixed(2)} dB at ${at.toFixed(1)} s`);
 }
 await shot(app, "arrange-done-2-reopened");
 
