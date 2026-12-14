@@ -81,6 +81,10 @@ decisions at the end were taken on 12 Dec 2026.
    step); the lane shows its tracks' clips; a mixer strip with its meter; Unpack or Delete (with its
    tracks). Label keeps folder names itself (Tracktion clears "Folder N" names). Not yet: folder
    automation lanes, stems per folder, the AI seeing folders.*
+   *Folder automation lanes built 14 Dec (branch pc/folder-automation): a folder has Volume and
+   Pan lanes, drawn and played like the master's (no Touch/Latch/Write: "Folder" shows where a
+   track's mode is); the A button on its header; sections copy and move its curves; saved as the
+   folder entry's optional "automation" (no format bump: older builds ignore it).*
    *Stems by folder built 14 Dec (branch pc/export-folder-stems): Export → "Stems by folder" writes
    one file per folder (its tracks that sound, through the folder's fader and pan, named after it),
    one per track outside folders and one per bus (project.export what "folderStems").*

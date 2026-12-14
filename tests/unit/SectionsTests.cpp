@@ -3,6 +3,7 @@
 // in one undo step.
 #include "TestHelpers.h"
 #include "daw/Automation.h"
+#include "daw/Folders.h"
 #include "daw/Instruments.h"
 #include "daw/Markers.h"
 #include "daw/Project.h"
@@ -230,6 +231,27 @@ TEST_CASE ("sections: automation is copied and shifted, holding its value at the
 
     edit.getUndoManager().undo();
     CHECK (valueAt (10.0) == doctest::Approx (at10).epsilon (0.01));
+    CHECK (valueAt (22.0) == doctest::Approx (0.8).epsilon (0.01));
+}
+
+TEST_CASE ("sections: a folder's automation is copied and shifted like a track's")
+{
+    auto s = makeSong();
+    auto& edit = s.edit();
+    auto* folder = folders::create (edit, "Folder", juce::Colours::orange, te::TrackInsertPoint (*s.track, true));
+    REQUIRE (folder != nullptr);
+    auto& param = *folders::volumeOf (*folder)->volParam;
+
+    juce::Array<juce::var> flat { timeOf (edit, 0.0), 0.2, 0.0, timeOf (edit, 16.0), 0.8, 0.0 };
+    REQUIRE (automation::setPoints (param, flat, nullptr));
+    const auto valueAt = [&] (double beat) { return te::getValueAt (param, tracktion::TimePosition::fromSeconds (timeOf (edit, beat))); };
+    const auto at10 = valueAt (10.0);
+
+    CHECK (sections::duplicate (edit, s.marker ("B")).isEmpty());
+    CHECK (valueAt (18.0) == doctest::Approx (at10).epsilon (0.01));   // the copy
+    CHECK (valueAt (26.0) == doctest::Approx (0.8).epsilon (0.01));    // after it
+
+    edit.getUndoManager().undo();
     CHECK (valueAt (22.0) == doctest::Approx (0.8).epsilon (0.01));
 }
 

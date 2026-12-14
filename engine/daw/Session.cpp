@@ -2559,6 +2559,16 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (ok());
         }
 
+        // A folder's lanes (its volume and pan).
+        if (auto* folder = findFolder (c["trackId"]))
+        {
+            if (param == nullptr || ! automation::folderParameters (*folder).contains (param))
+                return reply (fail ("That parameter no longer exists."));
+
+            automation::setShown (*folder, c["key"].toString(), (bool) c["on"], c["replace"].toString());
+            return reply (ok());
+        }
+
         auto* track = findTrack (c["trackId"]);
 
         if (track == nullptr || param == nullptr || param->getTrack() != track)
@@ -4481,8 +4491,7 @@ juce::var Session::snapshot()
                                   { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
                                   { "pan", vp != nullptr ? vp->getPan() : 0.0f },
                                   { "clips", juce::Array<juce::var>() },
-                                  { "automation", object ({ { "mode", "read" }, { "volume", "" }, { "pan", "" },
-                                                            { "lanes", juce::Array<juce::var>() } }) } }));
+                                  { "automation", automation::describeFolder (*folder) } }));
             continue;
         }
 
