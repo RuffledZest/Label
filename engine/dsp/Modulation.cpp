@@ -40,7 +40,9 @@ ModulationPlugin::~ModulationPlugin()
 
 void ModulationPlugin::initialise (const te::PluginInitialisationInfo& info)
 {
-    prepareProcessor ({ info.sampleRate, (juce::uint32) juce::jmax (1, info.blockSizeSamples), (juce::uint32) maxChannels });
+    preparedBlock = juce::jmax (1, info.blockSizeSamples);
+    prepareProcessor ({ info.sampleRate, (juce::uint32) preparedBlock, (juce::uint32) maxChannels });
+    applyParameters();
     resetProcessor();
 }
 
@@ -49,6 +51,8 @@ void ModulationPlugin::restorePluginStateFromValueTree (const juce::ValueTree& v
     for (size_t i = 0; i < values.size(); ++i)
         if (v.hasProperty (values[i]->getPropertyID()))
             *values[i] = (float) v[values[i]->getPropertyID()];
+        else
+            values[i]->resetToDefault(); // left out because it was at its default
 
     for (auto* p : getAutomatableParameters())
         p->updateFromAttachedValue();
@@ -64,10 +68,16 @@ void ModulationPlugin::applyToBuffer (const te::PluginRenderContext& fc)
     if (fc.destBuffer->getNumChannels() < maxChannels)
         return;
 
-    juce::dsp::AudioBlock<float> block (fc.destBuffer->getArrayOfWritePointers(), (size_t) maxChannels,
-                                        (size_t) fc.bufferStartSample, (size_t) fc.bufferNumSamples);
-    juce::dsp::ProcessContextReplacing<float> context (block);
-    process (context);
+    // In pieces no longer than the block size the processor was prepared for.
+    for (int done = 0; done < fc.bufferNumSamples; done += preparedBlock)
+    {
+        juce::dsp::AudioBlock<float> block (fc.destBuffer->getArrayOfWritePointers(), (size_t) maxChannels,
+                                            (size_t) (fc.bufferStartSample + done),
+                                            (size_t) juce::jmin (preparedBlock, fc.bufferNumSamples - done));
+        juce::dsp::ProcessContextReplacing<float> context (block);
+        applyParameters();
+        process (context);
+    }
 }
 
 //==============================================================================
@@ -89,14 +99,41 @@ ChorusEffect::~ChorusEffect()
     notifyListenersOfDeletion();
 }
 
-void ChorusEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
+void ChorusEffect::prepareProcessor (const juce::dsp::ProcessSpec& spec)
+{
+    chorus.prepare (spec);
+    delayMs.reset (spec.sampleRate, 0.05);
+}
+
+void ChorusEffect::applyParameters()
 {
     chorus.setRate (valueOf (0));
     chorus.setDepth (valueOf (1));
-    chorus.setCentreDelay (valueOf (2));
+    delayMs.setTargetValue (valueOf (2));
     chorus.setFeedback (valueOf (3));
     chorus.setMix (valueOf (4));
-    chorus.process (context);
+}
+
+void ChorusEffect::resetProcessor()
+{
+    delayMs.setCurrentAndTargetValue (valueOf (2));
+    chorus.setCentreDelay (delayMs.getCurrentValue());
+    chorus.reset();
+}
+
+void ChorusEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
+{
+    auto& block = context.getOutputBlock();
+    constexpr size_t step = 32;
+
+    for (size_t at = 0; at < block.getNumSamples(); at += step)
+    {
+        const auto n = juce::jmin (step, block.getNumSamples() - at);
+        chorus.setCentreDelay (delayMs.skip ((int) n));
+        auto part = block.getSubBlock (at, n);
+        juce::dsp::ProcessContextReplacing<float> partContext (part);
+        chorus.process (partContext);
+    }
 }
 
 //==============================================================================
@@ -118,14 +155,13 @@ PhaserEffect::~PhaserEffect()
     notifyListenersOfDeletion();
 }
 
-void PhaserEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
+void PhaserEffect::applyParameters()
 {
     phaser.setRate (valueOf (0));
     phaser.setDepth (valueOf (1));
     phaser.setCentreFrequency (valueOf (2));
     phaser.setFeedback (valueOf (3));
     phaser.setMix (valueOf (4));
-    phaser.process (context);
 }
 
 } // namespace label

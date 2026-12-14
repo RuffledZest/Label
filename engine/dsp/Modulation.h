@@ -50,16 +50,21 @@ public:
     float valueOf (int index) const { return params[(size_t) index]->getCurrentValue(); }
 
 protected:
-    /** Prepare the JUCE processor (allocates), and reset it. */
+    /** Prepare the processor (allocates). */
     virtual void prepareProcessor (const juce::dsp::ProcessSpec&) = 0;
+    /** Give the processor the parameters' current values (valueOf): before every block, and
+        once after preparing, before the reset, so a render starts from these settings and not
+        from whatever played before (JUCE's processors glide to new values from the old ones). */
+    virtual void applyParameters() {}
     virtual void resetProcessor() = 0;
-    /** Set the processor's parameters from valueOf, then process the block in place. */
+    /** Process a block in place (never longer than the prepared block size). */
     virtual void process (juce::dsp::ProcessContextReplacing<float>&) = 0;
 
 private:
     std::vector<te::AutomatableParameter::Ptr> params;
     std::vector<std::unique_ptr<juce::CachedValue<float>>> values;
     static constexpr int maxChannels = 2;
+    int preparedBlock = 512;
 
     void reset() override { resetProcessor(); }
 };
@@ -77,8 +82,12 @@ public:
 
 private:
     juce::dsp::Chorus<float> chorus;
-    void prepareProcessor (const juce::dsp::ProcessSpec& spec) override  { chorus.prepare (spec); }
-    void resetProcessor() override                                         { chorus.reset(); }
+    /** JUCE's chorus jumps to a new delay at once (a click when Delay is automated): it glides
+        here instead, set every 32 samples. */
+    juce::SmoothedValue<float> delayMs;
+    void prepareProcessor (const juce::dsp::ProcessSpec& spec) override;
+    void applyParameters() override;
+    void resetProcessor() override;
     void process (juce::dsp::ProcessContextReplacing<float>&) override;
 };
 
@@ -96,8 +105,9 @@ public:
 private:
     juce::dsp::Phaser<float> phaser;
     void prepareProcessor (const juce::dsp::ProcessSpec& spec) override  { phaser.prepare (spec); }
+    void applyParameters() override;
     void resetProcessor() override                                         { phaser.reset(); }
-    void process (juce::dsp::ProcessContextReplacing<float>&) override;
+    void process (juce::dsp::ProcessContextReplacing<float>& context) override { phaser.process (context); }
 };
 
 } // namespace label
