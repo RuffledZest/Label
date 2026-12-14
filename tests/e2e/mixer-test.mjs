@@ -171,8 +171,8 @@ check("…and Alt+Up back", (await names()).endsWith("EQ,Reverb"), await names()
 check("…keeping the keyboard on it", (await app.evaluate(`document.activeElement?.textContent ?? ""`)) === "EQ");
 // Onto another track's strip.
 const other = await app.send({ type: "track.add", kind: "audio" });
-for (let i = 0; i < 30 && !(await app.evaluate(`!!document.querySelector(".inserts[data-target=${JSON.stringify(other.id)}]")`)); i++) await sleep(100);
-const otherInserts = await box(`document.querySelector(".inserts[data-target=${JSON.stringify(other.id)}]")`);
+for (let i = 0; i < 30 && !(await app.evaluate(`!!document.querySelector(".inserts[data-target='${other.id}']")`)); i++) await sleep(100);
+const otherInserts = await box(`document.querySelector(".inserts[data-target='${other.id}']")`);
 await dragSlot("Reverb", otherInserts.top + 4, { toX: otherInserts.left + otherInserts.width / 2 });
 s = await state();
 check("an effect dragged onto another track's strip moves there", s.tracks.find((tr) => tr.id === other.id)?.plugins.some((p) => p.name === "Reverb") && !(await names()).includes("Reverb"), JSON.stringify(s.tracks.map((tr) => tr.plugins.map((p) => p.name))));
