@@ -36,6 +36,27 @@ namespace
             }
         }
 
+        /** Plays `audio` (written to a file) through the effect. */
+        EffectSong (const char* type, const juce::AudioBuffer<float>& audio)
+        {
+            auto& edit = song->getEdit();
+            track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
+            const auto file = temp.dir.getChildFile ("input.wav");
+            {
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
+                auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (audio.getNumChannels())
+                                                               .withBitsPerSample (32).withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+                REQUIRE (writer != nullptr);
+                writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+            }
+            const auto length = tracktion::TimePosition::fromSeconds (audio.getNumSamples() / rate);
+            REQUIRE (track->insertWaveClip ("Input", file, { { {}, length }, {} }, false) != nullptr);
+            effect = effects::create (edit, type);
+            REQUIRE (effect != nullptr);
+            instruments::appendUserPlugin (*track, effect);
+        }
+
         void set (const char* param, float value)
         {
             effect->getAutomatableParameterByID (param)->setParameter (value, juce::sendNotificationSync);
@@ -122,4 +143,101 @@ TEST_CASE ("chorus and phaser: they change the sound, Mix 0 leaves it, renders r
         CHECK (sameness (wet, s.render()) > 90.0); // the same every time (the sweep starts over)
         checkGolden (wet, type);
     }
+}
+
+namespace
+{
+    /** Stereo: each part a sine of (start s, end s, hz, amplitude), summed. */
+    juce::AudioBuffer<float> tones (double seconds, std::initializer_list<std::tuple<double, double, double, float>> parts)
+    {
+        juce::AudioBuffer<float> b (2, (int) (seconds * rate));
+        b.clear();
+        for (const auto& [from, to, hz, amplitude] : parts)
+            for (int i = (int) (from * rate); i < juce::jmin (b.getNumSamples(), (int) (to * rate)); ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    b.addSample (ch, i, amplitude * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / rate));
+        return b;
+    }
+
+    /** RMS of channel 0 between two times, in dB. */
+    double rmsDb (const juce::AudioBuffer<float>& a, double from, double to)
+    {
+        const auto s = (int) (from * rate), e = juce::jmin (a.getNumSamples(), (int) (to * rate));
+        return juce::Decibels::gainToDecibels (a.getRMSLevel (0, s, e - s), -150.0f);
+    }
+
+    /** The level of one frequency (Goertzel) in channel 0 between two times, in dB. */
+    double toneDb (const juce::AudioBuffer<float>& audio, double hz, double from, double to)
+    {
+        const auto a = (int) (from * rate), b = juce::jmin (audio.getNumSamples(), (int) (to * rate));
+        const auto coefficient = 2.0 * std::cos (juce::MathConstants<double>::twoPi * hz / rate);
+        double s1 = 0, s2 = 0;
+        for (int i = a; i < b; ++i)
+        {
+            const auto s0 = audio.getSample (0, i) + coefficient * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        return juce::Decibels::gainToDecibels (std::sqrt (s1 * s1 + s2 * s2 - coefficient * s1 * s2) / juce::jmax (1, b - a), -150.0);
+    }
+}
+
+TEST_CASE ("gate: lets loud passages through, shuts the quiet one between them")
+{
+    // Loud (-6 dB), very quiet (-60 dB, like hiss), loud again.
+    const auto input = tones (2.0, { { 0.0, 0.5, 220.0, 0.5f }, { 0.5, 1.5, 220.0, 0.001f }, { 1.5, 2.0, 220.0, 0.5f } });
+    EffectSong s ("gate", input);
+    s.set ("threshold", -40.0f);
+    s.set ("range", -80.0f);
+    const auto out = s.render();
+
+    MESSAGE ("gate: loud " << rmsDb (out, 0.1, 0.45) << " dB (in " << rmsDb (input, 0.1, 0.45) << "), quiet " << rmsDb (out, 0.9, 1.4)
+             << " dB (in " << rmsDb (input, 0.9, 1.4) << "), loud again " << rmsDb (out, 1.6, 1.95));
+    CHECK (rmsDb (out, 0.1, 0.45) == doctest::Approx (rmsDb (input, 0.1, 0.45)).epsilon (0.02)); // open: as it was
+    CHECK (rmsDb (out, 0.9, 1.4) < rmsDb (input, 0.9, 1.4) - 40.0);                            // shut after hold + release
+    CHECK (rmsDb (out, 1.6, 1.95) == doctest::Approx (rmsDb (input, 1.6, 1.95)).epsilon (0.02)); // open again
+    CHECK (sameness (out, s.render()) > 90.0);
+    checkGolden (out, "gate");
+}
+
+TEST_CASE ("de-esser: turns down the sound above its frequency when it's loud, leaves the rest")
+{
+    // A 200 Hz "voice" with a loud 8 kHz "s".
+    const auto input = tones (1.0, { { 0.0, 1.0, 200.0, 0.3f }, { 0.0, 1.0, 8000.0, 0.3f } });
+
+    EffectSong off ("deesser", input);
+    off.set ("threshold", 0.0f); // nothing that loud: the split adds back up exactly
+    CHECK (sameness (input, off.render()) > 50.0);
+
+    EffectSong s ("deesser", input);
+    s.set ("frequency", 5000.0f);
+    s.set ("threshold", -30.0f);
+    s.set ("range", -12.0f);
+    const auto out = s.render();
+    const auto ess = toneDb (out, 8000.0, 0.2, 0.9) - toneDb (input, 8000.0, 0.2, 0.9);
+    const auto voice = toneDb (out, 200.0, 0.2, 0.9) - toneDb (input, 200.0, 0.2, 0.9);
+    MESSAGE ("de-esser: 8 kHz " << ess << " dB, 200 Hz " << voice << " dB");
+    CHECK (ess < -9.0);                         // turned down, close to the range
+    CHECK (ess > -12.5);                        // never past the range
+    CHECK (std::abs (voice) < 0.5);             // the voice as it was
+    CHECK (sameness (out, s.render()) > 90.0);
+    checkGolden (out, "deesser");
+}
+
+TEST_CASE ("saturation: adds harmonics, keeps a full-scale peak at full scale, reports its latency")
+{
+    const auto input = tones (1.0, { { 0.0, 1.0, 220.0, 0.5f } });
+    EffectSong s ("saturation", input);
+    s.set ("drive", 12.0f);
+    s.set ("output", 0.0f);
+    CHECK (s.effect->getLatencySeconds() > 0.0); // the oversampling's delay, for the engine to line up
+    const auto out = s.render();
+
+    const auto third = toneDb (out, 660.0, 0.2, 0.9) - toneDb (out, 220.0, 0.2, 0.9);
+    MESSAGE ("saturation: 3rd harmonic " << third << " dB below the fundamental (input: " << toneDb (input, 660.0, 0.2, 0.9) - toneDb (input, 220.0, 0.2, 0.9) << ")");
+    CHECK (third > -30.0);                                        // a real harmonic now
+    CHECK (toneDb (input, 660.0, 0.2, 0.9) - toneDb (input, 220.0, 0.2, 0.9) < -80.0); // none before
+    CHECK (out.getMagnitude (0, out.getNumSamples()) <= 1.01f);   // no louder than full scale
+    CHECK (sameness (out, s.render()) > 90.0);
+    checkGolden (out, "saturation");
 }
