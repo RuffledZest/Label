@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import { onePerPlugin, pluginMenuName } from "../settings/pluginName";
 import type { AutomationMode, EffectType, Gesture, KnownPlugin, PluginState, ProjectState, SendState, TrackState } from "../bridge/protocol";
@@ -8,6 +8,7 @@ import { AutomationToggle, masterOwner } from "../automation/AutomationLane";
 import { Menu } from "../components/Menu";
 import { ChannelMeter } from "./ChannelMeter";
 import { EffectEditor } from "./EffectEditor";
+import { insertDropTarget, type InsertDrop, type StripBox } from "./insertDrop";
 import { PresetBar } from "./PresetBar";
 import { Dialog } from "../components/Dialog";
 import "./mixer.css";
@@ -34,7 +35,29 @@ type InsertProps = {
   onNotice: (m: string) => void;
   /** A third-party plugin's presets and A/B (its own window is the plugin's: they live in a dialog). */
   onPresets: (p: PluginState) => void;
+  /** A press on an effect's slot that may become a drag (to move it, or with Alt copy it). */
+  onDragStart: (e: React.PointerEvent, p: PluginState, from: string) => void;
+  /** True right after a drag ended: the release's click doesn't open the effect. */
+  justDragged: () => boolean;
 };
+
+/** Each track's and bus's inserts section and slots, as laid out now (the master's chain isn't a track's). */
+function stripBoxes(root: HTMLElement): StripBox[] {
+  return [...root.querySelectorAll<HTMLElement>(".inserts[data-target]")].map((el) => {
+    const r = el.getBoundingClientRect();
+    return {
+      target: el.dataset.target!,
+      left: r.left,
+      right: r.right,
+      top: r.top,
+      bottom: r.bottom,
+      slots: [...el.querySelectorAll<HTMLElement>(".insert[data-plugin]")].map((slot) => {
+        const s = slot.getBoundingClientRect();
+        return { id: slot.dataset.plugin!, top: s.top, bottom: s.bottom, instrument: slot.dataset.instrument === "true" };
+      }),
+    };
+  });
+}
 
 /** The mixer: one strip per track plus the master, under the arrange view. */
 export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
@@ -48,17 +71,91 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
       : p.external
         ? send({ type: "plugin.openEditor", id: p.id }).then((r) => !r.ok && onNotice(r.error))
         : setEditing(p.id);
-  const insertProps: InsertProps = { effects, plugins, onEdit, onNotice, onPresets: (p) => setPresetsFor(p.id) };
+  // Dragging an effect: where it would land (a line across that strip), or null.
+  const [drop, setDrop] = useState<InsertDrop | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  const dragEndedAt = useRef(0);
+  const cancelDrag = useRef<(() => void) | null>(null);
+  // The mixer closing mid-drag (X) drops nothing.
+  useEffect(() => () => cancelDrag.current?.(), []);
+  const onDragStart = (e: React.PointerEvent, p: PluginState, from: string) => {
+    if (e.button !== 0) return;
+    const { pointerId, clientX: startX, clientY: startY } = e;
+    let active = false;
+    let target: InsertDrop | null = null;
+    const finish = () => {
+      cancelDrag.current = null;
+      window.removeEventListener("keyup", onAlt, true);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("blur", finish);
+      if (active) dragEndedAt.current = performance.now();
+      setDrop(null);
+      setDragging(false);
+      setCopying(false);
+    };
+    // Holding Alt shows that the drop will put a copy.
+    const onAlt = (ev: KeyboardEvent) => ev.key === "Alt" && setCopying(ev.type === "keydown");
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      // The release went somewhere this window didn't hear (another app, a plugin's window).
+      if (ev.buttons === 0) return finish();
+      if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
+      if (!active) {
+        active = true;
+        setDragging(true);
+      }
+      target = section.current ? insertDropTarget(stripBoxes(section.current), ev.clientX, ev.clientY, p.id, from) : null;
+      setDrop(target);
+      setCopying(ev.altKey);
+    };
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      const wasActive = active;
+      finish();
+      if (!wasActive || !target) return;
+      const copy = ev.altKey;
+      if (target.unchanged && !copy) return;
+      send({ type: "plugin.move", id: p.id, target: target.target, index: target.index, copy }).then((r) => !r.ok && onNotice(r.error));
+    };
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId === pointerId) finish();
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Alt") return onAlt(ev);
+      if (ev.key !== "Escape" || !active) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      target = null;
+      finish();
+    };
+    cancelDrag.current = () => {
+      target = null;
+      finish();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onAlt, true);
+    window.addEventListener("blur", finish);
+  };
+  const justDragged = () => performance.now() - dragEndedAt.current < 300;
+  const insertProps: InsertProps = { effects, plugins, onEdit, onNotice, onDragStart, justDragged, onPresets: (p) => setPresetsFor(p.id) };
   const allPlugins = [...project.tracks.flatMap((t) => t.plugins), ...project.master.plugins];
   const editingPlugin = allPlugins.find((p) => p.id === editing) ?? null;
   const presetsPlugin = allPlugins.find((p) => p.id === presetsFor) ?? null;
   const buses = project.tracks.filter((t) => t.kind === "bus");
 
   return (
-    <section className="mixer" aria-label="Mixer">
+    <section className="mixer" aria-label="Mixer" ref={section} data-dragging={dragging || undefined}>
       <header className="mixer-bar">
         <span className="mixer-title">Mixer</span>
-        <span className="mixer-hint">Click an effect to edit it · double-click a fader or send for its default · X toggles the mixer</span>
+        <span className="mixer-hint">Click an effect to edit it · drag to move it (Alt: copy) · double-click a fader or send for its default · X toggles the mixer</span>
         <button type="button" className="icon-button" aria-label="Close mixer (X)" title="Close (X)" onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />
@@ -81,6 +178,15 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
         <div className="strips-fill" aria-hidden="true" />
         <MasterStrip project={project} inserts={insertProps} />
       </div>
+
+      {drop && (
+        <div
+          className="insert-drop-line"
+          aria-hidden="true"
+          data-copy={copying || undefined}
+          style={{ top: drop.lineY - 1, left: drop.left + 4, width: drop.right - drop.left - 8 }}
+        />
+      )}
 
       {editingPlugin && <EffectEditor plugin={editingPlugin} onClose={() => setEditing(null)} onNotice={onNotice} />}
       {presetsPlugin && (
@@ -231,11 +337,37 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
   );
 }
 
-function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onPresets }: { slots: PluginState[]; target: string } & InsertProps) {
+function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onDragStart, justDragged, onPresets }: { slots: PluginState[]; target: string } & InsertProps) {
+  // Effects move by dragging their slot, within a track or bus or onto another one; the
+  // instrument stays first, and the master's chain isn't a track's.
+  const movable = (p: PluginState) => target !== "master" && !p.instrument;
+  // After Alt+Up/Down the moved effect keeps the keyboard: the browser drops focus from an element
+  // whose node moves (as in the track headers), so focus it again once the new order is here.
+  const list = useRef<HTMLDivElement>(null);
+  const refocus = useRef<{ id: string; order: string } | null>(null);
+  const order = slots.map((s) => s.id).join(",");
+  useLayoutEffect(() => {
+    if (!refocus.current || refocus.current.order === order) return;
+    const id = refocus.current.id;
+    refocus.current = null;
+    list.current?.querySelector<HTMLElement>(`.insert[data-plugin="${id}"] .insert-name`)?.focus();
+  }, [order]);
   return (
-    <div className="inserts">
+    <div className="inserts" ref={list} data-target={target !== "master" ? target : undefined}>
       {slots.map((p) => (
-        <div key={p.id} className="insert" data-bypassed={!p.enabled} data-crashed={!!p.crashed}>
+        <div
+          key={p.id}
+          className="insert"
+          data-plugin={p.id}
+          data-instrument={!!p.instrument}
+          data-movable={movable(p) || undefined}
+          data-bypassed={!p.enabled}
+          data-crashed={!!p.crashed}
+          onPointerDown={(e) => {
+            if (!movable(p) || (e.target as HTMLElement).closest(".insert-power, .insert-remove, .insert-more")) return;
+            onDragStart(e, p, target);
+          }}
+        >
           <button
             type="button"
             className="insert-power"
@@ -247,7 +379,22 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onPresets 
           <button
             type="button"
             className="insert-name"
-            onClick={() => onEdit(p)}
+            onClick={() => !justDragged() && onEdit(p)}
+            onKeyDown={(e) => {
+              // Alt+Up/Down moves it, as with tracks (the instrument stays first: the engine keeps it there).
+              if (!e.altKey || !movable(p) || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const at = slots.indexOf(p);
+              const index = e.key === "ArrowUp" ? at - 1 : at + 1;
+              if (index < 0 || index >= slots.length) return;
+              refocus.current = { id: p.id, order };
+              send({ type: "plugin.move", id: p.id, target, index }).then((r) => {
+                if (r.ok) return;
+                refocus.current = null;
+                onNotice(r.error);
+              });
+            }}
             title={p.crashed ? `${p.name} crashed. Click to reload it` : p.external ? `Open ${p.name}` : `Edit ${p.name}`}
           >
             {p.name}

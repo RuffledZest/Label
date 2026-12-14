@@ -143,6 +143,37 @@
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
+.insert[data-movable] .insert-name {
+  cursor: grab;
+}
+
+.mixer[data-dragging],
+.mixer[data-dragging] .insert-name {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* Where a dragged effect will go; with Alt held, a copy goes there (a "+" at the line's start). */
+.insert-drop-line {
+  position: fixed;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.insert-drop-line[data-copy]::before {
+  content: "+";
+  position: absolute;
+  left: -10px;
+  top: -8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+}
+
 /* Presets and A/B (mixing step 2b), at the top of an effect's editor. */
 .preset-bar {
   display: flex;
