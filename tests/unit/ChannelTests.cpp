@@ -39,6 +39,9 @@ namespace
             auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
             sends::makeBus (*track, sends::nextFreeBus (edit));
             bus = track.get();
+            // Tracktion sorts a track's clips a moment after one is added, as an undo step: let it
+            // happen now, or it lands in the middle of a test and throws away the redo history.
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (500);
             edit.getUndoManager().clearUndoHistory();
         }
 
@@ -220,7 +223,9 @@ TEST_CASE ("channel: undo and redo of the step that made the input stage bring b
     um.undo();
     CHECK (channel::inputOf (*s.a) == nullptr);
     // Tracktion's plugin cache lets go of the removed plugin after a moment: redo must not need it.
+    REQUIRE (um.canRedo());
     juce::MessageManager::getInstance()->runDispatchLoopUntil (1500);
+    REQUIRE (um.canRedo());
     um.redo();
     auto* again = channel::inputOf (*s.a);
     REQUIRE (again != nullptr);

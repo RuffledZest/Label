@@ -28,8 +28,12 @@ ChannelInputPlugin* ensureInput (te::AudioTrack& track, float initialTrimDb)
         return nullptr;
 
     // The value goes in before the plugin joins the song, so the step that adds it carries it.
+    // The parameter copies its attached value only when it is made: tell it about the new one.
     if (auto* input = dynamic_cast<ChannelInputPlugin*> (plugin.get()))
+    {
         input->trimDb.setValue (juce::jlimit (ChannelInputPlugin::minTrimDb, ChannelInputPlugin::maxTrimDb, initialTrimDb), nullptr);
+        input->trimParam->updateFromAttachedValue();
+    }
 
     // Recorded in the edit's undo history, in whatever step is open: the caller opens the step
     // its change goes into, so one undo takes both away.
