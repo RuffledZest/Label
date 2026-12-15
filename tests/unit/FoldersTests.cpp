@@ -433,6 +433,16 @@ TEST_CASE ("folders: a VCA folder moves its tracks' faders without summing them;
     CHECK (described["lanes"][0]["name"] == "Volume");
     CHECK (described["lanes"][0]["kind"] == "volume");
 
+    // Undo goes back to summing at -12 dB with its lane open; redo to the VCA.
+    um.undo();
+    CHECK_FALSE (folders::isVca (*folder));
+    REQUIRE (folders::volumeOf (*folder) != nullptr);
+    CHECK (folders::volumeOf (*folder)->getVolumeDb() == doctest::Approx (-12.0f).epsilon (0.01));
+    CHECK (automation::shownLanes (*folder).contains (automation::keyOf (*folders::volumeOf (*folder)->volParam)));
+    um.redo();
+    REQUIRE (folders::isVca (*folder));
+    CHECK (folders::volumeDbOf (*folder) == doctest::Approx (-12.0f).epsilon (0.01));
+
     // Its tracks sound 12 dB down, as through the summing folder (the track's fader is at 0 dB, so
     // moving it 12 dB down is 12 dB of gain).
     const auto vca = render();
@@ -479,8 +489,7 @@ TEST_CASE ("folders: a VCA folder moves its tracks' faders without summing them;
     CHECK (folders::faderOf (*again)->getCurve().getNumPoints() == 2);
     CHECK (automation::shownLanes (*again).contains (automation::keyOf (*folders::faderOf (*again))));
 
-    // Back to summing keeps the level and the curve; undo makes it a VCA again, and undo once more
-    // a summing folder (the first switch was one step).
+    // Back to summing keeps the level and the curve; undo makes it a VCA again.
     um.beginNewTransaction();
     folders::setVca (*folder, false, &um);
     CHECK_FALSE (folders::isVca (*folder));
@@ -491,8 +500,4 @@ TEST_CASE ("folders: a VCA folder moves its tracks' faders without summing them;
     um.undo();
     CHECK (folders::isVca (*folder));
     CHECK (folders::volumeOf (*folder) == nullptr);
-    um.undo();
-    CHECK_FALSE (folders::isVca (*folder));
-    REQUIRE (folders::volumeOf (*folder) != nullptr);
-    CHECK (folders::volumeOf (*folder)->getVolumeDb() == doctest::Approx (-12.0f).epsilon (0.01));
 }
