@@ -72,6 +72,9 @@
          Optional since 11: a track's "trimDb" (input trim, -24..24; absent = 0) and "invert"
          (phase; absent = false), a send's "pre": true (pre-fader; absent = post-fader), and lanes
          with "target": "trim" (mixing step 1).
+         Optional since 11: a lane's "param" can name a third-party plugin's parameter by the
+         plugin's own id, "native:<id>" (mixing step 7: plugins in helpers have lanes; older
+         builds drop those lanes, as they had none for such plugins).
          Optional since 11: a plugin entry's "key", the index in "tracks" of the track whose sound
          drives its sidechain input (mixing step 3; absent = none).
          Optional since 11: a folder entry's "vca": true (mixing step 4; absent = a summing folder).

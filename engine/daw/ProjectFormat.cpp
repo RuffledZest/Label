@@ -166,9 +166,12 @@ namespace
         // manager every time, which left a nameless step on the undo stack after each save and
         // autosave (so Ctrl+Z seemed to do nothing, and redo history was lost). Its parameters
         // are saved by the base class flush, which only records actual changes.
+        // An automated third-party plugin in a helper saves its settled settings instead
+        // (automation::stableStateOf): asking for its live ones would store wherever playback
+        // left its automated parameters, through the undo manager, at every save and autosave.
         if (dynamic_cast<te::FourOscPlugin*> (&plugin) != nullptr)
             plugin.te::Plugin::flushPluginStateToValueTree();
-        else
+        else if (! automation::savesSettledState (plugin))
             plugin.flushPluginStateToValueTree();
 
         auto p = object();
@@ -225,7 +228,7 @@ namespace
             {
                 set (lane, "target", "plugin");
                 set (lane, "plugin", plugins.indexOf (plugin));
-                set (lane, "param", p->paramID);
+                set (lane, "param", automation::savedIdOf (*p));
             }
 
             set (lane, "shown", shown.contains (automation::keyOf (*p)));
@@ -261,7 +264,7 @@ namespace
             const auto index = (int) number (lane, "plugin", -1.0);
 
             if (index >= 0 && index < (int) plugins.size() && plugins[(size_t) index] != nullptr)
-                return plugins[(size_t) index]->getAutomatableParameterByID (lane["param"].toString()).get();
+                return automation::findBySavedId (*plugins[(size_t) index], lane["param"].toString());
         }
 
         return nullptr;

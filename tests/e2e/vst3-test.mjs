@@ -146,6 +146,19 @@ const inside = plugins().find((p) => p.name === "Label Test Gain");
 await app2.send({ type: "plugin.setInside", id: gainId, inside: false });
 s = await state2();
 check("Run inside Label loads it into Label, and back into a helper", inside && !inside.isolated && plugins().find((p) => p.name === "Label Test Gain")?.isolated);
+check("…inside Label it offers no automation lanes (yet); in a helper it does", inside && inside.laneParams === undefined
+  && Array.isArray(plugins().find((p) => p.name === "Label Test Gain")?.laneParams));
+
+// Plugin automation (mixing step 7): a VST3 parameter given a curve is offered as a lane.
+let gainNow = plugins().find((p) => p.name === "Label Test Gain");
+check("a VST3 in a helper offers no lanes before one of its controls is automated or moved", gainNow?.laneParams?.length === 0, JSON.stringify(gainNow?.laneParams));
+const curve = await app2.send({ type: "automation.setPoints", key: `${gainNow.id}/0`, points: [0, 0.5, 0, 1, 0.2, 0] });
+s = await state2();
+gainNow = plugins().find((p) => p.name === "Label Test Gain");
+check("…a parameter given a curve is offered as its lane", curve.ok && gainNow?.laneParams?.length === 1 && gainNow.laneParams[0].id === "0",
+  JSON.stringify(curve.ok ? gainNow?.laneParams : curve));
+check("…and the track's lanes include it", s.tracks[0].automation.lanes.some((l) => l.key === `${gainNow.id}/0` && l.points.length === 6),
+  JSON.stringify(s.tracks[0].automation.lanes.map((l) => l.key)));
 
 // Removing the plugin closes its window without crashing.
 await app2.send({ type: "plugin.remove", id: fx.id });

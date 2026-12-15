@@ -42,6 +42,13 @@ later; vocal pitch correction on recorded audio needs time-stretch and comes wit
    audio for each).
 7. **Plugin automation.** Any VST3/CLAP parameter gets a lane: parameter changes go to the helper
    as timestamped events per block; touch/latch/write read the plugin's own gestures back.
+   First part as built: a plugin in a helper offers lanes for its automated parameters and the
+   one last moved in its own window (it may have hundreds); curves play and record like a
+   built-in effect's (the helper reports the plugin's gestures). Values reach the helper once per
+   block (timestamped events within a block come later). An automated plugin saves its settings
+   as of its last real change (IsolatedPlugin::settledState), so playing doesn't change the saved
+   song; lanes are saved under the plugin's own parameter ids. Plugins run inside Label have no
+   lanes yet (their saved settings would follow playback).
 8. **Freeze and bounce in place.** Freeze a track (render it with its inserts, play the file,
    unload the plugins; unfreeze brings them back). Bounce in place makes a new audio track or
    replaces the clips.

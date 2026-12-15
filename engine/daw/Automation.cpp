@@ -4,6 +4,7 @@
 #include "daw/Folders.h"
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
+#include "isolation/IsolatedPlugin.h"
 
 namespace label::automation
 {
@@ -118,6 +119,46 @@ juce::String keyOf (te::AutomatableParameter& param)
     return param.getOwnerID().toString() + "/" + param.paramID;
 }
 
+isolation::IsolatedPlugin* isolatedOf (te::Plugin& plugin)
+{
+    auto* external = dynamic_cast<te::ExternalPlugin*> (&plugin);
+    return external != nullptr ? dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()) : nullptr;
+}
+
+bool hasLanes (te::Plugin& plugin)
+{
+    // Third-party plugins run inside Label have none yet: their saved settings would follow
+    // playback (only a helper keeps settings that don't: IsolatedPlugin::settledState).
+    return dynamic_cast<te::ExternalPlugin*> (&plugin) == nullptr || isolatedOf (plugin) != nullptr;
+}
+
+juce::String savedIdOf (te::AutomatableParameter& param)
+{
+    // A plugin in a helper: Tracktion numbers its parameters by position, which an update of the
+    // plugin can change; its own id doesn't.
+    if (auto* plugin = param.getPlugin())
+        if (auto* isolated = isolatedOf (*plugin); isolated != nullptr && param.paramID.containsOnly ("0123456789"))
+            if (auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*> (isolated->getParameters()[param.paramID.getIntValue()]))
+                if (const auto id = hosted->getParameterID(); id.isNotEmpty())
+                    return "native:" + id;
+
+    return param.paramID;
+}
+
+te::AutomatableParameter* findBySavedId (te::Plugin& plugin, const juce::String& id)
+{
+    if (id.startsWith ("native:"))
+    {
+        for (auto* p : plugin.getAutomatableParameters())
+            if (savedIdOf (*p) == id)
+                return p;
+
+        return nullptr;
+    }
+
+    return plugin.getAutomatableParameterByID (id).get();
+}
+
 juce::Array<te::AutomatableParameter*> parametersOf (te::AudioTrack& track)
 {
     juce::Array<te::AutomatableParameter*> params;
@@ -136,7 +177,7 @@ juce::Array<te::AutomatableParameter*> parametersOf (te::AudioTrack& track)
         params.add (send->gain.get());
 
     for (auto* plugin : instruments::userPlugins (track))
-        if (dynamic_cast<te::ExternalPlugin*> (plugin) == nullptr)
+        if (hasLanes (*plugin))
             for (auto* p : plugin->getAutomatableParameters())
                 params.add (p);
 
@@ -154,7 +195,7 @@ juce::Array<te::AutomatableParameter*> masterParameters (te::Edit& edit)
     }
 
     for (auto* plugin : edit.getMasterPluginList())
-        if (dynamic_cast<te::ExternalPlugin*> (plugin) == nullptr)
+        if (hasLanes (*plugin))
             for (auto* p : plugin->getAutomatableParameters())
                 params.add (p);
 
@@ -444,10 +485,34 @@ void forgetLanes (juce::ValueTree trackState)
     trackState.removeProperty (lanesProperty, nullptr);
 }
 
+bool savesSettledState (te::Plugin& plugin)
+{
+    if (isolatedOf (plugin) == nullptr)
+        return false;
+
+    for (auto* param : plugin.getAutomatableParameters())
+        if (isAutomated (*param))
+            return true;
+
+    return false;
+}
+
 juce::ValueTree stableStateOf (te::Plugin& plugin)
 {
     auto state = plugin.state.createCopy();
     te::AutomationCurve::removeAllAutomationCurvesRecursively (state);
+
+    // A third-party plugin's settings are one block of its own: an automated one in a helper
+    // saves them as of its last real change, and without Tracktion's list of the parameters
+    // playback has moved (both would follow the playhead).
+    if (savesSettledState (plugin))
+    {
+        if (const auto settled = isolatedOf (plugin)->settledState(); settled.getSize() > 0)
+            state.setProperty (te::IDs::state, settled.toBase64Encoding(), nullptr);
+
+        state.removeProperty (te::IDs::parameters, nullptr);
+        return state;
+    }
 
     for (auto* param : plugin.getAutomatableParameters())
     {

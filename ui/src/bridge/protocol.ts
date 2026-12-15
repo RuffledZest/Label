@@ -599,6 +599,10 @@ export type PluginState = {
   isolated?: boolean;
   crashed?: boolean;
   params: PluginParam[];
+  /** A third-party plugin in a helper (mixing step 7): the parameters its automation lanes can
+      be offered for (it may have hundreds): those with automation, and the one last moved in its
+      own window (`touched`). Absent for built-in plugins and those run inside Label. */
+  laneParams?: (PluginParam & { touched?: boolean })[];
 };
 
 export type KnownPlugin = { id: string; name: string; vendor: string; instrument: boolean; format: string };

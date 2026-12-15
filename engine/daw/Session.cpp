@@ -224,6 +224,9 @@ Session::Session (DawEngine& d, Emit e)
         triggerAsyncUpdate();
     });
 
+    // A control moved in a plugin's own window: its lane can be added (mixing step 7).
+    isolation::setTouchListener ([this] (isolation::IsolatedPlugin&) { triggerAsyncUpdate(); });
+
     openProject (Project::createUntitled (daw.getEngine()));
     startTimer (500);
 }
@@ -232,6 +235,7 @@ Session::~Session()
 {
     *alive = false;
     isolation::setCrashListener (nullptr);
+    isolation::setTouchListener (nullptr);
     daw.getEngine().getDeviceManager().removeChangeListener (this);
     if (auto* meter = midiActivityMeter.get())
         meter->removeClient (midiActivity);
@@ -1055,6 +1059,35 @@ juce::var Session::describePlugin (te::Plugin& plugin)
     // Which side of an A/B compare plays, once one was started.
     if (const auto found = compares.find (plugin.itemID); found != compares.end())
         d.getDynamicObject()->setProperty ("compare", found->second.onB ? "B" : "A");
+
+    // A third-party plugin in a helper (mixing step 7): the parameters a lane can be offered for
+    // without listing hundreds: those with automation, and the one last moved in its window.
+    if (auto* isolated = automation::isolatedOf (plugin))
+    {
+        juce::Array<juce::var> lanes;
+        const auto touched = isolated->lastTouchedParameter();
+        const auto& params = plugin.getAutomatableParameters();
+
+        for (int i = 0; i < params.size(); ++i)
+        {
+            auto* p = params[i];
+            const auto isTouched = p->paramID == juce::String (touched);
+
+            if (! automation::isAutomated (*p) && ! isTouched)
+                continue;
+
+            const auto range = p->getValueRange();
+            lanes.add (object ({ { "id", p->paramID },
+                                 { "name", p->getParameterName() },
+                                 { "value", p->getCurrentValue() },
+                                 { "min", range.getStart() },
+                                 { "max", range.getEnd() },
+                                 { "text", p->getCurrentValueAsStringWithLabel() },
+                                 { "touched", isTouched } }));
+        }
+
+        d.getDynamicObject()->setProperty ("laneParams", lanes);
+    }
 
     return d;
 }

@@ -9,6 +9,12 @@ namespace label::isolation
 
 namespace
 {
+    std::function<void (IsolatedPlugin&)>& touchListener()
+    {
+        static std::function<void (IsolatedPlugin&)> listener;
+        return listener;
+    }
+
     std::function<void (IsolatedPlugin&)>& crashListener()
     {
         static std::function<void (IsolatedPlugin&)> listener;
@@ -618,10 +624,20 @@ void IsolatedPlugin::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 void IsolatedPlugin::keepState()
 {
     // A copy of the plugin's settings, so a crash never loses them, even before the song saves.
-    juce::MemoryBlock unused;
-    getStateInformation (unused);
+    juce::MemoryBlock kept;
+    getStateInformation (kept);
+    settled = std::move (kept);
+    settledKnown = true;
     stateChanged = false;
     ticksSinceKept = 0;
+}
+
+juce::MemoryBlock IsolatedPlugin::settledState()
+{
+    if (stateChanged || ! settledKnown)
+        keepState();
+
+    return settled;
 }
 
 void IsolatedPlugin::getStateInformation (juce::MemoryBlock& dest)
@@ -650,6 +666,11 @@ void IsolatedPlugin::setStateInformation (const void* data, int size)
         const juce::ScopedLock lock (stateLock);
         lastState = juce::MemoryBlock (data, (size_t) juce::jmax (0, size));
     }
+
+    // Settings Label gives it are its settled ones (a song opening, a preset, undo).
+    settled = juce::MemoryBlock (data, (size_t) juce::jmax (0, size));
+    settledKnown = true;
+    stateChanged = false;
 
     if (auto* h = forAudio.load(); h != nullptr && ! h->hasDied())
     {
@@ -797,6 +818,10 @@ void IsolatedPlugin::timerCallback()
                 const auto v = p.plugin.load();
                 param->setFromPlugin (v);
                 param->sendValueChangedMessageToListeners (v);
+
+                if (std::exchange (lastTouched, i) != i)
+                    if (auto& listener = touchListener())
+                        listener (*this);
             }
 
             if (ended != seenEnded[(size_t) i])
@@ -837,6 +862,11 @@ bool isIsolatedFormat (const juce::String& formatName)
 juce::String switchKey (const juce::PluginDescription& d)
 {
     return d.pluginFormatName + "|" + d.manufacturerName + "|" + d.name;
+}
+
+void setTouchListener (std::function<void (IsolatedPlugin&)> listener)
+{
+    touchListener() = std::move (listener);
 }
 
 void setCrashListener (std::function<void (IsolatedPlugin&)> listener)
