@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice), 13 Dec, 14 Dec and 15 Dec 2026. A run reads only this file
+Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice), 13 Dec, 14 Dec, 15 Dec and 16 Dec 2026. A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -130,14 +130,25 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      on the master strip), #131 (CI: only main saves the compiler cache; draft PRs build on Linux
      only), #132 (step 2a: move effects by dragging, Alt copies), #134 (step 2b: effect presets and
      A/B compare).
-   - Open PRs, 15 Dec 2026 (mention as open): #135 (step 3: sidechain keys for the Compressor),
-     #136 (step 6a: Chorus and Phaser), #137 (step 4: VCA folders, and faders that move
-     together), #138 (step 8a: bounce in place, draft), #139 (step 6b: Gate, De-esser and
-     Saturation, draft).
+   - Merged 15-16 Dec 2026, mixing: #135 (step 3: sidechain keys for the Compressor), #136 (step
+     6a: Chorus and Phaser), #137 (step 4: VCA folders, and faders that move together), #138 (step
+     8a: bounce in place), #139 (step 6b: Gate, De-esser and Saturation), #140 (exports line up an
+     effect's latency from the first sample; Tracktion patch 0004), #142 (the Gate takes a
+     sidechain key), #143 (step 8: freeze a track), #144 and #145 (step 7: automation lanes for
+     VST3/CLAP plugins, applied on time in the plugin helper), #146 and #150 (step 9: an
+     `audio.stats` command, `tools/perf/session-perf.mjs` for a 200-track song, a latency test
+     for plugins in helpers and inside Label, and the recorded figures in `docs/plan-mix.md`),
+     #151 (an edit in a big song refreshes the window faster). With #146 and #150 the mixing
+     stage's steps are all merged.
+   - Also merged 15-16 Dec 2026: #141 (`tools/check-merges.mjs`: do the open PRs merge into main
+     together?), and the Mac contributor's next round from issue #66: #147 (plugin gestures from an
+     Audio Unit's window reach Label paired), #148 (on macOS and Linux, Label collects plugin
+     helpers that ended, so none are left as zombie processes), #149 (a plugin crash is written to
+     Label's log; the unit tests keep their crash notes in their own folder). Issue #66 stays open.
+   - Open PR, 16 Dec 2026 (mention as open): #152 (one refresh of the window per edit).
    Also set the brief's current milestone line to "Vocal Pro, playing in from a MIDI keyboard, and
-   arranging and editing merged; mixing in progress (steps 1, 2 and 5 merged, steps 3, 4, 6 and 8
-   open; M7 done apart from macOS)".
-   Done when: the heading date reads 15 Dec 2026 and nothing outside §3 changed.
+   arranging and editing merged; mixing merged (steps 1-9); M7 done apart from macOS".
+   Done when: the heading date reads 16 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
 
