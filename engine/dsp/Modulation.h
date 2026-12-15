@@ -14,7 +14,8 @@ namespace te = tracktion::engine;
 
     Plain terms:
     - a chorus plays the sound again a few milliseconds late, the delay gently wobbling, mixed
-      with the original: it thickens and widens it (as several players would);
+      with the original: it thickens it (as several players would). Both channels wobble
+      together, so it doesn't widen a mono sound;
     - a phaser sweeps notches up and down the spectrum: the "whooshing" of a jet or a swirling
       guitar.
     Rate is how fast the wobble or sweep goes; Depth how far; Feedback feeds some of the result
