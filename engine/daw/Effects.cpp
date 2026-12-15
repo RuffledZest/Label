@@ -1,4 +1,5 @@
 #include "daw/Effects.h"
+#include "daw/Sidechain.h"
 #include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
 #include "isolation/IsolatedPlugin.h"
@@ -83,6 +84,12 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& id)
     return {};
 }
 
+juce::String nameOf (te::Plugin& plugin)
+{
+    const auto labelName = plugin.state.getProperty ("labelName").toString();
+    return labelName.isNotEmpty() ? labelName : plugin.getName();
+}
+
 juce::var describe (te::Plugin& plugin)
 {
     juce::Array<juce::var> params;
@@ -104,12 +111,21 @@ juce::var describe (te::Plugin& plugin)
                               { "text", p->getCurrentValueAsStringWithLabel() } }));
     }
 
-    const auto labelName = plugin.state.getProperty ("labelName").toString();
 
     return object ({ { "id", plugin.itemID.toString() },
                      { "type", plugin.getPluginType() },
-                     { "name", labelName.isNotEmpty() ? labelName : plugin.getName() },
+                     { "name", nameOf (plugin) },
                      { "enabled", plugin.isEnabled() },
+                     // A sidechain key (mixing step 3): which track drives it ("" none), and which
+                     // can; absent for an effect without a key input.
+                     { "key", sidechain::hasKey (plugin) ? juce::var (sidechain::keyOf (plugin) != nullptr ? sidechain::keyOf (plugin)->itemID.toString() : juce::String()) : juce::var() },
+                     { "keySources", [&]
+                       {
+                           juce::Array<juce::var> ids;
+                           for (auto* t : sidechain::keySources (plugin))
+                               ids.add (t->itemID.toString());
+                           return sidechain::hasKey (plugin) ? juce::var (ids) : juce::var();
+                       }() },
                      { "instrument", plugin.isSynth() }, // the track's sound: it stays first
                      { "external", external },
                      // Third-party plugins run in a helper (crash protection) unless switched to

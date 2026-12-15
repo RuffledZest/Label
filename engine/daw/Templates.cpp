@@ -1,4 +1,5 @@
 #include "daw/Templates.h"
+#include "daw/Sidechain.h"
 
 #include "daw/AppFolders.h"
 #include "daw/Automation.h"
@@ -178,6 +179,7 @@ juce::Result saveTrack (te::AudioTrack& track, const juce::String& name, bool ov
     automation::forgetLanes (copy);
 
     strip (copy);
+    sidechain::stripKeys (copy); // they name tracks of this song
 
     auto xml = copy.createXml();
     if (xml == nullptr || ! trackFolder().createDirectory() || ! xml->writeTo (file))
