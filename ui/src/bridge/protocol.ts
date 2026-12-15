@@ -245,6 +245,11 @@ export type Command =
       its fader, pan, their curves and its sends; the track is muted. Replies when done with the
       new track's id. Not for buses, muted tracks or tracks without clips. One undo step. */
   | { type: "track.bounce"; id: Id }
+  /** Freeze (mixing step 8): renders the track's sound before its fader (as a bounce), then plays
+      it in place of its clips, instrument, input stage and effects. Replies once the render is
+      done; one undo step. Unfreeze puts it back to playing live (one undo step). */
+  | { type: "track.freeze"; id: Id }
+  | { type: "track.unfreeze"; id: Id }
   /** Input trim (-24..24 dB), before the inserts; it can have a lane like the fader. */
   | { type: "track.setTrim"; id: Id; db: number; gesture?: Gesture }
   /** Phase (polarity) invert at the start of the track's chain. One undo step. */
@@ -650,6 +655,12 @@ export type TrackState = {
   /** Input trim in dB (0 unless changed) and phase invert; not on folders. */
   trimDb?: number;
   invert?: boolean;
+  /** Frozen (mixing step 8): it plays a file of its sound before the fader in place of its clips,
+      instrument, input stage and effects, which are locked (the engine refuses edits to them)
+      until it is unfrozen. Its fader, pan, sends, mute and solo work as usual. `freezing` while
+      the freeze renders (locked too). Absent = live. */
+  frozen?: boolean;
+  freezing?: boolean;
   clips: ClipState[];
   /** Audio tracks only: the input it records from (an id from ProjectState.inputs, or null),
       whether it is armed, and whether the input is heard while armed. */

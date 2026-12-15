@@ -1,0 +1,97 @@
+diff --git a/modules/tracktion_engine/model/edit/tracktion_Edit.cpp b/modules/tracktion_engine/model/edit/tracktion_Edit.cpp
+index c67b9ef5247..c1a23dd4168 100644
+--- a/modules/tracktion_engine/model/edit/tracktion_Edit.cpp
++++ b/modules/tracktion_engine/model/edit/tracktion_Edit.cpp
+@@ -125,7 +125,7 @@ struct Edit::TreeWatcher   : public juce::ValueTree::Listener
+         }
+         else if (TrackList::isTrack (v))
+         {
+-            if (i == IDs::frozenIndividually || i == IDs::compGroup)
++            if (i == IDs::frozenIndividually || i == IDs::compGroup || i.toString() == "appFreezeFile" || i.toString() == "appFreezeStart")
+             {
+                 restart();
+             }
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+index f12990fbd92..a326f9961a5 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -1106,6 +1106,56 @@ std::unique_ptr<tracktion::graph::Node> createNodeForFrozenAudioTrack (AudioTrac
+     return node;
+ }
+ 
++/** A track an app froze itself (an "appFreezeFile" property: the absolute path of a file it
++    rendered, starting at "appFreezeStart" seconds): the file plays in place of the track's clips
++    and input tracks, for the whole file so effect tails ring out, then the track's plugins that
++    weren't frozen into it (an "appFrozen" property: see createPluginNodeForList). Used for
++    renders too: the file is what the frozen plugins made. Null if the track isn't frozen or the
++    file is missing, so the track plays live (its frozen plugins included). */
++AudioFile appFreezeFileOf (AudioTrack& track)
++{
++    const auto path = track.state.getProperty ("appFreezeFile").toString();
++
++    if (path.isEmpty() || ! juce::File::isAbsolutePath (path))
++        return AudioFile (track.edit.engine);
++
++    AudioFile file (track.edit.engine, juce::File (path));
++    return file.isValid() && file.getLength() > 0.0 ? file : AudioFile (track.edit.engine);
++}
++
++std::unique_ptr<tracktion::graph::Node> createNodeForAppFrozenAudioTrack (AudioTrack& track, tracktion::graph::PlayHeadState& playHeadState, const CreateNodeParams& params)
++{
++    const auto file = appFreezeFileOf (track);
++
++    if (! file.isValid())
++        return {};
++
++    const auto start = TimePosition::fromSeconds ((double) track.state.getProperty ("appFreezeStart", 0.0));
++    const bool processMidiWhenMuted = track.state.getProperty (IDs::processMidiWhenMuted, false);
++    auto trackMuteState = std::make_unique<TrackMuteState> (track, false, processMidiWhenMuted);
++
++    // A render that mutes it but needs its sound (a sidechain key, a send to a bus's stem).
++    if (params.tracksToProcessWhileMuted.contains (track.itemID))
++        trackMuteState->setKeepProcessingWhileMuted();
++    auto node = tracktion::graph::makeNode<WaveNode> (file,
++                                                     TimeRange (start, start + TimeDuration::fromSeconds (file.getLength())),
++                                                     TimeDuration(), TimeRange(), LiveClipLevel(),
++                                                     1.0, track.getChannelConfiguration(), track.getChannelConfiguration(),
++                                                     params.processState,
++                                                     track.itemID,
++                                                     params.forRendering);
++
++    if (params.includePlugins)
++        node = createPluginNodeForTrack (track, *trackMuteState, std::move (node), playHeadState, params);
++
++    if (isSidechainSource (track))
++        node = makeNode<SendNode> (std::move (node), getSidechainBusID (track.itemID));
++
++    node = makeNode<TrackMutingNode> (std::move (trackMuteState), std::move (node), false);
++
++    return node;
++}
++
+ std::unique_ptr<tracktion::graph::Node> createARAClipsNode (const juce::Array<Clip*>& clips, const TrackMuteState&, const CreateNodeParams& params)
+ {
+     juce::Array<AudioClipBase*> araClips;
+@@ -1448,6 +1498,12 @@ std::unique_ptr<tracktion::graph::Node> createPluginNodeForList (PluginList& lis
+         if (! params.forRendering && p->isFrozen())
+             continue;
+ 
++        // Frozen by the app into the freeze file its track plays (createNodeForAppFrozenAudioTrack).
++        // With the file missing the track plays live, so the plugin plays too.
++        if (p->state.getProperty ("appFrozen"))
++            if (auto owner = dynamic_cast<AudioTrack*> (p->getOwnerTrack()); owner != nullptr && appFreezeFileOf (*owner).isValid())
++                continue;
++
+         if (auto meterPlugin = dynamic_cast<LevelMeterPlugin*> (p))
+         {
+             node = makeNode<LevelMeasurerProcessingNode> (std::move (node), *meterPlugin);
+@@ -1590,6 +1646,9 @@ std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at,
+     if (! params.forRendering && at.isFrozen (AudioTrack::individualFreeze))
+         return createNodeForFrozenAudioTrack (at, playHeadState, params);
+ 
++    if (auto frozen = createNodeForAppFrozenAudioTrack (at, playHeadState, params))
++        return frozen;
++
+     auto inputTracks = getDirectInputTracks (at);
+     const bool processMidiWhenMuted = at.state.getProperty (IDs::processMidiWhenMuted, false);
+     auto clipsMuteState = std::make_unique<TrackMuteState> (at, true, processMidiWhenMuted);

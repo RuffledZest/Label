@@ -12,6 +12,7 @@ namespace te = tracktion::engine;
     MySong.label/
       project.json   the song (see ProjectFormat.h)
       audio/         imported and recorded audio, copied in so the bundle is self-contained
+      freeze/        frozen tracks' audio (daw/Freeze)
       cache/         derived data (waveform peaks, renders); safe to delete
 
     A new song starts "untitled" in Label's local app-data folder, so imports and

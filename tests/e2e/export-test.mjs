@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 // Usage: node export-test.mjs   (expects the app already running with the DevTools port)
 import fs from "node:fs";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
 const app = await connect();
@@ -165,6 +165,44 @@ st = (await app.send({ type: "project.state" })).state;
 check("undo takes the bounce back", !st.tracks.some((x) => x.id === bounced.id) && st.tracks.find((x) => x.id === chordId)?.mute === false);
 const folderBounce = await app.send({ type: "track.bounce", id: folderTrack.id });
 check("a folder isn't bounced", !folderBounce.ok, folderBounce.error);
+
+// Freeze (mixing step 8): the track plays a file of its sound; its clips and effects are locked,
+// its fader isn't; the header shows a snowflake, which unfreezes.
+await app.send({ type: "plugin.add", target: chordId, effect: "reverb" });
+const frozen = await app.send({ type: "track.freeze", id: chordId });
+st = (await app.send({ type: "project.state" })).state;
+let chord = st.tracks.find((x) => x.id === chordId);
+check("freeze: the track is frozen, playing a file in the song's freeze folder", frozen.ok && chord?.frozen === true && fs.existsSync(frozen.path ?? "")
+  && /[\\/]freeze[\\/]/.test(frozen.path ?? ""), JSON.stringify(frozen));
+check("…one undo step", st.undoName.startsWith("Freeze"), st.undoName);
+check("…shown by a snowflake on its header", await app.evaluate(`!!document.querySelector('.track-header[data-frozen="true"] .track-frozen')`));
+const addRefused = await app.send({ type: "plugin.add", target: chordId, effect: "delay" });
+check("…an effect can't be added to it", !addRefused.ok && /frozen/.test(addRefused.error), addRefused.error);
+const clipId = chord?.clips[0]?.id;
+const moveRefused = await app.send({ type: "clip.move", id: clipId, start: 0.5 });
+check("…nor its clip moved", !moveRefused.ok && /frozen/.test(moveRefused.error), moveRefused.error);
+const tempoRefused = await app.send({ type: "tempo.set", index: 0, bpm: 100 });
+check("…nor the tempo changed (its frozen sound couldn't follow)", !tempoRefused.ok && /Unfreeze/.test(tempoRefused.error), tempoRefused.error);
+const importRefused = await app.send({ type: "project.import", trackId: chordId, paths: [frozen.path], start: 0 });
+check("…nor audio imported onto it", !importRefused.ok && /frozen/.test(importRefused.error), importRefused.error);
+const fader = await app.send({ type: "track.setVolume", id: chordId, db: -3 });
+check("…but its fader moves", fader.ok);
+await app.send({ type: "transport.seek", time: 0 });
+await app.evaluate(`window.__ticks = []; true`);
+await app.send({ type: "transport.play" });
+await sleep(1200);
+await app.send({ type: "transport.stop" });
+const frozenTicks = await app.evaluate("window.__ticks");
+const frozenPeak = Math.max(-100, ...frozenTicks.map((t) => Math.max(...t.peakDb)));
+check("…and it plays (that it plays its file is unit-tested: FreezeTests)", frozenPeak > -40, `peak=${frozenPeak.toFixed(1)}`);
+await shot(app, "frozen-track");
+await app.evaluate(`document.querySelector('.track-header[data-frozen="true"] .track-frozen').click(); true`);
+for (let i = 0; i < 20 && (await app.send({ type: "project.state" })).state.tracks.find((x) => x.id === chordId)?.frozen; i++) await sleep(100);
+st = (await app.send({ type: "project.state" })).state;
+check("the snowflake unfreezes it, in one undo step", !st.tracks.find((x) => x.id === chordId)?.frozen && st.undoName.startsWith("Unfreeze"), st.undoName);
+check("…and its clip can move again", (await app.send({ type: "clip.move", id: clipId, start: 0 })).ok);
+const folderFreeze = await app.send({ type: "track.freeze", id: folderTrack.id });
+check("a folder isn't frozen", !folderFreeze.ok, folderFreeze.error);
 
 // Nothing to export in an empty song.
 await app.send({ type: "project.new", discardChanges: true });

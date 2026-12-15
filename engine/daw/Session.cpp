@@ -16,6 +16,7 @@
 #include "daw/Markers.h"
 #include "daw/TrackOrder.h"
 #include "daw/Folders.h"
+#include "daw/Freeze.h"
 #include "daw/Ripple.h"
 #include "daw/Sections.h"
 #include "daw/Log.h"
@@ -507,6 +508,100 @@ te::Plugin* Session::findPlugin (const juce::var& id) const
     // The cache keeps removed plugins alive for undo; only plugins still in the song count.
     auto plugin = project->getEdit().getPluginCache().getPluginFor (te::EditItemID::fromVar (id));
     return plugin != nullptr && plugin->state.getParent().isValid() ? plugin.get() : nullptr;
+}
+
+te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::var& c) const
+{
+    // Commands that change a track's clips, notes, voice, input stage or effects. Not listed:
+    // its fader, pan, sends, mute, solo, name, colour and lanes (unless the lane's parameter is
+    // frozen), and reading (copying a clip, a plugin's presets).
+    static const juce::StringArray locked {
+        "track.setTrim", "track.setInvert", "track.setArm", "track.setLyricLine",
+        "vocal.setVoice", "vocal.setLanguage", "vocal.setExpression",
+        "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
+        "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
+        "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.paste", "clip.cut",
+        "clip.delete", "clip.duplicate",
+        "takes.comp", "takes.removeTake", "takes.flatten",
+        "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
+        "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam",
+    };
+
+    const auto frozen = [this] (te::AudioTrack* t)
+    {
+        return t != nullptr && (freeze::isFrozen (*t) || (freezing.has_value() && t->itemID == *freezing)) ? t : nullptr;
+    };
+    // A clip's track, or a take folder's (comps are moved, trimmed and deleted by their folder's id).
+    const auto trackOfClip = [this] (const juce::var& id) -> te::AudioTrack*
+    {
+        if (auto* clip = findClip (id))
+            return dynamic_cast<te::AudioTrack*> (clip->getTrack());
+
+        te::AudioTrack* owner = nullptr;
+        if (id.isString())
+            takes::findFolder (project->getEdit(), id.toString(), &owner);
+        return owner;
+    };
+
+    if (type == "automation.setPoints")
+    {
+        // A lane of a frozen plugin, or of one being frozen.
+        auto* param = automation::find (project->getEdit(), c["key"].toString());
+        auto* plugin = param != nullptr ? param->getPlugin() : nullptr;
+        auto* owner = plugin != nullptr ? dynamic_cast<te::AudioTrack*> (plugin->getOwnerTrack()) : nullptr;
+        return owner != nullptr && freeze::pluginsCovered (*owner).contains (plugin) ? frozen (owner) : nullptr;
+    }
+
+    if (! locked.contains (type) || (type == "track.setArm" && ! (bool) c["on"]))
+        return nullptr;
+
+    // Every track the command names: by its id (a track, clip, plugin or take folder), the track
+    // it targets, the clips it lists and where they move to.
+    juce::Array<te::AudioTrack*> named;
+    const auto& id = c["id"];
+
+    if (type.startsWith ("plugin."))
+    {
+        // Copying an effect off a frozen track only reads it.
+        if (auto* plugin = findPlugin (id); plugin != nullptr && ! (type == "plugin.move" && (bool) c["copy"]))
+            named.add (dynamic_cast<te::AudioTrack*> (plugin->getOwnerTrack()));
+        named.add (findTrack (c["target"]));
+    }
+    else if (type.startsWith ("takes."))
+    {
+        te::AudioTrack* owner = nullptr;
+        takes::findFolder (project->getEdit(), id.toString(), &owner);
+        named.add (owner);
+    }
+    else if (type.startsWith ("track."))
+    {
+        named.add (findTrack (id));
+        named.add (findTrack (c["trackId"]));
+    }
+    else
+    {
+        named.add (trackOfClip (id));
+        named.add (findTrack (c["trackId"]));
+
+        if (auto* ids = c["ids"].getArray())
+            for (const auto& clipId : *ids)
+                named.add (trackOfClip (clipId));
+
+        if (auto* moves = c["moves"].getArray())
+        {
+            for (const auto& move : *moves)
+            {
+                named.add (trackOfClip (move["id"]));
+                named.add (findTrack (move["trackId"]));
+            }
+        }
+    }
+
+    for (auto* track : named)
+        if (auto* t = frozen (track))
+            return t;
+
+    return nullptr;
 }
 
 te::AudioTrack* Session::findClipTrack (const juce::var& id) const
@@ -1271,6 +1366,30 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         return chooseAndOpen (std::move (reply));
     }
+
+    // A frozen track's sound is locked until it is unfrozen (mixing step 8, daw/Freeze).
+    // Tempo, time-signature and section edits move every track's clips in time: a frozen track's
+    // file wouldn't follow.
+    if (type.startsWith ("tempo.") || type.startsWith ("timeSignature.") || type.startsWith ("section."))
+    {
+        juce::StringArray frozenNames;
+        for (auto* t : te::getAudioTracks (edit))
+            if (freeze::isFrozen (*t) || (freezing.has_value() && t->itemID == *freezing))
+                frozenNames.add (t->getName());
+
+        if (! frozenNames.isEmpty())
+            return reply (fail ("Unfreeze " + frozenNames.joinIntoString (", ") + " first: this moves "
+                                + (frozenNames.size() == 1 ? "its" : "their") + " clips, and a frozen sound can't follow."));
+    }
+
+    // While a freeze renders, undo could change the sound it is rendering, and Save As would move
+    // the song away from the file it is writing.
+    if (freezing.has_value() && (type == "edit.undo" || type == "edit.redo" || type == "project.saveAs"))
+        return reply (fail ("Wait for the freeze to finish."));
+
+    if (auto* locked = frozenTargetOf (type, c))
+        return reply (fail (freeze::isFrozen (*locked) ? freeze::lockedMessage (*locked)
+                                                        : locked->getName() + " is being frozen: wait for it to finish."));
 
     // ---- Keyboard shortcuts (arranging step 7c) -------------------------------
     // The UI owns the commands and their default keys (ui/src/keys/keymap.ts); Label's settings
@@ -3172,6 +3291,86 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             });
         }
 
+        // Freeze (mixing step 8, daw/Freeze): the track's sound before its fader, rendered as a
+        // bounce is, then played in place of its clips, instrument, input stage and effects.
+        // The render runs in the background; freezing is one undo step, and so is unfreezing.
+        if (type == "track.freeze")
+        {
+            if (const auto problem = freeze::problemWith (*track); problem.isNotEmpty())
+                return reply (fail (problem));
+
+            if (track->isMuted (true) || (edit.areAnyTracksSolo() && ! track->shouldBePlayed()))
+                return reply (fail ("That track is muted, or another track is soloed: it would freeze silence."));
+
+            if (exporter.isBusy() || bouncing)
+                return reply (fail ("An export, bounce or freeze is already running."));
+
+            stopTransport();
+            bouncing = true;
+            freezing = track->itemID;
+
+            const auto range = bounce::rangeOf (*track);
+            auto folder = freeze::folderIn (project->getBundle());
+            folder.createDirectory();
+            // A new name each time: Tracktion keeps a file's audio by its path.
+            const auto target = folder.getNonexistentChildFile (juce::File::createLegalFileName (track->getName() + " Freeze"), ".wav", false);
+
+            Exporter::Settings settings;
+            settings.bitDepth = 32;
+            settings.tailSeconds = 0.0;
+            settings.sampleRate = juce::jlimit (44100.0, 192000.0, edit.engine.getDeviceManager().getSampleRate());
+            settings.range = range;
+            settings.track = track->itemID;
+
+            return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart(), song = &edit] (juce::var result)
+            {
+                bouncing = false;
+                freezing.reset();
+
+                if (project == nullptr || &project->getEdit() != song)
+                    return reply (fail ("The song was closed before the freeze finished."));
+
+                if (! (bool) result["ok"])
+                {
+                    target.deleteFile();
+                    return reply (result);
+                }
+
+                auto* frozen = findTrack (id);
+                if (frozen == nullptr)
+                {
+                    target.deleteFile();
+                    return reply (fail ("The track was deleted while it was frozen."));
+                }
+
+                if (const auto problem = freeze::problemWith (*frozen); problem.isNotEmpty())
+                {
+                    target.deleteFile();
+                    return reply (fail (problem));
+                }
+
+                beginEdit ("Freeze " + frozen->getName());
+                freeze::freeze (*frozen, target, start, &undo()); // its plugins' windows close (closeOrphans)
+
+                // It can't record while frozen.
+                if (! midiinput::takesMidi (*frozen) && recording::isArmed (*frozen))
+                    (void) armTrack (*frozen, false);
+                midiArmed.removeFirstMatchingValue (frozen->itemID);
+                syncMidiInput (false);
+                reply (ok ({ { "path", target.getFullPathName() } }));
+            });
+        }
+
+        if (type == "track.unfreeze")
+        {
+            if (! freeze::isFrozen (*track))
+                return reply (ok());
+
+            beginEdit ("Unfreeze " + track->getName());
+            freeze::unfreeze (*track, &undo());
+            return reply (ok());
+        }
+
         // Input trim and phase invert (mixing step 1, daw/Channel).
         if (type == "track.setTrim")
         {
@@ -3259,6 +3458,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         const auto top = tracks.indexOf (target);
         const auto trackFor = [&] (const ClipboardItem& item) { return tracks[juce::jlimit (0, tracks.size() - 1, top + item.trackOffset)]; };
         juce::Array<juce::var> ids;
+
+        // A group's lower clips land on the tracks below the target: none may be frozen.
+        for (const auto& item : clipboard)
+            if (auto* track = trackFor (item); track != nullptr && freeze::isFrozen (*track))
+                return reply (fail (freeze::lockedMessage (*track)));
 
         // Ripple: the paste goes in as an insert. On each track it lands on, what starts at or
         // after it moves later by the group's length first (so the tracks stay lined up). A cut
@@ -3956,8 +4160,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if ((type == "edit.undo" || type == "edit.redo") && endsAgentTurn())
         endAiTurn(); // the user's undo takes back the agent's step as it stands, not part of it
 
-    if (type == "edit.undo")   { undo().undo(); return reply (ok()); }
-    if (type == "edit.redo")   { undo().redo(); return reply (ok()); }
+    // Undo and redo can bring back a frozen track's path from before a Save As (daw/Freeze::adopt).
+    if (type == "edit.undo")   { undo().undo(); freeze::adopt (edit, project->getBundle()); return reply (ok()); }
+    if (type == "edit.redo")   { undo().redo(); freeze::adopt (edit, project->getBundle()); return reply (ok()); }
 
     if (type == "edit.jump")
     {
@@ -4217,6 +4422,10 @@ void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition st
 
 void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
 {
+    // Not onto a frozen track (daw/Freeze): its clips are locked.
+    if (track != nullptr && freeze::isFrozen (*track))
+        return reply (fail (freeze::lockedMessage (*track)));
+
     // Song files (MIDI, UST, USTX) become tracks at once; audio files go on below.
     auto files = filesIn;
     juce::Array<juce::var> songTracks;
@@ -5149,6 +5358,12 @@ juce::var Session::snapshot()
                               { "invert", channel::isInverted (*track) },
                               { "clips", clips } });
 
+        // Frozen (daw/Freeze): its sound is locked; "freezing" while its freeze renders.
+        if (freeze::isFrozen (*track))
+            description.getDynamicObject()->setProperty ("frozen", true);
+        else if (freezing.has_value() && *freezing == track->itemID)
+            description.getDynamicObject()->setProperty ("freezing", true);
+
         if (instruments::kindOf (*track) == "audio")
         {
             auto* d = description.getDynamicObject();
@@ -5510,7 +5725,7 @@ juce::var Session::captureMidi()
 
     juce::Array<te::AudioTrack*> targets;
     for (auto* track : te::getAudioTracks (edit))
-        if (midiinput::takesMidi (*track) && midiinput::isArmed (*track))
+        if (midiinput::takesMidi (*track) && midiinput::isArmed (*track) && ! freeze::isFrozen (*track))
             targets.add (track);
 
     if (targets.isEmpty())
@@ -5613,7 +5828,8 @@ void Session::syncMidiInput (bool evenWhileRecording)
         if (! midiinput::takesMidi (*track))
             continue;
 
-        const auto wanted = midiArmed.contains (track->itemID) || (follows && track->itemID == midiCurrent);
+        // A frozen track's instrument doesn't play, and it can't record (daw/Freeze).
+        const auto wanted = ! freeze::isFrozen (*track) && (midiArmed.contains (track->itemID) || (follows && track->itemID == midiCurrent));
         if (wanted != midiinput::isArmed (*track))
             (void) midiinput::setArmed (*track, wanted);
     }

@@ -641,6 +641,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
               data-drop={drop?.trackIndex === trackIndex}
               data-muted={track.mute}
               data-kind={track.kind}
+              data-frozen={!!track.frozen}
               style={{ "--track-colour": track.colour } as React.CSSProperties}
               onDoubleClick={(e) => {
                 // Instrument and vocal tracks: double-click empty space for a one-bar clip there.

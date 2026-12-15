@@ -1,5 +1,6 @@
 #include "daw/Project.h"
 #include "daw/Folders.h"
+#include "daw/Freeze.h"
 #include "daw/TrackOrder.h"
 #include "daw/ProjectFormat.h"
 #include "daw/Takes.h"
@@ -110,6 +111,11 @@ std::unique_ptr<Project> Project::open (te::Engine& engine, const juce::File& bu
         return nullptr;
     }
 
+    // Freeze files no track plays (left by unfreezing): no undo history can freeze them again
+    // now. Not when recovering, as the song on disk may still play one.
+    if (projectJson == nullptr)
+        freeze::removeUnused (*edit, freeze::folderIn (bundle));
+
     const auto untitled = bundle.isAChildOf (untitledFolder());
     auto project = std::unique_ptr<Project> (new Project (std::move (edit), location, untitled));
 
@@ -186,6 +192,13 @@ juce::Result Project::saveAsTemplate (const juce::File& requested)
         return juce::Result::fail ("Couldn't copy the song's audio into the template.");
     }
 
+    // Frozen tracks stay frozen in songs made from it.
+    if (const auto frozen = freeze::folderIn (bundle); frozen.isDirectory() && ! frozen.copyDirectoryTo (freeze::folderIn (target)))
+    {
+        target.deleteRecursively();
+        return juce::Result::fail ("Couldn't copy the song's freeze files into the template.");
+    }
+
     if (auto result = writeProjectFile (target, json); result.failed())
     {
         target.deleteRecursively();
@@ -246,6 +259,10 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
     if (! getAudioFolder().copyDirectoryTo (newBundle.getChildFile ("audio")))
         return juce::Result::fail ("Couldn't copy the project's audio to " + newBundle.getFullPathName());
 
+    // And the frozen tracks' files, so they stay frozen.
+    if (const auto frozen = freeze::folderIn (bundle); frozen.isDirectory() && ! frozen.copyDirectoryTo (freeze::folderIn (newBundle)))
+        return juce::Result::fail ("Couldn't copy the project's freeze files to " + newBundle.getFullPathName());
+
     const auto oldBundle = bundle;
     const auto wasUntitled = untitled;
 
@@ -258,6 +275,7 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
                                                               te::SourceFileReference::PathStyle::alwaysAbsolute, false);
 
     takes::relocate (*edit, oldBundle, newBundle);
+    freeze::relocate (*edit, oldBundle, newBundle);
 
     bundle = newBundle;
     *bundleLocation = newBundle;

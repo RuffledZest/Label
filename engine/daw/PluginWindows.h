@@ -18,7 +18,8 @@ public:
     /** Opens (or brings forward) the plugin's editor. Returns false if it has none. */
     bool open (te::Plugin&);
 
-    /** Closes windows whose plugin was removed or deleted (call after every change to the song). */
+    /** Closes windows whose plugin was removed or deleted, or frozen into its track (daw/Freeze)
+        (call after every change to the song). */
     void closeOrphans();
 
     void closeAll();

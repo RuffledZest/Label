@@ -45,6 +45,14 @@ later; vocal pitch correction on recorded audio needs time-stretch and comes wit
 8. **Freeze and bounce in place.** Freeze a track (render it with its inserts, play the file,
    unload the plugins; unfreeze brings them back). Bounce in place makes a new audio track or
    replaces the clips.
+   Freeze as built (`daw/Freeze`, Tracktion patch 0005): the file is the bounce's (clips through
+   trim and effects, before the fader), rendered in the background into the song's `freeze/`
+   folder and played for its whole length, effect tails included; the fader, pan, sends, mute and
+   solo stay live. While frozen the track's clips, instrument, voice, trim and effects are locked
+   (the engine refuses the edits; the mixer shows them greyed). Frozen plugins are left out of
+   playback and exports; a plugin running in a helper process keeps its helper until unfrozen.
+   Saved with the song and copied by Save As; a song whose freeze file is missing opens with the
+   track live.
 9. **Done when:** a song is mixed in Label from start to finish using the above; a 200-track
    session's CPU and dropout figures are recorded; latency compensation nulls with plugins in
    helpers and inside Label; every format change ships a migration.

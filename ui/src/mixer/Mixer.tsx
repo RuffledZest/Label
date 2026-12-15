@@ -285,7 +285,12 @@ function TrackStrip({
           </select>
         </label>
         {/* Input trim, before the inserts (double-click: 0 dB). */}
-        <div className="strip-trim" title="Input trim: the level going into the effects (double-click for 0 dB)">
+        <div
+          className="strip-trim"
+          inert={!!track.frozen}
+          data-frozen={!!track.frozen}
+          title={track.frozen ? FROZEN_TITLE : "Input trim: the level going into the effects (double-click for 0 dB)"}
+        >
           <Knob
             label={`Input trim for ${track.name}`}
             value={liveTrim ?? track.trimDb ?? 0}
@@ -298,7 +303,7 @@ function TrackStrip({
         </div>
       </div>
 
-      <Inserts slots={track.plugins} target={track.id} {...inserts} />
+      <Inserts slots={track.plugins} target={track.id} frozen={!!track.frozen} {...inserts} />
 
       {track.kind === "bus" ? (
         <div className="sends sends-bus">Bus</div>
@@ -407,7 +412,10 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
   );
 }
 
-function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onDragStart, justDragged, onPresets }: { slots: PluginState[]; target: string } & InsertProps) {
+/** A frozen track's input stage and effects are locked (mixing step 8); the track header unfreezes it. */
+const FROZEN_TITLE = "Frozen: it plays a rendered file of its sound. Unfreeze it (the snowflake by its name) to change its effects.";
+
+function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNotice, onDragStart, justDragged, onPresets }: { slots: PluginState[]; target: string; frozen?: boolean } & InsertProps) {
   // Effects move by dragging their slot, within a track or bus or onto another one; the
   // instrument stays first, and the master's chain isn't a track's.
   const movable = (p: PluginState) => target !== "master" && !p.instrument;
@@ -423,7 +431,7 @@ function Inserts({ slots, target, effects, plugins, onEdit, onNotice, onDragStar
     list.current?.querySelector<HTMLElement>(`.insert[data-plugin="${id}"] .insert-name`)?.focus();
   }, [order]);
   return (
-    <div className="inserts" ref={list} data-target={target !== "master" ? target : undefined}>
+    <div className="inserts" ref={list} data-target={target !== "master" ? target : undefined} inert={frozen} data-frozen={frozen} title={frozen ? FROZEN_TITLE : undefined}>
       {slots.map((p) => (
         <div
           key={p.id}

@@ -148,6 +148,22 @@
   gap: 2px;
 }
 
+/* Frozen (mixing step 8): the input stage and effects are locked until the track is unfrozen
+   (they're inert: the header's snowflake says why and unfreezes). */
+.inserts[data-frozen="true"],
+.strip-trim[data-frozen="true"] {
+  opacity: 0.45;
+  filter: saturate(0.3);
+}
+
+.inserts[data-frozen="true"]::before {
+  content: "Frozen";
+  color: var(--accent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-align: center;
+}
+
 .insert {
   display: grid;
   grid-template-columns: 14px 1fr 16px;
