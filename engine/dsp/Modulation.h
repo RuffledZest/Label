@@ -2,6 +2,8 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include <array>
+
 namespace label
 {
 
@@ -61,10 +63,18 @@ protected:
     /** Process a block in place (never longer than the prepared block size). */
     virtual void process (juce::dsp::ProcessContextReplacing<float>&) = 0;
 
+    /** A sidechain key's left (0) or right (1) channel, lined up with the block process() has,
+        or nullptr when no key is coming in. An effect with a key input lists two more input
+        channels in getChannelNames(); Tracktion then puts the key track's sound there (daw/
+        Sidechain). */
+    const float* keyChannel (int channel) const noexcept  { return key[(size_t) channel]; }
+
+    static constexpr int maxChannels = 2;
+
 private:
     std::vector<te::AutomatableParameter::Ptr> params;
     std::vector<std::unique_ptr<juce::CachedValue<float>>> values;
-    static constexpr int maxChannels = 2;
+    std::array<const float*, maxChannels> key {};
     int preparedBlock = 512;
 
     void reset() override { resetProcessor(); }

@@ -16,7 +16,9 @@ namespace label
     the range when it's quieter (so a mic's hiss or spill between phrases goes away).
     Threshold, Attack (how fast it opens), Hold (how long it stays open after the sound drops),
     Release (how fast it closes), Range (how far it closes: -80 dB is shut). It closes 3 dB under
-    the threshold rather than at it, so a sound hovering there doesn't chatter. */
+    the threshold rather than at it, so a sound hovering there doesn't chatter.
+    With a key (daw/Sidechain), the key track's sound opens and closes it instead of its own: a
+    gate on a pad that opens with each kick, or on a bass that plays only with the kick. */
 class GateEffect final : public ModulationPlugin
 {
 public:
@@ -27,6 +29,11 @@ public:
 
     juce::String getName() const override  { return getPluginName(); }
     juce::String getPluginType() override  { return xmlTypeName; }
+    /** Its own left and right, then the key's. */
+    void getChannelNames (juce::StringArray* ins, juce::StringArray* outs) override;
+
+    /** True while a key drives it (saved as the Compressor's: daw/Sidechain sets it). */
+    juce::CachedValue<bool> listensToKey;
 
 private:
     double sampleRate = 48000.0;

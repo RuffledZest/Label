@@ -244,3 +244,65 @@ TEST_CASE ("sidechain: a keyed effect moved onto its key track loses the key (it
     REQUIRE (instruments::placeUserPlugin (*s.compressor, *other, 0, false) != nullptr);
     CHECK (sidechain::keyOf (*s.compressor) == s.kick);
 }
+
+TEST_CASE ("sidechain: a keyed Gate opens with the key's sound, not its own track's; saved and reopened")
+{
+    KeySong s;
+    auto& edit = s.song->getEdit();
+    auto& um = edit.getUndoManager();
+    s.compressor->setEnabled (false); // the gate alone
+
+    auto gate = effects::create (edit, "gate");
+    REQUIRE (gate != nullptr);
+    instruments::appendUserPlugin (*s.bass, gate);
+    CHECK (sidechain::hasKey (*gate));
+    CHECK (sidechain::keySources (*gate).contains (s.kick));
+
+    // Without a key the bass (-6 dB) holds its own gate (-40 dB) open all the way.
+    const auto plain = s.render();
+    const auto plainFirst = levelAt (plain, 110.0, 0.3, 0.9), plainSecond = levelAt (plain, 110.0, 1.3, 1.9);
+    CHECK (juce::Decibels::gainToDecibels (plainSecond / plainFirst) == doctest::Approx (0.0).epsilon (0.1));
+
+    um.beginNewTransaction ("Key");
+    REQUIRE (sidechain::setKey (*gate, s.kick));
+    CHECK ((bool) gate->state[te::IDs::sidechainTrigger]);
+
+    // Keyed to the kick (the second second only): shut while the kick is silent, open with it.
+    const auto keyed = s.render();
+    const auto first = levelAt (keyed, 110.0, 0.3, 0.9), second = levelAt (keyed, 110.0, 1.3, 1.9);
+    MESSAGE ("bass at 110 Hz through the gate: plain " << juce::Decibels::gainToDecibels (plainFirst) << " / " << juce::Decibels::gainToDecibels (plainSecond)
+             << " dB; keyed " << juce::Decibels::gainToDecibels (first) << " / " << juce::Decibels::gainToDecibels (second) << " dB");
+    CHECK (juce::Decibels::gainToDecibels (first / plainFirst) < -60.0);                                     // shut
+    CHECK (juce::Decibels::gainToDecibels (second / plainSecond) == doctest::Approx (0.0).epsilon (0.1)); // open, as it was
+
+    um.undo();
+    CHECK (sidechain::keyOf (*gate) == nullptr);
+    CHECK_FALSE ((bool) gate->state[te::IDs::sidechainTrigger]);
+    um.redo();
+    REQUIRE (sidechain::keyOf (*gate) == s.kick);
+
+    // Saved and reopened: the key comes back, and the gate listens to it.
+    const auto json = format::write (edit, s.temp.dir);
+    auto copy = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (json, copy->getEdit(), s.temp.dir, warnings).wasOk());
+    CHECK (warnings.isEmpty());
+
+    te::AudioTrack* bass = nullptr;
+    te::AudioTrack* kick = nullptr;
+    for (auto* t : te::getAudioTracks (copy->getEdit()))
+    {
+        if (t->getName() == "Bass") bass = t;
+        if (t->getName() == "Kick") kick = t;
+    }
+    REQUIRE (bass != nullptr);
+    REQUIRE (kick != nullptr);
+
+    te::Plugin* reopened = nullptr;
+    for (auto* p : instruments::userPlugins (*bass))
+        if (p->getPluginType() == gate->getPluginType())
+            reopened = p;
+    REQUIRE (reopened != nullptr);
+    CHECK (sidechain::keyOf (*reopened) == kick);
+    CHECK ((bool) reopened->state[te::IDs::sidechainTrigger]);
+}
