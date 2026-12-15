@@ -292,6 +292,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     Exporter exporter;
     bool dirtyBeforeStems = false; // what "unsaved changes" was when a stem render started
+    bool bouncing = false;         // a bounce in place from its start (waiting for vocals) to its reply
     PluginLibrary pluginLibrary { daw.getEngine() };
     PluginWindows pluginWindows;
     /** Copied clips, earliest first. Times and tracks are relative to the group, so a

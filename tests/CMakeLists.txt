@@ -17,6 +17,7 @@ target_sources(LabelTests PRIVATE
     unit/main.cpp
     unit/AudioDevicesTests.cpp
     unit/AutomationTests.cpp
+    unit/BounceTests.cpp
     unit/ProjectFormatTests.cpp
     unit/ProjectTests.cpp
     unit/RecordingTests.cpp

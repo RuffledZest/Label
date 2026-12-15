@@ -8,6 +8,7 @@
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
 #include "daw/SongEnd.h"
+#include "daw/Bounce.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
 #include "daw/Controllers.h"
@@ -1249,6 +1250,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "project.new" || type == "project.open")
     {
+        // A bounce renders this song in the background, and its new track goes into it.
+        if (bouncing)
+            return reply (fail ("A bounce is still running: wait for it to finish."));
+
         if (hasUnsavedChanges() && ! (bool) c["discardChanges"])
             return reply (fail ("The current song has unsaved changes.", "unsaved"));
 
@@ -1325,6 +1330,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Couldn't delete the template."));
         return reply (ok());
     }
+
+    // While a stem render or a bounce has tracks muted or faders bypassed for a while, a save would
+    // keep them so.
+    if ((type == "project.save" || type == "project.saveAs") && exporter.isRenderingStems())
+        return reply (fail ("Wait for the export or bounce to finish, then save."));
 
     if (type == "project.save")
     {
@@ -3099,6 +3109,69 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (ok());
         }
 
+        // Bounce in place (mixing step 8, daw/Bounce): the track's sound before its fader, on a new
+        // audio track below it, which keeps its fader, pan and sends; the track is muted. The
+        // render runs in the background (as an export does); the new track is one undo step.
+        if (type == "track.bounce")
+        {
+            if (const auto problem = bounce::problemWith (*track); problem.isNotEmpty())
+                return reply (fail (problem));
+
+            // A render plays what the mix plays: a muted track, or one silenced by another's solo,
+            // would bounce silence.
+            if (track->isMuted (true) || (edit.areAnyTracksSolo() && ! track->shouldBePlayed()))
+                return reply (fail ("That track is muted, or another track is soloed: it would bounce silence."));
+
+            if (exporter.isBusy() || bouncing)
+                return reply (fail ("An export or a bounce is already running."));
+
+            stopTransport();
+            bouncing = true;
+
+            const auto range = bounce::rangeOf (*track);
+            auto folder = project->getAudioFolder();
+            folder.createDirectory();
+            const auto target = folder.getNonexistentChildFile (juce::File::createLegalFileName (track->getName() + " Bounce"), ".wav", false);
+
+            Exporter::Settings settings;
+            settings.bitDepth = 32;
+            settings.tailSeconds = 0.0;
+            settings.sampleRate = juce::jlimit (44100.0, 192000.0, edit.engine.getDeviceManager().getSampleRate());
+            settings.range = range;
+            settings.track = track->itemID;
+
+            return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart(), song = &edit] (juce::var result)
+            {
+                bouncing = false;
+
+                if (project == nullptr || &project->getEdit() != song)
+                    return reply (fail ("The song was closed before the bounce finished."));
+
+                if (! (bool) result["ok"])
+                {
+                    target.deleteFile();
+                    return reply (result);
+                }
+
+                auto* from = findTrack (id);
+                if (from == nullptr)
+                {
+                    target.deleteFile();
+                    return reply (fail ("The track was deleted while it was bounced."));
+                }
+
+                beginEdit ("Bounce in Place");
+                auto* bounced = bounce::addTrack (*from, target, start, &undo());
+                if (bounced == nullptr)
+                {
+                    target.deleteFile();
+                    return reply (fail ("Couldn't add the bounced track."));
+                }
+
+                reply (ok ({ { "id", idOf (*bounced) }, { "path", target.getFullPathName() } }));
+            });
+        }
+
         // Input trim and phase invert (mixing step 1, daw/Channel).
         if (type == "track.setTrim")
         {
@@ -3956,6 +4029,9 @@ void Session::rememberFolder (const juce::File& song)
 
 juce::var Session::openSong (const juce::File& path)
 {
+    if (bouncing) // also when the system asks Label to open a song (requestOpen)
+        return fail ("A bounce is still running: wait for it to finish.");
+
     const auto bundle = songBundleFor (path);
 
     if (bundle == juce::File())
