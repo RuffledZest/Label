@@ -959,7 +959,10 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         loadedPlugins.back() = plugin.get();
 
                         // Its key is set once every track exists (the saved state's id is stale).
-                        plugin->setSidechainSourceID ({});
+                        // Removed rather than set to none: setSidechainSourceID ({}) writes "0"
+                        // into every plugin's state, so a song saved again no longer matches.
+                        plugin->state.removeProperty (te::IDs::sidechainSourceID, nullptr);
+                        plugin->state.removeProperty (te::IDs::sidechainTrigger, nullptr);
                         if (p.hasProperty ("key"))
                             keysToSet.push_back ({ plugin.get(), (int) number (p, "key", -1.0) });
                     }
