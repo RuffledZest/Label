@@ -106,9 +106,11 @@ private:
     double preparedRate = 0;
     int preparedBlock = 0, behind = 0;  // behind: samples of delay added (one block)
     juce::MemoryBlock lastState;
-    // The value Label last set for each parameter, and a count of sets, read by the audio thread
-    // to send changes with each block (processBlock).
+    // The value Label last set for each parameter and how many times it was set (every set is
+    // sent, even of the value sent last: the plugin may have moved it itself since), and a count
+    // of all sets, read by the audio thread to send them with each block (processBlock).
     std::unique_ptr<std::atomic<float>[]> wanted;
+    std::unique_ptr<std::atomic<std::uint32_t>[]> wantedSets;
     int numWanted = 0;
     std::atomic<std::uint32_t> wantedVersion { 0 };
     juce::CriticalSection stateLock;

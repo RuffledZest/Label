@@ -63,9 +63,10 @@ struct ParamChange
     float value = 0;
 };
 
-/** One plugin parameter. `host` is Label's latest value (for a fresh helper after a crash; while
-    playing, changes come as ParamChanges per block); `plugin` is what the plugin reports when its
-    own window changes it, with counters so Label can tell it happened. */
+/** One plugin parameter. `host` is Label's latest value: changes come as ParamChanges with each
+    block, and the helper reads `host` only when it fell so far behind that the ring no longer
+    holds the changes it missed. `plugin` is what the plugin reports when its own window changes
+    it, with counters so Label can tell it happened. */
 struct Parameter
 {
     std::atomic<float> host { 0 }, plugin { 0 };

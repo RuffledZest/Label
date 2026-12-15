@@ -1,7 +1,6 @@
 #include "isolation/IsolatedPlugin.h"
 #include "clap/ClapFormat.h"
 #include "isolation/SharedMemory.h"
-#include <limits>
 #include <map>
 #include <mutex>
 
@@ -198,8 +197,9 @@ public:
 
     // Owned by the audio thread (the stand-in's processBlock): Label's counts since prepare.
     std::int64_t position = 0, blocks = 0, midiCount = 0, midiOutRead = 0, paramCount = 0;
-    // The parameter values this helper was sent (set before the audio thread first uses it).
-    std::vector<float> sent;
+    // How many of Label's sets of each parameter this helper was sent (sized before the audio
+    // thread first uses it).
+    std::vector<std::uint32_t> sent;
     std::uint32_t sentVersion = 0;
 
 private:
@@ -366,14 +366,15 @@ IsolatedPlugin::IsolatedPlugin (const juce::PluginDescription& d, std::unique_pt
     for (int i = 0; i < info.getNumChildren(); ++i)
         addHostedParameter (std::make_unique<RemoteParameter> (*this, i, info.getChild (i)));
 
-    // The helper has the plugin's own values: nothing to send until Label changes one.
+    // The helper has the plugin's own values: nothing to send until Label sets one.
     numWanted = juce::jmin (getParameters().size(), maxParameters);
     wanted = std::make_unique<std::atomic<float>[]> ((size_t) juce::jmax (1, numWanted));
-    helper->sent.resize ((size_t) numWanted);
+    wantedSets = std::make_unique<std::atomic<std::uint32_t>[]> ((size_t) juce::jmax (1, numWanted));
+    helper->sent.assign ((size_t) numWanted, 0);
     for (int i = 0; i < numWanted; ++i)
     {
         wanted[(size_t) i].store (getParameters()[i]->getValue());
-        helper->sent[(size_t) i] = getParameters()[i]->getValue();
+        wantedSets[(size_t) i].store (0);
     }
 
     const auto count = (size_t) getParameters().size();
@@ -439,6 +440,7 @@ void IsolatedPlugin::wantValue (int index, float value) noexcept
     if (wanted != nullptr && juce::isPositiveAndBelow (index, numWanted))
     {
         wanted[(size_t) index].store (value, std::memory_order_relaxed);
+        wantedSets[(size_t) index].fetch_add (1, std::memory_order_release);
         wantedVersion.fetch_add (1, std::memory_order_release);
     }
 }
@@ -558,15 +560,13 @@ void IsolatedPlugin::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
         for (int i = 0; i < juce::jmin (numWanted, (int) h->sent.size()); ++i)
         {
-            const auto value = wanted[(size_t) i].load (std::memory_order_relaxed);
-
-            if (value != h->sent[(size_t) i]) // NaN (a fresh helper) is never equal: sent once
+            if (const auto sets = wantedSets[(size_t) i].load (std::memory_order_acquire); sets != h->sent[(size_t) i])
             {
                 auto& change = s.paramChanges[h->paramCount % paramRing];
                 change.index = i;
-                change.value = value;
+                change.value = wanted[(size_t) i].load (std::memory_order_relaxed);
                 ++h->paramCount;
-                h->sent[(size_t) i] = value;
+                h->sent[(size_t) i] = sets;
             }
         }
     }
@@ -789,11 +789,15 @@ juce::Result IsolatedPlugin::restart()
         seenChanges[(size_t) i] = seenBegun[(size_t) i] = seenEnded[(size_t) i] = 0;
     }
 
-    // Where each one is now, the plugin's own changes included (else a resend would undo them).
+    // Where each one is now, the plugin's own changes included (else a resend would undo them),
+    // sent to the fresh helper with its first block (its counts are all behind).
+    fresh->sent.assign ((size_t) numWanted, 0);
     for (int i = 0; i < numWanted; ++i)
+    {
         wanted[(size_t) i].store (getParameters()[i]->getValue(), std::memory_order_relaxed);
+        fresh->sent[(size_t) i] = wantedSets[(size_t) i].load() - 1;
+    }
 
-    fresh->sent.assign ((size_t) numWanted, std::numeric_limits<float>::quiet_NaN());
     fresh->sentVersion = wantedVersion.load() - 1;
 
     if (preparedRate > 0)

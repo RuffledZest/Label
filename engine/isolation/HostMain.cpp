@@ -452,17 +452,26 @@ private:
             // The parameter changes Label made before this block (automation, the mixer), applied
             // now: the plugin moves in step with the audio (Tracktion splits an automated block
             // into short pieces, each with its values).
+            // From where it left off, so the changes of blocks it skipped (after a prepare, or
+            // when far behind) still arrive. Too far behind to have them all, it takes Label's
+            // latest value of every parameter instead.
             {
                 const auto& params = plugin->getParameters();
 
-                for (auto e = juce::jmax (b.paramBegin, b.paramEnd - (std::int64_t) paramRing); e < b.paramEnd; ++e)
+                if (b.paramEnd - paramsApplied > (std::int64_t) paramRing)
                 {
-                    const auto& change = shared->paramChanges[e % paramRing];
+                    for (int i = 0; i < shared->numParameters; ++i)
+                        params[i]->setValue (shared->parameters[i].host.load (std::memory_order_relaxed));
+
+                    paramsApplied = b.paramEnd;
+                }
+
+                for (; paramsApplied < b.paramEnd; ++paramsApplied)
+                {
+                    const auto& change = shared->paramChanges[paramsApplied % paramRing];
 
                     if (juce::isPositiveAndBelow (change.index, shared->numParameters))
-                    {
                         params[change.index]->setValue (change.value);
-                    }
                 }
             }
 
@@ -553,6 +562,7 @@ private:
     juce::MidiBuffer midi;
     int blockSize = 512;
     std::int64_t done = 0, lastEnd = 0;
+    std::int64_t paramsApplied = 0;   // parameter changes taken from the ring so far (Label's count)
     bool prepared = false, sendsMidi = false;
 };
 

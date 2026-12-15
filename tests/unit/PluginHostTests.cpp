@@ -608,12 +608,25 @@ TEST_CASE ("a plugin in a helper gets the parameter values of each block with th
 
         piece (0.0f); // A, still at -24 dB...
         piece (1.0f); // ...B at +12 dB, set straight after, as Tracktion does
-        juce::Thread::sleep (100);
+        juce::Thread::sleep (1000); // ample for the helper to catch up, even on a slow machine
         const auto a = piece (1.0f); // out now: A
         INFO ("trial " << trial << ": A came out at " << a << ", steady " << steady);
         CHECK (a == doctest::Approx (steady).epsilon (0.01));
         settle();
     }
+
+    // The plugin moved the gain itself (here: settings given to it, as a song opening or a preset
+    // does), then Label sets the value it had set before: that reaches the plugin too.
+    for (int i = 0; i < 20; ++i)
+    {
+        piece (1.0f);
+        juce::Thread::sleep (2);
+    }
+    juce::MemoryBlock loud;
+    plugin->getStateInformation (loud);    // gain at +12 dB
+    REQUIRE (settle() == doctest::Approx (steady).epsilon (0.01));
+    plugin->setStateInformation (loud.getData(), (int) loud.getSize());
+    CHECK (settle() == doctest::Approx (steady).epsilon (0.01)); // -24 dB again, as Label set it
 
     plugin->releaseResources();
 }
