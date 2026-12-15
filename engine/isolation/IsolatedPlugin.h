@@ -16,7 +16,10 @@ class HelperProcess;
 
     In plain terms: this object stands in for the real plugin. It forwards audio, MIDI,
     transport and parameter changes to the helper through shared memory, and saves, restores and
-    shows the plugin's window through messages. If the plugin crashes, only the helper dies:
+    shows the plugin's window through messages. Parameter changes travel with the block they
+    were made before (Tracktion plays an automated plugin in short pieces, setting its values
+    before each), so automation moves the plugin in step with the audio however far behind the
+    helper runs. If the plugin crashes, only the helper dies:
     this stand-in goes silent, reports the crash (setCrashListener), and restart() brings the
     plugin back with its last settings. See docs/design-plugin-isolation.md.
 
@@ -79,6 +82,8 @@ public:
     //==============================================================================
     // Used by the parameters (any thread).
     label::isolation::Parameter* sharedParameter (int index) const noexcept;
+    /** Label set a parameter (automation, the mixer): sent to the helper with the next block. */
+    void wantValue (int index, float value) noexcept;
     juce::String parameterText (int index, float value);
     float parameterValue (int index, const juce::String& text);
 
@@ -101,6 +106,11 @@ private:
     double preparedRate = 0;
     int preparedBlock = 0, behind = 0;  // behind: samples of delay added (one block)
     juce::MemoryBlock lastState;
+    // The value Label last set for each parameter, and a count of sets, read by the audio thread
+    // to send changes with each block (processBlock).
+    std::unique_ptr<std::atomic<float>[]> wanted;
+    int numWanted = 0;
+    std::atomic<std::uint32_t> wantedVersion { 0 };
     juce::CriticalSection stateLock;
     std::atomic<int> late { 0 };
     std::atomic<bool> offlineGaveUp { false };   // this render waited the longest once already

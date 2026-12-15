@@ -26,13 +26,14 @@ namespace label::isolation
 {
 
 constexpr juce::uint32 magic = 0x4c61624c;  // "LabL"
-constexpr int version = 3;  // 2: MIDI out; 3: setOffline
+constexpr int version = 4;  // 2: MIDI out; 3: setOffline; 4: parameter changes per block
 
 constexpr int maxChannels = 16;
 constexpr int ringSamples = 1 << 15;         // per channel; far more than one block behind needs
 constexpr int blockRing = 512;               // processBlock calls not yet taken by the helper
 constexpr int midiRing = 4096;
 constexpr int maxParameters = 16384;         // more than any plugin we know of; the rest aren't remote
+constexpr int paramRing = 65536;             // parameter changes not yet taken by the helper
 
 /** One processBlock call: where its audio and MIDI are, and the transport at its start. */
 struct Block
@@ -40,6 +41,7 @@ struct Block
     std::int64_t start = 0;                  // sample position (Label's own count since prepare)
     std::int32_t length = 0, playing = 0;
     std::int64_t midiBegin = 0, midiEnd = 0; // into the MIDI ring
+    std::int64_t paramBegin = 0, paramEnd = 0; // into the parameter-change ring: applied before this block
     std::int64_t timeInSamples = 0;
     double bpm = 120, ppqPosition = 0, ppqBarStart = 0;
     std::int32_t numerator = 4, denominator = 4, looping = 0, recording = 0;
@@ -53,8 +55,17 @@ struct MidiEvent
     std::uint8_t data[20] {};                // longer messages (big SysEx) aren't passed on
 };
 
-/** One plugin parameter. `host` is what Label sets (automation, the mixer); `plugin` is what the
-    plugin reports when its own window changes it, with counters so Label can tell it happened. */
+/** A parameter Label changed (automation, the mixer), to apply before the block that lists it:
+    so a curve moves the plugin in step with the audio, not whenever the helper reads it. */
+struct ParamChange
+{
+    std::int32_t index = 0;
+    float value = 0;
+};
+
+/** One plugin parameter. `host` is Label's latest value (for a fresh helper after a crash; while
+    playing, changes come as ParamChanges per block); `plugin` is what the plugin reports when its
+    own window changes it, with counters so Label can tell it happened. */
 struct Parameter
 {
     std::atomic<float> host { 0 }, plugin { 0 };
@@ -78,6 +89,7 @@ struct Shared
     Block blocks[blockRing];
     MidiEvent midi[midiRing];
     MidiEvent midiOut[midiRing];             // what the plugin sent out (arpeggiators, MIDI effects), in time order
+    ParamChange paramChanges[paramRing];
     float in[maxChannels][ringSamples];
     float out[maxChannels][ringSamples];
     Parameter parameters[maxParameters];
