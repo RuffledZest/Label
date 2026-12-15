@@ -106,7 +106,9 @@ namespace
             golden.deleteFile();
             juce::WavAudioFormat wav;
             std::unique_ptr<juce::OutputStream> stream (golden.createOutputStream().release());
-            auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (audio.getNumChannels()).withBitsPerSample (24));
+            auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (audio.getNumChannels())
+                                                           .withBitsPerSample (32).withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+            // Float: an effect's peaks can pass full scale (a phaser's resonance), which 24-bit clips.
             REQUIRE (writer != nullptr);
             writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
             writer.reset();
@@ -137,7 +139,7 @@ TEST_CASE ("chorus and phaser: they change the sound, Mix 0 leaves it, renders r
         s.set ("feedback", 0.5f);
         const auto wet = s.render();
         const auto change = sameness (plain, wet);
-        MESSAGE (type << ": wet vs dry " << change << " dB");
+        MESSAGE (juce::String (type) << ": wet vs dry " << change << " dB");
         CHECK (change < 10.0); // clearly different
 
         CHECK (sameness (wet, s.render()) > 90.0); // the same every time (the sweep starts over)
