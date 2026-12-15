@@ -146,6 +146,8 @@ Tracktion Engine
   manager), and stops the transport when the device restarts, up to ~1.5 s later.
 - Its take/comp classes need its project database (not usable here); it refuses to loop and punch at
   once and lists a loop recording's first file twice.
+- With a plugin that reports latency, its renders wrote the first block from the wrong place
+  (a late start, then a click; patch 0004, upstream too as of Dec 2026).
 - Its relative paths for recorded files are one folder off (Project's filePathResolver handles both).
   With no input open it still lists placeholder inputs that record silence (recording::hasOpenInput).
 - Never let JUCE read a crash-cut WAV before recording::repairWav (its reader can crash on it).

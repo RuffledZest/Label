@@ -125,3 +125,31 @@ TEST_CASE ("chorus and phaser: they change the sound, Mix 0 leaves it, renders r
         checkGolden (wet, type);
     }
 }
+
+namespace
+{
+    /** The largest jump between two samples of channel 0. */
+    float biggestStep (const juce::AudioBuffer<float>& audio)
+    {
+        float biggest = 0.0f;
+        for (int i = 1; i < audio.getNumSamples(); ++i)
+            biggest = juce::jmax (biggest, std::abs (audio.getSample (0, i) - audio.getSample (0, i - 1)));
+        return biggest;
+    }
+}
+
+TEST_CASE ("an export lines an effect's latency up from the first sample")
+{
+    // Tracktion drops the graph's latency from the first block it writes, and wrote that block's
+    // start in place of its end: the first ~10 ms played late, then jumped (patch 0004).
+    EffectSong dry (nullptr);
+    const auto plain = dry.render();
+
+    // A look-ahead limiter that never reaches its ceiling is a pure delay: once lined up, the
+    // sound as it was.
+    EffectSong limiter ("limiter");
+    REQUIRE (limiter.effect->getLatencySeconds() > 0.0);
+    const auto limited = limiter.render();
+    CHECK (sameness (plain, limited) > 60.0);
+    CHECK (biggestStep (limited) < 0.05f); // a 220 Hz tone at 0.5 never jumps more than ~0.015
+}
