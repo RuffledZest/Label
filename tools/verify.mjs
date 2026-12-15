@@ -88,7 +88,7 @@ const map = [
   [/engine\/daw\/Instruments|engine\/dsp/, ["sounds-test", "m2-beat-test"]],
   [/engine\/daw\/(PluginLibrary|PluginWindows)|engine\/(isolation|clap)|ui\/src\/settings\/(PluginsDialog|pluginName)/, ["vst3-test", "plugin-editor-test"]],
   [/engine\/plugin|ui\/src\/plugin/, ["plugin-editor-test"]],
-  [/engine\/daw\/(Exporter|MidiExport)|ui\/src\/settings\/(ExportDialog|loudness)/, ["export-test"]],
+  [/engine\/daw\/(Exporter|MidiExport|Bounce)|ui\/src\/settings\/(ExportDialog|loudness)/, ["export-test"]],
   [/engine\/daw\/(MidiInput|MidiCapture)|ui\/src\/transport\/(MusicalTyping|MidiActivity|typingKeys)|ui\/src\/settings\/MidiSettings/,
     ["midi-input-test", "midi-capture-test", "midi-record-modes-test", "midi-takes-test", "midi-devices-test", "midi-activity-test", "midi-sustain-test"]],
   [/engine\/daw\/LatencyProbe/, ["midi-latency-test"]],

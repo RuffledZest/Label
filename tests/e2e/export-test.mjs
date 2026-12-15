@@ -148,6 +148,24 @@ check("stems by folder: one file for the folder's tracks, one for the track outs
 const levels = Object.fromEntries((byFolder.files ?? []).map((f) => [f.name, f.lufs]));
 check("…the folder's stem holds both its tracks (louder than one alone)", levels.Chords > levels.Lead + 1.5, JSON.stringify(levels));
 
+// Bounce in place (mixing step 8): a track's sound on a new audio track below it, the track muted.
+const chordId = inFolder[0];
+await app.send({ type: "track.setVolume", id: chordId, db: -6 });
+const bounced = await app.send({ type: "track.bounce", id: chordId });
+st = (await app.send({ type: "project.state" })).state;
+const newTrack = st.tracks.find((x) => x.id === bounced.id);
+const order = st.tracks.map((x) => x.id);
+check("bounce in place: a new audio track right below, in the same folder", bounced.ok && newTrack?.kind === "audio" && newTrack.parent === folderTrack.id
+  && order.indexOf(bounced.id) === order.indexOf(chordId) + 1, JSON.stringify(bounced));
+check("…playing the bounced file, which is in the song's audio folder", newTrack?.clips.length === 1 && fs.existsSync(bounced.path ?? "") && /audio/.test(bounced.path ?? ""), bounced.path);
+check("…with the track's fader; the track muted", Math.abs((newTrack?.volumeDb ?? 0) + 6) < 0.05 && st.tracks.find((x) => x.id === chordId)?.mute === true);
+check("…one undo step", st.undoName === "Bounce in Place", st.undoName);
+await app.send({ type: "edit.undo" });
+st = (await app.send({ type: "project.state" })).state;
+check("undo takes the bounce back", !st.tracks.some((x) => x.id === bounced.id) && st.tracks.find((x) => x.id === chordId)?.mute === false);
+const folderBounce = await app.send({ type: "track.bounce", id: folderTrack.id });
+check("a folder isn't bounced", !folderBounce.ok, folderBounce.error);
+
 // Nothing to export in an empty song.
 await app.send({ type: "project.new", discardChanges: true });
 const empty = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: path.join(scratch, "empty.wav") });
