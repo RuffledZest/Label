@@ -155,6 +155,21 @@ private:
     struct ParameterChange;
     ParameterChange* openParameterChange = nullptr; // owned by the UndoManager while its gesture is open
 
+    /** Faders moved together (mixing step 4: several selected strips dragged as one), while their
+        drag is open: each fader, where it was when the drag began (a fader position), and its
+        change in the drag's undo step (owned by the UndoManager). */
+    struct GroupFader
+    {
+        te::AutomatableParameter::Ptr param;
+        float start = 0.0f;
+        ParameterChange* change = nullptr;
+    };
+    std::vector<GroupFader> groupFaders;
+    /** The fader of a track, bus or folder (a VCA folder's VCA), or null. */
+    te::AutomatableParameter* faderFor (const juce::var& id) const;
+    /** mixer.moveFaders: the dragged fader goes where it's dragged, the others by as many dB. */
+    juce::var moveFaders (const juce::var& command);
+
     /** An effect's whole settings changed in one undoable step: a preset loaded, or A/B switched. */
     struct SettingsChange;
     struct Compare;

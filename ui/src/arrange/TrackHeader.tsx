@@ -131,7 +131,14 @@ export function TrackHeader({
           </button>
         )}
         {isFolder && (
-          <span className="folder-count" title={`${inFolder} track${inFolder === 1 ? "" : "s"} play through this folder's fader`}>
+          <span
+            className="folder-count"
+            title={
+              track.vca
+                ? `A VCA: its fader moves the faders of its ${inFolder} track${inFolder === 1 ? "" : "s"}`
+                : `${inFolder} track${inFolder === 1 ? "" : "s"} play through this folder's fader`
+            }
+          >
             {inFolder}
           </span>
         )}
@@ -252,6 +259,11 @@ export function TrackHeader({
           label: "Unpack Folder",
           disabled: inFolder === 0,
           onSelect: () => send({ type: "folder.unpack", id: track.id }).then((r) => !r.ok && onNotice(r.error)),
+        },
+        {
+          label: "VCA Fader",
+          checked: !!track.vca,
+          onSelect: () => send({ type: "folder.setVca", id: track.id, on: !track.vca }).then((r) => !r.ok && onNotice(r.error)),
         },
       ];
     if (track.kind === "bus") return [];

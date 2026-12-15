@@ -434,6 +434,26 @@ std::optional<juce::var> Session::folderCommand (const juce::String& type, const
     if (type == "track.setMute")  { beginEdit ("Mute"); folder->setMute ((bool) c["on"]); return ok(); }
     if (type == "track.setSolo")  { beginEdit ("Solo"); folder->setSolo ((bool) c["on"]); return ok(); }
 
+    if (type == "folder.setVca")
+    {
+        if (folders::isVca (*folder) != (bool) c["on"])
+        {
+            beginEdit ((bool) c["on"] ? "Make Folder a VCA" : "Make Folder Sum Its Tracks");
+            folders::setVca (*folder, (bool) c["on"], &undo());
+        }
+        return ok();
+    }
+
+    if (type == "track.setVolume" && folders::isVca (*folder))
+    {
+        setParameter (*folders::faderOf (*folder), te::decibelsToVolumeFaderPosition ((float) juce::jlimit (-100.0, 12.0, number (c["db"], 0.0))),
+                      idOf (*folder) + "/volume", c["gesture"].toString(), "VCA Volume");
+        return ok();
+    }
+
+    if (type == "track.setPan" && folders::isVca (*folder))
+        return fail ("A VCA folder has no pan (its tracks keep their own).");
+
     if (type == "track.setVolume" || type == "track.setPan")
     {
         if (auto* vp = folders::volumeOf (*folder))
@@ -674,6 +694,7 @@ void Session::beginEdit (const juce::String& name)
 {
     activeGesture.clear();
     openParameterChange = nullptr;
+    groupFaders.clear();
     newUndoStep (name);
 }
 
@@ -717,6 +738,7 @@ void Session::endTurn()
     turnInhibitor.reset();
     activeGesture.clear();
     openParameterChange = nullptr;
+    groupFaders.clear();
 }
 
 namespace
@@ -1112,6 +1134,92 @@ void Session::setParameter (te::AutomatableParameter& param, float value, const 
     triggerAsyncUpdate(); // parameter changes don't touch the edit's tree synchronously
 }
 
+te::AutomatableParameter* Session::faderFor (const juce::var& id) const
+{
+    if (auto* folder = findFolder (id))
+        return folders::faderOf (*folder);
+
+    if (auto* track = findTrack (id))
+        if (auto* vp = track->getVolumePlugin())
+            return vp->volParam.get();
+
+    return nullptr;
+}
+
+juce::var Session::moveFaders (const juce::var& c)
+{
+    auto* ids = c["ids"].getArray();
+    auto* dragged = faderFor (c["id"]);
+
+    if (ids == nullptr || dragged == nullptr)
+        return fail ("That track no longer exists.");
+
+    const auto gesture = c["gesture"].toString();
+    const auto to = te::decibelsToVolumeFaderPosition ((float) juce::jlimit (-100.0, 12.0, number (c["db"], 0.0)));
+    auto& edit = project->getEdit();
+
+    // While playing, a track that writes automation records the move into its curve: then only
+    // the dragged fader moves (as one fader's drag; Tracktion records one control at a time).
+    if (edit.getTransport().isPlaying())
+    {
+        for (const auto& id : *ids)
+        {
+            auto* track = findTrack (id);
+            if (track != nullptr && automation::modeOf (*track) != te::AutomationMode::read)
+            {
+                setParameter (*dragged, to, c["id"].toString() + "/volume", gesture, "Volume");
+                return ok();
+            }
+        }
+    }
+
+    const auto continues = beginGesture ("faders:" + c["id"].toString(), gesture, "Move Faders");
+
+    if (! continues || groupFaders.empty())
+    {
+        groupFaders.clear();
+
+        auto add = [&] (te::AutomatableParameter* p)
+        {
+            if (p == nullptr || std::any_of (groupFaders.begin(), groupFaders.end(), [p] (const GroupFader& f) { return f.param.get() == p; }))
+                return;
+
+            // A change per fader in this one undo step; each drag update moves their end points.
+            auto* change = new ParameterChange (edit, *p, p->getCurrentValue(), p->getCurrentValue());
+            undo().perform (change);
+            groupFaders.push_back ({ p, p->getCurrentValue(), change });
+        };
+
+        add (dragged);
+        for (const auto& id : *ids)
+            add (faderFor (id));
+    }
+
+    // The others move by as many dB as the dragged one (so they keep their levels relative to
+    // each other, as a VCA moves its tracks), stopping at +12 dB and at the bottom. A fader at the
+    // bottom stays there; one dragged up from the bottom counts from -60 dB (where the mixer's
+    // faders show -inf), so the others don't jump.
+    const auto db = [] (float position) { return te::volumeFaderPositionToDB (position); };
+    const auto delta = db (to) - juce::jmax (-60.0f, db (groupFaders.front().start));
+
+    for (auto& f : groupFaders)
+    {
+        auto value = to;
+
+        if (f.param.get() != dragged)
+        {
+            const auto moved = db (f.start) <= -96.0f ? -100.0f : db (f.start) + delta;
+            value = moved <= -96.0f ? 0.0f : te::decibelsToVolumeFaderPosition (juce::jmin (12.0f, moved));
+        }
+
+        f.change->after = value;
+        f.param->setParameter (value, juce::sendNotificationSync);
+    }
+
+    triggerAsyncUpdate();
+    return ok();
+}
+
 bool Session::beginGesture (const juce::String& control, const juce::String& gesture, const juce::String& name)
 {
     // Only an "update" (or "end") of the control whose gesture is open joins it. Anything else
@@ -1125,6 +1233,7 @@ bool Session::beginGesture (const juce::String& control, const juce::String& ges
         newUndoStep (name);
         activeGesture = control;
         openParameterChange = nullptr;
+        groupFaders.clear();
     }
 
     return continues;
@@ -2726,6 +2835,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         return reply (ok());
     }
+
+    // Several selected faders dragged as one (mixing step 4): one undo step for the drag.
+    if (type == "mixer.moveFaders")
+        return reply (moveFaders (c));
 
     if (type.startsWith ("track.") || type.startsWith ("folder."))
         if (auto result = folderCommand (type, c))
@@ -4836,8 +4949,9 @@ juce::var Session::snapshot()
                                   { "colour", trackorder::colourOf (*folder) },
                                   { "mute", folder->isMuted (false) },
                                   { "solo", folder->isSolo (false) },
-                                  { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
+                                  { "volumeDb", folders::volumeDbOf (*folder) },
                                   { "pan", vp != nullptr ? vp->getPan() : 0.0f },
+                                  { "vca", folders::isVca (*folder) },
                                   { "clips", juce::Array<juce::var>() },
                                   { "automation", automation::describeFolder (*folder) } }));
             continue;
