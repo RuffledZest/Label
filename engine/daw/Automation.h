@@ -9,7 +9,8 @@
 
     A lane is named by its parameter's key, "<plugin item id>/<param id>": a track's volume
     and pan (its VolumeAndPan plugin, params "volume" and "pan"), a send's level (the Aux
-    Send plugin, "send level"), or a parameter of a built-in effect or instrument. Values
+    Send plugin, "send level"), or a parameter of a built-in effect or instrument, or of a
+    third-party plugin running in a helper (hasLanes). Values
     are the parameter's own (volume and send levels are fader positions 0..1, pan -1..1),
     so the UI draws exactly what plays. Points are flat [seconds, value, curve, ...]; curve
     is Tracktion's shape of the segment after the point (0 straight, -1..1 bent).
@@ -26,8 +27,11 @@
     no track mode applies to them. Folder tracks (arranging step 4b) have lanes for their volume
     and pan the same way: drawn and played, not recorded live (a folder has no automation mode).
 
-    Not yet: third-party (VST3) plugin parameters, and automation that moves with clips.
+    Third-party plugins running in a helper have lanes too (mixing step 7, hasLanes); not yet
+    timestamped within a block, nor automation that moves with clips.
 */
+namespace label::isolation { class IsolatedPlugin; }
+
 namespace label::automation
 {
 
@@ -99,8 +103,28 @@ float userValueOf (te::AutomatableParameter&);
 std::optional<juce::Identifier> propertyOf (te::AutomatableParameter&);
 
 /** A plugin's saved state with the curve-driven values of automated parameters replaced by
-    their user values, and without the curves (the song saves those itself). */
+    their user values, and without the curves (the song saves those itself). For a third-party
+    plugin in a helper with automation (savesSettledState): its settings as of its last real
+    change (IsolatedPlugin::settledState), so playing never changes what the song saves. */
 juce::ValueTree stableStateOf (te::Plugin&);
+
+/** True for an automated third-party plugin in a helper: stableStateOf gives its settled
+    settings, so the song's writer doesn't ask it for (or store) its live ones. */
+bool savesSettledState (te::Plugin&);
+
+/** True if the plugin's parameters can have lanes: built-in plugins, and third-party ones in a
+    helper (mixing step 7). Not third-party plugins run inside Label (yet): their settings
+    can't be kept apart from what playback does to them; one with curves already keeps them. */
+bool hasLanes (te::Plugin&);
+
+/** The isolated plugin behind a third-party one in a helper, or null. */
+isolation::IsolatedPlugin* isolatedOf (te::Plugin&);
+
+/** How project.json names a plugin's parameter: Tracktion's id, or for a third-party plugin its
+    own id ("native:<id>"), which stays put when an update of the plugin reorders them; and the
+    parameter a saved name means. */
+juce::String savedIdOf (te::AutomatableParameter&);
+te::AutomatableParameter* findBySavedId (te::Plugin&, const juce::String& id);
 
 /** True if a property change on this tree is only playback following a curve. */
 bool isPlaybackChange (te::Edit&, const juce::ValueTree&, const juce::Identifier&);

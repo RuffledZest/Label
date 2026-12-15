@@ -241,7 +241,9 @@ export const masterOwner = (project: ProjectState): AutomationOwner => ({
   plugins: project.master.plugins,
 });
 
-/** Everything on a track that can have a lane: volume, pan, sends, built-in effect parameters. */
+/** Everything on a track that can have a lane: volume, pan, sends, built-in effect parameters, and
+    for a third-party plugin (it may have hundreds) the parameters with automation and the one last
+    moved in its own window. */
 export function automatableOf(track: AutomationOwner, busNames: Map<string, string>): { key: string; label: string }[] {
   const list = [
     { key: track.automation.volume, label: "Volume" },
@@ -252,7 +254,12 @@ export function automatableOf(track: AutomationOwner, busNames: Map<string, stri
       ? [{ key: track.automation.trim || `${track.id}/trim`, label: "Trim" }]
       : []),
     ...track.sends.map((s) => ({ key: s.key, label: `Send to ${(s.busId && busNames.get(s.busId)) || "bus"}` })),
-    ...track.plugins.filter((p) => !p.external).flatMap((p) => p.params.map((param) => ({ key: `${p.id}/${param.id}`, label: `${p.name} · ${param.name}` }))),
+    ...track.plugins.flatMap((p) =>
+      (p.external ? (p.laneParams ?? []) : p.params).map((param) => ({
+        key: `${p.id}/${param.id}`,
+        label: `${p.name} · ${param.name}${"touched" in param && param.touched ? " (last moved)" : ""}`,
+      })),
+    ),
   ];
   return list.filter((item) => item.key);
 }
@@ -283,6 +290,13 @@ export function AutomationHeader({ track, lane, busNames, first, onNotice }: {
       if (a.key !== lane.key) send({ type: "automation.show", trackId: track.id, key: a.key, on: true, replace: lane.key }).then(report);
     },
   }));
+  // Third-party plugins offer the control last moved in their own window: say so until one is.
+  const untouched = track.plugins.filter((p) => p.laneParams && !p.laneParams.some((param) => param.touched));
+  if (untouched.length)
+    items.push(
+      { separator: true },
+      ...untouched.map((p) => ({ label: `${p.name} · move a control in its window to automate it`, disabled: true, onSelect: () => {} })),
+    );
 
   return (
     <div className="automation-header" style={{ "--track-colour": track.colour } as React.CSSProperties}>

@@ -1,5 +1,6 @@
 // Plugin hosting (VST3 and CLAP, and Audio Units on macOS), using the test plugins built from tests/fixtures.
 #include "TestHelpers.h"
+#include "daw/Automation.h"
 #include "daw/Instruments.h"
 #include "daw/PluginLibrary.h"
 #include "daw/Project.h"
@@ -629,4 +630,79 @@ TEST_CASE ("a plugin in a helper gets the parameter values of each block with th
     CHECK (settle() == doctest::Approx (steady).epsilon (0.01)); // -24 dB again, as Label set it
 
     plugin->releaseResources();
+}
+
+TEST_CASE ("plugin automation: a VST3 parameter in a helper has a lane that plays, and playing doesn't change the saved song")
+{
+    // Mixing step 7: a third-party plugin's parameter gets a lane like a built-in effect's.
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 2.0, 220.0, 0.5f) }, nullptr, {}, errors).size() == 1);
+    auto* track = te::getAudioTracks (song->getEdit())[0];
+
+    juce::String error;
+    auto plugin = scannedLibrary().create (song->getEdit(), idOf ("Label Test Gain"), error);
+    REQUIRE_MESSAGE (plugin != nullptr, error);
+    instruments::appendUserPlugin (*track, plugin);
+    REQUIRE (automation::isolatedOf (*plugin) != nullptr); // in a helper
+    CHECK (automation::hasLanes (*plugin));
+
+    te::AutomatableParameter* gain = nullptr;
+    for (auto* p : plugin->getAutomatableParameters())
+        if (p->getParameterName() == "Gain")
+            gain = p;
+    REQUIRE (gain != nullptr);
+    CHECK (automation::parametersOf (*track).contains (gain));
+    CHECK (automation::savedIdOf (*gain).startsWith ("native:"));
+
+    // -6 dB for the first second, -24 dB for the second (0..1 over the plugin's -24..+12 dB).
+    song->getEdit().getUndoManager().beginNewTransaction ("Automate");
+    REQUIRE (automation::setPoints (*gain, juce::var (juce::Array<juce::var> { 0.0, 0.5, 0.0, 0.999, 0.5, 0.0, 1.0, 0.0, 0.0 }), &song->getEdit().getUndoManager()));
+    REQUIRE (automation::isAutomated (*gain));
+    CHECK (automation::savesSettledState (*plugin));
+
+    const auto before = juce::JSON::toString (song->toJson());
+
+    const auto out = temp.dir.getChildFile ("automated.wav");
+    REQUIRE (te::Renderer::renderToFile (song->getEdit(), out, false));
+    double rate = 0;
+    const auto audio = readAudio (out, &rate);
+    const auto level = [&] (double from, double to) { return juce::Decibels::gainToDecibels (audio.getMagnitude (0, (int) (from * rate), (int) ((to - from) * rate))); };
+    CHECK (level (0.2, 0.8) == doctest::Approx (-12.0).epsilon (0.05));   // 0.5 (-6 dB) through -6 dB
+    CHECK (level (1.2, 1.8) == doctest::Approx (-30.0).epsilon (0.05));   // through -24 dB
+
+    // Playing moved the plugin's parameter along the curve; the song saves the same as before,
+    // also once the plugin's helper has had time to report what it saw (its timer keeps the
+    // plugin's settings every couple of seconds).
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (2500);
+    CHECK (juce::JSON::toString (song->toJson()) == before);
+    CHECK (automation::isolatedOf (*plugin)->lastTouchedParameter() == -1); // nothing moved in its window
+
+    // The lane is saved under the plugin's own id and comes back on that parameter.
+    const auto json = song->toJson();
+    const auto& lanes = *json["tracks"][0]["automation"]["lanes"].getArray();
+    bool found = false;
+    for (const auto& lane : lanes)
+        found = found || (lane["target"].toString() == "plugin" && lane["param"].toString().startsWith ("native:"));
+    CHECK (found);
+
+    REQUIRE (song->saveAs (temp.dir.getChildFile ("Automated Plugin")).wasOk());
+    juce::StringArray warnings;
+    auto reopened = Project::open (engine(), song->getBundle(), error, warnings);
+    REQUIRE (reopened != nullptr);
+    auto* again = instruments::userPlugins (*te::getAudioTracks (reopened->getEdit())[0])[0];
+    REQUIRE (again != nullptr);
+    te::AutomatableParameter* gainAgain = nullptr;
+    for (auto* p : again->getAutomatableParameters())
+        if (p->getParameterName() == "Gain")
+            gainAgain = p;
+    REQUIRE (gainAgain != nullptr);
+    CHECK (gainAgain->getCurve().getNumPoints() == 3);
+
+    // Opening gave the plugin its settings; the helper's report of every value isn't the user
+    // moving them, so no control counts as last moved.
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (500);
+    REQUIRE (automation::isolatedOf (*again) != nullptr);
+    CHECK (automation::isolatedOf (*again)->lastTouchedParameter() == -1);
 }
