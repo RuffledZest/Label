@@ -1975,6 +1975,50 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "transport.stop")     { stopTransport(); return reply (ok()); }
     if (type == "loudness.reset")     { daw.getLoudnessMeter().reset(); return reply (ok()); }
 
+    // How hard the audio works, since the last { reset: true } (mixing step 9: the figures of a
+    // big session, tools/perf). Plugins in helpers count the blocks they didn't finish in time.
+    if (type == "audio.stats")
+    {
+        std::vector<std::pair<te::Plugin*, isolation::IsolatedPlugin*>> helpers;
+        for (auto* p : te::getAllPlugins (edit, false))
+            if (auto* external = dynamic_cast<te::ExternalPlugin*> (p))
+                if (auto* isolated = dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()))
+                    helpers.emplace_back (p, isolated);
+
+        if ((bool) c["reset"])
+        {
+            daw.resetLoad();
+            for (auto& [p, isolated] : helpers)
+                isolated->resetLateBlocks();
+        }
+
+        int late = 0;
+        juce::Array<juce::var> lateHelpers;
+        for (auto& [p, isolated] : helpers)
+            if (const auto n = isolated->lateBlocks(); n > 0)
+            {
+                late += n;
+                auto* track = p->getOwnerTrack();
+                lateHelpers.add (object ({ { "track", track != nullptr ? track->getName() : juce::String ("Master") },
+                                           { "plugin", p->getName() }, { "lateBlocks", n } }));
+            }
+
+        const auto load = daw.measureLoad();
+        return reply (ok ({ { "seconds", load.seconds },
+                            { "device", daw.describeOutputDevice() },
+                            { "blockMs", load.blockMs },
+                            { "blocks", (juce::int64) load.blocks },
+                            { "meanMs", load.meanMs },
+                            { "maxMs", load.maxMs },
+                            { "cpu", load.cpu },
+                            { "slowBlocks", load.slowBlocks },
+                            { "driverDropouts", load.driverDropouts >= 0 ? juce::var (load.driverDropouts) : juce::var() },
+                            { "tracks", te::getAudioTracks (edit).size() },
+                            { "helpers", (int) helpers.size() },
+                            { "helperLateBlocks", late },
+                            { "lateHelpers", lateHelpers } }));
+    }
+
     if (type == "transport.toggle")
     {
         if (transport.isPlaying())

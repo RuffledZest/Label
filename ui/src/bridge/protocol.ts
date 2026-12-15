@@ -106,6 +106,8 @@ export type Command =
   /** Starts the live integrated loudness and true peak again (they also restart when playback
       starts from the top). */
   | { type: "loudness.reset" }
+  /** How hard the audio works since the last reset (mixing step 9; tools/perf). */
+  | { type: "audio.stats"; reset?: boolean }
   | { type: "transport.toggle" }
   | { type: "transport.seek"; time: number }
   /** The tempo at a change of the tempo map ("index" 0, the default, is the song's first tempo). */
@@ -911,6 +913,14 @@ export type Replies = {
   "audio.set": { note?: string };
   "app.info": { name: string; version: string; repository: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[]; effects: EffectType[] };
   "audio.options": { options: AudioOptions };
+  /** Since the last reset: blocks played, time per block (mean, longest) against how long a block
+      lasts, the callback's smoothed CPU share (0..1), blocks slower than real time, the driver's
+      dropouts (null: it doesn't count them), and plugin-helper blocks not finished in time. */
+  "audio.stats": {
+    seconds: number; device: AudioDeviceInfo | null; blockMs: number; blocks: number; meanMs: number; maxMs: number;
+    cpu: number; slowBlocks: number; driverDropouts: number | null; tracks: number; helpers: number;
+    helperLateBlocks: number; lateHelpers: { track: string; plugin: string; lateBlocks: number }[];
+  };
   "project.state": { state: ProjectState };
   "project.open": { warnings?: string[]; cancelled?: boolean };
   "project.save": { cancelled?: boolean };

@@ -67,6 +67,22 @@ public:
     /** The user stopped playback: don't restart it after a device switch (see resumePlayback). */
     void cancelResume();
 
+    /** How hard Label's audio works, since the last resetLoad (or launch): what a big session
+        costs (mixing step 9). Message thread. */
+    struct Load
+    {
+        double seconds = 0;          // since the reset
+        double blockMs = 0;          // how long one block of sound lasts (buffer / rate); 0: no device
+        std::int64_t blocks = 0;     // blocks Tracktion played
+        double meanMs = 0, maxMs = 0; // time it took per block: on average, and the longest
+        double cpu = 0;              // the audio callback's share of each block's time now (0..1, smoothed)
+        int slowBlocks = 0;          // blocks whose work took longer than they last: sound can drop out
+        int driverDropouts = -1;     // dropouts the driver counted (-1: it doesn't count them, as WASAPI)
+    };
+
+    Load measureLoad();
+    void resetLoad();
+
 private:
     /** Installs the loudness tap as Tracktion's global output processor while the open device
         has few enough outputs for it, and takes it away when not. */
@@ -123,9 +139,19 @@ private:
     void logOutputDevice();
     juce::String lastLoggedDevice;
 
-    /** A line every dropoutWindowMs while the driver reports dropouts (ALSA xruns), with how many. */
+    /** Adds up dropouts as the device counts them: the driver's (ALSA xruns, ASIO, Core Audio;
+        WASAPI doesn't count any) and JUCE's slow blocks (a callback that took longer than its
+        block lasts). Both counts start again when the device restarts; the totals here don't.
+        Every checkMs, and before measureLoad. */
+    void countDropouts();
+    int lastDriverCount = -1, lastSlowCount = 0;
+    int driverDropouts = 0, slowBlocks = 0;            // since resetLoad
+    bool driverCountsDropouts = false;
+    double loadResetAt = juce::Time::getMillisecondCounterHiRes();
+
+    /** A line every dropoutWindowMs while there are dropouts or slow blocks, with how many. */
     void logDropouts();
-    int lastXruns = -1, dropoutTicks = 0, dropoutsInWindow = 0;
+    int dropoutTicks = 0, driverInWindow = 0, slowInWindow = 0;
     static constexpr int dropoutWindowMs = 10000;
 
     /** On Linux's ALSA bridges to a sound server (PipeWire, PulseAudio): open two output channels

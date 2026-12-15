@@ -44,8 +44,10 @@ later; vocal pitch correction on recorded audio needs time-stretch and comes wit
    as timestamped events per block; touch/latch/write read the plugin's own gestures back.
    First part as built: a plugin in a helper offers lanes for its automated parameters and the
    one last moved in its own window (it may have hundreds); curves play and record like a
-   built-in effect's (the helper reports the plugin's gestures). Values reach the helper once per
-   block (timestamped events within a block come later). An automated plugin saves its settings
+   built-in effect's (the helper reports the plugin's gestures). Each block Label hands the helper
+   carries the parameter changes Label made before it (protocol v4: a ring of changes in shared
+   memory), applied just before that block, so automation lands with its block however far
+   behind the helper runs; changes in blocks it skips arrive with the next one it plays. An automated plugin saves its settings
    as of its last real change (IsolatedPlugin::settledState), so playing doesn't change the saved
    song; lanes are saved under the plugin's own parameter ids. Plugins run inside Label have no
    lanes yet (their saved settings would follow playback).
@@ -63,6 +65,17 @@ later; vocal pitch correction on recorded audio needs time-stretch and comes wit
 9. **Done when:** a song is mixed in Label from start to finish using the above; a 200-track
    session's CPU and dropout figures are recorded; latency compensation nulls with plugins in
    helpers and inside Label; every format change ships a migration.
+   Tools as built: `audio.stats` reports, since its last `reset`, the time Tracktion took per
+   block (mean and longest) against how long a block lasts, the callback's CPU share, blocks
+   slower than real time (JUCE counts these with every driver), the driver's own dropouts (ASIO,
+   ALSA, Core Audio; WASAPI counts none) and blocks plugin helpers didn't finish in time. Label's
+   log gets a line every 10 s while either kind happens. `tools/perf/session-perf.mjs` builds a
+   200-track song (audio tracks with EQ, Compressor and a send; Keys tracks with EQ and Delay;
+   4 Reverb buses; 10 plugins in helpers), measures it stopped and playing, and writes the figures
+   to `build/<preset>/perf/`. The null test (PluginHostTests) sums a tone through the test delay
+   plugin (300 samples of latency) with an inverted dry copy: silent with the plugin in a helper,
+   inside Label, and one of each on the two tracks (exported audio; playback uses the same
+   compensation).
 
 ## Questions, and the defaults used until decided
 

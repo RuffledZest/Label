@@ -13,6 +13,12 @@ namespace te = tracktion::engine;
 te::Engine& engine();
 void destroyEngine();
 
+/** The test engine's "Run inside Label" switch (isolation::install): while one is set, the
+    plugins it says yes to load into the tests themselves instead of a helper. Asked when a plugin
+    is made, so keep it set while the plugin is used. Null (the default): every plugin in a
+    helper, as the app. */
+void setRunsInside (std::function<bool (const juce::PluginDescription&)>);
+
 /** A fresh, empty folder that is deleted when this object goes away. */
 struct TempFolder
 {

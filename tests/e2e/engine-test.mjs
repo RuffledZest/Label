@@ -68,14 +68,25 @@ check("clean after reopen", after.dirty === false);
 
 // Play: the playhead moves and the master meter sees signal.
 await app.send({ type: "transport.seek", time: 0 });
+const reset = await app.send({ type: "audio.stats", reset: true });
 await app.send({ type: "transport.play" });
 await sleep(1500);
+const stats = await app.send({ type: "audio.stats" });
 await app.send({ type: "transport.stop" });
 const ticks = await app.evaluate("window.__ticks");
 const positions = ticks.filter((t) => t.playing).map((t) => t.position);
 const loudest = Math.max(...ticks.map((t) => Math.max(...t.peakDb)));
 check("playhead advanced", positions.length > 20 && positions.at(-1) > 1.2, `ticks=${positions.length} last=${positions.at(-1)?.toFixed(2)}`);
 check("master meter saw audio", loudest > -20, `peak ${loudest.toFixed(1)} dBFS`);
+
+// audio.stats (mixing step 9, tools/perf): what playing cost since the reset.
+const blocksIn = (seconds) => (seconds * 1000) / stats.blockMs;
+check("audio.stats counts the blocks played since its reset", reset.ok && stats.ok && stats.blockMs > 0
+      && stats.blocks > blocksIn(1) && stats.blocks < blocksIn(stats.seconds + 1), JSON.stringify(stats).slice(0, 300));
+check("…with how long they took, within what a block lasts", stats.meanMs > 0 && stats.maxMs >= stats.meanMs && stats.meanMs < stats.blockMs,
+      `mean ${stats.meanMs?.toFixed(3)} ms, worst ${stats.maxMs?.toFixed(3)} ms of ${stats.blockMs?.toFixed(2)} ms`);
+check("…and the song's tracks, no plugins in helpers", stats.tracks === 2 && stats.helpers === 0 && stats.helperLateBlocks === 0
+      && Number.isInteger(stats.slowBlocks) && (stats.driverDropouts === null || Number.isInteger(stats.driverDropouts)));
 
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();

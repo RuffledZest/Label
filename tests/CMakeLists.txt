@@ -122,7 +122,7 @@ if(APPLE)
     target_link_libraries(LabelTests PRIVATE iconv "-framework Security" "-framework CoreAudioKit")
 endif()
 
-add_dependencies(LabelTests LabelTestGain_VST3 LabelTestSynth_VST3 LabelTestOctave_VST3 LabelTestClap LabelTestCrash_VST3 LabelTestHang_VST3)
+add_dependencies(LabelTests LabelTestGain_VST3 LabelTestSynth_VST3 LabelTestOctave_VST3 LabelTestDelay_VST3 LabelTestClap LabelTestCrash_VST3 LabelTestHang_VST3)
 add_test(NAME unit COMMAND LabelTests)
 
 if(MSVC)
