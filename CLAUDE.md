@@ -87,6 +87,9 @@ The owner's own checklist of things to try: docs/TESTING-NEXT.md.
   the e2e suites mapped to the changed files (`--dry-run` shows the plan, `--all` runs everything,
   `--e2e a,b` picks suites). It saves the suites' screenshots (`shot()` in cdp.mjs) for review. A new
   feature's suite gets a line in its map.
+- Before calling a PR ready to merge: `node tools/check-merges.mjs` test-merges the open PRs into main
+  together (each alone, every pair, all in order; in memory, nothing checked out). Branches made side
+  by side add lines at the same places, so each merges alone and the second to land conflicts.
 - e2e drives Label on port 9339 (LABEL_CDP_PORT), not 9222, which a browser may hold.
 - CI (.github/workflows/ci.yml) builds Windows, Linux and macOS and runs the unit tests on every push
   to main and every PR (free once the repo is public; docs-only changes skip it). A draft PR builds on
@@ -108,6 +111,7 @@ fits (a type, a lint, a test, a script) and move the rule here.
 | Never build with MSBuild's `-m` on the laptop | `Directory.Build.props/.targets` refuse it |
 | Every project.json format change ships a migration | `format::migrate` fails short of `currentVersion`; tests/unit/ProjectFormatTests |
 | Commits, trailers and PRs use the noreply address | `.githooks` (core.hooksPath), `tools/check-emails.sh` |
+| A PR called ready to merge also merges with the other open PRs | `tools/check-merges.mjs` (run before saying so) |
 | The shortcut sheet lists every key App.tsx handles | `tests/ui/shortcuts.test.ts` |
 | A concise `useEffect` only sets state, subscribes or returns a cleanup | `tests/ui/effects.test.ts` (#114) |
 | Vocal renders don't change silently | golden audio in tests/golden (unit tests) |
