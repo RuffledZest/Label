@@ -19,11 +19,13 @@ namespace te = tracktion::engine;
 juce::String problemWith (te::AudioTrack&);
 
 /** The stretch of the song to bounce, in seconds: from its first clip's start to its last
-    clip's end, plus tailSeconds for effects and note releases to ring out. */
-juce::Range<double> rangeOf (te::AudioTrack&, double tailSeconds);
+    clip's end. (The render adds a tail for effects and note releases to ring out, stopping once
+    it falls silent: Exporter::Settings::track.) */
+juce::Range<double> rangeOf (te::AudioTrack&);
 
 /** The new audio track below `from`, playing `audio` from startSeconds, with from's fader, pan,
-    their curves and its sends; `from` is muted. In whatever undo step is open. */
+    their curves and its sends; `from` is muted, and its solo moves to the new track. In
+    whatever undo step is open (um: the edit's). */
 te::AudioTrack* addTrack (te::AudioTrack& from, const juce::File& audio, double startSeconds, juce::UndoManager*);
 
 } // namespace label::bounce

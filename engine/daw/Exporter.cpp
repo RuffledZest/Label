@@ -298,6 +298,8 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
         auto spec = base;
         spec.destination = destination;
         spec.tracks = { track->itemID };
+        spec.includeSourceTracks = true; // a sidechain key track drives its effects, unheard
+        spec.includeTails = true;        // reverbs and releases ring out, until they fall silent
 
         // In a folder, the folder renders the tracks listed (as for a stem); its other tracks
         // are muted for this render only.
@@ -305,8 +307,13 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
         {
             spec.tracks.add (folder->itemID);
             for (auto* other : folders::tracksIn (*folder))
+            {
                 if (other != track)
+                {
                     spec.mutedTracks.addIfNotAlreadyThere (other->itemID);
+                    mutesBefore[other->itemID] = other->isMuted (false); // what the UI and a save see meanwhile
+                }
+            }
         }
 
         // Its fader and pan, and its folder's fader (summing or VCA), are bypassed until the render

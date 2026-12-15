@@ -2,6 +2,7 @@
 #include "daw/Automation.h"
 #include "daw/Channel.h"
 #include "daw/Instruments.h"
+#include "daw/PlainAudio.h"
 #include "daw/Sends.h"
 #include "daw/TrackOrder.h"
 
@@ -19,7 +20,7 @@ juce::String problemWith (te::AudioTrack& track)
     return {};
 }
 
-juce::Range<double> rangeOf (te::AudioTrack& track, double tailSeconds)
+juce::Range<double> rangeOf (te::AudioTrack& track)
 {
     std::optional<juce::Range<double>> span;
 
@@ -30,10 +31,7 @@ juce::Range<double> rangeOf (te::AudioTrack& track, double tailSeconds)
         span = span.has_value() ? span->getUnionWith (clipSpan) : clipSpan;
     }
 
-    if (! span.has_value())
-        return {};
-
-    return span->withEnd (span->getEnd() + tailSeconds);
+    return span.value_or (juce::Range<double>());
 }
 
 te::AudioTrack* addTrack (te::AudioTrack& from, const juce::File& audio, double startSeconds, juce::UndoManager* um)
@@ -49,10 +47,12 @@ te::AudioTrack* addTrack (te::AudioTrack& from, const juce::File& audio, double 
     trackorder::setColour (*track, trackorder::colourOf (from));
 
     const te::AudioFile file (edit.engine, audio);
-    const auto length = file.getLength();
-    track->insertWaveClip (from.getName() + " Bounce", audio,
-                           { { tracktion::TimePosition::fromSeconds (startSeconds), tracktion::TimePosition::fromSeconds (startSeconds + length) }, {} },
-                           false);
+    const tracktion::TimeRange range (tracktion::TimePosition::fromSeconds (startSeconds),
+                                      tracktion::TimePosition::fromSeconds (startSeconds + file.getLength()));
+
+    // As recorded: Tracktion would stretch a file whose name holds a tempo ("Kick 120 Bounce").
+    if (auto clip = track->insertWaveClip (from.getName() + " Bounce", audio, { range, {} }, false))
+        playAsRecorded (*clip, range);
 
     // The fader and pan as they were, with their curves.
     if (auto* oldVp = from.getVolumePlugin())
@@ -75,7 +75,7 @@ te::AudioTrack* addTrack (te::AudioTrack& from, const juce::File& audio, double 
     // Its sends: the same buses, levels, pre/post and curves.
     for (auto* send : sends::sendsOf (from))
     {
-        if (auto* copy = sends::addSend (*track, send->getBusNumber(), send->getGainDb()))
+        if (auto* copy = sends::addSend (*track, send->getBusNumber(), te::volumeFaderPositionToDB (automation::userValueOf (*send->gain))))
         {
             if (channel::isPreFader (*send))
                 channel::setPreFader (*copy, true, um);
@@ -84,7 +84,15 @@ te::AudioTrack* addTrack (te::AudioTrack& from, const juce::File& audio, double 
         }
     }
 
-    from.setMute (true);
+    // Muted (and its solo moved to the new track) through the state, so undo puts them back:
+    // Tracktion's setMute and setSolo change them outside undo.
+    if (from.isSolo (false))
+    {
+        from.state.setProperty (te::IDs::solo, false, um);
+        track->state.setProperty (te::IDs::solo, true, um);
+    }
+
+    from.state.setProperty (te::IDs::mute, true, um);
     return track.get();
 }
 

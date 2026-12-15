@@ -1136,6 +1136,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "project.new" || type == "project.open")
     {
+        // A bounce renders this song in the background, and its new track goes into it.
+        if (bouncing)
+            return reply (fail ("A bounce is still running: wait for it to finish."));
+
         if (hasUnsavedChanges() && ! (bool) c["discardChanges"])
             return reply (fail ("The current song has unsaved changes.", "unsaved"));
 
@@ -1212,6 +1216,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Couldn't delete the template."));
         return reply (ok());
     }
+
+    // While a stem render or a bounce has tracks muted or faders bypassed for a while, a save would
+    // keep them so.
+    if ((type == "project.save" || type == "project.saveAs") && exporter.isRenderingStems())
+        return reply (fail ("Wait for the export or bounce to finish, then save."));
 
     if (type == "project.save")
     {
@@ -2963,15 +2972,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (const auto problem = bounce::problemWith (*track); problem.isNotEmpty())
                 return reply (fail (problem));
 
-            if (track->isMuted (true))
-                return reply (fail ("That track is muted (or its folder is): unmute it to bounce it."));
+            // A render plays what the mix plays: a muted track, or one silenced by another's solo,
+            // would bounce silence.
+            if (track->isMuted (true) || (edit.areAnyTracksSolo() && ! track->shouldBePlayed()))
+                return reply (fail ("That track is muted, or another track is soloed: it would bounce silence."));
 
-            if (exporter.isBusy())
+            if (exporter.isBusy() || bouncing)
                 return reply (fail ("An export or a bounce is already running."));
 
             stopTransport();
+            bouncing = true;
 
-            const auto range = bounce::rangeOf (*track, 2.0); // 2 s for reverbs and releases to ring out
+            const auto range = bounce::rangeOf (*track);
             auto folder = project->getAudioFolder();
             folder.createDirectory();
             const auto target = folder.getNonexistentChildFile (juce::File::createLegalFileName (track->getName() + " Bounce"), ".wav", false);
@@ -2983,8 +2995,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             settings.range = range;
             settings.track = track->itemID;
 
-            return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart()] (juce::var result)
+            return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart(), song = &edit] (juce::var result)
             {
+                bouncing = false;
+
+                if (project == nullptr || &project->getEdit() != song)
+                    return reply (fail ("The song was closed before the bounce finished."));
+
                 if (! (bool) result["ok"])
                 {
                     target.deleteFile();
@@ -3001,7 +3018,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 beginEdit ("Bounce in Place");
                 auto* bounced = bounce::addTrack (*from, target, start, &undo());
                 if (bounced == nullptr)
+                {
+                    target.deleteFile();
                     return reply (fail ("Couldn't add the bounced track."));
+                }
 
                 reply (ok ({ { "id", idOf (*bounced) }, { "path", target.getFullPathName() } }));
             });
@@ -3864,6 +3884,9 @@ void Session::rememberFolder (const juce::File& song)
 
 juce::var Session::openSong (const juce::File& path)
 {
+    if (bouncing) // also when the system asks Label to open a song (requestOpen)
+        return fail ("A bounce is still running: wait for it to finish.");
+
     const auto bundle = songBundleFor (path);
 
     if (bundle == juce::File())

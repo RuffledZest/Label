@@ -49,7 +49,7 @@ TEST_CASE ("bounce in place: the sound before the fader, on a new track that mix
     const auto imported = song->importAudio ({ writeSine (temp.dir.getChildFile ("Sine.wav"), 1.0, 220.0, 0.25f) }, nullptr, {}, errors);
     REQUIRE (imported.size() == 1);
     auto* clip = imported[0];
-    auto* track = clip->getAudioTrack();
+    auto* track = dynamic_cast<te::AudioTrack*> (clip->getClipTrack());
     REQUIRE (track != nullptr);
     track->setName ("Synth");
     clip->setStart (tracktion::TimePosition::fromSeconds (1.0), false, true);
@@ -71,9 +71,9 @@ TEST_CASE ("bounce in place: the sound before the fader, on a new track that mix
     const auto before = peakOf (renderWith (edit, mix, temp.dir.getChildFile ("before.wav")));
 
     // The bounce: 1 s to 2 s plus a 2 s tail, at the sine's level +6 dB (the trim), not -6 or -12.
-    const auto range = bounce::rangeOf (*track, 2.0);
+    const auto range = bounce::rangeOf (*track);
     CHECK (range.getStart() == doctest::Approx (1.0));
-    CHECK (range.getEnd() == doctest::Approx (4.0));
+    CHECK (range.getEnd() == doctest::Approx (2.0));
     Exporter::Settings one;
     one.bitDepth = 32;
     one.tailSeconds = 0.0;
@@ -81,7 +81,9 @@ TEST_CASE ("bounce in place: the sound before the fader, on a new track that mix
     one.track = track->itemID;
     const auto file = renderWith (edit, one, temp.dir.getChildFile ("Synth Bounce.wav"));
     const auto bounced = readAudio (file);
-    CHECK (bounced.getNumSamples() == doctest::Approx (3.0 * 48000.0).epsilon (0.01));
+    // The clips' second, and a tail that stops once it falls silent (at most Tracktion's allowance).
+    CHECK (bounced.getNumSamples() >= 48000);
+    CHECK (bounced.getNumSamples() <= 48000 * 12);
     CHECK (juce::Decibels::gainToDecibels (bounced.getMagnitude (0, bounced.getNumSamples()) / 0.25f) == doctest::Approx (6.0).epsilon (0.05));
     // The faders it bypassed are back.
     CHECK (track->getVolumePlugin()->isEnabled());
@@ -110,5 +112,17 @@ TEST_CASE ("bounce in place: the sound before the fader, on a new track that mix
     // Undo: the new track goes, the old one plays again.
     um.undo();
     CHECK (te::getAudioTracks (edit).size() == tracksBefore);
+    CHECK_FALSE (track->isMuted (false));
+
+    // A soloed track's solo moves to its bounce (else the song would go silent); undo puts it back.
+    track->setSolo (true);
+    um.beginNewTransaction();
+    auto* soloed = bounce::addTrack (*track, file, range.getStart(), &um);
+    REQUIRE (soloed != nullptr);
+    CHECK (soloed->isSolo (false));
+    CHECK_FALSE (track->isSolo (false));
+    CHECK (track->isMuted (false));
+    um.undo();
+    CHECK (track->isSolo (false));
     CHECK_FALSE (track->isMuted (false));
 }
