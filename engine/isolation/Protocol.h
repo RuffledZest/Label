@@ -136,6 +136,8 @@ namespace ids
     LABEL_ISOLATION_ID (setOffline) // offline: the plugin renders offline (a bounce) or live (setNonRealtime)
     LABEL_ISOLATION_ID (crashForTesting)   // makes the helper crash (tests only)
     LABEL_ISOLATION_ID (scan)       // format, file -> a "found" child per plugin (description XML)
+    LABEL_ISOLATION_ID (hello)      // -> pid: the helper's process id (Label collects it once it ends)
+    LABEL_ISOLATION_ID (pid)
     // fields
     LABEL_ISOLATION_ID (description)
     LABEL_ISOLATION_ID (memory)

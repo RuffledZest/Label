@@ -8,6 +8,10 @@
 #include "isolation/Protocol.h"
 #include "isolation/SharedMemory.h"
 
+#if ! JUCE_WINDOWS
+ #include <unistd.h>
+#endif
+
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
   #define NOMINMAX
@@ -157,6 +161,16 @@ private:
     {
         const auto type = request[ids::type].toString();
         juce::ValueTree answer (ids::reply);
+
+        if (type == ids::hello.toString())
+        {
+           #if JUCE_WINDOWS
+            answer.setProperty (ids::pid, (int) GetCurrentProcessId(), nullptr);
+           #else
+            answer.setProperty (ids::pid, (int) getpid(), nullptr);
+           #endif
+            return reply (request, answer);
+        }
 
         if (type == ids::load.toString())
             return load (request);

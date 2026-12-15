@@ -54,6 +54,9 @@ public:
     /** Tests only: makes the helper crash, as a buggy plugin would. */
     void crashForTesting();
 
+    /** Tests only: the helper's process id (0 on Windows, where helpers aren't collected). */
+    int helperProcessId() const;
+
     /** The plugin's settings as of its last real change: one the user made in its own window
         (a control moved with the plugin's begin/end of an edit, or a preset it loaded itself;
         kept within a couple of seconds, or now if one is pending), or settings Label gave it
