@@ -9,6 +9,12 @@ namespace label::isolation
 
 namespace
 {
+    std::function<void (IsolatedPlugin&)>& touchListener()
+    {
+        static std::function<void (IsolatedPlugin&)> listener;
+        return listener;
+    }
+
     std::function<void (IsolatedPlugin&)>& crashListener()
     {
         static std::function<void (IsolatedPlugin&)> listener;
@@ -618,10 +624,26 @@ void IsolatedPlugin::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 void IsolatedPlugin::keepState()
 {
     // A copy of the plugin's settings, so a crash never loses them, even before the song saves.
-    juce::MemoryBlock unused;
-    getStateInformation (unused);
+    juce::MemoryBlock kept;
+    getStateInformation (kept);
+
+    if (settledStale || ! settledKnown)
+    {
+        settled = std::move (kept);
+        settledKnown = true;
+        settledStale = false;
+    }
+
     stateChanged = false;
     ticksSinceKept = 0;
+}
+
+juce::MemoryBlock IsolatedPlugin::settledState()
+{
+    if (settledStale || ! settledKnown)
+        keepState();
+
+    return settled;
 }
 
 void IsolatedPlugin::getStateInformation (juce::MemoryBlock& dest)
@@ -651,12 +673,42 @@ void IsolatedPlugin::setStateInformation (const void* data, int size)
         lastState = juce::MemoryBlock (data, (size_t) juce::jmax (0, size));
     }
 
+    // Settings Label gives it are its settled ones (a song opening, a preset, undo).
+    settled = juce::MemoryBlock (data, (size_t) juce::jmax (0, size));
+    settledKnown = true;
+    settledStale = false;
+
     if (auto* h = forAudio.load(); h != nullptr && ! h->hasDied())
     {
         juce::ValueTree r (ids::request);
         r.setProperty (ids::type, ids::setState.toString(), nullptr);
         r.setProperty (ids::state, juce::MemoryBlock (data, (size_t) juce::jmax (0, size)), nullptr);
         h->request (r);
+
+        // The helper reported every parameter's new value before answering: take them in now,
+        // so the timer doesn't count them as the user moving every control.
+        takeReportedValues (*h);
+    }
+}
+
+void IsolatedPlugin::takeReportedValues (HelperProcess& h)
+{
+    auto& s = h.sharedBlock();
+    const auto& params = getParameters();
+    seenPluginChanges = s.pluginChanges.load();
+
+    for (int i = 0; i < juce::jmin (params.size(), maxParameters); ++i)
+    {
+        auto& p = s.parameters[i];
+
+        if (const auto changed = p.changes.load(); changed != seenChanges[(size_t) i])
+        {
+            seenChanges[(size_t) i] = changed;
+            const auto v = p.plugin.load();
+            auto* param = static_cast<RemoteParameter*> (params[i]);
+            param->setFromPlugin (v);
+            param->sendValueChangedMessageToListeners (v);
+        }
     }
 }
 
@@ -785,10 +837,16 @@ void IsolatedPlugin::timerCallback()
             auto* param = static_cast<RemoteParameter*> (params[i]);
             const auto begun = p.gesturesBegun.load(), ended = p.gesturesEnded.load(), changed = p.changes.load();
 
+            // The user began moving it in the plugin's window: an edit, and a lane to offer.
             if (begun != seenBegun[(size_t) i])
             {
                 seenBegun[(size_t) i] = begun;
                 param->beginChangeGesture();
+                settledStale = true;
+
+                if (std::exchange (lastTouched, i) != i)
+                    if (auto& listener = touchListener())
+                        listener (*this);
             }
 
             if (changed != seenChanges[(size_t) i])
@@ -803,6 +861,7 @@ void IsolatedPlugin::timerCallback()
             {
                 seenEnded[(size_t) i] = ended;
                 param->endChangeGesture();
+                settledStale = true;
             }
         }
     }
@@ -818,6 +877,7 @@ void IsolatedPlugin::timerCallback()
     {
         seenDisplayChanges = display;
         stateChanged = true;
+        settledStale = true; // a preset or program it loaded itself
         updateHostDisplay (ChangeDetails().withParameterInfoChanged (true).withProgramChanged (true));
     }
 }
@@ -837,6 +897,11 @@ bool isIsolatedFormat (const juce::String& formatName)
 juce::String switchKey (const juce::PluginDescription& d)
 {
     return d.pluginFormatName + "|" + d.manufacturerName + "|" + d.name;
+}
+
+void setTouchListener (std::function<void (IsolatedPlugin&)> listener)
+{
+    touchListener() = std::move (listener);
 }
 
 void setCrashListener (std::function<void (IsolatedPlugin&)> listener)
