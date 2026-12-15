@@ -18,15 +18,20 @@
 
 namespace
 {
-    /** Where a helper writes why it died: next to Label's own crash reports. */
+    /** Where a helper writes why it died: next to Label's own crash reports, or in the folder
+        LABEL_CRASH_FOLDER names (the unit tests crash helpers on purpose: not into the user's). */
     juce::File crashReport()
     {
         auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
        #if JUCE_MAC
         base = base.getChildFile ("Application Support"); // ~/Library on macOS (AppFolders.h)
        #endif
-        return base.getChildFile ("Label").getChildFile ("Crashes")
-            .getChildFile ("plugin-helper-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".txt");
+        auto folder = base.getChildFile ("Label").getChildFile ("Crashes");
+
+        if (const auto own = juce::SystemStats::getEnvironmentVariable ("LABEL_CRASH_FOLDER", {}); juce::File::isAbsolutePath (own))
+            folder = juce::File (own);
+
+        return folder.getChildFile ("plugin-helper-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".txt");
     }
 
     void writeReport (const juce::String& what)
