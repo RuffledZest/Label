@@ -237,7 +237,7 @@ export type Command =
   | { type: "track.setMonitor"; id: Id; on: boolean }
   | { type: "track.setVolume"; id: Id; db: number; gesture?: Gesture }
   /** Several selected faders dragged as one (mixing step 4): id's fader goes to db, the others in
-      ids (tracks, buses, folders) move as far along their travel. A drag is one undo step. While
+      ids (tracks, buses, folders) move by as many dB. A drag is one undo step. While
       playing with a track writing automation, only id's fader moves. */
   | { type: "mixer.moveFaders"; ids: Id[]; id: Id; db: number; gesture?: Gesture }
   /** Input trim (-24..24 dB), before the inserts; it can have a lane like the fader. */

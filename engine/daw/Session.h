@@ -167,7 +167,7 @@ private:
     std::vector<GroupFader> groupFaders;
     /** The fader of a track, bus or folder (a VCA folder's VCA), or null. */
     te::AutomatableParameter* faderFor (const juce::var& id) const;
-    /** mixer.moveFaders: the dragged fader goes where it's dragged, the others by as much. */
+    /** mixer.moveFaders: the dragged fader goes where it's dragged, the others by as many dB. */
     juce::var moveFaders (const juce::var& command);
 
     /** An effect's whole settings changed in one undoable step: a preset loaded, or A/B switched. */

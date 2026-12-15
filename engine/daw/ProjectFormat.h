@@ -74,8 +74,8 @@
          with "target": "trim" (mixing step 1).
          Optional since 11: a folder entry's "vca": true (mixing step 4; absent = a summing folder).
          A VCA folder's "volumeDb" is its VCA fader, it has no "pan", and its one lane is
-         "volume". Older builds open it as a summing folder at the same level (its tracks' sends
-         then don't follow the folder's fader).
+         "volume". Older builds open it as a summing folder at the same level: the mix sounds
+         the same unless the folder's tracks send to buses (their sends then don't follow it).
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

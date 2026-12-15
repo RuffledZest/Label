@@ -136,9 +136,10 @@ void setVca (te::FolderTrack& folder, bool on, juce::UndoManager* um)
         automation::setPoints (*to, points, um);
         to->setParameter (position, juce::sendNotification);
 
-        // An open volume lane stays open (the new fader has a new key).
+        // An open volume lane stays open (the new fader has a new key). The old key stays listed
+        // too: which lanes are open isn't part of undo, so undoing the switch finds it there.
         if (laneOpen)
-            automation::setShown (folder, automation::keyOf (*to), true, oldKey);
+            automation::setShown (folder, automation::keyOf (*to), true);
     }
 }
 

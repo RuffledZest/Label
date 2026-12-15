@@ -220,7 +220,7 @@ for (const [db, gesture] of [[0, "start"], [-3, "update"], [-6, "update"], [-6, 
   await app.send({ type: "mixer.moveFaders", ids: [keysId, bassId], id: keysId, db, gesture });
 await waitFor(async () => Math.abs(((await byName("Keys"))?.volumeDb ?? 0) + 6) < 0.05);
 const keysDb = (await byName("Keys"))?.volumeDb, bassDb = (await byName("Bass"))?.volumeDb;
-check("dragging one moves the other down with it", Math.abs(keysDb + 6) < 0.05 && bassDb < -9, `Keys ${keysDb}, Bass ${bassDb}`);
+check("dragging one moves the other by as many dB", Math.abs(keysDb + 6) < 0.05 && Math.abs(bassDb + 12) < 0.1, `Keys ${keysDb}, Bass ${bassDb}`);
 check("…in one undo step", (await state()).undoName === "Move Faders", (await state()).undoName);
 await app.send({ type: "edit.undo" });
 await waitFor(async () => Math.abs((await byName("Keys"))?.volumeDb ?? -1) < 0.05);

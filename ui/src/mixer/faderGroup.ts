@@ -1,5 +1,5 @@
 // Faders that move together (mixing step 4): Ctrl+click (Cmd on a Mac) strip names to select
-// them; dragging one of the selected faders moves the others by as much. A plain click on a
+// them; dragging one of the selected faders moves the others by as many dB. A plain click on a
 // name clears the selection.
 
 /** The selection after a click on a strip's name: additive (Ctrl/Cmd) toggles it in or out;

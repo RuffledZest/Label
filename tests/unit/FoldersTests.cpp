@@ -440,6 +440,14 @@ TEST_CASE ("folders: a VCA folder moves its tracks' faders without summing them;
     CHECK (summed > 0.01f);
     CHECK (juce::Decibels::gainToDecibels (vca / summed) == doctest::Approx (0.0).epsilon (0.05));
 
+    // In dB from wherever a track's fader sits (patches/tracktion_engine/0003): a track at -10 dB
+    // in the VCA at -12 dB plays at -22 dB, not silent as Tracktion's fader-position offset made it.
+    track->getVolumePlugin()->setVolumeDb (-10.0f);
+    const auto quieter = render();
+    MESSAGE ("track at -10 dB in the VCA at -12 dB: " << juce::Decibels::gainToDecibels (quieter / vca) << " dB from the track at 0 dB");
+    CHECK (juce::Decibels::gainToDecibels (quieter / vca) == doctest::Approx (-10.0).epsilon (0.02));
+    track->getVolumePlugin()->setVolumeDb (0.0f);
+
     // Down to -inf: silent. Mute acts on its tracks as for a summing folder.
     folders::faderOf (*folder)->setParameter (0.0f, juce::sendNotification);
     CHECK (render() < 1.0e-4f);

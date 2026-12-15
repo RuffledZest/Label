@@ -1189,14 +1189,23 @@ juce::var Session::moveFaders (const juce::var& c)
             add (faderFor (id));
     }
 
-    // As on a console: the others move as far along their travel as the dragged one did (fader
-    // positions, as a VCA moves its tracks), stopping at the ends.
-    const auto delta = to - groupFaders.front().start;
-    const auto top = te::decibelsToVolumeFaderPosition (12.0f);
+    // The others move by as many dB as the dragged one (so they keep their levels relative to
+    // each other, as a VCA moves its tracks), stopping at +12 dB and at the bottom. A fader at the
+    // bottom stays there; one dragged up from the bottom counts from -60 dB (where the mixer's
+    // faders show -inf), so the others don't jump.
+    const auto db = [] (float position) { return te::volumeFaderPositionToDB (position); };
+    const auto delta = db (to) - juce::jmax (-60.0f, db (groupFaders.front().start));
 
     for (auto& f : groupFaders)
     {
-        const auto value = f.param.get() == dragged ? to : juce::jlimit (0.0f, top, f.start + delta);
+        auto value = to;
+
+        if (f.param.get() != dragged)
+        {
+            const auto moved = db (f.start) <= -96.0f ? -100.0f : db (f.start) + delta;
+            value = moved <= -96.0f ? 0.0f : te::decibelsToVolumeFaderPosition (juce::jmin (12.0f, moved));
+        }
+
         f.change->after = value;
         f.param->setParameter (value, juce::sendNotificationSync);
     }

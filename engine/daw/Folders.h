@@ -17,7 +17,9 @@
     VCA group on a console: 3 dB down on the VCA is each track's fader 3 dB further down, so
     their post-fader sends follow too). It has no pan and no meter of its own (no sound goes
     through it); mute and solo act on its tracks as for any folder. In Tracktion terms: a folder
-    holding a VCAPlugin and no volume plugin, which the tracks' own volume plugins read.
+    holding a VCAPlugin and no volume plugin, which the tracks' own volume plugins read. (Tracktion
+    added a VCA's level as a fader-position offset, which took a quiet track far further down
+    than the VCA said, to silence: patches/tracktion_engine/0003 adds it in dB.)
 */
 namespace label::folders
 {
