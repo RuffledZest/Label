@@ -148,6 +148,8 @@ Tracktion Engine
   once and lists a loop recording's first file twice.
 - It caches an audio file's contents by its full path: new audio written where a file it read was
   plays the old audio (tests' TempFolder never reuses a name within a run).
+- With a plugin that reports latency, its renders wrote the first block from the wrong place
+  (a late start, then a click; patch 0004, upstream too as of Dec 2026).
 - Its relative paths for recorded files are one folder off (Project's filePathResolver handles both).
   With no input open it still lists placeholder inputs that record silence (recording::hasOpenInput).
 - Never let JUCE read a crash-cut WAV before recording::repairWav (its reader can crash on it).

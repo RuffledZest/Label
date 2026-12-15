@@ -253,8 +253,22 @@ TEST_CASE ("saturation: adds harmonics, rounds peaks off, keeps quiet sound at i
     checkGolden (out, "saturation");
 }
 
+namespace
+{
+    /** The largest jump between two samples of channel 0. */
+    float biggestStep (const juce::AudioBuffer<float>& audio)
+    {
+        float biggest = 0.0f;
+        for (int i = 1; i < audio.getNumSamples(); ++i)
+            biggest = juce::jmax (biggest, std::abs (audio.getSample (0, i) - audio.getSample (0, i - 1)));
+        return biggest;
+    }
+}
+
 TEST_CASE ("an export lines an effect's latency up from the first sample")
 {
+    // Tracktion drops the graph's latency from the first block it writes, and wrote that block's
+    // start in place of its end: the first ~10 ms played late, then jumped (patch 0004).
     EffectSong dry (nullptr);
     const auto plain = dry.render();
 
@@ -262,7 +276,9 @@ TEST_CASE ("an export lines an effect's latency up from the first sample")
     // sound as it was.
     EffectSong limiter ("limiter");
     REQUIRE (limiter.effect->getLatencySeconds() > 0.0);
-    CHECK (sameness (plain, limiter.render()) > 60.0);
+    const auto limited = limiter.render();
+    CHECK (sameness (plain, limited) > 60.0);
+    CHECK (biggestStep (limited) < 0.05f); // a 220 Hz tone at 0.5 never jumps more than ~0.015
 
     // Saturation at Drive 0 dB is tanh of the sound (the oversampling's filters pass it).
     EffectSong saturation ("saturation");
@@ -272,12 +288,7 @@ TEST_CASE ("an export lines an effect's latency up from the first sample")
     for (int ch = 0; ch < expected.getNumChannels(); ++ch)
         for (int i = 0; i < expected.getNumSamples(); ++i)
             expected.setSample (ch, i, std::tanh (expected.getSample (ch, i)));
-    const auto out = saturation.render();
-    CHECK (sameness (expected, out) > 40.0);
-
-    // Never a jump a 220 Hz tone can't make (a block written from the wrong place clicks).
-    float biggestStep = 0.0f;
-    for (int i = 1; i < out.getNumSamples(); ++i)
-        biggestStep = juce::jmax (biggestStep, std::abs (out.getSample (0, i) - out.getSample (0, i - 1)));
-    CHECK (biggestStep < 0.05f);
+    const auto saturated = saturation.render();
+    CHECK (sameness (expected, saturated) > 40.0);
+    CHECK (biggestStep (saturated) < 0.05f);
 }
