@@ -4,6 +4,7 @@
 #include <juce_data_structures/juce_data_structures.h>
 #include <atomic>
 #include <cstdint>
+#include <utility>
 
 /** What Label and a plugin helper (LabelPluginHost) share, and the messages they send.
 
@@ -71,6 +72,61 @@ struct Parameter
 {
     std::atomic<float> host { 0 }, plugin { 0 };
     std::atomic<std::uint32_t> changes { 0 }, gesturesBegun { 0 }, gesturesEnded { 0 };
+};
+
+/** The helper's side of a parameter's gestures (a drag in the plugin's own window): an end is
+    passed on only while a begin is open, so gesturesEnded never runs ahead of gesturesBegun.
+    Apple's Audio Unit views send ends without begins; Tracktion counts begins against ends, and
+    one stray end left its count off for good (every later drag tripped its assertions). Any
+    thread. */
+struct GestureGate
+{
+    std::atomic<int> open { 0 };
+
+    void begin() noexcept       { open.fetch_add (1); }
+
+    /** True if this end closes a begin (pass it on); false for a stray one (drop it). */
+    bool end() noexcept
+    {
+        auto now = open.load();
+        while (now > 0 && ! open.compare_exchange_weak (now, now - 1)) {}
+        return now > 0;
+    }
+};
+
+/** Label's side: what to replay to Tracktion when the helper's counts for a parameter have moved
+    (it looks every 30th of a second, so a whole gesture, or the end of one and the start of the
+    next, can arrive at once). Around the value change: close the gesture still open if it ended
+    and another began, begin one, and close it after the change if none is open any more. Tracktion
+    sees at most one open gesture per parameter, always closed. Message thread. */
+struct GestureReplay
+{
+    struct Steps { bool endFirst = false, begin = false, endAfter = false; };
+
+    Steps step (std::uint32_t begun, std::uint32_t ended) noexcept
+    {
+        Steps s;
+        const auto newBegin = begun != seenBegun, newEnd = ended != seenEnded;
+        const auto stillOpen = begun != ended;   // the helper keeps ended <= begun (GestureGate)
+        seenBegun = begun;
+        seenEnded = ended;
+
+        if (open && newEnd && newBegin)  { s.endFirst = true; open = false; }
+        if (newBegin && ! open)          { s.begin = true; open = true; }
+        if (open && ! stillOpen)         { s.endAfter = true; open = false; }
+        return s;
+    }
+
+    /** A fresh helper counts from 0. True if a gesture was open: close it now (the helper that
+        would have ended it is gone). */
+    bool reset() noexcept
+    {
+        seenBegun = seenEnded = 0;
+        return std::exchange (open, false);
+    }
+
+    bool open = false;
+    std::uint32_t seenBegun = 0, seenEnded = 0;
 };
 
 struct Shared
