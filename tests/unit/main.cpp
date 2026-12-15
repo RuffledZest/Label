@@ -14,6 +14,7 @@
 #include "daw/Recording.h"
 
 #include <atomic>
+#include <cstdlib>
 
 namespace label::test
 {
@@ -215,6 +216,15 @@ int main (int argc, char** argv)
 
     // Start from a clean slate: this build's data folder is LabelTests, never the real app's.
     label::localDataFolder().deleteRecursively();
+
+    // The helpers the tests crash on purpose write their crash notes there too, not into the
+    // user's own Crashes folder (#66: dozens piled up there). Helpers inherit this.
+    const auto crashNotes = label::localDataFolder().getChildFile ("Crashes").getFullPathName();
+   #if JUCE_WINDOWS
+    _putenv_s ("LABEL_CRASH_FOLDER", crashNotes.toRawUTF8());
+   #else
+    setenv ("LABEL_CRASH_FOLDER", crashNotes.toRawUTF8(), 1);
+   #endif
 
     doctest::Context context (argc, argv);
     const auto result = context.run();

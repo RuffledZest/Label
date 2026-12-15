@@ -1,5 +1,6 @@
 // Plugin hosting (VST3 and CLAP, and Audio Units on macOS), using the test plugins built from tests/fixtures.
 #include "TestHelpers.h"
+#include "daw/AppFolders.h"
 #include "daw/Automation.h"
 #include "daw/Channel.h"
 #include "daw/Instruments.h"
@@ -238,6 +239,12 @@ TEST_CASE ("plugin crash isolation: a plugin runs in its own helper, and a crash
         REQUIRE (waitFor ([&] { return crashed != nullptr; }, 15000));
         CHECK (crashed == isolated);
         CHECK (isolated->hasCrashed());
+
+        // The helper left a note saying why, in the tests' own folder (LABEL_CRASH_FOLDER), not
+        // the user's.
+        const juce::File notes (juce::SystemStats::getEnvironmentVariable ("LABEL_CRASH_FOLDER", {}));
+        CHECK (notes.isAChildOf (localDataFolder()));
+        CHECK (waitFor ([&] { return notes.getNumberOfChildFiles (juce::File::findFiles, "plugin-helper-*.txt") > 0; }, 5000));
 
         CHECK (renderPeak (song->getEdit(), temp.dir.getChildFile ("crashed.wav")) < 1.0e-6f);
 
