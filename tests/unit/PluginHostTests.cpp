@@ -1,6 +1,7 @@
 // Plugin hosting (VST3 and CLAP, and Audio Units on macOS), using the test plugins built from tests/fixtures.
 #include "TestHelpers.h"
 #include "daw/Automation.h"
+#include "daw/Channel.h"
 #include "daw/Instruments.h"
 #include "daw/PluginLibrary.h"
 #include "daw/Project.h"
@@ -553,6 +554,101 @@ TEST_CASE ("Audio Units (macOS): Apple's high-pass runs in a helper, filters a l
     CHECK (renderPeak (reopened->getEdit(), temp.dir.getChildFile ("filtered2.wav")) == doctest::Approx (filtered).epsilon (0.01));
 }
 #endif
+
+TEST_CASE ("latency compensation lines a plugin's delay up, in a helper and inside Label")
+{
+    // Mixing step 9: two tracks play the same tone, the second with its polarity flipped. Summed
+    // they cancel only if both arrive at the same sample. The test delay plugin holds its sound
+    // back 300 samples and says so; in a helper it is a block later still (the helper runs a block
+    // behind). A 220 Hz tone at 0.5 off by even one sample leaves a peak of ~0.014; off by the
+    // plugin's 300 samples, ~0.92.
+    const auto delayId = idOf ("Label Test Delay");
+    REQUIRE (delayId.isNotEmpty());
+
+    enum class Where { nowhere, helper, inside };
+    const auto name = [] (Where w) { return std::string (w == Where::helper ? "in a helper" : w == Where::inside ? "inside Label" : "none"); };
+
+    // The peak of the sum, and each track's plugin's latency in samples as rendered (0 without one).
+    struct Result { float peak = 1.0f; double latencyA = 0, latencyB = 0; };
+
+    // Back to "every plugin in a helper" however the render ends (a failed REQUIRE included), so
+    // later tests don't load plugins inside.
+    struct HelpersAgain { ~HelpersAgain() { setRunsInside (nullptr); } };
+
+    const auto render = [&] (Where a, Where b)
+    {
+        HelpersAgain helpersAgain;
+        Result result;
+        TempFolder temp;
+        auto song = Project::createUntitled (engine());
+        auto& edit = song->getEdit();
+        const auto tone = writeSine (temp.dir.getChildFile ("Tone.wav"), 1.0, 220.0, 0.5f);
+        juce::StringArray errors;
+        REQUIRE (song->importAudio ({ tone, tone }, nullptr, {}, errors).size() == 2);
+        const auto tracks = te::getAudioTracks (edit);
+        REQUIRE (tracks.size() == 2);
+        channel::setInverted (*tracks[1], true, nullptr);
+
+        const auto add = [&] (te::AudioTrack& track, Where where) -> juce::AudioPluginInstance*
+        {
+            if (where == Where::nowhere)
+                return nullptr;
+
+            setRunsInside ([where] (const juce::PluginDescription&) { return where == Where::inside; });
+            juce::String error;
+            auto plugin = scannedLibrary().create (edit, delayId, error);
+            REQUIRE_MESSAGE (plugin != nullptr, error);
+            instruments::appendUserPlugin (track, plugin);
+            auto* external = dynamic_cast<te::ExternalPlugin*> (plugin.get());
+            REQUIRE (external != nullptr);
+            REQUIRE (external->getAudioPluginInstance() != nullptr);
+            CHECK ((dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()) != nullptr) == (where == Where::helper));
+            return external->getAudioPluginInstance();
+        };
+
+        // Each plugin is made under its own switch. The render must play those same two (the
+        // switch says "helper" meanwhile; the check below shows neither was made again).
+        auto* pluginA = add (*tracks[0], a);
+        auto* pluginB = add (*tracks[1], b);
+        setRunsInside ([] (const juce::PluginDescription&) { return false; });
+
+        std::vector<juce::AudioPluginInstance*> made;
+        for (auto* p : te::getAllPlugins (edit, false))
+            if (auto* external = dynamic_cast<te::ExternalPlugin*> (p))
+                made.push_back (external->getAudioPluginInstance());
+
+        result.peak = renderPeak (edit, temp.dir.getChildFile ("Sum.wav"));
+
+        // Rendering used the plugins made above (none was made again under another switch).
+        std::vector<juce::AudioPluginInstance*> after;
+        for (auto* p : te::getAllPlugins (edit, false))
+            if (auto* external = dynamic_cast<te::ExternalPlugin*> (p))
+                after.push_back (external->getAudioPluginInstance());
+        CHECK (after == made);
+        result.latencyA = pluginA != nullptr ? pluginA->getLatencySamples() : 0;
+        result.latencyB = pluginB != nullptr ? pluginB->getLatencySamples() : 0;
+        return result;
+    };
+
+    // Without a plugin the two cancel: the test can hear a null.
+    CHECK (render (Where::nowhere, Where::nowhere).peak < 0.001f);
+
+    for (const auto& [a, b] : { std::pair { Where::helper, Where::nowhere },
+                                std::pair { Where::inside, Where::nowhere },
+                                std::pair { Where::helper, Where::inside },
+                                std::pair { Where::inside, Where::helper } })
+    {
+        const auto r = render (a, b);
+        INFO ("first track's delay " << name (a) << " (" << r.latencyA << " samples), the inverted one's "
+              << name (b) << " (" << r.latencyB << " samples)");
+        for (const auto& [where, latency] : { std::pair { a, r.latencyA }, std::pair { b, r.latencyB } })
+        {
+            if (where == Where::inside) CHECK (latency == 300);
+            if (where == Where::helper) CHECK (latency > 300); // plus the helper's block
+        }
+        CHECK (r.peak < 0.001f);
+    }
+}
 
 TEST_CASE ("a plugin in a helper gets the parameter values of each block with that block")
 {

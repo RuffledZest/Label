@@ -31,6 +31,12 @@ namespace
     };
 
     std::unique_ptr<te::Engine> sharedEngine;
+    std::function<bool (const juce::PluginDescription&)> runsInside;
+}
+
+void setRunsInside (std::function<bool (const juce::PluginDescription&)> f)
+{
+    runsInside = std::move (f);
 }
 
 te::Engine& engine()
@@ -39,7 +45,8 @@ te::Engine& engine()
     {
         sharedEngine = std::make_unique<te::Engine> (std::make_unique<PropertyStorage>(), nullptr, std::make_unique<HeadlessBehaviour>()); // as the app
         effects::registerBuiltIns (*sharedEngine);
-        isolation::install (*sharedEngine, nullptr); // as the app: third-party plugins in helpers
+        // As the app: third-party plugins in helpers, unless a test sets the switch.
+        isolation::install (*sharedEngine, [] (const juce::PluginDescription& d) { return runsInside != nullptr && runsInside (d); });
     }
 
     return *sharedEngine;

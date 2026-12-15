@@ -95,6 +95,9 @@ The owner's own checklist of things to try: docs/TESTING-NEXT.md.
   to main and every PR (free once the repo is public; docs-only changes skip it). A draft PR builds on
   Linux only; marking it ready runs all three. Only main saves the compiler cache; PRs read it.
 - Memory bugs in vocal rendering: tools/vocal-stress (the vocal engine alone, AddressSanitizer).
+- What a big session costs: `node tools/perf/session-perf.mjs` (launches Label, Release build if
+  built; a 200-track song, figures from `audio.stats` into build/windows/perf/). Not while someone
+  is using Label: it refuses if Label is open.
 - Linux: tools/wsl/linux-e2e.ps1 runs everything under WSL; AppImage via tools/package/linux-appimage.sh.
 - Windows installer: `pwsh -File tools/package/windows-installer.ps1` (Release build + Inno Setup,
   per-user; checks every staged file and DLL). In PowerShell, quote MSBuild's `'-m:1'` and use

@@ -123,6 +123,7 @@ namespace
 struct DawEngine::CallbackCounter final : juce::AudioIODeviceCallback
 {
     std::atomic<std::uint64_t> blocks { 0 };
+    std::atomic<int> starts { 0 };   // the device (re)started: its dropout counts began again
 
     void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputs, int numOutputs,
                                            int numSamples, const juce::AudioIODeviceCallbackContext&) override
@@ -134,7 +135,7 @@ struct DawEngine::CallbackCounter final : juce::AudioIODeviceCallback
         blocks.fetch_add (1, std::memory_order_relaxed);
     }
 
-    void audioDeviceAboutToStart (juce::AudioIODevice*) override {}
+    void audioDeviceAboutToStart (juce::AudioIODevice*) override { starts.fetch_add (1); }
     void audioDeviceStopped() override {}
 };
 
@@ -336,27 +337,101 @@ void DawEngine::checkForStall()
     }
 }
 
+void DawEngine::countDropouts()
+{
+    auto& dm = getDeviceManager();
+    auto* device = dm.getCurrentAudioDevice();
+
+    // The device manager's count is the driver's plus JUCE's slow blocks. The driver counts on its
+    // own thread: read it on both sides, so one counted in between isn't taken for a slow block.
+    int driver = -1, slow = 0;
+    for (int attempt = 0; attempt < 3; ++attempt)
+    {
+        driver = device != nullptr ? device->getXRunCount() : -1;
+        slow = dm.getXRunCount() - juce::jmax (0, driver);
+
+        if ((device != nullptr ? device->getXRunCount() : -1) == driver)
+            break;
+    }
+
+    // Both counts begin again when the device (re)starts. After a start, a count lower than last
+    // time is all new; otherwise a lower count is a misread, and adds nothing.
+    const auto starts = counter->starts.load();
+    const auto restarted = starts != lastStarts;
+    lastStarts = starts;
+    const auto added = [restarted] (int now, int before)
+    {
+        return now >= before ? now - before : (restarted ? now : 0);
+    };
+
+    if (driver >= 0)
+    {
+        const auto n = lastDriverCount >= 0 ? added (driver, lastDriverCount) : driver;
+        driverDropouts += n;
+        driverInWindow += n;
+        driverCountsDropouts = true;
+    }
+
+    const auto n = added (juce::jmax (0, slow), lastSlowCount);
+    slowBlocks += n;
+    slowInWindow += n;
+
+    lastDriverCount = driver;
+    lastSlowCount = juce::jmax (0, slow);
+}
+
 void DawEngine::logDropouts()
 {
-    // Short gaps the stall watchdog doesn't see: the driver counts them (ALSA: xruns; -1 where a
-    // driver doesn't). A line every 10 s while they happen, nothing while the sound is clean.
-    auto* device = getDeviceManager().getCurrentAudioDevice();
-    const auto xruns = device != nullptr ? device->getXRunCount() : -1;
-
-    if (xruns >= 0 && lastXruns >= 0 && xruns > lastXruns)
-        dropoutsInWindow += xruns - lastXruns;
-
-    lastXruns = xruns;
+    // Short gaps the stall watchdog doesn't see. A line every 10 s while they happen, nothing
+    // while the sound is clean.
+    countDropouts();
 
     if (++dropoutTicks * checkMs < dropoutWindowMs)
         return;
 
-    if (dropoutsInWindow > 0)
-        logLine (juce::String (dropoutsInWindow) + " dropouts (xruns) in the last "
-                 + juce::String (dropoutWindowMs / 1000) + " s, buffer " + juce::String (device != nullptr ? device->getCurrentBufferSizeSamples() : 0));
+    if (driverInWindow > 0 || slowInWindow > 0)
+    {
+        auto* device = getDeviceManager().getCurrentAudioDevice();
+        logLine (juce::String (driverInWindow) + " dropouts (xruns) and " + juce::String (slowInWindow)
+                 + " blocks slower than real time in the last " + juce::String (dropoutWindowMs / 1000)
+                 + " s, buffer " + juce::String (device != nullptr ? device->getCurrentBufferSizeSamples() : 0));
+    }
 
     dropoutTicks = 0;
-    dropoutsInWindow = 0;
+    driverInWindow = 0;
+    slowInWindow = 0;
+}
+
+DawEngine::Load DawEngine::measureLoad()
+{
+    countDropouts();
+
+    Load load;
+    load.seconds = (juce::Time::getMillisecondCounterHiRes() - loadResetAt) / 1000.0;
+    load.slowBlocks = slowBlocks;
+    load.driverDropouts = driverCountsDropouts ? driverDropouts : -1;
+
+    auto& dm = getDeviceManager();
+    load.cpu = dm.getCpuUsage();
+
+    if (auto* device = dm.getCurrentAudioDevice(); device != nullptr && device->getCurrentSampleRate() > 0)
+        load.blockMs = 1000.0 * device->getCurrentBufferSizeSamples() / device->getCurrentSampleRate();
+
+    const auto stats = engine.getDeviceManager().getCPUStatistics();
+    load.blocks = stats.numRuns;
+    load.meanMs = stats.meanSeconds * 1000.0;
+    load.maxMs = stats.maximumSeconds * 1000.0;
+    return load;
+}
+
+void DawEngine::resetLoad()
+{
+    countDropouts();
+    slowBlocks = 0;
+    driverDropouts = 0;
+    driverCountsDropouts = false;
+    loadResetAt = juce::Time::getMillisecondCounterHiRes();
+    engine.getDeviceManager().restCPUStatistics(); // (sic) cleared before the next block
 }
 
 void DawEngine::restartStalledDevice()

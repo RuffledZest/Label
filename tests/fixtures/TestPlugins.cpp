@@ -4,7 +4,9 @@
 //   Label Test Synth - an instrument that plays a sine for each MIDI note
 //   Label Test Octave - an effect that passes audio through and sends every MIDI note it gets
 //                       out an octave higher (a plugin that sends MIDI out)
-// Which one is built is chosen by LABEL_TEST_SYNTH and LABEL_TEST_OCTAVE (0 or 1); see
+//   Label Test Delay - an effect that holds its sound back by delaySamples and reports that as
+//                      its latency (latency compensation must line it up again)
+// Which one is built is chosen by LABEL_TEST_SYNTH, LABEL_TEST_OCTAVE and LABEL_TEST_DELAY (0 or 1); see
 // tests/fixtures/misbehaving for ones that crash or hang (LABEL_TEST_MISBEHAVE).
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -42,6 +44,12 @@ public:
         sampleRate = rate;
         phase = 0.0;
         activeNote = -1;
+       #if LABEL_TEST_DELAY
+        delayLine.setSize (2, delaySamples);
+        delayLine.clear();
+        delayAt = 0;
+        setLatencySamples (delaySamples);
+       #endif
     }
 
     void releaseResources() override {}
@@ -82,6 +90,21 @@ public:
 
         midi.swapWith (up);
         buffer.applyGain (g);
+       #elif LABEL_TEST_DELAY
+        juce::ignoreUnused (midi);
+
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            {
+                auto& held = delayLine.getWritePointer (juce::jmin (ch, 1))[delayAt];
+                const auto in = buffer.getSample (ch, i);
+                buffer.setSample (ch, i, held * g);
+                held = in;
+            }
+
+            delayAt = (delayAt + 1) % delaySamples;
+        }
        #else
         juce::ignoreUnused (midi);
         buffer.applyGain (g);
@@ -118,6 +141,11 @@ private:
     }
 
     juce::AudioParameterFloat* gain = nullptr;
+   #if LABEL_TEST_DELAY
+    static constexpr int delaySamples = 300;   // not a multiple of any block size
+    juce::AudioBuffer<float> delayLine;
+    int delayAt = 0;
+   #endif
     double sampleRate = 48000.0, phase = 0.0;
     int activeNote = -1;
 };

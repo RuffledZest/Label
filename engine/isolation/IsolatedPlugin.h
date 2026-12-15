@@ -49,6 +49,7 @@ public:
 
     /** Blocks the helper didn't finish in time (each one was played as silence). */
     int lateBlocks() const noexcept     { return late.load(); }
+    void resetLateBlocks() noexcept     { late.store (0); }
 
     /** Tests only: makes the helper crash, as a buggy plugin would. */
     void crashForTesting();
