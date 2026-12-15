@@ -128,6 +128,23 @@ await key("z", "KeyZ", 90, 2);
 const faderUndone = (await state()).tracks[0].volumeDb;
 check("one Ctrl+Z puts the whole fader drag back", Math.abs(faderUndone - faderBefore) < 0.05, `${faderUndone.toFixed(2)} dB`);
 
+// Sidechain (mixing step 3): a Compressor's Key picks another track; one undo step.
+const keyTrack = await app.send({ type: "track.add", kind: "audio" });
+const comp = await app.send({ type: "plugin.add", target: t.id, effect: "compressor" });
+const compState = async () => (await state()).tracks[0].plugins.find((p) => p.id === comp.id);
+for (let i = 0; i < 30 && !(await app.evaluate(`!![...document.querySelectorAll(".insert-name")].find(e => e.textContent === "Compressor")`)); i++) await sleep(100);
+await click(await box(`[...document.querySelectorAll(".insert-name")].find(e => e.textContent === "Compressor")`));
+check("a Compressor's editor has a Key picker", await app.evaluate(`!!document.querySelector("dialog[open] .effect-key select")`));
+check("…offering the other track", ((await compState()).keySources ?? []).includes(keyTrack.id), JSON.stringify((await compState()).keySources));
+await app.evaluate(`(() => { const s = document.querySelector("dialog[open] .effect-key select"); s.value = ${JSON.stringify(keyTrack.id)}; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+for (let i = 0; i < 20 && (await compState()).key !== keyTrack.id; i++) await sleep(100);
+check("picking it keys the Compressor", (await compState()).key === keyTrack.id && (await state()).undoName.startsWith("Compressor Key:"), `${(await compState()).key} ${(await state()).undoName}`);
+await key("Escape", "Escape", 27);
+await app.send({ type: "edit.undo" });
+check("…which undo takes away", (await compState()).key === "", JSON.stringify((await compState()).key));
+await app.send({ type: "plugin.remove", id: comp.id });
+await app.send({ type: "track.delete", id: keyTrack.id });
+
 // Moving effects (mixing step 2a): drag a slot within its strip; Alt-drag puts a copy; Escape
 // cancels; Alt+Up/Down moves the focused one. The instrument stays first.
 await app.send({ type: "plugin.add", target: t.id, effect: "reverb" });
