@@ -1,5 +1,6 @@
 #include "daw/Instruments.h"
 #include "daw/Automation.h"
+#include "daw/Sidechain.h"
 #include "vocal/core/VocalPlugin.h"
 #include "dsp/ChannelInput.h"
 
@@ -218,6 +219,12 @@ te::Plugin* placeUserPlugin (te::Plugin& plugin, te::AudioTrack& dest, int index
 
     const auto listIndex = before != nullptr ? dest.pluginList.indexOf (before) : endOfInserts (dest);
     dest.pluginList.insertPlugin (placed, listIndex, nullptr);
+
+    // On the track that keys it, a sidechain key would be its own sound (Tracktion drops that
+    // route and the effect hears silence), and a key that now loops goes too: no key.
+    if (auto* key = sidechain::keyOf (*placed); key != nullptr && ! sidechain::keySources (*placed).contains (key))
+        sidechain::setKey (*placed, nullptr);
+
     return placed.get();
 }
 

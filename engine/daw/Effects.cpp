@@ -1,6 +1,8 @@
 #include "daw/Effects.h"
+#include "daw/Sidechain.h"
 #include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
+#include "dsp/Modulation.h"
 #include "isolation/IsolatedPlugin.h"
 #include "vocal/core/VocalPlugin.h"
 
@@ -25,7 +27,9 @@ namespace
             { { "limiter", "Limiter" }, LimiterPlugin::xmlTypeName, {} },
             { { "reverb", "Reverb" }, te::ReverbPlugin::xmlTypeName, {} },
             { { "delay", "Delay" }, te::DelayPlugin::xmlTypeName, {} },
-            // Chorus and Phaser are left out until they expose automatable parameters the UI can control.
+            // Label's own (dsp/Modulation): Tracktion's keep their settings outside automatable parameters.
+            { { "chorus", "Chorus" }, ChorusEffect::xmlTypeName, {} },
+            { { "phaser", "Phaser" }, PhaserEffect::xmlTypeName, {} },
             { { "filter", "Filter" }, te::LowPassPlugin::xmlTypeName, {} },
             { { "pitch", "Pitch Shift" }, te::PitchShiftPlugin::xmlTypeName, {} },
         };
@@ -44,6 +48,8 @@ namespace
 void registerBuiltIns (te::Engine& engine)
 {
     engine.getPluginManager().createBuiltInType<LimiterPlugin>();
+    engine.getPluginManager().createBuiltInType<ChorusEffect>();
+    engine.getPluginManager().createBuiltInType<PhaserEffect>();
     engine.getPluginManager().createBuiltInType<ChannelInputPlugin>(); // trim and phase invert (daw/Channel)
     engine.getPluginManager().createBuiltInType<VocalPlugin>(); // a Vocal track's voice (Vocals.h)
 }
@@ -83,6 +89,12 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& id)
     return {};
 }
 
+juce::String nameOf (te::Plugin& plugin)
+{
+    const auto labelName = plugin.state.getProperty ("labelName").toString();
+    return labelName.isNotEmpty() ? labelName : plugin.getName();
+}
+
 juce::var describe (te::Plugin& plugin)
 {
     juce::Array<juce::var> params;
@@ -104,12 +116,21 @@ juce::var describe (te::Plugin& plugin)
                               { "text", p->getCurrentValueAsStringWithLabel() } }));
     }
 
-    const auto labelName = plugin.state.getProperty ("labelName").toString();
 
     return object ({ { "id", plugin.itemID.toString() },
                      { "type", plugin.getPluginType() },
-                     { "name", labelName.isNotEmpty() ? labelName : plugin.getName() },
+                     { "name", nameOf (plugin) },
                      { "enabled", plugin.isEnabled() },
+                     // A sidechain key (mixing step 3): which track drives it ("" none), and which
+                     // can; absent for an effect without a key input.
+                     { "key", sidechain::hasKey (plugin) ? juce::var (sidechain::keyOf (plugin) != nullptr ? sidechain::keyOf (plugin)->itemID.toString() : juce::String()) : juce::var() },
+                     { "keySources", [&]
+                       {
+                           juce::Array<juce::var> ids;
+                           for (auto* t : sidechain::keySources (plugin))
+                               ids.add (t->itemID.toString());
+                           return sidechain::hasKey (plugin) ? juce::var (ids) : juce::var();
+                       }() },
                      { "instrument", plugin.isSynth() }, // the track's sound: it stays first
                      { "external", external },
                      // Third-party plugins run in a helper (crash protection) unless switched to
