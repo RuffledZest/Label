@@ -982,7 +982,9 @@ export type Reply<T extends Command["type"]> =
 /** Events the engine pushes to the UI. */
 export type Events = {
   /** The whole song, sent whenever anything in it changes. */
-  "project.state": ProjectState;
+  /** The song as JSON text (ProjectState): the engine sends the text it already made rather than
+      having it converted again. */
+  "project.state": string;
   /** ~30×/s while playing or while there is signal. */
   "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]>; loudness?: Loudness };
   /** The output device changed (system default switched, device unplugged, settings changed). */

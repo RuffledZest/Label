@@ -5620,6 +5620,12 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
     if (project != nullptr && automation::isPlaybackChange (project->getEdit(), tree, property))
         return;
 
+    // Nor Tracktion's note of when the song last changed: it writes it just after each edit,
+    // which refreshed the whole state a second time for nothing (half a second per edit in a
+    // 200-track song). Unsaved changes are judged by the song itself (Project::hasUnsavedChanges).
+    if (property == te::IDs::lastSignificantChange && tree.hasType (te::IDs::EDIT))
+        return;
+
     valueTreeChanged();
 }
 
@@ -5651,10 +5657,12 @@ void Session::handleAsyncUpdate()
     const auto state = snapshot();
     const auto text = juce::JSON::toString (state, true);
 
+    // Sent as the text just made for the comparison: given the state itself, JUCE would turn it
+    // into JSON again (a third of a second per edit in a 200-track song). The UI parses it.
     if (text != lastSnapshotText)
     {
         lastSnapshotText = text;
-        emit ("project.state", state);
+        emit ("project.state", text);
     }
 }
 
