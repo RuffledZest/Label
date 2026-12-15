@@ -13,6 +13,8 @@
 #include "daw/Instruments.h"
 #include "daw/Recording.h"
 
+#include <atomic>
+
 namespace label::test
 {
 
@@ -48,9 +50,15 @@ void destroyEngine()
     sharedEngine.reset();
 }
 
+// Each folder gets a name no earlier folder of this run had: Tracktion caches an audio file's
+// contents by its full path, so a test writing input.wav where a finished test's folder was
+// would play that test's audio.
 TempFolder::TempFolder()
-    : dir (juce::File::getSpecialLocation (juce::File::tempDirectory)
-               .getNonexistentChildFile (LABEL_PRODUCT_NAME "-", {}, false))
+    : dir ([] {
+          static std::atomic<int> made { 0 };
+          return juce::File::getSpecialLocation (juce::File::tempDirectory)
+              .getNonexistentChildFile (LABEL_PRODUCT_NAME "-" + juce::String (++made) + "-", {}, false);
+      }())
 {
     dir.createDirectory();
 }

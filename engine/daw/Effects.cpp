@@ -2,6 +2,7 @@
 #include "daw/Sidechain.h"
 #include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
+#include "dsp/Dynamics.h"
 #include "dsp/Modulation.h"
 #include "isolation/IsolatedPlugin.h"
 #include "vocal/core/VocalPlugin.h"
@@ -30,6 +31,10 @@ namespace
             // Label's own (dsp/Modulation): Tracktion's keep their settings outside automatable parameters.
             { { "chorus", "Chorus" }, ChorusEffect::xmlTypeName, {} },
             { { "phaser", "Phaser" }, PhaserEffect::xmlTypeName, {} },
+            // Label's own DSP (dsp/Dynamics).
+            { { "gate", "Gate" }, GateEffect::xmlTypeName, {} },
+            { { "deesser", "De-esser" }, DeEsserEffect::xmlTypeName, {} },
+            { { "saturation", "Saturation" }, SaturationEffect::xmlTypeName, {} },
             { { "filter", "Filter" }, te::LowPassPlugin::xmlTypeName, {} },
             { { "pitch", "Pitch Shift" }, te::PitchShiftPlugin::xmlTypeName, {} },
         };
@@ -50,6 +55,9 @@ void registerBuiltIns (te::Engine& engine)
     engine.getPluginManager().createBuiltInType<LimiterPlugin>();
     engine.getPluginManager().createBuiltInType<ChorusEffect>();
     engine.getPluginManager().createBuiltInType<PhaserEffect>();
+    engine.getPluginManager().createBuiltInType<GateEffect>();
+    engine.getPluginManager().createBuiltInType<DeEsserEffect>();
+    engine.getPluginManager().createBuiltInType<SaturationEffect>();
     engine.getPluginManager().createBuiltInType<ChannelInputPlugin>(); // trim and phase invert (daw/Channel)
     engine.getPluginManager().createBuiltInType<VocalPlugin>(); // a Vocal track's voice (Vocals.h)
 }

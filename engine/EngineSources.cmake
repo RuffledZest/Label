@@ -44,6 +44,7 @@ set(LABEL_ENGINE_SOURCES
     daw/TrackOrder.cpp
     daw/Vocals.cpp
     dsp/ChannelInput.cpp
+    dsp/Dynamics.cpp
     dsp/Limiter.cpp
     dsp/Modulation.cpp
     dsp/Loudness.cpp

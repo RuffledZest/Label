@@ -151,7 +151,7 @@ namespace
               arguments ({ { "track_id", text (trackId) }, { "on", flag ("true solos.") } }, { "track_id", "on" }) },
             { "add_effect", "Adds one of Label's built-in effects to a track (or \"master\"). Returns its id.",
               arguments ({ { "track_id", text ("A track's id, or \"master\".") },
-                           { "effect", oneOf ("The effect.", { "eq", "compressor", "limiter", "reverb", "delay", "filter", "pitch", "chorus", "phaser" }) } },
+                           { "effect", oneOf ("The effect.", { "eq", "compressor", "limiter", "reverb", "delay", "filter", "pitch", "chorus", "phaser", "gate", "deesser", "saturation" }) } },
                          { "track_id", "effect" }) },
             { "get_effect", "Reads an effect's parameters (id, name, value, range, the value as shown).",
               arguments ({ { "effect_id", text ("The effect's id, from get_song.") } }, { "effect_id" }) },
