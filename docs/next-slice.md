@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice), 13 Dec and 14 Dec 2026. A run reads only this file
+Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice), 13 Dec, 14 Dec and 15 Dec 2026. A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -117,12 +117,27 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      Linux and macOS), #114 (step 7a: an undo history panel), #115 (step 7b: song templates),
      #116 (`CLAUDE.md`: a table of the rules and the checks that enforce them), #117 (step 7c: a
      key-command editor, Settings -> Shortcuts).
-   - Open PRs, 14 Dec 2026 (mention as open): #118 (track templates), #119 (CI: a compiler cache
-     on Windows), #120 (ripple for paste and duplicate).
-   Also set the brief's current milestone line to "Vocal Pro and playing in from a MIDI keyboard
-   merged; arranging and editing in progress (steps 1-7 merged, follow-ups open; M7 done apart
-   from macOS)".
-   Done when: the heading date reads 14 Dec 2026 and nothing outside §3 changed.
+   - Merged 13-14 Dec 2026: #118 (step 7b: track templates), #119 (CI: a compiler cache on
+     Windows), #120 (ripple for paste and duplicate), #121 (MIDI import brings CCs and pitch bend
+     in as the clip's lanes), #122 (AI: controller lanes and MIDI takes), #123 (export: stems by
+     folder), #124 (the piano roll's keys can be changed too), #125 (track templates listed and
+     deleted), #126 (AI: folders and track order), #127 (the piano roll draws the song's bars),
+     #128 (Volume and Pan lanes on folder tracks), #133 (arranging step 8, the done-when: golden
+     audio for fades and gain, and an arrange-from-scratch end-to-end test). With #133 the
+     arranging and editing stage is done.
+   - The mixing stage started (plan in `docs/plan-mix.md`). Merged 14 Dec 2026: #129 (step 1:
+     input trim, phase invert, pre-fader sends), #130 (step 5: live loudness, LUFS and true peak,
+     on the master strip), #131 (CI: only main saves the compiler cache; draft PRs build on Linux
+     only), #132 (step 2a: move effects by dragging, Alt copies), #134 (step 2b: effect presets and
+     A/B compare).
+   - Open PRs, 15 Dec 2026 (mention as open): #135 (step 3: sidechain keys for the Compressor),
+     #136 (step 6a: Chorus and Phaser), #137 (step 4: VCA folders, and faders that move
+     together), #138 (step 8a: bounce in place, draft), #139 (step 6b: Gate, De-esser and
+     Saturation, draft).
+   Also set the brief's current milestone line to "Vocal Pro, playing in from a MIDI keyboard, and
+   arranging and editing merged; mixing in progress (steps 1, 2 and 5 merged, steps 3, 4, 6 and 8
+   open; M7 done apart from macOS)".
+   Done when: the heading date reads 15 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
 
