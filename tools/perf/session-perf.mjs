@@ -91,121 +91,140 @@ const wav = path.join(work, "Loop.wav");
   fs.writeFileSync(wav, buf);
 }
 
-let testGain = null;
-if (helperCount > 0) {
-  const scan = await app.send({ type: "plugins.scan", folders: [fixturesDir] });
-  testGain = scan.plugins?.find((p) => p.name === "Label Test Gain");
-  if (!testGain) {
-    console.error(`--helpers needs the test plugins (${fixturesDir}): build the tests, or pass --helpers 0.`);
-    process.exit(2);
+// Whatever happens below, Label is left as it was found: an empty song, no test plugins in its
+// list, and closed again if this launched it.
+let scanned = [];
+async function cleanUp() {
+  try {
+    await app.send({ type: "project.new", discardChanges: true });
+    for (const p of scanned) if (p.name.startsWith("Label Test")) await app.send({ type: "plugins.forget", id: p.id });
+    app.close();
+  } finally {
+    if (!useRunning) {
+      kill();
+      await sleep(1000);
+      fs.rmSync(recoveryFolder, { recursive: true, force: true });
+    }
+    fs.rmSync(work, { recursive: true, force: true });
   }
 }
 
-// ---- The song -----------------------------------------------------------------------------------
-const began = Date.now();
-await send({ type: "project.new", discardChanges: true });
-const ids = (s) => s.tracks.map((t) => t.id);
-const state = async () => (await send({ type: "project.state" })).state;
+let exitCode = 0;
+try {
+  await run();
+} catch (e) {
+  console.error(e?.stack ?? String(e));
+  exitCode = 1;
+} finally {
+  await cleanUp();
+}
+process.exit(exitCode);
 
-const first = await send({ type: "project.import", paths: [wav], start: 0 });
-await send({ type: "clip.copy", id: first.clipIds[0] });
-let audioTrack = (await state()).tracks[0].id;
-const playing = Math.round((totalTracks - buses) * 0.6);
-const instruments = totalTracks - buses - playing;
-
-const busIds = [];
-for (let b = 0; b < buses; b++) busIds.push((await send({ type: "track.add", kind: "bus", effect: "reverb" })).id);
-await send({ type: "send.add", trackId: audioTrack, busId: busIds[0] });
-
-let helpersAdded = 0;
-for (let i = 0; i < playing; i++) {
-  if (i > 0) {
-    audioTrack = (await send({ type: "track.add" })).id;
-    await send({ type: "clip.paste", trackId: audioTrack, start: 0 });
-    await send({ type: "send.add", trackId: audioTrack, busId: busIds[i % buses] });
+async function run() {
+  let testGain = null;
+  if (helperCount > 0) {
+    const scan = await app.send({ type: "plugins.scan", folders: [fixturesDir] });
+    scanned = scan.plugins ?? [];
+    testGain = scanned.find((p) => p.name === "Label Test Gain");
+    if (!testGain) throw new Error(`--helpers needs the test plugins (${fixturesDir}): build the tests, or pass --helpers 0.`);
   }
-  await send({ type: "plugin.add", target: audioTrack, effect: "eq" });
-  await send({ type: "plugin.add", target: audioTrack, effect: "compressor" });
-  if (helpersAdded < helperCount) {
-    await send({ type: "plugin.add", target: audioTrack, plugin: testGain.id });
-    helpersAdded++;
+
+  // ---- The song -----------------------------------------------------------------------------------
+  const began = Date.now();
+  await send({ type: "project.new", discardChanges: true });
+  const ids = (s) => s.tracks.map((t) => t.id);
+  const state = async () => (await send({ type: "project.state" })).state;
+
+  const first = await send({ type: "project.import", paths: [wav], start: 0 });
+  await send({ type: "clip.copy", id: first.clipIds[0] });
+  let audioTrack = (await state()).tracks[0].id;
+  const playing = Math.round((totalTracks - buses) * 0.6);
+  const instruments = totalTracks - buses - playing;
+
+  const busIds = [];
+  for (let b = 0; b < buses; b++) busIds.push((await send({ type: "track.add", kind: "bus", effect: "reverb" })).id);
+  await send({ type: "send.add", trackId: audioTrack, busId: busIds[0] });
+
+  let helpersAdded = 0;
+  for (let i = 0; i < playing; i++) {
+    if (i > 0) {
+      audioTrack = (await send({ type: "track.add" })).id;
+      // A paste at the copy's playhead goes after the last one pasted: put each back at 0.
+      const pasted = await send({ type: "clip.paste", trackId: audioTrack, start: 0 });
+      await send({ type: "clip.move", id: pasted.id, start: 0 });
+      await send({ type: "send.add", trackId: audioTrack, busId: busIds[i % buses] });
+    }
+    await send({ type: "plugin.add", target: audioTrack, effect: "eq" });
+    await send({ type: "plugin.add", target: audioTrack, effect: "compressor" });
+    if (helpersAdded < helperCount) {
+      await send({ type: "plugin.add", target: audioTrack, plugin: testGain.id });
+      helpersAdded++;
+    }
+    if ((i + 1) % 20 === 0) console.log(`… ${i + 1} audio tracks`);
   }
-  if ((i + 1) % 20 === 0) console.log(`… ${i + 1} audio tracks`);
+
+  // A chord on every beat for the whole clip's length (clips in seconds, notes in beats; 120 bpm).
+  const beats = clipSeconds * 2;
+  for (let i = 0; i < instruments; i++) {
+    const keys = await send({ type: "track.add", kind: "instrument", preset: "keys" });
+    const clip = await send({ type: "clip.addMidi", trackId: keys.id, start: 0, length: clipSeconds });
+    const root = 48 + (i % 12);
+    const notes = [];
+    for (let b = 0; b < beats; b++)
+      for (const step of [0, 4, 7]) notes.push({ pitch: root + step, start: b, length: 0.9, velocity: 90 });
+    await send({ type: "clip.setNotes", id: clip.id, notes });
+    await send({ type: "plugin.add", target: keys.id, effect: "eq" });
+    await send({ type: "plugin.add", target: keys.id, effect: "delay" });
+    if ((i + 1) % 20 === 0) console.log(`… ${i + 1} instrument tracks`);
+  }
+  const built = (Date.now() - began) / 1000;
+
+  const t0 = Date.now();
+  const final = await state();
+  const stateMs = Date.now() - t0;
+  console.log(`Built ${final.tracks.length} tracks in ${built.toFixed(0)} s (project.state takes ${stateMs} ms).`);
+
+  // ---- Measure ------------------------------------------------------------------------------------
+  async function measure(label, ms) {
+    await send({ type: "audio.stats", reset: true });
+    await sleep(ms);
+    return { label, ...(await send({ type: "audio.stats" })) };
+  }
+
+  await send({ type: "transport.stop" });
+  await send({ type: "transport.seek", time: 0 });
+  await sleep(3000); // let the helpers and caches settle
+  const stopped = await measure("stopped", 5000);
+  await send({ type: "transport.seek", time: 0 });
+  await send({ type: "transport.play" });
+  await sleep(500); // the first blocks after starting are taken out
+  const played = await measure("playing", seconds * 1000);
+  await send({ type: "transport.stop" });
+
+  const device = played.device;
+  const result = {
+    date: new Date().toISOString(),
+    label: { version: info.version, exe: path.basename(path.dirname(exe)) },
+    machine: { cpu: os.cpus()[0]?.model.trim(), cores: os.cpus().length, memoryGB: Math.round(os.totalmem() / 2 ** 30), platform: `${os.platform()} ${os.release()}` },
+    device: device && { driver: device.driver, name: device.device, sampleRate: device.sampleRate, bufferSize: device.bufferSize },
+    song: { tracks: final.tracks.length, audio: playing, instruments, buses, helpers: played.helpers, buildSeconds: built, projectStateMs: stateMs },
+    stopped, playing: played,
+  };
+
+  const row = (r) => {
+    const load = r.blockMs > 0 ? `${((100 * r.meanMs) / r.blockMs).toFixed(0)}% mean, ${((100 * r.maxMs) / r.blockMs).toFixed(0)}% worst` : "no device";
+    return `${r.label.padEnd(8)} ${String(r.blocks).padStart(6)} blocks  ${r.meanMs.toFixed(2)} ms mean, ${r.maxMs.toFixed(2)} ms worst of ${r.blockMs.toFixed(2)} ms (${load})  `
+      + `CPU ${(100 * r.cpu).toFixed(0)}%  slow blocks ${r.slowBlocks}  driver dropouts ${r.driverDropouts ?? "not counted"}  helper blocks late ${r.helperLateBlocks}`;
+  };
+  console.log(`\n${result.machine.cpu}, ${result.machine.cores} threads, ${result.machine.memoryGB} GB`);
+  console.log(device ? `${device.driver} / ${device.device}, ${device.sampleRate} Hz, buffer ${device.bufferSize}` : "no audio device open");
+  console.log(`${result.song.tracks} tracks: ${playing} audio (EQ, Compressor, send), ${instruments} Keys (EQ, Delay), ${buses} buses (Reverb), ${played.helpers} plugins in helpers`);
+  console.log(row(stopped));
+  console.log(row(played));
+  for (const h of played.lateHelpers) console.log(`  late: ${h.plugin} on ${h.track}: ${h.lateBlocks} blocks`);
+
+  const out = path.resolve(option("out", path.join(buildDir, "perf", `session-${totalTracks}-${result.date.slice(0, 19).replace(/[:T]/g, "-")}.json`)));
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, JSON.stringify(result, null, 2));
+  console.log(`\nWritten to ${out}`);
 }
-
-// A chord on every beat for the whole clip's length (clips in seconds, notes in beats; 120 bpm).
-const beats = clipSeconds * 2;
-for (let i = 0; i < instruments; i++) {
-  const keys = await send({ type: "track.add", kind: "instrument", preset: "keys" });
-  const clip = await send({ type: "clip.addMidi", trackId: keys.id, start: 0, length: clipSeconds });
-  const root = 48 + (i % 12);
-  const notes = [];
-  for (let b = 0; b < beats; b++)
-    for (const step of [0, 4, 7]) notes.push({ pitch: root + step, start: b, length: 0.9, velocity: 90 });
-  await send({ type: "clip.setNotes", id: clip.id, notes });
-  await send({ type: "plugin.add", target: keys.id, effect: "eq" });
-  await send({ type: "plugin.add", target: keys.id, effect: "delay" });
-  if ((i + 1) % 20 === 0) console.log(`… ${i + 1} instrument tracks`);
-}
-const built = (Date.now() - began) / 1000;
-
-const t0 = Date.now();
-const final = await state();
-const stateMs = Date.now() - t0;
-console.log(`Built ${final.tracks.length} tracks in ${built.toFixed(0)} s (project.state takes ${stateMs} ms).`);
-
-// ---- Measure ------------------------------------------------------------------------------------
-async function measure(label, ms) {
-  await send({ type: "audio.stats", reset: true });
-  await sleep(ms);
-  return { label, ...(await send({ type: "audio.stats" })) };
-}
-
-await send({ type: "transport.stop" });
-await send({ type: "transport.seek", time: 0 });
-await sleep(3000); // let the helpers and caches settle
-const stopped = await measure("stopped", 5000);
-await send({ type: "transport.seek", time: 0 });
-await send({ type: "transport.play" });
-await sleep(500); // the first blocks after starting are taken out
-const played = await measure("playing", seconds * 1000);
-await send({ type: "transport.stop" });
-
-const device = played.device;
-const result = {
-  date: new Date().toISOString(),
-  label: { version: info.version, exe: path.basename(path.dirname(exe)) },
-  machine: { cpu: os.cpus()[0]?.model.trim(), cores: os.cpus().length, memoryGB: Math.round(os.totalmem() / 2 ** 30), platform: `${os.platform()} ${os.release()}` },
-  device: device && { driver: device.type, name: device.name, sampleRate: device.sampleRate, bufferSize: device.bufferSize },
-  song: { tracks: final.tracks.length, audio: playing, instruments, buses, helpers: played.helpers, buildSeconds: built, projectStateMs: stateMs },
-  stopped, playing: played,
-};
-
-const row = (r) => {
-  const load = r.blockMs > 0 ? `${((100 * r.meanMs) / r.blockMs).toFixed(0)}% mean, ${((100 * r.maxMs) / r.blockMs).toFixed(0)}% worst` : "no device";
-  return `${r.label.padEnd(8)} ${String(r.blocks).padStart(6)} blocks  ${r.meanMs.toFixed(2)} ms mean, ${r.maxMs.toFixed(2)} ms worst of ${r.blockMs.toFixed(2)} ms (${load})  `
-    + `CPU ${(100 * r.cpu).toFixed(0)}%  slow blocks ${r.slowBlocks}  driver dropouts ${r.driverDropouts ?? "not counted"}  helper blocks late ${r.helperLateBlocks}`;
-};
-console.log(`\n${result.machine.cpu}, ${result.machine.cores} threads, ${result.machine.memoryGB} GB`);
-console.log(device ? `${device.type} / ${device.name}, ${device.sampleRate} Hz, buffer ${device.bufferSize}` : "no audio device open");
-console.log(`${result.song.tracks} tracks: ${playing} audio (EQ, Compressor, send), ${instruments} Keys (EQ, Delay), ${buses} buses (Reverb), ${played.helpers} plugins in helpers`);
-console.log(row(stopped));
-console.log(row(played));
-for (const h of played.lateHelpers) console.log(`  late: ${h.plugin} on ${h.track}: ${h.lateBlocks} blocks`);
-
-const out = path.resolve(option("out", path.join(buildDir, "perf", `session-${totalTracks}-${result.date.slice(0, 19).replace(/[:T]/g, "-")}.json`)));
-fs.mkdirSync(path.dirname(out), { recursive: true });
-fs.writeFileSync(out, JSON.stringify(result, null, 2));
-console.log(`\nWritten to ${out}`);
-
-// ---- Clean up -----------------------------------------------------------------------------------
-await send({ type: "project.new", discardChanges: true });
-if (testGain) await app.send({ type: "plugins.forget", id: testGain.id });
-app.close();
-if (!useRunning) {
-  kill();
-  await sleep(1000);
-  fs.rmSync(recoveryFolder, { recursive: true, force: true });
-}
-fs.rmSync(work, { recursive: true, force: true });
-process.exit(0);

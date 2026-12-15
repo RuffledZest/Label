@@ -123,6 +123,7 @@ namespace
 struct DawEngine::CallbackCounter final : juce::AudioIODeviceCallback
 {
     std::atomic<std::uint64_t> blocks { 0 };
+    std::atomic<int> starts { 0 };   // the device (re)started: its dropout counts began again
 
     void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputs, int numOutputs,
                                            int numSamples, const juce::AudioIODeviceCallbackContext&) override
@@ -134,7 +135,7 @@ struct DawEngine::CallbackCounter final : juce::AudioIODeviceCallback
         blocks.fetch_add (1, std::memory_order_relaxed);
     }
 
-    void audioDeviceAboutToStart (juce::AudioIODevice*) override {}
+    void audioDeviceAboutToStart (juce::AudioIODevice*) override { starts.fetch_add (1); }
     void audioDeviceStopped() override {}
 };
 
@@ -340,11 +341,28 @@ void DawEngine::countDropouts()
 {
     auto& dm = getDeviceManager();
     auto* device = dm.getCurrentAudioDevice();
-    const auto driver = device != nullptr ? device->getXRunCount() : -1;
-    const auto slow = dm.getXRunCount() - juce::jmax (0, driver); // JUCE's own count of slow blocks
 
-    // A count lower than last time started again (the device restarted): all of it is new.
-    const auto added = [] (int now, int before) { return now >= before ? now - before : now; };
+    // The device manager's count is the driver's plus JUCE's slow blocks. The driver counts on its
+    // own thread: read it on both sides, so one counted in between isn't taken for a slow block.
+    int driver = -1, slow = 0;
+    for (int attempt = 0; attempt < 3; ++attempt)
+    {
+        driver = device != nullptr ? device->getXRunCount() : -1;
+        slow = dm.getXRunCount() - juce::jmax (0, driver);
+
+        if ((device != nullptr ? device->getXRunCount() : -1) == driver)
+            break;
+    }
+
+    // Both counts begin again when the device (re)starts. After a start, a count lower than last
+    // time is all new; otherwise a lower count is a misread, and adds nothing.
+    const auto starts = counter->starts.load();
+    const auto restarted = starts != lastStarts;
+    lastStarts = starts;
+    const auto added = [restarted] (int now, int before)
+    {
+        return now >= before ? now - before : (restarted ? now : 0);
+    };
 
     if (driver >= 0)
     {
@@ -354,12 +372,12 @@ void DawEngine::countDropouts()
         driverCountsDropouts = true;
     }
 
-    const auto n = added (slow, lastSlowCount);
+    const auto n = added (juce::jmax (0, slow), lastSlowCount);
     slowBlocks += n;
     slowInWindow += n;
 
     lastDriverCount = driver;
-    lastSlowCount = slow;
+    lastSlowCount = juce::jmax (0, slow);
 }
 
 void DawEngine::logDropouts()

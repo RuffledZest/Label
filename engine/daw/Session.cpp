@@ -1977,6 +1977,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // How hard the audio works, since the last { reset: true } (mixing step 9: the figures of a
     // big session, tools/perf). Plugins in helpers count the blocks they didn't finish in time.
+    // A reset replies with the figures up to it, then starts them again.
     if (type == "audio.stats")
     {
         std::vector<std::pair<te::Plugin*, isolation::IsolatedPlugin*>> helpers;
@@ -1984,13 +1985,6 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (auto* external = dynamic_cast<te::ExternalPlugin*> (p))
                 if (auto* isolated = dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()))
                     helpers.emplace_back (p, isolated);
-
-        if ((bool) c["reset"])
-        {
-            daw.resetLoad();
-            for (auto& [p, isolated] : helpers)
-                isolated->resetLateBlocks();
-        }
 
         int late = 0;
         juce::Array<juce::var> lateHelpers;
@@ -2004,6 +1998,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             }
 
         const auto load = daw.measureLoad();
+
+        if ((bool) c["reset"])
+        {
+            daw.resetLoad();
+            for (auto& [p, isolated] : helpers)
+                isolated->resetLateBlocks();
+        }
+
         return reply (ok ({ { "seconds", load.seconds },
                             { "device", daw.describeOutputDevice() },
                             { "blockMs", load.blockMs },

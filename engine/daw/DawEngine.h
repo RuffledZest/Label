@@ -141,10 +141,10 @@ private:
 
     /** Adds up dropouts as the device counts them: the driver's (ALSA xruns, ASIO, Core Audio;
         WASAPI doesn't count any) and JUCE's slow blocks (a callback that took longer than its
-        block lasts). Both counts start again when the device restarts; the totals here don't.
-        Every checkMs, and before measureLoad. */
+        block lasts). Both counts start again when the device restarts (CallbackCounter::starts);
+        the totals here don't. Every checkMs, and before measureLoad. */
     void countDropouts();
-    int lastDriverCount = -1, lastSlowCount = 0;
+    int lastDriverCount = -1, lastSlowCount = 0, lastStarts = 0;
     int driverDropouts = 0, slowBlocks = 0;            // since resetLoad
     bool driverCountsDropouts = false;
     double loadResetAt = juce::Time::getMillisecondCounterHiRes();

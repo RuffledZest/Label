@@ -571,8 +571,13 @@ TEST_CASE ("latency compensation lines a plugin's delay up, in a helper and insi
     // The peak of the sum, and each track's plugin's latency in samples as rendered (0 without one).
     struct Result { float peak = 1.0f; double latencyA = 0, latencyB = 0; };
 
+    // Back to "every plugin in a helper" however the render ends (a failed REQUIRE included), so
+    // later tests don't load plugins inside.
+    struct HelpersAgain { ~HelpersAgain() { setRunsInside (nullptr); } };
+
     const auto render = [&] (Where a, Where b)
     {
+        HelpersAgain helpersAgain;
         Result result;
         TempFolder temp;
         auto song = Project::createUntitled (engine());
@@ -622,8 +627,6 @@ TEST_CASE ("latency compensation lines a plugin's delay up, in a helper and insi
         CHECK (after == made);
         result.latencyA = pluginA != nullptr ? pluginA->getLatencySamples() : 0;
         result.latencyB = pluginB != nullptr ? pluginB->getLatencySamples() : 0;
-
-        setRunsInside (nullptr);
         return result;
     };
 

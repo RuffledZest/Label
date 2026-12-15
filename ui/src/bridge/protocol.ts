@@ -106,7 +106,8 @@ export type Command =
   /** Starts the live integrated loudness and true peak again (they also restart when playback
       starts from the top). */
   | { type: "loudness.reset" }
-  /** How hard the audio works since the last reset (mixing step 9; tools/perf). */
+  /** How hard the audio works since the last reset (mixing step 9; tools/perf). With reset: the
+      figures up to it, then they start again. */
   | { type: "audio.stats"; reset?: boolean }
   | { type: "transport.toggle" }
   | { type: "transport.seek"; time: number }
