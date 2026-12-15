@@ -252,3 +252,32 @@ TEST_CASE ("saturation: adds harmonics, rounds peaks off, keeps quiet sound at i
     CHECK (sameness (out, s.render()) > 90.0);
     checkGolden (out, "saturation");
 }
+
+TEST_CASE ("an export lines an effect's latency up from the first sample")
+{
+    EffectSong dry (nullptr);
+    const auto plain = dry.render();
+
+    // A look-ahead limiter that never reaches its ceiling is a pure delay: once lined up, the
+    // sound as it was.
+    EffectSong limiter ("limiter");
+    REQUIRE (limiter.effect->getLatencySeconds() > 0.0);
+    CHECK (sameness (plain, limiter.render()) > 60.0);
+
+    // Saturation at Drive 0 dB is tanh of the sound (the oversampling's filters pass it).
+    EffectSong saturation ("saturation");
+    saturation.set ("drive", 0.0f);
+    saturation.set ("output", 0.0f);
+    auto expected = plain;
+    for (int ch = 0; ch < expected.getNumChannels(); ++ch)
+        for (int i = 0; i < expected.getNumSamples(); ++i)
+            expected.setSample (ch, i, std::tanh (expected.getSample (ch, i)));
+    const auto out = saturation.render();
+    CHECK (sameness (expected, out) > 40.0);
+
+    // Never a jump a 220 Hz tone can't make (a block written from the wrong place clicks).
+    float biggestStep = 0.0f;
+    for (int i = 1; i < out.getNumSamples(); ++i)
+        biggestStep = juce::jmax (biggestStep, std::abs (out.getSample (0, i) - out.getSample (0, i - 1)));
+    CHECK (biggestStep < 0.05f);
+}
