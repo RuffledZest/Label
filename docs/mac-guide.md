@@ -122,7 +122,8 @@ Each item is a good PR on its own. Write what you tried and what you saw in the 
 - `juce::ChildProcess`'s destructor doesn't kill the process; a hung helper must end itself.
 - On macOS a JUCE helper never sees its pipe close (the read end is opened read-write) and hears
   "connection lost" only on a message thread; `LabelVoiceHost` has none, so Label kills and
-  collects it, and it watches its parent (#43). JUCE never `waitpid`s a finished child either.
+  collects it, and it watches its parent (#43). JUCE never `waitpid`s a finished child either:
+  each helper sends Label its pid at start, and Label collects it once it ends (#66).
 - Send one message at a time on a JUCE pipe: several threads' messages interleave on macOS (#43).
 - On Linux, JUCE loaded GTK/WebKit by `-dev` library names and showed a white window on a clean
   machine (`patches/juce/0003`). The Mac equivalent: test a build on a Mac without Xcode installed

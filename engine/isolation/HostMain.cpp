@@ -6,7 +6,12 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "clap/ClapFormat.h"
 #include "isolation/Protocol.h"
+#include <array>
 #include "isolation/SharedMemory.h"
+
+#if ! JUCE_WINDOWS
+ #include <unistd.h>
+#endif
 
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
@@ -18,15 +23,20 @@
 
 namespace
 {
-    /** Where a helper writes why it died: next to Label's own crash reports. */
+    /** Where a helper writes why it died: next to Label's own crash reports, or in the folder
+        LABEL_CRASH_FOLDER names (the unit tests crash helpers on purpose: not into the user's). */
     juce::File crashReport()
     {
         auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
        #if JUCE_MAC
         base = base.getChildFile ("Application Support"); // ~/Library on macOS (AppFolders.h)
        #endif
-        return base.getChildFile ("Label").getChildFile ("Crashes")
-            .getChildFile ("plugin-helper-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".txt");
+        auto folder = base.getChildFile ("Label").getChildFile ("Crashes");
+
+        if (const auto own = juce::SystemStats::getEnvironmentVariable ("LABEL_CRASH_FOLDER", {}); juce::File::isAbsolutePath (own))
+            folder = juce::File (own);
+
+        return folder.getChildFile ("plugin-helper-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".txt");
     }
 
     void writeReport (const juce::String& what)
@@ -157,6 +167,16 @@ private:
     {
         const auto type = request[ids::type].toString();
         juce::ValueTree answer (ids::reply);
+
+        if (type == ids::hello.toString())
+        {
+           #if JUCE_WINDOWS
+            answer.setProperty (ids::pid, (int) GetCurrentProcessId(), nullptr);
+           #else
+            answer.setProperty (ids::pid, (int) getpid(), nullptr);
+           #endif
+            return reply (request, answer);
+        }
 
         if (type == ids::load.toString())
             return load (request);
@@ -389,6 +409,7 @@ private:
     {
         if (juce::isPositiveAndBelow (index, shared->numParameters))
         {
+            gestures[(size_t) index].begin();
             shared->parameters[index].gesturesBegun.fetch_add (1);
             shared->pluginChanges.fetch_add (1, std::memory_order_release);
         }
@@ -396,7 +417,7 @@ private:
 
     void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index) override
     {
-        if (juce::isPositiveAndBelow (index, shared->numParameters))
+        if (juce::isPositiveAndBelow (index, shared->numParameters) && gestures[(size_t) index].end())
         {
             shared->parameters[index].gesturesEnded.fetch_add (1);
             shared->pluginChanges.fetch_add (1, std::memory_order_release);
@@ -563,6 +584,7 @@ private:
     int blockSize = 512;
     std::int64_t done = 0, lastEnd = 0;
     std::int64_t paramsApplied = 0;   // parameter changes taken from the ring so far (Label's count)
+    std::array<GestureGate, maxParameters> gestures;  // gestures open per parameter (stray ends dropped)
     bool prepared = false, sendsMidi = false;
 };
 

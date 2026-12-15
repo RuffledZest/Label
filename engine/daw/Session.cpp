@@ -220,6 +220,8 @@ Session::Session (DawEngine& d, Emit e)
     // A third-party plugin crashed in its helper: Label carries on, the plugin is silent.
     isolation::setCrashListener ([this] (isolation::IsolatedPlugin& crashed)
     {
+        // In the log too (#66): a tester's log then says what went silent, and when.
+        logLine (crashed.getName() + " crashed in its plugin helper; it is silent until reloaded");
         emit ("app.notice", object ({ { "message", crashed.getName() + " crashed. Label kept going; the plugin is silent until "
                                                    "you reload it (click its name in the mixer)." } }));
         triggerAsyncUpdate();

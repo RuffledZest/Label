@@ -134,8 +134,10 @@ Threads and JUCE
   of progress, not total time (TrackRenderer::waitWhileRendering). A busy PC is slow, not stuck.
 - On macOS/Linux a JUCE child-process helper never sees its pipe close (read end opened O_RDWR) and
   gets "connection lost" only on a message thread: one without a message loop must be killed and
-  collected (waitpid) by Label and watch its parent (voicehost). Send one message at a time on every
-  JUCE pipe (writeData takes only a read lock; pipe writes interleave).
+  collected (waitpid) by Label and watch its parent (voicehost). JUCE never collects an ended child:
+  each helper sends its pid, and Label collects it (HelperPid; else zombies until Label quits).
+  Send one message at a time on every JUCE pipe (writeData takes only a read lock; pipe writes
+  interleave).
 - JUCE reads non-ASCII char* literals as Latin-1: use juce::String::fromUTF8 or ASCII.
 - juce::ChildProcess's destructor doesn't kill the process: a helper hung on its message thread must
   end itself (HostMain's handleConnectionLost).

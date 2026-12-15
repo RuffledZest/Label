@@ -54,6 +54,9 @@ public:
     /** Tests only: makes the helper crash, as a buggy plugin would. */
     void crashForTesting();
 
+    /** Tests only: the helper's process id (0 on Windows, where helpers aren't collected). */
+    int helperProcessId() const;
+
     /** The plugin's settings as of its last real change: one the user made in its own window
         (a control moved with the plugin's begin/end of an edit, or a preset it loaded itself;
         kept within a couple of seconds, or now if one is pending), or settings Label gave it
@@ -135,7 +138,11 @@ private:
     juce::CriticalSection stateLock;
     std::atomic<int> late { 0 };
     std::atomic<bool> offlineGaveUp { false };   // this render waited the longest once already
-    std::vector<std::uint32_t> seenChanges, seenBegun, seenEnded;
+    std::vector<std::uint32_t> seenChanges;
+    std::vector<GestureReplay> gestures;   // per parameter: what Tracktion has been told
+
+    /** Ends, in Tracktion, the gestures the helper left open (it crashed, or is being replaced). */
+    void closeOpenGestures();
     std::uint32_t seenPluginChanges = 0, seenDisplayChanges = 0;
     std::int32_t seenLatency = 0;
     bool stateChanged = false;      // the plugin changed itself since keepState()
