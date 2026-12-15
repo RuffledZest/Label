@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 // Folder tracks (arranging step 4b): + Track > Folder, putting tracks in (the colour bar's menu,
 // Alt+Up/Down, dragging onto the folder's header), the folder's lane overview, collapsing, its
-// fader and mute, its automation lanes, its mixer strip, unpacking and deleting with undo, refusals, and save and reopen.
+// fader and mute, its automation lanes, its mixer strip, VCA folders (mixing step 4), unpacking and deleting with
+// undo, refusals, and save and reopen.
 // Usage: node folders-test.mjs   (expects the app already running with the DevTools port)
 import fs from "node:fs";
 import path from "node:path";
@@ -180,6 +181,26 @@ const strip = await app.evaluate(`[...document.querySelectorAll(".mixer .strip")
 check("the mixer has a folder strip", /Folder 1/.test(strip) && /2 tracks/.test(strip), strip.slice(0, 60));
 check("…in the same order as the arrange view", (await app.evaluate(`[...document.querySelectorAll(".mixer .strip .strip-name")].map((s) => s.textContent).join(" ")`)).startsWith("Drums Folder 1 Keys Bass Vox Reverb"));
 await shot(app, "4-mixer");
+
+// A VCA (mixing step 4): the strip's VCA button; the level stays, the pan goes, one undo step.
+const folderStrip = `[...document.querySelectorAll(".mixer .strip")].find((s) => s.dataset.kind === "folder")`;
+await app.evaluate(`${folderStrip}?.querySelector(".toggle-vca")?.click(); true`);
+await waitFor(async () => (await byName("Folder 1"))?.vca === true);
+check("the strip's VCA button makes the folder a VCA", (await byName("Folder 1"))?.vca === true);
+check("…keeping its -6 dB", Math.abs(((await byName("Folder 1"))?.volumeDb ?? 0) + 6) < 0.05, String((await byName("Folder 1"))?.volumeDb));
+check("…in one undo step", (await state()).undoName === "Make Folder a VCA", (await state()).undoName);
+await waitFor(() => app.evaluate(`/VCA/.test(${folderStrip}?.textContent ?? "")`));
+const vcaStrip = await app.evaluate(`${folderStrip}?.textContent ?? ""`);
+check("…its strip says VCA and has no pan", /VCA · 2 tracks/.test(vcaStrip) && /No pan/.test(vcaStrip)
+  && (await app.evaluate(`!${folderStrip}?.querySelector('input[aria-label^="Pan for"]')`)), vcaStrip.slice(0, 80));
+const panned = await app.send({ type: "track.setPan", id: folder, pan: 0.5 });
+check("a VCA's pan is refused", !panned.ok && /pan/i.test(panned.error), panned.error);
+check("…its volume lane is the VCA fader", (await byName("Folder 1"))?.automation.volume.endsWith("/vca"), (await byName("Folder 1"))?.automation.volume);
+await shot(app, "4b-mixer-vca");
+await app.send({ type: "edit.undo" });
+await waitFor(async () => (await byName("Folder 1"))?.vca === false);
+check("undo makes it a summing folder again, at -6 dB", (await byName("Folder 1"))?.vca === false
+  && Math.abs(((await byName("Folder 1"))?.volumeDb ?? 0) + 6) < 0.05);
 await key("x", "KeyX", 88);
 
 // ---- Unpack and delete, each undone --------------------------------------------------------------------
@@ -232,6 +253,11 @@ check("a track's parameter can't be shown on the folder", !(await app.send({ typ
 
 // ---- Save and reopen ----------------------------------------------------------------------------------
 await app.send({ type: "folder.setCollapsed", id: folder, on: true });
+// Folder 2 a VCA, from its menu.
+await pressColourBar(await idOf("Folder 2"));
+check("a folder's menu offers VCA Fader", await clickMenuItem("VCA Fader"));
+await waitFor(async () => (await byName("Folder 2"))?.vca === true);
+check("…which makes it a VCA", (await byName("Folder 2"))?.vca === true);
 const before = await now();
 const bundle = path.join(scratch, "Folders.label");
 fs.rmSync(bundle, { recursive: true, force: true });
@@ -247,6 +273,8 @@ check("…Folder 1 still collapsed, its fader saved at -6 dB", (await byName("Fo
   && Math.abs(json.tracks.find((t) => t.kind === "folder" && t.name === "Folder 1")?.volumeDb + 6) < 0.05);
 const reopened = (await byName("Folder 1"))?.automation;
 check("…with Folder 1's volume curve and open lane", reopened?.lanes.length === 1 && reopened.lanes[0].shown && reopened.lanes[0].points.length === 6, JSON.stringify(reopened?.lanes));
+check("…and Folder 2 still a VCA (saved as one)", (await byName("Folder 2"))?.vca === true
+  && json.tracks.find((t) => t.kind === "folder" && t.name === "Folder 2")?.vca === true);
 check("project.json keeps the folder's lane", json.tracks.find((t) => t.kind === "folder" && t.name === "Folder 1")?.automation?.lanes?.[0]?.target === "volume");
 
 const stray = await notices();

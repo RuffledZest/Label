@@ -178,6 +178,9 @@ export type Command =
   | { type: "folder.unpack"; id: Id }
   /** Hides or shows a folder's tracks in the arrange view (saved with the song; not an undo step). */
   | { type: "folder.setCollapsed"; id: Id; on: boolean }
+  /** A VCA folder (mixing step 4): its fader moves its tracks' faders instead of summing them
+      (no pan, no meter). Off: a summing folder again. Keeps its level and volume lane; one undo step. */
+  | { type: "folder.setVca"; id: Id; on: boolean }
   /** A vocal track's voice: the folder at path, or (without path) one the user picks. A UTAU
       voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml). */
   | { type: "vocal.setVoice"; trackId: Id; path?: string }
@@ -615,6 +618,8 @@ export type TrackState = {
   parent?: Id | null;
   /** Folders: their tracks are hidden in the arrange view. */
   collapsed?: boolean;
+  /** Folders: a VCA (its fader moves its tracks' faders; no pan of its own). */
+  vca?: boolean;
   /** Vocal tracks only. */
   vocal?: VocalState;
   /** Instruments and effects the user added, in processing order. */

@@ -428,6 +428,26 @@ std::optional<juce::var> Session::folderCommand (const juce::String& type, const
     if (type == "track.setMute")  { beginEdit ("Mute"); folder->setMute ((bool) c["on"]); return ok(); }
     if (type == "track.setSolo")  { beginEdit ("Solo"); folder->setSolo ((bool) c["on"]); return ok(); }
 
+    if (type == "folder.setVca")
+    {
+        if (folders::isVca (*folder) != (bool) c["on"])
+        {
+            beginEdit ((bool) c["on"] ? "Make Folder a VCA" : "Make Folder Sum Its Tracks");
+            folders::setVca (*folder, (bool) c["on"], &undo());
+        }
+        return ok();
+    }
+
+    if (type == "track.setVolume" && folders::isVca (*folder))
+    {
+        setParameter (*folders::faderOf (*folder), te::decibelsToVolumeFaderPosition ((float) juce::jlimit (-100.0, 12.0, number (c["db"], 0.0))),
+                      idOf (*folder) + "/volume", c["gesture"].toString(), "VCA Volume");
+        return ok();
+    }
+
+    if (type == "track.setPan" && folders::isVca (*folder))
+        return fail ("A VCA folder has no pan (its tracks keep their own).");
+
     if (type == "track.setVolume" || type == "track.setPan")
     {
         if (auto* vp = folders::volumeOf (*folder))
@@ -4728,8 +4748,9 @@ juce::var Session::snapshot()
                                   { "colour", trackorder::colourOf (*folder) },
                                   { "mute", folder->isMuted (false) },
                                   { "solo", folder->isSolo (false) },
-                                  { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
+                                  { "volumeDb", folders::volumeDbOf (*folder) },
                                   { "pan", vp != nullptr ? vp->getPan() : 0.0f },
+                                  { "vca", folders::isVca (*folder) },
                                   { "clips", juce::Array<juce::var>() },
                                   { "automation", automation::describeFolder (*folder) } }));
             continue;

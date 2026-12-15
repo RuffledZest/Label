@@ -83,7 +83,7 @@ namespace
         if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (plugin))
             return &param == vp->panParam.get() ? "pan" : "volume";
 
-        if (dynamic_cast<te::AuxSendPlugin*> (plugin) != nullptr)
+        if (dynamic_cast<te::AuxSendPlugin*> (plugin) != nullptr || dynamic_cast<te::VCAPlugin*> (plugin) != nullptr)
             return "volume";
 
         return "param";
@@ -98,6 +98,9 @@ namespace
 
         if (dynamic_cast<ChannelInputPlugin*> (plugin) != nullptr)
             return "Trim";
+
+        if (dynamic_cast<te::VCAPlugin*> (plugin) != nullptr)
+            return "Volume";
 
         if (auto* send = dynamic_cast<te::AuxSendPlugin*> (plugin))
         {
@@ -166,6 +169,10 @@ juce::Array<te::AutomatableParameter*> folderParameters (te::FolderTrack& folder
     {
         params.add (vp->volParam.get());
         params.add (vp->panParam.get());
+    }
+    else if (auto* vca = folders::vcaOf (folder)) // a VCA folder: its fader only, no pan
+    {
+        params.add (vca->volParam.get());
     }
 
     return params;
@@ -335,7 +342,14 @@ juce::var describeMaster (te::Edit& edit)
 
 juce::var describeFolder (te::FolderTrack& folder)
 {
-    return describeLanes (folderParameters (folder), shownLanes (folder), "read", folders::volumeOf (folder));
+    auto described = describeLanes (folderParameters (folder), shownLanes (folder), "read", folders::volumeOf (folder));
+
+    // A VCA folder's fader is its volume lane (it has no pan).
+    if (auto* vca = folders::vcaOf (folder))
+        if (auto* o = described.getDynamicObject())
+            o->setProperty ("volume", keyOf (*vca->volParam));
+
+    return described;
 }
 
 namespace

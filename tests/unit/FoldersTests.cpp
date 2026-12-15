@@ -379,3 +379,112 @@ TEST_CASE ("folders: volume and pan lanes play through the folder, are found by 
     automation::setShown (*folder, automation::keyOf (*vp->volParam), false);
     CHECK_FALSE (format::write (edit, temp.dir)["tracks"][0].hasProperty ("automation"));
 }
+
+TEST_CASE ("folders: a VCA folder moves its tracks' faders without summing them; switching keeps its level and lane, one undo step")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto& um = edit.getUndoManager();
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Sine.wav"), 1.0, 220.0, 0.25f) }, nullptr, {}, errors).size() == 1);
+    auto* track = te::getAudioTracks (edit)[0];
+    auto* folder = folders::create (edit, "Folder", juce::Colours::orange, te::TrackInsertPoint (*track, true));
+    REQUIRE (folder != nullptr);
+    trackorder::move (edit, *track, nullptr, folder);
+    folders::volumeOf (*folder)->setVolumeDb (-12.0f);
+    automation::setShown (*folder, automation::keyOf (*folders::faderOf (*folder)), true);
+    um.clearUndoHistory();
+
+    const auto render = [&]
+    {
+        const auto out = temp.dir.getChildFile ("out.wav");
+        Exporter exporter;
+        Exporter::Settings settings;
+        settings.bitDepth = 32;
+        bool done = false;
+        exporter.start (edit, settings, out, [] (float) {}, [&] (juce::Result r, juce::File)
+        {
+            CHECK_MESSAGE (r.wasOk(), r.getErrorMessage());
+            done = true;
+        });
+        REQUIRE (waitFor ([&] { return done; }, 30000));
+        const auto audio = readAudio (out);
+        return audio.getMagnitude (0, audio.getNumSamples());
+    };
+
+    const auto summed = render();
+
+    // To a VCA, one undo step: no summing (Tracktion's own test), the level and open lane kept.
+    um.beginNewTransaction();
+    folders::setVca (*folder, true, &um);
+    REQUIRE (folders::isVca (*folder));
+    CHECK_FALSE (folder->isSubmixFolder());
+    CHECK (folders::volumeOf (*folder) == nullptr);
+    CHECK (folders::volumeDbOf (*folder) == doctest::Approx (-12.0f).epsilon (0.01));
+    const auto params = automation::folderParameters (*folder);
+    REQUIRE (params.size() == 1);
+    CHECK (params[0] == folders::faderOf (*folder));
+    CHECK (automation::find (edit, automation::keyOf (*params[0])) == params[0]);
+    const auto described = automation::describeFolder (*folder);
+    CHECK (described["volume"] == automation::keyOf (*params[0]));
+    REQUIRE (described["lanes"].size() == 1);
+    CHECK ((bool) described["lanes"][0]["shown"]);
+    CHECK (described["lanes"][0]["name"] == "Volume");
+    CHECK (described["lanes"][0]["kind"] == "volume");
+
+    // Its tracks sound 12 dB down, as through the summing folder (the track's fader is at 0 dB, so
+    // moving it 12 dB down is 12 dB of gain).
+    const auto vca = render();
+    MESSAGE ("peaks: summing folder at -12 dB " << summed << ", VCA at -12 dB " << vca);
+    CHECK (summed > 0.01f);
+    CHECK (juce::Decibels::gainToDecibels (vca / summed) == doctest::Approx (0.0).epsilon (0.05));
+
+    // Down to -inf: silent. Mute acts on its tracks as for a summing folder.
+    folders::faderOf (*folder)->setParameter (0.0f, juce::sendNotification);
+    CHECK (render() < 1.0e-4f);
+    folders::faderOf (*folder)->setParameter (te::decibelsToVolumeFaderPosition (-12.0f), juce::sendNotification);
+    folder->setMute (true);
+    CHECK (render() < 1.0e-4f);
+    folder->setMute (false);
+
+    // Saved and opened: still a VCA at -12 dB, no pan, its lane's points kept.
+    const auto down = (double) te::decibelsToVolumeFaderPosition (-12.0f);
+    REQUIRE (automation::setPoints (*folders::faderOf (*folder), juce::Array<juce::var> { 0.0, down, 0.0, 0.5, 0.0, 0.0 }, nullptr));
+    const auto json = format::write (edit, temp.dir);
+    const auto& entry = json["tracks"][0];
+    REQUIRE (entry["kind"].toString() == "folder");
+    CHECK ((bool) entry["vca"]);
+    CHECK_FALSE (entry.hasProperty ("pan"));
+    CHECK ((double) entry["volumeDb"] == doctest::Approx (-12.0).epsilon (0.01));
+    REQUIRE (entry["automation"]["lanes"].size() == 1);
+    CHECK (entry["automation"]["lanes"][0]["target"].toString() == "volume");
+
+    auto reopened = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (juce::JSON::parse (juce::JSON::toString (json)), reopened->getEdit(), temp.dir, warnings).wasOk());
+    auto* again = te::getTracksOfType<te::FolderTrack> (reopened->getEdit(), true).getFirst();
+    REQUIRE (again != nullptr);
+    CHECK (folders::isVca (*again));
+    CHECK_FALSE (again->isSubmixFolder());
+    CHECK (folders::volumeDbOf (*again) == doctest::Approx (-12.0f).epsilon (0.01));
+    CHECK (folders::faderOf (*again)->getCurve().getNumPoints() == 2);
+    CHECK (automation::shownLanes (*again).contains (automation::keyOf (*folders::faderOf (*again))));
+
+    // Back to summing keeps the level and the curve; undo makes it a VCA again, and undo once more
+    // a summing folder (the first switch was one step).
+    um.beginNewTransaction();
+    folders::setVca (*folder, false, &um);
+    CHECK_FALSE (folders::isVca (*folder));
+    REQUIRE (folders::volumeOf (*folder) != nullptr);
+    CHECK (folder->isSubmixFolder());
+    CHECK (folders::faderOf (*folder)->getCurve().getNumPoints() == 2);
+    CHECK (folders::volumeOf (*folder)->getPan() == doctest::Approx (0.0f));
+    um.undo();
+    CHECK (folders::isVca (*folder));
+    CHECK (folders::volumeOf (*folder) == nullptr);
+    um.undo();
+    CHECK_FALSE (folders::isVca (*folder));
+    REQUIRE (folders::volumeOf (*folder) != nullptr);
+    CHECK (folders::volumeOf (*folder)->getVolumeDb() == doctest::Approx (-12.0f).epsilon (0.01));
+}

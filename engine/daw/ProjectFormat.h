@@ -72,6 +72,10 @@
          Optional since 11: a track's "trimDb" (input trim, -24..24; absent = 0) and "invert"
          (phase; absent = false), a send's "pre": true (pre-fader; absent = post-fader), and lanes
          with "target": "trim" (mixing step 1).
+         Optional since 11: a folder entry's "vca": true (mixing step 4; absent = a summing folder).
+         A VCA folder's "volumeDb" is its VCA fader, it has no "pan", and its one lane is
+         "volume". Older builds open it as a summing folder at the same level (its tracks' sends
+         then don't follow the folder's fader).
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

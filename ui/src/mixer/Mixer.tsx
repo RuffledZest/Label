@@ -215,8 +215,15 @@ function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackSta
         <>
           <div className="strip-spacer" />
           <div className="strip-spacer" />
-          <div className="sends sends-bus" title="The tracks in this folder play through its pan, fader, mute and solo">
-            Folder · {folderSize} track{folderSize === 1 ? "" : "s"}
+          <div
+            className="sends sends-bus"
+            title={
+              track.vca
+                ? "A VCA: its fader moves the faders of the tracks in it (their sends follow); they don't play through it"
+                : "The tracks in this folder play through its pan, fader, mute and solo"
+            }
+          >
+            {track.vca ? "VCA" : "Folder"} · {folderSize} track{folderSize === 1 ? "" : "s"}
           </div>
         </>
       ) : (
@@ -258,6 +265,11 @@ function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackSta
         </>
       )}
 
+      {track.vca ? (
+        <div className="knob knob-none" title="A VCA has no pan: its tracks keep their own">
+          No pan
+        </div>
+      ) : (
       <Knob
         label={`Pan for ${track.name}`}
         value={livePan ?? track.pan}
@@ -267,6 +279,7 @@ function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackSta
         format={formatPan}
         onChange={(pan, gesture) => send({ type: "track.setPan", id: track.id, pan, gesture })}
       />
+      )}
 
       <FaderWithMeter
         label={`Volume for ${track.name}`}
@@ -304,6 +317,18 @@ function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackSta
             onClick={() => send({ type: "track.setInvert", id: track.id, on: !track.invert }).then((r) => !r.ok && inserts.onNotice(r.error))}
           >
             Ø
+          </button>
+        )}
+        {isFolder && (
+          <button
+            type="button"
+            className="toggle toggle-vca"
+            aria-pressed={!!track.vca}
+            aria-label={`Make ${track.name} a VCA`}
+            title="VCA: the folder's fader moves its tracks' faders (and their sends) instead of summing them"
+            onClick={() => send({ type: "folder.setVca", id: track.id, on: !track.vca }).then((r) => !r.ok && inserts.onNotice(r.error))}
+          >
+            VCA
           </button>
         )}
       </div>
