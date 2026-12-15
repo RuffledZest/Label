@@ -554,6 +554,84 @@ TEST_CASE ("Audio Units (macOS): Apple's high-pass runs in a helper, filters a l
 }
 #endif
 
+TEST_CASE ("a plugin in a helper gets the parameter values of each block with that block")
+{
+    // Tracktion plays an automated plugin in short pieces, setting its parameters before each.
+    // The helper runs a block behind: it must use the values set before each piece, not whatever
+    // Label set last (the next piece's), or automation lands early (mixing step 7).
+    const auto description = scannedLibrary().find (idOf ("Label Test Gain"));
+    REQUIRE (description.has_value());
+    juce::String error;
+    auto plugin = isolation::IsolatedPlugin::create (*description, 48000.0, 256, error);
+    REQUIRE_MESSAGE (plugin != nullptr, error);
+    plugin->prepareToPlay (48000.0, 256); // played 256 samples (two pieces) behind
+
+    juce::AudioProcessorParameter* gain = nullptr;
+    for (auto* p : plugin->getParameters())
+        if (p->getName (32) == "Gain")
+            gain = p;
+    REQUIRE (gain != nullptr);
+
+    juce::AudioBuffer<float> buffer (2, 128);
+    juce::MidiBuffer midi;
+
+    // One 128-sample piece of a steady 0.1 with the gain at `value`; returns the level of what
+    // comes out now (the piece two before).
+    const auto piece = [&] (float value)
+    {
+        gain->setValue (value);
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            juce::FloatVectorOperations::fill (buffer.getWritePointer (ch), 0.1f, buffer.getNumSamples());
+        plugin->processBlock (buffer, midi);
+        return buffer.getMagnitude (0, 0, buffer.getNumSamples());
+    };
+
+    const auto settle = [&]
+    {
+        float level = 0;
+        for (int i = 0; i < 60; ++i)
+        {
+            level = piece (0.0f); // -24 dB
+            juce::Thread::sleep (2);
+        }
+        return level;
+    };
+
+    const auto steady = settle();
+    REQUIRE (steady > 0.001f);
+
+    for (int trial = 0; trial < 5; ++trial)
+    {
+        // A burst the helper takes a while to work through (as when a busy computer lets it fall
+        // behind), so B's value is set long before the helper gets to A.
+        for (int i = 0; i < 200; ++i)
+            piece (0.0f);
+
+        piece (0.0f); // A, still at -24 dB...
+        piece (1.0f); // ...B at +12 dB, set straight after, as Tracktion does
+        juce::Thread::sleep (1000); // ample for the helper to catch up, even on a slow machine
+        const auto a = piece (1.0f); // out now: A
+        INFO ("trial " << trial << ": A came out at " << a << ", steady " << steady);
+        CHECK (a == doctest::Approx (steady).epsilon (0.01));
+        settle();
+    }
+
+    // The plugin moved the gain itself (here: settings given to it, as a song opening or a preset
+    // does), then Label sets the value it had set before: that reaches the plugin too.
+    for (int i = 0; i < 20; ++i)
+    {
+        piece (1.0f);
+        juce::Thread::sleep (2);
+    }
+    juce::MemoryBlock loud;
+    plugin->getStateInformation (loud);    // gain at +12 dB
+    REQUIRE (settle() == doctest::Approx (steady).epsilon (0.01));
+    plugin->setStateInformation (loud.getData(), (int) loud.getSize());
+    CHECK (settle() == doctest::Approx (steady).epsilon (0.01)); // -24 dB again, as Label set it
+
+    plugin->releaseResources();
+}
+
 TEST_CASE ("plugin automation: a VST3 parameter in a helper has a lane that plays, and playing doesn't change the saved song")
 {
     // Mixing step 7: a third-party plugin's parameter gets a lane like a built-in effect's.

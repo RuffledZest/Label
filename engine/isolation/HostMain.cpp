@@ -324,7 +324,6 @@ private:
         sendsMidi = plugin->producesMidi();
 
         const auto& params = plugin->getParameters();
-        lastHost = std::make_unique<std::atomic<float>[]> ((size_t) juce::jmax (1, params.size()));
         shared->numParameters = juce::jmin (params.size(), maxParameters);
 
         juce::ValueTree answer (ids::reply);
@@ -343,7 +342,6 @@ private:
             const auto value = p->getValue();
             shared->parameters[i].host.store (value);
             shared->parameters[i].plugin.store (value);
-            lastHost[(size_t) i].store (value);
 
             juce::ValueTree info (ids::parameter);
             auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*> (p);
@@ -373,7 +371,6 @@ private:
     void report (int index, float value)
     {
         auto& p = shared->parameters[index];
-        lastHost[(size_t) index].store (value); // it's the plugin's value now; don't send it back
         p.host.store (value);
         p.plugin.store (value);
         p.changes.fetch_add (1);
@@ -436,22 +433,6 @@ private:
         stopThread (2000);
     }
 
-    void applyHostParameters()
-    {
-        const auto& params = plugin->getParameters();
-
-        for (int i = 0; i < shared->numParameters; ++i)
-        {
-            const auto v = shared->parameters[i].host.load (std::memory_order_relaxed);
-
-            if (v != lastHost[(size_t) i].load (std::memory_order_relaxed))
-            {
-                lastHost[(size_t) i].store (v, std::memory_order_relaxed);
-                params[i]->setValue (v);
-            }
-        }
-    }
-
     void processWaitingBlocks()
     {
         const auto written = shared->blocksWritten.load (std::memory_order_acquire);
@@ -467,7 +448,32 @@ private:
         {
             playHead.block = shared->blocks[done % blockRing];
             const auto& b = playHead.block;
-            applyHostParameters();
+
+            // The parameter changes Label made before this block (automation, the mixer), applied
+            // now: the plugin moves in step with the audio (Tracktion splits an automated block
+            // into short pieces, each with its values).
+            // From where it left off, so the changes of blocks it skipped (after a prepare, or
+            // when far behind) still arrive. Too far behind to have them all, it takes Label's
+            // latest value of every parameter instead.
+            {
+                const auto& params = plugin->getParameters();
+
+                if (b.paramEnd - paramsApplied > (std::int64_t) paramRing)
+                {
+                    for (int i = 0; i < shared->numParameters; ++i)
+                        params[i]->setValue (shared->parameters[i].host.load (std::memory_order_relaxed));
+
+                    paramsApplied = b.paramEnd;
+                }
+
+                for (; paramsApplied < b.paramEnd; ++paramsApplied)
+                {
+                    const auto& change = shared->paramChanges[paramsApplied % paramRing];
+
+                    if (juce::isPositiveAndBelow (change.index, shared->numParameters))
+                        params[change.index]->setValue (change.value);
+                }
+            }
 
             // Blocks skipped (after a prepare, or when far behind) play as silence, not as
             // whatever an earlier pass left in the ring.
@@ -550,13 +556,13 @@ private:
     std::unique_ptr<SharedMemory> memory;
     std::unique_ptr<CrossProcessEvent> wake;
     Shared* shared = nullptr;
-    std::unique_ptr<std::atomic<float>[]> lastHost;
     std::unique_ptr<EditorWindow> window;
     SharedPlayHead playHead;
     juce::AudioBuffer<float> buffer;
     juce::MidiBuffer midi;
     int blockSize = 512;
     std::int64_t done = 0, lastEnd = 0;
+    std::int64_t paramsApplied = 0;   // parameter changes taken from the ring so far (Label's count)
     bool prepared = false, sendsMidi = false;
 };
 
