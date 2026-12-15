@@ -72,6 +72,8 @@
          Optional since 11: a track's "trimDb" (input trim, -24..24; absent = 0) and "invert"
          (phase; absent = false), a send's "pre": true (pre-fader; absent = post-fader), and lanes
          with "target": "trim" (mixing step 1).
+         Optional since 11: a plugin entry's "key", the index in "tracks" of the track whose sound
+         drives its sidechain input (mixing step 3; absent = none).
          Optional since 11: a folder entry's "vca": true (mixing step 4; absent = a summing folder).
          A VCA folder's "volumeDb" is its VCA fader, it has no "pan", and its one lane is
          "volume". Older builds open it as a summing folder at the same level: the mix sounds

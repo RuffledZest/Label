@@ -201,7 +201,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
         />
       )}
 
-      {editingPlugin && <EffectEditor plugin={editingPlugin} onClose={() => setEditing(null)} onNotice={onNotice} />}
+      {editingPlugin && <EffectEditor plugin={editingPlugin} tracks={project.tracks} onClose={() => setEditing(null)} onNotice={onNotice} />}
       {presetsPlugin && (
         <Dialog title={`${presetsPlugin.name}: presets`} onCancel={() => setPresetsFor(null)} actions={[{ label: "Done", kind: "primary", onClick: () => setPresetsFor(null) }]}>
           <PresetBar plugin={presetsPlugin} onNotice={onNotice} />

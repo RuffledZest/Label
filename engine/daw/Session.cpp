@@ -6,6 +6,7 @@
 #include "daw/Instruments.h"
 #include "daw/Presets.h"
 #include "daw/Sends.h"
+#include "daw/Sidechain.h"
 #include "daw/SongEnd.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
@@ -399,6 +400,10 @@ std::optional<juce::var> Session::folderCommand (const juce::String& type, const
     {
         // The folder and its tracks (Ctrl+Z brings them all back); folder.unpack keeps the tracks.
         beginEdit ("Delete Folder");
+
+        for (auto* inside : folder->getAllAudioSubTracks (true))
+            sidechain::forgetSource (*inside);
+
         edit.deleteTrack (folder);
         return ok();
     }
@@ -2127,6 +2132,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (sends::findSend (*track, busNumber) != nullptr)
             return reply (fail (track->getName() + " already sends to " + bus->getName() + "."));
 
+        // A send closes a loop when the bus's sound already reaches the track (through a key).
+        if (sidechain::reaches (*bus, *track))
+            return reply (fail (track->getName() + " can't send to " + bus->getName() + ": " + bus->getName()
+                                + "'s sound already reaches it through a sidechain key."));
+
         auto* send = sends::addSend (*track, busNumber, (float) juce::jlimit (-100.0, 6.0, number (c["db"], -6.0)));
 
         if (send == nullptr)
@@ -2597,7 +2607,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return reply (fail ("Unknown effect: " + c["effect"].toString()));
         }
 
-        beginEdit ("Add " + effects::describe (*plugin)["name"].toString());
+        beginEdit ("Add " + effects::nameOf (*plugin));
 
         if (c["target"].toString() == "master")
         {
@@ -2623,7 +2633,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (plugin == nullptr)
             return reply (fail ("That effect no longer exists."));
 
-        const auto name = effects::describe (*plugin)["name"].toString();
+        const auto name = effects::nameOf (*plugin);
 
         if (type == "plugin.openEditor")
         {
@@ -2687,6 +2697,26 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             beginEdit ("Remove " + name);
             plugin->deleteFromParent();
+            return reply (ok());
+        }
+
+        if (type == "plugin.setKey")
+        {
+            // { id, source: a track's or bus's id, or null }: the track that drives it.
+            if (! sidechain::hasKey (*plugin))
+                return reply (fail (name + " has no sidechain input."));
+
+            te::AudioTrack* source = nullptr;
+
+            if (! c["source"].isVoid() && ! c["source"].toString().isEmpty())
+                if ((source = findTrack (c["source"])) == nullptr)
+                    return reply (fail ("Only a track or bus can be a sidechain key."));
+
+            beginEdit (source != nullptr ? name + " Key: " + source->getName() : name + " Key: None");
+
+            if (! sidechain::setKey (*plugin, source))
+                return reply (fail (source->getName() + " can't drive " + name + ": its sound reaches this track's effects."));
+
             return reply (ok());
         }
 
@@ -2984,10 +3014,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             beginEdit ("Delete Track");
 
-            // A deleted bus takes the sends feeding it along (one undo step brings both back).
+            // A deleted bus takes the sends feeding it along, and a deleted track the keys it
+            // drives (one undo step brings them all back).
             if (const auto bus = sends::busNumberOf (*track); bus >= 0)
                 sends::removeSendsTo (edit, bus);
 
+            sidechain::forgetSource (*track);
             edit.deleteTrack (track);
             return reply (ok());
         }

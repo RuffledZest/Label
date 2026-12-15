@@ -281,6 +281,8 @@ export type Command =
       kept after the instrument), or puts a copy there. One undo step. */
   | { type: "plugin.move"; id: Id; target: Id; index: number; copy?: boolean }
   | { type: "plugin.setEnabled"; id: Id; on: boolean }
+  /** Sidechain (mixing step 3): the track or bus whose sound drives the effect (null: none). */
+  | { type: "plugin.setKey"; id: Id; source: Id | null }
   /** Presets (mixing step 2b): an effect's settings by name, in Label's own folder. */
   | { type: "plugin.presets"; id: Id }
   | { type: "plugin.savePreset"; id: Id; name: string; overwrite?: boolean }
@@ -580,6 +582,10 @@ export type PluginState = {
   type: string;
   name: string;
   enabled: boolean;
+  /** A sidechain key: the id of the track that drives it ("" none); absent without a key input. */
+  key?: Id;
+  /** Tracks and buses that can be its key (not its own, nor buses its sound reaches). */
+  keySources?: Id[];
   /** The track's instrument (its sound): listed first, and it stays there. */
   instrument?: boolean;
   /** Which side of an A/B compare plays, once one was started. */
