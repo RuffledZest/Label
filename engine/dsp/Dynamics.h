@@ -31,6 +31,7 @@ public:
 private:
     double sampleRate = 48000.0;
     float gain = 1.0f;
+    float detector = 0.0f; // the level, peak-held: a sine's zero crossings mustn't count as quiet
     int holdLeft = 0;
     bool open = false;
 
@@ -39,9 +40,12 @@ private:
     void process (juce::dsp::ProcessContextReplacing<float>&) override;
 };
 
-/** A de-esser: turns down the sharp "s" and "t" sounds of a voice. The sound above Frequency is
-    split off; when it's louder than Threshold it's turned down (up to Range), the rest untouched.
-    The split adds back up exactly, so with nothing to turn down the sound is as it was. */
+/** A de-esser: turns down the sharp "s" and "t" sounds of a voice. A band around Frequency (about
+    an octave and a half wide) is watched; when it's louder than Threshold it's turned down (up to
+    Range) and the rest is left alone. It works as a dynamic bell: the sound minus part of the
+    band, so with nothing to turn down the sound is exactly as it was, and nothing is ever boosted.
+    (A split into "above" and "below" with a simple high-pass doesn't add back up: the "below"
+    part keeps most of the treble, so it barely turned the s down.) */
 class DeEsserEffect final : public ModulationPlugin
 {
 public:
@@ -54,23 +58,24 @@ public:
     juce::String getPluginType() override  { return xmlTypeName; }
 
 private:
-    /** A second-order high-pass (RBJ cookbook), its coefficients set in place: JUCE's IIR
-        filter makes a new coefficients object when its frequency changes (an allocation). */
-    struct HighPass
+    /** A second-order band-pass with a 0 dB peak (RBJ cookbook), its coefficients set in place:
+        JUCE's IIR filter makes a new coefficients object when its frequency changes (an
+        allocation). */
+    struct BandPass
     {
-        float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+        float b0 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
         void set (double sampleRate, double frequency) noexcept;
         float run (float x) noexcept
         {
             const auto y = b0 * x + z1;
-            z1 = b1 * x - a1 * y + z2;
+            z1 = -a1 * y + z2;
             z2 = b2 * x - a2 * y;
             return y;
         }
     };
 
     double sampleRate = 48000.0;
-    std::array<HighPass, 2> highPass;
+    std::array<BandPass, 2> band;
     float coefficientsFor = 0.0f; // the frequency the filters are set for
     float envelope = 0.0f;
 
@@ -80,9 +85,10 @@ private:
 };
 
 /** Saturation: drives the sound into a soft curve (tanh), adding warmth and harmonics, as tape or
-    a driven valve does. Drive is how hard; Output sets the level after (the curve is scaled so a
-    full-scale peak stays full scale). Worked at twice the sample rate, so the new harmonics don't
-    fold back as harsh tones; that adds a short delay, reported as latency. */
+    a driven valve does. Drive is how hard; Output sets the level after. Quiet sound keeps its
+    level whatever the Drive (the curve is scaled back by it), so Drive changes the tone and
+    squashes the peaks rather than turning everything up. Worked at twice the sample rate, so the
+    new harmonics don't fold back as harsh tones; that adds a short delay, reported as latency. */
 class SaturationEffect final : public ModulationPlugin
 {
 public:
@@ -98,6 +104,8 @@ public:
 private:
     double sampleRate = 48000.0;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
+    /** Drive and Output glide (20 ms) so automating them doesn't step at each block. */
+    juce::SmoothedValue<float> drive, output;
 
     void prepareProcessor (const juce::dsp::ProcessSpec&) override;
     void resetProcessor() override;

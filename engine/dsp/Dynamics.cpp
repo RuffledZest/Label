@@ -8,7 +8,7 @@ namespace label
 namespace
 {
     juce::String db (float v)   { return juce::String (v, 1) + " dB"; }
-    juce::String ms (float v)   { return juce::String (v, v < 10.0f ? 1 : 0) + " ms"; }
+    juce::String ms (float v)   { return (v < 10.0f ? juce::String (v, 1) : juce::String (juce::roundToInt (v))) + " ms"; }
     juce::String khz (float v)  { return juce::String (v / 1000.0f, 1) + " kHz"; }
 
     /** A one-pole smoothing coefficient for a time in milliseconds (how much of the old value
@@ -46,7 +46,9 @@ void GateEffect::prepareProcessor (const juce::dsp::ProcessSpec& spec)
 
 void GateEffect::resetProcessor()
 {
-    gain = 1.0f;
+    // Shut, as it is before any sound: a render starting in a quiet passage starts quiet.
+    gain = juce::Decibels::decibelsToGain (valueOf (4), -80.0f);
+    detector = 0.0f;
     holdLeft = 0;
     open = false;
 }
@@ -63,12 +65,18 @@ void GateEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
     const auto holdSamples = (int) (valueOf (2) * 0.001 * sampleRate);
     const auto release = coefficient (valueOf (3), sampleRate);
     const auto shut = juce::Decibels::decibelsToGain (valueOf (4), -80.0f);
+    // The detector holds a peak and lets it fall over 20 ms: a low note's zero crossings (a 40 Hz
+    // half cycle is 12 ms) don't read as quiet, so the gate doesn't chatter at short Hold times.
+    const auto fall = coefficient (20.0f, sampleRate);
 
     for (int i = 0; i < samples; ++i)
     {
-        float level = 0.0f;
+        float peak = 0.0f;
         for (size_t ch = 0; ch < channels; ++ch)
-            level = juce::jmax (level, std::abs (block.getSample ((int) ch, i)));
+            peak = juce::jmax (peak, std::abs (block.getSample ((int) ch, i)));
+
+        detector = juce::jmax (peak, detector * fall);
+        const auto level = detector;
 
         if (level >= opensAt)
         {
@@ -94,16 +102,15 @@ void GateEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
 //==============================================================================
 const char* DeEsserEffect::xmlTypeName = "labelDeEsser";
 
-void DeEsserEffect::HighPass::set (double rate, double frequency) noexcept
+void DeEsserEffect::BandPass::set (double rate, double frequency) noexcept
 {
+    // Q 1: about an octave and a half between the -3 dB points, wide enough for an "s".
     const auto w0 = juce::MathConstants<double>::twoPi * frequency / rate;
-    const auto alpha = std::sin (w0) / (2.0 * 0.7071);
-    const auto c = std::cos (w0);
+    const auto alpha = std::sin (w0) / (2.0 * 1.0);
     const auto a0 = 1.0 + alpha;
-    b0 = (float) ((1.0 + c) / 2.0 / a0);
-    b1 = (float) (-(1.0 + c) / a0);
-    b2 = b0;
-    a1 = (float) (-2.0 * c / a0);
+    b0 = (float) (alpha / a0);
+    b2 = -b0;
+    a1 = (float) (-2.0 * std::cos (w0) / a0);
     a2 = (float) ((1.0 - alpha) / a0);
 }
 
@@ -129,7 +136,7 @@ void DeEsserEffect::prepareProcessor (const juce::dsp::ProcessSpec& spec)
 
 void DeEsserEffect::resetProcessor()
 {
-    for (auto& f : highPass)
+    for (auto& f : band)
         f.z1 = f.z2 = 0.0f;
     envelope = 0.0f;
 }
@@ -137,14 +144,14 @@ void DeEsserEffect::resetProcessor()
 void DeEsserEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
 {
     auto& block = context.getOutputBlock();
-    const auto channels = juce::jmin (block.getNumChannels(), highPass.size());
+    const auto channels = juce::jmin (block.getNumChannels(), band.size());
     const auto samples = (int) block.getNumSamples();
 
     // Below Nyquist with room to spare, whatever the device's rate.
     const auto frequency = juce::jmin (valueOf (0), (float) (sampleRate * 0.45));
     if (frequency != coefficientsFor)
     {
-        for (auto& f : highPass)
+        for (auto& f : band)
             f.set (sampleRate, frequency);
         coefficientsFor = frequency;
     }
@@ -153,16 +160,16 @@ void DeEsserEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
     const auto range = valueOf (2);
     const auto attack = coefficient (1.0f, sampleRate);
     const auto release = coefficient (60.0f, sampleRate);
-    std::array<float, 2> high {};
+    std::array<float, 2> inBand {};
 
     for (int i = 0; i < samples; ++i)
     {
-        // The part above the frequency, and how loud it is (both channels, linked).
+        // The band around the frequency, and how loud it is (both channels, linked).
         float level = 0.0f;
         for (size_t ch = 0; ch < channels; ++ch)
         {
-            high[ch] = highPass[ch].run (block.getSample ((int) ch, i));
-            level = juce::jmax (level, std::abs (high[ch]));
+            inBand[ch] = band[ch].run (block.getSample ((int) ch, i));
+            level = juce::jmax (level, std::abs (inBand[ch]));
         }
 
         envelope = level + (envelope - level) * (level > envelope ? attack : release);
@@ -171,12 +178,10 @@ void DeEsserEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
         const auto levelDb = juce::Decibels::gainToDecibels (envelope, -100.0f);
         const auto gain = levelDb > threshold ? juce::Decibels::decibelsToGain (juce::jmax (range, threshold - levelDb)) : 1.0f;
 
-        // The rest plus the turned-down part (x - high is the rest exactly).
+        // The sound minus part of the band: at the centre the band is turned down by exactly
+        // the gain; far from it, nothing changes; with the gain at 1, nothing at all.
         for (size_t ch = 0; ch < channels; ++ch)
-        {
-            const auto x = block.getSample ((int) ch, i);
-            block.setSample ((int) ch, i, (x - high[ch]) + high[ch] * gain);
-        }
+            block.setSample ((int) ch, i, block.getSample ((int) ch, i) - (1.0f - gain) * inBand[ch]);
     }
 }
 
@@ -208,26 +213,38 @@ void SaturationEffect::prepareProcessor (const juce::dsp::ProcessSpec& spec)
 {
     sampleRate = spec.sampleRate;
     oversampling->initProcessing (spec.maximumBlockSize);
+    drive.reset (spec.sampleRate * 2.0, 0.02); // stepped at the oversampled rate
+    output.reset (spec.sampleRate * 2.0, 0.02);
 }
 
 void SaturationEffect::resetProcessor()
 {
     oversampling->reset();
+    drive.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (valueOf (0)));
+    output.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (valueOf (1)));
 }
 
 void SaturationEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
 {
     auto up = oversampling->processSamplesUp (context.getInputBlock());
 
-    // tanh(k x) / tanh(k): soft, and a full-scale peak stays full scale.
-    const auto k = juce::Decibels::decibelsToGain (valueOf (0));
-    const auto scale = juce::Decibels::decibelsToGain (valueOf (1)) / std::tanh (k);
+    drive.setTargetValue (juce::Decibels::decibelsToGain (valueOf (0)));
+    output.setTargetValue (juce::Decibels::decibelsToGain (valueOf (1)));
 
-    for (size_t ch = 0; ch < up.getNumChannels(); ++ch)
+    // tanh(k x) / k: quiet sound passes at its level (tanh is straight near 0), loud sound is
+    // rounded off, more so the higher the Drive (k).
+    const auto channels = up.getNumChannels();
+
+    for (size_t i = 0; i < up.getNumSamples(); ++i)
     {
-        auto* data = up.getChannelPointer (ch);
-        for (size_t i = 0; i < up.getNumSamples(); ++i)
+        const auto k = drive.getNextValue();
+        const auto scale = output.getNextValue() / k;
+
+        for (size_t ch = 0; ch < channels; ++ch)
+        {
+            auto* data = up.getChannelPointer (ch);
             data[i] = std::tanh (k * data[i]) * scale;
+        }
     }
 
     oversampling->processSamplesDown (context.getOutputBlock());

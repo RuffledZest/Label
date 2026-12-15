@@ -193,10 +193,10 @@ TEST_CASE ("gate: lets loud passages through, shuts the quiet one between them")
     s.set ("range", -80.0f);
     const auto out = s.render();
 
-    MESSAGE ("gate: loud " << rmsDb (out, 0.1, 0.45) << " dB (in " << rmsDb (input, 0.1, 0.45) << "), quiet " << rmsDb (out, 0.9, 1.4)
-             << " dB (in " << rmsDb (input, 0.9, 1.4) << "), loud again " << rmsDb (out, 1.6, 1.95));
+    MESSAGE ("gate: loud " << rmsDb (out, 0.1, 0.45) << " dB (in " << rmsDb (input, 0.1, 0.45) << "), quiet " << rmsDb (out, 1.1, 1.45)
+             << " dB (in " << rmsDb (input, 1.1, 1.45) << "), loud again " << rmsDb (out, 1.6, 1.95));
     CHECK (rmsDb (out, 0.1, 0.45) == doctest::Approx (rmsDb (input, 0.1, 0.45)).epsilon (0.02)); // open: as it was
-    CHECK (rmsDb (out, 0.9, 1.4) < rmsDb (input, 0.9, 1.4) - 40.0);                            // shut after hold + release
+    CHECK (rmsDb (out, 1.1, 1.45) < rmsDb (input, 1.1, 1.45) - 40.0);                          // shut after hold + release
     CHECK (rmsDb (out, 1.6, 1.95) == doctest::Approx (rmsDb (input, 1.6, 1.95)).epsilon (0.02)); // open again
     CHECK (sameness (out, s.render()) > 90.0);
     checkGolden (out, "gate");
@@ -204,29 +204,31 @@ TEST_CASE ("gate: lets loud passages through, shuts the quiet one between them")
 
 TEST_CASE ("de-esser: turns down the sound above its frequency when it's loud, leaves the rest")
 {
-    // A 200 Hz "voice" with a loud 8 kHz "s".
-    const auto input = tones (1.0, { { 0.0, 1.0, 200.0, 0.3f }, { 0.0, 1.0, 8000.0, 0.3f } });
+    // A 200 Hz "voice" with a loud 8 kHz "s", and a little at 3 kHz (below the band).
+    const auto input = tones (1.0, { { 0.0, 1.0, 200.0, 0.3f }, { 0.0, 1.0, 8000.0, 0.3f }, { 0.0, 1.0, 3000.0, 0.02f } });
 
     EffectSong off ("deesser", input);
     off.set ("threshold", 0.0f); // nothing that loud: the split adds back up exactly
     CHECK (sameness (input, off.render()) > 50.0);
 
     EffectSong s ("deesser", input);
-    s.set ("frequency", 5000.0f);
+    s.set ("frequency", 8000.0f);
     s.set ("threshold", -30.0f);
     s.set ("range", -12.0f);
     const auto out = s.render();
     const auto ess = toneDb (out, 8000.0, 0.2, 0.9) - toneDb (input, 8000.0, 0.2, 0.9);
     const auto voice = toneDb (out, 200.0, 0.2, 0.9) - toneDb (input, 200.0, 0.2, 0.9);
-    MESSAGE ("de-esser: 8 kHz " << ess << " dB, 200 Hz " << voice << " dB");
+    const auto below = toneDb (out, 3000.0, 0.2, 0.9) - toneDb (input, 3000.0, 0.2, 0.9);
+    MESSAGE ("de-esser: 8 kHz " << ess << " dB, 3 kHz " << below << " dB, 200 Hz " << voice << " dB");
     CHECK (ess < -9.0);                         // turned down, close to the range
     CHECK (ess > -12.5);                        // never past the range
     CHECK (std::abs (voice) < 0.5);             // the voice as it was
+    CHECK (below < 0.05);                       // never boosted (a high-pass split boosted here)
     CHECK (sameness (out, s.render()) > 90.0);
     checkGolden (out, "deesser");
 }
 
-TEST_CASE ("saturation: adds harmonics, keeps a full-scale peak at full scale, reports its latency")
+TEST_CASE ("saturation: adds harmonics, rounds peaks off, keeps quiet sound at its level, reports its latency")
 {
     const auto input = tones (1.0, { { 0.0, 1.0, 220.0, 0.5f } });
     EffectSong s ("saturation", input);
@@ -239,7 +241,14 @@ TEST_CASE ("saturation: adds harmonics, keeps a full-scale peak at full scale, r
     MESSAGE ("saturation: 3rd harmonic " << third << " dB below the fundamental (input: " << toneDb (input, 660.0, 0.2, 0.9) - toneDb (input, 220.0, 0.2, 0.9) << ")");
     CHECK (third > -30.0);                                        // a real harmonic now
     CHECK (toneDb (input, 660.0, 0.2, 0.9) - toneDb (input, 220.0, 0.2, 0.9) < -80.0); // none before
-    CHECK (out.getMagnitude (0, out.getNumSamples()) <= 1.01f);   // no louder than full scale
+    CHECK (out.getMagnitude (0, out.getNumSamples()) < 0.5f);     // the peaks rounded off, never louder
+
+    // Quiet sound (-40 dB) keeps its level, whatever the Drive.
+    const auto quiet = tones (1.0, { { 0.0, 1.0, 220.0, 0.01f } });
+    EffectSong q ("saturation", quiet);
+    q.set ("drive", 24.0f);
+    const auto quietOut = q.render();
+    CHECK (std::abs (rmsDb (quietOut, 0.2, 0.9) - rmsDb (quiet, 0.2, 0.9)) < 0.5);
     CHECK (sameness (out, s.render()) > 90.0);
     checkGolden (out, "saturation");
 }
