@@ -7,6 +7,11 @@
 #include "clap/ClapFormat.h"
 #include "isolation/IsolatedPlugin.h"
 
+#if ! JUCE_WINDOWS
+ #include <cerrno>
+ #include <signal.h>
+#endif
+
 using namespace label;
 using namespace label::test;
 
@@ -706,3 +711,37 @@ TEST_CASE ("plugin automation: a VST3 parameter in a helper has a lane that play
     REQUIRE (automation::isolatedOf (*again) != nullptr);
     CHECK (automation::isolatedOf (*again)->lastTouchedParameter() == -1);
 }
+
+#if ! JUCE_WINDOWS
+TEST_CASE ("macOS and Linux: a plugin helper that ended is collected, not left as a zombie")
+{
+    // An ended child stays in the process table (<defunct>) until its parent collects it; JUCE
+    // never does (#66). kill (pid, 0) still finds a zombie: only a collected process is gone.
+    const auto gone = [] (int pid) { return ::kill (pid, 0) == -1 && errno == ESRCH; };
+    const auto description = scannedLibrary().find (idOf ("Label Test Gain"));
+    REQUIRE (description.has_value());
+    juce::String error;
+
+    // Let go of: told to quit, and collected.
+    {
+        auto plugin = isolation::IsolatedPlugin::create (*description, 48000.0, 256, error);
+        REQUIRE_MESSAGE (plugin != nullptr, error);
+        const auto pid = plugin->helperProcessId();
+        REQUIRE (pid > 0);
+        CHECK_FALSE (gone (pid));
+        plugin.reset();
+        CHECK (waitFor ([&] { return gone (pid); }, 10000));
+    }
+
+    // Crashed: collected while its plugin is still in the song (as when it's killed by hand).
+    {
+        auto plugin = isolation::IsolatedPlugin::create (*description, 48000.0, 256, error);
+        REQUIRE_MESSAGE (plugin != nullptr, error);
+        const auto pid = plugin->helperProcessId();
+        REQUIRE (pid > 0);
+        plugin->crashForTesting();
+        CHECK (waitFor ([&] { return plugin->hasCrashed(); }, 15000));
+        CHECK (waitFor ([&] { return gone (pid); }, 15000));
+    }
+}
+#endif

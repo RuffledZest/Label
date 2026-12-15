@@ -4,6 +4,12 @@
 #include <map>
 #include <mutex>
 
+#if ! JUCE_WINDOWS
+ #include <cerrno>
+ #include <signal.h>
+ #include <sys/wait.h>
+#endif
+
 namespace label::isolation
 {
 
@@ -38,6 +44,73 @@ namespace
 //==============================================================================
 /** One running helper: the process, the pipe to it, the shared block and the wake-up event.
     A crashed helper is replaced by a new HelperProcess, never revived. */
+/** A helper's process on macOS and Linux, to collect once it ends. An ended child stays in the
+    process table (a zombie, `<defunct>`) until its parent collects it with waitpid, and JUCE never
+    does: every helper that crashed, was killed, or finished a scan stayed there until Label quit
+    (#66). Shared with the thread that collects a crashed helper, which can outlive it. */
+struct HelperPid
+{
+    /** Collects the process if it has ended. True once it's collected (or there's none). */
+    bool collectIfEnded()
+    {
+       #if ! JUCE_WINDOWS
+        const std::scoped_lock sl (lock);
+
+        if (pid <= 0)
+            return true;
+
+        pid_t state;
+        while ((state = ::waitpid (pid, nullptr, WNOHANG)) == -1 && errno == EINTR) {}
+
+        // Ended and now collected; or not our child any more (a host that collects its children
+        // itself, as REAPER may for Label Vocal's helpers).
+        if (state == pid || (state == -1 && errno == ECHILD))
+            pid = 0;
+
+        return pid <= 0;
+       #else
+        return true;
+       #endif
+    }
+
+    /** Label is done with the helper: it gets graceMs to quit by itself (it has been told to),
+        then is killed; either way it's collected. Its pid is ours until then, so it can't belong
+        to another process when it's killed. */
+    void endAndCollect (int graceMs)
+    {
+       #if ! JUCE_WINDOWS
+        for (int waited = 0; waited < graceMs; waited += 10)
+        {
+            if (collectIfEnded())
+                return;
+
+            juce::Thread::sleep (10);
+        }
+
+        const std::scoped_lock sl (lock);
+
+        if (pid > 0)
+        {
+            pid_t state;
+            while ((state = ::waitpid (pid, nullptr, WNOHANG)) == -1 && errno == EINTR) {}
+
+            if (state == 0)
+            {
+                ::kill (pid, SIGKILL);
+                while (::waitpid (pid, nullptr, 0) == -1 && errno == EINTR) {}
+            }
+
+            pid = 0;
+        }
+       #else
+        juce::ignoreUnused (graceMs);
+       #endif
+    }
+
+    std::mutex lock;
+    int pid = 0;
+};
+
 class HelperProcess final : private juce::ChildProcessCoordinator
 {
 public:
@@ -54,7 +127,7 @@ public:
 
         std::unique_ptr<HelperProcess> h (new HelperProcess());
 
-        if (! h->launchWorkerProcess (exe, commandLineId, launchTimeoutMs, 0))
+        if (! h->launchWorkerProcess (exe, commandLineId, launchTimeoutMs, 0) || ! h->greet())
         {
             error = "The plugin helper didn't start.";
             return {};
@@ -89,7 +162,7 @@ public:
         h->shared->magicNumber = magic;
         h->shared->versionNumber = version;
 
-        if (! h->launchWorkerProcess (exe, commandLineId, launchTimeoutMs, 0))
+        if (! h->launchWorkerProcess (exe, commandLineId, launchTimeoutMs, 0) || ! h->greet())
         {
             error = "The plugin helper didn't start.";
             return {};
@@ -124,7 +197,22 @@ public:
 
     ~HelperProcess() override
     {
-        killWorkerProcess();
+        killWorkerProcess();         // tells it to quit (on macOS and Linux it hears that on its message thread)
+
+       #if ! JUCE_WINDOWS
+        // Collected off this thread (often the message thread: a plugin removed from a song), so
+        // nothing waits for it to quit.
+        if (processId() > 0)
+            juce::Thread::launch ([child = child] { child->endAndCollect (1000); });
+       #endif
+    }
+
+    /** The helper's process id, for collecting it once it ends (0 on Windows, where nothing needs
+        collecting, or before it answered). */
+    int processId() const
+    {
+        const std::scoped_lock sl (child->lock);
+        return child->pid;
     }
 
     /** Destroys helpers on a background thread. Saying goodbye to a crashed one can take
@@ -211,6 +299,23 @@ public:
 private:
     HelperProcess() = default;
 
+    /** Asks the fresh helper for its process id. False if it didn't answer. */
+    bool greet()
+    {
+        juce::ValueTree hello (ids::request);
+        hello.setProperty (ids::type, ids::hello.toString(), nullptr);
+        const auto answer = request (hello, launchTimeoutMs);
+
+        if (! answer.isValid())
+            return false;
+
+       #if ! JUCE_WINDOWS
+        const std::scoped_lock sl (child->lock);
+        child->pid = (int) answer[ids::pid];
+       #endif
+        return true;
+    }
+
     struct Pending
     {
         juce::WaitableEvent done;
@@ -238,6 +343,17 @@ private:
         if (died.exchange (true))
             return;
 
+       #if ! JUCE_WINDOWS
+        // It crashed or was killed (or Label is letting it go): collect it once it has ended, so
+        // no zombie is left while its plugin stays in the song. A helper still running after 10 s
+        // (hung) is left to the destructor.
+        juce::Thread::launch ([child = child]
+        {
+            for (int i = 0; i < 100 && ! child->collectIfEnded(); ++i)
+                juce::Thread::sleep (100);
+        });
+       #endif
+
         {
             const std::scoped_lock lock (pendingLock);
             for (auto& [id, pending] : waiting)
@@ -252,6 +368,7 @@ private:
     std::unique_ptr<CrossProcessEvent> wakeEvent;
     Shared* shared = nullptr;
     std::atomic<bool> died { false };
+    std::shared_ptr<HelperPid> child = std::make_shared<HelperPid>();
     std::mutex sendLock;
     std::mutex pendingLock;
     std::map<int, std::shared_ptr<Pending>> waiting;
@@ -792,6 +909,11 @@ bool IsolatedPlugin::showEditor()
     r.setProperty (ids::type, ids::showEditor.toString(), nullptr);
     const auto reply = helper->request (r);
     return reply.isValid() && ! reply.hasProperty (ids::error);
+}
+
+int IsolatedPlugin::helperProcessId() const
+{
+    return helper != nullptr ? helper->processId() : 0;
 }
 
 void IsolatedPlugin::crashForTesting()
