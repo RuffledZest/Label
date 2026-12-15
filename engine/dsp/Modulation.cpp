@@ -68,12 +68,20 @@ void ModulationPlugin::applyToBuffer (const te::PluginRenderContext& fc)
     if (fc.destBuffer->getNumChannels() < maxChannels)
         return;
 
+    // A key comes in as two more channels (only while one is set: Tracktion gives the effect
+    // just its own track's two otherwise).
+    const bool keyed = fc.destBuffer->getNumChannels() >= maxChannels * 2;
+
     // In pieces no longer than the block size the processor was prepared for.
     for (int done = 0; done < fc.bufferNumSamples; done += preparedBlock)
     {
         juce::dsp::AudioBlock<float> block (fc.destBuffer->getArrayOfWritePointers(), (size_t) maxChannels,
                                             (size_t) (fc.bufferStartSample + done),
                                             (size_t) juce::jmin (preparedBlock, fc.bufferNumSamples - done));
+
+        for (int ch = 0; ch < maxChannels; ++ch)
+            key[(size_t) ch] = keyed ? fc.destBuffer->getReadPointer (maxChannels + ch, fc.bufferStartSample + done) : nullptr;
+
         juce::dsp::ProcessContextReplacing<float> context (block);
         applyParameters();
         process (context);

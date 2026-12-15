@@ -32,11 +32,23 @@ GateEffect::GateEffect (te::PluginCreationInfo info)
           { "range", "Range", { -80.0f, 0.0f }, -80.0f, db },
       })
 {
+    listensToKey.referTo (state, te::IDs::sidechainTrigger, getUndoManager(), false);
 }
 
 GateEffect::~GateEffect()
 {
     notifyListenersOfDeletion();
+}
+
+void GateEffect::getChannelNames (juce::StringArray* ins, juce::StringArray* outs)
+{
+    ModulationPlugin::getChannelNames (ins, outs);
+
+    if (ins != nullptr)
+    {
+        ins->add (TRANS ("Key Left"));
+        ins->add (TRANS ("Key Right"));
+    }
 }
 
 void GateEffect::prepareProcessor (const juce::dsp::ProcessSpec& spec)
@@ -69,11 +81,18 @@ void GateEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
     // half cycle is 12 ms) don't read as quiet, so the gate doesn't chatter at short Hold times.
     const auto fall = coefficient (20.0f, sampleRate);
 
+    // With a key, its sound opens the gate; the track's own is only turned up and down.
+    const float* key[] = { keyChannel (0), keyChannel (1) };
+    const bool keyed = listensToKey.get() && key[0] != nullptr && key[1] != nullptr;
+
     for (int i = 0; i < samples; ++i)
     {
         float peak = 0.0f;
-        for (size_t ch = 0; ch < channels; ++ch)
-            peak = juce::jmax (peak, std::abs (block.getSample ((int) ch, i)));
+        if (keyed)
+            peak = juce::jmax (std::abs (key[0][i]), std::abs (key[1][i]));
+        else
+            for (size_t ch = 0; ch < channels; ++ch)
+                peak = juce::jmax (peak, std::abs (block.getSample ((int) ch, i)));
 
         detector = juce::jmax (peak, detector * fall);
         const auto level = detector;

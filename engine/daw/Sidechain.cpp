@@ -1,6 +1,7 @@
 #include "daw/Sidechain.h"
 
 #include "daw/Sends.h"
+#include "dsp/Dynamics.h"
 
 namespace label::sidechain
 {
@@ -27,18 +28,24 @@ namespace
         return to;
     }
 
+    /** The Compressor and the Gate listen to their key input only when told to: one saved
+        property for both (the Compressor's "sidechain trigger"). */
+    void listenToKey (te::Plugin& plugin, bool listen)
+    {
+        plugin.state.setProperty (te::IDs::sidechainTrigger, listen, plugin.getUndoManager());
+    }
+
     void clearKey (te::Plugin& plugin)
     {
         plugin.setSidechainSourceID ({});
-
-        if (auto* compressor = dynamic_cast<te::CompressorPlugin*> (&plugin))
-            compressor->useSidechainTrigger = false;
+        listenToKey (plugin, false);
     }
 }
 
 bool hasKey (te::Plugin& plugin)
 {
-    return dynamic_cast<te::CompressorPlugin*> (&plugin) != nullptr && ownerOf (plugin) != nullptr;
+    return (dynamic_cast<te::CompressorPlugin*> (&plugin) != nullptr || dynamic_cast<GateEffect*> (&plugin) != nullptr)
+           && ownerOf (plugin) != nullptr;
 }
 
 bool reaches (te::AudioTrack& a, te::AudioTrack& b, const te::Plugin* ignoring)
@@ -125,9 +132,7 @@ bool setKey (te::Plugin& plugin, te::AudioTrack* source)
     if (plugin.getNumWires() == 0)
         plugin.guessSidechainRouting();
 
-    // The Compressor listens to its key input only when told to.
-    if (auto* compressor = dynamic_cast<te::CompressorPlugin*> (&plugin))
-        compressor->useSidechainTrigger = true;
+    listenToKey (plugin, true);
 
     return true;
 }

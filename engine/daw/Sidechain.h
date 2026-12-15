@@ -13,9 +13,10 @@ namespace te = tracktion::engine;
     Plain terms: the effect still processes its own track; the key track only drives it (for the
     Compressor, its level decides how much to turn down). Tracktion routes the key track's
     output to the effect's extra input (Plugin::setSidechainSourceID); the Compressor then
-    listens to that input instead of its own (its "sidechain trigger"). */
+    listens to that input instead of its own (its "sidechain trigger"), and the Gate opens and
+    closes with the key's sound. */
 
-/** True if the effect has a key input: Label's Compressor on a track or bus. (Third-party
+/** True if the effect has a key input: Label's Compressor or Gate on a track or bus. (Third-party
     plugins with a sidechain bus come later, with a way to pick their key from their window;
     the master's chain has no track to take a key into.) */
 bool hasKey (te::Plugin&);
