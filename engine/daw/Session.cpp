@@ -7,6 +7,7 @@
 #include "daw/Presets.h"
 #include "daw/Sends.h"
 #include "daw/SongEnd.h"
+#include "daw/Bounce.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
 #include "daw/Controllers.h"
@@ -2952,6 +2953,58 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             }
 
             return reply (ok());
+        }
+
+        // Bounce in place (mixing step 8, daw/Bounce): the track's sound before its fader, on a new
+        // audio track below it, which keeps its fader, pan and sends; the track is muted. The
+        // render runs in the background (as an export does); the new track is one undo step.
+        if (type == "track.bounce")
+        {
+            if (const auto problem = bounce::problemWith (*track); problem.isNotEmpty())
+                return reply (fail (problem));
+
+            if (track->isMuted (true))
+                return reply (fail ("That track is muted (or its folder is): unmute it to bounce it."));
+
+            if (exporter.isBusy())
+                return reply (fail ("An export or a bounce is already running."));
+
+            stopTransport();
+
+            const auto range = bounce::rangeOf (*track, 2.0); // 2 s for reverbs and releases to ring out
+            auto folder = project->getAudioFolder();
+            folder.createDirectory();
+            const auto target = folder.getNonexistentChildFile (juce::File::createLegalFileName (track->getName() + " Bounce"), ".wav", false);
+
+            Exporter::Settings settings;
+            settings.bitDepth = 32;
+            settings.tailSeconds = 0.0;
+            settings.sampleRate = juce::jlimit (44100.0, 192000.0, edit.engine.getDeviceManager().getSampleRate());
+            settings.range = range;
+            settings.track = track->itemID;
+
+            return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart()] (juce::var result)
+            {
+                if (! (bool) result["ok"])
+                {
+                    target.deleteFile();
+                    return reply (result);
+                }
+
+                auto* from = findTrack (id);
+                if (from == nullptr)
+                {
+                    target.deleteFile();
+                    return reply (fail ("The track was deleted while it was bounced."));
+                }
+
+                beginEdit ("Bounce in Place");
+                auto* bounced = bounce::addTrack (*from, target, start, &undo());
+                if (bounced == nullptr)
+                    return reply (fail ("Couldn't add the bounced track."));
+
+                reply (ok ({ { "id", idOf (*bounced) }, { "path", target.getFullPathName() } }));
+            });
         }
 
         // Input trim and phase invert (mixing step 1, daw/Channel).

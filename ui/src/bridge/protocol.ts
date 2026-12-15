@@ -233,6 +233,11 @@ export type Command =
   /** Hear the input while the track is armed (on by default). */
   | { type: "track.setMonitor"; id: Id; on: boolean }
   | { type: "track.setVolume"; id: Id; db: number; gesture?: Gesture }
+  /** Bounce in place (mixing step 8): the track's sound before its fader (clips, trim, effects)
+      rendered to a file in the song's audio folder and put on a new audio track below it, with
+      its fader, pan, their curves and its sends; the track is muted. Replies when done with the
+      new track's id. Not for buses, muted tracks or tracks without clips. One undo step. */
+  | { type: "track.bounce"; id: Id }
   /** Input trim (-24..24 dB), before the inserts; it can have a lane like the fader. */
   | { type: "track.setTrim"; id: Id; db: number; gesture?: Gesture }
   /** Phase (polarity) invert at the start of the track's chain. One undo step. */

@@ -294,7 +294,19 @@ export function TrackHeader({
       // A track's setup as a template (+ Track adds it): not folders or buses.
       ...(isFolder || track.kind === "bus"
         ? []
-        : [{ separator: true as const }, { label: "Save as Track Template…", onSelect: () => setSavingTemplate(true) }]),
+        : [
+            { separator: true as const },
+            { label: "Save as Track Template…", onSelect: () => setSavingTemplate(true) },
+            // Its sound on a new audio track below it (mixing step 8); this one is muted and kept.
+            {
+              label: "Bounce in Place",
+              disabled: track.clips.length === 0,
+              onSelect: () => {
+                onNotice(`Bouncing ${track.name}…`);
+                send({ type: "track.bounce", id: track.id }).then((r) => onNotice(r.ok ? `${track.name} bounced to a new track (the original is muted).` : r.error));
+              },
+            },
+          ]),
     ];
   }
 

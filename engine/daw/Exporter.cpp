@@ -37,6 +37,16 @@ Exporter::~Exporter()
 
     queue.reset(); // cancels and joins a render in progress, and restores muted tracks
     setTracksMutedForStems ({});
+    restoreBypassed();
+}
+
+void Exporter::restoreBypassed()
+{
+    // Straight on the state, outside undo: the bypass was never the user's change.
+    for (auto& p : bypassed)
+        p->state.setProperty (te::IDs::enabled, true, nullptr);
+
+    bypassed.clear();
 }
 
 juce::String Exporter::validate (const Settings& s)
@@ -175,7 +185,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     }
     base.includeTails = false;          // Label sets the length itself (below)
     base.usePlugins = true;
-    base.useMasterPlugins = ! s.stems;  // stems: the master's effects are for the whole mix
+    base.useMasterPlugins = ! s.stems && ! s.track.has_value(); // stems, a bounce: the master's effects are for the whole mix
     base.channelLayout = "stereo";
 
     // The whole song with its tail (reverbs, note releases), or up to the end marker exactly,
@@ -274,6 +284,60 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
         }
         setTracksMutedForStems (std::move (unmuted));
     }
+    else if (s.track.has_value())
+    {
+        // Bounce in place: the track alone, before its fader (and its folder's).
+        auto* track = dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, *s.track));
+
+        if (track == nullptr)
+            return fail ("That track no longer exists.");
+
+        destination.getParentDirectory().createDirectory();
+        destination.deleteFile();
+
+        auto spec = base;
+        spec.destination = destination;
+        spec.tracks = { track->itemID };
+
+        // In a folder, the folder renders the tracks listed (as for a stem); its other tracks
+        // are muted for this render only.
+        if (auto* folder = folders::folderOf (*track))
+        {
+            spec.tracks.add (folder->itemID);
+            for (auto* other : folders::tracksIn (*folder))
+                if (other != track)
+                    spec.mutedTracks.addIfNotAlreadyThere (other->itemID);
+        }
+
+        // Its fader and pan, and its folder's fader (summing or VCA), are bypassed until the render
+        // ends: the bounce is the sound going into them.
+        const auto bypass = [this] (te::Plugin* p)
+        {
+            if (p != nullptr && p->isEnabled())
+            {
+                bypassed.push_back (p);
+                p->state.setProperty (te::IDs::enabled, false, nullptr);
+            }
+        };
+
+        bypass (track->getVolumePlugin());
+        if (auto* folder = folders::folderOf (*track))
+        {
+            bypass (folder->pluginList.findFirstPluginOfType<te::VolumeAndPanPlugin>());
+            bypass (folder->pluginList.findFirstPluginOfType<te::VCAPlugin>());
+        }
+
+        auto job = te::createRenderJob (e, spec);
+
+        if (! job.has_value())
+        {
+            restoreBypassed();
+            return fail ("Couldn't bounce " + track->getName() + ": " + te::validateRenderSpecification (e, spec).getErrorMessage());
+        }
+
+        jobNames.push_back (track->getName());
+        jobs.push_back (std::move (*job));
+    }
     else
     {
         // The writer opens files without truncating them: re-exporting over an existing file
@@ -363,6 +427,7 @@ void Exporter::finishRendering()
         queue.reset();
         mutesBefore.clear();
         setTracksMutedForStems ({});
+        restoreBypassed();
 
         if (cancelled || error.isNotEmpty())
         {

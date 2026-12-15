@@ -46,6 +46,11 @@ public:
         /** Stems by folder: a folder's tracks make one stem, through its fader and pan, named after
             it; tracks outside folders and buses still get their own. */
         bool stemsByFolder = false;
+        /** One track only (bounce in place, daw/Bounce): its clips through its input trim and
+            effects, into the destination file; its fader and pan, and its folder's, are left out
+            (they stay on the track the bounce makes). They are bypassed while it renders. Not
+            with stems; the master's effects are left out. */
+        std::optional<te::EditItemID> track;
     };
 
     /** What was written: one entry per file. Loudness values are null when the file is
@@ -84,7 +89,9 @@ public:
     /** While stems render, Tracktion mutes the tracks that feed a bus (so only the bus is heard)
         and restores them afterwards. This gives a track's mute as the user left it. */
     std::optional<bool> userMute (const te::Track&) const;
-    bool isRenderingStems() const noexcept  { return queue != nullptr && ! mutesBefore.empty(); }
+    /** True while a render changes the song for a while (stems mute bus senders; a bounce
+        bypasses faders): that isn't the user's change, and recovery mustn't keep it. */
+    bool isRenderingStems() const noexcept  { return queue != nullptr && (! mutesBefore.empty() || ! bypassed.empty()); }
 
     /** The tracks that get a stem: those with clips (or recordings), and buses something sends
         to; never muted ones. */
@@ -107,6 +114,9 @@ private:
     std::function<void (float)> progressCallback;
     std::function<void (juce::Result, juce::File)> doneCallback;
     std::map<te::EditItemID, bool> mutesBefore;
+    /** Faders a bounce bypassed while it renders, put back when it ends. */
+    std::vector<te::Plugin::Ptr> bypassed;
+    void restoreBypassed();
     std::vector<Written> written;
 
     std::thread analysis;
