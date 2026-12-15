@@ -8,7 +8,7 @@ namespace label
 {
 
 /** Label's Gate, De-esser and Saturation (mixing step 6), Label's own DSP on the ModulationPlugin
-    base (five automatable parameters, so the editor, automation, presets and A/B work with them).
+    base (automatable parameters, so the editor, automation, presets and A/B work with them).
     Audio-thread rules as for the rest: buffers and filters are set up in initialise(); the audio
     thread only computes. Stereo-linked: both channels follow one detector, so the image holds. */
 
