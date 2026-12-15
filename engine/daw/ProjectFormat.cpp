@@ -4,6 +4,7 @@
 #include "daw/ClipEdits.h"
 #include "daw/Controllers.h"
 #include "daw/Folders.h"
+#include "daw/Freeze.h"
 #include "daw/Ripple.h"
 #include "daw/SongEnd.h"
 #include "daw/Instruments.h"
@@ -176,7 +177,10 @@ namespace
         set (p, "name", plugin.getName());
         set (p, "enabled", plugin.isEnabled());
         // Automated parameters save the value the user set, not wherever playback left them.
-        set (p, "state", automation::stableStateOf (plugin).toXmlString (juce::XmlElement::TextFormat().singleLine()));
+        // Without the freeze mark: the track's "freeze" says what is frozen (read applies it).
+        auto state = automation::stableStateOf (plugin);
+        state.removeProperty (freeze::pluginMark, nullptr);
+        set (p, "state", state.toXmlString (juce::XmlElement::TextFormat().singleLine()));
         return p;
     }
 
@@ -452,6 +456,15 @@ namespace
 
         if (auto a = writeAutomation (track); a.isObject())
             set (t, "automation", a);
+
+        // Frozen (optional since 11; absent = plays live): the file it plays and where.
+        if (freeze::isFrozen (track))
+        {
+            auto f = object();
+            set (f, "file", sourcePathFor (freeze::fileOf (track), bundleDir));
+            set (f, "start", freeze::startOf (track));
+            set (t, "freeze", f);
+        }
 
         return t;
     }
@@ -1160,6 +1173,17 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                     if (! f.takes.empty() && f.end > f.start)
                         takes::store (*track, f, nullptr);
                 }
+            }
+
+            // Frozen, once its plugins are there. Without its file it plays live.
+            if (const auto& f = t["freeze"]; f.isObject() && kind != "bus")
+            {
+                const auto file = resolveSource (f["file"].toString(), bundleDir);
+
+                if (file.existsAsFile())
+                    freeze::freeze (*track, file, number (f, "start", 0.0), nullptr);
+                else
+                    warnings.add (t["name"].toString() + " was frozen, but its freeze file is missing: it plays live.");
             }
         }
 

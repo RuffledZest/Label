@@ -115,6 +115,9 @@ private:
     /** Handles the track.* and folder.* commands a folder takes; nothing if `id` isn't a folder. */
     std::optional<juce::var> folderCommand (const juce::String& type, const juce::var& c);
     te::Plugin* findPlugin (const juce::var& id) const;
+    /** A frozen track (daw/Freeze) whose sound the command would change, or null. Such commands
+        are refused: its clips, instrument, voice, input stage and effects are locked. */
+    te::AudioTrack* frozenTargetOf (const juce::String& type, const juce::var& c) const;
 
     /** A track that can hold clips (not a bus), or nullptr. */
     te::AudioTrack* findClipTrack (const juce::var& id) const;
@@ -293,6 +296,8 @@ private:
     Exporter exporter;
     bool dirtyBeforeStems = false; // what "unsaved changes" was when a stem render started
     bool bouncing = false;         // a bounce in place from its start (waiting for vocals) to its reply
+    /** The track a freeze is rendering: locked as a frozen track is until it ends (frozenTargetOf). */
+    std::optional<te::EditItemID> freezing;
     PluginLibrary pluginLibrary { daw.getEngine() };
     PluginWindows pluginWindows;
     /** Copied clips, earliest first. Times and tracks are relative to the group, so a

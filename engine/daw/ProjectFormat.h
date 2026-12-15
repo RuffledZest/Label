@@ -78,6 +78,11 @@
          A VCA folder's "volumeDb" is its VCA fader, it has no "pan", and its one lane is
          "volume". Older builds open it as a summing folder at the same level: the mix sounds
          the same unless the folder's tracks send to buses (their sends then don't follow it).
+         Optional since 11: a track's "freeze": { file (in the bundle's freeze/ folder, like a
+         clip's "source"), start (seconds) } (mixing step 8, daw/Freeze; absent = plays live).
+         The track plays the file in place of its clips, instrument, input stage and effects,
+         which are kept as they were. Older builds open it and play the track live: the same
+         sound, unless one of its plugins is missing.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

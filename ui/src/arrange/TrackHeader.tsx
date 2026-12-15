@@ -80,6 +80,7 @@ export function TrackHeader({
         move(e.key === "ArrowUp" ? -1 : 1);
       }}
       data-recording-row={track.kind === "audio" && (track.armed || !!track.input)}
+      data-frozen={!!track.frozen}
       style={{ "--track-colour": track.colour } as React.CSSProperties}
     >
       <div className="track-colour-slot">
@@ -130,6 +131,25 @@ export function TrackHeader({
             {track.name}
           </button>
         )}
+        {(track.frozen || track.freezing) && (
+          <button
+            type="button"
+            className="track-frozen"
+            data-busy={!!track.freezing}
+            disabled={!!track.freezing}
+            aria-label={track.freezing ? `Freezing ${track.name}` : `${track.name} is frozen. Unfreeze`}
+            title={
+              track.freezing
+                ? "Freezing: its sound is being rendered"
+                : "Frozen: it plays a rendered file of its sound, and its clips and effects are locked. Click to unfreeze."
+            }
+            onClick={() => unfreeze()}
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M6 1v10M1.7 3.5l8.6 5M1.7 8.5l8.6-5M4.5 1.8L6 3l1.5-1.2M4.5 10.2L6 9l1.5 1.2" />
+            </svg>
+          </button>
+        )}
         {isFolder && (
           <span
             className="folder-count"
@@ -164,8 +184,11 @@ export function TrackHeader({
             aria-pressed={!!track.armed}
             aria-label={`Arm ${track.name} for recording`}
             data-live={track.kind !== "audio" && !track.armed && !!track.live}
+            disabled={!!track.frozen}
             title={
-              track.kind === "vocal"
+              track.frozen
+                ? "Frozen: it can't record or play MIDI until it's unfrozen"
+                : track.kind === "vocal"
                 ? track.armed
                   ? "Armed: your MIDI keyboard (or musical typing, Ctrl+K) plays a tone for the notes, and R records them for the voice to sing"
                   : track.live
@@ -318,8 +341,25 @@ export function TrackHeader({
                 send({ type: "track.bounce", id: track.id }).then((r) => onNotice(r.ok ? `${track.name} bounced to a new track (the original is muted).` : r.error));
               },
             },
+            // Plays a rendered file of its sound in place of its instrument and effects (mixing step 8).
+            track.frozen
+              ? { label: "Unfreeze Track", onSelect: () => unfreeze() }
+              : {
+                  label: "Freeze Track",
+                  disabled: track.clips.length === 0 || !!track.freezing,
+                  onSelect: () => {
+                    onNotice(`Freezing ${track.name}…`);
+                    send({ type: "track.freeze", id: track.id }).then((r) =>
+                      onNotice(r.ok ? `${track.name} is frozen: it plays its rendered sound, and its clips and effects are locked.` : r.error),
+                    );
+                  },
+                },
           ]),
     ];
+  }
+
+  function unfreeze() {
+    send({ type: "track.unfreeze", id: track.id }).then((r) => onNotice(r.ok ? `${track.name} plays live again.` : r.error));
   }
 
   function commitVolume() {

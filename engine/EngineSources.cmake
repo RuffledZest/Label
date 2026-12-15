@@ -18,6 +18,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Effects.cpp
     daw/Exporter.cpp
     daw/Folders.cpp
+    daw/Freeze.cpp
     daw/Instruments.cpp
     daw/LatencyProbe.cpp
     daw/Markers.cpp

@@ -1,4 +1,5 @@
 #include "daw/PluginWindows.h"
+#include "daw/Freeze.h"
 #include "isolation/IsolatedPlugin.h"
 
 namespace label
@@ -97,7 +98,8 @@ void PluginWindows::closeOrphans()
     std::erase_if (windows, [] (const auto& w)
     {
         auto* p = dynamic_cast<te::Plugin*> (w->plugin.get());
-        return p == nullptr || ! p->state.getParent().isValid();
+        // A frozen plugin (daw/Freeze) can't be changed until its track is unfrozen.
+        return p == nullptr || ! p->state.getParent().isValid() || freeze::isFrozen (*p);
     });
 }
 
