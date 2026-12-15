@@ -138,7 +138,11 @@ private:
     juce::CriticalSection stateLock;
     std::atomic<int> late { 0 };
     std::atomic<bool> offlineGaveUp { false };   // this render waited the longest once already
-    std::vector<std::uint32_t> seenChanges, seenBegun, seenEnded;
+    std::vector<std::uint32_t> seenChanges;
+    std::vector<GestureReplay> gestures;   // per parameter: what Tracktion has been told
+
+    /** Ends, in Tracktion, the gestures the helper left open (it crashed, or is being replaced). */
+    void closeOpenGestures();
     std::uint32_t seenPluginChanges = 0, seenDisplayChanges = 0;
     std::int32_t seenLatency = 0;
     bool stateChanged = false;      // the plugin changed itself since keepState()

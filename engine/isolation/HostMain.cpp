@@ -6,6 +6,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "clap/ClapFormat.h"
 #include "isolation/Protocol.h"
+#include <array>
 #include "isolation/SharedMemory.h"
 
 #if ! JUCE_WINDOWS
@@ -408,6 +409,7 @@ private:
     {
         if (juce::isPositiveAndBelow (index, shared->numParameters))
         {
+            gestures[(size_t) index].begin();
             shared->parameters[index].gesturesBegun.fetch_add (1);
             shared->pluginChanges.fetch_add (1, std::memory_order_release);
         }
@@ -415,7 +417,7 @@ private:
 
     void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index) override
     {
-        if (juce::isPositiveAndBelow (index, shared->numParameters))
+        if (juce::isPositiveAndBelow (index, shared->numParameters) && gestures[(size_t) index].end())
         {
             shared->parameters[index].gesturesEnded.fetch_add (1);
             shared->pluginChanges.fetch_add (1, std::memory_order_release);
@@ -582,6 +584,7 @@ private:
     int blockSize = 512;
     std::int64_t done = 0, lastEnd = 0;
     std::int64_t paramsApplied = 0;   // parameter changes taken from the ring so far (Label's count)
+    std::array<GestureGate, maxParameters> gestures;  // gestures open per parameter (stray ends dropped)
     bool prepared = false, sendsMidi = false;
 };
 

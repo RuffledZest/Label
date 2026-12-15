@@ -848,3 +848,63 @@ TEST_CASE ("plugin automation: a VST3 parameter in a helper has a lane that play
     REQUIRE (automation::isolatedOf (*again) != nullptr);
     CHECK (automation::isolatedOf (*again)->lastTouchedParameter() == -1);
 }
+
+TEST_CASE ("a plugin's gestures reach Tracktion paired: a stray end is dropped, and a crash closes an open one")
+{
+    // Apple's Audio Unit views send gesture ends without begins (#66). The helper passes an end on
+    // only while a begin is open...
+    isolation::GestureGate gate;
+    CHECK_FALSE (gate.end());          // stray: dropped
+    gate.begin();
+    CHECK (gate.end());                // closes the drag
+    CHECK_FALSE (gate.end());          // a second end for it: dropped
+    gate.begin();
+    gate.begin();                      // nested
+    CHECK (gate.end());
+    CHECK (gate.end());
+    CHECK_FALSE (gate.end());
+
+    // ...and Label replays the counts so Tracktion sees one open gesture at a time, always closed.
+    struct Tracktion
+    {
+        int open = 0, begins = 0, ends = 0, endsWithNoneOpen = 0;
+        void apply (isolation::GestureReplay::Steps s)
+        {
+            if (s.endFirst) end();
+            if (s.begin)    { ++open; ++begins; }
+            if (s.endAfter) end();
+        }
+        void end() { ++ends; if (open == 0) ++endsWithNoneOpen; else --open; }
+    };
+
+    isolation::GestureReplay replay;
+    Tracktion t;
+    t.apply (replay.step (0, 0));      // nothing yet
+    CHECK (t.begins == 0);
+    t.apply (replay.step (1, 0));      // a drag began
+    CHECK (t.open == 1);
+    t.apply (replay.step (1, 0));      // still dragging
+    CHECK ((t.open == 1 && t.begins == 1));
+    t.apply (replay.step (1, 1));      // ended
+    CHECK (t.open == 0);
+    t.apply (replay.step (2, 2));      // a whole drag between two looks: begun and ended
+    CHECK ((t.begins == 2 && t.ends == 2 && t.open == 0));
+    t.apply (replay.step (3, 2));      // another began...
+    t.apply (replay.step (4, 3));      // ...ended, and the next began, between two looks
+    CHECK ((t.open == 1 && t.begins == 4 && t.ends == 3));
+    t.apply (replay.step (4, 4));
+    CHECK (t.open == 0);
+    CHECK (t.endsWithNoneOpen == 0);
+
+    // The helper crashes mid-drag: Label closes it (nothing else will), and a fresh helper's
+    // counts start from 0 again.
+    t.apply (replay.step (5, 4));
+    CHECK (t.open == 1);
+    if (replay.reset())
+        t.end();
+    CHECK (t.open == 0);
+    CHECK_FALSE (replay.reset());      // once
+    t.apply (replay.step (1, 0));
+    t.apply (replay.step (1, 1));
+    CHECK ((t.open == 0 && t.endsWithNoneOpen == 0 && t.begins == t.ends));
+}

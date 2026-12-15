@@ -502,8 +502,7 @@ IsolatedPlugin::IsolatedPlugin (const juce::PluginDescription& d, std::unique_pt
 
     const auto count = (size_t) getParameters().size();
     seenChanges.assign (count, 0);
-    seenBegun.assign (count, 0);
-    seenEnded.assign (count, 0);
+    gestures.assign (count, {});
 
     forAudio.store (helper.get());
     keepState();
@@ -545,6 +544,7 @@ void IsolatedPlugin::adopt (const juce::ValueTree& info)
             if (auto* self = safe.get(); self != nullptr && ! self->crashReported)
             {
                 self->crashReported = true;
+                self->closeOpenGestures();
                 if (auto& listener = crashListener())
                     listener (*self);
             }
@@ -960,8 +960,10 @@ juce::Result IsolatedPlugin::restart()
     for (int i = 0; i < juce::jmin (getParameters().size(), maxParameters); ++i)
     {
         s.parameters[i].host.store (getParameters()[i]->getValue());
-        seenChanges[(size_t) i] = seenBegun[(size_t) i] = seenEnded[(size_t) i] = 0;
+        seenChanges[(size_t) i] = 0;
     }
+
+    closeOpenGestures();
 
     // Where each one is now, the plugin's own changes included (else a resend would undo them),
     // sent to the fresh helper with its first block (its counts are all behind).
@@ -993,6 +995,15 @@ juce::Result IsolatedPlugin::restart()
     return juce::Result::ok();
 }
 
+void IsolatedPlugin::closeOpenGestures()
+{
+    const auto& params = getParameters();
+
+    for (size_t i = 0; i < gestures.size() && i < (size_t) params.size(); ++i)
+        if (gestures[i].reset())
+            params[(int) i]->endChangeGesture();
+}
+
 void IsolatedPlugin::timerCallback()
 {
     auto* h = helper.get();
@@ -1020,10 +1031,14 @@ void IsolatedPlugin::timerCallback()
             auto* param = static_cast<RemoteParameter*> (params[i]);
             const auto begun = p.gesturesBegun.load(), ended = p.gesturesEnded.load(), changed = p.changes.load();
 
+            const auto steps = gestures[(size_t) i].step (begun, ended);
+
+            if (steps.endFirst)
+                param->endChangeGesture();
+
             // The user began moving it in the plugin's window: an edit, and a lane to offer.
-            if (begun != seenBegun[(size_t) i])
+            if (steps.begin)
             {
-                seenBegun[(size_t) i] = begun;
                 param->beginChangeGesture();
                 settledStale = true;
 
@@ -1040,12 +1055,11 @@ void IsolatedPlugin::timerCallback()
                 param->sendValueChangedMessageToListeners (v);
             }
 
-            if (ended != seenEnded[(size_t) i])
-            {
-                seenEnded[(size_t) i] = ended;
-                param->endChangeGesture();
+            if (steps.endFirst || steps.endAfter)
                 settledStale = true;
-            }
+
+            if (steps.endAfter)
+                param->endChangeGesture();
         }
     }
 
