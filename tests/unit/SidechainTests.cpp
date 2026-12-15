@@ -136,6 +136,55 @@ TEST_CASE ("sidechain: a keyed Compressor ducks the bass while the key plays; un
     CHECK (sidechain::keyOf (*s.compressor) == nullptr);
 }
 
+TEST_CASE ("sidechain: a big song's key sources are worked out quickly, with the same answers")
+{
+    // Every Compressor lists the tracks that can key it in every refresh of the window. Asked
+    // track by track, each question searched the whole song again: a 200-track song took seconds
+    // per refresh (mixing step 9's figures). One search from the effect's track answers all.
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    juce::Array<te::AudioTrack*> buses;
+    for (int b = 0; b < 4; ++b)
+    {
+        auto* bus = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
+        sends::makeBus (*bus, sends::nextFreeBus (edit));
+        buses.add (bus);
+    }
+
+    juce::Array<te::Plugin*> compressors;
+    for (int t = 0; t < 120; ++t)
+    {
+        auto* track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
+        sends::addSend (*track, sends::busNumberOf (*buses[t % 4]), -6.0f);
+        auto compressor = effects::create (edit, "compressor");
+        instruments::appendUserPlugin (*track, compressor);
+        compressors.add (compressor.get());
+    }
+
+    // A few keys, so the search has more than sends to follow: track 0 keys track 1's compressor.
+    REQUIRE (sidechain::setKey (*compressors[1], dynamic_cast<te::AudioTrack*> (compressors[0]->getOwnerTrack())));
+
+    const auto started = juce::Time::getMillisecondCounterHiRes();
+    std::vector<juce::Array<te::AudioTrack*>> all;
+    for (auto* c : compressors)
+        all.push_back (sidechain::keySources (*c));
+    const auto ms = juce::Time::getMillisecondCounterHiRes() - started;
+    INFO ("key sources of 120 Compressors took " << ms << " ms");
+    CHECK (ms < 3000.0); // track by track it took far longer, even here (debug builds included)
+
+    // The same answers as asking track by track.
+    for (int i : { 0, 1, 2, 57, 119 })
+    {
+        auto* owner = dynamic_cast<te::AudioTrack*> (compressors[i]->getOwnerTrack());
+        for (auto* track : te::getAudioTracks (edit))
+            CHECK (all[(size_t) i].contains (track) == (track != owner && ! sidechain::reaches (*owner, *track, compressors[i])));
+    }
+
+    CHECK_FALSE (all[1].contains (buses[1]));   // its own sound reaches that bus
+    CHECK (all[1].contains (buses[2]));
+    CHECK_FALSE (all[0].contains (dynamic_cast<te::AudioTrack*> (compressors[1]->getOwnerTrack()))); // track 0 already keys it
+}
+
 TEST_CASE ("sidechain: the key is saved as a track and comes back on reopening")
 {
     KeySong s;

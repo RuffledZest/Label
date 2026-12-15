@@ -48,25 +48,29 @@ bool hasKey (te::Plugin& plugin)
            && ownerOf (plugin) != nullptr;
 }
 
-bool reaches (te::AudioTrack& a, te::AudioTrack& b, const te::Plugin* ignoring)
+namespace
 {
-    juce::Array<te::AudioTrack*> seen { &a };
+/** Every track a's sound reaches (sends, keys), as far as they go; a itself only through a loop. */
+juce::Array<te::AudioTrack*> reachedFrom (te::AudioTrack& a, const te::Plugin* ignoring)
+{
+    juce::Array<te::AudioTrack*> reached;
     juce::Array<te::AudioTrack*> toVisit { &a };
 
     while (! toVisit.isEmpty())
         for (auto* to : next (*toVisit.removeAndReturn (toVisit.size() - 1), ignoring))
-        {
-            if (to == &b)
-                return true;
-
-            if (! seen.contains (to))
+            if (! reached.contains (to))
             {
-                seen.add (to);
+                reached.add (to);
                 toVisit.add (to);
             }
-        }
 
-    return false;
+    return reached;
+}
+}
+
+bool reaches (te::AudioTrack& a, te::AudioTrack& b, const te::Plugin* ignoring)
+{
+    return reachedFrom (a, ignoring).contains (&b);
 }
 
 juce::Array<te::AudioTrack*> keySources (te::Plugin& plugin)
@@ -78,9 +82,13 @@ juce::Array<te::AudioTrack*> keySources (te::Plugin& plugin)
         return sources;
 
     // A key S makes S's sound reach the owner: refused when the owner's already reaches S.
-    // (The key this effect has now doesn't count against changing it.)
+    // (The key this effect has now doesn't count against changing it.) One search from the owner
+    // answers that for every track at once: asked per track, a 200-track song took seconds per
+    // refresh (every Compressor lists its sources in every snapshot).
+    const auto reached = reachedFrom (*owner, &plugin);
+
     for (auto* track : te::getAudioTracks (plugin.edit))
-        if (track != owner && ! reaches (*owner, *track, &plugin))
+        if (track != owner && ! reached.contains (track))
             sources.add (track);
 
     return sources;
