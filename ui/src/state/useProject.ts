@@ -8,7 +8,7 @@ export function useProject(): ProjectState | null {
 
   useEffect(() => {
     if (!isConnected()) return;
-    const off = on("project.state", (text) => setState(JSON.parse(text) as ProjectState));
+    const off = on("project.state", setState);
     // Events sent before the WebView was visible are dropped, so ask once.
     send({ type: "project.state" }).then((reply) => reply.ok && setState(reply.state));
     return off;

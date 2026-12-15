@@ -5657,12 +5657,13 @@ void Session::handleAsyncUpdate()
     const auto state = snapshot();
     const auto text = juce::JSON::toString (state, true);
 
-    // Sent as the text just made for the comparison: given the state itself, JUCE would turn it
-    // into JSON again (a third of a second per edit in a 200-track song). The UI parses it.
+    // Sent as the state, not as the text above: JUCE escapes an event's JSON with String::replace,
+    // which copies the whole text for each backslash, and a 2 MB song sent as one string has one
+    // per quote (it hung for minutes). Reusing the text needs an escape of our own (later).
     if (text != lastSnapshotText)
     {
         lastSnapshotText = text;
-        emit ("project.state", text);
+        emit ("project.state", state);
     }
 }
 
