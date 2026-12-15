@@ -626,15 +626,21 @@ void IsolatedPlugin::keepState()
     // A copy of the plugin's settings, so a crash never loses them, even before the song saves.
     juce::MemoryBlock kept;
     getStateInformation (kept);
-    settled = std::move (kept);
-    settledKnown = true;
+
+    if (settledStale || ! settledKnown)
+    {
+        settled = std::move (kept);
+        settledKnown = true;
+        settledStale = false;
+    }
+
     stateChanged = false;
     ticksSinceKept = 0;
 }
 
 juce::MemoryBlock IsolatedPlugin::settledState()
 {
-    if (stateChanged || ! settledKnown)
+    if (settledStale || ! settledKnown)
         keepState();
 
     return settled;
@@ -670,7 +676,7 @@ void IsolatedPlugin::setStateInformation (const void* data, int size)
     // Settings Label gives it are its settled ones (a song opening, a preset, undo).
     settled = juce::MemoryBlock (data, (size_t) juce::jmax (0, size));
     settledKnown = true;
-    stateChanged = false;
+    settledStale = false;
 
     if (auto* h = forAudio.load(); h != nullptr && ! h->hasDied())
     {
@@ -678,6 +684,31 @@ void IsolatedPlugin::setStateInformation (const void* data, int size)
         r.setProperty (ids::type, ids::setState.toString(), nullptr);
         r.setProperty (ids::state, juce::MemoryBlock (data, (size_t) juce::jmax (0, size)), nullptr);
         h->request (r);
+
+        // The helper reported every parameter's new value before answering: take them in now,
+        // so the timer doesn't count them as the user moving every control.
+        takeReportedValues (*h);
+    }
+}
+
+void IsolatedPlugin::takeReportedValues (HelperProcess& h)
+{
+    auto& s = h.sharedBlock();
+    const auto& params = getParameters();
+    seenPluginChanges = s.pluginChanges.load();
+
+    for (int i = 0; i < juce::jmin (params.size(), maxParameters); ++i)
+    {
+        auto& p = s.parameters[i];
+
+        if (const auto changed = p.changes.load(); changed != seenChanges[(size_t) i])
+        {
+            seenChanges[(size_t) i] = changed;
+            const auto v = p.plugin.load();
+            auto* param = static_cast<RemoteParameter*> (params[i]);
+            param->setFromPlugin (v);
+            param->sendValueChangedMessageToListeners (v);
+        }
     }
 }
 
@@ -806,10 +837,16 @@ void IsolatedPlugin::timerCallback()
             auto* param = static_cast<RemoteParameter*> (params[i]);
             const auto begun = p.gesturesBegun.load(), ended = p.gesturesEnded.load(), changed = p.changes.load();
 
+            // The user began moving it in the plugin's window: an edit, and a lane to offer.
             if (begun != seenBegun[(size_t) i])
             {
                 seenBegun[(size_t) i] = begun;
                 param->beginChangeGesture();
+                settledStale = true;
+
+                if (std::exchange (lastTouched, i) != i)
+                    if (auto& listener = touchListener())
+                        listener (*this);
             }
 
             if (changed != seenChanges[(size_t) i])
@@ -818,16 +855,13 @@ void IsolatedPlugin::timerCallback()
                 const auto v = p.plugin.load();
                 param->setFromPlugin (v);
                 param->sendValueChangedMessageToListeners (v);
-
-                if (std::exchange (lastTouched, i) != i)
-                    if (auto& listener = touchListener())
-                        listener (*this);
             }
 
             if (ended != seenEnded[(size_t) i])
             {
                 seenEnded[(size_t) i] = ended;
                 param->endChangeGesture();
+                settledStale = true;
             }
         }
     }
@@ -843,6 +877,7 @@ void IsolatedPlugin::timerCallback()
     {
         seenDisplayChanges = display;
         stateChanged = true;
+        settledStale = true; // a preset or program it loaded itself
         updateHostDisplay (ChangeDetails().withParameterInfoChanged (true).withProgramChanged (true));
     }
 }

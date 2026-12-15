@@ -27,7 +27,8 @@
     no track mode applies to them. Folder tracks (arranging step 4b) have lanes for their volume
     and pan the same way: drawn and played, not recorded live (a folder has no automation mode).
 
-    Not yet: third-party (VST3) plugin parameters, and automation that moves with clips.
+    Third-party plugins running in a helper have lanes too (mixing step 7, hasLanes); not yet
+    timestamped within a block, nor automation that moves with clips.
 */
 namespace label::isolation { class IsolatedPlugin; }
 
@@ -113,13 +114,13 @@ bool savesSettledState (te::Plugin&);
 
 /** True if the plugin's parameters can have lanes: built-in plugins, and third-party ones in a
     helper (mixing step 7). Not third-party plugins run inside Label (yet): their settings
-    can't be kept apart from what playback does to them. */
+    can't be kept apart from what playback does to them; one with curves already keeps them. */
 bool hasLanes (te::Plugin&);
 
 /** The isolated plugin behind a third-party one in a helper, or null. */
 isolation::IsolatedPlugin* isolatedOf (te::Plugin&);
 
-/** How project.json names a plugin's parameter: Tracktion's id, or for a plugin in a helper its
+/** How project.json names a plugin's parameter: Tracktion's id, or for a third-party plugin its
     own id ("native:<id>"), which stays put when an update of the plugin reorders them; and the
     parameter a saved name means. */
 juce::String savedIdOf (te::AutomatableParameter&);

@@ -159,6 +159,15 @@ check("…a parameter given a curve is offered as its lane", curve.ok && gainNow
   JSON.stringify(curve.ok ? gainNow?.laneParams : curve));
 check("…and the track's lanes include it", s.tracks[0].automation.lanes.some((l) => l.key === `${gainNow.id}/0` && l.points.length === 6),
   JSON.stringify(s.tracks[0].automation.lanes.map((l) => l.key)));
+// Switched to run inside Label and back, the plugin keeps its curve.
+for (const insideNow of [true, false]) {
+  await app2.send({ type: "plugin.setInside", id: gainNow.id, inside: insideNow });
+  s = await state2();
+  const g = plugins().find((p) => p.name === "Label Test Gain");
+  check(`…and keeps it ${insideNow ? "when run inside Label" : "back in a helper"}`,
+    g?.laneParams?.some((p) => p.id === "0") && s.tracks[0].automation.lanes.some((l) => l.key === `${g.id}/0` && l.points.length === 6),
+    JSON.stringify({ lanes: s.tracks[0].automation.lanes.map((l) => [l.key, l.points.length]), params: g?.laneParams }));
+}
 
 // Removing the plugin closes its window without crashing.
 await app2.send({ type: "plugin.remove", id: fx.id });

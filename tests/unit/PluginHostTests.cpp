@@ -594,8 +594,12 @@ TEST_CASE ("plugin automation: a VST3 parameter in a helper has a lane that play
     CHECK (level (0.2, 0.8) == doctest::Approx (-12.0).epsilon (0.05));   // 0.5 (-6 dB) through -6 dB
     CHECK (level (1.2, 1.8) == doctest::Approx (-30.0).epsilon (0.05));   // through -24 dB
 
-    // Playing moved the plugin's parameter along the curve; the song saves the same as before.
+    // Playing moved the plugin's parameter along the curve; the song saves the same as before,
+    // also once the plugin's helper has had time to report what it saw (its timer keeps the
+    // plugin's settings every couple of seconds).
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (2500);
     CHECK (juce::JSON::toString (song->toJson()) == before);
+    CHECK (automation::isolatedOf (*plugin)->lastTouchedParameter() == -1); // nothing moved in its window
 
     // The lane is saved under the plugin's own id and comes back on that parameter.
     const auto json = song->toJson();
@@ -617,4 +621,10 @@ TEST_CASE ("plugin automation: a VST3 parameter in a helper has a lane that play
             gainAgain = p;
     REQUIRE (gainAgain != nullptr);
     CHECK (gainAgain->getCurve().getNumPoints() == 3);
+
+    // Opening gave the plugin its settings; the helper's report of every value isn't the user
+    // moving them, so no control counts as last moved.
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (500);
+    REQUIRE (automation::isolatedOf (*again) != nullptr);
+    CHECK (automation::isolatedOf (*again)->lastTouchedParameter() == -1);
 }

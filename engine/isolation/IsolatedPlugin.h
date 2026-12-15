@@ -50,15 +50,17 @@ public:
     /** Tests only: makes the helper crash, as a buggy plugin would. */
     void crashForTesting();
 
-    /** The plugin's settings as of its last real change: one made in its own window (kept
-        within a couple of seconds, or now if one is pending), or settings Label gave it
-        (setStateInformation). Automation playing doesn't change it, so a song whose plugin is
+    /** The plugin's settings as of its last real change: one the user made in its own window
+        (a control moved with the plugin's begin/end of an edit, or a preset it loaded itself;
+        kept within a couple of seconds, or now if one is pending), or settings Label gave it
+        (setStateInformation). Automation playing doesn't change it, nor do values the plugin
+        reports on its own without an edit (meters, linked controls), so a song whose plugin is
         automated saves the same settings however far it played (automation::stableStateOf).
         Message thread. */
     juce::MemoryBlock settledState();
 
-    /** The parameter last moved in the plugin's own window (-1 before any), for adding its
-        automation lane (mixing step 7). */
+    /** The parameter the user last began moving in the plugin's own window (-1 before any),
+        for adding its automation lane (mixing step 7). */
     int lastTouchedParameter() const noexcept              { return lastTouched; }
 
     //==============================================================================
@@ -99,6 +101,7 @@ private:
     void timerCallback() override;
     void adopt (const juce::ValueTree& info);
     void keepState();
+    void takeReportedValues (HelperProcess&);
     static BusesProperties busesFor (const juce::ValueTree& info);
 
     juce::PluginDescription description;
@@ -114,6 +117,7 @@ private:
     juce::MemoryBlock lastState;
     juce::MemoryBlock settled;      // settledState()
     bool settledKnown = false;
+    bool settledStale = false;      // the user changed the plugin in its window since settled was taken
     int lastTouched = -1;
     juce::CriticalSection stateLock;
     std::atomic<int> late { 0 };

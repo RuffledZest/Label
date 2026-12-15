@@ -127,18 +127,26 @@ isolation::IsolatedPlugin* isolatedOf (te::Plugin& plugin)
 
 bool hasLanes (te::Plugin& plugin)
 {
-    // Third-party plugins run inside Label have none yet: their saved settings would follow
-    // playback (only a helper keeps settings that don't: IsolatedPlugin::settledState).
-    return dynamic_cast<te::ExternalPlugin*> (&plugin) == nullptr || isolatedOf (plugin) != nullptr;
+    // Third-party plugins run inside Label get none of their own yet: their saved settings would
+    // follow playback (only a helper keeps settings that don't: IsolatedPlugin::settledState).
+    // One that has curves already (made in a helper, then run inside Label) keeps them.
+    if (dynamic_cast<te::ExternalPlugin*> (&plugin) == nullptr || isolatedOf (plugin) != nullptr)
+        return true;
+
+    for (auto* param : plugin.getAutomatableParameters())
+        if (isAutomated (*param))
+            return true;
+
+    return false;
 }
 
 juce::String savedIdOf (te::AutomatableParameter& param)
 {
-    // A plugin in a helper: Tracktion numbers its parameters by position, which an update of the
-    // plugin can change; its own id doesn't.
-    if (auto* plugin = param.getPlugin())
-        if (auto* isolated = isolatedOf (*plugin); isolated != nullptr && param.paramID.containsOnly ("0123456789"))
-            if (auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*> (isolated->getParameters()[param.paramID.getIntValue()]))
+    // A third-party plugin: Tracktion numbers its parameters by position, which an update of the
+    // plugin can change; the plugin's own id doesn't.
+    if (auto* external = dynamic_cast<te::ExternalPlugin*> (param.getPlugin()))
+        if (auto* instance = external->getAudioPluginInstance(); instance != nullptr && param.paramID.containsOnly ("0123456789"))
+            if (auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*> (instance->getParameters()[param.paramID.getIntValue()]))
                 if (const auto id = hosted->getParameterID(); id.isNotEmpty())
                     return "native:" + id;
 

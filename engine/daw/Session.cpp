@@ -1060,20 +1060,23 @@ juce::var Session::describePlugin (te::Plugin& plugin)
     if (const auto found = compares.find (plugin.itemID); found != compares.end())
         d.getDynamicObject()->setProperty ("compare", found->second.onB ? "B" : "A");
 
-    // A third-party plugin in a helper (mixing step 7): the parameters a lane can be offered for
-    // without listing hundreds: those with automation, and the one last moved in its window.
-    if (auto* isolated = automation::isolatedOf (plugin))
+    // A third-party plugin with lanes (mixing step 7): the parameters a lane can be offered for
+    // without listing hundreds: those with automation or an open lane, and the one last moved in
+    // its window. No value text: each would be a round trip to its helper.
+    if (dynamic_cast<te::ExternalPlugin*> (&plugin) != nullptr && automation::hasLanes (plugin))
     {
         juce::Array<juce::var> lanes;
-        const auto touched = isolated->lastTouchedParameter();
-        const auto& params = plugin.getAutomatableParameters();
+        auto* isolated = automation::isolatedOf (plugin);
+        const auto touched = isolated != nullptr && isolated->lastTouchedParameter() >= 0 ? juce::String (isolated->lastTouchedParameter()) : juce::String();
+        juce::StringArray shown;
+        if (auto* track = plugin.getOwnerTrack())
+            shown = automation::shownLanes (*track);
 
-        for (int i = 0; i < params.size(); ++i)
+        for (auto* p : plugin.getAutomatableParameters())
         {
-            auto* p = params[i];
-            const auto isTouched = p->paramID == juce::String (touched);
+            const auto isTouched = p->paramID == touched;
 
-            if (! automation::isAutomated (*p) && ! isTouched)
+            if (! automation::isAutomated (*p) && ! isTouched && ! shown.contains (automation::keyOf (*p)))
                 continue;
 
             const auto range = p->getValueRange();
@@ -1082,7 +1085,7 @@ juce::var Session::describePlugin (te::Plugin& plugin)
                                  { "value", p->getCurrentValue() },
                                  { "min", range.getStart() },
                                  { "max", range.getEnd() },
-                                 { "text", p->getCurrentValueAsStringWithLabel() },
+                                 { "text", juce::String() },
                                  { "touched", isTouched } }));
         }
 
