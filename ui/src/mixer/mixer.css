@@ -91,12 +91,27 @@
 .strip-name {
   margin: 0 -6px;
   padding: 6px 8px 5px;
+  border: 0;
   border-top: 3px solid var(--track-colour, var(--text-muted));
+  background: none;
+  color: inherit;
+  font: inherit;
   font-size: 0.75rem;
   font-weight: 600;
+  text-align: inherit;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: default;
+}
+
+/* A selected name (its fader moves with the other selected ones) is tinted like a selection. */
+.strip-name[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+.strip[data-grouped] .fader {
+  accent-color: var(--accent);
 }
 
 .strip-spacer {

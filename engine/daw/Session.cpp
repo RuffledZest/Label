@@ -688,6 +688,7 @@ void Session::beginEdit (const juce::String& name)
 {
     activeGesture.clear();
     openParameterChange = nullptr;
+    groupFaders.clear();
     newUndoStep (name);
 }
 
@@ -731,6 +732,7 @@ void Session::endTurn()
     turnInhibitor.reset();
     activeGesture.clear();
     openParameterChange = nullptr;
+    groupFaders.clear();
 }
 
 namespace
@@ -1126,6 +1128,83 @@ void Session::setParameter (te::AutomatableParameter& param, float value, const 
     triggerAsyncUpdate(); // parameter changes don't touch the edit's tree synchronously
 }
 
+te::AutomatableParameter* Session::faderFor (const juce::var& id) const
+{
+    if (auto* folder = findFolder (id))
+        return folders::faderOf (*folder);
+
+    if (auto* track = findTrack (id))
+        if (auto* vp = track->getVolumePlugin())
+            return vp->volParam.get();
+
+    return nullptr;
+}
+
+juce::var Session::moveFaders (const juce::var& c)
+{
+    auto* ids = c["ids"].getArray();
+    auto* dragged = faderFor (c["id"]);
+
+    if (ids == nullptr || dragged == nullptr)
+        return fail ("That track no longer exists.");
+
+    const auto gesture = c["gesture"].toString();
+    const auto to = te::decibelsToVolumeFaderPosition ((float) juce::jlimit (-100.0, 12.0, number (c["db"], 0.0)));
+    auto& edit = project->getEdit();
+
+    // While playing, a track that writes automation records the move into its curve: then only
+    // the dragged fader moves (as one fader's drag; Tracktion records one control at a time).
+    if (edit.getTransport().isPlaying())
+    {
+        for (const auto& id : *ids)
+        {
+            auto* track = findTrack (id);
+            if (track != nullptr && automation::modeOf (*track) != te::AutomationMode::read)
+            {
+                setParameter (*dragged, to, c["id"].toString() + "/volume", gesture, "Volume");
+                return ok();
+            }
+        }
+    }
+
+    const auto continues = beginGesture ("faders:" + c["id"].toString(), gesture, "Move Faders");
+
+    if (! continues || groupFaders.empty())
+    {
+        groupFaders.clear();
+
+        auto add = [&] (te::AutomatableParameter* p)
+        {
+            if (p == nullptr || std::any_of (groupFaders.begin(), groupFaders.end(), [p] (const GroupFader& f) { return f.param.get() == p; }))
+                return;
+
+            // A change per fader in this one undo step; each drag update moves their end points.
+            auto* change = new ParameterChange (edit, *p, p->getCurrentValue(), p->getCurrentValue());
+            undo().perform (change);
+            groupFaders.push_back ({ p, p->getCurrentValue(), change });
+        };
+
+        add (dragged);
+        for (const auto& id : *ids)
+            add (faderFor (id));
+    }
+
+    // As on a console: the others move as far along their travel as the dragged one did (fader
+    // positions, as a VCA moves its tracks), stopping at the ends.
+    const auto delta = to - groupFaders.front().start;
+    const auto top = te::decibelsToVolumeFaderPosition (12.0f);
+
+    for (auto& f : groupFaders)
+    {
+        const auto value = f.param.get() == dragged ? to : juce::jlimit (0.0f, top, f.start + delta);
+        f.change->after = value;
+        f.param->setParameter (value, juce::sendNotificationSync);
+    }
+
+    triggerAsyncUpdate();
+    return ok();
+}
+
 bool Session::beginGesture (const juce::String& control, const juce::String& gesture, const juce::String& name)
 {
     // Only an "update" (or "end") of the control whose gesture is open joins it. Anything else
@@ -1139,6 +1218,7 @@ bool Session::beginGesture (const juce::String& control, const juce::String& ges
         newUndoStep (name);
         activeGesture = control;
         openParameterChange = nullptr;
+        groupFaders.clear();
     }
 
     return continues;
@@ -2706,6 +2786,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         return reply (ok());
     }
+
+    // Several selected faders dragged as one (mixing step 4): one undo step for the drag.
+    if (type == "mixer.moveFaders")
+        return reply (moveFaders (c));
 
     if (type.startsWith ("track.") || type.startsWith ("folder."))
         if (auto result = folderCommand (type, c))

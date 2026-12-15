@@ -201,6 +201,34 @@ await app.send({ type: "edit.undo" });
 await waitFor(async () => (await byName("Folder 1"))?.vca === false);
 check("undo makes it a summing folder again, at -6 dB", (await byName("Folder 1"))?.vca === false
   && Math.abs(((await byName("Folder 1"))?.volumeDb ?? 0) + 6) < 0.05);
+
+// Faders that move together (mixing step 4): Ctrl+click names to select; a drag is one undo step.
+const nameButton = (name) => `[...document.querySelectorAll(".mixer .strip .strip-name")].find((b) => b.textContent === ${JSON.stringify(name)})`;
+const ctrlClickName = async (name) => {
+  const r = await app.evaluate(`JSON.stringify(${nameButton(name)}?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  await mouse("mousePressed", r.left + r.width / 2, r.top + r.height / 2, 1, 2);
+  await mouse("mouseReleased", r.left + r.width / 2, r.top + r.height / 2, 0, 2);
+  await sleep(200);
+};
+await ctrlClickName("Keys");
+await ctrlClickName("Bass");
+check("Ctrl+click selects strips' names", (await app.evaluate(`[${nameButton("Keys")}, ${nameButton("Bass")}].every((b) => b?.getAttribute("aria-pressed") === "true")`)) === true);
+const keysId = await idOf("Keys"), bassId = await idOf("Bass");
+await app.send({ type: "track.setVolume", id: keysId, db: 0 });
+await app.send({ type: "track.setVolume", id: bassId, db: -6 });
+for (const [db, gesture] of [[0, "start"], [-3, "update"], [-6, "update"], [-6, "end"]])
+  await app.send({ type: "mixer.moveFaders", ids: [keysId, bassId], id: keysId, db, gesture });
+await waitFor(async () => Math.abs(((await byName("Keys"))?.volumeDb ?? 0) + 6) < 0.05);
+const keysDb = (await byName("Keys"))?.volumeDb, bassDb = (await byName("Bass"))?.volumeDb;
+check("dragging one moves the other down with it", Math.abs(keysDb + 6) < 0.05 && bassDb < -9, `Keys ${keysDb}, Bass ${bassDb}`);
+check("…in one undo step", (await state()).undoName === "Move Faders", (await state()).undoName);
+await app.send({ type: "edit.undo" });
+await waitFor(async () => Math.abs((await byName("Keys"))?.volumeDb ?? -1) < 0.05);
+check("…which undo takes back for both", Math.abs((await byName("Keys"))?.volumeDb ?? -1) < 0.05
+  && Math.abs(((await byName("Bass"))?.volumeDb ?? 0) + 6) < 0.05, `Keys ${(await byName("Keys"))?.volumeDb}, Bass ${(await byName("Bass"))?.volumeDb}`);
+await shot(app, "4c-mixer-fader-group");
+await app.evaluate(`${nameButton("Keys")}?.click(); true`);
+check("a plain click on a name clears the selection", (await app.evaluate(`document.querySelectorAll('.mixer .strip-name[aria-pressed="true"]').length`)) === 0);
 await key("x", "KeyX", 88);
 
 // ---- Unpack and delete, each undone --------------------------------------------------------------------

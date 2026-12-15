@@ -13,6 +13,7 @@ import { PresetBar } from "./PresetBar";
 import { Dialog } from "../components/Dialog";
 import "./mixer.css";
 import { LoudnessReadout } from "./LoudnessReadout";
+import { clickName, movingWith } from "./faderGroup";
 
 const MIN_DB = -60;
 const MAX_DB = 6;
@@ -63,6 +64,8 @@ function stripBoxes(root: HTMLElement): StripBox[] {
 export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [presetsFor, setPresetsFor] = useState<string | null>(null);
+  /** Strips whose faders move together (Ctrl+click their names). */
+  const [faderGroup, setFaderGroup] = useState<string[]>([]);
   // Built-in effects open Label's editor; third-party plugins open their own window, or come
   // back if they crashed.
   const onEdit = (p: PluginState) =>
@@ -155,7 +158,10 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
     <section className="mixer" aria-label="Mixer" ref={section} data-dragging={dragging || undefined}>
       <header className="mixer-bar">
         <span className="mixer-title">Mixer</span>
-        <span className="mixer-hint">Click an effect to edit it · drag to move it (Alt: copy) · double-click a fader or send for its default · X toggles the mixer</span>
+        <span className="mixer-hint">
+          Click an effect to edit it · drag to move it (Alt: copy) · Ctrl+click names to move faders together · double-click a fader or send for its
+          default · X toggles the mixer
+        </span>
         <button type="button" className="icon-button" aria-label="Close mixer (X)" title="Close (X)" onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />
@@ -173,6 +179,13 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
             buses={buses}
             inserts={insertProps}
             folderSize={track.kind === "folder" ? project.tracks.filter((t) => t.parent === track.id).length : 0}
+            grouped={faderGroup.includes(track.id)}
+            onNameClick={(additive) => setFaderGroup((g) => clickName(g, track.id, additive))}
+            moveWith={movingWith(
+              faderGroup,
+              track.id,
+              project.tracks.map((t) => t.id),
+            )}
           />
         ))}
         <div className="strips-fill" aria-hidden="true" />
@@ -198,7 +211,25 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   );
 }
 
-function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackState; buses: TrackState[]; inserts: InsertProps; folderSize?: number }) {
+function TrackStrip({
+  track,
+  buses,
+  inserts,
+  folderSize = 0,
+  grouped = false,
+  onNameClick,
+  moveWith = null,
+}: {
+  track: TrackState;
+  buses: TrackState[];
+  inserts: InsertProps;
+  folderSize?: number;
+  /** Selected to move with other faders (Ctrl+click on the name). */
+  grouped?: boolean;
+  onNameClick?: (additive: boolean) => void;
+  /** The faders this one's drag moves (itself included), or null when it moves alone. */
+  moveWith?: string[] | null;
+}) {
   // While playing, automated controls follow their curves.
   const liveVolume = useAutomatedValue(automatedLane(track, track.automation.volume));
   const livePan = useAutomatedValue(automatedLane(track, track.automation.pan));
@@ -206,10 +237,22 @@ function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackSta
   const isFolder = track.kind === "folder";
 
   return (
-    <div className="strip" data-kind={track.kind} data-in-folder={!!track.parent} style={{ "--track-colour": track.colour } as React.CSSProperties}>
-      <div className="strip-name" title={track.name}>
+    <div
+      className="strip"
+      data-kind={track.kind}
+      data-in-folder={!!track.parent}
+      data-grouped={grouped || undefined}
+      style={{ "--track-colour": track.colour } as React.CSSProperties}
+    >
+      <button
+        type="button"
+        className="strip-name"
+        aria-pressed={grouped}
+        title={`${track.name} (Ctrl+click to select faders that move together)`}
+        onClick={(e) => onNameClick?.(e.ctrlKey || e.metaKey)}
+      >
         {track.name}
-      </div>
+      </button>
 
       {isFolder ? (
         <>
@@ -284,7 +327,9 @@ function TrackStrip({ track, buses, inserts, folderSize = 0 }: { track: TrackSta
       <FaderWithMeter
         label={`Volume for ${track.name}`}
         db={liveVolume !== undefined ? faderToDb(liveVolume) : track.volumeDb}
-        onChange={(db, gesture) => send({ type: "track.setVolume", id: track.id, db, gesture })}
+        onChange={(db, gesture) =>
+          send(moveWith ? { type: "mixer.moveFaders", ids: moveWith, id: track.id, db, gesture } : { type: "track.setVolume", id: track.id, db, gesture })
+        }
         read={(t) => t.levels[track.id]}
       />
 
