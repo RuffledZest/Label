@@ -76,6 +76,19 @@ later; vocal pitch correction on recorded audio needs time-stretch and comes wit
    plugin (300 samples of latency) with an inverted dry copy: silent with the plugin in a helper,
    inside Label, and one of each on the two tracks (exported audio; playback uses the same
    compensation).
+   Figures (16 Dec 2026, Release build, i5-13450HX laptop, 16 threads, 16 GB; WASAPI at 96 kHz,
+   buffer 960 = 10 ms; 118 audio tracks, 78 Keys, 4 Reverb buses, 10 plugins in helpers):
+
+   | | Time per block (of 10 ms) | CPU | Slow blocks | Helper blocks late |
+   | --- | --- | --- | --- | --- |
+   | Stopped, 5 s | 2.1 ms mean, 5.1 ms longest | 32% | 0 | 0 |
+   | Playing, 30 s | 6.9 ms mean, 13.8 ms longest | 89% | 62 | 0 |
+
+   200 tracks play at the edge of this machine: about two blocks a second run late (WASAPI
+   counts no dropouts of its own). Not yet known: how much is 96 kHz (twice 48 kHz's work) and how
+   much the 78 synths; whether Tracktion spreads the graph over all 16 threads. Building the song
+   took 535 s, and one `project.state` (the whole song as the UI gets it) takes 3.6 s at 200
+   tracks: every edit's refresh would wait that long. Both are open.
 
 ## Questions, and the defaults used until decided
 

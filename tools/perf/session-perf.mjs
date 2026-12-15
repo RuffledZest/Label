@@ -19,7 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { connect, debugEnv, sleep } from "../../tests/e2e/cdp.mjs";
+import { connect, debugEnv, port, sleep } from "../../tests/e2e/cdp.mjs";
 import { appName, buildDir, defaultApp, fixturesDir, isRunning, kill, recoveryFolder } from "../../tests/e2e/platform.mjs";
 
 const args = process.argv.slice(2);
@@ -58,8 +58,23 @@ if (useRunning) {
     process.exit(2);
   }
   spawn(exe, [], { env: debugEnv, detached: true, stdio: "ignore" }).unref();
+  // A Release build's page can take ~10 s to appear on a cold start, longer than connect waits.
+  for (let t = 0; t < 60000; t += 500) {
+    try {
+      const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      if (pages.some((p) => p.type === "page" && p.url !== "about:blank")) break;
+    } catch {}
+    await sleep(500);
+  }
 }
-const app = await connect();
+let app;
+try {
+  app = await connect();
+} catch (e) {
+  console.error(e?.message ?? String(e));
+  if (!useRunning) kill(); // launched here: don't leave it open
+  process.exit(1);
+}
 const send = async (command) => {
   const reply = await app.send(command);
   if (reply?.ok === false) throw new Error(`${command.type}: ${reply.error}`);
