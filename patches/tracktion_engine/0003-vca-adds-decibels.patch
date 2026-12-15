@@ -1,0 +1,51 @@
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
+index 85a7fa9..b458b84 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
++++ b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
+@@ -178,8 +178,10 @@ void VolumeAndPanPlugin::deinitialise()
+ //==============================================================================
+ static float getParentVcaDb (Track& track, TimePosition time)
+ {
+-    float posOffset = 0.0f;
++    float total = 0.0f;
+ 
++    // VCAs add their levels in dB, as on a console: a VCA 6 dB down takes each of its tracks
++    // 6 dB down from wherever its fader sits.
+     for (FolderTrack::Ptr p = track.getParentFolderTrack(); p != nullptr; p = p->getParentFolderTrack())
+     {
+         float db = p->getVcaDb (time);
+@@ -187,11 +189,10 @@ static float getParentVcaDb (Track& track, TimePosition time)
+         if (db < -96.0f)
+             return -100.0f;
+ 
+-        posOffset += decibelsToVolumeFaderPosition (db)
+-                       - decibelsToVolumeFaderPosition (0.0f);
++        total += db;
+     }
+ 
+-    return volumeFaderPositionToDB (decibelsToVolumeFaderPosition (0) + posOffset);
++    return total;
+ }
+ 
+ float VolumeAndPanPlugin::getVCAPosDelta (TimePosition time)
+@@ -199,8 +200,18 @@ float VolumeAndPanPlugin::getVCAPosDelta (TimePosition time)
+     const std::scoped_lock sl (vcaTrackLock);
+ 
+     if (vcaTrack != nullptr)
+-        return decibelsToVolumeFaderPosition (getParentVcaDb (*vcaTrack, time))
+-                 - decibelsToVolumeFaderPosition (0.0f);
++    {
++        const auto vcaDb = getParentVcaDb (*vcaTrack, time);
++        const auto pos = getSliderPos();
++
++        if (vcaDb == 0.0f)
++            return 0.0f;
++
++        if (vcaDb <= -96.0f)
++            return -pos;
++
++        return decibelsToVolumeFaderPosition (volumeFaderPositionToDB (pos) + vcaDb) - pos;
++    }
+ 
+     return {};
+ }

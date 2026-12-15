@@ -208,6 +208,10 @@ namespace
             {
                 set (lane, "target", p == vp->panParam.get() ? "pan" : "volume");
             }
+            else if (dynamic_cast<te::VCAPlugin*> (plugin) != nullptr) // a VCA folder's fader
+            {
+                set (lane, "target", "volume");
+            }
             else if (dynamic_cast<ChannelInputPlugin*> (plugin) != nullptr)
             {
                 set (lane, "target", "trim");
@@ -313,11 +317,14 @@ namespace
         set (t, "mute", folder.isMuted (false));
         set (t, "solo", folder.isSolo (false));
 
+        if (auto* fader = folders::faderOf (folder))
+            set (t, "volumeDb", te::volumeFaderPositionToDB (automation::userValueOf (*fader)));
+
         if (auto* vp = folders::volumeOf (folder))
-        {
-            set (t, "volumeDb", te::volumeFaderPositionToDB (automation::userValueOf (*vp->volParam)));
             set (t, "pan", automation::userValueOf (*vp->panParam));
-        }
+
+        if (folders::isVca (folder))
+            set (t, "vca", true);
 
         if (folders::isCollapsed (folder))
             set (t, "collapsed", true);
@@ -846,11 +853,14 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 folder->setMute (flag (t, "mute", false));
                 folder->setSolo (flag (t, "solo", false));
 
+                if (flag (t, "vca", false))
+                    folders::setVca (*folder, true, nullptr);
+
+                if (auto* fader = folders::faderOf (*folder))
+                    fader->setParameter (te::decibelsToVolumeFaderPosition ((float) number (t, "volumeDb", 0.0)), juce::sendNotification);
+
                 if (auto* vp = folders::volumeOf (*folder))
-                {
-                    vp->setVolumeDb ((float) number (t, "volumeDb", 0.0));
                     vp->setPan ((float) number (t, "pan", 0.0));
-                }
 
                 folders::setCollapsed (*folder, flag (t, "collapsed", false));
 
@@ -858,7 +868,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 {
                     for (const auto& lane : *lanes)
                     {
-                        if (auto* param = laneParameter (lane, folders::volumeOf (*folder), nullptr, {}))
+                        auto* param = folders::isVca (*folder) ? (lane["target"].toString() == "volume" ? folders::faderOf (*folder) : nullptr)
+                                                               : laneParameter (lane, folders::volumeOf (*folder), nullptr, {});
+                        if (param != nullptr)
                         {
                             automation::setPoints (*param, lane["points"], nullptr);
 

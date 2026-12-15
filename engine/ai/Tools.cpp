@@ -69,7 +69,7 @@ namespace
     {
         return {
             { "get_song",
-              "Reads the song: tempo, time signature, and every track with its id, kind, mix settings, effects and clips (positions in beats). A track of kind \"folder\" holds the tracks whose in_folder is its id: they play through its volume, pan, mute and solo. Call this first, and again after changes when you need ids.",
+              "Reads the song: tempo, time signature, and every track with its id, kind, mix settings, effects and clips (positions in beats). A track of kind \"folder\" holds the tracks whose in_folder is its id: they play through its volume, pan, mute and solo (a folder with vca true doesn't mix them: its volume moves each of its tracks' volumes by as many dB, and it has no pan). Call this first, and again after changes when you need ids.",
               arguments ({}, {}) },
             { "get_notes",
               "Reads a MIDI or vocal clip's notes (pitch, start and length in beats from the clip's start, velocity, lyric).",
@@ -408,6 +408,10 @@ namespace
                 // mute and solo; a track in one names it.
                 if (t["parent"].isString())
                     track.getDynamicObject()->setProperty ("in_folder", t["parent"]);
+
+                // A VCA folder (mixing step 4): its volume moves its tracks' volumes; no pan.
+                if ((bool) t["vca"])
+                    track.getDynamicObject()->setProperty ("vca", true);
 
                 tracks.add (track);
             }
