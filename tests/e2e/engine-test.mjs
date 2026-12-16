@@ -88,5 +88,14 @@ check("…with how long they took, within what a block lasts", stats.meanMs > 0 
 check("…and the song's tracks, no plugins in helpers", stats.tracks === 2 && stats.helpers === 0 && stats.helperLateBlocks === 0
       && Number.isInteger(stats.slowBlocks) && (stats.driverDropouts === null || Number.isInteger(stats.driverDropouts)));
 
+// After an edit the UI gets the song once (Tracktion's own note of the change doesn't send it again).
+await sleep(1500);
+await app.evaluate(`window.__states = []; window.__JUCE__.backend.addEventListener("project.state", (s) => window.__states.push(s)); true`);
+const renamed = (await stateOf()).tracks[0];
+await app.send({ type: "track.rename", id: renamed.id, name: "Renamed Once" });
+await sleep(1500);
+const states = await app.evaluate(`JSON.stringify(window.__states.map((s) => s?.tracks?.[0]?.name ?? typeof s))`).then(JSON.parse);
+check("an edit sends the song to the UI once", states.length === 1 && states[0] === "Renamed Once", JSON.stringify(states));
+
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();
