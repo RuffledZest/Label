@@ -210,8 +210,8 @@ private:
     // State broadcasting + autosave
     void valueTreeChanged();
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
-    void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree& child) override       { noteTouched (parent, child); valueTreeChanged(); }
-    void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree& child, int) override { noteTouched (parent, child); valueTreeChanged(); }
+    void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree& child) override       { noteTouched (parent, {}, child); valueTreeChanged(); }
+    void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree& child, int) override { noteTouched (parent, {}, child); valueTreeChanged(); }
     void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override;
     void handleAsyncUpdate() override;
 
@@ -221,7 +221,9 @@ private:
     void triggerAsyncUpdate() { refreshAllTracks = true; juce::AsyncUpdater::triggerAsyncUpdate(); }
     /** A refresh for the song's own fields only ("Edited", canPaste): no track is described again. */
     void refreshSongFields() { juce::AsyncUpdater::triggerAsyncUpdate(); }
-    void noteTouched (const juce::ValueTree& where, const juce::ValueTree& child = {});
+    /** A refresh that describes this track again (state of its kept outside the edit's tree). */
+    void refreshTrack (te::EditItemID id) { touchedTracks.insert (id.toString()); juce::AsyncUpdater::triggerAsyncUpdate(); }
+    void noteTouched (const juce::ValueTree& where, const juce::Identifier& property = {}, const juce::ValueTree& child = {});
     /** The tracks the next refresh can take as last sent (by id), or nothing when it describes all. */
     std::optional<std::map<juce::String, juce::var>> takeRefreshScope();
     /** LABEL_REFRESH_CHECK_FILE (the e2e tests): describes every track as well and writes each
@@ -229,6 +231,9 @@ private:
     void checkRefresh (const juce::var& state);
     bool refreshAllTracks = true;
     std::set<juce::String> touchedTracks;
+    /** Tracks described again in every refresh, touched or not, as what they show can change
+        outside the edit's tree (describeTrack says which). */
+    std::set<juce::String> volatileTracks;
     juce::File refreshCheckFile;
     struct RefreshCounts { juce::int64 refreshes = 0, partial = 0, tracksDescribed = 0, mismatches = 0; } refreshCounts;
 

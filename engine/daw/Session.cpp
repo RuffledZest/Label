@@ -3421,6 +3421,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             stopTransport();
             bouncing = true;
             freezing = track->itemID;
+            refreshTrack (track->itemID); // "freezing" shows (it isn't in the edit's tree)
 
             const auto range = bounce::rangeOf (*track);
             auto folder = freeze::folderIn (project->getBundle());
@@ -3438,7 +3439,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart(), song = &edit] (juce::var result)
             {
                 bouncing = false;
-                freezing.reset();
+                if (freezing.has_value())
+                    refreshTrack (*std::exchange (freezing, std::nullopt));
 
                 if (project == nullptr || &project->getEdit() != song)
                     return reply (fail ("The song was closed before the freeze finished."));
@@ -5492,6 +5494,39 @@ juce::var Session::describeTrack (te::Track& listed)
     description.getDynamicObject()->setProperty ("automation", automation::describe (*track));
     auto* parent = folders::folderOf (*track);
     description.getDynamicObject()->setProperty ("parent", parent != nullptr ? juce::var (idOf (*parent)) : juce::var());
+
+    // Described again in every refresh while what it shows can change outside the edit's tree:
+    // a file missing or its peaks still coming (the peak job, a file put back), a vocal track
+    // (render status, voice errors), a plugin in a helper (values moved in its own window, a
+    // crash), a freeze rendering.
+    const auto changesOnItsOwn = [&]
+    {
+        const auto settling = [] (const juce::var& clip) { return (bool) clip["missing"] || ! (bool) clip["peaks"]["ready"]; };
+        for (const auto& clip : clips)
+        {
+            if (clip["kind"].toString() == "audio" && settling (clip))
+                return true;
+            if (const auto* folderTakes = clip["takes"].getArray())
+                for (const auto& take : *folderTakes)
+                    if (take.isObject() && take.hasProperty ("peaks") && settling (take))
+                        return true;
+        }
+
+        if (vocals::isVocal (*track) || (freezing.has_value() && *freezing == track->itemID))
+            return true;
+
+        for (auto* plugin : track->pluginList)
+            if (dynamic_cast<te::ExternalPlugin*> (plugin) != nullptr)
+                return true;
+
+        return false;
+    };
+
+    if (changesOnItsOwn())
+        volatileTracks.insert (idOf (*track));
+    else
+        volatileTracks.erase (idOf (*track));
+
     return description;
 }
 
@@ -5672,20 +5707,39 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
     if (property == te::IDs::lastSignificantChange && tree.hasType (te::IDs::EDIT))
         return;
 
-    noteTouched (tree);
+    noteTouched (tree, property);
     valueTreeChanged();
 }
 
-void Session::noteTouched (const juce::ValueTree& where, const juce::ValueTree& child)
+void Session::noteTouched (const juce::ValueTree& where, const juce::Identifier& property, const juce::ValueTree& child)
 {
     const auto isTrack = [] (const juce::ValueTree& t) { return t.hasType (te::IDs::TRACK) || t.hasType (te::IDs::FOLDERTRACK); };
 
+    // Routing: what feeds what (sends and their buses, sidechain keys, a track's output) shows on
+    // other tracks too (a send's bus, the tracks each Compressor can be keyed from).
+    const auto isRouting = [] (const juce::ValueTree& t)
+    {
+        if (t.hasType (te::IDs::OUTPUTDEVICES))
+            return true;
+        if (! t.hasType (te::IDs::PLUGIN))
+            return false;
+        const auto type = t[te::IDs::type].toString();
+        return type == te::AuxSendPlugin::xmlTypeName || type == te::AuxReturnPlugin::xmlTypeName;
+    };
+
     // A track added, removed or moved (into a folder too) changes the list and the tracks' "parent".
-    if (refreshAllTracks || (child.isValid() && isTrack (child)))
+    if (refreshAllTracks || (child.isValid() && (isTrack (child) || isRouting (child))) || property == te::IDs::sidechainSourceID)
     {
         refreshAllTracks = true;
         return;
     }
+
+    for (auto t = where; t.isValid(); t = t.getParent())
+        if (isRouting (t))
+        {
+            refreshAllTracks = true;
+            return;
+        }
 
     // Inside a track (its clips, plugins, curves): that track, the nearest one (a folder holds its
     // tracks). Anywhere else (tempo, markers, the master's plugins): every track, as clip times
@@ -5711,7 +5765,7 @@ std::optional<std::map<juce::String, juce::var>> Session::takeRefreshScope()
 
     std::map<juce::String, juce::var> keep;
     for (const auto& sent : sentTracks)
-        if (! touched.contains (sent.id))
+        if (! touched.contains (sent.id) && ! volatileTracks.contains (sent.id))
             keep.emplace (sent.id, sent.description);
 
     ++refreshCounts.partial;
