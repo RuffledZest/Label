@@ -137,9 +137,10 @@ namespace
 }
 
 //==============================================================================
-Session::Session (DawEngine& d, Emit e)
+Session::Session (DawEngine& d, Emit e, EmitJson j)
     : daw (d),
       emit (std::move (e)),
+      emitJson (std::move (j)),
       peaks (d.getEngine().getAudioFileFormatManager().readFormatManager)
 {
     pendingRecovery = recovery::find();
@@ -5657,13 +5658,16 @@ void Session::handleAsyncUpdate()
     const auto state = snapshot();
     const auto text = juce::JSON::toString (state, true);
 
-    // Sent as the state, not as the text above: JUCE escapes an event's JSON with String::replace,
-    // which copies the whole text for each backslash, and a 2 MB song sent as one string has one
-    // per quote (it hung for minutes). Reusing the text needs an escape of our own (later).
+    // Sent as the text above (Bridge::emitJson escapes it in one pass): JUCE's own emit would
+    // write the whole song again and escape it with String::replace, which copies the text once
+    // per backslash (a large part of each refresh in a 200-track song).
     if (text != lastSnapshotText)
     {
         lastSnapshotText = text;
-        emit ("project.state", state);
+        if (emitJson)
+            emitJson ("project.state", text);
+        else
+            emit ("project.state", state);
     }
 }
 

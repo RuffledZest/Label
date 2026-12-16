@@ -36,6 +36,10 @@ public:
 
     void emit (const juce::Identifier& event, const juce::var& payload);
 
+    /** The same, for a payload that is already JSON text (the song's state): sent as it is,
+        escaped in one pass (bridge/EventScript.h). The page gets the same object as from emit. */
+    void emitJson (const juce::Identifier& event, const juce::String& json);
+
     /** Called when the UI reports that its first render is done. */
     std::function<void()> onUiReady;
 

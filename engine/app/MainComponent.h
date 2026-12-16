@@ -37,7 +37,9 @@ private:
     DawEngine daw;
     EmbeddedUI embeddedUI;
     Bridge bridge { daw };
-    Session session { daw, [this] (const juce::Identifier& event, const juce::var& payload) { bridge.emit (event, payload); } };
+    Session session { daw,
+                      [this] (const juce::Identifier& event, const juce::var& payload) { bridge.emit (event, payload); },
+                      [this] (const juce::Identifier& event, const juce::String& json) { bridge.emitJson (event, json); } };
     std::unique_ptr<juce::WebBrowserComponent> webView;
 
     /** Launch without a white flash. Two things paint white while WebView2 starts:

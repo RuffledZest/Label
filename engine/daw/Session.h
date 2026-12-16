@@ -39,8 +39,10 @@ class Session final : private juce::ValueTree::Listener,
 public:
     using Reply = std::function<void (juce::var)>;
     using Emit = std::function<void (const juce::Identifier& event, const juce::var& payload)>;
+    /** An event whose payload is already JSON text (the song's state, made once per refresh). */
+    using EmitJson = std::function<void (const juce::Identifier& event, const juce::String& json)>;
 
-    Session (DawEngine&, Emit);
+    Session (DawEngine&, Emit, EmitJson = {});
     ~Session() override;
 
     /** Handles one "project.* / transport.* / track.* / clip.* / edit.* / tempo.*" command.
@@ -289,6 +291,7 @@ private:
 
     DawEngine& daw;
     Emit emit;
+    EmitJson emitJson;
     PeakCache peaks;
     std::unique_ptr<Project> project;
     std::optional<recovery::Snapshot> pendingRecovery;

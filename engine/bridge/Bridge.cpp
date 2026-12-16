@@ -1,4 +1,5 @@
 #include "bridge/Bridge.h"
+#include "bridge/EventScript.h"
 #include "bridge/Links.h"
 
 #ifndef LABEL_PRODUCT_REPOSITORY
@@ -76,6 +77,13 @@ void Bridge::emit (const juce::Identifier& event, const juce::var& payload)
 {
     if (webView != nullptr)
         webView->emitEventIfBrowserIsVisible (event, payload);
+}
+
+void Bridge::emitJson (const juce::Identifier& event, const juce::String& json)
+{
+    // As emitEventIfBrowserIsVisible: nothing while the window keeps its WebView hidden.
+    if (webView != nullptr && webView->isVisible())
+        webView->evaluateJavascript (bridge::eventScript (event.toString(), json));
 }
 
 void Bridge::handle (const juce::var& command, std::function<void (juce::var)> reply)
