@@ -41,7 +41,8 @@ async function connectCdp(atPort, avoid, loaded) {
   // again rather than wait for it forever.
   for (let attempt = 0; attempt < 5 && !ws; attempt++) {
     pages = [];
-    for (let i = 0; i < 40 && !pages.some(usable); i++) {
+    // Up to 30 s: a suite that starts its own Label right after a long run can wait that long.
+    for (let i = 0; i < 120 && !pages.some(usable); i++) {
       try { pages = await (await fetch(`http://127.0.0.1:${atPort}/json`)).json(); } catch {}
       if (!pages.some(usable)) await new Promise((r) => setTimeout(r, 250));
     }

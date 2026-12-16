@@ -154,22 +154,47 @@ function run(suite) {
   return !timedOut;
 }
 
+/** Whether Label's page answers on the test port within `ms` (then a moment for it to settle). */
+async function pageAnswers(ms) {
+  if (useHook) { await sleep(8000); return true; } // the page connects out to the hook: nothing to ask
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) {
+    try {
+      const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      if (pages.some((p) => p.type === "page" && p.url !== "about:blank")) {
+        await sleep(2000);
+        return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
+/** Starts the shared Label and waits until its page answers. A fixed 8 s wasn't always enough: the
+    first suite found no page on a busy PC, or when the new Label handed over to one still closing
+    (Label is single-instance). Not up after a minute: it's ended and started once more. */
+async function launch() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    spawn(exe, [], { env: debugEnv, detached: true, stdio: "ignore" }).unref();
+    if (await pageAnswers(60000)) return;
+    console.log(`(Label's page didn't answer on port ${port} within a minute: starting it again)`);
+    kill();
+    await sleep(2000);
+  }
+}
+
 /** A fresh shared Label, after a suite that timed out left it in an unknown state. */
 async function relaunch() {
   kill();
   await sleep(1000);
   fs.rmSync(recovery, { recursive: true, force: true });
-  spawn(exe, [], { env: debugEnv, detached: true, stdio: "ignore" }).unref();
-  await sleep(8000);
+  await launch();
 }
 
-const env = debugEnv;
 if (shared.some((s) => !isDone(name(s)))) {
   pauseIfAsked();
   kill();
   await sleep(1000);
-  spawn(exe, [], { env, detached: true, stdio: "ignore" }).unref();
-  await sleep(8000);
+  await launch();
 }
 for (const suite of shared)
   if (!run(suite)) await relaunch();
