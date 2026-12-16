@@ -1,0 +1,85 @@
+diff --git a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
+index 26fd3d15d2e..9babd4248bd 100644
+--- a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
++++ b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
+@@ -907,7 +907,8 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+     SignalsmithStretcher (double sourceSampleRate, int samplesPerBlock, int numChannels_,
+                           TimeStretcher::Mode mode, bool realtime)
+         : numChannels (numChannels_),
+-          samplesPerOutputBuffer (samplesPerBlock)
++          samplesPerOutputBuffer (samplesPerBlock),
++          primeOnFirstBlock (! realtime)
+     {
+         CRASH_TRACER
+ 
+@@ -925,6 +926,7 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+     {
+         stretch.reset();
+         hasDoneFinalBlock = false;
++        primed = false;
+     }
+ 
+     bool setSpeedAndPitch (float speedRatio_, float semitonesUp) override
+@@ -936,17 +938,34 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+ 
+     int getFramesNeeded() const override
+     {
+-        return juce::roundToInt (samplesPerOutputBuffer / speedRatio);
++        return juce::roundToInt (samplesPerOutputBuffer / speedRatio) + primingFrames();
+     }
+ 
+     int getMaxFramesNeeded() const override
+     {
+-        return stretch.inputLatency() + stretch.outputLatency();
++        return std::max (stretch.inputLatency() + stretch.outputLatency(), getFramesNeeded());
+     }
+ 
+     int processData (const float* const* inChannels, int numSamples, float* const* outChannels) override
+     {
+         CRASH_TRACER
++
++        // Offline (rendering a clip's stretched proxy, say), nothing drops the stretcher's
++        // latency: prime it with the first block's extra input so its output starts with the
++        // input's first sample, not inputLatency + outputLatency samples later.
++        if (const auto priming = primingFrames(); priming > 0)
++        {
++            primed = true;
++            stretch.outputSeek (inChannels, priming);
++
++            const float* rest[maxChannels] = {};
++            for (int c = 0; c < std::min (numChannels, maxChannels); ++c)
++                rest[c] = inChannels[c] + priming;
++
++            stretch.process (rest, numSamples - priming, outChannels, samplesPerOutputBuffer);
++            return samplesPerOutputBuffer;
++        }
++
+         stretch.process (inChannels, numSamples, outChannels, samplesPerOutputBuffer);
+         return samplesPerOutputBuffer;
+     }
+@@ -963,15 +982,24 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+ 
+     int getLatencySamples() const override
+     {
+-        return stretch.inputLatency() + stretch.outputLatency();
++        return primeOnFirstBlock ? 0 : stretch.inputLatency() + stretch.outputLatency();
+     }
+ 
+ private:
++    static constexpr int maxChannels = 32;
+     signalsmith::stretch::SignalsmithStretch<float> stretch;
+     int numChannels = 0;
+     const int samplesPerOutputBuffer;
+     float speedRatio = 1.0f;
+     bool hasDoneFinalBlock = false;
++    const bool primeOnFirstBlock;
++    bool primed = false;
++
++    int primingFrames() const
++    {
++        // Signalsmith's playback rate is input over output; speedRatio is output over input.
++        return primeOnFirstBlock && ! primed ? stretch.outputSeekLength (1.0f / speedRatio) : 0;
++    }
+ 
+     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SignalsmithStretcher)
+ };
