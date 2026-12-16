@@ -292,3 +292,24 @@ TEST_CASE ("an export lines an effect's latency up from the first sample")
     CHECK (sameness (expected, saturated) > 40.0);
     CHECK (biggestStep (saturated) < 0.05f);
 }
+
+TEST_CASE ("pitch shift: an octave up moves a tone to twice its frequency, 0 leaves it")
+{
+    // A 220 Hz sine through Pitch Shift (Tracktion's, on the time-stretcher Label builds in).
+    EffectSong up ("pitch");
+    up.set ("semitones up", 12.0f);
+    const auto shifted = up.render();
+    const auto at220 = toneDb (shifted, 220.0, 0.5, 1.5);
+    const auto at440 = toneDb (shifted, 440.0, 0.5, 1.5);
+    MESSAGE ("pitch +12: 220 Hz " << at220 << " dB, 440 Hz " << at440 << " dB");
+    CHECK (at440 > at220 + 20.0);
+    CHECK (rmsDb (shifted, 0.5, 1.5) > -20.0); // still about as loud (the sine is -9 dB RMS)
+
+    EffectSong level ("pitch");
+    const auto same = level.render();
+    CHECK (toneDb (same, 220.0, 0.5, 1.5) > toneDb (same, 440.0, 0.5, 1.5) + 20.0);
+
+    // A song saved with Pitch Shift before the stretcher was built in plays with it now: the
+    // plugin keeps no stretch mode of its own unless one was chosen.
+    CHECK_FALSE (up.effect->state.hasProperty (te::IDs::mode));
+}
