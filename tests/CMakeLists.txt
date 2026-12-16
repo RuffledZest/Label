@@ -94,6 +94,9 @@ target_compile_definitions(LabelTests PRIVATE
     JUCE_USE_LAME_AUDIO_FORMAT=1
     TRACKTION_ENABLE_LIBLAME=1
     JUCE_USE_MP3AUDIOFORMAT=1
+    # Time-stretch and pitch-shift: Signalsmith Stretch (MIT, header-only, bundled with Tracktion).
+    # Without a stretcher Tracktion's Pitch Shift passes audio through unchanged.
+    TRACKTION_ENABLE_TIMESTRETCH_SIGNALSMITH=1
     LABEL_TEST_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/fixtures"
     LABEL_MISBEHAVING_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/misbehaving-plugins"
     LABEL_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"

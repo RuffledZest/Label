@@ -235,6 +235,9 @@ target_compile_definitions(LabelApp PRIVATE
     JUCE_USE_LAME_AUDIO_FORMAT=1
     TRACKTION_ENABLE_LIBLAME=1
     JUCE_USE_MP3AUDIOFORMAT=1
+    # Time-stretch and pitch-shift: Signalsmith Stretch (MIT, header-only, bundled with Tracktion).
+    # Without a stretcher Tracktion's Pitch Shift passes audio through unchanged.
+    TRACKTION_ENABLE_TIMESTRETCH_SIGNALSMITH=1
     # ASIO (Windows): Steinberg's SDK headers ship with JUCE (juce_audio_devices/native/asio),
     # used under their GPLv3 option, which fits Label's AGPLv3 (THIRD_PARTY.md).
     JUCE_ASIO=1)
