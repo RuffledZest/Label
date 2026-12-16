@@ -42,7 +42,7 @@ public:
     /** An event whose payload is already JSON text (the song's state, made once per refresh). */
     using EmitJson = std::function<void (const juce::Identifier& event, const juce::String& json)>;
 
-    Session (DawEngine&, Emit, EmitJson = {});
+    Session (DawEngine&, Emit, EmitJson);
     ~Session() override;
 
     /** Handles one "project.* / transport.* / track.* / clip.* / edit.* / tempo.*" command.
@@ -215,6 +215,8 @@ private:
     // "Edited" in each refresh (dirtyForRefresh), and the check that runs just after one in a big
     // song (checkDirtyLater).
     std::optional<bool> dirtyForRefresh();
+    void sendState (juce::var state);
+    void forgetSentState();
     bool checkDirty();
     void checkDirtyLater();
     /** Writes the recovery snapshot if the song has unsaved changes (or always, with force:
@@ -349,7 +351,13 @@ private:
     std::map<juce::String, std::map<juce::String, juce::String>> voiceErrors; // track id -> voice path -> why it can't sing
     juce::File bundleToDeleteOnExit;
 
-    juce::String lastSnapshotText, lastRecoveryText;
+    juce::String lastRecoveryText;
+
+    // What the window was last sent (sendState): the song's own fields and each track (id, JSON
+    // text) as text, and the send's number.
+    juce::String sentTop;
+    std::vector<std::pair<juce::String, juce::String>> sentTracks;
+    int sentSeq = 0;
 
     // Whether the song has unsaved changes, as last worked out (checkDirty), for the saved copy
     // it was compared with (Project::getSavedCount), and how long that took.

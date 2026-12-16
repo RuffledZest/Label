@@ -320,7 +320,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
         emit ("ai.chat", object ({}));
     }
 
-    lastSnapshotText.clear();
+    forgetSentState();
     lastRecoveryText.clear();
     triggerAsyncUpdate();
     return ok();
@@ -1386,6 +1386,16 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // ---- Project -----------------------------------------------------------
     if (type == "project.state")      return reply (ok ({ { "state", snapshot() } }));
+
+    // The window missed a send (or has none yet): the whole song goes to it again as a numbered
+    // "project.state" event, which the patches after it follow (sendState). Not in the reply: a
+    // reply's snapshot could hold changes the next patch wouldn't carry.
+    if (type == "project.resend")
+    {
+        forgetSentState();
+        sendState (snapshot (dirtyForRefresh()));
+        return reply (ok());
+    }
     if (type == "project.recover")    return reply (recover ((bool) c["restore"]));
 
     if (type == "project.new" || type == "project.open")
@@ -4404,7 +4414,7 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
         rememberFolder (project->getBundle());
         recovery::clear();
         lastRecoveryText.clear();
-        lastSnapshotText.clear();
+        forgetSentState();
         triggerAsyncUpdate();
         reply (ok());
 
@@ -5662,20 +5672,70 @@ void Session::handleAsyncUpdate()
     if (std::exchange (clearHistoryWhenSettled, false))
         (void) project->forgetHistory();
 
-    const auto state = snapshot (dirtyForRefresh());
-    const auto text = juce::JSON::toString (state, true);
+    sendState (snapshot (dirtyForRefresh()));
+}
 
-    // Sent as the text above (Bridge::emitJson escapes it in one pass): JUCE's own emit would
-    // write the whole song again and escape it with String::replace, which copies the text once
-    // per backslash (a large part of each refresh in a 200-track song).
-    if (text != lastSnapshotText)
+void Session::sendState (juce::var state)
+{
+    // The song's own fields, and each track, as JSON text. The window gets only what changed since
+    // the last send: the song's own fields (small) and the tracks whose text differs, as
+    // "project.patch". The whole song goes as "project.state" the first time, after an open or
+    // Save As, and when tracks were added, removed or reordered. In a 200-track song the whole
+    // song is ~2 MB, and an edit usually changes one track.
+    // Sent as text made here (Bridge::emitJson escapes it in one pass): JUCE's own emit would
+    // write it again and escape it with String::replace, which copies the text once per backslash.
+    const auto tracks = state["tracks"];
+    if (auto* o = state.getDynamicObject())
+        o->removeProperty ("tracks");
+
+    const auto top = juce::JSON::toString (state, true);
+    std::vector<std::pair<juce::String, juce::String>> texts;
+    if (const auto* list = tracks.getArray())
+        for (const auto& track : *list)
+            texts.emplace_back (track["id"].toString(), juce::JSON::toString (track, true));
+
+    const auto sameTracks = ! sentTop.isEmpty() && texts.size() == sentTracks.size()
+                            && std::equal (texts.begin(), texts.end(), sentTracks.begin(),
+                                           [] (const auto& a, const auto& b) { return a.first == b.first; });
+
+    juce::StringArray changed;
+    if (sameTracks)
     {
-        lastSnapshotText = text;
-        if (emitJson)
-            emitJson ("project.state", text);
-        else
-            emit ("project.state", state);
+        for (size_t i = 0; i < texts.size(); ++i)
+            if (texts[i].second != sentTracks[i].second)
+                changed.add (texts[i].second);
+
+        if (changed.isEmpty() && top == sentTop)
+            return; // nothing new (e.g. Tracktion rewrote a value with the same one)
     }
+
+    // {...the song's fields, "seq": n, "base": n - 1, "changed": [tracks]} or {..., "seq": n, "tracks": [all]}.
+    // seq numbers the sends; a patch names the one it follows, so the window can tell it missed one.
+    const auto seq = ++sentSeq;
+    auto text = top.dropLastCharacters (1);
+    text << (top.length() > 2 ? "," : "") << "\"seq\":" << seq;
+
+    if (sameTracks)
+    {
+        text << ",\"base\":" << (seq - 1) << ",\"changed\":[" << changed.joinIntoString (",") << "]}";
+    }
+    else
+    {
+        juce::StringArray all;
+        for (const auto& [id, json] : texts)
+            all.add (json);
+        text << ",\"tracks\":[" << all.joinIntoString (",") << "]}";
+    }
+
+    sentTop = top;
+    sentTracks = std::move (texts);
+    emitJson (sameTracks ? "project.patch" : "project.state", text);
+}
+
+void Session::forgetSentState()
+{
+    sentTop.clear();
+    sentTracks.clear();
 }
 
 std::optional<bool> Session::dirtyForRefresh()
