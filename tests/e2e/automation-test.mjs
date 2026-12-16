@@ -273,6 +273,33 @@ s = await state();
 check("the master's lane and curve come back when the song opens",
   s.master.automation.lanes.some((l) => l.shown && l.points.length === 6));
 
+// An effect's curve playing: Tracktion writes each value it plays into the effect's settings, which
+// sends no refresh of its own. A refresh while it plays (copying a clip refreshes what can be
+// pasted) describes the track once; the curve's writes don't set off more (they refreshed about
+// ten times a second until the transport stopped).
+{
+  s = await state();
+  const trackId = s.tracks[0].id;
+  await app.send({ type: "plugin.add", target: trackId, effect: "eq" });
+  s = await state();
+  const eq = s.tracks[0].plugins.find((p) => p.type !== "4osc" && !p.instrument);
+  const param = eq?.params?.[0];
+  const curve = await app.send({ type: "automation.setPoints", key: `${eq?.id}/${param?.id}`,
+    points: [0, param?.min ?? 0, 0, 4, param?.max ?? 1, 0] });
+  check("an effect's parameter gets a curve", curve.ok && !!param, JSON.stringify({ effect: eq?.type, param: param?.id }));
+  const clipId = s.tracks[0].clips[0]?.id;
+  await app.send({ type: "transport.seek", time: 0 });
+  await app.send({ type: "transport.play" });
+  await sleep(300);
+  await app.send({ type: "clip.copy", ids: [clipId] });
+  await sleep(300);
+  const before = (await app.send({ type: "audio.stats" })).refresh?.count;
+  await sleep(2000);
+  const during = (await app.send({ type: "audio.stats" })).refresh?.count - before;
+  await app.send({ type: "transport.stop" });
+  check("a refresh while an effect's curve plays doesn't set off more", during <= 2, `${during} refreshes in 2 s`);
+}
+
 if ((await box(`document.querySelector(".mixer")`)) !== null) await key("x", "KeyX", 88);
 await app.send({ type: "project.new", discardChanges: true });
 app.close();
