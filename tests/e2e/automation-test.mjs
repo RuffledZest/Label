@@ -178,9 +178,17 @@ fs.rmSync(song, { recursive: true, force: true });
 check("Save As", (await app.send({ type: "project.saveAs", path: song })).ok);
 await app.send({ type: "transport.seek", time: 0 });
 await app.send({ type: "transport.play" });
-await sleep(2500);
+await sleep(300);
+// A refresh while the curve plays (copying a clip refreshes what can be pasted) describes the
+// played track once; the curve's own moves don't set off more (they refreshed ~10 times a second).
+await app.send({ type: "clip.copy", ids: [c.id] });
+await sleep(200);
+const refreshesBefore = (await app.send({ type: "audio.stats" })).refresh?.count;
+await sleep(2000);
+const refreshesWhilePlaying = (await app.send({ type: "audio.stats" })).refresh?.count - refreshesBefore;
 await app.send({ type: "transport.stop" });
 await sleep(800);
+check("a refresh while playing automation doesn't set off more", refreshesWhilePlaying <= 2, `${refreshesWhilePlaying} refreshes in 2 s`);
 s = await state();
 check("playing automation leaves the song saved", s.dirty === false);
 

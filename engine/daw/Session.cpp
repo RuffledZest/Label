@@ -151,6 +151,11 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     if (const auto ms = juce::SystemStats::getEnvironmentVariable ("LABEL_DIRTY_CHECK_INLINE_MS", {}); ms.containsOnly ("0123456789.") && ms.isNotEmpty())
         inlineDirtyCheckMs = ms.getDoubleValue();
 
+    // The e2e tests set this: each refresh that describes only the touched tracks is checked
+    // against describing them all, and any difference is written to this file.
+    if (const auto path = juce::SystemStats::getEnvironmentVariable ("LABEL_REFRESH_CHECK_FILE", {}); juce::File::isAbsolutePath (path))
+        refreshCheckFile = juce::File (path);
+
     // MIDI keyboards: Tracktion lists its MIDI inputs only after a rescan (daw/MidiInput.h).
     midiinput::prepare (d.getEngine());
     applyMidiRecordingMode();
@@ -2038,6 +2043,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                             { "tracks", te::getAudioTracks (edit).size() },
                             { "helpers", (int) helpers.size() },
                             { "helperLateBlocks", late },
+                            // Window refreshes: how many, how many described only the tracks
+                            // touched since the last one, the tracks described, and (in the e2e
+                            // tests' check) partial ones that differed from describing them all.
+                            { "refresh", object ({ { "count", refreshCounts.refreshes }, { "partial", refreshCounts.partial },
+                                                   { "tracksDescribed", refreshCounts.tracksDescribed },
+                                                   { "mismatches", refreshCounts.mismatches } }) },
                             { "lateHelpers", lateHelpers } }));
     }
 
@@ -3410,6 +3421,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             stopTransport();
             bouncing = true;
             freezing = track->itemID;
+            refreshTrack (track->itemID); // "freezing" shows (it isn't in the edit's tree)
 
             const auto range = bounce::rangeOf (*track);
             auto folder = freeze::folderIn (project->getBundle());
@@ -3427,7 +3439,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart(), song = &edit] (juce::var result)
             {
                 bouncing = false;
-                freezing.reset();
+                if (freezing.has_value())
+                    refreshTrack (*std::exchange (freezing, std::nullopt));
 
                 if (project == nullptr || &project->getEdit() != song)
                     return reply (fail ("The song was closed before the freeze finished."));
@@ -3704,7 +3717,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
             copyToClipboard (clips, folders, type == "clip.cut");
             ripple::closeGaps (gone, &undo());
-            triggerAsyncUpdate(); // canPaste changed
+            refreshSongFields(); // canPaste changed
             return reply (ok());
         }
 
@@ -5237,258 +5250,273 @@ void Session::chooseVoice (std::function<juce::var (const juce::File&)> apply, R
 }
 
 //==============================================================================
-juce::var Session::snapshot (std::optional<bool> dirty)
+juce::var Session::describeTrack (te::Track& listed)
+{
+    auto& edit = project->getEdit();
+
+    if (auto* folder = dynamic_cast<te::FolderTrack*> (&listed))
+    {
+        auto* vp = folders::volumeOf (*folder);
+        return object ({ { "id", idOf (*folder) },
+                       { "kind", "folder" },
+                       { "parent", juce::var() },
+                       { "collapsed", folders::isCollapsed (*folder) },
+                       { "plugins", juce::Array<juce::var>() },
+                       { "sends", juce::Array<juce::var>() },
+                       { "name", folders::nameOf (*folder) },
+                       { "colour", trackorder::colourOf (*folder) },
+                       { "mute", folder->isMuted (false) },
+                       { "solo", folder->isSolo (false) },
+                       { "volumeDb", folders::volumeDbOf (*folder) },
+                       { "pan", vp != nullptr ? vp->getPan() : 0.0f },
+                       { "vca", folders::isVca (*folder) },
+                       { "clips", juce::Array<juce::var>() },
+                       { "automation", automation::describeFolder (*folder) } });
+    }
+
+    auto* track = dynamic_cast<te::AudioTrack*> (&listed);
+    if (track == nullptr)
+        return {};
+
+    juce::Array<juce::var> clips;
+    juce::StringArray folderIds;
+
+    // A take folder shows as one clip, with its takes and comp for the Takes editor.
+    for (const auto& folder : takes::foldersOf (*track))
+    {
+        folderIds.add (folder.id);
+        juce::Array<juce::var> folderTakes, comp;
+        bool missing = false;
+
+        for (const auto& take : folder.takes)
+        {
+            bool ready = false;
+            const auto key = peaks.request (take.file, project->getCacheFolder(), ready);
+            const auto gone = ! take.file.existsAsFile();
+            missing = missing || gone;
+            folderTakes.add (object ({ { "id", take.id }, { "name", take.name }, { "start", take.start }, { "end", take.end },
+                                       { "offset", take.offset }, { "missing", gone },
+                                       { "peaks", object ({ { "key", key }, { "ready", ready } }) } }));
+        }
+
+        for (const auto& segment : folder.comp)
+            comp.add (object ({ { "start", segment.start }, { "end", segment.end }, { "take", segment.take } }));
+
+        const auto extent = folder.extent();
+        clips.add (object ({ { "id", folder.id },
+                             { "kind", "takes" },
+                             { "name", folder.name },
+                             { "start", folder.start },
+                             { "length", folder.end - folder.start },
+                             { "offset", folder.start - extent.getStart() },
+                             { "sourceLength", extent.getLength() },
+                             { "missing", missing },
+                             { "takes", folderTakes },
+                             { "comp", comp } }));
+    }
+
+    for (auto* clip : track->getClips())
+    {
+        if (folderIds.contains (takes::folderIdOf (*clip)))
+            continue;
+
+        if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+        {
+            const auto pos = midi->getPosition();
+            juce::Array<juce::var> notes;
+
+            const auto vocal = vocals::isVocal (*track);
+
+            for (auto* note : midi->getSequence().getNotes())
+            {
+                auto n = object ({ { "pitch", note->getNoteNumber() },
+                                   { "start", note->getStartBeat().inBeats() },
+                                   { "length", note->getLengthBeats().inBeats() },
+                                   { "velocity", note->getVelocity() } });
+
+                if (vocal)
+                {
+                    n.getDynamicObject()->setProperty ("lyric", vocals::lyricOf (*note));
+
+                    const auto e = vocals::expressionOf (*note);
+                    const std::pair<const char*, float> fields[] { { "vibratoDepth", e.vibratoDepth }, { "vibratoRate", e.vibratoRate },
+                                                                   { "vibratoDelay", e.vibratoDelay }, { "glide", e.glide } };
+                    for (const auto& [name, value] : fields)
+                        if (value >= 0)
+                            n.getDynamicObject()->setProperty (name, value);
+
+                    vocal::writeSoundEdits (vocals::soundEditsOf (*note), *n.getDynamicObject());
+                }
+
+                notes.add (n);
+            }
+
+            auto description = object ({ { "id", idOf (*midi) },
+                                         { "kind", "midi" },
+                                         { "name", midi->getName() },
+                                         { "start", pos.getStart().inSeconds() },
+                                         { "length", pos.getLength().inSeconds() },
+                                         { "offset", pos.getOffset().inSeconds() },
+                                         { "notes", notes } });
+
+            // Controller lanes (CCs, pitch bend), when the clip has any.
+            if (const auto lanes = controllers::toJson (*midi); ! lanes.isVoid())
+                description.getDynamicObject()->setProperty ("controllers", lanes);
+
+            // Takes (loop-recorded passes): how many, and which one plays.
+            if (const auto takes = miditakes::summaryOf (*midi); takes.count > 1)
+                description.getDynamicObject()->setProperty ("takes", object ({ { "count", takes.count }, { "current", takes.current } }));
+
+            if (vocal)
+            {
+                auto curves = object ({});
+
+                for (int p = 0; p < (int) vocal::Param::count; ++p)
+                {
+                    juce::Array<juce::var> flat;
+                    for (const auto& [beat, value] : vocals::curveOf (*midi, (vocal::Param) p))
+                    {
+                        flat.add (beat);
+                        flat.add (value);
+                    }
+
+                    curves.getDynamicObject()->setProperty (vocals::nameOf ((vocal::Param) p), flat);
+                }
+
+                description.getDynamicObject()->setProperty ("curves", curves);
+
+                // A clip sung by its own voice (absent: the track's).
+                if (const auto path = vocals::voicePathOf (*midi); path.isNotEmpty())
+                {
+                    auto* plugin = vocals::pluginOf (*track);
+                    auto voice = describeVoice (vocals::folderOfVoicePath (path), plugin != nullptr ? plugin->getLanguage() : "ja",
+                                                voiceErrors[idOf (*track)][path], {});
+
+                    // A path written on another system: named, and why it can't sing here.
+                    if (! voice.isObject())
+                        voice = object ({ { "path", path }, { "kind", "utau" },
+                                          { "name", path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false) },
+                                          { "error", "This voice isn't on this computer." } });
+
+                    description.getDynamicObject()->setProperty ("voice", voice);
+                }
+            }
+
+            clips.add (description);
+            continue;
+        }
+
+        auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
+
+        if (wave == nullptr)
+            continue;
+
+        const auto pos = wave->getPosition();
+        const auto fades = clipedits::fadesOf (*wave);
+        bool peaksReady = false;
+        const auto peakKey = peaks.request (wave->getSourceFileReference().getFile(), project->getCacheFolder(), peaksReady);
+
+        clips.add (object ({ { "id", idOf (*wave) },
+                             { "kind", "audio" },
+                             { "name", wave->getName() },
+                             { "start", pos.getStart().inSeconds() },
+                             { "length", pos.getLength().inSeconds() },
+                             { "offset", pos.getOffset().inSeconds() },
+                             { "sourceLength", wave->getSourceLength().inSeconds() },
+                             { "gainDb", wave->getGainDB() },
+                             { "fadeIn", fades.in },
+                             { "fadeOut", fades.out },
+                             { "fadeInCurve", clipedits::nameOf (fades.inCurve) },
+                             { "fadeOutCurve", clipedits::nameOf (fades.outCurve) },
+                             // What plays: a crossfade over an overlap, or the anti-click fade.
+                             { "playedFadeIn", wave->getFadeIn().inSeconds() },
+                             { "playedFadeOut", wave->getFadeOut().inSeconds() },
+                             { "reversed", wave->getIsReversed() },
+                             { "missing", ! wave->getSourceFileReference().getFile().existsAsFile() },
+                             { "peaks", object ({ { "key", peakKey }, { "ready", peaksReady } }) } }));
+    }
+
+    juce::Array<juce::var> trackSends;
+    for (auto* send : sends::sendsOf (*track))
+    {
+        auto* bus = sends::findBus (edit, send->getBusNumber());
+        trackSends.add (object ({ { "id", send->itemID.toString() },
+                                  { "key", automation::keyOf (*send->gain) },
+                                  { "busId", bus != nullptr ? juce::var (idOf (*bus)) : juce::var() },
+                                  { "levelDb", send->getGainDb() },
+                                  { "pre", channel::isPreFader (*send) } }));
+    }
+
+    auto* vp = track->getVolumePlugin();
+    juce::Array<juce::var> plugins;
+    for (auto* plugin : instruments::userPlugins (*track))
+        plugins.add (describePlugin (*plugin));
+
+    auto description = object ({ { "id", idOf (*track) },
+                          { "kind", instruments::kindOf (*track) },
+                          { "plugins", plugins },
+                          { "sends", trackSends },
+                          { "name", track->getName() },
+                          { "colour", trackorder::colourOf (*track) },
+                          { "mute", exporter.userMute (*track).value_or (track->isMuted (false)) },
+                          { "solo", track->isSolo (false) },
+                          { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
+                          { "pan", vp != nullptr ? vp->getPan() : 0.0f },
+                          { "trimDb", channel::trimDbOf (*track) },
+                          { "invert", channel::isInverted (*track) },
+                          { "clips", clips } });
+
+    // Frozen (daw/Freeze): its sound is locked; "freezing" while its freeze renders.
+    if (freeze::isFrozen (*track))
+        description.getDynamicObject()->setProperty ("frozen", true);
+    else if (freezing.has_value() && *freezing == track->itemID)
+        description.getDynamicObject()->setProperty ("freezing", true);
+
+    if (instruments::kindOf (*track) == "audio")
+    {
+        auto* d = description.getDynamicObject();
+        const auto input = recording::inputOf (*track);
+        d->setProperty ("input", input.isNotEmpty() ? juce::var (input) : juce::var());
+        d->setProperty ("armed", recording::isArmed (*track));
+        d->setProperty ("monitor", recording::isMonitoring (*track));
+    }
+    else if (midiinput::takesMidi (*track))
+    {
+        // Armed for MIDI by the user; "live" also when it plays the inputs because it's the
+        // current track (Session::syncMidiInput).
+        description.getDynamicObject()->setProperty ("armed", midiArmed.contains (track->itemID));
+        description.getDynamicObject()->setProperty ("live", midiinput::isArmed (*track));
+    }
+
+    if (vocals::isVocal (*track))
+        description.getDynamicObject()->setProperty ("vocal", describeVocal (*track));
+
+    description.getDynamicObject()->setProperty ("automation", automation::describe (*track));
+    auto* parent = folders::folderOf (*track);
+    description.getDynamicObject()->setProperty ("parent", parent != nullptr ? juce::var (idOf (*parent)) : juce::var());
+    return description;
+}
+
+juce::var Session::snapshot (std::optional<bool> dirty, const std::map<juce::String, juce::var>* keep)
 {
     auto& edit = project->getEdit();
     auto& um = undo();
 
     juce::Array<juce::var> tracks;
 
-    // In the arrange view's order: a folder (arranging step 4b), then its tracks ("parent").
+    // In the arrange view's order: a folder (arranging step 4b), then its tracks ("parent"). A
+    // track in `keep` (a refresh that didn't touch it) goes as it was last sent.
     for (auto* listed : folders::tracksInOrder (edit))
     {
-        if (auto* folder = dynamic_cast<te::FolderTrack*> (listed))
-        {
-            auto* vp = folders::volumeOf (*folder);
-            tracks.add (object ({ { "id", idOf (*folder) },
-                                  { "kind", "folder" },
-                                  { "parent", juce::var() },
-                                  { "collapsed", folders::isCollapsed (*folder) },
-                                  { "plugins", juce::Array<juce::var>() },
-                                  { "sends", juce::Array<juce::var>() },
-                                  { "name", folders::nameOf (*folder) },
-                                  { "colour", trackorder::colourOf (*folder) },
-                                  { "mute", folder->isMuted (false) },
-                                  { "solo", folder->isSolo (false) },
-                                  { "volumeDb", folders::volumeDbOf (*folder) },
-                                  { "pan", vp != nullptr ? vp->getPan() : 0.0f },
-                                  { "vca", folders::isVca (*folder) },
-                                  { "clips", juce::Array<juce::var>() },
-                                  { "automation", automation::describeFolder (*folder) } }));
-            continue;
-        }
-
-        auto* track = dynamic_cast<te::AudioTrack*> (listed);
-        if (track == nullptr)
-            continue;
-
-        juce::Array<juce::var> clips;
-        juce::StringArray folderIds;
-
-        // A take folder shows as one clip, with its takes and comp for the Takes editor.
-        for (const auto& folder : takes::foldersOf (*track))
-        {
-            folderIds.add (folder.id);
-            juce::Array<juce::var> folderTakes, comp;
-            bool missing = false;
-
-            for (const auto& take : folder.takes)
+        if (keep != nullptr)
+            if (const auto kept = keep->find (idOf (*listed)); kept != keep->end())
             {
-                bool ready = false;
-                const auto key = peaks.request (take.file, project->getCacheFolder(), ready);
-                const auto gone = ! take.file.existsAsFile();
-                missing = missing || gone;
-                folderTakes.add (object ({ { "id", take.id }, { "name", take.name }, { "start", take.start }, { "end", take.end },
-                                           { "offset", take.offset }, { "missing", gone },
-                                           { "peaks", object ({ { "key", key }, { "ready", ready } }) } }));
-            }
-
-            for (const auto& segment : folder.comp)
-                comp.add (object ({ { "start", segment.start }, { "end", segment.end }, { "take", segment.take } }));
-
-            const auto extent = folder.extent();
-            clips.add (object ({ { "id", folder.id },
-                                 { "kind", "takes" },
-                                 { "name", folder.name },
-                                 { "start", folder.start },
-                                 { "length", folder.end - folder.start },
-                                 { "offset", folder.start - extent.getStart() },
-                                 { "sourceLength", extent.getLength() },
-                                 { "missing", missing },
-                                 { "takes", folderTakes },
-                                 { "comp", comp } }));
-        }
-
-        for (auto* clip : track->getClips())
-        {
-            if (folderIds.contains (takes::folderIdOf (*clip)))
-                continue;
-
-            if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
-            {
-                const auto pos = midi->getPosition();
-                juce::Array<juce::var> notes;
-
-                const auto vocal = vocals::isVocal (*track);
-
-                for (auto* note : midi->getSequence().getNotes())
-                {
-                    auto n = object ({ { "pitch", note->getNoteNumber() },
-                                       { "start", note->getStartBeat().inBeats() },
-                                       { "length", note->getLengthBeats().inBeats() },
-                                       { "velocity", note->getVelocity() } });
-
-                    if (vocal)
-                    {
-                        n.getDynamicObject()->setProperty ("lyric", vocals::lyricOf (*note));
-
-                        const auto e = vocals::expressionOf (*note);
-                        const std::pair<const char*, float> fields[] { { "vibratoDepth", e.vibratoDepth }, { "vibratoRate", e.vibratoRate },
-                                                                       { "vibratoDelay", e.vibratoDelay }, { "glide", e.glide } };
-                        for (const auto& [name, value] : fields)
-                            if (value >= 0)
-                                n.getDynamicObject()->setProperty (name, value);
-
-                        vocal::writeSoundEdits (vocals::soundEditsOf (*note), *n.getDynamicObject());
-                    }
-
-                    notes.add (n);
-                }
-
-                auto description = object ({ { "id", idOf (*midi) },
-                                             { "kind", "midi" },
-                                             { "name", midi->getName() },
-                                             { "start", pos.getStart().inSeconds() },
-                                             { "length", pos.getLength().inSeconds() },
-                                             { "offset", pos.getOffset().inSeconds() },
-                                             { "notes", notes } });
-
-                // Controller lanes (CCs, pitch bend), when the clip has any.
-                if (const auto lanes = controllers::toJson (*midi); ! lanes.isVoid())
-                    description.getDynamicObject()->setProperty ("controllers", lanes);
-
-                // Takes (loop-recorded passes): how many, and which one plays.
-                if (const auto takes = miditakes::summaryOf (*midi); takes.count > 1)
-                    description.getDynamicObject()->setProperty ("takes", object ({ { "count", takes.count }, { "current", takes.current } }));
-
-                if (vocal)
-                {
-                    auto curves = object ({});
-
-                    for (int p = 0; p < (int) vocal::Param::count; ++p)
-                    {
-                        juce::Array<juce::var> flat;
-                        for (const auto& [beat, value] : vocals::curveOf (*midi, (vocal::Param) p))
-                        {
-                            flat.add (beat);
-                            flat.add (value);
-                        }
-
-                        curves.getDynamicObject()->setProperty (vocals::nameOf ((vocal::Param) p), flat);
-                    }
-
-                    description.getDynamicObject()->setProperty ("curves", curves);
-
-                    // A clip sung by its own voice (absent: the track's).
-                    if (const auto path = vocals::voicePathOf (*midi); path.isNotEmpty())
-                    {
-                        auto* plugin = vocals::pluginOf (*track);
-                        auto voice = describeVoice (vocals::folderOfVoicePath (path), plugin != nullptr ? plugin->getLanguage() : "ja",
-                                                    voiceErrors[idOf (*track)][path], {});
-
-                        // A path written on another system: named, and why it can't sing here.
-                        if (! voice.isObject())
-                            voice = object ({ { "path", path }, { "kind", "utau" },
-                                              { "name", path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false) },
-                                              { "error", "This voice isn't on this computer." } });
-
-                        description.getDynamicObject()->setProperty ("voice", voice);
-                    }
-                }
-
-                clips.add (description);
+                tracks.add (kept->second);
                 continue;
             }
 
-            auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
-
-            if (wave == nullptr)
-                continue;
-
-            const auto pos = wave->getPosition();
-            const auto fades = clipedits::fadesOf (*wave);
-            bool peaksReady = false;
-            const auto peakKey = peaks.request (wave->getSourceFileReference().getFile(), project->getCacheFolder(), peaksReady);
-
-            clips.add (object ({ { "id", idOf (*wave) },
-                                 { "kind", "audio" },
-                                 { "name", wave->getName() },
-                                 { "start", pos.getStart().inSeconds() },
-                                 { "length", pos.getLength().inSeconds() },
-                                 { "offset", pos.getOffset().inSeconds() },
-                                 { "sourceLength", wave->getSourceLength().inSeconds() },
-                                 { "gainDb", wave->getGainDB() },
-                                 { "fadeIn", fades.in },
-                                 { "fadeOut", fades.out },
-                                 { "fadeInCurve", clipedits::nameOf (fades.inCurve) },
-                                 { "fadeOutCurve", clipedits::nameOf (fades.outCurve) },
-                                 // What plays: a crossfade over an overlap, or the anti-click fade.
-                                 { "playedFadeIn", wave->getFadeIn().inSeconds() },
-                                 { "playedFadeOut", wave->getFadeOut().inSeconds() },
-                                 { "reversed", wave->getIsReversed() },
-                                 { "missing", ! wave->getSourceFileReference().getFile().existsAsFile() },
-                                 { "peaks", object ({ { "key", peakKey }, { "ready", peaksReady } }) } }));
-        }
-
-        juce::Array<juce::var> trackSends;
-        for (auto* send : sends::sendsOf (*track))
-        {
-            auto* bus = sends::findBus (edit, send->getBusNumber());
-            trackSends.add (object ({ { "id", send->itemID.toString() },
-                                      { "key", automation::keyOf (*send->gain) },
-                                      { "busId", bus != nullptr ? juce::var (idOf (*bus)) : juce::var() },
-                                      { "levelDb", send->getGainDb() },
-                                      { "pre", channel::isPreFader (*send) } }));
-        }
-
-        auto* vp = track->getVolumePlugin();
-        juce::Array<juce::var> plugins;
-        for (auto* plugin : instruments::userPlugins (*track))
-            plugins.add (describePlugin (*plugin));
-
-        auto description = object ({ { "id", idOf (*track) },
-                              { "kind", instruments::kindOf (*track) },
-                              { "plugins", plugins },
-                              { "sends", trackSends },
-                              { "name", track->getName() },
-                              { "colour", trackorder::colourOf (*track) },
-                              { "mute", exporter.userMute (*track).value_or (track->isMuted (false)) },
-                              { "solo", track->isSolo (false) },
-                              { "volumeDb", vp != nullptr ? vp->getVolumeDb() : 0.0f },
-                              { "pan", vp != nullptr ? vp->getPan() : 0.0f },
-                              { "trimDb", channel::trimDbOf (*track) },
-                              { "invert", channel::isInverted (*track) },
-                              { "clips", clips } });
-
-        // Frozen (daw/Freeze): its sound is locked; "freezing" while its freeze renders.
-        if (freeze::isFrozen (*track))
-            description.getDynamicObject()->setProperty ("frozen", true);
-        else if (freezing.has_value() && *freezing == track->itemID)
-            description.getDynamicObject()->setProperty ("freezing", true);
-
-        if (instruments::kindOf (*track) == "audio")
-        {
-            auto* d = description.getDynamicObject();
-            const auto input = recording::inputOf (*track);
-            d->setProperty ("input", input.isNotEmpty() ? juce::var (input) : juce::var());
-            d->setProperty ("armed", recording::isArmed (*track));
-            d->setProperty ("monitor", recording::isMonitoring (*track));
-        }
-        else if (midiinput::takesMidi (*track))
-        {
-            // Armed for MIDI by the user; "live" also when it plays the inputs because it's the
-            // current track (Session::syncMidiInput).
-            description.getDynamicObject()->setProperty ("armed", midiArmed.contains (track->itemID));
-            description.getDynamicObject()->setProperty ("live", midiinput::isArmed (*track));
-        }
-
-        if (vocals::isVocal (*track))
-            description.getDynamicObject()->setProperty ("vocal", describeVocal (*track));
-
-        description.getDynamicObject()->setProperty ("automation", automation::describe (*track));
-        auto* parent = folders::folderOf (*track);
-        description.getDynamicObject()->setProperty ("parent", parent != nullptr ? juce::var (idOf (*parent)) : juce::var());
-        tracks.add (description);
+        if (auto description = describeTrack (*listed); ! description.isVoid())
+            tracks.add (description);
     }
 
     auto* timeSig = edit.tempoSequence.getTimeSig (0);
@@ -5614,7 +5642,7 @@ void Session::valueTreeChanged()
 {
     ++songChanges;
     lastChangeTime = juce::Time::getMillisecondCounter();
-    triggerAsyncUpdate();
+    juce::AsyncUpdater::triggerAsyncUpdate(); // the tracks it touched are noted (noteTouched)
 }
 
 void Session::valueTreeChildOrderChanged (juce::ValueTree& parent, int, int newIndex)
@@ -5625,6 +5653,7 @@ void Session::valueTreeChildOrderChanged (juce::ValueTree& parent, int, int newI
     if (project != nullptr && parent.getChild (newIndex).hasType (te::IDs::PLUGIN))
         project->getEdit().restartPlayback();
 
+    noteTouched (parent);
     valueTreeChanged();
 }
 
@@ -5635,9 +5664,18 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
         if (t.hasType (te::IDs::TRANSPORT))
             return;
 
-    // Nor is a parameter following its automation curve (the tick carries those values).
+    // Nor is a parameter following its automation curve (the tick carries those values); but
+    // the next refresh describes its track again, with where its controls ended up.
     if (project != nullptr && automation::isPlaybackChange (project->getEdit(), tree, property))
+    {
+        for (auto t = tree; t.isValid(); t = t.getParent())
+            if (t.hasType (te::IDs::TRACK) || t.hasType (te::IDs::FOLDERTRACK))
+            {
+                playedTracks.insert (te::EditItemID::fromID (t).toString());
+                break;
+            }
         return;
+    }
 
     // Nor Tracktion's note of when the song last changed: it writes it just after each edit,
     // which refreshed the whole state a second time for nothing (half a second per edit in a
@@ -5645,7 +5683,154 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
     if (property == te::IDs::lastSignificantChange && tree.hasType (te::IDs::EDIT))
         return;
 
+    noteTouched (tree, property);
     valueTreeChanged();
+}
+
+void Session::noteTouched (const juce::ValueTree& where, const juce::Identifier& property, const juce::ValueTree& child)
+{
+    const auto isTrack = [] (const juce::ValueTree& t) { return t.hasType (te::IDs::TRACK) || t.hasType (te::IDs::FOLDERTRACK); };
+
+    // Routing: what feeds what (sends and their buses, sidechain keys, a track's output) shows on
+    // other tracks too (a send's bus, the tracks each Compressor can be keyed from).
+    const auto isRouting = [] (const juce::ValueTree& t)
+    {
+        if (t.hasType (te::IDs::OUTPUTDEVICES))
+            return true;
+        if (! t.hasType (te::IDs::PLUGIN))
+            return false;
+        const auto type = t[te::IDs::type].toString();
+        return type == te::AuxSendPlugin::xmlTypeName || type == te::AuxReturnPlugin::xmlTypeName;
+    };
+
+    // An effect with a sidechain key added or removed (deleted, pasted, undone) routes too.
+    const auto isKeyed = [] (const juce::ValueTree& t)
+    {
+        return t.hasType (te::IDs::PLUGIN) && te::EditItemID::fromProperty (t, te::IDs::sidechainSourceID).isValid();
+    };
+
+    // A track added, removed or moved (into a folder too) changes the list and the tracks' "parent".
+    if (refreshAllTracks || (child.isValid() && (isTrack (child) || isRouting (child) || isKeyed (child)))
+        || property == te::IDs::sidechainSourceID)
+    {
+        refreshAllTracks = true;
+        return;
+    }
+
+    for (auto t = where; t.isValid(); t = t.getParent())
+        if (isRouting (t))
+        {
+            refreshAllTracks = true;
+            return;
+        }
+
+    // Inside a track (its clips, plugins, curves): that track, the nearest one (a folder holds its
+    // tracks). Anywhere else (tempo, markers, the master's plugins): every track, as clip times
+    // and curves are in seconds.
+    for (auto t = where; t.isValid(); t = t.getParent())
+        if (isTrack (t))
+        {
+            touchedTracks.insert (te::EditItemID::fromID (t).toString());
+            return;
+        }
+
+    refreshAllTracks = true;
+}
+
+std::optional<std::map<juce::String, juce::var>> Session::takeRefreshScope()
+{
+    const auto all = std::exchange (refreshAllTracks, false);
+    const auto touched = std::exchange (touchedTracks, {});
+    const auto played = std::exchange (playedTracks, {});
+    ++refreshCounts.refreshes;
+
+    // Tracks touched now, or by an edit not yet settled, are described; the settle refresh
+    // describes them once more.
+    std::optional<std::map<juce::String, juce::var>> keep;
+    if (! all && ! sentTracks.empty())
+    {
+        keep.emplace();
+        for (const auto& sent : sentTracks)
+            if (! touched.contains (sent.id) && ! played.contains (sent.id) && ! settlingTracks.contains (sent.id)
+                && ! changesOnItsOwn (sent.description))
+                keep->emplace (sent.id, sent.description);
+        ++refreshCounts.partial;
+    }
+
+    if (std::exchange (settlingNow, false))
+        settlingTracks.clear();
+
+    if (! touched.empty())
+    {
+        settlingTracks.insert (touched.begin(), touched.end());
+        settleRefresh.startTimer (100); // 100 ms after the last edit of a burst
+    }
+
+    return keep;
+}
+
+bool Session::changesOnItsOwn (const juce::var& description)
+{
+    // A file missing or its peaks still coming (the peak job, a file put back), a vocal track
+    // (render status, voice errors), a plugin in a helper (values moved in its own window, a
+    // crash), a freeze rendering.
+    if ((bool) description["freezing"] || description.hasProperty ("vocal"))
+        return true;
+
+    if (const auto* plugins = description["plugins"].getArray())
+        for (const auto& plugin : *plugins)
+            if ((bool) plugin["external"])
+                return true;
+
+    const auto settling = [] (const juce::var& audio) { return (bool) audio["missing"] || ! (bool) audio["peaks"]["ready"]; };
+    if (const auto* clips = description["clips"].getArray())
+        for (const auto& clip : *clips)
+        {
+            if (clip["kind"].toString() == "audio" && settling (clip))
+                return true;
+            if (const auto* takes = clip["takes"].getArray())
+                for (const auto& take : *takes)
+                    if (take.hasProperty ("peaks") && settling (take))
+                        return true;
+        }
+
+    return false;
+}
+
+void Session::checkRefresh (const juce::var& state, const std::map<juce::String, juce::var>& kept)
+{
+    // Only the tracks it kept as last sent: one it described can differ from a second
+    // description a moment later only by timing (a peak job finishing between the two).
+    const auto full = snapshot (knownDirty);
+    std::map<juce::String, juce::String> fresh;
+    if (const auto* list = full["tracks"].getArray())
+        for (const auto& track : *list)
+            fresh[track["id"].toString()] = json::toText (track);
+
+    juce::String report;
+    const auto* list = state["tracks"].getArray();
+    if (list == nullptr || (int) fresh.size() != list->size())
+        report << "track count differs\n";
+    else
+        for (const auto& track : *list)
+            if (! kept.contains (track["id"].toString()))
+                continue;
+            else if (const auto text = json::toText (track), other = fresh[track["id"].toString()]; other != text)
+            {
+                // Around the first difference.
+                int at = 0;
+                while (at < text.length() && at < other.length() && text[at] == other[at])
+                    ++at;
+                report << "track " << track["id"].toString() << " (" << track["name"].toString() << ")\n  sent:  ..."
+                       << text.substring (at - 300, at + 200) << "\n  fresh: ..." << other.substring (at - 300, at + 200) << "\n";
+            }
+
+    if (report.isNotEmpty())
+    {
+        ++refreshCounts.mismatches;
+        logLine ("refresh check: a partial refresh differs from describing every track");
+        refreshCheckFile.appendText (juce::Time::getCurrentTime().toISO8601 (true) + " partial refresh differs:\n" + report);
+    }
 }
 
 void Session::handleAsyncUpdate()
@@ -5673,7 +5858,17 @@ void Session::handleAsyncUpdate()
     if (std::exchange (clearHistoryWhenSettled, false))
         (void) project->forgetHistory();
 
-    sendState (snapshot (dirtyForRefresh()));
+    // Only the tracks the edit's tree changed in are described again (the rest go as last sent),
+    // unless something else asked for this refresh (takeRefreshScope).
+    const auto keep = takeRefreshScope();
+    auto state = snapshot (dirtyForRefresh(), keep ? &*keep : nullptr);
+    if (const auto* list = state["tracks"].getArray())
+        refreshCounts.tracksDescribed += list->size() - (keep ? (int) keep->size() : 0);
+
+    if (keep && refreshCheckFile != juce::File())
+        checkRefresh (state, *keep);
+
+    sendState (std::move (state));
 }
 
 void Session::sendState (juce::var state)
@@ -5691,22 +5886,28 @@ void Session::sendState (juce::var state)
 
     // json::toText, not juce::JSON::toString: JUCE's writer makes a String per character (~0.2 s
     // per refresh at 200 tracks).
+    // A track the refresh kept as last sent is the same object, so its text is too.
     const auto top = json::toText (state);
-    std::vector<std::pair<juce::String, juce::String>> texts;
+    std::vector<SentTrack> texts;
     if (const auto* list = tracks.getArray())
         for (const auto& track : *list)
-            texts.emplace_back (track["id"].toString(), json::toText (track));
+        {
+            const auto i = texts.size();
+            const auto same = i < sentTracks.size() && sentTracks[i].description.getDynamicObject() == track.getDynamicObject()
+                              && track.getDynamicObject() != nullptr;
+            texts.push_back ({ track["id"].toString(), same ? sentTracks[i].text : json::toText (track), track });
+        }
 
     const auto sameTracks = ! sentTop.isEmpty() && texts.size() == sentTracks.size()
                             && std::equal (texts.begin(), texts.end(), sentTracks.begin(),
-                                           [] (const auto& a, const auto& b) { return a.first == b.first; });
+                                           [] (const auto& a, const auto& b) { return a.id == b.id; });
 
     juce::StringArray changed;
     if (sameTracks)
     {
         for (size_t i = 0; i < texts.size(); ++i)
-            if (texts[i].second != sentTracks[i].second)
-                changed.add (texts[i].second);
+            if (texts[i].text != sentTracks[i].text)
+                changed.add (texts[i].text);
 
         if (changed.isEmpty() && top == sentTop)
             return; // nothing new (e.g. Tracktion rewrote a value with the same one)
@@ -5725,8 +5926,8 @@ void Session::sendState (juce::var state)
     else
     {
         juce::StringArray all;
-        for (const auto& [id, json] : texts)
-            all.add (json);
+        for (const auto& track : texts)
+            all.add (track.text);
         text << ",\"tracks\":[" << all.joinIntoString (",") << "]}";
     }
 
@@ -5739,6 +5940,8 @@ void Session::forgetSentState()
 {
     sentTop.clear();
     sentTracks.clear();
+    refreshAllTracks = true;
+    touchedTracks.clear();
 }
 
 std::optional<bool> Session::dirtyForRefresh()
@@ -5794,7 +5997,7 @@ void Session::checkDirtyLater()
     if (project != nullptr && checkDirty())
     {
         refreshForDirtyCheck = true;
-        triggerAsyncUpdate(); // "Edited" appears (or goes) with the next refresh
+        refreshSongFields(); // "Edited" appears (or goes) with the next refresh
     }
 }
 
@@ -5810,6 +6013,49 @@ void Session::timerCallback()
     {
         lastAutosavedChange = lastChangeTime;
         writeRecoveryIfNeeded();
+    }
+
+    if (++fileCheckTicks % 4 == 0)
+        noticeFilesComingAndGoing();
+}
+
+void Session::noticeFilesComingAndGoing()
+{
+    if (project == nullptr || sentTracks.empty())
+        return;
+
+    // Missing or not, as the window was last told: clips by id, takes by folder and take.
+    std::map<juce::String, bool> sentMissing;
+    for (const auto& sent : sentTracks)
+        if (const auto* clips = sent.description["clips"].getArray())
+            for (const auto& clip : *clips)
+            {
+                if (clip["kind"].toString() == "audio")
+                    sentMissing[clip["id"].toString()] = (bool) clip["missing"];
+                if (const auto* takes = clip["takes"].getArray())
+                    for (const auto& take : *takes)
+                        sentMissing[clip["id"].toString() + "/" + take["id"].toString()] = (bool) take["missing"];
+            }
+
+    const auto changed = [&] (const juce::String& key, const juce::File& file)
+    {
+        const auto found = sentMissing.find (key);
+        return found != sentMissing.end() && found->second == file.existsAsFile();
+    };
+
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+    {
+        bool differs = false;
+        for (auto* clip : track->getClips())
+            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
+                differs = differs || changed (idOf (*wave), wave->getSourceFileReference().getFile());
+
+        for (const auto& folder : takes::foldersOf (*track))
+            for (const auto& take : folder.takes)
+                differs = differs || changed (folder.id + "/" + juce::String (take.id), take.file);
+
+        if (differs)
+            refreshTrack (track->itemID);
     }
 }
 

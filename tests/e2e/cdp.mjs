@@ -3,6 +3,8 @@
 // Windows: WebView2's DevTools port (a minimal DevTools client, below). Linux: Label's test hook
 // (hook.mjs; WebKitGTK has no DevTools port), with real mouse and keys through xdotool
 // (linux-input.mjs). LABEL_E2E_DRIVER=hook uses the hook on Windows too, with DevTools for input.
+import os from "node:os";
+import path from "node:path";
 import { connectHook } from "./hook.mjs";
 
 // The port Label's page is driven through. Not Chrome's usual 9222: a browser left open with
@@ -13,13 +15,20 @@ export const hookPort = Number(process.env.LABEL_HOOK_PORT ?? port + 1);
 export const useHook = process.platform !== "win32" || process.env.LABEL_E2E_DRIVER === "hook";
 /** The Label Vocal plugin's window, hosted by Label (engine/plugin/LabelVocalEditor.cpp, debug builds). */
 export const pluginPort = Number(process.env.LABEL_PLUGIN_CDP_PORT ?? port + 2);
+/** Where Label writes each window refresh that described only the touched tracks and came out
+    different from describing them all (Session::checkRefresh). run-all fails a suite that leaves
+    anything in it. */
+export const refreshCheckFile = process.env.LABEL_REFRESH_CHECK_FILE ?? path.join(os.tmpdir(), "label-e2e-refresh-check.txt");
 /** Environment for launching Label so the tests can drive it. */
 export const debugEnv = {
   ...process.env,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
   LABEL_PLUGIN_CDP_PORT: String(pluginPort),
+  LABEL_REFRESH_CHECK_FILE: refreshCheckFile,
   ...(useHook ? { LABEL_TEST_DRIVER: `ws://127.0.0.1:${hookPort}` } : {}),
 };
+/** debugEnv without the refresh check, for timing (the check describes every track twice). */
+export const timingEnv = Object.fromEntries(Object.entries(debugEnv).filter(([key]) => key !== "LABEL_REFRESH_CHECK_FILE"));
 
 /** avoid: a page id not to connect to (a plugin window being replaced by a new one). */
 export async function connect(atPort = port, { avoid, loaded = false } = {}) {

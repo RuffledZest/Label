@@ -106,6 +106,13 @@ later; vocal pitch correction on recorded audio needs time-stretch and comes wit
    MIDI notes ~0.95 MB and effects' parameter lists ~0.77 MB): ~350–420 ms. Still in each
    refresh: describing every track (~0.1 s) and turning each into JSON text to compare (~0.2 s);
    next, only the tracks an edit touched.
+   17 Dec: Label's own JSON writer (#157): ~140 ms. A refresh describes only the tracks the edit's
+   tree changed in, and those whose state can change outside it (a missing file or peaks still
+   coming, a vocal track, a plugin in a helper, a freeze rendering); routing changes, tempo and
+   anything outside a track still describe them all; a touched track is described once more
+   100 ms later (Tracktion finishes some effects of an edit on its own just after it): **~7 ms**
+   for a track rename (median of 8; 6-19 ms). The e2e tests check every such refresh against
+   describing all the tracks.
 
 ## Questions, and the defaults used until decided
 
