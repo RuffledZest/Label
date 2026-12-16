@@ -223,11 +223,15 @@ TEST_CASE ("MIDI takes keep every event of their own, however many: aftertouch a
     auto& clip = addClip (addTrack (edit), 0, 64);
     miditakes::setTakes (clip, { take (60), take (62) }, 1, nullptr);
 
-    // The playing take: a dense pitch-bend lane (past a lane's edit limit) and aftertouch.
+    // The playing take: a dense pitch-bend lane (past a lane's edit limit) and aftertouch. The
+    // bends go into the list's state directly (addControllerEvent searches every event to return
+    // the new one: seconds here).
     auto& sequence = clip.getSequence();
     const auto bends = controllers::maxEvents + 4000;
     for (int i = 0; i < bends; ++i)
-        sequence.addControllerEvent (tracktion::BeatPosition::fromBeats (i * 0.003), te::MidiControllerEvent::pitchWheelType, 8192 + i % 100, nullptr);
+        sequence.state.addChild (te::MidiControllerEvent::createControllerEvent (tracktion::BeatPosition::fromBeats (i * 0.003),
+                                                                                  te::MidiControllerEvent::pitchWheelType, 8192 + i % 100),
+                                 -1, nullptr);
     sequence.addControllerEvent (tracktion::BeatPosition::fromBeats (1.0), te::MidiControllerEvent::channelPressureType, 70 << 7, nullptr);
     sequence.addControllerEvent ({}, te::MidiControllerEvent::programChangeType, 5 << 7, nullptr);
 
@@ -244,6 +248,47 @@ TEST_CASE ("MIDI takes keep every event of their own, however many: aftertouch a
     }
     CHECK (pressure == 1);
     CHECK (programs == 1);
+}
+
+TEST_CASE ("MIDI takes: choosing a take is one undo step that puts every note and event back in place")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto& clip = addClip (addTrack (edit), 0, 16);
+    miditakes::setTakes (clip, { take (60), take (62) }, 1, nullptr);
+
+    auto& sequence = clip.getSequence();
+    for (int i = 0; i < 300; ++i)
+        sequence.addControllerEvent (tracktion::BeatPosition::fromBeats ((i * 7 % 300) * 0.05), i % 3 == 0 ? 1 : te::MidiControllerEvent::pitchWheelType,
+                                     (i * 37) % 16384, nullptr);
+    for (int i = 0; i < 20; ++i)
+        sequence.addNote (50 + i, tracktion::BeatPosition::fromBeats (i * 0.5), tracktion::BeatDuration::fromBeats (0.25), 90, 0, nullptr);
+
+    const auto contents = [&]
+    {
+        juce::String text;
+        for (auto* e : sequence.getControllerEvents())
+            text << e->getBeatPosition().inBeats() << ':' << e->getType() << '=' << e->getControllerValue() << ' ';
+        for (auto* n : sequence.getNotes())
+            text << n->getNoteNumber() << '@' << n->getStartBeat().inBeats() << ' ';
+        return text;
+    };
+    const auto before = contents();
+
+    auto& undo = edit.getUndoManager();
+    undo.beginNewTransaction();
+    REQUIRE (miditakes::select (clip, 0, &undo));
+    CHECK (sequence.getNumControllerEvents() == 0);
+    CHECK (playing (clip) == "60@0.00");
+
+    REQUIRE (undo.undo());
+    CHECK (miditakes::current (clip) == 1);
+    CHECK (contents() == before);
+
+    REQUIRE (undo.redo());
+    CHECK (miditakes::current (clip) == 0);
+    CHECK (sequence.getNumControllerEvents() == 0);
+    CHECK (playing (clip) == "60@0.00");
 }
 
 TEST_CASE ("MIDI takes: what was there before is never dropped, and recording again over takes keeps them all")
