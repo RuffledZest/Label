@@ -1,6 +1,6 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice), 13 Dec, 14 Dec, 15 Dec and 16 Dec 2026. A run reads only this file
+Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice), 13 Dec, 14 Dec, 15 Dec, 16 Dec and 17 Dec 2026. A run reads only this file
 (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
 isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
 puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
@@ -145,10 +145,16 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      Audio Unit's window reach Label paired), #148 (on macOS and Linux, Label collects plugin
      helpers that ended, so none are left as zombie processes), #149 (a plugin crash is written to
      Label's log; the unit tests keep their crash notes in their own folder). Issue #66 stays open.
-   - Open PR, 16 Dec 2026 (mention as open): #152 (one refresh of the window per edit).
+   - Merged 16 Dec 2026, a big song's edits shown sooner: #152 (one refresh of the window per
+     edit), #153 (the song's state sent as the JSON text already made), #154 (an edit shows at
+     once; "Edited" is worked out just after), #156 (the window is sent only the tracks that
+     changed). Also #155 (`tests/e2e/run-all.mjs`: a suite that ends without reporting a failure
+     still counts as failed).
+   - Open PR, 17 Dec 2026 (mention as open): #157 (the state's JSON text written by Label's own
+     writer).
    Also set the brief's current milestone line to "Vocal Pro, playing in from a MIDI keyboard, and
    arranging and editing merged; mixing merged (steps 1-9); M7 done apart from macOS".
-   Done when: the heading date reads 16 Dec 2026 and nothing outside §3 changed.
+   Done when: the heading date reads 17 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
 
