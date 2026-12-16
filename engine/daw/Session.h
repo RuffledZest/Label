@@ -245,6 +245,10 @@ private:
     /** Whether a track as last sent shows something that can change outside the edit's tree, so
         it's described again in every refresh (judged from what was sent, nothing else). */
     static bool changesOnItsOwn (const juce::var& description);
+    /** A clip's or take's file that went missing or came back outside Label: its track is
+        described again (every 2 s, from the main timer). */
+    void noticeFilesComingAndGoing();
+    int fileCheckTicks = 0;
     juce::File refreshCheckFile;
     struct RefreshCounts { juce::int64 refreshes = 0, partial = 0, tracksDescribed = 0, mismatches = 0; } refreshCounts;
 

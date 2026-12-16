@@ -5664,9 +5664,13 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
         if (t.hasType (te::IDs::TRANSPORT))
             return;
 
-    // Nor is a parameter following its automation curve (the tick carries those values).
+    // Nor is a parameter following its automation curve (the tick carries those values); but
+    // the next refresh describes its track again, with where its controls ended up.
     if (project != nullptr && automation::isPlaybackChange (project->getEdit(), tree, property))
+    {
+        noteTouched (tree, property);
         return;
+    }
 
     // Nor Tracktion's note of when the song last changed: it writes it just after each edit,
     // which refreshed the whole state a second time for nothing (half a second per edit in a
@@ -5694,8 +5698,15 @@ void Session::noteTouched (const juce::ValueTree& where, const juce::Identifier&
         return type == te::AuxSendPlugin::xmlTypeName || type == te::AuxReturnPlugin::xmlTypeName;
     };
 
+    // An effect with a sidechain key added or removed (deleted, pasted, undone) routes too.
+    const auto isKeyed = [] (const juce::ValueTree& t)
+    {
+        return t.hasType (te::IDs::PLUGIN) && te::EditItemID::fromProperty (t, te::IDs::sidechainSourceID).isValid();
+    };
+
     // A track added, removed or moved (into a folder too) changes the list and the tracks' "parent".
-    if (refreshAllTracks || (child.isValid() && (isTrack (child) || isRouting (child))) || property == te::IDs::sidechainSourceID)
+    if (refreshAllTracks || (child.isValid() && (isTrack (child) || isRouting (child) || isKeyed (child)))
+        || property == te::IDs::sidechainSourceID)
     {
         refreshAllTracks = true;
         return;
@@ -5995,6 +6006,49 @@ void Session::timerCallback()
     {
         lastAutosavedChange = lastChangeTime;
         writeRecoveryIfNeeded();
+    }
+
+    if (++fileCheckTicks % 4 == 0)
+        noticeFilesComingAndGoing();
+}
+
+void Session::noticeFilesComingAndGoing()
+{
+    if (project == nullptr || sentTracks.empty())
+        return;
+
+    // Missing or not, as the window was last told: clips by id, takes by folder and take.
+    std::map<juce::String, bool> sentMissing;
+    for (const auto& sent : sentTracks)
+        if (const auto* clips = sent.description["clips"].getArray())
+            for (const auto& clip : *clips)
+            {
+                if (clip["kind"].toString() == "audio")
+                    sentMissing[clip["id"].toString()] = (bool) clip["missing"];
+                if (const auto* takes = clip["takes"].getArray())
+                    for (const auto& take : *takes)
+                        sentMissing[clip["id"].toString() + "/" + take["id"].toString()] = (bool) take["missing"];
+            }
+
+    const auto changed = [&] (const juce::String& key, const juce::File& file)
+    {
+        const auto found = sentMissing.find (key);
+        return found != sentMissing.end() && found->second == file.existsAsFile();
+    };
+
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+    {
+        bool differs = false;
+        for (auto* clip : track->getClips())
+            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
+                differs = differs || changed (idOf (*wave), wave->getSourceFileReference().getFile());
+
+        for (const auto& folder : takes::foldersOf (*track))
+            for (const auto& take : folder.takes)
+                differs = differs || changed (folder.id + "/" + juce::String (take.id), take.file);
+
+        if (differs)
+            refreshTrack (track->itemID);
     }
 }
 
