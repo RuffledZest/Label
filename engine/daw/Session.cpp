@@ -5358,8 +5358,8 @@ juce::var Session::snapshot (std::optional<bool> dirty)
                     description.getDynamicObject()->setProperty ("controllers", lanes);
 
                 // Takes (loop-recorded passes): how many, and which one plays.
-                if (const auto count = miditakes::count (*midi); count > 1)
-                    description.getDynamicObject()->setProperty ("takes", object ({ { "count", count }, { "current", miditakes::current (*midi) } }));
+                if (const auto takes = miditakes::summaryOf (*midi); takes.count > 1)
+                    description.getDynamicObject()->setProperty ("takes", object ({ { "count", takes.count }, { "current", takes.current } }));
 
                 if (vocal)
                 {

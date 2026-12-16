@@ -72,6 +72,20 @@ namespace
         return flat;
     }
 
+    /** Removes every child of this type from the note list, first one first. Tracktion finds a
+        removed event by searching its own list from the start, so taking the first each time
+        keeps that search one step; removing from the end (or through getControllerEvent, which
+        re-sorts the whole list after every removal) took minutes for a dense pitch-bend lane. */
+    void removeAll (te::MidiList& sequence, const juce::Identifier& type, juce::UndoManager* um)
+    {
+        auto& state = sequence.state;
+        for (int i = 0; i < state.getNumChildren();)
+            if (state.getChild (i).hasType (type))
+                state.removeChild (i, um);
+            else
+                ++i;
+    }
+
     /** A vocal clip's Vocal Editor curves as { name: [beat, value, ...] }; void when it has none. */
     juce::var curvesOf (const te::MidiClip& clip)
     {
@@ -316,15 +330,47 @@ namespace
     }
 }
 
+namespace
+{
+    // The stored takes are parsed once per call that needs them (a dense take is a lot of JSON).
+    int countIn (const juce::var& takes)
+    {
+        const auto list = takes["takes"];
+        return list.isArray() && list.size() > 1 ? list.size() : 1;
+    }
+
+    int currentIn (const juce::var& takes)
+    {
+        const auto total = countIn (takes);
+        return total > 1 ? juce::jlimit (0, total - 1, (int) number (takes["take"], 0)) : 0;
+    }
+
+    juce::Array<juce::var> contentsIn (const te::MidiClip& clip, const juce::var& takes)
+    {
+        const auto live = liveContent (clip);
+        if (countIn (takes) < 2)
+            return { live };
+
+        juce::Array<juce::var> out (*takes["takes"].getArray());
+        out.set (currentIn (takes), live);
+        return out;
+    }
+}
+
 int count (const te::MidiClip& clip)
 {
-    const auto takes = stored (clip)["takes"];
-    return takes.isArray() && takes.size() > 1 ? takes.size() : 1;
+    return countIn (stored (clip));
 }
 
 int current (const te::MidiClip& clip)
 {
-    return count (clip) > 1 ? juce::jlimit (0, count (clip) - 1, (int) number (stored (clip)["take"], 0)) : 0;
+    return currentIn (stored (clip));
+}
+
+Summary summaryOf (const te::MidiClip& clip)
+{
+    const auto takes = stored (clip);
+    return { countIn (takes), currentIn (takes) };
 }
 
 juce::var contentOf (const te::MidiList& sequence, bool vocal)
@@ -341,7 +387,7 @@ juce::var contentOf (const te::MidiList& sequence, bool vocal)
 
 void setContent (te::MidiList& sequence, const juce::var& content, juce::UndoManager* um)
 {
-    sequence.removeAllNotes (um);
+    removeAll (sequence, te::IDs::NOTE, um);
 
     if (auto* notes = content["notes"].getArray())
         for (const auto& n : *notes)
@@ -361,26 +407,23 @@ void setContent (te::MidiList& sequence, const juce::var& content, juce::UndoMan
             vocals::setSoundEdits (*note, vocal::readSoundEdits (n), um);
         }
 
-    // Every controller event goes (shown in a lane or not), then the take's come back as they were.
-    for (int i = sequence.getNumControllerEvents(); --i >= 0;)
-        sequence.removeControllerEvent (*sequence.getControllerEvent (i), um);
+    // Every controller event goes (shown in a lane or not), then the take's come back as they were,
+    // added to the list's state directly: Tracktion's addControllerEvent looks each new event up
+    // among all of them to return it, which nobody here needs.
+    removeAll (sequence, te::IDs::CONTROL, um);
 
     if (auto* flat = content["events"].getArray())
         for (int i = 0; i + 3 < flat->size(); i += 4)
-            sequence.addControllerEvent (tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number ((*flat)[i], 0.0))),
+            sequence.state.addChild (te::MidiControllerEvent::createControllerEvent (
+                                         tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number ((*flat)[i], 0.0))),
                                          (int) number ((*flat)[i + 1], 0.0), (int) number ((*flat)[i + 2], 0.0),
-                                         (int) number ((*flat)[i + 3], 0.0), um);
+                                         (int) number ((*flat)[i + 3], 0.0)),
+                                     -1, um);
 }
 
 juce::Array<juce::var> contentsOf (const te::MidiClip& clip)
 {
-    const auto live = liveContent (clip);
-    if (count (clip) < 2)
-        return { live };
-
-    juce::Array<juce::var> out (*stored (clip)["takes"].getArray());
-    out.set (current (clip), live);
-    return out;
+    return contentsIn (clip, stored (clip));
 }
 
 void setTakes (te::MidiClip& clip, const juce::Array<juce::var>& given, int playing, juce::UndoManager* um)
@@ -407,25 +450,27 @@ void setTakes (te::MidiClip& clip, const juce::Array<juce::var>& given, int play
 
 bool select (te::MidiClip& clip, int index, juce::UndoManager* um)
 {
-    if (! juce::isPositiveAndBelow (index, count (clip)))
+    const auto takes = stored (clip);
+    if (! juce::isPositiveAndBelow (index, countIn (takes)))
         return false;
 
-    if (index != current (clip))
-        setTakes (clip, contentsOf (clip), index, um);
+    if (index != currentIn (takes))
+        setTakes (clip, contentsIn (clip, takes), index, um);
 
     return true;
 }
 
 juce::String remove (te::MidiClip& clip, int index, juce::UndoManager* um)
 {
-    const auto total = count (clip);
+    const auto takes = stored (clip);
+    const auto total = countIn (takes);
     if (total < 2)
         return "This clip has no other takes.";
     if (! juce::isPositiveAndBelow (index, total))
         return "That take doesn't exist.";
 
-    auto contents = contentsOf (clip);
-    const auto playing = current (clip);
+    auto contents = contentsIn (clip, takes);
+    const auto playing = currentIn (takes);
     contents.remove (index);
     setTakes (clip, contents, playing > index ? playing - 1 : (playing == index ? juce::jmax (0, index - 1) : playing), um);
     return {};
@@ -469,12 +514,13 @@ void fromRecording (te::MidiClip& recorded, juce::UndoManager* um)
 
 juce::var toJson (const te::MidiClip& clip)
 {
-    if (count (clip) < 2)
+    const auto takes = stored (clip);
+    if (countIn (takes) < 2)
         return {};
 
     auto* object = new juce::DynamicObject();
-    object->setProperty ("takes", contentsOf (clip));
-    object->setProperty ("take", current (clip));
+    object->setProperty ("takes", contentsIn (clip, takes));
+    object->setProperty ("take", currentIn (takes));
     return juce::var (object);
 }
 

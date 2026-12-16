@@ -29,6 +29,10 @@ constexpr int maxTakes = 64;
 int count (const te::MidiClip&);
 int current (const te::MidiClip&);
 
+/** Both at once: the stored takes are read once (a dense take is a lot of JSON to read). */
+struct Summary { int count = 1, current = 0; };
+Summary summaryOf (const te::MidiClip&);
+
 /** One take's content: { "notes": [...], "events": [beat, type, value, metadata, ...] }. Notes as
     in project.json (on a vocal track they keep their lyrics and how they're sung); events are
     every controller event as Tracktion keeps it (CCs, pitch bend, aftertouch, program changes:
