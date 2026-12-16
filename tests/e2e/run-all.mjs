@@ -144,6 +144,10 @@ function run(suite) {
   let text = (r.stdout ?? "") + (r.stderr ?? "");
   if (timedOut)
     text += `\nFAIL  ${script} timed out after ${suiteMinutes(script)} minutes (ended; the last line above is where it waited)`;
+  // A suite that died (a SyntaxError, an exception nothing caught) may print no FAIL at all: it
+  // counted as passed when the error's name wasn't one the summary looks for.
+  else if (r.status !== 0 && !/^FAIL/m.test(text))
+    text += `\nFAIL  ${script} ended with exit code ${r.status ?? r.signal} before reporting a failure (see above)`;
   console.log(`\n── ${script}\n${text.trim()}`);
   output.push(text);
   if (doneDir) fs.writeFileSync(doneFile(script), text);
@@ -188,7 +192,7 @@ if (stateDir) fs.rmSync(path.join(stateDir, "current.txt"), { force: true });
 const all = output.join("\n");
 const passed = (all.match(/^PASS/gm) ?? []).length;
 const failed = (all.match(/^FAIL/gm) ?? []).length;
-const crashed = /^(Error|TypeError|.*Exception)/m.test(all);
+const crashed = /^(\w*Error\b|.*Exception)/m.test(all);
 const summary = `${passed} passed, ${failed} failed${crashed ? ", a suite crashed" : ""}`;
 // A resumed run printed only its own suites: list every failure from the whole run.
 if (resuming) console.log(`\nAll failures in this run:\n${(all.match(/^FAIL.*$/gm) ?? ["(none)"]).join("\n")}`);
