@@ -63,6 +63,7 @@ target_sources(LabelTests PRIVATE
     unit/TempoMapTests.cpp
     unit/VocalScoreTests.cpp
     unit/EventScriptTests.cpp
+    unit/JsonTextTests.cpp
     unit/LinksTests.cpp
     unit/UndoHistoryTests.cpp
     unit/VoiceTermsTests.cpp
