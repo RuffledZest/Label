@@ -3,6 +3,7 @@
 //
 // Usage: node tools/perf/session-perf.mjs [path/to/Label.exe] [--tracks 200] [--seconds 30]
 //                                         [--helpers 10] [--running] [--out file.json]
+//                                         [--save song.label]
 //
 // It launches Label (the Release build if there is one, else Debug) with the test port open, and
 // closes it at the end. Label must not be running already: the song it builds replaces whatever is
@@ -15,6 +16,7 @@
 // (needs the tests built: build/<preset>/tests/fixtures). Figures: while stopped, then while
 // playing: time per block against how long a block lasts, the callback's CPU share, blocks slower
 // than real time, the driver's dropouts (WASAPI doesn't count any) and helper blocks not ready.
+// --save keeps the song (Save As to that path), e.g. for tools/perf/edit-latency.mjs.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,7 +29,7 @@ const option = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : fallback;
 };
-const flagged = new Set(["--tracks", "--seconds", "--helpers", "--out"]);
+const flagged = new Set(["--tracks", "--seconds", "--helpers", "--out", "--save"]);
 const positional = args.filter((a, i) => !a.startsWith("--") && !flagged.has(args[i - 1]));
 const totalTracks = Number(option("tracks", 200));
 const seconds = Number(option("seconds", 30));
@@ -198,6 +200,11 @@ async function run() {
   const final = await state();
   const stateMs = Date.now() - t0;
   console.log(`Built ${final.tracks.length} tracks in ${built.toFixed(0)} s (project.state takes ${stateMs} ms).`);
+  if (option("save")) {
+    const saveTo = path.resolve(option("save"));
+    await send({ type: "project.saveAs", path: saveTo });
+    console.log(`Saved as ${saveTo}`);
+  }
 
   // ---- Measure ------------------------------------------------------------------------------------
   async function measure(label, ms) {
