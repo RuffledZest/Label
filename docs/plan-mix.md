@@ -96,6 +96,16 @@ later; vocal pitch correction on recorded audio needs time-stretch and comes wit
    Compressor (16 Dec) halved it: 0.63 s and 0.74 s at 200 tracks (0.12 s and 0.14 s at 50).
    What's left is sending the whole song after every edit: sending only what changed is the
    next step for big sessions.
+   16 Dec, later (`tools/perf/edit-latency.mjs`: an edit timed from the command to its state
+   arriving in the page, Release, 200 tracks, median of 8): ~1,000 ms on main after one refresh
+   per edit (#152). Sending the state as the JSON text already made, escaped in one pass, rather
+   than through JUCE's emit (which wrote it again and escaped it with `String::replace`, once per
+   backslash): ~630–800 ms. Working out "Edited" after the refresh rather than in it in a big
+   song (it writes and compares the whole song, ~0.2 s): ~575–605 ms. Sending only the tracks
+   that changed ("project.patch", numbered sends; ~10 KB per edit instead of 2.1 MB, of which
+   MIDI notes ~0.95 MB and effects' parameter lists ~0.77 MB): ~350–420 ms. Still in each
+   refresh: describing every track (~0.1 s) and turning each into JSON text to compare (~0.2 s);
+   next, only the tracks an edit touched.
 
 ## Questions, and the defaults used until decided
 
