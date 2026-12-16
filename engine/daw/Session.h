@@ -74,7 +74,9 @@ public:
     void prepareToQuit (bool keepUnsavedChanges);
 
     juce::var describeRecovery() const;
-    juce::var snapshot();
+    /** The song as the UI sees it. dirty: its "Edited" when already known (a refresh in a big
+        song, dirtyForRefresh), else worked out here (hasUnsavedChanges). */
+    juce::var snapshot (std::optional<bool> dirty = {});
 
     /** An AI turn (engine/ai, docs/plan-ai.md): every change until endTurn is one undo step
         called `name`, and Tracktion's own timed new steps are held off meanwhile, so one undo
@@ -209,6 +211,12 @@ private:
     void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override;
     void handleAsyncUpdate() override;
     void timerCallback() override;
+
+    // "Edited" in each refresh (dirtyForRefresh), and the check that runs just after one in a big
+    // song (checkDirtyLater).
+    std::optional<bool> dirtyForRefresh();
+    bool checkDirty();
+    void checkDirtyLater();
     /** Writes the recovery snapshot if the song has unsaved changes (or always, with force:
         a take being recorded must be recoverable even in a song saved a moment ago). */
     void writeRecoveryIfNeeded (bool force = false);
@@ -342,6 +350,14 @@ private:
     juce::File bundleToDeleteOnExit;
 
     juce::String lastSnapshotText, lastRecoveryText;
+
+    // Whether the song has unsaved changes, as last worked out (checkDirty), for the saved copy
+    // it was compared with (Project::getSavedCount), and how long that took.
+    std::optional<bool> knownDirty;
+    int knownDirtySaves = -1;
+    double dirtyCheckMs = 0.0;
+    double inlineDirtyCheckMs = 20.0; // slower than this: after the refresh (LABEL_DIRTY_CHECK_INLINE_MS)
+    juce::TimedCallback dirtyCheck { [this] { checkDirtyLater(); } };
     juce::uint32 lastChangeTime = 0, lastAutosavedChange = 0;
     juce::String activeGesture; // the control whose continuous change is one open undo step
 

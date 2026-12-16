@@ -54,6 +54,10 @@ public:
     juce::var forgetHistory();
 
     /** True if the song differs from what was last saved (or it was never saved). */
+    /** Goes up each time the saved copy that hasUnsavedChanges compares with changes (a save or
+        Save As): an answer worked out before it is out of date. */
+    int getSavedCount() const noexcept { return savedCount; }
+
     bool hasUnsavedChanges();
 
     juce::Result save();
@@ -108,6 +112,7 @@ private:
     juce::File bundle;
     bool untitled;
     juce::String savedJson; // project.json content at the last save/open, for change detection
+    int savedCount = 0;     // goes up each time savedJson does (getSavedCount)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Project)
 };

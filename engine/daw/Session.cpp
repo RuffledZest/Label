@@ -146,6 +146,10 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
 
+    // Tests set this to 0 to see a big song's way of showing "Edited" in a small one.
+    if (const auto ms = juce::SystemStats::getEnvironmentVariable ("LABEL_DIRTY_CHECK_INLINE_MS", {}); ms.containsOnly ("0123456789.") && ms.isNotEmpty())
+        inlineDirtyCheckMs = ms.getDoubleValue();
+
     // MIDI keyboards: Tracktion lists its MIDI inputs only after a rescan (daw/MidiInput.h).
     midiinput::prepare (d.getEngine());
     applyMidiRecordingMode();
@@ -290,6 +294,8 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     }
 
     project = std::move (newProject);
+    knownDirty.reset(); // worked out afresh for this song (dirtyForRefresh)
+    dirtyCheck.stopTimer();
     compares.clear();
     midiArmed.clear();
     midiCurrent = {};
@@ -5220,7 +5226,7 @@ void Session::chooseVoice (std::function<juce::var (const juce::File&)> apply, R
 }
 
 //==============================================================================
-juce::var Session::snapshot()
+juce::var Session::snapshot (std::optional<bool> dirty)
 {
     auto& edit = project->getEdit();
     auto& um = undo();
@@ -5479,7 +5485,7 @@ juce::var Session::snapshot()
     return object ({ { "name", project->getName() },
                      { "path", project->isUntitled() ? juce::var() : juce::var (project->getBundle().getFullPathName()) },
                      { "untitled", project->isUntitled() },
-                     { "dirty", hasUnsavedChanges() },
+                     { "dirty", dirty.has_value() ? *dirty : hasUnsavedChanges() },
                      { "canUndo", um.canUndo() },
                      { "canRedo", um.canRedo() },
                      { "canPaste", ! clipboard.empty() },
@@ -5655,7 +5661,7 @@ void Session::handleAsyncUpdate()
     if (std::exchange (clearHistoryWhenSettled, false))
         (void) project->forgetHistory();
 
-    const auto state = snapshot();
+    const auto state = snapshot (dirtyForRefresh());
     const auto text = juce::JSON::toString (state, true);
 
     // Sent as the text above (Bridge::emitJson escapes it in one pass): JUCE's own emit would
@@ -5669,6 +5675,47 @@ void Session::handleAsyncUpdate()
         else
             emit ("project.state", state);
     }
+}
+
+std::optional<bool> Session::dirtyForRefresh()
+{
+    // "Edited" means the song differs from its saved copy: working that out writes the whole song
+    // and compares it (Project::hasUnsavedChanges). Next to nothing in a small song; ~0.2 s of
+    // each edit's refresh at 200 tracks. Once it is that slow, the refresh shows the last answer
+    // and the check runs just after it (checkDirtyLater), when edits pause; a changed answer
+    // refreshes the window again. Right after an open or a save it is worked out here: the
+    // last answer was about another saved copy.
+    if (knownDirtySaves != project->getSavedCount())
+        knownDirty.reset();
+
+    if (knownDirty.has_value() && dirtyCheckMs > inlineDirtyCheckMs)
+    {
+        dirtyCheck.startTimer (150); // again from now: a burst of edits is checked once
+        return knownDirty;
+    }
+
+    checkDirty();
+    return knownDirty;
+}
+
+bool Session::checkDirty()
+{
+    const auto started = juce::Time::getMillisecondCounterHiRes();
+    const auto dirty = hasUnsavedChanges();
+    dirtyCheckMs = juce::Time::getMillisecondCounterHiRes() - started;
+    knownDirtySaves = project->getSavedCount();
+
+    const auto changed = knownDirty != dirty;
+    knownDirty = dirty;
+    return changed;
+}
+
+void Session::checkDirtyLater()
+{
+    dirtyCheck.stopTimer();
+
+    if (project != nullptr && checkDirty())
+        triggerAsyncUpdate(); // "Edited" appears (or goes) with the next refresh
 }
 
 void Session::timerCallback()

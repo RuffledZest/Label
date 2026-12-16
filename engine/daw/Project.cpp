@@ -124,6 +124,7 @@ std::unique_ptr<Project> Project::open (te::Engine& engine, const juce::File& bu
     // A recovered project differs from the file on disk until it is saved again.
     if (projectJson == nullptr && ! untitled)
         project->savedJson = opened;
+        ++project->savedCount;
 
     return project;
 }
@@ -239,6 +240,7 @@ juce::Result Project::save()
     logLine ("saved " + bundle.getFullPathName());
 
     savedJson = toText (json);
+    ++savedCount;
     return juce::Result::ok();
 }
 
@@ -293,6 +295,7 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
     logLine ("saved " + bundle.getFullPathName());
 
     savedJson = toText (json);
+    ++savedCount;
 
     if (wasUntitled)
         oldBundle.deleteRecursively();

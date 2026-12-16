@@ -102,7 +102,9 @@ const map = [
   [/diffsinger|engine\/vocal\/onnx/i, ["diffsinger-voice-test"]],
   [/engine\/ai|ui\/src\/assistant/, aiSuites],
   [/engine\/mcp/, ["mcp-test"]],
-  [/engine\/daw\/(Project|ProjectFormat|Recovery|PeakCache)/, ["m3-song-test", "song-import-test", "crash-test"]],
+  [/engine\/daw\/(Project|ProjectFormat|Recovery|PeakCache)/, ["m3-song-test", "song-import-test", "crash-test", "dirty-test"]],
+  // The session leans on everything: the smoke suites (below), and "Edited" in a big song.
+  [/engine\/daw\/Session/, ["engine-test", "ui-test", "edit-test", "ux-test", "markers-test", "dirty-test"]],
   [/engine\/daw\/AudioDevices|ui\/src\/settings\/(AudioSettings|EditingSettings|system)/, ["settings-test"]],
   [/ui\/src\/components|ui\/src\/help/, ["dialog-test", "ux-test"]],
   [/ui\/src\/transport\/(TransportBar|MasterMeter)|ui\/src\/state\/transport/, ["engine-test", "ui-test", "ux-test"]],
