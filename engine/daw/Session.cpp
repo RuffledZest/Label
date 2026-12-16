@@ -1,4 +1,5 @@
 #include "daw/Session.h"
+#include "bridge/JsonText.h"
 #include "ai/Chat.h"
 #include "ai/Keys.h"
 #include "ai/Tools.h"
@@ -5688,11 +5689,13 @@ void Session::sendState (juce::var state)
     if (auto* o = state.getDynamicObject())
         o->removeProperty ("tracks");
 
-    const auto top = juce::JSON::toString (state, true);
+    // json::toText, not juce::JSON::toString: JUCE's writer makes a String per character (~0.2 s
+    // per refresh at 200 tracks).
+    const auto top = json::toText (state);
     std::vector<std::pair<juce::String, juce::String>> texts;
     if (const auto* list = tracks.getArray())
         for (const auto& track : *list)
-            texts.emplace_back (track["id"].toString(), juce::JSON::toString (track, true));
+            texts.emplace_back (track["id"].toString(), json::toText (track));
 
     const auto sameTracks = ! sentTop.isEmpty() && texts.size() == sentTracks.size()
                             && std::equal (texts.begin(), texts.end(), sentTracks.begin(),
