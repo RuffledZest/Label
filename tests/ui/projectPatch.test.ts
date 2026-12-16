@@ -1,7 +1,7 @@
 // The song after a project.patch (ui/src/state/projectPatch.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyPatch, isNewer } from "../../ui/src/state/projectPatch.ts";
+import { applyPatch } from "../../ui/src/state/projectPatch.ts";
 import type { ProjectPatch, ProjectState, TrackState } from "../../ui/src/bridge/protocol.ts";
 
 const track = (id: string, name: string) => ({ id, name }) as unknown as TrackState;
@@ -39,11 +39,4 @@ test("a patch that doesn't follow what is shown isn't applied (a send was missed
 
 test("a patch naming a track that isn't shown isn't applied", () => {
   assert.equal(applyPatch(song(4, [track("1", "Kick")]), patch(4, [track("9", "New")])), null);
-});
-
-test("a whole song from a reply replaces what is shown unless a later send is shown", () => {
-  assert.equal(isNewer(song(5, []), null), true);
-  assert.equal(isNewer(song(5, []), song(5, [])), true);
-  assert.equal(isNewer(song(6, []), song(5, [])), true);
-  assert.equal(isNewer(song(4, []), song(5, [])), false);
 });

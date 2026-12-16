@@ -24,6 +24,8 @@ export type Command =
   | { type: "app.quit"; save: boolean }
   // Project. Commands without a path open a native file dialog.
   | { type: "project.state" }
+  /** Send the whole song again as a "project.state" event (the window missed a patch). */
+  | { type: "project.resend" }
   /** template: start from a template (template.list's id) instead of an empty song. */
   | { type: "project.new"; discardChanges?: boolean; template?: string }
   /** Song templates: the built-in ones, then the user's own (saved with template.save). */
@@ -929,6 +931,7 @@ export type Replies = {
     helperLateBlocks: number; lateHelpers: { track: string; plugin: string; lateBlocks: number }[];
   };
   "project.state": { state: ProjectState };
+  "project.resend": {};
   "project.open": { warnings?: string[]; cancelled?: boolean };
   "project.save": { cancelled?: boolean };
   "project.saveAs": { cancelled?: boolean };

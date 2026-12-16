@@ -1385,12 +1385,16 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     auto& transport = edit.getTransport();
 
     // ---- Project -----------------------------------------------------------
-    if (type == "project.state")
+    if (type == "project.state")      return reply (ok ({ { "state", snapshot() } }));
+
+    // The window missed a send (or has none yet): the whole song goes to it again as a numbered
+    // "project.state" event, which the patches after it follow (sendState). Not in the reply: a
+    // reply's snapshot could hold changes the next patch wouldn't carry.
+    if (type == "project.resend")
     {
-        // Numbered as the last send: patches after it apply to it (sendState).
-        auto state = snapshot();
-        state.getDynamicObject()->setProperty ("seq", sentSeq);
-        return reply (ok ({ { "state", state } }));
+        forgetSentState();
+        sendState (snapshot (dirtyForRefresh()));
+        return reply (ok());
     }
     if (type == "project.recover")    return reply (recover ((bool) c["restore"]));
 

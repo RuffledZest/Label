@@ -104,5 +104,22 @@ check("an edit sends the UI the track it changed, once", states.length === 1 && 
 const shown = await app.evaluate("[...document.querySelectorAll('.track-name')].map((e) => e.textContent).join('|')");
 check("…and the window shows it", shown.includes("Renamed Once"), shown);
 
+// A patch that doesn't follow what the window shows (one was missed): it asks for the whole song
+// again (project.resend), which comes as a numbered project.state that the next patch follows.
+await app.evaluate(`window.__states = [];
+  window.__JUCE__.backend.emitByBackend("project.patch", JSON.stringify({ seq: 100001, base: 100000, changed: [] }));
+  true`);
+await sleep(1500);
+// (The listener above also sees the planted patch itself.)
+const resent = (await app.evaluate("window.__states")).filter((s) => s.event === "state");
+check("a patch that doesn't follow brings the whole song again", resent.length === 1 && resent[0].seq > states[0].seq, JSON.stringify(resent));
+await app.evaluate("window.__states = []; true");
+await app.send({ type: "track.rename", id: renamed.id, name: "Renamed Twice" });
+await sleep(1500);
+const followed = await app.evaluate("window.__states");
+check("…and the next edit's patch follows it", followed.length === 1 && followed[0].event === "patch" && followed[0].base === resent[0]?.seq, JSON.stringify(followed));
+const shownAfter = await app.evaluate("[...document.querySelectorAll('.track-name')].map((e) => e.textContent).join('|')");
+check("…and the window shows it", shownAfter.includes("Renamed Twice"), shownAfter);
+
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();

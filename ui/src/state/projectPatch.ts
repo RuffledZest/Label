@@ -12,9 +12,3 @@ export function applyPatch(state: ProjectState | null, patch: ProjectPatch): Pro
   const { changed: _changed, base: _base, ...song } = patch;
   return { ...song, tracks: state.tracks.map((t) => changed.get(t.id) ?? t) };
 }
-
-/** Whether a whole song from a command's reply is as new as what is shown (sends after it carry a
-    higher seq; a reply has the seq of the last send before it). */
-export function isNewer(reply: ProjectState, shown: ProjectState | null): boolean {
-  return shown === null || (reply.seq ?? 0) >= (shown.seq ?? 0);
-}
