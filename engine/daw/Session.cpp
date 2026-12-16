@@ -5601,6 +5601,7 @@ void Session::prepareToQuit (bool keepUnsavedChanges)
 //==============================================================================
 void Session::valueTreeChanged()
 {
+    ++songChanges;
     lastChangeTime = juce::Time::getMillisecondCounter();
     triggerAsyncUpdate();
 }
@@ -5690,7 +5691,19 @@ std::optional<bool> Session::dirtyForRefresh()
 
     if (knownDirty.has_value() && dirtyCheckMs > inlineDirtyCheckMs)
     {
-        dirtyCheck.startTimer (150); // again from now: a burst of edits is checked once
+        // Not for the refresh the check itself asked for, unless the song changed since.
+        const auto askedByCheck = std::exchange (refreshForDirtyCheck, false);
+        if (askedByCheck && songChanges == songChangesChecked)
+            return knownDirty;
+
+        // 150 ms after the last of a burst of refreshes, so a burst is checked once; but within a
+        // second of the first, so a steady stream of them (a vocal track rendering) doesn't
+        // hold it off.
+        const auto now = juce::Time::getMillisecondCounter();
+        if (! dirtyCheck.isTimerRunning())
+            dirtyCheckWaitingSince = now;
+        if (now - dirtyCheckWaitingSince < 1000)
+            dirtyCheck.startTimer (150);
         return knownDirty;
     }
 
@@ -5704,6 +5717,7 @@ bool Session::checkDirty()
     const auto dirty = hasUnsavedChanges();
     dirtyCheckMs = juce::Time::getMillisecondCounterHiRes() - started;
     knownDirtySaves = project->getSavedCount();
+    songChangesChecked = songChanges; // with what writing the song flushed (plugins' settings)
 
     const auto changed = knownDirty != dirty;
     knownDirty = dirty;
@@ -5715,7 +5729,10 @@ void Session::checkDirtyLater()
     dirtyCheck.stopTimer();
 
     if (project != nullptr && checkDirty())
+    {
+        refreshForDirtyCheck = true;
         triggerAsyncUpdate(); // "Edited" appears (or goes) with the next refresh
+    }
 }
 
 void Session::timerCallback()

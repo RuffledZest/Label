@@ -357,6 +357,9 @@ private:
     int knownDirtySaves = -1;
     double dirtyCheckMs = 0.0;
     double inlineDirtyCheckMs = 20.0; // slower than this: after the refresh (LABEL_DIRTY_CHECK_INLINE_MS)
+    juce::uint64 songChanges = 0, songChangesChecked = 0; // changes to the Edit's tree, and as of the last check
+    bool refreshForDirtyCheck = false;                    // the next refresh was asked for by checkDirtyLater
+    juce::uint32 dirtyCheckWaitingSince = 0;              // when the pending check was first asked for
     juce::TimedCallback dirtyCheck { [this] { checkDirtyLater(); } };
     juce::uint32 lastChangeTime = 0, lastAutosavedChange = 0;
     juce::String activeGesture; // the control whose continuous change is one open undo step
