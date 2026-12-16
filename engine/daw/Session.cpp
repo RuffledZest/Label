@@ -5494,39 +5494,6 @@ juce::var Session::describeTrack (te::Track& listed)
     description.getDynamicObject()->setProperty ("automation", automation::describe (*track));
     auto* parent = folders::folderOf (*track);
     description.getDynamicObject()->setProperty ("parent", parent != nullptr ? juce::var (idOf (*parent)) : juce::var());
-
-    // Described again in every refresh while what it shows can change outside the edit's tree:
-    // a file missing or its peaks still coming (the peak job, a file put back), a vocal track
-    // (render status, voice errors), a plugin in a helper (values moved in its own window, a
-    // crash), a freeze rendering.
-    const auto changesOnItsOwn = [&]
-    {
-        const auto settling = [] (const juce::var& clip) { return (bool) clip["missing"] || ! (bool) clip["peaks"]["ready"]; };
-        for (const auto& clip : clips)
-        {
-            if (clip["kind"].toString() == "audio" && settling (clip))
-                return true;
-            if (const auto* folderTakes = clip["takes"].getArray())
-                for (const auto& take : *folderTakes)
-                    if (take.isObject() && take.hasProperty ("peaks") && settling (take))
-                        return true;
-        }
-
-        if (vocals::isVocal (*track) || (freezing.has_value() && *freezing == track->itemID))
-            return true;
-
-        for (auto* plugin : track->pluginList)
-            if (dynamic_cast<te::ExternalPlugin*> (plugin) != nullptr)
-                return true;
-
-        return false;
-    };
-
-    if (changesOnItsOwn())
-        volatileTracks.insert (idOf (*track));
-    else
-        volatileTracks.erase (idOf (*track));
-
     return description;
 }
 
@@ -5760,20 +5727,62 @@ std::optional<std::map<juce::String, juce::var>> Session::takeRefreshScope()
     const auto touched = std::exchange (touchedTracks, {});
     ++refreshCounts.refreshes;
 
-    if (all || sentTracks.empty())
-        return std::nullopt;
+    // Tracks touched now, or by an edit not yet settled, are described; the settle refresh
+    // describes them once more.
+    std::optional<std::map<juce::String, juce::var>> keep;
+    if (! all && ! sentTracks.empty())
+    {
+        keep.emplace();
+        for (const auto& sent : sentTracks)
+            if (! touched.contains (sent.id) && ! settlingTracks.contains (sent.id) && ! changesOnItsOwn (sent.description))
+                keep->emplace (sent.id, sent.description);
+        ++refreshCounts.partial;
+    }
 
-    std::map<juce::String, juce::var> keep;
-    for (const auto& sent : sentTracks)
-        if (! touched.contains (sent.id) && ! volatileTracks.contains (sent.id))
-            keep.emplace (sent.id, sent.description);
+    if (std::exchange (settlingNow, false))
+        settlingTracks.clear();
 
-    ++refreshCounts.partial;
+    if (! touched.empty())
+    {
+        settlingTracks.insert (touched.begin(), touched.end());
+        settleRefresh.startTimer (100); // 100 ms after the last edit of a burst
+    }
+
     return keep;
 }
 
-void Session::checkRefresh (const juce::var& state)
+bool Session::changesOnItsOwn (const juce::var& description)
 {
+    // A file missing or its peaks still coming (the peak job, a file put back), a vocal track
+    // (render status, voice errors), a plugin in a helper (values moved in its own window, a
+    // crash), a freeze rendering.
+    if ((bool) description["freezing"] || description.hasProperty ("vocal"))
+        return true;
+
+    if (const auto* plugins = description["plugins"].getArray())
+        for (const auto& plugin : *plugins)
+            if ((bool) plugin["external"])
+                return true;
+
+    const auto settling = [] (const juce::var& audio) { return (bool) audio["missing"] || ! (bool) audio["peaks"]["ready"]; };
+    if (const auto* clips = description["clips"].getArray())
+        for (const auto& clip : *clips)
+        {
+            if (clip["kind"].toString() == "audio" && settling (clip))
+                return true;
+            if (const auto* takes = clip["takes"].getArray())
+                for (const auto& take : *takes)
+                    if (take.hasProperty ("peaks") && settling (take))
+                        return true;
+        }
+
+    return false;
+}
+
+void Session::checkRefresh (const juce::var& state, const std::map<juce::String, juce::var>& kept)
+{
+    // Only the tracks it kept as last sent: one it described can differ from a second
+    // description a moment later only by timing (a peak job finishing between the two).
     const auto full = snapshot (knownDirty);
     std::map<juce::String, juce::String> fresh;
     if (const auto* list = full["tracks"].getArray())
@@ -5786,9 +5795,17 @@ void Session::checkRefresh (const juce::var& state)
         report << "track count differs\n";
     else
         for (const auto& track : *list)
-            if (const auto text = json::toText (track); fresh[track["id"].toString()] != text)
-                report << "track " << track["id"].toString() << " (" << track["name"].toString() << ")\n  sent:  "
-                       << text.substring (0, 2000) << "\n  fresh: " << fresh[track["id"].toString()].substring (0, 2000) << "\n";
+            if (! kept.contains (track["id"].toString()))
+                continue;
+            else if (const auto text = json::toText (track), other = fresh[track["id"].toString()]; other != text)
+            {
+                // Around the first difference.
+                int at = 0;
+                while (at < text.length() && at < other.length() && text[at] == other[at])
+                    ++at;
+                report << "track " << track["id"].toString() << " (" << track["name"].toString() << ")\n  sent:  ..."
+                       << text.substring (at - 300, at + 200) << "\n  fresh: ..." << other.substring (at - 300, at + 200) << "\n";
+            }
 
     if (report.isNotEmpty())
     {
@@ -5831,7 +5848,7 @@ void Session::handleAsyncUpdate()
         refreshCounts.tracksDescribed += list->size() - (keep ? (int) keep->size() : 0);
 
     if (keep && refreshCheckFile != juce::File())
-        checkRefresh (state);
+        checkRefresh (state, *keep);
 
     sendState (std::move (state));
 }

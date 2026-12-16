@@ -228,12 +228,23 @@ private:
     std::optional<std::map<juce::String, juce::var>> takeRefreshScope();
     /** LABEL_REFRESH_CHECK_FILE (the e2e tests): describes every track as well and writes each
         one a partial refresh got wrong to that file. */
-    void checkRefresh (const juce::var& state);
+    void checkRefresh (const juce::var& state, const std::map<juce::String, juce::var>& kept);
     bool refreshAllTracks = true;
     std::set<juce::String> touchedTracks;
-    /** Tracks described again in every refresh, touched or not, as what they show can change
-        outside the edit's tree (describeTrack says which). */
-    std::set<juce::String> volatileTracks;
+    /** Tracks an edit touched, described once more a moment later (and in any refresh before
+        then): Tracktion finishes some of an edit's effects on its own a moment after it, out of
+        the edit's tree (a clip's crossfades when a neighbour moves). */
+    std::set<juce::String> settlingTracks;
+    bool settlingNow = false;
+    juce::TimedCallback settleRefresh { [this]
+    {
+        settleRefresh.stopTimer();
+        settlingNow = true;
+        juce::AsyncUpdater::triggerAsyncUpdate();
+    } };
+    /** Whether a track as last sent shows something that can change outside the edit's tree, so
+        it's described again in every refresh (judged from what was sent, nothing else). */
+    static bool changesOnItsOwn (const juce::var& description);
     juce::File refreshCheckFile;
     struct RefreshCounts { juce::int64 refreshes = 0, partial = 0, tracksDescribed = 0, mismatches = 0; } refreshCounts;
 
