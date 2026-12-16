@@ -782,6 +782,10 @@ export type LabelVocalState = Omit<VocalState, "phonemes" | "expression"> & {
   vocodersFolder: string;
 };
 
+/** What changed since the send numbered `base`: every field of the song but its tracks, and the
+    tracks that changed (the others, and their order, are as they were). */
+export type ProjectPatch = Omit<ProjectState, "tracks" | "seq"> & { seq: number; base: number; changed: TrackState[] };
+
 export type ProjectState = {
   name: string;
   path: string | null;
@@ -828,6 +832,8 @@ export type ProjectState = {
   master: { volumeDb: number; plugins: PluginState[]; automation: TrackAutomation };
   /** Unsaved work left by a session that ended unexpectedly. */
   recovery: { name: string; savedAt: string } | null;
+  /** Which send of the song this is (project.patch names the one it follows). */
+  seq?: number;
   tracks: TrackState[];
 };
 
@@ -981,8 +987,11 @@ export type Reply<T extends Command["type"]> =
 
 /** Events the engine pushes to the UI. */
 export type Events = {
-  /** The whole song, sent whenever anything in it changes. */
+  /** The whole song: the first time, after an open or Save As, and when tracks are added, removed
+      or reordered. */
   "project.state": ProjectState;
+  /** Any other change: the song's own fields and the tracks that changed (state/projectPatch.ts). */
+  "project.patch": ProjectPatch;
   /** ~30×/s while playing or while there is signal. */
   "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]>; loudness?: Loudness };
   /** The output device changed (system default switched, device unplugged, settings changed). */

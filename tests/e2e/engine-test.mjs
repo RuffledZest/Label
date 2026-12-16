@@ -88,14 +88,21 @@ check("…with how long they took, within what a block lasts", stats.meanMs > 0 
 check("…and the song's tracks, no plugins in helpers", stats.tracks === 2 && stats.helpers === 0 && stats.helperLateBlocks === 0
       && Number.isInteger(stats.slowBlocks) && (stats.driverDropouts === null || Number.isInteger(stats.driverDropouts)));
 
-// After an edit the UI gets the song once (Tracktion's own note of the change doesn't send it again).
+// After an edit the UI gets it once (Tracktion's own note of the change doesn't send it again),
+// as a patch with the one track that changed (Session::sendState).
 await sleep(1500);
-await app.evaluate(`window.__states = []; window.__JUCE__.backend.addEventListener("project.state", (s) => window.__states.push(s)); true`);
+await app.evaluate(`window.__states = [];
+  window.__JUCE__.backend.addEventListener("project.state", (s) => window.__states.push({ event: "state", names: s.tracks.map((t) => t.name), seq: s.seq }));
+  window.__JUCE__.backend.addEventListener("project.patch", (p) => window.__states.push({ event: "patch", names: p.changed.map((t) => t.name), seq: p.seq, base: p.base }));
+  true`);
 const renamed = (await stateOf()).tracks[0];
 await app.send({ type: "track.rename", id: renamed.id, name: "Renamed Once" });
 await sleep(1500);
-const states = await app.evaluate(`JSON.stringify(window.__states.map((s) => s?.tracks?.[0]?.name ?? typeof s))`).then(JSON.parse);
-check("an edit sends the song to the UI once", states.length === 1 && states[0] === "Renamed Once", JSON.stringify(states));
+const states = await app.evaluate("window.__states");
+check("an edit sends the UI the track it changed, once", states.length === 1 && states[0].event === "patch"
+      && states[0].names.join() === "Renamed Once" && states[0].base === states[0].seq - 1, JSON.stringify(states));
+const shown = await app.evaluate("[...document.querySelectorAll('.track-name')].map((e) => e.textContent).join('|')");
+check("…and the window shows it", shown.includes("Renamed Once"), shown);
 
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();

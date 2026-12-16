@@ -25,8 +25,12 @@ const send = async (command) => {
 };
 
 // Every state the page is sent, in order.
-await app.evaluate(`(window.__states = [], window.__juce__off = window.__JUCE__.backend.addEventListener("project.state",
-  (s) => window.__states.push({ name: s.tracks[0]?.name ?? null, dirty: s.dirty })), true)`);
+// Each send is the whole song or a patch with the tracks that changed (Session::sendState); the
+// song has one track, so its name is in either, or the patch left it as it was.
+await app.evaluate(`(window.__states = [], window.__name = null,
+  window.__JUCE__.backend.addEventListener("project.state", (s) => { window.__name = s.tracks[0]?.name ?? null; window.__states.push({ name: window.__name, dirty: s.dirty }); }),
+  window.__JUCE__.backend.addEventListener("project.patch", (p) => { if (p.changed[0]) window.__name = p.changed[0].name; window.__states.push({ name: window.__name, dirty: p.dirty }); }),
+  true)`);
 const states = () => app.evaluate("window.__states");
 const clear = () => app.evaluate("(window.__states = [], true)");
 async function until(test, ms = 5000) {

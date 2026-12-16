@@ -1,6 +1,7 @@
 // How long an edit takes to reach the window in a big song: opens a copy of a saved song in a
 // running Label, renames a track a few times, and times each one inside the page, from sending
-// the command until the "project.state" it sets off has arrived (what the UI waits for).
+// the command until the state it sets off has arrived (the whole song or a patch; what the UI
+// waits for).
 //
 // Usage: node tools/perf/edit-latency.mjs <song.label> [path/to/Label.exe] [--edits 8]
 //
@@ -71,11 +72,15 @@ try {
     const b = window.__JUCE__.backend;
     const t0 = performance.now();
     let replied = 0;
-    const token = b.addEventListener("project.state", (s) => {
-      if (!s.tracks.some((t) => t.id === ${JSON.stringify(id)} && t.name === ${JSON.stringify(name)})) return;
-      b.removeEventListener(token);
+    // The whole song or a patch with the tracks that changed (Session::sendState).
+    const arrived = (tracks) => {
+      if (!tracks.some((t) => t.id === ${JSON.stringify(id)} && t.name === ${JSON.stringify(name)})) return;
+      b.removeEventListener(whole);
+      b.removeEventListener(patch);
       resolve({ reply: replied - t0, state: performance.now() - t0 });
-    });
+    };
+    const whole = b.addEventListener("project.state", (s) => arrived(s.tracks));
+    const patch = b.addEventListener("project.patch", (p) => arrived(p.changed));
     const rid = 800000 + Math.floor(Math.random() * 99999);
     const done = b.addEventListener("__juce__complete", ({ promiseId }) => {
       if (promiseId === rid) { b.removeEventListener(done); replied = performance.now(); }
