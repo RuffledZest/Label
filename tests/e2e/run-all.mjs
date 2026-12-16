@@ -13,7 +13,7 @@ import { execSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { debugEnv, port, useHook, hookPort } from "./cdp.mjs";
+import { debugEnv, port, refreshCheckFile, useHook, hookPort } from "./cdp.mjs";
 import { defaultApp, isRunning, kill as killApp, recoveryFolder, unitTestsFor } from "./platform.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -138,6 +138,7 @@ function run(suite) {
     return;
   }
   if (stateDir) fs.writeFileSync(path.join(stateDir, "current.txt"), script);
+  fs.rmSync(refreshCheckFile, { force: true });
   const r = spawnSync(process.execPath, [path.join(here, script), ...extra],
                       { encoding: "utf8", timeout: suiteMinutes(script) * 60000, killSignal: "SIGKILL" });
   const timedOut = r.error?.code === "ETIMEDOUT" || r.signal === "SIGKILL";
@@ -148,6 +149,11 @@ function run(suite) {
   // counted as passed when the error's name wasn't one the summary looks for.
   else if (r.status !== 0 && !/^FAIL/m.test(text))
     text += `\nFAIL  ${script} ended with exit code ${r.status ?? r.signal} before reporting a failure (see above)`;
+  // Label wrote a window refresh that differed from describing every track (Session::checkRefresh).
+  if (fs.existsSync(refreshCheckFile)) {
+    const report = fs.readFileSync(refreshCheckFile, "utf8").trim();
+    if (report) text += `\nFAIL  a window refresh during ${script} left out a track's change:\n${report.slice(0, 4000)}`;
+  }
   console.log(`\n── ${script}\n${text.trim()}`);
   output.push(text);
   if (doneDir) fs.writeFileSync(doneFile(script), text);

@@ -20,6 +20,10 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include <map>
+#include <optional>
+#include <set>
+
 namespace label
 {
 
@@ -76,7 +80,7 @@ public:
     juce::var describeRecovery() const;
     /** The song as the UI sees it. dirty: its "Edited" when already known (a refresh in a big
         song, dirtyForRefresh), else worked out here (hasUnsavedChanges). */
-    juce::var snapshot (std::optional<bool> dirty = {});
+    juce::var snapshot (std::optional<bool> dirty = {}, const std::map<juce::String, juce::var>* keep = nullptr);
 
     /** An AI turn (engine/ai, docs/plan-ai.md): every change until endTurn is one undo step
         called `name`, and Tracktion's own timed new steps are held off meanwhile, so one undo
@@ -206,10 +210,30 @@ private:
     // State broadcasting + autosave
     void valueTreeChanged();
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
-    void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override       { valueTreeChanged(); }
-    void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override { valueTreeChanged(); }
+    void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree& child) override       { noteTouched (parent, child); valueTreeChanged(); }
+    void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree& child, int) override { noteTouched (parent, child); valueTreeChanged(); }
     void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override;
     void handleAsyncUpdate() override;
+
+    // What the next refresh describes again. A change to the edit's tree inside a track touches
+    // that track (noteTouched); every other reason for a refresh describes every track: this
+    // hides AsyncUpdater's triggerAsyncUpdate, so each call in Session (and any new one) does.
+    void triggerAsyncUpdate() { refreshAllTracks = true; juce::AsyncUpdater::triggerAsyncUpdate(); }
+    /** A refresh for the song's own fields only ("Edited", canPaste): no track is described again. */
+    void refreshSongFields() { juce::AsyncUpdater::triggerAsyncUpdate(); }
+    void noteTouched (const juce::ValueTree& where, const juce::ValueTree& child = {});
+    /** The tracks the next refresh can take as last sent (by id), or nothing when it describes all. */
+    std::optional<std::map<juce::String, juce::var>> takeRefreshScope();
+    /** LABEL_REFRESH_CHECK_FILE (the e2e tests): describes every track as well and writes each
+        one a partial refresh got wrong to that file. */
+    void checkRefresh (const juce::var& state);
+    bool refreshAllTracks = true;
+    std::set<juce::String> touchedTracks;
+    juce::File refreshCheckFile;
+    struct RefreshCounts { juce::int64 refreshes = 0, partial = 0, tracksDescribed = 0, mismatches = 0; } refreshCounts;
+
+    /** One track as the window gets it (snapshot's "tracks"); void for a kind it doesn't show. */
+    juce::var describeTrack (te::Track&);
     void timerCallback() override;
 
     // "Edited" in each refresh (dirtyForRefresh), and the check that runs just after one in a big
@@ -353,10 +377,12 @@ private:
 
     juce::String lastRecoveryText;
 
-    // What the window was last sent (sendState): the song's own fields and each track (id, JSON
-    // text) as text, and the send's number.
+    // What the window was last sent (sendState): the song's own fields as text, each track (id,
+    // JSON text, and the description it was made from, which a refresh reuses for a track it
+    // didn't touch), and the send's number.
     juce::String sentTop;
-    std::vector<std::pair<juce::String, juce::String>> sentTracks;
+    struct SentTrack { juce::String id, text; juce::var description; };
+    std::vector<SentTrack> sentTracks;
     int sentSeq = 0;
 
     // Whether the song has unsaved changes, as last worked out (checkDirty), for the saved copy

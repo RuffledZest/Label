@@ -21,7 +21,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { connect, debugEnv, port, sleep } from "../../tests/e2e/cdp.mjs";
+import { connect, port, sleep, timingEnv } from "../../tests/e2e/cdp.mjs";
 import { appName, buildDir, defaultApp, fixturesDir, isRunning, kill, recoveryFolder } from "../../tests/e2e/platform.mjs";
 
 const args = process.argv.slice(2);
@@ -59,7 +59,7 @@ if (useRunning) {
     console.error(`Label has a song to recover (${recoveryFolder}): open Label and restore or discard it first.`);
     process.exit(2);
   }
-  spawn(exe, [], { env: debugEnv, detached: true, stdio: "ignore" }).unref();
+  spawn(exe, [], { env: timingEnv, detached: true, stdio: "ignore" }).unref();
   // A Release build's page can take ~10 s to appear on a cold start, longer than connect waits.
   for (let t = 0; t < 60000; t += 500) {
     try {
