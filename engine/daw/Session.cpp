@@ -5668,7 +5668,12 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
     // the next refresh describes its track again, with where its controls ended up.
     if (project != nullptr && automation::isPlaybackChange (project->getEdit(), tree, property))
     {
-        noteTouched (tree, property);
+        for (auto t = tree; t.isValid(); t = t.getParent())
+            if (t.hasType (te::IDs::TRACK) || t.hasType (te::IDs::FOLDERTRACK))
+            {
+                playedTracks.insert (te::EditItemID::fromID (t).toString());
+                break;
+            }
         return;
     }
 
@@ -5736,6 +5741,7 @@ std::optional<std::map<juce::String, juce::var>> Session::takeRefreshScope()
 {
     const auto all = std::exchange (refreshAllTracks, false);
     const auto touched = std::exchange (touchedTracks, {});
+    const auto played = std::exchange (playedTracks, {});
     ++refreshCounts.refreshes;
 
     // Tracks touched now, or by an edit not yet settled, are described; the settle refresh
@@ -5745,7 +5751,8 @@ std::optional<std::map<juce::String, juce::var>> Session::takeRefreshScope()
     {
         keep.emplace();
         for (const auto& sent : sentTracks)
-            if (! touched.contains (sent.id) && ! settlingTracks.contains (sent.id) && ! changesOnItsOwn (sent.description))
+            if (! touched.contains (sent.id) && ! played.contains (sent.id) && ! settlingTracks.contains (sent.id)
+                && ! changesOnItsOwn (sent.description))
                 keep->emplace (sent.id, sent.description);
         ++refreshCounts.partial;
     }

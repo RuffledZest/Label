@@ -231,6 +231,9 @@ private:
     void checkRefresh (const juce::var& state, const std::map<juce::String, juce::var>& kept);
     bool refreshAllTracks = true;
     std::set<juce::String> touchedTracks;
+    /** Tracks whose controls followed their automation while playing (no refresh of their own):
+        the next refresh describes them, without settling or describing the rest. */
+    std::set<juce::String> playedTracks;
     /** Tracks an edit touched, described once more a moment later (and in any refresh before
         then): Tracktion finishes some of an edit's effects on its own a moment after it, out of
         the edit's tree (a clip's crossfades when a neighbour moves). */
