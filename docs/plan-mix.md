@@ -109,8 +109,10 @@ later; vocal pitch correction on recorded audio needs time-stretch and comes wit
    17 Dec: Label's own JSON writer (#157): ~140 ms. A refresh describes only the tracks the edit's
    tree changed in, and those whose state can change outside it (a missing file or peaks still
    coming, a vocal track, a plugin in a helper, a freeze rendering); routing changes, tempo and
-   anything outside a track still describe them all: **~6 ms** for a track rename. The e2e
-   tests check every such refresh against describing all the tracks.
+   anything outside a track still describe them all; a touched track is described once more
+   100 ms later (Tracktion finishes some effects of an edit on its own just after it): **~7 ms**
+   for a track rename (median of 8; 6-19 ms). The e2e tests check every such refresh against
+   describing all the tracks.
 
 ## Questions, and the defaults used until decided
 
