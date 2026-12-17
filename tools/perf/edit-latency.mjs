@@ -13,7 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { connect, debugEnv, port, sleep } from "../../tests/e2e/cdp.mjs";
+import { connect, port, sleep, timingEnv } from "../../tests/e2e/cdp.mjs";
 import { appName, buildDir, defaultApp, isRunning, kill, recoveryFolder } from "../../tests/e2e/platform.mjs";
 
 const args = process.argv.slice(2);
@@ -42,7 +42,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), "label-edit-latency-"));
 const copy = path.join(work, path.basename(song));
 fs.cpSync(song, copy, { recursive: true });
 
-spawn(exe, [], { env: debugEnv, detached: true, stdio: "ignore" }).unref();
+spawn(exe, [], { env: timingEnv, detached: true, stdio: "ignore" }).unref();
 // A Release build's page can take ~10 s to appear on a cold start, longer than connect waits.
 for (let t = 0; t < 60000; t += 500) {
   try {

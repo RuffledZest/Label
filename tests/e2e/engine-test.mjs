@@ -121,5 +121,29 @@ check("…and the next edit's patch follows it", followed.length === 1 && follow
 const shownAfter = await app.evaluate("[...document.querySelectorAll('.track-name')].map((e) => e.textContent).join('|')");
 check("…and the window shows it", shownAfter.includes("Renamed Twice"), shownAfter);
 
+// A clip's file going missing outside Label (and coming back) reaches the window by itself, with
+// no edit: Label looks every 2 s (Session::noticeFilesComingAndGoing).
+const drumsFile = path.join(bundle, "audio", "Drums.wav");
+const aside = drumsFile + ".aside";
+const missingShown = async (want) => {
+  for (let i = 0; i < 20; i++) {
+    const patches = await app.evaluate("window.__states");
+    if (patches.some((p) => p.missing?.includes(want))) return true;
+    await sleep(250);
+  }
+  return false;
+};
+await app.evaluate(`window.__states = [];
+  window.__JUCE__.backend.addEventListener("project.patch", (p) => window.__states.push({ missing: p.changed.flatMap((t) => t.clips.map((c) => c.missing)) }));
+  true`);
+let moved = false;
+try { fs.renameSync(drumsFile, aside); moved = true; } catch (e) { check("the drums file can be moved aside", false, String(e)); }
+if (moved) {
+  check("a file moved away outside Label shows as missing, with no edit", await missingShown(true));
+  fs.renameSync(aside, drumsFile);
+  await app.evaluate("window.__states = []; true");
+  check("…and as there again once it's back", await missingShown(false));
+}
+
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();
