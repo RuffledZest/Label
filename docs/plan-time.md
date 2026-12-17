@@ -87,10 +87,14 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
        turned on and not again when markers are added, removed or moved; with warp time on it also
        runs 0.25% fast (a 4 s clip 9 ms short). Adding or removing a marker doesn't mark the clip
        changed at all (only moving one does).
-  - **Decision:** fix Tracktion's real-time warp in a patch (exact speed changes, the plain path
-    gets the map, marker adds and removals count as changes) rather than render warped copies in
-    Label: markers stay in Tracktion's saved state with undo, and a drag is heard at once. The
-    patch is offered upstream like 0004-0006 (asking first).
+  - **Decision:** fix Tracktion's real-time warp in a patch rather than render warped copies in
+    Label: markers stay in Tracktion's saved state with undo, and a drag is heard at once. Warped
+    clips follow the tempo and play in real time (the paths Tracktion warps on). Patch 0007
+    (`patches/README.md`): the speed for each chunk going into the stretcher is aimed at where it
+    will come out, the stretcher's output latency ahead (aiming at its whole latency, or none, put
+    clicks tens of milliseconds off: the change plays after the output latency only). Clicks now
+    land within 1 ms of the markers, three markers in a row and from a trimmed start included;
+    a tone keeps its pitch. Worth offering upstream (asking first).
 
 ## Questions, and the defaults used until decided
 

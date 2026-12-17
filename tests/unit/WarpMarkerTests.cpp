@@ -1,6 +1,7 @@
 // Warp markers (time and pitch, step 5: docs/plan-time.md): a moment of a clip's file pinned to a
-// point on the clip, the audio between markers stretched to meet them. First, what Tracktion's
-// own warp time does: where a click track's clicks land once warped.
+// point on the clip, the audio between markers stretched to meet them. Tracktion's warp time with
+// patch 0007 (patches/README.md): played in real time, each stretch of the file between markers
+// lands where the markers say, to a fraction of a millisecond.
 #include "TestHelpers.h"
 #include "daw/ClipEdits.h"
 #include "daw/ClipTempo.h"
@@ -58,6 +59,71 @@ namespace
         return s.joinIntoString (" ");
     }
 
+    /** "same" if each click is within 3 ms of `expected`, else what was found. */
+    juce::String clicksAt (const std::vector<double>& found, std::vector<double> expected)
+    {
+        bool same = found.size() == expected.size();
+        for (size_t i = 0; same && i < expected.size(); ++i)
+            same = std::abs (found[i] - expected[i]) < 0.003;
+        return same ? "same" : text (found) + " (wanted " + text (expected) + ")";
+    }
+
+    /** Where each click of a file with clicks every `every` s lands once warped by `markers`
+        (source -> clip seconds, in order, from 0 -> 0): the map between them, linear. */
+    std::vector<double> warped (std::vector<std::pair<double, double>> markers, double every, double length)
+    {
+        std::vector<double> out;
+        for (double src = 0.0; src < length - 1.0e-9; src += every)
+            for (size_t i = 1; i < markers.size(); ++i)
+                if (src < markers[i].first)
+                {
+                    const auto [s0, w0] = markers[i - 1];
+                    const auto [s1, w1] = markers[i];
+                    out.push_back (w0 + (src - s0) * (w1 - w0) / (s1 - s0));
+                    break;
+                }
+        return out;
+    }
+
+    juce::AudioBuffer<float> tone (double seconds, double hz)
+    {
+        juce::AudioBuffer<float> b (1, (int) (seconds * rate));
+        for (int i = 0; i < b.getNumSamples(); ++i)
+            b.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / rate));
+        return b;
+    }
+
+    /** The tone's frequency between `from` and `to` seconds, from its rising zero crossings. */
+    double frequency (const juce::AudioBuffer<float>& audio, double from, double to)
+    {
+        double first = -1.0, last = -1.0;
+        int crossings = 0;
+        for (int i = (int) (from * rate) + 1; i < (int) (to * rate) && i < audio.getNumSamples(); ++i)
+        {
+            const auto a = audio.getSample (0, i - 1), b = audio.getSample (0, i);
+            if (a < 0.0f && b >= 0.0f)
+            {
+                const auto at = (i - 1 + a / (a - b)) / rate;
+                if (first < 0.0) first = at;
+                else ++crossings;
+                last = at;
+            }
+        }
+        return crossings > 0 ? crossings / (last - first) : 0.0;
+    }
+
+    tracktion::TimePosition at (double seconds) { return tracktion::TimePosition::fromSeconds (seconds); }
+
+    /** Warp time on, the clip following the song's tempo at the song's 120 BPM and played in real
+        time: the only way Tracktion plays warp markers (the rendered copy ignores them). */
+    te::WarpTimeManager& warpOn (te::WaveAudioClip& clip)
+    {
+        REQUIRE (cliptempo::setFollows (clip, true, 120.0).isEmpty());
+        clip.setUsesProxy (false);
+        clip.setWarpTime (true);
+        return clip.getWarpTimeManager();
+    }
+
     /** A song at 120 BPM with one track playing `audio` from 0 as recorded. */
     struct Song
     {
@@ -96,60 +162,70 @@ namespace
     };
 }
 
-TEST_CASE ("warp probe: where Tracktion's warp time puts a click track's clicks")
+TEST_CASE ("warp: a marker pulls a click track's clicks to where it says, before and after it")
 {
     Song s (clicks (4.0, 0.5));
-    // Tracktion passes warp markers only to clips that follow the song's tempo (its beat-based
-    // real-time path), and the proxy path ignores them.
-    REQUIRE (cliptempo::setFollows (*s.clip, true, 120.0).isEmpty());
-    s.clip->setUsesProxy (false);
-    s.clip->setWarpTime (true);
-    auto& warp = s.clip->getWarpTimeManager();
+    auto& warp = warpOn (*s.clip);
+    CHECK (warp.getMarkers().size() == 2); // the file's start and end, where they were
+    CHECK (clicksAt (onsets (s.render()), { 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5 }) == "same");
 
-    juce::StringArray markers;
-    for (auto* m : warp.getMarkers())
-        markers.add (juce::String (m->sourceTime.inSeconds(), 3) + "->" + juce::String (m->warpTime.inSeconds(), 3));
-    MESSAGE ("markers at the start: " << markers.joinIntoString (", ").toStdString());
+    // The file's 1.0 s at 1.5 s: before it plays at 2/3 speed, after it at 1.2. Adding the
+    // marker is enough (Tracktion only noticed a marker moving: patch 0007).
+    warp.insertMarker ({ at (1.0), at (1.5) });
+    CHECK (clicksAt (onsets (s.render()), warped ({ { 0, 0 }, { 1, 1.5 }, { 4, 4 } }, 0.5, 4.0)) == "same");
 
-    MESSAGE ("no marker moved: " << text (onsets (s.render())).toStdString());
+    // Moved to 0.5 s: double speed, then 6/7.
+    warp.moveMarker (1, at (0.5));
+    CHECK (clicksAt (onsets (s.render()), warped ({ { 0, 0 }, { 1, 0.5 }, { 4, 4 } }, 0.5, 4.0)) == "same");
 
-    // The file's 1.0 s pinned to 1.5 s on the clip: 0-1 s plays at 2/3 speed, 1-4 s at 1.2.
-    warp.insertMarker ({ tracktion::TimePosition::fromSeconds (1.0), tracktion::TimePosition::fromSeconds (1.5) });
-    MESSAGE ("expected: 0.0000 0.7500 1.5000 1.9167 2.3333 2.7500 3.1667 3.5833");
-    MESSAGE ("1.0 -> 1.5: " << text (onsets (s.render())).toStdString());
-
-    // The file's 1.0 s pinned to 0.5 s: 0-1 s at double speed, 1-4 s at 6/7 speed.
-    warp.removeAllMarkers();
-    warp.insertMarker ({ tracktion::TimePosition::fromSeconds (1.0), tracktion::TimePosition::fromSeconds (0.5) });
-    MESSAGE ("expected: 0.0000 0.2500 0.5000 1.0833 1.6667 2.2500 2.8333 3.4167");
-    MESSAGE ("1.0 -> 0.5: " << text (onsets (s.render())).toStdString());
+    // Removed: as recorded again.
+    warp.removeMarker (1);
+    CHECK (clicksAt (onsets (s.render()), { 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5 }) == "same");
 }
 
-TEST_CASE ("warp probe (rendered copy): where Tracktion's warp time puts a click track's clicks")
+TEST_CASE ("warp: several markers, each stretch of the file between two lands between them")
 {
+    Song s (clicks (8.0, 0.25));
+    auto& warp = warpOn (*s.clip);
+    // A loose loop pulled straight: hits early, late, early.
+    warp.insertMarker ({ at (2.0), at (2.2) });
+    warp.insertMarker ({ at (4.0), at (3.7) });
+    warp.insertMarker ({ at (6.0), at (6.4) });
+    const auto expected = warped ({ { 0, 0 }, { 2, 2.2 }, { 4, 3.7 }, { 6, 6.4 }, { 8, 8 } }, 0.25, 8.0);
+    const auto found = onsets (s.render());
+    double worst = 0.0;
+    for (size_t i = 0; i < std::min (found.size(), expected.size()); ++i)
+        worst = std::max (worst, std::abs (found[i] - expected[i]));
+    MESSAGE ("worst click off its place: " << worst * 1000.0 << " ms");
+    CHECK (found.size() == expected.size());
+    CHECK (worst < 0.003);
+}
+
+TEST_CASE ("warp: a clip whose start is trimmed starts in the middle of a warped stretch, in place")
+{
+    // Playback then starts with a jump into the file (patch 0007 primes the stretcher there).
     Song s (clicks (4.0, 0.5));
-    // Tracktion passes warp markers only to clips that follow the song's tempo (its beat-based
-    // real-time path), and the proxy path ignores them.
-    REQUIRE (cliptempo::setFollows (*s.clip, true, 120.0).isEmpty());
-    MESSAGE ("following, warp time off: " << text (onsets (s.render())).toStdString());
-    s.clip->setWarpTime (true);
-    auto& warp = s.clip->getWarpTimeManager();
+    auto& warp = warpOn (*s.clip);
+    warp.insertMarker ({ at (1.0), at (1.5) });
+    s.clip->setStart (at (0.6), true, false); // the first 0.6 s trimmed away, the rest in place
+    // Each warped click, from the clip's new start (0.6 s into the warped clip, at 0.6 s).
+    std::vector<double> expected;
+    for (auto t : warped ({ { 0, 0 }, { 1, 1.5 }, { 4, 4 } }, 0.5, 4.0))
+        if (t >= 0.6 - 1.0e-9)
+            expected.push_back (t);
+    CHECK (clicksAt (onsets (s.render()), expected) == "same");
+}
 
-    juce::StringArray markers;
-    for (auto* m : warp.getMarkers())
-        markers.add (juce::String (m->sourceTime.inSeconds(), 3) + "->" + juce::String (m->warpTime.inSeconds(), 3));
-    MESSAGE ("markers at the start: " << markers.joinIntoString (", ").toStdString());
-
-    MESSAGE ("no marker moved: " << text (onsets (s.render())).toStdString());
-
-    // The file's 1.0 s pinned to 1.5 s on the clip: 0-1 s plays at 2/3 speed, 1-4 s at 1.2.
-    warp.moveMarker (warp.insertMarker ({ tracktion::TimePosition::fromSeconds (1.0), tracktion::TimePosition::fromSeconds (1.0) }), tracktion::TimePosition::fromSeconds (1.5));
-    MESSAGE ("expected: 0.0000 0.7500 1.5000 1.9167 2.3333 2.7500 3.1667 3.5833");
-    MESSAGE ("1.0 -> 1.5: " << text (onsets (s.render())).toStdString());
-
-    // The file's 1.0 s pinned to 0.5 s: 0-1 s at double speed, 1-4 s at 6/7 speed.
-    warp.removeAllMarkers();
-    warp.moveMarker (warp.insertMarker ({ tracktion::TimePosition::fromSeconds (1.0), tracktion::TimePosition::fromSeconds (1.0) }), tracktion::TimePosition::fromSeconds (0.5));
-    MESSAGE ("expected: 0.0000 0.2500 0.5000 1.0833 1.6667 2.2500 2.8333 3.4167");
-    MESSAGE ("1.0 -> 0.5: " << text (onsets (s.render())).toStdString());
+TEST_CASE ("warp: a tone keeps its pitch through a warped stretch")
+{
+    Song s (tone (4.0, 440.0));
+    auto& warp = warpOn (*s.clip);
+    warp.insertMarker ({ at (2.0), at (3.0) }); // 2/3 speed, then double speed
+    const auto audio = s.render();
+    for (auto [from, to] : { std::pair { 0.5, 2.5 }, std::pair { 3.1, 3.9 } })
+    {
+        const auto hz = frequency (audio, from, to);
+        MESSAGE (from << "-" << to << " s: " << hz << " Hz");
+        CHECK (std::abs (1200.0 * std::log2 (hz / 440.0)) < 10.0); // Signalsmith: a few cents sharp
+    }
 }
