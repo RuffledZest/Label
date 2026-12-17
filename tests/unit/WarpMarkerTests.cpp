@@ -8,7 +8,10 @@
 #include "daw/Exporter.h"
 #include "daw/PlainAudio.h"
 #include "daw/Project.h"
+#include "daw/ProjectFormat.h"
 #include "daw/Tempo.h"
+#include "daw/ClipStretch.h"
+#include "daw/WarpMarkers.h"
 
 using namespace label;
 using namespace label::test;
@@ -114,13 +117,15 @@ namespace
 
     tracktion::TimePosition at (double seconds) { return tracktion::TimePosition::fromSeconds (seconds); }
 
-    /** Warp time on, the clip following the song's tempo at the song's 120 BPM and played in real
-        time: the only way Tracktion plays warp markers (the rendered copy ignores them). */
+    /** Warp time on, the clip following the song's tempo at the song's 120 BPM: the only clips
+        Tracktion warps. With warp time on it plays in real time by itself (patch 0007: its
+        rendered copy ignores the markers). */
     te::WarpTimeManager& warpOn (te::WaveAudioClip& clip)
     {
         REQUIRE (cliptempo::setFollows (clip, true, 120.0).isEmpty());
-        clip.setUsesProxy (false);
+        CHECK (clip.canUseProxy());
         clip.setWarpTime (true);
+        CHECK_FALSE (clip.canUseProxy());
         return clip.getWarpTimeManager();
     }
 
@@ -228,4 +233,159 @@ TEST_CASE ("warp: a tone keeps its pitch through a warped stretch")
         MESSAGE (from << "-" << to << " s: " << hz << " Hz");
         CHECK (std::abs (1200.0 * std::log2 (hz / 440.0)) < 10.0); // Signalsmith: a few cents sharp
     }
+}
+
+// ---- daw/WarpMarkers: the rules Label adds -------------------------------------------------------
+
+TEST_CASE ("warp markers: the first one warps the clip without changing how it sounds, at the clip's speed")
+{
+    // A clip at half speed, not following the tempo: the first marker turns Follow Tempo on at
+    // the own tempo that keeps half speed (240 in a 120 song), so its clicks stay where they were.
+    Song s (clicks (2.0, 0.5));
+    REQUIRE (clipstretch::setSpeed (*s.clip, 0.5).isEmpty());
+    const auto before = onsets (s.render());
+    CHECK (before.size() == 4);
+    CHECK_FALSE (warp::isOn (*s.clip));
+    CHECK_FALSE (s.clip->getWarpTime());
+    CHECK (s.clip->state.getChildWithName (te::IDs::WARPTIME).isValid() == false); // asking made nothing
+
+    const auto added = warp::add (*s.clip, 1.0);
+    REQUIRE (std::holds_alternative<int> (added));
+    CHECK (std::get<int> (added) == 0);
+    CHECK (warp::isOn (*s.clip));
+    CHECK (cliptempo::follows (*s.clip));
+    CHECK (cliptempo::bpmOf (*s.clip) == doctest::Approx (240.0)); // its file played at 240 in a 120 song: half speed
+    REQUIRE (warp::markersOf (*s.clip).size() == 1);
+    CHECK (warp::markersOf (*s.clip)[0].source == doctest::Approx (1.0));
+    CHECK (warp::markersOf (*s.clip)[0].at == doctest::Approx (1.0));
+    std::vector<double> same (before.begin(), before.end());
+    CHECK (clicksAt (onsets (s.render()), same) == "same");
+}
+
+TEST_CASE ("warp markers: a move stays between its neighbours, within the speeds a stretch can play at")
+{
+    Song s (clicks (4.0, 0.5));
+    REQUIRE (std::holds_alternative<int> (warp::add (*s.clip, 1.0)));
+    REQUIRE (std::holds_alternative<int> (warp::add (*s.clip, 3.0)));
+    REQUIRE (warp::markersOf (*s.clip).size() == 2);
+
+    CHECK (warp::move (*s.clip, 0, 1.5) == doctest::Approx (1.5));
+    // Far right: the stretch after it (2 s of file, from 1.5 toward the next at 3.0) can't play
+    // faster than 4x, so it stops at 3.0 - 2 / 4 = 2.5.
+    CHECK (warp::move (*s.clip, 0, 9.0) == doctest::Approx (2.5));
+    // Far left: the first second of the file can't play faster than 4x: 0.25.
+    CHECK (warp::move (*s.clip, 0, -5.0) == doctest::Approx (0.25));
+    CHECK (warp::atOf (*s.clip, 1.0) == doctest::Approx (0.25));
+    CHECK (warp::atOf (*s.clip, 0.5) == doctest::Approx (0.125)); // halfway, warped
+
+    // Refusals: on top of another, at the ends, a reversed clip.
+    CHECK (std::holds_alternative<juce::String> (warp::add (*s.clip, 1.005)));
+    CHECK (warp::checkAdd (*s.clip, 0.0).isNotEmpty());
+    CHECK (warp::checkAdd (*s.clip, 4.0).isNotEmpty());
+    CHECK (warp::checkAdd (*s.clip, 2.0).isEmpty());
+}
+
+TEST_CASE ("warp markers: removing the last one unwarps the clip; restore puts saved ones back")
+{
+    Song s (clicks (4.0, 0.5));
+    REQUIRE (std::holds_alternative<int> (warp::add (*s.clip, 1.0)));
+    warp::move (*s.clip, 0, 1.5);
+    REQUIRE (std::holds_alternative<int> (warp::add (*s.clip, 2.0)));
+    CHECK (warp::markersOf (*s.clip).size() == 2);
+    warp::remove (*s.clip, 1);
+    CHECK (warp::isOn (*s.clip));
+    warp::remove (*s.clip, 0);
+    CHECK_FALSE (warp::isOn (*s.clip));
+    CHECK_FALSE (s.clip->getWarpTime());
+    CHECK (cliptempo::follows (*s.clip)); // it still follows the tempo, as it did once warped
+    CHECK (clicksAt (onsets (s.render()), { 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5 }) == "same");
+
+    // Restore: markers out of order or out of the file are left out.
+    Song t (clicks (4.0, 0.5));
+    REQUIRE (cliptempo::setFollows (*t.clip, true, 120.0).isEmpty());
+    warp::restore (*t.clip, { { 1.0, 1.5 }, { 0.8, 2.0 }, { 3.0, 3.2 }, { 9.0, 9.0 } });
+    const auto markers = warp::markersOf (*t.clip);
+    REQUIRE (markers.size() == 2);
+    CHECK (markers[0].at == doctest::Approx (1.5));
+    CHECK (markers[1].source == doctest::Approx (3.0));
+    CHECK (clicksAt (onsets (t.render()), warped ({ { 0, 0 }, { 1, 1.5 }, { 3, 3.2 }, { 4, 4 } }, 0.5, 4.0)) == "same");
+}
+
+TEST_CASE ("warp markers: a saved song keeps them, and plays them; a format 13 song opens unwarped")
+{
+    Song s (clicks (4.0, 0.5));
+    REQUIRE (std::holds_alternative<int> (warp::add (*s.clip, 1.0)));
+    warp::move (*s.clip, 0, 1.5);
+
+    const auto json = format::write (s.song->getEdit(), s.temp.dir);
+    CHECK ((int) json["version"] == 14);
+    const auto& saved = json["tracks"][0]["clips"][0];
+    REQUIRE (saved["warp"].isArray());
+    CHECK (saved["warp"].size() == 1);
+    CHECK ((double) saved["warp"][0][0] == doctest::Approx (1.0));
+    CHECK ((double) saved["warp"][0][1] == doctest::Approx (1.5));
+
+    auto reopened = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (json, reopened->getEdit(), s.temp.dir, warnings).wasOk());
+    CHECK (warnings.isEmpty());
+    auto* clip = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (reopened->getEdit())[0]->getClips()[0]);
+    REQUIRE (clip != nullptr);
+    REQUIRE (warp::markersOf (*clip).size() == 1);
+    CHECK (warp::markersOf (*clip)[0].at == doctest::Approx (1.5));
+    s.song = std::move (reopened);
+    s.clip = clip;
+    CHECK (clicksAt (onsets (s.render()), warped ({ { 0, 0 }, { 1, 1.5 }, { 4, 4 } }, 0.5, 4.0)) == "same");
+
+    // A plain clip saves none.
+    Song plain (clicks (1.0, 0.5));
+    CHECK_FALSE (format::write (plain.song->getEdit(), plain.temp.dir)["tracks"][0]["clips"][0].hasProperty ("warp"));
+
+    // Format 13 (before warp markers) opens as it was.
+    auto older = json.clone();
+    older.getDynamicObject()->setProperty ("version", 13);
+    older["tracks"][0]["clips"][0].getDynamicObject()->removeProperty ("warp");
+    auto opened = Project::createUntitled (engine());
+    REQUIRE (format::read (older, opened->getEdit(), s.temp.dir, warnings).wasOk());
+    auto* unwarped = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (opened->getEdit())[0]->getClips()[0]);
+    REQUIRE (unwarped != nullptr);
+    CHECK_FALSE (warp::isOn (*unwarped));
+}
+
+TEST_CASE ("warp: a warped clip plays in place at any speed, from its start and from a trimmed start")
+{
+    // A warped clip plays in real time, through Tracktion's tempo stretcher too. That stretcher
+    // primed at speed 1 and took the clip's speed a stretcher's latency later: clicks 94 ms early
+    // at half speed, 47 ms late at double (patch 0007). No markers moved here: only that.
+    for (double bpm : { 240.0, 60.0, 100.0 })
+    {
+        Song s (clicks (2.0, 0.5));
+        REQUIRE (cliptempo::setFollows (*s.clip, true, bpm).isEmpty());
+        s.clip->setWarpTime (true);
+        std::vector<double> expected;
+        for (double t = 0.0; t < 2.0 - 1.0e-9; t += 0.5)
+            expected.push_back (t * bpm / 120.0);
+        CHECK_MESSAGE (clicksAt (onsets (s.render()), expected) == "same", "own tempo " << bpm);
+
+        s.clip->setStart (at (0.3), true, false); // a jump into the file
+        std::vector<double> later;
+        for (auto t : expected)
+            if (t >= 0.3)
+                later.push_back (t);
+        CHECK_MESSAGE (clicksAt (onsets (s.render()), later) == "same", "own tempo " << bpm << ", trimmed");
+    }
+}
+
+TEST_CASE ("warp: markers in a song at another tempo: both stretches land")
+{
+    // A 120 BPM loop in a 100 BPM song, its file's 1.0 s pinned to 1.5 s: each click lands where
+    // the markers put it, then 120 / 100 later on the timeline.
+    Song s (clicks (4.0, 0.5));
+    tempo::setBpm (s.song->getEdit(), 0, 100.0);
+    auto& warp = warpOn (*s.clip);
+    warp.insertMarker ({ at (1.0), at (1.5) });
+    std::vector<double> expected;
+    for (auto t : warped ({ { 0, 0 }, { 1, 1.5 }, { 4, 4 } }, 0.5, 4.0))
+        expected.push_back (t * 120.0 / 100.0);
+    CHECK (clicksAt (onsets (s.render()), expected) == "same");
 }

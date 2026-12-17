@@ -327,6 +327,9 @@ export type Command =
    *  over that range (an edge dragged with Ctrl); `speed` (0.25-4, not with followTempo); `pitch`
    *  in semitones (fractions are cents, ±24); `quality`. One undo step. */
   | { type: "clip.setStretch"; id: Id; start?: number; length?: number; speed?: number; pitch?: number; quality?: StretchQuality }
+  /** Warp markers, one undo step each: add one at the file's moment `add` (seconds, where it plays
+   *  now), move marker `move` to `at`, remove marker `remove`, or clear them all. */
+  | { type: "clip.warp"; id: Id; add?: number; move?: number; at?: number; remove?: number; clear?: boolean }
   // The selection commands take one clip (id) or several (ids), always as one undo step.
   | ({ type: "clip.delete" } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
@@ -485,6 +488,9 @@ export type AudioClipState = ClipBase & {
   pitch: number;
   /** The stretcher's quality for its speed and pitch. */
   stretchQuality: StretchQuality;
+  /** Warp markers, in order: the file's moment `source` plays at `at` in the clip's own time
+   *  (seconds; at the clip's own tempo, before the song's is followed). Empty: not warped. */
+  warp: WarpMarker[];
   /** The tempo the file says it was played at (loop data), when it says. */
   fileBpm: number | null;
   missing: boolean;
@@ -811,6 +817,9 @@ export type LabelVocalState = Omit<VocalState, "phonemes" | "expression"> & {
     tracks that changed (the others, and their order, are as they were). */
 export type ProjectPatch = Omit<ProjectState, "tracks" | "seq"> & { seq: number; base: number; changed: TrackState[] };
 
+/** A warp marker on an audio clip: the file's moment `source` plays at `at` in the clip's own time. */
+export type WarpMarker = { source: number; at: number };
+
 export type ProjectState = {
   name: string;
   path: string | null;
@@ -923,6 +932,7 @@ export type Replies = {
   "clip.reverse": { reversed: boolean };
   "clip.setFollowTempo": { followTempo: boolean; bpm: number };
   "clip.setStretch": { speed: number; pitch: number; quality: StretchQuality; bpm: number };
+  "clip.warp": { warp: WarpMarker[]; followTempo: boolean; bpm: number };
   "midi.capture": { ids: Id[]; notes: number };
   "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };
   "midi.set": MidiSettings;

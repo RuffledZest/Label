@@ -34,6 +34,7 @@
 #include "daw/LatencyProbe.h"
 #include "vocal/core/LiveTone.h"
 #include "daw/MidiExport.h"
+#include "daw/WarpMarkers.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -44,6 +45,20 @@ using namespace tracktion::literals;
 
 namespace
 {
+    /** A clip's warp markers for the window: { source, at } in seconds, in order. */
+    juce::var warpMarkersOf (const tracktion::engine::WaveAudioClip& clip)
+    {
+        juce::Array<juce::var> list;
+        for (const auto& marker : label::warp::markersOf (clip))
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("source", marker.source);
+            o->setProperty ("at", marker.at);
+            list.add (juce::var (o));
+        }
+        return list;
+    }
+
     /** The undo history panel's list: the steps that can be undone, oldest first (the newest
         historyLimit), and those that can be redone, next first. Unnamed steps read "Edit". */
     constexpr int historyLimit = 100;
@@ -541,7 +556,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "vocal.setVoice", "vocal.setLanguage", "vocal.setExpression",
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
-        "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.paste", "clip.cut",
+        "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.paste", "clip.cut",
         "clip.delete", "clip.duplicate",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
@@ -4108,12 +4123,61 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
-            || type == "clip.setFollowTempo" || type == "clip.setStretch")
+            || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.warp")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
             if (wave == nullptr || takes::folderIdOf (*wave).isNotEmpty())
-                return reply (fail ("Only audio clips have fades, gain, reverse, tempo, speed and pitch."));
+                return reply (fail ("Only audio clips have fades, gain, reverse, tempo, speed, pitch and warp markers."));
+
+            if (type == "clip.warp")
+            {
+                // Warp markers (daw/WarpMarkers), one undo step each: { add: source } (seconds in
+                // the file; where it plays now), { move: index, at } (seconds in the clip's own
+                // time), { remove: index }, { clear: true }. Replies with the clip's markers.
+                const auto count = (int) warp::markersOf (*wave).size();
+                const auto index = [&] (const char* key) { return c[key].isInt() || c[key].isDouble() ? (int) c[key] : -1; };
+
+                if (c.hasProperty ("add"))
+                {
+                    if (const auto error = warp::checkAdd (*wave, number (c["add"], -1.0)); error.isNotEmpty())
+                        return reply (fail (error));
+                    beginEdit ("Add Warp Marker");
+                    const auto added = warp::add (*wave, number (c["add"], -1.0));
+                    if (auto* error = std::get_if<juce::String> (&added))
+                        return reply (fail (*error));
+                }
+                else if (c.hasProperty ("move"))
+                {
+                    if (index ("move") < 0 || index ("move") >= count || ! c.hasProperty ("at"))
+                        return reply (fail ("Say which warp marker to move (move: its index) and where (at, seconds)."));
+                    beginEdit ("Move Warp Marker");
+                    warp::move (*wave, index ("move"), number (c["at"], 0.0));
+                }
+                else if (c.hasProperty ("remove"))
+                {
+                    if (index ("remove") < 0 || index ("remove") >= count)
+                        return reply (fail ("There's no warp marker " + c["remove"].toString() + " on this clip."));
+                    beginEdit ("Remove Warp Marker");
+                    warp::remove (*wave, index ("remove"));
+                }
+                else if ((bool) c["clear"])
+                {
+                    if (count == 0)
+                        return reply (fail ("The clip has no warp markers."));
+                    beginEdit ("Remove Warp Markers");
+                    warp::clear (*wave);
+                }
+                else
+                {
+                    return reply (fail ("Say add, move, remove or clear."));
+                }
+
+                juce::Array<juce::var> markers;
+                for (const auto& marker : warp::markersOf (*wave))
+                    markers.add (object ({ { "source", marker.source }, { "at", marker.at } }));
+                return reply (ok ({ { "warp", markers }, { "followTempo", cliptempo::follows (*wave) }, { "bpm", cliptempo::bpmOf (*wave) } }));
+            }
 
             if (type == "clip.setStretch")
             {
@@ -4167,6 +4231,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                     bpm = number (c["bpm"], 0.0);
 
                 beginEdit (bpm.has_value() ? "Clip Tempo" : (on ? "Follow Tempo" : "Play as Recorded"));
+                // Tracktion warps only clips that follow the tempo: playing as recorded drops the
+                // warp markers too (in the same undo step).
+                if (! (on || bpm.has_value()))
+                    warp::clear (*wave);
                 if (const auto error = cliptempo::setFollows (*wave, on || bpm.has_value(), bpm); error.isNotEmpty())
                     return reply (fail (error));
 
@@ -4231,6 +4299,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
             // clip.reverse: Tracktion plays a reversed copy of the file, made in the background.
             const auto reversed = c.hasProperty ("reversed") ? (bool) c["reversed"] : ! wave->getIsReversed();
+            if (reversed && warp::isOn (*wave))
+                return reply (fail ("A clip with warp markers can't be reversed. Remove its warp markers first."));
             if (reversed != wave->getIsReversed() && cliptempo::follows (*wave) && cliptempo::bpmOf (*wave) < cliptempo::minBpmToReverse)
                 return reply (fail ("A clip that follows the tempo below " + juce::String (cliptempo::minBpmToReverse, 0)
                                     + " BPM can't be reversed. Set its tempo higher (Clip Tempo…), or turn Follow Tempo off first."));
@@ -5505,6 +5575,8 @@ juce::var Session::describeTrack (te::Track& listed)
                              // Its pitch change in semitones and its stretch quality (daw/ClipStretch).
                              { "pitch", clipstretch::pitchOf (*wave) },
                              { "stretchQuality", clipstretch::nameOf (clipstretch::qualityOf (*wave)) },
+                             // Warp markers (daw/WarpMarkers): { source, at } in seconds, in order.
+                             { "warp", warpMarkersOf (*wave) },
                              { "fileBpm", cliptempo::fileBpm (*wave).has_value() ? juce::var (*cliptempo::fileBpm (*wave)) : juce::var() },
                              { "missing", ! wave->getSourceFileReference().getFile().existsAsFile() },
                              { "peaks", object ({ { "key", peakKey }, { "ready", peaksReady } }) } }));

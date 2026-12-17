@@ -95,6 +95,16 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     clicks tens of milliseconds off: the change plays after the output latency only). Clicks now
     land within 1 ms of the markers, three markers in a row and from a trimmed start included;
     a tone keeps its pitch. Worth offering upstream (asking first).
+  - **Finding:** Tracktion's real-time stretch was off whenever a clip didn't play at speed 1,
+    warp or not: a clip following the tempo started 94 ms early at half speed, 47 ms late at
+    double (210 ms off from a trimmed start). Its reader primed at speed 1 and took the clip's
+    speed a stretcher's latency later. Clips normally play Tracktion's rendered copy, so nobody
+    heard it; warped clips play in real time. Patch 0007 now gives that reader a map from output
+    frames to source frames (the speed, or the warp), so both land within 1 ms.
+  - **Built:** `daw/WarpMarkers` (add where it plays now, move between neighbours within
+    0.25x-4x, remove, clear, restore), format 14 (`warp` on audio clips), command `clip.warp`.
+    The first marker turns Follow Tempo on at the own tempo that keeps the clip's speed; Play as
+    Recorded drops the markers; a warped clip can't be reversed.
 
 ## Questions, and the defaults used until decided
 
