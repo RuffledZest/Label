@@ -12,6 +12,7 @@
 #include "daw/Bounce.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipTempo.h"
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
@@ -539,7 +540,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "vocal.setVoice", "vocal.setLanguage", "vocal.setExpression",
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
-        "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.paste", "clip.cut",
+        "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.paste", "clip.cut",
         "clip.delete", "clip.duplicate",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
@@ -4105,12 +4106,28 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (ok());
         }
 
-        if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse")
+        if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
+            || type == "clip.setFollowTempo")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
             if (wave == nullptr || takes::folderIdOf (*wave).isNotEmpty())
-                return reply (fail ("Only audio clips have fades, gain and reverse."));
+                return reply (fail ("Only audio clips have fades, gain, reverse and tempo."));
+
+            if (type == "clip.setFollowTempo")
+            {
+                // { on, bpm? }: bpm sets the clip's own tempo (and turns following on).
+                const auto on = c.hasProperty ("on") ? (bool) c["on"] : ! cliptempo::follows (*wave);
+                std::optional<double> bpm;
+                if (c.hasProperty ("bpm"))
+                    bpm = number (c["bpm"], 0.0);
+
+                beginEdit (bpm.has_value() ? "Clip Tempo" : (on ? "Follow Tempo" : "Play as Recorded"));
+                if (const auto error = cliptempo::setFollows (*wave, on || bpm.has_value(), bpm); error.isNotEmpty())
+                    return reply (fail (error));
+
+                return reply (ok ({ { "followTempo", cliptempo::follows (*wave) }, { "bpm", cliptempo::bpmOf (*wave) } }));
+            }
 
             if (type == "clip.setFades")
             {
@@ -4454,8 +4471,9 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
             if (auto* vocal = vocals::pluginOf (*track); vocal != nullptr && ! vocal->getRenderer().getStatus().isReady())
                 return false;
 
-        // A clip reversed just now plays a reversed copy of its file, made in the background.
-        return clipedits::reversedCopiesReady (project->getEdit());
+        // A clip reversed just now plays a reversed copy of its file, and one that follows the
+        // tempo a stretched copy, made in the background.
+        return clipedits::playbackCopiesReady (project->getEdit());
     };
 
     if (! vocalsReady())
@@ -5432,6 +5450,12 @@ juce::var Session::describeTrack (te::Track& listed)
                              { "playedFadeIn", wave->getFadeIn().inSeconds() },
                              { "playedFadeOut", wave->getFadeOut().inSeconds() },
                              { "reversed", wave->getIsReversed() },
+                             // Follows the song's tempo at its own "bpm" (daw/ClipTempo); "fileBpm",
+                             // the tempo its file says it was played at, when it says.
+                             { "followTempo", cliptempo::follows (*wave) },
+                             { "bpm", cliptempo::bpmOf (*wave) },
+                             { "speed", cliptempo::speedOf (*wave) },
+                             { "fileBpm", cliptempo::fileBpm (*wave).has_value() ? juce::var (*cliptempo::fileBpm (*wave)) : juce::var() },
                              { "missing", ! wave->getSourceFileReference().getFile().existsAsFile() },
                              { "peaks", object ({ { "key", peakKey }, { "ready", peaksReady } }) } }));
     }

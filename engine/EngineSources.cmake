@@ -15,6 +15,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Bounce.cpp
     daw/Channel.cpp
     daw/ClipEdits.cpp
+    daw/ClipTempo.cpp
     daw/Effects.cpp
     daw/Exporter.cpp
     daw/Folders.cpp

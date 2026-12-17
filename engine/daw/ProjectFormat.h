@@ -86,6 +86,11 @@
          The track plays the file in place of its clips, instrument, input stage and effects,
          which are kept as they were. Older builds open it and play the track live: the same
          sound, unless one of its plugins is missing.
+     12  Audio clips that follow the song's tempo (time and pitch, step 2; daw/ClipTempo):
+         "followTempo": true and "bpm", the clip's own tempo (the one its file was played at).
+         Absent = plays as recorded. "length" and "offset" stay the clip's seconds on the
+         timeline as saved. The bump keeps older builds, which would play such clips at the
+         file's own speed (off the song's beats), from opening newer songs.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -96,7 +101,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 11;
+constexpr int currentVersion = 12;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

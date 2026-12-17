@@ -1,9 +1,12 @@
-// Audio clips that follow the song's tempo (time and pitch, step 2: docs/plan-time.md).
+// Audio clips that follow the song's tempo (time and pitch, step 2: docs/plan-time.md,
+// daw/ClipTempo): their beats land on the song's beats however its tempo changes.
 #include "TestHelpers.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipTempo.h"
 #include "daw/Exporter.h"
 #include "daw/PlainAudio.h"
 #include "daw/Project.h"
+#include "daw/ProjectFormat.h"
 #include "daw/Tempo.h"
 
 using namespace label;
@@ -13,24 +16,34 @@ namespace
 {
     constexpr double rate = 48000.0;
 
-    /** A mono file of short clicks every `every` seconds, `seconds` long. */
-    juce::File writeClicks (const juce::File& file, double seconds, double every)
+    /** A mono file of 1 ms clicks every `every` seconds, `seconds` long. With `loopBeats`, it
+        carries loop data (an ACID chunk) saying it is that many beats long, as loop libraries do. */
+    juce::File writeClicks (const juce::File& file, double seconds, double every, int loopBeats = 0)
     {
         juce::AudioBuffer<float> b (1, (int) (seconds * rate));
         b.clear();
         for (double t = 0.0; t < seconds - 1.0e-9; t += every)
-            for (int i = 0; i < 48; ++i) // 1 ms
+            for (int i = 0; i < 48; ++i)
                 b.setSample (0, (int) (t * rate) + i, 0.9f * (float) std::sin (juce::MathConstants<double>::twoPi * 2000.0 * i / rate));
+
+        std::unordered_map<juce::String, juce::String> metadata;
+        if (loopBeats > 0)
+            metadata = { { juce::WavAudioFormat::acidBeats, juce::String (loopBeats) },
+                         { juce::WavAudioFormat::acidTempo, juce::String (60.0 * loopBeats / seconds) },
+                         { juce::WavAudioFormat::acidNumerator, "4" },
+                         { juce::WavAudioFormat::acidDenominator, "4" },
+                         { juce::WavAudioFormat::acidStretch, "1" } };
 
         juce::WavAudioFormat wav;
         std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
-        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (24));
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1)
+                                                       .withBitsPerSample (24).withMetadataValues (metadata));
         REQUIRE (writer != nullptr);
         writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
         return file;
     }
 
-    /** Where the clicks in channel 0 start, in seconds (each the first sample above half scale). */
+    /** Where the clicks in channel 0 start, in seconds: each where the level first passes 0.3. */
     std::vector<double> onsets (const juce::AudioBuffer<float>& audio)
     {
         std::vector<double> found;
@@ -43,68 +56,134 @@ namespace
         return found;
     }
 
-    juce::AudioBuffer<float> render (te::Edit& edit, const juce::File& dir)
+    /** "0.600 1.200 ..." if every click is within 3 ms of `expected` (a stretcher smears a click's
+        first samples a little), else the clicks found, so a failure shows them. */
+    juce::String clicksAt (const std::vector<double>& found, std::initializer_list<double> expected)
     {
-        const auto out = dir.getChildFile ("out.wav");
-        out.deleteFile();
-        Exporter exporter;
-        Exporter::Settings settings;
-        settings.bitDepth = 32;
-        settings.sampleRate = rate;
-        settings.tailSeconds = 0.0;
-        bool done = false;
-        juce::File written;
-        exporter.start (edit, settings, out, [] (float) {}, [&] (juce::Result r, juce::File f) { CHECK_MESSAGE (r.wasOk(), r.getErrorMessage()); written = f; done = true; });
-        REQUIRE (waitFor ([&] { return done; }, 30000));
-        return readAudio (written);
+        juce::StringArray text;
+        bool same = found.size() == expected.size();
+        size_t i = 0;
+        for (auto t : expected)
+        {
+            same = same && std::abs (found[i] - t) < 0.003;
+            ++i;
+        }
+        for (auto t : same ? std::vector<double> (expected) : found)
+            text.add (juce::String (t, 3));
+        return text.joinIntoString (" ");
     }
+
+    /** A song at `bpm` with one track playing `file` from 0 as recorded. */
+    struct ClickSong
+    {
+        TempFolder temp;
+        std::unique_ptr<Project> song = Project::createUntitled (engine());
+        te::WaveAudioClip* clip = nullptr;
+
+        ClickSong (double bpm, double fileSeconds, double every, int loopBeats = 0)
+        {
+            auto& edit = song->getEdit();
+            tempo::setBpm (edit, 0, bpm);
+            auto* track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
+            const auto file = writeClicks (temp.dir.getChildFile ("clicks.wav"), fileSeconds, every, loopBeats);
+            const tracktion::TimeRange range { {}, tracktion::TimePosition::fromSeconds (fileSeconds) };
+            clip = track->insertWaveClip ("Clicks", file, { range, {} }, false).get();
+            REQUIRE (clip != nullptr);
+            playAsRecorded (*clip, range);
+        }
+
+        double length() const { return clip->getPosition().getLength().inSeconds(); }
+
+        /** Waits for the stretched copy (made in the background), exports the song, and says
+            where its clicks are when they're within 3 ms of `expected`. */
+        juce::String render (std::initializer_list<double> expected)
+        {
+            REQUIRE (waitFor ([&] { return clipedits::playbackCopiesReady (song->getEdit()); }, 30000));
+            const auto out = temp.dir.getChildFile ("out.wav");
+            out.deleteFile();
+            Exporter exporter;
+            Exporter::Settings settings;
+            settings.bitDepth = 32;
+            settings.sampleRate = rate;
+            settings.tailSeconds = 0.0;
+            bool done = false;
+            juce::File written;
+            exporter.start (song->getEdit(), settings, out, [] (float) {}, [&] (juce::Result r, juce::File f) { CHECK_MESSAGE (r.wasOk(), r.getErrorMessage()); written = f; done = true; });
+            REQUIRE (waitFor ([&] { return done; }, 30000));
+            return clicksAt (onsets (readAudio (written)), expected);
+        }
+    };
 }
 
-TEST_CASE ("EXPLORE follow tempo")
+TEST_CASE ("follow tempo: a 120 BPM loop plays on a 100 BPM song's beats, follows a tempo change, and stops following")
 {
-    TempFolder temp;
-    auto song = Project::createUntitled (engine());
-    auto& edit = song->getEdit();
-    tempo::setBpm (edit, 0, 100.0);
+    ClickSong s (100.0, 2.0, 0.5); // four beats at 120
+    CHECK (s.render ({ 0.000, 0.500, 1.000, 1.500 }) == "0.000 0.500 1.000 1.500"); // as recorded
 
-    auto* track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
-    const auto file = writeClicks (temp.dir.getChildFile ("clicks.wav"), 2.0, 0.5); // 4 beats at 120
-    auto clip = track->insertWaveClip ("Clicks", file, { { {}, tracktion::TimePosition::fromSeconds (2.0) }, {} }, false);
+    REQUIRE (cliptempo::setFollows (*s.clip, true, 120.0).isEmpty());
+    CHECK (cliptempo::follows (*s.clip));
+    CHECK (cliptempo::bpmOf (*s.clip) == doctest::Approx (120.0));
+    CHECK (s.length() == doctest::Approx (2.4)); // the same four beats, at 100
+    CHECK (s.render ({ 0.000, 0.600, 1.200, 1.800 }) == "0.000 0.600 1.200 1.800");
+
+    REQUIRE (tempo::setBpm (s.song->getEdit(), 0, 150.0).isEmpty());
+    CHECK (s.length() == doctest::Approx (1.6));
+    CHECK (s.render ({ 0.000, 0.400, 0.800, 1.200 }) == "0.000 0.400 0.800 1.200");
+
+    REQUIRE (cliptempo::setFollows (*s.clip, false).isEmpty());
+    CHECK_FALSE (cliptempo::follows (*s.clip));
+    CHECK (s.length() == doctest::Approx (2.0)); // the whole file again, at its own speed
+    CHECK (s.render ({ 0.000, 0.500, 1.000, 1.500 }) == "0.000 0.500 1.000 1.500");
+}
+
+TEST_CASE ("follow tempo: on with no tempo of its own, nothing changes until the song's tempo does")
+{
+    ClickSong s (120.0, 2.0, 0.5);
+    REQUIRE (cliptempo::setFollows (*s.clip, true).isEmpty());
+    CHECK (cliptempo::bpmOf (*s.clip) == doctest::Approx (120.0)); // the song's, where it starts
+    CHECK (s.length() == doctest::Approx (2.0));
+
+    REQUIRE (tempo::setBpm (s.song->getEdit(), 0, 60.0).isEmpty());
+    CHECK (s.length() == doctest::Approx (4.0));
+    CHECK (s.render ({ 0.000, 1.000, 2.000, 3.000 }) == "0.000 1.000 2.000 3.000");
+
+    CHECK_FALSE (cliptempo::setFollows (*s.clip, true, 500.0).isEmpty()); // out of range
+    CHECK (cliptempo::bpmOf (*s.clip) == doctest::Approx (120.0));
+}
+
+TEST_CASE ("follow tempo: a file with loop data follows when it comes in, and a saved song keeps it")
+{
+    ClickSong s (100.0, 2.0, 0.5, 4); // its loop data: 4 beats, so 120 BPM
+    CHECK (cliptempo::fileBpm (*s.clip) == doctest::Approx (120.0));
+    CHECK (cliptempo::followIfLoop (*s.clip));
+    CHECK (s.length() == doctest::Approx (2.4));
+
+    ClickSong plain (100.0, 2.0, 0.5);
+    CHECK_FALSE (cliptempo::fileBpm (*plain.clip).has_value());
+    CHECK_FALSE (cliptempo::followIfLoop (*plain.clip));
+    CHECK (plain.length() == doctest::Approx (2.0));
+
+    // Saved and opened again: it still follows, at its own tempo, and plays on the beats.
+    const auto json = format::write (s.song->getEdit(), s.temp.dir);
+    CHECK ((bool) json["tracks"][0]["clips"][0]["followTempo"]);
+    CHECK ((double) json["tracks"][0]["clips"][0]["bpm"] == doctest::Approx (120.0));
+    CHECK_FALSE (format::write (plain.song->getEdit(), plain.temp.dir)["tracks"][0]["clips"][0].hasProperty ("followTempo"));
+
+    auto reopened = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (json, reopened->getEdit(), s.temp.dir, warnings).wasOk());
+    auto* clip = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (reopened->getEdit())[0]->getClips()[0]);
     REQUIRE (clip != nullptr);
-    playAsRecorded (*clip, { {}, tracktion::TimePosition::fromSeconds (2.0) });
+    CHECK (cliptempo::follows (*clip));
+    CHECK (cliptempo::bpmOf (*clip) == doctest::Approx (120.0));
+    CHECK (clip->getPosition().getLength().inSeconds() == doctest::Approx (2.4));
 
-    const auto show = [&] (const char* when)
-    {
-        const auto p = clip->getPosition();
-        MESSAGE (when << ": start " << p.getStart().inSeconds() << " length " << p.getLength().inSeconds() << " offset " << p.getOffset().inSeconds()
-                      << " autoTempo " << (int) clip->getAutoTempo() << " mode " << (int) clip->getActualTimeStretchMode()
-                      << " proxy " << (int) clip->usesTimeStretchedProxy() << " beats " << clip->getLengthInBeats().inBeats()
-                      << " loopBpm " << clip->getLoopInfo().getBpm (clip->getAudioFile().getInfo()));
-    };
-    show ("plain");
-    MESSAGE ("plain onsets: " << juce::String (onsets (render (edit, temp.dir)).size()));
-
-    const auto info = clip->getAudioFile().getInfo();
-    clip->getLoopInfo().setBpm (120.0, info);
-    clip->setAutoTempo (true);
-    show ("after autoTempo");
-
-    const auto ready = waitFor ([&] { return clipedits::reversedCopiesReady (edit)
-                                          && clip->getPlaybackFile().getFile().existsAsFile()
-                                          && ! edit.engine.getRenderManager().isProxyBeingGenerated (clip->getPlaybackFile()); }, 30000);
-    MESSAGE ("proxy ready " << (int) ready << " file " << clip->getPlaybackFile().getFile().getFullPathName());
-    show ("ready");
-
-    juce::String text;
-    for (auto t : onsets (render (edit, temp.dir)))
-        text << juce::String (t, 3) << " ";
-    MESSAGE ("following onsets: " << text);
-
-    tempo::setBpm (edit, 0, 150.0);
-    show ("tempo 150");
-    waitFor ([&] { return clip->getPlaybackFile().getFile().existsAsFile() && ! edit.engine.getRenderManager().isProxyBeingGenerated (clip->getPlaybackFile()); }, 30000);
-    juce::String text2;
-    for (auto t : onsets (render (edit, temp.dir)))
-        text2 << juce::String (t, 3) << " ";
-    MESSAGE ("at 150 onsets: " << text2);
+    // A song from before this step: the clip plays as recorded.
+    auto older = json.clone();
+    older["tracks"][0]["clips"][0].getDynamicObject()->removeProperty ("followTempo");
+    auto opened = Project::createUntitled (engine());
+    REQUIRE (format::read (older, opened->getEdit(), s.temp.dir, warnings).wasOk());
+    auto* asRecorded = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (opened->getEdit())[0]->getClips()[0]);
+    REQUIRE (asRecorded != nullptr);
+    CHECK_FALSE (cliptempo::follows (*asRecorded));
 }

@@ -102,8 +102,10 @@ export function Clip(props: Props) {
     let cancelled = false;
     loadPeaks(audio.peaks.key).then((peaks) => {
       if (cancelled || !peaks || !canvasRef.current) return;
-      const from = shown.offset + visibleFrom / pxPerSecond;
-      const to = shown.offset + visibleTo / pxPerSecond;
+      // In the file's seconds: a clip that follows the tempo plays its file faster or slower.
+      const speed = audio.speed ?? 1;
+      const from = (shown.offset + visibleFrom / pxPerSecond) * speed;
+      const to = (shown.offset + visibleTo / pxPerSecond) * speed;
       const scale = Math.pow(10, (audio.gainDb ?? 0) / 20);
       // A reversed clip plays its file backwards from the end: draw that stretch, mirrored (CSS).
       if (audio.reversed) drawPeaks(canvasRef.current, peaks, audio.sourceLength - to, audio.sourceLength - from, "rgb(255 255 255 / 0.62)", scale);
@@ -112,7 +114,7 @@ export function Clip(props: Props) {
     return () => {
       cancelled = true;
     };
-  }, [audio?.peaks.key, audio?.peaks.ready, audio?.gainDb, audio?.reversed, audio?.sourceLength, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
+  }, [audio?.peaks.key, audio?.peaks.ready, audio?.gainDb, audio?.reversed, audio?.sourceLength, audio?.speed, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
 
   // Take folders: the comp, each segment from its take's waveform.
   const compKey = folder ? JSON.stringify([folder.comp, folder.takes.map((t) => [t.id, t.peaks.key, t.peaks.ready, t.start, t.offset])]) : "";
@@ -205,13 +207,13 @@ export function Clip(props: Props) {
 
     if (d.kind === "slip") {
       // The content slides under the clip, which stays put: dragging right shows earlier content.
-      const maxOffset = sourced ? Math.max(0, sourced.sourceLength - clip.length) : Infinity;
+      const maxOffset = sourced ? Math.max(0, sourced.sourceLength / (sourced.kind === "audio" ? sourced.speed : 1) - clip.length) : Infinity;
       const offset = Math.min(maxOffset, Math.max(0, clip.offset - dx));
       return { clipId: clip.id, trackIndex, start: clip.start, length: clip.length, offset };
     }
 
     if (d.kind === "trim-end") {
-      const maxEnd = sourced ? clip.start + (sourced.sourceLength - clip.offset) : Infinity;
+      const maxEnd = sourced ? clip.start + (sourced.sourceLength / (sourced.kind === "audio" ? sourced.speed : 1) - clip.offset) : Infinity;
       const newEnd = Math.min(maxEnd, Math.max(clip.start + MIN_CLIP_LENGTH, props.snapEdge(clip.id, end + dx, trackIndex, free)));
       return { clipId: clip.id, trackIndex, start: clip.start, length: newEnd - clip.start, offset: clip.offset };
     }

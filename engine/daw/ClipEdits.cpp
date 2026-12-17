@@ -138,13 +138,13 @@ double normalizeGain (double peak, double targetDb)
     return juce::jlimit (-100.0, 24.0, targetDb - peak);
 }
 
-bool reversedCopiesReady (te::Edit& edit)
+bool playbackCopiesReady (te::Edit& edit)
 {
     auto& renders = edit.engine.getRenderManager();
 
     for (auto* track : te::getAudioTracks (edit))
         for (auto* clip : track->getClips())
-            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && wave->getIsReversed())
+            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && (wave->getIsReversed() || wave->usesTimeStretchedProxy()))
                 if (const auto copy = wave->getPlaybackFile(); ! copy.getFile().existsAsFile() || renders.isProxyBeingGenerated (copy))
                     return false;
 
