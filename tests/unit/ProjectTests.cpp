@@ -5,6 +5,8 @@
 #include "daw/Takes.h"
 #include "daw/Automation.h"
 #include "daw/Exporter.h"
+#include "daw/ClipEdits.h"
+#include "daw/ClipTempo.h"
 
 #include <thread>
 
@@ -182,10 +184,12 @@ TEST_CASE ("importing copies on a worker thread and places the clips afterwards"
     CHECK (clips[0]->getTrack()->getName() == "Long tone");
 }
 
-TEST_CASE ("loops play as recorded: a tempo in the name or ACID loop data doesn't silence a clip")
+TEST_CASE ("loops: a tempo only in the name plays as recorded, ACID loop data follows the tempo, and neither is silent")
 {
-    // Tracktion treats such files as loops to stretch to the song's tempo with a stretcher Label
-    // doesn't ship, and they played nothing (the owner's "Kick 120bpm.wav" and loop-library WAVs).
+    // Tracktion treats such files as loops to stretch to the song's tempo, and asked for a
+    // stretcher Label didn't ship: they played nothing (the owner's "Kick 120bpm.wav" and
+    // loop-library WAVs). A file whose loop data says its tempo now follows the song's tempo
+    // (daw/ClipTempo); a tempo only in the name plays as recorded.
     TempFolder temp;
     auto song = Project::createUntitled (engine());
     song->getEdit().tempoSequence.getTempo (0)->setBpm (100.0); // a stretch would change the length
@@ -220,11 +224,15 @@ TEST_CASE ("loops play as recorded: a tempo in the name or ACID loop data doesn'
         auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
         REQUIRE (wave != nullptr);
         INFO (wave->getName());
-        CHECK_FALSE (wave->getAutoTempo());
-        CHECK (wave->getPosition().getLength().inSeconds() == doctest::Approx (4.0));
+        const auto loop = wave->getName() == "drum_loop";
+        CHECK (wave->getAutoTempo() == loop);
+        // The loop: 8 beats at 120 BPM, played at the song's 100.
+        CHECK (wave->getPosition().getLength().inSeconds() == doctest::Approx (loop ? 4.8 : 4.0));
+        if (loop)
+            CHECK (cliptempo::bpmOf (*wave) == doctest::Approx (120.0));
     }
 
-    // Saved and opened again (the load path inserts the clips anew): still as recorded.
+    // Saved and opened again (the load path inserts the clips anew): the same.
     const auto saved = song->toJson();
     juce::String error;
     juce::StringArray warnings;
@@ -234,9 +242,11 @@ TEST_CASE ("loops play as recorded: a tempo in the name or ACID loop data doesn'
     for (auto* track : te::getAudioTracks (reopened->getEdit()))
         for (auto* clip : track->getClips())
             if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
-                CHECK_FALSE (wave->getAutoTempo());
+                CHECK (wave->getAutoTempo() == (wave->getName() == "drum_loop"));
 
-    // And they sound: each exported on its own (the other muted) plays at the tone's level.
+    // And they sound: each exported on its own (the other muted) plays at the tone's level (the
+    // loop once its stretched copy is made).
+    REQUIRE (waitFor ([&] { return clipedits::playbackCopiesReady (reopened->getEdit()); }, 30000));
     const auto tracks = te::getAudioTracks (reopened->getEdit());
     REQUIRE (tracks.size() == 2);
 

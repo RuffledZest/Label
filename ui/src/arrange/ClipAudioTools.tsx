@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { AudioClipState, FadeCurve } from "../bridge/protocol";
+import { Dialog } from "../components/Dialog";
 import { Menu, type MenuItem } from "../components/Menu";
 import { clampGain, fadeGain, formatDb, MAX_GAIN, MIN_GAIN } from "./fades";
 
@@ -24,12 +25,14 @@ type Props = {
  * An audio clip's fades, gain and menu (arranging step 1):
  * - fade handles at the top corners: drag inwards for a longer fade (Alt: no snapping to 10 ms);
  * - the gain badge: drag up or down (Shift: finer), double-click to type, arrows step 0.5 dB;
- * - the clip menu: fade curves, Normalize, Reverse, reset gain, remove fades.
+ * - the clip menu: fade curves, Normalize, Reverse, Follow Tempo and the clip's own tempo, reset
+ *   gain, remove fades. A clip that follows the tempo shows its own tempo in a badge.
  */
 export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice }: Props) {
   const [fadePreview, setFadePreview] = useState<{ edge: "in" | "out"; seconds: number } | null>(null);
   const [gainPreview, setGainPreview] = useState<number | null>(null);
   const [typing, setTyping] = useState(false);
+  const [askingTempo, setAskingTempo] = useState(false);
   const fadeDrag = useRef<{ edge: "in" | "out"; startX: number; startSeconds: number; moved: boolean } | null>(null);
   const gainDrag = useRef<{ startY: number; startDb: number; moved: boolean } | null>(null);
 
@@ -151,6 +154,12 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice }: P
         }),
     },
     { label: "Reverse", checked: clip.reversed, onSelect: () => void send({ type: "clip.reverse", id: clip.id }).then(report) },
+    {
+      label: "Follow Tempo",
+      checked: clip.followTempo,
+      onSelect: () => void send({ type: "clip.setFollowTempo", id: clip.id, on: !clip.followTempo }).then(report),
+    },
+    { label: "Clip Tempo…", onSelect: () => setAskingTempo(true) },
     { label: "Reset Gain to 0 dB", disabled: clip.gainDb === 0, onSelect: () => void setGain(0) },
     {
       label: "Remove Fades",
@@ -244,6 +253,65 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice }: P
         )}
         <Menu label={`Clip ${clip.name} options`} items={items} buttonClassName="clip-menu-button" buttonContent={<span aria-hidden="true">▾</span>} />
       </span>
+      {clip.followTempo && (
+        <span className="clip-tempo" title={`Follows the song's tempo; played at ${formatBpm(clip.bpm)} BPM (Clip Tempo… to change)`}>
+          {formatBpm(clip.bpm)} BPM
+        </span>
+      )}
+      {askingTempo && <ClipTempoDialog clip={clip} onClose={() => setAskingTempo(false)} onNotice={onNotice} />}
     </>
+  );
+}
+
+function formatBpm(bpm: number) {
+  return Number.isInteger(Math.round(bpm * 100) / 100) ? String(Math.round(bpm)) : bpm.toFixed(2).replace(/0$/, "");
+}
+
+/** The clip's own tempo: the one its file was played at. Setting it makes the clip follow the song's tempo. */
+function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; onClose: () => void; onNotice?: (message: string) => void }) {
+  const [text, setText] = useState(formatBpm(clip.bpm));
+  const [error, setError] = useState<string | null>(null);
+
+  const apply = async () => {
+    const bpm = parseFloat(text.replace(",", "."));
+    if (!Number.isFinite(bpm)) return setError("Type a tempo in BPM, like 120.");
+    const reply = await send({ type: "clip.setFollowTempo", id: clip.id, bpm });
+    if (!reply.ok) return setError(reply.error);
+    onNotice?.(`${clip.name} follows the song's tempo, played at ${formatBpm(reply.bpm)} BPM.`);
+    onClose();
+  };
+
+  return (
+    <Dialog
+      title="Clip Tempo"
+      actions={[
+        { label: "Cancel", onClick: onClose },
+        { label: "Follow at This Tempo", kind: "primary", onClick: () => void apply() },
+      ]}
+      onCancel={onClose}
+    >
+      <label className="clip-tempo-field">
+        <span>The tempo {clip.name} was played at (BPM)</span>
+        <input
+          autoFocus
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setError(null);
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") void apply();
+          }}
+        />
+      </label>
+      <p className="clip-tempo-note" role="status">
+        {error ??
+          (clip.fileBpm !== null
+            ? `Its file says ${formatBpm(clip.fileBpm)} BPM.`
+            : "The clip then follows the song's tempo: it plays faster or slower so its beats land on the song's.")}
+      </p>
+    </Dialog>
   );
 }

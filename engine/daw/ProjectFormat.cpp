@@ -2,6 +2,7 @@
 #include "daw/Automation.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipTempo.h"
 #include "daw/Controllers.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
@@ -72,6 +73,11 @@ namespace
         if (fades.inCurve != te::AudioFadeCurve::linear)  set (c, "fadeInCurve", clipedits::nameOf (fades.inCurve));
         if (fades.outCurve != te::AudioFadeCurve::linear) set (c, "fadeOutCurve", clipedits::nameOf (fades.outCurve));
         if (clip.getIsReversed()) set (c, "reversed", true);
+        if (cliptempo::follows (clip))
+        {
+            set (c, "followTempo", true);
+            set (c, "bpm", cliptempo::bpmOf (clip));
+        }
         return c;
     }
 
@@ -727,6 +733,10 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 10)
         set (project, "version", 11);
 
+    // v11 -> v12: audio clips that follow the tempo ("followTempo", "bpm"; absent = as recorded).
+    if ((int) project["version"] == 11)
+        set (project, "version", 12);
+
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
         return juce::Result::fail ("No migration from project format version " + project["version"].toString()
@@ -1137,6 +1147,15 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         {
                             clip->setIsReversed (true);
                             clip->setOffset (offset);
+                        }
+
+                        // Following the tempo: its own tempo back, and the timeline range as saved
+                        // (the song's tempo map is already in place).
+                        if (flag (c, "followTempo", false))
+                        {
+                            if (const auto error = cliptempo::setFollows (*clip, true, number (c, "bpm", 0.0)); error.isNotEmpty())
+                                warnings.addIfNotAlreadyThere (clip->getName() + ": " + error);
+                            clip->setPosition ({ { start, start + length }, offset });
                         }
                     }
                 }

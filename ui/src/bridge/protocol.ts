@@ -321,6 +321,8 @@ export type Command =
   | { type: "clip.normalize"; id: Id; peakDb?: number }
   /** Plays the clip backwards (reversed: true), forwards (false), or the other way (absent). */
   | { type: "clip.reverse"; id: Id; reversed?: boolean }
+  /** Follow the song's tempo (or not); `bpm` sets the clip's own tempo and turns following on. */
+  | { type: "clip.setFollowTempo"; id: Id; on?: boolean; bpm?: number }
   // The selection commands take one clip (id) or several (ids), always as one undo step.
   | ({ type: "clip.delete" } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
@@ -469,6 +471,13 @@ export type AudioClipState = ClipBase & {
   playedFadeOut: number;
   /** Plays backwards. */
   reversed: boolean;
+  /** Follows the song's tempo, its file played at `bpm` (the clip's own tempo). */
+  followTempo: boolean;
+  bpm: number;
+  /** Seconds of the file per second on the timeline (1 unless it follows the tempo). */
+  speed: number;
+  /** The tempo the file says it was played at (loop data), when it says. */
+  fileBpm: number | null;
   missing: boolean;
   peaks: { key: string; ready: boolean };
 };
@@ -898,6 +907,7 @@ export type Replies = {
   "clip.setGain": { gainDb: number };
   "clip.normalize": { gainDb: number; peakDb: number };
   "clip.reverse": { reversed: boolean };
+  "clip.setFollowTempo": { followTempo: boolean; bpm: number };
   "midi.capture": { ids: Id[]; notes: number };
   "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };
   "midi.set": MidiSettings;

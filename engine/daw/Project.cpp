@@ -7,6 +7,7 @@
 #include "daw/AppFolders.h"
 #include "daw/Log.h"
 #include "daw/PlainAudio.h"
+#include "daw/ClipTempo.h"
 
 namespace label
 {
@@ -414,6 +415,8 @@ juce::Array<te::WaveAudioClip*> Project::placeImport (const std::vector<Prepared
             playAsRecorded (*clip, { start, start + length });
             // Absolute in memory so moving the bundle (Save As) can't break it; project.json stores it relative.
             clip->getSourceFileReference().setToFile (source, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
+            // A loop from a library (its file says its tempo) follows the song's tempo.
+            cliptempo::followIfLoop (*clip);
             created.add (clip.get());
         }
         else

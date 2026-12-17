@@ -178,7 +178,7 @@ TEST_CASE ("an export waits for a reversed copy until Tracktion has finished it,
     auto song = Project::createUntitled (engine());
     auto* clip = importOne (*song, writeHalfLoud (temp.dir.getChildFile ("Half.wav"), 1.0, 2.0));
     REQUIRE (clip != nullptr);
-    CHECK (clipedits::reversedCopiesReady (song->getEdit())); // nothing reversed
+    CHECK (clipedits::playbackCopiesReady (song->getEdit())); // nothing reversed
 
     // With the background threads busy, the job making the reversed copy waits in the queue.
     BusyBackgroundThreads busy;
@@ -186,15 +186,15 @@ TEST_CASE ("an export waits for a reversed copy until Tracktion has finished it,
     clip->setIsReversed (true);
     const auto copy = clip->getPlaybackFile();
     REQUIRE (waitFor ([&] { return engine().getRenderManager().isProxyBeingGenerated (copy); }));
-    CHECK_FALSE (clipedits::reversedCopiesReady (song->getEdit()));
+    CHECK_FALSE (clipedits::playbackCopiesReady (song->getEdit()));
 
     // A file where the copy goes, while the job isn't done: as at the end of every reverse.
     copy.getFile().getParentDirectory().createDirectory();
     REQUIRE (copy.getFile().replaceWithText ("not audio yet"));
-    CHECK_FALSE (clipedits::reversedCopiesReady (song->getEdit()));
+    CHECK_FALSE (clipedits::playbackCopiesReady (song->getEdit()));
 
     busy.release();
-    REQUIRE (waitFor ([&] { return clipedits::reversedCopiesReady (song->getEdit()); }, 20000));
+    REQUIRE (waitFor ([&] { return clipedits::playbackCopiesReady (song->getEdit()); }, 20000));
     const auto audio = exportSong (song->getEdit(), temp.dir.getChildFile ("reversed.wav"), rate);
     CHECK (peakBetween (audio, 0.05, 0.9) < 0.01f);  // the silent half first
     CHECK (peakBetween (audio, 1.1, 1.6) == doctest::Approx (0.5).epsilon (0.05));

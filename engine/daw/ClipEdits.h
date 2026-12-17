@@ -67,10 +67,11 @@ std::optional<double> peakDb (te::WaveAudioClip&);
 /** The gain that brings the clip's peak to targetDb (clamped to Tracktion's -100..+24 dB). */
 double normalizeGain (double peakDb, double targetDb);
 
-/** True once every reversed clip in the edit has its reversed copy of the file ready to play.
-    Tracktion makes that copy in a background render job. The file appears on disk before
+/** True once every clip that plays a copy of its file has that copy ready: a reversed clip's
+    reversed copy, and a stretched copy for a clip that follows the tempo (daw/ClipTempo).
+    Tracktion makes these copies in background render jobs. The file appears on disk before
     Tracktion has re-read it, and until then the clip plays as empty: so this also waits for
     the job to end, not only for the file. */
-bool reversedCopiesReady (te::Edit&);
+bool playbackCopiesReady (te::Edit&);
 
 } // namespace label::clipedits
