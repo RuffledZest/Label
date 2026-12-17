@@ -6,12 +6,13 @@ after the owner moved Duet's Label work onto credits and asked for one or two sm
 ## How a run works
 
 - A run reads only this file (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the
-  first one or two tasks below that aren't done yet. A task is done when a commit message on `main`,
-  on an open PR in RuffledZest/Label, or in RuffledZest/label-notes says "next-slice task N done".
-  Nothing ready: stop, no commit.
+  first one or two tasks below that aren't done yet: at most one docs PR and one research report a
+  day. A docs task is done when a commit message on `main` or on an open PR in RuffledZest/Label says
+  "next-slice task N done". A research task is done when the "Saved research" list below names it,
+  or when a Label PR description says "next-slice task N report sent". Nothing ready: stop, no commit.
 - **One task, one PR, one fresh branch.** Start each from `main`
-  (`git fetch origin main && git checkout -B claude/duet-task-N origin/main`), or from the
-  label-notes `main` for research tasks. If your environment can only push `claude/project-thread-*`
+  (`git fetch origin main && git checkout -B claude/duet-task-N origin/main`). Research tasks need
+  no branch (see "Where research goes"). If your environment can only push `claude/project-thread-*`
   branches, use a new one of those per task. Don't reuse `claude/project-thread-ml7tyh`: its one
   commit (brief §3 as of 9 Dec) is stale and task 3 replaces it; leave that branch for the owner to
   delete.
@@ -20,13 +21,26 @@ after the owner moved Duet's Label work onto credits and asked for one or two sm
 - **Merging: Duet merges nothing itself.** Every PR waits for the owner (main is protected; the
   owner merges). Each task's "Review" says how much reviewing it needs: "glance" for docs-only
   changes the owner can read in a minute, "check" where he compares against the linked facts,
-  "read" for research he reads before it's merged in label-notes.
+  "read" for research he reads once it's saved in label-notes.
 - **Where research goes.** The owner decided on 11 Dec 2026 that research comparing Label with other
   tools, collected user complaints about them, and plans beyond the step being built stay out of
-  the public repo. Research tasks write to the private repo **RuffledZest/label-notes**, folder
-  `research/duet/`, as a PR there. If you can't reach label-notes, skip the research tasks, do the
-  repo tasks, and say so in your next Label PR's description (the owner can give you access).
+  the public repo. RuffledZest/Label is public, branches and PR text included, so research is
+  **never** committed to it, put in a PR or issue, or posted as a gist. Your runs can't reach the
+  private repo RuffledZest/label-notes, so (decided 17 Dec 2026):
+  1. Write the report in full (markdown, every claim linked) as your run's final message in the
+     Label channel. That is the whole delivery: no commit, no file anywhere.
+  2. In the description of your next Label draft PR, add one line: "next-slice task N report
+     sent" (nothing else about it). With no docs PR that day, skip the line; the PC session saves
+     reports within a day and lists them below.
+  3. A PC session saves the report to label-notes `research/duet/<file named in the task>` and
+     adds it to "Saved research" here.
+  If the owner later gives you access to label-notes, open a draft PR there instead (same folder
+  and file name) and ignore steps 1-3.
   Public PRs describe Label itself, neutrally: no "better than X", no roadmap past the current step.
+
+## Saved research
+
+(None yet.)
 
 ## Ready tasks, in order
 
@@ -192,7 +206,7 @@ after the owner moved Duet's Label work onto credits and asked for one or two sm
    Order: newest first, below #164's entry. Done when: each listed PR has an entry or is named in
    the PR description as left out and why; nothing else in the file changed.
 
-5. **Research: time-stretch and warp UX.** (label-notes PR; file: `research/duet/warp-and-tempo-detection.md`. Review: read.)
+5. **Research: time-stretch and warp UX.** (research report, see "Where research goes"; file: `research/duet/warp-and-tempo-detection.md`. Review: read.)
    For time and pitch steps 4 (tempo detection on import) and 5 (warp markers) in
    `docs/plan-time.md`: how Logic (Smart Tempo, Flex Time), Ableton Live (warping, warp markers),
    FL Studio (stretch modes, Edison), REAPER (stretch markers, playrate) and Cubase/Studio One if
@@ -201,7 +215,7 @@ after the owner moved Duet's Label work onto credits and asked for one or two sm
    for Label's steps 4 and 5, each one line: what, why, which step. Done when: every claim has a
    link (manuals, official docs, or a forum thread for complaints); nothing from memory alone.
 
-6. **Research: pitch-correction UX on recorded vocals.** (label-notes PR; file:
+6. **Research: pitch-correction UX on recorded vocals.** (research report, see "Where research goes"; file:
    `research/duet/pitch-correction.md`. Review: read.) For time and pitch step 6: Melodyne, Logic Flex Pitch,
    Cubase VariAudio, Synthesizer V's and OpenUtau's pitch tools, and Auto-Tune's graph mode. Notes
    and pitch curves, snapping to a scale, drift and vibrato controls, formants, what users complain
@@ -209,7 +223,7 @@ after the owner moved Duet's Label work onto credits and asked for one or two sm
    Vocal Editor already has that applies (read `docs/plan-time.md` and `docs/plan-vocal-pro.md`).
    Done when: as task 5.
 
-7. **Research: what singing-synth users complain about and ask for.** (label-notes PR; file:
+7. **Research: what singing-synth users complain about and ask for.** (research report, see "Where research goes"; file:
    `research/duet/singing-synth-complaints.md`. Review: read.) Synthesizer V, UTAU, OpenUtau, Vocaloid (and
    Piapro Studio): Reddit, the tools' forums and Discord summaries, GitHub issues of OpenUtau,
    reviews. Group by theme (stability and lost work, pitch editing, phonemes and languages, voice
@@ -219,7 +233,7 @@ after the owner moved Duet's Label work onto credits and asked for one or two sm
    `docs/research/pain-points.md` first and don't repeat it; add what's new since. Done when:
    every theme has links, and the mapping names files or PRs for "today".
 
-8. **Research: what DAW users complain about in the areas Label covers.** (label-notes PR; file:
+8. **Research: what DAW users complain about in the areas Label covers.** (research report, see "Where research goes"; file:
    `research/duet/daw-complaints.md`. Review: read.) Logic, FL Studio, Ableton Live, REAPER: comping and takes,
    audio stretching, mixing and routing, plugin crashes, project corruption and autosave, MIDI
    editing, performance with many tracks. Same shape as task 7. Done when: as task 7.
@@ -241,11 +255,11 @@ after the owner moved Duet's Label work onto credits and asked for one or two sm
     you're unsure of goes in the PR description as a question. Done when: each dependency found is
     a row or a question.
 
-11. **Feature notes for the stages ahead.** (label-notes PR; file: `research/duet/feature-notes.md`. Review: read.)
+11. **Feature notes for the stages ahead.** (research report, see "Where research goes"; file: `research/duet/feature-notes.md`. Review: read.)
     From tasks 5-8, pick the 8-12 best ideas Label doesn't have or plan yet. For each: a short name,
     what the user does, why (linked evidence from tasks 5-8), rough size (small, medium, large),
-    and the stage it fits (time and pitch steps 4-8 in `docs/plan-time.md`; for later stages, the
-    roadmap in label-notes `roadmap/`). Done when: every note links its evidence.
+    and the stage it fits (time and pitch steps 4-8 in `docs/plan-time.md`; anything later: write
+    "later", and the PC session maps it to the private roadmap when it saves the notes). Done when: every note links its evidence.
 
 ## Code-shaped work
 
