@@ -1,19 +1,36 @@
 # Next slices for Claude Duet
 
-Written by the PC session, 9 Dec 2026, early morning; refreshed 11 and 12 Dec 2026 (twice), 13 Dec, 14 Dec, 15 Dec, 16 Dec and 17 Dec 2026. A run reads only this file
-(`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the first task below whose number
-isn't yet named "next-slice task N done" in a commit message on `main` or on an open draft PR. It
-puts "next-slice task N done" in that commit's message. No ready task left: stop, no commit.
+Written by the PC session; refreshed many times since 9 Dec 2026, last on 17 Dec 2026 (afternoon),
+after the owner moved Duet's Label work onto credits and asked for one or two small PRs a day.
 
-**Where your work goes now:** PR #9 was merged on 8 Dec 2026 (tasks 1 and 2 are on `main`), and its
-branch `claude/project-thread-x7yehq` was deleted with the other merged branches. The repo now
-deletes a PR's branch when it is merged. Start that branch again from `main`
-(`git fetch origin main && git checkout -B claude/project-thread-x7yehq origin/main`), commit there,
-and open a new **draft** PR into `main`. If the branch already exists with an open PR, carry on there.
+## How a run works
+
+- A run reads only this file (`git show origin/pc/duet-next-slice:docs/next-slice.md`) and does the
+  first one or two tasks below that aren't done yet. A task is done when a commit message on `main`,
+  on an open PR in RuffledZest/Label, or in RuffledZest/label-notes says "next-slice task N done".
+  Nothing ready: stop, no commit.
+- **One task, one PR, one fresh branch.** Start each from `main`
+  (`git fetch origin main && git checkout -B claude/duet-task-N origin/main`), or from the
+  label-notes `main` for research tasks. If your environment can only push `claude/project-thread-*`
+  branches, use a new one of those per task. Don't reuse `claude/project-thread-ml7tyh`: its one
+  commit (brief §3 as of 9 Dec) is stale and task 3 replaces it; leave that branch for the owner to
+  delete.
+- Open every Label PR as a **draft** into `main`. Its description says what changed, the checks you
+  ran and their output, and "next-slice task N". Commits use your noreply address.
+- **Merging: Duet merges nothing itself.** Every PR waits for the owner (main is protected; the
+  owner merges). Each task's "Review" says how much reviewing it needs: "glance" for docs-only
+  changes the owner can read in a minute, "check" where he compares against the linked facts,
+  "read" for research he reads before it's merged in label-notes.
+- **Where research goes.** The owner decided on 11 Dec 2026 that research comparing Label with other
+  tools, collected user complaints about them, and plans beyond the step being built stay out of
+  the public repo. Research tasks write to the private repo **RuffledZest/label-notes**, folder
+  `research/duet/`, as a PR there. If you can't reach label-notes, skip the research tasks, do the
+  repo tasks, and say so in your next Label PR's description (the owner can give you access).
+  Public PRs describe Label itself, neutrally: no "better than X", no roadmap past the current step.
 
 ## Ready tasks, in order
 
-3. **`docs/duet-brief.md` §3, "Where the project stands".** Replace its lines with these facts:
+3. **`docs/duet-brief.md` §3, "Where the project stands".** (Label PR; files: `docs/duet-brief.md` §3 only. Review: glance.) Replace its lines with these facts:
    - M6 (DiffSinger) is done: PRs #17-#24 merged, accepted by the owner on 6 Dec 2026. DiffSinger
      voices sing on vocal tracks through the voice helper, with Microsoft's official ONNX Runtime
      (telemetry switched off, in the helper only).
@@ -155,26 +172,103 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      (`docs/plan-time.md`, the plan for the time and pitch stage, the one after mixing; the owner
      took its defaults: Signalsmith Stretch as the stretcher, Follow tempo off unless a file
      carries loop data, pitch correction in the Vocal Editor's view, ARA2 as a written finding).
-   - Open PRs, 17 Dec 2026 (mention as open): #160 (a refresh describes only the tracks an edit
-     touched), #161 (the end-to-end tests wait for Label's window after starting it), #162 (the
-     Pitch Shift effect shifts: time and pitch step 1), #163 (draft: audio clips can follow the
-     song's tempo, time and pitch step 2).
-   Also set the brief's current milestone line to "Vocal Pro, playing in from a MIDI keyboard, and
-   arranging and editing merged; mixing merged (steps 1-9); time and pitch planned (docs/plan-time.md);
-   M7 done apart from macOS".
+   - Also merged 17 Dec 2026: #160 (a refresh describes only the tracks an edit touched), #161 (the
+     end-to-end tests wait for Label's window after starting it), #162 (time and pitch step 1: the
+     Pitch Shift effect shifts, with Signalsmith Stretch built in), #163 (step 2: audio clips can
+     follow the song's tempo; project format 12).
+   - Open PR, 17 Dec 2026 (mention as open): #164 (step 3: stretch and pitch per audio clip;
+     project format 13).
+   Also set the brief's current milestone line to "Vocal Pro, playing in from a MIDI keyboard,
+   arranging and editing, and mixing merged; time and pitch in progress (docs/plan-time.md, steps
+   1-2 merged); M7 done apart from macOS".
    Done when: the heading date reads 17 Dec 2026 and nothing outside §3 changed.
+
+4. **CHANGELOG catch-up.** (Label PR; files: `CHANGELOG.md` only. Review: check.)
+   "Next release" stops at arranging (plus #164's entry at the top). Add one entry per user-visible
+   change merged since #128: mixing #129, #130, #132, #134-#140, #142-#145; faster edits in big
+   songs #151-#154, #156; time and pitch #162 and #163. Write each from its PR description on
+   GitHub, in the file's style (bold name, what the user does, one to three sentences, any format
+   bump: "Songs with … need this version of Label to open"). Leave test, CI and tooling PRs out.
+   Order: newest first, below #164's entry. Done when: each listed PR has an entry or is named in
+   the PR description as left out and why; nothing else in the file changed.
+
+5. **Research: time-stretch and warp UX.** (label-notes PR; file: `research/duet/warp-and-tempo-detection.md`. Review: read.)
+   For time and pitch steps 4 (tempo detection on import) and 5 (warp markers) in
+   `docs/plan-time.md`: how Logic (Smart Tempo, Flex Time), Ableton Live (warping, warp markers),
+   FL Studio (stretch modes, Edison), REAPER (stretch markers, playrate) and Cubase/Studio One if
+   useful handle detecting a file's tempo, offering it, and pinning beats. For each: what the user
+   does, what's shown, defaults, what goes wrong (with sources). End with 5-10 concrete suggestions
+   for Label's steps 4 and 5, each one line: what, why, which step. Done when: every claim has a
+   link (manuals, official docs, or a forum thread for complaints); nothing from memory alone.
+
+6. **Research: pitch-correction UX on recorded vocals.** (label-notes PR; file:
+   `research/duet/pitch-correction.md`. Review: read.) For time and pitch step 6: Melodyne, Logic Flex Pitch,
+   Cubase VariAudio, Synthesizer V's and OpenUtau's pitch tools, and Auto-Tune's graph mode. Notes
+   and pitch curves, snapping to a scale, drift and vibrato controls, formants, what users complain
+   about (artifacts, speed, workflow). End with suggestions mapped to step 6, and what Label's
+   Vocal Editor already has that applies (read `docs/plan-time.md` and `docs/plan-vocal-pro.md`).
+   Done when: as task 5.
+
+7. **Research: what singing-synth users complain about and ask for.** (label-notes PR; file:
+   `research/duet/singing-synth-complaints.md`. Review: read.) Synthesizer V, UTAU, OpenUtau, Vocaloid (and
+   Piapro Studio): Reddit, the tools' forums and Discord summaries, GitHub issues of OpenUtau,
+   reviews. Group by theme (stability and lost work, pitch editing, phonemes and languages, voice
+   management, performance, licensing of voices, DAW integration). For each theme: how often it
+   comes up, two or three linked examples, and which Label feature answers it today, partly, or not
+   yet (read `docs/feature-spec.md`, `CHANGELOG.md` and the plan files). Read
+   `docs/research/pain-points.md` first and don't repeat it; add what's new since. Done when:
+   every theme has links, and the mapping names files or PRs for "today".
+
+8. **Research: what DAW users complain about in the areas Label covers.** (label-notes PR; file:
+   `research/duet/daw-complaints.md`. Review: read.) Logic, FL Studio, Ableton Live, REAPER: comping and takes,
+   audio stretching, mixing and routing, plugin crashes, project corruption and autosave, MIDI
+   editing, performance with many tracks. Same shape as task 7. Done when: as task 7.
+
+9. **Docs link and path check.** (Label PR; files: `README.md`, `CONTRIBUTING.md`,
+   `docs/mac-guide.md`, `docs/architecture.md`, `docs/plugin-state.md`, `THIRD_PARTY.md`.
+   Review: glance.) Run a link checker offline over every `*.md` in the repo
+   (`npx --yes markdown-link-check --offline` or a short script: relative links and file paths
+   that don't exist on `main`), and fix the broken ones only in the files listed. Broken links in
+   other files (plans, history, research, the brief, the log) are listed in the PR description,
+   not fixed: those are kept as written. Done when: the checker's output before and after is in
+   the PR description.
+
+10. **THIRD_PARTY.md audit.** (Label PR; file: `THIRD_PARTY.md`. Review: check.) Compare it with
+    what the build pulls in: `cmake/*` (each fetched dependency and its pinned version), the
+    submodules in `.gitmodules`, `patches/`, `ui/package.json` dependencies (not devDependencies
+    unless shipped), and Tracktion's bundled 3rd_party code that `docs/plan-time.md` names. Add
+    missing rows (name, version, licence, link) and fix wrong versions; don't remove rows. Anything
+    you're unsure of goes in the PR description as a question. Done when: each dependency found is
+    a row or a question.
+
+11. **Feature notes for the stages ahead.** (label-notes PR; file: `research/duet/feature-notes.md`. Review: read.)
+    From tasks 5-8, pick the 8-12 best ideas Label doesn't have or plan yet. For each: a short name,
+    what the user does, why (linked evidence from tasks 5-8), rough size (small, medium, large),
+    and the stage it fits (time and pitch steps 4-8 in `docs/plan-time.md`; for later stages, the
+    roadmap in label-notes `roadmap/`). Done when: every note links its evidence.
+
+## Code-shaped work
+
+Only when the owner asks for it in a task here. Anything code-shaped must be checkable in the
+cloud: `cd ui && npm ci && npx tsc --noEmit -p .` and `node --test tests/ui/` (Node 24 or newer),
+plus the PR's Linux CI build. UI text that `tests/e2e/*.mjs` looks for (grep for it) can't change,
+since those tests only run on the PC. If a change can't be checked that way, it is research or docs.
 
 ## Off-limits
 
-- `main` (no pushes), any `pc/*` or `local/*` branch, this file.
-- Code, CMake, CI workflows, `patches/`, `CLAUDE.md`, `docs/TESTING-NEXT.md`, `docs/plan-m5.md`,
-  `docs/plan-m6.md`, `docs/plan-m7.md`, `docs/plan-release.md`, `docs/plan-vocal-pro.md`.
-- GitHub Actions runs, issues, JUCE/Tracktion/ONNX Runtime upstream issues, any message to the owner.
-- Topics: ONNX Runtime build work, measurements, anything about the owner's machine or files.
+- `main` (no pushes), any `pc/*` or `local/*` branch, this file, `claude/project-thread-ml7tyh`.
+- `engine/*`, `tests/e2e/*`, `tests/unit/*`, `tools/wsl/*`, `patches/`, `cmake/`, any CMake file, CI
+  workflows (`.github/`), `ui/package*.json` and any dependency or build change, `.githooks/`.
+- `CLAUDE.md`, `docs/TESTING-NEXT.md`, `docs/history.md`, `docs/context.md`, `docs/feature-spec.md`,
+  `docs/research/*`, every `docs/plan-*.md`, `docs/design-*.md`, `docs/duet-log.md` (past docs stay
+  as written; fix nothing in them, list problems in a PR description instead).
+- GitHub Actions reruns, issues, comments on others' PRs, upstream projects (JUCE, Tracktion, ONNX
+  Runtime), any message to the owner outside a PR description.
+- Anything that needs the PC: building Label, running it, measuring, the owner's files.
 
 ## Quality rules
 
-- Valid markdown; every link and file path checked to exist on the branch.
-- No claims that something builds, passes tests, sounds good or is fast; no guesses. Only the facts
-  given here.
-- Plain sentences, owner's style: short, no hype. One task per commit (at most two commits).
+- Valid markdown; every link and file path checked to exist.
+- No claim that something builds, passes, sounds good or is fast unless you ran the check in the
+  PR; no guesses. Research: every claim linked; say "not found" rather than fill a gap.
+- Plain sentences, the owner's style: short, no hype, no emoji.
