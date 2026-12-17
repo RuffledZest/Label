@@ -83,6 +83,8 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
   - **Finding:** exact on generated beats at 90-140 BPM; at 160 it reported 106.67 (two thirds:
     its autocorrelation hears a three-against-two pattern as the beat). So a detected tempo is
     only ever offered, never applied by itself. Real loops: to measure in step 8.
+  - **Finding:** BPMDetect asserts on 8 kHz audio and overruns a stack buffer below it (it
+    counts in 1 kHz steps), so files under 9 kHz (phone recordings) get no tempo.
 
 ## Questions, and the defaults used until decided
 

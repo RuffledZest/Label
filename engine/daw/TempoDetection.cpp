@@ -17,11 +17,14 @@ double foldIntoRange (double bpm)
     return bpm;
 }
 
-std::optional<double> detect (const juce::File& file, juce::AudioFormatManager& formats)
+Result listen (const juce::File& file, juce::AudioFormatManager& formats, const std::function<bool()>& stop)
 {
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
     if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
-        return std::nullopt;
+        return {};
+
+    if (reader->sampleRate < lowestSampleRate)
+        return { true, std::nullopt };
 
     // At most two channels (BPMDetect mixes them to one anyway).
     const auto channels = (int) juce::jmin (2u, reader->numChannels);
@@ -31,20 +34,23 @@ std::optional<double> detect (const juce::File& file, juce::AudioFormatManager& 
     juce::AudioBuffer<float> buffer (channels, blockSize);
     for (juce::int64 at = 0; at < reader->lengthInSamples; at += blockSize)
     {
+        if (stop && stop())
+            return {};
+
         const auto n = (int) juce::jmin ((juce::int64) blockSize, reader->lengthInSamples - at);
         if (! reader->read (&buffer, 0, n, at, true, channels > 1))
-            return std::nullopt;
+            return {};
         detector.processSection (buffer, n);
     }
 
     const auto raw = (double) detector.finishAndDetect();
     if (! (raw > 1.0) || ! std::isfinite (raw))
-        return std::nullopt;
+        return { true, std::nullopt };
 
     auto bpm = foldIntoRange (raw);
     if (std::abs (bpm - std::round (bpm)) < 0.1)
-        return std::round (bpm);
-    return std::round (bpm * 100.0) / 100.0;
+        return { true, std::round (bpm) };
+    return { true, std::round (bpm * 100.0) / 100.0 };
 }
 
 juce::String cacheKey (const juce::File& file)

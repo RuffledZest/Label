@@ -312,11 +312,17 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
   // What the file sounds like (time and pitch step 4), worked out in the background: undefined
   // while listening, null when no steady beat was found.
   const [detected, setDetected] = useState<number | null | undefined>(undefined);
+  const [detectError, setDetectError] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
     void send({ type: "clip.detectTempo", id: clip.id }).then((r) => {
-      if (current) setDetected(r.ok ? r.bpm : null);
+      if (!current) return;
+      if (r.ok) setDetected(r.bpm);
+      else {
+        setDetected(null);
+        setDetectError(r.error);
+      }
     });
     return () => {
       current = false;
@@ -361,7 +367,7 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
         {detected === undefined ? (
           "Listening for its tempo…"
         ) : detected === null ? (
-          "No steady beat found in its file."
+          detectError ? `Couldn't listen for its tempo: ${detectError}` : "No steady beat found in its file."
         ) : (
           <>
             It sounds like {formatDetected(detected)} BPM.{" "}

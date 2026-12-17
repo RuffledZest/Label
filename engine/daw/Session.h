@@ -118,6 +118,11 @@ private:
     juce::ThreadPool tempoThread { juce::ThreadPoolOptions().withThreadName ("Label tempo").withNumberOfThreads (1) };
     std::map<juce::String, std::optional<double>> detectedTempos;
     std::map<juce::String, std::vector<std::function<void (std::optional<double>)>>> detectingTempos;
+    /** Set when Session goes: a detection in progress stops at its next block. */
+    std::shared_ptr<std::atomic<bool>> stopDetecting = std::make_shared<std::atomic<bool>> (false);
+    /** Counts the songs opened (new, opened, recovered): a late result for an earlier song is dropped
+        (an Edit's address and its clips' ids can come again in the next song). */
+    int songSerial = 0;
     /** Offer the tempo detected in the first audio file put into an empty song (Settings). */
     bool offerDetectedTempo() const;
     /** After an import into an empty song: emits "tempo.offer" { clipId, name, bpm, songBpm }

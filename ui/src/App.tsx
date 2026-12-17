@@ -217,7 +217,7 @@ export function App() {
         <span className="status-spacer" />
         <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={project.tracks.some((t) => (t.kind === "instrument" || t.kind === "vocal") && t.live)} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
-        <TempoOffer songBpm={project.bpm} onNotice={setNotice} />
+        <TempoOffer song={project.song} songBpm={project.bpm} clipIds={new Set(project.tracks.flatMap((t) => t.clips.map((c) => String(c.id))))} onNotice={setNotice} />
         <span className="status-hint">Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move</span>
         <button type="button" className="status-shortcuts" onClick={openShortcuts} title="Every keyboard shortcut (? or F1)">
           All shortcuts

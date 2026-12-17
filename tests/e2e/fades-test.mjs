@@ -222,7 +222,8 @@ try {
   await app.evaluate(`document.querySelector("#settings-tab-editing")?.click(); true`);
   await sleep(400);
   const boxes = await app.evaluate(`document.querySelectorAll("#settings-panel-editing input[type=checkbox]").length`);
-  check("Settings has an Editing tab with both switches", boxes === 2, `${boxes}`);
+  // Auto crossfade, edge fades, and the offer of an imported file's tempo.
+  check("Settings has an Editing tab with its three switches", boxes === 3, `${boxes}`);
   await key("Escape", "Escape", 27);
   await sleep(300);
 } finally {

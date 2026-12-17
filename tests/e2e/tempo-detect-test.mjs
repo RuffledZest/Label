@@ -109,6 +109,40 @@ try {
   await sleep(2500);
   check("a file put into a song that has clips offers nothing", second.ok && (await offerText()) === null, String(await offerText()));
 
+  // A stale offer goes: when its clip is undone, and when another song starts.
+  const songBefore = (await state()).song;
+  await app.send({ type: "project.new", discardChanges: true });
+  await sleep(300);
+  check("a new song counts up the song number", (await state()).song > songBefore, `${songBefore} -> ${(await state()).song}`);
+  await app.send({ type: "tempo.set", bpm: 100 });
+  await app.send({ type: "project.import", paths: [writeBeat(path.join(scratch, "Beat4.wav"), 120, 8)], start: 0 });
+  check("an import into an empty song offers its tempo again", await waitFor(async () => (await offerText()) !== null));
+  await app.send({ type: "edit.undo" });
+  check("…and the offer goes when the import is undone", await waitFor(async () => (await offerText()) === null, 3000), String(await offerText()));
+  // A new song at the same tempo as the old one: only the song number tells the offer is stale.
+  await app.send({ type: "project.new", discardChanges: true });
+  await sleep(300);
+  const newSongBpm = (await state()).bpm;
+  await app.send({ type: "project.import", paths: [writeBeat(path.join(scratch, "Beat5.wav"), 100, 8)], start: 0 });
+  check("an offer comes for the next import", await waitFor(async () => (await offerText()) !== null), `song at ${newSongBpm}`);
+  await app.send({ type: "project.new", discardChanges: true });
+  await sleep(300);
+  check("…and goes when another song starts at the same tempo", (await state()).bpm === newSongBpm && (await waitFor(async () => (await offerText()) === null, 3000)),
+    `${(await state()).bpm} BPM, ${await offerText()}`);
+
+  // A tempo found after the song changed isn't offered at all (the engine drops it), even when the
+  // next song has a clip with the same id: a long file, a new song at once with a short file in
+  // it, and the engine's events counted in the page.
+  await app.evaluate(`window.__tempoOffers = []; window.__JUCE__.backend.addEventListener("tempo.offer", (p) => window.__tempoOffers.push(p)); true`);
+  await sleep(300);
+  const long = await app.send({ type: "project.import", paths: [writeBeat(path.join(scratch, "Long.wav"), 100, 160)], start: 0 });
+  await app.send({ type: "project.new", discardChanges: true });
+  const next = await app.send({ type: "project.import", paths: [writeBeat(path.join(scratch, "Next.wav"), 100, 8)], start: 0 });
+  check("an offer comes for the next song's file", await waitFor(async () => /^Next/.test((await offerText()) ?? ""), 20000), String(await offerText()));
+  const offers = JSON.parse(await app.evaluate(`JSON.stringify(window.__tempoOffers)`));
+  check("…and the earlier song's file, found later, isn't offered", offers.length === 1 && offers[0].name.startsWith("Next"),
+    `${JSON.stringify(offers.map((o) => o.name))}, clip ids ${long.clipIds?.[0]} / ${next.clipIds?.[0]}`);
+
   // Offers off (Settings → Editing): an empty song gets none.
   await app.send({ type: "editing.set", offerTempo: false });
   await app.send({ type: "project.new", discardChanges: true });

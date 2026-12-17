@@ -14,17 +14,18 @@ export function formatDetected(bpm: number) {
  * than the song's. A line in the status bar offers to set the song to it (Settings → Editing turns
  * offers off). It goes away when used, dismissed, or once the song's tempo changes anyway.
  */
-export function TempoOffer({ songBpm, onNotice }: { songBpm: number; onNotice: (message: string) => void }) {
+export function TempoOffer({ song, songBpm, clipIds, onNotice }: { song: number; songBpm: number; clipIds: Set<string>; onNotice: (message: string) => void }) {
   const [offer, setOffer] = useState<Offer | null>(null);
 
   useEffect(() => on("tempo.offer", setOffer), []);
 
-  // The song's tempo changed some other way (typed, undone, another song): the offer is stale.
+  // Stale: another song, the clip gone (undone, deleted), or the tempo changed some other way.
+  const stale = !!offer && (offer.song !== song || !clipIds.has(String(offer.clipId)) || Math.abs(songBpm - offer.songBpm) > 1e-6);
   useEffect(() => {
-    if (offer && Math.abs(songBpm - offer.songBpm) > 1e-6) setOffer(null);
-  }, [songBpm, offer]);
+    if (stale) setOffer(null);
+  }, [stale]);
 
-  if (!offer) return null;
+  if (!offer || stale) return null;
 
   const use = async () => {
     const reply = await send({ type: "tempo.set", index: 0, bpm: offer.bpm });

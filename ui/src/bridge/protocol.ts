@@ -829,6 +829,8 @@ export type ProjectState = {
   /** Every step for the undo history panel: `undo` oldest first (the newest 100; `earlier` more
       before them), `redo` next first. Names as the Edit menu shows them. */
   history: UndoHistory;
+  /** Which song this is since Label started (a new or opened song counts up). */
+  song: number;
   /** The song's first tempo (tempos[0].bpm). */
   bpm: number;
   /** The tempo map: the first tempo at beat 0, then each change (a jump, no ramp) at its beat,
@@ -1041,7 +1043,7 @@ export type Events = {
   /** Something worth telling the user that isn't a reply to a command (e.g. a drop that failed). */
   "app.notice": { message: string };
   /** The first audio file put into an empty song sounds like `bpm` (the song is at `songBpm`). */
-  "tempo.offer": { clipId: Id; name: string; bpm: number; songBpm: number };
+  "tempo.offer": { clipId: Id; name: string; bpm: number; songBpm: number; song: number };
   /** The Label Vocal plugin's part, voice or rendering changed. */
   "plugin.state": LabelVocalState;
   /** The assistant's answer so far (replace, don't append). */
