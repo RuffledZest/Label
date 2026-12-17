@@ -91,6 +91,12 @@
          Absent = plays as recorded. "length" and "offset" stay the clip's seconds on the
          timeline as saved. The bump keeps older builds, which would play such clips at the
          file's own speed (off the song's beats), from opening newer songs.
+ 13  Stretch and pitch per audio clip (time and pitch, step 3; daw/ClipStretch): "speed",
+         seconds of its file per second on the timeline (absent = 1; never with "followTempo",
+         whose speed comes from the tempo), "pitch" in semitones, fractions as cents (absent =
+         0), "stretchQuality": "faster" (absent = "best"). "length" and "offset" stay the
+         clip's seconds on the timeline as saved. The bump keeps older builds, which would play
+         such clips at the file's own speed and pitch, from opening newer songs.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -101,7 +107,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 12;
+constexpr int currentVersion = 13;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

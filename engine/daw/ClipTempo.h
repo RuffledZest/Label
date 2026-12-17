@@ -24,7 +24,7 @@ bool follows (const te::WaveAudioClip&);
 double bpmOf (const te::WaveAudioClip&);
 
 /** Seconds of the file per second on the timeline where the clip starts: the song's tempo over
-    the clip's own when it follows the tempo, else 1. */
+    the clip's own when it follows the tempo, else its own speed (daw/ClipStretch; 1 as recorded). */
 double speedOf (const te::WaveAudioClip&);
 
 /** The tempo the clip's file says it was played at (loop data, as loop libraries write it), if it
@@ -41,8 +41,9 @@ constexpr double minBpmToReverse = 60.0;
 /** Makes the clip follow the tempo, or not. On: its own tempo is `bpm`, else the one it had, else
     its file's, else the song's where the clip starts (then nothing changes until the tempo does).
     The clip keeps playing the same stretch of its file, so its length changes where its own
-    tempo isn't the song's. Off: it plays its file at its own speed again, the same stretch of
-    it. Undoable through the edit's undo manager. Returns an error message, or empty. */
+    tempo isn't the song's; a speed of its own (daw/ClipStretch) goes, and is the default for
+    its own tempo when its file has none. Off: it plays its file at its own speed again (1), the
+    same stretch of it. Undoable through the edit's undo manager. Returns an error message, or empty. */
 juce::String setFollows (te::WaveAudioClip&, bool on, std::optional<double> bpm = {});
 
 /** For a file just put on a track (import): it follows the tempo when its file carries loop data

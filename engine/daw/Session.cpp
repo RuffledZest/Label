@@ -12,6 +12,7 @@
 #include "daw/Bounce.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipStretch.h"
 #include "daw/ClipTempo.h"
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
@@ -540,7 +541,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "vocal.setVoice", "vocal.setLanguage", "vocal.setExpression",
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
-        "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.paste", "clip.cut",
+        "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.paste", "clip.cut",
         "clip.delete", "clip.duplicate",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
@@ -4107,12 +4108,55 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
-            || type == "clip.setFollowTempo")
+            || type == "clip.setFollowTempo" || type == "clip.setStretch")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
             if (wave == nullptr || takes::folderIdOf (*wave).isNotEmpty())
-                return reply (fail ("Only audio clips have fades, gain, reverse and tempo."));
+                return reply (fail ("Only audio clips have fades, gain, reverse, tempo, speed and pitch."));
+
+            if (type == "clip.setStretch")
+            {
+                // { start, length }: the part of the file it plays now, stretched over that range
+                // (an edge dragged with Ctrl); { speed }, { pitch } (semitones), { quality }.
+                // Checked before the undo step, so a refused change leaves none.
+                std::optional<clipstretch::Quality> quality;
+                if (c.hasProperty ("quality") && ! (quality = clipstretch::qualityNamed (c["quality"].toString())).has_value())
+                    return reply (fail ("A clip's stretch quality is best or faster."));
+
+                const auto stretching = c.hasProperty ("length");
+                if (stretching && c.hasProperty ("speed"))
+                    return reply (fail ("Stretch a clip to a range or set its speed, not both at once."));
+
+                const auto position = wave->getPosition();
+                const auto start = juce::jmax (0.0, number (c["start"], position.getStart().inSeconds()));
+                const tracktion::TimeRange range { tracktion::TimePosition::fromSeconds (start),
+                                                   tracktion::TimePosition::fromSeconds (start + number (c["length"], 0.0)) };
+                const auto speed = number (c["speed"], 1.0), pitch = number (c["pitch"], 0.0);
+
+                for (const auto& error : { c.hasProperty ("pitch") ? clipstretch::checkPitch (pitch) : juce::String(),
+                                           c.hasProperty ("speed") ? clipstretch::checkSpeed (*wave, speed) : juce::String(),
+                                           stretching ? clipstretch::checkStretch (*wave, range) : juce::String() })
+                    if (error.isNotEmpty())
+                        return reply (fail (error));
+
+                const auto oldEnd = position.getEnd().inSeconds();
+                beginEdit (stretching ? "Stretch Clip" : c.hasProperty ("speed") ? "Clip Speed" : c.hasProperty ("pitch") ? "Clip Pitch" : "Stretch Quality");
+
+                if (quality.has_value()) clipstretch::setQuality (*wave, *quality);
+                if (c.hasProperty ("pitch")) clipstretch::setPitch (*wave, pitch);
+                if (c.hasProperty ("speed")) clipstretch::setSpeed (*wave, speed);
+                if (stretching)
+                    if (const auto error = clipstretch::stretchTo (*wave, range); error.isNotEmpty())
+                        return reply (fail (error)); // its file can't be read (a clip that follows the tempo)
+
+                // Ripple: what follows moves by as much as the end did.
+                if (auto* track = dynamic_cast<te::AudioTrack*> (wave->getTrack()); track != nullptr && ripple::isOn (edit))
+                    ripple::shift (*track, oldEnd, wave->getPosition().getEnd().inSeconds() - oldEnd, { idOf (*wave) }, &undo());
+
+                return reply (ok ({ { "speed", cliptempo::speedOf (*wave) }, { "pitch", clipstretch::pitchOf (*wave) },
+                                    { "quality", clipstretch::nameOf (clipstretch::qualityOf (*wave)) }, { "bpm", cliptempo::bpmOf (*wave) } }));
+            }
 
             if (type == "clip.setFollowTempo")
             {
@@ -5458,6 +5502,9 @@ juce::var Session::describeTrack (te::Track& listed)
                              { "followTempo", cliptempo::follows (*wave) },
                              { "bpm", cliptempo::bpmOf (*wave) },
                              { "speed", cliptempo::speedOf (*wave) },
+                             // Its pitch change in semitones and its stretch quality (daw/ClipStretch).
+                             { "pitch", clipstretch::pitchOf (*wave) },
+                             { "stretchQuality", clipstretch::nameOf (clipstretch::qualityOf (*wave)) },
                              { "fileBpm", cliptempo::fileBpm (*wave).has_value() ? juce::var (*cliptempo::fileBpm (*wave)) : juce::var() },
                              { "missing", ! wave->getSourceFileReference().getFile().existsAsFile() },
                              { "peaks", object ({ { "key", peakKey }, { "ready", peaksReady } }) } }));

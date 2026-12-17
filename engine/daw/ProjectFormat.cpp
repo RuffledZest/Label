@@ -2,6 +2,7 @@
 #include "daw/Automation.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipStretch.h"
 #include "daw/ClipTempo.h"
 #include "daw/Controllers.h"
 #include "daw/Folders.h"
@@ -78,6 +79,9 @@ namespace
             set (c, "followTempo", true);
             set (c, "bpm", cliptempo::bpmOf (clip));
         }
+        if (const auto speed = clipstretch::speedOf (clip); std::abs (speed - 1.0) > 1.0e-9) set (c, "speed", speed);
+        if (const auto pitch = clipstretch::pitchOf (clip); pitch != 0.0) set (c, "pitch", pitch);
+        if (clipstretch::qualityOf (clip) != clipstretch::Quality::best) set (c, "stretchQuality", clipstretch::nameOf (clipstretch::qualityOf (clip)));
         return c;
     }
 
@@ -737,6 +741,11 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 11)
         set (project, "version", 12);
 
+    // v12 -> v13: an audio clip's own speed, pitch and stretch quality ("speed", "pitch",
+    // "stretchQuality"; absent = as recorded).
+    if ((int) project["version"] == 12)
+        set (project, "version", 13);
+
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
         return juce::Result::fail ("No migration from project format version " + project["version"].toString()
@@ -1140,6 +1149,19 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         fades.inCurve = clipedits::curveNamed (c["fadeInCurve"].toString()).value_or (te::AudioFadeCurve::linear);
                         fades.outCurve = clipedits::curveNamed (c["fadeOutCurve"].toString()).value_or (te::AudioFadeCurve::linear);
                         clipedits::setFades (*clip, fades, nullptr);
+
+                        // Its own speed, pitch and stretch quality (daw/ClipStretch), then the
+                        // range as saved (a new speed scales it).
+                        const auto clipName = clip->getName() + ": ";
+                        if (const auto quality = clipstretch::qualityNamed (c["stretchQuality"].toString()))
+                            clipstretch::setQuality (*clip, *quality);
+                        if (const auto speed = number (c, "speed", 1.0); speed != 1.0)
+                            if (const auto error = clipstretch::setSpeed (*clip, speed); error.isNotEmpty())
+                                warnings.addIfNotAlreadyThere (clipName + error);
+                        if (const auto pitch = number (c, "pitch", 0.0); pitch != 0.0)
+                            if (const auto error = clipstretch::setPitch (*clip, pitch); error.isNotEmpty())
+                                warnings.addIfNotAlreadyThere (clipName + error);
+                        clip->setPosition ({ { start, start + length }, offset });
 
                         // Reversing moves the offset to play the same stretch backwards; the
                         // saved offset is already the reversed one, so it's put back.

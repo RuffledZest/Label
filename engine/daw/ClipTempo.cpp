@@ -34,12 +34,14 @@ double bpmOf (const te::WaveAudioClip& clip)
 {
     // Tracktion keeps a tempo for every clip, worked out when it was put on the track (so it
     // depends on the song's tempo then): only a following clip's is its own.
-    return follows (clip) ? loopBpm (clip) : fileBpm (clip).value_or (songBpmAt (clip));
+    // A clip played faster or slower (its own speed, daw/ClipStretch) would follow at the tempo
+    // that keeps it sounding as it does.
+    return follows (clip) ? loopBpm (clip) : fileBpm (clip).value_or (songBpmAt (clip) / clip.getSpeedRatio());
 }
 
 double speedOf (const te::WaveAudioClip& clip)
 {
-    return follows (clip) ? songBpmAt (clip) / bpmOf (clip) : 1.0;
+    return follows (clip) ? songBpmAt (clip) / bpmOf (clip) : clip.getSpeedRatio();
 }
 
 std::optional<double> fileBpm (const te::WaveAudioClip& clip)
@@ -68,13 +70,13 @@ juce::String setFollows (te::WaveAudioClip& clip, bool on, std::optional<double>
 
     // The stretch of the file the clip plays now, in the file's own seconds.
     const auto position = clip.getPosition();
-    const auto nowScale = following ? song / bpmOf (clip) : 1.0;
+    const auto nowScale = speedOf (clip);
     const auto fileLength = position.getLength().inSeconds() * nowScale;
     const auto fileOffset = position.getOffset().inSeconds() * nowScale;
 
     if (on)
     {
-        const auto own = bpm.has_value() ? *bpm : (following ? bpmOf (clip) : fileBpm (clip).value_or (song));
+        const auto own = bpm.has_value() ? *bpm : bpmOf (clip);
         if (! inRange (own))
             return "A clip's tempo is between " + juce::String (minBpm, 0) + " and " + juce::String (maxBpm, 0) + " BPM.";
 
@@ -89,7 +91,11 @@ juce::String setFollows (te::WaveAudioClip& clip, bool on, std::optional<double>
         }
 
         if (! following)
+        {
+            // Its own speed (daw/ClipStretch) is replaced by the tempo's.
+            clip.setSpeedRatio (1.0);
             clip.setAutoTempo (true);
+        }
 
         // A file played at `own` lasts own / song times as long at the song's tempo.
         const auto scale = own / song;
