@@ -32,6 +32,17 @@ const clickSel = async (sel) => {
   return !!r;
 };
 const offerText = () => app.evaluate(`document.querySelector(".tempo-offer-text")?.textContent ?? null`);
+/** The ÷2/×2/×2/3/×3/2 button `label` inside `scope`: its box and whether it's off, or null. */
+const stepButton = (scope, label) =>
+  app.evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope + " .tempo-step")})].find((b) => b.textContent === ${JSON.stringify(label)});
+    return JSON.stringify(b ? { ...b.getBoundingClientRect().toJSON(), disabled: b.disabled } : null); })()`).then(JSON.parse);
+const clickStep = async (scope, label) => {
+  const b = await stepButton(scope, label);
+  if (b) await click(b.x + b.width / 2, b.y + b.height / 2);
+  await sleep(150);
+  return !!b;
+};
+const offerButton = () => app.evaluate(`document.querySelector(".tempo-offer-use")?.textContent ?? null`);
 
 /** A stereo 16-bit beat: a kick on every beat, a hi-hat on every eighth, `bars` bars at `bpm`. */
 function writeBeat(file, bpm, bars) {
@@ -79,6 +90,11 @@ try {
   check("…120 BPM", /sounds like 120 BPM/.test((await offerText()) ?? ""), String(await offerText()));
   await shot(app, "tempo-offer");
 
+  // ÷2, ×2, ×2/3, ×3/2 step what the offer sets, and chain exactly.
+  check("×3/2 in the offer makes it Set Song to 180 BPM", (await clickStep(".tempo-offer", "×3/2")) && (await offerButton()) === "Set Song to 180 BPM", String(await offerButton()));
+  check("…and ×2/3 brings it back to 120", (await clickStep(".tempo-offer", "×2/3")) && (await offerButton()) === "Set Song to 120 BPM", String(await offerButton()));
+  check("…without touching the song's tempo", (await state()).bpm === 100, String((await state()).bpm));
+
   check("Set Song to 120 BPM sets the song's tempo", (await clickSel(".tempo-offer-use")) && (await waitFor(async () => Math.abs((await state()).bpm - 120) < 1e-6)),
     String((await state()).bpm));
   check("…as one undo step", (await state()).undoName === "Change Tempo", (await state()).undoName);
@@ -99,6 +115,10 @@ try {
   await sleep(150);
   const field = await app.evaluate(`document.querySelector("dialog[open] .clip-tempo-field input")?.value ?? null`);
   check("…and Use puts it in the tempo field", field === "120", String(field));
+  const fieldNow = () => app.evaluate(`document.querySelector("dialog[open] .clip-tempo-field input")?.value ?? null`);
+  check("×2 in Clip Tempo doubles the field", (await clickStep("dialog[open]", "×2")) && (await fieldNow()) === "240", String(await fieldNow()));
+  check("…and ×2 is off where it would pass 400 BPM", (await stepButton("dialog[open]", "×2"))?.disabled === true);
+  check("…and ÷2 halves it back", (await clickStep("dialog[open]", "÷2")) && (await fieldNow()) === "120", String(await fieldNow()));
   await clickSel("dialog[open] .dialog-button-primary");
   await sleep(300);
   const clip = (await state()).tracks.flatMap((t) => t.clips).find((c) => c.id === id);

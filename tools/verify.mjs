@@ -78,7 +78,7 @@ const map = [
   [/engine\/daw\/ClipEdits|ui\/src\/arrange\/(Clip|ClipAudioTools|fades|peaks)/, ["edit-test", "fades-test", "selection-test", "arrange-done-test", "follow-tempo-test", "stretch-test"]],
   [/engine\/daw\/ClipTempo/, ["follow-tempo-test", "stretch-test", "fades-test", "tempo-test"]],
   [/engine\/daw\/ClipStretch/, ["stretch-test", "follow-tempo-test", "fades-test"]],
-  [/engine\/daw\/TempoDetection|ui\/src\/arrange\/TempoOffer|ui\/src\/settings\/EditingSettings/, ["tempo-detect-test", "follow-tempo-test"]],
+  [/engine\/daw\/TempoDetection|ui\/src\/arrange\/(TempoOffer|TempoSteps|tempoMultiples)|ui\/src\/settings\/EditingSettings/, ["tempo-detect-test", "follow-tempo-test"]],
   [/ui\/src\/arrange\/(Range|Arrange|TrackHeader|layout|zoom|time)/, ["range-test", "selection-test", "ux-test"]],
   [/engine\/daw\/(TrackOrder|Folders)|ui\/src\/arrange\/(TrackHeader|trackOrder|Arrange)|ui\/src\/components\/Menu/, ["tracks-test", "folders-test"]],
   [/ui\/src\/mixer/, ["folders-test"]],
