@@ -326,6 +326,8 @@ export type Command =
   /** Stretch and pitch (daw/ClipStretch): `start` + `length` stretch the part of the file it plays
    *  over that range (an edge dragged with Ctrl); `speed` (0.25-4, not with followTempo); `pitch`
    *  in semitones (fractions are cents, ±24); `quality`. One undo step. */
+  /** The tempo the clip's file sounds like (detected in the background; the reply waits for it). */
+  | { type: "clip.detectTempo"; id: Id }
   | { type: "clip.setStretch"; id: Id; start?: number; length?: number; speed?: number; pitch?: number; quality?: StretchQuality }
   /** Warp markers, one undo step each: add one at the file's moment `add` (seconds, where it plays
    *  now), move marker `move` to `at`, remove marker `remove`, or clear them all. */
@@ -520,6 +522,8 @@ export type EditingSettings = {
   edgeFades: boolean;
   /** Normalize's target peak, dBFS. */
   normalizeDb: number;
+  /** Offer the tempo detected in the first audio file put into an empty song. */
+  offerTempo: boolean;
 };
 
 /** A note. Times are in beats from the clip's content start (before offset).
@@ -834,6 +838,8 @@ export type ProjectState = {
   /** Every step for the undo history panel: `undo` oldest first (the newest 100; `earlier` more
       before them), `redo` next first. Names as the Edit menu shows them. */
   history: UndoHistory;
+  /** Which song this is since Label started (a new or opened song counts up). */
+  song: number;
   /** The song's first tempo (tempos[0].bpm). */
   bpm: number;
   /** The tempo map: the first tempo at beat 0, then each change (a jump, no ramp) at its beat,
@@ -933,6 +939,8 @@ export type Replies = {
   "clip.setFollowTempo": { followTempo: boolean; bpm: number };
   "clip.setStretch": { speed: number; pitch: number; quality: StretchQuality; bpm: number };
   "clip.warp": { warp: WarpMarker[]; followTempo: boolean; bpm: number };
+  /** null: no steady beat found. */
+  "clip.detectTempo": { bpm: number | null };
   "midi.capture": { ids: Id[]; notes: number };
   "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };
   "midi.set": MidiSettings;
@@ -1044,6 +1052,8 @@ export type Events = {
   "app.quitRequested": Record<string, never>;
   /** Something worth telling the user that isn't a reply to a command (e.g. a drop that failed). */
   "app.notice": { message: string };
+  /** The first audio file put into an empty song sounds like `bpm` (the song is at `songBpm`). */
+  "tempo.offer": { clipId: Id; name: string; bpm: number; songBpm: number; song: number };
   /** The Label Vocal plugin's part, voice or rendering changed. */
   "plugin.state": LabelVocalState;
   /** The assistant's answer so far (replace, don't append). */

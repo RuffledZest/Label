@@ -13,6 +13,7 @@
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
 #include "daw/ClipStretch.h"
+#include "daw/TempoDetection.h"
 #include "daw/ClipTempo.h"
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
@@ -271,6 +272,8 @@ Session::~Session()
     if (auto* meter = midiActivityMeter.get())
         meter->removeClient (midiActivity);
     importThread.removeAllJobs (false, 30000); // let a copy in progress finish (no half-copied files)
+    stopDetecting->store (true);               // a tempo detection stops at its next block
+    tempoThread.removeAllJobs (true, -1);
     stopTimer();
     cancelPendingUpdate();
 
@@ -317,6 +320,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     }
 
     project = std::move (newProject);
+    ++songSerial;
     knownDirty.reset(); // worked out afresh for this song (dirtyForRefresh)
     dirtyCheck.stopTimer();
     compares.clear();
@@ -1744,6 +1748,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             }
 
             if (c.hasProperty ("autoCrossfade")) settings.setValue ("autoCrossfade", (bool) c["autoCrossfade"]);
+            if (c.hasProperty ("offerTempo"))    settings.setValue ("offerDetectedTempo", (bool) c["offerTempo"]);
             if (c.hasProperty ("edgeFades"))     settings.setValue ("edgeFades", (bool) c["edgeFades"]);
 
             settings.saveIfNeeded();
@@ -1753,7 +1758,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         const auto behaviour = clipBehaviour();
         return reply (ok ({ { "autoCrossfade", behaviour.autoCrossfade }, { "edgeFades", behaviour.edgeFades },
-                            { "normalizeDb", normalizeTargetDb() } }));
+                            { "normalizeDb", normalizeTargetDb() }, { "offerTempo", offerDetectedTempo() } }));
     }
 
     if (type == "midi.settings" || type == "midi.set")
@@ -4123,7 +4128,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
-            || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.warp")
+            || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.detectTempo" || type == "clip.warp")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
@@ -4177,6 +4182,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 for (const auto& marker : warp::markersOf (*wave))
                     markers.add (object ({ { "source", marker.source }, { "at", marker.at } }));
                 return reply (ok ({ { "warp", markers }, { "followTempo", cliptempo::follows (*wave) }, { "bpm", cliptempo::bpmOf (*wave) } }));
+            }
+
+            if (type == "clip.detectTempo")
+            {
+                // The tempo its file sounds like (daw/TempoDetection), worked out in the
+                // background; the reply comes when it's known: { bpm } (null: no steady beat).
+                detectTempo (wave->getOriginalFile(), [this, reply, song = songSerial] (std::optional<double> bpm)
+                {
+                    if (project == nullptr || songSerial != song)
+                        return reply (fail ("The song was closed before its tempo was found."));
+                    reply (ok ({ { "bpm", bpm.has_value() ? juce::var (*bpm) : juce::var() } }));
+                });
+                return;
             }
 
             if (type == "clip.setStretch")
@@ -4771,6 +4789,11 @@ void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrac
                 return reply (fail ("The song was closed before the import finished."));
             }
 
+            // Into an empty song: the first audio file's tempo may be offered as the song's.
+            bool wasEmpty = true;
+            for (auto* t : te::getAudioTracks (*edit))
+                wasEmpty = wasEmpty && t->getClips().isEmpty() && takes::foldersOf (*t).empty();
+
             beginEdit (name);
             juce::StringArray errors;
             const auto clips = project->placeImport (prepared, trackId.isVoid() ? nullptr : findClipTrack (trackId), start, errors);
@@ -4783,7 +4806,38 @@ void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrac
                 return reply (fail (errors.isEmpty() ? juce::String ("Nothing was imported.") : errors.joinIntoString ("\n")));
 
             reply (ok ({ { "clipIds", ids }, { "warnings", errors } }));
+
+            if (wasEmpty)
+                offerTempoOf (clips.getFirst());
         });
+    });
+}
+
+void Session::offerTempoOf (te::Clip* first)
+{
+    // Time and pitch step 4: a file that plays as recorded (no loop data saying its tempo), put
+    // into an empty song at one tempo. Its detected tempo is offered once it's known, if the song
+    // is still as it was then (same song, the clip still there, the tempo not changed meanwhile).
+    auto* wave = dynamic_cast<te::WaveAudioClip*> (first);
+    auto& edit = project->getEdit();
+    if (wave == nullptr || ! offerDetectedTempo() || cliptempo::follows (*wave) || tempo::changesOf (edit).size() != 1)
+        return;
+
+    const auto clipId = idOf (*wave);
+    const auto clipName = wave->getName();
+    const auto songBpm = edit.tempoSequence.getBpmAt (tracktion::TimePosition());
+
+    detectTempo (wave->getOriginalFile(), [this, clipId, clipName, songBpm, song = songSerial] (std::optional<double> bpm)
+    {
+        if (! bpm.has_value() || project == nullptr || songSerial != song || findClip (clipId) == nullptr || ! offerDetectedTempo())
+            return;
+
+        auto& e = project->getEdit();
+        if (tempo::changesOf (e).size() != 1 || std::abs (e.tempoSequence.getBpmAt (tracktion::TimePosition()) - songBpm) > 1.0e-6
+            || std::abs (*bpm - songBpm) < 0.5)
+            return;
+
+        emit ("tempo.offer", object ({ { "clipId", clipId }, { "name", clipName }, { "bpm", *bpm }, { "songBpm", songBpm }, { "song", songSerial } }));
     });
 }
 
@@ -5668,6 +5722,8 @@ juce::var Session::snapshot (std::optional<bool> dirty, const std::map<juce::Str
     auto* timeSig = edit.tempoSequence.getTimeSig (0);
 
     return object ({ { "name", project->getName() },
+                     // Which song this is since Label started (a new or opened song counts up).
+                     { "song", songSerial },
                      { "path", project->isUntitled() ? juce::var() : juce::var (project->getBundle().getFullPathName()) },
                      { "untitled", project->isUntitled() },
                      { "dirty", dirty.has_value() ? *dirty : hasUnsavedChanges() },
@@ -6287,6 +6343,48 @@ clipedits::Behaviour Session::clipBehaviour() const
 {
     auto& settings = daw.getSettings();
     return { settings.getBoolValue ("autoCrossfade", true), settings.getBoolValue ("edgeFades", true) };
+}
+
+bool Session::offerDetectedTempo() const
+{
+    return daw.getSettings().getBoolValue ("offerDetectedTempo", true);
+}
+
+void Session::detectTempo (const juce::File& fileIn, std::function<void (std::optional<double>)> done)
+{
+    // A private copy of the path: juce::File paths share their text between copies.
+    const juce::File file (juce::String::fromUTF8 (fileIn.getFullPathName().toRawUTF8()));
+    const auto key = tempodetect::cacheKey (file);
+
+    if (const auto known = detectedTempos.find (key); known != detectedTempos.end())
+        return done (known->second);
+
+    auto& waiting = detectingTempos[key];
+    waiting.push_back (std::move (done));
+    if (waiting.size() > 1)
+        return; // already being detected
+
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+    tempoThread.addJob ([this, alive = alive, stop = stopDetecting, file, key, &formats]
+    {
+        const auto result = tempodetect::listen (file, formats, [stop] { return stop->load(); });
+
+        juce::MessageManager::callAsync ([this, alive, key, result]
+        {
+            if (! *alive)
+                return;
+
+            // Only a file read to its end is remembered (one that couldn't be read is tried again).
+            if (result.read)
+                detectedTempos[key] = result.bpm;
+
+            const auto bpm = result.bpm;
+            auto callbacks = std::move (detectingTempos[key]);
+            detectingTempos.erase (key);
+            for (auto& callback : callbacks)
+                callback (bpm);
+        });
+    });
 }
 
 double Session::normalizeTargetDb() const

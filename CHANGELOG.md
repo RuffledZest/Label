@@ -2,6 +2,9 @@
 
 ## Next release (not yet released)
 
+- **Tempo detection**: put an audio file into an empty song and Label listens for its tempo, then
+  offers it in the status bar ("Set Song to 120 BPM"); Settings → Editing turns the offer off.
+  Clip Tempo… (in an audio clip's menu) shows what the file sounds like, with a button to use it.
 - **Stretch and pitch audio clips**: Ctrl+drag an audio clip's edge to stretch it (it plays
   faster or slower at the same pitch, 25% to 400%). The clip's menu has Pitch and Speed…:
   semitones and cents (up to 24 semitones either way, at the same length), speed, and quality

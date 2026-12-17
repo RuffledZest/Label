@@ -120,6 +120,17 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     its start, so with tempo changes inside a clip they are a little off. Detected transients as
     faint marks to click into markers come next.
 
+- **Step 4**: tempo detection (`daw/TempoDetection`: Tracktion's TempoDetect, i.e. SoundTouch's
+  BPMDetect, on Session's own thread, once per file contents). The first audio file put into an
+  empty song at one tempo, playing as recorded, offers its tempo in the status bar ("Set Song to
+  120 BPM"); Settings → Editing turns the offer off. Clip Tempo… shows what the file sounds like,
+  with Use to put it in the field. Detected tempos fold into 70-180 BPM.
+  - **Finding:** exact on generated beats at 90-140 BPM; at 160 it reported 106.67 (two thirds:
+    its autocorrelation hears a three-against-two pattern as the beat). So a detected tempo is
+    only ever offered, never applied by itself. Real loops: to measure in step 8.
+  - **Finding:** BPMDetect asserts on 8 kHz audio and overruns a stack buffer below it (it
+    counts in 1 kHz steps), so files under 9 kHz (phone recordings) get no tempo.
+
 ## Questions, and the defaults used until decided
 
 Each is built with the default below and a setting where it is a behaviour choice.
