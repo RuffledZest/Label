@@ -242,3 +242,32 @@ TEST_CASE ("follow tempo: a file with loop data follows when it comes in, and a 
     REQUIRE (asRecorded != nullptr);
     CHECK_FALSE (cliptempo::follows (*asRecorded));
 }
+
+TEST_CASE ("follow tempo: a long clip stays on the beat to its end (no drift from block to block)")
+{
+    // 30 s of clicks at 120 BPM in a 127.3 BPM song: each beat lasts 0.5 * 120 / 127.3 s there.
+    // Rounding each block's input on its own drifted about 80 samples a second at this ratio
+    // (Tracktion #473): over 30 s the last clicks came tens of milliseconds off.
+    ClickSong s (127.3, 30.0, 0.5);
+    REQUIRE (cliptempo::setFollows (*s.clip, true, 120.0).isEmpty());
+    REQUIRE (waitFor ([&] { return clipedits::playbackCopiesReady (s.song->getEdit()); }, 60000));
+
+    const auto out = s.temp.dir.getChildFile ("long.wav");
+    Exporter exporter;
+    Exporter::Settings settings;
+    settings.bitDepth = 32;
+    settings.sampleRate = rate;
+    settings.tailSeconds = 0.0;
+    bool done = false;
+    juce::File written;
+    exporter.start (s.song->getEdit(), settings, out, [] (float) {}, [&] (juce::Result r, juce::File f) { CHECK_MESSAGE (r.wasOk(), r.getErrorMessage()); written = f; done = true; });
+    REQUIRE (waitFor ([&] { return done; }, 120000));
+
+    const auto found = onsets (readAudio (written));
+    REQUIRE (found.size() == 60);
+    double worst = 0.0;
+    for (size_t i = 0; i < found.size(); ++i)
+        worst = std::max (worst, std::abs (found[i] - i * 0.5 * 120.0 / 127.3));
+    MESSAGE ("worst click off its beat: " << worst * 1000.0 << " ms");
+    CHECK (worst < 0.003);
+}

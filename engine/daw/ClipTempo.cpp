@@ -21,10 +21,20 @@ bool follows (const te::WaveAudioClip& clip)
     return clip.getAutoTempo();
 }
 
+namespace
+{
+    double loopBpm (const te::WaveAudioClip& clip)
+    {
+        auto& c = const_cast<te::WaveAudioClip&> (clip);
+        return c.getLoopInfo().getBpm (c.getAudioFile().getInfo());
+    }
+}
+
 double bpmOf (const te::WaveAudioClip& clip)
 {
-    auto& c = const_cast<te::WaveAudioClip&> (clip);
-    return c.getLoopInfo().getBpm (c.getAudioFile().getInfo());
+    // Tracktion keeps a tempo for every clip, worked out when it was put on the track (so it
+    // depends on the song's tempo then): only a following clip's is its own.
+    return follows (clip) ? loopBpm (clip) : fileBpm (clip).value_or (songBpmAt (clip));
 }
 
 double speedOf (const te::WaveAudioClip& clip)
@@ -72,7 +82,7 @@ juce::String setFollows (te::WaveAudioClip& clip, bool on, std::optional<double>
         // a short file up to a beat, which would leave the clip's length and its stretch apart).
         const auto before = clip.getLoopInfo().getNumBeats();
         clip.getLoopInfo().setNumBeats (own * (double) info.lengthInSamples / info.sampleRate / 60.0);
-        if (std::abs (bpmOf (clip) - own) > 0.01)
+        if (std::abs (loopBpm (clip) - own) > 0.01)
         {
             clip.getLoopInfo().setNumBeats (before);
             return "The clip's tempo couldn't be set to " + juce::String (own, 2) + " BPM.";

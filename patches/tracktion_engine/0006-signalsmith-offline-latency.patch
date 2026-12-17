@@ -1,5 +1,5 @@
 diff --git a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
-index 26fd3d15d2e..9babd4248bd 100644
+index 26fd3d15d2e..af66eab7da7 100644
 --- a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
 +++ b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
 @@ -907,7 +907,8 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
@@ -12,20 +12,24 @@ index 26fd3d15d2e..9babd4248bd 100644
      {
          CRASH_TRACER
  
-@@ -925,6 +926,7 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+@@ -925,6 +926,8 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
      {
          stretch.reset();
          hasDoneFinalBlock = false;
 +        primed = false;
++        inputRemainder = 0.0;
      }
  
      bool setSpeedAndPitch (float speedRatio_, float semitonesUp) override
-@@ -936,17 +938,34 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+@@ -936,18 +939,40 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
  
      int getFramesNeeded() const override
      {
 -        return juce::roundToInt (samplesPerOutputBuffer / speedRatio);
-+        return juce::roundToInt (samplesPerOutputBuffer / speedRatio) + primingFrames();
++        // The fraction of an input sample left over from earlier blocks is carried forward: rounding
++        // each block on its own let the input run ahead of or behind the output by up to half a
++        // sample a block (Tracktion #473), so a long stretched clip drifted off the beat.
++        return (int) std::floor (inputRemainder + exactFramesNeeded() + 0.5) + primingFrames();
      }
  
      int getMaxFramesNeeded() const override
@@ -51,13 +55,16 @@ index 26fd3d15d2e..9babd4248bd 100644
 +                rest[c] = inChannels[c] + priming;
 +
 +            stretch.process (rest, numSamples - priming, outChannels, samplesPerOutputBuffer);
++            inputRemainder += exactFramesNeeded() - (numSamples - priming);
 +            return samplesPerOutputBuffer;
 +        }
 +
          stretch.process (inChannels, numSamples, outChannels, samplesPerOutputBuffer);
++        inputRemainder += exactFramesNeeded() - numSamples;
          return samplesPerOutputBuffer;
      }
-@@ -963,15 +982,24 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+ 
+@@ -963,15 +988,30 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
  
      int getLatencySamples() const override
      {
@@ -74,6 +81,12 @@ index 26fd3d15d2e..9babd4248bd 100644
      bool hasDoneFinalBlock = false;
 +    const bool primeOnFirstBlock;
 +    bool primed = false;
++    double inputRemainder = 0.0;
++
++    double exactFramesNeeded() const
++    {
++        return samplesPerOutputBuffer / (double) speedRatio;
++    }
 +
 +    int primingFrames() const
 +    {

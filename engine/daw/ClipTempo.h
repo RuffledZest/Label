@@ -19,7 +19,8 @@ namespace te = tracktion::engine;
 /** Whether the clip follows the song's tempo. */
 bool follows (const te::WaveAudioClip&);
 
-/** The clip's own tempo: the one its file was played at, in BPM. */
+/** The clip's own tempo: the one its file was played at, in BPM. For a clip that doesn't follow
+    the tempo, the one it would follow at if turned on: its file's, else the song's where it starts. */
 double bpmOf (const te::WaveAudioClip&);
 
 /** Seconds of the file per second on the timeline where the clip starts: the song's tempo over
