@@ -375,7 +375,7 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
           }}
         />
       </label>
-      {fieldBpm !== null && <TempoSteps value={fieldBpm} min={30} max={400} onStep={choose} />}
+      <TempoSteps value={fieldBpm} min={30} max={400} onStep={choose} />
       <p className="clip-tempo-detected" aria-live="polite">
         {detected === undefined ? (
           "Listening for its tempo…"

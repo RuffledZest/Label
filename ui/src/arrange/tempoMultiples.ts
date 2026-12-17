@@ -11,9 +11,9 @@ export const TEMPO_MULTIPLES = [
 ] as const;
 
 /** `bpm` stepped by `factor`, not rounded (round only to show it, so steps chain exactly), or null
- *  when that leaves the range from `min` to `max` BPM. */
+ *  when that leaves the range from `min` to `max` BPM. The value itself is checked, not its
+ *  rounding: it is what gets sent (400.002 shows as 400 but is past it). */
 export function stepTempo(bpm: number, factor: number, min: number, max: number): number | null {
   const next = bpm * factor;
-  const shown = Math.round(next * 100) / 100;
-  return shown >= min && shown <= max ? next : null;
+  return next >= min - 1e-9 && next <= max + 1e-9 ? next : null;
 }

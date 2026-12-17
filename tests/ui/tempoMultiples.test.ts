@@ -29,3 +29,9 @@ test("a step that leaves the range gives null", () => {
   near(stepTempo(200, factor("×2"), 30, 400), 400);
   near(stepTempo(60, factor("÷2"), 30, 400), 30);
 });
+
+test("a step just past the range is off even when it would show inside it", () => {
+  // 400.002 shows as 400 and 29.995 as 30, but the engine gets the value itself and refuses it.
+  assert.equal(stepTempo(200.001, factor("×2"), 30, 400), null);
+  assert.equal(stepTempo(59.99, factor("÷2"), 30, 400), null);
+});

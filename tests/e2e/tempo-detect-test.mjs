@@ -94,8 +94,9 @@ try {
   check("×3/2 in the offer makes it Set Song to 180 BPM", (await clickStep(".tempo-offer", "×3/2")) && (await offerButton()) === "Set Song to 180 BPM", String(await offerButton()));
   check("…and ×2/3 brings it back to 120", (await clickStep(".tempo-offer", "×2/3")) && (await offerButton()) === "Set Song to 120 BPM", String(await offerButton()));
   check("…without touching the song's tempo", (await state()).bpm === 100, String((await state()).bpm));
+  check("×3/2 again", (await clickStep(".tempo-offer", "×3/2")) && (await offerButton()) === "Set Song to 180 BPM", String(await offerButton()));
 
-  check("Set Song to 120 BPM sets the song's tempo", (await clickSel(".tempo-offer-use")) && (await waitFor(async () => Math.abs((await state()).bpm - 120) < 1e-6)),
+  check("Set Song to 180 BPM sets the song's tempo to the stepped one", (await clickSel(".tempo-offer-use")) && (await waitFor(async () => Math.abs((await state()).bpm - 180) < 1e-6)),
     String((await state()).bpm));
   check("…as one undo step", (await state()).undoName === "Change Tempo", (await state()).undoName);
   check("…and the offer goes", (await waitFor(async () => (await offerText()) === null)));
@@ -119,10 +120,11 @@ try {
   check("×2 in Clip Tempo doubles the field", (await clickStep("dialog[open]", "×2")) && (await fieldNow()) === "240", String(await fieldNow()));
   check("…and ×2 is off where it would pass 400 BPM", (await stepButton("dialog[open]", "×2"))?.disabled === true);
   check("…and ÷2 halves it back", (await clickStep("dialog[open]", "÷2")) && (await fieldNow()) === "120", String(await fieldNow()));
+  check("…and ×2/3 makes it 80", (await clickStep("dialog[open]", "×2/3")) && (await fieldNow()) === "80", String(await fieldNow()));
   await clickSel("dialog[open] .dialog-button-primary");
   await sleep(300);
   const clip = (await state()).tracks.flatMap((t) => t.clips).find((c) => c.id === id);
-  check("…so the clip follows the song's tempo, played at 120", clip?.followTempo && Math.abs(clip.bpm - 120) < 0.01, JSON.stringify({ followTempo: clip?.followTempo, bpm: clip?.bpm }));
+  check("…so the clip follows the song's tempo, played at the stepped 80", clip?.followTempo && Math.abs(clip.bpm - 80) < 0.01, JSON.stringify({ followTempo: clip?.followTempo, bpm: clip?.bpm }));
 
   // A file that isn't the first in the song: no offer.
   const second = await app.send({ type: "project.import", paths: [writeBeat(path.join(scratch, "Beat2.wav"), 90, 4)], start: 20 });
