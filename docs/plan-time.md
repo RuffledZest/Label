@@ -74,6 +74,23 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     "High quality" mode) before relying on it.
   - A press inside a clip's dialog (Clip Tempo… since step 2) went to the clip under it, which
     captured the pointer, so the dialog's buttons missed mouse clicks; fixed with this step.
+- **Step 5** (in progress): warp markers.
+  - **Finding (Tracktion as bundled, Dec 2026):** its warp markers don't work as they are, on any
+    of its three playback paths. Measured with a click every 0.5 s and the file's 1.0 s pinned to
+    1.5 s on the clip (`tests/unit/WarpMarkerTests.cpp`, "warp probe"):
+    1. A clip that doesn't follow the tempo ignores the markers (the real-time node for it is
+       built without the warp map).
+    2. A clip that follows the tempo, played in real time, warps, but each speed change lands
+       about 100 ms late (the stretcher's buffer): clicks 50 ms early before the marker, 16 ms
+       late after it.
+    3. The rendered copy (Tracktion's default for a stretched clip) is made once when warp time is
+       turned on and not again when markers are added, removed or moved; with warp time on it also
+       runs 0.25% fast (a 4 s clip 9 ms short). Adding or removing a marker doesn't mark the clip
+       changed at all (only moving one does).
+  - **Decision:** fix Tracktion's real-time warp in a patch (exact speed changes, the plain path
+    gets the map, marker adds and removals count as changes) rather than render warped copies in
+    Label: markers stay in Tracktion's saved state with undo, and a drag is heard at once. The
+    patch is offered upstream like 0004-0006 (asking first).
 
 ## Questions, and the defaults used until decided
 

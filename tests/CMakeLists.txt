@@ -31,6 +31,7 @@ target_sources(LabelTests PRIVATE
     unit/EffectsTests.cpp
     unit/FollowTempoTests.cpp
     unit/ClipStretchTests.cpp
+    unit/WarpMarkerTests.cpp
     unit/ModulationTests.cpp
     unit/SidechainTests.cpp
     unit/PresetsTests.cpp
