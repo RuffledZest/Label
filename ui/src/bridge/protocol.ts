@@ -323,6 +323,10 @@ export type Command =
   | { type: "clip.reverse"; id: Id; reversed?: boolean }
   /** Follow the song's tempo (or not); `bpm` sets the clip's own tempo and turns following on. */
   | { type: "clip.setFollowTempo"; id: Id; on?: boolean; bpm?: number }
+  /** Stretch and pitch (daw/ClipStretch): `start` + `length` stretch the part of the file it plays
+   *  over that range (an edge dragged with Ctrl); `speed` (0.25-4, not with followTempo); `pitch`
+   *  in semitones (fractions are cents, ±24); `quality`. One undo step. */
+  | { type: "clip.setStretch"; id: Id; start?: number; length?: number; speed?: number; pitch?: number; quality?: StretchQuality }
   // The selection commands take one clip (id) or several (ids), always as one undo step.
   | ({ type: "clip.delete" } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
@@ -474,8 +478,13 @@ export type AudioClipState = ClipBase & {
   /** Follows the song's tempo, its file played at `bpm` (the clip's own tempo). */
   followTempo: boolean;
   bpm: number;
-  /** Seconds of the file per second on the timeline (1 unless it follows the tempo). */
+  /** Seconds of the file per second on the timeline: from the tempo when it follows it, else its own
+   *  speed (1 = as recorded). */
   speed: number;
+  /** Its pitch change in semitones (fractions are cents). */
+  pitch: number;
+  /** The stretcher's quality for its speed and pitch. */
+  stretchQuality: StretchQuality;
   /** The tempo the file says it was played at (loop data), when it says. */
   fileBpm: number | null;
   missing: boolean;
@@ -491,6 +500,9 @@ export type MarkerColour = "" | "red" | "orange" | "yellow" | "green" | "teal" |
 
 /** A named point along the song (arranging step 3), at a beat; `time` is where it falls now (seconds). */
 export type Marker = { id: string; beat: number; time: number; name: string; colour: MarkerColour };
+
+/** Signalsmith Stretch's default preset, or its cheaper one. */
+export type StretchQuality = "best" | "faster";
 
 export type FadeCurve = "linear" | "convex" | "concave" | "s";
 
@@ -574,8 +586,10 @@ export type TakeState = {
   name: string;
   start: number;
   end: number;
-  /** Where `start` is in its file (seconds). */
+  /** Where `start` is in its file (seconds on the timeline at `speed`). */
   offset: number;
+  /** Seconds of its file per second on the timeline (a stretched clip folded into takes). */
+  speed: number;
   missing: boolean;
   peaks: { key: string; ready: boolean };
 };
@@ -908,6 +922,7 @@ export type Replies = {
   "clip.normalize": { gainDb: number; peakDb: number };
   "clip.reverse": { reversed: boolean };
   "clip.setFollowTempo": { followTempo: boolean; bpm: number };
+  "clip.setStretch": { speed: number; pitch: number; quality: StretchQuality; bpm: number };
   "midi.capture": { ids: Id[]; notes: number };
   "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };
   "midi.set": MidiSettings;

@@ -58,6 +58,23 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
    at a tempo it wasn't made for; a vocal recording is corrected end to end; CPU figures for 50
    stretched clips recorded.
 
+## Progress and findings
+
+- **Step 1** (#162): Signalsmith Stretch compiled in; Pitch Shift shifts.
+- **Step 2** (#163): Follow Tempo per clip (`daw/ClipTempo`, format 12).
+- **Step 3**: stretch and pitch per clip (`daw/ClipStretch`, format 13). Ctrl+drag an audio
+  clip's edge stretches it (Alt already meant "no snapping", so Ctrl is the stretch modifier;
+  Ctrl+Alt still slips); a clip that follows the tempo gets a new own tempo instead of a speed.
+  The clip menu's Pitch and Speed… sets semitones, cents, speed (25-400%) and quality (Best =
+  Signalsmith's default preset, Faster = its cheaper one). A badge shows speed and pitch.
+  - **Finding:** Signalsmith Stretch (1.3.2) shifts a pure tone 1-8 cents sharp, more for low
+    tones (measured at -12 to +12 semitones on 180-880 Hz sines; its phase prediction
+    interpolates between FFT bins). Fine for clip transposition; for step 6 (pitch correction)
+    it matters more: measure on real vocals there, and compare with Rubber Band (the planned
+    "High quality" mode) before relying on it.
+  - A press inside a clip's dialog (Clip Tempo… since step 2) went to the clip under it, which
+    captured the pointer, so the dialog's buttons missed mouse clicks; fixed with this step.
+
 ## Questions, and the defaults used until decided
 
 Each is built with the default below and a setting where it is a behaviour choice.

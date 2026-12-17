@@ -85,6 +85,13 @@ try {
   check("at half the tempo the clip is twice as long", await waitFor(async () => near((await clipOf(id)).length, 4, 1e-3)), `${(await clipOf(id)).length}`);
   await shot(app, "follow-tempo-clip");
 
+  // Its buttons take a mouse click (a press on a clip's dialog once went to the clip under it).
+  await choose(id, "Clip Tempo");
+  const cancel = await app.evaluate(`JSON.stringify([...document.querySelectorAll("dialog[open] .dialog-button")].find((b) => b.textContent === "Cancel")?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  if (cancel) await click(cancel.x + cancel.width / 2, cancel.y + cancel.height / 2);
+  await sleep(200);
+  check("Clip Tempo…'s Cancel closes it with a click", !!cancel && (await app.evaluate(`!document.querySelector("dialog[open] .clip-tempo-field")`)) === true);
+
   // Clip Tempo…: the tempo its file was played at.
   check("the clip's menu has Clip Tempo…", await choose(id, "Clip Tempo"));
   check("…which asks for the tempo", (await app.evaluate(`!!document.querySelector("dialog .clip-tempo-field input")`)) === true);

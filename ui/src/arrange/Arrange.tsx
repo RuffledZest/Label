@@ -370,7 +370,9 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
               trackId: e.trackIndex !== located.get(e.clipId)?.trackIndex ? tracks[e.trackIndex]?.id : undefined,
             })),
           })
-        : await send({ type: "clip.trim", id: edit.clipId, start: edit.start, length: edit.length, offset: edit.offset, ...(kind === "slip" ? { slip: true } : {}) });
+        : kind === "stretch"
+          ? await send({ type: "clip.setStretch", id: edit.clipId, start: edit.start, length: edit.length })
+          : await send({ type: "clip.trim", id: edit.clipId, start: edit.start, length: edit.length, offset: edit.offset, ...(kind === "slip" ? { slip: true } : {}) });
     if (!reply.ok) {
       setPreviews({});
       onNotice(reply.error);

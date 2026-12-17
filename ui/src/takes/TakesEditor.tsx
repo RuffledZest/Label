@@ -179,7 +179,8 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
       // drawPeaksSpan fills the canvas height: scale that into this row.
       g.translate(0, top);
       g.scale(1, h / g.canvas.height);
-      drawPeaksSpan(g, p, take.offset + (a - take.start), take.offset + (b - take.start), x(a), x(b), colour);
+      const speed = take.speed ?? 1; // a stretched clip folded into takes
+      drawPeaksSpan(g, p, (take.offset + (a - take.start)) * speed, (take.offset + (b - take.start)) * speed, x(a), x(b), colour);
       g.restore();
     };
 

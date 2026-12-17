@@ -2,6 +2,12 @@
 
 ## Next release (not yet released)
 
+- **Stretch and pitch audio clips**: Ctrl+drag an audio clip's edge to stretch it (it plays
+  faster or slower at the same pitch, 25% to 400%). The clip's menu has Pitch and Speed…:
+  semitones and cents (up to 24 semitones either way, at the same length), speed, and quality
+  (Best, or Faster for many stretched clips). A badge on the clip shows its speed and pitch.
+  A clip that follows the song's tempo gets a new tempo of its own when stretched. Songs with
+  stretched or pitched clips need this version of Label to open.
 - **Ripple, nudge and slip**: a Ripple switch in the transport bar. With it on, moving a clip,
   trimming its end, or deleting or cutting it moves what comes after it on that track (other
   tracks stay put), all in one undo step; it's saved with the song. The arrow keys nudge the

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { ClipState } from "../bridge/protocol";
+import type { AudioClipState, ClipState } from "../bridge/protocol";
 import { MIN_CLIP_LENGTH, TRACK_HEIGHT, trackIndexAt } from "./layout";
 import { drawNotes } from "./notes";
 import { clipBeats, type Grid } from "./time";
@@ -15,6 +15,8 @@ export type ClipEdit = {
   start: number;
   length: number;
   offset: number;
+  /** A stretch (Ctrl+drag an audio clip's edge): the speed it would play its file at. */
+  speed?: number;
 };
 
 type Props = {
@@ -52,19 +54,26 @@ type Props = {
   onNotice?: (message: string) => void;
 };
 
-/** What a drag does: move the clip, trim an edge, or slip its content inside it (Ctrl+Alt). */
-export type DragKind = "move" | "trim" | "slip";
+/** What a drag does: move the clip, trim an edge, slip its content inside it (Ctrl+Alt), or stretch
+ *  an audio clip by an edge (Ctrl). */
+export type DragKind = "move" | "trim" | "slip" | "stretch";
+
+/** A press, move or double-click inside one of the clip's dialogs (Clip Tempo…, Pitch and Speed…):
+ *  React passes it up to the clip, its parent in React's tree, though it isn't on the clip. */
+const fromDialog = (e: React.SyntheticEvent) => e.target instanceof Element && e.target.closest("dialog") !== null;
 
 const EDGE_PX = 8;          // grab zone for trimming
 const DRAG_THRESHOLD_PX = 3; // movement before a press becomes a drag
 
 type Drag = {
-  kind: "move" | "trim-start" | "trim-end" | "slip";
+  kind: "move" | "trim-start" | "trim-end" | "slip" | "stretch-start" | "stretch-end";
   pointerX: number;
   pointerY: number;
   started: boolean;
   /** Pressed an already-selected clip: a click without a drag selects it alone. */
   narrowOnClick: boolean;
+  /** Ctrl at an edge: a drag stretches (and selects the clip); a click toggles it, as Ctrl+click does. */
+  stretchPress?: boolean;
 };
 
 export function Clip(props: Props) {
@@ -86,7 +95,7 @@ export function Clip(props: Props) {
   const drag = useRef<Drag | null>(null);
 
   // Drag maths always uses the saved clip (`clip`); the preview is only drawn.
-  const shown = preview ?? { start: clip.start, length: clip.length, offset: clip.offset, trackIndex };
+  const shown: Omit<ClipEdit, "clipId"> = preview ?? { start: clip.start, length: clip.length, offset: clip.offset, trackIndex };
   const left = shown.start * pxPerSecond;
   const width = Math.max(2, shown.length * pxPerSecond);
   const laneShift = (props.trackTops[shown.trackIndex] ?? 0) - (props.trackTops[trackIndex] ?? 0);
@@ -102,8 +111,9 @@ export function Clip(props: Props) {
     let cancelled = false;
     loadPeaks(audio.peaks.key).then((peaks) => {
       if (cancelled || !peaks || !canvasRef.current) return;
-      // In the file's seconds: a clip that follows the tempo plays its file faster or slower.
-      const speed = audio.speed ?? 1;
+      // In the file's seconds: a clip that follows the tempo, or has a speed of its own, plays its
+      // file faster or slower (a stretch being dragged shows the speed it would have).
+      const speed = shown.speed ?? audio.speed ?? 1;
       const from = (shown.offset + visibleFrom / pxPerSecond) * speed;
       const to = (shown.offset + visibleTo / pxPerSecond) * speed;
       const scale = Math.pow(10, (audio.gainDb ?? 0) / 20);
@@ -114,7 +124,7 @@ export function Clip(props: Props) {
     return () => {
       cancelled = true;
     };
-  }, [audio?.peaks.key, audio?.peaks.ready, audio?.gainDb, audio?.reversed, audio?.sourceLength, audio?.speed, shown.offset, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
+  }, [audio?.peaks.key, audio?.peaks.ready, audio?.gainDb, audio?.reversed, audio?.sourceLength, audio?.speed, shown.offset, shown.speed, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
 
   // Take folders: the comp, each segment from its take's waveform.
   const compKey = folder ? JSON.stringify([folder.comp, folder.takes.map((t) => [t.id, t.peaks.key, t.peaks.ready, t.start, t.offset])]) : "";
@@ -136,7 +146,8 @@ export function Clip(props: Props) {
         const take = folder.takes[i];
         const peaks = all[i];
         if (!take || !peaks) continue;
-        drawPeaksSpan(g, peaks, take.offset + (s.start - take.start), take.offset + (s.end - take.start), x(s.start), x(s.end), "rgb(255 255 255 / 0.62)");
+        const speed = take.speed ?? 1; // a stretched clip folded into takes plays its file faster or slower
+        drawPeaksSpan(g, peaks, (take.offset + (s.start - take.start)) * speed, (take.offset + (s.end - take.start)) * speed, x(s.start), x(s.end), "rgb(255 255 255 / 0.62)");
         g.fillStyle = "rgb(255 255 255 / 0.35)";
         if (s.start > clip.start + 1e-6) g.fillRect(x(s.start), 0, dpr, g.canvas.height);
       }
@@ -212,6 +223,22 @@ export function Clip(props: Props) {
       return { clipId: clip.id, trackIndex, start: clip.start, length: clip.length, offset };
     }
 
+    if ((d.kind === "stretch-start" || d.kind === "stretch-end") && audio) {
+      // The part of the file it plays now, over the new range: an edge moves, the other stays.
+      // Its speed stays within what the engine takes (a following clip: its own tempo's range).
+      const [lo, hi] = stretchLengths(audio);
+      if (d.kind === "stretch-end") {
+        const snapped = props.snapEdge(clip.id, end + dx, trackIndex, free);
+        const length = Math.min(hi, Math.max(lo, snapped - clip.start));
+        const scale = length / clip.length;
+        return { clipId: clip.id, trackIndex, start: clip.start, length, offset: clip.offset * scale, speed: audio.speed / scale };
+      }
+      const snapped = props.snapEdge(clip.id, clip.start + dx, trackIndex, free);
+      const length = Math.min(hi, Math.max(lo, end - Math.max(0, snapped)));
+      const scale = length / clip.length;
+      return { clipId: clip.id, trackIndex, start: end - length, length, offset: clip.offset * scale, speed: audio.speed / scale };
+    }
+
     if (d.kind === "trim-end") {
       const maxEnd = sourced ? clip.start + (sourced.sourceLength / (sourced.kind === "audio" ? sourced.speed : 1) - clip.offset) : Infinity;
       const newEnd = Math.min(maxEnd, Math.max(clip.start + MIN_CLIP_LENGTH, props.snapEdge(clip.id, end + dx, trackIndex, free)));
@@ -225,7 +252,8 @@ export function Clip(props: Props) {
     return { clipId: clip.id, trackIndex, start: newStart, length: clip.length - delta, offset: clip.offset + delta };
   };
 
-  const kindOf = (d: Drag): DragKind => (d.kind === "move" ? "move" : d.kind === "slip" ? "slip" : "trim");
+  const kindOf = (d: Drag): DragKind =>
+    d.kind === "move" ? "move" : d.kind === "slip" ? "slip" : d.kind.startsWith("stretch") ? "stretch" : "trim";
 
   const kindAt = (e: React.PointerEvent): Drag["kind"] => {
     const x = e.clientX - (e.currentTarget as HTMLElement).getBoundingClientRect().left;
@@ -249,32 +277,43 @@ export function Clip(props: Props) {
       style={{ transform: `translate(${left}px, ${laneShift}px)`, width, "--clip-colour": colour } as React.CSSProperties}
       aria-label={label}
       onPointerDown={(e) => {
+        if (fromDialog(e)) {
+          // The dialog's own: no selection, no drag, no pointer capture (its buttons would miss their clicks).
+          e.stopPropagation();
+          return;
+        }
         if (e.button !== 0) return;
         e.stopPropagation();
         // Ctrl+Alt: slip the content (not a take folder, whose takes are comped instead).
         const slip = (e.ctrlKey || e.metaKey) && e.altKey && clip.kind !== "takes";
+        // Ctrl at an audio clip's edge: stretch it from that edge.
+        const at = kindAt(e);
+        const stretch = !slip && !!audio && (e.ctrlKey || e.metaKey) && at !== "move";
         // Selection changes on press (instant feedback), not on release.
-        const toggle = !slip && (e.ctrlKey || e.metaKey || e.shiftKey);
+        const toggle = !slip && !stretch && (e.ctrlKey || e.metaKey || e.shiftKey);
         const wasSelected = selected;
-        if (!props.onPress(clip.id, toggle)) return;
+        if (!stretch && !props.onPress(clip.id, toggle)) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         drag.current = {
-          kind: slip ? "slip" : kindAt(e),
+          kind: slip ? "slip" : stretch ? (at === "trim-start" ? "stretch-start" : "stretch-end") : at,
           pointerX: e.clientX,
           pointerY: e.clientY,
           started: false,
-          narrowOnClick: wasSelected && !toggle,
+          narrowOnClick: wasSelected && !toggle && !stretch,
+          stretchPress: stretch,
         };
       }}
       onPointerMove={(e) => {
         const d = drag.current;
+        if (!d && fromDialog(e)) return;
         if (!d) {
           // Hover: show which edit a press would start.
           const k = kindAt(e);
-          e.currentTarget.style.cursor = k === "move" ? "" : "ew-resize";
+          e.currentTarget.style.cursor = k === "move" ? "" : audio && (e.ctrlKey || e.metaKey) ? "col-resize" : "ew-resize";
           return;
         }
         if (!d.started && Math.hypot(e.clientX - d.pointerX, e.clientY - d.pointerY) < DRAG_THRESHOLD_PX) return;
+        if (!d.started && d.stretchPress) props.onPress(clip.id, false);
         d.started = true;
         props.onPreview(editFrom(e, d), kindOf(d));
       }}
@@ -283,6 +322,7 @@ export function Clip(props: Props) {
         drag.current = null;
         if (!d) return;
         if (!d.started) {
+          if (d.stretchPress) props.onPress(clip.id, true);
           if (d.narrowOnClick) props.onClick(clip.id);
           return;
         }
@@ -295,6 +335,7 @@ export function Clip(props: Props) {
       }}
       onDoubleClick={(e) => {
         e.stopPropagation();
+        if (fromDialog(e)) return;
         if (clip.kind === "midi" || clip.kind === "takes") props.onOpen?.(clip.id);
       }}
       onPointerCancel={() => {
@@ -331,4 +372,11 @@ export function Clip(props: Props) {
       {midiTakes && width > EDGE_PX * 4 && <ClipTakes clip={midiTakes} onNotice={props.onNotice} />}
     </div>
   );
+}
+
+/** The lengths an audio clip can be stretched to: its speed between 25% and 400%, or for a clip
+ *  that follows the tempo, its own tempo between 30 and 400 BPM (daw/ClipStretch, daw/ClipTempo). */
+export function stretchLengths(clip: AudioClipState): [number, number] {
+  if (clip.followTempo) return [(clip.length * 30) / clip.bpm, (clip.length * 400) / clip.bpm];
+  return [(clip.length * clip.speed) / 4, (clip.length * clip.speed) / 0.25];
 }

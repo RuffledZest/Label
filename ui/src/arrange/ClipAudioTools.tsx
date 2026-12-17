@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { send } from "../bridge/client";
-import type { AudioClipState, FadeCurve } from "../bridge/protocol";
+import type { AudioClipState, FadeCurve, StretchQuality } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { Menu, type MenuItem } from "../components/Menu";
 import { clampGain, fadeGain, formatDb, MAX_GAIN, MIN_GAIN } from "./fades";
@@ -25,14 +25,16 @@ type Props = {
  * An audio clip's fades, gain and menu (arranging step 1):
  * - fade handles at the top corners: drag inwards for a longer fade (Alt: no snapping to 10 ms);
  * - the gain badge: drag up or down (Shift: finer), double-click to type, arrows step 0.5 dB;
- * - the clip menu: fade curves, Normalize, Reverse, Follow Tempo and the clip's own tempo, reset
- *   gain, remove fades. A clip that follows the tempo shows its own tempo in a badge.
+ * - the clip menu: fade curves, Normalize, Reverse, Follow Tempo and the clip's own tempo, Pitch
+ *   and Speed, reset gain, remove fades. A badge shows the clip's own tempo when it follows the
+ *   tempo, else its speed when it isn't 100%, and its pitch change.
  */
 export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice }: Props) {
   const [fadePreview, setFadePreview] = useState<{ edge: "in" | "out"; seconds: number } | null>(null);
   const [gainPreview, setGainPreview] = useState<number | null>(null);
   const [typing, setTyping] = useState(false);
   const [askingTempo, setAskingTempo] = useState(false);
+  const [askingStretch, setAskingStretch] = useState(false);
   const fadeDrag = useRef<{ edge: "in" | "out"; startX: number; startSeconds: number; moved: boolean } | null>(null);
   const gainDrag = useRef<{ startY: number; startDb: number; moved: boolean } | null>(null);
 
@@ -160,6 +162,7 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice }: P
       onSelect: () => void send({ type: "clip.setFollowTempo", id: clip.id, on: !clip.followTempo }).then(report),
     },
     { label: "Clip Tempo…", onSelect: () => setAskingTempo(true) },
+    { label: "Pitch and Speed…", onSelect: () => setAskingStretch(true) },
     { label: "Reset Gain to 0 dB", disabled: clip.gainDb === 0, onSelect: () => void setGain(0) },
     {
       label: "Remove Fades",
@@ -253,14 +256,48 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice }: P
         )}
         <Menu label={`Clip ${clip.name} options`} items={items} buttonClassName="clip-menu-button" buttonContent={<span aria-hidden="true">▾</span>} />
       </span>
-      {clip.followTempo && (
-        <span className="clip-tempo" title={`Follows the song's tempo; played at ${formatBpm(clip.bpm)} BPM (Clip Tempo… to change)`}>
-          {formatBpm(clip.bpm)} BPM
-        </span>
-      )}
+      {badge(clip)}
       {askingTempo && <ClipTempoDialog clip={clip} onClose={() => setAskingTempo(false)} onNotice={onNotice} />}
+      {askingStretch && <PitchSpeedDialog clip={clip} onClose={() => setAskingStretch(false)} onNotice={onNotice} />}
     </>
   );
+}
+
+/** The clip's own tempo when it follows the song's, else its speed when it isn't 100%; its pitch. */
+function badge(clip: AudioClipState) {
+  const ownSpeed = !clip.followTempo && Math.abs(clip.speed - 1) > 1e-6;
+  const parts = [
+    clip.followTempo ? `${formatBpm(clip.bpm)} BPM` : ownSpeed ? formatSpeed(clip.speed) : null,
+    clip.pitch !== 0 ? formatPitch(clip.pitch) : null,
+  ].filter((p) => p !== null);
+  if (parts.length === 0) return null;
+  const title = [
+    clip.followTempo ? `Follows the song's tempo; played at ${formatBpm(clip.bpm)} BPM (Clip Tempo… to change)` : null,
+    ownSpeed ? `Plays at ${formatSpeed(clip.speed)} speed (Ctrl+drag an edge, or Pitch and Speed…)` : null,
+    clip.pitch !== 0 ? `Pitched ${formatPitch(clip.pitch)} (Pitch and Speed…)` : null,
+  ]
+    .filter((t) => t !== null)
+    .join("; ");
+  return (
+    <span className="clip-tempo" title={title}>
+      {parts.join(" · ")}
+    </span>
+  );
+}
+
+/** "+3 st", "-25 c", "+3 st 50 c": whole semitones and cents. */
+export function formatPitch(pitch: number) {
+  const total = Math.round(pitch * 100);
+  if (total === 0) return "0 st";
+  const sign = total < 0 ? "-" : "+";
+  const st = Math.floor(Math.abs(total) / 100);
+  const cents = Math.abs(total) % 100;
+  return [st ? `${sign}${st} st` : null, cents ? `${st ? "" : sign}${cents} c` : null].filter(Boolean).join(" ");
+}
+
+export function formatSpeed(speed: number) {
+  const pct = Math.round(speed * 1000) / 10;
+  return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
 }
 
 function formatBpm(bpm: number) {
@@ -311,6 +348,95 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
           (clip.fileBpm !== null
             ? `Its file says ${formatBpm(clip.fileBpm)} BPM.`
             : "The clip then follows the song's tempo: it plays faster or slower so its beats land on the song's.")}
+      </p>
+    </Dialog>
+  );
+}
+
+/** Pitch (semitones and cents) and speed (%), and the stretcher's quality. One undo step. */
+function PitchSpeedDialog({ clip, onClose, onNotice }: { clip: AudioClipState; onClose: () => void; onNotice?: (message: string) => void }) {
+  const totalCents = Math.round(clip.pitch * 100);
+  const [semitones, setSemitones] = useState(String(Math.trunc(totalCents / 100)));
+  const [cents, setCents] = useState(String(totalCents % 100));
+  // Shown to 0.1%: a dragged stretch has an exact speed, which is only sent again if this is edited.
+  const shownSpeed = String(Math.round(clip.speed * 1000) / 10);
+  const [speed, setSpeed] = useState(shownSpeed);
+  const [quality, setQuality] = useState<StretchQuality>(clip.stretchQuality);
+  const [error, setError] = useState<string | null>(null);
+
+  const number = (text: string) => parseFloat(text.replace(",", ".").trim());
+
+  const apply = async (reset = false) => {
+    const st = reset ? 0 : number(semitones || "0");
+    const c = reset ? 0 : number(cents || "0");
+    const pct = reset ? 100 : number(speed);
+    if (!Number.isFinite(st) || !Number.isFinite(c)) return setError("Type the pitch as semitones and cents, like 3 and 50.");
+    if (!Number.isInteger(st)) return setError("Semitones are whole numbers; put the rest in cents.");
+    if (Math.abs(c) > 99) return setError("Cents are between -99 and 99.");
+    if (!clip.followTempo && !Number.isFinite(pct)) return setError("Type a speed in %, like 100.");
+    const pitch = st + c / 100;
+    const changes: { pitch?: number; speed?: number; quality?: StretchQuality } = {};
+    if (Math.round(pitch * 100) !== totalCents) changes.pitch = pitch;
+    if (!clip.followTempo && (reset ? Math.abs(clip.speed - 1) > 1e-9 : speed.trim() !== shownSpeed)) changes.speed = pct / 100;
+    if (quality !== clip.stretchQuality) changes.quality = quality;
+    if (Object.keys(changes).length === 0) return onClose();
+    const reply = await send({ type: "clip.setStretch", id: clip.id, ...changes });
+    if (!reply.ok) return setError(reply.error);
+    onNotice?.(
+      `${clip.name}: ${reply.pitch === 0 ? "original pitch" : `pitch ${formatPitch(reply.pitch)}`}${clip.followTempo ? "" : `, speed ${formatSpeed(reply.speed)}`}.`,
+    );
+    onClose();
+  };
+
+  const field = (label: string, value: string, set: (v: string) => void, unit: string, disabled = false) => (
+    <label className="clip-tempo-field clip-stretch-field">
+      <span>{label}</span>
+      <span className="clip-stretch-input">
+        <input
+          inputMode="decimal"
+          value={value}
+          disabled={disabled}
+          onChange={(e) => {
+            set(e.target.value);
+            setError(null);
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") void apply();
+          }}
+        />
+        <span aria-hidden="true">{unit}</span>
+      </span>
+    </label>
+  );
+
+  return (
+    <Dialog
+      title="Pitch and Speed"
+      actions={[
+        { label: "Reset", onClick: () => void apply(true) },
+        { label: "Cancel", onClick: onClose },
+        { label: "Apply", kind: "primary", onClick: () => void apply() },
+      ]}
+      onCancel={onClose}
+    >
+      <div className="clip-stretch-grid">
+        {field("Pitch", semitones, setSemitones, "semitones")}
+        {field("Fine", cents, setCents, "cents")}
+        {field("Speed", clip.followTempo ? "" : speed, setSpeed, "%", clip.followTempo)}
+        <label className="clip-tempo-field clip-stretch-field">
+          <span>Quality</span>
+          <select value={quality} onChange={(e) => setQuality(e.target.value as StretchQuality)}>
+            <option value="best">Best</option>
+            <option value="faster">Faster (less CPU)</option>
+          </select>
+        </label>
+      </div>
+      <p className="clip-tempo-note" role="status">
+        {error ??
+          (clip.followTempo
+            ? `${clip.name} follows the song's tempo, so its speed comes from the tempo (Clip Tempo… to change). Pitch changes keep its length.`
+            : "Speed changes keep the pitch, and pitch changes keep the length. Ctrl+drag a clip's edge to stretch it.")}
       </p>
     </Dialog>
   );

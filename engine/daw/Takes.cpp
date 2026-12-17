@@ -1,4 +1,6 @@
 #include "daw/Takes.h"
+#include "daw/ClipStretch.h"
+#include "daw/ClipTempo.h"
 #include "daw/PlainAudio.h"
 
 namespace label::takes
@@ -17,7 +19,8 @@ namespace
     const juce::Identifier folderProperty ("labelTakeFolder");
 
     const juce::Identifier idId ("id"), nameId ("name"), startId ("start"), endId ("end"), offsetId ("offset"),
-                           sourceId ("source"), gainId ("gainDb"), takeId ("take"), nextId ("nextTake");
+                           sourceId ("source"), gainId ("gainDb"), takeId ("take"), nextId ("nextTake"),
+                           speedId ("speed"), pitchId ("pitch"), qualityId ("stretchQuality");
 
     double fileSeconds (te::Engine& engine, const juce::File& file)
     {
@@ -74,6 +77,15 @@ namespace
                 continue;
 
             playAsRecorded (*clip, { start, end }, tracktion::TimeDuration::fromSeconds (p.offset));
+
+            // How the take played when it was a clip; then the range again (a speed scales it).
+            if (const auto q = clipstretch::qualityNamed (take->quality))
+                clipstretch::setQuality (*clip, *q);
+            if (take->speed != 1.0)
+                clipstretch::setSpeed (*clip, take->speed);
+            if (take->pitch != 0.0)
+                clipstretch::setPitch (*clip, take->pitch);
+            clip->setPosition ({ { start, end }, tracktion::TimeDuration::fromSeconds (p.offset) });
 
             // Absolute in memory, as imported clips are (project.json stores folders relative).
             clip->getSourceFileReference().setToFile (take->file, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
@@ -398,6 +410,9 @@ juce::ValueTree toState (const Folder& f)
         take.setProperty (endId, t.end, nullptr);
         take.setProperty (offsetId, t.offset, nullptr);
         take.setProperty (gainId, t.gainDb, nullptr);
+        if (t.speed != 1.0)     take.setProperty (speedId, t.speed, nullptr);
+        if (t.pitch != 0.0)     take.setProperty (pitchId, t.pitch, nullptr);
+        if (t.quality.isNotEmpty()) take.setProperty (qualityId, t.quality, nullptr);
         tree.appendChild (take, nullptr);
     }
 
@@ -426,7 +441,9 @@ Folder fromState (const juce::ValueTree& tree)
     {
         if (child.hasType (takeType))
             f.takes.push_back ({ (int) child[idId], child[nameId].toString(), juce::File (child[sourceId].toString()),
-                                 child[startId], child[endId], child[offsetId], child[gainId] });
+                                 child[startId], child[endId], child[offsetId], child[gainId],
+                                 (double) child.getProperty (speedId, 1.0), (double) child.getProperty (pitchId, 0.0),
+                                 child[qualityId].toString() });
         else if (child.hasType (segmentType))
             f.comp.push_back ({ child[startId], child[endId], (int) child[takeId] });
     }
@@ -588,8 +605,11 @@ juce::String addRecording (te::AudioTrack& track, te::WaveAudioClip& recorded, j
     for (auto* clip : clips)
     {
         const auto p = clip->getPosition();
+        const auto quality = clipstretch::qualityOf (*clip);
         existing.push_back ({ 0, clip->getName(), clip->getSourceFileReference().getFile(),
-                              p.getStart().inSeconds(), p.getEnd().inSeconds(), p.getOffset().inSeconds(), clip->getGainDB() });
+                              p.getStart().inSeconds(), p.getEnd().inSeconds(), p.getOffset().inSeconds(), clip->getGainDB(),
+                              juce::jlimit (clipstretch::minSpeed, clipstretch::maxSpeed, cliptempo::speedOf (*clip)), clipstretch::pitchOf (*clip),
+                              quality == clipstretch::Quality::best ? juce::String() : clipstretch::nameOf (quality) });
     }
 
     (void) addTakes (f, std::move (existing));
