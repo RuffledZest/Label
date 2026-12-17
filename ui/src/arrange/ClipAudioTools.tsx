@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { AudioClipState, FadeCurve, StretchQuality } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { Menu, type MenuItem } from "../components/Menu";
 import { clampGain, fadeGain, formatDb, MAX_GAIN, MIN_GAIN } from "./fades";
+import { formatDetected } from "./TempoOffer";
 
 const CURVES: { value: FadeCurve; label: string }[] = [
   { value: "linear", label: "Linear" },
@@ -308,6 +309,19 @@ function formatBpm(bpm: number) {
 function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; onClose: () => void; onNotice?: (message: string) => void }) {
   const [text, setText] = useState(formatBpm(clip.bpm));
   const [error, setError] = useState<string | null>(null);
+  // What the file sounds like (time and pitch step 4), worked out in the background: undefined
+  // while listening, null when no steady beat was found.
+  const [detected, setDetected] = useState<number | null | undefined>(undefined);
+
+  useEffect(() => {
+    let current = true;
+    void send({ type: "clip.detectTempo", id: clip.id }).then((r) => {
+      if (current) setDetected(r.ok ? r.bpm : null);
+    });
+    return () => {
+      current = false;
+    };
+  }, [clip.id]);
 
   const apply = async () => {
     const bpm = parseFloat(text.replace(",", "."));
@@ -343,6 +357,27 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
           }}
         />
       </label>
+      <p className="clip-tempo-detected" aria-live="polite">
+        {detected === undefined ? (
+          "Listening for its tempo…"
+        ) : detected === null ? (
+          "No steady beat found in its file."
+        ) : (
+          <>
+            It sounds like {formatDetected(detected)} BPM.{" "}
+            <button
+              type="button"
+              className="clip-tempo-use"
+              onClick={() => {
+                setText(formatDetected(detected));
+                setError(null);
+              }}
+            >
+              Use {formatDetected(detected)}
+            </button>
+          </>
+        )}
+      </p>
       <p className="clip-tempo-note" role="status">
         {error ??
           (clip.fileBpm !== null

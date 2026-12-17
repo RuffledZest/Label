@@ -111,6 +111,18 @@ private:
     /** The voice folder a song file names (UST VoiceDir, USTX singer), if it's on this PC. */
     juce::File findImportedVoice (const juce::String& named, const juce::File& songFile);
     juce::ThreadPool importThread { juce::ThreadPoolOptions().withThreadName ("Label import").withNumberOfThreads (1) };
+
+    /** Detects a file's tempo on its own thread (daw/TempoDetection), once per file contents;
+        `done` runs on the message thread (not at all if Session goes first). */
+    void detectTempo (const juce::File&, std::function<void (std::optional<double>)> done);
+    juce::ThreadPool tempoThread { juce::ThreadPoolOptions().withThreadName ("Label tempo").withNumberOfThreads (1) };
+    std::map<juce::String, std::optional<double>> detectedTempos;
+    std::map<juce::String, std::vector<std::function<void (std::optional<double>)>>> detectingTempos;
+    /** Offer the tempo detected in the first audio file put into an empty song (Settings). */
+    bool offerDetectedTempo() const;
+    /** After an import into an empty song: emits "tempo.offer" { clipId, name, bpm, songBpm }
+        when the first clip's file sounds like another tempo than the song's (step 4). */
+    void offerTempoOf (te::Clip* first);
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     juce::var recover (bool restore);
     juce::var openSong (const juce::File& path);
