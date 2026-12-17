@@ -18,8 +18,10 @@
     recorded, `at` equals `source`).
 
     Tracktion warps only clips that follow the song's tempo, in real time (patch 0007), so the
-    first marker turns Follow Tempo on at the tempo that keeps the clip as it was, and the last
-    one removed turns warping off again. Every change goes through the edit's undo manager. */
+    first marker turns Follow Tempo on (the window offers markers only on clips that already
+    follow it) at the tempo that keeps the clip's speed: at a steady tempo nothing sounds
+    different; with tempo changes inside the clip it now follows them. The last marker removed
+    turns warping off again. Every change goes through the edit's undo manager. */
 namespace label::warp
 {
 
@@ -62,8 +64,13 @@ void remove (te::WaveAudioClip&, int index);
 /** Removes every marker: the clip plays as it did before it was warped (it still follows the tempo). */
 void clear (te::WaveAudioClip&);
 
+/** The markers to save: the clip's own, or the ones kept for it while its file was missing. */
+std::vector<Marker> savedOf (const te::WaveAudioClip&);
+
 /** Puts back markers as saved (project.json): warps the clip if there are any. Markers out of
-    order or out of the file are left out. */
-void restore (te::WaveAudioClip&, const std::vector<Marker>&);
+    order, out of the file, or making a stretch play slower than minSpeed or faster than
+    maxSpeed are left out; returns how many. With the clip's file missing, nothing is warped and
+    the markers are kept as they are for the next save (savedOf). */
+int restore (te::WaveAudioClip&, const std::vector<Marker>&);
 
 } // namespace label::warp

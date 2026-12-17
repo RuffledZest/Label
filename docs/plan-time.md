@@ -104,7 +104,21 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
   - **Built:** `daw/WarpMarkers` (add where it plays now, move between neighbours within
     0.25x-4x, remove, clear, restore), format 14 (`warp` on audio clips), command `clip.warp`.
     The first marker turns Follow Tempo on at the own tempo that keeps the clip's speed; Play as
-    Recorded drops the markers; a warped clip can't be reversed.
+    Recorded drops the markers; a warped clip can't be reversed. On the clip: a line and a handle
+    per marker (drag, arrow keys, double-click or Delete removes); double-clicking the waveform
+    of a clip that follows the tempo adds one (on one that doesn't, it says to turn Follow Tempo
+    on, rather than turn it on by a slip); the clip menu's Remove Warp Markers.
+  - **Found in review, fixed:** Tracktion makes a clip's warp state through the undo manager the
+    first time it is asked for and keeps its manager for the clip's life, so undoing the first
+    marker left the manager holding state no longer in the clip (Label now makes that state
+    outside the undo history). A song opened while a warped clip's file was missing dropped its
+    markers, and the next save lost them (now kept and saved as they were). A tempo step inside
+    a clip playing in real time skipped audibly (patch 0007 now catches up over twice the
+    stretcher's latency). Restore leaves out markers that would play a stretch past 0.25x-4x.
+  - **Known, later:** a warped clip runs two stretchers (its warp and the tempo), twice the CPU
+    and more smearing on hits than one; handles and double-clicks map with the clip's speed at
+    its start, so with tempo changes inside a clip they are a little off. Detected transients as
+    faint marks to click into markers come next.
 
 ## Questions, and the defaults used until decided
 

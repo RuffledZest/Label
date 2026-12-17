@@ -389,3 +389,118 @@ TEST_CASE ("warp: markers in a song at another tempo: both stretches land")
         expected.push_back (t * 120.0 / 100.0);
     CHECK (clicksAt (onsets (s.render()), expected) == "same");
 }
+
+TEST_CASE ("warp: a tempo change inside a clip that follows the tempo: it speeds up there, without a skip")
+{
+    // The tempo steps from 120 to 160 BPM at 2 s (beat 4). A clip following the tempo at 120
+    // plays its file a third faster from there: played from its rendered copy (Follow Tempo
+    // alone), and in real time (warp time on, patch 0007). In real time the stretcher still holds
+    // its latency's worth at the old speed; patch 0007 then catches up smoothly. Made up within
+    // one 256-frame chunk, it skipped about 30 ms of the file at once.
+    for (const bool warped : { false, true })
+    {
+        CAPTURE (warped);
+        Song s (clicks (6.0, 0.15)); // 0.1125 s apart at 160 (onsets() skips 0.1 s after each)
+        REQUIRE (cliptempo::setFollows (*s.clip, true, 120.0).isEmpty());
+        if (warped)
+            s.clip->setWarpTime (true);
+        REQUIRE (tempo::add (s.song->getEdit(), 4.0, 160.0).isEmpty());
+        CHECK (s.song->getEdit().tempoSequence.getBpmAt (at (3.0)) == doctest::Approx (160.0));
+
+        const auto found = onsets (s.render());
+        std::vector<double> expected;
+        for (double src = 0.0; src < 6.0 - 1.0e-9; src += 0.15)
+            expected.push_back (src < 2.0 ? src : 2.0 + (src - 2.0) * 120.0 / 160.0);
+        REQUIRE_MESSAGE (found.size() == expected.size(), text (found));
+
+        // Speed between each two clicks: never past the new speed by more than a quarter.
+        double fastest = 0.0;
+        for (size_t i = 1; i < found.size(); ++i)
+            fastest = std::max (fastest, 0.15 / (found[i] - found[i - 1]));
+        MESSAGE ("fastest between two clicks: " << fastest << "x (the new speed: " << 160.0 / 120.0 << "x)");
+        CHECK_MESSAGE (fastest < (160.0 / 120.0) * 1.25, text (found));
+
+        // Before the change, and once caught up (0.5 s after it), on the beat.
+        for (size_t i = 0; i < found.size(); ++i)
+            if (expected[i] < 2.0 || expected[i] > 2.5)
+                CHECK_MESSAGE (std::abs (found[i] - expected[i]) < 0.003, "click " << i << " at " << found[i] << ", wanted " << expected[i]);
+    }
+}
+
+TEST_CASE ("warp markers: the first one undone, the next one warps the clip again")
+{
+    // Tracktion keeps a clip's warp manager for the clip's life, and made its state through the
+    // undo manager the first time it was asked for: an undo took that state away under it, and the
+    // next marker went into a list no longer in the clip (no ends, nothing played or saved).
+    Song s (clicks (4.0, 0.5));
+    auto& undo = s.song->getEdit().getUndoManager();
+    undo.beginNewTransaction();
+    REQUIRE (std::holds_alternative<int> (warp::add (*s.clip, 1.0)));
+    undo.beginNewTransaction();
+    REQUIRE (undo.undo());
+    CHECK_FALSE (warp::isOn (*s.clip));
+    CHECK_FALSE (s.clip->getWarpTime());
+
+    undo.beginNewTransaction();
+    REQUIRE (std::holds_alternative<int> (warp::add (*s.clip, 1.0)));
+    warp::move (*s.clip, 0, 1.5);
+    CHECK (warp::isOn (*s.clip));
+    REQUIRE (warp::markersOf (*s.clip).size() == 1);
+    CHECK (warp::markersOf (*s.clip)[0].at == doctest::Approx (1.5));
+    CHECK (s.clip->getWarpTimeManager().getMarkers().size() == 3); // the file's ends and the marker
+    CHECK (clicksAt (onsets (s.render()), warped ({ { 0, 0 }, { 1, 1.5 }, { 4, 4 } }, 0.5, 4.0)) == "same");
+
+    // Undo and redo the lot.
+    undo.beginNewTransaction();
+    REQUIRE (undo.undo());
+    CHECK_FALSE (warp::isOn (*s.clip));
+    REQUIRE (undo.redo());
+    CHECK (warp::markersOf (*s.clip).size() == 1);
+}
+
+TEST_CASE ("warp markers: a song opened while a warped clip's file is missing keeps its markers")
+{
+    // Read with no file, the markers would all be "outside the file" (its length reads 0) and the
+    // next save, the autosave too, would lose them for good.
+    Song s (clicks (4.0, 0.5));
+    REQUIRE (std::holds_alternative<int> (warp::add (*s.clip, 1.0)));
+    warp::move (*s.clip, 0, 1.5);
+    const auto json = format::write (s.song->getEdit(), s.temp.dir);
+
+    TempFolder elsewhere;
+    auto moved = json.clone();
+    auto reopened = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (s.temp.dir.getChildFile ("audio.wav").moveFileTo (elsewhere.dir.getChildFile ("audio.wav")));
+    REQUIRE (format::read (moved, reopened->getEdit(), s.temp.dir, warnings).wasOk());
+    auto* clip = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (reopened->getEdit())[0]->getClips()[0]);
+    REQUIRE (clip != nullptr);
+    CHECK_FALSE (warp::isOn (*clip)); // nothing to warp
+
+    const auto saved = format::write (reopened->getEdit(), s.temp.dir)["tracks"][0]["clips"][0]["warp"];
+    REQUIRE (saved.isArray());
+    REQUIRE (saved.size() == 1);
+    CHECK ((double) saved[0][0] == doctest::Approx (1.0));
+    CHECK ((double) saved[0][1] == doctest::Approx (1.5));
+
+    // The file back: the next opening warps it again.
+    REQUIRE (elsewhere.dir.getChildFile ("audio.wav").moveFileTo (s.temp.dir.getChildFile ("audio.wav")));
+    auto again = Project::createUntitled (engine());
+    REQUIRE (format::read (format::write (reopened->getEdit(), s.temp.dir), again->getEdit(), s.temp.dir, warnings).wasOk());
+    auto* back = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (again->getEdit())[0]->getClips()[0]);
+    REQUIRE (back != nullptr);
+    REQUIRE (warp::markersOf (*back).size() == 1);
+    CHECK (warp::markersOf (*back)[0].at == doctest::Approx (1.5));
+}
+
+TEST_CASE ("warp markers: restore leaves out a marker that would play a stretch too fast or slow")
+{
+    Song s (clicks (4.0, 0.5));
+    REQUIRE (cliptempo::setFollows (*s.clip, true, 120.0).isEmpty());
+    // The file's first second over 0.1 s would play at 10x, past 4x: that marker is left out (a
+    // hand-edited song, or one an agent wrote), the other kept.
+    const auto left = warp::restore (*s.clip, { { 1.0, 0.1 }, { 2.0, 2.0 } });
+    CHECK (left == 1);
+    REQUIRE (warp::markersOf (*s.clip).size() == 1);
+    CHECK (warp::markersOf (*s.clip)[0].source == doctest::Approx (2.0));
+}

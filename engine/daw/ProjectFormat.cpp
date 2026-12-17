@@ -83,7 +83,7 @@ namespace
         if (const auto speed = clipstretch::speedOf (clip); std::abs (speed - 1.0) > 1.0e-9) set (c, "speed", speed);
         if (const auto pitch = clipstretch::pitchOf (clip); pitch != 0.0) set (c, "pitch", pitch);
         if (clipstretch::qualityOf (clip) != clipstretch::Quality::best) set (c, "stretchQuality", clipstretch::nameOf (clipstretch::qualityOf (clip)));
-        if (const auto markers = warp::markersOf (clip); ! markers.empty())
+        if (const auto markers = warp::savedOf (clip); ! markers.empty())
         {
             // Warp markers (daw/WarpMarkers): [source, at] pairs in seconds, in order.
             juce::Array<juce::var> list;
@@ -1191,8 +1191,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         // (the song's tempo map is already in place).
                         if (flag (c, "followTempo", false))
                         {
-                            if (const auto error = cliptempo::setFollows (*clip, true, number (c, "bpm", 0.0)); error.isNotEmpty())
-                                warnings.addIfNotAlreadyThere (clip->getName() + ": " + error);
+                            const auto followError = cliptempo::setFollows (*clip, true, number (c, "bpm", 0.0));
+                            if (followError.isNotEmpty())
+                                warnings.addIfNotAlreadyThere (clip->getName() + ": " + followError);
                             clip->setPosition ({ { start, start + length }, offset });
 
                             // Warp markers: only a clip that follows the tempo is warped.
@@ -1202,7 +1203,10 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                                 for (const auto& pair : *list)
                                     if (auto* m = pair.getArray(); m != nullptr && m->size() == 2)
                                         markers.push_back ({ (double) (*m)[0], (double) (*m)[1] });
-                                warp::restore (*clip, markers);
+                                if (followError.isNotEmpty())
+                                    warnings.addIfNotAlreadyThere (clip->getName() + ": its warp markers were left out (it can't follow the tempo).");
+                                else if (warp::restore (*clip, markers) > 0)
+                                    warnings.addIfNotAlreadyThere (clip->getName() + ": warp markers out of order, or playing a stretch faster than 4x or slower than 0.25x, were left out.");
                             }
                         }
                     }

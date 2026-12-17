@@ -38,7 +38,7 @@ index 45733adbab4..55ad316054c 100644
      /** Retuns true if this clip use a proxy file due to timestretching.
          This can be because auto-tempo, auto-pitch or a pitch change has been set.
 diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
-index 1993f02782b..93ee130f5c4 100644
+index 1993f02782b..3a230411a4f 100644
 --- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
 +++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
 @@ -602,35 +602,23 @@ public:
@@ -83,7 +83,7 @@ index 1993f02782b..93ee130f5c4 100644
      }
  
      void setPosition (TimePosition t) override
-@@ -642,13 +630,41 @@ public:
+@@ -642,13 +630,46 @@ public:
      {
      }
  
@@ -96,11 +96,16 @@ index 1993f02782b..93ee130f5c4 100644
 +        restart();
 +    }
 +
-+    /** Plays output frame `i` from here on (0 = the next one read) from source frame `map (i)`: a
-+        warp. The map holds until the next jump. */
-+    void jumpToMapped (std::function<double (SampleCount)> map)
++    /** Gives the source frame for output frame `i` since a jump, from `context`. */
++    using SourceMap = double (*) (const void* context, SampleCount i);
++
++    /** Plays output frame `i` from here on (0 = the next one read) from source frame
++        `map (context, i)`: a warp. The map holds until the next jump. A plain function and
++        context, so a jump on the audio thread never allocates. */
++    void jumpToMapped (SourceMap map, const void* context)
 +    {
-+        mapping = std::move (map);
++        mapping = map;
++        mappingContext = context;
 +        restart();
 +    }
 +
@@ -126,7 +131,7 @@ index 1993f02782b..93ee130f5c4 100644
      }
  
      void setPitch (double semitones) override
-@@ -657,58 +673,111 @@ public:
+@@ -657,58 +678,120 @@ public:
              return;
  
          semitonesShift = semitones;
@@ -187,7 +192,8 @@ index 1993f02782b..93ee130f5c4 100644
 +    // Where each output frame comes from. Output frames are counted from the last jump (0 = the
 +    // first one read after it); `sourceAt` gives the source frame for one, from the speed set
 +    // (`baseSource` at `baseIndex`, then `playbackSpeedRatio` per frame) or from a warp's map.
-+    std::function<double (SampleCount)> mapping;
++    SourceMap mapping = nullptr;
++    const void* mappingContext = nullptr;
 +    double baseIndex = 0.0, baseSource = 0.0;
 +    SampleCount outputRead = 0;
 +
@@ -205,7 +211,7 @@ index 1993f02782b..93ee130f5c4 100644
      {
 -        return static_cast<SampleCount> (readPosition + 0.5);
 +        if (mapping != nullptr)
-+            return mapping ((SampleCount) std::llround (i));
++            return mapping (mappingContext, (SampleCount) std::llround (i));
 +
 +        return baseSource + playbackSpeedRatio * (i - baseIndex);
 +    }
@@ -256,9 +262,17 @@ index 1993f02782b..93ee130f5c4 100644
      {
 +        if (! priming)
 +        {
++            // The map's own speed over this chunk, plus a share of how far the frames fed are
++            // behind it or ahead. Made up in one chunk, a sudden change of speed (a tempo step:
++            // the stretcher still holds about `outputLatency` frames at the old speed) skipped
++            // or stalled for tens of milliseconds; spread over twice the latency it glides.
++            // A warp's own changes of speed are in the slope, ahead of time: nothing to make up.
 +            const auto aim = (double) (outputMade + outputLatency + chunkSize);
 +            const auto wanted = sourceForMade (aim);
-+            applyStretcherSpeed (std::clamp ((wanted - sourceFed) / chunkSize, 0.05, 20.0));
++            const auto slope = (wanted - sourceForMade (aim - chunkSize)) / chunkSize;
++            const auto behind = wanted - (sourceFed + slope * chunkSize);
++            const auto spread = (double) std::max (chunkSize, 2 * outputLatency);
++            applyStretcherSpeed (std::clamp (slope + behind / spread, 0.05, 20.0));
 +        }
 +
          const auto numThisTime = timeStretcher.getFramesNeeded();
@@ -266,7 +280,7 @@ index 1993f02782b..93ee130f5c4 100644
  
          if (numThisTime > 0)
          {
-@@ -728,25 +797,35 @@ public:
+@@ -728,25 +811,35 @@ public:
          assert (outputFifo.getFreeSpace() >= chunkSize);
          timeStretcher.processData (inputFifo, numThisTime, outputFifo);
  
@@ -308,7 +322,7 @@ index 1993f02782b..93ee130f5c4 100644
          int outputDiscarded = 0;
  
          while (outputDiscarded < numToDiscard)
-@@ -1010,6 +1089,7 @@ public:
+@@ -1010,6 +1103,7 @@ public:
          : SingleInputAudioReader (std::make_unique<TimeStretchReader> (std::move (input), mode, options)),
            reader (static_cast<TimeStretchReader*> (source.get())), map (std::move (warpMap))
      {
@@ -316,7 +330,7 @@ index 1993f02782b..93ee130f5c4 100644
      }
  
      SampleCount getPosition() override
-@@ -1033,12 +1113,7 @@ public:
+@@ -1033,12 +1127,7 @@ public:
  
      bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
      {
@@ -329,23 +343,31 @@ index 1993f02782b..93ee130f5c4 100644
          return reader->readSamples (destBuffer);
      }
  
-@@ -1047,13 +1122,15 @@ private:
+@@ -1047,13 +1136,22 @@ private:
      WarpMap map;
      SampleCount readPosition = 0;
  
++    SampleCount jumpedFrom = 0;
++    double jumpedRate = 44100.0;
++
 +    // The stretcher plays each frame from the source frame the map gives it (it sets the speed
 +    // chunk by chunk, aimed at where each comes out), until the next jump.
      void setSourcePosition (SampleCount pos)
      {
-         const auto sampleRate = getSampleRate();
+-        const auto sampleRate = getSampleRate();
 -        const auto sourceTime = TimePosition::fromSamples (pos, sampleRate);
 -        const auto warpedTime = warpTime (map, sourceTime).position;
 -        const auto warpedSamplePos = toSamples (warpedTime, sampleRate);
 -        source->setPosition (warpedSamplePos);
-+        reader->jumpToMapped ([this, pos, sampleRate] (SampleCount i)
-+        {
-+            return warpTime (map, TimePosition::fromSamples (pos + i, sampleRate)).position.inSeconds() * sampleRate;
-+        });
++        jumpedFrom = pos;
++        jumpedRate = getSampleRate();
++        reader->jumpToMapped (&WarpReader::sourceFrame, this);
++    }
++
++    static double sourceFrame (const void* context, SampleCount i)
++    {
++        auto& self = *static_cast<const WarpReader*> (context);
++        return warpTime (self.map, TimePosition::fromSamples (self.jumpedFrom + i, self.jumpedRate)).position.inSeconds() * self.jumpedRate;
      }
  };
  

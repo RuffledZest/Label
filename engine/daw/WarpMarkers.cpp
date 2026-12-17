@@ -22,6 +22,54 @@ namespace
     {
         return te::AudioFile (clip.edit.engine, clip.getOriginalFile()).getLength();
     }
+
+    /** Markers kept for a clip whose file was missing when the song opened: saved again as they
+        were, put back when the song next opens with the file there. Not part of the undo history. */
+    const juce::Identifier keptProperty ("labelKeptWarp");
+
+    /** The clip's warp manager, its state made first outside the undo history. Tracktion's
+        manager makes its state (WARPTIME, its marker list and the file's two ends) through the
+        undo manager the first time a clip asks for it, and is kept for the clip's life: undone,
+        that state left the clip but the manager didn't, and later markers went into a list no
+        longer in the clip. Made here, the state never leaves; marker changes stay undoable. */
+    te::WarpTimeManager& managerFor (te::WaveAudioClip& clip)
+    {
+        auto warpTime = clip.state.getChildWithName (te::IDs::WARPTIME);
+        if (! warpTime.isValid())
+        {
+            warpTime = juce::ValueTree (te::IDs::WARPTIME);
+            clip.state.appendChild (warpTime, nullptr);
+        }
+
+        auto list = warpTime.getChildWithName (te::IDs::WARPMARKERS);
+        if (! list.isValid())
+        {
+            list = juce::ValueTree (te::IDs::WARPMARKERS);
+            warpTime.appendChild (list, nullptr);
+        }
+
+        if (list.getNumChildren() == 0)
+        {
+            // As Tracktion's own first use makes them: the file's start and end, pinned.
+            const auto length = fileLength (clip);
+            list.appendChild (te::createValueTree (te::IDs::WARPMARKER, te::IDs::sourceTime, 0.0, te::IDs::warpTime, 0.0), nullptr);
+            list.appendChild (te::createValueTree (te::IDs::WARPMARKER, te::IDs::sourceTime, length, te::IDs::warpTime, length), nullptr);
+            if (length > 0.0)
+                warpTime.setProperty (te::IDs::warpEndMarkerTime, length, nullptr);
+        }
+
+        return clip.getWarpTimeManager();
+    }
+
+    std::vector<Marker> keptOf (const te::WaveAudioClip& clip)
+    {
+        std::vector<Marker> out;
+        if (auto* list = clip.state[keptProperty].getArray())
+            for (const auto& pair : *list)
+                if (auto* m = pair.getArray(); m != nullptr && m->size() == 2)
+                    out.push_back ({ (double) (*m)[0], (double) (*m)[1] });
+        return out;
+    }
 }
 
 bool isOn (const te::WaveAudioClip& clip)
@@ -83,10 +131,11 @@ std::variant<int, juce::String> add (te::WaveAudioClip& clip, double source)
                 return error;
         }
 
+        managerFor (clip);
         clip.setWarpTime (true);
     }
 
-    auto& m = clip.getWarpTimeManager();
+    auto& m = managerFor (clip);
     const auto where = m.sourceTimeToWarpTime (at (source));
     return m.insertMarker ({ at (source), where }) - 1;
 }
@@ -134,24 +183,59 @@ void clear (te::WaveAudioClip& clip)
     }
 }
 
-void restore (te::WaveAudioClip& clip, const std::vector<Marker>& markers)
+std::vector<Marker> savedOf (const te::WaveAudioClip& clip)
 {
-    const auto length = fileLength (clip);
+    if (isOn (clip))
+        return markersOf (clip);
+    return keptOf (clip);
+}
+
+int restore (te::WaveAudioClip& clip, const std::vector<Marker>& markers)
+{
+    // (Tracktion remembers a file's length by its path, so a file gone since it was read still
+    // has one: it's missing if it isn't there.)
+    const auto length = clip.getOriginalFile().existsAsFile() ? fileLength (clip) : 0.0;
+    if (length <= 0.0)
+    {
+        // The file is missing: nothing to warp, but the markers are kept for the next save.
+        if (! markers.empty())
+        {
+            juce::Array<juce::var> list;
+            for (const auto& marker : markers)
+                list.add (juce::Array<juce::var> { marker.source, marker.at });
+            clip.state.setProperty (keptProperty, list, nullptr);
+        }
+        return 0;
+    }
+
+    // In order, inside the file, each stretch (the last one to the file's end too) within the
+    // speeds a stretch can play at.
+    const auto inRange = [] (const Marker& a, const Marker& b)
+    {
+        const auto speed = (b.source - a.source) / (b.at - a.at);
+        return b.at > a.at && speed >= minSpeed - 1.0e-9 && speed <= maxSpeed + 1.0e-9;
+    };
+    const Marker end { length, length };
     std::vector<Marker> kept;
     for (const auto& marker : markers)
     {
         const auto previous = kept.empty() ? Marker {} : kept.back();
-        if (marker.source > previous.source + minGap && marker.at > previous.at && marker.source < length - minGap && marker.at < length)
+        if (marker.source > previous.source + minGap && marker.source < length - minGap && inRange (previous, marker))
             kept.push_back (marker);
     }
+    while (! kept.empty() && ! inRange (kept.back(), end))
+        kept.pop_back();
 
+    const auto leftOut = (int) (markers.size() - kept.size());
     if (kept.empty())
-        return;
+        return leftOut;
 
+    managerFor (clip);
     clip.setWarpTime (true);
-    auto& m = clip.getWarpTimeManager();
+    auto& m = managerFor (clip);
     for (const auto& marker : kept)
         m.insertMarker ({ at (marker.source), at (marker.at) });
+    return leftOut;
 }
 
 } // namespace label::warp
