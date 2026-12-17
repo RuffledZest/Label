@@ -586,8 +586,10 @@ export type TakeState = {
   name: string;
   start: number;
   end: number;
-  /** Where `start` is in its file (seconds). */
+  /** Where `start` is in its file (seconds on the timeline at `speed`). */
   offset: number;
+  /** Seconds of its file per second on the timeline (a stretched clip folded into takes). */
+  speed: number;
   missing: boolean;
   peaks: { key: string; ready: boolean };
 };

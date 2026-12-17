@@ -21,7 +21,7 @@ export const placeShortcuts: ShortcutGroup[] = [
       { keys: "Alt+drag", what: "Move or resize without snapping" },
       { keys: "← / →", what: "Nudge the selected clips a grid step (Alt: 10 ms)" },
       { keys: "Ctrl+Alt+drag a clip", what: "Slip: slide its content inside it" },
-      { keys: "Ctrl+drag an audio clip's edge", what: "Stretch it (same pitch; its menu has Pitch and Speed…)" },
+      { keys: "Ctrl+drag an audio clip's edge", what: "Stretch it (same pitch; add Alt while dragging: no snapping)" },
       { keys: "Double-click a track", what: "Add a clip (instrument and vocal tracks)" },
       { keys: "Ctrl+scroll", what: "Zoom" },
     ],

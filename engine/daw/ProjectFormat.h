@@ -95,8 +95,10 @@
          seconds of its file per second on the timeline (absent = 1; never with "followTempo",
          whose speed comes from the tempo), "pitch" in semitones, fractions as cents (absent =
          0), "stretchQuality": "faster" (absent = "best"). "length" and "offset" stay the
-         clip's seconds on the timeline as saved. The bump keeps older builds, which would play
-         such clips at the file's own speed and pitch, from opening newer songs.
+         clip's seconds on the timeline as saved. A take in "takeFolders" has the same three
+         (a stretched or pitched clip that a recording folded into takes keeps how it played).
+         The bump keeps older builds, which would play such clips at the file's own speed and
+         pitch, from opening newer songs.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

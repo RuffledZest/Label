@@ -94,6 +94,11 @@ juce::String checkStretch (const te::WaveAudioClip& clip, tracktion::TimeRange r
 
     if (cliptempo::follows (clip))
     {
+        // Its own tempo is set through its file's length (cliptempo::setFollows).
+        const auto info = const_cast<te::WaveAudioClip&> (clip).getAudioFile().getInfo();
+        if (info.sampleRate <= 0.0 || info.lengthInSamples <= 0)
+            return "The clip's file can't be read, so it can't be stretched while it follows the tempo.";
+
         // Longer on the timeline at the same song tempo: its file was played faster than taken.
         const auto bpm = cliptempo::bpmOf (clip) * scale;
         if (bpm < cliptempo::minBpm - 1.0e-9 || bpm > cliptempo::maxBpm + 1.0e-9)

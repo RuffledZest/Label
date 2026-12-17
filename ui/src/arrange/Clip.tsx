@@ -72,6 +72,8 @@ type Drag = {
   started: boolean;
   /** Pressed an already-selected clip: a click without a drag selects it alone. */
   narrowOnClick: boolean;
+  /** Ctrl at an edge: a drag stretches (and selects the clip); a click toggles it, as Ctrl+click does. */
+  stretchPress?: boolean;
 };
 
 export function Clip(props: Props) {
@@ -144,7 +146,8 @@ export function Clip(props: Props) {
         const take = folder.takes[i];
         const peaks = all[i];
         if (!take || !peaks) continue;
-        drawPeaksSpan(g, peaks, take.offset + (s.start - take.start), take.offset + (s.end - take.start), x(s.start), x(s.end), "rgb(255 255 255 / 0.62)");
+        const speed = take.speed ?? 1; // a stretched clip folded into takes plays its file faster or slower
+        drawPeaksSpan(g, peaks, (take.offset + (s.start - take.start)) * speed, (take.offset + (s.end - take.start)) * speed, x(s.start), x(s.end), "rgb(255 255 255 / 0.62)");
         g.fillStyle = "rgb(255 255 255 / 0.35)";
         if (s.start > clip.start + 1e-6) g.fillRect(x(s.start), 0, dpr, g.canvas.height);
       }
@@ -289,14 +292,15 @@ export function Clip(props: Props) {
         // Selection changes on press (instant feedback), not on release.
         const toggle = !slip && !stretch && (e.ctrlKey || e.metaKey || e.shiftKey);
         const wasSelected = selected;
-        if (!props.onPress(clip.id, toggle)) return;
+        if (!stretch && !props.onPress(clip.id, toggle)) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         drag.current = {
           kind: slip ? "slip" : stretch ? (at === "trim-start" ? "stretch-start" : "stretch-end") : at,
           pointerX: e.clientX,
           pointerY: e.clientY,
           started: false,
-          narrowOnClick: wasSelected && !toggle,
+          narrowOnClick: wasSelected && !toggle && !stretch,
+          stretchPress: stretch,
         };
       }}
       onPointerMove={(e) => {
@@ -309,6 +313,7 @@ export function Clip(props: Props) {
           return;
         }
         if (!d.started && Math.hypot(e.clientX - d.pointerX, e.clientY - d.pointerY) < DRAG_THRESHOLD_PX) return;
+        if (!d.started && d.stretchPress) props.onPress(clip.id, false);
         d.started = true;
         props.onPreview(editFrom(e, d), kindOf(d));
       }}
@@ -317,6 +322,7 @@ export function Clip(props: Props) {
         drag.current = null;
         if (!d) return;
         if (!d.started) {
+          if (d.stretchPress) props.onPress(clip.id, true);
           if (d.narrowOnClick) props.onClick(clip.id);
           return;
         }

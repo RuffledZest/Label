@@ -8,6 +8,7 @@
 #include "daw/PlainAudio.h"
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
+#include "daw/Takes.h"
 #include "daw/Tempo.h"
 
 using namespace label;
@@ -308,3 +309,56 @@ TEST_CASE ("clip stretch: a reversed clip at half speed plays its file backwards
     CHECK (clicksAt (onsets (s.render()), { 0.998, 1.998 }) == "0.998 1.998");
 }
 
+
+TEST_CASE ("clip stretch: recording over a stretched, pitched clip keeps it playing as it did, as a take")
+{
+    // At half speed and up 2 semitones it plays its clicks at 0, 1, 2 and 3 s; a recording punches
+    // in at 2.8-3.5 s (silence), so the comp plays the old take's clicks at 0, 1 and 2.
+    Song s (clicks (2.0, 0.5));
+    REQUIRE (clipstretch::setSpeed (*s.clip, 0.5).isEmpty());
+    REQUIRE (clipstretch::setPitch (*s.clip, 2.0).isEmpty());
+    clipstretch::setQuality (*s.clip, clipstretch::Quality::faster);
+
+    juce::AudioBuffer<float> silence (1, (int) (0.7 * rate));
+    silence.clear();
+    auto& track = *te::getAudioTracks (s.song->getEdit())[0];
+    const auto file = writeWav (s.temp.dir.getChildFile ("punch.wav"), silence);
+    const tracktion::TimeRange punch { tracktion::TimePosition::fromSeconds (2.8), tracktion::TimePosition::fromSeconds (3.5) };
+    auto punched = track.insertWaveClip ("Punch", file, { punch, {} }, false);
+    REQUIRE (punched != nullptr);
+    playAsRecorded (*punched, punch);
+    const auto id = takes::addRecording (track, *punched, nullptr);
+    REQUIRE (id.isNotEmpty());
+
+    const auto folder = takes::findFolder (s.song->getEdit(), id);
+    REQUIRE (folder.has_value());
+    const auto* old = folder->find (folder->comp.front().take);
+    REQUIRE (old != nullptr);
+    CHECK (old->speed == doctest::Approx (0.5));
+    CHECK (old->pitch == doctest::Approx (2.0));
+    CHECK (old->quality == "faster");
+
+    // The clip that plays the old take's part has its speed, pitch and quality.
+    te::WaveAudioClip* playing = nullptr;
+    for (auto* clip : track.getClips())
+        if (auto* w = dynamic_cast<te::WaveAudioClip*> (clip); w != nullptr && takes::folderIdOf (*w) == id && w->getPosition().getStart().inSeconds() < 0.01)
+            playing = w;
+    REQUIRE (playing != nullptr);
+    CHECK (clipstretch::speedOf (*playing) == doctest::Approx (0.5));
+    CHECK (clipstretch::pitchOf (*playing) == doctest::Approx (2.0));
+    CHECK (clipstretch::qualityOf (*playing) == clipstretch::Quality::faster);
+    CHECK (clicksAt (onsets (s.render()), { 0.0, 1.0, 2.0 }) == "0.000 1.000 2.000");
+
+    // Saved and opened again, the take keeps them (the folder gets a new id there).
+    const auto json = format::write (s.song->getEdit(), s.temp.dir);
+    auto reopened = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (json, reopened->getEdit(), s.temp.dir, warnings).wasOk());
+    const auto again = takes::foldersOf (*te::getAudioTracks (reopened->getEdit())[0]);
+    REQUIRE (again.size() == 1);
+    const auto* kept = again.front().find (old->id);
+    REQUIRE (kept != nullptr);
+    CHECK (kept->speed == doctest::Approx (0.5));
+    CHECK (kept->pitch == doctest::Approx (2.0));
+    CHECK (kept->quality == "faster");
+}

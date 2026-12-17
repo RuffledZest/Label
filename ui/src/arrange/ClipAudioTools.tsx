@@ -358,7 +358,9 @@ function PitchSpeedDialog({ clip, onClose, onNotice }: { clip: AudioClipState; o
   const totalCents = Math.round(clip.pitch * 100);
   const [semitones, setSemitones] = useState(String(Math.trunc(totalCents / 100)));
   const [cents, setCents] = useState(String(totalCents % 100));
-  const [speed, setSpeed] = useState(String(Math.round(clip.speed * 1000) / 10));
+  // Shown to 0.1%: a dragged stretch has an exact speed, which is only sent again if this is edited.
+  const shownSpeed = String(Math.round(clip.speed * 1000) / 10);
+  const [speed, setSpeed] = useState(shownSpeed);
   const [quality, setQuality] = useState<StretchQuality>(clip.stretchQuality);
   const [error, setError] = useState<string | null>(null);
 
@@ -375,7 +377,7 @@ function PitchSpeedDialog({ clip, onClose, onNotice }: { clip: AudioClipState; o
     const pitch = st + c / 100;
     const changes: { pitch?: number; speed?: number; quality?: StretchQuality } = {};
     if (Math.round(pitch * 100) !== totalCents) changes.pitch = pitch;
-    if (!clip.followTempo && Math.abs(pct / 100 - clip.speed) > 1e-6) changes.speed = pct / 100;
+    if (!clip.followTempo && (reset ? Math.abs(clip.speed - 1) > 1e-9 : speed.trim() !== shownSpeed)) changes.speed = pct / 100;
     if (quality !== clip.stretchQuality) changes.quality = quality;
     if (Object.keys(changes).length === 0) return onClose();
     const reply = await send({ type: "clip.setStretch", id: clip.id, ...changes });

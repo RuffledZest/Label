@@ -432,6 +432,9 @@ namespace
                 set (o, "end", take.end);
                 set (o, "offset", take.offset);
                 set (o, "gainDb", take.gainDb);
+                if (take.speed != 1.0)          set (o, "speed", take.speed);
+                if (take.pitch != 0.0)          set (o, "pitch", take.pitch);
+                if (take.quality.isNotEmpty())  set (o, "stretchQuality", take.quality);
                 folderTakes.add (o);
             }
 
@@ -1204,7 +1207,11 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
                             f.takes.push_back ({ (int) number (take, "id", 0.0), take["name"].toString(), source,
                                                  number (take, "start", 0.0), number (take, "end", 0.0),
-                                                 number (take, "offset", 0.0), number (take, "gainDb", 0.0) });
+                                                 number (take, "offset", 0.0), number (take, "gainDb", 0.0),
+                                                 // As saved, within what a clip takes (daw/ClipStretch).
+                                                 juce::jlimit (clipstretch::minSpeed, clipstretch::maxSpeed, number (take, "speed", 1.0)),
+                                                 juce::jlimit (-clipstretch::maxSemitones, clipstretch::maxSemitones, number (take, "pitch", 0.0)),
+                                                 clipstretch::qualityNamed (take["stretchQuality"].toString()).has_value() ? take["stretchQuality"].toString() : juce::String() });
                         }
                     }
 

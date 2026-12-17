@@ -5360,7 +5360,7 @@ juce::var Session::describeTrack (te::Track& listed)
             const auto gone = ! take.file.existsAsFile();
             missing = missing || gone;
             folderTakes.add (object ({ { "id", take.id }, { "name", take.name }, { "start", take.start }, { "end", take.end },
-                                       { "offset", take.offset }, { "missing", gone },
+                                       { "offset", take.offset }, { "speed", take.speed }, { "missing", gone },
                                        { "peaks", object ({ { "key", key }, { "ready", ready } }) } }));
         }
 

@@ -25,18 +25,19 @@ const waitFor = async (fn, ms = 4000) => {
   }
   return false;
 };
-const CTRL = 2;
+const ALT = 1, CTRL = 2;
 const mouse = (type, x, y, buttons, modifiers = 0, clickCount = 1) =>
   app.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, modifiers, clickCount });
 const click = async (x, y) => { await mouse("mousePressed", x, y, 1); await mouse("mouseReleased", x, y, 0); };
-const drag = async (x0, y, x1, modifiers) => {
+/** Presses with `modifiers`, moves with `moving` (Alt added mid-drag: no snapping). */
+const drag = async (x0, y, x1, modifiers, moving = modifiers) => {
   await mouse("mouseMoved", x0, y, 0, modifiers);
   await mouse("mousePressed", x0, y, 1, modifiers);
   for (let i = 1; i <= 8; i++) {
-    await mouse("mouseMoved", x0 + ((x1 - x0) * i) / 8, y, 1, modifiers);
+    await mouse("mouseMoved", x0 + ((x1 - x0) * i) / 8, y, 1, moving);
     await sleep(16);
   }
-  await mouse("mouseReleased", x1, y, 0, modifiers);
+  await mouse("mouseReleased", x1, y, 0, moving);
   await sleep(300);
 };
 const key = async (k, code, vk, modifiers = 0) => {
@@ -46,6 +47,12 @@ const key = async (k, code, vk, modifiers = 0) => {
 const rectOf = (sel) => app.evaluate(`JSON.stringify(document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
 const badgeOf = (id) => app.evaluate(`document.querySelector('.clip[data-clip-id="${id}"] .clip-tempo')?.textContent ?? null`);
 const near = (a, b, tolerance) => Math.abs(a - b) <= tolerance;
+/** Undo, then wait until the page draws the clip at its length again (a drag reads its edge). */
+const undoAndRedraw = async (id, pps) => {
+  await app.send({ type: "edit.undo" });
+  const length = (await clipOf(id)).length;
+  return waitFor(async () => near((await rectOf(`.clip[data-clip-id="${id}"]`)).width, length * pps, 2));
+};
 
 /** Clicks every half second: 2 s, four beats at 120 BPM. */
 function writeClicks(file) {
@@ -103,9 +110,25 @@ try {
     JSON.stringify(c && { speed: c.speed, pitch: c.pitch, quality: c.stretchQuality }));
   await waitFor(async () => (await clipOf(id))?.peaks.ready, 8000);
 
+  // A zoom where a 1 s clip still shows its tools (wider than 32 px) and 12 s fit in the window: an
+  // earlier suite (selection-test) can leave the song zoomed far out.
+  const widthNow = async () => (await rectOf(`.clip[data-clip-id="${id}"]`)).width / c.length;
+  for (let i = 0; i < 30 && (await widthNow()) < 50; i++) {
+    await app.evaluate(`document.querySelector('button[aria-label="Zoom in"]')?.click(); true`);
+    await sleep(150);
+  }
+  for (let i = 0; i < 30 && (await widthNow()) > 80; i++) {
+    await app.evaluate(`document.querySelector('button[aria-label="Zoom out"]')?.click(); true`);
+    await sleep(150);
+  }
+
+  await app.evaluate(`(() => { const a = document.querySelector(".arrange"); if (a) a.scrollLeft = 0; return true; })()`);
+  await sleep(200);
+
   // Ctrl+drag the right edge from 2 s to 4 s (on the grid): half speed.
   let r = await rectOf(`.clip[data-clip-id="${id}"]`);
   const pps = r.width / c.length;
+  check("zoomed so the checks fit", pps >= 40 && pps <= 100, `${pps.toFixed(1)} px/s`);
   await drag(r.right - 3, r.top + r.height / 2, r.right - 3 + 2 * pps, CTRL);
   c = await clipOf(id);
   check("Ctrl+dragging the end edge stretches the clip to twice its length, at half speed",
@@ -116,17 +139,18 @@ try {
 
   // Past the limit (a quarter of its speed now would be 12.5%): the drag stops at 25%.
   r = await rectOf(`.clip[data-clip-id="${id}"]`);
-  await drag(r.right - 3, r.top + r.height / 2, r.right - 3 + 12 * pps, CTRL);
+  await drag(r.right - 3, r.top + r.height / 2, r.right - 3 + 8 * pps, CTRL);
   c = await clipOf(id);
   check("a stretch stops at 25% speed", near(c.speed, 0.25, 0.005) && near(c.length, 8, 0.02), JSON.stringify({ length: c.length, speed: c.speed }));
-  await app.send({ type: "edit.undo" });
+  await undoAndRedraw(id, pps);
 
   // A plain drag of the edge still trims (and keeps the speed).
   r = await rectOf(`.clip[data-clip-id="${id}"]`);
-  await drag(r.right - 3, r.top + r.height / 2, r.right - 3 - 1 * pps, 0);
+  // Alt: no snapping (an earlier suite's zoom can leave the grid at bars, which would snap 3 s to 4).
+  await drag(r.right - 3, r.top + r.height / 2, r.right - 3 - 1 * pps, ALT);
   c = await clipOf(id);
-  check("a plain edge drag still trims, keeping the speed", near(c.length, 3, 0.01) && near(c.speed, 0.5, 0.005), JSON.stringify({ length: c.length, speed: c.speed }));
-  await app.send({ type: "edit.undo" });
+  check("an edge drag without Ctrl still trims, keeping the speed", near(c.length, 3, 0.02) && near(c.speed, 0.5, 0.005), JSON.stringify({ length: c.length, speed: c.speed }));
+  await undoAndRedraw(id, pps);
 
   // Pitch and Speed…: up 3 semitones and 50 cents.
   check("the clip's menu has Pitch and Speed…", await choose(id, "Pitch and Speed"));
@@ -175,9 +199,39 @@ try {
   c = await clipOf(id);
   check("undo brings them back", near(c.pitch, 3.5, 1e-6) && near(c.speed, 2, 1e-6), JSON.stringify({ pitch: c.pitch, speed: c.speed }));
 
+  // Off the grid (Alt added once the stretch has started), then only the pitch changed in the dialog:
+  // the exact speed the drag gave stays (the dialog shows it rounded to 0.1%).
+  await app.send({ type: "clip.setStretch", id, speed: 1, pitch: 0 });
+  await waitFor(async () => near((await rectOf(`.clip[data-clip-id="${id}"]`)).width, 2 * pps, 2));
+  r = await rectOf(`.clip[data-clip-id="${id}"]`);
+  await drag(r.right - 3, r.top + r.height / 2, r.right - 3 + 1.7 * pps, CTRL, CTRL | ALT);
+  const free = await clipOf(id);
+  check("adding Alt while stretching leaves the edge off the grid", free.length > 3.55 && free.length < 3.85 && Math.abs(free.length * 2 - Math.round(free.length * 2)) > 0.01,
+    JSON.stringify({ length: free.length, speed: free.speed }));
+  await choose(id, "Pitch and Speed");
+  await typeInto("Pitch", "-2");
+  await key("Enter", "Enter", 13);
+  await sleep(300);
+  c = await clipOf(id);
+  check("changing only the pitch keeps a dragged stretch's exact length", c.pitch === -2 && c.length === free.length && c.speed === free.speed,
+    JSON.stringify({ pitch: c.pitch, length: c.length, was: free.length }));
+  check("…as a Clip Pitch step", (await state()).undoName === "Clip Pitch", (await state()).undoName);
+
+  // Ctrl+click (no drag) on an edge still toggles the clip in and out of the selection.
+  const selectedNow = async () => app.evaluate(`document.querySelector('.clip[data-clip-id="${id}"]')?.dataset.selected === "true"`);
+  r = await rectOf(`.clip[data-clip-id="${id}"]`);
+  await click(r.left + r.width / 2, r.top + r.height / 2);
+  const before = await selectedNow();
+  await mouse("mouseMoved", r.right - 3, r.top + r.height / 2, 0, CTRL);
+  await mouse("mousePressed", r.right - 3, r.top + r.height / 2, 1, CTRL);
+  await mouse("mouseReleased", r.right - 3, r.top + r.height / 2, 0, CTRL);
+  await sleep(200);
+  check("Ctrl+click on a selected clip's edge deselects it (no stretch)", before && !(await selectedNow()) && (await clipOf(id)).length === c.length);
+
   // A clip that follows the tempo: Ctrl+drag sets its own tempo; its speed field is off.
   await app.send({ type: "clip.setStretch", id, speed: 1, pitch: 0 });
   await app.send({ type: "clip.setFollowTempo", id, on: true });
+  await waitFor(async () => near((await rectOf(`.clip[data-clip-id="${id}"]`)).width, 2 * pps, 2));
   r = await rectOf(`.clip[data-clip-id="${id}"]`);
   await drag(r.right - 3, r.top + r.height / 2, r.right - 3 + 2 * pps, CTRL);
   c = await clipOf(id);

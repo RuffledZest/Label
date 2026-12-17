@@ -35,8 +35,13 @@ struct Take
     juce::String name;
     juce::File file;
     double start = 0, end = 0;
-    double offset = 0;          ///< where `start` is in the file (seconds)
+    double offset = 0;          ///< where `start` is in the file (seconds on the timeline at `speed`)
     double gainDb = 0;
+    /** A clip folded into a folder keeps how it played (daw/ClipStretch): its speed (seconds of the
+        file per second on the timeline; a clip that followed the tempo keeps the speed it had),
+        its pitch change in semitones, and "faster" for the stretcher's cheaper quality. */
+    double speed = 1, pitch = 0;
+    juce::String quality;
 
     bool covers (double from, double to) const  { return from >= start - 1.0e-9 && to <= end + 1.0e-9; }
 };
