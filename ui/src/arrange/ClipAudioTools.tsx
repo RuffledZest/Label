@@ -25,8 +25,8 @@ type Props = {
  * An audio clip's fades, gain and menu (arranging step 1):
  * - fade handles at the top corners: drag inwards for a longer fade (Alt: no snapping to 10 ms);
  * - the gain badge: drag up or down (Shift: finer), double-click to type, arrows step 0.5 dB;
- * - the clip menu: fade curves, Normalize, Reverse, Follow Tempo and the clip's own tempo, Pitch
- *   and Speed, reset gain, remove fades. A badge shows the clip's own tempo when it follows the
+ * - the clip menu: fade curves, Normalize, Reverse, Follow Tempo and the clip's own tempo, Remove
+ *   Warp Markers, Pitch and Speed, reset gain, remove fades. A badge shows the clip's own tempo when it follows the
  *   tempo, else its speed when it isn't 100%, and its pitch change.
  */
 export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice }: Props) {
@@ -162,6 +162,11 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice }: P
       onSelect: () => void send({ type: "clip.setFollowTempo", id: clip.id, on: !clip.followTempo }).then(report),
     },
     { label: "Clip Tempo…", onSelect: () => setAskingTempo(true) },
+    {
+      label: "Remove Warp Markers",
+      disabled: clip.warp.length === 0,
+      onSelect: () => void send({ type: "clip.warp", id: clip.id, clear: true }).then(report),
+    },
     { label: "Pitch and Speed…", onSelect: () => setAskingStretch(true) },
     { label: "Reset Gain to 0 dB", disabled: clip.gainDb === 0, onSelect: () => void setGain(0) },
     {

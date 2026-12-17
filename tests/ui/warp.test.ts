@@ -1,0 +1,70 @@
+// Warp markers on screen (ui/src/arrange/warp.ts). Run: node --test tests/ui
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { atOfSource, MAX_WARP_SPEED, MIN_WARP_SPEED, moveLimits, movedPoints, ownTimeAtX, sourceAt, warpPoints, warpSpans, xOfOwnTime } from "../../ui/src/arrange/warp.ts";
+
+const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
+
+// A 4 s file, its 1.0 s pinned to 1.5 s.
+const clip = { warp: [{ source: 1, at: 1.5 }], sourceLength: 4 };
+
+test("the points are the clip's markers between the file's fixed start and end", () => {
+  assert.deepEqual(warpPoints(clip), [
+    { source: 0, at: 0 },
+    { source: 1, at: 1.5 },
+    { source: 4, at: 4 },
+  ]);
+  assert.deepEqual(warpPoints({ warp: [], sourceLength: 2 }), [
+    { source: 0, at: 0 },
+    { source: 2, at: 2 },
+  ]);
+});
+
+test("the map runs both ways, straight between markers", () => {
+  const points = warpPoints(clip);
+  close(sourceAt(points, 0.75), 0.5); // 2/3 speed before the marker
+  close(sourceAt(points, 1.5), 1);
+  close(sourceAt(points, 2.75), 2.5); // 1.2x after it
+  close(atOfSource(points, 0.5), 0.75);
+  close(atOfSource(points, 2.5), 2.75);
+  for (const at of [0, 0.3, 1.2, 1.5, 3.1, 4]) close(atOfSource(points, sourceAt(points, at)), at);
+});
+
+test("beyond the file's ends it plays as recorded", () => {
+  const points = warpPoints(clip);
+  close(sourceAt(points, -0.5), -0.5);
+  close(sourceAt(points, 4.5), 4.5);
+});
+
+test("on screen: own time to pixels and back, through the clip's offset and speed", () => {
+  const c = { offset: 0.5, speed: 2 }; // its first 0.5 s trimmed, at double speed
+  close(xOfOwnTime(c, 3, 100), 100); // own time 3 = 1.5 s of timeline, minus the 0.5 s offset
+  close(ownTimeAtX(c, 100, 100), 3);
+  for (const x of [0, 37, 250]) close(xOfOwnTime(c, ownTimeAtX(c, x, 80), 80), x);
+});
+
+test("a marker moves only as far as keeps both stretches between 0.25x and 4x", () => {
+  assert.equal(MIN_WARP_SPEED, 0.25);
+  assert.equal(MAX_WARP_SPEED, 4);
+  // Markers at file 1 and 3: the first sits between 0 and the second (at 3).
+  const points = warpPoints({ warp: [{ source: 1, at: 1 }, { source: 3, at: 3 }], sourceLength: 4 });
+  const [lo, hi] = moveLimits(points, 0);
+  close(lo, 0.25); // 1 s of file in 0.25 s: 4x
+  close(hi, 2.5); // 2 s of file after it in 0.5 s: 4x
+  const moved = movedPoints(points, 0, 9);
+  close(moved[1].at, 2.5);
+  close(movedPoints(points, 0, 1.7)[1].at, 1.7);
+  assert.equal(moved[2].at, 3); // its neighbours stay
+});
+
+test("spans to draw: cut at each marker inside the range, each with the file's range it plays", () => {
+  const points = warpPoints(clip);
+  const spans = warpSpans(points, 0.75, 3);
+  assert.equal(spans.length, 2);
+  close(spans[0].atFrom, 0.75);
+  close(spans[0].atTo, 1.5);
+  close(spans[0].sourceFrom, 0.5);
+  close(spans[0].sourceTo, 1);
+  close(spans[1].sourceTo, 2.8); // own 3.0: 1 + 1.5 s at 1.2x
+  assert.equal(warpSpans(points, 2, 2).length, 0);
+});

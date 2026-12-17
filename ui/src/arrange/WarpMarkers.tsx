@@ -1,0 +1,115 @@
+import { useRef } from "react";
+import { send } from "../bridge/client";
+import type { AudioClipState, WarpMarker } from "../bridge/protocol";
+import { moveLimits, movedPoints, ownTimeAtX, sourceAt, warpPoints, xOfOwnTime } from "./warp";
+
+type Props = {
+  clip: AudioClipState;
+  /** The clip's drawn width in pixels. */
+  width: number;
+  pxPerSecond: number;
+  /** A marker being dragged: its index and where it is now (the clip draws its waveform warped
+   *  to match); null when none is. */
+  dragging: { index: number; at: number } | null;
+  onDrag: (drag: { index: number; at: number } | null) => void;
+  onNotice?: (message: string) => void;
+};
+
+/**
+ * An audio clip's warp markers (time and pitch step 5): a line through the clip at each, with a
+ * handle on the bottom edge. Drag a handle to move where that moment of the file plays (the audio
+ * on either side stretches to meet it; Alt: no snapping to 10 ms); arrow keys move it 10 ms
+ * (Shift: 100 ms); double-click or Delete removes it. Double-click the waveform of a clip that
+ * follows the tempo to add one (Clip).
+ */
+export function WarpMarkers({ clip, width, pxPerSecond, dragging, onDrag, onNotice }: Props) {
+  const drag = useRef<{ index: number; startX: number; startAt: number; moved: boolean } | null>(null);
+  if (clip.warp.length === 0) return null;
+
+  const points = dragging ? movedPoints(warpPoints(clip), dragging.index, dragging.at) : warpPoints(clip);
+
+  const report = (reply: { ok: boolean; error?: string }) => {
+    if (!reply.ok && reply.error) onNotice?.(reply.error);
+  };
+  const move = (index: number, at: number) => send({ type: "clip.warp", id: clip.id, move: index, at }).then(report);
+  const remove = (index: number) => send({ type: "clip.warp", id: clip.id, remove: index }).then(report);
+
+  const atFromPointer = (e: React.PointerEvent, d: NonNullable<typeof drag.current>) => {
+    const at = d.startAt + ((e.clientX - d.startX) / pxPerSecond) * clip.speed;
+    const [lo, hi] = moveLimits(warpPoints(clip), d.index);
+    const kept = Math.min(hi, Math.max(lo, at));
+    return e.altKey ? kept : Math.min(hi, Math.max(lo, Math.round(kept * 100) / 100));
+  };
+
+  return (
+    <>
+      {clip.warp.map((marker: WarpMarker, index) => {
+        const at = points[index + 1].at;
+        const x = xOfOwnTime(clip, at, pxPerSecond);
+        if (x < -4 || x > width + 4) return null;
+        const label = `Warp marker ${index + 1}`;
+        const text = `the file's ${marker.source.toFixed(3)} s plays at ${at.toFixed(3)} s`;
+        return (
+          <span key={index} className="clip-warp" style={{ left: x }} data-dragging={dragging?.index === index}>
+            <span className="clip-warp-line" aria-hidden="true" />
+            <span
+              className="clip-warp-handle"
+              role="slider"
+              tabIndex={0}
+              aria-label={label}
+              aria-valuemin={Math.round(moveLimits(warpPoints(clip), index)[0] * 1000)}
+              aria-valuemax={Math.round(moveLimits(warpPoints(clip), index)[1] * 1000)}
+              aria-valuenow={Math.round(at * 1000)}
+              aria-valuetext={text}
+              title={`${label}: ${text}. Drag to warp (Alt: no snapping); double-click or Delete removes it`}
+              onKeyDown={(e) => {
+                if (e.key === "Delete" || e.key === "Backspace") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void remove(index);
+                  return;
+                }
+                const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                if (!delta) return;
+                e.preventDefault();
+                e.stopPropagation();
+                void move(index, marker.at + delta * (e.shiftKey ? 0.1 : 0.01));
+              }}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                drag.current = { index, startX: e.clientX, startAt: marker.at, moved: false };
+              }}
+              onPointerMove={(e) => {
+                const d = drag.current;
+                if (!d) return;
+                d.moved = d.moved || Math.abs(e.clientX - d.startX) >= 2;
+                if (d.moved) onDrag({ index: d.index, at: atFromPointer(e, d) });
+              }}
+              onPointerUp={(e) => {
+                const d = drag.current;
+                drag.current = null;
+                if (!d?.moved) return onDrag(null);
+                void move(d.index, atFromPointer(e, d)).finally(() => onDrag(null));
+              }}
+              onPointerCancel={() => {
+                drag.current = null;
+                onDrag(null);
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                void remove(index);
+              }}
+            />
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+/** The file's moment to pin when the waveform is double-clicked `x` pixels into the clip. */
+export function sourceAtClipX(clip: AudioClipState, x: number, pxPerSecond: number) {
+  return sourceAt(warpPoints(clip), ownTimeAtX(clip, x, pxPerSecond));
+}

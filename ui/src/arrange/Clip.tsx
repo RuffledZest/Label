@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AudioClipState, ClipState } from "../bridge/protocol";
 import { MIN_CLIP_LENGTH, TRACK_HEIGHT, trackIndexAt } from "./layout";
 import { drawNotes } from "./notes";
@@ -7,6 +7,9 @@ import { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } from "./peaks";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
 import { ClipAudioTools } from "./ClipAudioTools";
 import { ClipTakes } from "./ClipTakes";
+import { sourceAtClipX, WarpMarkers } from "./WarpMarkers";
+import { movedPoints, warpPoints, warpSpans } from "./warp";
+import { send } from "../bridge/client";
 
 /** What a drag would do if released now. */
 export type ClipEdit = {
@@ -93,6 +96,8 @@ export function Clip(props: Props) {
   // A loop-recorded MIDI clip: its takes (one of them plays).
   const midiTakes = clip.kind === "midi" && clip.takes ? { ...clip, takes: clip.takes } : null;
   const drag = useRef<Drag | null>(null);
+  // A warp marker being dragged (the waveform follows it).
+  const [warpDrag, setWarpDrag] = useState<{ index: number; at: number } | null>(null);
 
   // Drag maths always uses the saved clip (`clip`); the preview is only drawn.
   const shown: Omit<ClipEdit, "clipId"> = preview ?? { start: clip.start, length: clip.length, offset: clip.offset, trackIndex };
@@ -106,6 +111,7 @@ export function Clip(props: Props) {
   const visibleTo = Math.min(width, viewLeft + viewWidth + margin - left);
   const canvasWidth = Math.max(0, visibleTo - visibleFrom);
 
+  const warpKey = audio ? JSON.stringify(audio.warp) : "";
   useEffect(() => {
     if (!audio?.peaks.ready || canvasWidth <= 0) return;
     let cancelled = false;
@@ -119,12 +125,23 @@ export function Clip(props: Props) {
       const scale = Math.pow(10, (audio.gainDb ?? 0) / 20);
       // A reversed clip plays its file backwards from the end: draw that stretch, mirrored (CSS).
       if (audio.reversed) drawPeaks(canvasRef.current, peaks, audio.sourceLength - to, audio.sourceLength - from, "rgb(255 255 255 / 0.62)", scale);
-      else drawPeaks(canvasRef.current, peaks, from, to, "rgb(255 255 255 / 0.62)", scale);
+      else if (audio.warp.length === 0) drawPeaks(canvasRef.current, peaks, from, to, "rgb(255 255 255 / 0.62)", scale);
+      else {
+        // Warped: each stretch between markers drawn over where it plays (`from`/`to` are then
+        // the clip's own time, which the markers map to the file).
+        const g = prepareCanvas(canvasRef.current);
+        if (!g) return;
+        const dpr = window.devicePixelRatio || 1;
+        const points = warpDrag ? movedPoints(warpPoints(audio), warpDrag.index, warpDrag.at) : warpPoints(audio);
+        const x = (own: number) => ((own - from) / speed) * pxPerSecond * dpr;
+        for (const span of warpSpans(points, from, to))
+          drawPeaksSpan(g, peaks, span.sourceFrom, span.sourceTo, x(span.atFrom), x(span.atTo), "rgb(255 255 255 / 0.62)", scale);
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [audio?.peaks.key, audio?.peaks.ready, audio?.gainDb, audio?.reversed, audio?.sourceLength, audio?.speed, shown.offset, shown.speed, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
+  }, [audio?.peaks.key, audio?.peaks.ready, audio?.gainDb, audio?.reversed, audio?.sourceLength, audio?.speed, warpKey, warpDrag, shown.offset, shown.speed, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
 
   // Take folders: the comp, each segment from its take's waveform.
   const compKey = folder ? JSON.stringify([folder.comp, folder.takes.map((t) => [t.id, t.peaks.key, t.peaks.ready, t.start, t.offset])]) : "";
@@ -337,6 +354,15 @@ export function Clip(props: Props) {
         e.stopPropagation();
         if (fromDialog(e)) return;
         if (clip.kind === "midi" || clip.kind === "takes") props.onOpen?.(clip.id);
+        // An audio clip that follows the tempo: a warp marker on the moment of its file
+        // double-clicked (a clip that doesn't would start following it: a menu choice, not a slip).
+        if (audio && !audio.followTempo) props.onNotice?.("Turn on Follow Tempo (clip menu) to add warp markers.");
+        else if (audio) {
+          const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+          void send({ type: "clip.warp", id: audio.id, add: sourceAtClipX(audio, x, pxPerSecond) }).then((r) => {
+            if (!r.ok && r.error) props.onNotice?.(r.error);
+          });
+        }
       }}
       onPointerCancel={() => {
         drag.current = null;
@@ -368,6 +394,9 @@ export function Clip(props: Props) {
       )}
       {audio && width > EDGE_PX * 4 && (
         <ClipAudioTools clip={audio} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} />
+      )}
+      {audio && width > EDGE_PX * 4 && (
+        <WarpMarkers clip={audio} width={width} pxPerSecond={pxPerSecond} dragging={warpDrag} onDrag={setWarpDrag} onNotice={props.onNotice} />
       )}
       {midiTakes && width > EDGE_PX * 4 && <ClipTakes clip={midiTakes} onNotice={props.onNotice} />}
     </div>

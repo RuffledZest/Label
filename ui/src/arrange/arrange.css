@@ -1906,3 +1906,59 @@
   color: color-mix(in oklab, var(--text) 65%, transparent);
   text-wrap: pretty;
 }
+
+/* Warp markers (time and pitch step 5): a line through the clip, a handle on its bottom edge.
+   Always shown (they change how the clip plays); the handle grows on hover and while dragged. */
+.clip-warp {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 0;
+  pointer-events: none;
+}
+
+.clip-warp-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -0.5px;
+  width: 1px;
+  background: rgb(255 255 255 / 0.55);
+}
+
+.clip-warp-handle {
+  position: absolute;
+  bottom: 1px;
+  left: -5px;
+  width: 10px;
+  height: 8px;
+  background: var(--text);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+  transition: transform 120ms ease-out;
+  transform-origin: 50% 100%;
+}
+
+.clip-warp-handle:hover,
+.clip-warp[data-dragging="true"] .clip-warp-handle {
+  transform: scale(1.25);
+}
+
+.clip-warp[data-dragging="true"] .clip-warp-line {
+  background: var(--text);
+}
+
+/* Keyboard focus: the triangle's clip-path would cut an outline, so the line shows it. */
+.clip-warp-handle:focus-visible { outline: none; background: var(--accent); }
+.clip-warp:has(.clip-warp-handle:focus-visible) .clip-warp-line {
+  left: -1px;
+  width: 2px;
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clip-warp-handle { transition: none; }
+}
