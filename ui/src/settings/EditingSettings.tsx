@@ -62,6 +62,19 @@ export function EditingSettings({ onError }: { onError: (message: string) => voi
         </select>
       </label>
       <p className="settings-note">Normalize (in an audio clip's menu) sets the clip's gain so its loudest moment reaches this level.</p>
+
+      <label className="settings-row settings-check">
+        <span>Tempo</span>
+        <span>
+          <input type="checkbox" checked={settings.offerTempo} onChange={(e) => change({ offerTempo: e.target.checked })} />
+          Offer an imported file's tempo
+        </span>
+      </label>
+      <p className="settings-note">
+        {settings.offerTempo
+          ? "When the first audio file goes into an empty song, Label listens for its tempo and offers to set the song to it."
+          : "Importing never offers a tempo. Clip Tempo… (in an audio clip's menu) still shows what a file sounds like."}
+      </p>
     </>
   );
 }

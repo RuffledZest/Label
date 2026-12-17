@@ -1900,6 +1900,29 @@
   background: var(--surface-1);
 }
 
+.clip-tempo-detected {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.clip-tempo-use {
+  margin-left: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-3);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .clip-tempo-use:hover {
+    background: color-mix(in srgb, var(--accent) 30%, var(--surface-3));
+  }
+}
+
 .clip-tempo-note {
   margin: 0.5rem 0 0;
   font-size: 0.75rem;

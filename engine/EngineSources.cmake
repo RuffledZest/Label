@@ -44,6 +44,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Takes.cpp
     daw/Templates.cpp
     daw/Tempo.cpp
+    daw/TempoDetection.cpp
     daw/TrackOrder.cpp
     daw/Vocals.cpp
     dsp/ChannelInput.cpp
