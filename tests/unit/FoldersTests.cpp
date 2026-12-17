@@ -251,7 +251,7 @@ TEST_CASE ("folders: saved and opened (format 11); collapsed kept; a bad folder 
     REQUIRE (layout (edit) == "Drums Group[Bass Keys] Vox Empty[]");
 
     const auto json = format::write (edit, temp.dir);
-    CHECK ((int) json["version"] == 11);
+    CHECK ((int) json["version"] >= 11); // folders came with format 11
     REQUIRE (json["tracks"].size() == 6);
     CHECK (json["tracks"][1]["kind"].toString() == "folder");
     CHECK ((int) json["tracks"][2]["folder"] == 1);

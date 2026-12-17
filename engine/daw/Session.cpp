@@ -4187,6 +4187,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
             // clip.reverse: Tracktion plays a reversed copy of the file, made in the background.
             const auto reversed = c.hasProperty ("reversed") ? (bool) c["reversed"] : ! wave->getIsReversed();
+            if (reversed != wave->getIsReversed() && cliptempo::follows (*wave) && cliptempo::bpmOf (*wave) < cliptempo::minBpmToReverse)
+                return reply (fail ("A clip that follows the tempo below " + juce::String (cliptempo::minBpmToReverse, 0)
+                                    + " BPM can't be reversed. Set its tempo higher (Clip Tempo…), or turn Follow Tempo off first."));
             beginEdit ("Reverse Clip");
             wave->setIsReversed (reversed);
             return reply (ok ({ { "reversed", wave->getIsReversed() } }));
@@ -4494,7 +4497,7 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
             if (juce::Time::getMillisecondCounter() - started > 600000)
             {
                 backToDrafts();
-                return reply (fail ("The vocals took too long to render, so the export was stopped."));
+                return reply (fail ("The vocals, or the copies of reversed or tempo-following clips, took too long to render, so the export was stopped."));
             }
 
             juce::Timer::callAfterDelay (100, [check] { (*check)(); });

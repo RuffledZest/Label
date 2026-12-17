@@ -18,7 +18,7 @@ namespace
 
     /** A mono file of 1 ms clicks every `every` seconds, `seconds` long. With `loopBeats`, it
         carries loop data (an ACID chunk) saying it is that many beats long, as loop libraries do. */
-    juce::File writeClicks (const juce::File& file, double seconds, double every, int loopBeats = 0)
+    juce::File writeClicks (const juce::File& file, double seconds, double every, int loopBeats = 0, bool oneShot = false)
     {
         juce::AudioBuffer<float> b (1, (int) (seconds * rate));
         b.clear();
@@ -32,7 +32,8 @@ namespace
                          { juce::WavAudioFormat::acidTempo, juce::String (60.0 * loopBeats / seconds) },
                          { juce::WavAudioFormat::acidNumerator, "4" },
                          { juce::WavAudioFormat::acidDenominator, "4" },
-                         { juce::WavAudioFormat::acidStretch, "1" } };
+                         { juce::WavAudioFormat::acidStretch, "1" },
+                         { juce::WavAudioFormat::acidOneShot, oneShot ? "1" : "0" } };
 
         juce::WavAudioFormat wav;
         std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
@@ -80,12 +81,12 @@ namespace
         std::unique_ptr<Project> song = Project::createUntitled (engine());
         te::WaveAudioClip* clip = nullptr;
 
-        ClickSong (double bpm, double fileSeconds, double every, int loopBeats = 0)
+        ClickSong (double bpm, double fileSeconds, double every, int loopBeats = 0, bool oneShot = false)
         {
             auto& edit = song->getEdit();
             tempo::setBpm (edit, 0, bpm);
             auto* track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
-            const auto file = writeClicks (temp.dir.getChildFile ("clicks.wav"), fileSeconds, every, loopBeats);
+            const auto file = writeClicks (temp.dir.getChildFile ("clicks.wav"), fileSeconds, every, loopBeats, oneShot);
             const tracktion::TimeRange range { {}, tracktion::TimePosition::fromSeconds (fileSeconds) };
             clip = track->insertWaveClip ("Clicks", file, { range, {} }, false).get();
             REQUIRE (clip != nullptr);
@@ -148,7 +149,61 @@ TEST_CASE ("follow tempo: on with no tempo of its own, nothing changes until the
     CHECK (s.render ({ 0.000, 1.000, 2.000, 3.000 }) == "0.000 1.000 2.000 3.000");
 
     CHECK_FALSE (cliptempo::setFollows (*s.clip, true, 500.0).isEmpty()); // out of range
+    CHECK_FALSE (cliptempo::setFollows (*s.clip, true, 25.0).isEmpty());
     CHECK (cliptempo::bpmOf (*s.clip) == doctest::Approx (120.0));
+}
+
+TEST_CASE ("follow tempo: a short hit gets exactly the tempo asked for; a library's one-shot doesn't follow")
+{
+    // A quarter-second hit (half a beat at 120): Tracktion's own setBpm would round it up to a beat.
+    ClickSong hit (120.0, 0.25, 1.0);
+    REQUIRE (cliptempo::setFollows (*hit.clip, true, 100.0).isEmpty());
+    CHECK (cliptempo::bpmOf (*hit.clip) == doctest::Approx (100.0));
+    CHECK (hit.length() == doctest::Approx (0.25 * 100.0 / 120.0));
+
+    ClickSong oneShot (100.0, 0.5, 1.0, 1, true); // loop data, but marked a one-shot
+    CHECK_FALSE (cliptempo::fileBpm (*oneShot.clip).has_value());
+    CHECK_FALSE (cliptempo::followIfLoop (*oneShot.clip));
+    CHECK (oneShot.length() == doctest::Approx (0.5));
+}
+
+TEST_CASE ("follow tempo: Normalize measures the part of the file the clip plays; an export doesn't wait on a missing file")
+{
+    // Silent for its first second, loud for its second (a 120 BPM file), in a 60 BPM song: at half
+    // speed the clip is 4 s long, and its first 2 s play the file's silent first second.
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    tempo::setBpm (edit, 0, 60.0);
+    auto* track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr).get();
+    juce::AudioBuffer<float> b (1, (int) (2 * rate));
+    b.clear();
+    for (int i = (int) rate; i < b.getNumSamples(); ++i)
+        b.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / rate));
+    const auto file = temp.dir.getChildFile ("half.wav");
+    {
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (24));
+        REQUIRE (writer != nullptr);
+        writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    }
+    const tracktion::TimeRange range { {}, tracktion::TimePosition::fromSeconds (2.0) };
+    auto* clip = track->insertWaveClip ("Half", file, { range, {} }, false).get();
+    REQUIRE (clip != nullptr);
+    playAsRecorded (*clip, range);
+    REQUIRE (cliptempo::setFollows (*clip, true, 120.0).isEmpty());
+    CHECK (clip->getPosition().getLength().inSeconds() == doctest::Approx (4.0));
+    CHECK (clipedits::peakDb (*clip).has_value()); // the whole file: its loud second too
+
+    clip->setLength (tracktion::TimeDuration::fromSeconds (2.0), true);
+    CHECK_FALSE (clipedits::peakDb (*clip).has_value()); // only the silent second: nothing to normalize
+
+    // Its file gone: no stretched copy can come, and an export doesn't wait for one.
+    REQUIRE (waitFor ([&] { return clipedits::playbackCopiesReady (edit); }, 30000));
+    clip->setLength (tracktion::TimeDuration::fromSeconds (3.0), true); // a new copy is needed
+    file.moveFileTo (temp.dir.getChildFile ("gone.wav"));
+    CHECK (waitFor ([&] { return clipedits::playbackCopiesReady (edit); }, 5000));
 }
 
 TEST_CASE ("follow tempo: a file with loop data follows when it comes in, and a saved song keeps it")

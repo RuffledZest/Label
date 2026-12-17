@@ -27,11 +27,15 @@ double bpmOf (const te::WaveAudioClip&);
 double speedOf (const te::WaveAudioClip&);
 
 /** The tempo the clip's file says it was played at (loop data, as loop libraries write it), if it
-    says. */
+    says and it's a loop (a library's one-shot hit has loop data too, and plays as recorded). */
 std::optional<double> fileBpm (const te::WaveAudioClip&);
 
-/** The range a clip's own tempo can be set to. */
-constexpr double minBpm = 20.0, maxBpm = 400.0;
+/** The range a clip's own tempo can be set to (Tracktion takes 30 to 1000). */
+constexpr double minBpm = 30.0, maxBpm = 400.0;
+
+/** Tracktion reverses a clip that follows the tempo as if its own tempo were at least 60 BPM:
+    below that, reversing it would play another stretch of its file, so it's refused. */
+constexpr double minBpmToReverse = 60.0;
 
 /** Makes the clip follow the tempo, or not. On: its own tempo is `bpm`, else the one it had, else
     its file's, else the song's where the clip starts (then nothing changes until the tempo does).

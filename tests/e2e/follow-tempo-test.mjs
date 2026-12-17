@@ -98,7 +98,12 @@ try {
     JSON.stringify({ bpm: c.bpm, length: c.length }));
   check("…and the dialog closes", (await app.evaluate(`!document.querySelector("dialog .clip-tempo-field")`)) === true);
   const refused = await app.send({ type: "clip.setFollowTempo", id, bpm: 1000 });
-  check("a tempo out of range is refused", !refused.ok && /between 20 and 400/.test(refused.error), refused.error);
+  check("a tempo out of range is refused", !refused.ok && /between 30 and 400/.test(refused.error), refused.error);
+  // Tracktion would reverse a clip that follows below 60 BPM at the wrong place in its file.
+  const slow = await app.send({ type: "clip.setFollowTempo", id, bpm: 40 });
+  const reverseSlow = await app.send({ type: "clip.reverse", id });
+  check("a clip following below 60 BPM can't be reversed, and says why", slow.ok && !reverseSlow.ok && /below 60 BPM/.test(reverseSlow.error), reverseSlow.error);
+  await app.send({ type: "edit.undo" });
 
   await app.send({ type: "edit.undo" });
   c = await clipOf(id);

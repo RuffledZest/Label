@@ -34,8 +34,10 @@ double speedOf (const te::WaveAudioClip& clip)
 
 std::optional<double> fileBpm (const te::WaveAudioClip& clip)
 {
+    // Loop data in the file itself (an ACID chunk), not a tempo Tracktion read from its name
+    // ("Kick 120bpm.wav" plays as recorded), and not a one-shot.
     const auto info = const_cast<te::WaveAudioClip&> (clip).getAudioFile().getInfo();
-    if (info.loopInfo.getNumBeats() <= 0)
+    if (! info.metadata.containsKey (juce::WavAudioFormat::acidBeats) || ! info.loopInfo.isLoopable())
         return {};
 
     const auto bpm = info.loopInfo.getBpm (info);
@@ -66,7 +68,16 @@ juce::String setFollows (te::WaveAudioClip& clip, bool on, std::optional<double>
         if (! inRange (own))
             return "A clip's tempo is between " + juce::String (minBpm, 0) + " and " + juce::String (maxBpm, 0) + " BPM.";
 
-        clip.getLoopInfo().setBpm (own, info);
+        // Its file's length in beats at that tempo (LoopInfo::setBpm refuses some tempos and rounds
+        // a short file up to a beat, which would leave the clip's length and its stretch apart).
+        const auto before = clip.getLoopInfo().getNumBeats();
+        clip.getLoopInfo().setNumBeats (own * (double) info.lengthInSamples / info.sampleRate / 60.0);
+        if (std::abs (bpmOf (clip) - own) > 0.01)
+        {
+            clip.getLoopInfo().setNumBeats (before);
+            return "The clip's tempo couldn't be set to " + juce::String (own, 2) + " BPM.";
+        }
+
         if (! following)
             clip.setAutoTempo (true);
 

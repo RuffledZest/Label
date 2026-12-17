@@ -1,4 +1,5 @@
 #include "daw/ClipEdits.h"
+#include "daw/ClipTempo.h"
 
 namespace label::clipedits
 {
@@ -107,9 +108,10 @@ std::optional<double> peakDb (te::WaveAudioClip& clip)
     if (reader == nullptr || reader->sampleRate <= 0)
         return std::nullopt;
 
-    // The part of the file the clip plays (a clip starts `offset` seconds into its file).
+    // The part of the file the clip plays (a clip starts `offset` seconds into its file; one that
+    // follows the tempo plays `speed` seconds of its file per second on the timeline).
     const auto position = clip.getPosition();
-    const auto rate = reader->sampleRate;
+    const auto rate = reader->sampleRate * cliptempo::speedOf (clip);
     const auto from = juce::jlimit ((juce::int64) 0, reader->lengthInSamples, (juce::int64) std::llround (position.getOffset().inSeconds() * rate));
     const auto count = juce::jlimit ((juce::int64) 0, reader->lengthInSamples - from, (juce::int64) std::llround (position.getLength().inSeconds() * rate));
 
@@ -144,7 +146,8 @@ bool playbackCopiesReady (te::Edit& edit)
 
     for (auto* track : te::getAudioTracks (edit))
         for (auto* clip : track->getClips())
-            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && (wave->getIsReversed() || wave->usesTimeStretchedProxy()))
+            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && (wave->getIsReversed() || wave->usesTimeStretchedProxy())
+                && wave->getOriginalFile().existsAsFile()) // a missing file gets no copy: it plays silence
                 if (const auto copy = wave->getPlaybackFile(); ! copy.getFile().existsAsFile() || renders.isProxyBeingGenerated (copy))
                     return false;
 
