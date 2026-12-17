@@ -150,10 +150,18 @@ and open a new **draft** PR into `main`. If the branch already exists with an op
      once; "Edited" is worked out just after), #156 (the window is sent only the tracks that
      changed). Also #155 (`tests/e2e/run-all.mjs`: a suite that ends without reporting a failure
      still counts as failed).
-   - Open PR, 17 Dec 2026 (mention as open): #157 (the state's JSON text written by Label's own
-     writer).
+   - Merged 17 Dec 2026: #157 (the state's JSON text written by Label's own writer), #158
+     (switching MIDI takes with a dense controller lane takes seconds, not minutes), #159
+     (`docs/plan-time.md`, the plan for the time and pitch stage, the one after mixing; the owner
+     took its defaults: Signalsmith Stretch as the stretcher, Follow tempo off unless a file
+     carries loop data, pitch correction in the Vocal Editor's view, ARA2 as a written finding).
+   - Open PRs, 17 Dec 2026 (mention as open): #160 (a refresh describes only the tracks an edit
+     touched), #161 (the end-to-end tests wait for Label's window after starting it), #162 (the
+     Pitch Shift effect shifts: time and pitch step 1), #163 (draft: audio clips can follow the
+     song's tempo, time and pitch step 2).
    Also set the brief's current milestone line to "Vocal Pro, playing in from a MIDI keyboard, and
-   arranging and editing merged; mixing merged (steps 1-9); M7 done apart from macOS".
+   arranging and editing merged; mixing merged (steps 1-9); time and pitch planned (docs/plan-time.md);
+   M7 done apart from macOS".
    Done when: the heading date reads 17 Dec 2026 and nothing outside §3 changed.
 
 ## Off-limits
