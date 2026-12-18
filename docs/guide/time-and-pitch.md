@@ -27,10 +27,11 @@ Turn Follow Tempo off to play the file as recorded again.
 Hold **Ctrl** and drag a clip's left or right edge. The clip plays the same part of its file
 over the new length, faster or slower, at the same pitch.
 
-- Speed goes from 25% to 400%; the drag stops at those limits.
+- On a clip that doesn't follow the tempo, speed goes from 25% to 400%; the drag stops at those
+  limits.
 - The drag snaps like a trim. Hold **Alt** as well while dragging for no snapping.
 - On a clip that follows the tempo, stretching gives it a new tempo of its own instead (twice as
-  long plays at twice the tempo).
+  long plays at twice the tempo). There the drag stops when that tempo reaches 30 or 400 BPM.
 - Ctrl+click without dragging still adds the clip to the selection or takes it out.
 
 ## Change pitch and speed
@@ -42,6 +43,7 @@ Choose **Pitch and Speed…** in the clip's menu:
 - **Speed**: in %. A speed change keeps the pitch. It's off for a clip that follows the tempo,
   since its speed comes from the tempo there.
 - **Quality**: **Best**, or **Faster (less CPU)** for songs with many stretched clips.
+
 **Apply** makes the change in one undo step. **Reset** puts pitch and speed back to the
 original straight away.
 
