@@ -11,6 +11,52 @@
   (Best, or Faster for many stretched clips). A badge on the clip shows its speed and pitch.
   A clip that follows the song's tempo gets a new tempo of its own when stretched. Songs with
   stretched or pitched clips need this version of Label to open.
+- **Audio clips can follow the song's tempo**: Follow Tempo in a clip's ▾ menu makes it play
+  faster or slower so its beats stay on the song's beats, and it keeps up when the tempo changes.
+  Clip Tempo… sets the tempo the file was played at (the dialog mentions the file's own tempo when
+  it has one). A badge shows the clip's tempo while it follows. Loops from a loop library (an ACID
+  chunk) follow at their own tempo when imported; other files play as recorded, as before. Songs
+  with clips that follow the tempo need this version of Label to open.
+- **Pitch Shift works**: the effect passed sound through unchanged. It now shifts the pitch, in
+  new songs and in songs saved with it.
+- **Faster edits in big songs**: in a 200-track song an edit took over a second to show; it now
+  shows in under half a second. The window gets only the tracks an edit changed, and "Edited" in
+  a big song can appear a moment after the edit.
+- **Automate VST3 and CLAP plugins**: a plugin's controls get automation lanes like Label's own
+  effects. The lane menu offers the control last moved in the plugin's window, so move it there
+  first; touch, latch and write record those moves, and the curves play on time.
+- **Freeze a track** (Freeze Track in the track menu): Label renders the track's clips through its
+  instrument or voice and effects in the background, then plays that file, so its plugins stop
+  using the CPU. Its fader, pan, sends, mute and solo still work. A snowflake by the track's name
+  unfreezes it. While a track is frozen its clips and effects can't be edited, and tempo, time
+  signature and section changes are refused until it's unfrozen.
+- **Sidechain keys**: the Compressor and the Gate can listen to another track or bus (Key in the
+  effect's editor), to duck a bass under the kick or open a pad with each kick. Tracks that would
+  feed back into their own key aren't offered.
+- **Exports without a click at the start**: an export, stem or bounce with an effect that adds
+  latency (the Limiter, many plugins) started late and jumped with a click about 10 ms in. It now
+  starts in time.
+- **Gate, De-esser and Saturation**: three new effects in + Effect, with automation, presets and
+  A/B like the others.
+- **Bounce in Place** (in a track's colour-bar menu): renders the track to a new audio track right
+  below it, with the same fader, pan and sends, so the mix sounds the same. The original is muted
+  and kept. One undo step.
+- **VCA folders, and faders that move together**: a folder can be a VCA (its strip's VCA button):
+  its fader moves its tracks' faders instead of summing their sound, so their sends follow. In the
+  mixer, Ctrl+click strip names (Cmd on a Mac) to select several; dragging one of their faders
+  moves the others by as much.
+- **Chorus and Phaser**: two new effects in + Effect, with automation, presets and A/B.
+- **Effect presets and A/B compare**: a bar at the top of an effect's editor saves and loads
+  presets for any effect, built-in or VST3/CLAP, and A/B switches between two versions of its
+  settings. For a plugin with its own window, the ⋯ menu opens the bar.
+- **Move effects in the mixer**: drag an effect's slot to another place, or onto another track or
+  bus (hold Alt on release to copy it). Alt+Up/Down moves a focused effect. One undo step each.
+- **Loudness on the master strip**: integrated loudness (LUFS) while you play, with momentary,
+  short-term and true peak. True peak turns red above -1 dBTP. Starting from the top, or clicking
+  the readout, starts it again.
+- **Input trim, phase invert and pre-fader sends**: each strip has a trim knob (±24 dB, before the
+  effects, with its own automation lane) and a Ø button that flips the track's polarity, and each
+  send has a Pre switch so the fader doesn't change what it sends.
 - **Ripple, nudge and slip**: a Ripple switch in the transport bar. With it on, moving a clip,
   trimming its end, or deleting or cutting it moves what comes after it on that track (other
   tracks stay put), all in one undo step; it's saved with the song. The arrow keys nudge the
