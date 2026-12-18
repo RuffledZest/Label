@@ -74,6 +74,51 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     "High quality" mode) before relying on it.
   - A press inside a clip's dialog (Clip Tempo… since step 2) went to the clip under it, which
     captured the pointer, so the dialog's buttons missed mouse clicks; fixed with this step.
+- **Step 5** (in progress): warp markers.
+  - **Finding (Tracktion as bundled, Dec 2026):** its warp markers don't work as they are, on any
+    of its three playback paths. Measured with a click every 0.5 s and the file's 1.0 s pinned to
+    1.5 s on the clip (`tests/unit/WarpMarkerTests.cpp`, "warp probe"):
+    1. A clip that doesn't follow the tempo ignores the markers (the real-time node for it is
+       built without the warp map).
+    2. A clip that follows the tempo, played in real time, warps, but each speed change lands
+       about 100 ms late (the stretcher's buffer): clicks 50 ms early before the marker, 16 ms
+       late after it.
+    3. The rendered copy (Tracktion's default for a stretched clip) is made once when warp time is
+       turned on and not again when markers are added, removed or moved; with warp time on it also
+       runs 0.25% fast (a 4 s clip 9 ms short). Adding or removing a marker doesn't mark the clip
+       changed at all (only moving one does).
+  - **Decision:** fix Tracktion's real-time warp in a patch rather than render warped copies in
+    Label: markers stay in Tracktion's saved state with undo, and a drag is heard at once. Warped
+    clips follow the tempo and play in real time (the paths Tracktion warps on). Patch 0007
+    (`patches/README.md`): the speed for each chunk going into the stretcher is aimed at where it
+    will come out, the stretcher's output latency ahead (aiming at its whole latency, or none, put
+    clicks tens of milliseconds off: the change plays after the output latency only). Clicks now
+    land within 1 ms of the markers, three markers in a row and from a trimmed start included;
+    a tone keeps its pitch. Worth offering upstream (asking first).
+  - **Finding:** Tracktion's real-time stretch was off whenever a clip didn't play at speed 1,
+    warp or not: a clip following the tempo started 94 ms early at half speed, 47 ms late at
+    double (210 ms off from a trimmed start). Its reader primed at speed 1 and took the clip's
+    speed a stretcher's latency later. Clips normally play Tracktion's rendered copy, so nobody
+    heard it; warped clips play in real time. Patch 0007 now gives that reader a map from output
+    frames to source frames (the speed, or the warp), so both land within 1 ms.
+  - **Built:** `daw/WarpMarkers` (add where it plays now, move between neighbours within
+    0.25x-4x, remove, clear, restore), format 14 (`warp` on audio clips), command `clip.warp`.
+    The first marker turns Follow Tempo on at the own tempo that keeps the clip's speed; Play as
+    Recorded drops the markers; a warped clip can't be reversed. On the clip: a line and a handle
+    per marker (drag, arrow keys, double-click or Delete removes); double-clicking the waveform
+    of a clip that follows the tempo adds one (on one that doesn't, it says to turn Follow Tempo
+    on, rather than turn it on by a slip); the clip menu's Remove Warp Markers.
+  - **Found in review, fixed:** Tracktion makes a clip's warp state through the undo manager the
+    first time it is asked for and keeps its manager for the clip's life, so undoing the first
+    marker left the manager holding state no longer in the clip (Label now makes that state
+    outside the undo history). A song opened while a warped clip's file was missing dropped its
+    markers, and the next save lost them (now kept and saved as they were). A tempo step inside
+    a clip playing in real time skipped audibly (patch 0007 now catches up over twice the
+    stretcher's latency). Restore leaves out markers that would play a stretch past 0.25x-4x.
+  - **Known, later:** a warped clip runs two stretchers (its warp and the tempo), twice the CPU
+    and more smearing on hits than one; handles and double-clicks map with the clip's speed at
+    its start, so with tempo changes inside a clip they are a little off. Detected transients as
+    faint marks to click into markers come next.
 
 - **Step 4**: tempo detection (`daw/TempoDetection`: Tracktion's TempoDetect, i.e. SoundTouch's
   BPMDetect, on Session's own thread, once per file contents). The first audio file put into an

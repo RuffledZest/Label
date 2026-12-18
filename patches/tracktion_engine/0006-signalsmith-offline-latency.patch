@@ -1,8 +1,16 @@
 diff --git a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
-index 26fd3d15d2e..af66eab7da7 100644
+index 26fd3d15d2e..20418f90c32 100644
 --- a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
 +++ b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
-@@ -907,7 +907,8 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+@@ -87,6 +87,7 @@ struct TimeStretcher::Stretcher
+     virtual int processData (const float* const* inChannels, int numSamples, float* const* outChannels) = 0;
+     virtual int flush (float* const* outChannels) = 0;
+     virtual int getLatencySamples() const { return 0; }
++    virtual int getOutputLatencySamples() const { return getLatencySamples() / 2; }
+ };
+ 
+ //==============================================================================
+@@ -907,7 +908,8 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
      SignalsmithStretcher (double sourceSampleRate, int samplesPerBlock, int numChannels_,
                            TimeStretcher::Mode mode, bool realtime)
          : numChannels (numChannels_),
@@ -12,7 +20,7 @@ index 26fd3d15d2e..af66eab7da7 100644
      {
          CRASH_TRACER
  
-@@ -925,6 +926,8 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+@@ -925,6 +927,8 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
      {
          stretch.reset();
          hasDoneFinalBlock = false;
@@ -21,7 +29,7 @@ index 26fd3d15d2e..af66eab7da7 100644
      }
  
      bool setSpeedAndPitch (float speedRatio_, float semitonesUp) override
-@@ -936,18 +939,40 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+@@ -936,18 +940,40 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
  
      int getFramesNeeded() const override
      {
@@ -64,12 +72,17 @@ index 26fd3d15d2e..af66eab7da7 100644
          return samplesPerOutputBuffer;
      }
  
-@@ -963,15 +988,30 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+@@ -963,15 +989,35 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
  
      int getLatencySamples() const override
      {
 -        return stretch.inputLatency() + stretch.outputLatency();
 +        return primeOnFirstBlock ? 0 : stretch.inputLatency() + stretch.outputLatency();
++    }
++
++    int getOutputLatencySamples() const override
++    {
++        return primeOnFirstBlock ? 0 : stretch.outputLatency();
      }
  
  private:
@@ -96,3 +109,31 @@ index 26fd3d15d2e..af66eab7da7 100644
  
      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SignalsmithStretcher)
  };
+@@ -1383,6 +1429,11 @@ int TimeStretcher::getLatencySamples() const
+     return stretcher ? stretcher->getLatencySamples() : 0;
+ }
+ 
++int TimeStretcher::getOutputLatencySamples() const
++{
++    return stretcher ? stretcher->getOutputLatencySamples() : 0;
++}
++
+ int TimeStretcher::getLatencySamplesForMode (Mode mode, double sampleRate, bool realtime)
+ {
+     TimeStretcher temp;
+diff --git a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.h b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.h
+index ae18046910c..0bb611db227 100644
+--- a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.h
++++ b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.h
+@@ -184,6 +184,11 @@ public:
+     */
+     int getLatencySamples() const;
+ 
++    /** Returns the part of getLatencySamples() on the output side: a speed set now first plays
++        this many output frames later. For stretchers that don't say, half the latency.
++    */
++    int getOutputLatencySamples() const;
++
+     /** Returns the latency for a given mode and sample rate without creating a full stretcher.
+         Useful for reporting latency to the graph before the stretcher is initialised.
+     */

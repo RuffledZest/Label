@@ -47,6 +47,7 @@ set(LABEL_ENGINE_SOURCES
     daw/TempoDetection.cpp
     daw/TrackOrder.cpp
     daw/Vocals.cpp
+    daw/WarpMarkers.cpp
     dsp/ChannelInput.cpp
     dsp/Dynamics.cpp
     dsp/Limiter.cpp

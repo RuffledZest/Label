@@ -1,0 +1,373 @@
+diff --git a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
+index b3d28529357..48ce4286a5b 100644
+--- a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
++++ b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
+@@ -2668,6 +2668,10 @@ void AudioClipBase::valueTreePropertyChanged (juce::ValueTree& tree, const juce:
+ 
+ void AudioClipBase::valueTreeChildAdded (juce::ValueTree& parentState, juce::ValueTree& child)
+ {
++    // A warp marker added or removed changes what the clip plays, as moving one does.
++    if (child.hasType (IDs::WARPMARKER))
++        changed();
++
+     if (parentState == state)
+     {
+         if (child.hasType (IDs::PLUGIN))
+@@ -2691,6 +2695,9 @@ void AudioClipBase::valueTreeChildAdded (juce::ValueTree& parentState, juce::Val
+ 
+ void AudioClipBase::valueTreeChildRemoved (juce::ValueTree& parentState, juce::ValueTree& child, int oldIndex)
+ {
++    if (child.hasType (IDs::WARPMARKER))
++        changed();
++
+     if (parentState == state)
+     {
+         if (child.hasType (IDs::PLUGIN))
+diff --git a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h
+index 45733adbab4..55ad316054c 100644
+--- a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h
++++ b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h
+@@ -544,7 +544,8 @@ public:
+     void setUsesProxy (bool canUseProxy) noexcept;
+ 
+     /** Retuns true if this clip can use a proxy file. */
+-    bool canUseProxy() const noexcept               { return proxyAllowed && edit.canRenderProxies(); }
++    /** A clip with warp time on plays in real time: the rendered proxy ignores warp markers. */
++    bool canUseProxy() const noexcept               { return proxyAllowed && edit.canRenderProxies() && ! warpTime.get(); }
+ 
+     /** Retuns true if this clip use a proxy file due to timestretching.
+         This can be because auto-tempo, auto-pitch or a pitch change has been set.
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+index 1993f02782b..3a230411a4f 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+@@ -602,35 +602,23 @@ public:
+         timeStretcher.initialise (source->getSampleRate(), chunkSize, numChannels,
+                                   mode, elastiqueProOptions, true);
+         latencySamples = timeStretcher.getLatencySamples();
++        outputLatency = timeStretcher.getOutputLatencySamples();
+         inputFifo.setSize (numChannels, timeStretcher.getMaxFramesNeeded() + 1);
+-        outputFifo.setSize (numChannels, timeStretcher.getMaxFramesNeeded() + 1);
+-
+-        source->setPosition (getReadPosition());
+-        timeStretcher.reset();
+-        setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
+-        inputFifo.reset();
+-        outputFifo.reset();
+-        primeStretcher();
++        outputFifo.setSize (numChannels, timeStretcher.getMaxFramesNeeded() + outputLatency + 8192);
++        jumpTo (0);
+     }
+ 
+     SampleCount getPosition() override
+     {
+-        return getReadPosition();
++        return (SampleCount) std::llround (sourceAt ((double) outputRead));
+     }
+ 
+     void setPosition (SampleCount t) override
+     {
+-        if (std::abs (t - getReadPosition()) <= 10)
++        if (std::abs (t - getPosition()) <= 10)
+             return;
+ 
+-        readPosition = (double) t;
+-
+-        source->setPosition (t);
+-        timeStretcher.reset();
+-        setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
+-        inputFifo.reset();
+-        outputFifo.reset();
+-        primeStretcher();
++        jumpTo (t);
+     }
+ 
+     void setPosition (TimePosition t) override
+@@ -642,13 +630,46 @@ public:
+     {
+     }
+ 
++    /** Plays on from source frame `t`, at the speed set. */
++    void jumpTo (SampleCount t)
++    {
++        mapping = nullptr;
++        baseIndex = 0.0;
++        baseSource = (double) t;
++        restart();
++    }
++
++    /** Gives the source frame for output frame `i` since a jump, from `context`. */
++    using SourceMap = double (*) (const void* context, SampleCount i);
++
++    /** Plays output frame `i` from here on (0 = the next one read) from source frame
++        `map (context, i)`: a warp. The map holds until the next jump. A plain function and
++        context, so a jump on the audio thread never allocates. */
++    void jumpToMapped (SourceMap map, const void* context)
++    {
++        mapping = map;
++        mappingContext = context;
++        restart();
++    }
++
++    /** The speed applies from the next frame read on. */
+     void setSpeed (double speedRatio) override
+     {
+         if (playbackSpeedRatio == speedRatio)
+             return;
+ 
++        if (mapping == nullptr)
++        {
++            baseSource = sourceAt ((double) outputRead);
++            baseIndex = (double) outputRead;
++        }
++
+         playbackSpeedRatio = speedRatio;
+-        setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
++
++        // Nothing played since the jump (a node sets its speed on its first block): start
++        // again at this speed, so the first frames don't play at the old one.
++        if (outputRead == 0 && mapping == nullptr)
++            restart();
+     }
+ 
+     void setPitch (double semitones) override
+@@ -657,58 +678,120 @@ public:
+             return;
+ 
+         semitonesShift = semitones;
+-        setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
+-    }
+-
+-    void setSpeedAndPitch (double speedRatio, double semitones)
+-    {
+-        playbackSpeedRatio = speedRatio;
+-        semitonesShift = semitones;
+-
+-        [[ maybe_unused ]] const bool ok = timeStretcher.setSpeedAndPitch ((float) (1.0 / speedRatio), (float) semitonesShift);
+-        assert (ok);
++        applyStretcherSpeed (stretcherSpeed);
+     }
+ 
+     bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
+     {
+         assert (numChannels == (int) destBuffer.getNumChannels());
+-        const auto numFramesToDo = destBuffer.getNumFrames();
+-
+-        for (;;)
+-        {
+-            // If there are enough output samples in the fifo, read them out
+-            if (outputFifo.getNumReady() >= int (numFramesToDo))
+-            {
+-                auto destAudioBuffer = toAudioBuffer (destBuffer);
+-                outputFifo.read (destAudioBuffer, 0);
+-                break;
+-            }
++        const auto numFramesToDo = (int) destBuffer.getNumFrames();
+ 
++        while (outputFifo.getNumReady() < numFramesToDo)
+             if (! feedAndProcess())
+                 return false;
+-        }
+-
+-        readPosition += numFramesToDo * playbackSpeedRatio;
+ 
++        auto destAudioBuffer = toAudioBuffer (destBuffer);
++        outputFifo.read (destAudioBuffer, 0);
++        outputRead += numFramesToDo;
+         return true;
+     }
+ 
+     static constexpr int chunkSize = 256;
+     const int numChannels;
+-    int latencySamples = 0;
++    int latencySamples = 0, outputLatency = 0;
+     TimeStretcher timeStretcher;
+     AudioFifo inputFifo { numChannels, chunkSize }, outputFifo { numChannels, chunkSize };
+-    double playbackSpeedRatio = 1.0, semitonesShift = 0.0, readPosition = 0.0;
+ 
+-    SampleCount getReadPosition() const
++private:
++    double playbackSpeedRatio = 1.0, semitonesShift = 0.0, stretcherSpeed = 1.0;
++
++    // Where each output frame comes from. Output frames are counted from the last jump (0 = the
++    // first one read after it); `sourceAt` gives the source frame for one, from the speed set
++    // (`baseSource` at `baseIndex`, then `playbackSpeedRatio` per frame) or from a warp's map.
++    SourceMap mapping = nullptr;
++    const void* mappingContext = nullptr;
++    double baseIndex = 0.0, baseSource = 0.0;
++    SampleCount outputRead = 0;
++
++    // The stretcher plays a speed set for a chunk going in `outputLatency` output frames later
++    // (measured with Signalsmith: aiming at its whole latency, or none, put clicks tens of
++    // milliseconds off). So each chunk's speed is aimed at where it will come out, counting the
++    // frames made and fed since the jump (`outputMade`, `sourceFed`), and rounding never adds up.
++    // The frames the stretcher makes are counted from `outputLatency` frames before the first
++    // one read: those, primed at speed 1 from `primedFrom`, are dropped at the jump.
++    SampleCount outputMade = 0;
++    double sourceFed = 0.0, primedFrom = 0.0;
++    bool priming = false;
++
++    double sourceAt (double i) const
+     {
+-        return static_cast<SampleCount> (readPosition + 0.5);
++        if (mapping != nullptr)
++            return mapping (mappingContext, (SampleCount) std::llround (i));
++
++        return baseSource + playbackSpeedRatio * (i - baseIndex);
++    }
++
++    /** The source frame for the stretcher's made frame `j` (counted as `outputMade` is). */
++    double sourceForMade (double j) const
++    {
++        return j < outputLatency ? primedFrom + j : sourceAt (j - outputLatency);
++    }
++
++    void applyStretcherSpeed (double speed)
++    {
++        stretcherSpeed = speed;
++        [[ maybe_unused ]] const bool ok = timeStretcher.setSpeedAndPitch ((float) (1.0 / speed), (float) semitonesShift);
++        assert (ok);
++    }
++
++    void restart()
++    {
++        outputRead = 0;
++        timeStretcher.reset();
++        inputFifo.reset();
++        outputFifo.reset();
++
++        // Primed at speed 1 from `outputLatency` frames before the first frame to play, so the
++        // speed chosen for the first chunk arrives just as that frame comes out.
++        primedFrom = sourceAt (0.0) - outputLatency;
++        applyStretcherSpeed (1.0);
++        primeStretcher ((SampleCount) std::llround (primedFrom));
++        outputMade = outputFifo.getNumReady();
++        sourceFed = primedFrom + (double) outputMade + outputLatency;
++
++        // Drop the frames before the first one to play.
++        for (int dropped = 0; dropped < outputLatency;)
++        {
++            if (outputFifo.getNumReady() == 0 && ! feedAndProcess())
++                break;
++
++            const auto n = std::min (outputLatency - dropped, outputFifo.getNumReady());
++            AudioScratchBuffer discard (numChannels, std::max (1, n));
++            outputFifo.read (discard.buffer, 0, n);
++            dropped += n;
++        }
+     }
+ 
+     // Reads source audio, feeds it to the stretcher, and produces output into the FIFO
+     bool feedAndProcess()
+     {
++        if (! priming)
++        {
++            // The map's own speed over this chunk, plus a share of how far the frames fed are
++            // behind it or ahead. Made up in one chunk, a sudden change of speed (a tempo step:
++            // the stretcher still holds about `outputLatency` frames at the old speed) skipped
++            // or stalled for tens of milliseconds; spread over twice the latency it glides.
++            // A warp's own changes of speed are in the slope, ahead of time: nothing to make up.
++            const auto aim = (double) (outputMade + outputLatency + chunkSize);
++            const auto wanted = sourceForMade (aim);
++            const auto slope = (wanted - sourceForMade (aim - chunkSize)) / chunkSize;
++            const auto behind = wanted - (sourceFed + slope * chunkSize);
++            const auto spread = (double) std::max (chunkSize, 2 * outputLatency);
++            applyStretcherSpeed (std::clamp (slope + behind / spread, 0.05, 20.0));
++        }
++
+         const auto numThisTime = timeStretcher.getFramesNeeded();
++        const auto outputBefore = outputFifo.getNumReady();
+ 
+         if (numThisTime > 0)
+         {
+@@ -728,25 +811,35 @@ public:
+         assert (outputFifo.getFreeSpace() >= chunkSize);
+         timeStretcher.processData (inputFifo, numThisTime, outputFifo);
+ 
++        if (! priming)
++        {
++            sourceFed += numThisTime;
++            outputMade += outputFifo.getNumReady() - outputBefore;
++        }
++
+         return true;
+     }
+ 
+     // Pre-feeds real audio into the stretcher and discards the initial output
+-    // to handle the stretcher's startup latency locally
+-    void primeStretcher()
++    // to handle the stretcher's startup latency locally, so the next output frame is `position`
++    void primeStretcher (SampleCount position)
+     {
+         if (latencySamples <= 0)
++        {
++            source->setPosition (std::max (SampleCount (0), position));
+             return;
++        }
++
++        const juce::ScopedValueSetter<bool> primingNow (priming, true);
+ 
+         // Back up the source to provide real audio context for the warmup
+-        const auto position = static_cast<SampleCount> (readPosition);
+         const auto backupPos = std::max (SampleCount (0), position - latencySamples);
+         source->setPosition (backupPos);
+ 
+         // The stretcher's output lags its input by latencySamples so to line the next
+-        // output frame up with readPosition, the frames between backupPos and
+-        // readPosition have to be discarded as well as the latency region itself
+-        const auto numToDiscard = static_cast<int> (position - backupPos) + latencySamples;
++        // output frame up with position, the frames between backupPos and
++        // position have to be discarded as well as the latency region itself
++        const auto numToDiscard = std::max (0, static_cast<int> (position - backupPos) + latencySamples);
+         int outputDiscarded = 0;
+ 
+         while (outputDiscarded < numToDiscard)
+@@ -1010,6 +1103,7 @@ public:
+         : SingleInputAudioReader (std::make_unique<TimeStretchReader> (std::move (input), mode, options)),
+           reader (static_cast<TimeStretchReader*> (source.get())), map (std::move (warpMap))
+     {
++        setSourcePosition (0);
+     }
+ 
+     SampleCount getPosition() override
+@@ -1033,12 +1127,7 @@ public:
+ 
+     bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
+     {
+-        const auto unwarpedStartTime = TimePosition::fromSamples (readPosition, getSampleRate());
+-        const auto ratio = warpTime (map, unwarpedStartTime).stretchRatio;
+-
+-        reader->setSpeed (ratio);
+         readPosition += (SampleCount) destBuffer.getNumFrames();
+-
+         return reader->readSamples (destBuffer);
+     }
+ 
+@@ -1047,13 +1136,22 @@ private:
+     WarpMap map;
+     SampleCount readPosition = 0;
+ 
++    SampleCount jumpedFrom = 0;
++    double jumpedRate = 44100.0;
++
++    // The stretcher plays each frame from the source frame the map gives it (it sets the speed
++    // chunk by chunk, aimed at where each comes out), until the next jump.
+     void setSourcePosition (SampleCount pos)
+     {
+-        const auto sampleRate = getSampleRate();
+-        const auto sourceTime = TimePosition::fromSamples (pos, sampleRate);
+-        const auto warpedTime = warpTime (map, sourceTime).position;
+-        const auto warpedSamplePos = toSamples (warpedTime, sampleRate);
+-        source->setPosition (warpedSamplePos);
++        jumpedFrom = pos;
++        jumpedRate = getSampleRate();
++        reader->jumpToMapped (&WarpReader::sourceFrame, this);
++    }
++
++    static double sourceFrame (const void* context, SampleCount i)
++    {
++        auto& self = *static_cast<const WarpReader*> (context);
++        return warpTime (self.map, TimePosition::fromSamples (self.jumpedFrom + i, self.jumpedRate)).position.inSeconds() * self.jumpedRate;
+     }
+ };
+ 
