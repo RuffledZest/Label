@@ -1,0 +1,89 @@
+# Time and pitch
+
+How to make an audio clip play in time with your song, stretch it, change its pitch, and find
+the tempo of a file you import. Everything here is in an audio clip's menu (the ▾ on the clip)
+unless it says otherwise.
+
+## Make a clip follow the song's tempo
+
+1. Open the clip's menu and choose **Follow Tempo**.
+2. Choose **Clip Tempo…** and type the tempo the file was played at, in BPM. Then press
+   **Follow at This Tempo** (or Enter).
+
+The clip now plays faster or slower so its beats land on the song's beats, at the same pitch,
+and it stretches again whenever the song's tempo changes. Its length changes to fit.
+
+- If you turn Follow Tempo on without giving a tempo, the clip uses the song's tempo where it
+  starts, so nothing changes until the song's tempo does.
+- If the file carries loop data that says its tempo (as loop libraries write), the clip follows
+  at that tempo as soon as you import it, and Clip Tempo… mentions the file's own tempo.
+- Other files play as recorded until you turn Follow Tempo on.
+- While a clip follows, a badge on it shows its own tempo.
+
+Turn Follow Tempo off to play the file as recorded again.
+
+## Stretch a clip
+
+Hold **Ctrl** and drag a clip's left or right edge. The clip plays the same part of its file
+over the new length, faster or slower, at the same pitch.
+
+- On a clip that doesn't follow the tempo, speed goes from 25% to 400%; the drag stops at those
+  limits.
+- The drag snaps like a trim. Hold **Alt** as well while dragging for no snapping.
+- On a clip that follows the tempo, stretching gives it a new tempo of its own instead (twice as
+  long plays at twice the tempo). There the drag stops when that tempo reaches 30 or 400 BPM.
+- Ctrl+click without dragging still adds the clip to the selection or takes it out.
+
+## Change pitch and speed
+
+Choose **Pitch and Speed…** in the clip's menu:
+
+- **Pitch**: whole semitones, up to 24 either way. **Fine**: cents, -99 to 99. A pitch change
+  keeps the clip's length.
+- **Speed**: in %. A speed change keeps the pitch. It's off for a clip that follows the tempo,
+  since its speed comes from the tempo there.
+- **Quality**: **Best**, or **Faster (less CPU)** for songs with many stretched clips.
+
+**Apply** makes the change in one undo step. **Reset** puts pitch and speed back to the
+original straight away.
+
+The badge on a clip shows its speed when it isn't 100% (or its own tempo when it follows), and
+its pitch change, such as "+3 st" or "+3 st 50 c". Point at the badge for a description.
+
+## Find a file's tempo
+
+- **When you import:** put an audio file into an empty song and Label listens for its tempo in
+  the background. If it differs from the song's, the status bar says "<file> sounds like 120 BPM"
+  with **Set Song to 120 BPM** (one undo step) and a close button (**Not now**). A detected tempo
+  is only offered, never applied by itself.
+- **In Clip Tempo…:** the dialog says what the file sounds like, with **Use** to put that tempo
+  in the field.
+- **When the guess is a multiple:** a detector often hears half, double or two thirds of the
+  real tempo. The **÷2**, **×2**, **×2/3** and **×3/2** buttons next to a detected tempo change
+  it: in the status-bar offer they change what Set Song sets (the song is untouched until you
+  press it), and in Clip Tempo… they step the tempo in the field. A step that would leave the
+  allowed range is off.
+- **To stop the offers:** open **Audio Settings…** (Ctrl+,), go to **Editing**, and turn off
+  **Offer an imported file's tempo**.
+
+## Pin moments with warp markers
+
+On a clip that follows the tempo, double-click its waveform to add a warp marker there. A marker
+pins that moment of the file (a hit, a beat) to a point in the clip; between markers the file
+plays faster or slower, at the same pitch.
+
+- Drag a marker's handle on the clip's bottom edge to move where that moment plays (hold **Alt**
+  for no snapping). The waveform redraws as you drag.
+- With a marker focused, the arrow keys move it 10 ms (with **Shift**, 100 ms).
+- Double-click a marker or press **Delete** to remove it. **Remove Warp Markers** in the clip's
+  menu removes them all.
+- A marker moves only between its neighbours, so no part plays faster than 4x or slower than
+  0.25x.
+
+On a clip that doesn't follow the tempo, double-clicking the waveform tells you to turn on
+Follow Tempo first.
+
+## Opening songs in older versions
+
+Songs with clips that follow the tempo, stretched or pitched clips, or warp markers need this
+version of Label to open.
