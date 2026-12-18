@@ -85,6 +85,7 @@ const map = [
   [/ui\/src\/mixer/, ["folders-test"]],
   [/engine\/daw\/Ripple|ui\/src\/arrange\/(Clip|nudge|Arrange)|ui\/src\/transport\/TransportBar/, ["ripple-test"]],
   [/ui\/src\/arrange\/EmptySong/, ["empty-track-test"]],
+  [/ui\/src\/arrange\/(TempoSteps|tempoMultiples)/, ["tempo-detect-test"]],
   [/engine\/daw\/Takes|ui\/src\/takes|ui\/src\/state\/takes/, ["takes-test"]],
   [/engine\/daw\/Recording|ui\/src\/arrange\/LiveTake/, ["record-test", "takes-test"]],
   [/engine\/daw\/Automation|ui\/src\/automation/, ["automation-test", "folders-test"]],

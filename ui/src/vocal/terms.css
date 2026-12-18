@@ -231,3 +231,51 @@
   line-height: 1.5;
 }
 
+
+/* ÷2, ×2, ×2/3, ×3/2 next to a detected tempo (TempoSteps): quiet, like the offer's own button. */
+.tempo-steps {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+.tempo-step {
+  height: 18px;
+  padding: 0 0.375rem;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .tempo-step:hover:not(:disabled) {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+}
+
+.tempo-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* A narrow window: the offer's name and tempo keep the room, the steps go. */
+@media (max-width: 900px) {
+  .tempo-offer .tempo-steps {
+    display: none;
+  }
+}
+
+.clip-tempo-field + .tempo-steps {
+  margin-top: 0.375rem;
+}
+
+.clip-tempo-field + .tempo-steps .tempo-step {
+  height: 22px;
+  background: var(--surface-3);
+}

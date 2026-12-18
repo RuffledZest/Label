@@ -5,6 +5,7 @@ import { Dialog } from "../components/Dialog";
 import { Menu, type MenuItem } from "../components/Menu";
 import { clampGain, fadeGain, formatDb, MAX_GAIN, MIN_GAIN } from "./fades";
 import { formatDetected } from "./TempoOffer";
+import { TempoSteps } from "./TempoSteps";
 
 const CURVES: { value: FadeCurve; label: string }[] = [
   { value: "linear", label: "Linear" },
@@ -313,7 +314,17 @@ function formatBpm(bpm: number) {
 /** The clip's own tempo: the one its file was played at. Setting it makes the clip follow the song's tempo. */
 function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; onClose: () => void; onNotice?: (message: string) => void }) {
   const [text, setText] = useState(formatBpm(clip.bpm));
+  // The tempo in the field unrounded, after "Use" or a ÷2/×2/... step (so steps chain exactly);
+  // null once typed over.
+  const [exact, setExact] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const typed = parseFloat(text.replace(",", "."));
+  const fieldBpm = exact ?? (Number.isFinite(typed) ? typed : null);
+  const choose = (bpm: number) => {
+    setExact(bpm);
+    setText(formatDetected(bpm));
+    setError(null);
+  };
   // What the file sounds like (time and pitch step 4), worked out in the background: undefined
   // while listening, null when no steady beat was found.
   const [detected, setDetected] = useState<number | null | undefined>(undefined);
@@ -335,8 +346,8 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
   }, [clip.id]);
 
   const apply = async () => {
-    const bpm = parseFloat(text.replace(",", "."));
-    if (!Number.isFinite(bpm)) return setError("Type a tempo in BPM, like 120.");
+    const bpm = fieldBpm;
+    if (bpm === null) return setError("Type a tempo in BPM, like 120.");
     const reply = await send({ type: "clip.setFollowTempo", id: clip.id, bpm });
     if (!reply.ok) return setError(reply.error);
     onNotice?.(`${clip.name} follows the song's tempo, played at ${formatBpm(reply.bpm)} BPM.`);
@@ -360,6 +371,7 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
           value={text}
           onChange={(e) => {
             setText(e.target.value);
+            setExact(null);
             setError(null);
           }}
           onKeyDown={(e) => {
@@ -368,6 +380,7 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
           }}
         />
       </label>
+      <TempoSteps value={fieldBpm} min={30} max={400} onStep={choose} />
       <p className="clip-tempo-detected" aria-live="polite">
         {detected === undefined ? (
           "Listening for its tempo…"
@@ -379,10 +392,7 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
             <button
               type="button"
               className="clip-tempo-use"
-              onClick={() => {
-                setText(formatDetected(detected));
-                setError(null);
-              }}
+              onClick={() => choose(detected)}
             >
               Use {formatDetected(detected)}
             </button>
