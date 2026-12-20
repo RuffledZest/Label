@@ -75,6 +75,7 @@ std::vector<float> driftFix (const std::vector<Shift>& shifts, const std::vector
     constexpr auto frame = audiopitch::framePeriod;
     std::vector<float> fix (hz.size(), 0.0f);
     const auto half = (int) std::lround (driftWindow / frame / 2.0);
+    const auto full = (double) (2 * half + 1) * (2 * half + 1); // the weight of a window all voiced
 
     for (const auto& shift : shifts)
     {
@@ -108,26 +109,35 @@ std::vector<float> driftFix (const std::vector<Shift>& shifts, const std::vector
         if (std::isnan (centre))
             continue; // nothing voiced: nothing to flatten
 
-        // The pitch averaged over the voiced frames of the stretch only (a box, twice).
+        // The pitch averaged over the stretch's voiced frames near its centre only (a box, twice):
+        // a frame an octave off (the tracker slipping) or a scoop doesn't drag the average.
         std::vector<double> pitch ((size_t) (to - from), 0.0), weight ((size_t) (to - from), 0.0);
         for (int i = from; i < to; ++i)
-            if (hz[(size_t) i] > 0.0f)
+            if (const auto midi = hz[(size_t) i] > 0.0f ? audiopitch::midiOf (hz[(size_t) i]) : 0.0;
+                hz[(size_t) i] > 0.0f && std::abs (midi - centre) <= driftReach)
             {
-                pitch[(size_t) (i - from)] = audiopitch::midiOf (hz[(size_t) i]);
+                pitch[(size_t) (i - from)] = midi;
                 weight[(size_t) (i - from)] = 1.0;
             }
         const auto sums = boxed (boxed (pitch, half), half), weights = boxed (boxed (weight, half), half);
 
-        for (int i = from; i < to; ++i)
+        // The fix over the stretch and its ramps (they reach rampSeconds / 2 past either end, as a
+        // shift's do), each frame past an end holding the end's value.
+        const auto first = std::max (0, (int) std::ceil ((shift.start - rampSeconds / 2.0) / frame - 1.0e-9));
+        const auto last = std::min ((int) hz.size() - 1, (int) std::floor ((shift.end + rampSeconds / 2.0) / frame + 1.0e-9));
+        for (int i = first; i <= last; ++i)
         {
-            const auto w = weights[(size_t) (i - from)];
-            if (! (w > 0.0))
+            const auto k = (size_t) (std::clamp (i, from, to - 1) - from);
+            if (! (weights[k] > 0.0))
                 continue;
-            const auto drift = sums[(size_t) (i - from)] / w - centre;
+            const auto drift = sums[k] / weights[k] - centre;
             const auto seconds = i * frame;
             const auto in = std::clamp ((seconds - (shift.start - rampSeconds / 2.0)) / rampSeconds, 0.0, 1.0);
             const auto out = std::clamp (((shift.end + rampSeconds / 2.0) - seconds) / rampSeconds, 0.0, 1.0);
-            const auto amount = std::clamp (-drift * std::min (shift.drift, 1.0), -largestDriftFix, largestDriftFix);
+            // Where less than a quarter of the averaging window has pitch to go on (a long
+            // unvoiced or slipped part), the fix fades with it rather than stopping dead.
+            const auto sure = std::min (1.0, weights[k] / (0.25 * full));
+            const auto amount = std::clamp (-drift * std::min (shift.drift, 1.0), -driftReach, driftReach) * sure;
             fix[(size_t) i] += (float) (amount * std::min (in, out));
         }
     }

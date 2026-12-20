@@ -37,18 +37,20 @@ double shiftAt (const std::vector<Shift>&, double seconds);
     wander (under 1-2 Hz) is flattened. */
 constexpr double driftWindow = 0.2;
 
-/** Flattening moves the pitch at most this far (semitones): a tracker's octave slip, say, isn't
-    "drift". */
-constexpr double largestDriftFix = 2.0;
+/** Only pitch within this far (semitones) of a stretch's centre counts as its drift: a tracker's
+    octave slip, or a scoop into the note, is left out of the average (so the fix is never more
+    than this either). */
+constexpr double driftReach = 1.0;
 
 /** Whether any shift flattens drift (the render then needs the recording's pitch). */
 bool flattens (const std::vector<Shift>&);
 
 /** Plain terms: what flattening adds (semitones) at each frame of `hz`, the recording's pitch
     curve (daw/AudioPitch: Hz every framePeriod, 0 where not voiced). In each shift with some
-    drift, the pitch averaged over driftWindow is pulled toward the stretch's centre (the median of
-    its middle, as a note's pitch) by `drift`, fading in and out over rampSeconds as a shift does.
-    0 everywhere else. */
+    drift, the pitch averaged over driftWindow (its voiced frames within driftReach of the centre)
+    is pulled toward the stretch's centre (the median of its middle, as a note's pitch) by `drift`,
+    fading in and out over rampSeconds as a shift does (the stretch's edge values held through the
+    ramps outside it). 0 everywhere else. */
 std::vector<float> driftFix (const std::vector<Shift>&, const std::vector<float>& hz);
 
 /** The fix at `seconds`, between frames in a straight line (0 past either end). */

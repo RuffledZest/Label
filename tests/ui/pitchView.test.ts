@@ -190,6 +190,9 @@ test("flattening drift pulls the slow wander to the note's centre and leaves vib
     close(half[i], 0.5 * (centre - slow(i * FRAME)), 0.03);
   }
   assert.equal(full[20], 0);
+  assert.equal(full[38], 0); // where the ramp in starts (0.19 s)
+  assert.equal(full[362], 0); // where the ramp out ends (1.81 s)
+  for (let i = 1; i < full.length; i++) assert.ok(Math.abs(full[i] - full[i - 1]) <= 0.1, `a step at frame ${i}`);
   assert.equal(full[380], 0);
   // Nothing flattens without drift; nothing voiced, nothing to flatten.
   assert.ok(driftFix([[0.2, 1.8, 1]], wobbly, FRAME).every((v) => v === 0));
@@ -200,8 +203,8 @@ test("the view's flattening is the engine's: the same figures for the same pitch
   // Read from the engine's driftFix for this input (PitchRenderTests "the same figures"): a change
   // to either side's maths must change both.
   const full = driftFix([[0.2, 1.8, 0, 1]], wobbly, FRAME);
-  const figures = [-0.161272, -0.243447, -0.36634, 0.013643, 0.209683, 0.394256, 0.256793];
-  [40, 41, 100, 200, 241, 300, 359].forEach((i, k) => close(full[i], figures[k], 1e-4));
+  const figures = [-0.080636, -0.161272, -0.243447, -0.36634, 0.013643, 0.209683, 0.394256, 0.256793, 0.085598];
+  [39, 40, 41, 100, 200, 241, 300, 359, 361].forEach((i, k) => close(full[i], figures[k], 1e-4));
 });
 
 test("a note's drift goes both ways with its edit; flattening alone is an edit", () => {

@@ -204,22 +204,49 @@ TEST_CASE ("pitch drift: flattening pulls the slow wander to the note's centre a
     CHECK (worstFull <= 0.05);
     CHECK (worstHalf <= 0.03);
 
-    // Nothing outside the stretch; half the fix at its edges (the ramp), as a shift has.
+    // Nothing well outside the stretch.
     CHECK (full[(size_t) (0.1 / frame)] == 0.0f);
     CHECK (full[(size_t) (1.9 / frame)] == 0.0f);
     CHECK (pitchrender::fixAt (full, 0.1) == 0.0);
     CHECK (pitchrender::fixAt (full, 3.0) == 0.0);
     CHECK (pitchrender::fixAt (full, 1.0) == doctest::Approx (full[(size_t) (1.0 / frame)]));
 
-    // A stretch with nothing voiced has nothing to flatten; an octave slip isn't drift.
+    // It fades in and out over the shift's ramps, past the stretch's ends: no step anywhere.
+    auto largestStep = [] (const std::vector<float>& f)
+    {
+        double step = 0.0;
+        for (size_t i = 1; i < f.size(); ++i)
+            step = std::max (step, (double) std::abs (f[i] - f[i - 1]));
+        return step;
+    };
+    CHECK (full[(size_t) std::lround (0.19 / frame)] == 0.0f); // where the ramp in starts
+    CHECK (full[(size_t) std::lround (1.81 / frame)] == 0.0f); // where the ramp out ends
+    CHECK (full[(size_t) std::lround (1.805 / frame)] != 0.0f);
+    CHECK (largestStep (full) <= 0.1); // a ramp's quarter of the fix a frame, at most
+
+    // A stretch with nothing voiced has nothing to flatten.
     std::vector<float> silent (hz.size(), 0.0f);
     for (auto f : pitchrender::driftFix ({ { 0.2, 1.8, 0.0, 1.0 } }, silent))
         CHECK (f == 0.0f);
-    auto slipped = hz;
-    for (auto i = (size_t) (1.0 / frame); i < (size_t) (1.6 / frame); ++i)
-        slipped[i] *= 2.0f;
-    for (auto f : pitchrender::driftFix ({ { 0.2, 1.8, 0.0, 1.0 } }, slipped))
-        CHECK (std::abs (f) <= pitchrender::largestDriftFix + 1.0e-6);
+
+    // A tracker's octave slip isn't drift: left out of the average, it moves the fix by cents
+    // (counted in, it would pull it by semitones), with no step; never past driftReach. (A slip
+    // longer than this is cut into a note of its own by daw/AudioPitch.)
+    for (const auto& [from, to, cents] : { std::tuple { 1.3, 1.33, 10.0 }, std::tuple { 1.2, 1.3, 25.0 } })
+    {
+        auto slipped = hz;
+        for (auto i = (size_t) std::lround (from / frame); i < (size_t) std::lround (to / frame); ++i)
+            slipped[i] *= 2.0f;
+        const auto withSlip = pitchrender::driftFix ({ { 0.2, 1.8, 0.0, 1.0 } }, slipped);
+        double moved = 0.0;
+        for (size_t i = 0; i < full.size(); ++i)
+            moved = std::max (moved, (double) std::abs (withSlip[i] - full[i]));
+        INFO ("a slip from " << from << " to " << to << " s moved the fix by up to " << moved * 100.0 << " cents");
+        CHECK (moved * 100.0 <= cents);
+        CHECK (largestStep (withSlip) <= 0.15);
+        for (auto f : withSlip)
+            CHECK (std::abs (f) <= pitchrender::driftReach + 1.0e-6);
+    }
 }
 
 TEST_CASE ("pitch drift: a drifting note renders steady on its centre, moved or not")
@@ -263,8 +290,9 @@ TEST_CASE ("pitch drift: the same figures as the pitch view's for the same pitch
     for (int i = 240; i < 244; ++i)
         hz[(size_t) i] = 0.0f;
     const auto fix = pitchrender::driftFix ({ { 0.2, 1.8, 0.0, 1.0 } }, hz);
-    const std::vector<std::pair<int, double>> figures { { 40, -0.161272 }, { 41, -0.243447 }, { 100, -0.36634 }, { 200, 0.013643 },
-                                                        { 241, 0.209683 }, { 300, 0.394256 }, { 359, 0.256793 } };
+    const std::vector<std::pair<int, double>> figures { { 39, -0.080636 }, { 40, -0.161272 }, { 41, -0.243447 }, { 100, -0.36634 },
+                                                        { 200, 0.013643 }, { 241, 0.209683 }, { 300, 0.394256 }, { 359, 0.256793 },
+                                                        { 361, 0.085598 } };
     for (const auto& [frameIndex, expected] : figures)
     {
         INFO ("frame " << frameIndex);

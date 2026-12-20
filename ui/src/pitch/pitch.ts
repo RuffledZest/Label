@@ -37,8 +37,9 @@ export function shiftAt(edits: PitchEdit[], seconds: number) {
 /** Drift is the pitch averaged over this long (seconds), twice over (the engine's driftWindow):
  *  vibrato stays, a slow wander is flattened. */
 export const DRIFT_WINDOW = 0.2;
-/** Flattening moves the pitch at most this far (semitones; the engine's largestDriftFix). */
-export const LARGEST_DRIFT_FIX = 2;
+/** Only pitch within this far (semitones) of a stretch's centre counts as its drift (the
+ *  engine's driftReach): a tracker's octave slip or a scoop is left out of the average. */
+export const DRIFT_REACH = 1;
 
 /** Sums over `half` frames either side of each frame (a running box). */
 function boxed(x: Float64Array, half: number) {
@@ -61,6 +62,7 @@ const median = (values: number[]) => {
 export function driftFix(edits: PitchEdit[], hz: number[], framePeriod: number) {
   const fix = new Float64Array(hz.length);
   const half = Math.round(DRIFT_WINDOW / framePeriod / 2);
+  const full = (2 * half + 1) ** 2; // the weight of a window all voiced
   for (const [start, end, , drift = 0] of edits) {
     if (!(drift > 0)) continue;
     const from = Math.max(0, Math.round(start / framePeriod));
@@ -74,19 +76,25 @@ export function driftFix(edits: PitchEdit[], hz: number[], framePeriod: number) 
     const pitch = new Float64Array(to - from);
     const weight = new Float64Array(to - from);
     for (let i = from; i < to; i++)
-      if (hz[i] > 0) {
+      if (hz[i] > 0 && Math.abs(midiOf(hz[i]) - centre) <= DRIFT_REACH) {
         pitch[i - from] = midiOf(hz[i]);
         weight[i - from] = 1;
       }
     const sums = boxed(boxed(pitch, half), half);
     const weights = boxed(boxed(weight, half), half);
-    for (let i = from; i < to; i++) {
-      const w = weights[i - from];
+    // Over the stretch and its ramps (rampSeconds / 2 past either end), the ends' values held.
+    const first = Math.max(0, Math.ceil((start - RAMP_SECONDS / 2) / framePeriod - 1e-9));
+    const last = Math.min(hz.length - 1, Math.floor((end + RAMP_SECONDS / 2) / framePeriod + 1e-9));
+    for (let i = first; i <= last; i++) {
+      const k = Math.min(to - 1, Math.max(from, i)) - from;
+      const w = weights[k];
       if (!(w > 0)) continue;
       const seconds = i * framePeriod;
       const fadeIn = Math.min(1, Math.max(0, (seconds - (start - RAMP_SECONDS / 2)) / RAMP_SECONDS));
       const fadeOut = Math.min(1, Math.max(0, (end + RAMP_SECONDS / 2 - seconds) / RAMP_SECONDS));
-      const amount = Math.max(-LARGEST_DRIFT_FIX, Math.min(LARGEST_DRIFT_FIX, -(sums[i - from] / w - centre) * Math.min(drift, 1)));
+      // Less than a quarter of the window with pitch to go on: the fix fades with it.
+      const sure = Math.min(1, w / (0.25 * full));
+      const amount = Math.max(-DRIFT_REACH, Math.min(DRIFT_REACH, -(sums[k] / w - centre) * Math.min(drift, 1))) * sure;
       fix[i] += amount * Math.min(fadeIn, fadeOut);
     }
   }

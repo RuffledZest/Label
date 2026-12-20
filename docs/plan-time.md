@@ -184,7 +184,11 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
   - **Built (drift):** an edit may also flatten its stretch's drift by 0-1 (a fourth value,
     format 16): the pitch averaged over 0.2 s twice (no 5 Hz left in the first average, so
     vibrato at 5-7 Hz stays) is pulled toward the stretch's centre (the median of its middle, as a
-    note's pitch), at most 2 semitones, with the shift's ramps. The render finds the recording's
+    note's pitch), with the shift's ramps reaching past the stretch's ends (else a flattened
+    note's end stepped by up to a semitone in 5 ms). Only frames within a semitone of the centre
+    are averaged: a tracker's octave slip of 30 ms moves the fix by under 10 cents, of 100 ms
+    under 25 (counted in, it pulled it by semitones); where under a quarter of the window has
+    pitch, the fix fades. The render finds the recording's
     pitch again (`audiopitch::listen`, the same tracker on the same file) and adds the fix,
     linear between 5 ms frames, to the shift it sets every 128 samples. The view draws the curve
     with the same maths (`pitch.ts` driftFix; a unit test and a UI test pin the same figures for
