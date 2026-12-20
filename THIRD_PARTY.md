@@ -4,7 +4,7 @@ Every dependency Label uses, with its licence. Add a row whenever a dependency i
 
 | Component | Used for | Licence | Source |
 | --- | --- | --- | --- |
-| JUCE 8 (8.0.13+, pinned to Tracktion's tested commit; submodule at 37c894f) | App framework, audio I/O, WebView | AGPLv3 | `external/JUCE` · https://github.com/juce-framework/JUCE · local patches in `patches/juce` (listed in `patches/README.md`) |
+| JUCE 8 (8.0.13, pinned to Tracktion's tested commit; submodule at 37c894f) | App framework, audio I/O, WebView | AGPLv3 | `external/JUCE` · https://github.com/juce-framework/JUCE · local patches in `patches/juce` (listed in `patches/README.md`) |
 | Tracktion Engine (`develop`; submodule at 38d5a27) | DAW engine: edit model, playback, transport, undo | GPLv3 | `external/tracktion_engine` · https://github.com/Tracktion/tracktion_engine · local patches in `patches/tracktion_engine` (listed in `patches/README.md`) |
 | ↳ choc | Utilities used inside Tracktion | ISC | bundled with Tracktion (`modules/3rd_party/choc`) |
 | ↳ crill | Lock-free utilities used inside Tracktion | Boost 1.0 | bundled with Tracktion |
