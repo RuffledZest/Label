@@ -48,3 +48,9 @@ test("lanes and takes read in plain words", () => {
   assert.equal(describeTool("choose_take", { action: "delete", take: 2 }, 4), "Deleted take 2 of a clip");
   assert.equal(describeTool("choose_take", { action: "keep_only" }, 4), "Kept only the playing take of a clip");
 });
+
+test("an instrument track without a preset takes 'an', not 'a'", () => {
+  assert.equal(describeTool("add_track", { kind: "instrument" }), "Added an instrument track");
+  assert.equal(describeTool("add_track", { name: "Synth" }), "Added an instrument track “Synth”");
+  assert.equal(describeTool("add_track", { kind: "instrument", preset: "keys" }), "Added a keys track");
+});
