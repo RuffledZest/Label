@@ -126,7 +126,7 @@ switched to run inside Label gets no new lanes, though one that already has curv
 
 ## Opening songs in older versions
 
-Songs that use these features open in older versions of Label, with some differences: a VCA
-folder plays as an ordinary folder at the same level (the same mix unless its tracks send to
-buses), a frozen track plays live, and a Compressor keyed to another track listens to its own
-track.
+Songs with VCA folders, frozen tracks or sidechain keys open in older versions of Label, with
+some differences: a VCA folder plays as an ordinary folder at the same level (the same mix
+unless its tracks send to buses), a frozen track plays live, and a Compressor keyed to another
+track listens to its own track.
