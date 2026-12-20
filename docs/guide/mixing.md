@@ -87,3 +87,46 @@ turns red above -1 dBTP, the headroom streaming services ask for.
 - Silence shows dashes. After you stop, M and S clear once the sound has left their windows.
 - With 32 or more outputs open, loudness isn't measured: choose an output pair in
   **Audio Settings…** (Ctrl+,).
+
+## Bounce a track in place
+
+Choose **Bounce in Place** in a track's colour-bar menu to render it to audio, which frees the
+CPU its instrument, voice or effects use. Label renders the track's sound before its fader (its
+clips through its input trim and effects) into a new audio track right below it, in the same
+folder. The new track keeps the original's fader, pan and sends, so the mix sounds the same. The
+original is muted and kept, and its solo moves to the new track. It's one undo step.
+
+You can't bounce a bus, a track with no clips, or a track that is muted or silenced by another
+track's solo, and only one bounce runs at a time.
+
+## Freeze a track
+
+Choose **Freeze Track** in the same menu to render its sound once, in the background, and play
+that instead of its instrument (or voice) and effects. Its fader, pan, sends, mute and solo stay
+live. A snowflake by the track's name shows it's frozen.
+
+- While a track is frozen, anything that would change its sound is locked: its clips and notes,
+  voice, trim and effects, and recording onto it. Tempo, time-signature and section changes are
+  refused while any track is frozen.
+- Click the snowflake, or choose **Unfreeze Track** in the menu, to play it live again, exactly as
+  it was.
+- Freezing and unfreezing are one undo step each. A frozen track stays frozen when you save and
+  reopen the song.
+
+## Automate a VST3/CLAP plugin
+
+A plugin's parameters can have automation lanes like Label's own effects. Since a plugin can have
+hundreds of them, the lane menu offers those that already have automation or an open lane, and
+the control you last moved in the plugin's window, marked "(last moved)". Until you move one, the
+menu says to move a control in its window. Touch, Latch and Write record the moves you make in the
+plugin's window while the song plays.
+
+This works for plugins running in their own helper process, as they do by default. A plugin
+switched to run inside Label gets no new lanes, though one that already has curves keeps them.
+
+## Opening songs in older versions
+
+Songs that use these features open in older versions of Label, with some differences: a VCA
+folder plays as an ordinary folder at the same level (the same mix unless its tracks send to
+buses), a frozen track plays live, and a Compressor keyed to another track listens to its own
+track.
