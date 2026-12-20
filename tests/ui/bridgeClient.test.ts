@@ -38,7 +38,7 @@ function fakeBackend() {
 
 const win = {} as { __JUCE__?: unknown; chrome?: unknown };
 (globalThis as { window?: unknown }).window = win;
-const { isConnected, on, send } = await import("../../ui/src/bridge/client.ts");
+const { isConnected, on, send, sendDroppedFiles } = await import("../../ui/src/bridge/client.ts");
 
 const connect = (b: ReturnType<typeof fakeBackend>, functions = ["label_invoke"]) =>
   (win.__JUCE__ = { backend: b.backend, initialisationData: { __juce__functions: functions } });
@@ -125,4 +125,48 @@ test("a reply for a command nobody is waiting for is ignored", async () => {
   // A second reply with the same id changes nothing.
   b.fire("__juce__complete", { promiseId: call.resultId, result: { ok: false } });
   assert.deepEqual(await pending, { ok: true });
+});
+
+test("subscribing to an engine event passes its payloads on until unsubscribed", () => {
+  const seen: unknown[] = [];
+  const off = on("transport.tick", (p) => seen.push(p));
+  assert.equal(app.listenerCount("transport.tick"), 1);
+  app.fire("transport.tick", { playing: true });
+  app.fire("transport.tick", { playing: false });
+  off();
+  assert.equal(app.listenerCount("transport.tick"), 0);
+  app.fire("transport.tick", { playing: true });
+  assert.deepEqual(seen, [{ playing: true }, { playing: false }]);
+});
+
+test("subscribing without a bridge does nothing, and its unsubscribe is safe to call", () => {
+  win.__JUCE__ = undefined;
+  try {
+    const off = on("transport.tick", () => assert.fail("no bridge, no events"));
+    off();
+  } finally {
+    connect(app);
+  }
+});
+
+test("dropped files go to WebView2 with their place, only inside the app", () => {
+  const posts: { message: string; objects: unknown }[] = [];
+  const files = { length: 1 } as unknown as FileList;
+  win.chrome = { webview: { postMessageWithAdditionalObjects: (message: string, objects: unknown) => posts.push({ message, objects }) } };
+  try {
+    assert.equal(sendDroppedFiles(files, { trackId: "3", time: 2.5 }), true);
+    assert.equal(posts.length, 1);
+    assert.deepEqual(JSON.parse(posts[0].message), { eventId: "label.drop", payload: { trackId: "3", time: 2.5 } });
+    assert.equal(posts[0].objects, files);
+
+    // Not inside the app (no Label function): nothing is posted.
+    connect(app, []);
+    assert.equal(sendDroppedFiles(files, { time: 0 }), false);
+    assert.equal(posts.length, 1);
+  } finally {
+    connect(app);
+    win.chrome = undefined;
+  }
+  // A plain browser has no WebView2.
+  assert.equal(sendDroppedFiles(files, { time: 0 }), false);
 });
