@@ -109,7 +109,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 14;
+constexpr int currentVersion = 15;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

@@ -10,6 +10,7 @@
 #include "daw/Ripple.h"
 #include "daw/SongEnd.h"
 #include "daw/Instruments.h"
+#include "daw/PitchEdits.h"
 #include "daw/PlainAudio.h"
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
@@ -62,7 +63,8 @@ namespace
         auto c = object();
         set (c, "kind", "audio");
         set (c, "name", clip.getName());
-        set (c, "source", sourcePathFor (clip.getSourceFileReference().getFile(), bundleDir));
+        // Its own recording (with pitch edits it plays a corrected copy, made again from these).
+        set (c, "source", sourcePathFor (pitchedits::originalOf (clip), bundleDir));
         set (c, "start", position.getStart().inSeconds());
         set (c, "length", position.getLength().inSeconds());
         set (c, "offset", position.getOffset().inSeconds());
@@ -90,6 +92,14 @@ namespace
             for (const auto& marker : markers)
                 list.add (juce::Array<juce::var> { marker.source, marker.at });
             set (c, "warp", list);
+        }
+        if (const auto edits = pitchedits::editsOf (clip); ! edits.empty())
+        {
+            // Pitch edits (daw/PitchEdits): [start, end, semitones] in seconds of the recording.
+            juce::Array<juce::var> list;
+            for (const auto& e : edits)
+                list.add (juce::Array<juce::var> { e.start, e.end, e.semitones });
+            set (c, "pitchEdits", list);
         }
         return c;
     }
@@ -762,6 +772,11 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 13)
         set (project, "version", 14);
 
+    // v14 -> v15: an audio clip's pitch edits ("pitchEdits": [[start, end, semitones], ...];
+    // absent = none).
+    if ((int) project["version"] == 14)
+        set (project, "version", 15);
+
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
         return juce::Result::fail ("No migration from project format version " + project["version"].toString()
@@ -1178,6 +1193,22 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                             if (const auto error = clipstretch::setPitch (*clip, pitch); error.isNotEmpty())
                                 warnings.addIfNotAlreadyThere (clipName + error);
                         clip->setPosition ({ { start, start + length }, offset });
+
+                        // Pitch edits: the clip plays its recording until the session finds
+                        // (or makes) the corrected copy (daw/PitchEdits::sync).
+                        if (auto* list = c["pitchEdits"].getArray())
+                        {
+                            std::vector<pitchedits::Shift> edits;
+                            for (const auto& triple : *list)
+                                if (auto* e = triple.getArray(); e != nullptr && e->size() == 3)
+                                    edits.push_back ({ (double) (*e)[0], (double) (*e)[1], (double) (*e)[2] });
+                            // Not checked against the recording's length: one that's missing
+                            // (an unplugged drive) keeps its edits for when it's found again.
+                            if (const auto error = pitchedits::checkSavedEdits (*clip, edits); error.isNotEmpty())
+                                warnings.addIfNotAlreadyThere (clip->getName() + ": its pitch edits were left out (" + error + ")");
+                            else
+                                pitchedits::restore (*clip, source, edits);
+                        }
 
                         // Reversing moves the offset to play the same stretch backwards; the
                         // saved offset is already the reversed one, so it's put back.

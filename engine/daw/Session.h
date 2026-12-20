@@ -2,6 +2,7 @@
 
 #include "daw/MidiCapture.h"
 #include "daw/AudioPitch.h"
+#include "daw/PitchEdits.h"
 #include "daw/Automation.h"
 #include "daw/ClipEdits.h"
 #include "daw/DawEngine.h"
@@ -134,6 +135,19 @@ private:
     juce::ThreadPool pitchThread { juce::ThreadPoolOptions().withThreadName ("Label pitch").withNumberOfThreads (1) };
     std::map<juce::String, audiopitch::Analysis> foundPitches;
     std::map<juce::String, std::vector<std::function<void (const audiopitch::Analysis*)>>> findingPitches;
+    /** Points every audio clip at what its pitch edits say should play (daw/PitchEdits::sync),
+        rendering the corrected copies still missing on pitchThread (each once); a copy made
+        syncs again. Runs after any change of edits (an edit, undo, redo) and when a song opens. */
+    void syncPitchEdits();
+    bool pitchEditsChanged = false;
+    /** Counts changes of pitch edits: a render asked for before the latest stops (stale). */
+    std::shared_ptr<std::atomic<int>> pitchGeneration = std::make_shared<std::atomic<int>> (0);
+    /** A clip's corrected copy: playing (or none needed), being made, or couldn't be made. */
+    enum class PitchCopy { playing, making, failed };
+    PitchCopy pitchState (const te::WaveAudioClip&) const;
+    /** No clip waits for its corrected copy (an export waits for this; a failed copy doesn't count). */
+    bool pitchCopiesReady();
+    std::set<juce::String> renderingPitchCopies, failedPitchCopies;
     /** songSerial, for the transient and pitch threads to see. */
     std::shared_ptr<std::atomic<int>> currentSong = std::make_shared<std::atomic<int>> (0);
     /** Set when Session goes: a detection in progress stops at its next block. */

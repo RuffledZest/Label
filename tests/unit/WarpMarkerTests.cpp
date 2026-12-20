@@ -318,7 +318,7 @@ TEST_CASE ("warp markers: a saved song keeps them, and plays them; a format 13 s
     warp::move (*s.clip, 0, 1.5);
 
     const auto json = format::write (s.song->getEdit(), s.temp.dir);
-    CHECK ((int) json["version"] == 14);
+    CHECK ((int) json["version"] >= 14); // warp markers came in format 14
     const auto& saved = json["tracks"][0]["clips"][0];
     REQUIRE (saved["warp"].isArray());
     CHECK (saved["warp"].size() == 1);

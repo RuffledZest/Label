@@ -1,6 +1,7 @@
 #include "daw/Project.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
+#include "daw/PitchEdits.h"
 #include "daw/TrackOrder.h"
 #include "daw/ProjectFormat.h"
 #include "daw/Takes.h"
@@ -115,7 +116,10 @@ std::unique_ptr<Project> Project::open (te::Engine& engine, const juce::File& bu
     // Freeze files no track plays (left by unfreezing): no undo history can freeze them again
     // now. Not when recovering, as the song on disk may still play one.
     if (projectJson == nullptr)
+    {
         freeze::removeUnused (*edit, freeze::folderIn (bundle));
+        pitchedits::removeUnused (*edit, bundle); // corrected copies of edits undone or changed before saving
+    }
 
     const auto untitled = bundle.isAChildOf (untitledFolder());
     auto project = std::unique_ptr<Project> (new Project (std::move (edit), location, untitled));
@@ -201,6 +205,10 @@ juce::Result Project::saveAsTemplate (const juce::File& requested)
         return juce::Result::fail ("Couldn't copy the song's freeze files into the template.");
     }
 
+    // Pitch-corrected copies, so songs made from it play them at once (they can be made again).
+    if (const auto pitch = pitchedits::folderIn (bundle); pitch.isDirectory())
+        pitch.copyDirectoryTo (pitchedits::folderIn (target));
+
     if (auto result = writeProjectFile (target, json); result.failed())
     {
         target.deleteRecursively();
@@ -266,6 +274,10 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
     if (const auto frozen = freeze::folderIn (bundle); frozen.isDirectory() && ! frozen.copyDirectoryTo (freeze::folderIn (newBundle)))
         return juce::Result::fail ("Couldn't copy the project's freeze files to " + newBundle.getFullPathName());
 
+    // And the pitch-corrected copies the clips play (they could be made again, but not at once).
+    if (const auto pitch = pitchedits::folderIn (bundle); pitch.isDirectory() && ! pitch.copyDirectoryTo (pitchedits::folderIn (newBundle)))
+        return juce::Result::fail ("Couldn't copy the project's pitch-corrected audio to " + newBundle.getFullPathName());
+
     const auto oldBundle = bundle;
     const auto wasUntitled = untitled;
 
@@ -279,6 +291,7 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
 
     takes::relocate (*edit, oldBundle, newBundle);
     freeze::relocate (*edit, oldBundle, newBundle);
+    pitchedits::relocate (*edit, oldBundle, newBundle);
 
     bundle = newBundle;
     *bundleLocation = newBundle;
@@ -310,6 +323,22 @@ void Project::adoptClipAudio (te::Clip& clip)
 
     if (wave == nullptr)
         return;
+
+    // With pitch edits it plays a corrected copy from the other song: its recording comes along,
+    // and the copy is made again here.
+    if (! pitchedits::editsOf (*wave).empty())
+    {
+        const auto original = pitchedits::originalOf (*wave);
+        auto here = original;
+        if (original.existsAsFile() && ! original.isAChildOf (bundle))
+        {
+            here = getAudioFolder().getNonexistentChildFile (original.getFileNameWithoutExtension(), original.getFileExtension(), false);
+            if (! original.copyFileTo (here))
+                here = original;
+        }
+        pitchedits::restore (*wave, here, pitchedits::editsOf (*wave));
+        return;
+    }
 
     const auto source = wave->getSourceFileReference().getFile();
 
