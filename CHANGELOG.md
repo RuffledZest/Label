@@ -2,6 +2,9 @@
 
 ## Next release (not yet released)
 
+- **See the notes in a recording**: Edit Pitch… in an audio clip's menu finds the notes sung or
+  played in it and shows them over a keyboard, with the pitch line as sung. Pointing at a note
+  names it and says how far off it is. A first step toward correcting pitch.
 - **Warp markers**: on an audio clip that follows the song's tempo, double-click the waveform to
   pin that moment of the file, then drag the marker's handle to move where it plays: the audio on
   either side stretches to meet it, at the same pitch. A selected clip shows the hits found in its

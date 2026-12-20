@@ -9,6 +9,7 @@ import { useKeyBindings } from "./keys/useKeyBindings";
 import { ExportDialog } from "./settings/ExportDialog";
 import { PluginsDialog } from "./settings/PluginsDialog";
 import { PianoRoll } from "./pianoroll/PianoRoll";
+import { PitchEditor } from "./pitch/PitchEditor";
 import { TakesEditor } from "./takes/TakesEditor";
 import { Mixer } from "./mixer/Mixer";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
@@ -193,7 +194,10 @@ export function App() {
       />
 
       {editorClipId &&
-        (project.tracks.some((t) => t.clips.some((c) => c.id === editorClipId && c.kind === "takes")) ? (
+        (project.tracks.some((t) => t.clips.some((c) => c.id === editorClipId && c.kind === "audio")) ? (
+          <PitchEditor project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice}
+            expanded={editorExpanded} onToggleExpanded={() => setEditorExpanded((x) => !x)} />
+        ) : project.tracks.some((t) => t.clips.some((c) => c.id === editorClipId && c.kind === "takes")) ? (
           <TakesEditor project={project} clipId={editorClipId} onClose={closeEditor} onNotice={setNotice}
             expanded={editorExpanded} onToggleExpanded={() => setEditorExpanded((x) => !x)} />
         ) : (
