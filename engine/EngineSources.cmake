@@ -45,6 +45,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Templates.cpp
     daw/Tempo.cpp
     daw/TempoDetection.cpp
+    daw/Transients.cpp
     daw/TrackOrder.cpp
     daw/Vocals.cpp
     daw/WarpMarkers.cpp

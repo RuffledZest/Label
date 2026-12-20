@@ -82,3 +82,36 @@ export function warpSpans(points: WarpMarker[], from: number, to: number) {
   }
   return spans;
 }
+
+/** Two markers closer than this in the file can't be (the engine's minimum gap), nor one this
+ *  close to the file's start or end. */
+export const MIN_WARP_GAP = 0.01;
+
+/** Offered hits closer than this on screen show as one (the first), so a zoomed-out clip isn't a
+ *  wall of marks; nor is one offered this close to a marker. */
+export const MIN_OFFER_PX = 8;
+
+/** The hits found in the clip's file (`times`, seconds in the file, in order) to offer as warp
+ *  markers: each with `x`, pixels into the clip where it plays now. Left out: hits outside the
+ *  clip's visible part, where a marker can't go, and those too close to a marker or the hit before. */
+export function warpOffers(
+  clip: Pick<AudioClipState, "warp" | "sourceLength" | "offset" | "speed">,
+  times: number[],
+  pxPerSecond: number,
+  width: number,
+) {
+  const points = warpPoints(clip);
+  const markerXs = clip.warp.map((m) => xOfOwnTime(clip, m.at, pxPerSecond));
+  const offers: { source: number; x: number }[] = [];
+  let lastX = -Infinity;
+  for (const source of times) {
+    if (source < MIN_WARP_GAP || source > clip.sourceLength - MIN_WARP_GAP) continue;
+    if (clip.warp.some((m) => Math.abs(m.source - source) < MIN_WARP_GAP)) continue;
+    const x = xOfOwnTime(clip, atOfSource(points, source), pxPerSecond);
+    if (x < 0 || x > width || x - lastX < MIN_OFFER_PX) continue;
+    if (markerXs.some((m) => Math.abs(m - x) < MIN_OFFER_PX)) continue;
+    offers.push({ source, x });
+    lastX = x;
+  }
+  return offers;
+}

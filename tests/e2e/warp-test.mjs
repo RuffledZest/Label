@@ -196,6 +196,34 @@ try {
   // Refusals reach the window as a notice: a marker on top of another.
   const again = await app.send({ type: "clip.warp", id, add: (await markersOf(id))[0].source + 0.002 });
   check("a marker on top of another is refused", !again.ok && /already/.test(again.error ?? ""), again.error);
+
+  // The hits found in the file, offered on the selected clip: every click inside the file (not
+  // the one at 0 s, where a marker can't go), less those where a marker is. A click on one makes it
+  // a marker exactly on its click.
+  await app.send({ type: "clip.warp", id, clear: true });
+  r = await rectOf(`.clip[data-clip-id="${id}"]`);
+  await click(r.x + 0.25 * pps, r.y + r.height * 0.4); // selects it
+  const offerSel = `.clip[data-clip-id="${id}"] .clip-warp-offer-handle`;
+  const offers = () => app.evaluate(`JSON.stringify([...document.querySelectorAll(${JSON.stringify(offerSel)})].map(e => { const b = e.getBoundingClientRect(); return b.x + b.width / 2; }))`).then(JSON.parse);
+  await waitFor(async () => (await offers()).length > 0, 8000);
+  let xs = await offers();
+  check("a selected clip that follows the tempo offers its 7 clicks inside the file as markers", xs.length === 7 && xs.every((x, i) => near(x, r.x + (i + 1) * 0.5 * pps, 2)),
+    JSON.stringify({ xs: xs.map((x) => Math.round(x - r.x)), pps }));
+  await shot(app, "warp-offers");
+  const before = await clipOf(id);
+  const offerRect = await rectOf(offerSel); // the first: the click at 0.5 s
+  await click(offerRect.x + offerRect.width / 2, offerRect.y + offerRect.height * 0.75);
+  await sleep(300);
+  m = await markersOf(id);
+  check("clicking an offered hit makes it a marker, on its click to the millisecond", m.length === 1 && near(m[0].source, 0.5, 0.001) && near(m[0].at, 0.5, 0.001), JSON.stringify(m));
+  check("…as one undo step, without moving the clip", (await state()).undoName === "Add Warp Marker" && (await clipOf(id)).start === before.start, (await state()).undoName);
+  xs = await offers();
+  check("…and that hit isn't offered any more", xs.length === 6 && !xs.some((x) => near(x, r.x + 0.5 * pps, 2)), JSON.stringify(xs.map((x) => Math.round(x - r.x))));
+  await app.send({ type: "clip.setFollowTempo", id, on: false });
+  await sleep(300);
+  check("a clip playing as recorded offers none", (await offers()).length === 0);
+  const hits = await app.send({ type: "clip.transients", id });
+  check("clip.transients gives the hits in the file, in seconds", hits.ok && hits.times.length === 8 && hits.times.every((t, i) => near(t, i * 0.5, 0.001)), JSON.stringify(hits));
 } finally {
   await app.send({ type: "project.new", discardChanges: true });
 }

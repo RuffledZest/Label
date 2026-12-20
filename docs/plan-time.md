@@ -117,8 +117,16 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     stretcher's latency). Restore leaves out markers that would play a stretch past 0.25x-4x.
   - **Known, later:** a warped clip runs two stretchers (its warp and the tempo), twice the CPU
     and more smearing on hits than one; handles and double-clicks map with the clip's speed at
-    its start, so with tempo changes inside a clip they are a little off. Detected transients as
-    faint marks to click into markers come next.
+    its start, so with tempo changes inside a clip they are a little off.
+  - **Built (detected hits):** `daw/Transients` finds the hits in a file (spectral flux over
+    semitone bands, relative to the file's peak, each hit then placed at the steepest rise of the
+    waveform near it), on the tempo thread, once per file contents; command `clip.transients`. A
+    selected clip that follows the tempo shows them as faint handles; a click makes one a marker.
+    Tested on generated sounds (`tests/unit/TransientTests.cpp`): clicks found to the sample,
+    kicks, hi-hats and plucked notes within 2-6 ms, a hit over a ringing note, files 40 dB quieter,
+    and no hits in 20 s of steady noise or in a tone with vibrato. Tracktion's own detector
+    (WarpTimeManager's transient job) wasn't used: it runs as a render job for one clip and is
+    only polled for being done. Real recordings: to measure in step 8.
 
 - **Step 4**: tempo detection (`daw/TempoDetection`: Tracktion's TempoDetect, i.e. SoundTouch's
   BPMDetect, on Session's own thread, once per file contents). The first audio file put into an

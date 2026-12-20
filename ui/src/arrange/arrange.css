@@ -1982,6 +1982,27 @@
   background: var(--accent);
 }
 
+/* A hit found in the audio, offered as a marker: a faint line and a faint handle (where a
+   marker's would be) that a click makes a marker. Below markers, so a marker's handle is the one
+   pressed where both are. */
+.clip-warp-offer { z-index: 1; }
+.clip-warp-offer .clip-warp-line { background: rgb(255 255 255 / 0.16); }
+.clip-warp-offer-handle {
+  position: absolute;
+  bottom: 1px;
+  left: -5px;
+  width: 10px;
+  height: 8px;
+  background: rgb(255 255 255 / 0.38);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 120ms ease-out, background-color 120ms ease-out;
+  transform-origin: 50% 100%;
+}
+.clip-warp-offer:hover .clip-warp-line { background: rgb(255 255 255 / 0.4); }
+.clip-warp-offer-handle:hover { background: var(--text); transform: scale(1.25); }
+
 @media (prefers-reduced-motion: reduce) {
-  .clip-warp-handle { transition: none; }
+  .clip-warp-handle, .clip-warp-offer-handle { transition: none; }
 }

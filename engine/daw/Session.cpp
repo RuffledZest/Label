@@ -14,6 +14,7 @@
 #include "daw/ClipEdits.h"
 #include "daw/ClipStretch.h"
 #include "daw/TempoDetection.h"
+#include "daw/Transients.h"
 #include "daw/ClipTempo.h"
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
@@ -272,8 +273,9 @@ Session::~Session()
     if (auto* meter = midiActivityMeter.get())
         meter->removeClient (midiActivity);
     importThread.removeAllJobs (false, 30000); // let a copy in progress finish (no half-copied files)
-    stopDetecting->store (true);               // a tempo detection stops at its next block
+    stopDetecting->store (true);               // a tempo detection or search for hits stops at its next block
     tempoThread.removeAllJobs (true, -1);
+    transientThread.removeAllJobs (true, -1);
     stopTimer();
     cancelPendingUpdate();
 
@@ -321,6 +323,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
 
     project = std::move (newProject);
     ++songSerial;
+    currentSong->store (songSerial); // a search for an earlier song's hits stops
     knownDirty.reset(); // worked out afresh for this song (dirtyForRefresh)
     dirtyCheck.stopTimer();
     compares.clear();
@@ -4128,7 +4131,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
-            || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.detectTempo" || type == "clip.warp")
+            || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.detectTempo" || type == "clip.warp"
+            || type == "clip.transients")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
@@ -4182,6 +4186,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 for (const auto& marker : warp::markersOf (*wave))
                     markers.add (object ({ { "source", marker.source }, { "at", marker.at } }));
                 return reply (ok ({ { "warp", markers }, { "followTempo", cliptempo::follows (*wave) }, { "bpm", cliptempo::bpmOf (*wave) } }));
+            }
+
+            if (type == "clip.transients")
+            {
+                // The hits in its file (daw/Transients), found in the background: { times } in
+                // seconds of the file, in order. The window offers them as warp markers.
+                findTransients (wave->getOriginalFile(), [this, reply, song = songSerial] (const std::vector<double>* times)
+                {
+                    if (project == nullptr || songSerial != song)
+                        return reply (fail ("The song was closed before the clip's hits were found."));
+                    if (times == nullptr)
+                        return reply (fail ("The clip's file can't be read."));
+                    juce::Array<juce::var> list;
+                    for (auto t : *times)
+                        list.add (t);
+                    reply (ok ({ { "times", list } }));
+                });
+                return;
             }
 
             if (type == "clip.detectTempo")
@@ -6383,6 +6405,45 @@ void Session::detectTempo (const juce::File& fileIn, std::function<void (std::op
             detectingTempos.erase (key);
             for (auto& callback : callbacks)
                 callback (bpm);
+        });
+    });
+}
+
+void Session::findTransients (const juce::File& fileIn, std::function<void (const std::vector<double>*)> done)
+{
+    // As detectTempo: a private copy of the path, one search per file contents, results kept.
+    const juce::File file (juce::String::fromUTF8 (fileIn.getFullPathName().toRawUTF8()));
+    const auto key = tempodetect::cacheKey (file);
+
+    if (const auto known = foundTransients.find (key); known != foundTransients.end())
+        return done (&known->second);
+
+    // In flight per song: a search for an earlier song stops, so it isn't joined.
+    const auto flight = key + "|" + juce::String (songSerial);
+    auto& waiting = findingTransients[flight];
+    waiting.push_back (std::move (done));
+    if (waiting.size() > 1)
+        return; // already being searched
+
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+    transientThread.addJob ([this, alive = alive, stop = stopDetecting, song = currentSong, serial = songSerial, file, key, flight, &formats]
+    {
+        auto result = transients::listen (file, formats, [stop, song, serial] { return stop->load() || song->load() != serial; });
+
+        juce::MessageManager::callAsync ([this, alive, key, flight, result = std::move (result)]
+        {
+            if (! *alive)
+                return;
+
+            // Only a file read to its end is remembered (one that couldn't be read is tried again).
+            const std::vector<double>* times = nullptr;
+            if (result.read)
+                times = &(foundTransients[key] = result.times);
+
+            auto callbacks = std::move (findingTransients[flight]);
+            findingTransients.erase (flight);
+            for (auto& callback : callbacks)
+                callback (times);
         });
     });
 }

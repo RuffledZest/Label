@@ -83,6 +83,11 @@ plays faster or slower, at the same pitch.
 On a clip that doesn't follow the tempo, double-clicking the waveform tells you to turn on
 Follow Tempo first.
 
+Select a clip that follows the tempo and Label finds the hits in its audio (drum hits, the start
+of each note): each shows as a faint line with a faint handle on the bottom edge. Click a handle to
+make that hit a warp marker, exactly where it starts. The first time a file is looked at, the hits
+take a moment to appear.
+
 ## Opening songs in older versions
 
 Songs with clips that follow the tempo, stretched or pitched clips, or warp markers need this

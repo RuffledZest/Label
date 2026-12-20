@@ -332,6 +332,9 @@ export type Command =
   /** Warp markers, one undo step each: add one at the file's moment `add` (seconds, where it plays
    *  now), move marker `move` to `at`, remove marker `remove`, or clear them all. */
   | { type: "clip.warp"; id: Id; add?: number; move?: number; at?: number; remove?: number; clear?: boolean }
+  /** The hits (drum hits, note starts) in the clip's file, found in the background (the reply
+   *  waits for them): offered as warp markers. */
+  | { type: "clip.transients"; id: Id }
   // The selection commands take one clip (id) or several (ids), always as one undo step.
   | ({ type: "clip.delete" } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
@@ -941,6 +944,8 @@ export type Replies = {
   "clip.warp": { warp: WarpMarker[]; followTempo: boolean; bpm: number };
   /** null: no steady beat found. */
   "clip.detectTempo": { bpm: number | null };
+  /** Seconds in the clip's file, in order. */
+  "clip.transients": { times: number[] };
   "midi.capture": { ids: Id[]; notes: number };
   "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };
   "midi.set": MidiSettings;
