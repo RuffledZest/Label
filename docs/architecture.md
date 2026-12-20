@@ -76,7 +76,7 @@ One monorepo: C++ engine and voice code in `engine/`, React UI in `ui/`, linked 
 │   └── plugin/          # vocal engine as VST3/CLAP plugin
 ├── ui/                  # React + TypeScript + Vite
 │   ├── src/arrange/     # timeline, tracks, clips
-│   ├── src/vocal-editor/
+│   ├── src/vocal/       # Vocal Editor: lyrics, sounds, pitch curves, voices
 │   ├── src/mixer/
 │   └── src/bridge/      # typed client for engine messages
 ├── tests/               # C++ unit tests + golden-audio render tests
