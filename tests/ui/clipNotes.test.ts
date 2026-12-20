@@ -71,3 +71,43 @@ test("notes follow the clip's tempo map and the scroll position", () => {
   assert.equal(c.rects[0].x, 15);
   assert.equal(c.rects[0].w, 9);
 });
+
+test("pitches run bottom to top over at least an octave, centred on the notes", () => {
+  // 13 rows (an octave of spare room around one pitch) of 2 px: pitch 60 sits in the middle row.
+  const c = fakeCanvas(100, 26);
+  drawNotes(c.canvas, [note(60, 0, 1)], plain);
+  // Rows run from 66 (top) down to 54; bar height is the row less a pixel, centred in the row.
+  assert.equal(c.rects[0].h, 1);
+  assert.equal(c.rects[0].y, (66 - 60) * 2 + 0.5);
+});
+
+test("a wider spread uses the notes' own range: the highest on the top row, the lowest on the bottom", () => {
+  const c = fakeCanvas(100, 100);
+  drawNotes(c.canvas, [note(40, 0, 1), note(79, 1, 1)], plain);
+  const [low, high] = c.rects;
+  const rows = 79 - 40 + 1;
+  const rowHeight = 100 / rows;
+  assert.ok(high.y < low.y);
+  assert.ok(Math.abs(high.y - (rowHeight - high.h) / 2) < 1e-9);
+  assert.ok(Math.abs(low.y - (39 * rowHeight + (rowHeight - low.h) / 2)) < 1e-9);
+});
+
+test("bars are at most four pixels tall, however tall the rows", () => {
+  const c = fakeCanvas(100, 260);
+  drawNotes(c.canvas, [note(60, 0, 1)], plain);
+  assert.equal(c.rects[0].h, 4);
+});
+
+test("notes wholly outside the view aren't drawn", () => {
+  const c = fakeCanvas(100, 26);
+  drawNotes(c.canvas, [note(60, 0, 1), note(62, 5, 1), note(64, 20, 1)], { ...plain, fromPx: 30 });
+  // Only the note at 5 s (x 50 - 30 = 20) is in the 100 px view.
+  assert.equal(c.rects.length, 1);
+  assert.equal(c.rects[0].x, 20);
+});
+
+test("a very short note is still a pixel wide", () => {
+  const c = fakeCanvas(100, 26);
+  drawNotes(c.canvas, [note(60, 1, 0.001)], plain);
+  assert.equal(c.rects[0].w, 1);
+});
