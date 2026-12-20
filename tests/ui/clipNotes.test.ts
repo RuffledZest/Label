@@ -26,7 +26,7 @@ function fakeCanvas(clientWidth: number, clientHeight: number) {
     save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
   };
   const canvas = { clientWidth, clientHeight, width: 0, height: 0, getContext: () => ctx };
-  return { canvas: canvas as unknown as HTMLCanvasElement, rects, texts, ctx, cleared: () => cleared };
+  return { canvas: canvas as unknown as HTMLCanvasElement, rects, texts, cleared: () => cleared };
 }
 
 const note = (pitch: number, start: number, length: number, lyric?: string): Note => ({ pitch, start, length, velocity: 100, lyric });
@@ -110,4 +110,23 @@ test("a very short note is still a pixel wide", () => {
   const c = fakeCanvas(100, 26);
   drawNotes(c.canvas, [note(60, 1, 0.001)], plain);
   assert.equal(c.rects[0].w, 1);
+});
+
+test("vocal clips write each note's lyric above it", () => {
+  const c = fakeCanvas(200, 26);
+  drawNotes(c.canvas, [note(60, 1, 2, "ら"), note(62, 4, 2, "ら")], { ...plain, lyrics: true });
+  assert.deepEqual(c.texts.map((t) => [t.text, t.x]), [["ら", 11], ["ら", 41]]);
+  // Never above the clip's top: at least one 11 px line down.
+  for (const t of c.texts) assert.ok(t.y >= 11);
+});
+
+test("lyrics are left out on MIDI clips, on notes without one, and where the bar is too short", () => {
+  const midi = fakeCanvas(200, 26);
+  drawNotes(midi.canvas, [note(60, 1, 2, "ら")], plain);
+  assert.equal(midi.texts.length, 0);
+
+  const vocal = fakeCanvas(200, 26);
+  // 0.5 s is 4 px wide at 10 px/s: too short for text (it needs more than 10 px).
+  drawNotes(vocal.canvas, [note(60, 1, 2), note(62, 4, 0.5, "あ"), note(64, 8, 2, "い")], { ...plain, lyrics: true });
+  assert.deepEqual(vocal.texts.map((t) => t.text), ["い"]);
 });
