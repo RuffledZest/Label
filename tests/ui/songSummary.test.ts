@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  barSeconds, beatSeconds, hasTempoChanges, shortestBeatSeconds, type Grid,
+  barSeconds, beatSeconds, hasMeterChanges, hasTempoChanges, shortestBeatSeconds, type Grid,
 } from "../../ui/src/arrange/time.ts";
 
 const near = (a: number, b: number, what = "") => assert.ok(Math.abs(a - b) < 1e-9, `${what} ${a} != ${b}`);
@@ -64,4 +64,22 @@ test("tempo changes with a bad tempo or a negative beat are ignored", () => {
   };
   assert.equal(hasTempoChanges(g), false);
   near(shortestBeatSeconds(g), 0.5);
+});
+
+test("meter changes: none without a list, or with only the first meter", () => {
+  assert.equal(hasMeterChanges({ bpm: 120, timeSignature: [4, 4] }), false);
+  assert.equal(hasMeterChanges({ bpm: 120, timeSignature: [4, 4], meters: [] }), false);
+  assert.equal(hasMeterChanges({ bpm: 120, timeSignature: [4, 4], meters: [{ beat: 0, numerator: 3 }] }), false);
+});
+
+test("a meter change on a later bar line counts", () => {
+  const g: Grid = { bpm: 120, timeSignature: [4, 4], meters: [{ beat: 0, numerator: 4 }, { beat: 8, numerator: 7 }] };
+  assert.equal(hasMeterChanges(g), true);
+});
+
+test("a meter change off a bar line, or less than a bar in, is dropped and doesn't count", () => {
+  const off: Grid = { bpm: 120, timeSignature: [4, 4], meters: [{ beat: 0, numerator: 4 }, { beat: 6, numerator: 3 }] };
+  const early: Grid = { bpm: 120, timeSignature: [4, 4], meters: [{ beat: 0, numerator: 4 }, { beat: 2, numerator: 3 }] };
+  assert.equal(hasMeterChanges(off), false);
+  assert.equal(hasMeterChanges(early), false);
 });
