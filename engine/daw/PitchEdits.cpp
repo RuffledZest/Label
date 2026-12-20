@@ -188,13 +188,15 @@ juce::File sync (te::WaveAudioClip& clip, const juce::File& bundle, bool compare
         return {};
     }
 
+    // Comparing, it plays the recording; a copy for edits made meanwhile is still asked for, so
+    // the corrected audio is there when Compare ends.
+    const auto copy = copyFor (original, edits, bundle);
     if (compare)
     {
         pointAt (clip, original);
-        return {};
+        return copy.existsAsFile() ? juce::File() : copy;
     }
 
-    const auto copy = copyFor (original, edits, bundle);
     if (! copy.existsAsFile())
         return copy;
 

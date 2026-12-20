@@ -104,6 +104,33 @@ TEST_CASE ("pitch edits: a clip plays a corrected copy of its recording, kept in
     CHECK (std::abs (audiopitch::midiOf (hz[40]) - 57.0) * 100.0 <= 5.0);   // 0.2 s
 }
 
+TEST_CASE ("pitch edits: comparing plays the recording, and still asks for a copy edits need")
+{
+    Song s;
+    s.edit ({ { 0.5, 1.5, 2.0 } });
+    const auto first = s.source();
+    REQUIRE (first != s.recording);
+
+    // Compare: the recording; nothing to make (its copy exists).
+    CHECK (pitchedits::sync (*s.clip, s.bundle(), true) == juce::File());
+    CHECK (s.source() == s.recording);
+
+    // Edited while comparing: it keeps playing the recording, and the new copy is asked for.
+    s.undo().beginNewTransaction();
+    pitchedits::setEdits (*s.clip, { { 0.5, 1.5, -1.0 } }, &s.undo());
+    const auto needed = pitchedits::sync (*s.clip, s.bundle(), true);
+    CHECK (needed != juce::File());
+    CHECK (needed != first);
+    CHECK (s.source() == s.recording);
+    REQUIRE (pitchedits::renderTo (s.recording, pitchedits::editsOf (*s.clip), needed, s.formats()));
+    CHECK (pitchedits::sync (*s.clip, s.bundle(), true) == juce::File());
+    CHECK (s.source() == s.recording);
+
+    // Compare off: the new copy plays at once.
+    CHECK (pitchedits::sync (*s.clip, s.bundle()) == juce::File());
+    CHECK (s.source() == needed);
+}
+
 TEST_CASE ("pitch edits: undo and redo go between the copies and the recording, rendering nothing again")
 {
     Song s;

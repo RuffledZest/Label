@@ -162,3 +162,13 @@ test("tuning by an amount moves a note that much of the way to the scale's neare
   assert.equal(tunedShift(CHROMATIC, 59.9, 0, 1), 0.1);
   assert.equal(tunedShift(CHROMATIC, 59.9, 0, 0), 0);
 });
+
+test("a note dragged onto a semitone is already in tune: tuning leaves its shift as it is", () => {
+  // A voice found at 60.237, dragged a row up: on 61 exactly, shift 0.763.
+  const dragged = draggedShift(60.237, 0, 1, false);
+  assert.equal(dragged, 0.763);
+  assert.equal(tunedShift(CHROMATIC, 60.237, dragged, 1), dragged);
+  assert.equal(tunedShift(CHROMATIC, 60.237, dragged, 0.5), dragged);
+  // Never past the ±24 semitones a clip's edits allow.
+  assert.equal(tunedShift(cMajor, 30.6, 24, 1), 24);
+});

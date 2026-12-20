@@ -4213,7 +4213,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (type == "clip.pitchCompare")
             {
                 // { on }: the clip plays its recording, its pitch edits kept, to compare; off, its
-                // corrected copy again. Not an edit (no undo step), not saved.
+                // corrected copy again. Not an edit (no undo step), not saved. Not while Label
+                // renders (an export, bounce or freeze ended it at its start): it would render
+                // the recording from there on.
+                if ((bool) c["on"] && (exporter.isBusy() || bouncing))
+                    return reply (fail ("Compare is off while Label exports, bounces or freezes."));
                 if ((bool) c["on"])
                     comparingPitch.insert (idOf (*wave));
                 else

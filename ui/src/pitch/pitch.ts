@@ -183,10 +183,11 @@ export function nearestInScale(scale: Scale, pitch: number) {
   return best;
 }
 
-/** The shift that tunes a note now sounding at `pitch` (its `shift` included) to the scale's
- *  nearest note, by `amount` (1 = all the way; 0.5 = halfway there), to the cent. */
+/** The shift that tunes a note now sounding at `heard + shift` to the scale's nearest note, by
+ *  `amount` (1 = all the way; 0.5 = halfway there). Kept as finely as a drag keeps it, so a note
+ *  dragged onto a semitone is already in tune (its shift doesn't change). */
 export function tunedShift(scale: Scale, heard: number, shift: number, amount = 1) {
   const now = heard + shift;
   const next = shift + (nearestInScale(scale, now) - now) * amount;
-  return Math.round(next * 100) / 100;
+  return Math.max(-24, Math.min(24, Math.round(next * 1000) / 1000));
 }

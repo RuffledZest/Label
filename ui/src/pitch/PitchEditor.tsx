@@ -147,7 +147,10 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
   /** Sends every note's shift as the clip's edits (one undo step). */
   const save = (next: number[]) => {
     if (!shown) return Promise.resolve();
-    return send({ type: "clip.setPitchEdits", id: clip.id, edits: editsFor(shown.notes, next, edits) }).then((r) => {
+    const nextEdits = editsFor(shown.notes, next, edits);
+    // Nothing changes (every note already where it would go): no undo step, nothing to render.
+    if (JSON.stringify(nextEdits) === JSON.stringify(edits)) return Promise.resolve();
+    return send({ type: "clip.setPitchEdits", id: clip.id, edits: nextEdits }).then((r) => {
       if (!r.ok) onNotice(r.error);
     });
   };
