@@ -10,7 +10,7 @@ Every dependency Label uses, with its licence. Add a row whenever a dependency i
 | ↳ crill | Lock-free utilities used inside Tracktion | Boost 1.0 | bundled with Tracktion |
 | ↳ expected | `tl::expected` used inside Tracktion | CC0 | bundled with Tracktion |
 | ↳ libsamplerate | Sample-rate conversion inside Tracktion | BSD-2-Clause | bundled with Tracktion |
-| ↳ magic_enum, rigtorp, doctest | Utilities / tests inside Tracktion | MIT | bundled with Tracktion |
+| ↳ magic_enum, rigtorp, doctest | Utilities / tests inside Tracktion; doctest also runs Label's own unit tests (`tests/CMakeLists.txt`, not shipped) | MIT | bundled with Tracktion (`modules/3rd_party`) |
 | ↳ rpmalloc | Allocator inside Tracktion | Public domain / MIT | bundled with Tracktion |
 | ↳ Signalsmith Stretch | Time-stretch and pitch-shift (the Pitch Shift effect) | MIT | bundled with Tracktion (`modules/tracktion_engine/3rd_party/signalsmith-stretch`), switched on by `TRACKTION_ENABLE_TIMESTRETCH_SIGNALSMITH` |
 | ↳ SoundTouch: BPMDetect, PeakFinder, FIFOSampleBuffer only | Tempo detection inside Tracktion (always compiled in) | LGPL-2.1-or-later | bundled with Tracktion (`modules/tracktion_engine/3rd_party/soundtouch`) |
