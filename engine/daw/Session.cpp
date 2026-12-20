@@ -9,6 +9,7 @@
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
 #include "daw/SongEnd.h"
+#include "daw/SongKey.h"
 #include "daw/Bounce.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
@@ -2192,6 +2193,25 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         songend::sync (edit);
         return reply (ok());
+    }
+
+    // The song's key: { root: 0-11, scale } (songkey::scales()), or { scale: "Chromatic" } / no
+    // scale for none. One undo step; what the pitch view tunes to (daw/SongKey).
+    if (type == "song.setKey")
+    {
+        const auto scale = c["scale"].toString();
+        std::optional<songkey::Key> key;
+        if (scale.isNotEmpty() && scale != "Chromatic")
+        {
+            key = songkey::Key { (int) number (c["root"], -1.0), scale };
+            if (const auto error = songkey::check (*key); error.isNotEmpty())
+                return reply (fail (error));
+        }
+        if (songkey::keyOf (edit) == key)
+            return reply (ok ({ { "key", songkey::describe (edit) } })); // as it was: no undo step
+        beginEdit (key.has_value() ? "Set Key" : "Clear Key");
+        songkey::setKey (edit, key, &undo());
+        return reply (ok ({ { "key", songkey::describe (edit) } }));
     }
 
     // ---- Markers -----------------------------------------------------------
@@ -5864,6 +5884,7 @@ juce::var Session::snapshot (std::optional<bool> dirty, const std::map<juce::Str
                      { "timeSignature", juce::Array<juce::var> { timeSig->numerator.get(), timeSig->denominator.get() } },
                      { "timeSignatures", tempo::describeMeters (edit) },
                      { "markers", markers::describe (edit) },
+                     { "key", songkey::describe (edit) },
                      { "length", edit.getLength().inSeconds() },
                      { "end", songend::effectiveEnd (edit) },
                      { "endAuto", ! songend::manualEnd (edit).has_value() },

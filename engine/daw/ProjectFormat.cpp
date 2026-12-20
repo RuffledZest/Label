@@ -9,6 +9,7 @@
 #include "daw/Freeze.h"
 #include "daw/Ripple.h"
 #include "daw/SongEnd.h"
+#include "daw/SongKey.h"
 #include "daw/Instruments.h"
 #include "daw/PitchEdits.h"
 #include "daw/PlainAudio.h"
@@ -564,6 +565,10 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
     if (! markerList.isEmpty())
         set (project, "markers", markerList);
 
+    // The song's key (absent = none: Chromatic).
+    if (const auto key = songkey::describe (edit); ! key.isVoid())
+        set (project, "key", key);
+
     // The end marker (absent = automatic), looping and the metronome.
     auto playback = object();
     if (const auto end = songend::manualEnd (edit))
@@ -839,6 +844,16 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         for (const auto& m : *list)
             markerList.push_back ({ m["id"].toString(), number (m, "beat", -1.0), m["name"].toString(), m["colour"].toString() });
     label::markers::setAll (edit, std::move (markerList));
+
+    // The song's key (optional; one this build doesn't know is left out with a warning).
+    if (const auto& key = project["key"]; key.isObject())
+    {
+        const label::songkey::Key k { (int) number (key, "root", -1.0), key["scale"].toString() };
+        if (const auto error = label::songkey::check (k); error.isNotEmpty())
+            warnings.addIfNotAlreadyThere ("The song's key was left out (" + error + ")");
+        else
+            label::songkey::setKey (edit, k, nullptr);
+    }
 
     const auto& playback = project["playback"];
     songend::setManualEnd (edit, playback.hasProperty ("end") ? std::optional<double> (number (playback, "end", 0.0)) : std::nullopt, nullptr);

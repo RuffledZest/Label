@@ -825,3 +825,15 @@ TEST_CASE ("AI tools: an audio take folder isn't a MIDI clip's takes")
     CHECK_FALSE ((bool) runner.run ("choose_take", json (R"({ "clip_id": "f1", "action": "keep_only" })"))["ok"]);
     CHECK (session.sent.size() == sent);
 }
+
+TEST_CASE ("AI tools: the key the user chose for the song is in get_song and the context")
+{
+    FakeSession session;
+    ai::ToolRunner runner (session);
+    CHECK_FALSE (runner.run ("get_song", {}).hasProperty ("key"));
+    CHECK_FALSE (ai::describeContext (session.song, {}).contains ("Key the user chose"));
+
+    session.song.getDynamicObject()->setProperty ("key", json (R"({ "root": 3, "scale": "Harmonic minor" })"));
+    CHECK (runner.run ("get_song", {})["key"].toString() == "Eb harmonic minor");
+    CHECK (ai::describeContext (session.song, {}).contains ("Key the user chose for the song: Eb harmonic minor."));
+}

@@ -5,7 +5,7 @@
 - **Correct the pitch of a recording**: Edit Pitch… in an audio clip's menu finds the notes sung
   or played in it and shows them over a keyboard, with the pitch line. Drag a note to move it to
   another semitone (Alt: freely), double-click it to tune it, or Tune All to a key's scale by
-  100%, 75% or 50% (notes outside the scale are striped); Flatten Drift (or F on a note) holds a
+  100%, 75% or 50% (notes outside the scale are striped; the key is saved with the song); Flatten Drift (or F on a note) holds a
   wandering note on its pitch and leaves its vibrato; each change is one undo step, and the
   clip plays the corrected audio, same timing, with the voice's vowels kept. Compare plays the
   recording as sung. Songs with pitch corrections need this version of Label to open.

@@ -103,7 +103,8 @@ them over a keyboard, below the arrangement, as the Vocal Editor shows a vocal c
 - **Double-click a note** to tune it to the nearest note of the scale chosen in the view's bar
   (**Chromatic**, the default, is any semitone; or choose a key and **Major**, **Minor**,
   **Harmonic minor**, **Major pentatonic** or **Minor pentatonic**). Notes outside the scale are
-  striped.
+  striped. The key is the song's: it's saved with the song, shared by every clip's pitch view,
+  and choosing it can be undone.
 - **Tune All** moves every note toward its nearest note of the scale by the amount beside the scale
   (100% all the way, 75% or 50% for a lighter touch), from where each note is now. **Reset** puts
   them all back as recorded (pitch and drift).

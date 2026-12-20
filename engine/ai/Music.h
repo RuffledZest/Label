@@ -38,6 +38,10 @@ struct Key
     there are no notes. */
 Key detectKey (const std::vector<Note>&);
 
+/** A song's chosen key (the song state's "key": daw/SongKey) by name: "A minor", "Eb harmonic
+    minor" (a root 0-11 and the scale's name). */
+juce::String songKeyName (int root, const juce::String& scale);
+
 /** Parses "C major", "a minor", "F# minor", "Bb major", "Eb". Returns false if it can't. */
 bool parseKey (const juce::String&, Key&);
 

@@ -445,6 +445,10 @@ namespace
             summary.getDynamicObject()->setProperty ("time_signature_changes", list);
         }
 
+        // The key the user chose (daw/SongKey): only when there is one.
+        if (const auto& chosen = song["key"]; chosen.isObject())
+            summary.getDynamicObject()->setProperty ("key", music::songKeyName ((int) chosen["root"], chosen["scale"].toString()));
+
         // Markers (arranging step 3), where sections start: only when there are some.
         if (auto* markerList = song["markers"].getArray(); markerList != nullptr && ! markerList->isEmpty())
         {

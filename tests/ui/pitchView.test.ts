@@ -1,7 +1,7 @@
 // An audio clip's pitch view (ui/src/pitch/pitch.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHROMATIC, curveRuns, draggedShift, driftFix, driftsOf, editsFor, fittingZoom, inScale, midiOf, nearestInScale, noteBars, pitchName, pitchRange, shiftAt, shiftsOf, snapped, tunedShift, xOfSource, ZOOMS, type PitchEdit } from "../../ui/src/pitch/pitch.ts";
+import { CHROMATIC, curveRuns, scaleOfKey, draggedShift, driftFix, driftsOf, editsFor, fittingZoom, inScale, midiOf, nearestInScale, noteBars, pitchName, pitchRange, shiftAt, shiftsOf, snapped, tunedShift, xOfSource, ZOOMS, type PitchEdit } from "../../ui/src/pitch/pitch.ts";
 
 const close = (a: number, b: number, tolerance = 1e-9) => assert.ok(Math.abs(a - b) <= tolerance, `${a} vs ${b}`);
 const plain = { warp: [], sourceLength: 4, offset: 0, speed: 1, pitch: 0 };
@@ -224,4 +224,11 @@ test("the curve shows a flattened note held on its centre", () => {
   const lo = Math.min(...points.map((p) => p.pitch));
   const hi = Math.max(...points.map((p) => p.pitch));
   assert.ok(hi - lo < 1.1 && hi - lo > 0.9, `${lo}..${hi}`);
+});
+
+test("the view's scale is the song's key: Chromatic when there's none or one it doesn't know", () => {
+  assert.deepEqual(scaleOfKey(null), CHROMATIC);
+  assert.deepEqual(scaleOfKey({ root: 9, scale: "Minor" }), { name: "Minor", root: 9, steps: [0, 2, 3, 5, 7, 8, 10] });
+  assert.deepEqual(scaleOfKey({ root: 2, scale: "Dorian" }), CHROMATIC);
+  assert.ok(inScale(scaleOfKey({ root: 9, scale: "Minor" }), 60) && !inScale(scaleOfKey({ root: 9, scale: "Minor" }), 61));
 });

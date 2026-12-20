@@ -195,8 +195,11 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     the same input). Measured on a tone wandering 40 cents either way every 2 s: rendered within
     4 cents top to bottom (from 80), moved or not. View: Flatten Drift (by the tuning amount), F on
     a note, a level line on flattened notes.
-  - **Next:** a song key saved with the song (the view's choice is per session), then real singing
-    (step 8). Known: the whole
+  - **Built (key):** the key and scale are the song's (`daw/SongKey`, `song.setKey`, one undo step;
+    optional "key": { root, scale } in project.json, no format bump: older builds ignore it and
+    open the song keyless). The AI assistant is told the key the user chose, beside the key it
+    hears in the notes.
+  - **Next:** real singing (step 8). Known: the whole
     recording is rendered again for each set of edits (fine for a vocal take; long files are
     slower), and a recording replaced by another of the same name and size isn't noticed.
 

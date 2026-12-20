@@ -54,6 +54,11 @@ juce::String noteName (int pitch)
     return juce::String (sharpNames[pc (pitch)]) + juce::String (pitch / 12 - 1);
 }
 
+juce::String songKeyName (int root, const juce::String& scale)
+{
+    return juce::String (sharpNames[pc (root)]) + " " + scale.toLowerCase();
+}
+
 juce::String Key::name() const
 {
     return juce::String (sharpNames[tonic]) + (minor ? " minor" : " major");
