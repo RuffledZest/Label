@@ -128,6 +128,33 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     (WarpTimeManager's transient job) wasn't used: it runs as a render job for one clip and is
     only polled for being done. Real recordings: to measure in step 8.
 
+- **Step 6** (in progress): pitch correction on recorded audio, in parts:
+  1. **Find the pitch and the notes** (this part): `daw/AudioPitch`, command `clip.pitch`.
+  2. **Show them:** an audio clip opens in the Vocal Editor's note-and-pitch view (decision 3)
+     with its detected notes and pitch curve over the waveform, read-only.
+  3. **Correct:** move a note's pitch (snapping to semitones), "correct to the nearest note" with
+     an amount, flatten drift; per clip, saved with a format bump, undoable; rendered on a worker
+     thread into a cached file with the stretcher shifting each note, playback plays the render
+     (a bypass to compare). Golden test in cents (the render equals what was asked).
+  4. **Scale snapping** from a song key, notes outside it shaded; unvoiced parts ("s", breaths)
+     never shifted.
+  - **Built (part 1):** WORLD's Harvest (already in Label for UTAU) gives the pitch every 5 ms,
+    in 10 s parts with 0.5 s either side (memory stays small; a stop is quick). Two findings:
+    Harvest calls some noise voiced (an "s" came out as 170-430 Hz), so a pitch counts only
+    where the sound repeats at its period (normalised correlation 0.5 or more); and it found no
+    pitch at all for a voice at 877-881 Hz (A5) until the signal was low-passed at 3 kHz first
+    (Harvest brings the signal down to ~8 kHz itself, and harmonics above 4 kHz folded back as
+    tones that aren't harmonics). A voiced stretch is cut into notes where the median pitch of
+    the 120 ms before and after a moment differ by 70 cents or more (vibrato stays one note);
+    the cut goes where the pitch crosses halfway; none in a stretch's first or last 100 ms
+    (scoops and fall-offs belong to their note); neighbours under 70 cents apart are one note;
+    a piece under 60 ms joins the neighbour nearer its pitch. Tested on a synthetic singer
+    (`tests/unit/AudioPitchTests.cpp`): 82-1047 Hz within 5 cents frame by frame; a legato
+    melody's notes within 20 ms and 5 cents; vibrato of 50 and 80 cents stays one note; "s"
+    between notes; silence, noise and a 40 ms blip have none; 25 s across three parts; 22-96 kHz.
+    Notes shorter than ~120 ms in a fast run merge with a neighbour (to look at with real
+    singing). Real recordings: to measure in step 8.
+
 - **Step 4**: tempo detection (`daw/TempoDetection`: Tracktion's TempoDetect, i.e. SoundTouch's
   BPMDetect, on Session's own thread, once per file contents). The first audio file put into an
   empty song at one tempo, playing as recorded, offers its tempo in the status bar ("Set Song to

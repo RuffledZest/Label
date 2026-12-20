@@ -1,6 +1,7 @@
 #pragma once
 
 #include "daw/MidiCapture.h"
+#include "daw/AudioPitch.h"
 #include "daw/Automation.h"
 #include "daw/ClipEdits.h"
 #include "daw/DawEngine.h"
@@ -126,7 +127,14 @@ private:
     juce::ThreadPool transientThread { juce::ThreadPoolOptions().withThreadName ("Label hits").withNumberOfThreads (1) };
     std::map<juce::String, std::vector<double>> foundTransients;
     std::map<juce::String, std::vector<std::function<void (const std::vector<double>*)>>> findingTransients;
-    /** songSerial, for the transient thread to see. */
+    /** The pitch and notes of a file (daw/AudioPitch) on a thread of their own, as findTransients
+        (slower: a few seconds a minute of audio); `done` gets null when the file couldn't be read
+        or the song changed first. */
+    void findPitch (const juce::File&, std::function<void (const audiopitch::Analysis*)> done);
+    juce::ThreadPool pitchThread { juce::ThreadPoolOptions().withThreadName ("Label pitch").withNumberOfThreads (1) };
+    std::map<juce::String, audiopitch::Analysis> foundPitches;
+    std::map<juce::String, std::vector<std::function<void (const audiopitch::Analysis*)>>> findingPitches;
+    /** songSerial, for the transient and pitch threads to see. */
     std::shared_ptr<std::atomic<int>> currentSong = std::make_shared<std::atomic<int>> (0);
     /** Set when Session goes: a detection in progress stops at its next block. */
     std::shared_ptr<std::atomic<bool>> stopDetecting = std::make_shared<std::atomic<bool>> (false);
