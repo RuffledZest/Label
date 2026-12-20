@@ -31,6 +31,7 @@ set(LABEL_ENGINE_SOURCES
     daw/MidiExport.cpp
     daw/MidiInput.cpp
     daw/PeakCache.cpp
+    daw/PitchRender.cpp
     daw/PluginLibrary.cpp
     daw/Presets.cpp
     daw/Project.cpp

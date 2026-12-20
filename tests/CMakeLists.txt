@@ -32,6 +32,7 @@ target_sources(LabelTests PRIVATE
     unit/FollowTempoTests.cpp
     unit/ClipStretchTests.cpp
     unit/AudioPitchTests.cpp
+    unit/PitchRenderTests.cpp
     unit/TempoDetectionTests.cpp
     unit/TransientTests.cpp
     unit/WarpMarkerTests.cpp
