@@ -30,3 +30,33 @@ test("folders: one track reads in the singular, and moving before another track"
   assert.equal(describeTool("add_folder", { track_ids: [] }), "Added a folder");
   assert.equal(describeTool("move_track", { track_id: "1", before_track_id: "4" }), "Moved a track");
 });
+
+test("clips: lengths and positions follow the song's bars", () => {
+  assert.equal(describeTool("add_midi_clip", { start_beat: 6, length_beats: 6 }, 3), "Added a clip at bar 3, 2 bars long");
+  assert.equal(describeTool("add_midi_clip", { start_beat: 1, length_beats: 2 }), "Added a clip at bar 1, beat 2, 0.5 bars long");
+  assert.equal(describeTool("add_midi_clip", {}), "Added a clip");
+  assert.equal(describeTool("move_clip", { start_beat: 12 }, 3), "Moved a clip to bar 5");
+  assert.equal(describeTool("move_clip", {}), "Moved a clip");
+  assert.equal(describeTool("delete_clip", { clip_id: "7" }), "Deleted a clip");
+});
+
+test("notes and lyrics: one note in the singular, and the singing language", () => {
+  assert.equal(describeTool("set_notes", { notes: [{}] }), "Wrote 1 note");
+  assert.equal(describeTool("set_notes", { notes: "lots" }), "Wrote 0 notes");
+  assert.equal(describeTool("set_language", { language: "en" }), "Made a vocal sing in English");
+  assert.equal(describeTool("set_language", { language: "ja" }), "Made a vocal sing in Japanese");
+});
+
+test("controller lanes by name, any other CC by number", () => {
+  assert.equal(describeTool("set_lane", { lane: "cc1" }), "Drew a clip's mod wheel lane");
+  assert.equal(describeTool("set_lane", { lane: "cc11" }), "Drew a clip's expression lane");
+  assert.equal(describeTool("set_lane", { lane: "pitchBend" }), "Drew a clip's pitch bend lane");
+  assert.equal(describeTool("set_lane", { lane: "cc2" }), "Drew a clip's CC 2 lane");
+  assert.equal(describeTool("set_lane", {}), "Drew a clip's controller lane");
+});
+
+test("takes: playing one, and lines without a take number", () => {
+  assert.equal(describeTool("choose_take", { take: 3 }), "Played take 3 of a clip");
+  assert.equal(describeTool("choose_take", { action: "play" }), "Chose a take");
+  assert.equal(describeTool("choose_take", { action: "delete" }), "Deleted a take");
+});
