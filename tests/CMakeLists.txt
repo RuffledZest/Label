@@ -43,6 +43,7 @@ target_sources(LabelTests PRIVATE
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
     unit/SongEndTests.cpp
+    unit/SongKeyTests.cpp
     unit/ChannelTests.cpp
     unit/ClipEditsTests.cpp
     unit/RenderJobTests.cpp

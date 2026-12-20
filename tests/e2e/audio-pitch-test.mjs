@@ -329,6 +329,9 @@ try {
   await sleep(300);
   const striped = await app.evaluate(`JSON.stringify([...document.querySelectorAll('section.pitch-view .pitch-note')].map(n => [n.title.split(',')[0], n.dataset.outOfScale]))`).then(JSON.parse);
   check("in A minor, only the C♯4 is marked outside the scale", JSON.stringify(striped) === JSON.stringify([["A3", "false"], ["C♯4", "true"], ["E4", "false"]]), JSON.stringify(striped));
+  const keyed = await state();
+  check("…and A minor is the song's key (an undo step, saved with the song)", JSON.stringify(keyed.key) === JSON.stringify({ root: 9, scale: "Minor" }) && keyed.undoName === "Set Key" && keyed.dirty,
+    JSON.stringify({ key: keyed.key, undo: keyed.undoName, dirty: keyed.dirty }));
   await clickButton("section.pitch-view .text-button[title^='Move every note onto']");
   c = await clipNow();
   check("…and Tune All brings it to C4 (no edits left)", c.pitchEdits.length === 0, JSON.stringify(c.pitchEdits));
@@ -374,6 +377,7 @@ try {
   await sleep(300);
   const driftImport = await app.send({ type: "project.import", paths: [writeDrifting(path.join(scratch, "Drifting.wav"))], start: 0 });
   const driftId = driftImport.clipIds?.[0];
+  check("a new song has no key", (await state()).key === null, JSON.stringify((await state()).key));
   const driftClip = async () => (await state()).tracks.flatMap((t) => t.clips).find((x) => x.id === driftId);
   const asSung = await exportSong();
   const sungAt = [0.5, 1.0, 1.5].map((t) => pitchAt(asSung, t));

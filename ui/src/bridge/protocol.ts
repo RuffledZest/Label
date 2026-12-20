@@ -166,6 +166,9 @@ export type Command =
   /** The end marker, in seconds; null makes it automatic again (4 s after the last clip).
       A drag sends a gesture (one undo step). */
   | { type: "song.setEnd"; time: number | null; gesture?: Gesture }
+  /** The song's key (what the pitch view tunes to): a root (0 = C … 11 = B) and a scale;
+      scale "Chromatic" for none. One undo step (daw/SongKey). */
+  | { type: "song.setKey"; root?: number; scale: string }
   // Tracks
   /** kind "instrument" creates the track with a built-in sound (preset id from app.info) or a
       plugin; kind "bus" creates a bus (effects only, fed by sends), optionally with a built-in effect. */
@@ -872,6 +875,8 @@ export type ProjectState = {
   timeSignatures: TimeSignatureChange[];
   /** Song markers, sorted by beat. */
   markers: Marker[];
+  /** The song's key, or null for none (Chromatic): daw/SongKey. */
+  key: { root: number; scale: string } | null;
   /** End of the last clip, in seconds. */
   length: number;
   /** Where the song ends (seconds): playback loops or stops there, exports stop there. */

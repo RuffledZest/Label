@@ -26,11 +26,14 @@ struct Key
 {
     int tonic = 0;          // pitch class, 0 = C
     bool minor = false;
+    // Empty: the major or natural minor scale (by `minor`). Else one of a song key's other scales
+    // (daw/SongKey): "harmonic minor", "major pentatonic" or "minor pentatonic".
+    juce::String kind;
     double confidence = 0;  // 0..1: how much better it fits than the next best key
 
-    juce::String name() const;              // "A minor", "E♭ major"
-    bool contains (int pitch) const;         // the pitch is in its scale (natural minor)
-    std::vector<int> scale() const;          // its 7 pitch classes, from the tonic
+    juce::String name() const;              // "A minor", "Eb major", "A minor pentatonic"
+    bool contains (int pitch) const;         // the pitch is in its scale (natural minor unless `kind`)
+    std::vector<int> scale() const;          // its pitch classes (7, or 5 for a pentatonic), from the tonic
 };
 
 /** The key the notes are most likely in (Krumhansl–Schmuckler: the pitch classes, weighted by
@@ -38,7 +41,13 @@ struct Key
     there are no notes. */
 Key detectKey (const std::vector<Note>&);
 
-/** Parses "C major", "a minor", "F# minor", "Bb major", "Eb". Returns false if it can't. */
+/** A song's chosen key (the song state's "key": daw/SongKey) by name: "A minor", "Eb harmonic
+    minor" (a root 0-11 and the scale's name). */
+juce::String songKeyName (int root, const juce::String& scale);
+
+/** Parses "C major", "a minor", "F# minor", "Bb major", "Eb", and a song key's other scales
+    ("D harmonic minor", "G major pentatonic", "A minor pentatonic": songKeyName's names).
+    Returns false if it can't. */
 bool parseKey (const juce::String&, Key&);
 
 /** The nearest pitch in the key's scale (ties go down). */

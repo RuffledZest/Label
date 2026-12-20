@@ -44,6 +44,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Sends.cpp
     daw/Sidechain.cpp
     daw/SongEnd.cpp
+    daw/SongKey.cpp
     daw/Takes.cpp
     daw/Templates.cpp
     daw/Tempo.cpp

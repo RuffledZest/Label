@@ -59,6 +59,19 @@ TEST_CASE ("AI music: keys are read from the notes, and from how musicians write
     REQUIRE (parseKey ("Bb major", k));  CHECK (k.name() == "Bb major");
     REQUIRE (parseKey ("Eb", k));        CHECK (k.name() == "Eb major");
     REQUIRE (parseKey ("c", k));         CHECK (k.name() == "C minor");   // lower case: minor
+    // A song key's other scales (daw/SongKey), as songKeyName names them.
+    REQUIRE (parseKey ("D harmonic minor", k));   CHECK (k.name() == "D harmonic minor");
+    CHECK (k.contains (61));                       // C#: the raised seventh
+    REQUIRE (parseKey ("A minor pentatonic", k)); CHECK (k.name() == "A minor pentatonic");
+    CHECK (k.scale().size() == 5);
+    CHECK_FALSE (k.contains (71));                 // B isn't in it
+    REQUIRE (parseKey ("G major pentatonic", k)); CHECK_FALSE (k.minor);
+    for (const auto* scale : { "Major", "Minor", "Harmonic minor", "Major pentatonic", "Minor pentatonic" })
+    {
+        REQUIRE (parseKey (songKeyName (3, scale), k));
+        CHECK (k.name() == songKeyName (3, scale));
+    }
+    REQUIRE (parseKey ("Am", k));        CHECK (k.kind.isEmpty());  // a plain key again
     CHECK_FALSE (parseKey ("H major", k));
     CHECK_FALSE (parseKey ("C lydian-ish", k));
 }

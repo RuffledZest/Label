@@ -249,6 +249,13 @@ export const SCALE_KINDS: { name: string; steps: number[] }[] = [
 export const CHROMATIC: Scale = { name: "Chromatic", root: 0, steps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] };
 export const KEY_NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
 
+/** The scale of a song's key (the engine's daw/SongKey): Chromatic when it has none, or one this
+ *  view doesn't know. */
+export function scaleOfKey(key: { root: number; scale: string } | null | undefined): Scale {
+  const kind = key ? SCALE_KINDS.find((k) => k.name === key.scale) : undefined;
+  return key && kind ? { name: kind.name, root: key.root, steps: kind.steps } : CHROMATIC;
+}
+
 /** Whether the semitone `midi` (a whole note number) is in the scale. */
 export const inScale = (scale: Scale, midi: number) => scale.steps.includes((((midi - scale.root) % 12) + 12) % 12);
 

@@ -3,7 +3,7 @@ import { send } from "../bridge/client";
 import type { AudioClipState, ProjectState } from "../bridge/protocol";
 import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import "../pianoroll/pianoroll.css";
-import { CHROMATIC, curveRuns, draggedShift, driftsOf, editsFor, fittingZoom, inScale, KEY_NAMES, noteBars, pitchName, pitchRange, SCALE_KINDS, shiftsOf, tunedShift, ZOOMS, type FoundPitch, type PitchEdit, type Scale } from "./pitch";
+import { CHROMATIC, curveRuns, scaleOfKey, draggedShift, driftsOf, editsFor, fittingZoom, inScale, KEY_NAMES, noteBars, pitchName, pitchRange, SCALE_KINDS, shiftsOf, tunedShift, ZOOMS, type FoundPitch, type PitchEdit, type Scale } from "./pitch";
 import "./pitch.css";
 
 type Props = {
@@ -18,8 +18,8 @@ type Props = {
 const ROW = 14; // px per semitone, as the piano roll
 const AMOUNTS = [1, 0.75, 0.5];
 
-/** The scale and amount chosen for tuning, kept while Label runs (the view remounts per clip). */
-let scaleChoice: Scale = CHROMATIC;
+/** The amount chosen for tuning, kept while Label runs (the view remounts per clip). The scale is
+ *  the song's key (saved with it). */
 let amountChoice = 1;
 const KEYS_WIDTH = 64;
 const RULER_HEIGHT = 22;
@@ -36,7 +36,7 @@ const keyName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12)
  * semitone (Shift: 10 cents), F flattens its drift (again: as sung), Delete puts it back; Tune All
  * tunes every note by the chosen amount, Flatten Drift flattens every note's slow wander by it
  * (vibrato stays), Reset puts them all back, Compare plays the recording as sung (edits kept).
- * Notes outside the scale are shaded. Each change is one undo step; the
+ * Notes outside the scale (the song's key, saved with it) are shaded. Each change is one undo step; the
  * clip plays the corrected copy once it's made. Opened from the clip's menu (Edit Pitch…).
  */
 export function PitchEditor({ project, clipId, onClose, onNotice, expanded, onToggleExpanded }: Props) {
@@ -52,19 +52,22 @@ export function PitchEditor({ project, clipId, onClose, onNotice, expanded, onTo
   }, [found, onClose]);
 
   if (!found) return null;
-  return <PitchView key={clipId} clip={found.clip} trackName={found.track.name} colour={found.track.colour} onClose={onClose}
+  return <PitchView key={clipId} clip={found.clip} trackName={found.track.name} colour={found.track.colour} songKey={project.key} onClose={onClose}
     onNotice={onNotice} expanded={expanded} onToggleExpanded={onToggleExpanded} />;
 }
 
-type ViewProps = Omit<Props, "project" | "clipId"> & { clip: AudioClipState; trackName: string; colour: string };
+type ViewProps = Omit<Props, "project" | "clipId"> & { clip: AudioClipState; trackName: string; colour: string; songKey: ProjectState["key"] };
 
-function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onToggleExpanded }: ViewProps) {
+function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expanded, onToggleExpanded }: ViewProps) {
   const [pitch, setPitch] = useState<FoundPitch | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(6);
-  const [scale, setScaleState] = useState<Scale>(scaleChoice);
+  const scale = scaleOfKey(songKey);
   const [amount, setAmountState] = useState(amountChoice);
-  const setScale = (next: Scale) => setScaleState((scaleChoice = next));
+  const setScale = (next: Scale) =>
+    void send(next.steps.length === 12 ? { type: "song.setKey", scale: "Chromatic" } : { type: "song.setKey", root: next.root, scale: next.name }).then(
+      (r) => !r.ok && onNotice(r.error),
+    );
   const setAmount = (next: number) => setAmountState((amountChoice = next));
   const scroller = useRef<HTMLDivElement>(null);
 

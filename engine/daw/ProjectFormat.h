@@ -106,6 +106,8 @@
          "source" stays the recording, never its corrected copy.
      16  A pitch edit may flatten drift: [start, end, semitones, drift] (drift 0-1; three
          values = none, as in 15).
+         Optional since 16: "key": { root (0 = C ... 11 = B), scale } (daw/SongKey; absent = none).
+         Older builds open these songs and play them the same; they only leave the key out.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

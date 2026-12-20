@@ -129,6 +129,10 @@ juce::String describeContext (const juce::var& song, const Focus& focus)
         lines.add ("Markers: " + named.joinIntoString ("; ") + ".");
     }
 
+    // The key the user chose for the song (the pitch view tunes recordings to it).
+    if (const auto& chosen = song["key"]; chosen.isObject())
+        lines.add ("Key the user chose for the song: " + music::songKeyName ((int) chosen["root"], chosen["scale"].toString()) + ".");
+
     const auto allNotes = songNotes (song, true);
     if (! allNotes.empty())
     {
