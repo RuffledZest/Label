@@ -2,6 +2,8 @@
 
 #include "daw/Takes.h"
 
+#include <optional>
+
 namespace label::pitchedits
 {
 
@@ -66,27 +68,68 @@ std::vector<Shift> editsOf (const te::WaveAudioClip& clip)
     return editsFrom (clip.state[editsId].toString());
 }
 
+namespace
+{
+    juce::String check (const te::WaveAudioClip& clip, const std::vector<Shift>& edits, std::optional<double> length)
+    {
+        if (clip.getIsReversed())
+            return "A reversed clip's pitch can't be edited. Turn Reverse off first.";
+        if (takes::folderIdOf (clip).isNotEmpty())
+            return "A take folder's pitch can't be edited: comp it, or edit a take on its own.";
+
+        for (size_t i = 0; i < edits.size(); ++i)
+        {
+            const auto& e = edits[i];
+            if (! (e.start >= 0.0 && (! length.has_value() || e.end <= *length + 1.0e-6)))
+                return "A pitch edit goes inside the recording.";
+            if (! (e.end - e.start >= 0.01))
+                return "A pitch edit goes over at least 10 ms of the recording.";
+            if (std::abs (e.semitones) > maxSemitones || ! std::isfinite (e.semitones))
+                return "A note can move at most " + juce::String ((int) maxSemitones) + " semitones either way.";
+            if (i > 0 && e.start < edits[i - 1].end - 1.0e-9)
+                return "Pitch edits can't overlap: give them in order.";
+        }
+        return {};
+    }
+}
+
+juce::String checkSavedEdits (const te::WaveAudioClip& clip, const std::vector<Shift>& edits)
+{
+    return check (clip, edits, std::nullopt);
+}
+
+void removeUnused (te::Edit& edit, const juce::File& bundle)
+{
+    const auto folder = folderIn (bundle);
+    if (! folder.isDirectory())
+        return;
+
+    // Every path anywhere in the song (clips, takes, comps): a take recorded over a corrected
+    // clip keeps playing its copy.
+    juce::StringArray used;
+    std::function<void (const juce::ValueTree&)> collect = [&] (const juce::ValueTree& tree)
+    {
+        for (int i = 0; i < tree.getNumProperties(); ++i)
+            if (const auto value = tree[tree.getPropertyName (i)].toString(); value.contains ("pitch"))
+                used.add (juce::File::isAbsolutePath (value) ? juce::File (value).getFileName() : value.fromLastOccurrenceOf ("/", false, false));
+        for (const auto& child : tree)
+            collect (child);
+    };
+    collect (edit.state);
+
+    for (auto* track : te::getAudioTracks (edit))
+        for (auto* clip : track->getClips())
+            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && ! editsOf (*wave).empty())
+                used.add (copyFor (originalOf (*wave), editsOf (*wave), bundle).getFileName());
+
+    for (const auto& file : folder.findChildFiles (juce::File::findFiles, false, "*.wav"))
+        if (! used.contains (file.getFileName()))
+            file.deleteFile();
+}
+
 juce::String checkEdits (const te::WaveAudioClip& clip, const std::vector<Shift>& edits)
 {
-    if (clip.getIsReversed())
-        return "A reversed clip's pitch can't be edited. Turn Reverse off first.";
-    if (takes::folderIdOf (clip).isNotEmpty())
-        return "A take folder's pitch can't be edited: comp it, or edit a take on its own.";
-
-    const auto length = lengthOf (clip);
-    for (size_t i = 0; i < edits.size(); ++i)
-    {
-        const auto& e = edits[i];
-        if (! (e.start >= 0.0 && e.end <= length + 1.0e-6))
-            return "A pitch edit goes inside the recording.";
-        if (! (e.end - e.start >= 0.01))
-            return "A pitch edit goes over at least 10 ms of the recording.";
-        if (std::abs (e.semitones) > maxSemitones || ! std::isfinite (e.semitones))
-            return "A note can move at most " + juce::String ((int) maxSemitones) + " semitones either way.";
-        if (i > 0 && e.start < edits[i - 1].end - 1.0e-9)
-            return "Pitch edits can't overlap: give them in order.";
-    }
-    return {};
+    return check (clip, edits, lengthOf (clip));
 }
 
 void setEdits (te::WaveAudioClip& clip, std::vector<Shift> edits, juce::UndoManager* undo)
@@ -161,33 +204,41 @@ bool renderTo (const juce::File& originalIn, const std::vector<Shift>& edits, co
     const juce::File target (juce::String::fromUTF8 (targetIn.getFullPathName().toRawUTF8()));
 
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (original));
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->lengthInSamples > std::numeric_limits<int>::max() || reader->numChannels == 0)
+    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->numChannels == 0 || reader->sampleRate <= 0.0)
         return false;
-
-    juce::AudioBuffer<float> recording ((int) reader->numChannels, (int) reader->lengthInSamples);
-    if (! reader->read (&recording, 0, recording.getNumSamples(), 0, true, true))
-        return false;
-
-    const auto corrected = pitchrender::render (recording, reader->sampleRate, edits, stop);
-    if (corrected.getNumSamples() != recording.getNumSamples())
-        return false; // stopped
 
     if (! target.getParentDirectory().createDirectory())
         return false;
 
+    // Read and written a part at a time (a long recording needn't fit in memory), into a
+    // temporary file moved in place at the end.
     juce::TemporaryFile temp (target);
+    try
     {
         juce::WavAudioFormat wav;
         std::unique_ptr<juce::OutputStream> stream (temp.getFile().createOutputStream().release());
         if (stream == nullptr)
             return false;
+        const auto channels = (int) reader->numChannels;
         auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}
                                                        .withSampleRate (reader->sampleRate)
-                                                       .withNumChannels (corrected.getNumChannels())
+                                                       .withNumChannels (channels)
                                                        .withBitsPerSample (32)
                                                        .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
-        if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (corrected, 0, corrected.getNumSamples()))
+        if (writer == nullptr)
             return false;
+
+        const auto done = pitchrender::render (
+            [&] (juce::int64 start, int count, juce::AudioBuffer<float>& into) { return reader->read (&into, 0, count, start, true, true); },
+            reader->lengthInSamples, channels, reader->sampleRate, edits,
+            [&] (const juce::AudioBuffer<float>& from, int count) { return writer->writeFromAudioSampleBuffer (from, 0, count); },
+            stop);
+        if (! done)
+            return false;
+    }
+    catch (const std::bad_alloc&)
+    {
+        return false; // out of memory: the clip keeps playing its recording
     }
     return temp.overwriteTargetFileWithTemporary();
 }

@@ -116,7 +116,10 @@ std::unique_ptr<Project> Project::open (te::Engine& engine, const juce::File& bu
     // Freeze files no track plays (left by unfreezing): no undo history can freeze them again
     // now. Not when recovering, as the song on disk may still play one.
     if (projectJson == nullptr)
+    {
         freeze::removeUnused (*edit, freeze::folderIn (bundle));
+        pitchedits::removeUnused (*edit, bundle); // corrected copies of edits undone or changed before saving
+    }
 
     const auto untitled = bundle.isAChildOf (untitledFolder());
     auto project = std::unique_ptr<Project> (new Project (std::move (edit), location, untitled));

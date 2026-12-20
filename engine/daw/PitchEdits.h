@@ -44,6 +44,15 @@ std::vector<Shift> editsOf (const te::WaveAudioClip&);
     take folder's clip. */
 juce::String checkEdits (const te::WaveAudioClip&, const std::vector<Shift>&);
 
+/** As checkEdits without the recording's length (a song opened while it's missing keeps its
+    edits as saved, for when it's found again). */
+juce::String checkSavedEdits (const te::WaveAudioClip&, const std::vector<Shift>&);
+
+/** Deletes the corrected copies in `bundle`'s pitch folder that nothing in the song refers to
+    (left by edits undone or changed before the song was saved). Not when recovering: the song
+    on disk may still play one. */
+void removeUnused (te::Edit&, const juce::File& bundle);
+
 /** Replaces the clip's edits (through `undo`; stretches of 0 semitones are dropped). Doesn't
     change what plays: sync does (call it after). */
 void setEdits (te::WaveAudioClip&, std::vector<Shift>, juce::UndoManager* undo);

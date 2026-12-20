@@ -204,3 +204,51 @@ TEST_CASE ("pitch edits: a song opened without its copies plays the recording un
     CHECK (needed != juce::File());
     CHECK (clip->getSourceFileReference().getFile() == bundle.getChildFile ("audio").getChildFile ("sung.wav"));
 }
+
+TEST_CASE ("pitch edits: a song opened while its recording is missing keeps its edits for when it's back")
+{
+    Song s;
+    s.edit ({ { 0.2, 0.8, 3.0 } });
+    TempFolder elsewhere;
+    REQUIRE (s.song->saveAs (elsewhere.dir.getChildFile ("Missing.label")).wasOk());
+    const auto bundle = s.song->getBundle();
+    const auto recording = bundle.getChildFile ("audio").getChildFile ("sung.wav");
+    const auto away = elsewhere.dir.getChildFile ("away.wav");
+    REQUIRE (recording.moveFileTo (away));
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto reopened = Project::open (engine(), bundle, error, warnings);
+    REQUIRE (reopened != nullptr);
+    auto* clip = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (reopened->getEdit())[0]->getClips()[0]);
+    REQUIRE (clip != nullptr);
+    INFO (warnings.joinIntoString (" | "));
+    CHECK (pitchedits::editsOf (*clip).size() == 1);
+
+    // Saved again, the edits are still there.
+    REQUIRE (reopened->save().wasOk());
+    const auto json = juce::JSON::parse (bundle.getChildFile ("project.json"));
+    CHECK (json["tracks"][0]["clips"][0]["pitchEdits"].isArray());
+    REQUIRE (away.moveFileTo (recording));
+}
+
+TEST_CASE ("pitch edits: copies nothing refers to any more go when the song opens; the ones in use stay")
+{
+    Song s;
+    TempFolder elsewhere;
+    REQUIRE (s.song->saveAs (elsewhere.dir.getChildFile ("Clean.label")).wasOk());
+    s.edit ({ { 0.2, 0.8, 1.0 } });
+    const auto stale = s.source();
+    s.edit ({ { 0.2, 0.8, 2.0 } });
+    const auto current = s.source();
+    REQUIRE (stale.existsAsFile());
+    REQUIRE (stale.isAChildOf (s.song->getBundle()));
+    REQUIRE (s.song->save().wasOk());
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto reopened = Project::open (engine(), s.song->getBundle(), error, warnings);
+    REQUIRE (reopened != nullptr);
+    CHECK_FALSE (stale.existsAsFile());
+    CHECK (current.existsAsFile());
+}

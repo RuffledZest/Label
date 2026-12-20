@@ -1202,7 +1202,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                             for (const auto& triple : *list)
                                 if (auto* e = triple.getArray(); e != nullptr && e->size() == 3)
                                     edits.push_back ({ (double) (*e)[0], (double) (*e)[1], (double) (*e)[2] });
-                            if (const auto error = pitchedits::checkEdits (*clip, edits); error.isNotEmpty())
+                            // Not checked against the recording's length: one that's missing
+                            // (an unplugged drive) keeps its edits for when it's found again.
+                            if (const auto error = pitchedits::checkSavedEdits (*clip, edits); error.isNotEmpty())
                                 warnings.addIfNotAlreadyThere (clip->getName() + ": its pitch edits were left out (" + error + ")");
                             else
                                 pitchedits::restore (*clip, source, edits);

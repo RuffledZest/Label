@@ -3648,6 +3648,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (auto* pasted = te::insertClipCopy (*track, item.copy->withNewItemID (edit)))
             {
                 project->adoptClipAudio (*pasted);
+                pitchEditsChanged = true; // a clip with pitch edits plays its corrected copy (made here if need be)
                 pasted->setStart (tracktion::TimePosition::fromSeconds (at + item.offset), false, true);
                 ids.add (idOf (*pasted));
             }
@@ -4218,7 +4219,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 beginEdit ("Edit Pitch");
                 pitchedits::setEdits (*wave, edits, &undo());
                 syncPitchEdits();
-                return reply (ok ({ { "pitchEdits", pitchEditsOf (*wave) }, { "rendering", pitchedits::isWaitingForCopy (*wave, project->getBundle()) } }));
+                return reply (ok ({ { "pitchEdits", pitchEditsOf (*wave) }, { "rendering", pitchState (*wave) == PitchCopy::making } }));
             }
 
             if (type == "clip.pitch")
@@ -4684,8 +4685,8 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
                 return false;
 
         // A clip reversed just now plays a reversed copy of its file, and one that follows the
-        // tempo a stretched copy, made in the background.
-        return clipedits::playbackCopiesReady (project->getEdit());
+        // tempo a stretched copy, made in the background; one with pitch edits, its corrected copy.
+        return clipedits::playbackCopiesReady (project->getEdit()) && pitchCopiesReady();
     };
 
     if (! vocalsReady())
@@ -5711,7 +5712,10 @@ juce::var Session::describeTrack (te::Track& listed)
                              // Pitch edits (daw/PitchEdits): [start, end, semitones] in seconds of
                              // its recording; "pitchRendering" while their corrected copy is made.
                              { "pitchEdits", pitchEditsOf (*wave) },
-                             { "pitchRendering", pitchedits::isWaitingForCopy (*wave, project->getBundle()) },
+                             { "pitchRendering", pitchState (*wave) == PitchCopy::making },
+                             { "pitchFailed", pitchState (*wave) == PitchCopy::failed },
+                             // Its own recording: the notes it has (it plays a copy once edited).
+                             { "pitchOriginal", pitchedits::originalOf (*wave).getFullPathName() },
                              { "fileBpm", cliptempo::fileBpm (*wave).has_value() ? juce::var (*cliptempo::fileBpm (*wave)) : juce::var() },
                              { "missing", ! wave->getSourceFileReference().getFile().existsAsFile() },
                              { "peaks", object ({ { "key", peakKey }, { "ready", peaksReady } }) } }));
@@ -5944,7 +5948,10 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
 {
     // A clip's pitch edits changed (an edit, undo, redo): what it plays follows on the next update.
     if (pitchedits::isEditsProperty (property))
+    {
         pitchEditsChanged = true;
+        ++*pitchGeneration; // renders for edits from before this stop (any still wanted start again)
+    }
 
     // The transport updates its state constantly while playing; that isn't a song change.
     for (auto t = tree; t.isValid(); t = t.getParent())
@@ -6514,6 +6521,25 @@ void Session::findTransients (const juce::File& fileIn, std::function<void (cons
     });
 }
 
+Session::PitchCopy Session::pitchState (const te::WaveAudioClip& clip) const
+{
+    if (! pitchedits::isWaitingForCopy (clip, project->getBundle()))
+        return PitchCopy::playing;
+    const auto copy = pitchedits::copyFor (pitchedits::originalOf (clip), pitchedits::editsOf (clip), project->getBundle());
+    return failedPitchCopies.count (copy.getFullPathName()) > 0 ? PitchCopy::failed : PitchCopy::making;
+}
+
+bool Session::pitchCopiesReady()
+{
+    if (std::exchange (pitchEditsChanged, false))
+        syncPitchEdits();
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+        for (auto* clip : track->getClips())
+            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && pitchState (*wave) == PitchCopy::making)
+                return false;
+    return true;
+}
+
 void Session::syncPitchEdits()
 {
     const auto bundle = project->getBundle();
@@ -6532,19 +6558,23 @@ void Session::syncPitchEdits()
             refreshTrack (track->itemID); // "pitchRendering"
             auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
             pitchThread.addJob ([this, alive = alive, stop = stopDetecting, song = currentSong, serial = songSerial,
+                                 generation = pitchGeneration, edited = pitchGeneration->load(),
                                  original = juce::File (juce::String::fromUTF8 (pitchedits::originalOf (*wave).getFullPathName().toRawUTF8())),
                                  target = juce::File (juce::String::fromUTF8 (needed.getFullPathName().toRawUTF8())),
                                  edits = pitchedits::editsOf (*wave), &formats]
             {
-                const auto made = pitchedits::renderTo (original, edits, target, formats,
-                                                        [stop, song, serial] { return stop->load() || song->load() != serial; });
+                // Edits changed since this was asked for: not made now (sync asks again if it's still wanted).
+                auto outdated = [generation, edited] { return generation->load() != edited; };
+                const auto made = ! outdated() && pitchedits::renderTo (original, edits, target, formats,
+                                                        [stop, song, serial, outdated] { return stop->load() || song->load() != serial || outdated(); });
+                const auto stoppedEarly = outdated();
 
-                juce::MessageManager::callAsync ([this, alive, serial, made, path = target.getFullPathName()]
+                juce::MessageManager::callAsync ([this, alive, serial, made, stoppedEarly, path = target.getFullPathName()]
                 {
                     if (! *alive || project == nullptr || songSerial != serial)
                         return;
                     renderingPitchCopies.erase (path);
-                    if (! made)
+                    if (! made && ! stoppedEarly)
                     {
                         failedPitchCopies.insert (path); // not tried again this session
                         logLine ("pitch: couldn't make " + path);

@@ -187,16 +187,18 @@ try {
   check("dragging the C4 a row up moves it a semitone (one edit over its stretch)", c.pitchEdits.length === 1 && near(c.pitchEdits[0][0], 0.5, 0.03) && c.pitchEdits[0][2] === 1,
     JSON.stringify(c.pitchEdits));
   check("…as one undo step", (await state()).undoName === "Edit Pitch", (await state()).undoName);
+  // Exported straight away, while the corrected copy may still be being made: the export waits.
+  const after = await exportSong();
   let ready = false;
   for (let i = 0; i < 300 && !ready; i++) { await sleep(100); c = await clipNow(); ready = !c.pitchRendering && c.peaks.key !== peaksBefore; }
   check("…and once its corrected copy is made the clip plays it (a new waveform)", ready, JSON.stringify({ rendering: c.pitchRendering }));
-  const after = await exportSong();
   check("the export now sings C♯4 (277.2 Hz) where the C4 was, the A3 as it was", cents(pitchAt(after, 0.75), 277.18) < 10 && cents(pitchAt(after, 0.25), 220) < 10,
     `${pitchAt(after, 0.25).toFixed(1)} ${pitchAt(after, 0.75).toFixed(1)}`);
   check("…the same length as before", after.samples.length === before.samples.length, `${after.samples.length} vs ${before.samples.length}`);
   const viewNow = await app.evaluate(`JSON.stringify([...document.querySelectorAll('section.pitch-view .pitch-note')].map(n => n.title.split('. Drag')[0]))`).then(JSON.parse);
   check("the view shows it on C♯4, sung as C4", viewNow.some((t) => t.startsWith("C♯4") && t.includes("sung C4")), JSON.stringify(viewNow));
   await shot(app, "pitch-corrected");
+
 
   await app.send({ type: "edit.undo" });
   for (let i = 0; i < 50; i++) { await sleep(100); c = await clipNow(); if (c.peaks.key === peaksBefore) break; }
@@ -206,7 +208,26 @@ try {
   await app.send({ type: "edit.redo" });
   for (let i = 0; i < 50; i++) { await sleep(100); c = await clipNow(); if (c.peaks.key !== peaksBefore && !c.pitchRendering) break; }
   check("redo brings the corrected copy back at once (it was made already)", c.pitchEdits.length === 1 && c.peaks.key !== peaksBefore, JSON.stringify(c.pitchEdits));
-  await app.send({ type: "edit.undo" });
+
+  // Snap All tunes each note from where it is now: the moved C♯4 stays (it's on a semitone already).
+  const snapAll = await rectOf("section.pitch-view .text-button[title^='Put every note on the semitone']");
+  if (snapAll) await click(snapAll.x + snapAll.width / 2, snapAll.y + snapAll.height / 2);
+  await sleep(400);
+  c = await clipNow();
+  check("Snap All keeps a moved note where it was moved", c.pitchEdits.length === 1 && c.pitchEdits[0][2] === 1, JSON.stringify(c.pitchEdits));
+
+  // A corrected clip pasted plays its corrected copy too.
+  await app.send({ type: "clip.copy", ids: [id] });
+  const pasted = await app.send({ type: "clip.paste", start: 3 });
+  let copyClip = null;
+  for (let i = 0; i < 50; i++) {
+    await sleep(100);
+    copyClip = (await state()).tracks.flatMap((t) => t.clips).find((x) => x.id !== id && x.kind === "audio");
+    if (copyClip && copyClip.peaks.key === c.peaks.key && !copyClip.pitchRendering) break;
+  }
+  check("a pasted copy of the clip keeps its pitch edits and plays the corrected audio", pasted.ok && copyClip?.pitchEdits.length === 1 && copyClip?.peaks.key === c.peaks.key,
+    JSON.stringify({ pasted: pasted.ok, edits: copyClip?.pitchEdits, same: copyClip?.peaks.key === c.peaks.key }));
+  if (copyClip) await app.send({ type: "clip.delete", ids: [copyClip.id] });
   await sleep(300);
   await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });

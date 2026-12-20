@@ -80,9 +80,9 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
     return () => {
       current = false;
     };
-    // Asked again only for another clip: the notes are its recording's, which pitch edits (a new
-    // corrected copy, so a new waveform) don't change.
-  }, [clip.id, clip.reversed]);
+    // Asked again only for another recording (a file relinked, say): pitch edits make a new
+    // corrected copy (a new waveform) but leave the recording, and its notes, as they were.
+  }, [clip.id, clip.reversed, clip.pitchOriginal]);
 
   // Escape closes (before the arrange view's keys).
   useEffect(() => {
@@ -110,7 +110,7 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
   const [drag, setDrag] = useState<{ index: number; shift: number } | null>(null);
   const dragStart = useRef<{ index: number; y: number; moved: boolean } | null>(null);
   const shifts = drag ? savedShifts.map((v, i) => (i === drag.index ? drag.shift : v)) : savedShifts;
-  const shownEdits = shown && drag ? editsFor(shown.notes, shifts) : edits;
+  const shownEdits = shown && drag ? editsFor(shown.notes, shifts, edits) : edits;
   const bars = shown ? noteBars(clip, shown.notes, pxPerSecond, width, shifts) : [];
   const runs = shown ? curveRuns(clip, shown, pxPerSecond, width, shownEdits) : [];
   const heard = (index: number) => (shown ? shown.notes[index].pitch + clip.pitch : 0);
@@ -118,7 +118,7 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
   /** Sends every note's shift as the clip's edits (one undo step). */
   const save = (next: number[]) => {
     if (!shown) return Promise.resolve();
-    return send({ type: "clip.setPitchEdits", id: clip.id, edits: editsFor(shown.notes, next) }).then((r) => {
+    return send({ type: "clip.setPitchEdits", id: clip.id, edits: editsFor(shown.notes, next, edits) }).then((r) => {
       if (!r.ok) onNotice(r.error);
     });
   };
@@ -142,7 +142,9 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
       ? "Finding the notes…"
       : pitch.notes.length === 0
         ? "No sung or played notes found in this clip."
-        : clip.pitchRendering
+        : clip.pitchFailed
+          ? "The corrected audio couldn't be made, so the clip plays its recording. Undo, or try other edits."
+          : clip.pitchRendering
           ? "Making the corrected audio…"
           : `${pitch.notes.length} ${pitch.notes.length === 1 ? "note" : "notes"}` +
             (edits.length ? `, ${edits.length} moved` : "") +
@@ -161,15 +163,15 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
           {clip.name !== trackName && <span> · {trackName}</span>}
           <span> · Pitch</span>
         </span>
-        <span className="pitch-status" role="status" data-error={!!error}>
+        <span className="pitch-status" role="status" data-error={!!error || clip.pitchFailed}>
           {status}
         </span>
         <button
           type="button"
           className="text-button"
           disabled={!shown || shown.notes.length === 0}
-          title="Put every note on its nearest semitone"
-          onClick={() => shown && void save(shown.notes.map((_, i) => Math.round(snapped(heard(i)) * 1000) / 1000))}
+          title="Put every note on the semitone nearest where it is now"
+          onClick={() => shown && void save(shown.notes.map((_, i) => Math.round((savedShifts[i] + snapped(heard(i) + savedShifts[i])) * 1000) / 1000))}
         >
           Snap All
         </button>

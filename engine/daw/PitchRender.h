@@ -35,4 +35,16 @@ double shiftAt (const std::vector<Shift>&, double seconds);
 juce::AudioBuffer<float> render (const juce::AudioBuffer<float>& recording, double sampleRate, const std::vector<Shift>&,
                                  const std::function<bool()>& stop = {});
 
+/** Fills `into` (its channels, `count` samples from its start) with the recording from `start`;
+    false if it can't be read. Never asked for samples past the recording's end. */
+using Reader = std::function<bool (juce::int64 start, int count, juce::AudioBuffer<float>& into)>;
+/** Takes the next `count` samples of the result from `from` (in order); false if they can't be kept. */
+using Writer = std::function<bool (const juce::AudioBuffer<float>& from, int count)>;
+
+/** As render, a part at a time, so a long recording needn't be in memory: reads the recording
+    through `read` and hands the result to `write` in order. False if stopped, or if reading or
+    writing failed. */
+bool render (const Reader& read, juce::int64 length, int channels, double sampleRate, const std::vector<Shift>&,
+             const Writer& write, const std::function<bool()>& stop = {});
+
 } // namespace label::pitchrender

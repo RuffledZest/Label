@@ -505,6 +505,10 @@ export type AudioClipState = ClipBase & {
   pitchEdits: [number, number, number][];
   /** Its pitch edits' corrected copy is being made (it plays what it did until then). */
   pitchRendering: boolean;
+  /** Its pitch edits' corrected copy couldn't be made (it plays its recording). */
+  pitchFailed: boolean;
+  /** Its own recording (with pitch edits it plays a corrected copy): what its notes are found in. */
+  pitchOriginal: string;
   /** The tempo the file says it was played at (loop data), when it says. */
   fileBpm: number | null;
   missing: boolean;

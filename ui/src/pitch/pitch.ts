@@ -38,12 +38,19 @@ export function shiftsOf(notes: FoundNote[], edits: PitchEdit[]) {
   return notes.map((n) => edits.find(([start, end]) => Math.abs(start - n.start) < 1e-6 && Math.abs(end - (n.start + n.length)) < 1e-6)?.[2] ?? 0);
 }
 
-/** The edits for notes moved by `shifts` (one per note; 0: not moved), in order. */
-export function editsFor(notes: FoundNote[], shifts: number[]): PitchEdit[] {
-  return notes
+/** The edits for notes moved by `shifts` (one per note; 0: not moved), in order. `others`: edits
+ *  that aren't over a found note (made by the assistant, say) are kept, unless a note's edit now
+ *  overlaps them. */
+export function editsFor(notes: FoundNote[], shifts: number[], others: PitchEdit[] = []): PitchEdit[] {
+  const forNotes = notes
     .map((n, i): PitchEdit => [n.start, n.start + n.length, shifts[i] ?? 0])
-    .filter(([, , semitones]) => semitones !== 0)
-    .sort((a, b) => a[0] - b[0]);
+    .filter(([, , semitones]) => semitones !== 0);
+  const kept = others.filter(
+    ([start, end]) =>
+      !notes.some((n) => Math.abs(start - n.start) < 1e-6 && Math.abs(end - (n.start + n.length)) < 1e-6) &&
+      !forNotes.some(([s, e]) => start < e && s < end),
+  );
+  return [...forNotes, ...kept].sort((a, b) => a[0] - b[0]);
 }
 
 /** The shift that puts a note sounding at `pitch` (with `shift` already) on the nearest semitone. */

@@ -123,3 +123,12 @@ test("bars and curve show the notes where they sound after their edits", () => {
   // Frames at 0, 0.25, 0.5 (the edit's start: halfway up the ramp) and 0.75 s.
   assert.deepEqual(runs[0].map((p) => Math.round(p.pitch * 100) / 100), [57, 57, 57.5, 58]);
 });
+
+test("edits that aren't over a found note are kept when notes move, unless a note's edit overlaps them", () => {
+  const phrase: PitchEdit = [1.85, 2.4, 2]; // after the last note, from the assistant say
+  const overlapping: PitchEdit = [0.4, 0.6, 1]; // across the first two notes
+  assert.deepEqual(editsFor(notes, [0, 1, 0], [phrase]).map((e) => e[0]), [0.5, 1.85]);
+  assert.deepEqual(editsFor(notes, [0, 1, 0], [overlapping]).map((e) => e[0]), [0.5]);
+  // A note's own old edit is replaced, not kept twice.
+  assert.deepEqual(editsFor(notes, [0, 2, 0], [[0.5, 1.0, 1]]), [[0.5, 1.0, 2]]);
+});
