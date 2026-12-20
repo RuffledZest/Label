@@ -148,6 +148,8 @@ private:
     /** No clip waits for its corrected copy (an export waits for this; a failed copy doesn't count). */
     bool pitchCopiesReady();
     std::set<juce::String> renderingPitchCopies, failedPitchCopies;
+    /** Clips playing their recording to compare (clip.pitchCompare): not saved, not undone. */
+    std::set<juce::String> comparingPitch;
     /** songSerial, for the transient and pitch threads to see. */
     std::shared_ptr<std::atomic<int>> currentSong = std::make_shared<std::atomic<int>> (0);
     /** Set when Session goes: a detection in progress stops at its next block. */
@@ -259,7 +261,14 @@ private:
     // State broadcasting + autosave
     void valueTreeChanged();
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
-    void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree& child) override       { noteTouched (parent, {}, child); valueTreeChanged(); }
+    void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree& child) override
+    {
+        // A clip or track come back (undo, redo) plays what its pitch edits say (pasted ones too).
+        if (child.hasType (te::IDs::AUDIOCLIP) || child.hasType (te::IDs::TRACK) || child.hasType (te::IDs::FOLDERTRACK))
+            pitchEditsChanged = true;
+        noteTouched (parent, {}, child);
+        valueTreeChanged();
+    }
     void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree& child, int) override { noteTouched (parent, {}, child); valueTreeChanged(); }
     void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override;
     void handleAsyncUpdate() override;

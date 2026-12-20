@@ -167,6 +167,20 @@ try {
   check("…with the pitch curve over them, broken at the silence", view?.curves === 2, String(view?.curves));
   await shot(app, "pitch-view");
 
+  const openPitchView = async () => {
+    await mouse("mouseMoved", clipRect.x + clipRect.width / 2, clipRect.y + clipRect.height / 2, 0);
+    await sleep(200);
+    await click(menuButton.x + menuButton.width / 2, menuButton.y + menuButton.height / 2);
+    await sleep(200);
+    const at = await app.evaluate(`JSON.stringify([...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent.trim().startsWith("Edit Pitch"))?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+    if (at) await click(at.x + at.width / 2, at.y + at.height / 2);
+    for (let i = 0; i < 50; i++) {
+      await sleep(100);
+      if (await app.evaluate(`document.querySelectorAll('section.pitch-view .pitch-note').length === 3`)) return true;
+    }
+    return false;
+  };
+
   // Part 3: correcting. Drag the C4 up a row: it lands on C♯4 and the clip plays a corrected copy.
   const state = async () => (await app.send({ type: "project.state" })).state;
   const clipNow = async () => (await state()).tracks.flatMap((t) => t.clips).find((c) => c.id === id);
@@ -209,12 +223,61 @@ try {
   for (let i = 0; i < 50; i++) { await sleep(100); c = await clipNow(); if (c.peaks.key !== peaksBefore && !c.pitchRendering) break; }
   check("redo brings the corrected copy back at once (it was made already)", c.pitchEdits.length === 1 && c.peaks.key !== peaksBefore, JSON.stringify(c.pitchEdits));
 
-  // Snap All tunes each note from where it is now: the moved C♯4 stays (it's on a semitone already).
-  const snapAll = await rectOf("section.pitch-view .text-button[title^='Put every note on the semitone']");
-  if (snapAll) await click(snapAll.x + snapAll.width / 2, snapAll.y + snapAll.height / 2);
-  await sleep(400);
+  // Tune All (Chromatic, 100%) tunes each note from where it is now: the moved C♯4 stays (it's on a semitone).
+  const clickButton = async (sel) => {
+    const r = await rectOf(sel);
+    if (r) await click(r.x + r.width / 2, r.y + r.height / 2);
+    await sleep(400);
+    return !!r;
+  };
+  await clickButton("section.pitch-view .text-button[title^='Move every note onto']");
   c = await clipNow();
-  check("Snap All keeps a moved note where it was moved", c.pitchEdits.length === 1 && c.pitchEdits[0][2] === 1, JSON.stringify(c.pitchEdits));
+  check("Tune All keeps a moved note where it was moved (it's on a semitone)", c.pitchEdits.length === 1 && c.pitchEdits[0][2] === 1, JSON.stringify(c.pitchEdits));
+
+  // Compare: the recording plays, the edits stay; again, the copy. Saved first: comparing isn't
+  // an edit, so the song stays saved.
+  fs.rmSync(path.join(scratch, "Compared.label"), { recursive: true, force: true });
+  const saved = await app.send({ type: "project.saveAs", path: path.join(scratch, "Compared.label") });
+  await sleep(300);
+  check("saved, the song isn't marked edited", saved.ok && (await state()).dirty === false, saved.error);
+  c = await clipNow();
+  const corrected = c.peaks.key; // its corrected copy, where Save As put it
+  // Sets Compare (pressed only if it isn't as wanted: a check that failed may have left it on).
+  const compareOn = async (want) => {
+    c = await clipNow();
+    if (c.pitchComparing !== want) await clickButton("section.pitch-view .text-button[aria-pressed]");
+    for (let i = 0; i < 30; i++) { await sleep(100); c = await clipNow(); if (c.pitchComparing === want && (c.peaks.key === corrected) !== want) break; }
+  };
+  const undoBefore = (await state()).undoName;
+  await compareOn(true);
+  check("Compare plays the recording as sung, the edit kept", c.pitchComparing && c.peaks.key !== corrected && c.pitchEdits.length === 1,
+    JSON.stringify({ comparing: c.pitchComparing, edits: c.pitchEdits }));
+  await sleep(500);
+  const compared = await state();
+  check("…as no undo step, the song still saved", compared.undoName === undoBefore && compared.dirty === false,
+    JSON.stringify({ undo: compared.undoName, dirty: compared.dirty }));
+  await compareOn(false);
+  check("…and pressed again, the corrected copy", !c.pitchComparing && c.peaks.key === corrected, JSON.stringify({ comparing: c.pitchComparing }));
+  await sleep(500);
+  check("…the song still saved", (await state()).dirty === false);
+
+  // An export while comparing has the corrections, and ends Compare.
+  await compareOn(true);
+  const comparedExport = await exportSong();
+  c = await clipNow();
+  check("an export while comparing sings the corrected C♯4, and Compare is off after it",
+    cents(pitchAt(comparedExport, 0.75), 277.18) < 10 && !c.pitchComparing && c.peaks.key === corrected,
+    JSON.stringify({ hz: pitchAt(comparedExport, 0.75).toFixed(1), comparing: c.pitchComparing }));
+
+  // Closing the view ends Compare.
+  await compareOn(true);
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  for (let i = 0; i < 30; i++) { await sleep(100); c = await clipNow(); if (!c.pitchComparing && c.peaks.key === corrected) break; }
+  check("closing the view while comparing ends Compare (the corrected copy plays)",
+    !(await app.evaluate(`!!document.querySelector('section.pitch-view')`)) && !c.pitchComparing && c.peaks.key === corrected,
+    JSON.stringify({ comparing: c.pitchComparing }));
+  await openPitchView();
 
   // A corrected clip pasted plays its corrected copy too.
   await app.send({ type: "clip.copy", ids: [id] });
@@ -229,6 +292,26 @@ try {
     JSON.stringify({ pasted: pasted.ok, edits: copyClip?.pitchEdits, same: copyClip?.peaks.key === c.peaks.key }));
   if (copyClip) await app.send({ type: "clip.delete", ids: [copyClip.id] });
   await sleep(300);
+
+  // A minor: C♯ isn't in it. The C♯4 shows striped, and Tune All brings it to C4 (as near as D, so down).
+  const setSelect = async (label, value) => app.evaluate(`(() => {
+    const s = [...document.querySelectorAll('section.pitch-view select')].find(x => x.getAttribute('aria-label') === ${JSON.stringify(label)});
+    if (!s) return false;
+    const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    set.call(s, ${JSON.stringify(value)});
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  await setSelect("Scale", "Minor");
+  await sleep(200);
+  await setSelect("Key", "9");
+  await sleep(300);
+  const striped = await app.evaluate(`JSON.stringify([...document.querySelectorAll('section.pitch-view .pitch-note')].map(n => [n.title.split(',')[0], n.dataset.outOfScale]))`).then(JSON.parse);
+  check("in A minor, only the C♯4 is marked outside the scale", JSON.stringify(striped) === JSON.stringify([["A3", "false"], ["C♯4", "true"], ["E4", "false"]]), JSON.stringify(striped));
+  await clickButton("section.pitch-view .text-button[title^='Move every note onto']");
+  c = await clipNow();
+  check("…and Tune All brings it to C4 (no edits left)", c.pitchEdits.length === 0, JSON.stringify(c.pitchEdits));
+  await shot(app, "pitch-scale");
   await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(300);
@@ -243,6 +326,11 @@ try {
   if (again2) await click(again2.x + again2.width / 2, again2.y + again2.height / 2);
   await sleep(500);
   const opened = await app.evaluate(`!!document.querySelector('section.pitch-view')`);
+  // The C♯4 back (Tune All undone), and comparing when the clip is deleted.
+  await app.send({ type: "edit.undo" });
+  await sleep(300);
+  await compareOn(true);
+  const comparingAtDelete = c.pitchComparing;
   await app.evaluate(`document.activeElement?.blur(); true`);
   await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
   await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
@@ -251,6 +339,13 @@ try {
   const left = st.tracks.flatMap((t) => t.clips).some((c) => c.id === id);
   check("with the view open, Delete still deletes the selected clip (and the view closes with it)",
     opened && !left && !(await app.evaluate(`!!document.querySelector('section.pitch-view')`)), JSON.stringify({ opened, left }));
+
+  // Undone, it comes back playing its corrected copy, not comparing.
+  await app.send({ type: "edit.undo" });
+  for (let i = 0; i < 30; i++) { await sleep(100); c = await clipNow(); if (c && !c.pitchComparing && c.peaks.key === corrected) break; }
+  check("a clip deleted while comparing comes back (undo) playing its corrected copy, not comparing",
+    comparingAtDelete && c && c.pitchEdits.length === 1 && !c.pitchComparing && c.peaks.key === corrected,
+    JSON.stringify({ comparingAtDelete, back: !!c, edits: c?.pitchEdits, comparing: c?.pitchComparing, corrected: c?.peaks.key === corrected }));
 } finally {
   await app.send({ type: "project.new", discardChanges: true });
 }

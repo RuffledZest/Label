@@ -335,6 +335,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     ++songSerial;
     currentSong->store (songSerial); // a search for an earlier song's hits stops
     renderingPitchCopies.clear();     // (those renders stop too)
+    comparingPitch.clear();
     pitchEditsChanged = true;         // its clips find their corrected copies, or have them made
     knownDirty.reset(); // worked out afresh for this song (dirtyForRefresh)
     dirtyCheck.stopTimer();
@@ -3937,6 +3938,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         auto* clip = findClip (c["id"]);
 
+        // Compare turned off as its view closes because the clip was deleted: forgotten, so the
+        // clip doesn't come back comparing (undone).
+        if (clip == nullptr && type == "clip.pitchCompare" && ! (bool) c["on"])
+        {
+            comparingPitch.erase (c["id"].toString());
+            return reply (ok ({ { "comparing", false } }));
+        }
+
         if (clip == nullptr)
             return reply (fail ("That clip no longer exists."));
 
@@ -4145,7 +4154,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
             || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.detectTempo" || type == "clip.warp"
-            || type == "clip.transients" || type == "clip.pitch" || type == "clip.setPitchEdits")
+            || type == "clip.transients" || type == "clip.pitch" || type == "clip.setPitchEdits" || type == "clip.pitchCompare")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
@@ -4199,6 +4208,23 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 for (const auto& marker : warp::markersOf (*wave))
                     markers.add (object ({ { "source", marker.source }, { "at", marker.at } }));
                 return reply (ok ({ { "warp", markers }, { "followTempo", cliptempo::follows (*wave) }, { "bpm", cliptempo::bpmOf (*wave) } }));
+            }
+
+            if (type == "clip.pitchCompare")
+            {
+                // { on }: the clip plays its recording, its pitch edits kept, to compare; off, its
+                // corrected copy again. Not an edit (no undo step), not saved. Not while Label
+                // renders (an export, bounce or freeze ended it at its start): it would render
+                // the recording from there on.
+                if ((bool) c["on"] && (exporter.isBusy() || bouncing))
+                    return reply (fail ("Compare is off while Label exports, bounces or freezes."));
+                if ((bool) c["on"])
+                    comparingPitch.insert (idOf (*wave));
+                else
+                    comparingPitch.erase (idOf (*wave));
+                syncPitchEdits();
+                refreshTrack (wave->getTrack()->itemID);
+                return reply (ok ({ { "comparing", comparingPitch.count (idOf (*wave)) > 0 } }));
             }
 
             if (type == "clip.setPitchEdits")
@@ -4671,6 +4697,16 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
 {
     emit ("export.progress", object ({ { "progress", 0.0 } }));
     syncClipEdits(); // a fade set just now plays in the export
+
+    // Compare is for listening: what's rendered has the pitch edits. It ends here (the clips
+    // play their corrected copies again, and their Compare buttons show it).
+    if (! comparingPitch.empty())
+    {
+        comparingPitch.clear();
+        syncPitchEdits();
+        refreshAllTracks = true;
+        triggerAsyncUpdate();
+    }
 
     // Vocals still rendering would export as silence: wait for them first (the UI stays
     // responsive; checked every 100 ms). DiffSinger phrases sung as drafts while editing are
@@ -5713,6 +5749,7 @@ juce::var Session::describeTrack (te::Track& listed)
                              // its recording; "pitchRendering" while their corrected copy is made.
                              { "pitchEdits", pitchEditsOf (*wave) },
                              { "pitchRendering", pitchState (*wave) == PitchCopy::making },
+                             { "pitchComparing", comparingPitch.count (idOf (*wave)) > 0 },
                              { "pitchFailed", pitchState (*wave) == PitchCopy::failed },
                              // Its own recording: the notes it has (it plays a copy once edited).
                              { "pitchOriginal", pitchedits::originalOf (*wave).getFullPathName() },
@@ -6523,7 +6560,7 @@ void Session::findTransients (const juce::File& fileIn, std::function<void (cons
 
 Session::PitchCopy Session::pitchState (const te::WaveAudioClip& clip) const
 {
-    if (! pitchedits::isWaitingForCopy (clip, project->getBundle()))
+    if (comparingPitch.count (idOf (clip)) > 0 || ! pitchedits::isWaitingForCopy (clip, project->getBundle()))
         return PitchCopy::playing;
     const auto copy = pitchedits::copyFor (pitchedits::originalOf (clip), pitchedits::editsOf (clip), project->getBundle());
     return failedPitchCopies.count (copy.getFullPathName()) > 0 ? PitchCopy::failed : PitchCopy::making;
@@ -6543,14 +6580,16 @@ bool Session::pitchCopiesReady()
 void Session::syncPitchEdits()
 {
     const auto bundle = project->getBundle();
+    std::set<juce::String> present;
     for (auto* track : te::getAudioTracks (project->getEdit()))
         for (auto* clip : track->getClips())
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
             if (wave == nullptr)
                 continue;
+            present.insert (idOf (*wave));
 
-            const auto needed = pitchedits::sync (*wave, bundle);
+            const auto needed = pitchedits::sync (*wave, bundle, comparingPitch.count (idOf (*wave)) > 0);
             if (needed == juce::File() || failedPitchCopies.count (needed.getFullPathName()) > 0
                 || ! renderingPitchCopies.insert (needed.getFullPathName()).second)
                 continue; // nothing to make, being made, or couldn't be made (it plays its recording)
@@ -6584,6 +6623,10 @@ void Session::syncPitchEdits()
                 });
             });
         }
+
+    // A clip deleted while comparing doesn't compare when it comes back (undone).
+    for (auto it = comparingPitch.begin(); it != comparingPitch.end();)
+        it = present.count (*it) > 0 ? std::next (it) : comparingPitch.erase (it);
 }
 
 void Session::findPitch (const juce::File& fileIn, std::function<void (const audiopitch::Analysis*)> done)

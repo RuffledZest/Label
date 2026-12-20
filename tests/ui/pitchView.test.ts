@@ -1,7 +1,7 @@
 // An audio clip's pitch view (ui/src/pitch/pitch.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { curveRuns, draggedShift, editsFor, fittingZoom, midiOf, noteBars, pitchName, pitchRange, shiftAt, shiftsOf, snapped, xOfSource, ZOOMS, type PitchEdit } from "../../ui/src/pitch/pitch.ts";
+import { CHROMATIC, curveRuns, draggedShift, editsFor, fittingZoom, inScale, midiOf, nearestInScale, noteBars, pitchName, pitchRange, shiftAt, shiftsOf, snapped, tunedShift, xOfSource, ZOOMS, type PitchEdit } from "../../ui/src/pitch/pitch.ts";
 
 const close = (a: number, b: number, tolerance = 1e-9) => assert.ok(Math.abs(a - b) <= tolerance, `${a} vs ${b}`);
 const plain = { warp: [], sourceLength: 4, offset: 0, speed: 1, pitch: 0 };
@@ -131,4 +131,44 @@ test("edits that aren't over a found note are kept when notes move, unless a not
   assert.deepEqual(editsFor(notes, [0, 1, 0], [overlapping]).map((e) => e[0]), [0.5]);
   // A note's own old edit is replaced, not kept twice.
   assert.deepEqual(editsFor(notes, [0, 2, 0], [[0.5, 1.0, 1]]), [[0.5, 1.0, 2]]);
+});
+
+// Part 4: tuning to a scale, by an amount.
+
+const cMajor = { name: "Major", root: 0, steps: [0, 2, 4, 5, 7, 9, 11] };
+const aMinor = { name: "Minor", root: 9, steps: [0, 2, 3, 5, 7, 8, 10] };
+
+test("notes are in a scale or not, from its root", () => {
+  assert.ok(inScale(cMajor, 60) && inScale(cMajor, 64) && !inScale(cMajor, 61));
+  assert.ok(inScale(aMinor, 57) && inScale(aMinor, 60) && !inScale(aMinor, 61)); // A, C in; C♯ out
+  assert.ok(inScale(CHROMATIC, 61));
+  assert.ok(inScale(cMajor, -12 + 60) && inScale(cMajor, 72));
+});
+
+test("the nearest note of the scale; a tie goes down", () => {
+  assert.equal(nearestInScale(cMajor, 61.2), 62); // C♯ isn't in C major: D is nearer than C
+  assert.equal(nearestInScale(cMajor, 60.9), 60); // 61 is out; C (0.9 away) beats D (1.1)
+  assert.equal(nearestInScale(cMajor, 61), 60); // as near to C as to D: down
+  assert.equal(nearestInScale(CHROMATIC, 61.4), 61);
+});
+
+test("tuning by an amount moves a note that much of the way to the scale's nearest note", () => {
+  // Sung at 61.2 in C major: D (62) is 0.8 away.
+  assert.equal(tunedShift(cMajor, 61.2, 0, 1), 0.8);
+  assert.equal(tunedShift(cMajor, 61.2, 0, 0.5), 0.4);
+  // Already moved to 61.6 (shift 0.4): tuned from there.
+  assert.equal(tunedShift(cMajor, 61.2, 0.4, 1), 0.8);
+  // Chromatic, 100%: the nearest semitone.
+  assert.equal(tunedShift(CHROMATIC, 59.9, 0, 1), 0.1);
+  assert.equal(tunedShift(CHROMATIC, 59.9, 0, 0), 0);
+});
+
+test("a note dragged onto a semitone is already in tune: tuning leaves its shift as it is", () => {
+  // A voice found at 60.237, dragged a row up: on 61 exactly, shift 0.763.
+  const dragged = draggedShift(60.237, 0, 1, false);
+  assert.equal(dragged, 0.763);
+  assert.equal(tunedShift(CHROMATIC, 60.237, dragged, 1), dragged);
+  assert.equal(tunedShift(CHROMATIC, 60.237, dragged, 0.5), dragged);
+  // Never past the ±24 semitones a clip's edits allow.
+  assert.equal(tunedShift(cMajor, 30.6, 24, 1), 24);
 });

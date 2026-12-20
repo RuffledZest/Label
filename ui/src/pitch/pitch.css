@@ -50,3 +50,20 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+
+/* A note outside the chosen scale: striped, to stand out for tuning. */
+.pitch-note[data-out-of-scale="true"] {
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.22) 0 3px, transparent 3px 6px);
+}
+
+.pitch-select {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-1);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.pitch-view .text-button[aria-pressed="true"] { background: var(--accent); color: white; }

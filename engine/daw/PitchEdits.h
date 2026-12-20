@@ -71,8 +71,10 @@ juce::File copyFor (const juce::File& original, const std::vector<Shift>& edits,
 /** Points the clip at what its edits say should play, outside the undo history: its original
     with no edits; its corrected copy once that file exists. A clip given its first edits
     remembers what it plays now as its original. Returns the copy still to be rendered
-    (the clip keeps playing what it did), or an empty File when nothing is left to do. */
-juce::File sync (te::WaveAudioClip&, const juce::File& bundle);
+    (the clip keeps playing what it did), or an empty File when nothing is left to do. With
+    `compare`, it plays its recording, edits and all kept (comparing corrected and not), and
+    still returns a copy that's missing (made meanwhile, it plays once Compare ends). */
+juce::File sync (te::WaveAudioClip&, const juce::File& bundle, bool compare = false);
 
 /** Renders `original` with `edits` into `target` (a WAV, 32-bit float, written whole and then
     moved in place, so a copy is never half there). Slow; safe on any thread. False if it couldn't
