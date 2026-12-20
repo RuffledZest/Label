@@ -16,6 +16,7 @@ Thumbs.db
 
 # Local Claude Code settings
 .claude/settings.local.json
+.claude/scheduled_tasks.lock
 
 # TypeScript incremental cache
 *.tsbuildinfo
