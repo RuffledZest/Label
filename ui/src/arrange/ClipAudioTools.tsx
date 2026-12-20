@@ -21,6 +21,8 @@ type Props = {
   height: number;
   pxPerSecond: number;
   onNotice?: (message: string) => void;
+  /** Opens the clip's pitch view (its notes and pitch: Edit Pitch…). */
+  onEditPitch?: (clipId: string) => void;
 };
 
 /**
@@ -31,7 +33,7 @@ type Props = {
  *   Warp Markers, Pitch and Speed, reset gain, remove fades. A badge shows the clip's own tempo when it follows the
  *   tempo, else its speed when it isn't 100%, and its pitch change.
  */
-export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice }: Props) {
+export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onEditPitch }: Props) {
   const [fadePreview, setFadePreview] = useState<{ edge: "in" | "out"; seconds: number } | null>(null);
   const [gainPreview, setGainPreview] = useState<number | null>(null);
   const [typing, setTyping] = useState(false);
@@ -170,6 +172,7 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice }: P
       onSelect: () => void send({ type: "clip.warp", id: clip.id, clear: true }).then(report),
     },
     { label: "Pitch and Speed…", onSelect: () => setAskingStretch(true) },
+    ...(onEditPitch ? [{ label: "Edit Pitch…", disabled: clip.missing, onSelect: () => onEditPitch(clip.id) }] : []),
     { label: "Reset Gain to 0 dB", disabled: clip.gainDb === 0, onSelect: () => void setGain(0) },
     {
       label: "Remove Fades",

@@ -1,12 +1,12 @@
-// Time and pitch step 6, part 1: the pitch and notes of a recording. A sung line (generated:
-// harmonics of three notes, a breath between the second and third) goes in as an audio clip, and
-// clip.pitch gives its pitch every 5 ms and its notes. The unit tests (AudioPitchTests) cover the
-// cases; this checks the command end to end on a real file in a real song.
+// Time and pitch step 6: the pitch and notes of a recording. A sung line (generated: harmonics of
+// three notes, a silence between the second and third) goes in as an audio clip; clip.pitch gives
+// its pitch every 5 ms and its notes (part 1), and Edit Pitch… in the clip's menu shows them
+// (part 2). The unit tests (AudioPitchTests) cover the cases; this checks it end to end.
 // Usage: node audio-pitch-test.mjs   (expects the app already running with the DevTools port)
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work", "audio-pitch");
 fs.mkdirSync(scratch, { recursive: true });
@@ -78,6 +78,70 @@ try {
 
   const refused = await app.send({ type: "clip.pitch", id: "no-such-clip" });
   check("a clip that isn't there is refused", !refused.ok, refused.error);
+
+  // The view: Edit Pitch… in the clip's ▾ menu.
+  const mouse = (type, x, y, buttons) => app.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+  const click = async (x, y) => { await mouse("mousePressed", x, y, 1); await mouse("mouseReleased", x, y, 0); };
+  const rectOf = (sel) => app.evaluate(`JSON.stringify(document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  const clipRect = await rectOf(`.clip[data-clip-id="${id}"]`);
+  await mouse("mouseMoved", clipRect.x + clipRect.width / 2, clipRect.y + clipRect.height / 2, 0);
+  await sleep(200);
+  const menuButton = await rectOf(`.clip[data-clip-id="${id}"] .clip-menu-button`);
+  await click(menuButton.x + menuButton.width / 2, menuButton.y + menuButton.height / 2);
+  await sleep(200);
+  const item = await app.evaluate(`JSON.stringify([...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent.trim().startsWith("Edit Pitch"))?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  check("the clip's menu has Edit Pitch…", !!item);
+  if (item) await click(item.x + item.width / 2, item.y + item.height / 2);
+  let view = null;
+  for (let i = 0; i < 80 && !view?.notes; i++) {
+    await sleep(100);
+    view = await app.evaluate(`(() => {
+      const v = document.querySelector('section.pitch-view');
+      if (!v) return null;
+      const grid = v.querySelector('.pitch-grid').getBoundingClientRect();
+      const keys = [...v.querySelectorAll('.pr-key')].map(k => ({ name: k.textContent, top: k.getBoundingClientRect().top }));
+      return JSON.stringify({
+        label: v.getAttribute('aria-label'),
+        status: v.querySelector('.pitch-status')?.textContent,
+        notes: [...v.querySelectorAll('.pitch-note')].map(n => { const r = n.getBoundingClientRect(); return { x: r.x - grid.x, w: r.width, mid: r.top + r.height / 2 - grid.y, title: n.title }; }),
+        curves: v.querySelectorAll('.pitch-curve polyline').length,
+        c4: (keys.find(k => k.name === 'C4')?.top ?? 0) - grid.y,
+      });
+    })()`).then((t) => (t ? JSON.parse(t) : null));
+    if (view && view.notes.length === 0) view.notes = null;
+  }
+  check("…which opens the clip's pitch view", view?.label === "Pitch: Sung on Sung" || /^Pitch: Sung/.test(view?.label ?? ""), view?.label);
+  check("…saying how many notes it found", view?.status === "3 notes", view?.status);
+  const titles = (view?.notes ?? []).map((n) => n.title.split(",")[0]);
+  check("…drawing the A3, C4 and E4 as bars, in order, where they play", titles.join(" ") === "A3 C4 E4"
+    && (view.notes[1].x - view.notes[0].x) > 0 && near(view.notes[2].x / view.notes[1].x, 1.2 / 0.5, 0.1), JSON.stringify(view?.notes));
+  // Rows are 14 px a semitone: C4's row's middle is 7 px below its top; A3 three rows lower, E4 four higher.
+  check("…each on its note's row", view && near(view.notes[1].mid, view.c4 + 7, 1.5) && near(view.notes[0].mid, view.c4 + 7 + 3 * 14, 1.5) && near(view.notes[2].mid, view.c4 + 7 - 4 * 14, 1.5),
+    JSON.stringify({ c4: view?.c4, mids: view?.notes?.map((n) => n.mid) }));
+  check("…with the pitch curve over them, broken at the silence", view?.curves === 2, String(view?.curves));
+  await shot(app, "pitch-view");
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(300);
+  check("Escape closes it", !(await app.evaluate(`!!document.querySelector('section.pitch-view')`)));
+
+  // Open again: the arrangement's keys still work on the selected clip (the view takes none).
+  await mouse("mouseMoved", clipRect.x + clipRect.width / 2, clipRect.y + clipRect.height / 2, 0);
+  await sleep(200);
+  await click(menuButton.x + menuButton.width / 2, menuButton.y + menuButton.height / 2);
+  await sleep(200);
+  const again2 = await app.evaluate(`JSON.stringify([...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent.trim().startsWith("Edit Pitch"))?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  if (again2) await click(again2.x + again2.width / 2, again2.y + again2.height / 2);
+  await sleep(500);
+  const opened = await app.evaluate(`!!document.querySelector('section.pitch-view')`);
+  await app.evaluate(`document.activeElement?.blur(); true`);
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
+  await sleep(500);
+  const st = (await app.send({ type: "project.state" })).state;
+  const left = st.tracks.flatMap((t) => t.clips).some((c) => c.id === id);
+  check("with the view open, Delete still deletes the selected clip (and the view closes with it)",
+    opened && !left && !(await app.evaluate(`!!document.querySelector('section.pitch-view')`)), JSON.stringify({ opened, left }));
 } finally {
   await app.send({ type: "project.new", discardChanges: true });
 }

@@ -88,6 +88,19 @@ of each note): each shows as a faint line with a faint handle on the bottom edge
 make that hit a warp marker, exactly where it starts. The first time a file is looked at, the hits
 take a moment to appear.
 
+## See the notes in a recording
+
+Choose **Edit Pitch…** in an audio clip's menu to see what was sung or played in it: Label finds
+the notes and the pitch line (the first time a file is looked at, this takes a moment) and shows
+them over a keyboard, below the arrangement, as the Vocal Editor shows a vocal clip's notes.
+
+- Each note is a bar on its pitch's row; one sung a little sharp or flat sits between rows.
+  Point at it to see its name and how far off it is ("A3 +12¢").
+- The white line is the pitch as it was sung, with gaps where there is no pitch (an "s", a
+  breath, silence).
+- **−** and **+** zoom; the view opens with the whole clip in it. **Esc** closes it.
+- The view only shows the notes for now; correcting them comes in a later version.
+
 ## Opening songs in older versions
 
 Songs with clips that follow the tempo, stretched or pitched clips, or warp markers need this

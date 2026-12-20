@@ -1,0 +1,45 @@
+/* An audio clip's pitch view (PitchEditor): the piano roll's frame, with found notes and the
+   pitch curve instead of editable notes. */
+
+.pitch-view .pitch-status {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pitch-view .pitch-status[data-error="true"] { color: var(--signal-clip); }
+
+.pitch-ruler { cursor: default; }
+.pitch-ruler span { font-variant-numeric: tabular-nums; }
+
+/* Nothing to draw or pick here yet: notes are shown, not edited. */
+.pitch-grid { cursor: default; }
+
+/* A found note: a bar on its pitch's row (between rows when it's off a semitone), in the track's
+   colour, like the arrange view's clips. */
+.pitch-note {
+  position: absolute;
+  height: 12px;
+  border-radius: 6px;
+  background: color-mix(in oklch, var(--track-colour) 45%, transparent);
+  border: 1px solid color-mix(in oklch, var(--track-colour) 85%, white);
+  box-sizing: border-box;
+}
+
+/* The pitch as sung, over the notes. */
+.pitch-curve {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.pitch-curve polyline {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.85);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}

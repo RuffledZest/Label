@@ -393,7 +393,7 @@ export function Clip(props: Props) {
         <canvas ref={canvasRef} className="clip-wave" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
       )}
       {audio && width > EDGE_PX * 4 && (
-        <ClipAudioTools clip={audio} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} />
+        <ClipAudioTools clip={audio} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} onEditPitch={props.onOpen} />
       )}
       {/* The hits in a selected clip's audio, offered as markers (not while one is dragged). */}
       {audio && selected && audio.followTempo && !audio.reversed && !audio.missing && !warpDrag && width > EDGE_PX * 4 && (

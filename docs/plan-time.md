@@ -154,6 +154,14 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     between notes; silence, noise and a 40 ms blip have none; 25 s across three parts; 22-96 kHz.
     Notes shorter than ~120 ms in a fast run merge with a neighbour (to look at with real
     singing). Real recordings: to measure in step 8.
+  - **Built (part 2):** Edit Pitch… in an audio clip's menu opens its pitch view in the editor's
+    place (`ui/src/pitch`): the piano roll's frame and 14 px semitone rows, the found notes as
+    bars on their pitch (between rows when off a semitone; the tooltip names it, "A3 +12¢"), the
+    pitch curve over them broken where the sound isn't voiced, a ruler in the song's time, the
+    playhead, zoom, expand, Escape to close. Everything is drawn where the clip plays it (trim,
+    speed and warp markers) and at the pitch it sounds (the clip's own pitch change added). Rows
+    cover what was found with three semitones to spare, at least two octaves. Read-only: moving
+    notes is part 3. A reversed clip says it can't be shown.
 
 - **Step 4**: tempo detection (`daw/TempoDetection`: Tracktion's TempoDetect, i.e. SoundTouch's
   BPMDetect, on Session's own thread, once per file contents). The first audio file put into an
