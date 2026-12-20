@@ -64,7 +64,65 @@ test("a bridge without Label's function isn't connected either", async () => {
   assert.equal(b.emitted.length, 0);
 });
 
+// The app's bridge from here on: the client listens for replies on the first bridge it sends
+// through, and in the app that bridge never changes.
+const app = fakeBackend();
+
 test("with Label's function in the bridge it is connected", () => {
-  connect(fakeBackend());
+  connect(app);
   assert.equal(isConnected(), true);
+});
+
+test("commands wait until \"ui.ready\" has been answered, then go out in order", async () => {
+  const b = app;
+  let played: unknown;
+  const play = send({ type: "transport.play" }).then((r) => (played = r));
+  await new Promise((r) => setTimeout(r, 10));
+  // Nothing goes out before ui.ready: JUCE drops replies while the WebView is hidden.
+  assert.equal(b.emitted.length, 0);
+
+  const ready = send({ type: "ui.ready" });
+  const readyCall = lastInvoke(b);
+  assert.equal(readyCall.name, "label_invoke");
+  assert.deepEqual(readyCall.params, [{ type: "ui.ready" }]);
+  b.fire("__juce__complete", { promiseId: readyCall.resultId, result: { ok: true } });
+  assert.deepEqual(await ready, { ok: true });
+
+  // Now the waiting command goes out, and its reply comes back to it.
+  await new Promise((r) => setTimeout(r, 0));
+  const playCall = lastInvoke(b);
+  assert.deepEqual(playCall.params, [{ type: "transport.play" }]);
+  assert.equal(played, undefined);
+  b.fire("__juce__complete", { promiseId: playCall.resultId, result: { ok: true } });
+  await play;
+  assert.deepEqual(played, { ok: true });
+});
+// Left behind: "ui.ready" has been answered, so later commands go out at once.
+
+test("each reply reaches the command it answers, whatever order they come in", async () => {
+  const b = app;
+  const first = send({ type: "transport.play" });
+  await new Promise((r) => setTimeout(r, 0));
+  const firstCall = lastInvoke(b);
+  const second = send({ type: "transport.stop" });
+  await new Promise((r) => setTimeout(r, 0));
+  const secondCall = lastInvoke(b);
+  assert.notEqual(firstCall.resultId, secondCall.resultId);
+
+  b.fire("__juce__complete", { promiseId: secondCall.resultId, result: { ok: true, which: "stop" } });
+  b.fire("__juce__complete", { promiseId: firstCall.resultId, result: { ok: true, which: "play" } });
+  assert.deepEqual(await first, { ok: true, which: "play" });
+  assert.deepEqual(await second, { ok: true, which: "stop" });
+});
+
+test("a reply for a command nobody is waiting for is ignored", async () => {
+  const b = app;
+  const pending = send({ type: "transport.stop" });
+  await new Promise((r) => setTimeout(r, 0));
+  const call = lastInvoke(b);
+  b.fire("__juce__complete", { promiseId: 9999, result: { ok: false } });
+  b.fire("__juce__complete", { promiseId: call.resultId, result: { ok: true } });
+  // A second reply with the same id changes nothing.
+  b.fire("__juce__complete", { promiseId: call.resultId, result: { ok: false } });
+  assert.deepEqual(await pending, { ok: true });
 });
