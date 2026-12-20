@@ -47,6 +47,15 @@ using namespace tracktion::literals;
 
 namespace
 {
+    /** A clip's pitch edits for the window: [start, end, semitones] in seconds of its recording. */
+    juce::var pitchEditsOf (const tracktion::engine::WaveAudioClip& clip)
+    {
+        juce::Array<juce::var> list;
+        for (const auto& e : label::pitchedits::editsOf (clip))
+            list.add (juce::Array<juce::var> { e.start, e.end, e.semitones });
+        return list;
+    }
+
     /** A clip's warp markers for the window: { source, at } in seconds, in order. */
     juce::var warpMarkersOf (const tracktion::engine::WaveAudioClip& clip)
     {
@@ -325,6 +334,8 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     project = std::move (newProject);
     ++songSerial;
     currentSong->store (songSerial); // a search for an earlier song's hits stops
+    renderingPitchCopies.clear();     // (those renders stop too)
+    pitchEditsChanged = true;         // its clips find their corrected copies, or have them made
     knownDirty.reset(); // worked out afresh for this song (dirtyForRefresh)
     dirtyCheck.stopTimer();
     compares.clear();
@@ -4133,7 +4144,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
             || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.detectTempo" || type == "clip.warp"
-            || type == "clip.transients" || type == "clip.pitch")
+            || type == "clip.transients" || type == "clip.pitch" || type == "clip.setPitchEdits")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
@@ -4189,12 +4200,33 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return reply (ok ({ { "warp", markers }, { "followTempo", cliptempo::follows (*wave) }, { "bpm", cliptempo::bpmOf (*wave) } }));
             }
 
+            if (type == "clip.setPitchEdits")
+            {
+                // { edits: [[start, end, semitones], ...] } in seconds of the recording, all of
+                // the clip's (replacing what it had; [] removes them): one undo step. The clip
+                // plays the corrected copy once it's made (daw/PitchEdits).
+                std::vector<pitchedits::Shift> edits;
+                if (auto* list = c["edits"].getArray())
+                    for (const auto& triple : *list)
+                        if (auto* e = triple.getArray(); e != nullptr && e->size() == 3)
+                            edits.push_back ({ number ((*e)[0], -1.0), number ((*e)[1], -1.0), number ((*e)[2], 0.0) });
+                        else
+                            return reply (fail ("Each pitch edit is [start, end, semitones]."));
+                if (const auto error = pitchedits::checkEdits (*wave, edits); error.isNotEmpty())
+                    return reply (fail (error));
+
+                beginEdit ("Edit Pitch");
+                pitchedits::setEdits (*wave, edits, &undo());
+                syncPitchEdits();
+                return reply (ok ({ { "pitchEdits", pitchEditsOf (*wave) }, { "rendering", pitchedits::isWaitingForCopy (*wave, project->getBundle()) } }));
+            }
+
             if (type == "clip.pitch")
             {
                 // The pitch and notes of its file (daw/AudioPitch), found in the background:
                 // { framePeriod, hz: [every framePeriod s of the file; 0 = not voiced],
                 //   notes: [{ start, length, pitch }] } (seconds in the file; pitch as MIDI).
-                findPitch (wave->getOriginalFile(), [this, reply, song = songSerial] (const audiopitch::Analysis* found)
+                findPitch (pitchedits::originalOf (*wave), [this, reply, song = songSerial] (const audiopitch::Analysis* found)
                 {
                     if (project == nullptr || songSerial != song)
                         return reply (fail ("The song was closed before the clip's notes were found."));
@@ -4215,7 +4247,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             {
                 // The hits in its file (daw/Transients), found in the background: { times } in
                 // seconds of the file, in order. The window offers them as warp markers.
-                findTransients (wave->getOriginalFile(), [this, reply, song = songSerial] (const std::vector<double>* times)
+                findTransients (pitchedits::originalOf (*wave), [this, reply, song = songSerial] (const std::vector<double>* times)
                 {
                     if (project == nullptr || songSerial != song)
                         return reply (fail ("The song was closed before the clip's hits were found."));
@@ -5676,6 +5708,10 @@ juce::var Session::describeTrack (te::Track& listed)
                              { "stretchQuality", clipstretch::nameOf (clipstretch::qualityOf (*wave)) },
                              // Warp markers (daw/WarpMarkers): { source, at } in seconds, in order.
                              { "warp", warpMarkersOf (*wave) },
+                             // Pitch edits (daw/PitchEdits): [start, end, semitones] in seconds of
+                             // its recording; "pitchRendering" while their corrected copy is made.
+                             { "pitchEdits", pitchEditsOf (*wave) },
+                             { "pitchRendering", pitchedits::isWaitingForCopy (*wave, project->getBundle()) },
                              { "fileBpm", cliptempo::fileBpm (*wave).has_value() ? juce::var (*cliptempo::fileBpm (*wave)) : juce::var() },
                              { "missing", ! wave->getSourceFileReference().getFile().existsAsFile() },
                              { "peaks", object ({ { "key", peakKey }, { "ready", peaksReady } }) } }));
@@ -5906,6 +5942,10 @@ void Session::valueTreeChildOrderChanged (juce::ValueTree& parent, int, int newI
 
 void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
 {
+    // A clip's pitch edits changed (an edit, undo, redo): what it plays follows on the next update.
+    if (pitchedits::isEditsProperty (property))
+        pitchEditsChanged = true;
+
     // The transport updates its state constantly while playing; that isn't a song change.
     for (auto t = tree; t.isValid(); t = t.getParent())
         if (t.hasType (te::IDs::TRANSPORT))
@@ -6082,6 +6122,9 @@ void Session::checkRefresh (const juce::var& state, const std::map<juce::String,
 
 void Session::handleAsyncUpdate()
 {
+    if (std::exchange (pitchEditsChanged, false) && project != nullptr)
+        syncPitchEdits();
+
     if (! recordedClips.empty() || ! recordedMidiTakes.empty())
         foldRecordings();
 
@@ -6469,6 +6512,48 @@ void Session::findTransients (const juce::File& fileIn, std::function<void (cons
                 callback (times);
         });
     });
+}
+
+void Session::syncPitchEdits()
+{
+    const auto bundle = project->getBundle();
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+        for (auto* clip : track->getClips())
+        {
+            auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
+            if (wave == nullptr)
+                continue;
+
+            const auto needed = pitchedits::sync (*wave, bundle);
+            if (needed == juce::File() || failedPitchCopies.count (needed.getFullPathName()) > 0
+                || ! renderingPitchCopies.insert (needed.getFullPathName()).second)
+                continue; // nothing to make, being made, or couldn't be made (it plays its recording)
+
+            refreshTrack (track->itemID); // "pitchRendering"
+            auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+            pitchThread.addJob ([this, alive = alive, stop = stopDetecting, song = currentSong, serial = songSerial,
+                                 original = juce::File (juce::String::fromUTF8 (pitchedits::originalOf (*wave).getFullPathName().toRawUTF8())),
+                                 target = juce::File (juce::String::fromUTF8 (needed.getFullPathName().toRawUTF8())),
+                                 edits = pitchedits::editsOf (*wave), &formats]
+            {
+                const auto made = pitchedits::renderTo (original, edits, target, formats,
+                                                        [stop, song, serial] { return stop->load() || song->load() != serial; });
+
+                juce::MessageManager::callAsync ([this, alive, serial, made, path = target.getFullPathName()]
+                {
+                    if (! *alive || project == nullptr || songSerial != serial)
+                        return;
+                    renderingPitchCopies.erase (path);
+                    if (! made)
+                    {
+                        failedPitchCopies.insert (path); // not tried again this session
+                        logLine ("pitch: couldn't make " + path);
+                    }
+                    syncPitchEdits(); // the clips waiting for it play it now
+                    triggerAsyncUpdate();
+                });
+            });
+        }
 }
 
 void Session::findPitch (const juce::File& fileIn, std::function<void (const audiopitch::Analysis*)> done)
