@@ -2,9 +2,17 @@
 
 ## Next release (not yet released)
 
+- **Warp markers**: on an audio clip that follows the song's tempo, double-click the waveform to
+  pin that moment of the file, then drag the marker's handle to move where it plays: the audio on
+  either side stretches to meet it, at the same pitch. A selected clip shows the hits found in its
+  audio (drum hits, note starts) as faint handles; click one to make it a marker. Arrow keys nudge
+  a marker, double-click or Delete removes it, and the clip's menu has Remove Warp Markers. Songs
+  with warp markers need this version of Label to open.
 - **Tempo detection**: put an audio file into an empty song and Label listens for its tempo, then
   offers it in the status bar ("Set Song to 120 BPM"); Settings → Editing turns the offer off.
   Clip Tempo… (in an audio clip's menu) shows what the file sounds like, with a button to use it.
+  A detector often hears half, double or two thirds of the real tempo: ÷2, ×2, ×2/3 and ×3/2
+  buttons next to a detected tempo change it before it's used.
 - **Stretch and pitch audio clips**: Ctrl+drag an audio clip's edge to stretch it (it plays
   faster or slower at the same pitch, 25% to 400%). The clip's menu has Pitch and Speed…:
   semitones and cents (up to 24 semitones either way, at the same length), speed, and quality

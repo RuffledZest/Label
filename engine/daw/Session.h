@@ -118,6 +118,16 @@ private:
     juce::ThreadPool tempoThread { juce::ThreadPoolOptions().withThreadName ("Label tempo").withNumberOfThreads (1) };
     std::map<juce::String, std::optional<double>> detectedTempos;
     std::map<juce::String, std::vector<std::function<void (std::optional<double>)>>> detectingTempos;
+    /** Finds the hits in a file on a thread of their own (daw/Transients: selecting many clips
+        mustn't hold up a tempo offer), once per file contents; `done` gets their times in the file
+        (null: it couldn't be read, or the song changed first) on the message thread. A search
+        still to run or running for an earlier song stops. */
+    void findTransients (const juce::File&, std::function<void (const std::vector<double>*)> done);
+    juce::ThreadPool transientThread { juce::ThreadPoolOptions().withThreadName ("Label hits").withNumberOfThreads (1) };
+    std::map<juce::String, std::vector<double>> foundTransients;
+    std::map<juce::String, std::vector<std::function<void (const std::vector<double>*)>>> findingTransients;
+    /** songSerial, for the transient thread to see. */
+    std::shared_ptr<std::atomic<int>> currentSong = std::make_shared<std::atomic<int>> (0);
     /** Set when Session goes: a detection in progress stops at its next block. */
     std::shared_ptr<std::atomic<bool>> stopDetecting = std::make_shared<std::atomic<bool>> (false);
     /** Counts the songs opened (new, opened, recovered): a late result for an earlier song is dropped

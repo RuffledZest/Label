@@ -7,7 +7,7 @@ import { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } from "./peaks";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
 import { ClipAudioTools } from "./ClipAudioTools";
 import { ClipTakes } from "./ClipTakes";
-import { sourceAtClipX, WarpMarkers } from "./WarpMarkers";
+import { sourceAtClipX, WarpMarkers, WarpOffers } from "./WarpMarkers";
 import { movedPoints, warpPoints, warpSpans } from "./warp";
 import { send } from "../bridge/client";
 
@@ -394,6 +394,10 @@ export function Clip(props: Props) {
       )}
       {audio && width > EDGE_PX * 4 && (
         <ClipAudioTools clip={audio} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} />
+      )}
+      {/* The hits in a selected clip's audio, offered as markers (not while one is dragged). */}
+      {audio && selected && audio.followTempo && !audio.reversed && !audio.missing && !warpDrag && width > EDGE_PX * 4 && (
+        <WarpOffers clip={audio} width={width} pxPerSecond={pxPerSecond} onNotice={props.onNotice} />
       )}
       {audio && width > EDGE_PX * 4 && (
         <WarpMarkers clip={audio} width={width} pxPerSecond={pxPerSecond} dragging={warpDrag} onDrag={setWarpDrag} onNotice={props.onNotice} />

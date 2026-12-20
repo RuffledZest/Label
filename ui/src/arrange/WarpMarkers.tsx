@@ -1,7 +1,7 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { AudioClipState, WarpMarker } from "../bridge/protocol";
-import { moveLimits, movedPoints, ownTimeAtX, sourceAt, warpPoints, xOfOwnTime } from "./warp";
+import { moveLimits, movedPoints, ownTimeAtX, sourceAt, warpOffers, warpPoints, xOfOwnTime } from "./warp";
 
 type Props = {
   clip: AudioClipState;
@@ -112,4 +112,73 @@ export function WarpMarkers({ clip, width, pxPerSecond, dragging, onDrag, onNoti
 /** The file's moment to pin when the waveform is double-clicked `x` pixels into the clip. */
 export function sourceAtClipX(clip: AudioClipState, x: number, pxPerSecond: number) {
   return sourceAt(warpPoints(clip), ownTimeAtX(clip, x, pxPerSecond));
+}
+
+/** The hits found in each file (by its peaks key: one per file contents), asked for once. A
+ *  failure isn't kept, so the next look asks again. */
+const foundHits = new Map<string, Promise<number[] | null>>();
+
+function hitsOf(clip: AudioClipState): Promise<number[] | null> {
+  const key = clip.peaks.key;
+  let entry = foundHits.get(key);
+  if (!entry) {
+    entry = send({ type: "clip.transients", id: clip.id }).then((r) => (r.ok ? r.times : null));
+    entry.then((times) => times || foundHits.delete(key));
+    foundHits.set(key, entry);
+  }
+  return entry;
+}
+
+/**
+ * The hits found in a selected clip's audio (drum hits, note starts: the engine's daw/Transients),
+ * offered as warp markers: a faint line and an outlined handle at each, where a marker's handle
+ * would be. A click makes it a marker (one undo step). Shown on a clip that follows the tempo, as
+ * markers are; the first look at a file takes a moment while its hits are found.
+ */
+export function WarpOffers({ clip, width, pxPerSecond, onNotice }: Pick<Props, "clip" | "width" | "pxPerSecond" | "onNotice">) {
+  const [found, setFound] = useState<{ key: string; times: number[] } | null>(null);
+  const key = clip.peaks.key;
+
+  useEffect(() => {
+    let current = true;
+    void hitsOf(clip).then((times) => {
+      if (current && times) setFound({ key, times });
+    });
+    return () => {
+      current = false;
+    };
+    // The file's hits: asked again only for another file (clip is read for its id).
+  }, [key]);
+
+  if (!found || found.key !== key) return null;
+
+  const add = (source: number) =>
+    send({ type: "clip.warp", id: clip.id, add: source }).then((r) => {
+      if (!r.ok && r.error) onNotice?.(r.error);
+    });
+
+  return (
+    <>
+      {warpOffers(clip, found.times, pxPerSecond, width).map(({ source, x }) => (
+        <span key={source} className="clip-warp clip-warp-offer" style={{ left: x }}>
+          <span className="clip-warp-line" aria-hidden="true" />
+          <span
+            className="clip-warp-offer-handle"
+            aria-hidden="true"
+            title={`A hit at the file's ${source.toFixed(3)} s: click to make it a warp marker`}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              // Not a press on the clip (no selection change, no drag).
+              e.stopPropagation();
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              void add(source);
+            }}
+            onDoubleClick={(e) => e.stopPropagation()}
+          />
+        </span>
+      ))}
+    </>
+  );
 }
