@@ -261,7 +261,14 @@ private:
     // State broadcasting + autosave
     void valueTreeChanged();
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
-    void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree& child) override       { noteTouched (parent, {}, child); valueTreeChanged(); }
+    void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree& child) override
+    {
+        // A clip or track come back (undo, redo) plays what its pitch edits say (pasted ones too).
+        if (child.hasType (te::IDs::AUDIOCLIP) || child.hasType (te::IDs::TRACK) || child.hasType (te::IDs::FOLDERTRACK))
+            pitchEditsChanged = true;
+        noteTouched (parent, {}, child);
+        valueTreeChanged();
+    }
     void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree& child, int) override { noteTouched (parent, {}, child); valueTreeChanged(); }
     void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override;
     void handleAsyncUpdate() override;

@@ -326,6 +326,11 @@ try {
   if (again2) await click(again2.x + again2.width / 2, again2.y + again2.height / 2);
   await sleep(500);
   const opened = await app.evaluate(`!!document.querySelector('section.pitch-view')`);
+  // The C♯4 back (Tune All undone), and comparing when the clip is deleted.
+  await app.send({ type: "edit.undo" });
+  await sleep(300);
+  await compareOn(true);
+  const comparingAtDelete = c.pitchComparing;
   await app.evaluate(`document.activeElement?.blur(); true`);
   await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
   await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
@@ -334,6 +339,13 @@ try {
   const left = st.tracks.flatMap((t) => t.clips).some((c) => c.id === id);
   check("with the view open, Delete still deletes the selected clip (and the view closes with it)",
     opened && !left && !(await app.evaluate(`!!document.querySelector('section.pitch-view')`)), JSON.stringify({ opened, left }));
+
+  // Undone, it comes back playing its corrected copy, not comparing.
+  await app.send({ type: "edit.undo" });
+  for (let i = 0; i < 30; i++) { await sleep(100); c = await clipNow(); if (c && !c.pitchComparing && c.peaks.key === corrected) break; }
+  check("a clip deleted while comparing comes back (undo) playing its corrected copy, not comparing",
+    comparingAtDelete && c && c.pitchEdits.length === 1 && !c.pitchComparing && c.peaks.key === corrected,
+    JSON.stringify({ comparingAtDelete, back: !!c, edits: c?.pitchEdits, comparing: c?.pitchComparing, corrected: c?.peaks.key === corrected }));
 } finally {
   await app.send({ type: "project.new", discardChanges: true });
 }

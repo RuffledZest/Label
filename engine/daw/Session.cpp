@@ -3938,6 +3938,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         auto* clip = findClip (c["id"]);
 
+        // Compare turned off as its view closes because the clip was deleted: forgotten, so the
+        // clip doesn't come back comparing (undone).
+        if (clip == nullptr && type == "clip.pitchCompare" && ! (bool) c["on"])
+        {
+            comparingPitch.erase (c["id"].toString());
+            return reply (ok ({ { "comparing", false } }));
+        }
+
         if (clip == nullptr)
             return reply (fail ("That clip no longer exists."));
 
