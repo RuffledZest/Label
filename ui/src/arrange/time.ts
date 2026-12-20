@@ -159,9 +159,10 @@ export function formatBars(seconds: number, g: Grid): string {
 
 /** "1:05.250" */
 export function formatClock(seconds: number): string {
-  const s = Math.max(0, seconds);
-  const minutes = Math.floor(s / 60);
-  const rest = s - minutes * 60;
+  // Round to the millisecond first, so a time just before a minute reads 1:00.000, not 0:60.000.
+  const ms = Math.round(Math.max(0, seconds) * 1000);
+  const minutes = Math.floor(ms / 60000);
+  const rest = (ms - minutes * 60000) / 1000;
   return `${minutes}:${rest.toFixed(3).padStart(6, "0")}`;
 }
 
