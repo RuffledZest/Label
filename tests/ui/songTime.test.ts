@@ -165,3 +165,12 @@ test("a typed time signature: beats alone, or beats/beat note", () => {
   assert.equal(parseSignature("3/5"), null);
   assert.equal(parseSignature("three"), null);
 });
+
+import { formatClock } from "../../ui/src/arrange/time.ts";
+
+test("the clock rolls over to the next minute instead of showing 60 seconds", () => {
+  assert.equal(formatClock(59.9996), "1:00.000");
+  assert.equal(formatClock(119.9999), "2:00.000");
+  assert.equal(formatClock(59.9994), "0:59.999");
+  assert.equal(formatClock(65.25), "1:05.250");
+});
