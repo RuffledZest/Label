@@ -1,19 +1,9 @@
 // Takes while they record (ui/src/state/takes.ts): waveform points from transport ticks.
 // Run: node --test tests/ui
+import "./hooks/ts-resolve.ts"; // takes.ts imports "../bridge/client" without an extension
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
 import type { LiveTake } from "../../ui/src/bridge/protocol.ts";
-
-// takes.ts imports "../bridge/client" without an extension, as Vite allows; Node needs ".ts".
-// This hook adds it for extensionless relative imports inside ui/src (this test process only).
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const inUi = context.parentURL?.includes("/ui/src/");
-    const bare = /^\.\.?\//.test(specifier) && !/\.[cm]?[jt]sx?$/.test(specifier);
-    return nextResolve(inUi && bare ? `${specifier}.ts` : specifier, context);
-  },
-});
 
 // A stand-in for the WebView bridge that JUCE injects. takes.ts subscribes when it loads, so the
 // stand-in must be in place before the import below.
