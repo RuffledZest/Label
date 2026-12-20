@@ -186,7 +186,7 @@ namespace
                            { "to_bar", integer ("Only notes starting in this bar or earlier.") },
                            { "transpose_semitones", integer ("Move pitches by semitones (12 = an octave up).") },
                            { "scale_steps", integer ("Move pitches by steps of the key's scale (2 = up a third), staying in key.") },
-                           { "key", text ("The key for scale_steps and keep_in_key, e.g. \"A minor\" (default: the key Label hears).") },
+                           { "key", text ("The key for scale_steps and keep_in_key, e.g. \"A minor\" or \"D harmonic minor\" (default: the song's key if the user chose one, else the key Label hears).") },
                            { "keep_in_key", flag ("Snap every pitch into the key's scale.") },
                            { "shift_beats", number ("Move notes later (negative: earlier) by beats.") },
                            { "quantize_grid", number ("Pull starts toward a grid, in beats (0.25 = 16ths in 4/4).") },
@@ -1418,6 +1418,11 @@ juce::var ToolRunner::transform (const juce::var& args)
         {
             if (! music::parseKey (args["key"].toString(), key))
                 fail ("\"" + args["key"].toString() + "\" isn't a key Label knows (say e.g. \"A minor\" or \"Eb major\").");
+        }
+        else if (const auto& chosen = song["key"];
+                 chosen.isObject() && music::parseKey (music::songKeyName ((int) chosen["root"], chosen["scale"].toString()), key))
+        {
+            // The key the user chose for the song (daw/SongKey) comes before the one Label hears.
         }
         else
         {

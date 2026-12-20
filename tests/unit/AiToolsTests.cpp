@@ -836,4 +836,14 @@ TEST_CASE ("AI tools: the key the user chose for the song is in get_song and the
     session.song.getDynamicObject()->setProperty ("key", json (R"({ "root": 3, "scale": "Harmonic minor" })"));
     CHECK (runner.run ("get_song", {})["key"].toString() == "Eb harmonic minor");
     CHECK (ai::describeContext (session.song, {}).contains ("Key the user chose for the song: Eb harmonic minor."));
+
+    // The name it's given is one its tools take back...
+    CHECK ((bool) runner.run ("transform_notes", json (R"({ "clip_ids": ["c1"], "keep_in_key": true, "key": "Eb harmonic minor" })"))["ok"]);
+    // ...and with no key given, keep_in_key uses the song's: D major pentatonic (D E F# A B)
+    // takes the C4 down to B3.
+    session.song.getDynamicObject()->setProperty ("key", json (R"({ "root": 2, "scale": "Major pentatonic" })"));
+    const auto r = runner.run ("transform_notes", json (R"({ "clip_ids": ["c1"], "keep_in_key": true })"));
+    CHECK ((bool) r["ok"]);
+    CHECK (r["key"].toString().startsWith ("D major pentatonic"));
+    CHECK ((int) session.last()["notes"][0]["pitch"] == 59);
 }

@@ -16,8 +16,11 @@ namespace
     constexpr std::array<double, 12> majorProfile { 6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88 };
     constexpr std::array<double, 12> minorProfile { 6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17 };
 
-    constexpr int majorSteps[] = { 0, 2, 4, 5, 7, 9, 11 };
-    constexpr int minorSteps[] = { 0, 2, 3, 5, 7, 8, 10 };
+    const std::vector<int> majorSteps { 0, 2, 4, 5, 7, 9, 11 };
+    const std::vector<int> minorSteps { 0, 2, 3, 5, 7, 8, 10 };
+    const std::vector<int> harmonicMinorSteps { 0, 2, 3, 5, 7, 8, 11 };
+    const std::vector<int> majorPentatonicSteps { 0, 2, 4, 7, 9 };
+    const std::vector<int> minorPentatonicSteps { 0, 3, 5, 7, 10 };
 
     int pc (int pitch)    { return ((pitch % 12) + 12) % 12; }
 
@@ -61,13 +64,20 @@ juce::String songKeyName (int root, const juce::String& scale)
 
 juce::String Key::name() const
 {
+    if (kind.isNotEmpty())
+        return juce::String (sharpNames[tonic]) + " " + kind;
     return juce::String (sharpNames[tonic]) + (minor ? " minor" : " major");
 }
 
 std::vector<int> Key::scale() const
 {
+    const auto& steps = kind == "harmonic minor"     ? harmonicMinorSteps
+                      : kind == "major pentatonic"   ? majorPentatonicSteps
+                      : kind == "minor pentatonic"   ? minorPentatonicSteps
+                      : minor                        ? minorSteps
+                                                     : majorSteps;
     std::vector<int> s;
-    for (auto step : minor ? minorSteps : majorSteps)
+    for (auto step : steps)
         s.push_back ((tonic + step) % 12);
     return s;
 }
@@ -132,6 +142,18 @@ bool parseKey (const juce::String& text, Key& key)
     else if (rest.startsWithChar ('b') || rest.startsWith (juce::String::fromUTF8 ("♭"))) { --tonic; rest = rest.substring (1); }
 
     rest = rest.trim().toLowerCase();
+
+    // A song key's other scales (daw/SongKey, named by songKeyName).
+    for (const auto* other : { "harmonic minor", "major pentatonic", "minor pentatonic" })
+        if (rest == other)
+        {
+            key.tonic = pc (tonic);
+            key.minor = rest.contains ("minor");
+            key.kind = other;
+            key.confidence = 1;
+            return true;
+        }
+
     // "a minor", "Am", "a" (a bare lower-case letter means minor, as musicians write it)
     const auto minor = rest.startsWith ("min") || rest == "m" || (rest.isEmpty() && juce::CharacterFunctions::isLowerCase (t[0]));
     if (rest.isNotEmpty() && ! minor && ! rest.startsWith ("maj"))
@@ -139,6 +161,7 @@ bool parseKey (const juce::String& text, Key& key)
 
     key.tonic = pc (tonic);
     key.minor = minor;
+    key.kind = {};
     key.confidence = 1;
     return true;
 }
