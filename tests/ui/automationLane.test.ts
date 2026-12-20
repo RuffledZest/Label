@@ -2,7 +2,7 @@
 // the parts tests/ui/automation.test.ts doesn't cover. Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fromUnit, toUnit } from "../../ui/src/automation/curve.ts";
+import { fromUnit, removePoint, toFlat, toPoints, toUnit } from "../../ui/src/automation/curve.ts";
 
 const near = (a: number, b: number, eps = 1e-12) => assert.ok(Math.abs(a - b) <= eps, `${a} != ${b}`);
 
@@ -36,4 +36,26 @@ test("a place in the lane back to a value, clamped to the range", () => {
 test("toUnit and fromUnit undo each other inside the range", () => {
   const lane = { min: 20, max: 20000 };
   for (const v of [20, 440, 1234.5, 20000]) near(fromUnit(lane, toUnit(lane, v)), v, 1e-9);
+});
+
+test("removing a point keeps the others in order", () => {
+  const points = toPoints([0, 0.1, 0, 1, 0.5, 0.25, 2, 0.9, 0]);
+  assert.deepEqual(toFlat(removePoint(points, 1)), [0, 0.1, 0, 2, 0.9, 0]);
+  assert.deepEqual(toFlat(removePoint(points, 0)), [1, 0.5, 0.25, 2, 0.9, 0]);
+  assert.deepEqual(toFlat(removePoint(points, 2)), [0, 0.1, 0, 1, 0.5, 0.25]);
+});
+
+test("removing a point leaves the list it was given unchanged", () => {
+  const points = toPoints([0, 0.1, 0, 1, 0.5, 0]);
+  const before = toFlat(points);
+  const after = removePoint(points, 0);
+  assert.notEqual(after, points);
+  assert.deepEqual(toFlat(points), before);
+});
+
+test("removing an index that isn't there changes nothing", () => {
+  const points = toPoints([0, 0.1, 0, 1, 0.5, 0]);
+  assert.deepEqual(toFlat(removePoint(points, 5)), toFlat(points));
+  assert.deepEqual(toFlat(removePoint(points, -1)), toFlat(points));
+  assert.deepEqual(removePoint([], 0), []);
 });
