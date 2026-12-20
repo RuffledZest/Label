@@ -1,0 +1,67 @@
+// Summaries of the song's tempo map and meters (ui/src/arrange/time.ts): the length of a beat
+// and a bar at the start, the fastest beat, and whether tempo or meter ever changes.
+// Run: node --test tests/ui
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  barSeconds, beatSeconds, hasTempoChanges, shortestBeatSeconds, type Grid,
+} from "../../ui/src/arrange/time.ts";
+
+const near = (a: number, b: number, what = "") => assert.ok(Math.abs(a - b) < 1e-9, `${what} ${a} != ${b}`);
+
+test("a beat at 120 bpm in 4/4 lasts half a second, a bar two seconds", () => {
+  const g: Grid = { bpm: 120, timeSignature: [4, 4] };
+  near(beatSeconds(g), 0.5);
+  near(barSeconds(g), 2);
+});
+
+test("the beat is the time signature's note: an eighth in 6/8 at 120 lasts a quarter second", () => {
+  const g: Grid = { bpm: 120, timeSignature: [6, 8] };
+  near(beatSeconds(g), 0.25);
+  near(barSeconds(g), 1.5);
+});
+
+test("beat and bar lengths come from the first tempo, not the grid's bpm, when a map is given", () => {
+  const g: Grid = { bpm: 90, timeSignature: [4, 4], tempos: [{ beat: 0, bpm: 60 }, { beat: 4, bpm: 240 }] };
+  near(beatSeconds(g), 1);
+  near(barSeconds(g), 4);
+});
+
+test("a bar's length uses the first meter's beats, not the song's time signature", () => {
+  const g: Grid = { bpm: 120, timeSignature: [4, 4], meters: [{ beat: 0, numerator: 3 }, { beat: 3, numerator: 5 }] };
+  near(barSeconds(g), 1.5);
+});
+
+test("the shortest beat is the fastest tempo's, wherever it is", () => {
+  const g: Grid = {
+    bpm: 120,
+    timeSignature: [4, 4],
+    tempos: [{ beat: 0, bpm: 120 }, { beat: 8, bpm: 60 }, { beat: 12, bpm: 240 }, { beat: 20, bpm: 100 }],
+  };
+  near(shortestBeatSeconds(g), 0.25);
+  near(shortestBeatSeconds({ bpm: 150, timeSignature: [4, 4] }), 0.4);
+});
+
+test("tempo changes: none with no map, one tempo, or only a later duplicate of beat 0", () => {
+  assert.equal(hasTempoChanges({ bpm: 120, timeSignature: [4, 4] }), false);
+  assert.equal(hasTempoChanges({ bpm: 120, timeSignature: [4, 4], tempos: [] }), false);
+  assert.equal(hasTempoChanges({ bpm: 120, timeSignature: [4, 4], tempos: [{ beat: 0, bpm: 120 }] }), false);
+  assert.equal(
+    hasTempoChanges({ bpm: 120, timeSignature: [4, 4], tempos: [{ beat: 0, bpm: 120 }, { beat: 0, bpm: 90 }] }),
+    false,
+  );
+  assert.equal(
+    hasTempoChanges({ bpm: 120, timeSignature: [4, 4], tempos: [{ beat: 0, bpm: 120 }, { beat: 16, bpm: 90 }] }),
+    true,
+  );
+});
+
+test("tempo changes with a bad tempo or a negative beat are ignored", () => {
+  const g: Grid = {
+    bpm: 120,
+    timeSignature: [4, 4],
+    tempos: [{ beat: 0, bpm: 120 }, { beat: 4, bpm: 0 }, { beat: -2, bpm: 90 }, { beat: 8, bpm: Number.NaN }],
+  };
+  assert.equal(hasTempoChanges(g), false);
+  near(shortestBeatSeconds(g), 0.5);
+});
