@@ -46,3 +46,44 @@ Gate, De-esser, Saturation, Filter and Pitch Shift.
   band gets loud, and never boosts anything.
 - **Saturation**: Drive and Output. Drive changes the tone and rounds off the peaks; quiet sound
   keeps its level.
+
+## Sidechain: let another track drive an effect
+
+The **Compressor** and the **Gate** can listen to another track or bus instead of their own
+track, for a bass that ducks under the kick or a pad that opens with each hit. In the effect's
+editor, pick that track under **Key** (**None** goes back to the effect's own track). It's one
+undo step.
+
+- The key track's level after its fader counts. A muted key track still drives the effect, so a
+  silent trigger track works.
+- The list leaves out the effect's own track and any track its sound already reaches, by sends
+  or other keys, since that would feed its sound back into its own key.
+- Deleting the key track takes the key away in the same undo step.
+- Keys work on Label's Compressor and Gate on a track or bus, not on the master or on VST3/CLAP
+  plugins.
+
+## VCA folders, and faders that move together
+
+A folder can be a **VCA**: press the **VCA** button on its strip, or choose **VCA Fader** in the
+folder's menu. Its tracks then play straight to where they go instead of being summed through
+the folder, and the folder's fader moves each of their faders by the same number of dB, so their
+post-fader sends follow. A VCA has no pan and no meter; its mute and solo act on its tracks.
+Switching either way keeps the fader's level and its volume curve.
+
+To move several faders at once, **Ctrl+click** strip names in the mixer (Cmd+click on a Mac) to
+select them, then drag one of their faders: the others move by as many dB, so their levels stay
+the same relative to each other. A fader at the bottom stays there. A plain click on a name
+clears the selection. While recording automation, only the fader you drag moves.
+
+## Measure loudness
+
+The master strip shows the mix's loudness while you play: integrated loudness in LUFS (large),
+**M** (momentary, the last 0.4 s), **S** (short-term, the last 3 s) and **TP** (true peak). TP
+turns red above -1 dBTP, the headroom streaming services ask for.
+
+- Integrated loudness and the true peak start again when you play from the top, or when you
+  click the readout.
+- It measures everything Label plays out, the click and monitored inputs included.
+- Silence shows dashes. After you stop, M and S clear once the sound has left their windows.
+- With 32 or more outputs open, loudness isn't measured: choose an output pair in
+  **Audio Settings…** (Ctrl+,).
