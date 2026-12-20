@@ -28,7 +28,8 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
     case "set_time_signature": return `Set the time signature to ${num(args.numerator) ?? "?"}/${num(args.denominator) ?? "?"}`;
     case "add_track": {
       const kind = str(args.kind) === "vocal" ? "vocal track" : str(args.kind) === "bus" ? "bus" : `${str(args.preset) || "instrument"} track`;
-      return `Added a ${kind}${quoted(args.name) ? " " + quoted(args.name) : ""}`;
+      const article = /^[aeiou]/i.test(kind) ? "an" : "a";
+      return `Added ${article} ${kind}${quoted(args.name) ? " " + quoted(args.name) : ""}`;
     }
     case "rename_track": return `Renamed a track to ${quoted(args.name)}`;
     case "delete_track": return "Deleted a track";
