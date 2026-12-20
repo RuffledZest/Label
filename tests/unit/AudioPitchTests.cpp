@@ -97,7 +97,7 @@ namespace
 
 TEST_CASE ("audio pitch: a held note's pitch, low to high, without octave mistakes")
 {
-    for (double midi : { 40.0, 45.0, 57.0, 64.3, 72.0, 81.0 }) // 82 Hz (a low E) to 880 Hz
+    for (double midi : { 40.0, 45.0, 57.0, 64.3, 72.0, 79.0, 80.95, 81.0, 84.0 }) // 82 Hz (a low E) to 1047 Hz (C6); A5 (81) was once missed
     {
         INFO ("midi " << midi);
         const auto s = sing ({ { midi, 1.0 } });
@@ -211,4 +211,13 @@ TEST_CASE ("audio pitch: other sample rates; a file; a stop; an unreadable file"
     const auto junk = temp.dir.getChildFile ("junk.wav");
     junk.replaceWithText ("not audio");
     CHECK_FALSE (audiopitch::listen (junk, formats).read);
+}
+
+
+TEST_CASE ("audio pitch: a grace note shorter than a note joins the note nearer its pitch")
+{
+    // 40 ms of E flat between a C and an E: part of the E.
+    checkNotes (notesIn (sing ({ { 60, 0.5 }, { 63, 0.04 }, { 64, 0.5 } }, 0.01)), { { 0.0, 0.5, 60.0 }, { 0.5, 0.54, 64.0 } }, 5.0, 0.03);
+    // ...and of C sharp: part of the C.
+    checkNotes (notesIn (sing ({ { 60, 0.5 }, { 61, 0.04 }, { 64, 0.5 } }, 0.01)), { { 0.0, 0.54, 60.0 }, { 0.54, 0.5, 64.0 } }, 5.0, 0.03);
 }

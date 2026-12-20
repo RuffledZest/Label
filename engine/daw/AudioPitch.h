@@ -14,7 +14,11 @@
     median pitch of the 120 ms before it is compared with the 120 ms after it. Vibrato swings to
     both sides of its note within that time, so its medians barely differ; a step to another note
     moves one median a semitone or more from the other. Each note's pitch is the median of its
-    middle (its first and last fifths are left out: glides in and out). */
+    middle (its first and last fifths are left out: glides in and out).
+
+    Harvest works on the signal brought down to about 8 kHz; Label low-passes it at 3 kHz first,
+    since a voice's harmonics above 4 kHz otherwise fold back as tones that aren't harmonics (at
+    A5, 880 Hz, Harvest then found no pitch at all). */
 namespace label::audiopitch
 {
 
@@ -29,6 +33,14 @@ constexpr double noteStepCents = 70.0;
 
 /** Notes shorter than this (seconds) aren't notes: a short voiced blip between consonants. */
 constexpr double shortestNote = 0.06;
+
+/** A pitch Harvest reports counts only where the sound repeats at that pitch's period at least
+    this well (normalised correlation, 1 = exactly): Harvest also hears pitches in noise ("s"). */
+constexpr double leastPeriodicity = 0.5;
+
+/** No note starts or ends in the first or last this many seconds of a voiced stretch: a scoop
+    into a note or a fall off its end belongs to the note. */
+constexpr double edgeOfStretch = 0.1;
 
 /** A gap in the voicing shorter than this (seconds) doesn't end a note (the tracker drops a frame
     or two in a soft or rough part of a vowel). */
