@@ -38,3 +38,20 @@ test("whatever lies outside the folder is cut off", () => {
   ]);
   assert.deepEqual(normalise(folder, takes, [{ start: 9, end: 12, take: 1 }]), [{ start: 0, end: 8, take: -1 }]);
 });
+
+test("a take plays only where it has audio: the rest of its segment is silent", () => {
+  // Take 3 has audio from 2 s to 5 s.
+  assert.deepEqual(normalise(folder, takes, [{ start: 1, end: 6, take: 3 }]), [
+    { start: 0, end: 2, take: -1 },
+    { start: 2, end: 5, take: 3 },
+    { start: 5, end: 8, take: -1 },
+  ]);
+});
+
+test("a segment of a take with no audio there, or of a take that's gone, is silent", () => {
+  assert.deepEqual(normalise(folder, takes, [{ start: 6, end: 7, take: 3 }]), [{ start: 0, end: 8, take: -1 }]);
+  assert.deepEqual(normalise(folder, takes, [{ start: 0, end: 4, take: 9 }, { start: 4, end: 8, take: 1 }]), [
+    { start: 0, end: 4, take: -1 },
+    { start: 4, end: 8, take: 1 },
+  ]);
+});
