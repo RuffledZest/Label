@@ -164,7 +164,7 @@ juce::File copyFor (const juce::File& original, const std::vector<Shift>& edits,
     return folderIn (bundle).getChildFile (original.getFileNameWithoutExtension() + "-pitch-" + hash + ".wav");
 }
 
-juce::File sync (te::WaveAudioClip& clip, const juce::File& bundle)
+juce::File sync (te::WaveAudioClip& clip, const juce::File& bundle, bool compare)
 {
     const auto edits = editsOf (clip);
 
@@ -185,6 +185,12 @@ juce::File sync (te::WaveAudioClip& clip, const juce::File& bundle)
         // No edits left: back to the recording, and nothing to remember.
         pointAt (clip, original);
         clip.state.removeProperty (originalId, nullptr);
+        return {};
+    }
+
+    if (compare)
+    {
+        pointAt (clip, original);
         return {};
     }
 

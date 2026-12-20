@@ -100,8 +100,15 @@ them over a keyboard, below the arrangement, as the Vocal Editor shows a vocal c
   silence).
 - **Drag a note up or down** to move it: it lands on a whole semitone. Hold **Alt** to move it
   freely, to the cent.
-- **Double-click a note** to tune it to its nearest semitone. **Snap All** tunes every note;
-  **Reset** puts them all back as recorded.
+- **Double-click a note** to tune it to the nearest note of the scale chosen in the view's bar
+  (**Chromatic**, the default, is any semitone; or choose a key and **Major**, **Minor**,
+  **Harmonic minor**, **Major pentatonic** or **Minor pentatonic**). Notes outside the scale are
+  striped.
+- **Tune All** moves every note toward its nearest note of the scale by the amount beside the scale
+  (100% all the way, 75% or 50% for a lighter touch), from where each note is now. **Reset** puts
+  them all back as recorded.
+- **Compare** plays the recording as it was sung, your edits kept; press it again for the
+  corrected audio. It isn't an edit (no undo step) and isn't saved.
 - With a note focused, **↑** and **↓** move it a semitone (with **Shift**, 10 cents), and
   **Delete** puts it back as it was sung.
 - Each change is one undo step. The clip plays the corrected audio once Label has made it ("Making

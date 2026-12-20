@@ -153,3 +153,40 @@ export function fittingZoom(seconds: number, px: number) {
   });
   return best;
 }
+
+/** A scale to tune to: its root (0 = C … 11 = B) and the semitones above the root in it.
+ *  Chromatic: every semitone. */
+export type Scale = { name: string; root: number; steps: number[] };
+
+export const SCALE_KINDS: { name: string; steps: number[] }[] = [
+  { name: "Major", steps: [0, 2, 4, 5, 7, 9, 11] },
+  { name: "Minor", steps: [0, 2, 3, 5, 7, 8, 10] },
+  { name: "Harmonic minor", steps: [0, 2, 3, 5, 7, 8, 11] },
+  { name: "Major pentatonic", steps: [0, 2, 4, 7, 9] },
+  { name: "Minor pentatonic", steps: [0, 3, 5, 7, 10] },
+];
+export const CHROMATIC: Scale = { name: "Chromatic", root: 0, steps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] };
+export const KEY_NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+
+/** Whether the semitone `midi` (a whole note number) is in the scale. */
+export const inScale = (scale: Scale, midi: number) => scale.steps.includes((((midi - scale.root) % 12) + 12) % 12);
+
+/** The note of the scale nearest `pitch` (a whole MIDI number; the lower one when two are as near). */
+export function nearestInScale(scale: Scale, pitch: number) {
+  let best = Math.round(pitch);
+  let distance = Infinity;
+  for (let n = Math.floor(pitch) - 6; n <= Math.ceil(pitch) + 6; n++)
+    if (inScale(scale, n) && Math.abs(n - pitch) < distance - 1e-9) {
+      best = n;
+      distance = Math.abs(n - pitch);
+    }
+  return best;
+}
+
+/** The shift that tunes a note now sounding at `pitch` (its `shift` included) to the scale's
+ *  nearest note, by `amount` (1 = all the way; 0.5 = halfway there), to the cent. */
+export function tunedShift(scale: Scale, heard: number, shift: number, amount = 1) {
+  const now = heard + shift;
+  const next = shift + (nearestInScale(scale, now) - now) * amount;
+  return Math.round(next * 100) / 100;
+}

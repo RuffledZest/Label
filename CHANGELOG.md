@@ -4,9 +4,10 @@
 
 - **Correct the pitch of a recording**: Edit Pitch… in an audio clip's menu finds the notes sung
   or played in it and shows them over a keyboard, with the pitch line. Drag a note to move it to
-  another semitone (Alt: freely), double-click it to tune it, or Snap All; each change is one undo
-  step, and the clip plays the corrected audio, same timing, with the voice's vowels kept. Songs
-  with pitch corrections need this version of Label to open.
+  another semitone (Alt: freely), double-click it to tune it, or Tune All to a key's scale by
+  100%, 75% or 50% (notes outside the scale are striped); each change is one undo step, and the
+  clip plays the corrected audio, same timing, with the voice's vowels kept. Compare plays the
+  recording as sung. Songs with pitch corrections need this version of Label to open.
 - **Warp markers**: on an audio clip that follows the song's tempo, double-click the waveform to
   pin that moment of the file, then drag the marker's handle to move where it plays: the audio on
   either side stretches to meet it, at the same pitch. A selected clip shows the hits found in its

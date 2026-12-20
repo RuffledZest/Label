@@ -176,8 +176,14 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     view: drag a note (whole semitones; Alt: free), double-click to tune, arrows, Delete, Snap All,
     Reset. End to end (e2e): a C4 dragged up a row exports as 277.2 Hz, the A3 beside it as 220.0,
     the same length; undo plays the recording again, redo the copy at once.
-  - **Next (part 4):** a correction amount (not only full snapping), drift flattening, scale
-    snapping from a song key, a bypass to compare; then real singing (step 8). Known: the whole
+  - **Built (part 4):** a key and scale in the view's bar (Chromatic by default; Major, Minor,
+    Harmonic minor, Major and Minor pentatonic), remembered while Label runs; notes outside it
+    striped; double-click and Tune All tune to its nearest note (a tie goes down), Tune All by
+    100%, 75% or 50% from where each note is now; Compare (clip.pitchCompare) plays the recording
+    with the edits kept, outside the undo history and not saved.
+  - **Next:** drift flattening (a shift that varies within a note: the render needs the pitch
+    curve), a song key saved with the song (the view's choice is per session), then real singing
+    (step 8). Known: the whole
     recording is rendered again for each set of edits (fine for a vocal take; long files are
     slower), and a recording replaced by another of the same name and size isn't noticed.
 

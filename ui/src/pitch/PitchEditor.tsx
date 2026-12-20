@@ -3,7 +3,7 @@ import { send } from "../bridge/client";
 import type { AudioClipState, ProjectState } from "../bridge/protocol";
 import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import "../pianoroll/pianoroll.css";
-import { curveRuns, draggedShift, editsFor, fittingZoom, noteBars, pitchName, pitchRange, shiftsOf, snapped, ZOOMS, type FoundPitch, type PitchEdit } from "./pitch";
+import { CHROMATIC, curveRuns, draggedShift, editsFor, fittingZoom, inScale, KEY_NAMES, noteBars, pitchName, pitchRange, SCALE_KINDS, shiftsOf, tunedShift, ZOOMS, type FoundPitch, type PitchEdit, type Scale } from "./pitch";
 import "./pitch.css";
 
 type Props = {
@@ -16,6 +16,11 @@ type Props = {
 };
 
 const ROW = 14; // px per semitone, as the piano roll
+const AMOUNTS = [1, 0.75, 0.5];
+
+/** The scale and amount chosen for tuning, kept while Label runs (the view remounts per clip). */
+let scaleChoice: Scale = CHROMATIC;
+let amountChoice = 1;
 const KEYS_WIDTH = 64;
 const RULER_HEIGHT = 22;
 const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
@@ -27,8 +32,10 @@ const keyName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12)
  * An audio clip's pitch (time and pitch step 6, part 2): the notes and pitch curve found in its
  * recording, over the rows of a keyboard, where they play in the song and at the pitch they sound.
  * Drag a note to move it (it lands on a whole semitone; Alt: freely), double-click to tune it to
- * its nearest semitone, arrows move a focused note a semitone (Shift: 10 cents), Delete puts it
- * back; Snap All tunes every note, Reset puts them all back. Each change is one undo step; the
+ * the nearest note of the chosen scale (Chromatic: any semitone), arrows move a focused note a
+ * semitone (Shift: 10 cents), Delete puts it back; Tune All tunes every note by the chosen amount,
+ * Reset puts them all back, Compare plays the recording as sung (edits kept). Notes outside the
+ * scale are shaded. Each change is one undo step; the
  * clip plays the corrected copy once it's made. Opened from the clip's menu (Edit Pitch…).
  */
 export function PitchEditor({ project, clipId, onClose, onNotice, expanded, onToggleExpanded }: Props) {
@@ -54,6 +61,10 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
   const [pitch, setPitch] = useState<FoundPitch | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(6);
+  const [scale, setScaleState] = useState<Scale>(scaleChoice);
+  const [amount, setAmountState] = useState(amountChoice);
+  const setScale = (next: Scale) => setScaleState((scaleChoice = next));
+  const setAmount = (next: number) => setAmountState((amountChoice = next));
   const scroller = useRef<HTMLDivElement>(null);
 
   // Opens with the whole clip in view.
@@ -142,7 +153,9 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
       ? "Finding the notes…"
       : pitch.notes.length === 0
         ? "No sung or played notes found in this clip."
-        : clip.pitchFailed
+        : clip.pitchComparing
+          ? "Comparing: the clip plays the recording as sung (Compare again for your edits)."
+          : clip.pitchFailed
           ? "The corrected audio couldn't be made, so the clip plays its recording. Undo, or try other edits."
           : clip.pitchRendering
           ? "Making the corrected audio…"
@@ -166,14 +179,63 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
         <span className="pitch-status" role="status" data-error={!!error || clip.pitchFailed}>
           {status}
         </span>
+        <select
+          className="pitch-select"
+          aria-label="Key"
+          title="The key notes are tuned to"
+          value={scale.steps.length === 12 ? "" : String(scale.root)}
+          disabled={scale.steps.length === 12}
+          onChange={(e) => setScale({ ...scale, root: Number(e.target.value) })}
+        >
+          {scale.steps.length === 12 && <option value="">–</option>}
+          {KEY_NAMES.map((name, root) => (
+            <option key={root} value={root}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select
+          className="pitch-select"
+          aria-label="Scale"
+          title="Tune to every semitone (Chromatic), or to a scale's notes"
+          value={scale.name}
+          onChange={(e) => {
+            const kind = SCALE_KINDS.find((k) => k.name === e.target.value);
+            setScale(kind ? { name: kind.name, root: scale.steps.length === 12 ? 0 : scale.root, steps: kind.steps } : CHROMATIC);
+          }}
+        >
+          <option value="Chromatic">Chromatic</option>
+          {SCALE_KINDS.map((k) => (
+            <option key={k.name} value={k.name}>
+              {k.name}
+            </option>
+          ))}
+        </select>
+        <select className="pitch-select" aria-label="Tuning amount" title="How far Tune All moves each note toward its note" value={amount} onChange={(e) => setAmount(Number(e.target.value))}>
+          {AMOUNTS.map((a) => (
+            <option key={a} value={a}>
+              {Math.round(a * 100)}%
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           className="text-button"
           disabled={!shown || shown.notes.length === 0}
-          title="Put every note on the semitone nearest where it is now"
-          onClick={() => shown && void save(shown.notes.map((_, i) => Math.round((savedShifts[i] + snapped(heard(i) + savedShifts[i])) * 1000) / 1000))}
+          title={`Move every note ${amount === 1 ? "onto" : `${Math.round(amount * 100)}% of the way to`} the nearest note of ${scale.steps.length === 12 ? "any semitone" : `${KEY_NAMES[scale.root]} ${scale.name.toLowerCase()}`}, from where it is now`}
+          onClick={() => shown && void save(shown.notes.map((_, i) => tunedShift(scale, heard(i), savedShifts[i], amount)))}
         >
-          Snap All
+          Tune All
+        </button>
+        <button
+          type="button"
+          className="text-button"
+          aria-pressed={clip.pitchComparing}
+          disabled={edits.length === 0 && !clip.pitchComparing}
+          title="Play the recording as it was sung, to compare (your edits are kept)"
+          onClick={() => void send({ type: "clip.pitchCompare", id: clip.id, on: !clip.pitchComparing }).then((r) => !r.ok && onNotice(r.error))}
+        >
+          Compare
         </button>
         <button type="button" className="text-button" disabled={edits.length === 0} title="Put every note back as recorded" onClick={() => void save([])}>
           Reset
@@ -234,6 +296,7 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
                 role="slider"
                 tabIndex={0}
                 data-moved={bar.shift !== 0}
+                data-out-of-scale={scale.steps.length < 12 && !inScale(scale, Math.round(bar.pitch))}
                 data-dragging={drag?.index === bar.index}
                 aria-label={`Note ${bar.index + 1}`}
                 aria-valuemin={Math.round((heard(bar.index) - 24) * 100)}
@@ -267,7 +330,7 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
                 }}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
-                  void moveNote(bar.index, Math.round((savedShifts[bar.index] + snapped(bar.pitch)) * 1000) / 1000);
+                  void moveNote(bar.index, tunedShift(scale, heard(bar.index), savedShifts[bar.index]));
                 }}
                 onKeyDown={(e) => {
                   const step = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;

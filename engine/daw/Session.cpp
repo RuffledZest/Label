@@ -335,6 +335,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     ++songSerial;
     currentSong->store (songSerial); // a search for an earlier song's hits stops
     renderingPitchCopies.clear();     // (those renders stop too)
+    comparingPitch.clear();
     pitchEditsChanged = true;         // its clips find their corrected copies, or have them made
     knownDirty.reset(); // worked out afresh for this song (dirtyForRefresh)
     dirtyCheck.stopTimer();
@@ -4145,7 +4146,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
             || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.detectTempo" || type == "clip.warp"
-            || type == "clip.transients" || type == "clip.pitch" || type == "clip.setPitchEdits")
+            || type == "clip.transients" || type == "clip.pitch" || type == "clip.setPitchEdits" || type == "clip.pitchCompare")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
@@ -4199,6 +4200,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 for (const auto& marker : warp::markersOf (*wave))
                     markers.add (object ({ { "source", marker.source }, { "at", marker.at } }));
                 return reply (ok ({ { "warp", markers }, { "followTempo", cliptempo::follows (*wave) }, { "bpm", cliptempo::bpmOf (*wave) } }));
+            }
+
+            if (type == "clip.pitchCompare")
+            {
+                // { on }: the clip plays its recording, its pitch edits kept, to compare; off, its
+                // corrected copy again. Not an edit (no undo step), not saved.
+                if ((bool) c["on"])
+                    comparingPitch.insert (idOf (*wave));
+                else
+                    comparingPitch.erase (idOf (*wave));
+                syncPitchEdits();
+                refreshTrack (wave->getTrack()->itemID);
+                return reply (ok ({ { "comparing", comparingPitch.count (idOf (*wave)) > 0 } }));
             }
 
             if (type == "clip.setPitchEdits")
@@ -5713,6 +5727,7 @@ juce::var Session::describeTrack (te::Track& listed)
                              // its recording; "pitchRendering" while their corrected copy is made.
                              { "pitchEdits", pitchEditsOf (*wave) },
                              { "pitchRendering", pitchState (*wave) == PitchCopy::making },
+                             { "pitchComparing", comparingPitch.count (idOf (*wave)) > 0 },
                              { "pitchFailed", pitchState (*wave) == PitchCopy::failed },
                              // Its own recording: the notes it has (it plays a copy once edited).
                              { "pitchOriginal", pitchedits::originalOf (*wave).getFullPathName() },
@@ -6523,7 +6538,7 @@ void Session::findTransients (const juce::File& fileIn, std::function<void (cons
 
 Session::PitchCopy Session::pitchState (const te::WaveAudioClip& clip) const
 {
-    if (! pitchedits::isWaitingForCopy (clip, project->getBundle()))
+    if (comparingPitch.count (idOf (clip)) > 0 || ! pitchedits::isWaitingForCopy (clip, project->getBundle()))
         return PitchCopy::playing;
     const auto copy = pitchedits::copyFor (pitchedits::originalOf (clip), pitchedits::editsOf (clip), project->getBundle());
     return failedPitchCopies.count (copy.getFullPathName()) > 0 ? PitchCopy::failed : PitchCopy::making;
@@ -6550,7 +6565,7 @@ void Session::syncPitchEdits()
             if (wave == nullptr)
                 continue;
 
-            const auto needed = pitchedits::sync (*wave, bundle);
+            const auto needed = pitchedits::sync (*wave, bundle, comparingPitch.count (idOf (*wave)) > 0);
             if (needed == juce::File() || failedPitchCopies.count (needed.getFullPathName()) > 0
                 || ! renderingPitchCopies.insert (needed.getFullPathName()).second)
                 continue; // nothing to make, being made, or couldn't be made (it plays its recording)

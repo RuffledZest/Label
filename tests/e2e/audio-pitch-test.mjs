@@ -209,12 +209,28 @@ try {
   for (let i = 0; i < 50; i++) { await sleep(100); c = await clipNow(); if (c.peaks.key !== peaksBefore && !c.pitchRendering) break; }
   check("redo brings the corrected copy back at once (it was made already)", c.pitchEdits.length === 1 && c.peaks.key !== peaksBefore, JSON.stringify(c.pitchEdits));
 
-  // Snap All tunes each note from where it is now: the moved C♯4 stays (it's on a semitone already).
-  const snapAll = await rectOf("section.pitch-view .text-button[title^='Put every note on the semitone']");
-  if (snapAll) await click(snapAll.x + snapAll.width / 2, snapAll.y + snapAll.height / 2);
-  await sleep(400);
+  // Tune All (Chromatic, 100%) tunes each note from where it is now: the moved C♯4 stays (it's on a semitone).
+  const clickButton = async (sel) => {
+    const r = await rectOf(sel);
+    if (r) await click(r.x + r.width / 2, r.y + r.height / 2);
+    await sleep(400);
+    return !!r;
+  };
+  await clickButton("section.pitch-view .text-button[title^='Move every note onto']");
   c = await clipNow();
-  check("Snap All keeps a moved note where it was moved", c.pitchEdits.length === 1 && c.pitchEdits[0][2] === 1, JSON.stringify(c.pitchEdits));
+  check("Tune All keeps a moved note where it was moved (it's on a semitone)", c.pitchEdits.length === 1 && c.pitchEdits[0][2] === 1, JSON.stringify(c.pitchEdits));
+
+  // Compare: the recording plays, the edits stay; again, the copy.
+  const corrected = c.peaks.key;
+  await clickButton("section.pitch-view .text-button[aria-pressed]");
+  for (let i = 0; i < 30; i++) { await sleep(100); c = await clipNow(); if (c.pitchComparing && c.peaks.key === peaksBefore) break; }
+  const comparedExport = await exportSong();
+  check("Compare plays the recording as sung, the edit kept", c.pitchComparing && c.peaks.key === peaksBefore && c.pitchEdits.length === 1 && cents(pitchAt(comparedExport, 0.75), 261.63) < 10,
+    JSON.stringify({ comparing: c.pitchComparing, edits: c.pitchEdits, hz: pitchAt(comparedExport, 0.75).toFixed(1) }));
+  check("…as no undo step", (await state()).undoName === "Edit Pitch");
+  await clickButton("section.pitch-view .text-button[aria-pressed]");
+  for (let i = 0; i < 30; i++) { await sleep(100); c = await clipNow(); if (!c.pitchComparing && c.peaks.key === corrected) break; }
+  check("…and pressed again, the corrected copy", !c.pitchComparing && c.peaks.key === corrected, JSON.stringify({ comparing: c.pitchComparing }));
 
   // A corrected clip pasted plays its corrected copy too.
   await app.send({ type: "clip.copy", ids: [id] });
@@ -229,6 +245,26 @@ try {
     JSON.stringify({ pasted: pasted.ok, edits: copyClip?.pitchEdits, same: copyClip?.peaks.key === c.peaks.key }));
   if (copyClip) await app.send({ type: "clip.delete", ids: [copyClip.id] });
   await sleep(300);
+
+  // A minor: C♯ isn't in it. The C♯4 shows striped, and Tune All brings it to C4 (as near as D, so down).
+  const setSelect = async (label, value) => app.evaluate(`(() => {
+    const s = [...document.querySelectorAll('section.pitch-view select')].find(x => x.getAttribute('aria-label') === ${JSON.stringify(label)});
+    if (!s) return false;
+    const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    set.call(s, ${JSON.stringify(value)});
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  await setSelect("Scale", "Minor");
+  await sleep(200);
+  await setSelect("Key", "9");
+  await sleep(300);
+  const striped = await app.evaluate(`JSON.stringify([...document.querySelectorAll('section.pitch-view .pitch-note')].map(n => [n.title.split(',')[0], n.dataset.outOfScale]))`).then(JSON.parse);
+  check("in A minor, only the C♯4 is marked outside the scale", JSON.stringify(striped) === JSON.stringify([["A3", "false"], ["C♯4", "true"], ["E4", "false"]]), JSON.stringify(striped));
+  await clickButton("section.pitch-view .text-button[title^='Move every note onto']");
+  c = await clipNow();
+  check("…and Tune All brings it to C4 (no edits left)", c.pitchEdits.length === 0, JSON.stringify(c.pitchEdits));
+  await shot(app, "pitch-scale");
   await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(300);

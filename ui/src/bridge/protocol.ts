@@ -340,6 +340,9 @@ export type Command =
   /** All of the clip's pitch edits ([start, end, semitones] in seconds of its recording; [] removes
    *  them): one undo step. It plays the corrected copy once that's made (state: pitchRendering). */
   | { type: "clip.setPitchEdits"; id: Id; edits: [number, number, number][] }
+  /** The clip plays its recording (on) or its corrected copy (off), its edits kept: to compare.
+   *  Not an edit, not saved. */
+  | { type: "clip.pitchCompare"; id: Id; on: boolean }
   // The selection commands take one clip (id) or several (ids), always as one undo step.
   | ({ type: "clip.delete" } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
@@ -507,6 +510,8 @@ export type AudioClipState = ClipBase & {
   pitchRendering: boolean;
   /** Its pitch edits' corrected copy couldn't be made (it plays its recording). */
   pitchFailed: boolean;
+  /** It plays its recording to compare (clip.pitchCompare), its edits kept. */
+  pitchComparing: boolean;
   /** Its own recording (with pitch edits it plays a corrected copy): what its notes are found in. */
   pitchOriginal: string;
   /** The tempo the file says it was played at (loop data), when it says. */
@@ -963,6 +968,7 @@ export type Replies = {
    *  seconds in the file; `pitch` as a MIDI note number with a fraction (69 = A 440 Hz). */
   "clip.pitch": { framePeriod: number; hz: number[]; notes: { start: number; length: number; pitch: number }[] };
   "clip.setPitchEdits": { pitchEdits: [number, number, number][]; rendering: boolean };
+  "clip.pitchCompare": { comparing: boolean };
   "midi.capture": { ids: Id[]; notes: number };
   "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };
   "midi.set": MidiSettings;
