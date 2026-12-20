@@ -172,6 +172,9 @@ TEST_CASE ("pitch edits: what's refused")
     CHECK (checkEdits (*s.clip, { { -0.1, 0.5, 1.0 } }).contains ("inside"));
     CHECK (checkEdits (*s.clip, { { 0.5, 0.505, 1.0 } }).contains ("at least 10 ms"));
     CHECK (checkEdits (*s.clip, { { 0.5, 1.0, 24.5 } }).contains ("24 semitones"));
+    CHECK (checkEdits (*s.clip, { { 0.5, 1.0, 0.0, 1.0 } }).isEmpty()); // flattening alone
+    CHECK (checkEdits (*s.clip, { { 0.5, 1.0, 0.0, 1.5 } }).contains ("0 to 1"));
+    CHECK (checkEdits (*s.clip, { { 0.5, 1.0, 0.0, -0.5 } }).contains ("0 to 1"));
     s.clip->setIsReversed (true);
     CHECK (checkEdits (*s.clip, { { 0.5, 1.0, 1.0 } }).contains ("reversed"));
 }
@@ -278,4 +281,55 @@ TEST_CASE ("pitch edits: copies nothing refers to any more go when the song open
     REQUIRE (reopened != nullptr);
     CHECK_FALSE (stale.existsAsFile());
     CHECK (current.existsAsFile());
+}
+
+TEST_CASE ("pitch edits: drift flattening is an edit of its own, rendered, saved and named apart")
+{
+    Song s;
+    // Moving nothing but flattening is kept (an edit that does nothing at all is dropped).
+    s.undo().beginNewTransaction();
+    pitchedits::setEdits (*s.clip, { { 0.2, 0.8, 0.0, 0.0 } }, &s.undo());
+    CHECK (pitchedits::editsOf (*s.clip).empty());
+
+    s.edit ({ { 0.2, 0.8, 0.0, 0.75 } });
+    const auto edits = pitchedits::editsOf (*s.clip);
+    REQUIRE (edits.size() == 1);
+    CHECK (edits[0].drift == 0.75);
+    CHECK (s.source().isAChildOf (pitchedits::folderIn (s.bundle()))); // its copy was made and plays
+
+    // Copies are named by the drift too; an edit without drift keeps the name it had before.
+    const auto moved = pitchedits::copyFor (s.recording, { { 0.2, 0.8, 1.0 } }, s.bundle());
+    CHECK (moved != pitchedits::copyFor (s.recording, { { 0.2, 0.8, 1.0, 0.5 } }, s.bundle()));
+    CHECK (pitchedits::copyFor (s.recording, { { 0.2, 0.8, 1.0, 0.5 } }, s.bundle())
+           != pitchedits::copyFor (s.recording, { { 0.2, 0.8, 1.0, 1.0 } }, s.bundle()));
+    CHECK (moved == pitchedits::copyFor (s.recording, { { 0.2, 0.8, 1.0, 0.0 } }, s.bundle()));
+
+    // The steady tone sounds as it was (nothing to flatten in it).
+    const auto copy = readAudio (s.source());
+    const auto hz = audiopitch::track (copy.getReadPointer (0), copy.getNumSamples(), rate);
+    CHECK (std::abs (audiopitch::midiOf (hz[100]) - 57.0) * 100.0 <= 5.0); // 0.5 s
+
+    // Saved as a fourth value; three values (and no drift) when there's none; opened again.
+    s.edit ({ { 0.2, 0.8, 2.0, 0.75 }, { 1.0, 1.5, 1.0 } });
+    TempFolder elsewhere;
+    REQUIRE (s.song->saveAs (elsewhere.dir.getChildFile ("Drift.label")).wasOk());
+    const auto bundle = s.song->getBundle();
+    const auto json = juce::JSON::parse (bundle.getChildFile ("project.json"));
+    const auto list = json["tracks"][0]["clips"][0]["pitchEdits"];
+    REQUIRE (list.size() == 2);
+    CHECK (list[0].size() == 4);
+    CHECK ((double) list[0][3] == 0.75);
+    CHECK (list[1].size() == 3);
+
+    juce::String error;
+    juce::StringArray warnings;
+    auto reopened = Project::open (engine(), bundle, error, warnings);
+    REQUIRE (reopened != nullptr);
+    auto* clip = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (reopened->getEdit())[0]->getClips()[0]);
+    REQUIRE (clip != nullptr);
+    const auto back = pitchedits::editsOf (*clip);
+    REQUIRE (back.size() == 2);
+    CHECK (back[0].drift == 0.75);
+    CHECK (back[1].drift == 0.0);
+    CHECK (pitchedits::sync (*clip, bundle) == juce::File()); // its copy came along
 }

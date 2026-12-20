@@ -47,12 +47,14 @@ using namespace tracktion::literals;
 
 namespace
 {
-    /** A clip's pitch edits for the window: [start, end, semitones] in seconds of its recording. */
+    /** A clip's pitch edits for the window: [start, end, semitones] in seconds of its recording,
+        with the drift flattened (0-1) as a fourth value when there is some. */
     juce::var pitchEditsOf (const tracktion::engine::WaveAudioClip& clip)
     {
         juce::Array<juce::var> list;
         for (const auto& e : label::pitchedits::editsOf (clip))
-            list.add (juce::Array<juce::var> { e.start, e.end, e.semitones });
+            list.add (e.drift > 0.0 ? juce::Array<juce::var> { e.start, e.end, e.semitones, e.drift }
+                                    : juce::Array<juce::var> { e.start, e.end, e.semitones });
         return list;
     }
 
@@ -4229,16 +4231,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
             if (type == "clip.setPitchEdits")
             {
-                // { edits: [[start, end, semitones], ...] } in seconds of the recording, all of
-                // the clip's (replacing what it had; [] removes them): one undo step. The clip
-                // plays the corrected copy once it's made (daw/PitchEdits).
+                // { edits: [[start, end, semitones, drift?], ...] } in seconds of the recording,
+                // all of the clip's (replacing what it had; [] removes them): one undo step. drift
+                // (0-1, absent = 0) flattens the stretch's slow wander. The clip plays the
+                // corrected copy once it's made (daw/PitchEdits).
                 std::vector<pitchedits::Shift> edits;
                 if (auto* list = c["edits"].getArray())
-                    for (const auto& triple : *list)
-                        if (auto* e = triple.getArray(); e != nullptr && e->size() == 3)
-                            edits.push_back ({ number ((*e)[0], -1.0), number ((*e)[1], -1.0), number ((*e)[2], 0.0) });
+                    for (const auto& item : *list)
+                        if (auto* e = item.getArray(); e != nullptr && (e->size() == 3 || e->size() == 4))
+                            edits.push_back ({ number ((*e)[0], -1.0), number ((*e)[1], -1.0), number ((*e)[2], 0.0),
+                                               e->size() == 4 ? number ((*e)[3], -1.0) : 0.0 });
                         else
-                            return reply (fail ("Each pitch edit is [start, end, semitones]."));
+                            return reply (fail ("Each pitch edit is [start, end, semitones] or [start, end, semitones, drift]."));
                 if (const auto error = pitchedits::checkEdits (*wave, edits); error.isNotEmpty())
                     return reply (fail (error));
 

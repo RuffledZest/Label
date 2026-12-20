@@ -181,8 +181,17 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     striped; double-click and Tune All tune to its nearest note (a tie goes down), Tune All by
     100%, 75% or 50% from where each note is now; Compare (clip.pitchCompare) plays the recording
     with the edits kept, outside the undo history and not saved.
-  - **Next:** drift flattening (a shift that varies within a note: the render needs the pitch
-    curve), a song key saved with the song (the view's choice is per session), then real singing
+  - **Built (drift):** an edit may also flatten its stretch's drift by 0-1 (a fourth value,
+    format 16): the pitch averaged over 0.2 s twice (no 5 Hz left in the first average, so
+    vibrato at 5-7 Hz stays) is pulled toward the stretch's centre (the median of its middle, as a
+    note's pitch), at most 2 semitones, with the shift's ramps. The render finds the recording's
+    pitch again (`audiopitch::listen`, the same tracker on the same file) and adds the fix,
+    linear between 5 ms frames, to the shift it sets every 128 samples. The view draws the curve
+    with the same maths (`pitch.ts` driftFix; a unit test and a UI test pin the same figures for
+    the same input). Measured on a tone wandering 40 cents either way every 2 s: rendered within
+    4 cents top to bottom (from 80), moved or not. View: Flatten Drift (by the tuning amount), F on
+    a note, a level line on flattened notes.
+  - **Next:** a song key saved with the song (the view's choice is per session), then real singing
     (step 8). Known: the whole
     recording is rendered again for each set of edits (fine for a vocal take; long files are
     slower), and a recording replaced by another of the same name and size isn't noticed.

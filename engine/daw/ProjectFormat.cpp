@@ -95,10 +95,12 @@ namespace
         }
         if (const auto edits = pitchedits::editsOf (clip); ! edits.empty())
         {
-            // Pitch edits (daw/PitchEdits): [start, end, semitones] in seconds of the recording.
+            // Pitch edits (daw/PitchEdits): [start, end, semitones] in seconds of the recording,
+            // and the drift flattened (0-1) as a fourth value when there is some.
             juce::Array<juce::var> list;
             for (const auto& e : edits)
-                list.add (juce::Array<juce::var> { e.start, e.end, e.semitones });
+                list.add (e.drift > 0.0 ? juce::Array<juce::var> { e.start, e.end, e.semitones, e.drift }
+                                        : juce::Array<juce::var> { e.start, e.end, e.semitones });
             set (c, "pitchEdits", list);
         }
         return c;
@@ -777,6 +779,11 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 14)
         set (project, "version", 15);
 
+    // v15 -> v16: a pitch edit may flatten drift ([start, end, semitones, drift]; three values =
+    // no flattening, as before).
+    if ((int) project["version"] == 15)
+        set (project, "version", 16);
+
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
         return juce::Result::fail ("No migration from project format version " + project["version"].toString()
@@ -1199,9 +1206,10 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         if (auto* list = c["pitchEdits"].getArray())
                         {
                             std::vector<pitchedits::Shift> edits;
-                            for (const auto& triple : *list)
-                                if (auto* e = triple.getArray(); e != nullptr && e->size() == 3)
-                                    edits.push_back ({ (double) (*e)[0], (double) (*e)[1], (double) (*e)[2] });
+                            for (const auto& item : *list)
+                                if (auto* e = item.getArray(); e != nullptr && (e->size() == 3 || e->size() == 4))
+                                    edits.push_back ({ (double) (*e)[0], (double) (*e)[1], (double) (*e)[2],
+                                                       e->size() == 4 ? (double) (*e)[3] : 0.0 });
                             // Not checked against the recording's length: one that's missing
                             // (an unplugged drive) keeps its edits for when it's found again.
                             if (const auto error = pitchedits::checkSavedEdits (*clip, edits); error.isNotEmpty())

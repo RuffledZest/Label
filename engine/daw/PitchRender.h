@@ -17,23 +17,48 @@
 namespace label::pitchrender
 {
 
-/** Seconds of the recording from `start` to `end` sound `semitones` higher (lower if negative). */
+/** Seconds of the recording from `start` to `end` sound `semitones` higher (lower if negative).
+    `drift` (0 to 1) flattens the pitch's slow wander in that stretch by that much (see driftFix). */
 struct Shift
 {
     double start = 0.0, end = 0.0, semitones = 0.0;
+    double drift = 0.0;
 };
 
 /** A shift fades in and out over this long (seconds), centred on its start and end; two shifts
     that meet glide from one to the other over it. */
 constexpr double rampSeconds = 0.02;
 
-/** The shift (semitones) the recording has at `seconds`. */
+/** The shift (semitones) the recording has at `seconds` (without flattening: see fixAt). */
 double shiftAt (const std::vector<Shift>&, double seconds);
 
-/** The recording with its shifts: the same channels and length. With no shifts (or only shifts
-    of 0), a plain copy. `stop`, checked between blocks, ends it early (then the result is empty). */
+/** Drift is the pitch averaged over this long (seconds, twice over: a triangle twice as wide).
+    Its first average has no 5 Hz in it at all, so vibrato (5-7 Hz) is left as sung while a slow
+    wander (under 1-2 Hz) is flattened. */
+constexpr double driftWindow = 0.2;
+
+/** Flattening moves the pitch at most this far (semitones): a tracker's octave slip, say, isn't
+    "drift". */
+constexpr double largestDriftFix = 2.0;
+
+/** Whether any shift flattens drift (the render then needs the recording's pitch). */
+bool flattens (const std::vector<Shift>&);
+
+/** Plain terms: what flattening adds (semitones) at each frame of `hz`, the recording's pitch
+    curve (daw/AudioPitch: Hz every framePeriod, 0 where not voiced). In each shift with some
+    drift, the pitch averaged over driftWindow is pulled toward the stretch's centre (the median of
+    its middle, as a note's pitch) by `drift`, fading in and out over rampSeconds as a shift does.
+    0 everywhere else. */
+std::vector<float> driftFix (const std::vector<Shift>&, const std::vector<float>& hz);
+
+/** The fix at `seconds`, between frames in a straight line (0 past either end). */
+double fixAt (const std::vector<float>& fix, double seconds);
+
+/** The recording with its shifts, and `fix` (from driftFix) added: the same channels and length.
+    With nothing to move, a plain copy. `stop`, checked between blocks, ends it early (then the
+    result is empty). */
 juce::AudioBuffer<float> render (const juce::AudioBuffer<float>& recording, double sampleRate, const std::vector<Shift>&,
-                                 const std::function<bool()>& stop = {});
+                                 const std::function<bool()>& stop = {}, const std::vector<float>& fix = {});
 
 /** Fills `into` (its channels, `count` samples from its start) with the recording from `start`;
     false if it can't be read. Never asked for samples past the recording's end. */
@@ -45,6 +70,6 @@ using Writer = std::function<bool (const juce::AudioBuffer<float>& from, int cou
     through `read` and hands the result to `write` in order. False if stopped, or if reading or
     writing failed. */
 bool render (const Reader& read, juce::int64 length, int channels, double sampleRate, const std::vector<Shift>&,
-             const Writer& write, const std::function<bool()>& stop = {});
+             const Writer& write, const std::function<bool()>& stop = {}, const std::vector<float>& fix = {});
 
 } // namespace label::pitchrender

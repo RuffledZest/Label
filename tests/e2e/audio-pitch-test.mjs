@@ -50,6 +50,27 @@ function writeSung(file) {
   return file;
 }
 
+/** One 2 s A3 (57) that wanders slowly 40 cents up and down (0.4·sin(πt) semitones); 48 kHz mono. */
+function writeDrifting(file) {
+  const rate = 48000, n = 2 * rate;
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write("RIFF", 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write("WAVE", 8);
+  buf.write("fmt ", 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
+  buf.write("data", 36); buf.writeUInt32LE(n * 2, 40);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const hz = 440 * 2 ** ((57 + 0.4 * Math.sin(Math.PI * (i / rate)) - 69) / 12);
+    phase += (2 * Math.PI * hz) / rate;
+    let v = 0;
+    for (let h = 1; h * hz < 5000; h++) v += Math.sin(h * phase) / h;
+    const level = 0.25 * Math.min(1, i / (0.01 * rate), (n - i) / (0.01 * rate));
+    buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(level * v * 32767))), 44 + i * 2);
+  }
+  fs.writeFileSync(file, buf);
+  return file;
+}
+
 /** Reads a 32-bit float WAV (an export): channel 0's samples and the rate. */
 function readFloatWav(file) {
   const b = fs.readFileSync(file);
@@ -346,6 +367,69 @@ try {
   check("a clip deleted while comparing comes back (undo) playing its corrected copy, not comparing",
     comparingAtDelete && c && c.pitchEdits.length === 1 && !c.pitchComparing && c.peaks.key === corrected,
     JSON.stringify({ comparingAtDelete, back: !!c, edits: c?.pitchEdits, comparing: c?.pitchComparing, corrected: c?.peaks.key === corrected }));
+
+  // Drift: a long A3 wandering 40 cents up and down. Flatten Drift holds it on A3 (in the view and
+  // in the export); F on the note puts it back as sung.
+  await app.send({ type: "project.new", discardChanges: true });
+  await sleep(300);
+  const driftImport = await app.send({ type: "project.import", paths: [writeDrifting(path.join(scratch, "Drifting.wav"))], start: 0 });
+  const driftId = driftImport.clipIds?.[0];
+  const driftClip = async () => (await state()).tracks.flatMap((t) => t.clips).find((x) => x.id === driftId);
+  const asSung = await exportSong();
+  const sungAt = [0.5, 1.0, 1.5].map((t) => pitchAt(asSung, t));
+  check("a drifting A3 comes in, sung 40 cents sharp at 0.5 s and 40 flat at 1.5 s",
+    driftImport.ok && cents(sungAt[0], 220 * 2 ** (0.4 / 12)) < 8 && cents(sungAt[2], 220 * 2 ** (-0.4 / 12)) < 8, sungAt.map((h) => h.toFixed(1)).join(" "));
+  const driftRect = await rectOf(`.clip[data-clip-id="${driftId}"]`);
+  await mouse("mouseMoved", driftRect.x + driftRect.width / 2, driftRect.y + driftRect.height / 2, 0);
+  await sleep(200);
+  const driftMenu = await rectOf(`.clip[data-clip-id="${driftId}"] .clip-menu-button`);
+  await click(driftMenu.x + driftMenu.width / 2, driftMenu.y + driftMenu.height / 2);
+  await sleep(200);
+  const driftItem = await app.evaluate(`JSON.stringify([...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent.trim().startsWith("Edit Pitch"))?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  if (driftItem) await click(driftItem.x + driftItem.width / 2, driftItem.y + driftItem.height / 2);
+  for (let i = 0; i < 80; i++) {
+    await sleep(100);
+    if (await app.evaluate(`document.querySelectorAll('section.pitch-view .pitch-note').length === 1`)) break;
+  }
+  // How far the drawn curve goes up and down in the note's middle (0.4-1.6 s), in rows (semitones).
+  const curveSpan = () => app.evaluate(`(() => {
+    const line = document.querySelector('section.pitch-view .pitch-curve polyline');
+    const note = document.querySelector('section.pitch-view .pitch-note');
+    if (!line || !note) return -1;
+    const pts = line.getAttribute('points').trim().split(' ').map(p => p.split(',').map(Number));
+    const x0 = pts[0][0], x1 = pts[pts.length - 1][0];
+    const mid = pts.filter(([x]) => x > x0 + 0.2 * (x1 - x0) && x < x0 + 0.8 * (x1 - x0)).map(([, y]) => y);
+    return (Math.max(...mid) - Math.min(...mid)) / 14;
+  })()`);
+  const spanBefore = await curveSpan();
+  check("the view shows one note, its curve wandering about 0.8 of a semitone", near(spanBefore, 0.8, 0.15), spanBefore.toFixed(2));
+
+  await clickButton("section.pitch-view .text-button[title^='Flatten all']");
+  let dc = await driftClip();
+  check("Flatten Drift (100%) flattens the note: one edit, moved 0, drift 1",
+    dc.pitchEdits.length === 1 && dc.pitchEdits[0][2] === 0 && dc.pitchEdits[0][3] === 1, JSON.stringify(dc.pitchEdits));
+  const spanAfter = await curveSpan();
+  const flatView = await app.evaluate(`JSON.stringify({ flattened: document.querySelector('section.pitch-view .pitch-note')?.dataset.flattened, status: document.querySelector('section.pitch-view .pitch-status')?.textContent })`).then(JSON.parse);
+  check("…the curve drawn level (under a tenth of a semitone), the note marked flattened",
+    spanAfter >= 0 && spanAfter < 0.1 && flatView.flattened === "true", JSON.stringify({ span: spanAfter.toFixed(3), ...flatView }));
+  const flattened = await exportSong();
+  const flatAt = [0.5, 1.0, 1.5].map((t) => pitchAt(flattened, t));
+  check("…and the export holds it on A3 (220 Hz, within 12 cents all along)", flatAt.every((h) => cents(h, 220) < 12), flatAt.map((h) => h.toFixed(1)).join(" "));
+  await shot(app, "pitch-drift");
+  for (let i = 0; i < 300; i++) { dc = await driftClip(); if (!dc.pitchRendering) break; await sleep(100); }
+  const flatPeaks = dc.peaks.key;
+
+  // F on the focused note: as sung again (one undo step); undo flattens it again, playing the copy made.
+  await app.evaluate(`document.querySelector('section.pitch-view .pitch-note')?.focus(); true`);
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "f", code: "KeyF", text: "f", windowsVirtualKeyCode: 70 });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "f", code: "KeyF", windowsVirtualKeyCode: 70 });
+  await sleep(400);
+  dc = await driftClip();
+  check("F on the flattened note puts it back as sung (no edits)", dc.pitchEdits.length === 0, JSON.stringify(dc.pitchEdits));
+  await app.send({ type: "edit.undo" });
+  for (let i = 0; i < 50; i++) { await sleep(100); dc = await driftClip(); if (dc.peaks.key === flatPeaks) break; }
+  check("…undone, flattened again, playing the copy already made", dc.pitchEdits.length === 1 && dc.pitchEdits[0][3] === 1 && dc.peaks.key === flatPeaks,
+    JSON.stringify(dc.pitchEdits));
 } finally {
   await app.send({ type: "project.new", discardChanges: true });
 }

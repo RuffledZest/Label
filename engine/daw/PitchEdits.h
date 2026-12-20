@@ -30,6 +30,9 @@ using Shift = pitchrender::Shift;
 /** The furthest a stretch can be moved, either way (semitones). */
 constexpr double maxSemitones = 24.0;
 
+/** Whether an edit does nothing (moves by 0 and flattens nothing): such edits are dropped. */
+bool isNothing (const Shift&);
+
 /** Whether a change to `property` of a clip's state is a change of its pitch edits. */
 bool isEditsProperty (const juce::Identifier& property);
 
@@ -40,7 +43,7 @@ bool isWaitingForCopy (const te::WaveAudioClip&, const juce::File& bundle);
 std::vector<Shift> editsOf (const te::WaveAudioClip&);
 
 /** Why `setEdits` would refuse these, or empty: each stretch inside the recording, longer than
-    10 ms, not overlapping the next, at most maxSemitones either way; not on a reversed clip or a
+    10 ms, not overlapping the next, at most maxSemitones either way, drift 0 to 1; not on a reversed clip or a
     take folder's clip. */
 juce::String checkEdits (const te::WaveAudioClip&, const std::vector<Shift>&);
 
@@ -53,7 +56,7 @@ juce::String checkSavedEdits (const te::WaveAudioClip&, const std::vector<Shift>
     on disk may still play one. */
 void removeUnused (te::Edit&, const juce::File& bundle);
 
-/** Replaces the clip's edits (through `undo`; stretches of 0 semitones are dropped). Doesn't
+/** Replaces the clip's edits (through `undo`; edits that do nothing are dropped). Doesn't
     change what plays: sync does (call it after). */
 void setEdits (te::WaveAudioClip&, std::vector<Shift>, juce::UndoManager* undo);
 

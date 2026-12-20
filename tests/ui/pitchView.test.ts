@@ -1,7 +1,7 @@
 // An audio clip's pitch view (ui/src/pitch/pitch.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHROMATIC, curveRuns, draggedShift, editsFor, fittingZoom, inScale, midiOf, nearestInScale, noteBars, pitchName, pitchRange, shiftAt, shiftsOf, snapped, tunedShift, xOfSource, ZOOMS, type PitchEdit } from "../../ui/src/pitch/pitch.ts";
+import { CHROMATIC, curveRuns, draggedShift, driftFix, driftsOf, editsFor, fittingZoom, inScale, midiOf, nearestInScale, noteBars, pitchName, pitchRange, shiftAt, shiftsOf, snapped, tunedShift, xOfSource, ZOOMS, type PitchEdit } from "../../ui/src/pitch/pitch.ts";
 
 const close = (a: number, b: number, tolerance = 1e-9) => assert.ok(Math.abs(a - b) <= tolerance, `${a} vs ${b}`);
 const plain = { warp: [], sourceLength: 4, offset: 0, speed: 1, pitch: 0 };
@@ -171,4 +171,54 @@ test("a note dragged onto a semitone is already in tune: tuning leaves its shift
   assert.equal(tunedShift(CHROMATIC, 60.237, dragged, 0.5), dragged);
   // Never past the ±24 semitones a clip's edits allow.
   assert.equal(tunedShift(cMajor, 30.6, 24, 1), 24);
+});
+
+// A slow drift (40 cents either way, every 2 s) and a vibrato (50 cents, 5.5 Hz) around A3, every
+// 5 ms for 2 s: the same as the engine's test (tests/unit/PitchRenderTests.cpp, "pitch drift").
+const FRAME = 0.005;
+const slow = (t: number) => 0.4 * Math.sin(2 * Math.PI * 0.5 * t);
+const wobbly = Array.from({ length: 400 }, (_, i) => 440 * 2 ** ((57 + slow(i * FRAME) + 0.5 * Math.sin(2 * Math.PI * 5.5 * i * FRAME) - 69) / 12));
+for (let i = 240; i < 244; i++) wobbly[i] = 0; // a dropout inside
+
+test("flattening drift pulls the slow wander to the note's centre and leaves vibrato", () => {
+  const full = driftFix([[0.2, 1.8, 0, 1]], wobbly, FRAME);
+  const half = driftFix([[0.2, 1.8, 0, 0.5]], wobbly, FRAME);
+  const centre = full[200] + slow(1.0);
+  assert.ok(Math.abs(centre) < 0.1, `centre ${centre}`);
+  for (let i = 100; i < 300; i++) {
+    close(full[i], centre - slow(i * FRAME), 0.05);
+    close(half[i], 0.5 * (centre - slow(i * FRAME)), 0.03);
+  }
+  assert.equal(full[20], 0);
+  assert.equal(full[380], 0);
+  // Nothing flattens without drift; nothing voiced, nothing to flatten.
+  assert.ok(driftFix([[0.2, 1.8, 1]], wobbly, FRAME).every((v) => v === 0));
+  assert.ok(driftFix([[0.2, 1.8, 0, 1]], wobbly.map(() => 0), FRAME).every((v) => v === 0));
+});
+
+test("the view's flattening is the engine's: the same figures for the same pitch", () => {
+  // Read from the engine's driftFix for this input (PitchRenderTests "the same figures"): a change
+  // to either side's maths must change both.
+  const full = driftFix([[0.2, 1.8, 0, 1]], wobbly, FRAME);
+  const figures = [-0.161272, -0.243447, -0.36634, 0.013643, 0.209683, 0.394256, 0.256793];
+  [40, 41, 100, 200, 241, 300, 359].forEach((i, k) => close(full[i], figures[k], 1e-4));
+});
+
+test("a note's drift goes both ways with its edit; flattening alone is an edit", () => {
+  const edits: PitchEdit[] = [[0.5, 1.0, 1, 0.75], [1.2, 1.8, 0, 1]];
+  assert.deepEqual(shiftsOf(notes, edits), [0, 1, 0]);
+  assert.deepEqual(driftsOf(notes, edits), [0, 0.75, 1]);
+  assert.deepEqual(editsFor(notes, [0, 1, 0], [], [0, 0.75, 1]).map((e) => e.map((v) => Math.round(v * 1e6) / 1e6)), edits);
+  // No drift: three values, as before; neither moved nor flattened: no edit.
+  assert.deepEqual(editsFor(notes, [0, 1, 0], [], [0, 0, 0]).map((e) => e.length), [3]);
+  assert.deepEqual(editsFor(notes, [0, 0, 0], [], [0, 0, 0]), []);
+});
+
+test("the curve shows a flattened note held on its centre", () => {
+  const runs = curveRuns({ ...plain, sourceLength: 2 }, { framePeriod: FRAME, hz: wobbly.map((hz, i) => (hz > 0 ? hz : 440 * 2 ** ((57 + slow(i * FRAME) - 69) / 12))) }, 100, 400, [[0.2, 1.8, 0, 1]]);
+  const points = runs.flat().filter((p) => p.x >= 50 && p.x <= 150);
+  // Vibrato (±50 cents) is left; the ±40-cent wander isn't: everything within 0.5 + a little.
+  const lo = Math.min(...points.map((p) => p.pitch));
+  const hi = Math.max(...points.map((p) => p.pitch));
+  assert.ok(hi - lo < 1.1 && hi - lo > 0.9, `${lo}..${hi}`);
 });
