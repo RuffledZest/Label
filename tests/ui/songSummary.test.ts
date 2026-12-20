@@ -1,10 +1,11 @@
 // Summaries of the song's tempo map and meters (ui/src/arrange/time.ts): the length of a beat
-// and a bar at the start, the fastest beat, and whether tempo or meter ever changes.
+// and a bar at the start, the fastest beat, whether tempo or meter ever changes, and the clock
+// readout.
 // Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  barSeconds, beatSeconds, hasMeterChanges, hasTempoChanges, shortestBeatSeconds, type Grid,
+  barSeconds, beatSeconds, formatClock, hasMeterChanges, hasTempoChanges, shortestBeatSeconds, type Grid,
 } from "../../ui/src/arrange/time.ts";
 
 const near = (a: number, b: number, what = "") => assert.ok(Math.abs(a - b) < 1e-9, `${what} ${a} != ${b}`);
@@ -82,4 +83,21 @@ test("a meter change off a bar line, or less than a bar in, is dropped and doesn
   const early: Grid = { bpm: 120, timeSignature: [4, 4], meters: [{ beat: 0, numerator: 4 }, { beat: 2, numerator: 3 }] };
   assert.equal(hasMeterChanges(off), false);
   assert.equal(hasMeterChanges(early), false);
+});
+
+test("the clock reads minutes and seconds to the millisecond", () => {
+  assert.equal(formatClock(0), "0:00.000");
+  assert.equal(formatClock(5.25), "0:05.250");
+  assert.equal(formatClock(65.25), "1:05.250");
+  assert.equal(formatClock(600), "10:00.000");
+  assert.equal(formatClock(3723.5), "62:03.500");
+});
+
+test("the clock never shows a time before the start", () => {
+  assert.equal(formatClock(-3), "0:00.000");
+});
+
+test("the clock rounds to the nearest millisecond", () => {
+  assert.equal(formatClock(1.0004), "0:01.000");
+  assert.equal(formatClock(1.0006), "0:01.001");
 });
