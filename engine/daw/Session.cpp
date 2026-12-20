@@ -276,6 +276,7 @@ Session::~Session()
     stopDetecting->store (true);               // a tempo detection or search for hits stops at its next block
     tempoThread.removeAllJobs (true, -1);
     transientThread.removeAllJobs (true, -1);
+    pitchThread.removeAllJobs (true, -1);
     stopTimer();
     cancelPendingUpdate();
 
@@ -4132,7 +4133,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
             || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.detectTempo" || type == "clip.warp"
-            || type == "clip.transients")
+            || type == "clip.transients" || type == "clip.pitch")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
@@ -4186,6 +4187,28 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 for (const auto& marker : warp::markersOf (*wave))
                     markers.add (object ({ { "source", marker.source }, { "at", marker.at } }));
                 return reply (ok ({ { "warp", markers }, { "followTempo", cliptempo::follows (*wave) }, { "bpm", cliptempo::bpmOf (*wave) } }));
+            }
+
+            if (type == "clip.pitch")
+            {
+                // The pitch and notes of its file (daw/AudioPitch), found in the background:
+                // { framePeriod, hz: [every framePeriod s of the file; 0 = not voiced],
+                //   notes: [{ start, length, pitch }] } (seconds in the file; pitch as MIDI).
+                findPitch (wave->getOriginalFile(), [this, reply, song = songSerial] (const audiopitch::Analysis* found)
+                {
+                    if (project == nullptr || songSerial != song)
+                        return reply (fail ("The song was closed before the clip's notes were found."));
+                    if (found == nullptr)
+                        return reply (fail ("The clip's file can't be read."));
+                    juce::Array<juce::var> hz, notes;
+                    hz.ensureStorageAllocated ((int) found->hz.size());
+                    for (auto f : found->hz)
+                        hz.add (std::round ((double) f * 10.0) / 10.0);
+                    for (const auto& note : found->notes)
+                        notes.add (object ({ { "start", note.start }, { "length", note.length }, { "pitch", std::round (note.pitch * 1000.0) / 1000.0 } }));
+                    reply (ok ({ { "framePeriod", audiopitch::framePeriod }, { "hz", hz }, { "notes", notes } }));
+                });
+                return;
             }
 
             if (type == "clip.transients")
@@ -6444,6 +6467,43 @@ void Session::findTransients (const juce::File& fileIn, std::function<void (cons
             findingTransients.erase (flight);
             for (auto& callback : callbacks)
                 callback (times);
+        });
+    });
+}
+
+void Session::findPitch (const juce::File& fileIn, std::function<void (const audiopitch::Analysis*)> done)
+{
+    // As findTransients: one search per file contents and song, results kept.
+    const juce::File file (juce::String::fromUTF8 (fileIn.getFullPathName().toRawUTF8()));
+    const auto key = tempodetect::cacheKey (file);
+
+    if (const auto known = foundPitches.find (key); known != foundPitches.end())
+        return done (&known->second);
+
+    const auto flight = key + "|" + juce::String (songSerial);
+    auto& waiting = findingPitches[flight];
+    waiting.push_back (std::move (done));
+    if (waiting.size() > 1)
+        return; // already being searched
+
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+    pitchThread.addJob ([this, alive = alive, stop = stopDetecting, song = currentSong, serial = songSerial, file, key, flight, &formats]
+    {
+        auto result = audiopitch::listen (file, formats, [stop, song, serial] { return stop->load() || song->load() != serial; });
+
+        juce::MessageManager::callAsync ([this, alive, key, flight, result = std::move (result)]
+        {
+            if (! *alive)
+                return;
+
+            const audiopitch::Analysis* found = nullptr;
+            if (result.read)
+                found = &(foundPitches[key] = result);
+
+            auto callbacks = std::move (findingPitches[flight]);
+            findingPitches.erase (flight);
+            for (auto& callback : callbacks)
+                callback (found);
         });
     });
 }

@@ -335,6 +335,8 @@ export type Command =
   /** The hits (drum hits, note starts) in the clip's file, found in the background (the reply
    *  waits for them): offered as warp markers. */
   | { type: "clip.transients"; id: Id }
+  /** The pitch and notes in the clip's file (found in the background; the reply waits for them). */
+  | { type: "clip.pitch"; id: Id }
   // The selection commands take one clip (id) or several (ids), always as one undo step.
   | ({ type: "clip.delete" } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
@@ -946,6 +948,9 @@ export type Replies = {
   "clip.detectTempo": { bpm: number | null };
   /** Seconds in the clip's file, in order. */
   "clip.transients": { times: number[] };
+  /** `hz`: the pitch every `framePeriod` seconds of the clip's file (0 where not voiced). Notes:
+   *  seconds in the file; `pitch` as a MIDI note number with a fraction (69 = A 440 Hz). */
+  "clip.pitch": { framePeriod: number; hz: number[]; notes: { start: number; length: number; pitch: number }[] };
   "midi.capture": { ids: Id[]; notes: number };
   "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };
   "midi.set": MidiSettings;
