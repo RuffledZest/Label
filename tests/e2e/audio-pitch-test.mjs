@@ -124,6 +124,24 @@ try {
   await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(300);
   check("Escape closes it", !(await app.evaluate(`!!document.querySelector('section.pitch-view')`)));
+
+  // Open again: the arrangement's keys still work on the selected clip (the view takes none).
+  await mouse("mouseMoved", clipRect.x + clipRect.width / 2, clipRect.y + clipRect.height / 2, 0);
+  await sleep(200);
+  await click(menuButton.x + menuButton.width / 2, menuButton.y + menuButton.height / 2);
+  await sleep(200);
+  const again2 = await app.evaluate(`JSON.stringify([...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent.trim().startsWith("Edit Pitch"))?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  if (again2) await click(again2.x + again2.width / 2, again2.y + again2.height / 2);
+  await sleep(500);
+  const opened = await app.evaluate(`!!document.querySelector('section.pitch-view')`);
+  await app.evaluate(`document.activeElement?.blur(); true`);
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
+  await sleep(500);
+  const st = (await app.send({ type: "project.state" })).state;
+  const left = st.tracks.flatMap((t) => t.clips).some((c) => c.id === id);
+  check("with the view open, Delete still deletes the selected clip (and the view closes with it)",
+    opened && !left && !(await app.evaluate(`!!document.querySelector('section.pitch-view')`)), JSON.stringify({ opened, left }));
 } finally {
   await app.send({ type: "project.new", discardChanges: true });
 }

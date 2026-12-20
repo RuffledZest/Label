@@ -198,7 +198,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
       // Alt+arrow is also the WebView's Back/Forward: never let it through from here.
       if (e.altKey) e.preventDefault();
       // An open piano roll, Vocal Editor or Takes editor has the clip selected: its keys are its own.
-      if (document.querySelector(".piano-roll")) return;
+      if (document.querySelector(".piano-roll:not(.pitch-view)")) return; // the pitch view takes no arrow keys
       // A held key: one nudge per press (repeats would send moves from positions not yet updated).
       if (e.repeat) return e.preventDefault();
       if (nudgeRef.current?.(e.key === "ArrowLeft" ? -1 : 1, e.altKey)) e.preventDefault();

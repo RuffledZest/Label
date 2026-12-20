@@ -64,6 +64,9 @@ function PitchView({ clip, trackName, colour, onClose, expanded, onToggleExpande
 
   // Its notes, found in the background the first time a file is looked at.
   useEffect(() => {
+    // A new file (or the first look): nothing shown until its own answer comes.
+    setPitch(null);
+    setError(null);
     if (clip.reversed) return;
     let current = true;
     void send({ type: "clip.pitch", id: clip.id }).then((r) => {

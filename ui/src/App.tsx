@@ -360,7 +360,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       // paste several copies onto one spot.
       if (e.repeat && !command.repeats) return e.preventDefault();
       if (command.needsSelection && ref.current.selection.length === 0) return;
-      if (command.editsClips && document.querySelector(".piano-roll:not(.takes-editor)")) return;
+      if (command.editsClips && document.querySelector(".piano-roll:not(.takes-editor):not(.pitch-view)")) return;
       e.preventDefault();
       run[id as AppCommandId](); // resolve() in the app's scope gives only these
     };
