@@ -15,6 +15,49 @@ export type FoundPitch = { framePeriod: number; hz: number[]; notes: FoundNote[]
 
 type Clip = Pick<AudioClipState, "warp" | "sourceLength" | "offset" | "speed" | "pitch">;
 
+/** A pitch edit: the recording from `start` to `end` (seconds) moved `semitones` (the engine's
+ *  daw/PitchEdits; [start, end, semitones] in the clip's state and commands). */
+export type PitchEdit = [start: number, end: number, semitones: number];
+
+/** A shift fades in and out over this long, centred on its ends (the engine's rampSeconds). */
+export const RAMP_SECONDS = 0.02;
+
+/** The shift (semitones) the edits give the recording at `seconds`, ramps included. */
+export function shiftAt(edits: PitchEdit[], seconds: number) {
+  let total = 0;
+  for (const [start, end, semitones] of edits) {
+    const fadeIn = Math.min(1, Math.max(0, (seconds - (start - RAMP_SECONDS / 2)) / RAMP_SECONDS));
+    const fadeOut = Math.min(1, Math.max(0, (end + RAMP_SECONDS / 2 - seconds) / RAMP_SECONDS));
+    total += semitones * Math.min(fadeIn, fadeOut);
+  }
+  return total;
+}
+
+/** Each found note's shift from the edits (an edit over exactly a note's stretch is that note's). */
+export function shiftsOf(notes: FoundNote[], edits: PitchEdit[]) {
+  return notes.map((n) => edits.find(([start, end]) => Math.abs(start - n.start) < 1e-6 && Math.abs(end - (n.start + n.length)) < 1e-6)?.[2] ?? 0);
+}
+
+/** The edits for notes moved by `shifts` (one per note; 0: not moved), in order. */
+export function editsFor(notes: FoundNote[], shifts: number[]): PitchEdit[] {
+  return notes
+    .map((n, i): PitchEdit => [n.start, n.start + n.length, shifts[i] ?? 0])
+    .filter(([, , semitones]) => semitones !== 0)
+    .sort((a, b) => a[0] - b[0]);
+}
+
+/** The shift that puts a note sounding at `pitch` (with `shift` already) on the nearest semitone. */
+export const snapped = (pitch: number) => Math.round(pitch) - pitch;
+
+/** A note dragged `rows` semitone rows from where it sounds: its new shift, landing on a whole
+ *  semitone (or `free`: by as far as dragged, to the cent). `heard` = its found pitch plus the
+ *  clip's pitch change; `shift` = its edit now. */
+export function draggedShift(heard: number, shift: number, rows: number, free: boolean) {
+  const target = heard + shift + rows;
+  const next = free ? Math.round(target * 100) / 100 - heard : Math.round(target) - heard;
+  return Math.max(-24, Math.min(24, Math.round(next * 1000) / 1000));
+}
+
 const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
 /** A MIDI note number with a fraction for a pitch in Hz (69 = A 440 Hz). */
@@ -34,21 +77,22 @@ export function xOfSource(clip: Clip, source: number, pxPerSecond: number) {
 }
 
 /** The found notes as bars on screen: x and width in pixels from the clip's start, at the pitch
- *  they sound. Notes wholly outside the clip's visible part (0 to `width`) are left out; those
+ *  they sound (their shift, one per note, included). Notes wholly outside the clip's visible part (0 to `width`) are left out; those
  *  across an edge are cut at it. */
-export function noteBars(clip: Clip, notes: FoundNote[], pxPerSecond: number, width: number) {
-  const bars: { x: number; width: number; pitch: number; note: FoundNote }[] = [];
-  for (const note of notes) {
+export function noteBars(clip: Clip, notes: FoundNote[], pxPerSecond: number, width: number, shifts: number[] = []) {
+  const bars: { x: number; width: number; pitch: number; shift: number; index: number; note: FoundNote }[] = [];
+  notes.forEach((note, index) => {
     const from = Math.max(0, xOfSource(clip, note.start, pxPerSecond));
     const to = Math.min(width, xOfSource(clip, note.start + note.length, pxPerSecond));
-    if (to > from) bars.push({ x: from, width: to - from, pitch: note.pitch + clip.pitch, note });
-  }
+    const shift = shifts[index] ?? 0;
+    if (to > from) bars.push({ x: from, width: to - from, pitch: note.pitch + clip.pitch + shift, shift, index, note });
+  });
   return bars;
 }
 
-/** The pitch curve on screen: runs of points (x in pixels from the clip's start, pitch as MIDI),
- *  broken where the sound isn't voiced and at the clip's visible edges. */
-export function curveRuns(clip: Clip, found: Pick<FoundPitch, "framePeriod" | "hz">, pxPerSecond: number, width: number) {
+/** The pitch curve on screen as it sounds with the edits: runs of points (x in pixels from the
+ *  clip's start, pitch as MIDI), broken where the sound isn't voiced and at the clip's visible edges. */
+export function curveRuns(clip: Clip, found: Pick<FoundPitch, "framePeriod" | "hz">, pxPerSecond: number, width: number, edits: PitchEdit[] = []) {
   const runs: { x: number; pitch: number }[][] = [];
   let run: { x: number; pitch: number }[] = [];
   const end = () => {
@@ -58,7 +102,7 @@ export function curveRuns(clip: Clip, found: Pick<FoundPitch, "framePeriod" | "h
   found.hz.forEach((hz, i) => {
     const x = xOfSource(clip, i * found.framePeriod, pxPerSecond);
     if (!(hz > 0) || x < 0 || x > width) return end();
-    run.push({ x, pitch: midiOf(hz) + clip.pitch });
+    run.push({ x, pitch: midiOf(hz) + clip.pitch + shiftAt(edits, i * found.framePeriod) });
   });
   end();
   return runs;

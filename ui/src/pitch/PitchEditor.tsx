@@ -3,7 +3,7 @@ import { send } from "../bridge/client";
 import type { AudioClipState, ProjectState } from "../bridge/protocol";
 import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import "../pianoroll/pianoroll.css";
-import { curveRuns, fittingZoom, noteBars, pitchName, pitchRange, ZOOMS, type FoundPitch } from "./pitch";
+import { curveRuns, draggedShift, editsFor, fittingZoom, noteBars, pitchName, pitchRange, shiftsOf, snapped, ZOOMS, type FoundPitch, type PitchEdit } from "./pitch";
 import "./pitch.css";
 
 type Props = {
@@ -26,9 +26,12 @@ const keyName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12)
 /**
  * An audio clip's pitch (time and pitch step 6, part 2): the notes and pitch curve found in its
  * recording, over the rows of a keyboard, where they play in the song and at the pitch they sound.
- * Read-only for now: moving notes is the next part. Opened from the clip's menu (Edit Pitch…).
+ * Drag a note to move it (it lands on a whole semitone; Alt: freely), double-click to tune it to
+ * its nearest semitone, arrows move a focused note a semitone (Shift: 10 cents), Delete puts it
+ * back; Snap All tunes every note, Reset puts them all back. Each change is one undo step; the
+ * clip plays the corrected copy once it's made. Opened from the clip's menu (Edit Pitch…).
  */
-export function PitchEditor({ project, clipId, onClose, expanded, onToggleExpanded }: Props) {
+export function PitchEditor({ project, clipId, onClose, onNotice, expanded, onToggleExpanded }: Props) {
   const found = useMemo(() => {
     for (const track of project.tracks)
       for (const clip of track.clips) if (clip.id === clipId && clip.kind === "audio") return { track, clip };
@@ -42,12 +45,12 @@ export function PitchEditor({ project, clipId, onClose, expanded, onToggleExpand
 
   if (!found) return null;
   return <PitchView key={clipId} clip={found.clip} trackName={found.track.name} colour={found.track.colour} onClose={onClose}
-    expanded={expanded} onToggleExpanded={onToggleExpanded} />;
+    onNotice={onNotice} expanded={expanded} onToggleExpanded={onToggleExpanded} />;
 }
 
-type ViewProps = Omit<Props, "project" | "clipId" | "onNotice"> & { clip: AudioClipState; trackName: string; colour: string };
+type ViewProps = Omit<Props, "project" | "clipId"> & { clip: AudioClipState; trackName: string; colour: string };
 
-function PitchView({ clip, trackName, colour, onClose, expanded, onToggleExpanded }: ViewProps) {
+function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onToggleExpanded }: ViewProps) {
   const [pitch, setPitch] = useState<FoundPitch | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(6);
@@ -77,8 +80,9 @@ function PitchView({ clip, trackName, colour, onClose, expanded, onToggleExpande
     return () => {
       current = false;
     };
-    // Asked again only for another file (the clip's id is the same clip).
-  }, [clip.id, clip.peaks.key, clip.reversed]);
+    // Asked again only for another clip: the notes are its recording's, which pitch edits (a new
+    // corrected copy, so a new waveform) don't change.
+  }, [clip.id, clip.reversed]);
 
   // Escape closes (before the arrange view's keys).
   useEffect(() => {
@@ -100,8 +104,25 @@ function PitchView({ clip, trackName, colour, onClose, expanded, onToggleExpande
   const yOf = (midi: number) => (hi - midi + 0.5) * ROW;
 
   const shown = clip.reversed ? null : pitch;
-  const bars = shown ? noteBars(clip, shown.notes, pxPerSecond, width) : [];
-  const runs = shown ? curveRuns(clip, shown, pxPerSecond, width) : [];
+  const edits = clip.pitchEdits as PitchEdit[];
+  const savedShifts = shown ? shiftsOf(shown.notes, edits) : [];
+  // A note being dragged: its shift so far (the bar and curve follow; sent on release).
+  const [drag, setDrag] = useState<{ index: number; shift: number } | null>(null);
+  const dragStart = useRef<{ index: number; y: number; moved: boolean } | null>(null);
+  const shifts = drag ? savedShifts.map((v, i) => (i === drag.index ? drag.shift : v)) : savedShifts;
+  const shownEdits = shown && drag ? editsFor(shown.notes, shifts) : edits;
+  const bars = shown ? noteBars(clip, shown.notes, pxPerSecond, width, shifts) : [];
+  const runs = shown ? curveRuns(clip, shown, pxPerSecond, width, shownEdits) : [];
+  const heard = (index: number) => (shown ? shown.notes[index].pitch + clip.pitch : 0);
+
+  /** Sends every note's shift as the clip's edits (one undo step). */
+  const save = (next: number[]) => {
+    if (!shown) return Promise.resolve();
+    return send({ type: "clip.setPitchEdits", id: clip.id, edits: editsFor(shown.notes, next) }).then((r) => {
+      if (!r.ok) onNotice(r.error);
+    });
+  };
+  const moveNote = (index: number, shift: number) => save(savedShifts.map((v, i) => (i === index ? shift : v)));
 
   // Scroll to the first note once found (rows are centred on what was found, so only across).
   const scrolled = useRef(false);
@@ -121,7 +142,11 @@ function PitchView({ clip, trackName, colour, onClose, expanded, onToggleExpande
       ? "Finding the notes…"
       : pitch.notes.length === 0
         ? "No sung or played notes found in this clip."
-        : `${pitch.notes.length} ${pitch.notes.length === 1 ? "note" : "notes"}`;
+        : clip.pitchRendering
+          ? "Making the corrected audio…"
+          : `${pitch.notes.length} ${pitch.notes.length === 1 ? "note" : "notes"}` +
+            (edits.length ? `, ${edits.length} moved` : "") +
+            " · drag a note to move it (Alt: freely), double-click to tune it";
 
   const seconds = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(s < 600 ? 1 : 0).padStart(4, "0")}`;
   const tickEvery = [0.5, 1, 2, 5, 10, 30, 60].find((t) => t * pxPerSecond >= 70) ?? 120;
@@ -139,6 +164,18 @@ function PitchView({ clip, trackName, colour, onClose, expanded, onToggleExpande
         <span className="pitch-status" role="status" data-error={!!error}>
           {status}
         </span>
+        <button
+          type="button"
+          className="text-button"
+          disabled={!shown || shown.notes.length === 0}
+          title="Put every note on its nearest semitone"
+          onClick={() => shown && void save(shown.notes.map((_, i) => Math.round(snapped(heard(i)) * 1000) / 1000))}
+        >
+          Snap All
+        </button>
+        <button type="button" className="text-button" disabled={edits.length === 0} title="Put every note back as recorded" onClick={() => void save([])}>
+          Reset
+        </button>
         <button type="button" className="icon-button" aria-label="Zoom out" title="Zoom out" disabled={zoom === 0} onClick={() => zoomBy(-1)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
         </button>
@@ -188,12 +225,61 @@ function PitchView({ clip, trackName, colour, onClose, expanded, onToggleExpande
             className="pr-grid pitch-grid"
             style={{ left: KEYS_WIDTH, top: RULER_HEIGHT, width, height, "--row": `${ROW}px`, "--beat": `${tickEvery * pxPerSecond}px`, "--step": `${(tickEvery / 2) * pxPerSecond}px` } as React.CSSProperties}
           >
-            {bars.map((bar, i) => (
+            {bars.map((bar) => (
               <span
-                key={i}
+                key={bar.index}
                 className="pitch-note"
+                role="slider"
+                tabIndex={0}
+                data-moved={bar.shift !== 0}
+                data-dragging={drag?.index === bar.index}
+                aria-label={`Note ${bar.index + 1}`}
+                aria-valuemin={Math.round((heard(bar.index) - 24) * 100)}
+                aria-valuemax={Math.round((heard(bar.index) + 24) * 100)}
+                aria-valuenow={Math.round(bar.pitch * 100)}
+                aria-valuetext={pitchName(bar.pitch) + (bar.shift ? `, moved ${bar.shift > 0 ? "up" : "down"} ${Math.abs(bar.shift).toFixed(2)} semitones` : "")}
                 style={{ left: bar.x, width: Math.max(2, bar.width), top: yOf(bar.pitch) - (ROW - 2) / 2 }}
-                title={`${pitchName(bar.pitch)}, ${bar.note.length.toFixed(2)} s`}
+                title={`${pitchName(bar.pitch)}, ${bar.note.length.toFixed(2)} s${bar.shift ? ` (sung ${pitchName(heard(bar.index))})` : ""}. Drag to move (Alt: freely); double-click to tune; arrows: a semitone (Shift: 10 cents); Delete: as sung`}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.stopPropagation();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  dragStart.current = { index: bar.index, y: e.clientY, moved: false };
+                }}
+                onPointerMove={(e) => {
+                  const d = dragStart.current;
+                  if (!d) return;
+                  d.moved = d.moved || Math.abs(e.clientY - d.y) >= 3;
+                  if (d.moved) setDrag({ index: d.index, shift: draggedShift(heard(d.index), savedShifts[d.index], (d.y - e.clientY) / ROW, e.altKey) });
+                }}
+                onPointerUp={(e) => {
+                  const d = dragStart.current;
+                  dragStart.current = null;
+                  if (!d?.moved) return setDrag(null);
+                  const shift = draggedShift(heard(d.index), savedShifts[d.index], (d.y - e.clientY) / ROW, e.altKey);
+                  void moveNote(d.index, shift).finally(() => setDrag(null));
+                }}
+                onPointerCancel={() => {
+                  dragStart.current = null;
+                  setDrag(null);
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  void moveNote(bar.index, Math.round((savedShifts[bar.index] + snapped(bar.pitch)) * 1000) / 1000);
+                }}
+                onKeyDown={(e) => {
+                  const step = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+                  if (step) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const now = savedShifts[bar.index];
+                    void moveNote(bar.index, e.shiftKey ? draggedShift(heard(bar.index), now, step * 0.1, true) : draggedShift(heard(bar.index), now, step, false));
+                  } else if (e.key === "Delete" || e.key === "Backspace") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (savedShifts[bar.index] !== 0) void moveNote(bar.index, 0);
+                  }
+                }}
               />
             ))}
             <svg className="pitch-curve" width={width} height={height} aria-hidden="true">

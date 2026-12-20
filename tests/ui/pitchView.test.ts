@@ -1,7 +1,7 @@
 // An audio clip's pitch view (ui/src/pitch/pitch.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { curveRuns, fittingZoom, midiOf, noteBars, pitchName, pitchRange, xOfSource, ZOOMS } from "../../ui/src/pitch/pitch.ts";
+import { curveRuns, draggedShift, editsFor, fittingZoom, midiOf, noteBars, pitchName, pitchRange, shiftAt, shiftsOf, snapped, xOfSource, ZOOMS, type PitchEdit } from "../../ui/src/pitch/pitch.ts";
 
 const close = (a: number, b: number, tolerance = 1e-9) => assert.ok(Math.abs(a - b) <= tolerance, `${a} vs ${b}`);
 const plain = { warp: [], sourceLength: 4, offset: 0, speed: 1, pitch: 0 };
@@ -71,4 +71,55 @@ test("the view opens at the closest zoom that fits the whole clip", () => {
   assert.equal(ZOOMS[fittingZoom(10, 1100)], 100);
   assert.equal(ZOOMS[fittingZoom(600, 1100)], 12); // too long for any: the farthest out
   assert.equal(ZOOMS[fittingZoom(0.5, 1100)], 800);
+});
+
+// Editing (part 3): notes moved by edits.
+const notes = [
+  { start: 0, length: 0.5, pitch: 57.2 },
+  { start: 0.5, length: 0.5, pitch: 59.9 },
+  { start: 1.2, length: 0.6, pitch: 64 },
+];
+
+test("edits and notes go both ways: each note's shift, and the edits for shifted notes", () => {
+  const edits: PitchEdit[] = [[0.5, 1.0, 1], [1.2, 1.8, -0.5]];
+  assert.deepEqual(shiftsOf(notes, edits), [0, 1, -0.5]);
+  assert.deepEqual(editsFor(notes, [0, 1, -0.5]).map((e) => e.map((v) => Math.round(v * 1e6) / 1e6)), edits);
+  assert.deepEqual(editsFor(notes, [0, 0, 0]), []);
+  // An edit that isn't over a note's exact stretch belongs to no note.
+  assert.deepEqual(shiftsOf(notes, [[0.4, 1.0, 2]]), [0, 0, 0]);
+});
+
+test("the shift along the recording ramps over 20 ms at each end, and glides between neighbours", () => {
+  const edits: PitchEdit[] = [[0.5, 1.0, 1], [1.0, 1.5, -1]];
+  assert.equal(shiftAt(edits, 0.4), 0);
+  close(shiftAt(edits, 0.5), 0.5);
+  assert.equal(shiftAt(edits, 0.75), 1);
+  close(shiftAt(edits, 1.0), 0); // halfway from +1 to -1
+  assert.equal(shiftAt(edits, 1.25), -1);
+  assert.equal(shiftAt(edits, 1.6), 0);
+});
+
+test("dragging a note lands it on a whole semitone, or anywhere to the cent with free", () => {
+  // Heard at 59.9: one row up lands on 61 (a shift of 1.1), down on 59 (-0.9).
+  close(draggedShift(59.9, 0, 1, false), 1.1);
+  close(draggedShift(59.9, 0, -1, false), -0.9);
+  // Already shifted to 61: another row up, 62.
+  close(draggedShift(59.9, 1.1, 1, false), 2.1);
+  // Free: as far as dragged, to the cent.
+  close(draggedShift(59.9, 0, 0.37, true), 0.37);
+  // Not past 24 semitones either way.
+  assert.equal(draggedShift(60, 0, 40, false), 24);
+  // Snapping the note to its nearest semitone.
+  close(snapped(59.9), 0.1);
+  close(snapped(57.2), -0.2);
+});
+
+test("bars and curve show the notes where they sound after their edits", () => {
+  const bars = noteBars(plain, notes, 100, 400, [0, 1, 0]);
+  close(bars[1].pitch, 60.9);
+  assert.equal(bars[1].shift, 1);
+  assert.equal(bars[1].index, 1);
+  const runs = curveRuns(plain, { framePeriod: 0.25, hz: [220, 220, 220, 220] }, 100, 400, [[0.5, 1.0, 1]]);
+  // Frames at 0, 0.25, 0.5 (the edit's start: halfway up the ramp) and 0.75 s.
+  assert.deepEqual(runs[0].map((p) => Math.round(p.pitch * 100) / 100), [57, 57, 57.5, 58]);
 });

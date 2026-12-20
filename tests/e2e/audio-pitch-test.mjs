@@ -50,6 +50,52 @@ function writeSung(file) {
   return file;
 }
 
+/** Reads a 32-bit float WAV (an export): channel 0's samples and the rate. */
+function readFloatWav(file) {
+  const b = fs.readFileSync(file);
+  let p = 12, rate = 48000, channels = 2;
+  while (p + 8 <= b.length) {
+    const id = b.toString("ascii", p, p + 4), size = b.readUInt32LE(p + 4);
+    if (id === "fmt ") { channels = b.readUInt16LE(p + 10); rate = b.readUInt32LE(p + 12); }
+    if (id === "data") {
+      const n = Math.floor(size / 4 / channels), out = new Float32Array(n);
+      for (let i = 0; i < n; i++) out[i] = b.readFloatLE(p + 8 + i * channels * 4);
+      return { samples: out, rate };
+    }
+    p += 8 + size + (size % 2);
+  }
+  throw new Error("no data chunk in " + file);
+}
+
+/** The pitch (Hz) around `t` seconds: the first autocorrelation peak near the highest, 80-600 Hz. */
+function pitchAt({ samples, rate }, t) {
+  const from = Math.round((t - 0.03) * rate), n = Math.round(0.06 * rate);
+  const corr = (lag) => {
+    let ab = 0, aa = 0, bb = 0;
+    for (let i = from; i < from + n; i++) { ab += samples[i] * samples[i + lag]; aa += samples[i] ** 2; bb += samples[i + lag] ** 2; }
+    return ab / Math.sqrt(aa * bb || 1);
+  };
+  const lo = Math.floor(rate / 600), hi = Math.ceil(rate / 80);
+  const c = [];
+  for (let lag = 0; lag <= hi + 1; lag++) c.push(lag >= lo - 1 ? corr(lag) : 0);
+  const best = Math.max(...c.slice(lo, hi + 1));
+  for (let lag = lo; lag <= hi; lag++)
+    if (c[lag] >= 0.95 * best && c[lag] >= c[lag - 1] && c[lag] >= c[lag + 1]) {
+      const shift = (c[lag - 1] - c[lag + 1]) / (2 * (c[lag - 1] - 2 * c[lag] + c[lag + 1]) || 1);
+      return rate / (lag + shift);
+    }
+  return 0;
+}
+const cents = (hz, want) => Math.abs(1200 * Math.log2(hz / want));
+let exportNumber = 0;
+async function exportSong() {
+  const out = path.join(scratch, `export-${++exportNumber}.wav`);
+  fs.rmSync(out, { force: true });
+  const r = await app.send({ type: "project.export", format: "wav", bitDepth: 32, sampleRate: 48000, path: out });
+  if (!r.ok) throw new Error(r.error);
+  return readFloatWav(out);
+}
+
 try {
   await app.send({ type: "project.new", discardChanges: true });
   await sleep(300);
@@ -111,7 +157,7 @@ try {
     if (view && view.notes.length === 0) view.notes = null;
   }
   check("…which opens the clip's pitch view", view?.label === "Pitch: Sung on Sung" || /^Pitch: Sung/.test(view?.label ?? ""), view?.label);
-  check("…saying how many notes it found", view?.status === "3 notes", view?.status);
+  check("…saying how many notes it found", /^3 notes\b/.test(view?.status ?? ""), view?.status);
   const titles = (view?.notes ?? []).map((n) => n.title.split(",")[0]);
   check("…drawing the A3, C4 and E4 as bars, in order, where they play", titles.join(" ") === "A3 C4 E4"
     && (view.notes[1].x - view.notes[0].x) > 0 && near(view.notes[2].x / view.notes[1].x, 1.2 / 0.5, 0.1), JSON.stringify(view?.notes));
@@ -120,6 +166,48 @@ try {
     JSON.stringify({ c4: view?.c4, mids: view?.notes?.map((n) => n.mid) }));
   check("…with the pitch curve over them, broken at the silence", view?.curves === 2, String(view?.curves));
   await shot(app, "pitch-view");
+
+  // Part 3: correcting. Drag the C4 up a row: it lands on C♯4 and the clip plays a corrected copy.
+  const state = async () => (await app.send({ type: "project.state" })).state;
+  const clipNow = async () => (await state()).tracks.flatMap((t) => t.clips).find((c) => c.id === id);
+  const before = await exportSong();
+  check("as recorded, the export sings 220 Hz (A3) then 261.6 Hz (C4)", cents(pitchAt(before, 0.25), 220) < 10 && cents(pitchAt(before, 0.75), 261.63) < 10,
+    `${pitchAt(before, 0.25).toFixed(1)} ${pitchAt(before, 0.75).toFixed(1)}`);
+  const peaksBefore = (await clipNow()).peaks.key;
+  const noteRect = await app.evaluate(`JSON.stringify([...document.querySelectorAll('section.pitch-view .pitch-note')].find(n => n.title.startsWith('C4'))?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+  if (noteRect) {
+    const x = noteRect.x + noteRect.width / 2, y = noteRect.y + noteRect.height / 2;
+    await mouse("mouseMoved", x, y, 0);
+    await mouse("mousePressed", x, y, 1);
+    for (let i = 1; i <= 6; i++) { await mouse("mouseMoved", x, y - (15 * i) / 6, 1); await sleep(16); }
+    await mouse("mouseReleased", x, y - 15, 0);
+    await sleep(300);
+  }
+  let c = await clipNow();
+  check("dragging the C4 a row up moves it a semitone (one edit over its stretch)", c.pitchEdits.length === 1 && near(c.pitchEdits[0][0], 0.5, 0.03) && c.pitchEdits[0][2] === 1,
+    JSON.stringify(c.pitchEdits));
+  check("…as one undo step", (await state()).undoName === "Edit Pitch", (await state()).undoName);
+  let ready = false;
+  for (let i = 0; i < 300 && !ready; i++) { await sleep(100); c = await clipNow(); ready = !c.pitchRendering && c.peaks.key !== peaksBefore; }
+  check("…and once its corrected copy is made the clip plays it (a new waveform)", ready, JSON.stringify({ rendering: c.pitchRendering }));
+  const after = await exportSong();
+  check("the export now sings C♯4 (277.2 Hz) where the C4 was, the A3 as it was", cents(pitchAt(after, 0.75), 277.18) < 10 && cents(pitchAt(after, 0.25), 220) < 10,
+    `${pitchAt(after, 0.25).toFixed(1)} ${pitchAt(after, 0.75).toFixed(1)}`);
+  check("…the same length as before", after.samples.length === before.samples.length, `${after.samples.length} vs ${before.samples.length}`);
+  const viewNow = await app.evaluate(`JSON.stringify([...document.querySelectorAll('section.pitch-view .pitch-note')].map(n => n.title.split('. Drag')[0]))`).then(JSON.parse);
+  check("the view shows it on C♯4, sung as C4", viewNow.some((t) => t.startsWith("C♯4") && t.includes("sung C4")), JSON.stringify(viewNow));
+  await shot(app, "pitch-corrected");
+
+  await app.send({ type: "edit.undo" });
+  for (let i = 0; i < 50; i++) { await sleep(100); c = await clipNow(); if (c.peaks.key === peaksBefore) break; }
+  check("undo puts the C4 back, and the clip plays its recording again", c.pitchEdits.length === 0 && c.peaks.key === peaksBefore, JSON.stringify(c.pitchEdits));
+  const undone = await exportSong();
+  check("…heard in the export", cents(pitchAt(undone, 0.75), 261.63) < 10, pitchAt(undone, 0.75).toFixed(1));
+  await app.send({ type: "edit.redo" });
+  for (let i = 0; i < 50; i++) { await sleep(100); c = await clipNow(); if (c.peaks.key !== peaksBefore && !c.pitchRendering) break; }
+  check("redo brings the corrected copy back at once (it was made already)", c.pitchEdits.length === 1 && c.peaks.key !== peaksBefore, JSON.stringify(c.pitchEdits));
+  await app.send({ type: "edit.undo" });
+  await sleep(300);
   await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(300);

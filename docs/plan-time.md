@@ -160,8 +160,26 @@ stage by `docs/plan-mix.md`, since it needs the same engine work.
     pitch curve over them broken where the sound isn't voiced, a ruler in the song's time, the
     playhead, zoom, expand, Escape to close. Everything is drawn where the clip plays it (trim,
     speed and warp markers) and at the pitch it sounds (the clip's own pitch change added). Rows
-    cover what was found with three semitones to spare, at least two octaves. Read-only: moving
-    notes is part 3. A reversed clip says it can't be shown.
+    cover what was found with three semitones to spare, at least two octaves. A reversed clip
+    says it can't be shown.
+  - **Built (part 3):** `daw/PitchRender` renders a recording with stretches moved in pitch
+    through Signalsmith Stretch at its own speed: primed by its latency so the copy lines up
+    sample for sample, the transposition set every 128 samples and aimed the stretcher's output
+    latency ahead (without that, a shift landed 65 ms late), formant correction on, 20 ms ramps.
+    Measured on a harmonic tone: within 2.6 cents of the target, the rest within 0.1, shift edges
+    within 5 ms. `daw/PitchEdits` keeps a clip's edits (one per moved note: [start, end,
+    semitones] of the recording) through the undo history; the clip plays a corrected copy made
+    on the pitch thread into the song's pitch/ folder, named by the recording's name and size
+    and the edits, so undo goes straight back to a copy made before. The swap follows the edits
+    outside the undo history (synced after any change of edits and when a song opens). Format 15
+    (`pitchEdits`; `source` stays the recording); Save As and templates take pitch/ along. The
+    view: drag a note (whole semitones; Alt: free), double-click to tune, arrows, Delete, Snap All,
+    Reset. End to end (e2e): a C4 dragged up a row exports as 277.2 Hz, the A3 beside it as 220.0,
+    the same length; undo plays the recording again, redo the copy at once.
+  - **Next (part 4):** a correction amount (not only full snapping), drift flattening, scale
+    snapping from a song key, a bypass to compare; then real singing (step 8). Known: the whole
+    recording is rendered again for each set of edits (fine for a vocal take; long files are
+    slower), and a recording replaced by another of the same name and size isn't noticed.
 
 - **Step 4**: tempo detection (`daw/TempoDetection`: Tracktion's TempoDetect, i.e. SoundTouch's
   BPMDetect, on Session's own thread, once per file contents). The first audio file put into an

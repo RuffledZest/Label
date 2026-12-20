@@ -337,6 +337,9 @@ export type Command =
   | { type: "clip.transients"; id: Id }
   /** The pitch and notes in the clip's file (found in the background; the reply waits for them). */
   | { type: "clip.pitch"; id: Id }
+  /** All of the clip's pitch edits ([start, end, semitones] in seconds of its recording; [] removes
+   *  them): one undo step. It plays the corrected copy once that's made (state: pitchRendering). */
+  | { type: "clip.setPitchEdits"; id: Id; edits: [number, number, number][] }
   // The selection commands take one clip (id) or several (ids), always as one undo step.
   | ({ type: "clip.delete" } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
@@ -498,6 +501,10 @@ export type AudioClipState = ClipBase & {
   /** Warp markers, in order: the file's moment `source` plays at `at` in the clip's own time
    *  (seconds; at the clip's own tempo, before the song's is followed). Empty: not warped. */
   warp: WarpMarker[];
+  /** Pitch edits: [start, end, semitones] in seconds of its recording, in order (daw/PitchEdits). */
+  pitchEdits: [number, number, number][];
+  /** Its pitch edits' corrected copy is being made (it plays what it did until then). */
+  pitchRendering: boolean;
   /** The tempo the file says it was played at (loop data), when it says. */
   fileBpm: number | null;
   missing: boolean;
@@ -951,6 +958,7 @@ export type Replies = {
   /** `hz`: the pitch every `framePeriod` seconds of the clip's file (0 where not voiced). Notes:
    *  seconds in the file; `pitch` as a MIDI note number with a fraction (69 = A 440 Hz). */
   "clip.pitch": { framePeriod: number; hz: number[]; notes: { start: number; length: number; pitch: number }[] };
+  "clip.setPitchEdits": { pitchEdits: [number, number, number][]; rendering: boolean };
   "midi.capture": { ids: Id[]; notes: number };
   "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };
   "midi.set": MidiSettings;
