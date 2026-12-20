@@ -3,7 +3,7 @@ import { send } from "../bridge/client";
 import type { AudioClipState, ProjectState } from "../bridge/protocol";
 import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import "../pianoroll/pianoroll.css";
-import { CHROMATIC, curveRuns, draggedShift, editsFor, fittingZoom, inScale, KEY_NAMES, noteBars, pitchName, pitchRange, SCALE_KINDS, shiftsOf, tunedShift, ZOOMS, type FoundPitch, type PitchEdit, type Scale } from "./pitch";
+import { CHROMATIC, curveRuns, draggedShift, driftsOf, editsFor, fittingZoom, inScale, KEY_NAMES, noteBars, pitchName, pitchRange, SCALE_KINDS, shiftsOf, tunedShift, ZOOMS, type FoundPitch, type PitchEdit, type Scale } from "./pitch";
 import "./pitch.css";
 
 type Props = {
@@ -33,9 +33,10 @@ const keyName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12)
  * recording, over the rows of a keyboard, where they play in the song and at the pitch they sound.
  * Drag a note to move it (it lands on a whole semitone; Alt: freely), double-click to tune it to
  * the nearest note of the chosen scale (Chromatic: any semitone), arrows move a focused note a
- * semitone (Shift: 10 cents), Delete puts it back; Tune All tunes every note by the chosen amount,
- * Reset puts them all back, Compare plays the recording as sung (edits kept). Notes outside the
- * scale are shaded. Each change is one undo step; the
+ * semitone (Shift: 10 cents), F flattens its drift (again: as sung), Delete puts it back; Tune All
+ * tunes every note by the chosen amount, Flatten Drift flattens every note's slow wander by it
+ * (vibrato stays), Reset puts them all back, Compare plays the recording as sung (edits kept).
+ * Notes outside the scale are shaded. Each change is one undo step; the
  * clip plays the corrected copy once it's made. Opened from the clip's menu (Edit Pitch…).
  */
 export function PitchEditor({ project, clipId, onClose, onNotice, expanded, onToggleExpanded }: Props) {
@@ -135,19 +136,20 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
   const shown = clip.reversed ? null : pitch;
   const edits = clip.pitchEdits as PitchEdit[];
   const savedShifts = shown ? shiftsOf(shown.notes, edits) : [];
+  const savedDrifts = shown ? driftsOf(shown.notes, edits) : [];
   // A note being dragged: its shift so far (the bar and curve follow; sent on release).
   const [drag, setDrag] = useState<{ index: number; shift: number } | null>(null);
   const dragStart = useRef<{ index: number; y: number; moved: boolean } | null>(null);
   const shifts = drag ? savedShifts.map((v, i) => (i === drag.index ? drag.shift : v)) : savedShifts;
-  const shownEdits = shown && drag ? editsFor(shown.notes, shifts, edits) : edits;
+  const shownEdits = shown && drag ? editsFor(shown.notes, shifts, edits, savedDrifts) : edits;
   const bars = shown ? noteBars(clip, shown.notes, pxPerSecond, width, shifts) : [];
   const runs = shown ? curveRuns(clip, shown, pxPerSecond, width, shownEdits) : [];
   const heard = (index: number) => (shown ? shown.notes[index].pitch + clip.pitch : 0);
 
-  /** Sends every note's shift as the clip's edits (one undo step). */
-  const save = (next: number[]) => {
+  /** Sends every note's shift and drift flattening as the clip's edits (one undo step). */
+  const save = (next: number[], drifts = savedDrifts) => {
     if (!shown) return Promise.resolve();
-    const nextEdits = editsFor(shown.notes, next, edits);
+    const nextEdits = editsFor(shown.notes, next, edits, drifts);
     // Nothing changes (every note already where it would go): no undo step, nothing to render.
     if (JSON.stringify(nextEdits) === JSON.stringify(edits)) return Promise.resolve();
     return send({ type: "clip.setPitchEdits", id: clip.id, edits: nextEdits }).then((r) => {
@@ -155,6 +157,9 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
     });
   };
   const moveNote = (index: number, shift: number) => save(savedShifts.map((v, i) => (i === index ? shift : v)));
+  const flattenNote = (index: number, drift: number) => save(savedShifts, savedDrifts.map((v, i) => (i === index ? drift : v)));
+  const movedCount = savedShifts.filter((v) => v !== 0).length;
+  const flattenedCount = savedDrifts.filter((v) => v > 0).length;
 
   // Scroll to the first note once found (rows are centred on what was found, so only across).
   const scrolled = useRef(false);
@@ -181,8 +186,9 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
           : clip.pitchRendering
           ? "Making the corrected audio…"
           : `${pitch.notes.length} ${pitch.notes.length === 1 ? "note" : "notes"}` +
-            (edits.length ? `, ${edits.length} moved` : "") +
-            " · drag a note to move it (Alt: freely), double-click to tune it";
+            (movedCount ? `, ${movedCount} moved` : "") +
+            (flattenedCount ? `, ${flattenedCount} flattened` : "") +
+            " · drag a note to move it (Alt: freely), double-click to tune it, F to flatten its drift";
 
   const seconds = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(s < 600 ? 1 : 0).padStart(4, "0")}`;
   const tickEvery = [0.5, 1, 2, 5, 10, 30, 60].find((t) => t * pxPerSecond >= 70) ?? 120;
@@ -232,7 +238,7 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
             </option>
           ))}
         </select>
-        <select className="pitch-select" aria-label="Tuning amount" title="How far Tune All moves each note toward its note" value={amount} onChange={(e) => setAmount(Number(e.target.value))}>
+        <select className="pitch-select" aria-label="Tuning amount" title="How far Tune All moves each note toward its note, and how much Flatten Drift (and F) flattens" value={amount} onChange={(e) => setAmount(Number(e.target.value))}>
           {AMOUNTS.map((a) => (
             <option key={a} value={a}>
               {Math.round(a * 100)}%
@@ -251,6 +257,15 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
         <button
           type="button"
           className="text-button"
+          disabled={!shown || shown.notes.length === 0}
+          title={`Flatten ${amount === 1 ? "all" : `${Math.round(amount * 100)}%`} of every note's slow wander in pitch, toward its centre (vibrato stays as sung)`}
+          onClick={() => shown && void save(savedShifts, shown.notes.map(() => amount))}
+        >
+          Flatten Drift
+        </button>
+        <button
+          type="button"
+          className="text-button"
           aria-pressed={clip.pitchComparing}
           disabled={edits.length === 0 && !clip.pitchComparing}
           title="Play the recording as it was sung, to compare (your edits are kept)"
@@ -258,7 +273,7 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
         >
           Compare
         </button>
-        <button type="button" className="text-button" disabled={edits.length === 0} title="Put every note back as recorded" onClick={() => void save([])}>
+        <button type="button" className="text-button" disabled={edits.length === 0} title="Put every note back as recorded (pitch and drift)" onClick={() => void save([], [])}>
           Reset
         </button>
         <button type="button" className="icon-button" aria-label="Zoom out" title="Zoom out" disabled={zoom === 0} onClick={() => zoomBy(-1)}>
@@ -317,15 +332,20 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
                 role="slider"
                 tabIndex={0}
                 data-moved={bar.shift !== 0}
+                data-flattened={savedDrifts[bar.index] > 0}
                 data-out-of-scale={scale.steps.length < 12 && !inScale(scale, Math.round(bar.pitch))}
                 data-dragging={drag?.index === bar.index}
                 aria-label={`Note ${bar.index + 1}`}
                 aria-valuemin={Math.round((heard(bar.index) - 24) * 100)}
                 aria-valuemax={Math.round((heard(bar.index) + 24) * 100)}
                 aria-valuenow={Math.round(bar.pitch * 100)}
-                aria-valuetext={pitchName(bar.pitch) + (bar.shift ? `, moved ${bar.shift > 0 ? "up" : "down"} ${Math.abs(bar.shift).toFixed(2)} semitones` : "")}
+                aria-valuetext={
+                  pitchName(bar.pitch) +
+                  (bar.shift ? `, moved ${bar.shift > 0 ? "up" : "down"} ${Math.abs(bar.shift).toFixed(2)} semitones` : "") +
+                  (savedDrifts[bar.index] > 0 ? `, drift flattened ${Math.round(savedDrifts[bar.index] * 100)}%` : "")
+                }
                 style={{ left: bar.x, width: Math.max(2, bar.width), top: yOf(bar.pitch) - (ROW - 2) / 2 }}
-                title={`${pitchName(bar.pitch)}, ${bar.note.length.toFixed(2)} s${bar.shift ? ` (sung ${pitchName(heard(bar.index))})` : ""}. Drag to move (Alt: freely); double-click to tune; arrows: a semitone (Shift: 10 cents); Delete: as sung`}
+                title={`${pitchName(bar.pitch)}, ${bar.note.length.toFixed(2)} s${bar.shift ? ` (sung ${pitchName(heard(bar.index))})` : ""}. Drag to move (Alt: freely); double-click to tune; arrows: a semitone (Shift: 10 cents); F: flatten drift; Delete: as sung`}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return;
                   e.stopPropagation();
@@ -360,10 +380,15 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
                     e.stopPropagation();
                     const now = savedShifts[bar.index];
                     void moveNote(bar.index, e.shiftKey ? draggedShift(heard(bar.index), now, step * 0.1, true) : draggedShift(heard(bar.index), now, step, false));
+                  } else if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                    // Flattened by the chosen amount; pressed again, as sung.
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void flattenNote(bar.index, savedDrifts[bar.index] > 0 ? 0 : amount);
                   } else if (e.key === "Delete" || e.key === "Backspace") {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (savedShifts[bar.index] !== 0) void moveNote(bar.index, 0);
+                    if (savedShifts[bar.index] !== 0 || savedDrifts[bar.index] > 0) void save(savedShifts.map((v, i) => (i === bar.index ? 0 : v)), savedDrifts.map((v, i) => (i === bar.index ? 0 : v)));
                   }
                 }}
               />

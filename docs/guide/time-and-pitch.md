@@ -106,12 +106,18 @@ them over a keyboard, below the arrangement, as the Vocal Editor shows a vocal c
   striped.
 - **Tune All** moves every note toward its nearest note of the scale by the amount beside the scale
   (100% all the way, 75% or 50% for a lighter touch), from where each note is now. **Reset** puts
-  them all back as recorded.
+  them all back as recorded (pitch and drift).
+- **Flatten Drift** holds every note on its own pitch where the singer slowly wandered sharp or
+  flat during it, by the same amount (100%: level; 50%: half the wander left). Vibrato isn't
+  drift: it stays as sung. A flattened note has a line through it, and the white line shows the
+  pitch as it now sounds. Flattening and moving go together: a flattened note can still be moved
+  or tuned.
 - **Compare** plays the recording as it was sung, your edits kept; press it again for the
   corrected audio. It isn't an edit (no undo step) and isn't saved. It ends when the view closes,
   and an export always has your corrections (exporting ends Compare).
-- With a note focused, **↑** and **↓** move it a semitone (with **Shift**, 10 cents), and
-  **Delete** puts it back as it was sung.
+- With a note focused, **↑** and **↓** move it a semitone (with **Shift**, 10 cents), **F**
+  flattens its drift (press it again for the drift as sung), and **Delete** puts it back as it was
+  sung.
 - Each change is one undo step. The clip plays the corrected audio once Label has made it ("Making
   the corrected audio…" shows meanwhile); its timing and length don't change, and a voice keeps its
   own character (its vowels aren't moved with the pitch).

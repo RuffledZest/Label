@@ -15,9 +15,10 @@ export type FoundPitch = { framePeriod: number; hz: number[]; notes: FoundNote[]
 
 type Clip = Pick<AudioClipState, "warp" | "sourceLength" | "offset" | "speed" | "pitch">;
 
-/** A pitch edit: the recording from `start` to `end` (seconds) moved `semitones` (the engine's
- *  daw/PitchEdits; [start, end, semitones] in the clip's state and commands). */
-export type PitchEdit = [start: number, end: number, semitones: number];
+/** A pitch edit: the recording from `start` to `end` (seconds) moved `semitones`, its drift
+ *  flattened by `drift` (0-1; absent = none) (the engine's daw/PitchEdits; the same arrays in the
+ *  clip's state and commands). */
+export type PitchEdit = [start: number, end: number, semitones: number, drift?: number];
 
 /** A shift fades in and out over this long, centred on its ends (the engine's rampSeconds). */
 export const RAMP_SECONDS = 0.02;
@@ -33,18 +34,97 @@ export function shiftAt(edits: PitchEdit[], seconds: number) {
   return total;
 }
 
-/** Each found note's shift from the edits (an edit over exactly a note's stretch is that note's). */
-export function shiftsOf(notes: FoundNote[], edits: PitchEdit[]) {
-  return notes.map((n) => edits.find(([start, end]) => Math.abs(start - n.start) < 1e-6 && Math.abs(end - (n.start + n.length)) < 1e-6)?.[2] ?? 0);
+/** Drift is the pitch averaged over this long (seconds), twice over (the engine's driftWindow):
+ *  vibrato stays, a slow wander is flattened. */
+export const DRIFT_WINDOW = 0.2;
+/** Only pitch within this far (semitones) of a stretch's centre counts as its drift (the
+ *  engine's driftReach): a tracker's octave slip or a scoop is left out of the average. */
+export const DRIFT_REACH = 1;
+
+/** Sums over `half` frames either side of each frame (a running box). */
+function boxed(x: Float64Array, half: number) {
+  const total = new Float64Array(x.length + 1);
+  for (let i = 0; i < x.length; i++) total[i + 1] = total[i] + x[i];
+  return x.map((_, i) => total[Math.min(x.length, i + half + 1)] - total[Math.max(0, i - half)]);
 }
 
-/** The edits for notes moved by `shifts` (one per note; 0: not moved), in order. `others`: edits
- *  that aren't over a found note (made by the assistant, say) are kept, unless a note's edit now
- *  overlaps them. */
-export function editsFor(notes: FoundNote[], shifts: number[], others: PitchEdit[] = []): PitchEdit[] {
+const median = (values: number[]) => {
+  if (!values.length) return NaN;
+  const sorted = [...values].sort((a, b) => a - b);
+  const m = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
+};
+
+/** What flattening adds (semitones) at each frame of the pitch curve: in each edit with some
+ *  drift, the pitch averaged over DRIFT_WINDOW is pulled toward the stretch's centre (the median
+ *  of its middle) by its drift, with the shift's ramps. As the engine's pitchrender::driftFix,
+ *  so the curve drawn is the one the corrected audio has. */
+export function driftFix(edits: PitchEdit[], hz: number[], framePeriod: number) {
+  const fix = new Float64Array(hz.length);
+  const half = Math.round(DRIFT_WINDOW / framePeriod / 2);
+  const full = (2 * half + 1) ** 2; // the weight of a window all voiced
+  for (const [start, end, , drift = 0] of edits) {
+    if (!(drift > 0)) continue;
+    const from = Math.max(0, Math.round(start / framePeriod));
+    const to = Math.min(hz.length, Math.round(end / framePeriod));
+    if (to <= from) continue;
+    const voiced = (a: number, b: number) => hz.slice(a, b).filter((f) => f > 0).map(midiOf);
+    const trim = Math.floor((to - from) / 5);
+    let centre = median(voiced(from + trim, to - trim));
+    if (Number.isNaN(centre)) centre = median(voiced(from, to));
+    if (Number.isNaN(centre)) continue;
+    const pitch = new Float64Array(to - from);
+    const weight = new Float64Array(to - from);
+    for (let i = from; i < to; i++)
+      if (hz[i] > 0 && Math.abs(midiOf(hz[i]) - centre) <= DRIFT_REACH) {
+        pitch[i - from] = midiOf(hz[i]);
+        weight[i - from] = 1;
+      }
+    const sums = boxed(boxed(pitch, half), half);
+    const weights = boxed(boxed(weight, half), half);
+    // Over the stretch and its ramps (rampSeconds / 2 past either end), the ends' values held.
+    const first = Math.max(0, Math.ceil((start - RAMP_SECONDS / 2) / framePeriod - 1e-9));
+    const last = Math.min(hz.length - 1, Math.floor((end + RAMP_SECONDS / 2) / framePeriod + 1e-9));
+    for (let i = first; i <= last; i++) {
+      const k = Math.min(to - 1, Math.max(from, i)) - from;
+      const w = weights[k];
+      if (!(w > 0)) continue;
+      const seconds = i * framePeriod;
+      const fadeIn = Math.min(1, Math.max(0, (seconds - (start - RAMP_SECONDS / 2)) / RAMP_SECONDS));
+      const fadeOut = Math.min(1, Math.max(0, (end + RAMP_SECONDS / 2 - seconds) / RAMP_SECONDS));
+      // Less than a quarter of the window with pitch to go on: the fix fades with it.
+      const sure = Math.min(1, w / (0.25 * full));
+      const amount = Math.max(-DRIFT_REACH, Math.min(DRIFT_REACH, -(sums[k] / w - centre) * Math.min(drift, 1))) * sure;
+      fix[i] += amount * Math.min(fadeIn, fadeOut);
+    }
+  }
+  return fix;
+}
+
+/** The edit over exactly a note's stretch (that note's edit). */
+const editOf = (n: FoundNote, edits: PitchEdit[]) =>
+  edits.find(([start, end]) => Math.abs(start - n.start) < 1e-6 && Math.abs(end - (n.start + n.length)) < 1e-6);
+
+/** Each found note's shift from the edits (an edit over exactly a note's stretch is that note's). */
+export function shiftsOf(notes: FoundNote[], edits: PitchEdit[]) {
+  return notes.map((n) => editOf(n, edits)?.[2] ?? 0);
+}
+
+/** Each found note's drift flattening (0-1) from the edits. */
+export function driftsOf(notes: FoundNote[], edits: PitchEdit[]) {
+  return notes.map((n) => editOf(n, edits)?.[3] ?? 0);
+}
+
+/** The edits for notes moved by `shifts` and flattened by `drifts` (one each per note; 0: not
+ *  moved, not flattened), in order. `others`: edits that aren't over a found note (made by the
+ *  assistant, say) are kept, unless a note's edit now overlaps them. */
+export function editsFor(notes: FoundNote[], shifts: number[], others: PitchEdit[] = [], drifts: number[] = []): PitchEdit[] {
   const forNotes = notes
-    .map((n, i): PitchEdit => [n.start, n.start + n.length, shifts[i] ?? 0])
-    .filter(([, , semitones]) => semitones !== 0);
+    .map((n, i): PitchEdit => {
+      const drift = drifts[i] ?? 0;
+      return drift > 0 ? [n.start, n.start + n.length, shifts[i] ?? 0, drift] : [n.start, n.start + n.length, shifts[i] ?? 0];
+    })
+    .filter(([, , semitones, drift]) => semitones !== 0 || (drift ?? 0) > 0);
   const kept = others.filter(
     ([start, end]) =>
       !notes.some((n) => Math.abs(start - n.start) < 1e-6 && Math.abs(end - (n.start + n.length)) < 1e-6) &&
@@ -101,6 +181,7 @@ export function noteBars(clip: Clip, notes: FoundNote[], pxPerSecond: number, wi
  *  clip's start, pitch as MIDI), broken where the sound isn't voiced and at the clip's visible edges. */
 export function curveRuns(clip: Clip, found: Pick<FoundPitch, "framePeriod" | "hz">, pxPerSecond: number, width: number, edits: PitchEdit[] = []) {
   const runs: { x: number; pitch: number }[][] = [];
+  const fix = driftFix(edits, found.hz, found.framePeriod);
   let run: { x: number; pitch: number }[] = [];
   const end = () => {
     if (run.length > 1) runs.push(run);
@@ -109,7 +190,7 @@ export function curveRuns(clip: Clip, found: Pick<FoundPitch, "framePeriod" | "h
   found.hz.forEach((hz, i) => {
     const x = xOfSource(clip, i * found.framePeriod, pxPerSecond);
     if (!(hz > 0) || x < 0 || x > width) return end();
-    run.push({ x, pitch: midiOf(hz) + clip.pitch + shiftAt(edits, i * found.framePeriod) });
+    run.push({ x, pitch: midiOf(hz) + clip.pitch + shiftAt(edits, i * found.framePeriod) + fix[i] });
   });
   end();
   return runs;

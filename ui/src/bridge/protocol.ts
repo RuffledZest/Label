@@ -339,7 +339,7 @@ export type Command =
   | { type: "clip.pitch"; id: Id }
   /** All of the clip's pitch edits ([start, end, semitones] in seconds of its recording; [] removes
    *  them): one undo step. It plays the corrected copy once that's made (state: pitchRendering). */
-  | { type: "clip.setPitchEdits"; id: Id; edits: [number, number, number][] }
+  | { type: "clip.setPitchEdits"; id: Id; edits: [number, number, number, number?][] }
   /** The clip plays its recording (on) or its corrected copy (off), its edits kept: to compare.
    *  Not an edit, not saved. */
   | { type: "clip.pitchCompare"; id: Id; on: boolean }
@@ -504,8 +504,9 @@ export type AudioClipState = ClipBase & {
   /** Warp markers, in order: the file's moment `source` plays at `at` in the clip's own time
    *  (seconds; at the clip's own tempo, before the song's is followed). Empty: not warped. */
   warp: WarpMarker[];
-  /** Pitch edits: [start, end, semitones] in seconds of its recording, in order (daw/PitchEdits). */
-  pitchEdits: [number, number, number][];
+  /** Pitch edits: [start, end, semitones] in seconds of its recording, in order, with the drift
+   *  flattened (0-1) as a fourth value when there is some (daw/PitchEdits). */
+  pitchEdits: [number, number, number, number?][];
   /** Its pitch edits' corrected copy is being made (it plays what it did until then). */
   pitchRendering: boolean;
   /** Its pitch edits' corrected copy couldn't be made (it plays its recording). */
@@ -967,7 +968,7 @@ export type Replies = {
   /** `hz`: the pitch every `framePeriod` seconds of the clip's file (0 where not voiced). Notes:
    *  seconds in the file; `pitch` as a MIDI note number with a fraction (69 = A 440 Hz). */
   "clip.pitch": { framePeriod: number; hz: number[]; notes: { start: number; length: number; pitch: number }[] };
-  "clip.setPitchEdits": { pitchEdits: [number, number, number][]; rendering: boolean };
+  "clip.setPitchEdits": { pitchEdits: [number, number, number, number?][]; rendering: boolean };
   "clip.pitchCompare": { comparing: boolean };
   "midi.capture": { ids: Id[]; notes: number };
   "midi.measureLatency": { track: string; engineMs: number; worstMs: number; outputMs: number; totalMs: number; notes: number[] };

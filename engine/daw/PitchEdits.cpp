@@ -1,5 +1,6 @@
 #include "daw/PitchEdits.h"
 
+#include "daw/AudioPitch.h"
 #include "daw/Takes.h"
 
 #include <optional>
@@ -11,12 +12,14 @@ namespace
 {
     const juce::Identifier editsId ("labelPitchEdits"), originalId ("labelPitchOriginal");
 
-    /** "start,end,semitones;..." with enough digits to come back exactly. */
+    /** "start,end,semitones;..." with enough digits to come back exactly; ",drift" after an
+        edit's semitones only when it flattens (so edits made before drift keep their copies' names). */
     juce::String textOf (const std::vector<Shift>& edits)
     {
         juce::StringArray parts;
         for (const auto& e : edits)
-            parts.add (juce::String (e.start, 9) + "," + juce::String (e.end, 9) + "," + juce::String (e.semitones, 9));
+            parts.add (juce::String (e.start, 9) + "," + juce::String (e.end, 9) + "," + juce::String (e.semitones, 9)
+                       + (e.drift > 0.0 ? "," + juce::String (e.drift, 9) : juce::String()));
         return parts.joinIntoString (";");
     }
 
@@ -26,8 +29,9 @@ namespace
         for (const auto& part : juce::StringArray::fromTokens (text, ";", ""))
         {
             const auto values = juce::StringArray::fromTokens (part, ",", "");
-            if (values.size() == 3)
-                edits.push_back ({ values[0].getDoubleValue(), values[1].getDoubleValue(), values[2].getDoubleValue() });
+            if (values.size() == 3 || values.size() == 4)
+                edits.push_back ({ values[0].getDoubleValue(), values[1].getDoubleValue(), values[2].getDoubleValue(),
+                                   values.size() == 4 ? values[3].getDoubleValue() : 0.0 });
         }
         return edits;
     }
@@ -50,6 +54,11 @@ namespace
         if (clip.getSourceFileReference().getFile() != file)
             clip.state.setProperty (te::IDs::source, file.getFullPathName(), nullptr); // not an edit of its own
     }
+}
+
+bool isNothing (const Shift& edit)
+{
+    return edit.semitones == 0.0 && edit.drift == 0.0;
 }
 
 bool isEditsProperty (const juce::Identifier& property)
@@ -80,12 +89,16 @@ namespace
         for (size_t i = 0; i < edits.size(); ++i)
         {
             const auto& e = edits[i];
-            if (! (e.start >= 0.0 && (! length.has_value() || e.end <= *length + 1.0e-6)))
+            // A found note's end is on a 5 ms pitch frame, so a note sung to the recording's last
+            // moment ends up to a frame past it: that much over is still inside.
+            if (! (e.start >= 0.0 && (! length.has_value() || e.end <= *length + endSlack)))
                 return "A pitch edit goes inside the recording.";
             if (! (e.end - e.start >= 0.01))
                 return "A pitch edit goes over at least 10 ms of the recording.";
             if (std::abs (e.semitones) > maxSemitones || ! std::isfinite (e.semitones))
                 return "A note can move at most " + juce::String ((int) maxSemitones) + " semitones either way.";
+            if (! (e.drift >= 0.0 && e.drift <= 1.0))
+                return "Drift is flattened by 0 to 1 (none to all of it).";
             if (i > 0 && e.start < edits[i - 1].end - 1.0e-9)
                 return "Pitch edits can't overlap: give them in order.";
         }
@@ -134,7 +147,7 @@ juce::String checkEdits (const te::WaveAudioClip& clip, const std::vector<Shift>
 
 void setEdits (te::WaveAudioClip& clip, std::vector<Shift> edits, juce::UndoManager* undo)
 {
-    edits.erase (std::remove_if (edits.begin(), edits.end(), [] (const Shift& e) { return e.semitones == 0.0; }), edits.end());
+    edits.erase (std::remove_if (edits.begin(), edits.end(), [] (const Shift& e) { return isNothing (e); }), edits.end());
 
     if (edits.empty())
         clip.state.removeProperty (editsId, undo);
@@ -236,11 +249,22 @@ bool renderTo (const juce::File& originalIn, const std::vector<Shift>& edits, co
         if (writer == nullptr)
             return false;
 
+        // Flattening drift needs the recording's pitch curve: found again here (as the pitch view
+        // found it: the same file, the same tracker), so the copy flattens what the view showed.
+        std::vector<float> fix;
+        if (pitchrender::flattens (edits))
+        {
+            const auto found = audiopitch::listen (original, formats, stop);
+            if (! found.read)
+                return false;
+            fix = pitchrender::driftFix (edits, found.hz);
+        }
+
         const auto done = pitchrender::render (
             [&] (juce::int64 start, int count, juce::AudioBuffer<float>& into) { return reader->read (&into, 0, count, start, true, true); },
             reader->lengthInSamples, channels, reader->sampleRate, edits,
             [&] (const juce::AudioBuffer<float>& from, int count) { return writer->writeFromAudioSampleBuffer (from, 0, count); },
-            stop);
+            stop, fix);
         if (! done)
             return false;
     }
@@ -262,7 +286,7 @@ void relocate (te::Edit& edit, const juce::File& oldBundle, const juce::File& ne
 
 void restore (te::WaveAudioClip& clip, const juce::File& original, std::vector<Shift> edits)
 {
-    edits.erase (std::remove_if (edits.begin(), edits.end(), [] (const Shift& e) { return e.semitones == 0.0; }), edits.end());
+    edits.erase (std::remove_if (edits.begin(), edits.end(), [] (const Shift& e) { return isNothing (e); }), edits.end());
     pointAt (clip, original);
     if (edits.empty())
     {

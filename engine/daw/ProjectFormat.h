@@ -99,6 +99,13 @@
          (a stretched or pitched clip that a recording folded into takes keeps how it played).
          The bump keeps older builds, which would play such clips at the file's own speed and
          pitch, from opening newer songs.
+     14  Warp markers on an audio clip (time and pitch, step 5; daw/WarpMarkers): "warp":
+         [[source, at], ...] in seconds, in order (absent = none).
+     15  Pitch edits on an audio clip (time and pitch, step 6; daw/PitchEdits): "pitchEdits":
+         [[start, end, semitones], ...] in seconds of the recording, in order (absent = none);
+         "source" stays the recording, never its corrected copy.
+     16  A pitch edit may flatten drift: [start, end, semitones, drift] (drift 0-1; three
+         values = none, as in 15).
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -109,7 +116,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 15;
+constexpr int currentVersion = 16;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */
