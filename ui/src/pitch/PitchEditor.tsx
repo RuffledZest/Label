@@ -95,6 +95,24 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
     // corrected copy (a new waveform) but leave the recording, and its notes, as they were.
   }, [clip.id, clip.reversed, clip.pitchOriginal]);
 
+  // Compare is for listening while the view is open: it ends when the view closes or shows another
+  // clip (also when the clip is deleted: the engine forgets it then too). `compareAsked` covers a
+  // press whose answer hasn't come yet.
+  const comparing = useRef(clip.pitchComparing);
+  comparing.current = clip.pitchComparing;
+  const compareAsked = useRef(false);
+  useEffect(() => {
+    const id = clip.id;
+    return () => {
+      if (comparing.current || compareAsked.current) void send({ type: "clip.pitchCompare", id, on: false });
+    };
+  }, [clip.id]);
+  const toggleCompare = () => {
+    const on = !clip.pitchComparing;
+    compareAsked.current = on;
+    void send({ type: "clip.pitchCompare", id: clip.id, on }).then((r) => !r.ok && onNotice(r.error));
+  };
+
   // Escape closes (before the arrange view's keys).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -233,7 +251,7 @@ function PitchView({ clip, trackName, colour, onClose, onNotice, expanded, onTog
           aria-pressed={clip.pitchComparing}
           disabled={edits.length === 0 && !clip.pitchComparing}
           title="Play the recording as it was sung, to compare (your edits are kept)"
-          onClick={() => void send({ type: "clip.pitchCompare", id: clip.id, on: !clip.pitchComparing }).then((r) => !r.ok && onNotice(r.error))}
+          onClick={toggleCompare}
         >
           Compare
         </button>

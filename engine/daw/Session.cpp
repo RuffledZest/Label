@@ -4686,6 +4686,16 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
     emit ("export.progress", object ({ { "progress", 0.0 } }));
     syncClipEdits(); // a fade set just now plays in the export
 
+    // Compare is for listening: what's rendered has the pitch edits. It ends here (the clips
+    // play their corrected copies again, and their Compare buttons show it).
+    if (! comparingPitch.empty())
+    {
+        comparingPitch.clear();
+        syncPitchEdits();
+        refreshAllTracks = true;
+        triggerAsyncUpdate();
+    }
+
     // Vocals still rendering would export as silence: wait for them first (the UI stays
     // responsive; checked every 100 ms). DiffSinger phrases sung as drafts while editing are
     // sung again at full quality first; that can take a while on the CPU, so up to ten minutes.
@@ -6558,12 +6568,14 @@ bool Session::pitchCopiesReady()
 void Session::syncPitchEdits()
 {
     const auto bundle = project->getBundle();
+    std::set<juce::String> present;
     for (auto* track : te::getAudioTracks (project->getEdit()))
         for (auto* clip : track->getClips())
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
             if (wave == nullptr)
                 continue;
+            present.insert (idOf (*wave));
 
             const auto needed = pitchedits::sync (*wave, bundle, comparingPitch.count (idOf (*wave)) > 0);
             if (needed == juce::File() || failedPitchCopies.count (needed.getFullPathName()) > 0
@@ -6599,6 +6611,10 @@ void Session::syncPitchEdits()
                 });
             });
         }
+
+    // A clip deleted while comparing doesn't compare when it comes back (undone).
+    for (auto it = comparingPitch.begin(); it != comparingPitch.end();)
+        it = present.count (*it) > 0 ? std::next (it) : comparingPitch.erase (it);
 }
 
 void Session::findPitch (const juce::File& fileIn, std::function<void (const audiopitch::Analysis*)> done)

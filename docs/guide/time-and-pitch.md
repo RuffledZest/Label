@@ -108,7 +108,8 @@ them over a keyboard, below the arrangement, as the Vocal Editor shows a vocal c
   (100% all the way, 75% or 50% for a lighter touch), from where each note is now. **Reset** puts
   them all back as recorded.
 - **Compare** plays the recording as it was sung, your edits kept; press it again for the
-  corrected audio. It isn't an edit (no undo step) and isn't saved.
+  corrected audio. It isn't an edit (no undo step) and isn't saved. It ends when the view closes,
+  and an export always has your corrections (exporting ends Compare).
 - With a note focused, **↑** and **↓** move it a semitone (with **Shift**, 10 cents), and
   **Delete** puts it back as it was sung.
 - Each change is one undo step. The clip plays the corrected audio once Label has made it ("Making
