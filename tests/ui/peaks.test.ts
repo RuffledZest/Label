@@ -1,11 +1,11 @@
 // Waveform overviews (ui/src/arrange/peaks.ts): drawing a stretch of the engine's peaks across a
-// canvas. Run: node --test tests/ui
+// canvas, and loading its peak files. Run: node --test tests/ui
 import "./hooks/ts-resolve.ts"; // peaks.ts imports ../settings/system without an extension
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 (globalThis as { window?: unknown }).window = { devicePixelRatio: 1 };
-const { drawPeaks, drawPeaksSpan, prepareCanvas } = await import("../../ui/src/arrange/peaks.ts");
+const { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } = await import("../../ui/src/arrange/peaks.ts");
 type Peaks = Parameters<typeof drawPeaks>[1];
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -104,4 +104,51 @@ test("an empty or backwards span draws nothing", () => {
   drawPeaksSpan(c.ctx, peaksOf([[-0.5, 0.5]]), 0, 0.01, 3, 3, "white");
   drawPeaksSpan(c.ctx, peaksOf([[-0.5, 0.5]]), 0, 0.01, 3, 1, "white");
   assert.equal(c.rects.length, 0);
+});
+
+// ---- Loading ------------------------------------------------------------------------------
+
+const { backend } = await import("../../ui/src/settings/system.ts");
+
+/** Stands in for fetch: answers each URL from `files` (missing: 404), and counts calls. */
+function serve(files: Record<string, number[] | "error">) {
+  const calls: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    calls.push(url);
+    const file = files[url];
+    if (file === "error") throw new Error("connection refused");
+    if (!file) return { ok: false, arrayBuffer: async () => new ArrayBuffer(0) };
+    return { ok: true, arrayBuffer: async () => new Float32Array(file).buffer };
+  }) as typeof fetch;
+  return calls;
+}
+const url = (key: string) => `${backend}peaks/${key}.bin`;
+
+test("a peak file is read from the engine's address: format 1, then its header and min/max pairs", async () => {
+  const calls = serve({ [url("a")]: [1, 48000, 256, 2, -0.5, 0.5, -0.25, 0.75] });
+  const p = await loadPeaks("a");
+  assert.deepEqual(calls, [url("a")]);
+  assert.deepEqual({ ...p, data: Array.from(p!.data) }, { sampleRate: 48000, samplesPerBin: 256, bins: 2, data: [-0.5, 0.5, -0.25, 0.75] });
+});
+
+test("a file in another format, a missing one or a failed fetch gives no peaks", async () => {
+  serve({ [url("v2")]: [2, 48000, 256, 1, -1, 1], [url("err")]: "error" });
+  assert.equal(await loadPeaks("v2"), null);
+  assert.equal(await loadPeaks("missing"), null);
+  assert.equal(await loadPeaks("err"), null);
+});
+
+test("peaks are fetched once per key; a failure is tried again next time", async () => {
+  const calls = serve({ [url("b")]: [1, 100, 1, 1, -1, 1] });
+  const first = loadPeaks("b");
+  assert.equal(loadPeaks("b"), first);
+  await first;
+  await loadPeaks("b");
+  assert.equal(calls.length, 1);
+
+  // "c" isn't there yet: the next load (once the engine says it's ready) fetches again.
+  assert.equal(await loadPeaks("c"), null);
+  await new Promise((r) => setTimeout(r, 0));
+  serve({ [url("c")]: [1, 100, 1, 1, -1, 1] });
+  assert.notEqual(await loadPeaks("c"), null);
 });
