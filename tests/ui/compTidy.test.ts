@@ -55,3 +55,33 @@ test("a segment of a take with no audio there, or of a take that's gone, is sile
     { start: 4, end: 8, take: 1 },
   ]);
 });
+
+test("neighbouring segments of the same take become one", () => {
+  assert.deepEqual(normalise(folder, takes, [{ start: 0, end: 3, take: 1 }, { start: 3, end: 8, take: 1 }]), [
+    { start: 0, end: 8, take: 1 },
+  ]);
+  // Silence next to silence merges too: a take-3 segment outside its audio joins the gap.
+  assert.deepEqual(normalise(folder, takes, [{ start: 0, end: 1, take: 3 }, { start: 1, end: 8, take: 2 }]), [
+    { start: 0, end: 1, take: -1 },
+    { start: 1, end: 8, take: 2 },
+  ]);
+});
+
+test("where segments overlap, the one that starts first keeps the overlap", () => {
+  assert.deepEqual(normalise(folder, takes, [{ start: 3, end: 8, take: 2 }, { start: 0, end: 5, take: 1 }]), [
+    { start: 0, end: 5, take: 1 },
+    { start: 5, end: 8, take: 2 },
+  ]);
+});
+
+test("pieces shorter than a microsecond are dropped", () => {
+  assert.deepEqual(normalise(folder, takes, [{ start: 0, end: 4, take: 1 }, { start: 4, end: 4 + 1e-7, take: 2 }, { start: 4 + 1e-7, end: 8, take: 1 }]), [
+    { start: 0, end: 8, take: 1 },
+  ]);
+});
+
+test("the comp it was given is left unchanged", () => {
+  const comp = [{ start: 4, end: 8, take: 2 }, { start: 0, end: 4, take: 2 }];
+  normalise(folder, takes, comp);
+  assert.deepEqual(comp, [{ start: 4, end: 8, take: 2 }, { start: 0, end: 4, take: 2 }]);
+});
