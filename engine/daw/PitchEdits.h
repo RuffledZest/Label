@@ -27,6 +27,10 @@ namespace label::pitchedits
 namespace te = tracktion::engine;
 using Shift = pitchrender::Shift;
 
+/** How far past the recording's end an edit may reach (seconds): two of daw/AudioPitch's frames
+    (a note found running to the end ends on the frame after it). */
+constexpr double endSlack = 0.01;
+
 /** The furthest a stretch can be moved, either way (semitones). */
 constexpr double maxSemitones = 24.0;
 

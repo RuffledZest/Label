@@ -89,7 +89,9 @@ namespace
         for (size_t i = 0; i < edits.size(); ++i)
         {
             const auto& e = edits[i];
-            if (! (e.start >= 0.0 && (! length.has_value() || e.end <= *length + 1.0e-6)))
+            // A found note's end is on a 5 ms pitch frame, so a note sung to the recording's last
+            // moment ends up to a frame past it: that much over is still inside.
+            if (! (e.start >= 0.0 && (! length.has_value() || e.end <= *length + endSlack)))
                 return "A pitch edit goes inside the recording.";
             if (! (e.end - e.start >= 0.01))
                 return "A pitch edit goes over at least 10 ms of the recording.";

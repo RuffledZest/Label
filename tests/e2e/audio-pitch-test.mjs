@@ -406,8 +406,8 @@ try {
 
   await clickButton("section.pitch-view .text-button[title^='Flatten all']");
   let dc = await driftClip();
-  check("Flatten Drift (100%) flattens the note: one edit, moved 0, drift 1",
-    dc.pitchEdits.length === 1 && dc.pitchEdits[0][2] === 0 && dc.pitchEdits[0][3] === 1, JSON.stringify(dc.pitchEdits));
+  const wasFlattened = dc.pitchEdits.length === 1 && dc.pitchEdits[0][2] === 0 && dc.pitchEdits[0][3] === 1;
+  check("Flatten Drift (100%) flattens the note: one edit, moved 0, drift 1", wasFlattened, JSON.stringify(dc.pitchEdits));
   const spanAfter = await curveSpan();
   const flatView = await app.evaluate(`JSON.stringify({ flattened: document.querySelector('section.pitch-view .pitch-note')?.dataset.flattened, status: document.querySelector('section.pitch-view .pitch-status')?.textContent })`).then(JSON.parse);
   check("…the curve drawn level (under a tenth of a semitone), the note marked flattened",
@@ -425,11 +425,11 @@ try {
   await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "f", code: "KeyF", windowsVirtualKeyCode: 70 });
   await sleep(400);
   dc = await driftClip();
-  check("F on the flattened note puts it back as sung (no edits)", dc.pitchEdits.length === 0, JSON.stringify(dc.pitchEdits));
+  check("F on the flattened note puts it back as sung (no edits)", wasFlattened && dc.pitchEdits.length === 0, JSON.stringify(dc.pitchEdits));
   await app.send({ type: "edit.undo" });
-  for (let i = 0; i < 50; i++) { await sleep(100); dc = await driftClip(); if (dc.peaks.key === flatPeaks) break; }
-  check("…undone, flattened again, playing the copy already made", dc.pitchEdits.length === 1 && dc.pitchEdits[0][3] === 1 && dc.peaks.key === flatPeaks,
-    JSON.stringify(dc.pitchEdits));
+  for (let i = 0; i < 50; i++) { await sleep(100); dc = await driftClip(); if (dc?.peaks.key === flatPeaks) break; }
+  check("…undone, flattened again, playing the copy already made", dc?.pitchEdits.length === 1 && dc.pitchEdits[0][3] === 1 && dc.peaks.key === flatPeaks,
+    JSON.stringify(dc?.pitchEdits));
 } finally {
   await app.send({ type: "project.new", discardChanges: true });
 }

@@ -169,6 +169,8 @@ TEST_CASE ("pitch edits: what's refused")
     CHECK (checkEdits (*s.clip, { { 0.1, 0.5, 1.0 }, { 0.5, 1.0, -1.0 } }).isEmpty()); // touching is fine
     CHECK (checkEdits (*s.clip, { { 0.1, 0.6, 1.0 }, { 0.5, 1.0, -1.0 } }).contains ("overlap"));
     CHECK (checkEdits (*s.clip, { { 1.5, 2.5, 1.0 } }).contains ("inside")); // past the 2 s recording
+    CHECK (checkEdits (*s.clip, { { 1.5, 2.005, 1.0 } }).isEmpty()); // a note found to the end: a frame over
+    CHECK (checkEdits (*s.clip, { { 1.5, 2.02, 1.0 } }).contains ("inside"));
     CHECK (checkEdits (*s.clip, { { -0.1, 0.5, 1.0 } }).contains ("inside"));
     CHECK (checkEdits (*s.clip, { { 0.5, 0.505, 1.0 } }).contains ("at least 10 ms"));
     CHECK (checkEdits (*s.clip, { { 0.5, 1.0, 24.5 } }).contains ("24 semitones"));
