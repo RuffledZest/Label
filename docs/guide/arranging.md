@@ -9,7 +9,8 @@ The **Markers** lane sits above the tempo lane.
 
 - Double-click the lane, or press **M** at the playhead, to add a marker and type its name.
 - Click a marker to go there, and drag it to move it (Alt: off the grid). Double-click it or press
-  **Enter** to rename it or pick one of nine colours; **Delete** removes it.
+  **Enter** to rename it or pick one of nine colours. With a marker selected, **←** and **→** move it a
+  grid step and **Delete** removes it.
 - **,** and **.** jump to the previous and next marker.
 
 Markers stay on their bars when the tempo changes, are saved with the song, and go into exported
@@ -23,7 +24,7 @@ press Enter) for its section's buttons, or use keys on a selected marker:
 - **Duplicate** (**Ctrl+D**) copies the section right after itself.
 - **← Move** and **Move →** (**Alt+←** and **Alt+→**) move it before the previous section or after
   the next one.
-- **Delete** removes it.
+- **Delete**, in the editor, removes it (the Delete key on a marker removes only the marker).
 
 Every track's clips (take folders too), automation, tempo and time-signature changes and markers
 in the section go along. What follows moves to make room or close the gap, and **Ctrl+Z** undoes
@@ -50,8 +51,8 @@ in the mixer.
   glance.
 - **Unpack Folder** in its colour-bar menu keeps its tracks and removes the folder; the delete
   button on its header deletes the folder with its tracks.
-- The automation button on a folder's header (**A**) opens lanes for its volume and pan. They are
-  drawn, not recorded live, and sections carry them along.
+- The automation button (the curve icon; key **A**) on a folder's header opens lanes for its
+  volume and pan. They are drawn, not recorded live, and sections carry them along.
 
 Songs with folders need this version of Label to open.
 
@@ -63,7 +64,8 @@ Songs with folders need this version of Label to open.
   mode. Folders and buses can't be saved as templates.
 - Your templates are listed in **+ Track** as "Template: name"; choosing one adds a copy at the end
   of the song in one undo step.
-- **+ Track → Track Templates…** lists them: click one to add it, or **Delete…** to remove it.
+- **+ Track → Track Templates…**, there once you've saved one, lists them: click one to add it, or
+  **Delete…** to remove it (it asks first).
 
 ## Moving clips: ripple, nudge and slip
 
@@ -72,7 +74,8 @@ Songs with folders need this version of Label to open.
   pushing what comes after later. Other tracks stay put, it's all one undo step, and the switch is
   saved with the song.
 - **←** and **→** nudge the selected clips a grid step (Alt: 10 ms).
-- **Ctrl+Alt+drag** a clip to slide its content inside it without moving the clip.
+- **Ctrl+Alt+drag** a clip (not a take folder) to slide its content inside it without moving the
+  clip.
 - **Alt+drag** moves or resizes a clip without snapping.
 
 ## Fades and clip gain on audio clips
@@ -95,4 +98,4 @@ and punch recording act.
 - Drag the range to move it, or an edge to resize it.
 - Click it to turn looping on or off.
 - Double-click it, press **Delete** with it selected, or click the **×** that shows when you hover
-  it, to remove it. Making, moving, resizing and removing a range are undo steps.
+  a range wide enough for it, to remove it. Making, moving, resizing and removing a range are undo steps.
