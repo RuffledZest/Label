@@ -42,3 +42,13 @@ test("Tab is the sustain pedal: the mode takes it, it plays no note", () => {
   assert.equal(takesKey({ code: "Tab", ctrlKey: true, altKey: false, metaKey: false }), false);   // Ctrl+Tab stays the system's
   assert.equal(noteFor("Tab", DEFAULT_TYPING), null);
 });
+
+test("the octave runs from -1 (A plays MIDI 0) to 8; other keys leave the state alone", () => {
+  const lowest = { octave: -1, velocity: 100 };
+  assert.equal(noteFor("KeyA", lowest), 0);
+  assert.equal(octaveName(lowest), "C-1");
+  assert.equal(applyControl("KeyX", { octave: 8, velocity: 100 }).octave, 8);
+  assert.equal(noteFor("Quote", { octave: 8, velocity: 100 }), 125); // the top key still plays
+  const state = { octave: 4, velocity: 100 };
+  assert.equal(applyControl("KeyA", state), state);
+});

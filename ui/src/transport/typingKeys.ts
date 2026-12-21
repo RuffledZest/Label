@@ -27,7 +27,7 @@ export function noteFor(code: string, state: TypingState): number | null {
   return note >= 0 && note <= 127 ? note : null;
 }
 
-/** What a control key does to the state (octave -2..8, velocity 1..127 in steps of 20 or so). */
+/** What a control key does to the state (octave -1..8, velocity 1..127 in steps of 20 or so). */
 export function applyControl(code: string, state: TypingState): TypingState {
   switch (code) {
     case "KeyZ": return { ...state, octave: Math.max(-1, state.octave - 1) };
