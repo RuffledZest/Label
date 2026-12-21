@@ -120,3 +120,26 @@ test("spelling a word sets it on the word's first note and resets moved phonemes
   // Back to the voice's own spelling.
   assert.equal(withSpelling(spelled, 0, "")[0].sounds, undefined);
 });
+
+test("a note with no lyric keeps edits made for no lyric", () => {
+  const { lyric: _l, ...bare } = note;
+  const edited = withSoundEdit(bare, 0, { sound: "a" });
+  assert.equal(edited.soundsFor, "");
+  assert.deepEqual(editsOf(edited), [{ sound: "a" }]);
+  // Edits saved with no soundsFor belong to an empty lyric, not to "か".
+  assert.deepEqual(editsOf({ ...bare, sounds: [{ sound: "a" }] }), [{ sound: "a" }]);
+  assert.deepEqual(editsOf({ ...note, sounds: [{ sound: "a" }] }), []);
+});
+
+test("a note with no lyric starts a word of its own; null spelling is the voice's own", () => {
+  const notes = [
+    { pitch: 60, start: 0, length: 1, velocity: 100, lyric: "blind" },
+    { pitch: 60, start: 1, length: 1, velocity: 100 },
+    { pitch: 60, start: 2, length: 1, velocity: 100, lyric: "+" },
+  ];
+  assert.equal(wordStart(notes, 1), 1);
+  assert.equal(wordStart(notes, 2), 1);
+  const spelled = withSpelling(notes, 0, "b l ay n d");
+  assert.deepEqual(spelled[0].sounds, [{ sound: "b l ay n d" }]);
+  assert.equal(withSpelling(spelled, 0, null)[0].sounds, undefined);
+});

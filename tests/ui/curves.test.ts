@@ -1,7 +1,7 @@
 // The Vocal Editor's curve editing (ui/src/vocal/curves.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyStroke, eraseRange, simplify, Stroke, valueAt, type Point } from "../../ui/src/vocal/curves.ts";
+import { applyStroke, eraseRange, simplify, Stroke, toFlat, toPoints, valueAt, type Point } from "../../ui/src/vocal/curves.ts";
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
 
@@ -47,4 +47,41 @@ test("a stroke drawn back and forth keeps the last pass, and fills skipped colum
   near(valueAt(points, 2), 2);
   near(valueAt(points, 5), 100);
   near(valueAt(points, 10), 10);
+});
+
+test("a saved curve's flat list reads as points and back; a lone value at the end is dropped", () => {
+  assert.deepEqual(toPoints(undefined), []);
+  assert.deepEqual(toPoints([]), []);
+  assert.deepEqual(toPoints([1, 20, 2, 30, 3]), [[1, 20], [2, 30]]);
+  assert.deepEqual(toFlat([[1, 20], [2, 30]]), [1, 20, 2, 30]);
+  assert.deepEqual(toFlat(toPoints([0.5, -10, 4, 15])), [0.5, -10, 4, 15]);
+});
+
+test("two points on one beat are a step: the later value holds from that beat", () => {
+  const c: Point[] = [[1, 5], [1, 9], [2, 20]];
+  near(valueAt(c, 1), 9);
+  near(valueAt(c, 1.5), 14.5);
+});
+
+test("an empty stroke changes nothing, and erasing works whichever way it is dragged", () => {
+  const c: Point[] = [[0, 10], [4, 10]];
+  assert.equal(applyStroke(c, []), c);
+  const erased = eraseRange(c, 3, 2);
+  assert.deepEqual(erased, eraseRange(c, 2, 3));
+  near(valueAt(erased, 2.5), 0);
+  near(valueAt(erased, 1), 10);
+});
+
+test("simplify keeps both points of a step on one beat", () => {
+  assert.deepEqual(simplify([[0, 5], [1, 5], [1, 20], [2, 20]]), [[0, 5], [1, 5], [1, 20], [2, 20]]);
+});
+
+test("a new stroke is empty; a short stroke keeps every point, even at 0", () => {
+  const s = new Stroke();
+  assert.equal(s.isEmpty, true);
+  assert.deepEqual(s.points(10), []);
+  s.add(20, 0);
+  assert.equal(s.isEmpty, false);
+  s.add(21, 0);
+  assert.deepEqual(s.points(10), [[2, 0], [2.1, 0]]);
 });
