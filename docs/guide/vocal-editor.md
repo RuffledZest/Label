@@ -1,0 +1,105 @@
+# The Vocal Editor
+
+How to make a vocal track sing: give it a voice, write notes and lyrics, and shape how each note
+is sung. Label sings with voices you already have, a UTAU voicebank or a DiffSinger voice; it
+never bundles or downloads any.
+
+## Start a vocal
+
+- Add a vocal track with **+ Track → Vocal Track**, or **Vocal track** under "Write a vocal" in an
+  empty song.
+- Click **Choose voice…** on the track's header and pick the voice's folder: a UTAU voicebank
+  (with `oto.ini`) or a DiffSinger voice (with `dsconfig.yaml`).
+- Double-click empty space on the track to add a one-bar clip, then double-click the clip to open
+  it in the Vocal Editor. **Esc** closes the editor; the expand button beside it gives the editor
+  the whole window.
+
+The voice sings each phrase once it has been rendered, in the background. While you place or drag
+a note it is heard at once: a DiffSinger voice sings it at a quick, lower quality, and a soft tone
+at the note's pitch stands in if the voice isn't ready yet.
+
+## Notes and lyrics
+
+The editor has two tools in its bar: **Notes** (**N**) and the **Pitch** pen (**P**).
+
+- With Notes, click to add a note, drag to move it, and drag an edge to change its length. **↑**
+  and **↓** move the selected notes a semitone (Shift: an octave). **Quantize** (**Q**) snaps the
+  selected notes, or all of them, to the grid; the **▾** beside it sets strength and swing.
+- **Double-click a note** to type its lyric. Enter keeps it; **Tab** and **Shift+Tab** keep it and
+  move to the next or previous note.
+- **Lyrics…** fills a whole line at once: type or paste it, and it fills the selected notes (or
+  all of them) in time order, one syllable per note. With **Add notes for extra syllables** on,
+  syllables beyond the last note get new notes after it.
+- Japanese lyrics can be kana (さくら) or romaji (sakura). `+` holds the note before.
+- For English, choose **English** under Lyrics in the editor's Track panel. Type one word per
+  note, and give each further syllable its own `+` note ("amazing" is 3 notes). An English UTAU
+  voicebank recorded in ARPAsing, or an English DiffSinger voice, sings with its own English
+  sounds; a Japanese voicebank sings English with its Japanese sounds.
+
+You can also play notes in from a MIDI keyboard or with musical typing (**Ctrl+K**): a selected or
+armed vocal track plays a soft tone for what you play, and Record or **Capture MIDI** (Shift+R)
+writes the notes for the voice to sing. Add the lyrics afterwards.
+
+## The Lyric sheet
+
+**Lyric sheet** in the editor's bar opens a panel with the track's words, one line per phrase, in
+time order across all its clips. A phrase ends at a rest or a gap of at least a beat.
+
+- Choose a line to select its notes and move the playhead there. A line in another clip opens
+  that clip.
+- Edit a line, then press Enter or click away: its notes change in one undo step, one syllable per
+  note. With fewer syllables than notes, the notes left over hold the last one (shown as ー); with
+  more, the line's last note is split for them. **Esc** cancels.
+
+## Pitch, vibrato and expression
+
+- **Auto pitch**, in the Track panel, sets how much Label shapes the pitch line between notes:
+  0% is flat steps, 100% is Label's default, 200% exaggerated.
+- Select notes to set their **Vibrato depth**, **Vibrato rate**, **Vibrato delay** and **Glide
+  in** in the Note panel. A value you haven't set shows Label's automatic choice, marked Auto;
+  **Auto** beside a slider, or **Reset to automatic**, puts it back. A DiffSinger voice sings its
+  own vibrato and glides: reshape them with the pitch pen instead.
+- With the **Pitch** pen, drag to draw the pitch line. Alt-drag or right-drag makes that part
+  automatic again.
+- The lanes under the grid are **Volume** (dB), **Gender** (younger to deeper), **Tension** (soft
+  to pressed) and **Breath** (clean to breathy), plus **Velocity**. Drag to draw a curve; Alt-drag
+  or right-drag resets it. A DiffSinger voice shows only the lanes it supports.
+
+## The Sounds lane
+
+The **Sounds** lane shows what each note sings: each sound (UTAU) or phoneme (DiffSinger) as a
+block. Sounds you've changed have an accent border.
+
+- **UTAU voices**: drag a block's left edge to start its consonant earlier or later (the vowel
+  still lands on the note), and drag the dot at the end of its ramp to change the crossfade with
+  the sound before. Click a block to pick another sound from the voice's list, closest first.
+  **←** and **→** move the start by 5 ms, **Ctrl+←** and **Ctrl+→** the crossfade (Shift: 25 ms).
+- **DiffSinger voices**: drag a phoneme's left edge to move where it starts. Click a phoneme to
+  spell its whole word from the voice's phonemes; **Automatic** goes back to the dictionary's
+  spelling.
+- Double-click a block, or press Delete, to make it automatic again. Typing a new lyric into a
+  note starts it from automatic.
+
+## A voice per clip (duets)
+
+The **Voice** menu in the editor's bar shows which voice the open clip sings with. Pick another
+voice there, or **Choose voice folder…**, to have this clip sing with its own voice while the
+rest of the track keeps the track's voice: one track can hold a duet. On the timeline, such a clip
+shows its voice's name after the clip's name. Each change is one undo step.
+
+## Import songs
+
+**File → Import…** (Ctrl+I), dropping a file, or **Import UST, USTX or MIDI…** in an empty song
+takes UTAU (UST), OpenUtau (USTX) and MIDI files. Each part becomes a track with its notes,
+lyrics, tempo changes and time signature, in one undo step; a MIDI track without lyrics comes in as
+an instrument track. The voice the file names is used when it's on this PC; otherwise a warning
+names it. A UST's pitch bends come in as the pitch line, with the track's Auto pitch set to 0% so
+they sing as drawn (turn it back up in the Track panel).
+
+## A voice's terms of use
+
+The first time a song sings with a voice, the status bar offers its readme, terms, licence and
+credits files. **Terms of …** in the Vocal Editor's Voice menu opens them later. A DiffSinger
+voice's vocoder is included, and a vocoder whose licence says non-commercial is pointed out.
+**File → Song Credits…** lists every voice the song sings with, from the voices' own credits
+files, to copy or save next to a release.
