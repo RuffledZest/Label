@@ -14,12 +14,14 @@ set(LABEL_ENGINE_SOURCES
     daw/AudioPitch.cpp
     daw/Automation.cpp
     daw/Bounce.cpp
+    daw/Browser.cpp
     daw/Channel.cpp
     daw/ClipEdits.cpp
     daw/ClipStretch.cpp
     daw/ClipTempo.cpp
     daw/Effects.cpp
     daw/Exporter.cpp
+    daw/FilePreview.cpp
     daw/Folders.cpp
     daw/Freeze.cpp
     daw/Instruments.cpp

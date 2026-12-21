@@ -49,8 +49,16 @@
   }
 }
 
-.transport-bar[data-fit="4"] :is(.in-menu, .master-meter) {
+.transport-bar[data-fit="4"] :is(.in-menu, .master-meter, .tempo span) {
   display: none;
+}
+
+.transport-bar[data-fit="4"] .position {
+  min-width: 6.5rem;
+}
+
+.browser-button {
+  margin-right: -0.5rem;
 }
 
 .menus {
