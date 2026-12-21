@@ -11,12 +11,12 @@ never bundles or downloads any.
 - Click **Choose voice…** on the track's header and pick the voice's folder: a UTAU voicebank
   (with `oto.ini`) or a DiffSinger voice (with `dsconfig.yaml`).
 - Double-click empty space on the track to add a one-bar clip, then double-click the clip to open
-  it in the Vocal Editor. **Esc** closes the editor; the expand button beside it gives the editor
-  the whole window.
+  it in the Vocal Editor. **Esc** selects nothing, then closes the editor; the expand button beside
+  its close button gives the editor the whole window.
 
 The voice sings each phrase once it has been rendered, in the background. While you place or drag
-a note it is heard at once: a DiffSinger voice sings it at a quick, lower quality, and a soft tone
-at the note's pitch stands in if the voice isn't ready yet.
+a note you hear it: a DiffSinger voice sings it at a quick, lower quality, with a soft tone at the
+note's pitch until it's ready.
 
 ## Notes and lyrics
 
@@ -45,16 +45,17 @@ writes the notes for the voice to sing. Add the lyrics afterwards.
 **Lyric sheet** in the editor's bar opens a panel with the track's words, one line per phrase, in
 time order across all its clips. A phrase ends at a rest or a gap of at least a beat.
 
-- Choose a line to select its notes and move the playhead there. A line in another clip opens
-  that clip.
+- Choose a line to select its notes; clicking it also moves the playhead there. A line in another
+  clip opens that clip.
 - Edit a line, then press Enter or click away: its notes change in one undo step, one syllable per
-  note. With fewer syllables than notes, the notes left over hold the last one (shown as ー); with
-  more, the line's last note is split for them. **Esc** cancels.
+  note. With fewer syllables than notes, the notes left over hold the last one (a Japanese line
+  shows them as ー); with more, the line's last note is split for them. **Esc** cancels.
 
 ## Pitch, vibrato and expression
 
-- **Auto pitch**, in the Track panel, sets how much Label shapes the pitch line between notes:
-  0% is flat steps, 100% is Label's default, 200% exaggerated.
+- **Auto pitch**, in the Track panel, sets how much glide, vibrato and natural wobble Label adds:
+  0% sings flat steps, 100% is Label's default, 200% exaggerated. For a DiffSinger voice it sets
+  how expressive the voice's own pitch is: lower sings plainer, 100% and up as it was trained.
 - Select notes to set their **Vibrato depth**, **Vibrato rate**, **Vibrato delay** and **Glide
   in** in the Note panel. A value you haven't set shows Label's automatic choice, marked Auto;
   **Auto** beside a slider, or **Reset to automatic**, puts it back. A DiffSinger voice sings its
@@ -90,16 +91,18 @@ shows its voice's name after the clip's name. Each change is one undo step.
 ## Import songs
 
 **File → Import…** (Ctrl+I), dropping a file, or **Import UST, USTX or MIDI…** in an empty song
-takes UTAU (UST), OpenUtau (USTX) and MIDI files. Each part becomes a track with its notes,
-lyrics, tempo changes and time signature, in one undo step; a MIDI track without lyrics comes in as
-an instrument track. The voice the file names is used when it's on this PC; otherwise a warning
+takes UTAU (UST), OpenUtau (USTX) and MIDI files. Each part becomes a track with its notes and
+lyrics, in one undo step; a MIDI track without lyrics comes in as an instrument track. A song with
+no clips yet takes the file's tempo changes and time signature; a song with clips keeps its own,
+and a warning says when the file's tempo was different. The voice the file names is used when it's on this PC; otherwise a warning
 names it. A UST's pitch bends come in as the pitch line, with the track's Auto pitch set to 0% so
 they sing as drawn (turn it back up in the Track panel).
 
 ## A voice's terms of use
 
-The first time a song sings with a voice, the status bar offers its readme, terms, licence and
-credits files. **Terms of …** in the Vocal Editor's Voice menu opens them later. A DiffSinger
-voice's vocoder is included, and a vocoder whose licence says non-commercial is pointed out.
+When a song sings with a voice whose terms you haven't read on this PC, the status bar offers its
+readme, terms, licence and credits files. **Terms of …** in the Vocal Editor's Voice menu opens
+them later. For a DiffSinger voice, its vocoder's files are shown too, and a vocoder whose licence
+says non-commercial is pointed out.
 **File → Song Credits…** lists every voice the song sings with, from the voices' own credits
 files, to copy or save next to a release.
