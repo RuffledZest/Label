@@ -1,0 +1,98 @@
+# Arranging
+
+How to lay out a song: mark its parts, move whole sections, organise tracks, and edit clips on
+the timeline.
+
+## Markers
+
+The **Markers** lane sits above the tempo lane.
+
+- Double-click the lane, or press **M** at the playhead, to add a marker and type its name.
+- Click a marker to go there, and drag it to move it (Alt: off the grid). Double-click it or press
+  **Enter** to rename it or pick one of nine colours; **Delete** removes it.
+- **,** and **.** jump to the previous and next marker.
+
+Markers stay on their bars when the tempo changes, are saved with the song, and go into exported
+MIDI files.
+
+## Sections
+
+A section is the stretch from a marker to the next one. Open a marker's editor (double-click it or
+press Enter) for its section's buttons, or use keys on a selected marker:
+
+- **Duplicate** (**Ctrl+D**) copies the section right after itself.
+- **← Move** and **Move →** (**Alt+←** and **Alt+→**) move it before the previous section or after
+  the next one.
+- **Delete** removes it.
+
+Every track's clips (take folders too), automation, tempo and time-signature changes and markers
+in the section go along. What follows moves to make room or close the gap, and **Ctrl+Z** undoes
+it in one step.
+
+## Track order and colour
+
+- Drag a track's header up or down to move it (a line shows where it lands; **Esc** cancels), or
+  press **Alt+↑** and **Alt+↓** on its name.
+- Click the colour bar on a track's left edge to pick one of eight colours, or to move the track.
+
+The mixer and the saved song follow the new order, and each change is one undo step.
+
+## Folder tracks
+
+A folder holds tracks and plays them through its own fader, pan, mute and solo, with its own strip
+in the mixer.
+
+- Make one with **+ Track → Folder**, or **New Folder With This Track** in a track's colour-bar
+  menu.
+- Put tracks in by dragging them onto the folder, with **Alt+↑** and **Alt+↓** (they step into and
+  out of folders), or with **Move Into …** and **Take Out of …** in the colour-bar menu.
+- The arrow on the folder hides its tracks (they still play), and its lane shows their clips at a
+  glance.
+- **Unpack Folder** in its colour-bar menu keeps its tracks and removes the folder; the delete
+  button on its header deletes the folder with its tracks.
+- The automation button on a folder's header (**A**) opens lanes for its volume and pan. They are
+  drawn, not recorded live, and sections carry them along.
+
+Songs with folders need this version of Label to open.
+
+## Track templates
+
+- Save a track's setup with **Save as Track Template…** in its colour-bar menu. A template keeps
+  the track's kind, instrument and effects with their settings, volume, pan, name and colour. It
+  leaves out clips, take folders, automation, sends and inputs, and solo, mute and the automation
+  mode. Folders and buses can't be saved as templates.
+- Your templates are listed in **+ Track** as "Template: name"; choosing one adds a copy at the end
+  of the song in one undo step.
+- **+ Track → Track Templates…** lists them: click one to add it, or **Delete…** to remove it.
+
+## Moving clips: ripple, nudge and slip
+
+- **Ripple**, in the transport bar: with it on, moving a clip, trimming its end, or deleting or
+  cutting it moves what comes after it on that track; pasting and duplicating go in as inserts,
+  pushing what comes after later. Other tracks stay put, it's all one undo step, and the switch is
+  saved with the song.
+- **←** and **→** nudge the selected clips a grid step (Alt: 10 ms).
+- **Ctrl+Alt+drag** a clip to slide its content inside it without moving the clip.
+- **Alt+drag** moves or resizes a clip without snapping.
+
+## Fades and clip gain on audio clips
+
+- Drag the handles at an audio clip's top corners to fade it in or out. Pick each fade's curve in
+  the clip's **▾** menu: Linear, Convex (fast), Concave (slow) or S-curve. **Remove Fades** takes
+  both off.
+- Drag the clip's gain badge up or down, or double-click it to type a value; the waveform follows.
+  **Reset Gain to 0 dB** is in the same menu.
+- **Normalize** sets the gain so the clip's loudest moment reaches -1 dB (change the level in
+  **Settings → Editing → Normalize to**). **Reverse** plays the clip backwards.
+- Overlapping audio clips on a track crossfade, and every clip's edges get a 5 ms fade so cuts
+  never click. Both can be turned off in **Settings → Editing** (Overlaps and Clip edges).
+
+## The range
+
+Drag along the ruler's top strip to make a range (Alt: free of the grid). It sets where looping
+and punch recording act.
+
+- Drag the range to move it, or an edge to resize it.
+- Click it to turn looping on or off.
+- Double-click it, press **Delete** with it selected, or click the **×** that shows when you hover
+  it, to remove it. Making, moving, resizing and removing a range are undo steps.
