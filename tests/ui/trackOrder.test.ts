@@ -61,7 +61,7 @@ test("Alt+Up and Alt+Down move one place, and stop at the ends", () => {
   assert.equal(layout(press(flat, "drums", 1)), "bass drums keys");
   assert.equal(layout(press(flat, "bass", 1)), "drums keys bass");
   assert.equal(neighbourMove(flat, "keys", 1), null);
-  assert.equal(neighbourMove(flat, "nope", 1), null);
+  assert.equal(neighbourMove(flat, "nope", -1), null);
 });
 
 // ---- Folders --------------------------------------------------------------------------------------
@@ -160,7 +160,7 @@ test("the colours match the engine's list", () => {
 test("unknown tracks and anchors change nothing", () => {
   assert.equal(applyMove(flat, "nope", { before: "" }), flat);
   assert.equal(applyMove(flat, "bass", { before: "nope" }), flat);
-  assert.equal(neighbourMove(flat, "nope", 1), null);
+  assert.equal(neighbourMove(flat, "nope", -1), null);
   assert.equal(dropTarget(rows, 100, "nope"), null);
   assert.equal(dropTarget([], 100, "bass", flat), null);
 });
@@ -171,14 +171,14 @@ test("a track inside a collapsed folder has no Alt+Up/Down move (it isn't shown)
   assert.equal(neighbourMove(closed, "bass", 1), null);
 });
 
-test("a folder at either end of the song stays there", () => {
+test("a folder at either end can't step past it; stepping up takes its tracks along", () => {
   const s = [folder("f"), track("a", "f"), track("b"), folder("g"), track("c", "g")];
   assert.equal(neighbourMove(s, "f", -1), null);
   assert.equal(neighbourMove(s, "g", 1), null);
   assert.equal(layout(press(s, "g", -1)), "f[a] g[c] b");
 });
 
-test("Alt+Down steps into an empty open folder, and to the end of a folder that ends the song", () => {
+test("Alt+Down steps into an empty open folder, and moves the last folder's second-last track to that folder's end", () => {
   const empty = [track("a"), folder("f"), track("b")];
   assert.equal(layout(press(empty, "a", 1)), "f[a] b");
   const ends = [track("x"), folder("f"), track("a", "f"), track("b", "f")];

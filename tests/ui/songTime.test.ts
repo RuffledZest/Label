@@ -181,7 +181,7 @@ test("meters: before the first listed change, bars use the song's own time signa
   assert.equal(barAt(late, 5).bar, 2);
 });
 
-test("a missing numerator counts as 4; tempo changes that are all invalid leave the song's tempo", () => {
+test("a numerator of 0 counts as 4; tempo changes that are all invalid leave the song's tempo", () => {
   const g: G2 = { bpm: 90, timeSignature: [0, 4] };
   assert.deepEqual(meterSegments(g), [{ beat: 0, bar: 1, numerator: 4 }]);
   assert.equal(barAt(g, 4).bar, 2);
