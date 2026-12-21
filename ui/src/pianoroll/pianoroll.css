@@ -34,6 +34,7 @@
 }
 
 .piano-roll-swatch {
+  flex-shrink: 0;
   width: 10px;
   height: 10px;
   border-radius: 3px;
@@ -41,8 +42,11 @@
 }
 
 .piano-roll-title {
+  min-width: 4rem;
+  overflow: hidden;
   font-size: 0.8125rem;
   font-weight: 600;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

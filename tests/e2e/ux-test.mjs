@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep, toolbarOverflow } from "./cdp.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const voice = path.join(here, ".work", "voice", "Label Test Voice");
@@ -150,6 +150,17 @@ if (fs.existsSync(path.join(voice, "oto.ini"))) {
 } else {
   check("the test voicebank exists (run-all writes it)", false, voice);
 }
+
+// ---- The transport bar fits the window -------------------------------------------------------------
+// 1280 is the window's first size (engine/app/MainComponent.cpp), 960 the narrowest it goes (Main.cpp).
+const barLeft = [];
+const barOut = await toolbarOverflow(app, ".transport-bar", [1920, 1280, 1100, 960], async (width) => {
+  barLeft.push(await app.evaluate(`(() => { const s = [...document.querySelectorAll(".transport-bar .text-button")].find((b) => b.textContent.trim() === "Save");
+    return ${width} + ":" + document.querySelector(".transport-bar").dataset.fit + (s && s.offsetWidth ? "" : " no Save"); })()`));
+  await shot(app, `bar-${width}`);
+});
+check("no button of the transport bar is cut off, from the widest window to the narrowest", barOut.length === 0, barOut.join("; ") || barLeft.join(", "));
+check("…and Save is there at each width", !barLeft.some((b) => b.includes("no Save")), barLeft.join(", "));
 
 // Leave the zoom as it was: the suites after this one share the app, and zoomed out, a click on
 // the ruler snaps to whole bars (song-end-test's End flag click landed on bar 2).

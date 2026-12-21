@@ -2,6 +2,10 @@
 
 ## Next release (not yet released)
 
+- **The toolbars fit the window**: at its first size the window cut off the Save button, and
+  narrower ones hid Import, Assistant and Mixer too. The transport bar now closes up, then shows
+  those buttons as icons, down to the narrowest window. Tune All and Flatten Drift in the pitch
+  view are no longer cut off either.
 - **Correct the pitch of a recording**: Edit Pitch… in an audio clip's menu finds the notes sung
   or played in it and shows them over a keyboard, with the pitch line. Drag a note to move it to
   another semitone (Alt: freely), double-click it to tune it, or Tune All to a key's scale by

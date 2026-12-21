@@ -3,6 +3,7 @@ import { send } from "../bridge/client";
 import type { ProjectState } from "../bridge/protocol";
 import { formatBars, formatClock, tempoSegments, type Grid } from "../arrange/time";
 import { Menu } from "../components/Menu";
+import { useFit } from "../components/useFit";
 import type { Actions } from "../state/actions";
 import { keysFor, type CommandId, type KeyOverrides } from "../keys/keymap";
 import { transport, useIsPlaying } from "../state/transport";
@@ -27,10 +28,12 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
   /** A command's first key now ("" when it has none). */
   const key = (id: CommandId) => keysFor(id, keys)[0] ?? "";
   const playing = useIsPlaying();
+  const bar = useRef<HTMLElement>(null);
+  useFit(bar, 4);
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
 
   return (
-    <header className="transport-bar">
+    <header className="transport-bar" ref={bar}>
       <nav className="menus" aria-label="Menus">
         <Menu
           label="File"
@@ -188,6 +191,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
         <IconButton
           label={project.canUndo ? `Undo ${project.undoName} (${key("undo")})` : "Nothing to undo"}
           disabled={!project.canUndo}
+          className="in-menu"
           onClick={actions.undo}
         >
           <path d="M6 4L3 7l3 3M3 7h6.5a3.5 3.5 0 010 7H7" />
@@ -195,21 +199,34 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
         <IconButton
           label={project.canRedo ? `Redo ${project.redoName} (${key("redo")})` : "Nothing to redo"}
           disabled={!project.canRedo}
+          className="in-menu"
           onClick={actions.redo}
         >
           <path d="M10 4l3 3-3 3M13 7H6.5a3.5 3.5 0 000 7H9" />
         </IconButton>
-        <button type="button" className="text-button" aria-pressed={mixerOpen} onClick={actions.toggleMixer} title="Mixer (X)">
-          Mixer
+        <button type="button" className="text-button collapses-late" aria-pressed={mixerOpen} onClick={actions.toggleMixer} title="Mixer (X)">
+          <svg className="bar-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 2v12M8 2v12M12 2v12M2.5 10h3M6.5 5h3M10.5 8h3" />
+          </svg>
+          <span className="bar-label">Mixer</span>
         </button>
-        <button type="button" className="text-button" aria-pressed={assistantOpen} onClick={onToggleAssistant} title="Assistant: ask your AI to compose, arrange and mix">
-          Assistant
+        <button type="button" className="text-button collapses-late" aria-pressed={assistantOpen} onClick={onToggleAssistant} title="Assistant: ask your AI to compose, arrange and mix">
+          <svg className="bar-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5zM5.5 6.5h5M5.5 8.5h3" />
+          </svg>
+          <span className="bar-label">Assistant</span>
         </button>
-        <button type="button" className="text-button" onClick={actions.importAudio} title={`Import audio, MIDI, or a UTAU / OpenUtau song (UST, USTX) (${key("importAudio")})`}>
-          Import
+        <button type="button" className="text-button collapses in-menu" onClick={actions.importAudio} title={`Import audio, MIDI, or a UTAU / OpenUtau song (UST, USTX) (${key("importAudio")})`}>
+          <svg className="bar-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 2v8M5 7l3 3 3-3M2.5 11v2.5h11V11" />
+          </svg>
+          <span className="bar-label">Import</span>
         </button>
-        <button type="button" className="text-button" onClick={actions.save} title={`Save (${key("save")})`}>
-          Save
+        <button type="button" className="text-button collapses" onClick={actions.save} title={`Save (${key("save")})`}>
+          <svg className="bar-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 2.5h8l2.5 2.5v8.5h-11v-11zM5 2.5v3.5h5V2.5M5 13.5V9.5h6v4" />
+          </svg>
+          <span className="bar-label">Save</span>
         </button>
       </div>
     </header>

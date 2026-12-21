@@ -138,6 +138,38 @@ async function connectCdp(atPort, avoid, loaded) {
   };
   return { evaluate, send, call, screenshot, logs, close: () => ws.close(), url: page.url, id: page.id };
 }
+/** What sticks out of a toolbar or is cut off inside it, at each window width, as text ([] when it
+ *  all fits). The width is set through DevTools and put back, so Windows only: [] elsewhere. */
+export async function toolbarOverflow(app, selector, widths, onWidth = async () => {}) {
+  if (useHook) return [];
+  const out = [];
+  try {
+    for (const width of widths) {
+      await app.call("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 0, mobile: false });
+      await sleep(300);
+      out.push(...JSON.parse(await app.evaluate(`(() => {
+        const bar = document.querySelector(${JSON.stringify(selector)});
+        if (!bar) return JSON.stringify(["${width}: no " + ${JSON.stringify(selector)}]);
+        const edge = bar.getBoundingClientRect();
+        const bad = [];
+        if (innerWidth !== ${width}) bad.push("${width}: the page is " + innerWidth + " wide");
+        for (const e of bar.querySelectorAll("button, select, input")) {
+          const r = e.getBoundingClientRect();
+          if (!r.width) continue; // left out at this width
+          const name = e.getAttribute("aria-label") ?? e.textContent;
+          if (r.left < edge.left || r.right > edge.right + 0.5) bad.push("${width}: " + name + " sticks out");
+          if (e.localName === "button" && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)) bad.push("${width}: " + name + " is cut off");
+        }
+        return JSON.stringify(bad);
+      })()`)));
+      await onWidth(width);
+    }
+  } finally {
+    await app.call("Emulation.clearDeviceMetricsOverride");
+    await sleep(300);
+  }
+  return out;
+}
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A screenshot for whoever reviews the change: written only when LABEL_E2E_SHOTS names a folder
