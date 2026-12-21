@@ -13,7 +13,7 @@ How to record audio and MIDI, try a part several times, and build the best versi
 Recordings go into the song's `audio/` folder, so the song stays in one place.
 
 - **Monitoring**: the button beside an audio track's input lets you hear the input while the track
-  is armed. Leave it off if you listen through your interface.
+  is armed. It's on by default; turn it off if you listen through your interface.
 - **Count-in**, in the transport bar, plays a bar of clicks before recording starts. **K** turns the
   metronome on or off.
 
@@ -22,22 +22,25 @@ Recordings go into the song's `audio/` folder, so the song stays in one place.
 The selected instrument or vocal track plays your MIDI keyboard, or the computer's keys with musical
 typing (**Ctrl+K**), and **R** records what you play into a MIDI clip on it, without arming it.
 Arm more tracks to play and record them together. On a vocal track you hear a soft tone for the
-notes, and the recorded notes are sung once you add lyrics.
+notes as you play; the voice then sings the recorded notes on its default lyric until you add the
+words.
 
 - **Capture MIDI** (**Shift+R**): played something good without recording? It turns what you just
   played into a MIDI clip.
 - In **Audio Settings… → MIDI**:
   - **Over a clip**: recording over a MIDI clip merges the new notes in (the default), or replaces
     what was there.
-  - **Quantize** snaps the notes you record or capture to a grid as they come in (off by default).
-  - "Selected track" can be turned off, so that only armed tracks play your keyboard.
+  - **Quantize** moves the start of each note you record or capture to the nearest grid step as it
+    comes in (off by default).
+  - **Selected track: Plays MIDI without arming** can be turned off, so that only armed tracks play
+    your keyboard.
 
 ## Loop and punch
 
 Make a range by dragging along the ruler's top strip; loop and punch work on it.
 
 - **Loop** (**L**) on while you record: each pass is a take.
-- **Punch** on: recording happens only inside the range, wherever you start. With looping on too,
+- **Punch** on: recording happens only inside the range. With looping on too,
   the range is recorded pass by pass instead.
 
 ## Audio takes and comping
@@ -62,11 +65,12 @@ newest first.
 With **Each pass is a take** on (**Audio Settings… → MIDI → Loop recording**, on by default),
 recording MIDI with looping on keeps every pass as a take of one clip. What was there before is the
 first take. The clip's **Take** badge (for example "Take 2/3") picks the take that plays, and has
-**Delete Take** and **Keep Only This Take**. With the setting off, each pass is merged into the last
+**Delete Take** (for example "Delete Take 2") and **Keep Only This Take**. With the setting off, each pass is merged into the last
 or replaces it, as **Over a clip** says.
 
 ## If Label closes mid-recording
 
-Label saves your work in the background. If it closes before you saved, the next start asks
-**Restore unsaved work?**: **Restore** brings back your changes up to the time it shows, and a take
-that was being recorded is repaired and put back on its track. **Discard** starts without them.
+Label keeps a recovery copy of unsaved work as you go. If it closes before you saved, the next
+start asks **Restore unsaved work?**: **Restore** brings back your changes up to the time it shows,
+and an audio take that was being recorded is repaired and put back on its track. **Discard** starts
+without them; for a song that was never saved, Discard also deletes its recordings.
