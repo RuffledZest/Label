@@ -30,3 +30,19 @@ test("unsorted, invalid or missing changes", () => {
   near(t.secondsAt(6), 4);
   assert.equal(t.bpmAt(100), 60);
 });
+
+test("a change at or before beat 0 after the first sets the starting tempo", () => {
+  // -2 at 100 bpm is moved to beat 0; the change at beat 0 (140) comes later in beat order and wins.
+  const t = tempoMap([-2, 100, 0, 140, 4, 70]);
+  assert.equal(t.bpmAt(0), 140);
+  assert.equal(t.bpmAt(2), 140);
+  near(t.secondsAt(4), (4 * 60) / 140);
+  assert.equal(t.bpmAt(4), 70);
+});
+
+test("seconds before 0 and past the last change keep the nearest tempo", () => {
+  const t = tempoMap([0, 120, 4, 60]);
+  near(t.beatAt(-1), -2);
+  near(t.beatAt(10), 4 + 8);
+  near(t.secondsAt(t.beatAt(7.5)), 7.5);
+});
