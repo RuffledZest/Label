@@ -1,4 +1,5 @@
 #include "daw/FilePreview.h"
+#include "daw/Recording.h"
 
 namespace label
 {
@@ -142,6 +143,13 @@ void FilePreview::play (const juce::File& file, std::function<void (juce::Result
         };
 
         const juce::File f (path);
+
+        if (! f.existsAsFile())
+            return tell (juce::Result::fail ("That file isn't there any more."), 0);
+
+        if (recording::isCutOff (f)) // JUCE's reader can crash on one
+            return tell (juce::Result::fail (f.getFileName() + " was cut off while it was being recorded, so it can't be played here."), 0);
+
         std::unique_ptr<juce::AudioFormatReader> source (formats.createReaderFor (f));
         auto sound = std::make_shared<Sound>();
 
@@ -197,8 +205,8 @@ void FilePreview::halt()
 
 void FilePreview::timerCallback()
 {
-    // No device calling back (unplugged): a stop would otherwise wait for a fade that never runs.
-    if (! over.load() && ! (stopping.load() && devices.getCurrentAudioDevice() == nullptr))
+    // With no device (unplugged) nothing calls back: it is over then too.
+    if (! over.load() && devices.getCurrentAudioDevice() != nullptr)
         return;
 
     const bool byItself = ! stopping.load();

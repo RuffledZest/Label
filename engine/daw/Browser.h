@@ -48,7 +48,7 @@ struct Place
 
 /** Where the browser starts: the user's Music, Documents, Desktop and Downloads (those there are),
     then the folders they added. An added folder that is missing now stays listed (a drive that
-    isn't plugged in). */
+    isn't plugged in). Looks at the disk, so not on the message thread. */
 std::vector<Place> places (const juce::StringArray& added);
 
 } // namespace label::browser

@@ -1,7 +1,7 @@
 // The browser panel's lists (ui/src/browser/items.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { effectRows, fileRows, formatSize, instrumentRows, matches, nextRow, type Row } from "../../ui/src/browser/items.ts";
+import { effectRows, fileRows, formatSize, instrumentRows, matches, nextRow, parentOf, rowKey, type Row } from "../../ui/src/browser/items.ts";
 
 const plugin = (name: string, vendor: string, instrument = false) => ({ id: `${vendor}/${name}`, name, vendor, instrument, format: "VST3" });
 const text = (rows: Row[]) =>
@@ -50,4 +50,24 @@ test("the arrow keys pass over headings and stop at the ends", () => {
   assert.equal(nextRow(rows, 3, "first"), 1);
   assert.equal(nextRow(rows, 1, "last"), 3);
   assert.equal(nextRow([], -1, "down"), null);
+});
+
+test("the folder above, up to the top of a drive, a share or the file system", () => {
+  const up = (path: string) => {
+    const all: string[] = [];
+    for (let p = parentOf(path); p !== null; p = parentOf(p)) all.push(p);
+    return all;
+  };
+  assert.deepEqual(up("C:\\Users\\me\\Music"), ["C:\\Users\\me", "C:\\Users", "C:\\"]);
+  assert.deepEqual(up("\\\\nas\\audio\\Loops\\808"), ["\\\\nas\\audio\\Loops", "\\\\nas\\audio"]);
+  assert.deepEqual(up("/home/me/Music"), ["/home/me", "/home", "/"]);
+  assert.equal(parentOf("D:\\Loops\\"), "D:\\");
+});
+
+test("a row is known by what it is, not where it is", () => {
+  const files = [{ name: "a.wav", path: "C:/m/a.wav", kind: "audio" as const, bytes: 1 }];
+  const [folder, file] = fileRows([{ name: "Drums", path: "C:/m/Drums" }], files, "");
+  assert.deepEqual([rowKey(folder), rowKey(file)], ["C:/m/Drums", "C:/m/a.wav"]);
+  const keys = effectRows([{ id: "eq", name: "EQ" }], [plugin("EQ", "Maker")], "").map(rowKey);
+  assert.deepEqual(keys, [null, "effect:eq", null, "effect:Maker/EQ"]);
 });

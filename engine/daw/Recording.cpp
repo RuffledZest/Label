@@ -221,6 +221,30 @@ void clearJournal()
 }
 
 //==============================================================================
+bool isCutOff (const juce::File& file)
+{
+    const auto fileSize = file.getSize();
+    juce::FileInputStream in (file);
+    juce::uint8 head[12];
+
+    if (! in.openedOk() || in.read (head, 12) != 12 || std::memcmp (head, "RIFF", 4) != 0 || std::memcmp (head + 8, "WAVE", 4) != 0)
+        return false;
+
+    juce::uint8 chunk[8];
+
+    for (juce::int64 position = 12; position + 8 <= fileSize && in.setPosition (position) && in.read (chunk, 8) == 8;)
+    {
+        const auto size = (juce::int64) readU32 (chunk + 4);
+
+        if (std::memcmp (chunk, "data", 4) == 0)
+            return size == 0 && fileSize > position + 8;
+
+        position += 8 + size + (size & 1);
+    }
+
+    return false;
+}
+
 juce::Result repairWav (const juce::File& file, juce::int64& framesOut)
 {
     framesOut = 0;

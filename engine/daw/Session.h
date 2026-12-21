@@ -118,13 +118,17 @@ private:
     /** The browser panel (daw/Browser): the folders it starts from, those the user added among
         them, and one folder's contents, listed on its own thread (a sleeping or network drive can
         take seconds). A listing asked for while another runs ends that one. */
-    juce::var describePlaces();
-    void addBrowserFolder (const juce::File&);
+    void replyPlaces (Reply, const juce::String& path = {});
+    juce::StringArray addedFolders() const;
+    void setAddedFolders (const juce::StringArray&);
+    juce::StringArray testFolders; // the e2e tests' own, in place of the user's (LABEL_FORGET_PANELS)
     void listFolder (const juce::String& path, Reply);
     std::shared_ptr<std::atomic<int>> listGeneration = std::make_shared<std::atomic<int>> (0);
-    juce::ThreadPool browserThread { juce::ThreadPoolOptions().withThreadName ("Label browser").withNumberOfThreads (1) };
+    juce::ThreadPool browserThread { juce::ThreadPoolOptions().withThreadName ("Label browser").withNumberOfThreads (2) };
     /** Plays a file from the browser before it's in the song. */
     FilePreview preview;
+    juce::String previewPath;
+    void stopPreview();
 
     /** Detects a file's tempo on its own thread (daw/TempoDetection), once per file contents;
         `done` runs on the message thread (not at all if Session goes first). */

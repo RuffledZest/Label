@@ -22,6 +22,24 @@ export type Row =
   | { row: "item"; item: BrowserItem; detail: string }
   | { row: "heading"; text: string };
 
+/** What a row is, wherever it is in the list: a folder read again keeps the same one chosen. */
+export function rowKey(row: Row): string | null {
+  if (row.row === "heading") return null;
+  if (row.row !== "item") return row.row === "place" ? row.place.path : row.folder.path;
+  const { item } = row;
+  return item.type === "file" ? item.path : `${item.type}:${item.plugin ?? (item.type === "instrument" ? item.preset : item.effect)}`;
+}
+
+/** The folder a folder is in; null at the top of a drive, a network share or the file system. */
+export function parentOf(path: string): string | null {
+  const windows = /^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)/.exec(path)?.[1];
+  const root = windows ?? "/";
+  const trimmed = path.length > root.length ? path.replace(/[\\/]+$/, "") : path;
+  if (trimmed.length <= root.length) return null;
+  const cut = trimmed.slice(0, trimmed.lastIndexOf(windows ? "\\" : "/"));
+  return cut.length < root.length ? root : cut;
+}
+
 export const isChoosable = (row: Row) => row.row !== "heading";
 
 /** Whether every word of the search is in `text`, in any order and case. */

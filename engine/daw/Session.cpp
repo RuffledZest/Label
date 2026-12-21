@@ -179,7 +179,7 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
       peaks (d.getEngine().getAudioFileFormatManager().readFormatManager),
       preview (d.getDeviceManager(), d.getEngine().getAudioFileFormatManager().readFormatManager)
 {
-    preview.onEnded = [this] { emit ("browser.previewEnded", object ({})); };
+    preview.onEnded = [this] { emit ("browser.previewEnded", object ({ { "path", previewPath } })); };
 
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
@@ -1526,7 +1526,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         // The e2e tests set LABEL_FORGET_PANELS: they start with the panel closed, and leave how
         // the user has it alone.
         const auto state = forgetsPanels() ? juce::var() : juce::JSON::parse (daw.getSettings().getValue ("browserState", "{}"));
-        return reply (ok ({ { "places", describePlaces() }, { "state", state.isObject() ? state : juce::var (new juce::DynamicObject()) } }));
+        return replyPlaces ([reply, state] (juce::var result)
+        {
+            result.getDynamicObject()->setProperty ("state", state.isObject() ? state : juce::var (new juce::DynamicObject()));
+            reply (result);
+        });
     }
 
     if (type == "browser.setState")
@@ -1549,11 +1553,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         if (const auto path = c["path"].toString(); path.isNotEmpty())
         {
-            if (! juce::File::isAbsolutePath (path) || ! juce::File (path).isDirectory())
+            if (! juce::File::isAbsolutePath (path))
                 return reply (fail ("There's no folder at " + path + "."));
 
-            addBrowserFolder (juce::File (path));
-            return reply (ok ({ { "places", describePlaces() }, { "path", juce::File (path).getFullPathName() } }));
+            auto added = addedFolders();
+            added.addIfNotAlreadyThere (juce::File (path).getFullPathName());
+            setAddedFolders (added);
+            return replyPlaces (std::move (reply), juce::File (path).getFullPathName());
         }
 
         chooser = std::make_unique<juce::FileChooser> ("Add a folder to the browser", juce::File::getSpecialLocation (juce::File::userMusicDirectory));
@@ -1565,8 +1571,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (folder == juce::File())
                 return reply (ok ({ { "cancelled", true } }));
 
-            addBrowserFolder (folder);
-            reply (ok ({ { "places", describePlaces() }, { "path", folder.getFullPathName() } }));
+            auto added = addedFolders();
+            added.addIfNotAlreadyThere (folder.getFullPathName());
+            setAddedFolders (added);
+            replyPlaces (reply, folder.getFullPathName());
         });
         return;
     }
@@ -1574,25 +1582,25 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     // Only takes it off the browser's list; the folder and its files stay.
     if (type == "browser.removeFolder")
     {
-        auto added = juce::StringArray::fromLines (daw.getSettings().getValue ("browserFolders"));
+        auto added = addedFolders();
         added.removeString (c["path"].toString());
-        daw.getSettings().setValue ("browserFolders", added.joinIntoString ("\n"));
-        daw.getSettings().saveIfNeeded();
-        return reply (ok ({ { "places", describePlaces() } }));
+        setAddedFolders (added);
+        return replyPlaces (std::move (reply));
     }
 
     if (type == "browser.preview")
     {
         const auto path = c["path"].toString();
 
-        if (! juce::File::isAbsolutePath (path) || ! juce::File (path).existsAsFile())
-            return reply (fail ("That file isn't there any more."));
+        if (! juce::File::isAbsolutePath (path))
+            return reply (fail ("There's no file to play."));
 
         if (project != nullptr && project->getEdit().getTransport().isRecording())
             return reply (fail ("Previews are off while recording."));
 
         // Another preview or a stop before this one starts: it never does, and its reply is lost
         // (the panel only waits for the latest).
+        previewPath = path;
         return preview.play (juce::File (path), [reply] (juce::Result result, double length)
         {
             reply (result.wasOk() ? ok ({ { "seconds", length } }) : fail (result.getErrorMessage()));
@@ -4898,21 +4906,58 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
                     });
 }
 
-juce::var Session::describePlaces()
+juce::StringArray Session::addedFolders() const
 {
-    juce::Array<juce::var> list;
-    for (const auto& p : browser::places (juce::StringArray::fromLines (daw.getSettings().getValue ("browserFolders"))))
-        list.add (object ({ { "name", p.name }, { "path", p.path }, { "added", p.added } }));
-    return list;
-}
+    if (forgetsPanels())
+        return testFolders;
 
-void Session::addBrowserFolder (const juce::File& folder)
-{
     auto added = juce::StringArray::fromLines (daw.getSettings().getValue ("browserFolders"));
     added.removeEmptyStrings();
-    added.addIfNotAlreadyThere (folder.getFullPathName());
+    return added;
+}
+
+void Session::setAddedFolders (const juce::StringArray& added)
+{
+    if (forgetsPanels())
+    {
+        testFolders = added;
+        return;
+    }
+
     daw.getSettings().setValue ("browserFolders", added.joinIntoString ("\n"));
     daw.getSettings().saveIfNeeded();
+}
+
+void Session::replyPlaces (Reply reply, const juce::String& path)
+{
+    // On the browser's thread: Documents or Music can be on a network drive.
+    juce::StringArray added;
+    for (const auto& f : addedFolders())
+        added.add (juce::String::fromUTF8 (f.toRawUTF8())); // the thread's own copies
+
+    browserThread.addJob ([alive = alive, reply, added, path]
+    {
+        juce::MessageManager::callAsync ([alive, reply, path, places = browser::places (added)]
+        {
+            if (! *alive)
+                return;
+
+            juce::Array<juce::var> list;
+            for (const auto& p : places)
+                list.add (object ({ { "name", p.name }, { "path", p.path }, { "added", p.added } }));
+
+            auto result = ok ({ { "places", list } });
+            if (path.isNotEmpty())
+                result.getDynamicObject()->setProperty ("path", path);
+            reply (result);
+        });
+    });
+}
+
+void Session::stopPreview()
+{
+    preview.stop();
+    emit ("browser.previewEnded", object ({ { "path", previewPath } }));
 }
 
 void Session::listFolder (const juce::String& path, Reply reply)
@@ -4936,10 +4981,13 @@ void Session::listFolder (const juce::String& path, Reply reply)
         const auto parent = folder.getParentDirectory();
         const auto parentPath = parent == folder ? juce::String() : parent.getFullPathName();
 
-        juce::MessageManager::callAsync ([alive, reply, listing = std::move (listing), path, parentPath]
+        juce::MessageManager::callAsync ([alive, reply, stale = generation->load() != mine, listing = std::move (listing), path, parentPath]
         {
             if (! *alive)
                 return;
+
+            if (stale) // a later listing cut this one short
+                return reply (fail ("Another folder was opened.", "stale"));
 
             if (! listing.found)
                 return reply (fail ("This folder can't be opened. It may have moved, or its drive isn't connected.", "missing"));
@@ -7138,6 +7186,9 @@ juce::var Session::record()
     {
         return fail ("Punch records inside the range: drag on the ruler to set one.", "noRange");
     }
+
+    // A file playing in the browser would be heard in the take.
+    stopPreview();
 
     // Without a range, recording runs past the song's end instead of looping back.
     songend::sync (edit);

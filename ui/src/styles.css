@@ -130,6 +130,11 @@ dd {
 
 .shell-message {
   grid-template: none;
+
+  > * {
+    grid-column: auto;
+  }
+
   place-items: center;
   padding: 2rem;
   color: var(--text-muted);

@@ -3,6 +3,7 @@
 #include "TestHelpers.h"
 #include "daw/Browser.h"
 #include "daw/FilePreview.h"
+#include "daw/Recording.h"
 
 using namespace label;
 using namespace label::test;
@@ -121,6 +122,33 @@ TEST_CASE ("Preview: a file is read at the device's rate, a mono one onto both s
     CHECK (pitchOf (sound->samples, 96000.0) == doctest::Approx (440.0).epsilon (0.01));
     CHECK (sound->samples.getMagnitude (0, 0, 48000) == doctest::Approx (0.5).epsilon (0.03));
     CHECK (sound->samples.getMagnitude (1, 0, 48000) == doctest::Approx (sound->samples.getMagnitude (0, 0, 48000)));
+}
+
+TEST_CASE ("Preview: a take a crash cut off is known by its header, without reading it as audio")
+{
+    TempFolder temp;
+    const auto whole = writeTone (temp.dir.getChildFile ("whole.wav"), 0.1, 48000.0, 2);
+    CHECK_FALSE (recording::isCutOff (whole));
+
+    // As a crash leaves it: the audio is there, the header still says there is none.
+    juce::MemoryBlock bytes;
+    REQUIRE (whole.loadFileAsData (bytes));
+    auto* data = static_cast<char*> (bytes.getData());
+    int at = 12;
+    while (std::memcmp (data + at, "data", 4) != 0)
+        at += 8 + (int) juce::ByteOrder::littleEndianInt (data + at + 4);
+    std::memset (data + at + 4, 0, 4);
+    const auto cut = temp.dir.getChildFile ("cut.wav");
+    REQUIRE (cut.replaceWithData (bytes.getData(), bytes.getSize()));
+    CHECK (recording::isCutOff (cut));
+
+    juce::int64 frames = 0;
+    REQUIRE (recording::repairWav (cut, frames).wasOk());
+    CHECK_FALSE (recording::isCutOff (cut));
+
+    const auto text = temp.dir.getChildFile ("notes.wav");
+    text.replaceWithText ("not a WAV file");
+    CHECK_FALSE (recording::isCutOff (text));
 }
 
 TEST_CASE ("Preview: a long file is cut after a minute, faded out where it is cut")

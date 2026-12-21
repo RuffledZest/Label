@@ -472,7 +472,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   // ---- Keyboard: handled before the arrange view's shortcuts --------------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest("input, textarea, dialog, [role=menu]")) return;
+      // (The browser panel has its own keys, beside an open editor too.)
+      if ((e.target as HTMLElement).closest("input, textarea, dialog, [role=menu], .browser")) return;
       // A focused sound in the Sounds lane has its own keys (arrows, Delete): only Escape is ours.
       if ((e.target as HTMLElement).closest(".pr-sounds") && e.key !== "Escape") return;
       const sel = [...selected];
