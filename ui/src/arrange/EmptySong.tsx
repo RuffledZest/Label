@@ -1,5 +1,6 @@
 import { send } from "../bridge/client";
 import type { InstrumentPreset } from "../bridge/protocol";
+import { pieces, t } from "../i18n/i18n";
 import { useTemplates } from "../templates/TemplatesDialog";
 
 type Props = {
@@ -21,12 +22,12 @@ export function EmptySong({ presets, onImport, onOpen, onTemplate, onNotice }: P
 
   return (
     <section className="empty-song" aria-labelledby="empty-song-title">
-      <h2 id="empty-song-title">Start a song</h2>
+      <h2 id="empty-song-title">{t("Start a song")}</h2>
 
       <div className="empty-song-options">
         <div className="empty-song-option">
-          <h3>Play an instrument</h3>
-          <p>A track of notes you draw in the piano roll.</p>
+          <h3>{t("Play an instrument")}</h3>
+          <p>{t("A track of notes you draw in the piano roll.")}</p>
           <div className="empty-song-chips">
             {presets.map((p) => (
               <button key={p.id} type="button" className="chip" onClick={() => add({ type: "track.add", kind: "instrument", preset: p.id })}>
@@ -37,27 +38,27 @@ export function EmptySong({ presets, onImport, onOpen, onTemplate, onNotice }: P
         </div>
 
         <div className="empty-song-option">
-          <h3>Write a vocal</h3>
-          <p>Notes with lyrics, sung by a voice you have: a UTAU voicebank or a DiffSinger voice.</p>
+          <h3>{t("Write a vocal")}</h3>
+          <p>{t("Notes with lyrics, sung by a voice you have: a UTAU voicebank or a DiffSinger voice.")}</p>
           <div className="empty-song-chips">
             <button type="button" className="chip" onClick={() => add({ type: "track.add", kind: "vocal" })}>
-              Vocal track
+              {t("Vocal track")}
             </button>
-            <button type="button" className="chip" onClick={onImport} title="A UTAU song (UST), an OpenUtau song (USTX) or a MIDI file with lyrics">
-              Import UST, USTX or MIDI…
+            <button type="button" className="chip" onClick={onImport} title={t("A UTAU song (UST), an OpenUtau song (USTX) or a MIDI file with lyrics")}>
+              {t("Import UST, USTX or MIDI…")}
             </button>
           </div>
         </div>
 
         <div className="empty-song-option">
-          <h3>Use recordings</h3>
-          <p>Audio files: loops, drums, stems. Or drop them on the timeline.</p>
+          <h3>{t("Use recordings")}</h3>
+          <p>{t("Audio files: loops, drums, stems. Or drop them on the timeline.")}</p>
           <div className="empty-song-chips">
             <button type="button" className="chip" onClick={onImport}>
-              Import audio… <kbd>Ctrl+I</kbd>
+              {t("Import audio…")} <kbd>Ctrl+I</kbd>
             </button>
             <button type="button" className="chip" onClick={onOpen}>
-              Open a song… <kbd>Ctrl+O</kbd>
+              {t("Open a song…")} <kbd>Ctrl+O</kbd>
             </button>
           </div>
         </div>
@@ -65,11 +66,11 @@ export function EmptySong({ presets, onImport, onOpen, onTemplate, onNotice }: P
 
       {templates && templates.length > 0 && (
         <div className="empty-song-templates">
-          <h3>Or start from a template</h3>
+          <h3>{t("Or start from a template")}</h3>
           <div className="empty-song-chips">
-            {templates.map((t) => (
-              <button key={t.id} type="button" className="chip" title={t.description || undefined} onClick={() => onTemplate(t.id)}>
-                {t.name}
+            {templates.map((template) => (
+              <button key={template.id} type="button" className="chip" title={template.description || undefined} onClick={() => onTemplate(template.id)}>
+                {template.name}
               </button>
             ))}
           </div>
@@ -77,8 +78,9 @@ export function EmptySong({ presets, onImport, onOpen, onTemplate, onNotice }: P
       )}
 
       <p className="empty-song-tips">
-        Set the tempo and time signature at the top. <kbd>K</kbd> turns the click on, <kbd>L</kbd> loops at the song's
-        end (the End flag in the ruler), <kbd>Space</kbd> plays.
+        {pieces("Set the tempo and time signature at the top. {K} turns the click on, {L} loops at the song's end (the End flag in the ruler), {Space} plays.").map((p, i) =>
+          typeof p === "string" ? p : <kbd key={i}>{p.slot}</kbd>,
+        )}
       </p>
     </section>
   );

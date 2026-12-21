@@ -1,0 +1,54 @@
+// The interface's languages (ui/src/i18n). Run: node --test tests/ui
+import "./hooks/ts-resolve.ts";
+import { afterEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { allTexts, textsIn } from "./i18nTexts.ts";
+
+const { pieces, setLanguage, t } = await import("../../ui/src/i18n/i18n.ts");
+const { ja } = await import("../../ui/src/i18n/ja.ts");
+const { isComposing } = await import("../../ui/src/i18n/composing.ts");
+const { TRACK_COLOURS } = await import("../../ui/src/arrange/trackOrder.ts");
+
+const lists = { ja };
+/** Texts that reach t() from a list or a variable, so the source has no t("…") to find them by. */
+const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name), "Files", "Instruments", "Effects", "Other", "Audio", "MIDI", "Editing", "Shortcuts", "Language"]);
+const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort();
+
+afterEach(() => setLanguage("en"));
+
+test("finding the texts: literals, choices and slots, but not values or other calls", () => {
+  assert.deepEqual(textsIn('t("Save"); x = t(on ? "On ({key})" : "Off", { key: key("save") }); at("no"); a.t("no"); pieces("{K} plays"); t(label)'), ["Save", "On ({key})", "Off", "{K} plays"]);
+  assert.deepEqual(textsIn('t("the song\'s \\"end\\"")'), ["the song's \"end\""]);
+});
+
+for (const [language, list] of Object.entries(lists)) {
+  test(`${language}: every text passed to t() is translated, with the same slots`, () => {
+    const texts = [...allTexts(), ...fromLists];
+    assert.ok(texts.length > 200, `only ${texts.length} texts found: is the search broken?`);
+    assert.deepEqual(texts.filter((x) => !list[x]), []);
+    assert.deepEqual(Object.entries(list).filter(([en, other]) => String(slots(en)) !== String(slots(other))).map(([en]) => en), []);
+  });
+
+  test(`${language}: no translation is left over from a text that is gone`, () => {
+    const texts = allTexts();
+    assert.deepEqual(Object.keys(list).filter((x) => !texts.has(x) && !fromLists.has(x)), []);
+  });
+}
+
+test("a text in the chosen language, its values put in; English where there is none", () => {
+  assert.equal(t("Undo {name}", { name: "Move Clip" }), "Undo Move Clip");
+  setLanguage("ja");
+  assert.equal(t("Undo {name}", { name: "Move Clip" }), "元に戻す: Move Clip");
+  assert.equal(t("Not translated {n}", { n: 0 }), "Not translated 0");
+  assert.equal(t("Added {name} to {track}.", { name: "{track}", track: "Bass" }), "Bassに{track}を追加しました。"); // a value isn't read for slots
+});
+
+test("a text with elements in it comes in pieces, in the language's order", () => {
+  assert.deepEqual(pieces("{K} turns {L}"), [{ slot: "K" }, " turns ", { slot: "L" }]);
+});
+
+test("keys pressed while an input method chooses characters are its own", () => {
+  assert.ok(isComposing({ isComposing: true, keyCode: 13 }));
+  assert.ok(isComposing({ isComposing: false, keyCode: 229 })); // the Enter that ends one, on macOS
+  assert.ok(!isComposing({ isComposing: false, keyCode: 13 }));
+});

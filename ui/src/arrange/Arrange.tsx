@@ -33,6 +33,7 @@ import { MarkerLane, addMarkerAtPlayhead } from "./MarkerLane";
 import { EndMarker, PastEnd } from "./SongEnd";
 import { barAt, beatAt, beatOfBar, beatSeconds, gridMask, secondsAt, snap, snapStep, type Grid } from "./time";
 import { LiveTake } from "./LiveTake";
+import { t } from "../i18n/i18n";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
 import { dropTarget, visibleTracks, type Move, type TrackRows } from "./trackOrder";
@@ -442,7 +443,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
         const trackId = tracks[target.trackIndex]?.id; // below the last track: new tracks
         if (item) return onDropItem(item, { trackId, time: target.time });
         if (!sendDroppedFiles(e.dataTransfer.files, { trackId, time: target.time }))
-          onNotice("Drag and drop works in the app window. Use Import instead.");
+          onNotice(t("Drag and drop works in the app window. Use Import instead."));
       }}
     >
       <div
@@ -469,25 +470,25 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
         {/* Opening + Track reads the track templates again (one may have been saved since). */}
         <div className="arrange-corner" onPointerDownCapture={() => void refreshTrackTemplates()}>
           <Menu
-            label="Add track"
+            label={t("Add track")}
             buttonClassName="add-track"
             buttonContent={
               <>
                 <svg viewBox="0 0 12 12" aria-hidden="true">
                   <path d="M6 2v8M2 6h8" />
                 </svg>
-                Track
+                {t("Track")}
               </>
             }
             items={[
-              { label: "Audio Track", onSelect: () => send({ type: "track.add", kind: "audio" }) },
-              { label: "Vocal Track", onSelect: () => send({ type: "track.add", kind: "vocal" }) },
-              { label: "Bus", onSelect: () => send({ type: "track.add", kind: "bus" }) },
-              { label: "Reverb Bus", onSelect: () => send({ type: "track.add", kind: "bus", effect: "reverb" }) },
-              { label: "Folder", onSelect: () => send({ type: "track.add", kind: "folder" }) },
+              { label: t("Audio Track"), onSelect: () => send({ type: "track.add", kind: "audio" }) },
+              { label: t("Vocal Track"), onSelect: () => send({ type: "track.add", kind: "vocal" }) },
+              { label: t("Bus"), onSelect: () => send({ type: "track.add", kind: "bus" }) },
+              { label: t("Reverb Bus"), onSelect: () => send({ type: "track.add", kind: "bus", effect: "reverb" }) },
+              { label: t("Folder"), onSelect: () => send({ type: "track.add", kind: "folder" }) },
               { separator: true },
               ...instrumentPresets.map((p) => ({
-                label: `Instrument: ${p.name}`,
+                label: t("Instrument: {name}", { name: p.name }),
                 onSelect: () => send({ type: "track.add", kind: "instrument", preset: p.id }),
               })),
               ...(instrumentPlugins.length ? [{ separator: true as const }] : []),
@@ -500,26 +501,26 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
               })),
               ...(trackTemplates.length ? [{ separator: true as const }] : []),
               ...trackTemplates.map((name) => ({
-                label: `Template: ${name}`,
+                label: t("Template: {name}", { name }),
                 onSelect: () =>
                   send({ type: "track.add", template: name }).then((r) => {
                     if (!r.ok) onNotice(r.error);
                   }),
               })),
-              ...(trackTemplates.length ? [{ label: "Track Templates…", onSelect: () => setTrackTemplatesOpen(true) }] : []),
+              ...(trackTemplates.length ? [{ label: t("Track Templates…"), onSelect: () => setTrackTemplatesOpen(true) }] : []),
             ]}
           />
           {trackTemplatesOpen && <TrackTemplatesDialog onClose={() => setTrackTemplatesOpen(false)} onNotice={onNotice} />}
-          <div className="zoom-buttons" role="group" aria-label="Zoom">
-            <button type="button" className="zoom-button" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out" disabled={pxPerSecond <= MIN_PX_PER_SECOND} onClick={() => zoom("out")}>
+          <div className="zoom-buttons" role="group" aria-label={t("Zoom")}>
+            <button type="button" className="zoom-button" title={t("Zoom out (Ctrl+scroll)")} aria-label={t("Zoom out")} disabled={pxPerSecond <= MIN_PX_PER_SECOND} onClick={() => zoom("out")}>
               <svg viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M2.5 6h7" />
               </svg>
             </button>
-            <button type="button" className="zoom-button zoom-fit" title="Show the whole song (Z)" onClick={() => zoom("fit")}>
-              Fit
+            <button type="button" className="zoom-button zoom-fit" title={t("Show the whole song (Z)")} onClick={() => zoom("fit")}>
+              {t("Fit")}
             </button>
-            <button type="button" className="zoom-button" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in" disabled={pxPerSecond >= MAX_PX_PER_SECOND} onClick={() => zoom("in")}>
+            <button type="button" className="zoom-button" title={t("Zoom in (Ctrl+scroll)")} aria-label={t("Zoom in")} disabled={pxPerSecond >= MAX_PX_PER_SECOND} onClick={() => zoom("in")}>
               <svg viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M6 2.5v7M2.5 6h7" />
               </svg>
@@ -535,12 +536,12 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
 
         <div className="arrange-tempo-header">
           <div className="tempo-header-row" data-row="marker">
-            <span>Markers</span>
+            <span>{t("Markers")}</span>
             <button
               type="button"
               className="tempo-add"
-              title="Add a marker at the playhead (M, or double-click the marker lane)"
-              aria-label="Add a marker at the playhead"
+              title={t("Add a marker at the playhead (M, or double-click the marker lane)")}
+              aria-label={t("Add a marker at the playhead")}
               onClick={() => addMarkerAtPlayhead(grid, onNotice)}
             >
               <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -549,12 +550,12 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
             </button>
           </div>
           <div className="tempo-header-row" data-row="tempo">
-            <span>Tempo</span>
+            <span>{t("Tempo")}</span>
             <button
               type="button"
               className="tempo-add"
-              title="Add a tempo change at the playhead (or double-click the tempo lane)"
-              aria-label="Add a tempo change at the playhead"
+              title={t("Add a tempo change at the playhead (or double-click the tempo lane)")}
+              aria-label={t("Add a tempo change at the playhead")}
               onClick={() => addTempoAtPlayhead(grid, step, onNotice)}
             >
               <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -563,12 +564,12 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
             </button>
           </div>
           <div className="tempo-header-row" data-row="meter">
-            <span>Signature</span>
+            <span>{t("Signature")}</span>
             <button
               type="button"
               className="tempo-add"
-              title="Add a time signature change at the bar by the playhead (or double-click the signature lane)"
-              aria-label="Add a time signature change at the playhead"
+              title={t("Add a time signature change at the bar by the playhead (or double-click the signature lane)")}
+              aria-label={t("Add a time signature change at the playhead")}
               onClick={() => addMeterAtPlayhead(grid, onNotice)}
             >
               <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -667,7 +668,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
               }}
             >
               {track.kind === "bus" && (
-                <span className="lane-note">Bus · tracks send here from the mixer (X)</span>
+                <span className="lane-note">{t("Bus · tracks send here from the mixer (X)")}</span>
               )}
               {track.kind === "folder" && (
                 <FolderOverview
@@ -698,7 +699,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                   <span aria-hidden="true">+</span> {track.kind === "vocal" ? "Add notes to sing" : "Add a MIDI clip"}
                   {firstBars(4) * pxPerSecond >= 380 && (
                     // Only when there's room (zoomed out, the ghost clip is short).
-                    <span className="lane-placeholder-hint">or double-click anywhere on the track</span>
+                    <span className="lane-placeholder-hint">{t("or double-click anywhere on the track")}</span>
                   )}
                 </button>
               )}
@@ -785,7 +786,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
             </div>
           ) : (
             <p className="drop-hint" style={{ left: Math.max(0, view.left) + 16 }}>
-              Drop audio here to add tracks · double-click an instrument or vocal track to add a clip · drag a clip's edge to resize it
+              {t("Drop audio here to add tracks · double-click an instrument or vocal track to add a clip · drag a clip's edge to resize it")}
             </p>
           )}
         </div>
@@ -809,7 +810,7 @@ function FolderOverview({ inside, pxPerSecond, viewLeft, viewWidth }: {
   viewLeft: number;
   viewWidth: number;
 }) {
-  if (inside.length === 0) return <span className="lane-note">Empty folder · drag tracks onto it, or use a track's colour bar</span>;
+  if (inside.length === 0) return <span className="lane-note">{t("Empty folder · drag tracks onto it, or use a track's colour bar")}</span>;
   const from = viewLeft / pxPerSecond - 1;
   const to = (viewLeft + viewWidth) / pxPerSecond + 1;
   return (

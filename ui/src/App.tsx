@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
+import { t, useLanguage } from "./i18n/i18n";
 import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Browser } from "./browser/Browser";
@@ -39,6 +40,7 @@ import { onePerPlugin } from "./settings/pluginName";
 type Pending = { kind: "switch"; command: SwitchCommand } | { kind: "quit" };
 
 export function App() {
+  useLanguage();
   const connected = isConnected();
   const project = useProject();
   const [audio, setAudio] = useState<AudioDeviceInfo | null>(null);
@@ -91,7 +93,7 @@ export function App() {
   useDesktopBehaviour();
 
   const report = useCallback((reply: { ok: boolean; error?: string; warnings?: string[] }) => {
-    if (!reply.ok) setNotice(reply.error ?? "Something went wrong.");
+    if (!reply.ok) setNotice(reply.error ?? t("Something went wrong."));
     else if (reply.warnings?.length) setNotice(reply.warnings.join("\n"));
   }, []);
 
@@ -170,10 +172,10 @@ export function App() {
     const current = project.tracks.find((t) => t.id === currentTrack);
     if (item.type === "effect") {
       const target = at ? at.trackId : current?.id;
-      if (!target) return setNotice(at ? `Drop ${item.name} on a track to add it there.` : `Select a track to add ${item.name} to.`);
+      if (!target) return setNotice(at ? t("Drop {name} on a track to add it there.", { name: item.name }) : t("Select a track to add {name} to.", { name: item.name }));
       const reply = await send({ type: "plugin.add", target, effect: item.effect, plugin: item.plugin });
       report(reply);
-      if (reply.ok) setNotice(`Added ${item.name} to ${project.tracks.find((t) => t.id === target)?.name ?? "the track"}.`);
+      if (reply.ok) setNotice(t("Added {name} to {track}.", { name: item.name, track: project.tracks.find((x) => x.id === target)?.name ?? "" }));
       return;
     }
     if (item.kind === "song") return switchSong({ type: "project.open", path: item.path });
@@ -242,7 +244,7 @@ export function App() {
       <Assistant open={assistantOpen} project={project} selection={selection} editorClip={editorClipId} onClose={() => setAssistantOpen(false)} />
 
       <footer className="status-bar">
-        <button type="button" className="status-device" onClick={openAudioSettings} title="Audio Settings (Ctrl+,)">
+        <button type="button" className="status-device" onClick={openAudioSettings} title={t("Audio Settings (Ctrl+,)")}>
           <span className="status-dot" data-ok={audio !== null} aria-hidden="true" />
           {describeAudio(audio)}
         </button>
@@ -251,18 +253,18 @@ export function App() {
         <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={project.tracks.some((t) => (t.kind === "instrument" || t.kind === "vocal") && t.live)} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
         <TempoOffer song={project.song} songBpm={project.bpm} clipIds={new Set(project.tracks.flatMap((t) => t.clips.map((c) => String(c.id))))} onNotice={setNotice} />
-        <span className="status-hint">Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move</span>
-        <button type="button" className="status-shortcuts" onClick={openShortcuts} title="Every keyboard shortcut (? or F1)">
-          All shortcuts
+        <span className="status-hint">{t("Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move")}</span>
+        <button type="button" className="status-shortcuts" onClick={openShortcuts} title={t("Every keyboard shortcut (? or F1)")}>
+          {t("All shortcuts")}
         </button>
       </footer>
 
       {project.recovery && !recoveryHandled && (
         <Dialog
-          title="Restore unsaved work?"
+          title={t("Restore unsaved work?")}
           actions={[
             {
-              label: "Discard",
+              label: t("Discard"),
               kind: "danger",
               onClick: async () => {
                 setRecoveryHandled(true);
@@ -270,7 +272,7 @@ export function App() {
               },
             },
             {
-              label: "Restore",
+              label: t("Restore"),
               kind: "primary",
               onClick: async () => {
                 setRecoveryHandled(true);
@@ -280,23 +282,26 @@ export function App() {
           ]}
         >
           <p>
-            {document.title} closed before “{project.recovery.name}” was saved. Your changes up to{" "}
-            {new Date(project.recovery.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} were kept.
+            {t("{app} closed before “{name}” was saved. Your changes up to {time} were kept.", {
+              app: document.title,
+              name: project.recovery.name,
+              time: new Date(project.recovery.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+            })}
           </p>
         </Dialog>
       )}
 
       {pending && (
         <Dialog
-          title={`Save changes to “${project.name}”?`}
+          title={t("Save changes to “{name}”?", { name: project.name })}
           onCancel={() => resolvePending("cancel")}
           actions={[
-            { label: "Cancel", onClick: () => resolvePending("cancel") },
-            { label: "Don't Save", kind: "danger", onClick: () => resolvePending("discard") },
-            { label: "Save", kind: "primary", onClick: () => resolvePending("save") },
+            { label: t("Cancel"), onClick: () => resolvePending("cancel") },
+            { label: t("Don't Save"), kind: "danger", onClick: () => resolvePending("discard") },
+            { label: t("Save"), kind: "primary", onClick: () => resolvePending("save") },
           ]}
         >
-          <p>Your changes will be lost if you don't save them.</p>
+          <p>{t("Your changes will be lost if you don't save them.")}</p>
         </Dialog>
       )}
 
@@ -348,10 +353,10 @@ export function App() {
 }
 
 function describeAudio(audio: AudioDeviceInfo | null) {
-  if (!audio) return "No audio output";
+  if (!audio) return t("No audio output");
   const rate = `${(audio.sampleRate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
   const device = audio.followsSystem ? `${audio.device} (${system.defaultDevice})` : audio.device;
-  return `${device} · ${rate} · ${audio.bufferSize} samples · ${audio.outputLatencyMs.toFixed(1)} ms latency`;
+  return t("{device} · {rate} · {samples} samples · {ms} ms latency", { device, rate, samples: audio.bufferSize, ms: audio.outputLatencyMs.toFixed(1) });
 }
 
 function useShortcuts(actions: Actions, selection: string[], setSelection: (ids: string[]) => void, keys: KeyOverrides) {

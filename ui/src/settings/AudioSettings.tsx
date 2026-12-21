@@ -7,6 +7,8 @@ import { EditingSettings } from "./EditingSettings";
 import { MidiSettings } from "./MidiSettings";
 import { ShortcutEditor } from "../keys/ShortcutEditor";
 import type { KeyOverrides } from "../keys/keymap";
+import { LanguageSettings } from "./LanguageSettings";
+import { t as text } from "../i18n/i18n";
 import { DRIVERS, system } from "./system";
 import "./settings.css";
 
@@ -14,12 +16,13 @@ const SYSTEM = "__system__";
 
 const kHz = (rate: number) => `${(rate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
 
-export type Tab = "audio" | "midi" | "editing" | "shortcuts";
+export type Tab = "audio" | "midi" | "editing" | "shortcuts" | "language";
 const TABS: { id: Tab; label: string }[] = [
   { id: "audio", label: "Audio" },
   { id: "midi", label: "MIDI" },
   { id: "editing", label: "Editing" },
   { id: "shortcuts", label: "Shortcuts" },
+  { id: "language", label: "Language" },
 ];
 
 type Props = {
@@ -95,7 +98,7 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
                 tabIndex={tab === t ? 0 : -1}
                 onClick={() => setTab(t)}
               >
-                {label}
+                {text(label)}
               </button>
             ))}
           </div>
@@ -103,6 +106,10 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
           {tab === "shortcuts" ? (
             <div className="settings-panel" role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts">
               <ShortcutEditor overrides={keys} onChange={onKeysChange} />
+            </div>
+          ) : tab === "language" ? (
+            <div className="settings-panel" role="tabpanel" id="settings-panel-language" aria-labelledby="settings-tab-language">
+              <LanguageSettings onError={setError} />
             </div>
           ) : tab === "editing" ? (
             <div className="settings-panel" role="tabpanel" id="settings-panel-editing" aria-labelledby="settings-tab-editing">

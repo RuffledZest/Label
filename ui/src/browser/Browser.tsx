@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { on, send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { BrowserListing, BrowserPlace, BrowserState, BrowserTab, EffectType, InstrumentPreset, KnownPlugin } from "../bridge/protocol";
 import { BROWSER_DRAG, effectRows, fileRows, instrumentRows, matches, nextRow, setDragged, type BrowserItem, type Row } from "./items";
 import "./browser.css";
@@ -151,8 +152,8 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
   const empty = emptyMessage({ tab, path, search, loading: tab === "files" && !!path && !listing && !error, error });
 
   return (
-    <aside className="browser" aria-label="Browser">
-      <div className="browser-tabs" role="tablist" aria-label="What to browse"
+    <aside className="browser" aria-label={t("Browser")}>
+      <div className="browser-tabs" role="tablist" aria-label={t("What to browse")}
         onKeyDown={(e) => {
           if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
           e.preventDefault();
@@ -161,19 +162,19 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
           go({ tab: next.id });
           document.getElementById(`${id}-${next.id}`)?.focus();
         }}>
-        {TABS.map((t) => (
-          <button key={t.id} id={`${id}-${t.id}`} type="button" role="tab" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1} aria-controls={`${id}-list`} onClick={() => tab !== t.id && go({ tab: t.id })}>
-            {t.label}
+        {TABS.map((x) => (
+          <button key={x.id} id={`${id}-${x.id}`} type="button" role="tab" aria-selected={tab === x.id} tabIndex={tab === x.id ? 0 : -1} aria-controls={`${id}-list`} onClick={() => tab !== x.id && go({ tab: x.id })}>
+            {t(x.label)}
           </button>
         ))}
-        <button type="button" className="icon-button browser-close" aria-label="Close the browser" title="Close the browser (B)" onClick={onClose}>
+        <button type="button" className="icon-button browser-close" aria-label={t("Close the browser")} title={t("Close the browser")} onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
       </div>
 
       <div className="browser-head">
         {tab === "files" && path && (
-          <button type="button" className="icon-button" aria-label="Up one folder" title="Up one folder (←)" onClick={up}>
+          <button type="button" className="icon-button" aria-label={t("Up one folder")} title={t("Up one folder (←)")} onClick={up}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
           </button>
         )}
@@ -196,29 +197,29 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
           }} />
       </div>
 
-      <RowList ref={list} id={`${id}-list`} rows={rows} at={at} label={TABS.find((t) => t.id === tab)!.label} playing={playing}
+      <RowList ref={list} id={`${id}-list`} rows={rows} at={at} label={t(TABS.find((x) => x.id === tab)!.label)} playing={playing}
         onKeyDown={onKeyDown} onChoose={choose} onOpen={open} onRemovePlace={removeFolder}
         onDrag={(item) => {
           if (playing) silence();
           setDragged(item);
         }}
         empty={empty} />
-      {listing?.truncated && tab === "files" && <p className="browser-note">This folder has more files than fit here: only the first 5,000 were read.</p>}
+      {listing?.truncated && tab === "files" && <p className="browser-note">{t("This folder has more files than fit here: only the first 5,000 were read.")}</p>}
 
       {tab === "files" && (
         <div className="browser-foot">
           {!path ? (
-            <button type="button" className="text-button" onClick={addFolder}>Add Folder…</button>
+            <button type="button" className="text-button" onClick={addFolder}>{t("Add Folder…")}</button>
           ) : (
             <>
               <button type="button" className="icon-button" disabled={chosenFile?.kind !== "audio"} aria-pressed={!!playing}
-                aria-label={playing ? "Stop listening" : "Listen to the chosen file"} title={playing ? "Stop listening" : "Listen to the chosen file"}
+                aria-label={playing ? t("Stop listening") : t("Listen to the chosen file")} title={playing ? t("Stop listening") : t("Listen to the chosen file")}
                 onClick={() => (playing ? silence() : chosenFile && listen(chosenFile))}>
                 <svg viewBox="0 0 16 16" aria-hidden="true">{playing ? <rect x="4" y="4" width="8" height="8" rx="1" /> : <path d="M5 3l8 5-8 5z" />}</svg>
               </button>
-              <label className="browser-auto" title="Play each audio file as you choose it">
+              <label className="browser-auto" title={t("Play each audio file as you choose it")}>
                 <input type="checkbox" checked={autoPreview} onChange={(e) => onState({ autoPreview: e.target.checked })} />
-                Play when chosen
+                {t("Play when chosen")}
               </label>
             </>
           )}
@@ -230,14 +231,14 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
 
 /** The search box says where it looks: in Files, the open folder's name. */
 const searchHint = (tab: BrowserTab, folder: string | null) =>
-  tab === "instruments" ? "Search instruments" : tab === "effects" ? "Search effects" : folder ? `Search ${folder}` : "Search folders";
+  tab === "instruments" ? t("Search instruments") : tab === "effects" ? t("Search effects") : folder ? t("Search {folder}", { folder }) : t("Search folders");
 
 function emptyMessage({ tab, path, search, loading, error }: { tab: BrowserTab; path: string | null; search: string; loading: boolean; error: string | null }) {
   if (tab === "files" && error) return error;
-  if (loading) return "Reading the folder…";
-  if (search) return `Nothing here matches “${search}”.`;
-  if (tab === "files" && path) return "No audio, MIDI, UST, USTX or songs in this folder.";
-  return "Nothing here yet.";
+  if (loading) return t("Reading the folder…");
+  if (search) return t("Nothing here matches “{search}”.", { search });
+  if (tab === "files" && path) return t("No audio, MIDI, UST, USTX or songs in this folder.");
+  return t("Nothing here yet.");
 }
 
 /** The rows, of which only those on screen are drawn (a sample folder can hold thousands). */
@@ -276,7 +277,7 @@ function RowList({ ref, id, rows, at, label, playing, empty, onKeyDown, onChoose
         {rows.slice(first, last).map((row, k) => {
           const i = first + k;
           const place = { top: i * ROW_HEIGHT, height: ROW_HEIGHT };
-          if (row.row === "heading") return <div key={i} className="browser-heading" role="presentation" style={place}>{row.text}</div>;
+          if (row.row === "heading") return <div key={i} className="browser-heading" role="presentation" style={place}>{t(row.text)}</div>;
           const item = row.row === "item" ? row.item : null;
           const name = row.row === "place" ? row.place.name : row.row === "folder" ? row.folder.name : row.item.name;
           const full = row.row === "place" ? row.place.path : row.row === "folder" ? row.folder.path : item?.type === "file" ? item.path : name;
@@ -297,7 +298,7 @@ function RowList({ ref, id, rows, at, label, playing, empty, onKeyDown, onChoose
               <span className="browser-name">{name}</span>
               {row.row === "item" && row.detail && <span className="browser-detail">{row.detail}</span>}
               {row.row === "place" && row.place.added && (
-                <button type="button" className="browser-remove" tabIndex={-1} aria-label={`Take ${name} off this list (the folder stays)`} title="Take off this list (the folder stays)"
+                <button type="button" className="browser-remove" tabIndex={-1} aria-label={t("Take {name} off this list (the folder stays)", { name })} title={t("Take off this list (the folder stays)")}
                   onClick={(e) => {
                     e.stopPropagation();
                     onRemovePlace(row.place);
