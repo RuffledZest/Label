@@ -17,6 +17,7 @@ type Props = {
   keys: KeyOverrides;
   hasSelection: boolean;
   mixerOpen: boolean;
+  browserOpen: boolean;
   assistantOpen: boolean;
   onToggleAssistant: () => void;
 };
@@ -24,7 +25,7 @@ type Props = {
 /** The time signatures offered: the common ones, in the order musicians reach for them. */
 const timeSignatures: [number, number][] = [[4, 4], [3, 4], [2, 4], [6, 8], [5, 4], [7, 8], [12, 8], [9, 8], [2, 2]];
 
-export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, assistantOpen, onToggleAssistant }: Props) {
+export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, browserOpen, assistantOpen, onToggleAssistant }: Props) {
   /** A command's first key now ("" when it has none). */
   const key = (id: CommandId) => keysFor(id, keys)[0] ?? "";
   const playing = useIsPlaying();
@@ -34,6 +35,10 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
 
   return (
     <header className="transport-bar" ref={bar}>
+      {/* On the left, where the panel comes in. */}
+      <IconButton label={`Browser: files, instruments and effects (${key("toggleBrowser")})`} pressed={browserOpen} className="toggle-button browser-button" onClick={actions.toggleBrowser}>
+        <path d="M2.5 3.5h11v9h-11zM6.5 3.5v9" />
+      </IconButton>
       <nav className="menus" aria-label="Menus">
         <Menu
           label="File"

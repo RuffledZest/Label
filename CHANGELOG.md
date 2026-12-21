@@ -2,6 +2,11 @@
 
 ## Next release (not yet released)
 
+- **A browser in the window** (B, or the button at the left of the transport bar): files,
+  instruments and effects in a panel on the left. Go through your folders (Music, Documents,
+  Desktop, Downloads and any you add), hear an audio file by choosing it, and drag it onto the
+  song, or press Enter to add it at the playhead. Instruments and effects, Label's own and your
+  plugins, are listed by maker with a search; drag an effect onto a track to add it there.
 - **The toolbars fit the window**: at its first size the window cut off the Save button, and
   narrower ones hid Import, Assistant and Mixer too. The transport bar now closes up, then shows
   those buttons as icons, down to the narrowest window. Tune All and Flatten Drift in the pitch

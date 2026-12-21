@@ -27,6 +27,15 @@ export const placeShortcuts: ShortcutGroup[] = [
     ],
   },
   {
+    title: "Browser",
+    items: [
+      { keys: "↑ / ↓", what: "Choose the previous / next one (audio files play)" },
+      { keys: "→ or Enter / ←", what: "Open a folder / go up one" },
+      { keys: "Enter or double-click", what: "Add a file at the playhead, an instrument as a track, an effect to the current track" },
+      { keys: "Drag", what: "Add it where you drop it" },
+    ],
+  },
+  {
     title: "Piano roll and Vocal Editor",
     items: [
       { keys: "Click / drag", what: "Add a note / move notes" },

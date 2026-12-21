@@ -44,6 +44,7 @@ export const keyCommands = [
   { id: "nextMarker", group: "Timeline", label: "Go to the next marker", keys: ["."] },
   // Windows and panels
   { id: "toggleMixer", group: "Windows and panels", label: "Mixer", keys: ["X"] },
+  { id: "toggleBrowser", group: "Windows and panels", label: "Browser (files, instruments, effects)", keys: ["B"] },
   { id: "toggleAutomation", group: "Windows and panels", label: "Show or hide automation lanes", keys: ["A"] },
   { id: "shortcuts", group: "Windows and panels", label: "Keyboard shortcuts", keys: ["?", "F1"] },
   // The piano roll and Vocal Editor (their keys act on notes while one is open)

@@ -66,9 +66,12 @@ dd {
 /* ── Shell ─────────────────────────────────────────────── */
 
 .shell {
+  --browser-width: 0px;
+  --assistant-width: 0px;
   display: grid;
-  /* Never wider than the window, whatever a row's content would like. */
-  grid-template-columns: minmax(0, 1fr);
+  /* The browser, the song and its editors, the assistant: a closed panel's column is 0. Never
+     wider than the window, whatever a row's content would like. */
+  grid-template-columns: var(--browser-width) minmax(0, 1fr) var(--assistant-width);
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
 }
@@ -93,27 +96,40 @@ dd {
   overflow: hidden;
 }
 
-/* With the assistant open, it takes a column on the right, between the transport bar and the
-   status bar; everything else stays in the first column. */
+/* The panels take a column at each side, between the transport bar and the status bar; the rest
+   of the song's window stays in the middle one. */
+.shell[data-browser="true"] {
+  --browser-width: clamp(14rem, 20vw, 18rem);
+}
+
 .shell[data-assistant="true"] {
-  grid-template-columns: minmax(0, 1fr) clamp(18rem, 26vw, 24rem);
+  --assistant-width: clamp(18rem, 26vw, 24rem);
 }
 
-.shell[data-assistant="true"] > * {
-  grid-column: 1;
+.shell > * {
+  grid-column: 2;
 }
 
-.shell[data-assistant="true"] > .transport-bar,
-.shell[data-assistant="true"] > .status-bar {
+.shell > .transport-bar,
+.shell > .status-bar {
   grid-column: 1 / -1;
 }
 
-.shell[data-assistant="true"] > .assistant {
-  grid-column: 2;
+.shell > .browser,
+.shell > .assistant {
   grid-row: 2 / -2;
 }
 
+.shell > .browser {
+  grid-column: 1;
+}
+
+.shell > .assistant {
+  grid-column: 3;
+}
+
 .shell-message {
+  grid-template: none;
   place-items: center;
   padding: 2rem;
   color: var(--text-muted);

@@ -22,6 +22,7 @@ import {
 } from "./layout";
 import { AutomationHeader, AutomationLane, masterOwner } from "../automation/AutomationLane";
 import { EmptySong } from "./EmptySong";
+import { BROWSER_DRAG, draggedItem, type BrowserItem } from "../browser/items";
 import { refreshTrackTemplates, useTrackTemplates } from "../templates/trackTemplates";
 import { TrackTemplatesDialog } from "../templates/TrackTemplatesDialog";
 import { Playhead } from "./Playhead";
@@ -54,6 +55,8 @@ type Props = {
   onOpenEditor: (clipId: string) => void;
   onImport: () => void;
   onOpenSong: () => void;
+  /** Something dragged from the browser panel was dropped here (no track: below the last one). */
+  onDropItem: (item: BrowserItem, at: { trackId?: string; time: number }) => void;
   /** Starts a new song from a template (the empty song's template chips). */
   onStartFromTemplate: (id: string) => void;
 };
@@ -65,7 +68,7 @@ type Marquee = { x0: number; y0: number; x1: number; y1: number; base: string[];
 
 const MAGNET_PX = 10; // a dragged edge this close to another clip's edge sticks to it
 
-export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong, onStartFromTemplate }: Props) {
+export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong, onDropItem, onStartFromTemplate }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const trackTemplates = useTrackTemplates();
   const [trackTemplatesOpen, setTrackTemplatesOpen] = useState(false);
@@ -396,7 +399,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     return ids;
   };
 
-  // ---- Drag and drop from Explorer -------------------------------------------------
+  // ---- Drag and drop, from Explorer and from the browser panel -------------------------------------------------
   const dropTargetFrom = (e: React.DragEvent): DropTarget => {
     const el = scroller.current!;
     const rect = el.getBoundingClientRect();
@@ -406,6 +409,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     return { trackIndex, time: e.altKey ? Math.max(0, x / pxPerSecond) : snap(x / pxPerSecond, step) };
   };
 
+  const fromBrowser = (e: React.DragEvent) => (e.dataTransfer.types.includes(BROWSER_DRAG) ? draggedItem() : null);
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
 
   // The master's open lanes, under the tracks.
@@ -418,21 +422,25 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
       ref={scroller}
       className="arrange"
       onDragOver={(e) => {
-        if (!hasFiles(e)) return;
+        const item = fromBrowser(e);
+        if (!hasFiles(e) && !item) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "copy";
-        const target = dropTargetFrom(e);
+        // An instrument makes its own track, wherever it's dropped.
+        const target = item?.type === "instrument" ? { trackIndex: tracks.length, time: 0 } : dropTargetFrom(e);
         setDrop((d) => (d && d.trackIndex === target.trackIndex && d.time === target.time ? d : target));
       }}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null);
       }}
       onDrop={(e) => {
-        if (!hasFiles(e)) return;
+        const item = fromBrowser(e);
+        if (!hasFiles(e) && !item) return;
         e.preventDefault();
         const target = dropTargetFrom(e);
         setDrop(null);
         const trackId = tracks[target.trackIndex]?.id; // below the last track: new tracks
+        if (item) return onDropItem(item, { trackId, time: target.time });
         if (!sendDroppedFiles(e.dataTransfer.files, { trackId, time: target.time }))
           onNotice("Drag and drop works in the app window. Use Import instead.");
       }}
@@ -785,7 +793,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
         <div className="arrange-overlay">
           {tracks.length > 0 && <PastEnd end={project.end} pxPerSecond={pxPerSecond} width={contentWidth} />}
           <RangeShade range={project.range} loop={project.loop} punch={project.punch} pxPerSecond={pxPerSecond} />
-          {drop && <div className="drop-line" style={{ transform: `translateX(${drop.time * pxPerSecond}px)` }} />}
+          {drop && draggedItem()?.type !== "instrument" && draggedItem()?.type !== "effect" && <div className="drop-line" style={{ transform: `translateX(${drop.time * pxPerSecond}px)` }} />}
           <Playhead pxPerSecond={pxPerSecond} scroller={scroller} headerWidth={HEADER_WIDTH} />
         </div>
       </div>

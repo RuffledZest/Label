@@ -25,6 +25,7 @@ export const debugEnv = {
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
   LABEL_PLUGIN_CDP_PORT: String(pluginPort),
   LABEL_REFRESH_CHECK_FILE: refreshCheckFile,
+  LABEL_FORGET_PANELS: "1", // the browser starts closed, and how a test leaves it isn't saved
   ...(useHook ? { LABEL_TEST_DRIVER: `ws://127.0.0.1:${hookPort}` } : {}),
 };
 /** debugEnv without the refresh check, for timing (the check describes every track twice). */

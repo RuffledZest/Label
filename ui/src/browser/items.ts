@@ -1,0 +1,81 @@
+import type { BrowserFile, BrowserFolder, BrowserPlace, KnownPlugin, EffectType, InstrumentPreset } from "../bridge/protocol";
+
+/** What the browser hands over when something in it is dragged onto the song or added. */
+export type BrowserItem =
+  | { type: "file"; kind: BrowserFile["kind"]; path: string; name: string }
+  | { type: "instrument"; name: string; preset?: string; plugin?: string }
+  | { type: "effect"; name: string; effect?: string; plugin?: string };
+
+/** The drag's own data type, so the timeline knows a browser drag from files out of Explorer. */
+export const BROWSER_DRAG = "application/x-label-browser-item";
+
+// A page may not read a drag's data until it is dropped, and the timeline has to know what is over
+// it (an effect needs a track, a file a time): the item being dragged is kept here meanwhile.
+let dragged: BrowserItem | null = null;
+export const setDragged = (item: BrowserItem | null) => void (dragged = item);
+export const draggedItem = () => dragged;
+
+/** A row of the panel's list. */
+export type Row =
+  | { row: "place"; place: BrowserPlace }
+  | { row: "folder"; folder: BrowserFolder }
+  | { row: "item"; item: BrowserItem; detail: string }
+  | { row: "heading"; text: string };
+
+export const isChoosable = (row: Row) => row.row !== "heading";
+
+/** Whether every word of the search is in `text`, in any order and case. */
+export function matches(text: string, search: string): boolean {
+  const lower = text.toLocaleLowerCase();
+  return search.toLocaleLowerCase().split(/\s+/).every((word) => lower.includes(word));
+}
+
+/** A file's size as Explorer would say it: "812 KB", "4.2 MB". */
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  const mb = bytes / (1024 * 1024);
+  return mb < 1024 ? `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`;
+}
+
+/** An open folder's rows: its folders, then its files. */
+export function fileRows(folders: BrowserFolder[], files: BrowserFile[], search: string): Row[] {
+  return [
+    ...folders.filter((f) => matches(f.name, search)).map((folder): Row => ({ row: "folder", folder })),
+    ...files
+      .filter((f) => matches(f.name, search))
+      .map((f): Row => ({ row: "item", item: { type: "file", kind: f.kind, path: f.path, name: f.name }, detail: f.kind === "song" ? "Song" : formatSize(f.bytes) })),
+  ];
+}
+
+/** Label's own sounds or effects first, then the plugins, each under its maker. */
+function withPlugins(own: Row[], plugins: KnownPlugin[], search: string, item: (p: KnownPlugin) => BrowserItem): Row[] {
+  const rows: Row[] = own.length ? [{ row: "heading", text: "Label" }, ...own] : [];
+  const makers = new Map<string, KnownPlugin[]>();
+  for (const p of plugins)
+    if (matches(`${p.name} ${p.vendor}`, search)) makers.set(p.vendor || "Other", [...(makers.get(p.vendor || "Other") ?? []), p]);
+  for (const maker of [...makers.keys()].sort((a, b) => a.localeCompare(b)))
+    rows.push(
+      { row: "heading", text: maker },
+      ...makers.get(maker)!.sort((a, b) => a.name.localeCompare(b.name)).map((p): Row => ({ row: "item", item: item(p), detail: p.format })),
+    );
+  return rows;
+}
+
+export function instrumentRows(presets: InstrumentPreset[], plugins: KnownPlugin[], search: string): Row[] {
+  const own = presets.filter((p) => matches(p.name, search)).map((p): Row => ({ row: "item", item: { type: "instrument", name: p.name, preset: p.id }, detail: "" }));
+  return withPlugins(own, plugins, search, (p) => ({ type: "instrument", name: p.name, plugin: p.id }));
+}
+
+export function effectRows(effects: EffectType[], plugins: KnownPlugin[], search: string): Row[] {
+  const own = effects.filter((e) => matches(e.name, search)).map((e): Row => ({ row: "item", item: { type: "effect", name: e.name, effect: e.id }, detail: "" }));
+  return withPlugins(own, plugins, search, (p) => ({ type: "effect", name: p.name, plugin: p.id }));
+}
+
+/** The row a key moves to from `at` (-1: none yet): headings are passed over; null when it can't move. */
+export function nextRow(rows: Row[], at: number, key: "up" | "down" | "first" | "last"): number | null {
+  const step = key === "up" || key === "last" ? -1 : 1;
+  let i = key === "first" ? 0 : key === "last" ? rows.length - 1 : at < 0 ? (step > 0 ? 0 : rows.length - 1) : at + step;
+  while (i >= 0 && i < rows.length && !isChoosable(rows[i])) i += step;
+  return i >= 0 && i < rows.length ? i : null;
+}

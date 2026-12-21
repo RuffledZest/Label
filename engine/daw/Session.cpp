@@ -11,6 +11,7 @@
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
 #include "daw/Bounce.h"
+#include "daw/Browser.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
 #include "daw/ClipStretch.h"
@@ -137,6 +138,8 @@ namespace
 
     juce::String idOf (const te::EditItem& item)    { return item.itemID.toString(); }
 
+    bool forgetsPanels()    { return juce::SystemStats::getEnvironmentVariable ("LABEL_FORGET_PANELS", {}).isNotEmpty(); }
+
     juce::Array<juce::File> filesFrom (const juce::var& paths)
     {
         juce::Array<juce::File> files;
@@ -173,8 +176,11 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     : daw (d),
       emit (std::move (e)),
       emitJson (std::move (j)),
-      peaks (d.getEngine().getAudioFileFormatManager().readFormatManager)
+      peaks (d.getEngine().getAudioFileFormatManager().readFormatManager),
+      preview (d.getDeviceManager(), d.getEngine().getAudioFileFormatManager().readFormatManager)
 {
+    preview.onEnded = [this] { emit ("browser.previewEnded", object ({})); };
+
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
 
@@ -289,6 +295,8 @@ Session::~Session()
     tempoThread.removeAllJobs (true, -1);
     transientThread.removeAllJobs (true, -1);
     pitchThread.removeAllJobs (true, -1);
+    ++*listGeneration;                         // a listing stops at its next entry
+    browserThread.removeAllJobs (true, -1);
     stopTimer();
     cancelPendingUpdate();
 
@@ -1508,6 +1516,92 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         daw.getSettings().setValue ("keyBindings", juce::JSON::toString (c["bindings"], true));
         daw.getSettings().saveIfNeeded();
+        return reply (ok());
+    }
+
+    // ---- The browser panel (daw/Browser, daw/FilePreview) ----------------------
+    // What the panel remembers (open, tab, folder) is the UI's: kept here as it sends it.
+    if (type == "browser.get")
+    {
+        // The e2e tests set LABEL_FORGET_PANELS: they start with the panel closed, and leave how
+        // the user has it alone.
+        const auto state = forgetsPanels() ? juce::var() : juce::JSON::parse (daw.getSettings().getValue ("browserState", "{}"));
+        return reply (ok ({ { "places", describePlaces() }, { "state", state.isObject() ? state : juce::var (new juce::DynamicObject()) } }));
+    }
+
+    if (type == "browser.setState")
+    {
+        if (! c["state"].isObject())
+            return reply (fail ("The browser's state is an object."));
+
+        if (forgetsPanels())
+            return reply (ok());
+
+        daw.getSettings().setValue ("browserState", juce::JSON::toString (c["state"], true));
+        daw.getSettings().saveIfNeeded();
+        return reply (ok());
+    }
+
+    if (type == "browser.list")
+        return listFolder (c["path"].toString(), std::move (reply));
+
+    if (type == "browser.addFolder")
+    {
+        if (const auto path = c["path"].toString(); path.isNotEmpty())
+        {
+            if (! juce::File::isAbsolutePath (path) || ! juce::File (path).isDirectory())
+                return reply (fail ("There's no folder at " + path + "."));
+
+            addBrowserFolder (juce::File (path));
+            return reply (ok ({ { "places", describePlaces() }, { "path", juce::File (path).getFullPathName() } }));
+        }
+
+        chooser = std::make_unique<juce::FileChooser> ("Add a folder to the browser", juce::File::getSpecialLocation (juce::File::userMusicDirectory));
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                              [this, reply] (const juce::FileChooser& fc)
+        {
+            const auto folder = fc.getResult();
+
+            if (folder == juce::File())
+                return reply (ok ({ { "cancelled", true } }));
+
+            addBrowserFolder (folder);
+            reply (ok ({ { "places", describePlaces() }, { "path", folder.getFullPathName() } }));
+        });
+        return;
+    }
+
+    // Only takes it off the browser's list; the folder and its files stay.
+    if (type == "browser.removeFolder")
+    {
+        auto added = juce::StringArray::fromLines (daw.getSettings().getValue ("browserFolders"));
+        added.removeString (c["path"].toString());
+        daw.getSettings().setValue ("browserFolders", added.joinIntoString ("\n"));
+        daw.getSettings().saveIfNeeded();
+        return reply (ok ({ { "places", describePlaces() } }));
+    }
+
+    if (type == "browser.preview")
+    {
+        const auto path = c["path"].toString();
+
+        if (! juce::File::isAbsolutePath (path) || ! juce::File (path).existsAsFile())
+            return reply (fail ("That file isn't there any more."));
+
+        if (project != nullptr && project->getEdit().getTransport().isRecording())
+            return reply (fail ("Previews are off while recording."));
+
+        // Another preview or a stop before this one starts: it never does, and its reply is lost
+        // (the panel only waits for the latest).
+        return preview.play (juce::File (path), [reply] (juce::Result result, double length)
+        {
+            reply (result.wasOk() ? ok ({ { "seconds", length } }) : fail (result.getErrorMessage()));
+        });
+    }
+
+    if (type == "browser.stopPreview")
+    {
+        preview.stop();
         return reply (ok());
     }
 
@@ -4802,6 +4896,63 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
 
                         reply (ok ({ { "path", file.getFullPathName() }, { "files", files } }));
                     });
+}
+
+juce::var Session::describePlaces()
+{
+    juce::Array<juce::var> list;
+    for (const auto& p : browser::places (juce::StringArray::fromLines (daw.getSettings().getValue ("browserFolders"))))
+        list.add (object ({ { "name", p.name }, { "path", p.path }, { "added", p.added } }));
+    return list;
+}
+
+void Session::addBrowserFolder (const juce::File& folder)
+{
+    auto added = juce::StringArray::fromLines (daw.getSettings().getValue ("browserFolders"));
+    added.removeEmptyStrings();
+    added.addIfNotAlreadyThere (folder.getFullPathName());
+    daw.getSettings().setValue ("browserFolders", added.joinIntoString ("\n"));
+    daw.getSettings().saveIfNeeded();
+}
+
+void Session::listFolder (const juce::String& path, Reply reply)
+{
+    if (! juce::File::isAbsolutePath (path))
+        return reply (fail ("There's no folder to show."));
+
+    const auto mine = ++*listGeneration;
+    const auto audioFiles = daw.getEngine().getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats();
+
+    // The thread's own copies of the texts (CLAUDE.md, "Threads and JUCE").
+    browserThread.addJob ([alive = alive, generation = listGeneration, mine, reply,
+                           path = juce::String::fromUTF8 (path.toRawUTF8()), audioFiles = juce::String::fromUTF8 (audioFiles.toRawUTF8())]
+    {
+        juce::StringArray endings;
+        endings.addTokens (audioFiles.toLowerCase().removeCharacters ("*"), ";", {});
+
+        const juce::File folder (path);
+        auto listing = browser::list (folder, [&] (const juce::File& f) { return endings.contains (f.getFileExtension().toLowerCase()); },
+                                      [&] { return generation->load() != mine; });
+        const auto parent = folder.getParentDirectory();
+        const auto parentPath = parent == folder ? juce::String() : parent.getFullPathName();
+
+        juce::MessageManager::callAsync ([alive, reply, listing = std::move (listing), path, parentPath]
+        {
+            if (! *alive)
+                return;
+
+            if (! listing.found)
+                return reply (fail ("This folder can't be opened. It may have moved, or its drive isn't connected.", "missing"));
+
+            juce::Array<juce::var> folders, files;
+            for (const auto& f : listing.folders)
+                folders.add (object ({ { "name", f.name }, { "path", f.path } }));
+            for (const auto& f : listing.files)
+                files.add (object ({ { "name", f.name }, { "path", f.path }, { "kind", browser::nameOf (f.kind) }, { "bytes", f.bytes } }));
+
+            reply (ok ({ { "path", path }, { "parent", parentPath }, { "folders", folders }, { "files", files }, { "truncated", listing.truncated } }));
+        });
+    });
 }
 
 void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition start, Reply reply)

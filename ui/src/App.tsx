@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
 import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
+import { Browser } from "./browser/Browser";
+import { useBrowser } from "./browser/useBrowser";
+import type { BrowserItem } from "./browser/items";
 import { Assistant } from "./assistant/Assistant";
 import { Dialog, Notice } from "./components/Dialog";
 import { AudioSettings, type Tab as SettingsTab } from "./settings/AudioSettings";
@@ -31,6 +34,7 @@ import { TempoOffer } from "./arrange/TempoOffer";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { songVoices } from "./vocal/voices";
 import { visibleTracks } from "./arrange/trackOrder";
+import { onePerPlugin } from "./settings/pluginName";
 
 type Pending = { kind: "switch"; command: SwitchCommand } | { kind: "quit" };
 
@@ -50,6 +54,7 @@ export function App() {
   const openExport = useCallback(() => setExportOpen(true), []);
   const [editorClipId, setEditorClipId] = useState<string | null>(null);
   const [mixerOpen, setMixerOpen] = useState(false);
+  const browser = useBrowser();
   const [assistantOpen, setAssistantOpen] = useState(false);
   /** The note editor fills the window (the arrangement hides). Remembered while the app runs. */
   const [editorExpanded, setEditorExpanded] = useState(false);
@@ -108,7 +113,7 @@ export function App() {
     setSettingsTab("midi");
     setSettingsOpen(true);
   }, []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, openPlugins, openShortcuts, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, toggleMusicalTyping });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, openPlugins, openShortcuts, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -158,6 +163,24 @@ export function App() {
 
   if (!project) return <div className="shell" />;
 
+  /** Adds something from the browser: where it was dropped, or (without `at`) a file at the playhead
+      and an effect on the current track. */
+  const addItem = async (item: BrowserItem, at?: { trackId?: string; time: number }) => {
+    if (item.type === "instrument") return report(await send({ type: "track.add", kind: "instrument", preset: item.preset, plugin: item.plugin }));
+    const current = project.tracks.find((t) => t.id === currentTrack);
+    if (item.type === "effect") {
+      const target = at ? at.trackId : current?.id;
+      if (!target) return setNotice(at ? `Drop ${item.name} on a track to add it there.` : `Select a track to add ${item.name} to.`);
+      const reply = await send({ type: "plugin.add", target, effect: item.effect, plugin: item.plugin });
+      report(reply);
+      if (reply.ok) setNotice(`Added ${item.name} to ${project.tracks.find((t) => t.id === target)?.name ?? "the track"}.`);
+      return;
+    }
+    if (item.kind === "song") return switchSong({ type: "project.open", path: item.path });
+    const trackId = at ? at.trackId : current?.kind === "audio" ? current.id : undefined;
+    report(await send({ type: "project.import", paths: [item.path], trackId, start: at?.time }));
+  };
+
   const resolvePending = async (choice: "save" | "discard" | "cancel") => {
     const p = pending;
     setPending(null);
@@ -176,8 +199,8 @@ export function App() {
   };
 
   return (
-    <div className="shell" data-editor={editorClipId !== null || mixerOpen} data-mixer={mixerOpen && editorClipId === null} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen}>
-      <TransportBar project={project} actions={actions} keys={keyBindings.overrides} hasSelection={selection.length > 0} mixerOpen={mixerOpen}
+    <div className="shell" data-editor={editorClipId !== null || mixerOpen} data-mixer={mixerOpen && editorClipId === null} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen} data-browser={browser.state.open}>
+      <TransportBar project={project} actions={actions} keys={keyBindings.overrides} hasSelection={selection.length > 0} mixerOpen={mixerOpen} browserOpen={browser.state.open}
         assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((a) => !a)} />
 
       <Arrange project={project} selection={selection} onSelect={setSelection} currentTrack={currentTrack} onChooseTrack={chooseTrack}
@@ -185,6 +208,7 @@ export function App() {
         instrumentPlugins={knownPlugins.filter((p) => p.instrument)}
         onImport={actions.importAudio}
         onOpenSong={actions.open}
+        onDropItem={(item, at) => void addItem(item, at)}
         onStartFromTemplate={actions.startFromTemplate}
         onOpenEditor={(id) => {
           setSelection([id]);
@@ -192,6 +216,11 @@ export function App() {
           setEditorClipId(id);
         }}
       />
+
+      {browser.state.open && (
+        <Browser places={browser.places} onPlaces={browser.setPlaces} state={browser.state} onState={browser.change} presets={presets} effects={effectTypes}
+          plugins={onePerPlugin(knownPlugins)} onAdd={(item) => void addItem(item)} onClose={browser.toggle} onNotice={setNotice} />
+      )}
 
       {editorClipId &&
         (project.tracks.some((t) => t.clips.some((c) => c.id === editorClipId && c.kind === "audio")) ? (
@@ -339,7 +368,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       selectAll: actions.selectAll, deselect: () => ref.current.setSelection([]), split: actions.split, cut: actions.cut, copy: actions.copy,
       paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, zoomToFit: () => requestZoom("fit"),
       addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
-      toggleMixer: actions.toggleMixer, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
+      toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
     };
 
     const onKey = (e: KeyboardEvent) => {

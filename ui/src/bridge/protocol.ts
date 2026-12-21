@@ -280,6 +280,21 @@ export type Command =
   | { type: "plugin.reload"; id: Id }
   /** The "Run inside Label" switch (faster, no crash protection), for every copy of this plugin. */
   | { type: "plugin.setInside"; id: Id; inside: boolean }
+  // The browser panel: files to listen to and add (instruments and effects come from app.info and plugins.list)
+  /** The folders it starts from, and the panel as it was left. */
+  | { type: "browser.get" }
+  /** Keeps how the panel was left, with the app's settings (not the song's). */
+  | { type: "browser.setState"; state: BrowserState }
+  /** One folder's contents: its folders and the files Label can use. Code "missing" when it can't be opened. */
+  | { type: "browser.list"; path: string }
+  /** Adds a folder to the places: path, or (without) one the user picks. */
+  | { type: "browser.addFolder"; path?: string }
+  /** Takes an added folder off the places (the folder and its files stay). */
+  | { type: "browser.removeFolder"; path: string }
+  /** Plays an audio file before it's in the song (its first minute), instead of any other. No reply
+      comes if another preview or a stop is asked for before it starts. */
+  | { type: "browser.preview"; path: string }
+  | { type: "browser.stopPreview" }
   // Third-party plugins (VST3)
   | { type: "plugins.list" }
   /** Scans the system plugin folders plus the user's; replies when finished. retrySkipped:
@@ -680,6 +695,17 @@ export type KnownPlugin = { id: string; name: string; vendor: string; instrument
     is empty when it was skipped in an earlier run of Label. */
 export type SkippedPlugin = { file: string; name: string; reason: string };
 
+/** A folder the browser starts from; added: by the user (so it can be taken off). */
+export type BrowserPlace = { name: string; path: string; added: boolean };
+export type BrowserFolder = { name: string; path: string };
+/** audio: becomes a clip. score: a MIDI, UST or USTX file, becomes tracks. song: a Label song, opens. */
+export type BrowserFile = { name: string; path: string; kind: "audio" | "score" | "song"; bytes: number };
+/** truncated: the folder has more entries than are listed. parent is "" at the top of a drive. */
+export type BrowserListing = { path: string; parent: string; folders: BrowserFolder[]; files: BrowserFile[]; truncated: boolean };
+export type BrowserTab = "files" | "instruments" | "effects";
+/** path: the folder open in Files (null: the places). */
+export type BrowserState = { open: boolean; tab: BrowserTab; path: string | null; autoPreview: boolean };
+
 export type EffectType = { id: string; name: string };
 
 export type InstrumentPreset = { id: string; name: string };
@@ -1026,6 +1052,11 @@ export type Replies = {
   "plugin.move": { id: Id };
   "plugin.presets": { presets: string[] };
   "plugin.compare": { compare: "A" | "B" };
+  "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
+  "browser.list": BrowserListing;
+  "browser.addFolder": { places?: BrowserPlace[]; path?: string; cancelled?: boolean };
+  "browser.removeFolder": { places: BrowserPlace[] };
+  "browser.preview": { seconds: number };
   "plugins.list": { plugins: KnownPlugin[]; scanning: boolean; skipped: SkippedPlugin[] };
   "plugins.scan": { count: number; plugins: KnownPlugin[]; skipped: SkippedPlugin[]; newlySkipped: SkippedPlugin[] };
   "plugins.addFolder": { folder?: string; cancelled?: boolean };
@@ -1086,6 +1117,8 @@ export type Events = {
   "app.quitRequested": Record<string, never>;
   /** Something worth telling the user that isn't a reply to a command (e.g. a drop that failed). */
   "app.notice": { message: string };
+  /** A file played from the browser came to its end (not when it was stopped). */
+  "browser.previewEnded": Record<string, never>;
   /** The first audio file put into an empty song sounds like `bpm` (the song is at `songBpm`). */
   "tempo.offer": { clipId: Id; name: string; bpm: number; songBpm: number; song: number };
   /** The Label Vocal plugin's part, voice or rendering changed. */
