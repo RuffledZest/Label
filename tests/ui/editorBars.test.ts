@@ -72,3 +72,10 @@ test("a clip grows to the end of the song bar its last note is in", () => {
   assert.equal(barEndAfter(changes, 0, 15), 19, "inside the 5/4 bar");
   assert.equal(barEndAfter(plain, 0, 8 + 1e-9), 8, "float noise on a bar line");
 });
+
+test("a note before the song starts grows its clip to the song's start", () => {
+  // Content starts 2 beats before the song: clip beat 1 is song beat -1, so the end is clip beat 2.
+  assert.equal(barEndAfter(plain, -2, 1), 2);
+  assert.equal(barEndAfter(plain, -2, 2), 2, "the song's start is a bar line");
+  assert.equal(barEndAfter(plain, -2, 3), 6, "past it, the next bar line as usual");
+});
