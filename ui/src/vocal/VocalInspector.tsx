@@ -97,7 +97,7 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
             ))}
           </div>
           {track.vocal?.language === "en" && (
-            <span className="pr-slider-hint">One word per note; “+” notes carry its further syllables. Sung with the voice's Japanese sounds.</span>
+            <span className="pr-slider-hint">One word per note; “+” notes carry its further syllables. An English voice (an ARPAsing UTAU voicebank or an English DiffSinger voice) sings its own English sounds; a Japanese voicebank uses its Japanese ones.</span>
           )}
         </div>
         <StrengthSlider trackId={track.id} value={strength} diffSinger={diffSinger} />
