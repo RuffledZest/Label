@@ -174,3 +174,18 @@ test("the clock rolls over to the next minute instead of showing 60 seconds", ()
   assert.equal(formatClock(59.9994), "0:59.999");
   assert.equal(formatClock(65.25), "1:05.250");
 });
+
+test("meters: before the first listed change, bars use the song's own time signature", () => {
+  const late: G2 = { bpm: 120, timeSignature: [3, 4], meters: [{ beat: 6, numerator: 4 }, { beat: 14, numerator: 2 }] };
+  assert.deepEqual(meterSegments(late).map((m) => [m.beat, m.bar, m.numerator]), [[0, 1, 3], [6, 3, 4], [14, 5, 2]]);
+  assert.equal(barAt(late, 5).bar, 2);
+});
+
+test("a missing numerator counts as 4; tempo changes that are all invalid leave the song's tempo", () => {
+  const g: G2 = { bpm: 90, timeSignature: [0, 4] };
+  assert.deepEqual(meterSegments(g), [{ beat: 0, bar: 1, numerator: 4 }]);
+  assert.equal(barAt(g, 4).bar, 2);
+  const broken: G2 = { bpm: 90, timeSignature: [4, 4], tempos: [{ beat: Number.NaN, bpm: 120 }, { beat: 4, bpm: 0 }, { beat: -1, bpm: 60 }] };
+  assert.deepEqual(tempoSegments(broken).map((s) => [s.beat, s.bpm]), [[0, 90]]);
+  near(secondsAt(broken, 3), 2);
+});
