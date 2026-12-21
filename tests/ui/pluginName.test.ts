@@ -38,3 +38,20 @@ test("a plugin in only one format, or from two makers with one name, stays liste
   const b = plugin("Reverb", "VST3", "Maker B");
   assert.deepEqual(onePerPlugin([clapOnly, a, b]), [clapOnly, a, b]);
 });
+
+test("a format Label doesn't prefer gives way to VST3 or CLAP, wherever it is in the list", () => {
+  const lv2 = plugin("Surge XT", "LV2");
+  const clap = plugin("Surge XT", "CLAP");
+  assert.deepEqual(onePerPlugin([lv2, clap]), [clap]);
+  assert.deepEqual(onePerPlugin([clap, lv2]), [clap]);
+  const vst3 = plugin("Surge XT", "VST3");
+  assert.deepEqual(onePerPlugin([lv2, vst3]), [vst3]);
+  // Installed only in that format, it stays.
+  assert.deepEqual(onePerPlugin([lv2]), [lv2]);
+});
+
+test("a maker-less plugin in two formats names only its format", () => {
+  const vst3 = plugin("Thing", "VST3", "");
+  const clap = plugin("Thing", "CLAP", "");
+  assert.equal(pluginMenuName(clap, [vst3, clap], true), "Thing (CLAP)");
+});

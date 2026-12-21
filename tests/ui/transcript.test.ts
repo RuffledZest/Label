@@ -57,3 +57,36 @@ test("one saved tool call: bars are counted in the song's meter", () => {
   assert.equal(activityOf(move, 3)?.line, "Moved a clip to bar 5");
   assert.equal(activityOf({ name: "move_clip", ok: true })?.line, "Moved a clip"); // no args saved
 });
+
+test("a saved reply that ended in an error or a refusal isn't shown as stopped; an empty note is left out", () => {
+  const entries = entriesFrom([
+    { role: "note", text: "" },
+    { role: "user", text: "make it jazz" },
+    { role: "assistant", error: "The service is busy" },
+    { role: "user", text: "do something else" },
+    { role: "assistant", refused: true },
+  ]);
+  assert.deepEqual(entries.map((e) => e.kind), ["user", "assistant", "user", "assistant"]);
+  const failed = entries[1];
+  assert.equal(failed.kind, "assistant");
+  if (failed.kind !== "assistant") return;
+  assert.equal(failed.error, "The service is busy");
+  assert.equal(failed.stopped, false);
+  assert.equal(failed.text, "");
+  const refused = entries[3];
+  assert.equal(refused.kind, "assistant");
+  if (refused.kind !== "assistant") return;
+  assert.equal(refused.refused, true);
+  assert.equal(refused.stopped, false);
+});
+
+test("a saved reply cut short after only reading the song shows as stopped", () => {
+  const [, reply] = entriesFrom([
+    { role: "user", text: "what key is it in?" },
+    { role: "assistant", tools: [{ name: "get_song", ok: true }] },
+  ]);
+  assert.equal(reply.kind, "assistant");
+  if (reply.kind !== "assistant") return;
+  assert.equal(reply.stopped, true);
+  assert.deepEqual(reply.activity, []);
+});
