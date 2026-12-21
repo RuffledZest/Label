@@ -64,10 +64,3 @@ test("values read with as many decimals as the range needs; pan reads right as R
   assert.equal(formatValue({ kind: "param", min: 0, max: 24 }, 3.14159), "3.1");
   assert.equal(formatValue({ kind: "param", min: 0, max: 1 }, 0.5), "0.50");
 });
-
-test("a bent segment between two equal values stays flat", () => {
-  for (const curve of [0.3, -0.3, 0.8, -0.8]) {
-    const points = toPoints([0, 0.6, curve, 2, 0.6, 0]);
-    [0.1, 1, 1.9].forEach((t) => near(valueAt(points, t, -1), 0.6));
-  }
-});

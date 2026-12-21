@@ -135,7 +135,9 @@ test("quantize strength moves part of the way; swing moves off-beats late; only 
 
 test("duplicate with no grid puts the copy right where the selection ends; join skips indexes that aren't notes", () => {
   const d = duplicateNotes([note(60, 0.5, 0.3), note(62, 1, 0.2)], [0, 1], 0)!;
-  assert.deepEqual(d.notes.slice(2).map((n) => [n.pitch, n.start]), [[60, 1.2], [62, 1.7]]);
+  assert.deepEqual(d.notes.slice(2).map((n) => n.pitch), [60, 62]);
+  close(d.notes[2].start, 1.2);
+  close(d.notes[3].start, 1.7);
   const j = joinNotes([note(60, 0, 1), note(60, 2, 1)], [0, 1, 7])!;
   assert.deepEqual(j.notes.map((n) => [n.pitch, n.start, n.length]), [[60, 0, 3]]);
 });
@@ -143,7 +145,9 @@ test("duplicate with no grid puts the copy right where the selection ends; join 
 test("quantize keeps strength and swing between 0 and 1; a strength that isn't a number moves nothing", () => {
   const notes = [note(60, 0.3, 0.2), note(62, 0.55, 0.2)];
   const full = quantizeNotes(notes, [0, 1], { grid: 0.25, strength: 1, swing: 0 });
-  assert.deepEqual(quantizeNotes(notes, [0, 1], { grid: 0.25, strength: 5, swing: -2 }).notes, full.notes);
+  const clamped = quantizeNotes(notes, [0, 1], { grid: 0.25, strength: 5, swing: -2 });
+  assert.deepEqual(clamped.notes, full.notes);
+  close(clamped.notes[0].start, 0.25); // onto the grid, straight: as strength 1 and swing 0
   const none = quantizeNotes(notes, [0, 1], { grid: 0.25, strength: Number.NaN, swing: 0 });
   none.notes.forEach((n, i) => {
     close(n.start, notes[i].start);
