@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { shortcutGroups } from "../../ui/src/help/shortcuts.ts";
+import { placeShortcuts, shortcutGroups } from "../../ui/src/help/shortcuts.ts";
 import { keyCommands } from "../../ui/src/keys/keymap.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -45,5 +45,30 @@ test("each shortcut has keys and a description", () => {
   for (const g of shortcutGroups()) {
     assert.ok(g.items.length > 0, g.title);
     for (const s of g.items) assert.ok(s.keys.trim() && s.what.trim(), JSON.stringify(s));
+  }
+});
+
+test("keys that act in one place follow the commands of the group they share", () => {
+  const sheet = shortcutGroups();
+  for (const place of placeShortcuts) {
+    const group = sheet.find((g) => g.title === place.title);
+    assert.ok(group, place.title);
+    const commands = keyCommands.filter((c) => c.group === place.title).length;
+    assert.deepEqual(group.items.slice(commands), place.items, place.title); // after its commands, in order
+  }
+  // A place group with no commands of its own comes after every command group.
+  const commandGroups = new Set(keyCommands.map((c) => c.group));
+  const titles = sheet.map((g) => g.title);
+  const lastCommandGroup = Math.max(...[...commandGroups].map((t) => titles.indexOf(t)));
+  for (const place of placeShortcuts)
+    if (!commandGroups.has(place.title)) assert.ok(titles.indexOf(place.title) > lastCommandGroup, place.title);
+});
+
+test("the sheet shows each group once and each shortcut once in it", () => {
+  const sheet = shortcutGroups();
+  assert.equal(new Set(sheet.map((g) => g.title)).size, sheet.length);
+  for (const g of sheet) {
+    const lines = g.items.map((s) => `${s.keys} | ${s.what}`);
+    assert.equal(new Set(lines).size, lines.length, g.title);
   }
 });
