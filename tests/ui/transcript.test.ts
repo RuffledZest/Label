@@ -47,6 +47,8 @@ test("one saved tool call: a look that worked is left out, a failed look and eve
     { line: "Read a clip's notes", ok: false, error: "No such clip" });
   assert.deepEqual(activityOf({ name: "set_tempo", args: { bpm: 120 }, ok: true }),
     { line: "Set the tempo to 120 BPM", ok: true, error: undefined });
+  assert.deepEqual(activityOf({ name: "set_tempo", args: { bpm: 999 }, ok: false, error: "Tempo out of range" }),
+    { line: "Set the tempo to 999 BPM", ok: false, error: "Tempo out of range" });
 });
 
 test("one saved tool call: bars are counted in the song's meter", () => {

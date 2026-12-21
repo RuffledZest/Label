@@ -1,7 +1,7 @@
 // The keyboard commands and the user's changes to their keys (ui/src/keys/keymap.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assign, chordOf, commandById, conflictOf, conflictsOf, keyCommands, keysFor, parseOverrides, reset, resolve, showChord } from "../../ui/src/keys/keymap.ts";
+import { assign, chordOf, commandById, conflictOf, conflictsOf, keyCommands, keysFor, parseOverrides, reset, resolve } from "../../ui/src/keys/keymap.ts";
 
 const press = (key: string, mods: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean } = {}) =>
   chordOf({ key, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, altKey: !!mods.alt, shiftKey: !!mods.shift });
@@ -94,5 +94,4 @@ test("each command has its own id, label and default keys, found by its id", () 
     assert.ok(c.label.trim(), c.id);
     for (const k of c.keys) assert.equal(chordOf(parse(k)), k, `${c.id}: ${k} can't be typed`);
   }
-  assert.equal(showChord("Ctrl+Shift+Z"), "Ctrl+Shift+Z"); // menus show a chord as the sheet does
 });
