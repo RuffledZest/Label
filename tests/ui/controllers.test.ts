@@ -59,3 +59,22 @@ test("erase removes the events between two beats, ends included", () => {
   assert.deepEqual(erase(events, 2, 1), [[0, 1], [3, 4]]);
   assert.deepEqual(erase(events, 5, 6), events);
 });
+
+test("each lane shows its values in its own words", () => {
+  assert.equal(mod.format(63.6), "64");
+  assert.equal(sustain.format(127), "On");
+  assert.equal(sustain.format(64), "On");
+  assert.equal(sustain.format(63), "Off");
+  assert.equal(bend.format(0), "Centre");
+  assert.equal(bend.format(0.4), "Centre");
+  assert.equal(bend.format(4096), "+50%");
+  assert.equal(bend.format(-8192), "-100%");
+  assert.equal(laneInfo("cc65")!.format(0), "Off"); // a toggle from the More menu
+  assert.equal(laneInfo("cc7")!.format(100), "100");
+});
+
+test("an empty stroke or no grid changes nothing", () => {
+  const events: ControllerEvent[] = [[0, 20], [8, 90]];
+  assert.equal(paint(events, [], 0.5, mod), events);
+  assert.equal(paint(events, [[1, 50], [2, 60]], 0, mod), events);
+});

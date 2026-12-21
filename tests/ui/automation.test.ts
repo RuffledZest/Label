@@ -57,3 +57,10 @@ test("points stay in time order when added or moved", () => {
   assert.equal(bendSegment(points, 2, 0.3), points); // the last point has no segment
   assert.deepEqual(toFlat(removeBetween(points, 1.5, 0.5)), [0, 0.5, 0, 2, 0.5, 0]);
 });
+
+test("values read with as many decimals as the range needs; pan reads right as R", () => {
+  assert.equal(formatValue({ kind: "volume", min: 0, max: 1 }, 1), "+6.0 dB"); // the fader's top
+  assert.equal(formatValue({ kind: "pan", min: -1, max: 1 }, 0.25), "R25");
+  assert.equal(formatValue({ kind: "param", min: 0, max: 24 }, 3.14159), "3.1");
+  assert.equal(formatValue({ kind: "param", min: 0, max: 1 }, 0.5), "0.50");
+});
