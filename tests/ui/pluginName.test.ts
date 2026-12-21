@@ -44,6 +44,8 @@ test("a format Label doesn't prefer gives way to VST3 or CLAP, wherever it is in
   const clap = plugin("Surge XT", "CLAP");
   assert.deepEqual(onePerPlugin([lv2, clap]), [clap]);
   assert.deepEqual(onePerPlugin([clap, lv2]), [clap]);
+  const vst3 = plugin("Surge XT", "VST3");
+  assert.deepEqual(onePerPlugin([lv2, vst3]), [vst3]);
   // Installed only in that format, it stays.
   assert.deepEqual(onePerPlugin([lv2]), [lv2]);
 });

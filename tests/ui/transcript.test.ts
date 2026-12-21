@@ -68,9 +68,16 @@ test("a saved reply that ended in an error or a refusal isn't shown as stopped; 
   ]);
   assert.deepEqual(entries.map((e) => e.kind), ["user", "assistant", "user", "assistant"]);
   const failed = entries[1];
-  assert.ok(failed.kind === "assistant" && failed.error === "The service is busy" && !failed.stopped && failed.text === "");
+  assert.equal(failed.kind, "assistant");
+  if (failed.kind !== "assistant") return;
+  assert.equal(failed.error, "The service is busy");
+  assert.equal(failed.stopped, false);
+  assert.equal(failed.text, "");
   const refused = entries[3];
-  assert.ok(refused.kind === "assistant" && refused.refused && !refused.stopped);
+  assert.equal(refused.kind, "assistant");
+  if (refused.kind !== "assistant") return;
+  assert.equal(refused.refused, true);
+  assert.equal(refused.stopped, false);
 });
 
 test("a saved reply cut short after only reading the song shows as stopped", () => {
@@ -78,5 +85,8 @@ test("a saved reply cut short after only reading the song shows as stopped", () 
     { role: "user", text: "what key is it in?" },
     { role: "assistant", tools: [{ name: "get_song", ok: true }] },
   ]);
-  assert.ok(reply.kind === "assistant" && reply.stopped && reply.activity.length === 0);
+  assert.equal(reply.kind, "assistant");
+  if (reply.kind !== "assistant") return;
+  assert.equal(reply.stopped, true);
+  assert.deepEqual(reply.activity, []);
 });
