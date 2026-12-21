@@ -107,3 +107,17 @@ test("zoomed out, hits close together on screen show as the first of them", () =
   assert.equal(warpOffers(c, [1, 1.5, 2, 2.5, 3], 100, 1000).length, 5);
   assert.deepEqual(warpOffers(c, [], 100, 1000), []);
 });
+
+test("a marker with no place that keeps both stretches in range stays where it is", () => {
+  // The marker at 0.5 needs 1 s of file before it in at least 0.25 s; the 2 s of file after it
+  // are already squeezed into 0.2 s (10x), so no position keeps both in range: a drag leaves it put.
+  const points = warpPoints({ warp: [{ source: 1, at: 0.5 }, { source: 3, at: 0.7 }], sourceLength: 4 });
+  assert.deepEqual(moveLimits(points, 0), [0.5, 0.5]);
+  assert.equal(movedPoints(points, 0, 0.3)[1].at, 0.5);
+});
+
+test("an empty file maps every moment to its start", () => {
+  const points = warpPoints({ warp: [], sourceLength: 0 });
+  assert.equal(atOfSource(points, 0), 0);
+  assert.equal(atOfSource(points, 2), 0);
+});
