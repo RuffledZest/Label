@@ -58,15 +58,18 @@ test("a saved curve's flat list reads as points and back; a lone value at the en
 });
 
 test("two points on one beat are a step: the later value holds from that beat", () => {
-  const c: Point[] = [[1, 5], [1, 9], [2, 9]];
+  const c: Point[] = [[1, 5], [1, 9], [2, 20]];
   near(valueAt(c, 1), 9);
-  near(valueAt(c, 1.5), 9);
+  near(valueAt(c, 1.5), 14.5);
 });
 
 test("an empty stroke changes nothing, and erasing works whichever way it is dragged", () => {
   const c: Point[] = [[0, 10], [4, 10]];
   assert.equal(applyStroke(c, []), c);
-  assert.deepEqual(eraseRange(c, 3, 2), eraseRange(c, 2, 3));
+  const erased = eraseRange(c, 3, 2);
+  assert.deepEqual(erased, eraseRange(c, 2, 3));
+  near(valueAt(erased, 2.5), 0);
+  near(valueAt(erased, 1), 10);
 });
 
 test("simplify keeps both points of a step on one beat", () => {

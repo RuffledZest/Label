@@ -62,11 +62,11 @@ test("the song's tempo map gives the same lines as one tempo in seconds per beat
   assert.deepEqual(fromGrid.map((l) => [l.text, l.start, l.end]), [["さく", 1, 2], ["は", 3.5, 4]]);
 });
 
-test("a tempo change in the song moves the notes after it", () => {
-  // 120 bpm for two beats (1 s), then 60 bpm: beat 2 is at 1 s and a beat after it lasts 1 s.
-  // The beat's gap between the notes ends the first line.
+test("a tempo change in the song moves and lengthens the notes after it", () => {
+  // 120 bpm for two beats (1 s), then 60 bpm: beat 3 is at 2 s and a beat after it lasts 1 s
+  // (at one tempo, 1.5 s to 2 s). The two-beat gap between the notes ends the first line.
   const grid = { bpm: 120, timeSignature: [4, 4] as [number, number], tempos: [{ beat: 0, bpm: 120 }, { beat: 2, bpm: 60 }] };
-  const clips = [{ id: "a", start: 0, length: 10, offset: 0, notes: [note(0, 1, "さ"), note(2, 1, "く")] }];
+  const clips = [{ id: "a", start: 0, length: 10, offset: 0, notes: [note(0, 1, "さ"), note(3, 1, "く")] }];
   const lines = lyricLines(clips, grid, "ja");
-  assert.deepEqual(lines.map((l) => [l.text, l.start, l.end]), [["さ", 0, 0.5], ["く", 1, 2]]);
+  assert.deepEqual(lines.map((l) => [l.text, l.start, l.end]), [["さ", 0, 0.5], ["く", 2, 3]]);
 });
