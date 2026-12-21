@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { connect, shot, sleep } from "./cdp.mjs";
+import { connect, shot, sleep, toolbarOverflow } from "./cdp.mjs";
 
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work", "audio-pitch");
 fs.mkdirSync(scratch, { recursive: true });
@@ -420,6 +420,8 @@ try {
   const flatAt = [0.5, 1.0, 1.5].map((t) => pitchAt(flattened, t));
   check("…and the export holds it on A3 (220 Hz, within 12 cents all along)", flatAt.every((h) => cents(h, 220) < 12), flatAt.map((h) => h.toFixed(1)).join(" "));
   await shot(app, "pitch-drift");
+  const barOut = await toolbarOverflow(app, "section.pitch-view .piano-roll-bar", [1280, 960], (width) => shot(app, `pitch-bar-${width}`));
+  check("no button of the pitch view's bar is cut off, at the window's first and narrowest widths", barOut.length === 0, barOut.join("; "));
   for (let i = 0; i < 300; i++) { dc = await driftClip(); if (!dc.pitchRendering) break; await sleep(100); }
   const flatPeaks = dc.peaks.key;
 

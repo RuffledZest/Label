@@ -8,6 +8,51 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* When the window is too narrow for everything, the bar gives things up in steps, never the
+   edge of a button (useFit sets data-fit to the first step at which it all fits): closer
+   together, then Import and Save as icons, then Mixer and Assistant too, then without what the
+   menus and the mixer also have (undo, redo, Import, the master meter). */
+.transport-bar:not([data-fit="0"]) {
+  gap: 0.5rem;
+}
+
+.bar-icon {
+  display: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.transport-bar:is([data-fit="2"], [data-fit="3"], [data-fit="4"]) .collapses,
+.transport-bar:is([data-fit="3"], [data-fit="4"]) .collapses-late {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  padding: 0;
+
+  .bar-icon {
+    display: block;
+  }
+
+  /* Out of sight, still the button's name for a screen reader. */
+  .bar-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.transport-bar[data-fit="4"] :is(.in-menu, .master-meter) {
+  display: none;
+}
+
 .menus {
   display: flex;
   gap: 2px;
@@ -56,6 +101,7 @@
 
 .icon-button {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
   width: 30px;
   height: 30px;
@@ -122,6 +168,7 @@
 }
 
 .text-button {
+  flex-shrink: 0;
   height: 30px;
   padding: 0 0.75rem;
   border: 1px solid var(--border-strong);
@@ -131,6 +178,7 @@
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 550;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color 120ms var(--ease-out),
