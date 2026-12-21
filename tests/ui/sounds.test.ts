@@ -1,7 +1,7 @@
 // The Sounds lane's edits and the sound picker's list (ui/src/vocal/sounds.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { editsOf, rankSounds, spellingOf, unknownPhonemes, withSoundEdit, withSpelling, withoutSoundEdits, wordStart } from "../../ui/src/vocal/sounds.ts";
+import { editsOf, isAutomatic, MAX_OFFSET_MS, rankSounds, spellingOf, unknownPhonemes, withSoundEdit, withSpelling, withoutSoundEdits, wordStart } from "../../ui/src/vocal/sounds.ts";
 
 const note = { pitch: 60, start: 0, length: 1, velocity: 100, lyric: "か" };
 
@@ -43,6 +43,16 @@ test("a later sound's edit keeps earlier sounds automatic, and trailing automati
 
 test("offsets stay within two seconds", () => {
   assert.deepEqual(withSoundEdit(note, 0, { lead: 99999, overlap: -99999 }).sounds, [{ lead: 2000, overlap: -2000 }]);
+  assert.equal(MAX_OFFSET_MS, 2000); // the engine clamps to the same (maxSoundOffsetMs in engine/vocal/core/VocalNotes.h)
+});
+
+test("a sound is shown as edited only when one of its parts changes something", () => {
+  assert.equal(isAutomatic(undefined), true); // a sound with no edit entry
+  assert.equal(isAutomatic({}), true);
+  assert.equal(isAutomatic({ sound: "", lead: 0, overlap: 0 }), true);
+  assert.equal(isAutomatic({ sound: "か" }), false);
+  assert.equal(isAutomatic({ lead: -12.5 }), false);
+  assert.equal(isAutomatic({ overlap: 30 }), false);
 });
 
 test("withoutSoundEdits leaves the rest of the note alone", () => {

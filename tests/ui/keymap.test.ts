@@ -1,7 +1,7 @@
 // The keyboard commands and the user's changes to their keys (ui/src/keys/keymap.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assign, chordOf, conflictOf, conflictsOf, keyCommands, keysFor, parseOverrides, reset, resolve } from "../../ui/src/keys/keymap.ts";
+import { assign, chordOf, commandById, conflictOf, conflictsOf, keyCommands, keysFor, parseOverrides, reset, resolve } from "../../ui/src/keys/keymap.ts";
 
 const press = (key: string, mods: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean } = {}) =>
   chordOf({ key, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, altKey: !!mods.alt, shiftKey: !!mods.shift });
@@ -77,4 +77,21 @@ test("a key the user saved before the piano roll's keys could change stays their
 test("a conflict names every command that loses the key", () => {
   assert.deepEqual(conflictsOf("Ctrl+C", "toggleLoop", {}).sort(), ["copy", "notesCopy"]);
   assert.deepEqual(assign("Ctrl+C", "toggleLoop", {}), { toggleLoop: ["Ctrl+C"], copy: [], notesCopy: [] });
+});
+
+// A chord as the key press that makes it ("Ctrl+Shift+Z" -> Ctrl, Shift and "z").
+const parse = (chord: string) => {
+  const parts = chord.split("+"); // no default key is "+" itself
+  const key = parts[parts.length - 1];
+  const mods = new Set(parts.slice(0, -1));
+  return { key: key === "Space" ? " " : key, ctrlKey: mods.has("Ctrl"), metaKey: false, altKey: mods.has("Alt"), shiftKey: mods.has("Shift") };
+};
+
+test("each command has its own id, label and default keys, found by its id", () => {
+  assert.equal(new Set(keyCommands.map((c) => c.id)).size, keyCommands.length); // a repeated id would hide the second
+  for (const c of keyCommands) {
+    assert.equal(commandById(c.id), c);
+    assert.ok(c.label.trim(), c.id);
+    for (const k of c.keys) assert.equal(chordOf(parse(k)), k, `${c.id}: ${k} can't be typed`);
+  }
 });

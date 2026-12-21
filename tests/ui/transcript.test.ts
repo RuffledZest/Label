@@ -3,7 +3,7 @@
 // as still working.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { entriesFrom, withNote } from "../../ui/src/assistant/transcript.ts";
+import { activityOf, entriesFrom, withNote } from "../../ui/src/assistant/transcript.ts";
 
 test("a saved chat comes back as the panel showed it", () => {
   const entries = entriesFrom([
@@ -38,4 +38,22 @@ test("Label's note goes before the request it belongs to", () => {
   const noted = withNote(list, "summary");
   assert.deepEqual(noted.map((e) => e.kind), ["user", "assistant", "note", "user", "assistant"]);
   assert.deepEqual(withNote([], "x").map((e) => e.kind), ["note"]);
+});
+
+test("one saved tool call: a look that worked is left out, a failed look and every change show", () => {
+  assert.equal(activityOf({ name: "get_song", args: {}, ok: true }), null);
+  assert.equal(activityOf({ name: "get_effect", ok: true }), null); // no args saved
+  assert.deepEqual(activityOf({ name: "get_notes", args: {}, ok: false, error: "No such clip" }),
+    { line: "Read a clip's notes", ok: false, error: "No such clip" });
+  assert.deepEqual(activityOf({ name: "set_tempo", args: { bpm: 120 }, ok: true }),
+    { line: "Set the tempo to 120 BPM", ok: true, error: undefined });
+  assert.deepEqual(activityOf({ name: "set_tempo", args: { bpm: 999 }, ok: false, error: "Tempo out of range" }),
+    { line: "Set the tempo to 999 BPM", ok: false, error: "Tempo out of range" });
+});
+
+test("one saved tool call: bars are counted in the song's meter", () => {
+  const move = { name: "move_clip", args: { start_beat: 12 }, ok: true };
+  assert.equal(activityOf(move)?.line, "Moved a clip to bar 4"); // 4/4 by default
+  assert.equal(activityOf(move, 3)?.line, "Moved a clip to bar 5");
+  assert.equal(activityOf({ name: "move_clip", ok: true })?.line, "Moved a clip"); // no args saved
 });
