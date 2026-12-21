@@ -1,0 +1,72 @@
+# Recording and takes
+
+How to record audio and MIDI, try a part several times, and build the best version from your takes.
+
+## Record audio
+
+1. Pick the input tracks record from in **Audio Settings… → Input**. With an audio interface on
+   ASIO, all its inputs open; each audio track then picks one (or a stereo pair) under its name.
+2. Click the round arm button on an audio track. Arming is never saved, so a song never opens
+   ready to record over something.
+3. Press **Record** in the transport bar, or **R**. Press **R** or **Space** again to stop.
+
+Recordings go into the song's `audio/` folder, so the song stays in one place.
+
+- **Monitoring**: the button beside an audio track's input lets you hear the input while the track
+  is armed. Leave it off if you listen through your interface.
+- **Count-in**, in the transport bar, plays a bar of clicks before recording starts. **K** turns the
+  metronome on or off.
+
+## Record MIDI
+
+The selected instrument or vocal track plays your MIDI keyboard, or the computer's keys with musical
+typing (**Ctrl+K**), and **R** records what you play into a MIDI clip on it, without arming it.
+Arm more tracks to play and record them together. On a vocal track you hear a soft tone for the
+notes, and the recorded notes are sung once you add lyrics.
+
+- **Capture MIDI** (**Shift+R**): played something good without recording? It turns what you just
+  played into a MIDI clip.
+- In **Audio Settings… → MIDI**:
+  - **Over a clip**: recording over a MIDI clip merges the new notes in (the default), or replaces
+    what was there.
+  - **Quantize** snaps the notes you record or capture to a grid as they come in (off by default).
+  - "Selected track" can be turned off, so that only armed tracks play your keyboard.
+
+## Loop and punch
+
+Make a range by dragging along the ruler's top strip; loop and punch work on it.
+
+- **Loop** (**L**) on while you record: each pass is a take.
+- **Punch** on: recording happens only inside the range, wherever you start. With looping on too,
+  the range is recorded pass by pass instead.
+
+## Audio takes and comping
+
+A take folder appears on an audio track when takes pile up: loop recording (one take per pass),
+punching in over a clip, or recording over audio already on the track. A clip that a new take
+overlaps becomes one of the folder's takes, so nothing recorded earlier is lost.
+
+Double-click a take folder to open the Takes editor: the comp (what plays) on top, the takes below,
+newest first.
+
+- Drag across a take to use it there, or click a take to use it for that phrase.
+- Drag a join in the comp to move it; the joins between takes crossfade.
+- Click a take's name to use all of it.
+- Delete a take from the folder with its delete button; its recording stays in the song's `audio/`
+  folder.
+- **Flatten** turns the comp into ordinary clips and drops the other takes (their recordings stay
+  in the `audio/` folder).
+
+## MIDI takes
+
+With **Each pass is a take** on (**Audio Settings… → MIDI → Loop recording**, on by default),
+recording MIDI with looping on keeps every pass as a take of one clip. What was there before is the
+first take. The clip's **Take** badge (for example "Take 2/3") picks the take that plays, and has
+**Delete Take** and **Keep Only This Take**. With the setting off, each pass is merged into the last
+or replaces it, as **Over a clip** says.
+
+## If Label closes mid-recording
+
+Label saves your work in the background. If it closes before you saved, the next start asks
+**Restore unsaved work?**: **Restore** brings back your changes up to the time it shows, and a take
+that was being recorded is repaired and put back on its track. **Discard** starts without them.
