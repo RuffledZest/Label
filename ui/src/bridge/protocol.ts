@@ -198,7 +198,7 @@ export type Command =
   /** The folder DiffSinger voices find their vocoders in: path, or (without) one the user picks. */
   | { type: "vocal.setVocodersFolder"; path?: string }
   | { type: "vocal.vocodersFolder" }
-  /** The lyrics' language: Japanese, or English sung with the voicebank's Japanese sounds. */
+  /** The lyrics' language: Japanese, or English (an English voice's own sounds, else the voicebank's Japanese ones). */
   | { type: "vocal.setLanguage"; trackId: Id; language: "ja" | "en" }
   /** The track's voice's sounds, for the Vocal Editor's sound picker (the plugin ignores trackId);
       with clipId, the voice that clip sings with. */
