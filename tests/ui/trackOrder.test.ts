@@ -61,7 +61,7 @@ test("Alt+Up and Alt+Down move one place, and stop at the ends", () => {
   assert.equal(layout(press(flat, "drums", 1)), "bass drums keys");
   assert.equal(layout(press(flat, "bass", 1)), "drums keys bass");
   assert.equal(neighbourMove(flat, "keys", 1), null);
-  assert.equal(neighbourMove(flat, "nope", 1), null);
+  assert.equal(neighbourMove(flat, "nope", -1), null);
 });
 
 // ---- Folders --------------------------------------------------------------------------------------
@@ -155,4 +155,32 @@ test("the colours match the engine's list", () => {
   const engine = [...cpp.matchAll(/"(#[0-9a-f]{6})"/g)].map((m) => m[1]);
   assert.deepEqual(TRACK_COLOURS.map((c) => c.colour), engine);
   assert.equal(new Set(TRACK_COLOURS.map((c) => c.name)).size, TRACK_COLOURS.length);
+});
+
+test("unknown tracks and anchors change nothing", () => {
+  assert.equal(applyMove(flat, "nope", { before: "" }), flat);
+  assert.equal(applyMove(flat, "bass", { before: "nope" }), flat);
+  assert.equal(neighbourMove(flat, "nope", -1), null);
+  assert.equal(dropTarget(rows, 100, "nope"), null);
+  assert.equal(dropTarget([], 100, "bass", flat), null);
+});
+
+test("a track inside a collapsed folder has no Alt+Up/Down move (it isn't shown)", () => {
+  const closed = [track("drums"), folder("rhythm", true), track("bass", "rhythm"), track("vox")];
+  assert.equal(neighbourMove(closed, "bass", -1), null);
+  assert.equal(neighbourMove(closed, "bass", 1), null);
+});
+
+test("a folder at either end can't step past it; stepping up takes its tracks along", () => {
+  const s = [folder("f"), track("a", "f"), track("b"), folder("g"), track("c", "g")];
+  assert.equal(neighbourMove(s, "f", -1), null);
+  assert.equal(neighbourMove(s, "g", 1), null);
+  assert.equal(layout(press(s, "g", -1)), "f[a] g[c] b");
+});
+
+test("Alt+Down steps into an empty open folder, and moves the last folder's second-last track to that folder's end", () => {
+  const empty = [track("a"), folder("f"), track("b")];
+  assert.equal(layout(press(empty, "a", 1)), "f[a] b");
+  const ends = [track("x"), folder("f"), track("a", "f"), track("b", "f")];
+  assert.equal(layout(press(ends, "a", 1)), "x f[b a]");
 });
