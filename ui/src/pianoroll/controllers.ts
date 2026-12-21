@@ -101,16 +101,21 @@ export function clampValue(lane: LaneInfo, value: number): number {
 }
 
 /**
- * Lays a drawn stroke over a lane. The stroke's samples (beat, value; any order) are read on the
- * grid: one event at each grid line from the stroke's first beat to its last, with the stroke's
- * value there (straight lines between samples), and repeats dropped. Events already in that
- * stretch go. The value that was in effect where the stroke ends (or the lane's resting value, on
- * an empty stretch) comes back right after it, so a short swell or bend doesn't leave the
- * controller stuck for the rest of the clip.
+ * Lays a drawn stroke over a lane. The stroke's samples (beat, value; in the order drawn, though
+ * only where several share a beat does it matter: the latest counts) are read on the grid: one
+ * event at each grid line from the stroke's first beat to its last, with the stroke's value there
+ * (straight lines between samples), and repeats dropped. Events already in that stretch go. The
+ * value that was in effect where the stroke ends (or the lane's resting value, on an empty
+ * stretch) comes back right after it, so a short swell or bend doesn't leave the controller stuck
+ * for the rest of the clip.
  */
 export function paint(events: ControllerEvent[], stroke: ControllerEvent[], grid: number, lane: LaneInfo): ControllerEvent[] {
   if (!stroke.length || grid <= 0) return events;
-  const samples = [...stroke].sort((a, b) => a[0] - b[0]);
+  // Where the stroke passes one beat more than once (a drag straight up or down), the latest
+  // value there counts, as the pen would leave it.
+  const latest = new Map<number, number>();
+  for (const [beat, value] of stroke) latest.set(beat, value);
+  const samples = [...latest].sort((a, b) => a[0] - b[0]);
   const from = Math.max(0, Math.floor(samples[0][0] / grid + EPSILON) * grid);
   const lastLine = Math.max(from, Math.floor(samples[samples.length - 1][0] / grid + EPSILON) * grid);
   const to = lastLine + grid; // the stroke covers up to the next grid line
