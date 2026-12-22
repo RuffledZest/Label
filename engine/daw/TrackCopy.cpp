@@ -73,6 +73,14 @@ te::AudioTrack* duplicate (te::AudioTrack& track, juce::String& error)
     }
 
     auto copy = settledStateOf (track);
+
+    // A plugin's settled state comes without its automation curves: the copy has them too.
+    for (auto* plugin : track.pluginList)
+        if (auto saved = copy.getChildWithProperty (te::IDs::id, plugin->itemID.toVar()); saved.isValid())
+            for (const auto& child : plugin->state)
+                if (child.hasType (te::IDs::AUTOMATIONCURVE))
+                    saved.appendChild (child.createCopy(), nullptr);
+
     freeze::stripFrom (copy); // one frozen file per track: the copy plays live
     automation::forgetLanes (copy); // the open lanes name the original's plugins
     copy.removeProperty (te::IDs::automationMode, nullptr); // it would write over the copied curves

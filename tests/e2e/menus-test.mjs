@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 import { connect, shot, sleep } from "./cdp.mjs";
-import { makeWav } from "./makewav.mjs";
 
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
 fs.mkdirSync(scratch, { recursive: true });
@@ -60,8 +59,7 @@ const last = await app.send({ type: "track.add", kind: "audio" });
 await app.send({ type: "track.rename", id: last.id, name: "Loop" });
 const clip = await app.send({ type: "clip.addMidi", trackId: keys.id, start: 0, length: 4 });
 await app.send({ type: "clip.setNotes", id: clip.id, notes: [{ pitch: 60, start: 0, length: 1, velocity: 90 }] });
-const wav = path.join(scratch, "menus.wav");
-makeWav(wav, 2);
+const wav = path.join(scratch, "media", "Drums.wav"); // written by run-all.mjs
 await app.send({ type: "project.import", paths: [wav], trackId: last.id, start: 0 });
 await waitFor(async () => (await state()).tracks[1].clips.length === 1 && (await box(clipOf(clip.id))) !== null);
 const audio = (await state()).tracks[1].clips[0].id;
@@ -93,7 +91,8 @@ await rightClick(...middle(await box(header(keys.id))));
 await key("Escape", "Escape", 27);
 check("Escape closes the menu", await closed());
 await rightClick(...middle(await box(header(keys.id))));
-const elsewhere = await rightClick(...middle(await box(clipOf(clip.id))));
+const besideMenu = await box(clipOf(clip.id)); // its right end: the open menu lies over its left
+const elsewhere = await rightClick(besideMenu.right - 20, besideMenu.top + besideMenu.height / 2);
 check("a right-click elsewhere opens that menu instead", has(elsewhere, "Edit Notes", "Rename", "Cut", "Copy", "Duplicate", "Delete") && !has(elsewhere, "Duplicate Track"));
 
 // A clip.

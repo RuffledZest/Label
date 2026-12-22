@@ -10,6 +10,7 @@ namespace te = tracktion::engine;
 
 /** The track's state as the user set it, on its own: plugins write their current settings first,
     and an automated control has the user's value, not where the curve left it during playback.
+    Its curves are left out.
     The ids in it are still the original's. */
 juce::ValueTree settledStateOf (te::AudioTrack&);
 

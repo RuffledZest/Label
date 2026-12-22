@@ -72,13 +72,13 @@ TEST_CASE ("duplicate track: the copy plays what the original plays, and one und
     TempFolder temp;
     auto song = Project::createUntitled (engine());
     auto& edit = song->getEdit();
-    auto* track = addTrack (edit, "Keys");
+    auto* track = addTrack (edit, "Beat"); // the kit plays the same every time; a synth starts its waves anywhere
     auto* last = addTrack (edit, "Last");
     instruments::setKind (*track, "instrument");
-    instruments::appendUserPlugin (*track, instruments::create (edit, "keys"));
+    instruments::appendUserPlugin (*track, instruments::create (edit, "drums"));
     auto clip = track->insertMIDIClip ("Riff", { tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (2.0) }, nullptr);
     REQUIRE (clip != nullptr);
-    clip->getSequence().addNote (60, {}, tracktion::BeatDuration::fromBeats (3.0), 100, 0, nullptr);
+    clip->getSequence().addNote (46, {}, tracktion::BeatDuration::fromBeats (3.0), 100, 0, nullptr);
 
     // A fade out on the volume, and the fader where the user set it.
     auto* vp = track->getVolumePlugin();
@@ -88,8 +88,14 @@ TEST_CASE ("duplicate track: the copy plays what the original plays, and one und
     edit.getUndoManager().clearUndoHistory();
 
     const auto before = mixOf (edit, temp.dir.getChildFile ("before.wav"));
-    auto* copy = copyOf (*track);
-    CHECK (copy->getName() == "Keys 2");
+    copyOf (*track);
+    CHECK (te::getAudioTracks (edit).size() == 3);
+    edit.getUndoManager().undo();
+    CHECK (te::getAudioTracks (edit) == juce::Array<te::AudioTrack*> { track, last });
+    edit.getUndoManager().redo();
+    REQUIRE (te::getAudioTracks (edit).size() == 3);
+    auto* copy = te::getAudioTracks (edit)[1];
+    CHECK (copy->getName() == "Beat 2");
     CHECK (te::getAudioTracks (edit) == juce::Array<te::AudioTrack*> { track, copy, last }); // right below it
     REQUIRE (copy->getClips().size() == 1);
     CHECK (copy->getClips()[0]->getName() == "Riff");
@@ -102,24 +108,23 @@ TEST_CASE ("duplicate track: the copy plays what the original plays, and one und
         CHECK (theirs.count (id) == 0);
 
     // The copy on its own sounds the same.
+    const auto differenceFrom = [&] (const juce::AudioBuffer<float>& other)
+    {
+        REQUIRE (before.getNumSamples() == other.getNumSamples());
+        auto most = 0.0f;
+        for (int i = 0; i < before.getNumSamples(); ++i)
+            most = juce::jmax (most, std::abs (before.getSample (0, i) - other.getSample (0, i)));
+        return most;
+    };
+    CHECK (before.getMagnitude (0, before.getNumSamples()) > 0.01f);
     track->setMute (true);
     const auto alone = mixOf (edit, temp.dir.getChildFile ("alone.wav"));
     track->setMute (false);
-    REQUIRE (before.getNumSamples() == alone.getNumSamples());
-    CHECK (before.getMagnitude (0, before.getNumSamples()) > 0.01f);
-    auto difference = 0.0f;
-    for (int i = 0; i < before.getNumSamples(); ++i)
-        difference = juce::jmax (difference, std::abs (before.getSample (0, i) - alone.getSample (0, i)));
-    CHECK (difference < 1.0e-4f);
+    CHECK (differenceFrom (alone) < 1.0e-4f);
 
     // Changing the copy leaves the original alone.
     copy->getClips()[0]->setName ("Other riff");
     CHECK (clip->getName() == "Riff");
-
-    edit.getUndoManager().undo();
-    CHECK (te::getAudioTracks (edit) == juce::Array<te::AudioTrack*> { track, last });
-    edit.getUndoManager().redo();
-    CHECK (te::getAudioTracks (edit).size() == 3);
 }
 
 TEST_CASE ("duplicate track: take folders get ids of their own")
