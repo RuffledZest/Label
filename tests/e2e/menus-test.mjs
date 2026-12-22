@@ -158,6 +158,14 @@ check("Add Marker Here puts it by the pointer", Math.abs(beats * (60 / (await st
 await rightClick(x, y);
 await choose("Add MIDI Clip Here");
 check("Add MIDI Clip Here makes one", await waitFor(async () => (await state()).tracks[0].clips.length === 2));
+const made = (await state()).tracks[0].clips.find((k) => k.id !== clip.id);
+check("...in the bar the pointer is in", made.start <= wanted && wanted < made.start + made.length, `${made.start} for ${wanted.toFixed(2)}`);
+await app.send({ type: "edit.undo" });
+// Copied with the playhead at 0, Ctrl+V there goes after the clip; Paste Here means there.
+await app.send({ type: "transport.seek", time: 0 });
+await app.send({ type: "clip.copy", ids: [clip.id] });
+const there = await app.send({ type: "clip.paste", trackId: keys.id, start: 0, exact: true });
+check("Paste Here at the playhead isn't moved after the clip", (await state()).tracks[0].clips.find((k) => k.id === there.id)?.start === 0);
 
 // The keyboard's menu key, and focus going back.
 await app.evaluate(`document.querySelector(${JSON.stringify(header(keys.id))}).focus()`);

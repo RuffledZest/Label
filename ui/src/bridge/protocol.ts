@@ -381,8 +381,9 @@ export type Command =
   | ({ type: "clip.copy" } & ClipTargets)
   | ({ type: "clip.cut" } & ClipTargets)
   /** The group's top clip goes on trackId (else where it was copied from), at start (else the
-      playhead). Pasting again without moving the playhead goes right after the last paste. */
-  | { type: "clip.paste"; trackId?: Id; start?: number }
+      playhead). Pasting again without moving the playhead goes right after the last paste, unless
+      exact asks for that very place. */
+  | { type: "clip.paste"; trackId?: Id; start?: number; exact?: boolean }
   /** Places a copy of the clips right after them. */
   | ({ type: "clip.duplicate" } & ClipTargets)
   // Take folders (a clip of kind "takes"; move, trim, split, copy and delete them as clips)
