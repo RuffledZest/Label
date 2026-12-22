@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { on, send } from "../bridge/client";
 import type { ExportedFile } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
+import { pieces, t } from "../i18n/i18n";
 import { formatClock } from "../arrange/time";
 import { advice, formatLufs, TARGETS, TRUE_PEAK_CEILING } from "./loudness";
 import "./settings.css";
@@ -60,7 +61,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
   const start = async () => {
     setPhase({ kind: "running", progress: 0 });
     // Stems keep the mix's levels: normalised one by one, they wouldn't add up to the song.
-    const lufs = stems ? undefined : TARGETS.find((t) => t.id === target)?.lufs;
+    const lufs = stems ? undefined : TARGETS.find((x) => x.id === target)?.lufs;
     const reply = await send({
       type: "project.export",
       format,
@@ -77,11 +78,11 @@ export function ExportDialog({ onClose, deviceRate, range }: {
 
   if (phase.kind === "running") {
     return (
-      <Dialog title="Exporting…" actions={[{ label: "Cancel", onClick: () => send({ type: "project.cancelExport" }) }]}>
+      <Dialog title={t("Exporting…")} actions={[{ label: t("Cancel"), onClick: () => send({ type: "project.cancelExport" }) }]}>
         <div className="export-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(phase.progress * 100)}>
           <div className="export-progress-fill" style={{ transform: `scaleX(${phase.progress})` }} />
         </div>
-        <p className="settings-note export-note">{Math.round(phase.progress * 100)}%. You can keep working while it renders.</p>
+        <p className="settings-note export-note">{t("{percent}%. You can keep working while it renders.", { percent: Math.round(phase.progress * 100) })}</p>
       </Dialog>
     );
   }
@@ -90,64 +91,64 @@ export function ExportDialog({ onClose, deviceRate, range }: {
 
   return (
     <Dialog
-      title="Export"
+      title={t("Export")}
       onCancel={onClose}
       actions={[
-        { label: "Cancel", onClick: onClose },
-        { label: stems ? "Choose Folder…" : "Export…", kind: "primary", onClick: start },
+        { label: t("Cancel"), onClick: onClose },
+        { label: stems ? t("Choose Folder…") : t("Export…"), kind: "primary", onClick: start },
       ]}
     >
       <div className="settings-form">
         <label className="settings-row">
-          <span>Export</span>
+          <span>{t("Export")}</span>
           <select value={what} onChange={(e) => setWhat(e.target.value as What)}>
-            <option value="song">The whole song</option>
+            <option value="song">{t("The whole song")}</option>
             <option value="range" disabled={!range}>
-              {range ? `The range (${formatClock(range.start)} – ${formatClock(range.end)})` : "The range (set one on the ruler first)"}
+              {range ? t("The range ({start} – {end})", { start: formatClock(range.start), end: formatClock(range.end) }) : t("The range (set one on the ruler first)")}
             </option>
-            <option value="stems">Stems: a file per track and bus</option>
-            <option value="folderStems">Stems by folder: a file per folder, track and bus</option>
+            <option value="stems">{t("Stems: a file per track and bus")}</option>
+            <option value="folderStems">{t("Stems by folder: a file per folder, track and bus")}</option>
           </select>
         </label>
         <p className="settings-note">
-          {what === "song" && "Up to the end marker, or 3 seconds past the last clip so reverbs and note releases finish."}
-          {what === "range" && "Exactly the range on the ruler."}
+          {what === "song" && t("Up to the end marker, or 3 seconds past the last clip so reverbs and note releases finish.")}
+          {what === "range" && t("Exactly the range on the ruler.")}
           {what === "stems" &&
-            "Each track's own sound (not its sends) and each bus, without the master's effects. Played together they make the song. They go in a new folder."}
+            t("Each track's own sound (not its sends) and each bus, without the master's effects. Played together they make the song. They go in a new folder.")}
           {what === "folderStems" &&
-            "Each folder's tracks together, through the folder's fader; each track outside a folder and each bus on its own. Without the master's effects. Played together they make the song. They go in a new folder."}
+            t("Each folder's tracks together, through the folder's fader; each track outside a folder and each bus on its own. Without the master's effects. Played together they make the song. They go in a new folder.")}
         </p>
         <label className="settings-row">
-          <span>Format</span>
+          <span>{t("Format")}</span>
           <select value={format} onChange={(e) => setFormat(e.target.value as Format)}>
-            <option value="wav">WAV (uncompressed)</option>
-            <option value="flac">FLAC (lossless, smaller)</option>
-            <option value="mp3">MP3 (for sharing, smallest)</option>
+            <option value="wav">{t("WAV (uncompressed)")}</option>
+            <option value="flac">{t("FLAC (lossless, smaller)")}</option>
+            <option value="mp3">{t("MP3 (for sharing, smallest)")}</option>
           </select>
         </label>
         {format === "mp3" ? (
           <label className="settings-row">
-            <span>Quality</span>
+            <span>{t("Quality")}</span>
             <select value={mp3Kbps} onChange={(e) => setMp3Kbps(Number(e.target.value))}>
               {MP3_KBPS.map((k) => (
                 <option key={k} value={k}>
-                  {k} kb/s{k === 320 ? " (best)" : k === 128 ? " (smallest)" : ""}
+                  {k === 320 ? t("{rate} kb/s (best)", { rate: k }) : k === 128 ? t("{rate} kb/s (smallest)", { rate: k }) : `${k} kb/s`}
                 </option>
               ))}
             </select>
           </label>
         ) : (
           <label className="settings-row">
-            <span>Bit depth</span>
+            <span>{t("Bit depth")}</span>
             <select value={bitDepth} onChange={(e) => setBitDepth(Number(e.target.value))}>
-              <option value={16}>16-bit (CD)</option>
-              <option value={24}>24-bit</option>
-              {format === "wav" && <option value={32}>32-bit float</option>}
+              <option value={16}>{t("16-bit (CD)")}</option>
+              <option value={24}>{t("24-bit")}</option>
+              {format === "wav" && <option value={32}>{t("32-bit float")}</option>}
             </select>
           </label>
         )}
         <label className="settings-row">
-          <span>Sample rate</span>
+          <span>{t("Sample rate")}</span>
           <select value={sampleRate} onChange={(e) => setSampleRate(Number(e.target.value))}>
             {rates.map((r) => (
               <option key={r} value={r}>
@@ -157,22 +158,22 @@ export function ExportDialog({ onClose, deviceRate, range }: {
           </select>
         </label>
         <label className="settings-row">
-          <span>Loudness</span>
+          <span>{t("Loudness")}</span>
           <select value={stems ? "none" : target} disabled={stems} onChange={(e) => setTarget(e.target.value)}>
-            <option value="none">As mixed</option>
-            {TARGETS.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
+            <option value="none">{t("As mixed")}</option>
+            {TARGETS.map((x) => (
+              <option key={x.id} value={x.id}>
+                {t(x.label)}
               </option>
             ))}
           </select>
         </label>
         <p className="settings-note">
           {stems
-            ? "Stems keep the levels of the mix, so together they still make the song."
+            ? t("Stems keep the levels of the mix, so together they still make the song.")
             : target === "none"
-              ? "The level you mixed at. The report afterwards shows how loud it is."
-              : `Turned up or down to the level ${TARGETS.find((t) => t.id === target)?.where} play at. Peaks stay under −1 dBTP, so a very dynamic song can come out a little quieter.`}
+              ? t("The level you mixed at. The report afterwards shows how loud it is.")
+              : t("Turned up or down to the level of {where}. Peaks stay under −1 dBTP, so a very dynamic song can come out a little quieter.", { where: t(TARGETS.find((x) => x.id === target)!.where) })}
         </p>
         {phase.kind === "error" && (
           <p className="settings-error" role="alert">
@@ -191,33 +192,27 @@ function Report({ phase, onClose }: { phase: Extract<Phase, { kind: "done" }>; o
 
   return (
     <Dialog
-      title="Export finished"
+      title={t("Export finished")}
       onCancel={onClose}
       actions={[
-        { label: "Show in Folder", onClick: () => send({ type: "app.reveal", path: phase.path }) },
-        { label: "Done", kind: "primary", onClick: onClose },
+        { label: t("Show in Folder"), onClick: () => send({ type: "app.reveal", path: phase.path }) },
+        { label: t("Done"), kind: "primary", onClick: onClose },
       ]}
     >
       <div className="settings-form export-report">
         <p>
-          {phase.stems ? (
-            <>
-              Saved {phase.files.length} stems in <strong>{name}</strong>.
-            </>
-          ) : (
-            <>
-              Saved <strong>{name}</strong>.
-            </>
+          {pieces(phase.stems ? "Saved {count} stems in {name}." : "Saved {name}.").map((p, i) =>
+            typeof p === "string" ? p : p.slot === "count" ? phase.files.length : <strong key={i}>{name}</strong>,
           )}
         </p>
         {phase.files.length > 0 && (
           <table className="loudness-table">
             <thead>
               <tr>
-                {phase.stems && <th scope="col">Stem</th>}
-                <th scope="col" title="Integrated loudness: how loud it sounds overall (EBU R128)">Loudness</th>
-                <th scope="col" title="The highest point of the waveform, between samples too">True peak</th>
-                <th scope="col" title="How much the loudness varies (EBU Tech 3342)">Range</th>
+                {phase.stems && <th scope="col">{t("Stem")}</th>}
+                <th scope="col" title={t("Integrated loudness: how loud it sounds overall (EBU R128)")}>{t("Loudness")}</th>
+                <th scope="col" title={t("The highest point of the waveform, between samples too")}>{t("True peak")}</th>
+                <th scope="col" title={t("How much the loudness varies (EBU Tech 3342)")}>{t("Range")}</th>
               </tr>
             </thead>
             <tbody>

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t } from "../i18n/i18n";
 import { transport } from "../state/transport";
 
 const FLOOR_DB = -60;
@@ -62,7 +63,7 @@ export function MasterMeter() {
   }, []);
 
   return (
-    <div className="master-meter" role="img" aria-label="Master output level">
+    <div className="master-meter" role="img" aria-label={t("Master output level")}>
       {[0, 1].map((ch) => (
         <div key={ch} className="master-meter-track">
           <div className="master-meter-fill" />
@@ -70,7 +71,7 @@ export function MasterMeter() {
           <div className="master-meter-hold" ref={holds[ch]} />
         </div>
       ))}
-      <span className="master-meter-clip" ref={clipRef} data-on="false" title="Clip: output reached 0 dBFS" />
+      <span className="master-meter-clip" ref={clipRef} data-on="false" title={t("Clip: output reached 0 dBFS")} />
     </div>
   );
 }

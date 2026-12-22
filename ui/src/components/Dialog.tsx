@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t } from "../i18n/i18n";
 import "./dialog.css";
 
 export type DialogAction = {
@@ -67,14 +68,14 @@ export function Dialog({ title, children, actions, onCancel, className }: Props)
 /** Brief message at the bottom of the window; announced to screen readers. */
 export function Notice({ message, onDone }: { message: string; onDone: () => void }) {
   useEffect(() => {
-    const t = setTimeout(onDone, 5000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(onDone, 5000);
+    return () => clearTimeout(timer);
   }, [message, onDone]);
 
   return (
     <div className="notice" role="status">
       <span>{message}</span>
-      <button type="button" className="notice-close" aria-label="Dismiss" onClick={onDone}>
+      <button type="button" className="notice-close" aria-label={t("Dismiss")} onClick={onDone}>
         <svg viewBox="0 0 12 12" aria-hidden="true">
           <path d="M3 3l6 6M9 3l-6 6" />
         </svg>

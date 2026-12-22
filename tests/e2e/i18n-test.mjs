@@ -97,6 +97,40 @@ try {
     await sleep(200);
   }
 
+  // The dialogs: opened from the menus, with no English sentence left in them and nothing cut off.
+  const fromMenu = async (menu, item) => {
+    const press = (js) => app.evaluate(`(() => { const e = ${js}; e?.click(); return !!e; })()`);
+    const found = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)}))`;
+    await press(found(".transport-bar .menu-button", menu));
+    await waitFor(() => app.evaluate(`!!${found("[role=menu] [role^=menuitem]", item)}`));
+    return press(found("[role=menu] [role^=menuitem]", item));
+  };
+  for (const [menu, item, title, name] of [["ファイル", "書き出し…", "書き出し", "export"], ["ファイル", "プラグイン…", "プラグイン", "plugins"], ["ファイル", "テンプレートから", "テンプレートから新規作成", "templates"],
+    ["ファイル", "テンプレートとして", "テンプレートとして保存", "save-template"], ["編集", "操作の履歴…", "操作の履歴", "history"], ["ファイル", "Labelについて", "Label", "about"]]) {
+    await fromMenu(menu, item);
+    const opened = await waitFor(async () => (await heading())?.startsWith(title));
+    await sleep(200);
+    // Three English words in a row: product and file format names are shorter. The history names
+    // its steps in English, and folders and plugins have their own names.
+    const english = await app.evaluate(`(() => { const d = document.querySelector("dialog[open]").cloneNode(true);
+      d.querySelectorAll(".history-step, li, .plugins-vendor").forEach((e) => e.closest(".templates-list") || e.remove());
+      return [d.textContent, ...[...d.querySelectorAll("[title], [aria-label]")].flatMap((e) => [e.title, e.ariaLabel ?? ""])].join("\\n").match(/[A-Za-z']+ [A-Za-z']+ [A-Za-z']+/g)?.filter((x) => !/GNU AGPL|Amazon Music/.test(x)) ?? []; })()`);
+    const cutOff = await app.evaluate(`[...document.querySelectorAll("dialog[open] button, dialog[open] select, dialog[open] .dialog-body")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.slice(0, 30))`);
+    check(`the ${name} dialog is in Japanese`, opened && english.length === 0, english.join("; ") || String(await heading()));
+    check("…and nothing in it is cut off", cutOff.length === 0, cutOff.join("; "));
+    await shot(app, `${name}-ja`);
+    await key("Escape", "Escape", 27);
+    await waitFor(async () => (await heading()) === null);
+  }
+
+  // Automation lanes and musical typing.
+  await app.evaluate(`document.querySelector('[title^="オートメーションを表示"]').click()`);
+  check("an automation lane is in Japanese", await waitFor(() => app.evaluate(`document.querySelector(".automation-param-name")?.textContent === "音量"`)), String(await app.evaluate(`document.querySelector(".automation-param-name")?.textContent`)));
+  await key("k", "KeyK", 75, 2);
+  check("musical typing's line is in Japanese", await waitFor(() => app.evaluate(`!!document.querySelector(".musical-typing")?.textContent.includes("オクターブ")`)));
+  await shot(app, "automation-ja");
+  await key("k", "KeyK", 75, 2);
+
   // A name typed with an input method: Enter first accepts the characters, and only the next
   // Enter is the text box's.
   if (!useHook) {

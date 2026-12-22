@@ -1,0 +1,170 @@
+/** The dialogs (Export, Plugins, Templates, Undo History, About), musical typing's line and the
+    automation lanes. */
+export const dialogs: Readonly<Record<string, string>> = {
+  // ---- Export
+  "The whole song": "曲全体",
+  "The range ({start} – {end})": "範囲 ({start} – {end})",
+  "The range (set one on the ruler first)": "範囲 (先にルーラーで設定してください)",
+  "Stems: a file per track and bus": "ステム: トラックとバスごとに1ファイル",
+  "Stems by folder: a file per folder, track and bus": "フォルダーごとのステム: フォルダー、トラック、バスごとに1ファイル",
+  "Up to the end marker, or 3 seconds past the last clip so reverbs and note releases finish.":
+    "曲の終わりのマーカーまで。マーカーがなければ、リバーブや音の余韻が消えるよう、最後のクリップの3秒後まで書き出します。",
+  "Exactly the range on the ruler.": "ルーラーの範囲だけを書き出します。",
+  "Each track's own sound (not its sends) and each bus, without the master's effects. Played together they make the song. They go in a new folder.":
+    "各トラックの音 (センドを除く) と各バスを、マスターのエフェクトなしで書き出します。すべてを同時に再生すると曲になります。新しいフォルダーに保存します。",
+  "Each folder's tracks together, through the folder's fader; each track outside a folder and each bus on its own. Without the master's effects. Played together they make the song. They go in a new folder.":
+    "フォルダーの中のトラックは、フォルダーのフェーダーを通して1つにまとめます。フォルダーの外のトラックと各バスは1つずつ、マスターのエフェクトなしで書き出します。すべてを同時に再生すると曲になります。新しいフォルダーに保存します。",
+  "Format": "形式",
+  "WAV (uncompressed)": "WAV (非圧縮)",
+  "FLAC (lossless, smaller)": "FLAC (音質を保って小さく)",
+  "MP3 (for sharing, smallest)": "MP3 (共有向け、最も小さい)",
+  "{rate} kb/s (best)": "{rate} kb/s (最高音質)",
+  "{rate} kb/s (smallest)": "{rate} kb/s (最小サイズ)",
+  "Bit depth": "ビット深度",
+  "16-bit (CD)": "16ビット (CD)",
+  "24-bit": "24ビット",
+  "32-bit float": "32ビット浮動小数点",
+  "Loudness": "ラウドネス",
+  "As mixed": "ミックスのまま",
+  "Streaming, −14 LUFS": "ストリーミング、−14 LUFS",
+  "Apple Music, −16 LUFS": "Apple Music、−16 LUFS",
+  "Broadcast, −23 LUFS": "放送、−23 LUFS",
+  "Spotify, YouTube, Tidal, Amazon Music": "Spotify、YouTube、Tidal、Amazon Music",
+  "Apple Music and podcasts": "Apple Musicやポッドキャスト",
+  "TV and radio (EBU R128)": "テレビやラジオ (EBU R128)",
+  "Stems keep the levels of the mix, so together they still make the song.": "ステムはミックスの音量のままなので、合わせると元の曲になります。",
+  "The level you mixed at. The report afterwards shows how loud it is.": "ミックスした音量のままです。書き出しのあとに、どのくらいの音量かを表示します。",
+  "Turned up or down to the level of {where}. Peaks stay under −1 dBTP, so a very dynamic song can come out a little quieter.":
+    "{where}の音量に合わせて上げ下げします。ピークは−1 dBTPを超えないので、強弱の大きい曲は少し小さめになることがあります。",
+  "Choose Folder…": "フォルダーを選択…",
+  "Exporting…": "書き出しています…",
+  "{percent}%. You can keep working while it renders.": "{percent}%。書き出し中も作業を続けられます。",
+  "Export finished": "書き出しが完了しました",
+  "Show in Folder": "フォルダーで表示",
+  "Saved {count} stems in {name}.": "{count}個のステムを{name}に保存しました。",
+  "Saved {name}.": "{name}を保存しました。",
+  "Stem": "ステム",
+  "True peak": "トゥルーピーク",
+  "Range": "レンジ",
+  "Integrated loudness: how loud it sounds overall (EBU R128)": "統合ラウドネス: 曲全体の聞こえの大きさ (EBU R128)",
+  "The highest point of the waveform, between samples too": "サンプルの間も含めた、波形の最も高い点",
+  "How much the loudness varies (EBU Tech 3342)": "ラウドネスの変化の幅 (EBU Tech 3342)",
+  "It's silent, so there's nothing to measure.": "無音なので、測定できません。",
+  "Spotify and YouTube will turn it down by about {db} dB to match other songs.": "SpotifyやYouTubeでは、ほかの曲に合わせて約{db} dB下げられます。",
+  "It will play about {db} dB quieter than most songs on Spotify and YouTube.": "SpotifyやYouTubeでは、多くの曲より約{db} dB小さく聞こえます。",
+  "It's at the loudness Spotify and YouTube play songs at.": "SpotifyやYouTubeで再生される音量と同じです。",
+  "Its peaks reach {peak} dBTP: above −1, they may distort once services convert it. Normalising keeps them under.":
+    "ピークが{peak} dBTPに達しています。−1を超えると、配信サービスでの変換後に歪むことがあります。ラウドネスを選んで書き出すと、超えないように抑えます。",
+
+  // ---- Plugins
+  "Plugins": "プラグイン",
+  "Scan for Plugins": "プラグインをスキャン",
+  "Stop Scan": "スキャンを停止",
+  "Stopping…": "停止しています…",
+  "Starting…": "開始しています…",
+  "Checking {name}": "{name}を確認しています",
+  "Found 1 plugin.": "プラグインが1個見つかりました。",
+  "Found {count} plugins.": "プラグインが{count}個見つかりました。",
+  "Skipped {count} that crashed or froze while being checked (Label kept running).": "確認中に異常終了または停止した{count}個を除外しました (Labelには影響ありません)。",
+  "No plugins yet. {scan} looks in the standard VST3 and CLAP folders; use {add} if yours are installed elsewhere.":
+    "プラグインはまだありません。{scan}を押すと、VST3とCLAPの標準のフォルダーを探します。ほかの場所にある場合は{add}を使ってください。",
+  "Skipped": "除外",
+  "Skipped plugins": "除外したプラグイン",
+  "These crashed or froze while Label checked them, so they aren't offered. An update from the maker may fix them.":
+    "確認中に異常終了または停止したため、一覧には出ません。開発元のアップデートで直ることがあります。",
+  "Try Again": "もう一度試す",
+  "Folders scanned ({count})": "スキャンするフォルダー ({count})",
+
+  // ---- Templates
+  "New from Template": "テンプレートから新規作成",
+  "Built-in templates": "付属のテンプレート",
+  "Your templates": "自分のテンプレート",
+  "Yours": "自分のテンプレート",
+  "Reading templates…": "テンプレートを読み込んでいます…",
+  "None yet. File → Save as Template… keeps a song's tracks, sounds and settings as one.":
+    "まだありません。ファイル → テンプレートとして保存… で、ソングのトラック、音色、設定をテンプレートにできます。",
+  "A vocal with keys, bass and a pad": "ボーカル、キーボード、ベース、パッド",
+  "Vocal only": "ボーカルのみ",
+  "One vocal track": "ボーカルトラック1つ",
+  "Instrumental": "インストゥルメンタル",
+  "Keys, bass, lead and pad": "キーボード、ベース、リード、パッド",
+  "Delete…": "削除…",
+  "Keep": "残す",
+  "Delete template {name}": "テンプレート{name}を削除",
+  "Save as Template": "テンプレートとして保存",
+  "Save as Track Template": "トラックテンプレートとして保存",
+  "Name": "名前",
+  "A template named “{name}” already exists. Replace it?": "「{name}」という名前のテンプレートがすでにあります。置き換えますか？",
+  "Keeps the track's sound, effects and mix (not its clips, automation or sends). + Track adds a copy.":
+    "トラックの音色、エフェクト、ミックスを保存します (クリップ、オートメーション、センドは含みません)。「+ トラック」から追加できます。",
+  "Keeps the tracks, sounds, mixer and clips (audio included). New from Template… starts a new song from it.":
+    "トラック、音色、ミキサー、クリップ (オーディオを含む) を保存します。「テンプレートから新規作成…」で新しいソングを始められます。",
+  "Saved the track template “{name}”. + Track adds it.": "トラックテンプレート「{name}」を保存しました。「+ トラック」から追加できます。",
+  "Saved the template “{name}”. File → New from Template… starts a song from it.": "テンプレート「{name}」を保存しました。ファイル → テンプレートから新規作成… で使えます。",
+  "Track Templates": "トラックテンプレート",
+  "Your track templates": "自分のトラックテンプレート",
+  "None yet. A track's colour-bar menu → Save as Track Template… keeps its sound, effects and mix as one.":
+    "まだありません。トラックのカラーバーのメニュー → トラックテンプレートとして保存… で、音色、エフェクト、ミックスをテンプレートにできます。",
+  "Click one to add it at the end of the song.": "クリックすると、最後のトラックとして追加します。",
+  "Delete track template {name}": "トラックテンプレート{name}を削除",
+
+  // ---- Undo history
+  "Undo History": "操作の履歴",
+  "Song opened": "ソングを開いた状態",
+  "Now": "現在",
+  "1 earlier step not listed": "これより前の1件は表示されません",
+  "{count} earlier steps not listed": "これより前の{count}件は表示されません",
+  "Click a step to go back to just after it. Steps after it stay here, dimmed, until you make a new edit.":
+    "クリックすると、その操作の直後の状態に戻ります。それより後の操作は、新しい編集をするまで薄く表示されて残ります。",
+
+  // ---- About
+  "About": "Labelについて",
+  "An open-source DAW where Vocal is a track type. Early release: keep backups of songs you care about.":
+    "ボーカルをトラックとして扱えるオープンソースのDAWです。開発初期の版なので、大切なソングはバックアップを取ってください。",
+  "Label sends nothing anywhere by itself: no accounts, no analytics, no update checks. The AI assistant, if you set it up, talks only to the provider you chose, with your key. Crash reports stay on this computer.":
+    "Labelが自動でデータを送信することはありません。アカウントも、利用状況の収集も、更新の確認もありません。AIアシスタントは、設定した場合だけ、選んだ提供元とご自身のキーで通信します。クラッシュレポートはこのパソコンの中だけに保存されます。",
+  "Free software under the GNU AGPL v3. Voices are your own: Label never bundles or downloads any.":
+    "GNU AGPL v3の自由ソフトウェアです。歌声はご自身で用意するもので、Labelに付属したり、ダウンロードされたりすることはありません。",
+  "Project page": "プロジェクトのページ",
+  "Privacy": "プライバシー",
+  "Licences of the parts Label uses": "使用しているソフトウェアのライセンス",
+  "What's new": "更新内容",
+
+  // ---- The status line and meters
+  "Dismiss": "閉じる",
+  "velocity {value}": "ベロシティ {value}",
+  "sustain": "サスティン",
+  "A–K play · Z/X octave · C/V velocity · Tab sustain": "A–K 演奏 · Z/X オクターブ · C/V ベロシティ · Tab サスティン",
+  "select or arm an instrument or vocal track to hear it": "音を出すには、インストゥルメントかボーカルのトラックを選択するか録音待機にしてください",
+  "Turn musical typing off (Ctrl+K)": "キーボードでの演奏をオフ (Ctrl+K)",
+  "Turn off (Ctrl+K)": "オフにする (Ctrl+K)",
+  "MIDI in: lights when a note comes in. MIDI settings": "MIDI入力: 音符が届くと光ります。クリックでMIDI設定",
+  "Master output level": "マスターの出力レベル",
+  "Clip: output reached 0 dBFS": "クリップ: 出力が0 dBFSに達しました",
+
+  // ---- Automation lanes
+  "Trim": "トリム",
+  "Send to {bus}": "{bus}へのセンド",
+  " (last moved)": " (最後に動かしたもの)",
+  "{name} · move a control in its window to automate it": "{name} · ウィンドウのつまみを動かすとオートメーションできます",
+  "{name} automation, points: {count}. Click to add a point; Delete removes the selected one; arrow keys move it.":
+    "{name}のオートメーション、点: {count}。クリックで点を追加、Deleteで選択した点を削除、矢印キーで移動します。",
+  "Choose what this lane of {track} controls": "{track}のこのレーンで動かすものを選択",
+  "Value at the playhead": "再生位置での値",
+  "Close the {name} lane of {track}": "{track}の{name}レーンを閉じる",
+  "Close lane (the automation stays)": "レーンを閉じる (オートメーションは残ります)",
+  "Clear the {name} automation of {track}": "{track}の{name}のオートメーションを消去",
+  "Clear this lane's points": "このレーンの点をすべて消去",
+  "Add another automation lane to {track}": "{track}にオートメーションレーンを追加",
+  "Add a lane ({name})": "レーンを追加 ({name})",
+  "Every parameter has a lane": "すべてのパラメーターにレーンがあります",
+  "Hide automation of {track}": "{track}のオートメーションを隠す",
+  "Show automation of {track}": "{track}のオートメーションを表示",
+  "Hide automation (A)": "オートメーションを隠す (A)",
+  "Show automation (A)": "オートメーションを表示 (A)",
+  "Show automation (A): it has some": "オートメーションを表示 (A): 書き込み済み",
+  "Plays the curves": "カーブを再生します",
+  "Writes while you hold a control during playback": "再生中、つまみを動かしている間だけ書き込みます",
+  "Writes from the first touch until playback stops": "最初に触れてから再生が止まるまで書き込みます",
+  "Writes from the start of playback (then Latch)": "再生の始めから書き込みます (そのあとはLatch)",
+};

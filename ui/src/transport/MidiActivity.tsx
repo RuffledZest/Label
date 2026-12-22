@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t } from "../i18n/i18n";
 import { transport } from "../state/transport";
 
 /**
@@ -25,7 +26,7 @@ export function MidiActivity({ onOpen }: { onOpen: () => void }) {
   }, []);
 
   return (
-    <button type="button" className="status-midi" onClick={onOpen} title="MIDI in: lights when a note comes in. MIDI settings">
+    <button type="button" className="status-midi" onClick={onOpen} title={t("MIDI in: lights when a note comes in. MIDI settings")}>
       <span ref={light} className="status-midi-light" data-on="false" aria-hidden="true" />
       MIDI
     </button>

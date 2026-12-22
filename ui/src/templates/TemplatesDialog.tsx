@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
 import type { SongTemplate } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
+import { t } from "../i18n/i18n";
 import { refreshTrackTemplates } from "./trackTemplates";
 import "./templates.css";
 
@@ -25,54 +26,48 @@ export function TemplatesDialog({ onChoose, onClose, onError }: { onChoose: (id:
   const { templates, reload } = useTemplates(onError);
   const [deleting, setDeleting] = useState<SongTemplate | null>(null);
 
-  const remove = async (t: SongTemplate) => {
+  const remove = async (template: SongTemplate) => {
     setDeleting(null);
-    const reply = await send({ type: "template.delete", id: t.id });
+    const reply = await send({ type: "template.delete", id: template.id });
     if (!reply.ok) onError(reply.error);
     reload();
   };
 
-  const own = templates?.filter((t) => !t.builtIn) ?? [];
+  const own = templates?.filter((x) => !x.builtIn) ?? [];
 
   return (
-    <Dialog title="New from Template" className="templates-dialog" actions={[{ label: "Cancel", onClick: onClose }]} onCancel={onClose}>
+    <Dialog title={t("New from Template")} className="templates-dialog" actions={[{ label: t("Cancel"), onClick: onClose }]} onCancel={onClose}>
       {!templates ? (
-        <p className="templates-note">Reading templates…</p>
+        <p className="templates-note">{t("Reading templates…")}</p>
       ) : (
         <>
-          <ul className="templates-list" aria-label="Built-in templates">
-            {templates.filter((t) => t.builtIn).map((t) => (
-              <li key={t.id}>
-                <button type="button" className="template" onClick={() => onChoose(t.id)}>
-                  <span className="template-name">{t.name}</span>
-                  <span className="template-description">{t.description}</span>
+          <ul className="templates-list" aria-label={t("Built-in templates")}>
+            {templates.filter((x) => x.builtIn).map((x) => (
+              <li key={x.id}>
+                <button type="button" className="template" onClick={() => onChoose(x.id)}>
+                  <span className="template-name">{t(x.name)}</span>
+                  <span className="template-description">{t(x.description)}</span>
                 </button>
               </li>
             ))}
           </ul>
-          <h3 className="templates-heading">Yours</h3>
+          <h3 className="templates-heading">{t("Yours")}</h3>
           {own.length === 0 ? (
-            <p className="templates-note">None yet. File → Save as Template… keeps a song's tracks, sounds and settings as one.</p>
+            <p className="templates-note">{t("None yet. File → Save as Template… keeps a song's tracks, sounds and settings as one.")}</p>
           ) : (
-            <ul className="templates-list" aria-label="Your templates">
-              {own.map((t) => (
-                <li key={t.id} className="template-row">
-                  <button type="button" className="template" onClick={() => onChoose(t.id)}>
-                    <span className="template-name">{t.name}</span>
+            <ul className="templates-list" aria-label={t("Your templates")}>
+              {own.map((x) => (
+                <li key={x.id} className="template-row">
+                  <button type="button" className="template" onClick={() => onChoose(x.id)}>
+                    <span className="template-name">{x.name}</span>
                   </button>
-                  {deleting?.id === t.id ? (
+                  {deleting?.id === x.id ? (
                     <span className="template-confirm">
-                      <button type="button" className="template-delete" data-danger="true" onClick={() => void remove(t)}>
-                        Delete
-                      </button>
-                      <button type="button" className="template-delete" onClick={() => setDeleting(null)}>
-                        Keep
-                      </button>
+                      <button type="button" className="template-delete" data-danger="true" onClick={() => void remove(x)}>{t("Delete")}</button>
+                      <button type="button" className="template-delete" onClick={() => setDeleting(null)}>{t("Keep")}</button>
                     </span>
                   ) : (
-                    <button type="button" className="template-delete" aria-label={`Delete template ${t.name}`} onClick={() => setDeleting(t)}>
-                      Delete…
-                    </button>
+                    <button type="button" className="template-delete" aria-label={t("Delete template {name}", { name: x.name })} onClick={() => setDeleting(x)}>{t("Delete…")}</button>
                   )}
                 </li>
               ))}
@@ -105,32 +100,32 @@ export function SaveTemplateDialog({ suggestedName, trackId, onClose, onDone }: 
       : await send({ type: "template.save", name, overwrite });
     if (reply.ok && trackId) {
       void refreshTrackTemplates();
-      return onDone(`Saved the track template “${name.trim()}”. + Track adds it.`);
+      return onDone(t("Saved the track template “{name}”. + Track adds it.", { name: name.trim() }));
     }
-    if (reply.ok) return onDone(`Saved the template “${name.trim()}”. File → New from Template… starts a song from it.`);
+    if (reply.ok) return onDone(t("Saved the template “{name}”. File → New from Template… starts a song from it.", { name: name.trim() }));
     if (reply.code === "exists") return setReplacing(true);
     setError(reply.error);
   };
 
   return (
     <Dialog
-      title={trackId ? "Save as Track Template" : "Save as Template"}
+      title={trackId ? t("Save as Track Template") : t("Save as Template")}
       className="templates-dialog"
       actions={
         replacing
           ? [
-              { label: "Cancel", onClick: () => setReplacing(false) },
-              { label: "Replace", kind: "danger", onClick: () => void save(true) },
+              { label: t("Cancel"), onClick: () => setReplacing(false) },
+              { label: t("Replace"), kind: "danger", onClick: () => void save(true) },
             ]
           : [
-              { label: "Cancel", onClick: onClose },
-              { label: "Save", kind: "primary", onClick: () => void save(false) },
+              { label: t("Cancel"), onClick: onClose },
+              { label: t("Save"), kind: "primary", onClick: () => void save(false) },
             ]
       }
       onCancel={onClose}
     >
       <label className="templates-name">
-        <span>Name</span>
+        <span>{t("Name")}</span>
         <input
           autoFocus
           value={name}
@@ -146,11 +141,11 @@ export function SaveTemplateDialog({ suggestedName, trackId, onClose, onDone }: 
       </label>
       <p className="templates-note" role="status">
         {replacing
-          ? `A template named “${name.trim()}” already exists. Replace it?`
+          ? t("A template named “{name}” already exists. Replace it?", { name: name.trim() })
           : (error ??
             (trackId
-              ? "Keeps the track's sound, effects and mix (not its clips, automation or sends). + Track adds a copy."
-              : "Keeps the tracks, sounds, mixer and clips (audio included). New from Template… starts a new song from it."))}
+              ? t("Keeps the track's sound, effects and mix (not its clips, automation or sends). + Track adds a copy.")
+              : t("Keeps the tracks, sounds, mixer and clips (audio included). New from Template… starts a new song from it.")))}
       </p>
     </Dialog>
   );

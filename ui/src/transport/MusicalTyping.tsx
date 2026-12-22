@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import { applyControl, DEFAULT_TYPING, noteFor, octaveName, SUSTAIN_KEY, takesKey, type TypingState } from "./typingKeys";
 
 /**
@@ -83,18 +84,18 @@ export function MusicalTyping({ on, onClose, anyArmed }: { on: boolean; onClose:
   if (!on) return null;
 
   return (
-    <div className="musical-typing" role="status" aria-label="Musical typing">
+    <div className="musical-typing" role="status" aria-label={t("Musical typing")}>
       <svg className="musical-typing-icon" viewBox="0 0 14 10" aria-hidden="true">
         <rect x="0.5" y="0.5" width="13" height="9" rx="1.5" />
         <path d="M4.5 0.5v5.5M9.5 0.5v5.5M7 6v3.5M2 6v3.5M12 6v3.5" />
       </svg>
       <span className="musical-typing-text">
-        <strong>Musical typing</strong> {octaveName(state)} · velocity {state.velocity}
-        {sustain && <span className="musical-typing-sustain"> · sustain</span>}
-        <span className="musical-typing-help"> · A–K play · Z/X octave · C/V velocity · Tab sustain</span>
-        {!anyArmed && <span className="musical-typing-warning"> · select or arm an instrument or vocal track to hear it</span>}
+        <strong>{t("Musical typing")}</strong> {octaveName(state)} · {t("velocity {value}", { value: state.velocity })}
+        {sustain && <span className="musical-typing-sustain"> · {t("sustain")}</span>}
+        <span className="musical-typing-help"> · {t("A–K play · Z/X octave · C/V velocity · Tab sustain")}</span>
+        {!anyArmed && <span className="musical-typing-warning"> · {t("select or arm an instrument or vocal track to hear it")}</span>}
       </span>
-      <button type="button" className="notice-close musical-typing-close" aria-label="Turn musical typing off (Ctrl+K)" title="Turn off (Ctrl+K)" onClick={onClose}>
+      <button type="button" className="notice-close musical-typing-close" aria-label={t("Turn musical typing off (Ctrl+K)")} title={t("Turn off (Ctrl+K)")} onClick={onClose}>
         <svg viewBox="0 0 12 12" aria-hidden="true">
           <path d="M3 3l6 6M9 3l-6 6" />
         </svg>
