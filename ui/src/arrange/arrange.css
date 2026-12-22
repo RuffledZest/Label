@@ -248,6 +248,17 @@
   pointer-events: none;
 }
 
+/* Muted: still there to move and edit, drained of its colour. */
+.clip[data-muted="true"] > .clip-name,
+.clip[data-muted="true"] > .clip-wave {
+  opacity: 0.45;
+}
+
+.clip[data-muted="true"] {
+  background: var(--surface-1);
+  border-style: dashed;
+}
+
 .clip[data-missing="true"] {
   background: repeating-linear-gradient(-45deg, var(--surface-2) 0 6px, var(--surface-1) 6px 12px);
 }

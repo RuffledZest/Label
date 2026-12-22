@@ -52,6 +52,9 @@ Fades fadesOf (const te::AudioClipBase&);
     together are longer than it, both shrink in proportion. */
 void setFades (te::AudioClipBase&, Fades, juce::UndoManager*);
 
+/** Mutes or unmutes any clip, through its state so that undo puts it back. */
+void setMuted (te::Clip&, bool, juce::UndoManager*);
+
 /** After a split at `time`: the left part keeps its fade-in and loses its fade-out; the right
     part (the new clip) keeps the fade-out and loses the fade-in. */
 void afterSplit (te::AudioClipBase& left, te::AudioClipBase& right, juce::UndoManager*);

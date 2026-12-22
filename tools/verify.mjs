@@ -83,6 +83,7 @@ const map = [
   [/engine\/daw\/(AudioPitch|PitchEdits|PitchRender)|ui\/src\/pitch\//, ["audio-pitch-test"]],
   [/ui\/src\/arrange\/(Range|Arrange|TrackHeader|layout|zoom|time)/, ["range-test", "selection-test", "ux-test"]],
   [/engine\/daw\/(TrackOrder|Folders)|ui\/src\/arrange\/(TrackHeader|trackOrder|Arrange)|ui\/src\/components\/Menu/, ["tracks-test", "folders-test"]],
+  [/engine\/daw\/ClipJoin/, ["clip-join-test", "edit-test"]],
   [/engine\/daw\/TrackCopy|ui\/src\/components\/(Menu|ContextMenu)|ui\/src\/arrange\/(RenameField|TrackHeader|Clip|ClipAudioTools|Arrange)\./, ["menus-test"]],
   [/ui\/src\/mixer/, ["folders-test"]],
   [/engine\/daw\/(Browser|FilePreview)|ui\/src\/browser/, ["browser-test"]],

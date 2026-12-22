@@ -78,6 +78,14 @@ void setFades (te::AudioClipBase& clip, Fades f, juce::UndoManager* um)
     setIfDifferent (state, te::IDs::fadeOutType, (int) f.outCurve, um);
 }
 
+void setMuted (te::Clip& clip, bool muted, juce::UndoManager* um)
+{
+    if (muted)
+        clip.state.setProperty (te::IDs::mute, true, um);
+    else
+        clip.state.removeProperty (te::IDs::mute, um);
+}
+
 void afterSplit (te::AudioClipBase& left, te::AudioClipBase& right, juce::UndoManager* um)
 {
     // The right part is a copy of the whole clip: it starts at the cut.
