@@ -152,7 +152,7 @@
 
 .pr-lane-body {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: var(--keys-width, 64px) minmax(0, 1fr);
   height: 88px;
   background: var(--surface-1);
 }
@@ -198,7 +198,7 @@
 
 .pr-sounds {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: var(--keys-width, 64px) minmax(0, 1fr);
   height: 52px;
   background: var(--surface-1);
 }

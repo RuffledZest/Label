@@ -103,6 +103,11 @@ dd {
   grid-template-rows: auto minmax(120px, 1fr) clamp(200px, 34vh, 300px) auto;
 }
 
+/* A drum kit's pads need all four rows in sight. */
+.shell[data-effects="true"]:has(.effects-panel .drum-kit) {
+  grid-template-rows: auto minmax(120px, 1fr) clamp(260px, 46vh, 372px) auto;
+}
+
 /* Expanded: the editor takes the arrangement's space too (the arrangement stays mounted, hidden). */
 .shell[data-editor-expanded="true"] {
   grid-template-rows: auto 0 minmax(0, 1fr) auto;

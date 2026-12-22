@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
-import type { Gesture, PluginState } from "../bridge/protocol";
+import type { Gesture, PluginState, TrackState } from "../bridge/protocol";
+import { DrumPads } from "../drums/DrumPads";
 
 /**
  * Any effect's controls: its sidechain key, if it has one, and one slider per parameter, so
@@ -9,8 +10,8 @@ import type { Gesture, PluginState } from "../bridge/protocol";
  */
 export function EffectControls({ plugin, tracks, onNotice }: {
   plugin: PluginState;
-  /** The song's tracks, for the sidechain key's names. */
-  tracks: { id: string; name: string }[];
+  /** The song's tracks, for the sidechain key's names and the drum pads' track. */
+  tracks: Pick<TrackState, "id" | "name" | "plugins">[];
   onNotice: (m: string) => void;
 }) {
   // Local values while dragging; the engine's state wins otherwise.
@@ -26,7 +27,8 @@ export function EffectControls({ plugin, tracks, onNotice }: {
 
   return (
     <>
-      {plugin.key !== undefined && (
+      {plugin.pads && <DrumPads plugin={plugin} pads={plugin.pads} trackId={tracks.find((track) => track.plugins.some((p) => p.id === plugin.id))?.id} onNotice={onNotice} />}
+      {plugin.key != null && (
         <label className="effect-key">
           <span>{t("Key")}</span>
           <select
@@ -44,6 +46,7 @@ export function EffectControls({ plugin, tracks, onNotice }: {
           </select>
         </label>
       )}
+      {plugin.pads && <h3 className="drum-kit-title">{t("Whole kit")}</h3>}
       <div className="effect-params" data-bypassed={!plugin.enabled}>
         {plugin.params.map((p) => {
           const value = local[p.id] ?? p.value;

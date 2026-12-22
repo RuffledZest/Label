@@ -2,7 +2,9 @@
 
 #include "daw/AppFolders.h"
 #include "daw/Automation.h"
+#include "daw/DrumFiles.h"
 #include "daw/Templates.h"
+#include "dsp/DrumSampler.h"
 
 namespace label::presets
 {
@@ -31,6 +33,12 @@ namespace
         static const juce::Array<juce::Identifier> own { te::IDs::id, te::IDs::type, te::IDs::enabled, te::IDs::windowX,
                                                          te::IDs::windowY, te::IDs::windowPos, juce::Identifier ("labelName") };
         return own.contains (property);
+    }
+
+    /** Where a drum kit preset keeps its pads' files. */
+    juce::File samplesFor (const juce::File& preset)
+    {
+        return preset.getSiblingFile (preset.getFileNameWithoutExtension() + " samples");
     }
 
     juce::File fileFor (te::Plugin& plugin, const juce::String& name)
@@ -114,15 +122,25 @@ juce::Result save (te::Plugin& plugin, const juce::String& name, bool overwrite)
     if (! file.getParentDirectory().createDirectory())
         return juce::Result::fail ("Label couldn't make the folder " + file.getParentDirectory().getFullPathName() + ".");
 
+    // A drum kit's own files go with it.
+    drumfiles::SavedSamples samples (samplesFor (file));
+    if (auto* drums = dynamic_cast<DrumSampler*> (&plugin))
+        if (auto result = samples.collect (settings, drums->bundle()); result.failed())
+            return result;
+
     juce::ValueTree preset (presetTag);
     preset.setProperty (pluginKey, kindOf (plugin), nullptr);
     preset.appendChild (settings, nullptr);
 
     const auto xml = preset.createXml();
 
+    if (auto result = samples.put(); result.failed())
+        return result;
+
     if (xml == nullptr || ! xml->writeTo (file))
         return juce::Result::fail ("Label couldn't write " + file.getFullPathName() + ".");
 
+    samples.keep();
     return juce::Result::ok();
 }
 
@@ -135,6 +153,8 @@ juce::Result remove (te::Plugin& plugin, const juce::String& name)
 
     if (! file.deleteFile())
         return juce::Result::fail ("Label couldn't delete " + file.getFullPathName() + ".");
+
+    samplesFor (file).deleteRecursively();
 
     // The last one gone: no empty folder left behind.
     if (const auto folder = file.getParentDirectory(); folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0)
@@ -156,7 +176,13 @@ juce::ValueTree load (te::Plugin& plugin, const juce::String& name)
     if (! preset.hasType (presetTag) || preset[pluginKey].toString() != kindOf (plugin) || preset.getNumChildren() != 1)
         return {};
 
-    return preset.getChild (0);
+    auto settings = preset.getChild (0).createCopy();
+
+    if (auto* drums = dynamic_cast<DrumSampler*> (&plugin))
+        if (drumfiles::adopt (settings, file.getParentDirectory(), drums->bundle()).failed())
+            return {};
+
+    return settings;
 }
 
 void apply (te::Plugin& plugin, const juce::ValueTree& settings)

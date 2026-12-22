@@ -88,7 +88,7 @@ type WebView2 = { postMessageWithAdditionalObjects?: (message: string, objects: 
  * to the message and the JUCE patch (patches/juce) turns them into disk paths.
  * Returns false when not available (plain browser).
  */
-export function sendDroppedFiles(files: FileList, payload: { trackId?: string; time: number }): boolean {
+export function sendDroppedFiles(files: FileList, payload: { trackId?: string; time: number } | { padOf: string; note: number }): boolean {
   const webview = (window as unknown as { chrome?: { webview?: WebView2 } }).chrome?.webview;
   if (!webview?.postMessageWithAdditionalObjects || !isConnected()) return false;
   webview.postMessageWithAdditionalObjects(JSON.stringify({ eventId: "label.drop", payload }), files);

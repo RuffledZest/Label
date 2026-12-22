@@ -19,6 +19,7 @@ set(LABEL_ENGINE_SOURCES
     daw/ClipEdits.cpp
     daw/ClipStretch.cpp
     daw/ClipTempo.cpp
+    daw/DrumFiles.cpp
     daw/Effects.cpp
     daw/Exporter.cpp
     daw/FilePreview.cpp
@@ -56,6 +57,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Vocals.cpp
     daw/WarpMarkers.cpp
     dsp/ChannelInput.cpp
+    dsp/DrumPads.cpp
     dsp/DrumPlayer.cpp
     dsp/DrumSampler.cpp
     dsp/DrumSounds.cpp

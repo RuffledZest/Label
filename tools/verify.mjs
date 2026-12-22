@@ -94,7 +94,7 @@ const map = [
   [/engine\/daw\/Automation|ui\/src\/automation/, ["automation-test", "folders-test"]],
   [/engine\/daw\/(Sends|Effects|Sidechain)|engine\/dsp\/(Dynamics|Modulation)|ui\/src\/(mixer|effects)/, ["mixer-test", "sends-test", "effects-panel-test"]],
   [/engine\/daw\/Instruments|engine\/dsp/, ["sounds-test", "m2-beat-test"]],
-  [/engine\/daw\/Instruments|engine\/dsp\/Drum/, ["drums-test"]],
+  [/engine\/daw\/Instruments|engine\/daw\/DrumFiles|engine\/dsp\/Drum|ui\/src\/drums/, ["drums-test", "pads-test"]],
   [/engine\/daw\/(PluginLibrary|PluginWindows)|engine\/(isolation|clap)|ui\/src\/settings\/(PluginsDialog|pluginName)/, ["vst3-test", "plugin-editor-test"]],
   [/engine\/plugin|ui\/src\/plugin/, ["plugin-editor-test"]],
   [/engine\/daw\/(Exporter|MidiExport|Bounce|Freeze)|ui\/src\/settings\/(ExportDialog|loudness)/, ["export-test"]],

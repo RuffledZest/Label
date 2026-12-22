@@ -4,7 +4,9 @@
 
 #include "daw/AppFolders.h"
 #include "daw/Automation.h"
+#include "daw/DrumFiles.h"
 #include "daw/Takes.h"
+#include "dsp/DrumSampler.h"
 
 namespace label::templates
 {
@@ -122,6 +124,22 @@ namespace
         return clean.isEmpty() ? juce::File() : trackFolder().getChildFile (clean + ".xml");
     }
 
+    /** Where a track template keeps the files of its drum kits' pads: a folder for each kit. */
+    juce::File samplesFor (const juce::File& file, int kit)
+    {
+        return file.getSiblingFile (file.getFileNameWithoutExtension() + " samples" + (kit > 0 ? " " + juce::String (kit + 1) : juce::String()));
+    }
+
+    /** The drum samplers among a track's plugins. */
+    juce::Array<juce::ValueTree> drumKits (const juce::ValueTree& track)
+    {
+        juce::Array<juce::ValueTree> kits;
+        for (const auto& child : track)
+            if (child.hasType (te::IDs::PLUGIN) && child[te::IDs::type].toString() == DrumSampler::xmlTypeName)
+                kits.add (child);
+        return kits;
+    }
+
     /** Removes what isn't part of a track's setup: clips, take folders (their takes are this
         song's recordings), automation, sends, launcher slots. */
     void strip (juce::ValueTree tree)
@@ -183,9 +201,26 @@ juce::Result saveTrack (te::AudioTrack& track, const juce::String& name, bool ov
     sidechain::stripKeys (copy); // they name tracks of this song
     freeze::stripFrom (copy);    // its file is this song's, and the template has no clips
 
+    // Its drum kits' own files go with it, in place of those of the template it replaces.
+    std::vector<std::unique_ptr<drumfiles::SavedSamples>> samples;
+    for (const auto& state : drumKits (copy))
+    {
+        samples.push_back (std::make_unique<drumfiles::SavedSamples> (samplesFor (file, (int) samples.size())));
+        if (auto result = samples.back()->collect (state, DrumSampler::bundleOf (track.edit)); result.failed())
+            return result;
+    }
+    while (samplesFor (file, (int) samples.size()).isDirectory()) // it had more kits
+        samples.push_back (std::make_unique<drumfiles::SavedSamples> (samplesFor (file, (int) samples.size())));
+    for (const auto& s : samples)
+        if (auto result = s->put(); result.failed())
+            return result;
+
     auto xml = copy.createXml();
     if (xml == nullptr || ! trackFolder().createDirectory() || ! xml->writeTo (file))
         return juce::Result::fail ("Couldn't write the track template.");
+
+    for (const auto& s : samples)
+        s->keep();
     return juce::Result::ok();
 }
 
@@ -201,6 +236,13 @@ te::AudioTrack* addTrack (te::Edit& edit, const juce::String& name, juce::String
         return nullptr;
     }
 
+    for (const auto& state : drumKits (tree))
+        if (auto result = drumfiles::adopt (state, file.getParentDirectory(), DrumSampler::bundleOf (edit)); result.failed())
+        {
+            error = result.getErrorMessage();
+            return nullptr;
+        }
+
     // New ids for the track and everything in it, as Tracktion's track paste gives them.
     te::EditItemID::remapIDs (tree, nullptr, edit);
     auto track = edit.insertTrack (te::TrackInsertPoint::getEndOfTracks (edit), tree, nullptr);
@@ -214,7 +256,12 @@ te::AudioTrack* addTrack (te::Edit& edit, const juce::String& name, juce::String
 bool deleteTrack (const juce::String& name)
 {
     const auto file = trackFile (name);
-    return file.existsAsFile() && file.deleteFile();
+    if (! file.existsAsFile() || ! file.deleteFile())
+        return false;
+
+    for (int kit = 0; samplesFor (file, kit).isDirectory(); ++kit)
+        samplesFor (file, kit).deleteRecursively();
+    return true;
 }
 
 } // namespace label::templates
