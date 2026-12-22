@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
-import { t, useLanguage } from "./i18n/i18n";
+import { t } from "./i18n/i18n";
+import { useLanguage } from "./i18n/useLanguage";
 import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Browser } from "./browser/Browser";

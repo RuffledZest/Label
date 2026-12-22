@@ -1,5 +1,6 @@
 import { send } from "../bridge/client";
-import { isLanguage, LANGUAGES, setLanguage, t, useLanguage } from "../i18n/i18n";
+import { isLanguage, LANGUAGES, setLanguage, t } from "../i18n/i18n";
+import { useLanguage } from "../i18n/useLanguage";
 
 /** Settings → Language: what the window is written in (kept with the app, not the song). */
 export function LanguageSettings({ onError }: { onError: (message: string) => void }) {
