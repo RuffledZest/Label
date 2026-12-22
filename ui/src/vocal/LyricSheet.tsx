@@ -69,7 +69,7 @@ export function LyricSheet(props: Props) {
       return false;
     }
     if (reply.created > 0)
-      props.onNotice(t(reply.created > 1 ? "The line's last note was split for {count} more syllables." : "The line's last note was split for one more syllable.", { count: reply.created }));
+      props.onNotice(t(reply.created > 1 ? "The line's last note was split for {count} more syllables." : "The line's last note was split for 1 more syllable.", { count: reply.created }));
     return true;
   };
 

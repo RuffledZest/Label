@@ -109,7 +109,7 @@ export const editors: Readonly<Record<string, string>> = {
   "Edit a line to change its notes' lyrics (kana or romaji; ー holds). Enter: next line.": "行を編集すると、音符の歌詞が変わります (かなまたはローマ字、ーで伸ばす)。Enter: 次の行。",
   "Line at bar {bar}, 1 note": "{bar}小節目の行、音符1個",
   "Line at bar {bar}, {count} notes": "{bar}小節目の行、音符{count}個",
-  "The line's last note was split for one more syllable.": "増えた1音のために、行の最後の音符を分割しました。",
+  "The line's last note was split for 1 more syllable.": "増えた1音のために、行の最後の音符を分割しました。",
   "The line's last note was split for {count} more syllables.": "増えた{count}音のために、行の最後の音符を分割しました。",
 
   // ---- Sounds and phonemes
