@@ -55,10 +55,10 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
       <IconButton label={t("Browser: files, instruments and effects ({key})", { key: key("toggleBrowser") })} pressed={browserOpen} className="toggle-button browser-button" onClick={actions.toggleBrowser}>
         <path d="M2.5 3.5h11v9h-11zM6.5 3.5v9" />
       </IconButton>
-      <nav className="menus" aria-label={t("Menus")}>
+      {/* A menu that opens takes the focus: what it lists is looked up again then. */}
+      <nav className="menus" aria-label={t("Menus")} onFocus={(e) => !(e.relatedTarget as Element | null)?.closest(".menu-list") && refreshRecent()}>
         <Menu
           label={t("File")}
-          onOpen={refreshRecent}
           items={[
             { label: t("New Song"), shortcut: key("newSong"), onSelect: actions.newSong },
             { label: t("New from Template…"), onSelect: actions.newFromTemplate },

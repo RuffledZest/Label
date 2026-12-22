@@ -12,14 +12,12 @@ export type MenuItem =
  * A menu button with a dropdown list. Keyboard: Enter/Space/↓ opens, ↑↓ move,
  * Home/End jump, Enter selects, Escape closes and returns focus to the button.
  */
-export function Menu({ label, items, buttonClassName = "menu-button", buttonContent, onOpen }: {
+export function Menu({ label, items, buttonClassName = "menu-button", buttonContent }: {
   label: string;
   items: MenuItem[];
   /** Style the trigger like another button (e.g. the "+ Track" button). */
   buttonClassName?: string;
   buttonContent?: React.ReactNode;
-  /** Each time the list opens (to look up what it shows). */
-  onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   // Near the right edge of the window, open leftward so the list stays on screen.
@@ -56,7 +54,6 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
 
   useEffect(() => {
     if (!open) return;
-    onOpen?.();
     entries()[0]?.focus();
     const close = (e: PointerEvent) => {
       if (!listRef.current?.contains(e.target as Node) && !buttonRef.current?.contains(e.target as Node)) setOpen(false);
