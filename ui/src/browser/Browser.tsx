@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { on, send } from "../bridge/client";
 import { t } from "../i18n/i18n";
 import type { BrowserListing, BrowserPlace, BrowserState, BrowserTab, EffectType, InstrumentPreset, KnownPlugin } from "../bridge/protocol";
-import { BROWSER_DRAG, effectRows, fileRows, instrumentRows, matches, nextRow, setDragged, type BrowserItem, type Row } from "./items";
+import { BROWSER_DRAG, effectRows, fileRows, instrumentRows, matches, nextRow, parentOf, rowKey, setDragged, type BrowserItem, type Row } from "./items";
 import "./browser.css";
 
 const ROW_HEIGHT = 26;
@@ -36,7 +36,8 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
   const [listing, setListing] = useState<BrowserListing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [at, setAt] = useState(-1);
+  /** The chosen row, by what it is (rowKey): its place in the list can change when it is read again. */
+  const [chosenKey, setChosenKey] = useState<string | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -46,7 +47,7 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
   const load = useCallback(async (folder: string) => {
     wanted.current = folder;
     const reply = await send({ type: "browser.list", path: folder });
-    if (wanted.current !== folder) return; // another folder was opened meanwhile
+    if (wanted.current !== folder || (!reply.ok && reply.code === "stale")) return; // another was asked for meanwhile
     if (reply.ok) setListing(reply);
     setError(reply.ok ? null : reply.error);
   }, []);
@@ -73,8 +74,10 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
     return listing ? fileRows(listing.folders, listing.files, search) : [];
   }, [tab, path, places, listing, search, presets, effects, plugins]);
 
+  const at = chosenKey === null ? -1 : rows.findIndex((r) => rowKey(r) === chosenKey);
+
   // ---- Listening ---------------------------------------------------------------------------------
-  useEffect(() => on("browser.previewEnded", () => setPlaying(null)), []);
+  useEffect(() => on("browser.previewEnded", ({ path }) => setPlaying((p) => (p === path ? null : p))), []);
   const silence = useCallback(() => {
     setPlaying(null);
     void send({ type: "browser.stopPreview" });
@@ -95,15 +98,15 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
   const go = (to: { tab?: BrowserTab; path?: string | null }) => {
     if (playing) silence();
     setSearch("");
-    setAt(-1);
+    setChosenKey(null);
     if (list.current) list.current.scrollTop = 0;
     onState(to);
   };
-  const up = () => path && go({ path: places.some((p) => p.path === path) ? null : listing?.parent || null });
+  const up = () => path && go({ path: places.some((p) => p.path === path) ? null : parentOf(path) });
 
   const choose = (i: number) => {
-    setAt(i);
     const row = rows[i];
+    setChosenKey(rowKey(row));
     if (row?.row === "item" && row.item.type === "file" && autoPreview) void listen(row.item);
     // Keep it in view: the list draws only the rows on screen, so there may be no element to scroll to.
     const box = list.current;
@@ -124,13 +127,17 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
     if (moves[e.key]) {
       const next = nextRow(rows, at, moves[e.key]);
       if (next !== null) choose(next);
-    } else if (e.key === "Enter") open(row);
+    } else if (e.key === "Enter") {
+      if (!e.repeat) open(row); // held down, it would add copy after copy
+    }
     else if (e.key === "ArrowRight") {
       if (row?.row === "place" || row?.row === "folder") open(row);
     } else if (e.key === "ArrowLeft" || e.key === "Backspace") {
       if (tab === "files") up();
-    } else if (e.key !== "Delete") return; // Delete removes clips: not from in here
-    // The song's own keys for these (nudge, go to start, delete) stay out of it.
+    } else if (e.key === "Delete") {
+      if (row?.row === "place" && row.place.added) void removeFolder(row.place);
+    } else return;
+    // The song's own keys for these (nudge, go to start, delete clips) stay out of it.
     e.preventDefault();
     e.stopPropagation();
   };
@@ -152,7 +159,11 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
   const empty = emptyMessage({ tab, path, search, loading: tab === "files" && !!path && !listing && !error, error });
 
   return (
-    <aside className="browser" aria-label={t("Browser")}>
+    // Space and Enter on a button here press it (elsewhere they play and go to the start).
+    <aside className="browser" aria-label={t("Browser")}
+      onKeyDown={(e) => {
+        if ((e.key === " " || e.key === "Enter") && (e.target as HTMLElement).closest("button")) e.stopPropagation();
+      }}>
       <div className="browser-tabs" role="tablist" aria-label={t("What to browse")}
         onKeyDown={(e) => {
           if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -181,7 +192,7 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
         <input type="search" className="browser-search" value={search} placeholder={searchHint(tab, folderName)} aria-label={searchHint(tab, folderName)}
           onChange={(e) => {
             setSearch(e.target.value);
-            setAt(-1);
+            setChosenKey(null);
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
@@ -266,6 +277,10 @@ function RowList({ ref, id, rows, at, label, playing, empty, onKeyDown, onChoose
     return () => observer.disconnect();
   }, [ref]);
 
+  // The row the first click of a double-click was on. Opening a folder puts other rows under the
+  // pointer, and the second click must not add or open what happens to be there.
+  const pressed = useRef<string | null>(null);
+
   const first = Math.max(0, Math.floor(view.top / ROW_HEIGHT) - 8);
   const last = Math.min(rows.length, Math.ceil((view.top + view.height) / ROW_HEIGHT) + 8);
 
@@ -292,13 +307,18 @@ function RowList({ ref, id, rows, at, label, playing, empty, onKeyDown, onChoose
                 onDrag(item);
               }}
               onDragEnd={() => onDrag(null)}
-              onClick={() => (item ? onChoose(i) : onOpen(row))}
-              onDoubleClick={() => item && onOpen(row)}>
+              onClick={(e) => {
+                if (e.detail > 1) return;
+                pressed.current = rowKey(row);
+                if (item) onChoose(i);
+                else onOpen(row);
+              }}
+              onDoubleClick={() => item && pressed.current === rowKey(row) && onOpen(row)}>
               <RowIcon row={row} />
               <span className="browser-name">{name}</span>
               {row.row === "item" && row.detail && <span className="browser-detail">{row.detail}</span>}
               {row.row === "place" && row.place.added && (
-                <button type="button" className="browser-remove" tabIndex={-1} aria-label={t("Take {name} off this list (the folder stays)", { name })} title={t("Take off this list (the folder stays)")}
+                <button type="button" className="browser-remove" tabIndex={-1} aria-label={t("Take {name} off this list (the folder stays)", { name })} title={t("Take off this list (Delete; the folder stays)")}
                   onClick={(e) => {
                     e.stopPropagation();
                     onRemovePlace(row.place);

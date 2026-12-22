@@ -120,7 +120,7 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
   // Escape closes (before the arrange view's keys).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || (e.target as HTMLElement).closest("input, textarea, dialog, [role=menu]")) return;
+      if (e.key !== "Escape" || (e.target as HTMLElement).closest("input, textarea, dialog, [role=menu], .browser")) return;
       e.preventDefault();
       e.stopPropagation();
       onClose();

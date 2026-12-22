@@ -91,9 +91,22 @@ try {
   await shot(app, "files");
   await clickOn(rowJs("Loops"));
   check("a folder in it opens too", await waitFor(async () => q(await names()) === q(["Inner loop.wav"])), (await names()).join(", "));
+  await clickOn(rowJs("Inner loop.wav"));
+  fs.copyFileSync(path.join(media, "Chord.wav"), path.join(root, "Loops", "Another.wav"));
+  await app.evaluate(`window.dispatchEvent(new Event("focus")), true`);
+  await waitFor(async () => (await names()).length === 2);
+  check("a new file shows when Label comes to the front, and the chosen one stays chosen", (await chosen()) === "Inner loop.wav", `${await chosen()} of ${(await names()).join(", ")}`);
   await app.evaluate(`document.querySelector(".browser-list").focus(), true`);
   await key("ArrowLeft", "ArrowLeft", 37);
   check("← goes back up", await waitFor(async () => (await names()).includes("Drums.wav")));
+
+  // Double-clicked, as folders open in Explorer: the second click lands on a row of the new folder.
+  await clickOn(rowJs("Loops"), 2);
+  await sleep(300);
+  check("double-clicking a folder only opens it", (await names()).includes("Inner loop.wav") && clipsOf(await state()).length === 0 && (await chosen()) === null, `${(await names()).join(", ")}; chosen ${await chosen()}`);
+  await app.evaluate(`document.querySelector(".browser-list").focus(), true`);
+  await key("ArrowLeft", "ArrowLeft", 37);
+  await waitFor(async () => (await names()).includes("Drums.wav"));
 
   await app.evaluate(`document.querySelector(".browser-search").focus(), true`);
   await app.call("Input.insertText", { text: "drum" });
@@ -111,11 +124,12 @@ try {
   check("a file that isn't audio says it couldn't be played", !text.ok && /Couldn't play/.test(text.error), text.error);
 
   // ---- Adding files -------------------------------------------------------------------------------
+  await app.send({ type: "transport.seek", time: 2 });
   await app.evaluate(`document.querySelector(".browser-list").focus(), true`);
   await key("Enter", "Enter", 13);
   check("Enter adds the chosen file at the playhead, on a new track", await waitFor(async () => clipsOf(await state()).length === 1));
   let clip = clipsOf(await state())[0];
-  check("…at the song's start", clip?.name === "Drums" && clip.start === 0, q([clip?.name, clip?.start]));
+  check("…where the playhead is", clip?.name === "Drums" && Math.abs(clip.start - 2) < 0.01, q([clip?.name, clip?.start]));
   await key("Delete", "Delete", 46);
   check("Delete in the browser leaves the song's clips alone", clipsOf(await state()).length === 1);
 
@@ -123,7 +137,7 @@ try {
   await waitFor(async () => (await names()).includes("Chord.wav"));
   const lane = JSON.parse(await app.evaluate(`JSON.stringify(document.querySelector('[data-clip-id="${clip.id}"]').getBoundingClientRect())`));
   const pxPerSecond = lane.width / clip.length;
-  const line = await dragTo("Chord.wav", lane.left + 6 * pxPerSecond + 2, lane.top + lane.height / 2);
+  const line = await dragTo("Chord.wav", lane.left + 4 * pxPerSecond + 2, lane.top + lane.height / 2);
   check("dragging a file over the song shows where it lands", line);
   check("dropped on the track, it's a clip there", await waitFor(async () => clipsOf(await state()).length === 2));
   let dropped = clipsOf(await state()).find((c) => c.name === "Chord");
@@ -144,12 +158,42 @@ try {
   const count = async () => { const s = await state(); return q(s.tracks.map((t) => (t.plugins ?? t.effects ?? []).length)); };
   const had = await count();
   await dragTo("Reverb", lane.left + 10, lane.top + lane.height / 2);
-  check("an effect dropped on a track goes on that track only", await waitFor(async () => (await count()) !== had), `${had} -> ${await count()}`);
+  const wanted = q(JSON.parse(had).map((n, i) => (i === 0 ? n + 1 : n)));
+  check("an effect dropped on a track goes on that track only", await waitFor(async () => (await count()) === wanted), `${had} -> ${await count()}`);
   const after = await count();
-  await dragTo("Reverb", lane.left + 10, await app.evaluate(`document.querySelector(".arrange").getBoundingClientRect().bottom - 30`));
+  await dragTo("Reverb", lane.left + 10, await app.evaluate(`document.querySelector(".arrange").getBoundingClientRect().bottom - 150`));
   await sleep(300);
   check("…dropped beside the tracks, nothing changes, and it says why", (await count()) === after && /on a track/.test(await app.evaluate(`document.querySelector(".notice")?.textContent ?? ""`)));
   await shot(app, "effects");
+
+  // ---- Beside an open editor, and while recording ---------------------------------------------------
+  const keysTrack = (await state()).tracks.find((t) => t.name === "Keys");
+  const made = await app.send({ type: "clip.addMidi", trackId: keysTrack.id, start: 0, length: 4 });
+  await app.send({ type: "clip.setNotes", id: made.id, notes: [{ pitch: 60, start: 0, length: 1, velocity: 100 }] });
+  await sleep(200);
+  await clickOn(`document.querySelector('[data-clip-id="${made.id}"]')`, 2);
+  await waitFor(() => app.evaluate(`!!document.querySelector(".piano-roll")`));
+  await app.evaluate(`document.querySelector(".piano-roll").focus?.(), document.activeElement?.blur?.(), true`);
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
+  await app.evaluate(`document.querySelector(".browser-list").focus(), true`);
+  await key("ArrowDown", "ArrowDown", 40);
+  await key("Delete", "Delete", 46);
+  const notes = (await state()).tracks.find((t) => t.id === keysTrack.id).clips[0]?.notes;
+  check("with the piano roll open, the browser's keys move in the browser, not the notes", notes?.length === 1 && notes[0].pitch === 60 && (await chosen()) !== null, `${q(notes)}; chosen ${await chosen()}`);
+  await app.evaluate(`document.activeElement?.blur?.(), true`);
+  await key("Escape", "Escape", 27);
+  await key("Escape", "Escape", 27);
+
+  await tab("Files");
+  await clickOn(rowJs("Chord.wav"));
+  check("a file plays", await waitFor(async () => (await playing()) === "Chord.wav"));
+  await app.send({ type: "track.setArm", id: keysTrack.id, on: true });
+  const recording = await app.send({ type: "transport.record" });
+  check("recording (MIDI) stops it", recording.ok && (await waitFor(async () => (await playing()) === null, 1500)), q(recording));
+  const refused = await app.send({ type: "browser.preview", path: path.join(root, "Drums.wav") });
+  check("…and nothing plays from the browser meanwhile", !refused.ok && /recording/.test(refused.error), q(refused));
+  await app.send({ type: "transport.stop" });
 
   // ---- Closing ------------------------------------------------------------------------------------
   await clickOn(`document.querySelector(".browser-button")`);

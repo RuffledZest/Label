@@ -287,7 +287,8 @@ export type Command =
   | { type: "browser.get" }
   /** Keeps how the panel was left, with the app's settings (not the song's). */
   | { type: "browser.setState"; state: BrowserState }
-  /** One folder's contents: its folders and the files Label can use. Code "missing" when it can't be opened. */
+  /** One folder's contents: its folders and the files Label can use. Code "missing" when it can't be opened,
+      "stale" when a later listing was asked for first. */
   | { type: "browser.list"; path: string }
   /** Adds a folder to the places: path, or (without) one the user picks. */
   | { type: "browser.addFolder"; path?: string }
@@ -1096,7 +1097,7 @@ export type Reply<T extends Command["type"]> =
       "nothingArmed" (record pressed with no armed track), "noRange" (punch without a range),
       "rangeTooShort" (loop recording over a range under 2 s), "exists" (template.save: the name
       is taken). */
-  | { ok: false; error: string; code?: "unsaved" | "noInput" | "nothingArmed" | "noRange" | "rangeTooShort" | "exists" };
+  | { ok: false; error: string; code?: "unsaved" | "noInput" | "nothingArmed" | "noRange" | "rangeTooShort" | "missing" | "stale" | "exists" };
 
 /** Events the engine pushes to the UI. */
 export type Events = {
@@ -1119,8 +1120,8 @@ export type Events = {
   "app.quitRequested": Record<string, never>;
   /** Something worth telling the user that isn't a reply to a command (e.g. a drop that failed). */
   "app.notice": { message: string };
-  /** A file played from the browser came to its end (not when it was stopped). */
-  "browser.previewEnded": Record<string, never>;
+  /** A file played from the browser came to its end (or recording started; not when it was stopped). */
+  "browser.previewEnded": { path: string };
   /** The first audio file put into an empty song sounds like `bpm` (the song is at `songBpm`). */
   "tempo.offer": { clipId: Id; name: string; bpm: number; songBpm: number; song: number };
   /** The Label Vocal plugin's part, voice or rendering changed. */

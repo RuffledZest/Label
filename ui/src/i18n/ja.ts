@@ -264,7 +264,7 @@ export const ja: Readonly<Record<string, string>> = {
   "This folder has more files than fit here: only the first 5,000 were read.": "ファイルが多すぎるため、最初の5,000件だけを表示しています。",
   "Add Folder…": "フォルダーを追加…",
   "Take {name} off this list (the folder stays)": "{name}をこの一覧から外す (フォルダーは残ります)",
-  "Take off this list (the folder stays)": "この一覧から外す (フォルダーは残ります)",
+  "Take off this list (Delete; the folder stays)": "この一覧から外す (Delete、フォルダーは残ります)",
   "Listen to the chosen file": "選択したファイルを試聴",
   "Stop listening": "試聴を停止",
   "Play when chosen": "選択時に試聴",

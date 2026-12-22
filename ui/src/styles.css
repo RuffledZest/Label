@@ -32,6 +32,12 @@
   background: var(--surface-0);
 }
 
+/* Japanese: Segoe has no kana or kanji, and the system's pick for them can be a Chinese font, whose
+   shapes for the same characters differ. Yu Gothic UI and Meiryo UI are Windows', Hiragino macOS'. */
+:root:lang(ja) {
+  font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Noto Sans CJK JP", system-ui, sans-serif;
+}
+
 *,
 *::before,
 *::after {
@@ -130,6 +136,11 @@ dd {
 
 .shell-message {
   grid-template: none;
+
+  > * {
+    grid-column: auto;
+  }
+
   place-items: center;
   padding: 2rem;
   color: var(--text-muted);

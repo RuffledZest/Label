@@ -74,6 +74,11 @@ namespace recording
         sample frames the file now holds, or an error if it isn't a WAV file this can repair. */
     juce::Result repairWav (const juce::File&, juce::int64& framesOut);
 
+    /** Whether this is a WAV file such a crash cut off (its header says it holds no audio, but audio
+        follows): JUCE's reader takes that audio for more header and can crash on it, so nothing may
+        open the file with it before repairWav. Only reads. */
+    bool isCutOff (const juce::File&);
+
     /** Puts a take back on its track after a crash: repairs the file and adds it as a clip where
         it was recorded (its start time is stored in the file). Returns the clip, or nullptr. */
     te::WaveAudioClip* restoreTake (te::Edit&, const Take&, juce::String& error);
