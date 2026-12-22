@@ -33,6 +33,13 @@ int current (const te::MidiClip&);
 struct Summary { int count = 1, current = 0; };
 Summary summaryOf (const te::MidiClip&);
 
+/** Every controller event (CCs, pitch bend, aftertouch, program changes, ...: what Label shows and
+    what it doesn't) as Tracktion keeps it, flat: [beat, type, value, metadata, ...]. */
+juce::var eventsOf (const te::MidiList&);
+
+/** Replaces every controller event with these. */
+void setEvents (te::MidiList&, const juce::var& events, juce::UndoManager*);
+
 /** One take's content: { "notes": [...], "events": [beat, type, value, metadata, ...] }. Notes as
     in project.json (on a vocal track they keep their lyrics and how they're sung); events are
     every controller event as Tracktion keeps it (CCs, pitch bend, aftertouch, program changes:

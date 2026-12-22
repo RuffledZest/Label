@@ -1276,6 +1276,8 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                 if (auto* clips = t["clips"].getArray())
                     for (const auto& c : *clips)
                     {
+                        if ((bool) c["muted"])
+                            continue; // not heard, so not in the copy
                         const auto clipStart = time.beatAt ((double) c["start"]);
                         if (auto* object = c["controllers"].getDynamicObject())
                             for (const auto& [lane, flat] : object->getProperties())

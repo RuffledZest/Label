@@ -10,7 +10,9 @@
 #include "daw/WarpMarkers.h"
 
 #include <algorithm>
+#include <array>
 #include <map>
+#include <set>
 
 namespace label::clipjoin
 {
@@ -58,27 +60,49 @@ namespace
         double wholeStart;      // where the note itself starts, before its clip cut it
     };
 
-    te::Clip* joinMidi (const juce::Array<te::Clip*>& clips, juce::UndoManager* um)
+    /** What MIDI clips play together, in beats from the first one's start. */
+    struct Together
+    {
+        tracktion::TimePosition start, end;
+        double origin = 0;                      // the start, in beats of the song
+        std::vector<Heard> notes;
+        juce::Array<juce::var> events;          // as miditakes::eventsOf
+        int mostInLane = 0;
+        std::array<vocals::BeatCurve, (size_t) vocal::Param::count> curves;
+    };
+
+    /** The same note but for where it is: a note given another lyric or velocity after the split is
+        a note of its own. */
+    bool alike (const te::MidiNote& a, const te::MidiNote& b)
+    {
+        const auto bare = [] (const te::MidiNote& n)
+        {
+            auto copy = n.state.createCopy();
+            copy.removeProperty (te::IDs::b, nullptr);
+            copy.removeProperty (te::IDs::l, nullptr);
+            return copy;
+        };
+        return bare (a).isEquivalentTo (bare (b));
+    }
+
+    Together together (const juce::Array<te::Clip*>& clips)
     {
         auto& tempo = clips.getFirst()->edit.tempoSequence;
         const auto beatAt = [&tempo] (tracktion::TimePosition t) { return tempo.toBeats (t).inBeats(); };
 
-        auto* target = dynamic_cast<te::MidiClip*> (clips.getFirst());
-        const auto start = target->getPosition().getStart();
-        auto end = target->getPosition().getEnd();
-        const auto origin = beatAt (start);
+        Together all;
+        all.start = clips.getFirst()->getPosition().getStart();
+        all.end = clips.getFirst()->getPosition().getEnd();
+        all.origin = beatAt (all.start);
+        const auto origin = all.origin;
+        std::map<int, int> inLane;
 
-        std::vector<Heard> notes;
-        std::map<juce::String, juce::Array<juce::var>> lanes;
-        std::array<vocals::BeatCurve, (size_t) vocal::Param::count> curves;
-
-        // Everything is read before anything changes.
         for (auto* clip : clips)
         {
             auto& midi = *dynamic_cast<te::MidiClip*> (clip);
             const auto visible = midi.getPosition().time;
             const auto from = beatAt (visible.getStart()), to = beatAt (visible.getEnd());
-            end = juce::jmax (end, visible.getEnd());
+            all.end = juce::jmax (all.end, visible.getEnd());
 
             // The clip's own beats, as beats of the song.
             const auto shift = from - midi.getContentBeatAtTime (visible.getStart()).inBeats();
@@ -93,49 +117,57 @@ namespace
                 // The rest of a note the clips' edge cut in two: one note again.
                 if (whole < from - 1.0e-6)
                 {
-                    const auto cut = std::find_if (notes.begin(), notes.end(), [&] (const Heard& h)
+                    const auto cut = std::find_if (all.notes.begin(), all.notes.end(), [&] (const Heard& h)
                     {
-                        return h.note.getNoteNumber() == note->getNoteNumber() && closeTo (h.end, from, 1.0e-4) && closeTo (h.wholeStart, whole, 1.0e-4);
+                        return closeTo (h.end, from, 1.0e-4) && closeTo (h.wholeStart, whole, 1.0e-4) && alike (h.note, *note);
                     });
-                    if (cut != notes.end())
+                    if (cut != all.notes.end())
                     {
                         cut->end = b;
                         continue;
                     }
                 }
 
-                notes.push_back ({ te::MidiNote (note->state.createCopy()), a, b, whole });
+                all.notes.push_back ({ te::MidiNote (note->state.createCopy()), a, b, whole });
             }
 
-            // Controller lanes: the events heard, starting from the value in effect.
-            if (const auto json = controllers::toJson (midi); auto* object = json.getDynamicObject())
+            // Controller events, shown in a lane or not (aftertouch): the ones heard, starting from
+            // the values in effect. Each kind is a type, and for poly aftertouch a note.
+            using Kind = std::pair<int, int>;
+            const auto events = miditakes::eventsOf (midi.getSequence());
+            std::map<Kind, std::pair<double, int>> inEffect; // the latest before the clip's start: beat, value
+            std::set<Kind> atStart;
+            juce::Array<juce::var> heard;
+            const auto add = [&inLane] (juce::Array<juce::var>& list, double beat, Kind kind, int value)
             {
-                for (const auto& [lane, flat] : object->getProperties())
+                list.add (beat, kind.first, value, kind.second);
+                ++inLane[kind.first];
+            };
+
+            for (int i = 0; i + 3 < events.size(); i += 4)
+            {
+                const auto beat = (double) events[i] + shift;
+                const Kind kind { (int) events[i + 1], (int) events[i + 3] };
+                if (beat < from - 1.0e-6)
                 {
-                    auto& out = lanes[lane.toString()];
-                    std::optional<double> inEffect;
-                    bool atStart = false;
-                    juce::Array<juce::var> heard;
-                    for (int i = 0; i + 1 < flat.size(); i += 2)
-                    {
-                        const auto beat = (double) flat[i] + shift;
-                        if (beat < from - 1.0e-6)
-                            inEffect = (double) flat[i + 1];
-                        else if (beat < to)
-                        {
-                            atStart = atStart || closeTo (beat, from, 1.0e-6);
-                            heard.add (juce::jmax (0.0, beat - origin), flat[i + 1]);
-                        }
-                    }
-                    if (inEffect.has_value() && ! atStart)
-                        out.add (from - origin, *inEffect);
-                    out.addArray (heard);
+                    if (const auto found = inEffect.find (kind); found == inEffect.end() || beat >= found->second.first)
+                        inEffect[kind] = { beat, (int) events[i + 2] };
+                }
+                else if (beat < to)
+                {
+                    if (closeTo (beat, from))
+                        atStart.insert (kind);
+                    add (heard, juce::jmax (0.0, beat - origin), kind, (int) events[i + 2]);
                 }
             }
+            for (const auto& [kind, latest] : inEffect)
+                if (atStart.count (kind) == 0)
+                    add (all.events, from - origin, kind, latest.second);
+            all.events.addArray (heard);
 
             // Vocal curves: 0 outside their points, so one that crosses the clip's edge gets a point
             // on it and a 0 just beyond (as vocals::expressionOf plays it).
-            for (size_t p = 0; p < curves.size(); ++p)
+            for (size_t p = 0; p < all.curves.size(); ++p)
             {
                 const auto points = vocals::curveOf (midi, (vocal::Param) p);
                 if (points.empty())
@@ -145,7 +177,7 @@ namespace
                 for (const auto& [beat, value] : points)
                     curve.points.emplace_back (beat + shift, value);
 
-                auto& out = curves[p];
+                auto& out = all.curves[p];
                 constexpr double beyond = 0.002;
                 if (points.front().first + shift < from)
                 {
@@ -168,24 +200,26 @@ namespace
             }
         }
 
-        miditakes::keepOnlyPlaying (*target, um); // the joined notes are no longer one of its takes
-        target->setPosition ({ { start, end }, tracktion::TimeDuration() });
+        for (const auto& [type, count] : inLane)
+            all.mostInLane = juce::jmax (all.mostInLane, count);
+        return all;
+    }
+
+    te::Clip* joinMidi (const juce::Array<te::Clip*>& clips, juce::UndoManager* um)
+    {
+        const auto all = together (clips); // read before anything changes
+        auto* target = dynamic_cast<te::MidiClip*> (clips.getFirst());
+        target->setPosition ({ { all.start, all.end }, tracktion::TimeDuration() });
 
         auto& sequence = target->getSequence();
         sequence.removeAllNotes (um);
-        for (const auto& h : notes)
+        for (const auto& h : all.notes)
             if (auto* note = sequence.addNote (h.note, um))
-                note->setStartAndLength (tracktion::BeatPosition::fromBeats (h.start - origin), tracktion::BeatDuration::fromBeats (h.end - h.start), um);
+                note->setStartAndLength (tracktion::BeatPosition::fromBeats (h.start - all.origin), tracktion::BeatDuration::fromBeats (h.end - h.start), um);
+        miditakes::setEvents (sequence, all.events, um);
 
-        if (const auto had = controllers::toJson (*target); auto* object = had.getDynamicObject())
-            for (const auto& [lane, flat] : object->getProperties())
-                if (lanes.count (lane.toString()) == 0)
-                    lanes[lane.toString()] = {};
-        for (const auto& [lane, flat] : lanes)
-            controllers::setLane (*target, lane, flat, um);
-
-        for (size_t p = 0; p < curves.size(); ++p)
-            vocals::setCurve (*target, (vocal::Param) p, curves[p], um);
+        for (size_t p = 0; p < all.curves.size(); ++p)
+            vocals::setCurve (*target, (vocal::Param) p, all.curves[p], um);
 
         return target;
     }
@@ -232,7 +266,12 @@ juce::String problemWith (const juce::Array<te::Clip*>& given)
                 return "These clips are sung by different voices, so they can't be one clip.";
             if (clip->isMuted() != clips.getFirst()->isMuted())
                 return "Some of these clips are muted. Unmute them, or leave them out.";
+            if (miditakes::count (*dynamic_cast<te::MidiClip*> (clip)) > 1)
+                return clip->getName() + " has takes, and a joined clip has one. Choose Keep Only This Take in its takes menu first.";
         }
+
+        if (together (clips).mostInLane > controllers::maxEvents)
+            return "Together these clips have more controller events than one clip can hold (" + juce::String (controllers::maxEvents) + " in a lane).";
         return {};
     }
 
@@ -245,6 +284,8 @@ juce::String problemWith (const juce::Array<te::Clip*>& given)
         auto* b = dynamic_cast<te::WaveAudioClip*> (clips[i]);
         if (a == nullptr || b == nullptr || ! continues (*a, *b))
             return "These audio clips aren't pieces of one recording that follow each other, with the same settings. Bounce in Place (right-click the track) makes one file of a whole track.";
+        if (clipedits::fadesOf (*a).out > 0 || clipedits::fadesOf (*b).in > 0)
+            return "There's a fade between these clips, which one clip can't have. Remove it first.";
     }
 
     return {};

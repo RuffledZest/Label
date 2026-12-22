@@ -6,8 +6,10 @@
 #include "daw/Controllers.h"
 #include "daw/Exporter.h"
 #include "daw/Instruments.h"
+#include "daw/MidiTakes.h"
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
+#include "daw/Takes.h"
 #include "daw/Vocals.h"
 
 using namespace label;
@@ -236,4 +238,102 @@ TEST_CASE ("a muted clip is silent, undoes, and stays muted when the song is sav
 
     um.undo();
     CHECK_FALSE (quiet->isMuted());
+}
+
+TEST_CASE ("join clips: a note edited after the split stays a note of its own, and hidden events come along")
+{
+    Song s ("vocal");
+    auto* clip = s.midi (0.0, 4.0);
+    add (*clip, 60, 1.0, 4.0);
+    vocals::setLyric (*clip->getSequence().getNotes()[0], "la", nullptr);
+    const auto pressure = te::MidiControllerEvent::channelPressureType;
+    clip->getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (5.0), pressure, 90 << 7, nullptr);
+    auto* right = dynamic_cast<te::MidiClip*> (s.split (*clip, 1.5)); // beat 3
+    vocals::setLyric (*right->getSequence().getNotes()[0], "do", nullptr);
+
+    auto* joined = dynamic_cast<te::MidiClip*> (clipjoin::join ({ clip, right }, nullptr));
+    REQUIRE (joined != nullptr);
+    CHECK (notesOf (*joined) == "60@1+2 60@3+2");
+    CHECK (vocals::lyricOf (*joined->getSequence().getNotes()[1]) == "do");
+    REQUIRE (joined->getSequence().getNumControllerEvents() == 1);
+    CHECK (joined->getSequence().getControllerEvents()[0]->getType() == pressure);
+    CHECK (joined->getSequence().getControllerEvents()[0]->getBeatPosition().inBeats() == doctest::Approx (5.0));
+}
+
+TEST_CASE ("join clips: takes, fades at the joint and overfull lanes are refused")
+{
+    Song s ("instrument");
+    auto* a = s.midi (0.0, 1.0);
+    auto* b = s.midi (1.0, 1.0);
+
+    juce::Array<juce::var> dense;
+    for (int i = 0; i < controllers::maxEvents / 2 + 10; ++i)
+        dense.add (i * 1.0e-4, i % 100);
+    REQUIRE (controllers::setLane (*a, "cc1", dense, nullptr).isEmpty());
+    CHECK (clipjoin::problemWith ({ a, b }).isEmpty());
+    REQUIRE (controllers::setLane (*b, "cc1", dense, nullptr).isEmpty());
+    CHECK (clipjoin::problemWith ({ a, b }).contains ("more controller events"));
+    controllers::setLane (*b, "cc1", juce::Array<juce::var>(), nullptr);
+
+    miditakes::setTakes (*b, { miditakes::contentOf (b->getSequence(), false), miditakes::contentOf (b->getSequence(), false) }, 0, nullptr);
+    REQUIRE (miditakes::count (*b) == 2);
+    CHECK (clipjoin::problemWith ({ a, b }).contains ("takes"));
+
+    Song t ("audio");
+    auto* left = t.audio (writeSine (t.temp.dir.getChildFile ("Tone.wav"), 4.0), 0.0, 4.0);
+    auto* right = dynamic_cast<te::WaveAudioClip*> (t.split (*left, 2.0));
+    clipedits::afterSplit (*left, *right, nullptr);
+    CHECK (clipjoin::problemWith ({ left, right }).isEmpty());
+    clipedits::Fades fades;
+    fades.out = 0.5;
+    clipedits::setFades (*left, fades, nullptr);
+    CHECK (clipjoin::problemWith ({ left, right }).contains ("fade"));
+}
+
+TEST_CASE ("a muted clip stays out of what happens around it")
+{
+    Song s ("audio");
+    const auto at = [] (double t) { return tracktion::TimePosition::fromSeconds (t); };
+
+    SUBCASE ("its neighbour doesn't crossfade into it")
+    {
+        auto* a = s.audio (writeSine (s.temp.dir.getChildFile ("A.wav"), 4.0), 0.0, 4.0);
+        auto* b = s.audio (writeSine (s.temp.dir.getChildFile ("B.wav"), 4.0), 2.0, 4.0);
+        clipedits::sync (*a, { true, true });
+        CHECK (a->getAutoCrossfade());
+        clipedits::setMuted (*b, true, nullptr);
+        clipedits::sync (*a, { true, true });
+        CHECK_FALSE (a->getAutoCrossfade());
+        CHECK (a->getFadeOut().inSeconds() < 0.1);
+    }
+
+    SUBCASE ("recorded over, it becomes a take that doesn't play")
+    {
+        auto* old = s.audio (writeSine (s.song->getAudioFolder().getChildFile ("Old.wav"), 6.0), 0.0, 6.0);
+        clipedits::setMuted (*old, true, nullptr);
+        auto* fresh = s.audio (writeSine (s.song->getAudioFolder().getChildFile ("New.wav"), 2.0), 2.0, 2.0);
+        const auto folder = takes::findFolder (s.edit, takes::addRecording (*s.track, *fresh, nullptr));
+        REQUIRE (folder.has_value());
+        CHECK (folder->takes.size() == 2);
+        REQUIRE (folder->comp.size() == 3);
+        CHECK (folder->comp[0].take == -1);
+        CHECK (folder->comp[1].take == folder->takes[1].id);
+        CHECK (folder->comp[2].take == -1);
+    }
+
+    SUBCASE ("MIDI recorded over it doesn't go into it")
+    {
+        Song m ("instrument");
+        auto* old = m.midi (0.0, 4.0);
+        juce::MidiMessageSequence played;
+        played.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0.5);
+        played.addEvent (juce::MidiMessage::noteOff (1, 60), 1.0);
+        played.updateMatchedPairs();
+        clipedits::setMuted (*old, true, nullptr);
+        CHECK_FALSE (m.track->mergeInMidiSequence (played, at (0.0), nullptr, te::MidiList::NoteAutomationType::none));
+        CHECK (old->getSequence().getNumNotes() == 0);
+        clipedits::setMuted (*old, false, nullptr);
+        CHECK (m.track->mergeInMidiSequence (played, at (0.0), nullptr, te::MidiList::NoteAutomationType::none));
+        CHECK (old->getSequence().getNumNotes() == 1);
+    }
 }
