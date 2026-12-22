@@ -28,12 +28,9 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...placeShortcuts.flatMap((g) => [g.title, ...g.items.flatMap((s) => (isGesture(s.keys) ? [s.keys, s.what] : [s.what]))]),
   ...Object.values(DRIVERS).flatMap((d) => [d.label, d.note]),
   ...(["windows", "mac", "linux"] as const).flatMap((d) => Object.values(systemWords(d))),
-<<<<<<< HEAD
   ...SCALE_KINDS.map((k) => k.name), ...TEMPO_MULTIPLES.map((m) => m.name),
   "Linear", "Convex (fast)", "Concave (slow)", "S-curve",
-=======
   "Quieter", "Louder", "Younger", "Deeper", "Soft", "Pressed", "Clean", "Breathy",
->>>>>>> pc/languages-editors
   ...MAIN_LANES.map((l) => l.name), ...Object.values(NAMED),
   "Volume", "Gender", "Tension", "Breath", "Vibrato depth", "Vibrato rate", "Vibrato delay", "Glide in",
   "has terms of use: read them before you share music made with it.", "has no terms file of its own.", "Its vocoder's licence limits commercial use.",
