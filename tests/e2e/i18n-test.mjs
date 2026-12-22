@@ -82,6 +82,8 @@ try {
   const cut = await toolbarOverflow(app, ".transport-bar", [1920, 1280, 960]);
   check("nothing in the transport bar is cut off in Japanese", cut.length === 0, cut.join("; "));
 
+  check("the End flag is on one line", await app.evaluate(`document.querySelector(".end-marker-flag").getBoundingClientRect().height < 20`));
+
   // The Vocal Editor and the piano roll.
   for (const [track, name, hint] of [[vocal, "vocal", "歌詞シート"], [instrument, "piano", "クオンタイズ"]]) {
     const clip = await app.send({ type: "clip.addMidi", trackId: track.id, start: 0, length: 4 });
