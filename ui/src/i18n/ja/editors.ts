@@ -15,7 +15,6 @@ export const editors: Readonly<Record<string, string>> = {
   "Grid {grid}": "グリッド {grid}",
   "Snap grid (zoom with Ctrl+scroll to change it)": "スナップするグリッド (Ctrl+スクロールで拡大すると細かくなります)",
   "1 bar": "1小節",
-  "Quantize strength and swing": "クオンタイズの強さとスウィング",
   "Snap the selected notes to the grid": "選択した音符をグリッドにそろえる",
   "Snap all notes to the grid": "すべての音符をグリッドにそろえる",
   "Strength {percent}": "強さ {percent}",

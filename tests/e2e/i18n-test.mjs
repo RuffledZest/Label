@@ -71,11 +71,26 @@ try {
   await key("Escape", "Escape", 27);
 
   const instrument = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
-  await app.send({ type: "track.add", kind: "vocal" });
+  const vocal = await app.send({ type: "track.add", kind: "vocal" });
   await waitFor(() => app.evaluate("document.querySelectorAll('.track-name').length === 2"));
   await shot(app, "window-ja");
   const cut = await toolbarOverflow(app, ".transport-bar", [1920, 1280, 960]);
   check("nothing in the transport bar is cut off in Japanese", cut.length === 0, cut.join("; "));
+
+  // The Vocal Editor and the piano roll.
+  for (const [track, name, hint] of [[vocal, "vocal", "歌詞シート"], [instrument, "piano", "クオンタイズ"]]) {
+    const clip = await app.send({ type: "clip.addMidi", trackId: track.id, start: 0, length: 4 });
+    await app.send({ type: "clip.setNotes", id: clip.id, notes: [{ pitch: 60, start: 0, length: 2, velocity: 100, ...(name === "vocal" ? { lyric: "あ" } : {}) }] });
+    await waitFor(() => app.evaluate(`!!document.querySelector('[data-clip-id="${clip.id}"]')`));
+    await app.evaluate(`document.querySelector('[data-clip-id="${clip.id}"]').dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+    check(`the ${name === "vocal" ? "Vocal Editor" : "piano roll"} opens in Japanese`, await waitFor(() => app.evaluate(`!!document.querySelector(".piano-roll")?.textContent.includes("${hint}")`)));
+    await sleep(300);
+    await shot(app, `${name}-ja`);
+    const editorCut = await toolbarOverflow(app, ".piano-roll-bar", [1920, 1280]);
+    check("…and nothing in its bar is cut off", editorCut.length === 0, editorCut.join("; "));
+    await app.evaluate(`document.querySelector('.piano-roll [aria-label="ピアノロールを閉じる (Esc)"]').click()`);
+    await sleep(200);
+  }
 
   // A name typed with an input method: Enter first accepts the characters, and only the next
   // Enter is the text box's.
