@@ -14,7 +14,8 @@ struct Preset
     const char* name;    // shown to the user and used as the track name
 };
 
-/** Label's built-in sounds (Tracktion's 4OSC synth with our own settings). */
+/** Label's built-in sounds: Tracktion's 4OSC synth with our own settings, and the drum sampler
+    (dsp/DrumSampler) with its standard kit. */
 const std::vector<Preset>& presets();
 
 /** Creates the instrument plugin for a preset id ("keys", "bass", ...). Falls back to "keys". */

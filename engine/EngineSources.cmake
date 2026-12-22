@@ -56,6 +56,9 @@ set(LABEL_ENGINE_SOURCES
     daw/Vocals.cpp
     daw/WarpMarkers.cpp
     dsp/ChannelInput.cpp
+    dsp/DrumPlayer.cpp
+    dsp/DrumSampler.cpp
+    dsp/DrumSounds.cpp
     dsp/Dynamics.cpp
     dsp/Limiter.cpp
     dsp/Modulation.cpp

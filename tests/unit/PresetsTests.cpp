@@ -93,10 +93,8 @@ TEST_CASE ("presets: settings from one synth sound make another the same, plain 
     // Two of Label's instrument sounds (4OSC with different wave shapes, voices, chorus...):
     // one's settings applied to the other leave nothing of the other behind.
     auto song = Project::createUntitled (engine());
-    const auto& sounds = instruments::presets();
-    REQUIRE (sounds.size() >= 2);
-    auto from = instruments::create (song->getEdit(), sounds[0].id);
-    auto to = instruments::create (song->getEdit(), sounds[sounds.size() - 1].id);
+    auto from = instruments::create (song->getEdit(), "keys");
+    auto to = instruments::create (song->getEdit(), "pad");
     REQUIRE (from != nullptr);
     REQUIRE (to != nullptr);
 
