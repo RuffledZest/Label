@@ -125,6 +125,18 @@ fs.writeFileSync(path.join(scratch, "not.wav"), "no sound");
 const bad = await app.send({ type: "plugin.loadPads", id, note: 36, paths: [path.join(scratch, "not.wav")] });
 check("a file that isn't audio changes nothing", !bad.ok && !(await padOf(36)).own, bad.error);
 
+// ---- The piano roll's rows -------------------------------------------------------------------------
+const midi = await box(one(".clip"));
+await app.evaluate(`document.querySelector(".clip").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: ${midi?.left + 5}, clientY: ${midi?.top + 5} }))`);
+check("the piano roll names the rows after the pads", await waitFor(() => app.evaluate(`[...document.querySelectorAll(".pr-key[data-pad]")].map((k) => k.textContent).join()`).then((n) => n.startsWith("Two,One,Crash,") && n.includes(",Mine,"))),
+  await app.evaluate(`[...document.querySelectorAll(".pr-key[data-pad]")].map((k) => k.textContent).join()`));
+check("…with the pads in view and the notes beside them", await app.evaluate(`(() => {
+  const view = document.querySelector(".piano-roll-scroll").getBoundingClientRect(), key = document.querySelector('.pr-key[aria-label="Mine"]').getBoundingClientRect(), note = document.querySelector(".pr-note").getBoundingClientRect();
+  return key.top > view.top && key.bottom < view.bottom && Math.abs(key.top - note.top) < 2 && note.left >= key.right - 1;
+})()`));
+await sleep(300);
+await shot(app, "drum-rows");
+
 // ---- Saved, reopened, reset ------------------------------------------------------------------------
 const song = path.join(scratch, "Pads.label");
 await app.send({ type: "project.saveAs", path: song });

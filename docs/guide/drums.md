@@ -7,7 +7,7 @@ How to add a drum kit, which note plays which drum, and how the hi-hats behave.
 - **+ Track → Instrument: Drums**, or drag **Drums** from the browser (B, Instruments) onto the
   song.
 - Double-click the track's lane to make a clip, open it, and draw notes in the piano roll. A MIDI
-  keyboard or musical typing plays the drums too.
+  keyboard or musical typing plays the drums too. The piano roll shows each row's drum by name.
 
 ## Which note plays what
 

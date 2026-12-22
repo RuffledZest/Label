@@ -12,7 +12,8 @@
 - **Your own drum sounds**: drop audio files on the drum kit's pads (D), from the browser or the
   computer's file window, or press Load Sound…. Each pad has its own level, pan, tuning, decay and
   name, can stop with its note, and can share a group whose pads stop each other. The sounds are
-  copied into the song, and travel with presets and track templates.
+  copied into the song, and travel with presets and track templates. The piano roll names each
+  row after its drum.
 - **Label in Japanese, first part**: Settings → Language switches the window to Japanese at once.
   The main window, the mixer, the editors, the browser, Settings and the keyboard shortcuts are
   translated; some dialogs and the assistant are still in English. English stays the
