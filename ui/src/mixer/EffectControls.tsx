@@ -66,7 +66,7 @@ export function EffectControls({ plugin, tracks, onNotice }: {
                 aria-valuetext={local[p.id] === undefined ? p.text : formatNumber(value)}
                 onPointerDown={() => setParam(p.id, value, "start")}
                 onChange={(e) => setParam(p.id, fromSlider(p, Number(e.target.value)), "update")}
-                onPointerUp={(e) => setParam(p.id, local[p.id] ?? p.value, "end")}
+                onPointerUp={() => setParam(p.id, local[p.id] ?? p.value, "end")}
               />
               <span className="effect-param-value">{local[p.id] === undefined ? p.text : formatNumber(value)}</span>
             </label>
