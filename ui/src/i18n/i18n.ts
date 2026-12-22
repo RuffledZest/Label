@@ -1,8 +1,8 @@
 // The interface's language. The English text is the key: t("Save") is "Save" in English and its
 // entry in the language's list otherwise, so code reads as the window does and a text nobody has
 // translated yet shows in English. tests/ui/i18n.test.ts checks that every text passed to t() is in
-// every list, and that no list keeps texts the interface no longer has.
-import { useSyncExternalStore } from "react";
+// every list, and that no list keeps texts the interface no longer has. No React here (useLanguage.ts
+// has the hook), so code without it can use t() and be tested on its own.
 import { ja } from "./ja/index.ts";
 
 export type Language = "en" | "ja";
@@ -27,6 +27,14 @@ export function setLanguage(next: Language) {
   listeners.forEach((l) => l());
 }
 
+export const currentLanguage = () => language;
+
+/** Calls `listener` after each change of language, until the function returned is called. */
+export function onLanguageChange(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 type Values = Record<string, string | number>;
 
 /** `text` in the interface's language, each {name} in it replaced by that value. */
@@ -41,9 +49,4 @@ export function pieces(text: string): (string | { slot: string })[] {
     .split(/(\{\w+\})/)
     .filter(Boolean)
     .map((p) => (/^\{\w+\}$/.test(p) ? { slot: p.slice(1, -1) } : p));
-}
-
-/** Draws again when the language changes. Called once, by the app: everything under it follows. */
-export function useLanguage(): Language {
-  return useSyncExternalStore((on) => (listeners.add(on), () => listeners.delete(on)), () => language);
 }
