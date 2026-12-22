@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { Gesture, PluginState } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { PresetBar } from "./PresetBar";
@@ -36,29 +37,29 @@ export function EffectEditor({
       onCancel={onClose}
       actions={[
         {
-          label: plugin.enabled ? "Bypass" : "Turn On",
+          label: plugin.enabled ? t("Bypass") : t("Turn On"),
           onClick: () => send({ type: "plugin.setEnabled", id: plugin.id, on: !plugin.enabled }),
         },
-        { label: "Done", kind: "primary", onClick: onClose },
+        { label: t("Done"), kind: "primary", onClick: onClose },
       ]}
     >
       <PresetBar plugin={plugin} onNotice={onNotice} />
       {plugin.key !== undefined && (
         <label className="effect-key">
-          <span>Key</span>
+          <span>{t("Key")}</span>
           <select
             value={plugin.key}
-            title="Sidechain: another track's sound drives this effect (a compressor on the bass that ducks when the kick plays, or a gate that opens with it). The key track's level after its fader counts; muted, it still drives it (a silent trigger track)."
+            title={t("Sidechain: another track's sound drives this effect (a compressor on the bass that ducks when the kick plays, or a gate that opens with it). The key track's level after its fader counts; muted, it still drives it (a silent trigger track).")}
             onChange={(e) => send({ type: "plugin.setKey", id: plugin.id, source: e.target.value || null }).then((r) => !r.ok && onNotice(r.error))}
           >
-            <option value="">None</option>
+            <option value="">{t("None")}</option>
             {(plugin.keySources ?? []).map((id) => (
               <option key={id} value={id}>
-                {tracks.find((t) => t.id === id)?.name ?? "Track"}
+                {tracks.find((t) => t.id === id)?.name ?? t("Track")}
               </option>
             ))}
             {plugin.key && !(plugin.keySources ?? []).includes(plugin.key) && (
-              <option value={plugin.key}>{tracks.find((t) => t.id === plugin.key)?.name ?? "Track"}</option>
+              <option value={plugin.key}>{tracks.find((t) => t.id === plugin.key)?.name ?? t("Track")}</option>
             )}
           </select>
         </label>

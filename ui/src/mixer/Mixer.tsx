@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import { onePerPlugin, pluginMenuName } from "../settings/pluginName";
 import type { AutomationMode, EffectType, Gesture, KnownPlugin, PluginState, ProjectState, SendState, TrackState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
@@ -155,14 +156,13 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   const buses = project.tracks.filter((t) => t.kind === "bus");
 
   return (
-    <section className="mixer" aria-label="Mixer" ref={section} data-dragging={dragging || undefined}>
+    <section className="mixer" aria-label={t("Mixer")} ref={section} data-dragging={dragging || undefined}>
       <header className="mixer-bar">
-        <span className="mixer-title">Mixer</span>
+        <span className="mixer-title">{t("Mixer")}</span>
         <span className="mixer-hint">
-          Click an effect to edit it · drag to move it (Alt: copy) · Ctrl+click names to move faders together · double-click a fader or send for its
-          default · X toggles the mixer
+          {t("Click an effect to edit it · drag to move it (Alt: copy) · Ctrl+click names to move faders together · double-click a fader or send for its default · X toggles the mixer")}
         </span>
-        <button type="button" className="icon-button" aria-label="Close mixer (X)" title="Close (X)" onClick={onClose}>
+        <button type="button" className="icon-button" aria-label={t("Close mixer (X)")} title={t("Close (X)")} onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
@@ -178,7 +178,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
             track={track}
             buses={buses}
             inserts={insertProps}
-            folderSize={track.kind === "folder" ? project.tracks.filter((t) => t.parent === track.id).length : 0}
+            folderSize={track.kind === "folder" ? project.tracks.filter((other) => other.parent === track.id).length : 0}
             grouped={faderGroup.includes(track.id)}
             onNameClick={(additive) => setFaderGroup((g) => clickName(g, track.id, additive))}
             moveWith={movingWith(
@@ -203,7 +203,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
 
       {editingPlugin && <EffectEditor plugin={editingPlugin} tracks={project.tracks} onClose={() => setEditing(null)} onNotice={onNotice} />}
       {presetsPlugin && (
-        <Dialog title={`${presetsPlugin.name}: presets`} onCancel={() => setPresetsFor(null)} actions={[{ label: "Done", kind: "primary", onClick: () => setPresetsFor(null) }]}>
+        <Dialog title={t("{name}: presets", { name: presetsPlugin.name })} onCancel={() => setPresetsFor(null)} actions={[{ label: t("Done"), kind: "primary", onClick: () => setPresetsFor(null) }]}>
           <PresetBar plugin={presetsPlugin} onNotice={onNotice} />
         </Dialog>
       )}
@@ -248,7 +248,7 @@ function TrackStrip({
         type="button"
         className="strip-name"
         aria-pressed={grouped}
-        title={`${track.name} (Ctrl+click to select faders that move together)`}
+        title={t("{name} (Ctrl+click to select faders that move together)", { name: track.name })}
         onClick={(e) => onNameClick?.(e.ctrlKey || e.metaKey)}
       >
         {track.name}
@@ -262,26 +262,26 @@ function TrackStrip({
             className="sends sends-bus"
             title={
               track.vca
-                ? "A VCA: its fader moves the faders of the tracks in it (their sends follow); they don't play through it"
-                : "The tracks in this folder play through its pan, fader, mute and solo"
+                ? t("A VCA: its fader moves the faders of the tracks in it (their sends follow); they don't play through it")
+                : t("The tracks in this folder play through its pan, fader, mute and solo")
             }
           >
-            {track.vca ? "VCA" : "Folder"} · {folderSize} track{folderSize === 1 ? "" : "s"}
+            {track.vca ? "VCA" : t("Folder")} · {folderSize === 1 ? t("1 track") : t("{count} tracks", { count: folderSize })}
           </div>
         </>
       ) : (
         <>
       <div className="strip-input">
-        <label className="strip-automation" data-mode={track.automation.mode} title="Automation: Read plays the curves; Touch, Latch and Write record the controls you move while playing">
-          <span className="sr-only">Automation mode for {track.name}</span>
+        <label className="strip-automation" data-mode={track.automation.mode} title={t("Automation: Read plays the curves; Touch, Latch and Write record the controls you move while playing")}>
+          <span className="sr-only">{t("Automation mode for {name}", { name: track.name })}</span>
           <select
             value={track.automation.mode}
             onChange={(e) => send({ type: "automation.setMode", trackId: track.id, mode: e.target.value as AutomationMode }).then((r) => !r.ok && inserts.onNotice(r.error))}
           >
-            <option value="read">Read</option>
-            <option value="touch">Touch</option>
-            <option value="latch">Latch</option>
-            <option value="write">Write</option>
+            <option value="read">{t("Read")}</option>
+            <option value="touch">{t("Touch")}</option>
+            <option value="latch">{t("Latch")}</option>
+            <option value="write">{t("Write")}</option>
           </select>
         </label>
         {/* Input trim, before the inserts (double-click: 0 dB). */}
@@ -289,10 +289,10 @@ function TrackStrip({
           className="strip-trim"
           inert={!!track.frozen}
           data-frozen={!!track.frozen}
-          title={track.frozen ? FROZEN_TITLE : "Input trim: the level going into the effects (double-click for 0 dB)"}
+          title={track.frozen ? frozenTitle() : t("Input trim: the level going into the effects (double-click for 0 dB)")}
         >
           <Knob
-            label={`Input trim for ${track.name}`}
+            label={t("Input trim for {name}", { name: track.name })}
             value={liveTrim ?? track.trimDb ?? 0}
             min={-24}
             max={24}
@@ -306,7 +306,7 @@ function TrackStrip({
       <Inserts slots={track.plugins} target={track.id} frozen={!!track.frozen} {...inserts} />
 
       {track.kind === "bus" ? (
-        <div className="sends sends-bus">Bus</div>
+        <div className="sends sends-bus">{t("Bus")}</div>
       ) : (
         <Sends track={track} buses={buses} onNotice={inserts.onNotice} />
       )}
@@ -314,12 +314,12 @@ function TrackStrip({
       )}
 
       {track.vca ? (
-        <div className="knob knob-none" title="A VCA has no pan: its tracks keep their own">
-          No pan
+        <div className="knob knob-none" title={t("A VCA has no pan: its tracks keep their own")}>
+          {t("No pan")}
         </div>
       ) : (
       <Knob
-        label={`Pan for ${track.name}`}
+        label={t("Pan for {name}", { name: track.name })}
         value={livePan ?? track.pan}
         min={-1}
         max={1}
@@ -330,7 +330,7 @@ function TrackStrip({
       )}
 
       <FaderWithMeter
-        label={`Volume for ${track.name}`}
+        label={t("Volume for {name}", { name: track.name })}
         db={liveVolume !== undefined ? faderToDb(liveVolume) : track.volumeDb}
         onChange={(db, gesture) =>
           send(moveWith ? { type: "mixer.moveFaders", ids: moveWith, id: track.id, db, gesture } : { type: "track.setVolume", id: track.id, db, gesture })
@@ -343,7 +343,7 @@ function TrackStrip({
           type="button"
           className="toggle toggle-mute"
           aria-pressed={track.mute}
-          aria-label={`Mute ${track.name}`}
+          aria-label={t("Mute {name}", { name: track.name })}
           onClick={() => send({ type: "track.setMute", id: track.id, on: !track.mute })}
         >
           M
@@ -352,7 +352,7 @@ function TrackStrip({
           type="button"
           className="toggle toggle-solo"
           aria-pressed={track.solo}
-          aria-label={`Solo ${track.name}`}
+          aria-label={t("Solo {name}", { name: track.name })}
           onClick={() => send({ type: "track.setSolo", id: track.id, on: !track.solo })}
         >
           S
@@ -362,8 +362,8 @@ function TrackStrip({
             type="button"
             className="toggle toggle-invert"
             aria-pressed={!!track.invert}
-            aria-label={`Invert the phase of ${track.name}`}
-            title="Phase invert: flips the track's waveform (for a mic that cancels another)"
+            aria-label={t("Invert the phase of {name}", { name: track.name })}
+            title={t("Phase invert: flips the track's waveform (for a mic that cancels another)")}
             onClick={() => send({ type: "track.setInvert", id: track.id, on: !track.invert }).then((r) => !r.ok && inserts.onNotice(r.error))}
           >
             Ø
@@ -374,8 +374,8 @@ function TrackStrip({
             type="button"
             className="toggle toggle-vca"
             aria-pressed={!!track.vca}
-            aria-label={`Make ${track.name} a VCA`}
-            title="VCA: the folder's fader moves its tracks' faders (and their sends) instead of summing them"
+            aria-label={t("Make {name} a VCA", { name: track.name })}
+            title={t("VCA: the folder's fader moves its tracks' faders (and their sends) instead of summing them")}
             onClick={() => send({ type: "folder.setVca", id: track.id, on: !track.vca }).then((r) => !r.ok && inserts.onNotice(r.error))}
           >
             VCA
@@ -394,13 +394,13 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
 
   return (
     <div className="strip strip-master">
-      <div className="strip-name">Master</div>
+      <div className="strip-name">{t("Master")}</div>
       <div className="strip-spacer" />
       <Inserts slots={project.master.plugins} target="master" {...inserts} />
       <LoudnessReadout />
       <div className="strip-spacer" />
       <FaderWithMeter
-        label="Master volume"
+        label={t("Master volume")}
         db={liveVolume !== undefined ? faderToDb(liveVolume) : project.master.volumeDb}
         onChange={(db, gesture) => send({ type: "master.setVolume", db, gesture })}
         read={(t) => t.peakDb}
@@ -413,7 +413,7 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
 }
 
 /** A frozen track's input stage and effects are locked (mixing step 8); the track header unfreezes it. */
-const FROZEN_TITLE = "Frozen: it plays a rendered file of its sound. Unfreeze it (the snowflake by its name) to change its effects.";
+const frozenTitle = () => t("Frozen: it plays a rendered file of its sound. Unfreeze it (the snowflake by its name) to change its effects.");
 
 function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNotice, onDragStart, justDragged, onPresets }: { slots: PluginState[]; target: string; frozen?: boolean } & InsertProps) {
   // Effects move by dragging their slot, within a track or bus or onto another one; the
@@ -431,7 +431,7 @@ function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNo
     list.current?.querySelector<HTMLElement>(`.insert[data-plugin="${id}"] .insert-name`)?.focus();
   }, [order]);
   return (
-    <div className="inserts" ref={list} data-target={target !== "master" ? target : undefined} inert={frozen} data-frozen={frozen} title={frozen ? FROZEN_TITLE : undefined}>
+    <div className="inserts" ref={list} data-target={target !== "master" ? target : undefined} inert={frozen} data-frozen={frozen} title={frozen ? frozenTitle() : undefined}>
       {slots.map((p) => (
         <div
           key={p.id}
@@ -450,8 +450,8 @@ function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNo
             type="button"
             className="insert-power"
             aria-pressed={p.enabled}
-            aria-label={p.enabled ? `Bypass ${p.name}` : `Turn on ${p.name}`}
-            title={p.enabled ? "Bypass" : "Turn on"}
+            aria-label={p.enabled ? t("Bypass {name}", { name: p.name }) : t("Turn on {name}", { name: p.name })}
+            title={p.enabled ? t("Bypass") : t("Turn on")}
             onClick={() => send({ type: "plugin.setEnabled", id: p.id, on: !p.enabled })}
           />
           <button
@@ -473,42 +473,42 @@ function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNo
                 onNotice(r.error);
               });
             }}
-            title={p.crashed ? `${p.name} crashed. Click to reload it` : p.external ? `Open ${p.name}` : `Edit ${p.name}`}
+            title={p.crashed ? t("{name} crashed. Click to reload it", { name: p.name }) : p.external ? t("Open {name}", { name: p.name }) : t("Edit {name}", { name: p.name })}
           >
             {p.name}
-            {p.crashed && <span className="insert-crashed"> · crashed</span>}
+            {p.crashed && <span className="insert-crashed"> {t("· crashed")}</span>}
           </button>
           {p.external ? (
             <Menu
-              label={`${p.name} options`}
+              label={t("{name} options", { name: p.name })}
               buttonClassName="insert-remove insert-more"
               buttonContent="⋯"
               items={[
                 p.crashed
-                  ? { label: "Reload", onSelect: () => onEdit(p) }
-                  : { label: "Open Window", onSelect: () => onEdit(p) },
-                { label: "Presets and A/B…", onSelect: () => onPresets(p) },
+                  ? { label: t("Reload"), onSelect: () => onEdit(p) }
+                  : { label: t("Open Window"), onSelect: () => onEdit(p) },
+                { label: t("Presets and A/B…"), onSelect: () => onPresets(p) },
                 { separator: true },
                 {
-                  label: "Run inside Label (faster, no crash protection)",
+                  label: t("Run inside Label (faster, no crash protection)"),
                   checked: !p.isolated,
                   onSelect: () => send({ type: "plugin.setInside", id: p.id, inside: !!p.isolated }).then((r) => !r.ok && onNotice(r.error)),
                 },
                 { separator: true },
-                { label: "Remove", onSelect: () => send({ type: "plugin.remove", id: p.id }) },
+                { label: t("Remove"), onSelect: () => send({ type: "plugin.remove", id: p.id }) },
               ]}
             />
           ) : (
-            <button type="button" className="insert-remove" aria-label={`Remove ${p.name}`} title="Remove" onClick={() => send({ type: "plugin.remove", id: p.id })}>
+            <button type="button" className="insert-remove" aria-label={t("Remove {name}", { name: p.name })} title={t("Remove")} onClick={() => send({ type: "plugin.remove", id: p.id })}>
               ×
             </button>
           )}
         </div>
       ))}
       <Menu
-        label="Add effect"
+        label={t("Add effect")}
         buttonClassName="insert-add"
-        buttonContent="+ Effect"
+        buttonContent={t("+ Effect")}
         items={[
           ...effects.map((e) => ({ label: e.name, onSelect: () => send({ type: "plugin.add", target, effect: e.id }) })),
           ...(plugins.length ? [{ separator: true as const }] : []),
@@ -530,20 +530,20 @@ function Sends({ track, buses, onNotice }: { track: TrackState; buses: TrackStat
   return (
     <div className="sends">
       {track.sends.map((s) => (
-        <SendRow key={s.id} send={s} track={track} busName={buses.find((b) => b.id === s.busId)?.name ?? "Missing bus"} trackName={track.name} />
+        <SendRow key={s.id} send={s} track={track} busName={buses.find((b) => b.id === s.busId)?.name ?? t("Missing bus")} trackName={track.name} />
       ))}
       <Menu
-        label={`Add a send from ${track.name}`}
+        label={t("Add a send from {name}", { name: track.name })}
         buttonClassName="insert-add"
-        buttonContent="+ Send"
+        buttonContent={t("+ Send")}
         items={[
           ...buses.filter((b) => !fed.has(b.id)).map((b) => ({
             label: b.name,
             onSelect: () => send({ type: "send.add", trackId: track.id, busId: b.id }).then(report),
           })),
           ...(buses.some((b) => !fed.has(b.id)) ? [{ separator: true as const }] : []),
-          { label: "New Bus", onSelect: () => send({ type: "send.add", trackId: track.id, newBus: true }).then(report) },
-          { label: "New Reverb Bus", onSelect: () => send({ type: "send.add", trackId: track.id, newBus: true, effect: "reverb" }).then(report) },
+          { label: t("New Bus"), onSelect: () => send({ type: "send.add", trackId: track.id, newBus: true }).then(report) },
+          { label: t("New Reverb Bus"), onSelect: () => send({ type: "send.add", trackId: track.id, newBus: true, effect: "reverb" }).then(report) },
         ]}
       />
     </div>
@@ -569,20 +569,20 @@ function SendRow({ send: s, track, busName, trackName }: { send: SendState; trac
           type="button"
           className="send-pre"
           aria-pressed={s.pre}
-          aria-label={`Send to ${busName} before the fader`}
-          title={s.pre ? "Pre-fader: the fader doesn't change what this sends (click for post-fader)" : "Post-fader: the fader turns this send down too (click for pre-fader)"}
+          aria-label={t("Send to {bus} before the fader", { bus: busName })}
+          title={s.pre ? t("Pre-fader: the fader doesn't change what this sends (click for post-fader)") : t("Post-fader: the fader turns this send down too (click for pre-fader)")}
           onClick={() => send({ type: "send.setPre", id: s.id, on: !s.pre })}
         >
-          Pre
+          {t("Pre")}
         </button>
-        <button type="button" className="insert-remove send-remove" aria-label={`Remove the send to ${busName}`} title="Remove" onClick={() => send({ type: "send.remove", id: s.id })}>
+        <button type="button" className="insert-remove send-remove" aria-label={t("Remove the send to {bus}", { bus: busName })} title={t("Remove")} onClick={() => send({ type: "send.remove", id: s.id })}>
           ×
         </button>
       </div>
       <input
         type="range"
         className="send-level"
-        aria-label={`Send from ${trackName} to ${busName}`}
+        aria-label={t("Send from {track} to {bus}", { track: trackName, bus: busName })}
         min={MIN_DB}
         max={MAX_DB}
         step={0.1}

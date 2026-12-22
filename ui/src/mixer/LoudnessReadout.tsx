@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import { transport } from "../state/transport";
 import { EMPTY_LOUDNESS, loudnessText } from "./loudness";
 
@@ -21,7 +22,7 @@ export function LoudnessReadout() {
   if (!text.measured)
     return (
       <p className="loudness loudness-off">
-        Loudness isn't measured while 32 or more outputs are open. Choose an output pair in Audio settings.
+        {t("Loudness isn't measured while 32 or more outputs are open. Choose an output pair in Audio settings.")}
       </p>
     );
 
@@ -29,8 +30,8 @@ export function LoudnessReadout() {
     <button
       type="button"
       className="loudness"
-      title="Loudness of everything Label plays out (EBU R128), the click and monitored inputs included. Integrated: since playback started at the top; M: the last 0.4 s; S: the last 3 s; TP: true peak. Click to start again."
-      aria-label={`Loudness: integrated ${text.integrated} LUFS, momentary ${text.momentary}, short-term ${text.shortTerm}, true peak ${text.truePeak} dBTP. Reset`}
+      title={t("Loudness of everything Label plays out (EBU R128), the click and monitored inputs included. Integrated: since playback started at the top; M: the last 0.4 s; S: the last 3 s; TP: true peak. Click to start again.")}
+      aria-label={t("Loudness: integrated {integrated} LUFS, momentary {momentary}, short-term {shortTerm}, true peak {truePeak} dBTP. Reset", { integrated: text.integrated, momentary: text.momentary, shortTerm: text.shortTerm, truePeak: text.truePeak })}
       onClick={() => {
         send({ type: "loudness.reset" });
         setText((prev) => ({ ...prev, integrated: "–", truePeak: "–", over: false }));

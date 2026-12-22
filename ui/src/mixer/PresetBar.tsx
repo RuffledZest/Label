@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { PluginState } from "../bridge/protocol";
 import { Menu } from "../components/Menu";
 
@@ -49,20 +50,20 @@ export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice:
         <>
           {/* A menu, not a list box: arrow keys move through it without loading anything. */}
           <Menu
-            label={`${plugin.name} presets`}
+            label={t("{name} presets", { name: plugin.name })}
             buttonClassName="preset-pick"
-            buttonContent={<>Presets ▾</>}
+            buttonContent={t("Presets ▾")}
             items={
               names.length
                 ? names.map((n) => ({
                     label: n,
                     onSelect: () => send({ type: "plugin.loadPreset", id: plugin.id, name: n }).then((r) => !r.ok && onNotice(r.error)),
                   }))
-                : [{ label: "No presets yet", disabled: true, onSelect: () => {} }]
+                : [{ label: t("No presets yet"), disabled: true, onSelect: () => {} }]
             }
           />
           <button type="button" className="preset-save" onClick={() => setSaving("")}>
-            Save Preset…
+            {t("Save Preset…")}
           </button>
         </>
       ) : (
@@ -75,8 +76,8 @@ export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice:
         >
           <input
             autoFocus
-            aria-label="Preset name"
-            placeholder="Preset name"
+            aria-label={t("Preset name")}
+            placeholder={t("Preset name")}
             value={saving}
             maxLength={80}
             onChange={(e) => {
@@ -93,14 +94,14 @@ export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice:
             }}
           />
           <button type="submit" disabled={!saving.trim()}>
-            {replace ? "Replace" : "Save"}
+            {replace ? t("Replace") : t("Save")}
           </button>
           <button type="button" onClick={closeName}>
-            Cancel
+            {t("Cancel")}
           </button>
           {replace && (
             <span className="preset-exists" role="status">
-              A preset with that name exists.
+              {t("A preset with that name exists.")}
             </span>
           )}
         </form>
@@ -109,8 +110,8 @@ export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice:
         type="button"
         className="preset-compare"
         aria-pressed={side === "B"}
-        aria-label={`Compare A/B: ${side} is playing`}
-        title="A/B: switch between two versions of the settings (the first switch copies A to B)"
+        aria-label={t("Compare A/B: {side} is playing", { side })}
+        title={t("A/B: switch between two versions of the settings (the first switch copies A to B)")}
         data-side={side}
         onClick={() => send({ type: "plugin.compare", id: plugin.id }).then((r) => !r.ok && onNotice(r.error))}
       >
