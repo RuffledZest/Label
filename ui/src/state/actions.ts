@@ -61,7 +61,7 @@ export function useActions(deps: Deps) {
         if (!p) return;
         const segments = tempoSegments({ bpm: p.bpm, timeSignature: p.timeSignature, tempos: p.tempos, meters: p.timeSignatures });
         const now = transport.positionNow();
-        const index = Math.max(0, segments.findLastIndex((s) => s.time <= now + 1e-9));
+        const index = Math.max(0, segments.filter((s) => s.time <= now + 1e-9).length - 1);
         const { bpm, secondsPerBeat } = segments[index];
         tapTempo((bpm * secondsPerBeat) / 60, (tapped) => run({ type: "tempo.set", bpm: tapped, index }));
       },
