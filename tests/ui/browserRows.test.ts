@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { draggedItem, effectRows, instrumentRows, rowKey, setDragged, type BrowserItem, type Row } from "../../ui/src/browser/items.ts";
 
-const plugin = (name: string, vendor: string, instrument = true) => ({ id: `${vendor}/${name}`, name, vendor, instrument, format: "CLAP" });
+// Browser.tsx splits instruments from effects before these lists are made; items.ts ignores the flag.
+const plugin = (name: string, vendor: string) => ({ id: `${vendor}/${name}`, name, vendor, instrument: true, format: "CLAP" });
 
 test("places and instruments are known by what they are, not by their name", () => {
   const place: Row = { row: "place", place: { name: "Music", path: "C:\\Users\\me\\Music", added: false } };
@@ -29,12 +30,12 @@ test("with nothing of Label's own to show, the list starts at the first maker", 
   assert.deepEqual(rows[0], { row: "heading", text: "Xfer" });
   assert.deepEqual(rows[1], { row: "item", item: { type: "instrument", name: "Serum", plugin: "Xfer/Serum" }, detail: "CLAP" });
 
-  const effects = effectRows([], [plugin("Pro-Q", "FabFilter", false)], "");
+  const effects = effectRows([], [plugin("Pro-Q", "FabFilter")], "");
   assert.deepEqual(effects[0], { row: "heading", text: "FabFilter" });
   assert.deepEqual(effects[1], { row: "item", item: { type: "effect", name: "Pro-Q", plugin: "FabFilter/Pro-Q" }, detail: "CLAP" });
 });
 
-test("a search finds a plugin by its maker's name as well as its own", () => {
+test("a search of two words finds a plugin by its maker's and its own name together, in any order", () => {
   const plugins = [plugin("Vital", "Vital Audio"), plugin("Serum", "Xfer")];
   assert.deepEqual(instrumentRows([], plugins, "audio vital").map((r) => (r.row === "item" ? r.item.name : null)), [null, "Vital"]);
   assert.deepEqual(instrumentRows([], plugins, "nothing like it"), []);
