@@ -33,3 +33,27 @@ test("a bend one way is the other bend turned end to end", () => {
     for (const t of TIMES) near(valueAt(bent, t, -1) - 0.1, 0.9 - valueAt(other, 3 - t, -1));
   }
 });
+
+test("a bent segment starts and ends on its points, and moves only one way between them", () => {
+  for (const c of BENDS) {
+    for (const [from, to] of [[0.1, 0.9], [0.9, 0.1]]) {
+      const points = segment(from, c, to);
+      near(valueAt(points, 0.5, -1), from);
+      near(valueAt(points, 2.5, -1), to);
+      let last = from;
+      for (let t = 0.5; t <= 2.5; t += 0.05) {
+        const v = valueAt(points, t, -1);
+        assert.ok(Math.min(from, to) - 1e-9 <= v && v <= Math.max(from, to) + 1e-9, `bend ${c}: ${v} outside ${from}..${to}`);
+        assert.ok(to > from ? v >= last - 1e-9 : v <= last + 1e-9, `bend ${c}: turned back at ${t}`);
+        last = v;
+      }
+    }
+  }
+});
+
+test("a flat segment stays flat, however it is bent", () => {
+  for (const c of BENDS) {
+    const points = segment(0.4, c, 0.4);
+    for (const t of TIMES) assert.equal(valueAt(points, t, -1), 0.4);
+  }
+});
