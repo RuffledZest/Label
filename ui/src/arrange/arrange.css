@@ -255,8 +255,7 @@
 }
 
 .clip[data-muted="true"] {
-  background: var(--surface-1);
-  border-style: dashed;
+  background: color-mix(in oklab, var(--clip-colour) 9%, var(--surface-1));
 }
 
 .clip[data-missing="true"] {
