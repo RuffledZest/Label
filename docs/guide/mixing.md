@@ -47,6 +47,19 @@ Gate, De-esser, Saturation, Filter and Pitch Shift.
 - **Saturation**: Drive and Output. Drive changes the tone and rounds off the peaks; quiet sound
   keeps its level.
 
+### A track's effects side by side
+
+Press **D** (or **Effects** in the status bar) for a panel under the song with the current track's
+instrument and effects as cards, in the order the sound passes them. It follows the track you
+choose, and takes the mixer's place while it's open.
+
+- Each card has the effect's controls, presets and A/B. A plugin's card opens the plugin's own
+  window.
+- Drag a card's title to reorder (Alt: copy), or press Alt+Left/Right on it. The instrument stays
+  first.
+- Click a title to fold its card; the dot bypasses the effect.
+- **+ Effect** adds one at the end, and so does dragging one in from the browser (B).
+
 ## Sidechain: let another track drive an effect
 
 The **Compressor** and the **Gate** can listen to another track or bus instead of their own
