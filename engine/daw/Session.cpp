@@ -41,6 +41,7 @@
 #include "vocal/core/LiveTone.h"
 #include "daw/MidiExport.h"
 #include "daw/WarpMarkers.h"
+#include "daw/RecentSongs.h"
 #include "daw/UiLanguage.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
@@ -1454,6 +1455,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         sendState (snapshot (dirtyForRefresh()));
         return reply (ok());
     }
+    if (type == "project.recent")     return reply (ok ({ { "songs", recentsongs::list (daw.getSettings()) } }));
     if (type == "project.recover")    return reply (recover ((bool) c["restore"]));
 
     if (type == "project.new" || type == "project.open")
@@ -4742,6 +4744,7 @@ juce::File Session::lastFolder() const
 void Session::rememberFolder (const juce::File& song)
 {
     daw.getSettings().setValue ("lastSongFolder", song.getParentDirectory().getFullPathName());
+    recentsongs::add (daw.getSettings(), song);
 }
 
 juce::var Session::openSong (const juce::File& path)
@@ -4750,6 +4753,12 @@ juce::var Session::openSong (const juce::File& path)
         return fail ("A bounce is still running: wait for it to finish.");
 
     const auto bundle = songBundleFor (path);
+
+    if (bundle == juce::File() && ! path.exists())
+    {
+        recentsongs::forget (daw.getSettings(), path);
+        return fail (path.getFileNameWithoutExtension() + " isn't at " + path.getFullPathName() + " any more.");
+    }
 
     if (bundle == juce::File())
         return fail (path.getFileName() + " isn't a " LABEL_PRODUCT_NAME " song. Choose a ." LABEL_PROJECT_EXTENSION
