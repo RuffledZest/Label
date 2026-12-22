@@ -20,9 +20,14 @@ fs.mkdirSync(scratch, { recursive: true });
 await app.send({ type: "project.new", discardChanges: true });
 await app.send({ type: "tempo.set", bpm: 120 });
 
-// From the menu, as a user would. (A click by script: the menu opens on click.)
-const clickOn = (js) => app.evaluate(`(() => { const e = ${js}; e?.click(); return !!e; })()`);
-await clickOn(`[...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-haspopup") === "menu" && /track/i.test(b.getAttribute("aria-label") ?? b.textContent) && b.querySelector("svg") && b.textContent.trim() === "Track")`);
+// From the menu, as a user would.
+const clickOn = async (js) => {
+  const b = JSON.parse(await app.evaluate(`JSON.stringify((${js})?.getBoundingClientRect() ?? null)`));
+  if (!b) return;
+  for (const type of ["mousePressed", "mouseReleased"])
+    await app.call("Input.dispatchMouseEvent", { type, x: b.left + b.width / 2, y: b.top + b.height / 2, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+};
+await clickOn(`document.querySelector(".add-track")`);
 const item = `[...document.querySelectorAll("[role=menuitem]")].find((e) => e.textContent === "Instrument: Drums")`;
 check("+ Track lists the drums", await waitFor(() => app.evaluate(`!!${item}`)));
 await clickOn(item);
