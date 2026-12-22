@@ -17,9 +17,10 @@ import { PianoRoll } from "./pianoroll/PianoRoll";
 import { PitchEditor } from "./pitch/PitchEditor";
 import { TakesEditor } from "./takes/TakesEditor";
 import { Mixer } from "./mixer/Mixer";
+import { EffectsPanel } from "./effects/EffectsPanel";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { requestZoom } from "./arrange/zoom";
-import { chordOf, commandById, resolve, type AppCommandId, type KeyOverrides } from "./keys/keymap";
+import { chordOf, commandById, keysFor, resolve, type AppCommandId, type KeyOverrides } from "./keys/keymap";
 import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
 import { SaveTemplateDialog, TemplatesDialog } from "./templates/TemplatesDialog";
@@ -57,6 +58,8 @@ export function App() {
   const openExport = useCallback(() => setExportOpen(true), []);
   const [editorClipId, setEditorClipId] = useState<string | null>(null);
   const [mixerOpen, setMixerOpen] = useState(false);
+  /** The current track's effects, in the mixer's place (one of them at a time). */
+  const [effectsOpen, setEffectsOpen] = useState(false);
   const browser = useBrowser();
   const [assistantOpen, setAssistantOpen] = useState(false);
   /** The note editor fills the window (the arrangement hides). Remembered while the app runs. */
@@ -87,7 +90,13 @@ export function App() {
   useEffect(() => onVoiceTermsRequest(setTermsPath), []);
   const toggleMixer = useCallback(() => {
     setEditorClipId(null);
+    setEffectsOpen(false);
     setMixerOpen((m) => !m);
+  }, []);
+  const toggleEffects = useCallback(() => {
+    setEditorClipId(null);
+    setMixerOpen(false);
+    setEffectsOpen((o) => !o);
   }, []);
   const closeEditor = useCallback(() => setEditorClipId(null), []);
 
@@ -116,7 +125,7 @@ export function App() {
     setSettingsTab("midi");
     setSettingsOpen(true);
   }, []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, openPlugins, openShortcuts, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, toggleMusicalTyping });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, toggleEffects, openPlugins, openShortcuts, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -202,7 +211,7 @@ export function App() {
   };
 
   return (
-    <div className="shell" data-editor={editorClipId !== null || mixerOpen} data-mixer={mixerOpen && editorClipId === null} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen} data-browser={browser.state.open}>
+    <div className="shell" data-editor={editorClipId !== null || mixerOpen || effectsOpen} data-mixer={mixerOpen && editorClipId === null} data-effects={effectsOpen && editorClipId === null} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen} data-browser={browser.state.open}>
       <TransportBar project={project} actions={actions} keys={keyBindings.overrides} hasSelection={selection.length > 0} mixerOpen={mixerOpen} browserOpen={browser.state.open}
         assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((a) => !a)} />
 
@@ -216,6 +225,7 @@ export function App() {
         onOpenEditor={(id) => {
           setSelection([id]);
           setMixerOpen(false);
+          setEffectsOpen(false);
           setEditorClipId(id);
         }}
       />
@@ -241,6 +251,10 @@ export function App() {
             }} />
         ))}
       {mixerOpen && !editorClipId && <Mixer project={project} effects={effectTypes} plugins={knownPlugins.filter((p) => !p.instrument)} onClose={() => setMixerOpen(false)} onNotice={setNotice} />}
+      {effectsOpen && !editorClipId && (
+        <EffectsPanel project={project} track={project.tracks.find((x) => x.id === currentTrack)} effects={effectTypes} plugins={knownPlugins.filter((p) => !p.instrument)}
+          onDropItem={(item) => void addItem(item, { trackId: currentTrack ?? undefined, time: 0 })} onClose={() => setEffectsOpen(false)} onNotice={setNotice} />
+      )}
 
       <Assistant open={assistantOpen} project={project} selection={selection} editorClip={editorClipId} onClose={() => setAssistantOpen(false)} />
 
@@ -255,6 +269,9 @@ export function App() {
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
         <TempoOffer song={project.song} songBpm={project.bpm} clipIds={new Set(project.tracks.flatMap((t) => t.clips.map((c) => String(c.id))))} onNotice={setNotice} />
         <span className="status-hint">{t("Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move")}</span>
+        <button type="button" className="status-effects" aria-pressed={effectsOpen && !editorClipId} onClick={toggleEffects} title={t("The current track's effects, side by side ({key})", { key: keysFor("toggleEffects", keyBindings.overrides)[0] ?? "" })}>
+          {t("Effects")}
+        </button>
         <button type="button" className="status-shortcuts" onClick={openShortcuts} title={t("Every keyboard shortcut (? or F1)")}>
           {t("All shortcuts")}
         </button>
@@ -374,7 +391,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       selectAll: actions.selectAll, deselect: () => ref.current.setSelection([]), split: actions.split, cut: actions.cut, copy: actions.copy,
       paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, zoomToFit: () => requestZoom("fit"),
       addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
-      toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
+      toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
     };
 
     const onKey = (e: KeyboardEvent) => {

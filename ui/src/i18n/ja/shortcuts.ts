@@ -1,6 +1,7 @@
 /** Settings → Shortcuts and the shortcut sheet: the commands' names (keys/keymap.ts), the keys and
     gestures that act in one place (help/shortcuts.ts). */
 export const shortcuts: Readonly<Record<string, string>> = {
+  "Effects of the current track": "選択中のトラックのエフェクト",
   "Keyboard shortcuts": "キーボードショートカット",
   "Change Shortcuts…": "ショートカットを変更…",
   "Close": "閉じる",
