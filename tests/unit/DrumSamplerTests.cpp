@@ -1,9 +1,12 @@
 // Label's drum sampler (dsp/DrumPlayer, DrumSounds, DrumSampler): hits start on their frame, choke
 // groups, one-shot and held pads, kits swapped while playing, and the standard kit in a song.
 #include "TestHelpers.h"
+#include "daw/DrumFiles.h"
 #include "daw/Exporter.h"
 #include "daw/Instruments.h"
+#include "daw/Presets.h"
 #include "daw/Project.h"
+#include "daw/Templates.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/DrumSounds.h"
 
@@ -381,4 +384,168 @@ TEST_CASE ("the Drums instrument's Level and Tune, and its settings after saving
     CHECK (again->hasNameForMidiNoteNumber (42, 1, name));
     CHECK (name == "Closed Hat");
     CHECK_FALSE (again->hasNameForMidiNoteNumber (60, 1, name));
+}
+
+//==============================================================================
+TEST_CASE ("drum pads: the property names only what differs, and survives anything written in it")
+{
+    CHECK (drums::toProperty (drums::padsFrom ({})).isEmpty());
+
+    auto pads = drums::padsFrom ({});
+    CHECK (pads[0].name == "Kick");
+    CHECK (pads[6].choke == 1);
+    pads[2].file = "audio/My \"Snare\".wav";
+    pads[2].name = juce::String::fromUTF8 ("\xe3\x82\xb9\xe3\x83\x8d\xe3\x82\xa2");
+    pads[2].gainDb = -3.3f;
+    pads[6].choke = 0;
+    pads[15].held = true;
+    const auto text = drums::toProperty (pads);
+    CHECK (juce::JSON::parse (text).size() == 3);
+    const auto back = drums::padsFrom (text);
+    CHECK (back[2].file == pads[2].file);
+    CHECK (back[2].name == pads[2].name);
+    CHECK (back[2].gainDb == doctest::Approx (-3.3f));
+    CHECK (back[6].choke == 0);
+    CHECK (back[15].held);
+    CHECK (drums::toProperty (back) == text); // the same text again: a song saved twice doesn't change
+
+    CHECK (drums::padsFrom ("not json") == drums::padsFrom ({}));
+    const auto odd = drums::padsFrom (R"([{"note":99,"gain":3},{"note":36,"gain":900,"pan":"left","choke":-4,"decay":1e99,"held":"yes"},7])");
+    CHECK (odd[0].gainDb == 12.0f);
+    CHECK (odd[0].pan == 0.0f);
+    CHECK (odd[0].choke == 0);
+    CHECK (odd[0].decay == 10.0f);
+    CHECK_FALSE (odd[0].held);
+}
+
+TEST_CASE ("drum samples: read at another rate, the same sound and no false tones")
+{
+    TempFolder temp;
+    auto& formats = engine().getAudioFileFormatManager().readFormatManager;
+    CHECK (drums::readSample (formats, temp.dir.getChildFile ("nothing.wav"), rate) == nullptr);
+
+    const auto file = writeSine (temp.dir.getChildFile ("sine.wav"), 0.5, 1000.0, 0.5f); // 48 kHz
+    const auto same = drums::readSample (formats, file, 48000.0);
+    REQUIRE (same != nullptr);
+    CHECK (same->length() == 24000);
+
+    for (const auto other : { 44100.0, 96000.0 })
+    {
+        CAPTURE (other);
+        const auto s = drums::readSample (formats, file, other);
+        REQUIRE (s != nullptr);
+        CHECK (s->length() == (int) std::ceil (0.5 * other));
+        double worst = 0;
+        for (int i = 200; i < s->length() - 200; ++i)
+            worst = juce::jmax (worst, std::abs (s->left[(size_t) i] - 0.5 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / other)));
+        CHECK (worst < 0.001);
+    }
+
+    // 23 kHz doesn't exist at 44.1 kHz: it goes, instead of coming back as 21.1 kHz.
+    const auto high = drums::readSample (formats, writeSine (temp.dir.getChildFile ("high.wav"), 0.5, 23000.0, 0.5f), 44100.0);
+    REQUIRE (high != nullptr);
+    float loudest = 0;
+    for (int i = 400; i < high->length() - 400; ++i)
+        loudest = juce::jmax (loudest, std::abs (high->left[(size_t) i]));
+    CHECK (juce::Decibels::gainToDecibels (loudest / 0.5f) < -30.0f);
+
+    const auto cut = drums::readSample (formats, writeSine (temp.dir.getChildFile ("long.wav"), 31.0, 100.0), 48000.0);
+    REQUIRE (cut != nullptr);
+    CHECK (cut->length() == 30 * 48000);
+}
+
+TEST_CASE ("the drum sampler with the user's own sound: played, undone, saved, moved with Save As")
+{
+    DrumSong s ({ { 38, 0.0, 0.05 } }, 2.0);
+    auto& drums = dynamic_cast<DrumSampler&> (*s.drums);
+    const auto outside = writeSine (s.temp.dir.getChildFile ("Tone.wav"), 0.5, 440.0, 0.25f);
+    const auto snare = s.render();
+
+    const auto path = drumfiles::bringIn (outside, s.song->getBundle());
+    CHECK (path == "audio/Tone.wav");
+    CHECK (drumfiles::bringIn (outside, s.song->getBundle()) == path); // not a second copy
+    writeSine (outside, 0.5, 880.0, 0.25f);
+    CHECK (drumfiles::bringIn (outside, s.song->getBundle()) != path); // another sound of that name
+
+    auto& um = s.song->getEdit().getUndoManager();
+    um.beginNewTransaction();
+    auto pads = drums.pads();
+    pads[2].file = path;
+    pads[2].name = "Tone";
+    pads[2].gainDb = 6.0f;
+    drums.setPads (pads, &um);
+
+    const auto tone = s.render();
+    CHECK (peak (tone, 0.0, 0.4) == doctest::Approx (0.25f * juce::Decibels::decibelsToGain (6.0f)).epsilon (0.02));
+    juce::String name;
+    CHECK (drums.hasNameForMidiNoteNumber (38, 1, name));
+    CHECK (name == "Tone");
+
+    um.beginNewTransaction();
+    REQUIRE (um.undo());
+    const auto undone = s.render();
+    CHECK (peak (undone, 0.0, 0.4) == doctest::Approx (peak (snare, 0.0, 0.4)));
+    REQUIRE (um.redo());
+
+    const auto moved = s.temp.dir.getChildFile ("Moved.label");
+    REQUIRE (s.song->saveAs (moved).wasOk());
+    CHECK_FALSE (drums.isMissing (drums.pads()[2]));
+
+    juce::String error;
+    juce::StringArray warnings;
+    {
+        auto reopened = Project::open (engine(), moved, error, warnings);
+        REQUIRE (reopened != nullptr);
+        CHECK (warnings.isEmpty());
+        auto* again = dynamic_cast<DrumSampler*> (instruments::userPlugins (*te::getAudioTracks (reopened->getEdit())[0])[0]);
+        REQUIRE (again != nullptr);
+        CHECK (again->pads() == drums.pads());
+        CHECK (again->bundle() == moved);
+    }
+
+    moved.getChildFile (path).deleteFile();
+    auto reopened = Project::open (engine(), moved, error, warnings);
+    REQUIRE (reopened != nullptr);
+    REQUIRE (warnings.size() == 1);
+    CHECK (warnings[0].contains ("Tone"));
+}
+
+TEST_CASE ("a drum kit's files go with a preset and a track template, and into the next song")
+{
+    const juce::String name ("Label test kit " + juce::Uuid().toString());
+    const auto find = [] (Project& p) { return dynamic_cast<DrumSampler*> (instruments::userPlugins (*te::getAudioTracks (p.getEdit()).getLast())[0]); };
+    {
+        DrumSong s ({ { 38, 0.0, 0.05 } }, 2.0);
+        auto& drums = dynamic_cast<DrumSampler&> (*s.drums);
+        auto pads = drums.pads();
+        pads[2].file = drumfiles::bringIn (writeSine (s.temp.dir.getChildFile ("Tone.wav"), 0.5), s.song->getBundle());
+        pads[2].name = "Tone";
+        drums.setPads (pads, nullptr);
+        REQUIRE (presets::save (drums, name, false).wasOk());
+        REQUIRE (templates::saveTrack (*te::getAudioTracks (s.song->getEdit())[0], name, false).wasOk());
+        CHECK (drums.pads()[2].file == "audio/Tone.wav"); // the song itself is as it was
+        s.song->getBundle().deleteRecursively();
+    }
+
+    DrumSong s ({}, 2.0);
+    auto& drums = dynamic_cast<DrumSampler&> (*s.drums);
+    const auto settings = presets::load (drums, name);
+    REQUIRE (settings.isValid());
+    presets::apply (drums, settings);
+    CHECK (drums.pads()[2].file == "audio/Tone.wav");
+    CHECK_FALSE (drums.isMissing (drums.pads()[2]));
+
+    juce::String error;
+    REQUIRE (templates::addTrack (s.song->getEdit(), name, error) != nullptr);
+    CHECK (find (*s.song)->pads()[2].file == "audio/Tone.wav");
+    CHECK (s.song->getAudioFolder().getNumberOfChildFiles (juce::File::findFiles) == 1); // one copy for both
+
+    const auto folder = presets::folderFor (drums).getChildFile (templates::cleanName (name) + " samples");
+    const auto trackSamples = templates::trackFolder().getChildFile (templates::cleanName (name) + " samples");
+    CHECK (folder.isDirectory());
+    CHECK (trackSamples.isDirectory());
+    CHECK (presets::remove (drums, name).wasOk());
+    CHECK (templates::deleteTrack (name));
+    CHECK_FALSE (folder.exists());
+    CHECK_FALSE (trackSamples.exists());
 }

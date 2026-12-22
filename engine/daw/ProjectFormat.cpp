@@ -7,6 +7,7 @@
 #include "daw/Controllers.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
+#include "dsp/DrumSampler.h"
 #include "daw/Ripple.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
@@ -1057,6 +1058,11 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         instruments::appendUserPlugin (*track, plugin);
                         plugin->setEnabled (flag (p, "enabled", true));
                         loadedPlugins.back() = plugin.get();
+
+                        if (auto* drums = dynamic_cast<DrumSampler*> (plugin.get()))
+                            for (const auto& pad : drums->pads())
+                                if (pad.file.isNotEmpty() && ! drums::fileOf (pad, bundleDir).existsAsFile())
+                                    warnings.add ("The sound of " + pad.name + " on " + t["name"].toString() + " is missing: " + pad.file);
 
                         // Its key is set once every track exists (the saved state's id is stale).
                         // Removed rather than set to none: setSidechainSourceID ({}) writes "0"

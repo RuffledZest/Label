@@ -1,41 +1,18 @@
 #include "dsp/DrumSampler.h"
 #include "dsp/DrumSounds.h"
 
+#include <cmath>
+
 namespace label
 {
 
 namespace
 {
     constexpr float quietestDb = -60.0f; // and silent there
-
-    /** `from` as it plays at `rate`. */
-    std::shared_ptr<const drums::Sample> atRate (std::shared_ptr<const drums::Sample> from, double fromRate, double rate)
-    {
-        if (from == nullptr || std::abs (fromRate - rate) < 0.01)
-            return from;
-
-        auto to = std::make_shared<drums::Sample>();
-        const auto ratio = fromRate / rate;
-        const auto length = (int) std::ceil (from->length() / ratio);
-
-        for (auto [in, out] : { std::pair (&from->left, &to->left), std::pair (&from->right, &to->right) })
-        {
-            // The interpolator's output comes `lag` input frames late: that much silence is fed
-            // after the end, and that much output dropped at the start, so hits stay on the beat.
-            juce::Interpolators::WindowedSinc interpolator;
-            const auto lag = (int) std::round (juce::Interpolators::WindowedSinc::getBaseLatency() / ratio);
-            auto padded = *in;
-            padded.resize (in->size() + 512, 0.0f);
-            std::vector<float> all ((size_t) (length + lag));
-            interpolator.process (ratio, padded.data(), all.data(), length + lag, (int) padded.size(), 0);
-            out->assign (all.begin() + lag, all.end());
-        }
-
-        return to;
-    }
 }
 
 const char* DrumSampler::xmlTypeName = "labelDrums";
+const juce::Identifier DrumSampler::padsProperty ("pads");
 
 DrumSampler::DrumSampler (te::PluginCreationInfo info) : te::Plugin (info)
 {
@@ -56,37 +33,91 @@ DrumSampler::DrumSampler (te::PluginCreationInfo info) : te::Plugin (info)
 DrumSampler::~DrumSampler()
 {
     notifyListenersOfDeletion();
+    cancelPendingUpdate();
     level->detachFromCurrentValue();
     tune->detachFromCurrentValue();
 }
 
+juce::File DrumSampler::bundleOf (te::Edit& edit)
+{
+    // Label gives its edits a file in the bundle's cache (daw/Project).
+    return edit.editFileRetriever != nullptr ? edit.editFileRetriever().getParentDirectory().getParentDirectory() : juce::File();
+}
+
+void DrumSampler::setPads (const drums::Pads& pads, juce::UndoManager* um)
+{
+    if (const auto text = drums::toProperty (pads); text.isEmpty())
+        state.removeProperty (padsProperty, um);
+    else
+        state.setProperty (padsProperty, text, um);
+}
+
+bool DrumSampler::isMissing (const drums::PadSettings& pad) const
+{
+    return pad.file.isNotEmpty() && ! drums::fileOf (pad, bundle()).existsAsFile();
+}
+
 bool DrumSampler::hasNameForMidiNoteNumber (int note, int, juce::String& name)
 {
-    for (const auto& s : drums::sounds())
-        if (s.note == note)
-        {
-            name = s.name;
-            return true;
-        }
+    if (! juce::isPositiveAndBelow (note - drums::firstNote, drums::numPads))
+        return false;
 
-    return false;
+    name = pads()[(size_t) (note - drums::firstNote)].name;
+    return true;
+}
+
+void DrumSampler::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
+{
+    te::Plugin::valueTreePropertyChanged (tree, property);
+
+    if (tree == state && property == padsProperty)
+        triggerAsyncUpdate(); // once for several changes in a row (a drag)
 }
 
 void DrumSampler::makeKit (double newRate)
 {
+    cancelPendingUpdate();
+
+    if (kitRate != newRate)
+        files.clear();
+
     auto kit = std::make_unique<drums::Kit>();
+    std::map<juce::String, std::shared_ptr<const drums::Sample>> used;
     int longest = 0;
 
-    for (const auto& s : drums::sounds())
+    for (const auto& settings : pads())
     {
         drums::Pad pad;
-        pad.note = s.note;
-        pad.choke = s.choke;
-        pad.sample = atRate (drums::makeSound (s.id), drums::soundRate, newRate);
-        longest = juce::jmax (longest, pad.sample->length());
+        pad.note = settings.note;
+        pad.gain = juce::Decibels::decibelsToGain (settings.gainDb);
+        pad.pan = settings.pan;
+        pad.semitones = settings.tune;
+        pad.decaySeconds = settings.decay;
+        pad.choke = settings.choke;
+        pad.oneShot = ! settings.held;
+
+        // The standard sound, or the file (read once, however many pads and changes use it). A
+        // missing file's pad is silent, and looked for again at the next change.
+        const auto key = settings.file.isEmpty() ? "standard " + juce::String (settings.note) : settings.file;
+        if (const auto found = files.find (key); found != files.end())
+            pad.sample = found->second;
+        else if (settings.file.isNotEmpty())
+            pad.sample = drums::readSample (engine.getAudioFileFormatManager().readFormatManager, drums::fileOf (settings, bundle()), newRate);
+        else
+            for (const auto& s : drums::sounds())
+                if (s.note == settings.note)
+                    pad.sample = drums::atRate (drums::makeSound (s.id), drums::soundRate, newRate);
+
+        if (pad.sample != nullptr)
+        {
+            used[key] = pad.sample;
+            longest = juce::jmax (longest, (int) (pad.sample->length() / std::exp2 (settings.tune / 12.0)));
+        }
+
         kit->pads.push_back (std::move (pad));
     }
 
+    files = std::move (used);
     tailSeconds = longest / newRate;
     kitRate = newRate;
     player.setKit (std::move (kit));
@@ -94,7 +125,7 @@ void DrumSampler::makeKit (double newRate)
 
 void DrumSampler::initialise (const te::PluginInitialisationInfo& info)
 {
-    if (kitRate != info.sampleRate)
+    if (kitRate != info.sampleRate || isUpdatePending())
         makeKit (info.sampleRate);
 
     player.prepare (info.sampleRate);
@@ -105,6 +136,11 @@ void DrumSampler::initialise (const te::PluginInitialisationInfo& info)
 void DrumSampler::restorePluginStateFromValueTree (const juce::ValueTree& v)
 {
     te::copyPropertiesToCachedValues (v, levelValue, tuneValue);
+
+    if (v.hasProperty (padsProperty))
+        state.setProperty (padsProperty, v[padsProperty], getUndoManager());
+    else
+        state.removeProperty (padsProperty, getUndoManager());
 
     for (auto* p : getAutomatableParameters())
         p->updateFromAttachedValue();
