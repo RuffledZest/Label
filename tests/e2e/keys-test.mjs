@@ -79,9 +79,9 @@ await clickText("[role=tab]", "Shortcuts");
 await sleep(300);
 await app.evaluate(`document.querySelector('${row("duplicate")} button').click(); true`);
 await sleep(200);
-await key("d", "KeyD", 68);
+await key("g", "KeyG", 71);
 await sleep(300);
-check("D becomes Duplicate's key", (await rowKeys("duplicate")) === "D");
+check("G becomes Duplicate's key", (await rowKeys("duplicate")) === "G");
 await clickText(".dialog-actions button", "Done");
 await sleep(400);
 const rect = (sel) => app.evaluate(`JSON.stringify(document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
@@ -96,13 +96,13 @@ const clipCount = async () => (await state()).tracks.find((x) => x.id === t.id).
 let clipBox = null;
 for (let i = 0; i < 50 && !clipBox; i++) { await sleep(100); clipBox = await rect(`[data-clip-id="${c.id}"]`); }
 await click(clipBox.left + 40, clipBox.top + 40);
-await key("d", "KeyD", 68);
-check("D duplicates the selected clip", await waitFor(async () => (await clipCount()) === 2), `${await clipCount()} clips`);
+await key("g", "KeyG", 71);
+check("G duplicates the selected clip", await waitFor(async () => (await clipCount()) === 2), `${await clipCount()} clips`);
 await click(clipBox.left + 40, clipBox.top + 40, 2);
 check("double-clicking the clip opens the piano roll", await waitFor(async () => (await rect(".piano-roll")) !== null));
-await key("d", "KeyD", 68);
+await key("g", "KeyG", 71);
 await sleep(600);
-check("…where D leaves the clip alone", (await clipCount()) === 2 && (await rect(".piano-roll")) !== null, `${await clipCount()} clips`);
+check("…where G leaves the clip alone", (await clipCount()) === 2 && (await rect(".piano-roll")) !== null, `${await clipCount()} clips`);
 await key("Escape", "Escape", 27);
 await sleep(300);
 
