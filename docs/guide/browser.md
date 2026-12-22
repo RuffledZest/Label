@@ -51,8 +51,7 @@ Drag a row onto the timeline:
 - An audio file lands at the time and on the track under the pointer, on the grid. Hold **Alt**
   as you drop to place it exactly. Dropped below the last track, it makes a new track.
 - A MIDI, UST or USTX file becomes new tracks, as with **File → Import…** (Ctrl+I).
-- An effect dropped below the last track isn't added: drop it on a track.
-- An effect goes on the track you drop it on.
+- An effect goes on the track you drop it on; dropped below the last track, it isn't added.
 - An instrument makes a new instrument track, wherever you drop it.
 - A Label song opens.
 
