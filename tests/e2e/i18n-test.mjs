@@ -15,7 +15,10 @@ const check = (label, cond, extra = "") => {
 const launch = async () => {
   spawn(exe, [], { env: { ...debugEnv, LABEL_FORGET_PANELS: "language" }, detached: true, stdio: "ignore" }).unref();
   await sleep(1500); // connect waits for the page itself
-  return connect();
+  const opened = await connect();
+  // The app was stopped with a song unsaved: answer "Restore unsaved work?", which has the keyboard.
+  await opened.send({ type: "project.recover", restore: false });
+  return opened;
 };
 const waitFor = async (fn, ms = 4000) => {
   for (let t = 0; t < ms; t += 50) {
