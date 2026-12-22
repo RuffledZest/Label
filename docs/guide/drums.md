@@ -1,13 +1,29 @@
 # Drums
 
-How to add a drum kit, which note plays which drum, and how the hi-hats behave.
+How to add a drum kit, put in a beat, which note plays which drum, and how the hi-hats behave.
 
 ## Add a drum track
 
 - **+ Track → Instrument: Drums**, or drag **Drums** from the browser (B, Instruments) onto the
   song.
-- Double-click the track's lane to make a clip, open it, and draw notes in the piano roll. A MIDI
-  keyboard or musical typing plays the drums too. The piano roll shows each row's drum by name.
+- Double-click the track's lane to make a clip, and open it to put in a beat (below). A MIDI
+  keyboard or musical typing plays the drums too.
+
+## Put in a beat
+
+A drum clip opens on the step grid: a row for each drum, by name, and a cell for each step.
+
+- **Click** a step to add a hit, and a hit to take it out. **Drag** along the row to fill or empty
+  several; drag back to change your mind before you let go.
+- **Drag a hit up or down** to make it louder or quieter. With several hits selected (Ctrl- or
+  Shift-drag a box), they all change together.
+- **Step 1/16** in the editor's bar sets the length of a step: 1/4 to 1/32, and triplets.
+- Steps past the clip's end make the clip longer. To repeat a bar, select its hits and press Ctrl+D.
+- **Quantize** and its swing move the hits onto the steps, or off them.
+
+The steps are ordinary notes. **Notes**, beside **Steps**, switches to the piano roll, where hits can
+be moved, and placed off the grid with Alt. A hit you played a little early or late stays where you
+played it, and belongs to the nearest step.
 
 ## Which note plays what
 
