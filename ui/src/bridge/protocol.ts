@@ -334,6 +334,11 @@ export type Command =
   | { type: "plugin.loadPads"; id: Id; note: number; paths?: string[] }
   /** The pad as the standard kit has it. */
   | { type: "plugin.resetPad"; id: Id; note: number }
+  /** Changes how the sampler plays its sound (what is named; the rest stays). */
+  | ({ type: "plugin.setSound"; id: Id; gesture?: Gesture } & Partial<Pick<SamplerSound, "root" | "start" | "end" | "loop" | "loopStart" | "loopEnd" | "oneShot">>)
+  /** Gives the sampler an audio file (copied into the song): the first of paths, or (without) one
+      the user picks. */
+  | { type: "plugin.loadSound"; id: Id; paths?: string[] }
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
   | { type: "clip.move"; id: Id; start: number; trackId?: Id }
@@ -670,7 +675,8 @@ export type TakesClipState = ClipBase & {
 
 export type ClipState = AudioClipState | MidiClipState | TakesClipState;
 
-export type PluginParam = { id: string; name: string; value: number; min: number; max: number; text: string };
+/** skew: below 1, low values have more of the slider (mixer/skew.ts); null or absent: even. */
+export type PluginParam = { id: string; name: string; value: number; min: number; max: number; skew?: number | null; text: string };
 
 /** external: a third-party plugin with its own window (params is empty for those).
     isolated: it runs in a helper program, so a crash only silences it (off when the user chose
@@ -694,11 +700,34 @@ export type PluginState = {
   params: PluginParam[];
   /** The drum sampler's pads, lowest note first; null for anything else. */
   pads?: DrumPad[] | null;
+  /** The sampler's recording; null for anything else. */
+  sound?: SamplerSound | null;
   /** A third-party plugin in a helper (mixing step 7): the parameters its automation lanes can
       be offered for (it may have hundreds): those with automation, and the one last moved in its
       own window (`touched`), and those with an open lane. Absent for built-in plugins and for
       those run inside Label that have no curves. */
   laneParams?: (PluginParam & { touched?: boolean })[];
+};
+
+/** The sampler's recording and how it plays (engine/dsp/Sampler). Times are seconds of the file. */
+export type SamplerSound = {
+  name: string;
+  /** Has a file; `missing` when it isn't there (silent). */
+  loaded: boolean;
+  missing: boolean;
+  length: number;
+  /** The note that plays it as recorded. */
+  root: number;
+  /** The part that plays; end 0: to the file's end. */
+  start: number;
+  end: number;
+  /** The loop goes round while a note is held; loopEnd 0: to where the sound ends. */
+  loop: boolean;
+  loopStart: number;
+  loopEnd: number;
+  /** Plays to its end however short the note is (and doesn't loop). */
+  oneShot: boolean;
+  peaks?: { key: string; ready: boolean };
 };
 
 /** One of the drum sampler's sixteen pads (engine/dsp/DrumPads). */
@@ -1085,6 +1114,7 @@ export type Replies = {
   "plugin.move": { id: Id };
   "plugin.presets": { presets: string[] };
   "plugin.loadPads": { cancelled?: boolean; warnings?: string[] };
+  "plugin.loadSound": { cancelled?: boolean; warnings?: string[] };
   "plugin.compare": { compare: "A" | "B" };
   "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
   "browser.list": BrowserListing;

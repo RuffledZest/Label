@@ -2,8 +2,8 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
-/** The sound files a drum kit's pads use (dsp/DrumPads), when the kit leaves its song or comes into
-    one: a preset or a track template keeps its own copies next to it, so it still sounds the same
+/** The sound files a drum kit's pads (dsp/DrumPads) or a sampler (dsp/Sampler) use, when it leaves its
+    song or comes into one: a preset or a track template keeps its own copies next to it, so it still sounds the same
     when the song it was made in is gone; loading it copies them into the song. */
 namespace label::drumfiles
 {
@@ -24,7 +24,7 @@ public:
     explicit SavedSamples (const juce::File& folder);
     ~SavedSamples();
 
-    /** Copies the pads' files aside and points `state` (a drum sampler's) at where they will be,
+    /** Copies the files aside and points `state` (a drum sampler's or a sampler's) at where they will be,
         relative to the folder's parent. A missing file's pad stays missing wherever it's loaded. */
     juce::Result collect (juce::ValueTree state, const juce::File& bundle);
     /** Puts the new folder (or none, for a kit without files) in the old one's place. */

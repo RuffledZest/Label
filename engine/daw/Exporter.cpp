@@ -3,28 +3,33 @@
 #include "daw/Folders.h"
 #include "daw/Sends.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 
 namespace label
 {
 
 namespace
 {
-    /** When the last drum hit has rung out, in seconds. */
-    double drumsRingUntil (te::Edit& edit)
+    /** When the last drum hit or one-shot sample has rung out, in seconds. */
+    double hitsRingUntil (te::Edit& edit)
     {
         double until = 0;
 
         for (auto* track : te::getAudioTracks (edit))
             for (auto* plugin : track->pluginList)
-                if (auto* drums = dynamic_cast<DrumSampler*> (plugin); drums != nullptr && drums->isEnabled())
+            {
+                auto* drums = dynamic_cast<DrumSampler*> (plugin);
+                auto* sampler = dynamic_cast<Sampler*> (plugin);
+                if (plugin->isEnabled() && (drums != nullptr || (sampler != nullptr && sampler->sound().oneShot)))
                     for (auto* clip : track->getClips())
                         if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
                             for (auto* note : midi->getSequenceLooped().getNotes())
                             {
                                 const auto at = note->getEditStartTime (*midi);
                                 if (midi->getEditTimeRange().contains (at))
-                                    until = juce::jmax (until, at.inSeconds() + drums->ringSeconds (note->getNoteNumber()));
+                                    until = juce::jmax (until, at.inSeconds() + (drums != nullptr ? drums->ringSeconds (note->getNoteNumber()) : sampler->ringSeconds (note->getNoteNumber())));
                             }
+            }
 
         return until;
     }
@@ -213,7 +218,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     // outlast the usual tail), or up to the end marker exactly, or exactly the range.
     auto tail = s.tailSeconds;
     if (tail > 0)
-        tail = juce::jmax (tail, drumsRingUntil (e) - e.getLength().inSeconds());
+        tail = juce::jmax (tail, hitsRingUntil (e) - e.getLength().inSeconds());
 
     if (s.range.has_value())
         base.time = tracktion::TimeRange (tracktion::TimePosition::fromSeconds (s.range->getStart()),
