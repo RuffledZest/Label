@@ -355,7 +355,7 @@ export function App() {
 function describeAudio(audio: AudioDeviceInfo | null) {
   if (!audio) return t("No audio output");
   const rate = `${(audio.sampleRate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
-  const device = audio.followsSystem ? `${audio.device} (${system.defaultDevice})` : audio.device;
+  const device = audio.followsSystem ? `${audio.device} (${t(system.defaultDevice)})` : audio.device;
   return t("{device} · {rate} · {samples} samples · {ms} ms latency", { device, rate, samples: audio.bufferSize, ms: audio.outputLatencyMs.toFixed(1) });
 }
 

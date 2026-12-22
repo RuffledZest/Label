@@ -696,7 +696,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                     });
                   }}
                 >
-                  <span aria-hidden="true">+</span> {track.kind === "vocal" ? "Add notes to sing" : "Add a MIDI clip"}
+                  <span aria-hidden="true">+</span> {track.kind === "vocal" ? t("Add notes to sing") : t("Add a MIDI clip")}
                   {firstBars(4) * pxPerSecond >= 380 && (
                     // Only when there's room (zoomed out, the ghost clip is short).
                     <span className="lane-placeholder-hint">{t("or double-click anywhere on the track")}</span>

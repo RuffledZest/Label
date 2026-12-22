@@ -14,7 +14,7 @@ const check = (label, cond, extra = "") => {
 };
 const launch = async () => {
   spawn(exe, [], { env: { ...debugEnv, LABEL_FORGET_PANELS: "language" }, detached: true, stdio: "ignore" }).unref();
-  await sleep(6000);
+  await sleep(1500); // connect waits for the page itself
   return connect();
 };
 const waitFor = async (fn, ms = 4000) => {
@@ -29,7 +29,7 @@ kill();
 await sleep(1000);
 let app = await launch();
 const lang = () => app.evaluate("document.documentElement.lang");
-const aria = (label) => app.evaluate(`!!document.querySelector('[aria-label=${JSON.stringify(label)}]')`);
+const addTrack = () => app.evaluate(`document.querySelector(".add-track")?.textContent.replace("+", "").trim() ?? null`);
 const heading = () => app.evaluate("document.querySelector('dialog[open] h2')?.textContent ?? null");
 const key = async (k, code, vk, modifiers = 0) => {
   await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers });
@@ -38,7 +38,7 @@ const key = async (k, code, vk, modifiers = 0) => {
 };
 const openSettings = async (tab) => {
   await key(",", "Comma", 188, 2);
-  await waitFor(() => app.evaluate("!!document.querySelector('#settings-tab-audio')"));
+  await waitFor(() => app.evaluate("!!document.querySelector('#settings-tab-audio')"), 10000); // it lists the audio devices first
   await app.evaluate(`document.getElementById("settings-tab-${tab}").click()`);
   await sleep(200);
 };
@@ -49,16 +49,18 @@ const chooseLanguage = async (id) => {
 };
 
 try {
-  await app.send({ type: "ui.setLanguage", language: "en" }); // whatever a run that was cut short left
-  app.close(); kill(); await sleep(1500);
-  app = await launch();
+  if ((await lang()) !== "en") { // left by a run that was cut short
+    await app.send({ type: "ui.setLanguage", language: "en" });
+    app.close(); kill(); await sleep(1500);
+    app = await launch();
+  }
   await app.send({ type: "project.new", discardChanges: true });
-  check("starts in English", (await lang()) === "en" && (await aria("Add track")));
+  check("starts in English", (await lang()) === "en" && (await addTrack()) === "Track", `${await lang()} ${await addTrack()}`);
 
   await openSettings("language");
   await chooseLanguage("ja");
   check("choosing Japanese in Settings: the open window follows at once", (await heading()) === "オーディオ設定", await heading());
-  check("…and what is behind it", await aria("トラックを追加"));
+  check("…and what is behind it", (await addTrack()) === "トラック", String(await addTrack()));
   await app.evaluate(`document.getElementById("settings-tab-shortcuts").click()`);
   await sleep(200);
   check("the shortcut list is in Japanese", await app.evaluate(`document.querySelector('[data-command="togglePlay"] .shortcut-editor-label')?.textContent === "再生または停止"`));
@@ -97,12 +99,12 @@ try {
   app.close(); kill(); await sleep(1500);
   app = await launch();
   const given = await app.evaluate("[window.__JUCE__.initialisationData.language].flat()[0]");
-  check("after a relaunch Label gives the page Japanese as it loads", given === "ja" && (await lang()) === "ja" && (await aria("トラックを追加")), String(given));
+  check("after a relaunch Label gives the page Japanese as it loads", given === "ja" && (await lang()) === "ja" && (await addTrack()) === "トラック", `${given} ${await addTrack()}`);
 
   await app.send({ type: "project.new", discardChanges: true });
   await openSettings("language");
   await chooseLanguage("en");
-  check("…and back to English", (await heading()) === "Audio Settings" && (await aria("Add track")));
+  check("…and back to English", (await heading()) === "Audio Settings" && (await addTrack()) === "Track");
 } finally {
   await app.send({ type: "ui.setLanguage", language: "en" });
   await app.send({ type: "project.new", discardChanges: true });

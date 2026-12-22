@@ -38,6 +38,12 @@
   font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Noto Sans CJK JP", system-ui, sans-serif;
 }
 
+/* Japanese may break after any character, so a button squeezed in a full toolbar would close up to
+   one character a line instead of keeping its width, as a word in English does. */
+:root:lang(ja) :is(button, select, .settings-row > span:first-child) {
+  word-break: keep-all;
+}
+
 *,
 *::before,
 *::after {

@@ -145,6 +145,8 @@ export const window: Readonly<Record<string, string>> = {
   "Add a time signature change at the playhead": "再生位置に拍子の変更を追加",
   "Add a time signature change at the bar by the playhead (or double-click the signature lane)": "再生位置の小節に拍子の変更を追加 (または拍子レーンをダブルクリック)",
   "Bus · tracks send here from the mixer (X)": "バス · ミキサー (X) で各トラックからここへ送ります",
+  "Add notes to sing": "歌う音符を追加",
+  "Add a MIDI clip": "MIDIクリップを追加",
   "or double-click anywhere on the track": "またはトラック上をダブルクリック",
   "Drop audio here to add tracks · double-click an instrument or vocal track to add a clip · drag a clip's edge to resize it":
     "ここにオーディオをドロップするとトラックを追加 · インストゥルメントやボーカルのトラックをダブルクリックするとクリップを追加 · クリップの端をドラッグすると長さを変更",
