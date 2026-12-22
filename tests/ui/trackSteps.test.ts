@@ -30,3 +30,17 @@ test("a bus steps over a whole folder, never into it", () => {
   assert.equal(layout(press(press(s, "reverb", 1), "reverb", -1)), "reverb f[a b] c");
   assert.equal(layout(press(s, "reverb", -1)), layout(s)); // already at the top
 });
+
+test("a folder's last track steps out below it, even when another folder follows", () => {
+  const s = [folder("f"), track("a", "f"), folder("g"), track("b", "g")];
+  assert.deepEqual(neighbourMove(s, "a", 1), { before: "g" });
+  assert.equal(layout(press(s, "a", 1)), "f[] a g[b]");
+  // And from there, down again: into the next folder, first.
+  assert.equal(layout(press(press(s, "a", 1), "a", 1)), "f[] g[a b]");
+});
+
+test("a track below a collapsed folder steps over it, not into it", () => {
+  const s = [track("a"), folder("f", true), track("b", "f"), track("c")];
+  assert.equal(layout(press(s, "c", -1)), "a c f[b]");
+  assert.equal(layout(press(s, "a", 1)), "f[b] a c");
+});
