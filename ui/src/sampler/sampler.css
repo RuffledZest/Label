@@ -7,8 +7,21 @@
   font-size: 0.75rem;
 }
 
+/* In the effects panel, which is wide and low: the envelope beside the waveform, all in sight. */
 .effect-card:not([data-folded="true"]):has(.sampler) {
-  width: 28rem;
+  width: 46rem;
+}
+
+.effect-card-body:has(.sampler) {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  align-content: start;
+  align-items: start;
+  column-gap: 1.25rem;
+
+  > .preset-bar {
+    grid-column: 1 / -1;
+  }
 }
 
 .sampler-head,

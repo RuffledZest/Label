@@ -87,6 +87,9 @@ check("its waveform is drawn", await waitFor(() => app.evaluate(`(() => {
 })()`)));
 check("the card has no sideways scroll", await app.evaluate(`(() => { const b = ${one(".sampler")}.closest(".effect-card-body"); return b.scrollWidth <= b.clientWidth; })()`));
 
+check("every control is in sight", await app.evaluate(`(() => { const b = ${one(".sampler")}.closest(".effect-card-body"); return b.scrollHeight <= b.clientHeight + 1; })()`));
+await shot(app, "sampler");
+
 const exported = async (name) => {
   const out = path.join(scratch, name);
   const r = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: out });
