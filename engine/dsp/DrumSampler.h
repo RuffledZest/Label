@@ -33,7 +33,7 @@ public:
     bool takesMidiInput() override                              { return true; }
     bool producesAudioWhenNoAudioInput() override               { return true; }
     bool noTail() override                                      { return false; }
-    double getTailLength() const override                       { return tailSeconds; }
+    double getTailLength() const override                       { return tailSeconds * std::exp2 (-(double) tune->getCurrentValue() / 12.0); }
     int getNumOutputChannelsGivenInputs (int) override          { return 2; }
     BusLayout getBusses() const override                        { return BusLayout::singleStereoInOut(); }
     bool hasNameForMidiNoteNumber (int note, int midiChannel, juce::String& name) override;
@@ -52,10 +52,11 @@ private:
     juce::SmoothedValue<float> gain;
     drums::Player player;
     double kitRate = 0;     // the rate the player's kit was made for (0: none yet)
-    double tailSeconds = 0;
+    double tailSeconds = 0; // the longest sound, untuned
 
     void makeKit (double newRate);
     void handle (const juce::MidiMessage&) noexcept;
+    void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
 };
 
 } // namespace label

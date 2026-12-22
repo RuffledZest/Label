@@ -244,7 +244,7 @@ wave_parts:
     CHECK (vocal::readUstx ("just text", error).parts.empty());
 }
 
-TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without an instrument part (with its CCs and pitch bend), drums left out")
+TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without an instrument part (with its CCs and pitch bend), drums a drum part")
 {
     juce::MidiFile file;
     file.setTicksPerQuarterNote (96);
@@ -283,7 +283,20 @@ TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without
     juce::MidiMessageSequence drums;
     drums.addEvent (juce::MidiMessage::noteOn (10, 36, (juce::uint8) 100), 0);
     drums.addEvent (juce::MidiMessage::noteOff (10, 36), 48);
+    drums.addEvent (juce::MidiMessage::noteOn (10, 35, (juce::uint8) 100), 96); // General MIDI's other kick
+    drums.addEvent (juce::MidiMessage::noteOff (10, 35), 144);
+    drums.addEvent (juce::MidiMessage::noteOn (10, 56, (juce::uint8) 100), 192); // a cowbell: not in the kit
+    drums.addEvent (juce::MidiMessage::noteOff (10, 56), 240);
     file.addTrack (drums);
+
+    // As a type 0 file has it: drums and another instrument on one track.
+    juce::MidiMessageSequence mixed;
+    mixed.addEvent (juce::MidiMessage::textMetaEvent (3, "Everything"), 0);
+    mixed.addEvent (juce::MidiMessage::noteOn (4, 60, (juce::uint8) 100), 0);
+    mixed.addEvent (juce::MidiMessage::noteOn (10, 38, (juce::uint8) 100), 0);
+    mixed.addEvent (juce::MidiMessage::noteOff (10, 38), 24);
+    mixed.addEvent (juce::MidiMessage::noteOff (4, 60), 96);
+    file.addTrack (mixed);
 
     // Through the file format, as a .mid on disk would be.
     juce::MemoryOutputStream out;
@@ -303,7 +316,7 @@ TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without
     CHECK (song.tempos[1].first == doctest::Approx (4.0));
     CHECK (song.tempos[1].second == doctest::Approx (60.0));
 
-    REQUIRE (song.parts.size() == 2);
+    REQUIRE (song.parts.size() == 5);
     CHECK (song.parts[0].name == "Melody");
     CHECK (song.parts[0].vocal);
     CHECK (song.parts[0].language == "ja");
@@ -327,7 +340,24 @@ TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without
         CHECK (lanes.count (setUp) == 0);
     CHECK (song.warnings.joinIntoString (" ").contains ("only channel 2's controllers"));
     CHECK (song.warnings.joinIntoString (" ").contains ("pitch-bend range of 12 semitones"));
-    CHECK (song.warnings.joinIntoString (" ").contains ("drum track"));
+    const auto& kit = song.parts[2];
+    CHECK (kit.drums);
+    CHECK_FALSE (kit.vocal);
+    CHECK (kit.name == "Drums");
+    REQUIRE (kit.notes.size() == 3);
+    CHECK (kit.notes[0].pitch == 36);
+    CHECK (kit.notes[1].pitch == 36);
+    CHECK (kit.notes[2].pitch == 56);
+    CHECK (song.warnings.joinIntoString (" ").contains ("1 drum note is outside"));
+
+    CHECK (song.parts[3].name == "Everything");
+    CHECK_FALSE (song.parts[3].drums);
+    REQUIRE (song.parts[3].notes.size() == 1);
+    CHECK (song.parts[3].notes[0].pitch == 60);
+    CHECK (song.parts[3].notes[0].length == doctest::Approx (1.0));
+    CHECK (song.parts[4].drums);
+    REQUIRE (song.parts[4].notes.size() == 1);
+    CHECK (song.parts[4].notes[0].pitch == 38);
 }
 
 TEST_CASE ("Song import: files by extension, and what isn't one")

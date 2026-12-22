@@ -28,6 +28,7 @@ struct ImportedPart
     juce::String name;
     std::vector<ScoreNote> notes;   // quarter-note beats from the song's start, sorted
     bool vocal = true;              // false: a MIDI track without lyrics (an instrument part)
+    bool drums = false;             // a MIDI file's channel 10: an instrument part for the drum kit
 
     /** The voice as the file names it: UST's VoiceDir (a path, often "%VOICE%name"), USTX's
         singer (a name). Empty: none. */

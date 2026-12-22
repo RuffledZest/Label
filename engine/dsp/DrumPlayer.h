@@ -50,7 +50,8 @@ struct Kit
 class Player
 {
 public:
-    static constexpr int maxVoices = 48;
+    static constexpr int maxVoices = 48;        // sounding at once
+    static constexpr int maxFading = 16;        // besides those, ones let go of and nearly over
 
     Player();
 
@@ -75,6 +76,9 @@ public:
     /** Call at the end of each block: says which kits are still read. */
     void endBlock() noexcept;
 
+    /** Forgets every voice at the next block, at once (nothing plays: the instrument was off). Any thread. */
+    void clear() noexcept                           { clearAsked.store (true, std::memory_order_release); }
+
     int soundingVoices() const noexcept;
     int kitsHeld() const noexcept                   { return (int) kits.size(); }
 
@@ -93,15 +97,16 @@ private:
     };
 
     void fadeOut (Voice&, double seconds) noexcept;
+    Voice& voiceForHit() noexcept;
 
     double rate = 44100.0;
-    std::array<Voice, maxVoices> voices;
+    std::array<Voice, maxVoices + maxFading> voices;
     juce::uint32 hits = 0;
     const Kit* current = nullptr;           // audio thread
 
     std::atomic<const Kit*> published { nullptr };
     std::atomic<juce::uint32> oldestInUse { 0 };
-    std::atomic<bool> stopAsked { false };
+    std::atomic<bool> stopAsked { false }, clearAsked { false };
     std::vector<std::unique_ptr<Kit>> kits; // message thread: every kit not freed yet, oldest first
     juce::uint32 generations = 0;
 

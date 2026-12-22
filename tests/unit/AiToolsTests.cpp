@@ -60,6 +60,16 @@ namespace
     };
 }
 
+TEST_CASE ("AI: a drum track's notes don't count towards the song's key and chords")
+{
+    const auto song = json (R"({ "bpm": 120, "timeSignature": [4, 4], "end": 4, "tracks": [
+        { "kind": "instrument", "plugins": [ { "type": "4osc" } ], "clips": [ { "start": 0, "length": 2, "notes": [ { "pitch": 63, "start": 0, "length": 1, "velocity": 100 } ] } ] },
+        { "kind": "instrument", "plugins": [ { "type": "labelDrums" } ], "clips": [ { "start": 0, "length": 2, "notes": [ { "pitch": 42, "start": 0, "length": 1, "velocity": 100 } ] } ] } ] })");
+    const auto notes = ai::songNotes (song, true);
+    REQUIRE (notes.size() == 1);
+    CHECK (notes[0].pitch == 63);
+}
+
 TEST_CASE ("AI tools: every tool has a name, a description and an object schema whose required fields exist")
 {
     std::set<juce::String> names;

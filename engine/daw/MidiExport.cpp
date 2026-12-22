@@ -5,6 +5,7 @@
 #include "daw/Sends.h"
 #include "daw/Tempo.h"
 #include "daw/Vocals.h"
+#include "dsp/DrumSampler.h"
 
 #include <map>
 #include <set>
@@ -54,7 +55,10 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
             continue;
 
         const bool vocal = kind == "vocal";
-        const auto thisChannel = channel;
+        // Drums on channel 10, as every General MIDI player expects them.
+        const auto plugins = instruments::userPlugins (*track);
+        const bool drums = ! plugins.isEmpty() && dynamic_cast<DrumSampler*> (plugins.getFirst()) != nullptr;
+        const auto thisChannel = drums ? 10 : channel;
         juce::MidiMessageSequence events;
         int notes = 0;
 
@@ -135,6 +139,9 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
         events.updateMatchedPairs();
         parts.push_back (std::move (events));
         written += notes;
+
+        if (drums)
+            continue;
 
         if (++channel == 10)
             ++channel;

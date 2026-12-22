@@ -72,6 +72,16 @@ bool DrumSampler::hasNameForMidiNoteNumber (int note, int, juce::String& name)
     return false;
 }
 
+void DrumSampler::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
+{
+    te::Plugin::valueTreePropertyChanged (tree, property);
+
+    // While it is off, Tracktion doesn't run it: hits would freeze and go on where they stopped
+    // when it is turned on again.
+    if (tree == state && property == te::IDs::enabled)
+        player.clear();
+}
+
 void DrumSampler::makeKit (double newRate)
 {
     auto kit = std::make_unique<drums::Kit>();

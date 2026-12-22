@@ -2,6 +2,7 @@
 
 #include "daw/Folders.h"
 #include "daw/Sends.h"
+#include "dsp/DrumSampler.h"
 
 namespace label
 {
@@ -190,13 +191,21 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
 
     // The whole song with its tail (reverbs, note releases), or up to the end marker exactly,
     // or exactly the range.
+    // Long enough for the last drum hit too, which may outlast the usual tail (tuned down).
+    auto tail = s.tailSeconds;
+    if (tail > 0)
+        for (auto* track : te::getAudioTracks (e))
+            for (auto* plugin : track->pluginList)
+                if (dynamic_cast<DrumSampler*> (plugin) != nullptr && plugin->isEnabled())
+                    tail = juce::jmax (tail, plugin->getTailLength());
+
     if (s.range.has_value())
         base.time = tracktion::TimeRange (tracktion::TimePosition::fromSeconds (s.range->getStart()),
                                           tracktion::TimePosition::fromSeconds (s.range->getEnd()));
     else
         base.time = tracktion::TimeRange (tracktion::TimePosition(),
                                           s.endSeconds.has_value() ? tracktion::TimePosition::fromSeconds (*s.endSeconds)
-                                                                   : tracktion::toPosition (e.getLength() + tracktion::TimeDuration::fromSeconds (s.tailSeconds)));
+                                                                   : tracktion::toPosition (e.getLength() + tracktion::TimeDuration::fromSeconds (tail)));
 
     if (s.loudnessTarget.has_value())
     {
