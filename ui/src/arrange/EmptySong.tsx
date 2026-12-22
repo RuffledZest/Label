@@ -69,8 +69,8 @@ export function EmptySong({ presets, onImport, onOpen, onTemplate, onNotice }: P
           <h3>{t("Or start from a template")}</h3>
           <div className="empty-song-chips">
             {templates.map((template) => (
-              <button key={template.id} type="button" className="chip" title={template.description || undefined} onClick={() => onTemplate(template.id)}>
-                {template.name}
+              <button key={template.id} type="button" className="chip" title={(template.builtIn ? t(template.description) : template.description) || undefined} onClick={() => onTemplate(template.id)}>
+                {template.builtIn ? t(template.name) : template.name}
               </button>
             ))}
           </div>

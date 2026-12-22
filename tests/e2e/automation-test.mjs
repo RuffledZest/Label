@@ -28,6 +28,18 @@ const waitFor = async (fn, ms = 5000) => {
   }
   return false;
 };
+/** The playhead as the transport bar shows it, in seconds. */
+const clock = async () => {
+  const [m, sec] = (await app.evaluate(`document.querySelector(".position-clock").textContent`)).split(":").map(Number);
+  return m * 60 + sec;
+};
+/** Waits for the playhead itself: an audio device can take its time to start. */
+const playedTo = (seconds) => waitFor(async () => (await clock()) >= seconds, 15000);
+const playFromStart = async () => {
+  await app.send({ type: "transport.seek", time: 0 });
+  await waitFor(async () => (await clock()) < 0.01); // not where the last playback ended
+  await app.send({ type: "transport.play" });
+};
 const mouse = (type, x, y, extra = {}) =>
   app.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...extra });
 const click = async (x, y, modifiers = 0) => {
@@ -163,11 +175,10 @@ for (let i = 0; i < 3 && (await box(`document.querySelector(".mixer")`)) === nul
 }
 await waitBox(`document.querySelector(".mixer .fader")`);
 await sleep(600); // the mixer slides in; read and drag once it has settled
-await app.send({ type: "transport.seek", time: 0 });
-await app.send({ type: "transport.play" });
-await sleep(500);
+await playFromStart();
+await playedTo(0.4);
 const early = Number(await app.evaluate(`document.querySelector(".strip:not(.strip-master) .fader").value`));
-await sleep(2000);
+await playedTo(2.4);
 const late = Number(await app.evaluate(`document.querySelector(".strip:not(.strip-master) .fader").value`));
 await app.send({ type: "transport.stop" });
 check("the mixer fader follows the volume curve while playing", early < -55 && Math.abs(late) < 1, `${early} → ${late}`);
@@ -199,9 +210,8 @@ await waitFor(async () => (await state()).tracks[0].automation.mode === "touch")
 s = await state();
 check("the lane header's mode menu sets Touch", s.tracks[0].automation.mode === "touch");
 const fader = await waitBox(`document.querySelector(".strip:not(.strip-master) .fader")`);
-await app.send({ type: "transport.seek", time: 0 });
-await app.send({ type: "transport.play" });
-await sleep(600);
+await playFromStart();
+await playedTo(0.5);
 const fx = fader.left + fader.width / 2;
 await mouse("mousePressed", fx, fader.top + fader.height * 0.3);
 for (let i = 1; i <= 10; i++) {

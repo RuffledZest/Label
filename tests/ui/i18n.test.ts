@@ -19,6 +19,8 @@ const { keyCommands } = await import("../../ui/src/keys/keymap.ts");
 const { isGesture, placeShortcuts } = await import("../../ui/src/help/shortcuts.ts");
 const { MAIN_LANES, NAMED } = await import("../../ui/src/pianoroll/controllers.ts");
 const { DRIVERS, systemWords } = await import("../../ui/src/settings/system.ts");
+const { dialogs } = await import("../../ui/src/i18n/ja/dialogs.ts");
+const { TARGETS } = await import("../../ui/src/settings/loudness.ts");
 const { TRACK_COLOURS } = await import("../../ui/src/arrange/trackOrder.ts");
 
 const lists = { ja };
@@ -29,6 +31,10 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...Object.values(DRIVERS).flatMap((d) => [d.label, d.note]),
   ...(["windows", "mac", "linux"] as const).flatMap((d) => Object.values(systemWords(d))),
   ...SCALE_KINDS.map((k) => k.name), ...TEMPO_MULTIPLES.map((m) => m.name),
+  ...TARGETS.flatMap((x) => [x.label, x.where]),
+  // The engine's own templates (engine/daw/Templates.cpp) and the automation modes.
+  "Song", "A vocal with keys, bass and a pad", "Vocal only", "One vocal track", "Instrumental", "Keys, bass, lead and pad",
+  "Read", "Touch", "Latch", "Write", "Plays the curves", "Writes while you hold a control during playback", "Writes from the first touch until playback stops", "Writes from the start of playback (then Latch)",
   "Linear", "Convex (fast)", "Concave (slow)", "S-curve",
   "Quieter", "Louder", "Younger", "Deeper", "Soft", "Pressed", "Clean", "Breathy",
   ...MAIN_LANES.map((l) => l.name), ...Object.values(NAMED),
@@ -60,7 +66,7 @@ for (const [language, list] of Object.entries(lists)) {
 }
 
 test("ja: a text is in one file only, so no two of them can disagree", () => {
-  const all = [windowTexts, mixer, editors, timeline, settings, shortcuts].flatMap(Object.keys);
+  const all = [windowTexts, mixer, editors, timeline, settings, shortcuts, dialogs].flatMap(Object.keys);
   assert.deepEqual(all.filter((x, i) => all.indexOf(x) !== i), []);
 });
 

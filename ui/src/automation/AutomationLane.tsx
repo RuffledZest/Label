@@ -7,8 +7,12 @@ import { snap, type Step } from "../arrange/time";
 import {
   addPoint, bendSegment, formatValue, fromUnit, movePoint, removePoint, segmentAt, toFlat, toPoints, toUnit, valueAt, type Point,
 } from "./curve";
+import { t } from "../i18n/i18n";
 import { useAutomatedValue } from "./useAutomatedValue";
 import "./automation.css";
+
+/** A lane's name from the engine: Label's own words translated, a plugin's as they are. */
+const laneName = (name: string) => (name === "Volume" ? t("Volume") : name === "Pan" ? t("Pan") : name === "Trim" ? t("Trim") : name);
 
 const PAD = 7;            // px between the value range and the lane's edges
 const HIT_PX = 7;         // a press this close to a point grabs it
@@ -111,7 +115,7 @@ export function AutomationLane({ lane, colour, pxPerSecond, step, viewLeft, view
       data-empty={points.length === 0}
       role="group"
       tabIndex={0}
-      aria-label={`${lane.name} automation, ${points.length} point${points.length === 1 ? "" : "s"}. Click to add a point; Delete removes the selected one; arrow keys move it.`}
+      aria-label={t("{name} automation, points: {count}. Click to add a point; Delete removes the selected one; arrow keys move it.", { name: laneName(lane.name), count: points.length })}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.stopPropagation(); // not a seek or a selection box on the track lanes
@@ -246,18 +250,18 @@ export const masterOwner = (project: ProjectState): AutomationOwner => ({
     moved in its own window. */
 export function automatableOf(track: AutomationOwner, busNames: Map<string, string>): { key: string; label: string }[] {
   const list = [
-    { key: track.automation.volume, label: "Volume" },
-    { key: track.automation.pan, label: "Pan" },
+    { key: track.automation.volume, label: t("Volume") },
+    { key: track.automation.pan, label: t("Pan") },
     // Trim: a track without its input stage yet asks for "<id>/trim" (the engine makes it).
     // (Folders and the master have no trim: their automation has no "trim" field.)
     ...(track.automation.trim !== undefined
-      ? [{ key: track.automation.trim || `${track.id}/trim`, label: "Trim" }]
+      ? [{ key: track.automation.trim || `${track.id}/trim`, label: t("Trim") }]
       : []),
-    ...track.sends.map((s) => ({ key: s.key, label: `Send to ${(s.busId && busNames.get(s.busId)) || "bus"}` })),
+    ...track.sends.map((s) => ({ key: s.key, label: t("Send to {bus}", { bus: (s.busId && busNames.get(s.busId)) || t("Bus") }) })),
     ...track.plugins.flatMap((p) =>
       (p.external ? (p.laneParams ?? []) : p.params).map((param) => ({
         key: `${p.id}/${param.id}`,
-        label: `${p.name} · ${param.name}${"touched" in param && param.touched ? " (last moved)" : ""}`,
+        label: `${p.name} · ${param.name}${"touched" in param && param.touched ? t(" (last moved)") : ""}`,
       })),
     ),
   ];
@@ -295,18 +299,18 @@ export function AutomationHeader({ track, lane, busNames, first, onNotice }: {
   if (untouched.length)
     items.push(
       { separator: true },
-      ...untouched.map((p) => ({ label: `${p.name} · move a control in its window to automate it`, disabled: true, onSelect: () => {} })),
+      ...untouched.map((p) => ({ label: t("{name} · move a control in its window to automate it", { name: p.name }), disabled: true, onSelect: () => {} })),
     );
 
   return (
     <div className="automation-header" style={{ "--track-colour": track.colour } as React.CSSProperties}>
       <div className="automation-header-top">
         <Menu
-          label={`Choose what this lane of ${track.name} controls`}
+          label={t("Choose what this lane of {track} controls", { track: track.name })}
           buttonClassName="automation-param"
           buttonContent={
             <>
-              <span className="automation-param-name">{lane.name}</span>
+              <span className="automation-param-name">{laneName(lane.name)}</span>
               <svg viewBox="0 0 10 10" aria-hidden="true">
                 <path d="M2.5 4l2.5 2.5L7.5 4" />
               </svg>
@@ -314,14 +318,14 @@ export function AutomationHeader({ track, lane, busNames, first, onNotice }: {
           }
           items={items}
         />
-        <span className="automation-value" title="Value at the playhead">
+        <span className="automation-value" title={t("Value at the playhead")}>
           {formatValue(lane, now ?? lane.value)}
         </span>
         <button
           type="button"
           className="automation-icon"
-          aria-label={`Close the ${lane.name} lane of ${track.name}`}
-          title="Close lane (the automation stays)"
+          aria-label={t("Close the {name} lane of {track}", { name: laneName(lane.name), track: track.name })}
+          title={t("Close lane (the automation stays)")}
           onClick={() => send({ type: "automation.show", trackId: track.id, key: lane.key, on: false }).then(report)}
         >
           <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -331,17 +335,17 @@ export function AutomationHeader({ track, lane, busNames, first, onNotice }: {
       </div>
       <div className="automation-header-bottom">
         {first && drawnOnly(track) ? (
-          <span className="automation-owner">{track.id === "master" ? "Master" : "Folder"}</span>
+          <span className="automation-owner">{track.id === "master" ? t("Master") : t("Folder")}</span>
         ) : first ? (
-          <label className="automation-mode" data-mode={track.automation.mode} title={MODES.find((m) => m.mode === track.automation.mode)?.hint}>
-            <span className="sr-only">Automation mode for {track.name}</span>
+          <label className="automation-mode" data-mode={track.automation.mode} title={t(MODES.find((m) => m.mode === track.automation.mode)!.hint)}>
+            <span className="sr-only">{t("Automation mode for {name}", { name: track.name })}</span>
             <select
               value={track.automation.mode}
               onChange={(e) => send({ type: "automation.setMode", trackId: track.id, mode: e.target.value as AutomationMode }).then(report)}
             >
               {MODES.map((m) => (
                 <option key={m.mode} value={m.mode}>
-                  {m.label}
+                  {t(m.label)}
                 </option>
               ))}
             </select>
@@ -352,8 +356,8 @@ export function AutomationHeader({ track, lane, busNames, first, onNotice }: {
         <button
           type="button"
           className="automation-icon"
-          aria-label={`Clear the ${lane.name} automation of ${track.name}`}
-          title="Clear this lane's points"
+          aria-label={t("Clear the {name} automation of {track}", { name: laneName(lane.name), track: track.name })}
+          title={t("Clear this lane's points")}
           disabled={lane.points.length === 0}
           onClick={() => send({ type: "automation.setPoints", key: lane.key, points: [], action: "Clear Automation" }).then(report)}
         >
@@ -364,8 +368,8 @@ export function AutomationHeader({ track, lane, busNames, first, onNotice }: {
         <button
           type="button"
           className="automation-icon"
-          aria-label={`Add another automation lane to ${track.name}`}
-          title={nextLane ? `Add a lane (${nextLane.label})` : "Every parameter has a lane"}
+          aria-label={t("Add another automation lane to {track}", { track: track.name })}
+          title={nextLane ? t("Add a lane ({name})", { name: nextLane.label }) : t("Every parameter has a lane")}
           disabled={!nextLane}
           onClick={() => nextLane && send({ type: "automation.show", trackId: track.id, key: nextLane.key, on: true }).then(report)}
         >
@@ -403,8 +407,8 @@ export function AutomationToggle({ track, onNotice }: { track: AutomationOwner; 
       className="toggle toggle-automation"
       aria-pressed={open.length > 0}
       data-has-curves={open.length === 0 && curves.length > 0}
-      aria-label={`${open.length ? "Hide" : "Show"} automation of ${track.name}`}
-      title={open.length ? "Hide automation (A)" : curves.length ? "Show automation (A): it has some" : "Show automation (A)"}
+      aria-label={open.length ? t("Hide automation of {track}", { track: track.name }) : t("Show automation of {track}", { track: track.name })}
+      title={open.length ? t("Hide automation (A)") : curves.length ? t("Show automation (A): it has some") : t("Show automation (A)")}
       onClick={toggle}
     >
       <svg viewBox="0 0 12 12" aria-hidden="true">
