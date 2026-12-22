@@ -4,6 +4,7 @@ export const window: Readonly<Record<string, string>> = {
   "Something went wrong.": "問題が発生しました。",
   "Drop {name} on a track to add it there.": "{name}を追加するには、トラックの上にドロップしてください。",
   "Select a track to add {name} to.": "{name}を追加するトラックを選択してください。",
+  "the track": "トラック",
   "Added {name} to {track}.": "{track}に{name}を追加しました。",
   "Drag and drop works in the app window. Use Import instead.": "ドラッグ＆ドロップはアプリのウィンドウで使えます。代わりに「読み込み」を使ってください。",
   "Restore unsaved work?": "保存されていない作業を復元しますか？",

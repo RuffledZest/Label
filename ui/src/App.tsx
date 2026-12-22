@@ -175,7 +175,7 @@ export function App() {
       if (!target) return setNotice(at ? t("Drop {name} on a track to add it there.", { name: item.name }) : t("Select a track to add {name} to.", { name: item.name }));
       const reply = await send({ type: "plugin.add", target, effect: item.effect, plugin: item.plugin });
       report(reply);
-      if (reply.ok) setNotice(t("Added {name} to {track}.", { name: item.name, track: project.tracks.find((x) => x.id === target)?.name ?? "" }));
+      if (reply.ok) setNotice(t("Added {name} to {track}.", { name: item.name, track: project.tracks.find((x) => x.id === target)?.name ?? t("the track") }));
       return;
     }
     if (item.kind === "song") return switchSong({ type: "project.open", path: item.path });
