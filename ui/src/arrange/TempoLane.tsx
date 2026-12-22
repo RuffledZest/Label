@@ -113,8 +113,8 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
       aria-label={t("Tempo changes. Double-click to add one.")}
       onDoubleClick={(e) => {
         if (e.target !== e.currentTarget) return;
-        const t = timeAt(e.clientX);
-        const beat = Math.round(beatAt(grid, t) / (e.altKey ? 1 / 16 : step.beats)) * (e.altKey ? 1 / 16 : step.beats);
+        const time = timeAt(e.clientX);
+        const beat = Math.round(beatAt(grid, time) / (e.altKey ? 1 / 16 : step.beats)) * (e.altKey ? 1 / 16 : step.beats);
         if (beat < MIN_GAP) return onNotice(t("The song's first tempo is at the start: change it there, or add a change later in the song."));
         setEditing({ beat, time: secondsAt(grid, beat) });
       }}

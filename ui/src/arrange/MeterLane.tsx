@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
 import { transport } from "../state/transport";
-import { barAt, beatAt, beatOfBar, formatBars, MAX_BEATS, meterSegments, parseSignature, secondsAt, type Grid } from "./time";
+import { barAt, beatAt, beatOfBar, MAX_BEATS, meterSegments, parseSignature, secondsAt, type Grid } from "./time";
 
 type Props = {
   grid: Grid;
