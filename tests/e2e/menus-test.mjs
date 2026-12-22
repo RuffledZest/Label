@@ -144,18 +144,28 @@ await choose("Paste Here");
 await waitFor(async () => (await state()).tracks[0].clips.length === 2);
 const pxPerSecond = c.width / 4;
 const wanted = (x - lane.left) / pxPerSecond;
+// Snapped to the nearest grid line: at most a bar apart (2 s at 120), by the window's width.
+const halfStep = 1.01;
 const pasted = (await state()).tracks[0].clips.find((k) => k.id !== clip.id);
-check("Paste Here pastes by the pointer", !!pasted && Math.abs(pasted.start - wanted) <= 0.5, `${pasted?.start} for ${wanted.toFixed(2)}`);
+check("Paste Here pastes by the pointer", !!pasted && Math.abs(pasted.start - wanted) <= halfStep, `${pasted?.start} for ${wanted.toFixed(2)}`);
 await app.send({ type: "edit.undo" });
 await sleep(300);
 await rightClick(x, y);
 await choose("Add Marker Here");
 await waitFor(async () => (await state()).markers?.length === 1);
 const beats = (await state()).markers?.[0]?.beat;
-check("Add Marker Here puts it by the pointer", Math.abs(beats * (60 / (await state()).bpm) - wanted) <= 0.5, `beat ${beats}`);
+check("Add Marker Here puts it by the pointer", Math.abs(beats * (60 / (await state()).bpm) - wanted) <= halfStep, `beat ${beats}`);
 await rightClick(x, y);
 await choose("Add MIDI Clip Here");
 check("Add MIDI Clip Here makes one", await waitFor(async () => (await state()).tracks[0].clips.length === 2));
+const made = (await state()).tracks[0].clips.find((k) => k.id !== clip.id);
+check("...in the bar the pointer is in", made.start <= wanted && wanted < made.start + made.length, `${made.start} for ${wanted.toFixed(2)}`);
+await app.send({ type: "edit.undo" });
+// Copied with the playhead at 0, Ctrl+V there goes after the clip; Paste Here means there.
+await app.send({ type: "transport.seek", time: 0 });
+await app.send({ type: "clip.copy", ids: [clip.id] });
+const there = await app.send({ type: "clip.paste", trackId: keys.id, start: 0, exact: true });
+check("Paste Here at the playhead isn't moved after the clip", (await state()).tracks[0].clips.find((k) => k.id === there.id)?.start === 0);
 
 // The keyboard's menu key, and focus going back.
 await app.evaluate(`document.querySelector(${JSON.stringify(header(keys.id))}).focus()`);

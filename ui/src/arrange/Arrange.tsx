@@ -416,21 +416,22 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     ];
   };
 
-  /** Empty space on a track: what can go there, at the grid line by the pointer (Alt: exactly there). */
-  const laneMenu = (track: ProjectState["tracks"][number], time: number): MenuItem[] => {
+  /** Empty space on a track: what can go there, at the grid line by the pointer (Alt: exactly
+      there). A new clip fills the bar the pointer is in, as a double-click's does. */
+  const laneMenu = (track: ProjectState["tracks"][number], time: number, pointer: number): MenuItem[] => {
     const report = (r: { ok: boolean; error?: string }) => {
       if (!r.ok && r.error) onNotice(r.error);
     };
     const holds = track.kind !== "bus" && track.kind !== "folder";
     return [
-      ...(track.kind === "instrument" || track.kind === "vocal" ? [{ label: t("Add MIDI Clip Here"), onSelect: () => addClipAt(track.id, time) }] : []),
+      ...(track.kind === "instrument" || track.kind === "vocal" ? [{ label: t("Add MIDI Clip Here"), onSelect: () => addClipAt(track.id, pointer) }] : []),
       ...(holds
         ? [
             {
               label: t("Paste Here"),
               disabled: !project.canPaste,
               onSelect: () =>
-                void send({ type: "clip.paste", trackId: track.id, start: time }).then((r) => {
+                void send({ type: "clip.paste", trackId: track.id, start: time, exact: true }).then((r) => {
                   if (r.ok) onSelect(r.ids);
                   else report(r);
                 }),
@@ -727,7 +728,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
               onContextMenu={(e) => {
                 if (e.target !== e.currentTarget) return; // a clip has its own
                 const x = (e.clientX - e.currentTarget.getBoundingClientRect().left) / pxPerSecond;
-                openContextMenu(e, t("Track {name}", { name: track.name }), laneMenu(track, e.altKey ? x : snap(x, step)));
+                openContextMenu(e, t("Track {name}", { name: track.name }), laneMenu(track, e.altKey ? x : snap(x, step), x));
               }}
               onDoubleClick={(e) => {
                 // Instrument and vocal tracks: double-click empty space for a one-bar clip there.

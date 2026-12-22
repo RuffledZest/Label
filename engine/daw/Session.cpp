@@ -616,6 +616,10 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         return owner;
     };
 
+    // Renaming a take folder makes its clips again; a plain clip's name changes nothing heard.
+    if (type == "clip.rename" && findClip (c["id"]) == nullptr)
+        return frozen (trackOfClip (c["id"]));
+
     if (type == "automation.setPoints")
     {
         // A lane of a frozen plugin, or of one being frozen.
@@ -3454,6 +3458,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             beginEdit ("Duplicate Track");
             juce::String error;
             auto* copy = trackcopy::duplicate (*track, error);
+            pitchEditsChanged = true; // its clips with pitch edits play their corrected copies (one being compared had its recording)
             return reply (copy != nullptr ? ok ({ { "id", idOf (*copy) } }) : fail (error));
         }
 
@@ -3761,7 +3766,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Couldn't create a track to paste into."));
 
         const auto playhead = juce::jmax (0.0, number (c["start"], transport.getPosition().inSeconds()));
-        const auto at = pasteNext.has_value() && std::abs (playhead - pasteMarker) < 0.005 ? *pasteNext : playhead;
+        // "exact": where the user pointed, even if that's where the last paste went.
+        const auto at = ! (bool) c["exact"] && pasteNext.has_value() && std::abs (playhead - pasteMarker) < 0.005 ? *pasteNext : playhead;
         const auto top = tracks.indexOf (target);
         const auto trackFor = [&] (const ClipboardItem& item) { return tracks[juce::jlimit (0, tracks.size() - 1, top + item.trackOffset)]; };
         juce::Array<juce::var> ids;

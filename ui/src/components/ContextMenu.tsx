@@ -21,11 +21,17 @@ export function openContextMenu(e: React.MouseEvent<HTMLElement>, label: string,
   e.preventDefault();
   e.stopPropagation();
   const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-  // The menu key reports no mouse button.
-  const byKey = e.button !== 2;
-  const box = byKey ? (e.target as HTMLElement).getBoundingClientRect() : null;
-  const anchor = box ?? { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY };
+  // The menu key reports no mouse button (nor does Ctrl+click on a Mac, which is the mouse).
+  const byKey = e.button !== 2 && !e.ctrlKey;
+  const anchor = byKey ? visiblePart((e.target as HTMLElement).getBoundingClientRect()) : { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY };
   set({ key: ++count, label, items, anchor, from: focused });
+}
+
+/** The part of a box inside the window: a clip or a track's lane can start far off to the left. */
+function visiblePart(box: DOMRect): MenuAnchor {
+  const x = (v: number) => Math.min(Math.max(v, 8), window.innerWidth - 8);
+  const y = (v: number) => Math.min(Math.max(v, 8), window.innerHeight - 8);
+  return { left: x(box.left), right: x(box.right), top: y(box.top), bottom: y(box.bottom) };
 }
 
 /** Draws the open right-click menu; once, at the window's root. */
