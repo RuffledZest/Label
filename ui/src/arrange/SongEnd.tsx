@@ -108,7 +108,7 @@ export function EndMarker({ end, auto, loop, grid, pxPerSecond, step, onSeek }: 
         }
       }}
     >
-      <span className="end-marker-flag">End</span>
+      <span className="end-marker-flag">{t("End")}</span>
     </div>
   );
 }
