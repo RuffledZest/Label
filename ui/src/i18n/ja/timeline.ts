@@ -135,6 +135,7 @@ export const timeline: Readonly<Record<string, string>> = {
   "Drag here to set a range (Alt: free)": "ドラッグで範囲を作る (Alt: スナップなし)",
   "Remove range": "範囲を削除",
   "Remove range (Ctrl+Z brings it back)": "範囲を削除 (Ctrl+Zで元に戻せます)",
+  "End": "終わり",
   "Song end": "曲の終わり",
   "Song end: {position}": "曲の終わり: {position}",
   "Song end: {position} (automatic)": "曲の終わり: {position} (自動)",

@@ -169,8 +169,8 @@ export function ParamLane({ param, points, notes, pxPerBeat, width, colour, scro
   return (
     <div className="pr-lane-body">
       <div className="pr-lane-scale" aria-hidden="true">
-        <span>{lane.high}</span>
-        <span>{lane.low}</span>
+        <span>{t(lane.high)}</span>
+        <span>{t(lane.low)}</span>
       </div>
       <div
         ref={track}

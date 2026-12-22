@@ -1,5 +1,13 @@
 /** The piano roll and the Vocal Editor: notes, lyrics, controller lanes, sounds, a voice's terms. */
 export const editors: Readonly<Record<string, string>> = {
+  "Quieter": "小さく",
+  "Louder": "大きく",
+  "Younger": "幼く",
+  "Deeper": "太く",
+  "Soft": "柔らかく",
+  "Pressed": "張る",
+  "Clean": "クリア",
+  "Breathy": "息多め",
   "Piano roll: {clip} on {track}": "ピアノロール: {track}の{clip}",
   "Tool": "ツール",
   "Notes": "音符",
