@@ -36,7 +36,8 @@ TEST_CASE ("recovery snapshot: write, find, clear")
 TEST_CASE ("the data folder (untitled songs, recovery, crash notes) is the platform's per-user app data folder")
 {
     const auto folder = label::localDataFolder();
-    CHECK (folder.getFileName() == LABEL_PRODUCT_NAME);
+    CHECK (folder.getFileName() == label::appFolderName());
+    CHECK (label::appFolderName().startsWith (LABEL_PRODUCT_NAME));
 
    #if JUCE_MAC
     // Not ~/Library itself, which is what JUCE's userApplicationDataDirectory is on macOS.

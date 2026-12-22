@@ -15,7 +15,7 @@ namespace label
 */
 struct PropertyStorage final : tracktion::engine::PropertyStorage
 {
-    PropertyStorage() : tracktion::engine::PropertyStorage (LABEL_PRODUCT_NAME) {}
+    PropertyStorage() : tracktion::engine::PropertyStorage (appFolderName()) {}
 
    #if JUCE_MAC
     juce::File getAppPrefsFolder() override

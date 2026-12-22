@@ -51,8 +51,8 @@
     { "name": "linux-release", "configurePreset": "linux-release" }
   ],
   "testPresets": [
-    { "name": "windows", "configurePreset": "windows", "configuration": "Debug", "output": { "outputOnFailure": true } },
-    { "name": "ci-windows", "configurePreset": "ci-windows", "configuration": "Debug", "output": { "outputOnFailure": true } },
-    { "name": "ci-unix", "configurePreset": "ci-unix", "output": { "outputOnFailure": true } }
+    { "name": "windows", "configurePreset": "windows", "configuration": "Debug", "output": { "outputOnFailure": true }, "execution": { "jobs": 8 } },
+    { "name": "ci-windows", "configurePreset": "ci-windows", "configuration": "Debug", "output": { "outputOnFailure": true }, "execution": { "jobs": 4 } },
+    { "name": "ci-unix", "configurePreset": "ci-unix", "output": { "outputOnFailure": true }, "execution": { "jobs": 4 } }
   ]
 }
