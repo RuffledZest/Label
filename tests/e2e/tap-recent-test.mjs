@@ -122,9 +122,8 @@ fs.renameSync(path.join(folder, "Rain.label"), path.join(folder, "Moved.label"))
 await fileMenu();
 await choose("Rain");
 check("a song that was moved says so", await waitFor(() => app.evaluate(`document.body.textContent.includes("any more")`)));
-await sleep(300);
-items = await fileMenu();
-check("...and leaves the list", !items.includes("Rain"), items.join(" | "));
+await fileMenu();
+check("...and leaves the list", await waitFor(async () => (await menu()).length > 0 && !(await menu()).some((i) => i.text === "Rain")), (await menu()).map((i) => i.text).join(" | "));
 await key("Escape", "Escape", 27);
 fs.renameSync(folder, `${folder}-away`);
 await app.send({ type: "project.new", discardChanges: true });
@@ -137,6 +136,7 @@ await key("Escape", "Escape", 27);
 fs.rmSync(`${folder}-away`, { recursive: true, force: true });
 
 await app.send({ type: "project.new", discardChanges: true });
+await app.evaluate(`document.querySelector(".notice .notice-close")?.click()`); // it would cover what the next suite clicks
 app.close();
 console.log(failed ? `\n${failed} failed` : "\nAll passed");
 process.exit(failed ? 1 : 0);
