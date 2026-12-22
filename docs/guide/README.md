@@ -6,8 +6,11 @@ Short, task-first pages on using Label. Each covers one area of the app.
   change their pitch, find a file's tempo, and pin moments with warp markers.
 - [Mixing](mixing.md): trim, phase and sends, moving effects and their presets, sidechain
   keys, VCA folders, loudness, bounce in place and freeze.
-- The Vocal Editor (planned)
-- Recording and takes (planned)
-- Arranging (planned)
+- [The Vocal Editor](vocal-editor.md): write notes and lyrics, choose a voice, shape pitch and
+  sounds, and bring in UST, USTX and MIDI files.
+- [Recording and takes](recording.md): record audio and MIDI, loop and punch, and build the best
+  version from your takes.
+- [Arranging](arranging.md): markers and sections, track order and folders, templates, and
+  editing clips on the timeline.
 
 What changed in each version is in [CHANGELOG.md](../../CHANGELOG.md).
