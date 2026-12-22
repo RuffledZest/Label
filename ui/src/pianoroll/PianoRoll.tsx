@@ -154,6 +154,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const [notes, setNotes] = useState<Note[]>(clip.notes);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [pxPerBeat, setPxPerBeat] = useState(64);
+  const zoomAnchor = useRef<{ beat: number; screenX: number } | null>(null);
   const drag = useRef<Drag | null>(null);
   const lastLength = useRef(1);
   const [box, setBox] = useState<Box | null>(null);
@@ -729,11 +730,23 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      setPxPerBeat((p) => Math.min(400, Math.max(12, p * Math.exp(-e.deltaY * 0.0015))));
+      // The beat under the pointer stays under it (over the keyboard: the first one in view).
+      const screenX = Math.max(0, e.clientX - el.getBoundingClientRect().left - KEYS_WIDTH);
+      setPxPerBeat((p) => {
+        const next = Math.min(400, Math.max(12, p * Math.exp(-e.deltaY * 0.0015)));
+        // Several wheel events can come before the view is drawn again: they all keep the first one's beat.
+        if (next !== p) zoomAnchor.current ??= { beat: (el.scrollLeft + screenX) / p, screenX };
+        return next;
+      });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
+  useLayoutEffect(() => {
+    const anchor = zoomAnchor.current;
+    zoomAnchor.current = null;
+    if (anchor) scroller.current!.scrollLeft = Math.max(0, anchor.beat * pxPerBeat - anchor.screenX);
+  }, [pxPerBeat]);
 
   const width = contentBeats * pxPerBeat;
   const height = 128 * ROW;

@@ -2130,10 +2130,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (transport.getPosition().inSeconds() >= songend::effectiveEnd (edit) - 0.01)
             transport.setPosition (tracktion::TimePosition());
 
-        // Played from the top: integrated loudness and the true peak start again (here, before
-        // the first block, so the song's opening counts).
-        if (transport.getPosition().inSeconds() < 0.05)
-            daw.getLoudnessMeter().reset();
+        restartLoudnessAtTop (transport.getPosition().inSeconds());
 
         passKeeper->watch(); // write mode starts its pass as playback starts
         transport.play (false);
@@ -7152,6 +7149,14 @@ juce::var Session::armTrack (te::AudioTrack& track, bool on)
     return ok();
 }
 
+void Session::restartLoudnessAtTop (double from)
+{
+    // Played or recorded from the top: integrated loudness and the true peak start again (called
+    // before the first block, so the song's opening counts).
+    if (from < 0.05)
+        daw.getLoudnessMeter().reset();
+}
+
 juce::var Session::record()
 {
     auto& edit = project->getEdit();
@@ -7198,6 +7203,11 @@ juce::var Session::record()
     // MIDI loop passes become takes of one clip (Settings can make them merge instead).
     midiTakesThisRecording = transport.looping && midiLoopTakes();
     midiinput::setRecordingMode (daw.getEngine(), midiTakesThisRecording ? "takes" : midiRecordingMode());
+
+    // Recording while the song already plays carries on from there: the meter does too.
+    if (! transport.isPlaying())
+        restartLoudnessAtTop (transport.looping ? range->getStart() : transport.getPosition().inSeconds());
+
     transport.record (false);
     return ok ({ { "recording", transport.isRecording() } });
 }

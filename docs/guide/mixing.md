@@ -81,8 +81,8 @@ The master strip shows the mix's loudness while you play: integrated loudness in
 **M** (momentary, the last 0.4 s), **S** (short-term, the last 3 s) and **TP** (true peak). TP
 turns red above -1 dBTP, the headroom streaming services ask for.
 
-- Integrated loudness and the true peak start again when you play from the top, or when you
-  click the readout.
+- Integrated loudness and the true peak start again when you play or record from the top,
+  or when you click the readout.
 - It measures everything Label plays out, the click and monitored inputs included.
 - Silence shows dashes. After you stop, M and S clear once the sound has left their windows.
 - With 32 or more outputs open, loudness isn't measured: choose an output pair in

@@ -97,6 +97,26 @@ check("Space with the piano roll open plays its notes", heard.length > 5 && Math
 await key("z", "KeyZ", 90, 2);
 s = await state();
 
+// Ctrl+scroll zooms about the pointer: the beat under it stays under it, scrolled or not.
+const gridBox = await rect(".pr-grid");
+const scrollerBox = JSON.parse(await app.evaluate(`JSON.stringify(document.querySelector(".piano-roll-canvas").parentElement.getBoundingClientRect())`));
+const pointer = { x: scrollerBox.left + 400, y: scrollerBox.top + scrollerBox.height / 2 };
+const view = async () => JSON.parse(await app.evaluate(`(() => {
+  const grid = document.querySelector(".pr-grid"), px = parseFloat(grid.style.getPropertyValue("--beat"));
+  return JSON.stringify({ px, beat: (${pointer.x} - grid.getBoundingClientRect().left) / px });
+})()`));
+const wheel = async (deltaY) => {
+  await app.call("Input.dispatchMouseEvent", { type: "mouseWheel", ...pointer, deltaX: 0, deltaY, modifiers: 2 });
+  await sleep(300);
+};
+const zoomViews = [await view()];
+for (const by of [-300, -300, 200]) {
+  await wheel(by);
+  zoomViews.push(await view());
+}
+check("Ctrl+scroll in the piano roll zooms about the pointer", gridBox !== null && zoomViews[2].px > zoomViews[0].px * 1.5 && zoomViews.every((v) => Math.abs(v.beat - zoomViews[0].beat) < 0.05),
+  zoomViews.map((v) => `${v.px.toFixed(0)} px: ${v.beat.toFixed(3)}`).join(", "));
+
 // Escape closes (first clears selection, then closes).
 await key("Escape", "Escape", 27);
 await key("Escape", "Escape", 27);

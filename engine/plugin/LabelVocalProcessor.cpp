@@ -306,10 +306,12 @@ void LabelVocalProcessor::waitForPhrases (int heardUpTo) noexcept
     if (gaveUp.load())
         return;
 
-    const auto giveUp = juce::Time::getMillisecondCounter() + (juce::uint32) offlineWaitMs;
+    // Time since the start, not a time to stop at: the counter starts again from 0 after 49.7 days
+    // of the PC running, and a stopping time just past that would end the wait at once.
+    const auto waitStarted = juce::Time::getMillisecondCounter();
 
     // First for the notes to be placed at the tempo this block heard, then for their phrases.
-    while (placedCount.load() < heardUpTo && juce::Time::getMillisecondCounter() < giveUp)
+    while (placedCount.load() < heardUpTo && juce::Time::getMillisecondCounter() - waitStarted < (juce::uint32) offlineWaitMs)
         juce::Thread::sleep (2);
 
     if (placedCount.load() < heardUpTo || ! renderer.waitWhileRendering (offlineWaitMs))

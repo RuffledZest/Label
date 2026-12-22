@@ -347,6 +347,7 @@ private:
 
     // Recording
     juce::var record();
+    void restartLoudnessAtTop (double from);
     juce::var armTrack (te::AudioTrack&, bool on);
     void recordingAboutToStart (te::InputDeviceInstance&, te::EditItemID) override;
     void recordingFinished (te::InputDeviceInstance&, te::EditItemID, const juce::ReferenceCountedArray<te::Clip>&) override;

@@ -188,11 +188,11 @@ bool DawEngine::deviceIsRunning()
 
     // Two blocks after now: the first may have been counted just before a restart.
     const auto start = counter->blocks.load();
-    const auto deadline = juce::Time::getMillisecondCounter() + (juce::uint32) startTimeoutMs;
+    const auto waitStarted = juce::Time::getMillisecondCounter(); // time since then: the counter wraps every 49.7 days
 
     while (counter->blocks.load() < start + 2)
     {
-        if (juce::Time::getMillisecondCounter() > deadline)
+        if (juce::Time::getMillisecondCounter() - waitStarted > (juce::uint32) startTimeoutMs)
             return false;
 
         juce::Thread::sleep (5);
