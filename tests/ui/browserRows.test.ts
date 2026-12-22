@@ -2,7 +2,7 @@
 // Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { effectRows, instrumentRows, rowKey, type Row } from "../../ui/src/browser/items.ts";
+import { draggedItem, effectRows, instrumentRows, rowKey, setDragged, type BrowserItem, type Row } from "../../ui/src/browser/items.ts";
 
 const plugin = (name: string, vendor: string, instrument = true) => ({ id: `${vendor}/${name}`, name, vendor, instrument, format: "CLAP" });
 
@@ -38,4 +38,17 @@ test("a search finds a plugin by its maker's name as well as its own", () => {
   const plugins = [plugin("Vital", "Vital Audio"), plugin("Serum", "Xfer")];
   assert.deepEqual(instrumentRows([], plugins, "audio vital").map((r) => (r.row === "item" ? r.item.name : null)), [null, "Vital"]);
   assert.deepEqual(instrumentRows([], plugins, "nothing like it"), []);
+});
+
+test("the item being dragged is kept until the drag ends", () => {
+  setDragged(null);
+  assert.equal(draggedItem(), null);
+  const file: BrowserItem = { type: "file", kind: "audio", path: "C:/m/kick.wav", name: "kick.wav" };
+  const effect: BrowserItem = { type: "effect", name: "EQ", effect: "eq" };
+  setDragged(file);
+  assert.equal(draggedItem(), file);
+  setDragged(effect); // a second drag replaces the first
+  assert.equal(draggedItem(), effect);
+  setDragged(null);
+  assert.equal(draggedItem(), null);
 });
