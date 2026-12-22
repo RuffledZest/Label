@@ -18,12 +18,13 @@ A drum clip opens on the step grid: a row for each drum, by name, and a cell for
 - **Drag a hit up or down** to make it louder or quieter. With several hits selected (Ctrl- or
   Shift-drag a box), they all change together.
 - **Step 1/16** in the editor's bar sets the length of a step: 1/4 to 1/32, and triplets.
-- Steps past the clip's end make the clip longer. To repeat a bar, select its hits and press Ctrl+D.
+- Steps past the clip's end make the clip longer. To repeat a bar, select its hits and press
+  Ctrl+D: they come again in the next bar (or the next beat, when they fit in one).
 - **Quantize** and its swing move the hits onto the steps, or off them.
 
 The steps are ordinary notes. **Notes**, beside **Steps**, switches to the piano roll, where hits can
-be moved, and placed off the grid with Alt. A hit you played a little early or late stays where you
-played it, and belongs to the nearest step.
+be moved, and placed off the grid with Alt. A hit you played a little early or late keeps its timing:
+the step grid shows it in the nearest step, and the piano roll exactly where it is.
 
 ## Which note plays what
 

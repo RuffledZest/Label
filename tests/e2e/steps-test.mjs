@@ -18,6 +18,11 @@ const drag = async (from, to, modifiers = 0) => {
   await mouse("mouseReleased", ...to, 1, modifiers);
 };
 const press = (at) => drag(at, at);
+const press2 = (at) => drag(at, at, 2); // Ctrl
+const key = async (k, code, vk, modifiers = 0) => {
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+};
 const byText = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)}))`;
 const click = async (js) => {
   const b = await box(js);
@@ -77,6 +82,20 @@ await drag([from[0] - 6, from[1]], to, 2); // Ctrl: a box over the first three
 await drag(await at(42, 0.25), [(await at(42, 0.25))[0], hat[1] - 20]);
 check("selected hits change together", await waitFor(async () => (await notes()).filter((n) => n.start < 0.7).every((n) => n.velocity === 120)), (await notes()).map((n) => `${n.start}:${n.velocity}`).join());
 
+await app.send({ type: "clip.setNotes", id: clip.id, notes: [0, 0.5, 1.1, 1.5, 3.5].map((start) => ({ pitch: 42, start, length: 0.25, velocity: 100 })) });
+await sleep(200);
+await app.evaluate(`document.activeElement?.blur()`);
+await key("Escape", "Escape", 27);
+await drag(await at(42, 0), await at(42, 1.5), 2); // the box starts on a hit
+check("a Ctrl-drag from a hit selects, and moves nothing", await waitFor(() => app.evaluate(`document.querySelectorAll('.pr-note[data-selected="true"]').length === 4`)) && (await hits()) === "42@0 42@0.5 42@1.1 42@1.5 42@3.5", await hits());
+await press2(await at(42, 0));
+check("a Ctrl-click takes one out of the selection", await waitFor(() => app.evaluate(`document.querySelectorAll('.pr-note[data-selected="true"]').length === 3`)));
+await press([(await at(42, 1.25))[0] - 7, (await at(42, 1.25))[1]]);
+await becomes("the step after a late hit is its own", "42@0 42@0.5 42@1.1 42@1.25 42@1.5 42@3.5");
+await key("a", "KeyA", 65, 2);
+await key("d", "KeyD", 68, 2);
+check("Ctrl+D repeats the bar in the next bar", await waitFor(async () => (await notes()).filter((n) => n.start >= 4).map((n) => Math.round(n.start * 100) / 100).sort().join() === "4,4.5,5.1,5.25,5.5,7.5"), await hits());
+
 // ---- Step size, played hits ------------------------------------------------------------------------
 await app.send({ type: "clip.setNotes", id: clip.id, notes: [{ pitch: 38, start: 0.97, length: 0.05, velocity: 90 }] });
 await waitFor(() => app.evaluate(`document.querySelectorAll(".pr-note").length === 1`));
@@ -99,12 +118,22 @@ await shot(app, "steps");
 await press(await at(49, 8));
 check("a step past the end makes the clip a bar longer", await waitFor(async () => Math.abs((await state()).tracks[0].clips[0].length - 6) < 0.01), String((await state()).tracks[0].clips[0].length));
 
+// ---- A clip off the beat ------------------------------------------------------------------------------
+await app.send({ type: "clip.trim", id: clip.id, start: 0.05, length: 4, offset: 0 }); // a tenth of a beat late
+await app.send({ type: "clip.setNotes", id: clip.id, notes: [] });
+await sleep(300);
+await press([(await at(36, 1))[0] - 6, (await at(36, 1))[1]]);
+await becomes("a step in a clip off the beat is on the song's beat", "36@0.9");
+await app.send({ type: "clip.trim", id: clip.id, start: 0, length: 4, offset: 0 });
+await app.send({ type: "clip.setNotes", id: clip.id, notes: beat(36, [0]) });
+await sleep(300);
+
 // ---- The Notes tool --------------------------------------------------------------------------------
 await click(byText(".pr-tools button", "Notes"));
 check("Notes brings the piano roll's own tools back", await waitFor(() => app.evaluate(`!document.querySelector(".pr-grid[data-steps]") && !!document.querySelector(".piano-roll-grid")`)));
 const kick = await at(36, 0);
 await drag(kick, [kick[0] + 64, kick[1]]);
-check("where dragging moves a note", await waitFor(async () => (await hits()).includes("36@1 ")), await hits());
+check("where dragging moves a note", await waitFor(async () => (await hits()) === "36@1"), await hits());
 await click(byText(".pr-tools button", "Steps"));
 check("and Steps comes back", await waitFor(() => app.evaluate(`!!document.querySelector(".pr-grid[data-steps]")`)));
 

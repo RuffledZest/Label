@@ -300,6 +300,8 @@
     var(--step) 100%,
     100% var(--row),
     calc(2 * var(--beat)) 100%;
+  /* On the song's beats, wherever the clip starts. */
+  background-position: var(--from) 0, var(--from) 0, 0 0, var(--from) 0;
 }
 
 .pr-grid[data-steps] .pr-note {
