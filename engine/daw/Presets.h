@@ -30,7 +30,7 @@ juce::Result save (te::Plugin&, const juce::String& name, bool overwrite);
 juce::Result remove (te::Plugin&, const juce::String& name);
 
 /** A saved preset's settings, or an invalid tree if there's none by that name (or it isn't
-    this kind of plugin's). */
+    this kind of plugin's). A drum kit's own files are copied into the plugin's song. */
 juce::ValueTree load (te::Plugin&, const juce::String& name);
 
 /** The plugin's current settings: what a preset (or one side of an A/B compare) holds. Read

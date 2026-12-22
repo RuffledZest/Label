@@ -127,6 +127,21 @@ juce::var describe (te::Plugin& plugin)
     }
 
 
+    // The drum sampler's pads (dsp/DrumPads): "own" when a file of the user's is on it.
+    juce::var pads;
+    if (auto* drums = dynamic_cast<DrumSampler*> (&plugin))
+        for (const auto& p : drums->pads())
+            pads.append (object ({ { "note", p.note },
+                                   { "name", p.name },
+                                   { "own", p.file.isNotEmpty() },
+                                   { "missing", drums->isMissing (p) },
+                                   { "gain", p.gainDb },
+                                   { "pan", p.pan },
+                                   { "tune", p.tune },
+                                   { "decay", p.decay },
+                                   { "choke", p.choke },
+                                   { "held", p.held } }));
+
     return object ({ { "id", plugin.itemID.toString() },
                      { "type", plugin.getPluginType() },
                      { "name", nameOf (plugin) },
@@ -147,6 +162,7 @@ juce::var describe (te::Plugin& plugin)
                      // run inside Label; a crashed one is silent until reloaded.
                      { "isolated", isolated != nullptr },
                      { "crashed", isolated != nullptr && isolated->hasCrashed() },
+                     { "pads", pads }, // absent but for the drum sampler
                      { "params", params } });
 }
 

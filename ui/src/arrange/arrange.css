@@ -822,6 +822,7 @@
   font-weight: 650;
   line-height: 16px;
   letter-spacing: 0.01em;
+  white-space: nowrap;
   user-select: none;
   transition: background-color 120ms var(--ease-out), transform 100ms var(--ease-out);
 }

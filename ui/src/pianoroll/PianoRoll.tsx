@@ -47,7 +47,7 @@ type Props = {
 };
 
 /** What the editor needs of a track. */
-export type EditorTrack = Pick<TrackState, "id" | "kind" | "name" | "colour" | "vocal">;
+export type EditorTrack = Pick<TrackState, "id" | "kind" | "name" | "colour" | "vocal"> & Partial<Pick<TrackState, "plugins">>;
 
 /** Where the editor is. In Label (no host) it edits a clip on a track. In the Label Vocal plugin
     (ui/src/plugin) it edits the plugin's one part: from the song's start, with no clip end, on
@@ -78,6 +78,7 @@ export type PartEditorProps = {
 
 const ROW = 14;            // px per semitone row
 const KEYS_WIDTH = 64;     // keyboard column
+const DRUMS_WIDTH = 104;   // …with drum names
 const RULER_HEIGHT = 22;
 const VELOCITY_HEIGHT = 64;
 const EDGE = 6;            // px grab zone for resizing a note
@@ -157,7 +158,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const [pxPerBeat, setPxPerBeat] = useState(64);
   const zoomAnchor = useRef<{ beat: number; screenX: number } | null>(null);
   const drag = useRef<Drag | null>(null);
-  const lastLength = useRef(1);
+  // A drum kit's rows are its pads, by name.
+  const pads = track.plugins?.[0]?.pads ?? null;
+  const padName = (pitch: number) => pads?.find((p) => p.note === pitch)?.name;
+  const nameOf = (pitch: number) => padName(pitch) ?? noteName(pitch);
+  const keysWidth = pads ? DRUMS_WIDTH : KEYS_WIDTH;
+  const lastLength = useRef(pads ? 0.25 : 1);
   const [box, setBox] = useState<Box | null>(null);
   /** The clip end while its handle is dragged, in beats. */
   const [endPreview, setEndPreview] = useState<number | null>(null);
@@ -213,7 +219,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   useLayoutEffect(() => {
     const el = scroller.current!;
     const pitches = clip.notes.map((n) => n.pitch);
-    const centre = pitches.length ? (Math.min(...pitches) + Math.max(...pitches)) / 2 : 60;
+    // A drum kit opens on its pads, all of them where there's room.
+    const centre = pads ? (pads[0].note + pads[pads.length - 1].note) / 2 - 0.5 : pitches.length ? (Math.min(...pitches) + Math.max(...pitches)) / 2 : 60;
     el.scrollTop = (127 - centre) * ROW - el.clientHeight / 2;
     el.scrollLeft = Math.max(0, regionStart * pxPerBeat - 24);
     // Only when opening this clip.
@@ -287,7 +294,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     transport.setLocal({ position: seconds });
     send({ type: "transport.seek", time: seconds });
   };
-  const playheadX = useCallback((seconds: number) => KEYS_WIDTH + toBeat(seconds) * pxPerBeat, [toBeat, pxPerBeat]);
+  const playheadX = useCallback((seconds: number) => keysWidth + toBeat(seconds) * pxPerBeat, [toBeat, pxPerBeat, keysWidth]);
 
   const commitCurve = async (name: CurveName, points: Point[], action: string) => {
     const reply = await send({ type: "clip.setCurve", id: clip.id, param: name, points: toFlat(points), action });
@@ -341,7 +348,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const first = Math.min(...indices.map((i) => notes[i].start));
     const last = Math.max(...indices.map((i) => notes[i].start + notes[i].length));
     // Scroll only if the line isn't already in view, so moving through lines doesn't jolt the grid.
-    const left = el.scrollLeft, right = left + el.clientWidth - KEYS_WIDTH;
+    const left = el.scrollLeft, right = left + el.clientWidth - keysWidth;
     if (first * pxPerBeat < left || last * pxPerBeat > right) el.scrollLeft = Math.max(0, first * pxPerBeat - 24);
     const pitches = indices.map((i) => notes[i].pitch);
     const top = (127 - Math.max(...pitches)) * ROW, bottom = (128 - Math.min(...pitches)) * ROW;
@@ -465,7 +472,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
 
   const pointToNote = (e: { clientX: number; clientY: number }) => {
     const rect = scroller.current!.getBoundingClientRect();
-    const x = e.clientX - rect.left + scroller.current!.scrollLeft - KEYS_WIDTH;
+    const x = e.clientX - rect.left + scroller.current!.scrollLeft - keysWidth;
     const y = e.clientY - rect.top + scroller.current!.scrollTop - RULER_HEIGHT;
     return { beat: x / pxPerBeat, pitch: Math.max(0, Math.min(127, 127 - Math.floor(y / ROW))) };
   };
@@ -731,7 +738,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       if (!e.ctrlKey) return;
       e.preventDefault();
       // The beat under the pointer stays under it (over the keyboard: the first one in view).
-      const screenX = Math.max(0, e.clientX - el.getBoundingClientRect().left - KEYS_WIDTH);
+      const screenX = Math.max(0, e.clientX - el.getBoundingClientRect().left - keysWidth);
       setPxPerBeat((p) => {
         const next = Math.min(400, Math.max(12, p * Math.exp(-e.deltaY * 0.0015)));
         // Several wheel events can come before the view is drawn again: they all keep the first one's beat.
@@ -760,7 +767,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   while (shortestBar * numberEvery * pxPerBeat < 28 && numberEvery < 64) numberEvery *= 2;
 
   return (
-    <section className="piano-roll" aria-label={t("Piano roll: {clip} on {track}", { clip: clip.name, track: track.name })} style={{ "--track-colour": track.colour } as React.CSSProperties}>
+    <section className="piano-roll" aria-label={t("Piano roll: {clip} on {track}", { clip: clip.name, track: track.name })} style={{ "--track-colour": track.colour, "--keys-width": `${keysWidth}px` } as React.CSSProperties}>
       <header className="piano-roll-bar">
         {!plugin && (
           <>
@@ -851,11 +858,11 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       <div className="pr-body">
       <div className="pr-main">
       <div ref={scroller} className="piano-roll-scroll">
-        <div className="piano-roll-canvas" style={{ width: KEYS_WIDTH + width, height: RULER_HEIGHT + height }}>
+        <div className="piano-roll-canvas" style={{ width: keysWidth + width, height: RULER_HEIGHT + height }}>
           {/* Ruler */}
           <div
             className="pr-ruler"
-            style={{ marginLeft: KEYS_WIDTH, width }}
+            style={{ marginLeft: keysWidth, width }}
             title={plugin ? undefined : t("Click to move the playhead here")}
             onPointerDown={(e) => {
               // In a plugin the host owns the playhead: plugins have no way to move it.
@@ -887,10 +894,10 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
             />}
           </div>
           <div className="pr-corner" />
-          <EditorPlayhead xOf={playheadX} height={RULER_HEIGHT + height} scroller={scroller} insetLeft={KEYS_WIDTH} />
+          <EditorPlayhead xOf={playheadX} height={RULER_HEIGHT + height} scroller={scroller} insetLeft={keysWidth} />
 
           {/* Keyboard */}
-          <div className="pr-keys" style={{ height }}>
+          <div className="pr-keys" data-drums={!!pads} style={{ height }}>
             {Array.from({ length: 128 }, (_, i) => 127 - i).map((pitch) => (
               <button
                 key={pitch}
@@ -898,11 +905,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 tabIndex={-1}
                 className="pr-key"
                 data-black={isBlack(pitch)}
+                data-pad={padName(pitch) !== undefined || undefined}
                 style={{ top: (127 - pitch) * ROW }}
                 onPointerDown={() => audition(pitch)}
-                aria-label={noteName(pitch)}
+                aria-label={nameOf(pitch)}
+                title={pads ? `${nameOf(pitch)} (${noteName(pitch)})` : undefined}
               >
-                {pitch % 12 === 0 ? noteName(pitch) : ""}
+                {padName(pitch) ?? (pitch % 12 === 0 ? noteName(pitch) : "")}
               </button>
             ))}
           </div>
@@ -912,7 +921,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
             className="pr-grid"
             style={
               {
-                left: KEYS_WIDTH,
+                left: keysWidth,
                 top: RULER_HEIGHT,
                 width,
                 height,
@@ -967,7 +976,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 width={width}
                 height={height}
                 scroller={scroller}
-                insetLeft={KEYS_WIDTH}
+                insetLeft={keysWidth}
                 insetTop={RULER_HEIGHT}
                 colour={track.colour}
                 tool={tool}
@@ -986,7 +995,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                   width: Math.max(3, n.length * pxPerBeat - 1),
                   opacity: 0.45 + 0.55 * (n.velocity / 127),
                 }}
-                title={vocal ? t("{lyric} · {note} · double-click to edit the lyric", { lyric: n.lyric ?? "", note: noteName(n.pitch) }) : t("{note} · velocity {velocity}", { note: noteName(n.pitch), velocity: n.velocity })}
+                title={vocal ? t("{lyric} · {note} · double-click to edit the lyric", { lyric: n.lyric ?? "", note: noteName(n.pitch) }) : t("{note} · velocity {velocity}", { note: nameOf(n.pitch), velocity: n.velocity })}
               >
                 {vocal && <span className="pr-lyric">{n.lyric}</span>}
                 {phonemes?.[i] && (
@@ -1012,7 +1021,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 width={width}
                 height={height}
                 scroller={scroller}
-                insetLeft={KEYS_WIDTH}
+                insetLeft={keysWidth}
                 insetTop={RULER_HEIGHT}
                 colour={track.colour}
                 tool={tool}

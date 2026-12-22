@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { send } from "../bridge/client";
 import type { UndoHistory } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
+import { t } from "../i18n/i18n";
 import { historyRows } from "./history";
 import "./history.css";
 
@@ -27,8 +28,8 @@ export function HistoryDialog({ history, onClose, onError }: { history: UndoHist
   };
 
   return (
-    <Dialog title="Undo History" className="history-dialog" actions={[{ label: "Close", kind: "primary", onClick: onClose }]} onCancel={onClose}>
-      <ol className="history-list" aria-label="Undo history">
+    <Dialog title={t("Undo History")} className="history-dialog" actions={[{ label: t("Close"), kind: "primary", onClick: onClose }]} onCancel={onClose}>
+      <ol className="history-list" aria-label={t("Undo history")}>
         {rows.map((row, i) => (
           <li key={i}>
             <button
@@ -39,18 +40,18 @@ export function HistoryDialog({ history, onClose, onError }: { history: UndoHist
               aria-current={row.state === "current" ? "step" : undefined}
               onClick={() => void jump(row)}
             >
-              <span className="history-name">{row.name}</span>
-              {row.state === "current" && <span className="history-now">Now</span>}
+              <span className="history-name">{i === 0 ? t("Song opened") : row.name}</span>
+              {row.state === "current" && <span className="history-now">{t("Now")}</span>}
             </button>
             {i === 0 && history.earlier > 0 && (
               <p className="history-earlier">
-                {history.earlier} earlier {history.earlier === 1 ? "step" : "steps"} not listed
+                {history.earlier === 1 ? t("1 earlier step not listed") : t("{count} earlier steps not listed", { count: history.earlier })}
               </p>
             )}
           </li>
         ))}
       </ol>
-      <p className="history-hint">Click a step to go back to just after it. Steps after it stay here, dimmed, until you make a new edit.</p>
+      <p className="history-hint">{t("Click a step to go back to just after it. Steps after it stay here, dimmed, until you make a new edit.")}</p>
     </Dialog>
   );
 }

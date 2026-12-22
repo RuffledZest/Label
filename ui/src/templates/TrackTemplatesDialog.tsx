@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { send } from "../bridge/client";
 import { Dialog } from "../components/Dialog";
+import { t } from "../i18n/i18n";
 import { refreshTrackTemplates, useTrackTemplates } from "./trackTemplates";
 import "./templates.css";
 
@@ -26,11 +27,11 @@ export function TrackTemplatesDialog({ onClose, onNotice }: { onClose: () => voi
   };
 
   return (
-    <Dialog title="Track Templates" className="templates-dialog" actions={[{ label: "Close", onClick: onClose }]} onCancel={onClose}>
+    <Dialog title={t("Track Templates")} className="templates-dialog" actions={[{ label: t("Close"), onClick: onClose }]} onCancel={onClose}>
       {templates.length === 0 ? (
-        <p className="templates-note">None yet. A track's colour-bar menu → Save as Track Template… keeps its sound, effects and mix as one.</p>
+        <p className="templates-note">{t("None yet. A track's colour-bar menu → Save as Track Template… keeps its sound, effects and mix as one.")}</p>
       ) : (
-        <ul className="templates-list" aria-label="Your track templates">
+        <ul className="templates-list" aria-label={t("Your track templates")}>
           {templates.map((name) => (
             <li key={name} className="template-row">
               <button type="button" className="template" onClick={() => void add(name)}>
@@ -38,23 +39,17 @@ export function TrackTemplatesDialog({ onClose, onNotice }: { onClose: () => voi
               </button>
               {deleting === name ? (
                 <span className="template-confirm">
-                  <button type="button" className="template-delete" data-danger="true" onClick={() => void remove(name)}>
-                    Delete
-                  </button>
-                  <button type="button" className="template-delete" onClick={() => setDeleting(null)}>
-                    Keep
-                  </button>
+                  <button type="button" className="template-delete" data-danger="true" onClick={() => void remove(name)}>{t("Delete")}</button>
+                  <button type="button" className="template-delete" onClick={() => setDeleting(null)}>{t("Keep")}</button>
                 </span>
               ) : (
-                <button type="button" className="template-delete" aria-label={`Delete track template ${name}`} onClick={() => setDeleting(name)}>
-                  Delete…
-                </button>
+                <button type="button" className="template-delete" aria-label={t("Delete track template {name}", { name })} onClick={() => setDeleting(name)}>{t("Delete…")}</button>
               )}
             </li>
           ))}
         </ul>
       )}
-      <p className="templates-note">Click one to add it at the end of the song.</p>
+      <p className="templates-note">{t("Click one to add it at the end of the song.")}</p>
     </Dialog>
   );
 }

@@ -15,9 +15,15 @@
   kit can be automated. A MIDI file's drums (channel 10) come in on a Drums track instead of being
   left out, and go out on channel 10. The assistant can write drum parts now. Label calculates the
   sounds itself: no samples to download. Older versions of Label can't play these tracks.
+- **Your own drum sounds**: drop audio files on the drum kit's pads (D), from the browser or the
+  computer's file window, or press Load Sound…. Each pad has its own level, pan, tuning, decay and
+  name, can stop with its note, and can share a group whose pads stop each other. The sounds are
+  copied into the song, and travel with presets and track templates. The piano roll names each
+  row after its drum.
 - **Label in Japanese, first part**: Settings → Language switches the window to Japanese at once.
-  The main window, the mixer, the editors, the browser, Settings and the keyboard shortcuts are
-  translated; some dialogs and the assistant are still in English. English stays the
+  The main window, the mixer, the editors, the browser, Settings, the keyboard shortcuts, the
+  dialogs and the automation lanes are translated; the assistant and the messages about files are
+  still in English. English stays the
   default. Typing Japanese lyrics and names: the Enter that accepts the characters no longer also
   closes the text box.
 - **A track's effects side by side** (D, or Effects in the status bar): a panel under the song with

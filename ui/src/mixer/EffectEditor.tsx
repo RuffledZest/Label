@@ -1,6 +1,6 @@
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
-import type { PluginState } from "../bridge/protocol";
+import type { PluginState, TrackState } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { EffectControls } from "./EffectControls";
 import { PresetBar } from "./PresetBar";
@@ -13,8 +13,8 @@ export function EffectEditor({
   onNotice,
 }: {
   plugin: PluginState;
-  /** The song's tracks, for the sidechain key's names. */
-  tracks: { id: string; name: string }[];
+  /** The song's tracks, for the sidechain key's names and the drum pads' track. */
+  tracks: Pick<TrackState, "id" | "name" | "plugins">[];
   onClose: () => void;
   onNotice: (m: string) => void;
 }) {

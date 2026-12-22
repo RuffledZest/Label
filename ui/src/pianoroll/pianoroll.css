@@ -159,7 +159,7 @@
   left: 0;
   top: 0;
   z-index: 5;
-  width: 64px;
+  width: var(--keys-width, 64px);
   height: 22px;
   margin-top: -22px;
   background: var(--surface-1);
@@ -171,7 +171,7 @@
   position: sticky;
   left: 0;
   z-index: 4;
-  width: 64px;
+  width: var(--keys-width, 64px);
   background: var(--surface-1);
   border-right: 1px solid var(--border);
 }
@@ -199,7 +199,26 @@
   border-bottom-color: #000;
 }
 
-.pr-key:active {
+/* A drum kit's rows: the drum's name instead of a keyboard. */
+.pr-keys[data-drums="true"] .pr-key {
+  right: 0;
+  overflow: hidden;
+  border-bottom-color: var(--border);
+  background: none;
+  color: var(--text-faint);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-keys[data-drums="true"] .pr-key[data-pad="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.625rem;
+}
+
+.pr-key:active,
+.pr-keys[data-drums="true"] .pr-key:active {
   background: var(--accent);
 }
 
@@ -272,7 +291,7 @@
 
 .pr-velocity {
   display: grid;
-  grid-template-columns: 64px 1fr;
+  grid-template-columns: var(--keys-width, 64px) 1fr;
   border-top: 1px solid var(--border);
   background: var(--surface-1);
 }
@@ -510,7 +529,7 @@
 }
 
 .pr-lane-cc {
-  width: 64px;
+  width: var(--keys-width, 64px);
   height: 20px;
   padding: 0 6px;
   border: 1px solid var(--border);

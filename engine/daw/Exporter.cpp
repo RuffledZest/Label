@@ -9,6 +9,26 @@ namespace label
 
 namespace
 {
+    /** When the last drum hit has rung out, in seconds. */
+    double drumsRingUntil (te::Edit& edit)
+    {
+        double until = 0;
+
+        for (auto* track : te::getAudioTracks (edit))
+            for (auto* plugin : track->pluginList)
+                if (auto* drums = dynamic_cast<DrumSampler*> (plugin); drums != nullptr && drums->isEnabled())
+                    for (auto* clip : track->getClips())
+                        if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+                            for (auto* note : midi->getSequenceLooped().getNotes())
+                            {
+                                const auto at = note->getEditStartTime (*midi);
+                                if (midi->getEditTimeRange().contains (at))
+                                    until = juce::jmax (until, at.inSeconds() + drums->ringSeconds (note->getNoteNumber()));
+                            }
+
+        return until;
+    }
+
     /** Tracks a stem render may mute (the ones the user left unmuted), for sendsWhileMuted.
         Read while render graphs are built, which can be off the message thread. */
     std::mutex stemMutesLock;
@@ -189,15 +209,11 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     base.useMasterPlugins = ! s.stems && ! s.track.has_value(); // stems, a bounce: the master's effects are for the whole mix
     base.channelLayout = "stereo";
 
-    // The whole song with its tail (reverbs, note releases), or up to the end marker exactly,
-    // or exactly the range.
-    // Long enough for the last drum hit too, which may outlast the usual tail (tuned down).
+    // The whole song with its tail (reverbs, note releases, and the last drum hits, which may
+    // outlast the usual tail), or up to the end marker exactly, or exactly the range.
     auto tail = s.tailSeconds;
     if (tail > 0)
-        for (auto* track : te::getAudioTracks (e))
-            for (auto* plugin : track->pluginList)
-                if (dynamic_cast<DrumSampler*> (plugin) != nullptr && plugin->isEnabled())
-                    tail = juce::jmax (tail, plugin->getTailLength());
+        tail = juce::jmax (tail, drumsRingUntil (e) - e.getLength().inSeconds());
 
     if (s.range.has_value())
         base.time = tracktion::TimeRange (tracktion::TimePosition::fromSeconds (s.range->getStart()),
