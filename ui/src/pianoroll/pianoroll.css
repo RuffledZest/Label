@@ -287,6 +287,27 @@
   z-index: 1;
 }
 
+/* The step grid: every other beat a little lighter, to count the steps by. */
+.pr-grid[data-steps] {
+  cursor: pointer;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.09) 1px, transparent 1px),
+    linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(to right, rgb(255 255 255 / 0.025) 50%, transparent 50%);
+  background-size:
+    var(--beat) 100%,
+    var(--step) 100%,
+    100% var(--row),
+    calc(2 * var(--beat)) 100%;
+  /* On the song's beats, wherever the clip starts. */
+  background-position: var(--from) 0, var(--from) 0, 0 0, var(--from) 0;
+}
+
+.pr-grid[data-steps] .pr-note {
+  cursor: pointer;
+}
+
 /* ── Velocity lane ───────────────────────────────────── */
 
 .pr-velocity {

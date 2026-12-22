@@ -10,6 +10,13 @@ export const editors: Readonly<Record<string, string>> = {
   "Breathy": "息多め",
   "Piano roll: {clip} on {track}": "ピアノロール: {track}の{clip}",
   "Tool": "ツール",
+  "Steps": "ステップ",
+  "Steps: click a drum's steps on and off": "ステップ: クリックでドラムのステップをオン/オフ",
+  "Step size": "ステップの長さ",
+  "Step {size}": "ステップ {size}",
+  "{size} triplet": "{size} 三連",
+  "Click a step on or off · drag along a row for several · drag a hit up or down for its loudness · Ctrl/Shift-drag to select":
+    "クリックでステップをオン/オフ · 横にドラッグで続けて入力 · 音を上下にドラッグで強さ · Ctrl/Shift+ドラッグで選択",
   "Notes": "音符",
   "Notes: add, move and resize notes": "音符: 追加、移動、長さの変更",
   "Pitch": "ピッチ",
