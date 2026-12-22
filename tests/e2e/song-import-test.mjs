@@ -2,8 +2,8 @@
 // file imported through File → Import (project.import with paths, as a drop does). The UST brings
 // its tempo change and finds its voice; the import is one undo step; it sings. A USTX into a song
 // that already has clips keeps the song's tempo and says so, and finds its singer by name. A MIDI
-// file with a 6/8 signature gives a vocal track (lyrics), an instrument track, and leaves the drums
-// out with a warning; exported again as MIDI (File → Export MIDI), it reads back the same. The voice
+// file with a 6/8 signature gives a vocal track (lyrics), an instrument track and a Drums track
+// (channel 10); exported again as MIDI (File → Export MIDI), it reads back the same. The voice
 // is the synthetic test voicebank. Label never ships voices.
 // Usage: node song-import-test.mjs   (app running with the DevTools port; test voicebank in .work/voice)
 import fs from "node:fs";
@@ -136,9 +136,10 @@ fs.writeFileSync(midi, Buffer.concat([
 ]));
 await app.send({ type: "project.new", discardChanges: true });
 r = await app.send({ type: "project.import", paths: [midi] });
-check("a MIDI file imports: the lyric track and the bass", r.ok && r.trackIds?.length === 2, JSON.stringify(r));
-check("the drums are left out, with a warning", (r.warnings ?? []).join().includes("drum track"), JSON.stringify(r.warnings));
+check("a MIDI file imports: the lyric track, the bass and the drums", r.ok && r.trackIds?.length === 3 && !r.warnings?.length, JSON.stringify(r));
 s = await state();
+const kits = () => s.tracks.map((t) => t.plugins[0]?.type === "labelDrums").join();
+check("channel 10 plays the drum kit", s.tracks[2]?.name === "Drums" && kits() === "false,false,true", kits());
 check("an empty song takes the file's time signature", JSON.stringify(s.timeSignature) === "[6,8]", JSON.stringify(s.timeSignature));
 const lead = s.tracks.find((t) => t.name === "Lead"), bass = s.tracks.find((t) => t.name === "Bass");
 check("lyrics make a vocal track; no lyrics an instrument", lead?.kind === "vocal" && bass?.kind === "instrument", `${lead?.kind} ${bass?.kind}`);
@@ -161,7 +162,7 @@ r = await app.send({ type: "project.import", paths: [exported] });
 s = await state();
 const again = s.tracks.find((t) => t.name === "Lead");
 check("and imports again the same: tracks, 6/8, notes and lyrics",
-  r.ok && s.tracks.map((t) => `${t.name}/${t.kind}`).join() === "Lead/vocal,Bass/instrument" && JSON.stringify(s.timeSignature) === "[6,8]"
+  r.ok && s.tracks.map((t) => `${t.name}/${t.kind}`).join() === "Lead/vocal,Bass/instrument,Drums/instrument" && kits() === "false,false,true" && JSON.stringify(s.timeSignature) === "[6,8]"
   && JSON.stringify(again?.clips[0]?.notes.map((n) => [n.start, n.pitch, n.lyric])) === JSON.stringify([[0, 64, "sa"], [2, 66, "ku"]]),
   JSON.stringify({ tracks: s.tracks.map((t) => [t.name, t.kind, t.clips[0]?.notes.map((n) => [n.start, n.pitch, n.lyric])]), sig: s.timeSignature }));
 await app.send({ type: "project.new", discardChanges: true });
