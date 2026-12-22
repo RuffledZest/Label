@@ -95,9 +95,9 @@ namespace
               arguments ({ { "numerator", integer ("Beats per bar, 1-32.") }, { "denominator", integer ("The beat's note value: 2, 4, 8 or 16.") } },
                          { "numerator", "denominator" }) },
             { "add_track",
-              "Adds a track. An instrument track plays MIDI clips with a built-in synth preset; a vocal track sings MIDI clips with lyrics in the voice the user last chose; a bus takes sends from other tracks. Returns its id.",
+              "Adds a track. An instrument track plays MIDI clips with a built-in sound; a vocal track sings MIDI clips with lyrics in the voice the user last chose; a bus takes sends from other tracks. Returns its id.",
               arguments ({ { "kind", oneOf ("What the track is.", { "instrument", "vocal", "bus" }) },
-                           { "preset", oneOf ("Instrument tracks: the synth sound.", { "keys", "bass", "lead", "pad" }) },
+                           { "preset", oneOf ("Instrument tracks: the sound. drums is a drum kit, one drum per note.", { "keys", "bass", "lead", "pad", "drums" }) },
                            { "name", text ("A name for the track.") } },
                          { "kind" }) },
             { "rename_track", "Renames a track.",
@@ -521,8 +521,11 @@ juce::String guidance()
         "- Positions and lengths are in beats from the start of the song (beat 0 is the first beat); "
         "beats_per_bar comes from the time signature. Notes are in beats from their clip's start; pitch is "
         "the MIDI note number (60 = middle C).\n"
-        "- Instrument tracks play built-in synth presets (keys, bass, lead, pad). There is no drum "
-        "instrument yet: say so if asked for drums. Keep each part in its register: bass lines E1-G3 "
+        "- Instrument tracks play a built-in sound: keys, bass, lead, pad or drums. On a drums track each "
+        "pitch is one drum: 36 kick, 37 rim, 38 snare, 39 clap, 40 tight snare, 42 closed hi-hat, 44 pedal "
+        "hi-hat, 46 open hi-hat (the other two stop it), 41, 43, 45, 47, 48 and 50 toms from low to high, 49 "
+        "crash, 51 ride; no other pitch sounds. Drum hits play to their end whatever the note's length, so "
+        "short notes (0.25 beats) do. Accent with velocity. Keep each other part in its register: bass lines E1-G3 "
         "(MIDI 28-55, roots mostly E1-C3, octave jumps included), keys and pads C3-C6, leads C4-C6.\n"
         "- Vocal tracks sing their notes' lyrics: one syllable per note (Japanese in kana or romaji, "
         "English as words; \"+\" holds the previous sound). Keep sung melodies in a singable range, "
