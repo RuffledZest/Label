@@ -564,7 +564,8 @@ TEST_CASE ("a drum kit's files go with a preset and a track template, and into t
     CHECK (templates::deleteTrack (name));
     CHECK_FALSE (folder.exists());
     CHECK_FALSE (trackSamples.exists());
-=======
+}
+
 TEST_CASE ("the Drums instrument: a last hit tuned down rings to its end in an export")
 {
     DrumSong s ({ { 49, 3.9, 0.05 } }, 4.0); // a crash just before the end, 2 s

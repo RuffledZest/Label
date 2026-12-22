@@ -45,7 +45,8 @@ Pads padsFrom (const juce::String& property)
     if (property.isEmpty())
         return pads;
 
-    if (const auto* list = juce::JSON::parse (property).getArray())
+    const auto parsed = juce::JSON::parse (property); // the list belongs to it
+    if (const auto* list = parsed.getArray())
         for (const auto& p : *list)
         {
             const auto index = (int) p["note"] - firstNote;
