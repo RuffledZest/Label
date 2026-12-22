@@ -25,6 +25,9 @@ import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type 
 import { Menu, type MenuItem } from "../components/Menu";
 import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quantizeNotes, splitNotes, type Edited, type NoteClip } from "./noteEdits";
 import { cellAt, cellOf, cellStart, changeLoudness, clearSteps, fillSteps, hitsIn, repeatSteps, STEP_SIZES, stepBeats, type StepSize } from "./steps";
+import { ghostNotes, ghostPath } from "./ghosts";
+import { hasKey, stepInKey, stepsOfDrag } from "./songKey";
+import { CHROMATIC, inScale, KEY_NAMES, nearestInScale, SCALE_KINDS, scaleOfKey, type Scale } from "../pitch/pitch";
 import "./pianoroll.css";
 import "../vocal/vocal.css";
 
@@ -73,6 +76,9 @@ export type PartEditorProps = {
   /** The track's clips, for the Lyric sheet's lines across them (without: this clip only). */
   songClips?: MidiClipState[];
   onOpenClip?: (clipId: string) => void;
+  /** The song's key, and its tracks for their notes behind this clip's (without: neither, as in the plugin). */
+  songKey?: ProjectState["key"];
+  songTracks?: TrackState[];
   /** The voices the song sings with, for the clip's voice menu (without: no menu, as in the plugin). */
   voices?: (UtauVoice | DiffSingerVoice)[];
 };
@@ -86,7 +92,8 @@ const EDGE = 6;            // px grab zone for resizing a note
 const MIN_LENGTH = 1 / 16; // beats
 const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const isBlack = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
-const BLACK_ROWS = Array.from({ length: 128 }, (_, p) => p).filter(isBlack);
+const ROWS = Array.from({ length: 128 }, (_, p) => p);
+const BLACK_ROWS = ROWS.filter(isBlack);
 const noteName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 
 type Drag =
@@ -123,6 +130,9 @@ let instrumentLaneChoice: "velocity" | ControllerKey = "velocity";
 let noteClipboard: { clip: NoteClip; clipId: string; end: number } | null = null;
 /** Quantize's strength and swing (0..1), kept while Label runs: the defaults snap fully, straight. */
 let quantizeChoice = { strength: 1, swing: 0 };
+/** Whether notes stay in the song's key, and other clips' notes show: kept while Label runs. */
+let keepInKeyChoice = false;
+let othersChoice = false;
 const STRENGTHS = [1, 0.75, 0.5, 0.25];
 const SWINGS = [0, 0.25, 0.5, 0.75, 1];
 const percent = (x: number) => `${Math.round(x * 100)}%`;
@@ -155,11 +165,11 @@ export function PianoRoll(props: Props) {
     meters={project.timeSignatures}
     onClose={onClose} onNotice={onNotice} expanded={props.expanded} onToggleExpanded={props.onToggleExpanded}
     songClips={found.track.clips.filter((c): c is MidiClipState => c.kind === "midi")} onOpenClip={props.onOpenClip}
-    voices={voices} />;
+    voices={voices} songKey={project.key} songTracks={project.tracks} />;
 }
 
 /** The note editor (the Vocal Editor on vocal tracks) for one clip or part. */
-export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices }: PartEditorProps) {
+export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices, songKey, songTracks }: PartEditorProps) {
   const plugin = host?.kind === "plugin";
   const scroller = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState<Note[]>(clip.notes);
@@ -226,6 +236,34 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
 
   /** The steps, on the song's beats wherever the clip starts. */
   const grid = useMemo(() => ({ step, origin: firstBeat }), [step, firstBeat]);
+  // ---- The song's key, and what the other clips play -------------------------
+  const scale = scaleOfKey(pads ? null : songKey);
+  const [keepInKey, setKeepInKeyState] = useState(keepInKeyChoice);
+  const inKey = keepInKey && hasKey(scale);
+  const setKeepInKey = (value: boolean) => {
+    keepInKeyChoice = value;
+    setKeepInKeyState(value);
+  };
+  const setKey = (next: Scale) =>
+    void send(hasKey(next) ? { type: "song.setKey", root: next.root, scale: next.name } : { type: "song.setKey", scale: "Chromatic" }).then((r) => !r.ok && onNotice(r.error));
+  const keyMenu: MenuItem[] = [
+    { label: t("Chromatic"), checked: !hasKey(scale), onSelect: () => setKey(CHROMATIC) },
+    ...SCALE_KINDS.map((k) => ({ label: t(k.name), checked: scale.name === k.name, onSelect: () => setKey({ name: k.name, root: scale.root, steps: k.steps }) })),
+    { separator: true },
+    ...KEY_NAMES.map((name, root) => ({ label: name, checked: hasKey(scale) && scale.root === root, disabled: !hasKey(scale), onSelect: () => setKey({ ...scale, root }) })),
+    { separator: true },
+    { label: t("Keep Notes in Key"), checked: inKey, disabled: !hasKey(scale), onSelect: () => setKeepInKey(!keepInKey) },
+  ];
+  const [othersShown, setOthersShownState] = useState(othersChoice);
+  const setOthersShown = (value: boolean) => {
+    othersChoice = value;
+    setOthersShownState(value);
+  };
+  const ghosts = useMemo(
+    () => (othersShown && songTracks && !pads ? ghostNotes(songTracks, clip.id, song, firstBeat, 0, contentBeats) : []),
+    [othersShown, songTracks, !pads, clip.id, song, firstBeat, contentBeats],
+  );
+
   /** Where a note is drawn, in beats. The step grid shows a hit in its step, all of it, however short
       its note is or how early or late it was played: what is seen there is what a click takes. */
   const placeOf = (n: Note) => (steps ? { start: cellStart(cellOf(n.start, grid), grid), length: step } : n);
@@ -594,7 +632,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         handled();
         const by = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 12 : 1);
-        const next = notes.map((n, i) => (selected.has(i) ? { ...n, pitch: Math.max(0, Math.min(127, n.pitch + by)) } : n));
+        const moved = (pitch: number) => (inKey && !e.shiftKey ? stepInKey(scale, pitch, by) : Math.max(0, Math.min(127, pitch + by)));
+        const next = notes.map((n, i) => (selected.has(i) ? { ...n, pitch: moved(n.pitch) } : n));
         audition(next[sel[0]].pitch, 100, next[sel[0]].lyric);
         commit(next, "Transpose");
       }
@@ -638,7 +677,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
 
     if (index < 0) {
       // Empty space: add a note (last used length), then dragging right sets its length.
-      const { beat, pitch } = pointToNote(e);
+      const { beat, pitch: row } = pointToNote(e);
+      const pitch = inKey ? Math.max(0, Math.min(127, nearestInScale(scale, row))) : row;
       const start = e.altKey ? Math.max(0, beat) : Math.floor(beat / step) * step;
       const note: Note = { pitch, start, length: lastLength.current, velocity: 100, ...(vocal ? { lyric: "a" } : {}) };
       const next = [...notes, note];
@@ -682,9 +722,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       const dPitch = -Math.round((e.clientY - d.y0) / ROW);
       const lead = d.origin[d.indices[0]];
       const shift = snapBeat(lead.start + dBeats, free) - lead.start;
+      // Along the key, each by as many of its notes: a chord stays one of the key's.
+      const keySteps = inKey ? stepsOfDrag(scale, lead.pitch, dPitch) : 0;
+      const moved = (pitch: number) => (inKey ? stepInKey(scale, pitch, keySteps) : Math.max(0, Math.min(127, pitch + dPitch)));
       return d.origin.map((n, i) =>
         d.indices.includes(i)
-          ? { ...n, start: Math.max(0, n.start + shift), pitch: Math.max(0, Math.min(127, n.pitch + dPitch)) }
+          ? { ...n, start: Math.max(0, n.start + shift), pitch: moved(n.pitch) }
           : n,
       );
     }
@@ -915,6 +958,16 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         ) : (
           <span className="piano-roll-grid" title={t("Snap grid (zoom with Ctrl+scroll to change it)")}>{t("Grid {grid}", { grid: stepName })}</span>
         )}
+        {songTracks && !pads && (
+          <>
+            <Menu label={hasKey(scale) ? t("Key: {key}", { key: `${KEY_NAMES[scale.root]} ${t(scale.name)}` }) : t("Key")} buttonClassName="text-button" items={keyMenu}
+              buttonContent={<>{hasKey(scale) ? `${KEY_NAMES[scale.root]} ${t(scale.name)}` : t("Key")}<span aria-hidden="true"> ▾</span></>} />
+            <button type="button" className="text-button" aria-pressed={othersShown} onClick={() => setOthersShown(!othersShown)}
+              title={t("Show the notes other clips play at the same time, behind this one's")}>
+              {t("Other notes")}
+            </button>
+          </>
+        )}
         {vocal && voices && (
           <ClipVoiceMenu clip={clip} trackVoice={track.vocal?.voice ?? null} voices={voices} onNotice={onNotice} />
         )}
@@ -1059,15 +1112,22 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
               setNotes(clip.notes);
             }}
           >
-            {BLACK_ROWS.map((pitch) => (
+            {/* With a key, the rows outside it are the dark ones, and its root's are tinted. */}
+            {(hasKey(scale) ? ROWS.filter((p) => !inScale(scale, p)) : BLACK_ROWS).map((pitch) => (
               <div key={pitch} className="pr-black-row" style={{ top: (127 - pitch) * ROW }} />
             ))}
+            {hasKey(scale) && ROWS.filter((p) => p % 12 === scale.root).map((pitch) => <div key={pitch} className="pr-root-row" style={{ top: (127 - pitch) * ROW }} />)}
             {bars.map((b) => (
               <div key={b.bar} className="pr-bar-line" style={{ transform: `translateX(${b.beat * pxPerBeat}px)` }} />
             ))}
             <div className="pr-outside" style={{ width: regionStart * pxPerBeat }} />
             {!plugin && <div className="pr-outside" style={{ left: regionEnd * pxPerBeat, right: 0 }} />}
             {!plugin && <div className="pr-end-line" style={{ transform: `translateX(${regionEnd * pxPerBeat}px)` }} />}
+            {ghosts.length > 0 && (
+              <svg className="pr-ghosts" width={width} height={height} aria-hidden="true">
+                {ghosts.map((g) => <path key={g.colour} d={ghostPath(g.notes, pxPerBeat, ROW)} fill={g.colour} />)}
+              </svg>
+            )}
             {box && (
               <div
                 className="pr-box"

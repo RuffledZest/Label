@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 // Piano roll: open by double-click, draw notes, move, resize, velocity, delete, undo, render.
 // Usage: node pianoroll-test.mjs   (expects the app already running with the DevTools port)
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 void fileURLToPath; void path;
 const app = await connect();
@@ -121,6 +121,63 @@ check("Ctrl+scroll in the piano roll zooms about the pointer", gridBox !== null 
 await key("Escape", "Escape", 27);
 await key("Escape", "Escape", 27);
 check("Escape closes the piano roll", (await rect(".piano-roll")) === null);
+
+// ---- The song's key, and other clips' notes ----------------------------------------------------------
+await app.send({ type: "project.new", discardChanges: true });
+const bass = await app.send({ type: "track.add", kind: "instrument", preset: "bass" });
+const keys = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+const low = await app.send({ type: "clip.addMidi", trackId: bass.id, start: 0, length: 8 });
+await app.send({ type: "clip.setNotes", id: low.id, notes: [{ pitch: 57, start: 0, length: 2, velocity: 100 }, { pitch: 62, start: 4, length: 2, velocity: 100 }] });
+const part = await app.send({ type: "clip.addMidi", trackId: keys.id, start: 0, length: 8 });
+await app.send({ type: "clip.setNotes", id: part.id, notes: [{ pitch: 60, start: 1, length: 1, velocity: 100 }, { pitch: 64, start: 1, length: 1, velocity: 100 }, { pitch: 67, start: 1, length: 1, velocity: 100 }] });
+const pitches = async () => (await state()).tracks[1].clips[0].notes.map((n) => n.pitch).join();
+let partBox = null;
+for (let i = 0; i < 50 && !partBox; i++) {
+  await sleep(100);
+  partBox = await rect(`[data-clip-id="${part.id}"]`);
+}
+await click(partBox.left + 60, partBox.top + 40, 2);
+await sleep(400);
+const button = (text) => app.evaluate(`JSON.stringify([...document.querySelectorAll(".piano-roll-bar button, .menu-list .menu-item")].find((b) => (b.querySelector(".menu-label") ?? b).textContent.replace("▾", "").trim() === ${JSON.stringify(text)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+const press = async (text) => {
+  const b = await button(text);
+  if (!b) throw new Error(`Nothing named ${text}`);
+  await click(b.left + b.width / 2, b.top + b.height / 2);
+};
+await press("Key");
+await press("Minor");
+s = await state();
+check("the Key menu sets the song's key", s.key?.scale === "Minor" && s.key.root === 0, JSON.stringify(s.key));
+await press("C Minor");
+await press("A");
+s = await state();
+check("...and its root", s.key?.root === 9, JSON.stringify(s.key));
+check("rows outside it are dark, the root's are tinted", await app.evaluate(`document.querySelectorAll(".pr-black-row").length === 128 - Array.from({ length: 128 }, (_, p) => p).filter((p) => [0, 2, 3, 5, 7, 8, 10].includes((p + 3) % 12)).length && document.querySelectorAll(".pr-root-row").length === 10`),
+  await app.evaluate(`document.querySelectorAll(".pr-black-row").length + " " + document.querySelectorAll(".pr-root-row").length`));
+await press("A Minor");
+await press("Keep Notes in Key");
+await key("a", "KeyA", 65, 2);
+await key("ArrowUp", "ArrowUp", 38);
+check("an arrow key moves a chord along the key", (await pitches()) === "62,65,69", await pitches());
+await app.send({ type: "edit.undo" });
+await sleep(200);
+const g2 = await rect(".pr-grid");
+const px2 = await app.evaluate(`parseFloat(getComputedStyle(document.querySelector('.pr-grid')).getPropertyValue('--beat'))`);
+await key("Escape", "Escape", 27);
+await click(g2.left + 3 * px2 + 2, g2.top + (127 - 61) * 14 + 7);
+check("a note put on a row outside it goes to the nearest one in it", (await pitches()) === "60,64,67,60", await pitches());
+await app.send({ type: "edit.undo" });
+await press("Other notes");
+const ghostly = await app.evaluate(`document.querySelector(".pr-ghosts path")?.getAttribute("d") ?? ""`);
+check("the bass's notes show behind, where they play", ghostly.split("M").length === 3 && ghostly.startsWith(`M0.0 ${(127 - 57) * 14 + 1}h`), ghostly);
+await shot(app, "piano-key");
+// As they were: both are kept while Label runs.
+await press("Other notes");
+await press("A Minor");
+await press("Keep Notes in Key");
+await key("Escape", "Escape", 27);
+await key("Escape", "Escape", 27);
+await app.send({ type: "project.new", discardChanges: true });
 
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();

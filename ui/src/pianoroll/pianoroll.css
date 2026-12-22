@@ -260,6 +260,24 @@
   pointer-events: none;
 }
 
+/* The key's root: where its octaves begin. */
+.pr-root-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 14px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+
+/* What other clips play here, in their tracks' colours: read, never mistaken for this clip's. */
+.pr-ghosts {
+  position: absolute;
+  inset: 0;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
 .pr-outside {
   position: absolute;
   top: 0;
