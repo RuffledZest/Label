@@ -7,12 +7,24 @@ import { applyMove, neighbourMove, type Placed } from "../../ui/src/arrange/trac
 const track = (id: string, parent: string | null = null): Placed => ({ id, kind: "instrument", parent });
 const folder = (id: string, collapsed = false): Placed => ({ id, kind: "folder", parent: null, collapsed });
 const bus = (id: string): Placed => ({ id, kind: "bus", parent: null });
-/** The order as ids, a folder's tracks in brackets: "a f[b] c". */
-const layout = (all: Placed[]) =>
-  all
-    .filter((t) => !t.parent)
-    .map((t) => (t.kind === "folder" ? `${t.id}[${all.filter((c) => c.parent === t.id).map((c) => c.id).join(" ")}]` : t.id))
-    .join(" ");
+/** The order as ids, a folder's tracks in brackets right after it: "a f[b] c". A folder's track
+    that isn't next to its folder shows outside the brackets, so a folder that left its tracks
+    behind reads differently. */
+const layout = (all: Placed[]) => {
+  let out = "";
+  let open: string | null = null;
+  for (const t of all) {
+    if (open && t.parent !== open) {
+      out += "]";
+      open = null;
+    }
+    if (t.kind === "folder") {
+      out += `${out ? " " : ""}${t.id}[`;
+      open = t.id;
+    } else out += `${out && !out.endsWith("[") ? " " : ""}${t.id}`;
+  }
+  return open ? out + "]" : out;
+};
 const press = (all: Placed[], id: string, direction: -1 | 1) => {
   const move = neighbourMove(all, id, direction);
   return move ? applyMove(all, id, move) : all;
@@ -39,8 +51,9 @@ test("a folder's last track steps out below it, even when another folder follows
   assert.equal(layout(press(press(s, "a", 1), "a", 1)), "f[] g[a b]");
 });
 
-test("a track below a collapsed folder steps over it, not into it", () => {
-  const s = [track("a"), folder("f", true), track("b", "f"), track("c")];
-  assert.equal(layout(press(s, "c", -1)), "a c f[b]");
-  assert.equal(layout(press(s, "a", 1)), "f[b] a c");
+test("a bus steps over a collapsed folder too, and its hidden tracks go with the folder", () => {
+  const s = [bus("reverb"), folder("f", true), track("a", "f"), track("b", "f"), track("c")];
+  const moved = press(s, "reverb", 1);
+  assert.equal(layout(moved), "f[a b] reverb c");
+  assert.deepEqual(moved.map((t) => t.id), ["f", "a", "b", "reverb", "c"]);
 });
