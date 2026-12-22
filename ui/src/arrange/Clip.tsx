@@ -11,6 +11,9 @@ import { sourceAtClipX, WarpMarkers, WarpOffers } from "./WarpMarkers";
 import { movedPoints, warpPoints, warpSpans } from "./warp";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
+import type { MenuItem } from "../components/Menu";
+import { openContextMenu } from "../components/ContextMenu";
+import { RenameField } from "./RenameField";
 
 /** What a drag would do if released now. */
 export type ClipEdit = {
@@ -56,6 +59,8 @@ type Props = {
   onOpen?: (id: string) => void;
   /** A message for the status line (an audio clip's menu: Normalize's result, or why it failed). */
   onNotice?: (message: string) => void;
+  /** The right-click menu's items for the selection, `own` being this clip's. */
+  menuItems?: (id: string, own: { rename: () => void; tools: MenuItem[] }) => MenuItem[];
 };
 
 /** What a drag does: move the clip, trim an edge, slip its content inside it (Ctrl+Alt), or stretch
@@ -97,6 +102,9 @@ export function Clip(props: Props) {
   // A loop-recorded MIDI clip: its takes (one of them plays).
   const midiTakes = clip.kind === "midi" && clip.takes ? { ...clip, takes: clip.takes } : null;
   const drag = useRef<Drag | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  // An audio clip's own menu items (Normalize, Reverse…), kept here by ClipAudioTools.
+  const tools = useRef<MenuItem[]>([]);
   // A warp marker being dragged (the waveform follows it).
   const [warpDrag, setWarpDrag] = useState<{ index: number; at: number } | null>(null);
 
@@ -294,6 +302,13 @@ export function Clip(props: Props) {
       data-reversed={audio?.reversed ?? false}
       style={{ transform: `translate(${left}px, ${laneShift}px)`, width, "--clip-colour": colour } as React.CSSProperties}
       aria-label={label}
+      onContextMenu={(e) => {
+        // On the clip itself: its dialogs and menus are portals, but React passes their events up.
+        if (!props.menuItems || !e.currentTarget.contains(e.target as Node)) return;
+        // The menu is about what's selected: a clip outside the selection becomes it.
+        if (!selected) props.onPress(clip.id, false);
+        openContextMenu(e, label, props.menuItems(clip.id, { rename: () => setRenaming(true), tools: audio && width > EDGE_PX * 4 ? tools.current : [] }));
+      }}
       onPointerDown={(e) => {
         if (fromDialog(e)) {
           // The dialog's own: no selection, no drag, no pointer capture (its buttons would miss their clicks).
@@ -379,7 +394,20 @@ export function Clip(props: Props) {
             <path d="M2 3.5h8M2 6h8M2 8.5h5" />
           </svg>
         )}
-        {clip.name}
+        {renaming ? (
+          <RenameField
+            initial={clip.name}
+            label={t("Clip name")}
+            className="clip-rename"
+            onDone={(name) => {
+              setRenaming(false);
+              if (name === null || !name.trim() || name.trim() === clip.name) return;
+              void send({ type: "clip.rename", id: clip.id, name }).then((r) => !r.ok && props.onNotice?.(r.error));
+            }}
+          />
+        ) : (
+          clip.name
+        )}
         {folder && <span className="clip-takes"> · {folder.takes.length} takes</span>}
         {/* A vocal clip sung by its own voice, not its track's. */}
         {clip.kind === "midi" && clip.voice && (
@@ -394,7 +422,7 @@ export function Clip(props: Props) {
         <canvas ref={canvasRef} className="clip-wave" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
       )}
       {audio && width > EDGE_PX * 4 && (
-        <ClipAudioTools clip={audio} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} onEditPitch={props.onOpen} />
+        <ClipAudioTools clip={audio} toolsRef={tools} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} onEditPitch={props.onOpen} />
       )}
       {/* The hits in a selected clip's audio, offered as markers (not while one is dragged). */}
       {audio && selected && audio.followTempo && !audio.reversed && !audio.missing && !warpDrag && width > EDGE_PX * 4 && (

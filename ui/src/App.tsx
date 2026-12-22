@@ -20,6 +20,7 @@ import { Mixer } from "./mixer/Mixer";
 import { EffectsPanel } from "./effects/EffectsPanel";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { requestZoom } from "./arrange/zoom";
+import { ContextMenuHost } from "./components/ContextMenu";
 import { chordOf, commandById, keysFor, resolve, type AppCommandId, type KeyOverrides } from "./keys/keymap";
 import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
@@ -222,6 +223,8 @@ export function App() {
         onOpenSong={actions.open}
         onDropItem={(item, at) => void addItem(item, at)}
         onStartFromTemplate={actions.startFromTemplate}
+        actions={actions}
+        keyOf={(id) => keysFor(id, keyBindings.overrides)[0] ?? ""}
         onOpenEditor={(id) => {
           setSelection([id]);
           setMixerOpen(false);
@@ -365,6 +368,7 @@ export function App() {
       {termsPath && <VoiceTermsDialog path={termsPath} onClose={closeTerms} onNotice={setNotice} />}
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
 
+      <ContextMenuHost />
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>
   );

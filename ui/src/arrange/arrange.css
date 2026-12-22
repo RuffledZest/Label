@@ -1672,6 +1672,20 @@
   visibility: hidden;
 }
 
+.clip-rename {
+  width: 12rem;
+  max-width: 100%;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  user-select: text;
+  outline: none;
+  pointer-events: auto; /* the name around it lets presses through to the clip */
+}
+
 .clip-gain-input {
   width: 3.5rem;
   height: 15px;

@@ -234,6 +234,8 @@ export type Command =
   | { type: "clip.keepTake"; id: Id }
   | { type: "track.delete"; id: Id }
   | { type: "track.rename"; id: Id; name: string }
+  /** A copy right below it: clips, takes, sounds, mix, sends and automation. One undo step. */
+  | { type: "track.duplicate"; id: Id }
   | { type: "track.setMute"; id: Id; on: boolean }
   | { type: "track.setSolo"; id: Id; on: boolean }
   // Recording (audio tracks)
@@ -337,6 +339,8 @@ export type Command =
   | { type: "clip.split"; id: Id; time: number }
   /** Audio clips: the user's fades (seconds) and curves; what's left out stays. One undo step. */
   | { type: "clip.setFades"; id: Id; fadeIn?: number; fadeOut?: number; fadeInCurve?: FadeCurve; fadeOutCurve?: FadeCurve; action?: string }
+  /** Any kind of clip, or a take folder. An empty name is refused. */
+  | { type: "clip.rename"; id: Id; name: string }
   | { type: "clip.setGain"; id: Id; gainDb: number }
   /** Sets the clip's gain so its loudest sample reaches peakDb (default: the Editing setting). */
   | { type: "clip.normalize"; id: Id; peakDb?: number }
@@ -1076,6 +1080,7 @@ export type Replies = {
   "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };
+  "track.duplicate": { id: Id };
   "plugin.state": { state: LabelVocalState };
   "ai.settings": { settings: AiSettings };
   "ai.setSettings": { settings: AiSettings };

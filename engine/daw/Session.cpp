@@ -21,6 +21,7 @@
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
+#include "daw/TrackCopy.h"
 #include "daw/TrackOrder.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
@@ -3436,6 +3437,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             edit.deleteTrack (track);
             return reply (ok());
         }
+        // A copy right below it, with its clips, sounds, mix and automation (daw/TrackCopy).
+        if (type == "track.duplicate")
+        {
+            // Refused before the undo step starts.
+            if (sends::isBus (*track))
+                return reply (fail ("A bus can't be duplicated (each bus has its own number in the song)."));
+
+            beginEdit ("Duplicate Track");
+            juce::String error;
+            auto* copy = trackcopy::duplicate (*track, error);
+            return reply (copy != nullptr ? ok ({ { "id", idOf (*copy) } }) : fail (error));
+        }
+
         if (type == "track.rename")      { beginEdit ("Rename Track"); track->setName (c["name"].toString().trim().substring (0, 100)); return reply (ok()); }
 
         // Track order and colour (arranging step 4). "before": the track it goes in front of, or
@@ -4019,6 +4033,30 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             takes::store (*owner, right, &undo());
             return reply (ok ({ { "id", right.id } }));
         }
+    }
+
+    if (type == "clip.rename")
+    {
+        const auto name = c["name"].toString().trim().substring (0, 100);
+        if (name.isEmpty())
+            return reply (fail ("Give the clip a name."));
+
+        te::AudioTrack* owner = nullptr;
+        if (auto folder = takes::findFolder (edit, c["id"].toString(), &owner))
+        {
+            beginEdit ("Rename Clip");
+            folder->name = name;
+            takes::store (*owner, *folder, &undo());
+            return reply (ok());
+        }
+
+        auto* clip = findClip (c["id"]);
+        if (clip == nullptr)
+            return reply (fail ("That clip no longer exists."));
+
+        beginEdit ("Rename Clip");
+        clip->setName (name);
+        return reply (ok());
     }
 
     // ---- Takes and comping -------------------------------------------------
