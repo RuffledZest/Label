@@ -1,5 +1,6 @@
 import { Dialog } from "../components/Dialog";
-import { shortcutGroups } from "./shortcuts";
+import { t } from "../i18n/i18n";
+import { isGesture, shortcutGroups } from "./shortcuts";
 import type { KeyOverrides } from "../keys/keymap";
 import "./help.css";
 
@@ -7,26 +8,26 @@ import "./help.css";
 export function ShortcutsDialog({ keys, onClose, onEdit }: { keys: KeyOverrides; onClose: () => void; onEdit: () => void }) {
   return (
     <Dialog
-      title="Keyboard shortcuts"
+      title={t("Keyboard shortcuts")}
       className="shortcuts-dialog"
       actions={[
-        { label: "Change Shortcuts…", onClick: onEdit },
-        { label: "Close", kind: "primary", onClick: onClose },
+        { label: t("Change Shortcuts…"), onClick: onEdit },
+        { label: t("Close"), kind: "primary", onClick: onClose },
       ]}
       onCancel={onClose}
     >
-      <div className="shortcuts-scroll" tabIndex={0} aria-label="Shortcuts">
+      <div className="shortcuts-scroll" tabIndex={0} aria-label={t("Shortcuts")}>
       <div className="shortcuts">
         {shortcutGroups(keys).map((group, g) => (
           <section key={group.title} className="shortcut-group" aria-labelledby={`shortcut-group-${g}`}>
-            <h3 id={`shortcut-group-${g}`}>{group.title}</h3>
+            <h3 id={`shortcut-group-${g}`}>{t(group.title)}</h3>
             <dl>
               {group.items.map((s) => (
                 <div key={s.keys + s.what} className="shortcut">
                   <dt>
                     <Keys text={s.keys} />
                   </dt>
-                  <dd>{s.what}</dd>
+                  <dd>{t(s.what)}</dd>
                 </div>
               ))}
             </dl>
@@ -41,13 +42,12 @@ export function ShortcutsDialog({ keys, onClose, onEdit }: { keys: KeyOverrides;
 /** "Ctrl+Shift+S / Ctrl+Y": each key in a <kbd>, the joining words as plain text. Mouse actions
     ("Double-click a note") stay plain text. */
 function Keys({ text }: { text: string }) {
-  const looksLikeKeys = !/[a-z]{3,}/.test(text.replace(/Ctrl|Shift|Alt|Space|Home|Enter|Escape|Delete/g, ""));
-  if (!looksLikeKeys) return <span className="shortcut-gesture">{text}</span>;
+  if (isGesture(text)) return <span className="shortcut-gesture">{t(text)}</span>;
   return (
     <>
       {text.split(" / ").map((alt, i) => (
         <span key={i}>
-          {i > 0 && <span className="shortcut-or"> or </span>}
+          {i > 0 && <span className="shortcut-or">{t(" or ")}</span>}
           {alt.split("+").map((k, j) => (
             <span key={j}>
               {j > 0 && "+"}

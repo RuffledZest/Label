@@ -280,6 +280,8 @@ export type Command =
   | { type: "plugin.reload"; id: Id }
   /** The "Run inside Label" switch (faster, no crash protection), for every copy of this plugin. */
   | { type: "plugin.setInside"; id: Id; inside: boolean }
+  /** The window's language (ui/src/i18n), kept with the app's settings and given to the page as it loads. */
+  | { type: "ui.setLanguage"; language: "en" | "ja" }
   // The browser panel: files to listen to and add (instruments and effects come from app.info and plugins.list)
   /** The folders it starts from, and the panel as it was left. */
   | { type: "browser.get" }

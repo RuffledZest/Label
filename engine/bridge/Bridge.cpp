@@ -9,6 +9,7 @@
 #include "daw/Effects.h"
 #include "daw/Instruments.h"
 #include "daw/Session.h"
+#include "daw/UiLanguage.h"
 
 namespace label
 {
@@ -53,6 +54,7 @@ void Bridge::setSession (Session* s)
 juce::WebBrowserComponent::Options Bridge::addTo (juce::WebBrowserComponent::Options options)
 {
     return options
+        .withInitialisationData ("language", uilanguage::get (daw.getSettings())) // read by ui/src/main.tsx
         .withNativeFunction ("label_invoke", [this] (const juce::Array<juce::var>& args, auto complete)
         {
             if (args.isEmpty())

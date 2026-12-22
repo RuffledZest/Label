@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { MidiDevices, MidiGrid, MidiRecordingMode } from "../bridge/protocol";
 
 /** Quantize on input, as the select lists it. */
@@ -33,7 +34,7 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
     setMeasuring(false);
     setLatency(
       reply.ok
-        ? `About ${Math.round(reply.totalMs)} ms on ${reply.track}: ${Math.round(reply.engineMs)} ms in Label (at most ${Math.round(reply.worstMs)}), ${Math.round(reply.outputMs)} ms in the audio device.`
+        ? t("About {total} ms on {track}: {engine} ms in Label (at most {worst}), {output} ms in the audio device.", { total: Math.round(reply.totalMs), track: reply.track, engine: Math.round(reply.engineMs), worst: Math.round(reply.worstMs), output: Math.round(reply.outputMs) })
         : reply.error,
     );
   };
@@ -98,15 +99,15 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
     } else onError(reply.error);
   };
 
-  if (followSelection === null) return <p className="settings-loading">Reading MIDI settings…</p>;
+  if (followSelection === null) return <p className="settings-loading">{t("Reading MIDI settings…")}</p>;
 
   return (
     <>
       <div className="settings-row settings-keyboards">
-        <span>Keyboards</span>
+        <span>{t("Keyboards")}</span>
         <div>
           {keyboards && keyboards.length > 0 ? (
-            <ul className="settings-keyboard-list" aria-label="MIDI keyboards">
+            <ul className="settings-keyboard-list" aria-label={t("MIDI keyboards")}>
               {keyboards.map((k) => (
                 <li key={k.id}>
                   <label className="settings-check-inline">
@@ -117,7 +118,7 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
               ))}
             </ul>
           ) : (
-            <span className="settings-keyboards-none">{keyboards ? "No MIDI keyboard connected." : "Looking…"}</span>
+            <span className="settings-keyboards-none">{keyboards ? t("No MIDI keyboard connected.") : t("Looking…")}</span>
           )}
           <button
             type="button"
@@ -125,78 +126,78 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
             disabled={lookingForKeyboards}
             onClick={lookForKeyboards}
           >
-            {lookingForKeyboards ? "Looking…" : "Look again"}
+            {lookingForKeyboards ? t("Looking…") : t("Look again")}
           </button>
         </div>
       </div>
-      <p className="settings-note">Every keyboard that's on plays the selected (or armed) tracks. Plugged one in? Look again.</p>
+      <p className="settings-note">{t("Every keyboard that's on plays the selected (or armed) tracks. Plugged one in? Look again.")}</p>
 
       <label className="settings-row settings-check">
-        <span>Selected track</span>
+        <span>{t("Selected track")}</span>
         <span>
           <input type="checkbox" checked={followSelection} onChange={(e) => changeMidi({ followSelection: e.target.checked })} />
-          Plays MIDI without arming
+          {t("Plays MIDI without arming")}
         </span>
       </label>
       <p className="settings-note">
         {followSelection
-          ? "The selected instrument or vocal track plays your MIDI keyboard and musical typing (Ctrl+K), and records with R. Armed tracks play too."
-          : "Only armed instrument and vocal tracks play your MIDI keyboard and musical typing (Ctrl+K)."}
+          ? t("The selected instrument or vocal track plays your MIDI keyboard and musical typing (Ctrl+K), and records with R. Armed tracks play too.")
+          : t("Only armed instrument and vocal tracks play your MIDI keyboard and musical typing (Ctrl+K).")}
       </p>
 
       <label className="settings-row">
-        <span>Over a clip</span>
+        <span>{t("Over a clip")}</span>
         <select value={recordingMode} onChange={(e) => changeMidi({ recording: e.target.value as MidiRecordingMode })}>
-          <option value="merge">Merge new notes in</option>
-          <option value="replace">Replace what was there</option>
+          <option value="merge">{t("Merge new notes in")}</option>
+          <option value="replace">{t("Replace what was there")}</option>
         </select>
       </label>
       <p className="settings-note">
         {recordingMode === "merge"
-          ? "Recording over a MIDI clip adds what you play to its notes."
-          : "Recording over a MIDI clip clears the stretch you record and puts what you play there."}
+          ? t("Recording over a MIDI clip adds what you play to its notes.")
+          : t("Recording over a MIDI clip clears the stretch you record and puts what you play there.")}
       </p>
 
       <label className="settings-row settings-check">
-        <span>Loop recording</span>
+        <span>{t("Loop recording")}</span>
         <span>
           <input type="checkbox" checked={loopTakes} onChange={(e) => changeMidi({ loopTakes: e.target.checked })} />
-          Each pass is a take
+          {t("Each pass is a take")}
         </span>
       </label>
       <p className="settings-note">
         {loopTakes
-          ? "Recording with looping on keeps every pass as a take of one clip; the clip's Take menu picks the one that plays. What was there before is the first take."
+          ? t("Recording with looping on keeps every pass as a take of one clip; the clip's Take menu picks the one that plays. What was there before is the first take.")
           : recordingMode === "merge"
-            ? "Recording with looping on adds each pass to the last."
-            : "Recording with looping on keeps only the last pass."}
+            ? t("Recording with looping on adds each pass to the last.")
+            : t("Recording with looping on keeps only the last pass.")}
       </p>
 
       <label className="settings-row">
-        <span>Quantize</span>
+        <span>{t("Quantize")}</span>
         <select value={quantise} onChange={(e) => changeMidi({ quantise: e.target.value as MidiGrid })}>
           {GRIDS.map((g) => (
             <option key={g.value} value={g.value}>
-              {g.label}
+              {t(g.label)}
             </option>
           ))}
         </select>
       </label>
       <p className="settings-note">
         {quantise === "off"
-          ? "Recorded and captured notes keep the timing you played."
-          : "Recorded and captured notes start on the nearest step of this grid."}
+          ? t("Recorded and captured notes keep the timing you played.")
+          : t("Recorded and captured notes start on the nearest step of this grid.")}
       </p>
 
       <div className="settings-row">
-        <span>Key to sound</span>
+        <span>{t("Key to sound")}</span>
         <button type="button" className="settings-button settings-measure-latency" disabled={measuring} onClick={measureLatency}>
-          {measuring ? "Measuring…" : "Measure"}
+          {measuring ? t("Measuring…") : t("Measure")}
         </button>
       </div>
       <p className="settings-note settings-latency" role="status">
         {latency ??
-          "How long a key takes to sound through the selected track. A plugin protected in a helper adds one buffer; a smaller buffer, or Run inside Label, is faster."}
+          t("How long a key takes to sound through the selected track. A plugin protected in a helper adds one buffer; a smaller buffer, or Run inside Label, is faster.")}
       </p>
     </>
   );

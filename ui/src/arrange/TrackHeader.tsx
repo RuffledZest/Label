@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SaveTemplateDialog } from "../templates/TemplatesDialog";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { DiffSingerVoice, InputState, TrackState, VocalState } from "../bridge/protocol";
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
@@ -85,9 +86,9 @@ export function TrackHeader({
     >
       <div className="track-colour-slot">
         <Menu
-          label={`Colour and order of ${track.name}`}
+          label={t("Colour and order of {name}", { name: track.name })}
           buttonClassName="track-colour"
-          buttonContent={<span className="sr-only">Colour and order of {track.name}</span>}
+          buttonContent={<span className="sr-only">{t("Colour and order of {name}", { name: track.name })}</span>}
           items={menuItems()}
         />
         {savingTemplate && (
@@ -109,8 +110,8 @@ export function TrackHeader({
             type="button"
             className="folder-toggle"
             aria-expanded={!track.collapsed}
-            aria-label={`${track.collapsed ? "Show" : "Hide"} the tracks in ${track.name}`}
-            title={track.collapsed ? "Show its tracks" : "Hide its tracks (they still play)"}
+            aria-label={t(track.collapsed ? "Show the tracks in {name}" : "Hide the tracks in {name}", { name: track.name })}
+            title={track.collapsed ? t("Show its tracks") : t("Hide its tracks (they still play)")}
             onClick={() => send({ type: "folder.setCollapsed", id: track.id, on: !track.collapsed })}
           >
             <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -127,7 +128,7 @@ export function TrackHeader({
             }}
           />
         ) : (
-          <button ref={nameRef} type="button" className="track-name" title="Double-click to rename" onDoubleClick={() => setRenaming(true)}>
+          <button ref={nameRef} type="button" className="track-name" title={t("Double-click to rename")} onDoubleClick={() => setRenaming(true)}>
             {track.name}
           </button>
         )}
@@ -137,11 +138,11 @@ export function TrackHeader({
             className="track-frozen"
             data-busy={!!track.freezing}
             disabled={!!track.freezing}
-            aria-label={track.freezing ? `Freezing ${track.name}` : `${track.name} is frozen. Unfreeze`}
+            aria-label={t(track.freezing ? "Freezing {name}" : "{name} is frozen. Unfreeze", { name: track.name })}
             title={
               track.freezing
-                ? "Freezing: its sound is being rendered"
-                : "Frozen: it plays a rendered file of its sound, and its clips and effects are locked. Click to unfreeze."
+                ? t("Freezing: its sound is being rendered")
+                : t("Frozen: it plays a rendered file of its sound, and its clips and effects are locked. Click to unfreeze.")
             }
             onClick={() => unfreeze()}
           >
@@ -155,8 +156,8 @@ export function TrackHeader({
             className="folder-count"
             title={
               track.vca
-                ? `A VCA: its fader moves the faders of its ${inFolder} track${inFolder === 1 ? "" : "s"}`
-                : `${inFolder} track${inFolder === 1 ? "" : "s"} play through this folder's fader`
+                ? t(inFolder === 1 ? "A VCA: its fader moves the fader of its one track" : "A VCA: its fader moves the faders of its {count} tracks", { count: inFolder })
+                : t(inFolder === 1 ? "One track plays through this folder's fader" : "{count} tracks play through this folder's fader", { count: inFolder })
             }
           >
             {inFolder}
@@ -166,8 +167,8 @@ export function TrackHeader({
         <button
           type="button"
           className="track-delete"
-          aria-label={isFolder ? `Delete folder ${track.name} and its tracks` : `Delete track ${track.name}`}
-          title={isFolder ? "Delete the folder and its tracks (undo with Ctrl+Z; the colour bar's menu can unpack it instead)" : "Delete track (undo with Ctrl+Z)"}
+          aria-label={t(isFolder ? "Delete folder {name} and its tracks" : "Delete track {name}", { name: track.name })}
+          title={isFolder ? t("Delete the folder and its tracks (undo with Ctrl+Z; the colour bar's menu can unpack it instead)") : t("Delete track (undo with Ctrl+Z)")}
           onClick={() => send({ type: "track.delete", id: track.id })}
         >
           <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -182,27 +183,27 @@ export function TrackHeader({
             type="button"
             className="toggle toggle-arm"
             aria-pressed={!!track.armed}
-            aria-label={`Arm ${track.name} for recording`}
+            aria-label={t("Arm {name} for recording", { name: track.name })}
             data-live={track.kind !== "audio" && !track.armed && !!track.live}
             disabled={!!track.frozen}
             title={
               track.frozen
-                ? "Frozen: it can't record or play MIDI until it's unfrozen"
+                ? t("Frozen: it can't record or play MIDI until it's unfrozen")
                 : track.kind === "vocal"
                 ? track.armed
-                  ? "Armed: your MIDI keyboard (or musical typing, Ctrl+K) plays a tone for the notes, and R records them for the voice to sing"
+                  ? t("Armed: your MIDI keyboard (or musical typing, Ctrl+K) plays a tone for the notes, and R records them for the voice to sing")
                   : track.live
-                    ? "Selected, so your MIDI keyboard and musical typing (Ctrl+K) play a tone for the notes, and R records them to sing. Click to keep it armed."
-                    : "Arm to play notes from a MIDI keyboard or musical typing (Ctrl+K), and to record them to sing"
+                    ? t("Selected, so your MIDI keyboard and musical typing (Ctrl+K) play a tone for the notes, and R records them to sing. Click to keep it armed.")
+                    : t("Arm to play notes from a MIDI keyboard or musical typing (Ctrl+K), and to record them to sing")
                 : track.kind === "instrument"
                 ? track.armed
-                  ? "Armed: plays your MIDI keyboard (or musical typing, Ctrl+K) and records it when you press Record (R)"
+                  ? t("Armed: plays your MIDI keyboard (or musical typing, Ctrl+K) and records it when you press Record (R)")
                   : track.live
-                    ? "Selected, so it plays your MIDI keyboard and musical typing (Ctrl+K) and records with R. Click to keep it armed when you select another track."
-                    : "Arm to play it from a MIDI keyboard or musical typing (Ctrl+K), and to record"
+                    ? t("Selected, so it plays your MIDI keyboard and musical typing (Ctrl+K) and records with R. Click to keep it armed when you select another track.")
+                    : t("Arm to play it from a MIDI keyboard or musical typing (Ctrl+K), and to record")
                 : track.armed
-                  ? "Armed: records when you press Record (R)"
-                  : "Arm for recording"
+                  ? t("Armed: records when you press Record (R)")
+                  : t("Arm for recording")
             }
             onClick={() =>
               send({ type: "track.setArm", id: track.id, on: !track.armed }).then((r) => {
@@ -219,8 +220,8 @@ export function TrackHeader({
           type="button"
           className="toggle toggle-mute"
           aria-pressed={track.mute}
-          aria-label={`Mute ${track.name}`}
-          title="Mute"
+          aria-label={t("Mute {name}", { name: track.name })}
+          title={t("Mute")}
           onClick={() => send({ type: "track.setMute", id: track.id, on: !track.mute })}
         >
           M
@@ -229,8 +230,8 @@ export function TrackHeader({
           type="button"
           className="toggle toggle-solo"
           aria-pressed={track.solo}
-          aria-label={`Solo ${track.name}`}
-          title="Solo"
+          aria-label={t("Solo {name}", { name: track.name })}
+          title={t("Solo")}
           onClick={() => send({ type: "track.setSolo", id: track.id, on: !track.solo })}
         >
           S
@@ -238,7 +239,7 @@ export function TrackHeader({
         <AutomationToggle track={track} onNotice={onNotice} />
 
         <label className="track-volume">
-          <span className="sr-only">Volume for {track.name}</span>
+          <span className="sr-only">{t("Volume for {name}", { name: track.name })}</span>
           <input
             type="range"
             min={MIN_DB}
@@ -249,7 +250,7 @@ export function TrackHeader({
             onPointerUp={() => commitVolume()}
             onKeyUp={() => commitVolume()}
             onDoubleClick={() => send({ type: "track.setVolume", id: track.id, db: 0 })}
-            title="Double-click for 0 dB"
+            title={t("Double-click for 0 dB")}
           />
           <output className="track-volume-value">{formatDb(shownVolume)}</output>
         </label>
@@ -279,12 +280,12 @@ export function TrackHeader({
     if (isFolder)
       return [
         {
-          label: "Unpack Folder",
+          label: t("Unpack Folder"),
           disabled: inFolder === 0,
           onSelect: () => send({ type: "folder.unpack", id: track.id }).then((r) => !r.ok && onNotice(r.error)),
         },
         {
-          label: "VCA Fader",
+          label: t("VCA Fader"),
           checked: !!track.vca,
           onSelect: () => send({ type: "folder.setVca", id: track.id, on: !track.vca }).then((r) => !r.ok && onNotice(r.error)),
         },
@@ -293,11 +294,11 @@ export function TrackHeader({
     const others = all.filter((t) => t.kind === "folder" && t.id !== track.parent);
     return [
       {
-        label: "New Folder With This Track",
+        label: t("New Folder With This Track"),
         onSelect: () => send({ type: "track.add", kind: "folder", tracks: [track.id] }).then((r) => !r.ok && onNotice(r.error)),
       },
-      ...others.map((f) => ({ label: `Move Into ${f.name}`, onSelect: () => moveTo({ before: "", into: f.id }) })),
-      ...(folder ? [{ label: `Take Out of ${folder.name}`, onSelect: () => moveTo({ before: nextTopLevelAfter(folder.id) }) }] : []),
+      ...others.map((f) => ({ label: t("Move Into {name}", { name: f.name }), onSelect: () => moveTo({ before: "", into: f.id }) })),
+      ...(folder ? [{ label: t("Take Out of {name}", { name: folder.name }), onSelect: () => moveTo({ before: nextTopLevelAfter(folder.id) }) }] : []),
     ];
   }
 
@@ -312,7 +313,7 @@ export function TrackHeader({
     const colour = track.colour.toLowerCase();
     return [
       ...TRACK_COLOURS.map((c) => ({
-        label: c.name,
+        label: t(c.name),
         swatch: c.colour,
         checked: c.colour === colour,
         onSelect: () => {
@@ -320,8 +321,8 @@ export function TrackHeader({
         },
       })),
       { separator: true as const },
-      { label: "Move Up", shortcut: "Alt+↑", disabled: neighbourMove(all, track.id, -1) === null, onSelect: () => move(-1) },
-      { label: "Move Down", shortcut: "Alt+↓", disabled: neighbourMove(all, track.id, 1) === null, onSelect: () => move(1) },
+      { label: t("Move Up"), shortcut: "Alt+↑", disabled: neighbourMove(all, track.id, -1) === null, onSelect: () => move(-1) },
+      { label: t("Move Down"), shortcut: "Alt+↓", disabled: neighbourMove(all, track.id, 1) === null, onSelect: () => move(1) },
       ...(() => {
         const items = folderItems();
         return items.length ? [{ separator: true as const }, ...items] : [];
@@ -331,26 +332,26 @@ export function TrackHeader({
         ? []
         : [
             { separator: true as const },
-            { label: "Save as Track Template…", onSelect: () => setSavingTemplate(true) },
+            { label: t("Save as Track Template…"), onSelect: () => setSavingTemplate(true) },
             // Its sound on a new audio track below it (mixing step 8); this one is muted and kept.
             {
-              label: "Bounce in Place",
+              label: t("Bounce in Place"),
               disabled: track.clips.length === 0,
               onSelect: () => {
-                onNotice(`Bouncing ${track.name}…`);
-                send({ type: "track.bounce", id: track.id }).then((r) => onNotice(r.ok ? `${track.name} bounced to a new track (the original is muted).` : r.error));
+                onNotice(t("Bouncing {name}…", { name: track.name }));
+                send({ type: "track.bounce", id: track.id }).then((r) => onNotice(r.ok ? t("{name} bounced to a new track (the original is muted).", { name: track.name }) : r.error));
               },
             },
             // Plays a rendered file of its sound in place of its instrument and effects (mixing step 8).
             track.frozen
-              ? { label: "Unfreeze Track", onSelect: () => unfreeze() }
+              ? { label: t("Unfreeze Track"), onSelect: () => unfreeze() }
               : {
-                  label: "Freeze Track",
+                  label: t("Freeze Track"),
                   disabled: track.clips.length === 0 || !!track.freezing,
                   onSelect: () => {
-                    onNotice(`Freezing ${track.name}…`);
+                    onNotice(t("Freezing {name}…", { name: track.name }));
                     send({ type: "track.freeze", id: track.id }).then((r) =>
-                      onNotice(r.ok ? `${track.name} is frozen: it plays its rendered sound, and its clips and effects are locked.` : r.error),
+                      onNotice(r.ok ? t("{name} is frozen: it plays its rendered sound, and its clips and effects are locked.", { name: track.name }) : r.error),
                     );
                   },
                 },
@@ -359,7 +360,7 @@ export function TrackHeader({
   }
 
   function unfreeze() {
-    send({ type: "track.unfreeze", id: track.id }).then((r) => onNotice(r.ok ? `${track.name} plays live again.` : r.error));
+    send({ type: "track.unfreeze", id: track.id }).then((r) => onNotice(r.ok ? t("{name} plays live again.", { name: track.name }) : r.error));
   }
 
   function commitVolume() {
@@ -379,13 +380,13 @@ function InputRow({ track, inputs, onNotice }: { track: TrackState; inputs: Inpu
   return (
     <div className="track-input">
       <label className="track-input-choice">
-        <span className="sr-only">Input for {track.name}</span>
+        <span className="sr-only">{t("Input for {name}", { name: track.name })}</span>
         <select value={track.input ?? ""} onChange={(e) => send({ type: "track.setInput", id: track.id, input: e.target.value }).then(report)}>
-          <option value="">No input</option>
+          <option value="">{t("No input")}</option>
           {inputs.map((input) => (
             <option key={input.id} value={input.id}>
               {input.name}
-              {input.channels === 2 ? " (stereo)" : ""}
+              {input.channels === 2 ? t(" (stereo)") : ""}
             </option>
           ))}
         </select>
@@ -394,8 +395,8 @@ function InputRow({ track, inputs, onNotice }: { track: TrackState; inputs: Inpu
         type="button"
         className="toggle toggle-monitor"
         aria-pressed={!!track.monitor}
-        aria-label={`Hear the input of ${track.name} while armed`}
-        title={track.monitor ? "Monitoring: you hear the input while armed" : "Not monitoring (use this if you listen through your interface)"}
+        aria-label={t("Hear the input of {name} while armed", { name: track.name })}
+        title={track.monitor ? t("Monitoring: you hear the input while armed") : t("Not monitoring (use this if you listen through your interface)")}
         onClick={() => send({ type: "track.setMonitor", id: track.id, on: !track.monitor }).then(report)}
       >
         <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -422,9 +423,9 @@ export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "
           type="button"
           className="track-voice-choose"
           onClick={choose}
-          title="Choose a voice folder: a UTAU voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml)"
+          title={t("Choose a voice folder: a UTAU voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml)")}
         >
-          Choose voice…
+          {t("Choose voice…")}
         </button>
       </div>
     );
@@ -442,18 +443,18 @@ export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "
         className="track-voice-name"
         data-error={vocal.voice.error !== null}
         onClick={choose}
-        title={vocal.voice.error ?? `${vocal.voice.path}\nClick to choose another voice`}
+        title={vocal.voice.error ?? `${vocal.voice.path}\n${t("Click to choose another voice")}`}
       >
-        {vocal.voice.error ? `${vocal.voice.name} (not found)` : vocal.voice.name}
+        {vocal.voice.error ? t("{name} (not found)", { name: vocal.voice.name }) : vocal.voice.name}
       </button>
       {!vocal.voice.error && rendering && (
         <span className="track-voice-status" role="status" data-busy="true">
-          Rendering {vocal.rendered}/{vocal.phrases}
+          {t("Rendering {done}/{all}", { done: vocal.rendered, all: vocal.phrases })}
         </span>
       )}
       {!vocal.voice.error && !rendering && missing > 0 && (
-        <span className="track-voice-status" data-warning="true" title={`No sound in this voicebank for: ${vocal.missing.join(", ")}. Sung on its vowel instead.`}>
-          {missing} lyric{missing > 1 ? "s" : ""} missing
+        <span className="track-voice-status" data-warning="true" title={t("No sound in this voicebank for: {lyrics}. Sung on its vowel instead.", { lyrics: vocal.missing.join(", ") })}>
+          {t(missing > 1 ? "{count} lyrics missing" : "1 lyric missing", { count: missing })}
         </span>
       )}
     </div>
@@ -491,9 +492,9 @@ function DiffSingerVoiceRow({
         className="track-voice-name"
         data-error={voice.error !== null}
         onClick={choose}
-        title={voice.error ?? `${voice.path}\nClick to choose another voice`}
+        title={voice.error ?? `${voice.path}\n${t("Click to choose another voice")}`}
       >
-        {voice.error ? `${voice.name} (can't load)` : voice.name}
+        {voice.error ? t("{name} (can't load)", { name: voice.name }) : voice.name}
       </button>
       {/* The kind, when nothing else needs the room (only DiffSinger voices need a vocoder anyway). */}
       {ready && !rendering && !problem && missing === 0 && <span className="track-voice-kind">DiffSinger</span>}
@@ -503,24 +504,24 @@ function DiffSingerVoiceRow({
           className="track-voice-choose"
           data-warning="true"
           onClick={chooseVocoders}
-          title={`${vocoderError}\nClick to choose the folder your DiffSinger vocoders are in.`}
+          title={`${vocoderError}\n${t("Click to choose the folder your DiffSinger vocoders are in.")}`}
         >
-          Needs vocoder…
+          {t("Needs vocoder…")}
         </button>
       )}
       {rendering && (
         <span className="track-voice-status" role="status" data-busy="true">
-          Rendering {vocal.rendered}/{vocal.phrases}
+          {t("Rendering {done}/{all}", { done: vocal.rendered, all: vocal.phrases })}
         </span>
       )}
       {problem && (
-        <span className="track-voice-status" data-warning="true" title={`${problem}\nLabel tries that phrase again shortly.`}>
-          Couldn't sing
+        <span className="track-voice-status" data-warning="true" title={`${problem}\n${t("Label tries that phrase again shortly.")}`}>
+          {t("Couldn't sing")}
         </span>
       )}
       {missing > 0 && (
-        <span className="track-voice-status" data-warning="true" title={`This voice's dictionary has no pronunciation for: ${vocal.missing.join(", ")}. Sung as silence.`}>
-          {missing} lyric{missing > 1 ? "s" : ""} missing
+        <span className="track-voice-status" data-warning="true" title={t("This voice's dictionary has no pronunciation for: {lyrics}. Sung as silence.", { lyrics: vocal.missing.join(", ") })}>
+          {t(missing > 1 ? "{count} lyrics missing" : "1 lyric missing", { count: missing })}
         </span>
       )}
     </div>
@@ -547,7 +548,7 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
       ref={ref}
       className="track-rename"
       defaultValue={initial}
-      aria-label="Track name"
+      aria-label={t("Track name")}
       maxLength={100}
       onKeyDown={(e) => {
         if (e.key === "Enter") finish(e.currentTarget.value);

@@ -39,6 +39,7 @@
 #include "vocal/core/LiveTone.h"
 #include "daw/MidiExport.h"
 #include "daw/WarpMarkers.h"
+#include "daw/UiLanguage.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -1516,6 +1517,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         daw.getSettings().setValue ("keyBindings", juce::JSON::toString (c["bindings"], true));
         daw.getSettings().saveIfNeeded();
+        return reply (ok());
+    }
+
+    // ---- The interface's language (ui/src/i18n) --------------------------------
+    // The UI has the languages and their texts. Label keeps the choice, and Bridge::addTo gives it
+    // to the page as it loads, so the first thing drawn is in it.
+    if (type == "ui.setLanguage")
+    {
+        if (! uilanguage::set (daw.getSettings(), c["language"].toString()))
+            return reply (fail ("A language is a code such as \"en\" or \"ja\"."));
+
         return reply (ok());
     }
 

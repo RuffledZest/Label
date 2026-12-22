@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { assign, chordOf, commandById, conflictsOf, keyCommands, keysFor, reset, type Chord, type CommandId, type KeyOverrides } from "./keymap";
+import { pieces, t } from "../i18n/i18n";
 import "./keys.css";
 
 type Props = { overrides: KeyOverrides; onChange: (next: KeyOverrides) => void };
@@ -40,16 +41,20 @@ export function ShortcutEditor({ overrides, onChange }: Props) {
   return (
     <div className="shortcut-editor">
       <p className="shortcut-editor-intro">
-        Click Change, then press the new keys. Escape (alone) cancels. The piano roll's keys can share a key with the timeline's clip commands, which wait while it's open.
+        {t("Click Change, then press the new keys. Escape (alone) cancels. The piano roll's keys can share a key with the timeline's clip commands, which wait while it's open.")}
       </p>
       {pending && (
         <div className="shortcut-conflict" role="alert">
           <span>
-            <kbd>{pending.chord}</kbd> is used by {pending.others.map((o) => `“${commandById(o).label}”`).join(" and ")}. Use it for “{commandById(pending.id).label}” instead?
+            {pieces("{key} is used by {others}. Use it for “{command}” instead?").map((p, i) =>
+              typeof p === "string" ? p
+                : p.slot === "key" ? <kbd key={i}>{pending.chord}</kbd>
+                : p.slot === "others" ? pending.others.map((o) => t("“{command}”", { command: t(commandById(o).label) })).join(t(" and "))
+                : t(commandById(pending.id).label))}
           </span>
           <span className="shortcut-conflict-actions">
             <button type="button" className="settings-button" onClick={() => setPending(null)}>
-              Keep as it was
+              {t("Keep as it was")}
             </button>
             <button
               type="button"
@@ -60,14 +65,14 @@ export function ShortcutEditor({ overrides, onChange }: Props) {
                 setPending(null);
               }}
             >
-              Use it here
+              {t("Use it here")}
             </button>
           </span>
         </div>
       )}
       {groups.map((group) => (
-        <section key={group} className="shortcut-editor-group" aria-label={group}>
-          <h3>{group}</h3>
+        <section key={group} className="shortcut-editor-group" aria-label={t(group)}>
+          <h3>{t(group)}</h3>
           <ul>
             {keyCommands
               .filter((c) => c.group === group)
@@ -76,29 +81,29 @@ export function ShortcutEditor({ overrides, onChange }: Props) {
                 const isChanged = c.id in overrides;
                 return (
                   <li key={c.id} className="shortcut-editor-row" data-command={c.id} data-changed={isChanged}>
-                    <span className="shortcut-editor-label">{c.label}</span>
+                    <span className="shortcut-editor-label">{t(c.label)}</span>
                     <span className="shortcut-editor-keys" aria-live="polite">
                       {listening === c.id ? (
-                        <em>Press keys…</em>
+                        <em>{t("Press keys…")}</em>
                       ) : keys.length ? (
                         keys.map((k) => <kbd key={k}>{k}</kbd>)
                       ) : (
-                        <em>None</em>
+                        <em>{t("None")}</em>
                       )}
                     </span>
                     <span className="shortcut-editor-actions">
                       {listening === c.id ? (
                         <button type="button" className="settings-button" onClick={() => setListening(null)}>
-                          Cancel
+                          {t("Cancel")}
                         </button>
                       ) : (
-                        <button type="button" className="settings-button" aria-label={`Change the keys for ${c.label}`} onClick={() => setListening(c.id)}>
-                          Change
+                        <button type="button" className="settings-button" aria-label={t("Change the keys for {command}", { command: t(c.label) })} onClick={() => setListening(c.id)}>
+                          {t("Change")}
                         </button>
                       )}
                       {isChanged && (
-                        <button type="button" className="settings-button" aria-label={`Reset ${c.label}`} onClick={() => onChange(reset(c.id, overrides))}>
-                          Reset
+                        <button type="button" className="settings-button" aria-label={t("Reset {command}", { command: t(c.label) })} onClick={() => onChange(reset(c.id, overrides))}>
+                          {t("Reset")}
                         </button>
                       )}
                     </span>
@@ -110,7 +115,7 @@ export function ShortcutEditor({ overrides, onChange }: Props) {
       ))}
       <div className="shortcut-editor-footer">
         <button type="button" className="settings-button" disabled={!changed} onClick={() => onChange({})}>
-          Reset All to Defaults
+          {t("Reset All to Defaults")}
         </button>
       </div>
     </div>
