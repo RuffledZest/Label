@@ -70,6 +70,11 @@ void DrumSampler::valueTreePropertyChanged (juce::ValueTree& tree, const juce::I
 {
     te::Plugin::valueTreePropertyChanged (tree, property);
 
+    // While it is off, Tracktion doesn't run it: hits would freeze and go on where they stopped
+    // when it is turned on again.
+    if (tree == state && property == te::IDs::enabled)
+        player.clear();
+
     if (tree == state && property == padsProperty)
         triggerAsyncUpdate(); // once for several changes in a row (a drag)
 }

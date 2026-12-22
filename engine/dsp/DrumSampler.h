@@ -38,7 +38,7 @@ public:
     bool takesMidiInput() override                              { return true; }
     bool producesAudioWhenNoAudioInput() override               { return true; }
     bool noTail() override                                      { return false; }
-    double getTailLength() const override                       { return tailSeconds; }
+    double getTailLength() const override                       { return tailSeconds * std::exp2 (-(double) tune->getCurrentValue() / 12.0); }
     int getNumOutputChannelsGivenInputs (int) override          { return 2; }
     BusLayout getBusses() const override                        { return BusLayout::singleStereoInOut(); }
     bool hasNameForMidiNoteNumber (int note, int midiChannel, juce::String& name) override;
@@ -68,7 +68,7 @@ private:
     drums::Player player;
     double kitRate = 0;     // the rate the player's kit was made for (0: none yet)
     std::map<juce::String, std::shared_ptr<const drums::Sample>> files; // the kit's sounds, at kitRate
-    double tailSeconds = 0;
+    double tailSeconds = 0; // the longest sound, before the kit's Tune
 
     void makeKit (double newRate);
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;

@@ -75,7 +75,7 @@ namespace
                 clip->getSequence().addNote (note, tracktion::BeatPosition::fromBeats (at), tracktion::BeatDuration::fromBeats (length), 127, 0, nullptr);
         }
 
-        juce::AudioBuffer<float> render (double sampleRate = rate)
+        juce::AudioBuffer<float> render (double sampleRate = rate, double tail = 0.0)
         {
             const auto out = temp.dir.getChildFile ("out.wav");
             out.deleteFile();
@@ -83,7 +83,7 @@ namespace
             Exporter::Settings settings;
             settings.bitDepth = 32;
             settings.sampleRate = sampleRate;
-            settings.tailSeconds = 0.0;
+            settings.tailSeconds = tail;
             bool done = false;
             juce::File written;
             exporter.start (song->getEdit(), settings, out, [] (float) {}, [&] (juce::Result r, juce::File f) { CHECK_MESSAGE (r.wasOk(), r.getErrorMessage()); written = f; done = true; });
@@ -195,6 +195,13 @@ TEST_CASE ("drum player: choke groups, one-shot and held pads, and decay")
         CHECK (juce::Decibels::gainToDecibels (out[(size_t) one / 2]) == doctest::Approx (-60.0f).epsilon (0.01));
     }
 
+    SUBCASE ("turned off and on again: nothing is left of the hits before")
+    {
+        block (player, 480, [&] { player.noteOn (36, 1.0f, 0.0f); });
+        player.clear();
+        CHECK (block (player, 480)[0] == 0.0f);
+    }
+
     SUBCASE ("a stop fades everything")
     {
         block (player, 480, [&] { player.noteOn (36, 1.0f, 0.0f); player.noteOn (46, 1.0f, 0.0f); });
@@ -203,14 +210,23 @@ TEST_CASE ("drum player: choke groups, one-shot and held pads, and decay")
         CHECK (player.soundingVoices() == 0);
     }
 
-    SUBCASE ("more hits than voices: the newest always sounds")
+    SUBCASE ("more hits than voices: the newest always sounds, the oldest fades without a click")
     {
         block (player, 16, [&] { for (int i = 0; i < drums::Player::maxVoices + 5; ++i) player.noteOn (36, 1.0f, 0.0f); });
+        CHECK (player.soundingVoices() == drums::Player::maxVoices + 5); // five on their way out
+        auto last = block (player, 480)[479];
         CHECK (player.soundingVoices() == drums::Player::maxVoices);
-        block (player, 16, [&] { player.noteOn (46, 1.0f, 0.0f); });
-        const auto before = block (player, 1)[0];
-        const auto after = block (player, 480, [&] { player.noteOn (42, 1.0f, 0.0f); })[470]; // ends the open hat only
-        CHECK (after == doctest::Approx (before - 2.0f + 0.25f)); // the open hat, and the kick the closed one replaced
+        CHECK (last == doctest::Approx ((float) drums::Player::maxVoices));
+
+        const auto hit = block (player, 480, [&] { player.noteOn (46, 1.0f, 0.0f); });
+        CHECK (hit[0] == doctest::Approx (last + 1.0f)); // it sounds at once
+        for (size_t i = 1; i < hit.size(); ++i)
+            REQUIRE (std::abs (hit[i] - hit[i - 1]) < 0.01f);
+        CHECK (hit[479] == doctest::Approx (last)); // in the place of the oldest
+
+        // Far more than there is room for: still no trouble.
+        block (player, 16, [&] { for (int i = 0; i < 500; ++i) player.noteOn (36, 1.0f, 0.0f); });
+        CHECK (player.soundingVoices() <= drums::Player::maxVoices + drums::Player::maxFading);
     }
 }
 
@@ -386,7 +402,7 @@ TEST_CASE ("the Drums instrument's Level and Tune, and its settings after saving
     CHECK_FALSE (again->hasNameForMidiNoteNumber (60, 1, name));
 }
 
-//==============================================================================
+//=======================================================================
 TEST_CASE ("drum pads: the property names only what differs, and survives anything written in it")
 {
     CHECK (drums::toProperty (drums::padsFrom ({})).isEmpty());
@@ -548,4 +564,15 @@ TEST_CASE ("a drum kit's files go with a preset and a track template, and into t
     CHECK (templates::deleteTrack (name));
     CHECK_FALSE (folder.exists());
     CHECK_FALSE (trackSamples.exists());
+=======
+TEST_CASE ("the Drums instrument: a last hit tuned down rings to its end in an export")
+{
+    DrumSong s ({ { 49, 3.9, 0.05 } }, 4.0); // a crash just before the end, 2 s
+    dynamic_cast<DrumSampler&> (*s.drums).tune->setParameter (-12.0f, juce::sendNotificationSync);
+    s.render();
+    CHECK (s.drums->getTailLength() == doctest::Approx (4.4).epsilon (0.01));
+
+    const auto out = s.render (rate, 3.0);
+    CHECK (out.getNumSamples() == doctest::Approx (6.4 * rate).epsilon (0.01));
+    CHECK (peak (out, 5.0, 5.3) > 0.0001f);
 }

@@ -128,6 +128,36 @@ TEST_CASE ("MIDI export: a trimmed clip exports what's heard; muted clips don't 
     CHECK (read.parts[0].notes[0].length == doctest::Approx (1.0));
 }
 
+TEST_CASE ("MIDI export: drums go on channel 10 and come back as drums; the other tracks keep their channels")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    addNote (addClip (addTrack (edit, "instrument", "Keys"), 0, 4), 60, 0, 1);
+    auto beat = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    beat->setName ("Beat");
+    instruments::setKind (*beat, "instrument");
+    instruments::appendUserPlugin (*beat, instruments::create (edit, "drums"));
+    addNote (addClip (*beat, 0, 4), 38, 1, 0.25);
+    addNote (addClip (addTrack (edit, "instrument", "Bass"), 0, 4), 40, 0, 1);
+
+    juce::String error;
+    const auto midi = midiexport::songToMidi (edit, error);
+    REQUIRE (midi.has_value());
+    std::vector<int> channels;
+    for (int t = 1; t < midi->getNumTracks(); ++t)
+        for (const auto* e : *midi->getTrack (t))
+            if (e->message.isNoteOn())
+                channels.push_back (e->message.getChannel());
+    CHECK (channels == std::vector<int> { 1, 10, 2 });
+
+    const auto read = roundTrip (edit);
+    REQUIRE (read.parts.size() == 3);
+    CHECK (read.parts[1].name == "Beat");
+    CHECK (read.parts[1].drums);
+    CHECK (read.parts[1].notes[0].pitch == 38);
+    CHECK_FALSE (read.parts[2].drums);
+}
+
 TEST_CASE ("MIDI export: a song without notes says so")
 {
     auto song = Project::createUntitled (engine());

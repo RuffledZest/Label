@@ -27,7 +27,7 @@ void Player::prepare (double sampleRate)
     rate = sampleRate > 0 ? sampleRate : 44100.0;
     voices.fill ({});
     hits = 0;
-    stopAsked = false;
+    stopAsked = clearAsked = false;
     current = published.load();
 
     // Nothing sounds, so only the newest kit is needed.
@@ -58,6 +58,9 @@ void Player::beginBlock() noexcept
 {
     current = published.load (std::memory_order_acquire);
 
+    if (clearAsked.exchange (false, std::memory_order_acq_rel))
+        voices.fill ({});
+
     if (stopAsked.exchange (false, std::memory_order_acq_rel))
         fadeAll();
 }
@@ -75,6 +78,35 @@ void Player::fadeOut (Voice& v, double seconds) noexcept
 {
     // Never slower than a fade already under way.
     v.fadeStep = juce::jmax (v.fadeStep, (float) (1.0 / juce::jmax (1.0, seconds * rate)));
+}
+
+Player::Voice& Player::voiceForHit() noexcept
+{
+    // At the limit, the oldest sound lets go (it fades, so it doesn't click) for the new hit.
+    int sounding = 0;
+    Voice* oldest = nullptr;
+    for (auto& v : voices)
+        if (v.sample != nullptr && v.fadeStep <= 0)
+        {
+            ++sounding;
+            if (oldest == nullptr || v.age < oldest->age)
+                oldest = &v;
+        }
+
+    if (sounding >= maxVoices)
+        fadeOut (*oldest, chokeSeconds);
+
+    // A free voice, else the fading one nearest its end.
+    Voice* chosen = nullptr;
+    for (auto& v : voices)
+    {
+        if (v.sample == nullptr)
+            return v;
+        if (v.fadeStep > 0 && (chosen == nullptr || v.fade < chosen->fade))
+            chosen = &v;
+    }
+
+    return *chosen; // there is one: at most maxVoices sound without fading, and there are more
 }
 
 void Player::noteOn (int note, float velocity, float extraSemitones) noexcept
@@ -97,19 +129,7 @@ void Player::noteOn (int note, float velocity, float extraSemitones) noexcept
     if (pad.sample == nullptr || pad.sample->length() == 0)
         return;
 
-    // A free voice, else the oldest.
-    auto* voice = &voices[0];
-    for (auto& v : voices)
-    {
-        if (v.sample == nullptr)
-        {
-            voice = &v;
-            break;
-        }
-        if (v.age < voice->age)
-            voice = &v;
-    }
-
+    auto* voice = &voiceForHit();
     const auto level = pad.gain * velocity * velocity; // the usual curve: half velocity is -12 dB
     *voice = {};
     voice->sample = pad.sample.get();

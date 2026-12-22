@@ -308,6 +308,43 @@ juce::String guessLanguage (const std::vector<ScoreNote>& notes)
     return other > japanese ? "en" : "ja";
 }
 
+namespace
+{
+    /** General MIDI has more drums than Label's kit (notes 36-51): its second kick and cymbals go
+        to the kit's own; the rest (cowbell, congas, ...) stay on their notes. */
+    int kitNote (int note)
+    {
+        switch (note)
+        {
+            case 35:                    return 36;
+            case 52: case 55: case 57:  return 49;
+            case 53: case 59:           return 51;
+            default:                    return note;
+        }
+    }
+
+    /** The drum hits (channel 10) of a MIDI track as a part of their own. */
+    ImportedPart readDrums (const juce::MidiMessageSequence& track, double ticksPerBeat, int& unheard)
+    {
+        juce::MidiMessageSequence hits;
+        for (const auto* e : track)
+            if (e->message.isNoteOnOrOff() && e->message.getChannel() == 10)
+            {
+                auto m = e->message;
+                m.setNoteNumber (kitNote (m.getNoteNumber()));
+                hits.addEvent (m);
+            }
+
+        ImportedPart part;
+        part.vocal = false;
+        part.drums = true;
+        part.notes = readMidiTrack (hits, ticksPerBeat).notes;
+        for (const auto& note : part.notes)
+            unheard += note.pitch < 36 || note.pitch > 51 ? 1 : 0;
+        return part;
+    }
+}
+
 //==============================================================================
 ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
 {
@@ -324,7 +361,7 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
     std::vector<std::pair<double, double>> tempos;
     struct Signature { double quarters; int numerator, denominator; };
     std::vector<Signature> signatures;
-    bool skippedDrums = false;
+    int unheardDrums = 0;
 
     for (int t = 0; t < file.getNumTracks(); ++t)
     {
@@ -357,17 +394,30 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
         if (notesByChannel.empty())
             continue;
 
-        // General MIDI drums (channel 10) have no instrument in Label yet.
-        if (! lyrics && notesByChannel.size() == 1 && notesByChannel.begin()->first == 10)
+        // General MIDI drums (channel 10) play the drum kit, on a track of their own when other
+        // channels share the file's track (a type 0 file has only one).
+        std::optional<ImportedPart> drums;
+        juce::MidiMessageSequence pitched;
+        if (! lyrics && notesByChannel.count (10) > 0)
         {
-            skippedDrums = true;
+            drums = readDrums (track, ticksPerBeat, unheardDrums);
+            drums->name = name.isNotEmpty() && notesByChannel.size() == 1 ? name : juce::String ("Drums");
+        }
+
+        if (drums.has_value() && notesByChannel.size() == 1)
+        {
+            song.parts.push_back (std::move (*drums));
             continue;
         }
+
+        for (const auto* e : track)
+            if (! drums.has_value() || ! e->message.isNoteOnOrOff() || e->message.getChannel() != 10)
+                pitched.addEvent (e->message);
 
         ImportedPart part;
         part.name = name.isNotEmpty() ? name : (lyrics ? juce::String ("Vocal") : "Track " + juce::String (t + 1));
         part.vocal = lyrics;
-        part.notes = readMidiTrack (track, ticksPerBeat).notes;
+        part.notes = readMidiTrack (pitched, ticksPerBeat).notes;
         if (lyrics)
             part.language = guessLanguage (part.notes);
         else
@@ -422,6 +472,8 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
         }
         if (! part.notes.empty())
             song.parts.push_back (std::move (part));
+        if (drums.has_value())
+            song.parts.push_back (std::move (*drums));
     }
 
     song.tempos = tidyTempos (tempos, tempos.empty() ? 120.0 : tempos.front().second);
@@ -473,8 +525,9 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
         song.meters.clear();
     }
 
-    if (skippedDrums)
-        song.warnings.add ("The drum track (MIDI channel 10) was left out: Label has no drum instrument yet.");
+    if (unheardDrums > 0)
+        song.warnings.add (juce::String (unheardDrums) + (unheardDrums == 1 ? " drum note is" : " drum notes are")
+                           + " outside Label's drum kit (notes 36 to 51) and silent: percussion such as cowbells and shakers.");
 
     if (song.parts.empty())
         error = "This MIDI file has no notes.";

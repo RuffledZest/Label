@@ -24,8 +24,9 @@ Notes are named as the piano roll names them, with their MIDI number.
 | F♯2 (42) | Closed hi-hat | D3 (50) | High tom |
 | G2 (43) | High floor tom | D♯3 (51) | Ride |
 
-This is the General MIDI order, so most MIDI drum files play the right drums. Other notes are
-silent.
+This is the General MIDI order. Importing a MIDI file puts its drums (channel 10) on a Drums track,
+and exporting MIDI puts a Drums track on channel 10, so the drums stay drums in other programs.
+Notes outside the table are silent.
 
 ## How it plays
 
