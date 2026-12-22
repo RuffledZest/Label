@@ -1,4 +1,5 @@
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { MidiClipState } from "../bridge/protocol";
 import { Menu, type MenuItem } from "../components/Menu";
 import { requestVoiceTerms } from "./terms";
@@ -6,7 +7,7 @@ import { voiceChoices, type Voice } from "./voices";
 
 /**
  * Which voice a vocal clip sings with: its track's (the default), or its own, so one track can
- * hold a duet. Lists the voices already in the song first; "Choose voice folder…" finds another.
+ * hold a duet. Lists the voices already in the song first; t("Choose voice folder…") finds another.
  */
 export function ClipVoiceMenu({ clip, trackVoice, voices, onNotice }: {
   clip: MidiClipState;
@@ -25,26 +26,26 @@ export function ClipVoiceMenu({ clip, trackVoice, voices, onNotice }: {
     { label: choices.trackVoice.label, checked: choices.trackVoice.checked, onSelect: () => choose({ trackVoice: true }) },
     ...choices.others.map((c) => ({ label: c.label, checked: c.checked, onSelect: () => choose({ path: c.voice.path }) })),
     { separator: true as const },
-    { label: "Choose voice folder…", onSelect: () => choose({}) },
+    { label: t("Choose voice folder…"), onSelect: () => choose({}) },
   ];
 
   const own = clip.voice;
   const sung = own ?? trackVoice;
-  if (sung && !sung.error) items.push({ label: `Terms of ${sung.name}…`, onSelect: () => requestVoiceTerms(sung.path) });
+  if (sung && !sung.error) items.push({ label: t("Terms of {name}…", { name: sung.name }), onSelect: () => requestVoiceTerms(sung.path) });
 
-  const name = own ? own.name : (trackVoice?.name ?? "No voice");
+  const name = own ? own.name : (trackVoice?.name ?? t("No voice"));
 
   return (
     <Menu
-      label={`Voice for ${clip.name}`}
+      label={t("Voice for {name}", { name: clip.name })}
       items={items}
       buttonClassName="menu-button pr-clip-voice"
       buttonContent={
         <>
-          <span className="pr-clip-voice-label">Voice</span>
+          <span className="pr-clip-voice-label">{t("Voice")}</span>
           <span className="pr-clip-voice-name" data-own={!!own} data-error={!!own?.error}
-            title={own ? (own.error ?? `${own.path}\nThis clip's own voice`) : "The track's voice"}>
-            {own?.error ? `${name} (can't load)` : name}
+            title={own ? (own.error ?? `${own.path}\n${t("This clip's own voice")}`) : t("The track's voice")}>
+            {own?.error ? t("{name} (can't load)", { name }) : name}
           </span>
         </>
       }

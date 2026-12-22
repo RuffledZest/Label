@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { t } from "../i18n/i18n";
 import type { Note, NotePhonemes, SoundEdit } from "../bridge/protocol";
 import { SoundPicker, SpellingEditor } from "./SoundPicker";
 import { editsOf, isAutomatic, spellingOf, withSoundEdit, withSpelling, wordStart } from "./sounds";
@@ -194,10 +195,10 @@ export function SoundLane({ kind, trackId, clipId, voicePath, notes, phonemes: r
 
   return (
     <div className="pr-sounds">
-      <div className="pr-sounds-label">Sounds</div>
+      <div className="pr-sounds-label">{t("Sounds")}</div>
       <div className="pr-sounds-track">
         {phonemes === undefined || blocks.length === 0 ? (
-          <p className="pr-sounds-empty">{notes.length ? "The sounds show here once the voice has sung these notes." : "Add notes to see the sounds they sing."}</p>
+          <p className="pr-sounds-empty">{notes.length ? t("The sounds show here once the voice has sung these notes.") : t("Add notes to see the sounds they sing.")}</p>
         ) : (
           <div className="pr-sounds-inner" style={{ width, transform: `translateX(${-scrollLeft}px)` }}>
             {blocks.map((b) => {
@@ -210,6 +211,7 @@ export function SoundLane({ kind, trackId, clipId, voicePath, notes, phonemes: r
               const fade = Math.max(0, xOf(b.begin + b.overlap) - xOf(b.begin) + fadeShift);
               const edited = !isAutomatic(b.edit);
               const leadMs = Math.round((b.noteStart - b.begin) * 1000);
+              const startsAt = t(leadMs >= 0 ? "starts {ms} ms before the note" : "starts {ms} ms after the note", { ms: Math.abs(leadMs) });
               return (
                 <button
                   key={keyOf(b)}
@@ -223,8 +225,8 @@ export function SoundLane({ kind, trackId, clipId, voicePath, notes, phonemes: r
                   data-missing={b.alias === ""}
                   data-dragging={!!drag && keyOf(drag.block) === keyOf(b)}
                   style={{ left, width: Math.max(14, right - left - 1) }}
-                  aria-label={`${b.alias || "No sound"}${edited ? ", edited" : ""}: starts ${leadMs} milliseconds ${leadMs >= 0 ? "before" : "after"} its note`}
-                  title={`${b.alias || "No sound for this lyric"} · starts ${Math.abs(leadMs)} ms ${leadMs >= 0 ? "before" : "after"} the note${crossfades ? ` · crossfade ${Math.round(b.overlap * 1000)} ms` : ""}${edited ? " · edited (double-click to reset)" : ""}`}
+                  aria-label={`${b.alias || t("No sound")}${edited ? t(", edited") : ""}: ${startsAt}`}
+                  title={[b.alias || t("No sound for this lyric"), startsAt, crossfades && t("crossfade {ms} ms", { ms: Math.round(b.overlap * 1000) }), edited && t("edited (double-click to reset)")].filter(Boolean).join(" · ")}
                   onPointerDown={(e) => onPointerDown(e, b)}
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}

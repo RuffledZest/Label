@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "../i18n/i18n";
 import type { CurveName, Note } from "../bridge/protocol";
 import { applyStroke, eraseRange, Stroke, valueAt, type Point } from "./curves";
 import { withAlpha } from "./VocalLayer";
@@ -168,14 +169,14 @@ export function ParamLane({ param, points, notes, pxPerBeat, width, colour, scro
   return (
     <div className="pr-lane-body">
       <div className="pr-lane-scale" aria-hidden="true">
-        <span>{lane.high}</span>
-        <span>{lane.low}</span>
+        <span>{t(lane.high)}</span>
+        <span>{t(lane.low)}</span>
       </div>
       <div
         ref={track}
         className="pr-lane-track"
         role="application"
-        aria-label={`${lane.name} curve: drag to draw; Alt-drag or right-drag to reset`}
+        aria-label={t("{lane}: drag to draw; Alt-drag or right-drag to reset", { lane: t(lane.name) })}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}

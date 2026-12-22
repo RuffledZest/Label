@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import { formatBars, snap, type Grid, type Step } from "./time";
 
 type Span = { start: number; end: number };
@@ -90,19 +91,19 @@ export function RangeBar({ range, loop, punch, grid, pxPerSecond, step, onSeek, 
   };
 
   const mode = rangeMode(loop, punch);
-  const description = shown ? `Range ${formatBars(shown.start, grid)} to ${formatBars(shown.end, grid)}` : "";
+  const description = shown ? t("Range {start} to {end}", { start: formatBars(shown.start, grid), end: formatBars(shown.end, grid) }) : "";
   const what =
     mode === "loop"
-      ? "Looping plays it; recording records a take per pass."
+      ? t("Looping plays it; recording records a take per pass.")
       : mode === "punch"
-        ? "Punch: recording happens only inside it."
-        : "Turn looping on to play it over and over, or punch to record only inside it.";
+        ? t("Punch: recording happens only inside it.")
+        : t("Turn looping on to play it over and over, or punch to record only inside it.");
 
   return (
     <div
       ref={strip}
       className="range-strip"
-      title="Drag here to set a range (Alt: free)"
+      title={t("Drag here to set a range (Alt: free)")}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
@@ -169,7 +170,7 @@ export function RangeBar({ range, loop, punch, grid, pxPerSecond, step, onSeek, 
           role="group"
           tabIndex={0}
           aria-label={`${description}. ${what}`}
-          title={`${description}. ${what} Drag to move, drag an edge to resize, click to turn looping ${loop ? "off" : "on"}, double-click or × to remove.`}
+          title={`${description}. ${what} ${t(loop ? "Drag to move, drag an edge to resize, click to turn looping off, double-click or × to remove." : "Drag to move, drag an edge to resize, click to turn looping on, double-click or × to remove.")}`}
           style={{ transform: `translateX(${shown.start * pxPerSecond}px)`, width: Math.max(2, (shown.end - shown.start) * pxPerSecond) }}
           onKeyDown={(e) => {
             if (e.key === "Delete" || e.key === "Backspace") {
@@ -183,8 +184,8 @@ export function RangeBar({ range, loop, punch, grid, pxPerSecond, step, onSeek, 
             <button
               type="button"
               className="range-remove"
-              aria-label="Remove range"
-              title="Remove range (Ctrl+Z brings it back)"
+              aria-label={t("Remove range")}
+              title={t("Remove range (Ctrl+Z brings it back)")}
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
               onClick={(e) => {

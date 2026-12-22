@@ -55,7 +55,7 @@ export const mixer: Readonly<Record<string, string>> = {
   "Open Window": "ウィンドウを開く",
   "Presets and A/B…": "プリセットとA/B…",
   "Run inside Label (faster, no crash protection)": "Label内で動かす (高速、クラッシュ保護なし)",
-  "Key": "キー入力",
+  "Key": "キー",
   "Sidechain: another track's sound drives this effect (a compressor on the bass that ducks when the kick plays, or a gate that opens with it). The key track's level after its fader counts; muted, it still drives it (a silent trigger track).":
     "サイドチェイン: 別のトラックの音でこのエフェクトを動かします (キックに合わせてベースを下げるコンプレッサー、キックで開くゲートなど)。フェーダーを通った後の音量で働き、ミュートしていても働きます (音を出さないトリガー用トラック)。",
 

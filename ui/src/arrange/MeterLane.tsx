@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import { transport } from "../state/transport";
-import { barAt, beatAt, beatOfBar, formatBars, MAX_BEATS, meterSegments, parseSignature, secondsAt, type Grid } from "./time";
+import { barAt, beatAt, beatOfBar, MAX_BEATS, meterSegments, parseSignature, secondsAt, type Grid } from "./time";
 
 type Props = {
   grid: Grid;
@@ -39,7 +40,7 @@ export function MeterLane({ grid, pxPerSecond, onNotice }: Props) {
   });
 
   const reply = (r: { ok: boolean; error?: string }) => {
-    if (!r.ok) onNotice(r.error ?? "The time signature couldn't be changed.");
+    if (!r.ok) onNotice(r.error ?? t("The time signature couldn't be changed."));
   };
   const timeAt = (clientX: number) => Math.max(0, (clientX - ref.current!.getBoundingClientRect().left) / pxPerSecond);
   /** The bar line nearest a time (1-based bar number). */
@@ -79,7 +80,7 @@ export function MeterLane({ grid, pxPerSecond, onNotice }: Props) {
     if (!was) return;
     if (text.trim() === "") return;
     const sig = parseSignature(text);
-    if (!sig) return onNotice(`Type the beats in a bar (1 to ${MAX_BEATS}), like 3, or a signature like 3/4.`);
+    if (!sig) return onNotice(t("Type the beats in a bar (1 to {max}), like 3, or a signature like 3/4.", { max: MAX_BEATS }));
     if ("index" in was) {
       const m = meters[was.index];
       if (!m) return;
@@ -90,7 +91,7 @@ export function MeterLane({ grid, pxPerSecond, onNotice }: Props) {
       set(was.index, sig.numerator, sig.denominator);
     } else {
       if (sig.denominator !== undefined && sig.denominator !== denominator)
-        return onNotice(`A change keeps the song's beat (the bottom number, ${denominator}). Change the song's own signature at bar 1 to change it everywhere.`);
+        return onNotice(t("A change keeps the song's beat (the bottom number, {number}). Change the song's own signature at bar 1 to change it everywhere.", { number: denominator }));
       add(was.bar, sig.numerator);
     }
   };
@@ -103,11 +104,11 @@ export function MeterLane({ grid, pxPerSecond, onNotice }: Props) {
       ref={ref}
       className="meter-lane"
       role="group"
-      aria-label="Time signature changes. Double-click to add one at a bar."
+      aria-label={t("Time signature changes. Double-click to add one at a bar.")}
       onDoubleClick={(e) => {
         if (e.target !== e.currentTarget) return;
         const bar = barNear(timeAt(e.clientX));
-        if (bar <= 1) return onNotice("Bar 1 has the song's own time signature: change it there, or add a change at a later bar.");
+        if (bar <= 1) return onNotice(t("Bar 1 has the song's own time signature: change it there, or add a change at a later bar."));
         setEditing({ bar });
       }}
     >
@@ -126,11 +127,11 @@ export function MeterLane({ grid, pxPerSecond, onNotice }: Props) {
             data-first={i === 0}
             data-dragging={draggedBar !== null}
             style={{ transform: `translateX(${time * pxPerSecond}px)` }}
-            aria-label={`${i === 0 ? "Song time signature" : "Time signature change"} ${label} at bar ${draggedBar ?? m.bar}`}
+            aria-label={t(i === 0 ? "Song time signature {signature} at bar {bar}" : "Time signature change {signature} at bar {bar}", { signature: label, bar: draggedBar ?? m.bar })}
             title={
               i === 0
-                ? "The song's time signature from bar 1 · double-click or Enter to change it (the bottom number changes it everywhere)"
-                : "Drag to another bar · double-click or Enter to change it · Up/Down: beats · Delete removes it"
+                ? t("The song's time signature from bar 1 · double-click or Enter to change it (the bottom number changes it everywhere)")
+                : t("Drag to another bar · double-click or Enter to change it · Up/Down: beats · Delete removes it")
             }
             onPointerDown={(e) => {
               if (e.button !== 0 || i === 0) return;
@@ -185,7 +186,7 @@ export function MeterLane({ grid, pxPerSecond, onNotice }: Props) {
           key={"index" in editing ? `i${editing.index}` : `b${editing.bar}`}
           x={timeOfBar(fieldBar) * pxPerSecond}
           text={fieldText ?? ""}
-          label={"index" in editing ? "Time signature, like 3/4" : `New time signature at bar ${fieldBar} (${formatBars(timeOfBar(fieldBar), grid)}), like 3/4`}
+          label={"index" in editing ? t("Time signature, like 3/4") : t("New time signature at bar {bar}, like 3/4", { bar: String(fieldBar) })}
           onCommit={commitField}
           onCancel={() => {
             if (editing && "index" in editing) refocus.current = editing.index;
@@ -238,7 +239,7 @@ function MeterField({ x, text, label, onCommit, onCancel }: { x: number; text: s
 export function addMeterAtPlayhead(grid: Grid, onNotice: (message: string) => void) {
   const at = barAt(grid, beatAt(grid, transport.positionNow()));
   const bar = at.beatInBar > at.numerator / 2 ? at.bar + 1 : at.bar;
-  if (bar <= 1) return onNotice("Move the playhead past bar 1 first: bar 1 has the song's own time signature.");
+  if (bar <= 1) return onNotice(t("Move the playhead past bar 1 first: bar 1 has the song's own time signature."));
   send({ type: "timeSignature.add", bar, numerator: at.numerator }).then((r) => {
     if (!r.ok) onNotice(r.error);
   });

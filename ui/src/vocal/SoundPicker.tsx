@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import { rankSounds, unknownPhonemes } from "./sounds";
 
 /** Each voice's sounds, fetched once (a voicebank can have thousands). Keyed by the voice's folder. */
@@ -118,16 +119,16 @@ export function SoundPicker({ trackId, clipId, voicePath, anchor, current, lyric
         aria-expanded="true"
         aria-controls={id}
         aria-activedescendant={entries.length ? optionId(active) : undefined}
-        aria-label="Find a sound"
-        placeholder={current ? `Sound for “${lyric}”` : "Find a sound"}
+        aria-label={t("Find a sound")}
+        placeholder={current ? t("Sound for “{lyric}”", { lyric }) : t("Find a sound")}
         spellCheck={false}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-      <div ref={listRef} id={id} className="sound-picker-list" role="listbox" aria-label="Sounds">
-        {all === null && <div className="sound-picker-note">Loading the voice’s sounds…</div>}
+      <div ref={listRef} id={id} className="sound-picker-list" role="listbox" aria-label={t("Sounds")}>
+        {all === null && <div className="sound-picker-note">{t("Loading the voice’s sounds…")}</div>}
         {all !== null && entries.length === 0 && (
-          <div className="sound-picker-note">{all.length ? `No sound has “${query.trim()}”` : "This voice lists no sounds."}</div>
+          <div className="sound-picker-note">{all.length ? t("No sound has “{search}”", { search: query.trim() }) : t("This voice lists no sounds.")}</div>
         )}
         {entries.map((sound, i) => (
           <div
@@ -144,7 +145,7 @@ export function SoundPicker({ trackId, clipId, voicePath, anchor, current, lyric
               onPick(sound);
             }}
           >
-            {sound === "" ? <span className="sound-picker-auto">Automatic</span> : sound}
+            {sound === "" ? <span className="sound-picker-auto">{t("Automatic")}</span> : sound}
             {sound === current && sound !== "" && <span className="sound-picker-tag">now</span>}
           </div>
         ))}
@@ -157,7 +158,7 @@ export function SoundPicker({ trackId, clipId, voicePath, anchor, current, lyric
 /**
  * Spells one word of a DiffSinger voice by hand: its phonemes, space-separated, from the voice's
  * own set (listed below the field; clicking one adds it). Enter uses the spelling, Escape closes.
- * "Automatic" goes back to the voice's dictionary.
+ * t("Automatic") goes back to the voice's dictionary.
  */
 export function SpellingEditor({ trackId, clipId, voicePath, anchor, word, current, edited, onSpell, onClose }: {
   trackId: string;
@@ -168,7 +169,7 @@ export function SpellingEditor({ trackId, clipId, voicePath, anchor, word, curre
   word: string;
   /** Its phonemes as last sung. */
   current: string;
-  /** True if it was spelled by hand (then "Automatic" is offered). */
+  /** True if it was spelled by hand (then t("Automatic") is offered). */
   edited: boolean;
   /** A spelling, or "" for the voice's own. */
   onSpell: (spelling: string) => void;
@@ -220,7 +221,7 @@ export function SpellingEditor({ trackId, clipId, voicePath, anchor, word, curre
       className="sound-picker spelling-editor"
       style={style}
       role="dialog"
-      aria-label={`Phonemes of “${word}”`}
+      aria-label={t("Phonemes of “{word}”", { word })}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Escape") (e.preventDefault(), onClose());
@@ -231,7 +232,7 @@ export function SpellingEditor({ trackId, clipId, voicePath, anchor, word, curre
       }}
     >
       <label className="spelling-title" htmlFor={`${hintId}-field`}>
-        Phonemes of “{word}”
+        {t("Phonemes of “{word}”", { word })}
       </label>
       <input
         ref={field}
@@ -246,15 +247,15 @@ export function SpellingEditor({ trackId, clipId, voicePath, anchor, word, curre
       />
       <p id={hintId} className="sound-picker-note" data-problem={unknown.length > 0}>
         {known === null
-          ? "Loading the voice’s phonemes…"
+          ? t("Loading the voice’s phonemes…")
           : unknown.length
-            ? `This voice has no ${unknown.map((u) => `“${u}”`).join(", ")}.`
+            ? t("This voice has no {phonemes}.", { phonemes: unknown.map((u) => `“${u}”`).join(", ") })
             : empty
-              ? "Type the word’s phonemes, separated by spaces."
-              : "Enter to sing it this way."}
+              ? t("Type the word’s phonemes, separated by spaces.")
+              : t("Enter to sing it this way.")}
       </p>
       {known && known.length > 0 && (
-        <div className="spelling-phonemes" aria-label="The voice’s phonemes">
+        <div className="spelling-phonemes" aria-label={t("The voice’s phonemes")}>
           {known.map((p) => (
             <button key={p} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => add(p)}>
               {p}
@@ -265,11 +266,11 @@ export function SpellingEditor({ trackId, clipId, voicePath, anchor, word, curre
       <div className="spelling-actions">
         {edited && (
           <button type="button" onClick={() => onSpell("")}>
-            Automatic
+            {t("Automatic")}
           </button>
         )}
         <button type="button" className="primary" disabled={!usable} onClick={() => onSpell(text.trim().split(/\s+/).join(" "))}>
-          Use
+          {t("Use")}
         </button>
       </div>
     </div>,

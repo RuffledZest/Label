@@ -10,6 +10,7 @@ import { ClipTakes } from "./ClipTakes";
 import { sourceAtClipX, WarpMarkers, WarpOffers } from "./WarpMarkers";
 import { movedPoints, warpPoints, warpSpans } from "./warp";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 
 /** What a drag would do if released now. */
 export type ClipEdit = {
@@ -83,10 +84,10 @@ export function Clip(props: Props) {
   const { clip, trackIndex, colour, pxPerSecond, selected, preview, viewLeft, viewWidth } = props;
   const label =
     clip.kind === "takes"
-      ? `Take folder ${clip.name}, ${clip.takes.length} takes (double-click to comp)`
+      ? t("Take folder {name}, {count} takes (double-click to comp)", { name: clip.name, count: clip.takes.length })
       : clip.kind === "midi" && clip.takes
-        ? `Clip ${clip.name}, take ${clip.takes.current + 1} of ${clip.takes.count}`
-        : `Clip ${clip.name}`;
+        ? t("Clip {name}, take {take} of {count}", { name: clip.name, take: clip.takes.current + 1, count: clip.takes.count })
+        : t("Clip {name}", { name: clip.name });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // MIDI clips have no audio file: no waveform, no source-length limit, never "missing".
   const audio = clip.kind === "audio" ? clip : null;
@@ -356,7 +357,7 @@ export function Clip(props: Props) {
         if (clip.kind === "midi" || clip.kind === "takes") props.onOpen?.(clip.id);
         // An audio clip that follows the tempo: a warp marker on the moment of its file
         // double-clicked (a clip that doesn't would start following it: a menu choice, not a slip).
-        if (audio && !audio.followTempo) props.onNotice?.("Turn on Follow Tempo (clip menu) to add warp markers.");
+        if (audio && !audio.followTempo) props.onNotice?.(t("Turn on Follow Tempo (clip menu) to add warp markers."));
         else if (audio) {
           const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
           void send({ type: "clip.warp", id: audio.id, add: sourceAtClipX(audio, x, pxPerSecond) }).then((r) => {

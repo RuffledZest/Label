@@ -6,6 +6,8 @@
 // curve). Before a lane's first event the instrument keeps whatever it had (its default).
 // Beats are from the clip's content start, as for notes.
 
+import { t } from "../i18n/i18n.ts";
+
 export type ControllerEvent = [beat: number, value: number];
 export type ControllerKey = `cc${number}` | "pitchBend";
 
@@ -28,7 +30,7 @@ const cc = (n: number, name: string, rest = 0, toggle = false): LaneInfo => ({
   max: 127,
   rest,
   toggle,
-  format: toggle ? (v) => (v >= 64 ? "On" : "Off") : (v) => `${Math.round(v)}`,
+  format: toggle ? (v) => (v >= 64 ? t("On") : t("Off")) : (v) => `${Math.round(v)}`,
 });
 
 /** The lanes offered as tabs, in order. */
@@ -42,12 +44,12 @@ export const MAIN_LANES: LaneInfo[] = [
     min: -8192,
     max: 8191,
     rest: 0,
-    format: (v) => (Math.round(v) === 0 ? "Centre" : `${v > 0 ? "+" : ""}${Math.round((v / 8192) * 100)}%`),
+    format: (v) => (Math.round(v) === 0 ? t("Centre") : `${v > 0 ? "+" : ""}${Math.round((v / 8192) * 100)}%`),
   },
 ];
 
 /** Other CCs with names, offered in the "More" menu. */
-const NAMED: Record<number, string> = {
+export const NAMED: Record<number, string> = {
   2: "Breath",
   4: "Foot pedal",
   5: "Portamento time",

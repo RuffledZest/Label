@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { AudioClipState, ProjectState } from "../bridge/protocol";
 import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import "../pianoroll/pianoroll.css";
@@ -175,30 +176,30 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
   const zoomBy = (step: number) => setZoom(Math.min(ZOOMS.length - 1, Math.max(0, zoom + step)));
 
   const status = clip.reversed
-    ? "A reversed clip's pitch isn't shown: turn Reverse off in its menu."
+    ? t("A reversed clip's pitch isn't shown: turn Reverse off in its menu.")
     : error
     ? error
     : !pitch
-      ? "Finding the notes…"
+      ? t("Finding the notes…")
       : pitch.notes.length === 0
-        ? "No sung or played notes found in this clip."
+        ? t("No sung or played notes found in this clip.")
         : clip.pitchComparing
-          ? "Comparing: the clip plays the recording as sung (Compare again for your edits)."
+          ? t("Comparing: the clip plays the recording as sung (Compare again for your edits).")
           : clip.pitchFailed
-          ? "The corrected audio couldn't be made, so the clip plays its recording. Undo, or try other edits."
+          ? t("The corrected audio couldn't be made, so the clip plays its recording. Undo, or try other edits.")
           : clip.pitchRendering
-          ? "Making the corrected audio…"
-          : `${pitch.notes.length} ${pitch.notes.length === 1 ? "note" : "notes"}` +
-            (movedCount ? `, ${movedCount} moved` : "") +
-            (flattenedCount ? `, ${flattenedCount} flattened` : "") +
-            " · drag a note to move it (Alt: freely), double-click to tune it, F to flatten its drift";
+          ? t("Making the corrected audio…")
+          : t(pitch.notes.length === 1 ? "1 note" : "{count} notes", { count: pitch.notes.length }) +
+            (movedCount ? t(", {count} moved", { count: movedCount }) : "") +
+            (flattenedCount ? t(", {count} flattened", { count: flattenedCount }) : "") +
+            " · " + t("drag a note to move it (Alt: freely), double-click to tune it, F to flatten its drift");
 
   const seconds = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(s < 600 ? 1 : 0).padStart(4, "0")}`;
   const tickEvery = [0.5, 1, 2, 5, 10, 30, 60].find((t) => t * pxPerSecond >= 70) ?? 120;
   const ticks = Array.from({ length: Math.floor(clip.length / tickEvery) + 1 }, (_, i) => i * tickEvery);
 
   return (
-    <section className="piano-roll pitch-view" aria-label={`Pitch: ${clip.name} on ${trackName}`} style={{ "--track-colour": colour } as React.CSSProperties}>
+    <section className="piano-roll pitch-view" aria-label={t("Pitch: {clip} on {track}", { clip: clip.name, track: trackName })} style={{ "--track-colour": colour } as React.CSSProperties}>
       <header className="piano-roll-bar">
         <span className="piano-roll-swatch" aria-hidden="true" />
         <span className="piano-roll-title">
@@ -211,8 +212,8 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
         </span>
         <select
           className="pitch-select"
-          aria-label="Key"
-          title="The key notes are tuned to"
+          aria-label={t("Key")}
+          title={t("The key notes are tuned to")}
           value={scale.steps.length === 12 ? "" : String(scale.root)}
           disabled={scale.steps.length === 12}
           onChange={(e) => setScale({ ...scale, root: Number(e.target.value) })}
@@ -226,22 +227,22 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
         </select>
         <select
           className="pitch-select"
-          aria-label="Scale"
-          title="Tune to every semitone (Chromatic), or to a scale's notes"
+          aria-label={t("Scale")}
+          title={t("Tune to every semitone (Chromatic), or to a scale's notes")}
           value={scale.name}
           onChange={(e) => {
             const kind = SCALE_KINDS.find((k) => k.name === e.target.value);
             setScale(kind ? { name: kind.name, root: scale.steps.length === 12 ? 0 : scale.root, steps: kind.steps } : CHROMATIC);
           }}
         >
-          <option value="Chromatic">Chromatic</option>
+          <option value="Chromatic">{t("Chromatic")}</option>
           {SCALE_KINDS.map((k) => (
             <option key={k.name} value={k.name}>
-              {k.name}
+              {t(k.name)}
             </option>
           ))}
         </select>
-        <select className="pitch-select" aria-label="Tuning amount" title="How far Tune All moves each note toward its note, and how much Flatten Drift (and F) flattens" value={amount} onChange={(e) => setAmount(Number(e.target.value))}>
+        <select className="pitch-select" aria-label={t("Tuning amount")} title={t("How far Tune All moves each note toward its note, and how much Flatten Drift (and F) flattens")} value={amount} onChange={(e) => setAmount(Number(e.target.value))}>
           {AMOUNTS.map((a) => (
             <option key={a} value={a}>
               {Math.round(a * 100)}%
@@ -252,52 +253,52 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
           type="button"
           className="text-button"
           disabled={!shown || shown.notes.length === 0}
-          title={`Move every note ${amount === 1 ? "onto" : `${Math.round(amount * 100)}% of the way to`} the nearest note of ${scale.steps.length === 12 ? "any semitone" : `${KEY_NAMES[scale.root]} ${scale.name.toLowerCase()}`}, from where it is now`}
+          title={t(amount === 1 ? "Move every note onto the nearest note of {scale}, from where it is now" : "Move every note {percent} of the way to the nearest note of {scale}, from where it is now", { percent: `${Math.round(amount * 100)}%`, scale: scale.steps.length === 12 ? t("the chromatic scale") : `${KEY_NAMES[scale.root]} ${t(scale.name)}` })}
           onClick={() => shown && void save(shown.notes.map((_, i) => tunedShift(scale, heard(i), savedShifts[i], amount)))}
         >
-          Tune All
+          {t("Tune All")}
         </button>
         <button
           type="button"
           className="text-button"
           disabled={!shown || shown.notes.length === 0}
-          title={`Flatten ${amount === 1 ? "all" : `${Math.round(amount * 100)}%`} of every note's slow wander in pitch, toward its centre (vibrato stays as sung)`}
+          title={t(amount === 1 ? "Flatten all of every note's slow wander in pitch, toward its centre (vibrato stays as sung)" : "Flatten {percent} of every note's slow wander in pitch, toward its centre (vibrato stays as sung)", { percent: `${Math.round(amount * 100)}%` })}
           onClick={() => shown && void save(savedShifts, shown.notes.map(() => amount))}
         >
-          Flatten Drift
+          {t("Flatten Drift")}
         </button>
         <button
           type="button"
           className="text-button"
           aria-pressed={clip.pitchComparing}
           disabled={edits.length === 0 && !clip.pitchComparing}
-          title="Play the recording as it was sung, to compare (your edits are kept)"
+          title={t("Play the recording as it was sung, to compare (your edits are kept)")}
           onClick={toggleCompare}
         >
-          Compare
+          {t("Compare")}
         </button>
-        <button type="button" className="text-button" disabled={edits.length === 0} title="Put every note back as recorded (pitch and drift)" onClick={() => void save([], [])}>
-          Reset
+        <button type="button" className="text-button" disabled={edits.length === 0} title={t("Put every note back as recorded (pitch and drift)")} onClick={() => void save([], [])}>
+          {t("Reset")}
         </button>
-        <button type="button" className="icon-button" aria-label="Zoom out" title="Zoom out" disabled={zoom === 0} onClick={() => zoomBy(-1)}>
+        <button type="button" className="icon-button" aria-label={t("Zoom out")} title={t("Zoom out")} disabled={zoom === 0} onClick={() => zoomBy(-1)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
         </button>
-        <button type="button" className="icon-button" aria-label="Zoom in" title="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => zoomBy(1)}>
+        <button type="button" className="icon-button" aria-label={t("Zoom in")} title={t("Zoom in")} disabled={zoom === ZOOMS.length - 1} onClick={() => zoomBy(1)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10" /></svg>
         </button>
         <button
           type="button"
           className="icon-button"
           aria-pressed={expanded}
-          aria-label={expanded ? "Show the arrangement again" : "Expand the editor to the whole window"}
-          title={expanded ? "Restore (show the arrangement)" : "Expand to the whole window"}
+          aria-label={expanded ? t("Show the arrangement again") : t("Expand the editor to the whole window")}
+          title={expanded ? t("Restore (show the arrangement)") : t("Expand to the whole window")}
           onClick={onToggleExpanded}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             {expanded ? <path d="M6 2v4H2M10 14v-4h4M6 6L2 2M10 10l4 4" /> : <path d="M2 6V2h4M14 10v4h-4M2 2l4 4M14 14l-4-4" />}
           </svg>
         </button>
-        <button type="button" className="icon-button" aria-label="Close the pitch view (Esc)" title="Close (Esc)" onClick={onClose}>
+        <button type="button" className="icon-button" aria-label={t("Close the pitch view (Esc)")} title={t("Close (Esc)")} onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
@@ -338,17 +339,17 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
                 data-flattened={savedDrifts[bar.index] > 0}
                 data-out-of-scale={scale.steps.length < 12 && !inScale(scale, Math.round(bar.pitch))}
                 data-dragging={drag?.index === bar.index}
-                aria-label={`Note ${bar.index + 1}`}
+                aria-label={t("Note {number}", { number: bar.index + 1 })}
                 aria-valuemin={Math.round((heard(bar.index) - 24) * 100)}
                 aria-valuemax={Math.round((heard(bar.index) + 24) * 100)}
                 aria-valuenow={Math.round(bar.pitch * 100)}
                 aria-valuetext={
                   pitchName(bar.pitch) +
-                  (bar.shift ? `, moved ${bar.shift > 0 ? "up" : "down"} ${Math.abs(bar.shift).toFixed(2)} semitones` : "") +
-                  (savedDrifts[bar.index] > 0 ? `, drift flattened ${Math.round(savedDrifts[bar.index] * 100)}%` : "")
+                  (bar.shift ? t(bar.shift > 0 ? ", moved up {semitones} semitones" : ", moved down {semitones} semitones", { semitones: Math.abs(bar.shift).toFixed(2) }) : "") +
+                  (savedDrifts[bar.index] > 0 ? t(", drift flattened {percent}%", { percent: Math.round(savedDrifts[bar.index] * 100) }) : "")
                 }
                 style={{ left: bar.x, width: Math.max(2, bar.width), top: yOf(bar.pitch) - (ROW - 2) / 2 }}
-                title={`${pitchName(bar.pitch)}, ${bar.note.length.toFixed(2)} s${bar.shift ? ` (sung ${pitchName(heard(bar.index))})` : ""}. Drag to move (Alt: freely); double-click to tune; arrows: a semitone (Shift: 10 cents); F: flatten drift; Delete: as sung`}
+                title={`${pitchName(bar.pitch)}, ${bar.note.length.toFixed(2)} s${bar.shift ? ` (${t("sung {note}", { note: pitchName(heard(bar.index)) })})` : ""}. ${t("Drag to move (Alt: freely); double-click to tune; arrows: a semitone (Shift: 10 cents); F: flatten drift; Delete: as sung")}`}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return;
                   e.stopPropagation();
