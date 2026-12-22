@@ -24,6 +24,7 @@ import { ControllerLane } from "./ControllerLane";
 import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
 import { Menu, type MenuItem } from "../components/Menu";
 import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quantizeNotes, splitNotes, type Edited, type NoteClip } from "./noteEdits";
+import { cellAt, cellOf, cellStart, changeLoudness, clearSteps, fillSteps, hitsIn, repeatSteps, STEP_SIZES, stepBeats, type StepSize } from "./steps";
 import "./pianoroll.css";
 import "../vocal/vocal.css";
 
@@ -91,8 +92,12 @@ const noteName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12
 type Drag =
   | { kind: "move" | "resize"; x0: number; y0: number; origin: Note[]; indices: number[]; started: boolean; auditioned: number; created?: boolean }
   | { kind: "velocity"; index: number; laneTop: number }
-  /** Ctrl/Shift-drag on empty space: a box that selects the notes it touches. */
-  | { kind: "box"; beat0: number; pitch0: number; base: Set<number> };
+  /** The step grid: filling or emptying a drum's steps, or a hit's loudness. A press on a hit is
+      none of them (null) until it moves: let go, it takes the hit out. */
+  | { kind: "steps"; does: "fill" | "clear" | "loudness" | null; x0: number; y0: number; origin: Note[]; pitch: number; cell: number; hits: number[] }
+  /** (On the step grid it starts anywhere: `hits` are those pressed, chosen or not by a plain click.)
+      Ctrl/Shift-drag on empty space: a box that selects the notes it touches. */
+  | { kind: "box"; beat0: number; pitch0: number; base: Set<number>; hits?: number[]; moved?: boolean };
 
 type Box = { beat0: number; pitch0: number; beat1: number; pitch1: number };
 
@@ -106,6 +111,10 @@ function gridStep(pxPerBeat: number) {
 const gridName = (step: number) => (step >= 4 ? t("1 bar") : `1/${Math.round(4 / step)}`);
 
 const EPSILON = 1e-6;
+
+/** A drum track's tool and step size, kept while Label runs (the editor remounts per clip). */
+let stepsChoice = { on: true, size: STEP_SIZES.find((s) => s.name === "1/16" && !s.triplet)! };
+const sizeName = (size: StepSize) => (size.triplet ? t("{size} triplet", { size: size.name }) : size.name);
 
 /** The lane under an instrument clip's notes, kept while Label runs (the editor remounts per clip). */
 let instrumentLaneChoice: "velocity" | ControllerKey = "velocity";
@@ -163,6 +172,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const padName = (pitch: number) => pads?.find((p) => p.note === pitch)?.name;
   const nameOf = (pitch: number) => padName(pitch) ?? noteName(pitch);
   const keysWidth = pads ? DRUMS_WIDTH : KEYS_WIDTH;
+  // Its clips open on the step grid: click a drum's step on or off.
+  const [stepping, setSteppingState] = useState(stepsChoice);
+  const setStepping = (change: Partial<typeof stepsChoice>) => {
+    stepsChoice = { ...stepsChoice, ...change };
+    setSteppingState(stepsChoice);
+  };
+  const steps = !!pads && stepping.on;
   const lastLength = useRef(pads ? 0.25 : 1);
   const [box, setBox] = useState<Box | null>(null);
   /** The clip end while its handle is dragged, in beats. */
@@ -205,7 +221,14 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const savedEnd = plugin ? Math.max(0, ...clip.notes.map((n) => n.start + n.length)) : inClip.toBeat(clip.length);
   const regionEnd = endPreview ?? savedEnd;
   const contentBeats = Math.max(regionEnd, ...notes.map((n) => n.start + n.length), plugin ? beatsPerBar * 12 : 0) + beatsPerBar * 4;
-  const step = gridStep(pxPerBeat);
+  const step = steps ? stepBeats(stepping.size, timeSignature[1]) : gridStep(pxPerBeat);
+  const stepName = steps ? sizeName(stepping.size) : gridName(step);
+
+  /** The steps, on the song's beats wherever the clip starts. */
+  const grid = useMemo(() => ({ step, origin: firstBeat }), [step, firstBeat]);
+  /** Where a note is drawn, in beats. The step grid shows a hit in its step, all of it, however short
+      its note is or how early or late it was played: what is seen there is what a click takes. */
+  const placeOf = (n: Note) => (steps ? { start: cellStart(cellOf(n.start, grid), grid), length: step } : n);
 
   // A new song state replaces the local copy, unless a gesture is in progress.
   useEffect(() => {
@@ -219,9 +242,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   useLayoutEffect(() => {
     const el = scroller.current!;
     const pitches = clip.notes.map((n) => n.pitch);
-    // A drum kit opens on its pads, all of them where there's room.
-    const centre = pads ? (pads[0].note + pads[pads.length - 1].note) / 2 - 0.5 : pitches.length ? (Math.min(...pitches) + Math.max(...pitches)) / 2 : 60;
+    const centre = pitches.length ? (Math.min(...pitches) + Math.max(...pitches)) / 2 : 60;
     el.scrollTop = (127 - centre) * ROW - el.clientHeight / 2;
+    if (pads) {
+      // A drum kit opens on its pads: all of them where there's room, else the kick's end.
+      const spare = el.clientHeight - RULER_HEIGHT - (pads[pads.length - 1].note - pads[0].note + 1) * ROW;
+      el.scrollTop = RULER_HEIGHT + (128 - pads[0].note) * ROW - el.clientHeight + Math.max(0, spare) / 2;
+    }
     el.scrollLeft = Math.max(0, regionStart * pxPerBeat - 24);
     // Only when opening this clip.
   }, []);
@@ -388,13 +415,16 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     if (!targets.size) return;
     // Swing follows the song's off-beats wherever the clip starts (the plugin's part starts on its beat 0).
     const origin = plugin ? 0 : beatAt(song, clip.start - clip.offset);
-    const { notes: next, changed } = quantizeNotes(notes, targets, { grid: step, ...quantizeOptions, origin });
-    if (!changed) return onNotice(t(selected.size ? "The selected notes are already on the {grid} grid. Zoom in for a finer grid." : "The notes are already on the {grid} grid. Zoom in for a finer grid.", { grid: gridName(step) }));
+    // (The step grid is on the song's beats, so there it snaps to those.)
+    const by = steps ? firstBeat : 0;
+    const { notes: moved, changed } = quantizeNotes(by ? notes.map((n) => ({ ...n, start: n.start + by })) : notes, targets, { grid: step, ...quantizeOptions, origin: origin - by });
+    const next = by ? moved.map((n) => ({ ...n, start: Math.max(0, n.start - by) })) : moved;
+    if (!changed) return onNotice(t(selected.size ? "The selected notes are already on the {grid} grid. Zoom in for a finer grid." : "The notes are already on the {grid} grid. Zoom in for a finer grid.", { grid: stepName }));
     commit(next, "Quantize");
     const how = [quantizeOptions.strength < 1 ? t("{percent} strength", { percent: percent(quantizeOptions.strength) }) : "", quantizeOptions.swing > 0 ? t("{percent} swing", { percent: percent(quantizeOptions.swing) }) : ""]
       .filter(Boolean)
       .join(", ");
-    onNotice(t(changed > 1 ? "Quantized {count} notes to {grid}{how}." : "Quantized 1 note to {grid}{how}.", { count: changed, grid: gridName(step), how: how && ` (${how})` }));
+    onNotice(t(changed > 1 ? "Quantized {count} notes to {grid}{how}." : "Quantized 1 note to {grid}{how}.", { count: changed, grid: stepName, how: how && ` (${how})` }));
   };
   const quantizeMenu: MenuItem[] = [
     ...STRENGTHS.map((s) => ({ label: t("Strength {percent}", { percent: percent(s) }), checked: Math.abs(quantizeOptions.strength - s) < EPSILON, onSelect: () => chooseQuantize({ strength: s }) })),
@@ -553,7 +583,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         commit(notes.filter((_, i) => !selected.has(i)), sel.length > 1 ? "Cut Notes" : "Cut Note");
       } else if (command === "notesDuplicate") {
         handled();
-        const edited = !e.repeat && duplicateNotes(notes, sel, step, vocal);
+        const edited = !e.repeat && (steps ? repeatSteps(notes, sel, grid, beatsPerBar) : duplicateNotes(notes, sel, step, vocal));
         if (edited) apply(edited, sel.length > 1 ? "Duplicate Notes" : "Duplicate Note");
       } else if (command === "notesSplit") {
         handled();
@@ -579,6 +609,24 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const target = e.target as HTMLElement;
     const index = target.dataset.note !== undefined ? Number(target.dataset.note) : -1;
     e.currentTarget.setPointerCapture(e.pointerId);
+
+    if (steps) {
+      const { beat, pitch } = pointToNote(e);
+      const cell = cellAt(beat, grid);
+      const hits = hitsIn(notes, pitch, cell, grid);
+      if (e.shiftKey || e.ctrlKey || e.metaKey) {
+        drag.current = { kind: "box", beat0: beat, pitch0: pitch, base: new Set(selected), hits };
+        return;
+      }
+      // No drum on this row, or the piece of a step before the clip's start.
+      if (!hits.length && (padName(pitch) === undefined || cellStart(cell, grid) < 0)) return;
+      drag.current = { kind: "steps", does: hits.length ? null : "fill", x0: e.clientX, y0: e.clientY, origin: notes, pitch, cell, hits };
+      if (hits.length) return;
+      setSelected(new Set());
+      setNotes(fillSteps(notes, pitch, cell, cell, grid));
+      audition(pitch);
+      return;
+    }
 
     if (index < 0 && (e.shiftKey || e.ctrlKey || e.metaKey)) {
       // Ctrl/Shift on empty space: drag a box to select notes (adding to the selection).
@@ -648,24 +696,46 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     });
   };
 
+  /** The notes as the step grid's gesture leaves them at this pointer position. */
+  const applySteps = (d: Extract<Drag, { kind: "steps" }>, e: { clientX: number; clientY: number }) => {
+    const to = cellAt(pointToNote(e).beat, grid);
+    if (d.does === "fill") return fillSteps(d.origin, d.pitch, d.cell, to, grid);
+    if (d.does === "loudness") return changeLoudness(d.origin, d.hits.some((i) => selected.has(i)) ? [...selected] : d.hits, d.y0 - e.clientY);
+    return clearSteps(d.origin, d.pitch, d.cell, d.does === "clear" ? to : d.cell, grid);
+  };
+
   const onGridPointerMove = (e: React.PointerEvent) => {
     const d = drag.current;
+    if (d?.kind === "steps") {
+      const dx = Math.abs(e.clientX - d.x0), dy = Math.abs(e.clientY - d.y0);
+      if (d.does === null) {
+        if (Math.max(dx, dy) < 4) return;
+        d.does = dy > dx ? "loudness" : "clear";
+        if (d.does === "clear") setSelected(new Set());
+      }
+      setNotes(applySteps(d, e));
+      return;
+    }
     if (d?.kind === "box") {
       const { beat, pitch } = pointToNote(e);
+      if (d.hits && !d.moved && pitch === d.pitch0 && Math.abs(beat - d.beat0) * pxPerBeat < 4) return;
+      d.moved = true;
       const next = { beat0: d.beat0, pitch0: d.pitch0, beat1: beat, pitch1: pitch };
       setBox(next);
       const [from, to] = [Math.min(next.beat0, next.beat1), Math.max(next.beat0, next.beat1)];
       const [low, high] = [Math.min(next.pitch0, next.pitch1), Math.max(next.pitch0, next.pitch1)];
       const hit = new Set(d.base);
       notes.forEach((n, i) => {
-        if (n.pitch >= low && n.pitch <= high && n.start < to && n.start + n.length > from) hit.add(i);
+        const { start, length } = placeOf(n);
+        if (n.pitch >= low && n.pitch <= high && start < to && start + length > from) hit.add(i);
       });
       setSelected(hit);
       return;
     }
     if (!d || d.kind === "velocity") {
       const t = e.target as HTMLElement;
-      if (t.dataset.note !== undefined) {
+      if (steps) t.style.cursor = "";
+      else if (t.dataset.note !== undefined) {
         const r = t.getBoundingClientRect();
         t.style.cursor = e.clientX > r.right - EDGE && r.width > EDGE * 2 ? "ew-resize" : "grab";
       }
@@ -688,7 +758,22 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const onGridPointerUp = (e: React.PointerEvent) => {
     const d = drag.current;
     drag.current = null;
-    if (d?.kind === "box") return setBox(null);
+    if (d?.kind === "box") {
+      if (d.hits?.length && !d.moved) {
+        // Ctrl/Shift-click on a hit: in or out of the selection.
+        const next = new Set(d.base), chosen = d.hits.every((i) => next.has(i));
+        for (const i of d.hits) chosen ? next.delete(i) : next.add(i);
+        setSelected(next);
+      }
+      return setBox(null);
+    }
+    if (d?.kind === "steps") {
+      const next = applySteps(d, e);
+      if (d.does === "loudness") return void commit(next, "Change Velocity");
+      setSelected(new Set());
+      const many = Math.abs(next.length - d.origin.length) > 1;
+      return void commit(next, d.does === "fill" ? (many ? "Add Steps" : "Add Step") : many ? "Remove Steps" : "Remove Step");
+    }
     if (!d || d.kind === "velocity") return;
 
     const final = d.started ? applyDrag(d, e) : d.origin;
@@ -779,6 +864,25 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
             </span>
           </>
         )}
+        {pads && (
+          <div className="pr-tools" role="radiogroup" aria-label={t("Tool")}>
+            <button type="button" role="radio" aria-checked={steps} onClick={() => setStepping({ on: true })} title={t("Steps: click a drum's steps on and off")}>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="1.5" y="5.5" width="3.5" height="5" rx="1" />
+                <rect x="6.25" y="5.5" width="3.5" height="5" rx="1" opacity="0.4" />
+                <rect x="11" y="5.5" width="3.5" height="5" rx="1" />
+              </svg>
+              {t("Steps")}
+            </button>
+            <button type="button" role="radio" aria-checked={!steps} onClick={() => setStepping({ on: false })} title={t("Notes: add, move and resize notes")}>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="2" y="5" width="8" height="3.5" rx="1" />
+                <rect x="7" y="9.5" width="7" height="3.5" rx="1" />
+              </svg>
+              {t("Notes")}
+            </button>
+          </div>
+        )}
         {vocal && (
           <div className="pr-tools" role="radiogroup" aria-label={t("Tool")}>
             <button type="button" role="radio" aria-checked={tool === "notes"} onClick={() => setTool("notes")} title={t("Notes: add, move and resize notes") + keyHint("toolNotes")}>
@@ -801,9 +905,16 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
             ? tool === "pitch"
               ? t("Drag to draw the pitch line · Alt-drag or right-drag to make it automatic again · N back to notes")
               : t("Double-click a note to type its lyric (Tab: next note) · Lyrics… for a whole line · click to add · drag to move · P pitch pen")
+            : steps
+              ? t("Click a step on or off · drag along a row for several · drag a hit up or down for its loudness · Ctrl/Shift-drag to select")
             : t("Click to add · drag to move · edge to resize · Ctrl/Shift-click or -drag to select · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip")}
         </span>
-        <span className="piano-roll-grid" title={t("Snap grid (zoom with Ctrl+scroll to change it)")}>{t("Grid {grid}", { grid: gridName(step) })}</span>
+        {steps ? (
+          <Menu label={t("Step size")} buttonClassName="text-button" buttonContent={<>{t("Step {size}", { size: stepName })}<span aria-hidden="true"> ▾</span></>}
+            items={STEP_SIZES.map((size) => ({ label: sizeName(size), checked: size === stepping.size, onSelect: () => setStepping({ size }) }))} />
+        ) : (
+          <span className="piano-roll-grid" title={t("Snap grid (zoom with Ctrl+scroll to change it)")}>{t("Grid {grid}", { grid: stepName })}</span>
+        )}
         {vocal && voices && (
           <ClipVoiceMenu clip={clip} trackVoice={track.vocal?.voice ?? null} voices={voices} onNotice={onNotice} />
         )}
@@ -919,6 +1030,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           {/* Grid + notes */}
           <div
             className="pr-grid"
+            data-steps={steps || undefined}
             style={
               {
                 left: keysWidth,
@@ -926,8 +1038,10 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 width,
                 height,
                 "--beat": `${pxPerBeat}px`,
-                "--step": `${pxPerBeat * step}px`,
+                // Zoomed far out, a line per step would be a grey wash.
+                "--step": `${pxPerBeat * (step * pxPerBeat >= 4 ? step : gridStep(pxPerBeat))}px`,
                 "--row": `${ROW}px`,
+                "--from": `${-firstBeat * pxPerBeat}px`,
               } as React.CSSProperties
             }
             onPointerDown={onGridPointerDown}
@@ -984,15 +1098,17 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 onCommitPitch={(points, action) => commitCurve("pitch", points, action)}
               />
             )}
-            {notes.map((n, i) => (
+            {notes.map((n, i) => {
+              const place = placeOf(n);
+              return (
               <div
                 key={i}
                 data-note={i}
                 className="pr-note"
                 data-selected={selected.has(i)}
                 style={{
-                  transform: `translate(${n.start * pxPerBeat}px, ${(127 - n.pitch) * ROW}px)`,
-                  width: Math.max(3, n.length * pxPerBeat - 1),
+                  transform: `translate(${place.start * pxPerBeat}px, ${(127 - n.pitch) * ROW}px)`,
+                  width: Math.max(3, place.length * pxPerBeat - 1),
                   opacity: 0.45 + 0.55 * (n.velocity / 127),
                 }}
                 title={vocal ? t("{lyric} · {note} · double-click to edit the lyric", { lyric: n.lyric ?? "", note: noteName(n.pitch) }) : t("{note} · velocity {velocity}", { note: nameOf(n.pitch), velocity: n.velocity })}
@@ -1009,7 +1125,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                   </span>
                 )}
               </div>
-            ))}
+              );
+            })}
             {vocal && (
               <VocalLayer
                 part="over"

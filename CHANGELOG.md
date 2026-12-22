@@ -14,6 +14,10 @@
   name, can stop with its note, and can share a group whose pads stop each other. The sounds are
   copied into the song, and travel with presets and track templates. The piano roll names each
   row after its drum.
+- **A step grid for drums**: a drum track's clip opens with a row for each drum. Click a step on or
+  off, drag along a row to fill or empty several, and drag a hit up or down for its loudness. Steps
+  go from 1/4 to 1/32, with triplets. They are the clip's ordinary notes: the Notes tool beside it
+  moves and resizes them as before.
 - **Label in Japanese, first part**: Settings → Language switches the window to Japanese at once.
   The main window, the mixer, the editors, the browser, Settings, the keyboard shortcuts, the
   dialogs and the automation lanes are translated; the assistant and the messages about files are
