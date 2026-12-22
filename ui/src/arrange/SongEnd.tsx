@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { Gesture } from "../bridge/protocol";
 import { beatSeconds, formatBars, snap, stepFrom, type Grid, type Step } from "./time";
 
@@ -46,7 +47,7 @@ export function EndMarker({ end, auto, loop, grid, pxPerSecond, step, onSeek }: 
     return e.altKey ? seconds : snap(seconds, step);
   };
 
-  const description = `Song end: ${formatBars(shown, grid)}${auto ? " (automatic)" : ""}`;
+  const description = t(auto ? "Song end: {position} (automatic)" : "Song end: {position}", { position: formatBars(shown, grid) });
 
   return (
     <div
@@ -56,11 +57,11 @@ export function EndMarker({ end, auto, loop, grid, pxPerSecond, step, onSeek }: 
       style={{ transform: `translateX(${shown * pxPerSecond}px)` }}
       role="slider"
       tabIndex={0}
-      aria-label="Song end"
+      aria-label={t("Song end")}
       aria-valuemin={0}
       aria-valuenow={Math.round(shown * 1000) / 1000}
       aria-valuetext={description}
-      title={`${description}. ${loop ? "Playback loops back to the start here." : "Playback stops here."} Drag to move (Alt: free), double-click to make it automatic.`}
+      title={`${description}. ${loop ? t("Playback loops back to the start here.") : t("Playback stops here.")} ${t("Drag to move (Alt: free), double-click to make it automatic.")}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.stopPropagation();

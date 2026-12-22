@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { Marker, MarkerColour } from "../bridge/protocol";
 import { transport } from "../state/transport";
 import { MARKER_COLOURS, sectionMoves } from "./markers";
@@ -48,7 +49,7 @@ export function MarkerLane({ markers, grid, pxPerSecond, step, onSeek, onNotice 
   }, []);
 
   const reply = (r: { ok: boolean; error?: string }) => {
-    if (!r.ok) onNotice(r.error ?? "The marker couldn't be changed.");
+    if (!r.ok) onNotice(r.error ?? t("The marker couldn't be changed."));
   };
   const timeAt = (clientX: number) => Math.max(0, (clientX - ref.current!.getBoundingClientRect().left) / pxPerSecond);
   const placeAt = (seconds: number, free: boolean) => Math.max(0, free ? seconds : snap(seconds, step));
@@ -89,7 +90,7 @@ export function MarkerLane({ markers, grid, pxPerSecond, step, onSeek, onNotice 
       ref={ref}
       className="marker-lane"
       role="group"
-      aria-label="Markers. Double-click to add one."
+      aria-label={t("Markers. Double-click to add one.")}
       onDoubleClick={(e) => {
         if (e.target !== e.currentTarget) return;
         const seconds = placeAt(timeAt(e.clientX), e.altKey);
@@ -118,8 +119,8 @@ export function MarkerLane({ markers, grid, pxPerSecond, step, onSeek, onNotice 
             data-dragging={dragged !== null}
             data-marker-id={m.id}
             style={{ transform: `translateX(${time * pxPerSecond}px)`, maxWidth: room }}
-            aria-label={`Marker ${m.name} at ${formatBars(time, grid)}`}
-            title={`${m.name} · click: go there · drag to move (Alt: off the grid) · double-click or Enter: rename or colour · Delete removes it`}
+            aria-label={t("Marker {name} at {position}", { name: m.name, position: formatBars(time, grid) })}
+            title={`${m.name} · ${t("click: go there · drag to move (Alt: off the grid) · double-click or Enter: rename or colour · Delete removes it")}`}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -227,7 +228,7 @@ function MarkerEditor({ marker, x, moves, onRename, onColour, onSection, onClose
         className="tempo-field marker-field"
         defaultValue={marker.name}
         maxLength={40}
-        aria-label={`Marker name (${marker.name})`}
+        aria-label={t("Marker name ({name})", { name: marker.name })}
         onBlur={() => finish(true, false)}
         onKeyDown={(e) => {
           e.stopPropagation();
@@ -236,7 +237,7 @@ function MarkerEditor({ marker, x, moves, onRename, onColour, onSection, onClose
         }}
       />
       <div className="marker-popover">
-      <div className="marker-colours" role="radiogroup" aria-label="Marker colour">
+      <div className="marker-colours" role="radiogroup" aria-label={t("Marker colour")}>
         {MARKER_COLOURS.map((c) => (
           <button
             key={c.id || "default"}
@@ -254,13 +255,13 @@ function MarkerEditor({ marker, x, moves, onRename, onColour, onSection, onClose
           />
         ))}
       </div>
-      <div className="marker-actions" role="group" aria-label={`Section ${marker.name} (to the next marker)`}>
+      <div className="marker-actions" role="group" aria-label={t("Section {name} (to the next marker)", { name: marker.name })}>
         {(
           [
-            ["duplicate", "Duplicate", "Copy this section right after itself (Ctrl+D on the marker)", true],
-            ["earlier", "← Move", "Move this section before the previous one (Alt+← on the marker)", moves.earlier !== undefined],
-            ["later", "Move →", "Move this section after the next one (Alt+→ on the marker)", moves.later !== undefined],
-            ["delete", "Delete", "Delete this section: every track's clips, automation and tempo in it (Ctrl+Z undoes it)", true],
+            ["duplicate", t("Duplicate"), t("Copy this section right after itself (Ctrl+D on the marker)"), true],
+            ["earlier", t("← Move"), t("Move this section before the previous one (Alt+← on the marker)"), moves.earlier !== undefined],
+            ["later", t("Move →"), t("Move this section after the next one (Alt+→ on the marker)"), moves.later !== undefined],
+            ["delete", t("Delete"), t("Delete this section: every track's clips, automation and tempo in it (Ctrl+Z undoes it)"), true],
           ] as const
         ).map(([action, label, title, enabled]) => (
           <button

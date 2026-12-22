@@ -1,4 +1,5 @@
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { MidiClipState } from "../bridge/protocol";
 import { Menu } from "../components/Menu";
 import { takeMenuItems } from "./midiTakes";
@@ -22,12 +23,12 @@ export function ClipTakes({ clip, onNotice }: Props) {
   return (
     <span className="clip-tools clip-take-tools" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <Menu
-        label={`Clip ${clip.name}: take ${clip.takes.current + 1} of ${clip.takes.count}`}
+        label={t("Clip {name}, take {take} of {count}", { name: clip.name, take: clip.takes.current + 1, count: clip.takes.count })}
         items={items}
         buttonClassName="clip-take-button"
         buttonContent={
           <>
-            Take {clip.takes.current + 1}/{clip.takes.count}
+            {t("Take {take}", { take: `${clip.takes.current + 1}/${clip.takes.count}` })}
             <span aria-hidden="true"> ▾</span>
           </>
         }

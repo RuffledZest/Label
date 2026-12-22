@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { AudioClipState, WarpMarker } from "../bridge/protocol";
 import { moveLimits, movedPoints, ownTimeAtX, sourceAt, warpOffers, warpPoints, xOfOwnTime } from "./warp";
 
@@ -47,8 +48,8 @@ export function WarpMarkers({ clip, width, pxPerSecond, dragging, onDrag, onNoti
         const at = points[index + 1].at;
         const x = xOfOwnTime(clip, at, pxPerSecond);
         if (x < -4 || x > width + 4) return null;
-        const label = `Warp marker ${index + 1}`;
-        const text = `the file's ${marker.source.toFixed(3)} s plays at ${at.toFixed(3)} s`;
+        const label = t("Warp marker {number}", { number: index + 1 });
+        const text = t("the file's {source} s plays at {at} s", { source: marker.source.toFixed(3), at: at.toFixed(3) });
         return (
           <span key={index} className="clip-warp" style={{ left: x }} data-dragging={dragging?.index === index}>
             <span className="clip-warp-line" aria-hidden="true" />
@@ -61,7 +62,7 @@ export function WarpMarkers({ clip, width, pxPerSecond, dragging, onDrag, onNoti
               aria-valuemax={Math.round(moveLimits(warpPoints(clip), index)[1] * 1000)}
               aria-valuenow={Math.round(at * 1000)}
               aria-valuetext={text}
-              title={`${label}: ${text}. Drag to warp (Alt: no snapping); double-click or Delete removes it`}
+              title={`${label}: ${text}. ${t("Drag to warp (Alt: no snapping); double-click or Delete removes it")}`}
               onKeyDown={(e) => {
                 if (e.key === "Delete" || e.key === "Backspace") {
                   e.preventDefault();
@@ -165,7 +166,7 @@ export function WarpOffers({ clip, width, pxPerSecond, onNotice }: Pick<Props, "
           <span
             className="clip-warp-offer-handle"
             aria-hidden="true"
-            title={`A hit at the file's ${source.toFixed(3)} s: click to make it a warp marker`}
+            title={t("A hit at the file's {source} s: click to make it a warp marker", { source: source.toFixed(3) })}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               // Not a press on the clip (no selection change, no drag).

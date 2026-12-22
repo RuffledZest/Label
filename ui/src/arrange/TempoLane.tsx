@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import { transport } from "../state/transport";
 import { beatAt, formatBars, secondsAt, tempoSegments, type Grid, type Step } from "./time";
 
@@ -43,7 +44,7 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
   });
 
   const reply = (r: { ok: boolean; error?: string }) => {
-    if (!r.ok) onNotice(r.error ?? "The tempo couldn't be changed.");
+    if (!r.ok) onNotice(r.error ?? t("The tempo couldn't be changed."));
   };
   const timeAt = (clientX: number) => Math.max(0, (clientX - ref.current!.getBoundingClientRect().left) / pxPerSecond);
 
@@ -87,7 +88,7 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
     if (!was) return;
     const bpm = Number(text.trim());
     if (!Number.isFinite(bpm) || bpm < 20 || bpm > 999) {
-      if (text.trim() !== "") onNotice("Tempo must be between 20 and 999 BPM.");
+      if (text.trim() !== "") onNotice(t("Tempo must be between 20 and 999 BPM."));
       return;
     }
     if ("index" in was) {
@@ -109,12 +110,12 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
       ref={ref}
       className="tempo-lane"
       role="group"
-      aria-label="Tempo changes. Double-click to add one."
+      aria-label={t("Tempo changes. Double-click to add one.")}
       onDoubleClick={(e) => {
         if (e.target !== e.currentTarget) return;
         const t = timeAt(e.clientX);
         const beat = Math.round(beatAt(grid, t) / (e.altKey ? 1 / 16 : step.beats)) * (e.altKey ? 1 / 16 : step.beats);
-        if (beat < MIN_GAP) return onNotice("The song's first tempo is at the start: change it there, or add a change later in the song.");
+        if (beat < MIN_GAP) return onNotice(t("The song's first tempo is at the start: change it there, or add a change later in the song."));
         setEditing({ beat, time: secondsAt(grid, beat) });
       }}
     >
@@ -132,11 +133,11 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
             data-first={i === 0}
             data-dragging={dragged !== null}
             style={{ transform: `translateX(${time * pxPerSecond}px)` }}
-            aria-label={`${i === 0 ? "Song tempo" : "Tempo change"} ${shownBpm(s.bpm)} BPM at ${formatBars(time, grid)}`}
+            aria-label={t(i === 0 ? "Song tempo {bpm} BPM at {position}" : "Tempo change {bpm} BPM at {position}", { bpm: shownBpm(s.bpm), position: formatBars(time, grid) })}
             title={
               i === 0
-                ? "The song's tempo from the start · double-click or Enter to change it"
-                : "Drag to move (Alt: off the grid) · double-click or Enter to change the tempo · Delete removes it"
+                ? t("The song's tempo from the start · double-click or Enter to change it")
+                : t("Drag to move (Alt: off the grid) · double-click or Enter to change the tempo · Delete removes it")
             }
             onPointerDown={(e) => {
               if (e.button !== 0 || i === 0) return;
@@ -193,7 +194,7 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
           key={"index" in editing ? `i${editing.index}` : `b${editing.beat}`}
           x={fieldAt * pxPerSecond}
           bpm={fieldBpm ?? segments[0].bpm}
-          label={"index" in editing ? "Tempo in BPM" : `New tempo at ${formatBars(fieldAt, grid)}, in BPM`}
+          label={"index" in editing ? t("Tempo in BPM") : t("New tempo at {position}, in BPM", { position: formatBars(fieldAt, grid) })}
           onCommit={commitField}
           onCancel={() => {
             if (editing && "index" in editing) refocus.current = editing.index;
@@ -246,7 +247,7 @@ function TempoField({ x, bpm, label, onCommit, onCancel }: { x: number; bpm: num
     the tempo already playing there, ready to edit. */
 export function addTempoAtPlayhead(grid: Grid, step: Step, onNotice: (message: string) => void) {
   const beat = Math.round(beatAt(grid, transport.positionNow()) / step.beats) * step.beats;
-  if (beat < MIN_GAP) return onNotice("Move the playhead into the song first: the first tempo is the song's own.");
+  if (beat < MIN_GAP) return onNotice(t("Move the playhead into the song first: the first tempo is the song's own."));
   send({ type: "tempo.add", beat }).then((r) => {
     if (!r.ok) onNotice(r.error);
   });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { CompSegment, ProjectState, TakesClipState, TakeState, TrackState } from "../bridge/protocol";
 import { drawPeaksSpan, loadPeaks, prepareCanvas, type Peaks } from "../arrange/peaks";
 import { barLines, meterSegments, shortestBeatSeconds, type Grid } from "../arrange/time";
@@ -309,36 +310,36 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
   const playing = new Set(folder.comp.map((s) => s.take));
 
   return (
-    <section className="piano-roll takes-editor" aria-label={`Takes of ${folder.name}`} style={{ "--track-colour": track.colour } as React.CSSProperties}>
+    <section className="piano-roll takes-editor" aria-label={t("Takes of {name}", { name: folder.name })} style={{ "--track-colour": track.colour } as React.CSSProperties}>
       <header className="piano-roll-bar">
         <span className="piano-roll-swatch" aria-hidden="true" />
         <span className="piano-roll-title">
           {folder.name} <span>· {folder.takes.length} takes · {track.name}</span>
         </span>
         <span className="piano-roll-hint">
-          Drag across a take to use it there · click a take to use it for that phrase · drag a join in the comp to move it · click a take's name to use all of it
+          {t("Drag across a take to use it there · click a take to use it for that phrase · drag a join in the comp to move it · click a take's name to use all of it")}
         </span>
         <button
           type="button"
           className="text-button"
           onClick={() => send({ type: "takes.flatten", id: folder.id }).then((r) => !r.ok && onNotice(r.error))}
-          title="Turn the comp into ordinary clips and drop the other takes (their recordings stay in the song's audio folder)"
+          title={t("Turn the comp into ordinary clips and drop the other takes (their recordings stay in the song's audio folder)")}
         >
-          Flatten
+          {t("Flatten")}
         </button>
         <button
           type="button"
           className="icon-button"
           aria-pressed={expanded}
-          aria-label={expanded ? "Show the arrangement again" : "Expand the editor to the whole window"}
-          title={expanded ? "Restore (show the arrangement)" : "Expand to the whole window"}
+          aria-label={expanded ? t("Show the arrangement again") : t("Expand the editor to the whole window")}
+          title={expanded ? t("Restore (show the arrangement)") : t("Expand to the whole window")}
           onClick={onToggleExpanded}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             {expanded ? <path d="M6 2v4H2M10 14v-4h4M6 6L2 2M10 10l4 4" /> : <path d="M2 6V2h4M14 10v4h-4M2 2l4 4M14 14l-4-4" />}
           </svg>
         </button>
-        <button type="button" className="icon-button" aria-label="Close the Takes editor (Esc)" title="Close (Esc)" onClick={onClose}>
+        <button type="button" className="icon-button" aria-label={t("Close the Takes editor (Esc)")} title={t("Close (Esc)")} onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
@@ -375,11 +376,11 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
 
           <div className="takes-row" data-comp="true" style={{ top: RULER_HEIGHT, height: COMP_HEIGHT }}>
             <div className="takes-name">
-              <span className="takes-name-label">Comp</span>
+              <span className="takes-name-label">{t("Comp")}</span>
             </div>
             <div
               className="takes-lane"
-              aria-label="Comp: what plays. Drag a join between takes to move it."
+              aria-label={t("Comp: what plays. Drag a join between takes to move it.")}
               onPointerMove={(e) => {
                 if (drag.current) return moveDrag(e);
                 e.currentTarget.style.cursor = seamAt(timeAt(e.clientX)) ? "ew-resize" : "";
@@ -408,7 +409,7 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
                   className="takes-name-button"
                   data-playing={playing.has(take.id)}
                   onClick={() => takeAll(take)}
-                  title={`Use all of ${take.name}`}
+                  title={t("Use all of {name}", { name: take.name })}
                 >
                   {take.name}
                   {take.missing && " (missing file)"}
@@ -416,8 +417,8 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
                 <button
                   type="button"
                   className="takes-remove"
-                  aria-label={`Delete ${take.name} from the folder`}
-                  title={`Delete ${take.name} from the folder (its recording stays in the song's audio folder)`}
+                  aria-label={t("Delete {name} from the folder", { name: take.name })}
+                  title={t("Delete {name} from the folder (its recording stays in the song's audio folder)", { name: take.name })}
                   onClick={() => send({ type: "takes.removeTake", id: folder.id, take: take.id }).then((r) => !r.ok && onNotice(r.error))}
                 >
                   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -427,7 +428,7 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
               </div>
               <div
                 className="takes-lane"
-                aria-label={`${take.name}: drag across it to use it there`}
+                aria-label={t("{name}: drag across it to use it there", { name: take.name })}
                 onPointerDown={(e) => pressLane(e, take)}
                 onPointerMove={moveDrag}
                 onPointerUp={endDrag}

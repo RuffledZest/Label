@@ -3,8 +3,8 @@
 ## Next release (not yet released)
 
 - **Label in Japanese, first part**: Settings → Language switches the window to Japanese at once.
-  The main window, the mixer, the piano roll and Vocal Editor, the browser, Settings and the
-  keyboard shortcuts are translated; the other editors and dialogs are still in English. English stays the
+  The main window, the mixer, the editors, the browser, Settings and the keyboard shortcuts are
+  translated; some dialogs and the assistant are still in English. English stays the
   default. Typing Japanese lyrics and names: the Enter that accepts the characters no longer also
   closes the text box.
 - **A browser in the window** (B, or the button at the left of the transport bar): files,

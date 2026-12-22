@@ -9,6 +9,9 @@ const { ja } = await import("../../ui/src/i18n/ja/index.ts");
 const { isComposing } = await import("../../ui/src/i18n/composing.ts");
 const { window: windowTexts } = await import("../../ui/src/i18n/ja/window.ts");
 const { editors } = await import("../../ui/src/i18n/ja/editors.ts");
+const { timeline } = await import("../../ui/src/i18n/ja/timeline.ts");
+const { SCALE_KINDS } = await import("../../ui/src/pitch/pitch.ts");
+const { TEMPO_MULTIPLES } = await import("../../ui/src/arrange/tempoMultiples.ts");
 const { mixer } = await import("../../ui/src/i18n/ja/mixer.ts");
 const { settings } = await import("../../ui/src/i18n/ja/settings.ts");
 const { shortcuts } = await import("../../ui/src/i18n/ja/shortcuts.ts");
@@ -25,6 +28,8 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...placeShortcuts.flatMap((g) => [g.title, ...g.items.flatMap((s) => (isGesture(s.keys) ? [s.keys, s.what] : [s.what]))]),
   ...Object.values(DRIVERS).flatMap((d) => [d.label, d.note]),
   ...(["windows", "mac", "linux"] as const).flatMap((d) => Object.values(systemWords(d))),
+  ...SCALE_KINDS.map((k) => k.name), ...TEMPO_MULTIPLES.map((m) => m.name),
+  "Linear", "Convex (fast)", "Concave (slow)", "S-curve",
   ...MAIN_LANES.map((l) => l.name), ...Object.values(NAMED),
   "Volume", "Gender", "Tension", "Breath", "Vibrato depth", "Vibrato rate", "Vibrato delay", "Glide in",
   "has terms of use: read them before you share music made with it.", "has no terms file of its own.", "Its vocoder's licence limits commercial use.",
@@ -54,7 +59,7 @@ for (const [language, list] of Object.entries(lists)) {
 }
 
 test("ja: a text is in one file only, so no two of them can disagree", () => {
-  const all = [windowTexts, mixer, editors, settings, shortcuts].flatMap(Object.keys);
+  const all = [windowTexts, mixer, editors, timeline, settings, shortcuts].flatMap(Object.keys);
   assert.deepEqual(all.filter((x, i) => all.indexOf(x) !== i), []);
 });
 

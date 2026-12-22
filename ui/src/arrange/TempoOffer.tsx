@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { on, send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { Events } from "../bridge/protocol";
 import { TempoSteps } from "./TempoSteps";
 
@@ -51,14 +52,14 @@ export function TempoOffer({ song, songBpm, clipIds, onNotice }: { song: number;
   return (
     <div className="tempo-offer" role="status">
       <span className="tempo-offer-dot" aria-hidden="true" />
-      <span className="tempo-offer-text" title={`${offer.name} sounds like ${formatDetected(offer.bpm)} BPM; the song is at ${formatDetected(offer.songBpm)} BPM.`}>
-        <strong>{offer.name}</strong> sounds like {formatDetected(offer.bpm)} BPM.
+      <span className="tempo-offer-text" title={t("{name} sounds like {bpm} BPM; the song is at {song} BPM.", { name: offer.name, bpm: formatDetected(offer.bpm), song: formatDetected(offer.songBpm) })}>
+        <strong>{offer.name}</strong> {t("sounds like {bpm} BPM.", { bpm: formatDetected(offer.bpm) })}
       </span>
       <button type="button" className="tempo-offer-use" onClick={() => void use()}>
-        Set Song to {formatDetected(bpm)} BPM
+        {t("Set Song to {bpm} BPM", { bpm: formatDetected(bpm) })}
       </button>
       <TempoSteps value={bpm} min={20} max={999} onStep={setStepped} />
-      <button type="button" className="notice-close tempo-offer-close" aria-label="Not now" title="Not now" onClick={() => setOffer(null)}>
+      <button type="button" className="notice-close tempo-offer-close" aria-label={t("Not now")} title={t("Not now")} onClick={() => setOffer(null)}>
         <svg viewBox="0 0 12 12" aria-hidden="true">
           <path d="M3 3l6 6M9 3l-6 6" />
         </svg>

@@ -1,3 +1,4 @@
+import { t } from "../i18n/i18n";
 import { useEffect, useRef } from "react";
 import { POINTS_PER_SECOND, takes } from "../state/takes";
 
@@ -36,7 +37,7 @@ export function LiveTake({ trackId, pxPerSecond, loopRange }: Props) {
       const width = Math.max(2, length * pps);
       el.style.left = `${take.start * pps}px`;
       el.style.width = `${width}px`;
-      label.current!.textContent = passLength > 0 ? `Recording take ${pass + 1}` : "Recording";
+      label.current!.textContent = passLength > 0 ? t("Recording take {take}", { take: pass + 1 }) : t("Recording");
 
       const c = canvas.current!;
       const ratio = window.devicePixelRatio || 1;
@@ -64,8 +65,8 @@ export function LiveTake({ trackId, pxPerSecond, loopRange }: Props) {
   }, [trackId]);
 
   return (
-    <div ref={box} className="live-take" hidden aria-label="Recording" role="status">
-      <span ref={label} className="live-take-label">Recording</span>
+    <div ref={box} className="live-take" hidden aria-label={t("Recording")} role="status">
+      <span ref={label} className="live-take-label">{t("Recording")}</span>
       <canvas ref={canvas} aria-hidden="true" />
     </div>
   );

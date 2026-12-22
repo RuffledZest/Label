@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { AudioClipState, FadeCurve, StretchQuality } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { Menu, type MenuItem } from "../components/Menu";
@@ -85,7 +86,7 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
   const fadeHandle = (edge: "in" | "out") => {
     const seconds = edge === "in" ? fadeIn : fadeOut;
     const x = Math.min(width, seconds * pxPerSecond);
-    const label = edge === "in" ? "Fade in" : "Fade out";
+    const label = edge === "in" ? t("Fade in") : t("Fade out");
     const step = (e: React.KeyboardEvent) => {
       const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       if (!delta) return;
@@ -107,7 +108,7 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
         aria-valuemax={Math.round(clip.length * 1000)}
         aria-valuenow={Math.round(seconds * 1000)}
         aria-valuetext={`${Math.round(seconds * 1000)} ms`}
-        title={`${label}: ${Math.round(seconds * 1000)} ms (drag; its curve is in the clip's ▾ menu)`}
+        title={t("{edge}: {ms} ms (drag; its curve is in the clip's ▾ menu)", { edge: label, ms: Math.round(seconds * 1000) })}
         style={edge === "in" ? { left: x } : { right: x }}
         onKeyDown={step}
         onPointerDown={(e) => {
@@ -140,42 +141,42 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
 
   const items: MenuItem[] = [
     ...CURVES.map((c) => ({
-      label: `Fade in: ${c.label}`,
+      label: t("Fade in: {curve}", { curve: t(c.label) }),
       checked: clip.fadeInCurve === c.value,
       onSelect: () => void setFades({ fadeInCurve: c.value }, "Fade Curve"),
     })),
     { separator: true as const },
     ...CURVES.map((c) => ({
-      label: `Fade out: ${c.label}`,
+      label: t("Fade out: {curve}", { curve: t(c.label) }),
       checked: clip.fadeOutCurve === c.value,
       onSelect: () => void setFades({ fadeOutCurve: c.value }, "Fade Curve"),
     })),
     { separator: true as const },
     {
-      label: "Normalize",
+      label: t("Normalize"),
       onSelect: () =>
         void send({ type: "clip.normalize", id: clip.id }).then((r) => {
-          if (r.ok) onNotice?.(`Normalized ${clip.name}: gain ${formatDb(r.gainDb)} (its peak was ${r.peakDb.toFixed(1)} dB).`);
+          if (r.ok) onNotice?.(t("Normalized {name}: gain {gain} (its peak was {peak} dB).", { name: clip.name, gain: formatDb(r.gainDb), peak: r.peakDb.toFixed(1) }));
           else report(r);
         }),
     },
-    { label: "Reverse", checked: clip.reversed, onSelect: () => void send({ type: "clip.reverse", id: clip.id }).then(report) },
+    { label: t("Reverse"), checked: clip.reversed, onSelect: () => void send({ type: "clip.reverse", id: clip.id }).then(report) },
     {
-      label: "Follow Tempo",
+      label: t("Follow Tempo"),
       checked: clip.followTempo,
       onSelect: () => void send({ type: "clip.setFollowTempo", id: clip.id, on: !clip.followTempo }).then(report),
     },
-    { label: "Clip Tempo…", onSelect: () => setAskingTempo(true) },
+    { label: t("Clip Tempo…"), onSelect: () => setAskingTempo(true) },
     {
-      label: "Remove Warp Markers",
+      label: t("Remove Warp Markers"),
       disabled: clip.warp.length === 0,
       onSelect: () => void send({ type: "clip.warp", id: clip.id, clear: true }).then(report),
     },
-    { label: "Pitch and Speed…", onSelect: () => setAskingStretch(true) },
-    ...(onEditPitch ? [{ label: "Edit Pitch…", disabled: clip.missing, onSelect: () => onEditPitch(clip.id) }] : []),
-    { label: "Reset Gain to 0 dB", disabled: clip.gainDb === 0, onSelect: () => void setGain(0) },
+    { label: t("Pitch and Speed…"), onSelect: () => setAskingStretch(true) },
+    ...(onEditPitch ? [{ label: t("Edit Pitch…"), disabled: clip.missing, onSelect: () => onEditPitch(clip.id) }] : []),
+    { label: t("Reset Gain to 0 dB"), disabled: clip.gainDb === 0, onSelect: () => void setGain(0) },
     {
-      label: "Remove Fades",
+      label: t("Remove Fades"),
       disabled: clip.fadeIn === 0 && clip.fadeOut === 0,
       onSelect: () => void setFades({ fadeIn: 0, fadeOut: 0 }, "Remove Fades"),
     },
@@ -199,7 +200,7 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
         {typing ? (
           <input
             className="clip-gain-input"
-            aria-label="Clip gain (dB)"
+            aria-label={t("Clip gain (dB)")}
             defaultValue={clip.gainDb.toFixed(1)}
             autoFocus
             onFocus={(e) => e.currentTarget.select()}
@@ -220,12 +221,12 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
             data-set={gainDb !== 0}
             role="slider"
             tabIndex={0}
-            aria-label="Clip gain"
+            aria-label={t("Clip gain")}
             aria-valuemin={MIN_GAIN}
             aria-valuemax={MAX_GAIN}
             aria-valuenow={gainDb}
             aria-valuetext={formatDb(gainDb)}
-            title="Clip gain: drag up or down (Shift: finer), double-click to type"
+            title={t("Clip gain: drag up or down (Shift: finer), double-click to type")}
             onKeyDown={(e) => {
               const delta = e.key === "ArrowUp" ? 0.5 : e.key === "ArrowDown" ? -0.5 : 0;
               if (e.key === "Enter") {
@@ -264,7 +265,7 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
             {formatDb(gainDb)}
           </span>
         )}
-        <Menu label={`Clip ${clip.name} options`} items={items} buttonClassName="clip-menu-button" buttonContent={<span aria-hidden="true">▾</span>} />
+        <Menu label={t("Clip {name} options", { name: clip.name })} items={items} buttonClassName="clip-menu-button" buttonContent={<span aria-hidden="true">▾</span>} />
       </span>
       {badge(clip)}
       {askingTempo && <ClipTempoDialog clip={clip} onClose={() => setAskingTempo(false)} onNotice={onNotice} />}
@@ -282,9 +283,9 @@ function badge(clip: AudioClipState) {
   ].filter((p) => p !== null);
   if (parts.length === 0) return null;
   const title = [
-    clip.followTempo ? `Follows the song's tempo; played at ${formatBpm(clip.bpm)} BPM (Clip Tempo… to change)` : null,
-    ownSpeed ? `Plays at ${formatSpeed(clip.speed)} speed (Ctrl+drag an edge, or Pitch and Speed…)` : null,
-    clip.pitch !== 0 ? `Pitched ${formatPitch(clip.pitch)} (Pitch and Speed…)` : null,
+    clip.followTempo ? t("Follows the song's tempo; played at {bpm} BPM (Clip Tempo… to change)", { bpm: formatBpm(clip.bpm) }) : null,
+    ownSpeed ? t("Plays at {speed} speed (Ctrl+drag an edge, or Pitch and Speed…)", { speed: formatSpeed(clip.speed) }) : null,
+    clip.pitch !== 0 ? t("Pitched {pitch} (Pitch and Speed…)", { pitch: formatPitch(clip.pitch) }) : null,
   ]
     .filter((t) => t !== null)
     .join("; ");
@@ -350,24 +351,24 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
 
   const apply = async () => {
     const bpm = fieldBpm;
-    if (bpm === null) return setError("Type a tempo in BPM, like 120.");
+    if (bpm === null) return setError(t("Type a tempo in BPM, like 120."));
     const reply = await send({ type: "clip.setFollowTempo", id: clip.id, bpm });
     if (!reply.ok) return setError(reply.error);
-    onNotice?.(`${clip.name} follows the song's tempo, played at ${formatBpm(reply.bpm)} BPM.`);
+    onNotice?.(t("{name} follows the song's tempo, played at {bpm} BPM.", { name: clip.name, bpm: formatBpm(reply.bpm) }));
     onClose();
   };
 
   return (
     <Dialog
-      title="Clip Tempo"
+      title={t("Clip Tempo")}
       actions={[
-        { label: "Cancel", onClick: onClose },
-        { label: "Follow at This Tempo", kind: "primary", onClick: () => void apply() },
+        { label: t("Cancel"), onClick: onClose },
+        { label: t("Follow at This Tempo"), kind: "primary", onClick: () => void apply() },
       ]}
       onCancel={onClose}
     >
       <label className="clip-tempo-field">
-        <span>The tempo {clip.name} was played at (BPM)</span>
+        <span>{t("The tempo {name} was played at (BPM)", { name: clip.name })}</span>
         <input
           autoFocus
           inputMode="decimal"
@@ -386,18 +387,18 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
       <TempoSteps value={fieldBpm} min={30} max={400} onStep={choose} />
       <p className="clip-tempo-detected" aria-live="polite">
         {detected === undefined ? (
-          "Listening for its tempo…"
+          t("Listening for its tempo…")
         ) : detected === null ? (
-          detectError ? `Couldn't listen for its tempo: ${detectError}` : "No steady beat found in its file."
+          detectError ? t("Couldn't listen for its tempo: {error}", { error: detectError }) : t("No steady beat found in its file.")
         ) : (
           <>
-            It sounds like {formatDetected(detected)} BPM.{" "}
+            {t("It sounds like {bpm} BPM.", { bpm: formatDetected(detected) })}{" "}
             <button
               type="button"
               className="clip-tempo-use"
               onClick={() => choose(detected)}
             >
-              Use {formatDetected(detected)}
+              {t("Use {bpm}", { bpm: formatDetected(detected) })}
             </button>
           </>
         )}
@@ -405,8 +406,8 @@ function ClipTempoDialog({ clip, onClose, onNotice }: { clip: AudioClipState; on
       <p className="clip-tempo-note" role="status">
         {error ??
           (clip.fileBpm !== null
-            ? `Its file says ${formatBpm(clip.fileBpm)} BPM.`
-            : "The clip then follows the song's tempo: it plays faster or slower so its beats land on the song's.")}
+            ? t("Its file says {bpm} BPM.", { bpm: formatBpm(clip.fileBpm) })
+            : t("The clip then follows the song's tempo: it plays faster or slower so its beats land on the song's."))}
       </p>
     </Dialog>
   );
@@ -429,10 +430,10 @@ function PitchSpeedDialog({ clip, onClose, onNotice }: { clip: AudioClipState; o
     const st = reset ? 0 : number(semitones || "0");
     const c = reset ? 0 : number(cents || "0");
     const pct = reset ? 100 : number(speed);
-    if (!Number.isFinite(st) || !Number.isFinite(c)) return setError("Type the pitch as semitones and cents, like 3 and 50.");
-    if (!Number.isInteger(st)) return setError("Semitones are whole numbers; put the rest in cents.");
-    if (Math.abs(c) > 99) return setError("Cents are between -99 and 99.");
-    if (!clip.followTempo && !Number.isFinite(pct)) return setError("Type a speed in %, like 100.");
+    if (!Number.isFinite(st) || !Number.isFinite(c)) return setError(t("Type the pitch as semitones and cents, like 3 and 50."));
+    if (!Number.isInteger(st)) return setError(t("Semitones are whole numbers; put the rest in cents."));
+    if (Math.abs(c) > 99) return setError(t("Cents are between -99 and 99."));
+    if (!clip.followTempo && !Number.isFinite(pct)) return setError(t("Type a speed in %, like 100."));
     const pitch = st + c / 100;
     const changes: { pitch?: number; speed?: number; quality?: StretchQuality } = {};
     if (Math.round(pitch * 100) !== totalCents) changes.pitch = pitch;
@@ -442,7 +443,7 @@ function PitchSpeedDialog({ clip, onClose, onNotice }: { clip: AudioClipState; o
     const reply = await send({ type: "clip.setStretch", id: clip.id, ...changes });
     if (!reply.ok) return setError(reply.error);
     onNotice?.(
-      `${clip.name}: ${reply.pitch === 0 ? "original pitch" : `pitch ${formatPitch(reply.pitch)}`}${clip.followTempo ? "" : `, speed ${formatSpeed(reply.speed)}`}.`,
+      `${clip.name}: ${reply.pitch === 0 ? t("original pitch") : t("pitch {pitch}", { pitch: formatPitch(reply.pitch) })}${clip.followTempo ? "" : t(", speed {speed}", { speed: formatSpeed(reply.speed) })}`,
     );
     onClose();
   };
@@ -471,31 +472,31 @@ function PitchSpeedDialog({ clip, onClose, onNotice }: { clip: AudioClipState; o
 
   return (
     <Dialog
-      title="Pitch and Speed"
+      title={t("Pitch and Speed")}
       actions={[
-        { label: "Reset", onClick: () => void apply(true) },
-        { label: "Cancel", onClick: onClose },
-        { label: "Apply", kind: "primary", onClick: () => void apply() },
+        { label: t("Reset"), onClick: () => void apply(true) },
+        { label: t("Cancel"), onClick: onClose },
+        { label: t("Apply"), kind: "primary", onClick: () => void apply() },
       ]}
       onCancel={onClose}
     >
       <div className="clip-stretch-grid">
-        {field("Pitch", semitones, setSemitones, "semitones")}
-        {field("Fine", cents, setCents, "cents")}
-        {field("Speed", clip.followTempo ? "" : speed, setSpeed, "%", clip.followTempo)}
+        {field(t("Pitch"), semitones, setSemitones, t("semitones"))}
+        {field(t("Fine"), cents, setCents, t("cents"))}
+        {field(t("Speed"), clip.followTempo ? "" : speed, setSpeed, "%", clip.followTempo)}
         <label className="clip-tempo-field clip-stretch-field">
-          <span>Quality</span>
+          <span>{t("Quality")}</span>
           <select value={quality} onChange={(e) => setQuality(e.target.value as StretchQuality)}>
-            <option value="best">Best</option>
-            <option value="faster">Faster (less CPU)</option>
+            <option value="best">{t("Best")}</option>
+            <option value="faster">{t("Faster (less CPU)")}</option>
           </select>
         </label>
       </div>
       <p className="clip-tempo-note" role="status">
         {error ??
           (clip.followTempo
-            ? `${clip.name} follows the song's tempo, so its speed comes from the tempo (Clip Tempo… to change). Pitch changes keep its length.`
-            : "Speed changes keep the pitch, and pitch changes keep the length. Ctrl+drag a clip's edge to stretch it.")}
+            ? t("{name} follows the song's tempo, so its speed comes from the tempo (Clip Tempo… to change). Pitch changes keep its length.", { name: clip.name })
+            : t("Speed changes keep the pitch, and pitch changes keep the length. Ctrl+drag a clip's edge to stretch it."))}
       </p>
     </Dialog>
   );
