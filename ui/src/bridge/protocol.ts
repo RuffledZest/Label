@@ -40,6 +40,8 @@ export type Command =
   /** Deletes one of the user's templates (built-in ones can't be). */
   | { type: "template.delete"; id: string }
   | { type: "project.open"; path?: string; discardChanges?: boolean }
+  /** The songs last opened or saved, newest first (they may have been moved since). */
+  | { type: "project.recent" }
   | { type: "project.save" }
   | { type: "project.saveAs"; path?: string }
   | { type: "project.import"; paths?: string[]; trackId?: Id; start?: number }
@@ -1097,6 +1099,7 @@ export type Replies = {
   };
   "project.state": { state: ProjectState };
   "project.resend": {};
+  "project.recent": { songs: string[] };
   "project.open": { warnings?: string[]; cancelled?: boolean };
   "project.save": { cancelled?: boolean };
   "project.saveAs": { cancelled?: boolean };

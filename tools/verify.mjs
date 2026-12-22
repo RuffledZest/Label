@@ -72,6 +72,7 @@ const e2eFiles = changed.filter((f) => f.startsWith("tests/e2e/"));
 
 const aiSuites = ["ai-tools-test", "ai-panel-test", "ai-assistant-test", "ai-chat-test"];
 const map = [
+  [/engine\/daw\/RecentSongs|ui\/src\/state\/(tapTempo|recentSongs)|ui\/src\/transport\/TransportBar/, ["tap-recent-test"]],
   [/engine\/daw\/(Markers|Sections)|ui\/src\/arrange\/(MarkerLane|markers)/, ["markers-test", "sections-test", "arrange-done-test"]],
   [/engine\/daw\/Tempo|ui\/src\/arrange\/(TempoLane|MeterLane|Ruler)/, ["tempo-test", "meters-test", "markers-test"]],
   [/engine\/daw\/SongEnd|ui\/src\/arrange\/SongEnd/, ["song-end-test"]],

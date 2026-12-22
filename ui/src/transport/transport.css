@@ -49,7 +49,7 @@
   }
 }
 
-.transport-bar[data-fit="4"] :is(.in-menu, .master-meter, .tempo span) {
+.transport-bar[data-fit="4"] :is(.in-menu, .master-meter, .tempo-tap) {
   display: none;
 }
 
@@ -245,6 +245,45 @@
 .tempo input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
+}
+
+/* "BPM", which turns into "Tap" under the pointer: one line, as wide as the wider word. */
+.tempo-tap {
+  display: grid;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 30px;
+  cursor: pointer;
+}
+
+.tempo-tap > span,
+.tempo-tap::after {
+  grid-area: 1 / 1;
+}
+
+.tempo-tap::after {
+  content: attr(data-tap);
+  visibility: hidden;
+}
+
+.tempo-tap:is(:hover, [data-tapping="true"]) {
+  color: var(--text);
+}
+
+.tempo-tap:is(:hover, [data-tapping="true"]) > span {
+  visibility: hidden;
+}
+
+.tempo-tap:is(:hover, [data-tapping="true"])::after {
+  visibility: visible;
+}
+
+.tempo-tap:active {
+  background: var(--surface-2);
 }
 
 .tempo-group {
