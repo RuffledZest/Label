@@ -5,6 +5,13 @@
   margin-bottom: 0.75rem;
 }
 
+.drum-kit-title {
+  margin: 0 0 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
 .drum-kit-columns {
   display: grid;
   gap: 0.75rem;
@@ -28,7 +35,7 @@
   display: grid;
   align-content: space-between;
   min-width: 0;
-  height: 44px;
+  height: 40px;
   padding: 5px 6px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -67,19 +74,20 @@
 }
 
 .drum-pad-name {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.drum-pad-note {
-  color: var(--text-muted);
+.drum-pad[data-missing="true"] .drum-pad-name {
+  -webkit-line-clamp: 1;
+}
+
+.drum-pad-missing {
+  color: var(--signal-warn);
   font-size: 0.625rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.drum-pad:active .drum-pad-note {
-  color: inherit;
 }
 
 /* A sound of the user's own. */
@@ -87,12 +95,9 @@
   font-weight: 650;
 }
 
-.drum-pad[data-missing="true"] .drum-pad-note {
-  color: var(--signal-warn);
-}
-
 .pad-controls {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 6px;
   min-width: 0;
@@ -189,7 +194,7 @@
 
 @container (min-width: 30rem) {
   .drum-kit-columns {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 11fr) minmax(0, 10fr);
     align-items: start;
   }
 }

@@ -60,6 +60,10 @@ check("the card shows sixteen pads", await waitFor(() => app.evaluate(`document.
 await sleep(300); // the panel slides in
 const [kick, crash] = [await box(pad(36)), await box(pad(48))];
 check("the kick is at the bottom left", kick.left === crash.left && kick.top > crash.top);
+check("every pad is in sight, and the card has no sideways scroll", await app.evaluate(`(() => {
+  const body = ${pad(36)}.closest(".effect-card-body"), r = body.getBoundingClientRect();
+  return body.scrollWidth <= body.clientWidth && [...body.querySelectorAll(".drum-pad")].every((p) => p.getBoundingClientRect().bottom <= r.bottom);
+})()`));
 await click(pad(38));
 check("pressing a pad chooses it", await waitFor(() => app.evaluate(`${pad(38)}.getAttribute("aria-pressed") === "true" && ${one(".pad-name")}.value === "Snare"`)));
 await key("ArrowRight", "ArrowRight", 39);
@@ -128,7 +132,7 @@ check("a file that isn't audio changes nothing", !bad.ok && !(await padOf(36)).o
 // ---- The piano roll's rows -------------------------------------------------------------------------
 const midi = await box(one(".clip"));
 await app.evaluate(`document.querySelector(".clip").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: ${midi?.left + 5}, clientY: ${midi?.top + 5} }))`);
-check("the piano roll names the rows after the pads", await waitFor(() => app.evaluate(`[...document.querySelectorAll(".pr-key[data-pad]")].map((k) => k.textContent).join()`).then((n) => n.startsWith("Two,One,Crash,") && n.includes(",Mine,"))),
+check("the piano roll names the rows after the pads", await waitFor(() => app.evaluate(`[...document.querySelectorAll(".pr-key[data-pad]")].map((k) => k.textContent).join()`).then((n) => n.startsWith("One,One,Crash,") && n.includes(",Mine,"))),
   await app.evaluate(`[...document.querySelectorAll(".pr-key[data-pad]")].map((k) => k.textContent).join()`));
 check("…with the pads in view and the notes beside them", await app.evaluate(`(() => {
   const view = document.querySelector(".piano-roll-scroll").getBoundingClientRect(), key = document.querySelector('.pr-key[aria-label="Mine"]').getBoundingClientRect(), note = document.querySelector(".pr-note").getBoundingClientRect();

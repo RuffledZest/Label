@@ -105,7 +105,7 @@ export function DrumPads({ plugin, pads, trackId, onNotice }: {
               onDragLeave={() => setOver((o) => (o === p.note ? null : o))}
               onDrop={(e) => drop(e, p.note)}>
               <span className="drum-pad-name">{p.name}</span>
-              <span className="drum-pad-note">{p.missing ? t("Missing") : p.note}</span>
+              {p.missing && <span className="drum-pad-missing">{t("Missing")}</span>}
             </button>
           ))}
         </div>

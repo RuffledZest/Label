@@ -45,6 +45,7 @@ const add = async (name) => {
 };
 check("+ Effect adds an EQ after the instrument", (await add("EQ")) && (await cards()) === `${instrument},EQ`, await cards());
 check("…and a Compressor after that", (await add("Compressor")) && (await cards()) === `${instrument},EQ,Compressor`, await cards());
+check("an EQ has no key to choose", await app.evaluate(`!${card("EQ", " .effect-key")}`));
 check("a compressor's key can be chosen on its card", await app.evaluate(`!!${card("Compressor", " .effect-key select")}`));
 await shot(app, "effects-panel");
 

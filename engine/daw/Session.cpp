@@ -5303,7 +5303,7 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
                 // The sound changes; how the pad plays (its level, tuning, choke group) stays.
                 auto& pad = pads[(size_t) (note - drums::firstNote + i)];
                 pad.file = paths[i];
-                pad.name = juce::File::createFileWithoutCheckingPath (paths[i]).getFileNameWithoutExtension();
+                pad.name = paths[i].fromLastOccurrenceOf ("/", false, false).upToLastOccurrenceOf (".", false, false);
             }
 
             beginEdit (paths.size() == 1 ? "Load " + pads[(size_t) (note - drums::firstNote)].name : juce::String ("Load Pads"));

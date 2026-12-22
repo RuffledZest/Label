@@ -219,7 +219,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   useLayoutEffect(() => {
     const el = scroller.current!;
     const pitches = clip.notes.map((n) => n.pitch);
-    const centre = pitches.length ? (Math.min(...pitches) + Math.max(...pitches)) / 2 : pads ? pads[8].note : 60;
+    // A drum kit opens on its pads, all of them where there's room.
+    const centre = pads ? (pads[0].note + pads[pads.length - 1].note) / 2 - 0.5 : pitches.length ? (Math.min(...pitches) + Math.max(...pitches)) / 2 : 60;
     el.scrollTop = (127 - centre) * ROW - el.clientHeight / 2;
     el.scrollLeft = Math.max(0, regionStart * pxPerBeat - 24);
     // Only when opening this clip.

@@ -680,8 +680,8 @@ export type PluginState = {
   type: string;
   name: string;
   enabled: boolean;
-  /** A sidechain key: the id of the track that drives it ("" none); absent without a key input. */
-  key?: Id;
+  /** A sidechain key: the id of the track that drives it ("" none); null without a key input. */
+  key?: Id | null;
   /** Tracks and buses that can be its key (not its own, nor buses its sound reaches). */
   keySources?: Id[];
   /** The track's instrument (its sound): listed first, and it stays there. */
