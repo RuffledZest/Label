@@ -8,8 +8,8 @@ Press **B**, or the browser button at the left of the transport bar. The browser
 of the window; the assistant stays on the right, so both can be open. Press **B** again, or the
 panel's close button, to close it.
 
-It has three tabs: **Files**, **Instruments** and **Effects**. With a tab focused, **←** and **→**
-move between them. The tab and folder you left it on, and the folders you added, are kept in
+It has three tabs: **Files**, **Instruments** and **Effects**. With a tab focused, **←** and
+**→** move between them. The tab and folder you left it on, and the folders you added, are kept in
 Label's settings, not in the song.
 
 ## Files
@@ -18,11 +18,13 @@ Files starts with your Music, Documents, Desktop and Downloads folders. Click a 
 and see what Label can use in it: audio, MIDI, UST and USTX files, and Label songs. Each file shows
 its size; a song says **Song**.
 
-- **Add Folder…** at the bottom puts another folder on the list. Its **×** button, or **Delete**,
-  takes it off the list; the folder itself stays where it is.
-- **Up one folder** (**←**) goes back; from a folder on the list it goes back to the list.
+- **Add Folder…**, below the list of folders, puts another folder on it. Its **×** button, or
+  **Delete**, takes it off the list; the folder itself stays where it is.
+- **Up one folder** (**←**) goes to the folder above; from a folder on the list it goes back to
+  the list.
 - A folder is read again when Label's window comes back to the front, so files saved meanwhile
-  show up. In a folder with more than 5,000 files, only the first 5,000 are listed.
+  show up. A folder with more than 5,000 folders and usable files lists only the first 5,000
+  found, and says so.
 
 ## Listen to audio files
 
@@ -38,23 +40,27 @@ maker. Plugins without a maker are under **Other**.
 
 ## Search
 
-Type in the search box to narrow the list: every word you type must be in the name, in any order.
-In Files it searches the open folder, or the list of folders. **↓** moves from the search box into the list, and
-**Escape** clears the search.
+Type in the search box to narrow the list: every word you type must be in the name (for a
+plugin, its name or its maker's), in any order. In Files it searches the open folder, or the
+list of folders. **↓** moves from the search box into the list, and **Escape** clears the search.
 
 ## Add to the song
 
 Drag a row onto the timeline:
 
-- A file lands at the time and on the track under the pointer, on the grid. Hold **Alt** as you
-  drop to place it exactly. Dropped below the last track, it makes a new track.
+- An audio file lands at the time and on the track under the pointer, on the grid. Hold **Alt**
+  as you drop to place it exactly. Dropped below the last track, it makes a new track.
+- A MIDI, UST or USTX file becomes new tracks, as with **File → Import…** (Ctrl+I).
+- An effect dropped below the last track isn't added: drop it on a track.
 - An effect goes on the track you drop it on.
 - An instrument makes a new instrument track, wherever you drop it.
 - A Label song opens.
 
 Or choose a row and press **Enter**, or double-click it:
 
-- A file goes in at the playhead, on the current track if that is an audio track.
+- An audio file goes in at the playhead: on the current track if that is an audio track,
+  otherwise on a new track.
+- A MIDI, UST or USTX file becomes new tracks.
 - An effect goes on the current track (select a track first).
 - An instrument makes a new instrument track.
 - A Label song opens.
