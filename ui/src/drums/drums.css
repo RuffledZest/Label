@@ -1,0 +1,195 @@
+/* The drum sampler's pads and the chosen one's controls: side by side where there's room. */
+
+.drum-kit {
+  container-type: inline-size;
+  margin-bottom: 0.75rem;
+}
+
+.drum-kit-columns {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.effect-card:not([data-folded="true"]):has(.drum-kit) {
+  width: 38rem;
+}
+
+.dialog:has(.drum-kit) {
+  width: min(40rem, calc(100vw - 2rem));
+}
+
+.drum-pads {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.drum-pad {
+  display: grid;
+  align-content: space-between;
+  min-width: 0;
+  height: 44px;
+  padding: 5px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  text-align: left;
+  cursor: default;
+  user-select: none;
+  transition: background-color 180ms var(--ease-out);
+}
+
+/* The hit shows at once and fades, like the sound. */
+.drum-pad:active {
+  background: var(--accent);
+  transition-duration: 0ms;
+}
+
+.drum-pad[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.drum-pad[data-over] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.drum-pad[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+.drum-pad:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.drum-pad-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drum-pad-note {
+  color: var(--text-muted);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.drum-pad:active .drum-pad-note {
+  color: inherit;
+}
+
+/* A sound of the user's own. */
+.drum-pad[data-own="true"] .drum-pad-name {
+  font-weight: 650;
+}
+
+.drum-pad[data-missing="true"] .drum-pad-note {
+  color: var(--signal-warn);
+}
+
+.pad-controls {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+.pad-head {
+  display: flex;
+  gap: 6px;
+}
+
+.pad-head button,
+.pad-row select {
+  height: 24px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+}
+
+/* Reads as the pad's title until it's pointed at. */
+.pad-name {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.pad-name:focus {
+  border-color: var(--border-strong);
+  background: var(--surface-0);
+}
+
+@media (hover: hover) {
+  .pad-name:hover {
+    border-color: var(--border-strong);
+  }
+
+  .drum-pad:hover:not(:active),
+  .pad-head button:not(:disabled):hover {
+    background: var(--surface-3);
+  }
+}
+
+.pad-head button:focus-visible,
+.pad-row select:focus-visible,
+.pad-name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.pad-row {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) 3.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 20px;
+}
+
+.pad-row input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.pad-value {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pad-held {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pad-held input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+@container (min-width: 30rem) {
+  .drum-kit-columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}

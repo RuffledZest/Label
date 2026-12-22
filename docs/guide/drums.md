@@ -28,6 +28,22 @@ This is the General MIDI order. Importing a MIDI file puts its drums (channel 10
 and exporting MIDI puts a Drums track on channel 10, so the drums stay drums in other programs.
 Notes outside the table are silent.
 
+## Your own sounds
+
+The kit's card (D) shows its sixteen pads, the lowest note at the bottom left. Press one to hear it
+and choose it; the arrow keys move between them.
+
+- **Put a sound on a pad**: drop an audio file on it, from the browser (B) or from the computer's
+  own file window, or choose the pad and press **Load Sound…**. Several files fill the pads after it
+  too. The files are copied into the song, so it plays on another computer; saving the kit as a
+  preset keeps them with the preset.
+- **Level**, **Pan** and **Tune** are the pad's own, on top of the kit's. **Decay** shortens the
+  sound; all the way right it plays as recorded. Double-click a slider to put it back.
+- **Stops with**: pads in the same group stop each other, as the hi-hats do.
+- **Stop when the note ends**: for loops and long sounds; off, a hit rings to its end.
+- Click the pad's name to change it. **Reset** brings back the standard kit's sound and settings.
+- A sound longer than 30 seconds is cut there.
+
 ## How it plays
 
 - A hit rings to its end, however short its note is. Velocity sets how loud it is.

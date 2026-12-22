@@ -327,6 +327,13 @@ export type Command =
   /** A/B compare: the first switch makes B a copy of A, then each swaps them (one undo step each). */
   | { type: "plugin.compare"; id: Id }
   | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
+  /** Changes how one of the drum sampler's pads plays (what is named; the rest stays), or its name. */
+  | ({ type: "plugin.setPad"; id: Id; note: number; gesture?: Gesture } & Partial<Pick<DrumPad, "name" | "gain" | "pan" | "tune" | "decay" | "choke" | "held">>)
+  /** Puts audio files (copied into the song) on a pad and those after it: paths, or (without) ones
+      the user picks. One undo step. */
+  | { type: "plugin.loadPads"; id: Id; note: number; paths?: string[] }
+  /** The pad as the standard kit has it. */
+  | { type: "plugin.resetPad"; id: Id; note: number }
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
   | { type: "clip.move"; id: Id; start: number; trackId?: Id }
@@ -685,11 +692,34 @@ export type PluginState = {
   isolated?: boolean;
   crashed?: boolean;
   params: PluginParam[];
+  /** The drum sampler's pads, lowest note first; null for anything else. */
+  pads?: DrumPad[] | null;
   /** A third-party plugin in a helper (mixing step 7): the parameters its automation lanes can
       be offered for (it may have hundreds): those with automation, and the one last moved in its
       own window (`touched`), and those with an open lane. Absent for built-in plugins and for
       those run inside Label that have no curves. */
   laneParams?: (PluginParam & { touched?: boolean })[];
+};
+
+/** One of the drum sampler's sixteen pads (engine/dsp/DrumPads). */
+export type DrumPad = {
+  note: number;
+  name: string;
+  /** A file of the user's, not the standard kit's sound; `missing` when it isn't there (silent). */
+  own: boolean;
+  missing: boolean;
+  /** dB, -48 to 12. */
+  gain: number;
+  /** -1 (left) to 1. */
+  pan: number;
+  /** Semitones, -24 to 24. */
+  tune: number;
+  /** Seconds to fade out over (60 dB), up to 10; 0: as recorded. */
+  decay: number;
+  /** Pads in the same group (1-8) stop each other, as hi-hats do; 0: none. */
+  choke: number;
+  /** Stops at the note's end; otherwise it rings to its own. */
+  held: boolean;
 };
 
 export type KnownPlugin = { id: string; name: string; vendor: string; instrument: boolean; format: string };
@@ -1054,6 +1084,7 @@ export type Replies = {
   "plugin.add": { id: Id };
   "plugin.move": { id: Id };
   "plugin.presets": { presets: string[] };
+  "plugin.loadPads": { cancelled?: boolean; warnings?: string[] };
   "plugin.compare": { compare: "A" | "B" };
   "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
   "browser.list": BrowserListing;

@@ -94,6 +94,30 @@ export const mixer: Readonly<Record<string, string>> = {
   "Compare A/B: {side} is playing": "A/Bを比較: {side}を再生中",
   "A/B: switch between two versions of the settings (the first switch copies A to B)": "A/B: 2つの設定を切り替えます (最初の切り替えでAがBにコピーされます)",
 
+  // ---- The drum kit's pads
+  "Drum pads": "ドラムパッド",
+  "Drag and drop works in the app window. Use Load Sound instead.": "ドラッグ&ドロップはアプリのウィンドウで使えます。代わりに「音を読み込む」を使ってください。",
+  "{name}: its file is missing, so it's silent. Load a sound or reset the pad.": "{name}: ファイルが見つからないため鳴りません。音を読み込むか、パッドをリセットしてください。",
+  "{name} (note {note}) · drop a sound here to use it": "{name} (ノート {note}) · 音声ファイルをドロップして使えます",
+  "Missing": "見つかりません",
+  "Settings of {name}": "{name}の設定",
+  "Pad name": "パッド名",
+  "Load Sound…": "音を読み込む…",
+  "Loading…": "読み込み中…",
+  "Choose an audio file for this pad; more than one fill the pads after it. They are copied into the song.":
+    "このパッドの音声ファイルを選びます。複数選ぶと、続くパッドにも入ります。ファイルは曲にコピーされます。",
+  "Back to the standard kit's sound and settings": "標準キットの音と設定に戻す",
+  "Level": "レベル",
+  "Tune": "チューン",
+  "Decay": "ディケイ",
+  "Full": "最後まで",
+  "Stops with": "チョーク",
+  "Pads in the same group stop each other, as a closed hi-hat stops the open one": "同じグループのパッドは互いに音を止めます (クローズハイハットがオープンハイハットを止めるように)",
+  "Nothing": "なし",
+  "Group {number}": "グループ{number}",
+  "Stop when the note ends": "ノートの終わりで止める",
+  "Off: the sound rings to its end however short the note is": "オフ: ノートが短くても、音は最後まで鳴ります",
+
   // ---- Loudness
   "Loudness isn't measured while 32 or more outputs are open. Choose an output pair in Audio settings.": "32以上の出力を開いている間、ラウドネスは測定されません。オーディオ設定で出力の組を選んでください。",
   "Loudness of everything Label plays out (EBU R128), the click and monitored inputs included. Integrated: since playback started at the top; M: the last 0.4 s; S: the last 3 s; TP: true peak. Click to start again.":

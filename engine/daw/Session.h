@@ -30,10 +30,10 @@
 namespace label
 {
 
+class DrumSampler;
+
 /** The app's working state: the open project, its transport, autosave and
     recovery, and every command the UI can send. All on the message thread.
-
-class DrumSampler;
 
     The UI never edits state directly. It sends commands; Session applies them to
     the Tracktion Edit (one undo step each) and broadcasts the resulting
