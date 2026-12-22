@@ -12,5 +12,7 @@ Short, task-first pages on using Label. Each covers one area of the app.
   version from your takes.
 - [Arranging](arranging.md): markers and sections, track order and folders, templates, and
   editing clips on the timeline.
+- [The browser](browser.md): find files, instruments and effects, listen to audio files, and
+  add them to the song.
 
 What changed in each version is in [CHANGELOG.md](../../CHANGELOG.md).
