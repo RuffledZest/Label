@@ -37,8 +37,10 @@ const key = async (k, code, vk, modifiers = 0) => {
   await sleep(250);
 };
 const openSettings = async (tab) => {
+  // Just after a launch the page may not be listening for keys yet: wait for its toolbar first.
+  await waitFor(() => app.evaluate("!!document.querySelector('.transport-bar')"), 10000);
   await key(",", "Comma", 188, 2);
-  await waitFor(() => app.evaluate("!!document.querySelector('#settings-tab-audio')"), 10000); // it lists the audio devices first
+  await waitFor(() => app.evaluate("!!document.querySelector('#settings-tab-audio')"), 20000); // it lists the audio devices first
   await app.evaluate(`document.getElementById("settings-tab-${tab}").click()`);
   await sleep(200);
 };
