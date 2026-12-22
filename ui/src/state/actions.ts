@@ -19,6 +19,7 @@ type Deps = {
   openExport: () => void;
   toggleMixer: () => void;
   toggleBrowser: () => void;
+  toggleEffects: () => void;
   openPlugins: () => void;
   openShortcuts: () => void;
   openHistory: () => void;
@@ -58,6 +59,7 @@ export function useActions(deps: Deps) {
       exportSong: () => d().openExport(),
       toggleMixer: () => d().toggleMixer(),
       toggleBrowser: () => d().toggleBrowser(),
+      toggleEffects: () => d().toggleEffects(),
       plugins: () => d().openPlugins(),
       shortcuts: () => d().openShortcuts(),
       history: () => d().openHistory(),

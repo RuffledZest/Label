@@ -7,6 +7,10 @@
   translated; some dialogs and the assistant are still in English. English stays the
   default. Typing Japanese lyrics and names: the Enter that accepts the characters no longer also
   closes the text box.
+- **A track's effects side by side** (D, or Effects in the status bar): a panel under the song with
+  the current track's instrument and effects in the order the sound passes them, their controls
+  and presets on each card. Drag a title to reorder (Alt: copy), drop an effect in from the
+  browser, click a title to fold its card.
 - **A browser in the window** (B, or the button at the left of the transport bar): files,
   instruments and effects in a panel on the left. Go through your folders (Music, Documents,
   Desktop, Downloads and any you add), hear an audio file by choosing it, and drag it onto the

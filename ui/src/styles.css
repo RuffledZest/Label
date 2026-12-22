@@ -98,6 +98,11 @@ dd {
   grid-template-rows: auto minmax(120px, 1fr) minmax(300px, 60vh) auto;
 }
 
+/* The effects panel is as tall as its cards need, so the song keeps the rest. */
+.shell[data-effects="true"] {
+  grid-template-rows: auto minmax(120px, 1fr) clamp(200px, 34vh, 300px) auto;
+}
+
 /* Expanded: the editor takes the arrangement's space too (the arrangement stays mounted, hidden). */
 .shell[data-editor-expanded="true"] {
   grid-template-rows: auto 0 minmax(0, 1fr) auto;
@@ -266,6 +271,11 @@ dd {
     background-color 120ms var(--ease-out),
     color 120ms var(--ease-out),
     transform 120ms var(--ease-out);
+}
+
+.status-shortcuts[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--accent);
 }
 
 .status-shortcuts:active {
