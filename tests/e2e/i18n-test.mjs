@@ -101,7 +101,8 @@ try {
   const fromMenu = async (menu, item) => {
     const press = (js) => app.evaluate(`(() => { const e = ${js}; e?.click(); return !!e; })()`);
     const found = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)}))`;
-    await press(found(".transport-bar .menu-button", menu));
+    // A menu opens on the press itself.
+    await app.evaluate(`${found(".menus .menu-button", menu)}?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))`);
     await waitFor(() => app.evaluate(`!!${found("[role=menu] [role^=menuitem]", item)}`));
     return press(found("[role=menu] [role^=menuitem]", item));
   };
@@ -112,7 +113,8 @@ try {
     await sleep(200);
     // Three English words in a row: product and file format names are shorter. The history names
     // its steps in English, and folders and plugins have their own names.
-    const english = await app.evaluate(`(() => { const d = document.querySelector("dialog[open]").cloneNode(true);
+    const english = await app.evaluate(`(() => { const d = document.querySelector("dialog[open]")?.cloneNode(true);
+      if (!d) return ["no dialog"];
       d.querySelectorAll(".history-step, li, .plugins-vendor").forEach((e) => e.closest(".templates-list") || e.remove());
       return [d.textContent, ...[...d.querySelectorAll("[title], [aria-label]")].flatMap((e) => [e.title, e.ariaLabel ?? ""])].join("\\n").match(/[A-Za-z']+ [A-Za-z']+ [A-Za-z']+/g)?.filter((x) => !/GNU AGPL|Amazon Music/.test(x)) ?? []; })()`);
     const cutOff = await app.evaluate(`[...document.querySelectorAll("dialog[open] button, dialog[open] select, dialog[open] .dialog-body")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.slice(0, 30))`);
