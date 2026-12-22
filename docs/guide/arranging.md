@@ -35,6 +35,13 @@ it in one step.
 - Drag a track's header up or down to move it (a line shows where it lands; **Esc** cancels), or
   press **Alt+↑** and **Alt+↓** on its name.
 - Click the colour bar on a track's left edge to pick one of eight colours, or to move the track.
+- Right-click a track, a clip or the empty space on a track for what can be done with it. Paste
+  Here, Add MIDI Clip Here and Add Marker Here work where you clicked (on the grid; hold Alt for
+  exactly there).
+- **Duplicate Track** (right-click the track, or its colour bar) adds a copy right below it, with
+  its clips, takes, instrument, effects, sends and automation. A frozen track's copy isn't frozen,
+  and you choose a recording input for it yourself. Folders and buses can't be duplicated yet.
+- Rename a clip with a right-click → **Rename**.
 
 The mixer and the saved song follow the new order, and each change is one undo step.
 
