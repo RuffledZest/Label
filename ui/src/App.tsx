@@ -269,7 +269,7 @@ export function App() {
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
         <TempoOffer song={project.song} songBpm={project.bpm} clipIds={new Set(project.tracks.flatMap((t) => t.clips.map((c) => String(c.id))))} onNotice={setNotice} />
         <span className="status-hint">{t("Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move")}</span>
-        <button type="button" className="status-shortcuts" aria-pressed={effectsOpen && !editorClipId} onClick={toggleEffects} title={t("The current track's effects, side by side ({key})", { key: keysFor("toggleEffects", keyBindings.overrides)[0] ?? "" })}>
+        <button type="button" className="status-effects" aria-pressed={effectsOpen && !editorClipId} onClick={toggleEffects} title={t("The current track's effects, side by side ({key})", { key: keysFor("toggleEffects", keyBindings.overrides)[0] ?? "" })}>
           {t("Effects")}
         </button>
         <button type="button" className="status-shortcuts" onClick={openShortcuts} title={t("Every keyboard shortcut (? or F1)")}>

@@ -256,7 +256,7 @@ dd {
   text-overflow: ellipsis;
 }
 
-.status-shortcuts {
+:is(.status-shortcuts, .status-effects) {
   flex-shrink: 0;
   height: 20px;
   margin-right: -6px;
@@ -273,23 +273,23 @@ dd {
     transform 120ms var(--ease-out);
 }
 
-.status-shortcuts[aria-pressed="true"] {
+.status-effects[aria-pressed="true"] {
   background: var(--surface-3);
   color: var(--accent);
 }
 
-.status-shortcuts:active {
+:is(.status-shortcuts, .status-effects):active {
   transform: scale(0.97);
 }
 
 @media (hover: hover) {
-  .status-shortcuts:hover {
+  :is(.status-shortcuts, .status-effects):hover {
     background: var(--surface-3);
     color: var(--text);
   }
 }
 
-.status-shortcuts:focus-visible {
+:is(.status-shortcuts, .status-effects):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
