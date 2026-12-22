@@ -577,3 +577,69 @@ TEST_CASE ("the Drums instrument: a last hit tuned down rings to its end in an e
     CHECK (out.getNumSamples() == doctest::Approx (6.4 * rate).epsilon (0.01));
     CHECK (peak (out, 5.0, 5.3) > 0.0001f);
 }
+
+TEST_CASE ("a drum kit's length: only what is hit counts, as its pad plays it")
+{
+    DrumSong s ({ { 38, 3.9, 0.05 } }, 4.0); // a snare just before the end (2 s)
+    auto& drums = dynamic_cast<DrumSampler&> (*s.drums);
+    const auto path = drumfiles::bringIn (writeSine (s.temp.dir.getChildFile ("Loop.wav"), 10.0, 100.0), s.song->getBundle());
+    auto pads = drums.pads();
+    pads[4].file = path; // on a pad nothing plays
+    drums.setPads (pads, nullptr);
+    CHECK (s.render (rate, 3.0).getNumSamples() == doctest::Approx (5.0 * rate).epsilon (0.01));
+    CHECK (drums.ringSeconds (40) == doctest::Approx (10.0).epsilon (0.01));
+
+    pads[2].file = path; // on the one hit: it rings to 11.95 s
+    drums.setPads (pads, nullptr);
+    s.render();
+    CHECK (s.render (rate, 3.0).getNumSamples() == doctest::Approx (11.95 * rate).epsilon (0.01));
+
+    pads[2].decay = 4.0f;
+    pads[4].held = true;
+    drums.setPads (pads, nullptr);
+    s.render();
+    CHECK (drums.ringSeconds (38) == doctest::Approx (4.0));
+    CHECK (drums.ringSeconds (40) == 0.0); // ends with its note
+}
+
+TEST_CASE ("a drum kit's files: one from elsewhere in the song goes to audio/, so Save As takes it")
+{
+    DrumSong s ({ { 38, 0.0, 0.05 } }, 2.0);
+    const auto stray = writeSine (s.song->getBundle().getChildFile ("Export.wav"), 0.1, 440.0);
+    CHECK (drumfiles::bringIn (stray, s.song->getBundle()) == "audio/Export.wav");
+}
+
+TEST_CASE ("saving a drum kit: a failed save keeps the sounds saved before, a missing sound stays missing elsewhere")
+{
+    DrumSong s ({ { 38, 0.0, 0.05 } }, 2.0);
+    auto& drums = dynamic_cast<DrumSampler&> (*s.drums);
+    const auto folder = s.temp.dir.getChildFile ("Kit samples");
+    const auto save = [&] (bool keep)
+    {
+        auto state = drums.state.createCopy();
+        drumfiles::SavedSamples samples (folder);
+        REQUIRE (samples.collect (state, s.song->getBundle()).wasOk());
+        REQUIRE (samples.put().wasOk());
+        if (keep)
+            samples.keep();
+        return drums::padsFrom (state[DrumSampler::padsProperty].toString())[2].file;
+    };
+
+    auto pads = drums.pads();
+    pads[2].file = drumfiles::bringIn (writeSine (s.temp.dir.getChildFile ("One.wav"), 0.1, 440.0), s.song->getBundle());
+    drums.setPads (pads, nullptr);
+    CHECK (save (true) == "Kit samples/One.wav");
+    CHECK (folder.getChildFile ("One.wav").existsAsFile());
+
+    pads[2].file = drumfiles::bringIn (writeSine (s.temp.dir.getChildFile ("Two.wav"), 0.1, 880.0), s.song->getBundle());
+    drums.setPads (pads, nullptr);
+    save (false);
+    CHECK (folder.getChildFile ("One.wav").existsAsFile());
+    CHECK_FALSE (folder.getChildFile ("Two.wav").exists());
+    CHECK (s.temp.dir.findChildFiles (juce::File::findDirectories, false, "Kit samples*").size() == 1);
+
+    // Missing: not "audio/Two.wav", which another song may have as another sound.
+    drums::fileOf (pads[2], s.song->getBundle()).deleteFile();
+    CHECK (save (true) == "Kit samples/missing Two.wav");
+    CHECK_FALSE (folder.exists());
+}

@@ -103,6 +103,24 @@ check("the Level slider turns the pad down", await waitFor(async () => (await pa
 await app.send({ type: "edit.undo" });
 check("…in one undo step", await waitFor(async () => (await padOf(38)).gain === 0 && (await padOf(38)).own), JSON.stringify(await padOf(38)));
 
+// A drag of Level, then the arrow keys on Pan: two undo steps.
+await app.send({ type: "plugin.setPad", id, note: 38, gain: -10, gesture: "start" });
+await app.send({ type: "plugin.setPad", id, note: 38, gain: -12, gesture: "end" });
+await app.send({ type: "plugin.setPad", id, note: 38, pan: 0.5, gesture: "update" });
+await app.send({ type: "edit.undo" });
+check("another setting is another undo step", (await padOf(38)).pan === 0 && (await padOf(38)).gain === -12, JSON.stringify(await padOf(38)));
+await app.send({ type: "edit.undo" });
+
+// A name typed, then another pad pressed without Enter.
+await click(pad(41));
+await waitFor(() => app.evaluate(`${one(".pad-name")}.value === "Low Floor Tom"`));
+await click(one(".pad-name"));
+await app.evaluate(`${one(".pad-name")}.select()`);
+await app.call("Input.insertText", { text: "Boom" });
+await click(pad(38));
+check("a typed name is kept when another pad is pressed", await waitFor(async () => (await padOf(41)).name === "Boom" && (await padOf(38)).name === "My Snare"), (await padOf(41)).name);
+await app.send({ type: "plugin.resetPad", id, note: 41 });
+
 const exported = async (name) => {
   const out = path.join(scratch, name);
   const r = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: out });
@@ -153,6 +171,11 @@ await app.send({ type: "plugin.resetPad", id: (await kit()).id, note: 38 });
 check("Reset brings the standard snare back", !(await padOf(38)).own && (await padOf(38)).name === "Snare" && (await padOf(38)).gain === 0);
 
 // Everything as it was found.
+// The panel goes back to its places first: it remembers its folder while Label runs, for the next suite too.
+for (let i = 0; i < 20 && (await app.evaluate(`!!${one("[aria-label='Up one folder']")}`)); i++) {
+  await click(one("[aria-label='Up one folder']"));
+  await sleep(100);
+}
 await app.send({ type: "browser.removeFolder", path: scratch });
 if (!browserWas.open) await app.evaluate(`document.activeElement?.blur()`).then(() => key("b", "KeyB", 66));
 await app.send({ type: "browser.setState", state: browserWas });

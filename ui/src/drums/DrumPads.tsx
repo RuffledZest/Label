@@ -22,6 +22,7 @@ export function DrumPads({ plugin, pads, trackId, onNotice }: {
   const [note, setNote] = useState(chosen.get(plugin.id) ?? pads[0].note);
   const [over, setOver] = useState<number | null>(null); // the pad under a drag
   const [loading, setLoading] = useState<number | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const pad = pads.find((p) => p.note === note) ?? pads[0];
 
@@ -30,6 +31,8 @@ export function DrumPads({ plugin, pads, trackId, onNotice }: {
   useEffect(() => setLocal({}), [plugin, note]);
 
   const choose = (next: number) => {
+    // A name being typed is this pad's: leaving the field saves it, before its field goes.
+    if (next !== note && document.activeElement instanceof HTMLInputElement && root.current?.contains(document.activeElement)) document.activeElement.blur();
     chosen.set(plugin.id, next);
     setNote(next);
   };
@@ -77,7 +80,7 @@ export function DrumPads({ plugin, pads, trackId, onNotice }: {
   };
 
   return (
-    <div className="drum-kit">
+    <div className="drum-kit" ref={root}>
       <div className="drum-kit-columns">
         <div className="drum-pads" ref={grid} role="group" aria-label={t("Drum pads")} onKeyDown={onKeyDown}>
           {padRows(pads).map((p) => (

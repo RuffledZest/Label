@@ -201,14 +201,26 @@ juce::Result saveTrack (te::AudioTrack& track, const juce::String& name, bool ov
     sidechain::stripKeys (copy); // they name tracks of this song
     freeze::stripFrom (copy);    // its file is this song's, and the template has no clips
 
-    int kit = 0;
+    // Its drum kits' own files go with it, in place of those of the template it replaces.
+    std::vector<std::unique_ptr<drumfiles::SavedSamples>> samples;
     for (const auto& state : drumKits (copy))
-        if (auto result = drumfiles::collect (state, DrumSampler::bundleOf (track.edit), samplesFor (file, kit++)); result.failed())
+    {
+        samples.push_back (std::make_unique<drumfiles::SavedSamples> (samplesFor (file, (int) samples.size())));
+        if (auto result = samples.back()->collect (state, DrumSampler::bundleOf (track.edit)); result.failed())
+            return result;
+    }
+    while (samplesFor (file, (int) samples.size()).isDirectory()) // it had more kits
+        samples.push_back (std::make_unique<drumfiles::SavedSamples> (samplesFor (file, (int) samples.size())));
+    for (const auto& s : samples)
+        if (auto result = s->put(); result.failed())
             return result;
 
     auto xml = copy.createXml();
     if (xml == nullptr || ! trackFolder().createDirectory() || ! xml->writeTo (file))
         return juce::Result::fail ("Couldn't write the track template.");
+
+    for (const auto& s : samples)
+        s->keep();
     return juce::Result::ok();
 }
 

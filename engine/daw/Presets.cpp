@@ -123,8 +123,9 @@ juce::Result save (te::Plugin& plugin, const juce::String& name, bool overwrite)
         return juce::Result::fail ("Label couldn't make the folder " + file.getParentDirectory().getFullPathName() + ".");
 
     // A drum kit's own files go with it.
+    drumfiles::SavedSamples samples (samplesFor (file));
     if (auto* drums = dynamic_cast<DrumSampler*> (&plugin))
-        if (auto result = drumfiles::collect (settings, drums->bundle(), samplesFor (file)); result.failed())
+        if (auto result = samples.collect (settings, drums->bundle()); result.failed())
             return result;
 
     juce::ValueTree preset (presetTag);
@@ -133,9 +134,13 @@ juce::Result save (te::Plugin& plugin, const juce::String& name, bool overwrite)
 
     const auto xml = preset.createXml();
 
+    if (auto result = samples.put(); result.failed())
+        return result;
+
     if (xml == nullptr || ! xml->writeTo (file))
         return juce::Result::fail ("Label couldn't write " + file.getFullPathName() + ".");
 
+    samples.keep();
     return juce::Result::ok();
 }
 

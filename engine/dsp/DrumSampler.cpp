@@ -1,7 +1,9 @@
 #include "dsp/DrumSampler.h"
 #include "dsp/DrumSounds.h"
 
+#include <atomic>
 #include <cmath>
+#include <thread>
 
 namespace label
 {
@@ -79,6 +81,56 @@ void DrumSampler::valueTreePropertyChanged (juce::ValueTree& tree, const juce::I
         triggerAsyncUpdate(); // once for several changes in a row (a drag)
 }
 
+double DrumSampler::ringSeconds (int note) const
+{
+    const auto index = note - drums::firstNote;
+    return juce::isPositiveAndBelow (index, drums::numPads) ? rings[(size_t) index] * tuneStretch() : 0.0;
+}
+
+void DrumSampler::offer (const juce::String& file, std::shared_ptr<const drums::Sample> sample, double rate)
+{
+    if (rate == kitRate && sample != nullptr)
+        files[file] = std::move (sample);
+}
+
+/** Reads the pads' files that aren't read yet into `files`, several at a time (each once, however
+    many pads use it): a kit of long sounds at another rate takes a while. */
+void DrumSampler::readFiles (const drums::Pads& settings, double newRate)
+{
+    struct Job
+    {
+        juce::String key;
+        juce::File file;
+        std::shared_ptr<const drums::Sample> sample;
+    };
+
+    std::vector<Job> jobs;
+    for (const auto& pad : settings)
+        if (pad.file.isNotEmpty() && files.count (pad.file) == 0
+            && std::none_of (jobs.begin(), jobs.end(), [&] (const Job& j) { return j.key == pad.file; }))
+            // A private copy: two threads mustn't share a File's text (JUCE converts it in place).
+            jobs.push_back ({ pad.file, juce::File (juce::String::fromUTF8 (drums::fileOf (pad, bundle()).getFullPathName().toRawUTF8())), nullptr });
+
+    auto& formats = engine.getAudioFileFormatManager().readFormatManager;
+    std::atomic<size_t> next { 0 };
+    const auto work = [&]
+    {
+        for (size_t i; (i = next++) < jobs.size();)
+            jobs[i].sample = drums::readSample (formats, jobs[i].file, newRate);
+    };
+
+    std::vector<std::thread> helpers;
+    for (size_t i = 1; i < juce::jmin (jobs.size(), (size_t) 4); ++i)
+        helpers.emplace_back (work);
+    work();
+    for (auto& helper : helpers)
+        helper.join();
+
+    for (auto& job : jobs)
+        if (job.sample != nullptr)
+            files[job.key] = std::move (job.sample);
+}
+
 void DrumSampler::makeKit (double newRate)
 {
     cancelPendingUpdate();
@@ -88,9 +140,11 @@ void DrumSampler::makeKit (double newRate)
 
     auto kit = std::make_unique<drums::Kit>();
     std::map<juce::String, std::shared_ptr<const drums::Sample>> used;
-    int longest = 0;
+    const auto settingsOfAll = pads();
+    readFiles (settingsOfAll, newRate);
+    rings.fill (0.0);
 
-    for (const auto& settings : pads())
+    for (const auto& settings : settingsOfAll)
     {
         drums::Pad pad;
         pad.note = settings.note;
@@ -101,14 +155,12 @@ void DrumSampler::makeKit (double newRate)
         pad.choke = settings.choke;
         pad.oneShot = ! settings.held;
 
-        // The standard sound, or the file (read once, however many pads and changes use it). A
-        // missing file's pad is silent, and looked for again at the next change.
+        // The standard sound, or the file. A missing file's pad is silent, and looked for again at
+        // the next change.
         const auto key = settings.file.isEmpty() ? "standard " + juce::String (settings.note) : settings.file;
         if (const auto found = files.find (key); found != files.end())
             pad.sample = found->second;
-        else if (settings.file.isNotEmpty())
-            pad.sample = drums::readSample (engine.getAudioFileFormatManager().readFormatManager, drums::fileOf (settings, bundle()), newRate);
-        else
+        else if (settings.file.isEmpty())
             for (const auto& s : drums::sounds())
                 if (s.note == settings.note)
                     pad.sample = drums::atRate (drums::makeSound (s.id), drums::soundRate, newRate);
@@ -116,14 +168,16 @@ void DrumSampler::makeKit (double newRate)
         if (pad.sample != nullptr)
         {
             used[key] = pad.sample;
-            longest = juce::jmax (longest, (int) (pad.sample->length() / std::exp2 (settings.tune / 12.0)));
+            auto ring = settings.held ? 0.0 : pad.sample->length() / newRate / std::exp2 (settings.tune / 12.0);
+            if (settings.decay > 0)
+                ring = juce::jmin (ring, (double) settings.decay);
+            rings[(size_t) (settings.note - drums::firstNote)] = ring;
         }
 
         kit->pads.push_back (std::move (pad));
     }
 
     files = std::move (used);
-    tailSeconds = longest / newRate;
     kitRate = newRate;
     player.setKit (std::move (kit));
 }

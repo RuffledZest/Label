@@ -42,27 +42,78 @@ namespace
 
 juce::String bringIn (const juce::File& file, const juce::File& bundle)
 {
-    const auto placed = file.isAChildOf (bundle) ? file : copyInto (file, bundle.getChildFile ("audio"));
+    // Only its audio folder goes along with Save As: a file elsewhere in the song is copied there too.
+    const auto audio = bundle.getChildFile ("audio");
+    const auto placed = file.isAChildOf (audio) ? file : copyInto (file, audio);
     return placed == juce::File() ? juce::String() : placed.getRelativePathFrom (bundle).replaceCharacter ('\\', '/');
 }
 
-juce::Result collect (juce::ValueTree state, const juce::File& bundle, const juce::File& folder)
+SavedSamples::SavedSamples (const juce::File& f)
+    : folder (f), fresh (f.getSiblingFile (f.getFileName() + ".new")), old (f.getSiblingFile (f.getFileName() + ".old"))
 {
-    folder.deleteRecursively();
+    // A save that was cut off between the two moves: what it put aside goes back.
+    if (old.isDirectory() && ! folder.exists())
+        old.moveFileTo (folder);
 
+    fresh.deleteRecursively();
+    old.deleteRecursively();
+}
+
+SavedSamples::~SavedSamples()
+{
+    if (swapped)
+    {
+        folder.deleteRecursively();
+        if (old.isDirectory())
+            old.moveFileTo (folder);
+    }
+
+    fresh.deleteRecursively();
+}
+
+juce::Result SavedSamples::collect (juce::ValueTree state, const juce::File& bundle)
+{
     return forEachFile (state, [&] (drums::PadSettings& pad)
     {
         const auto file = drums::fileOf (pad, bundle);
-        if (! file.existsAsFile())
-            return juce::Result::ok();
+        auto name = file.getFileName();
 
-        const auto placed = copyInto (file, folder);
-        if (placed == juce::File())
-            return juce::Result::fail ("Couldn't copy " + file.getFileName() + ".");
+        // A missing one gets a path here too: its own ("audio/x.wav") could be another sound in
+        // the song the kit is loaded into.
+        if (file.existsAsFile())
+        {
+            const auto placed = copyInto (file, fresh);
+            if (placed == juce::File())
+                return juce::Result::fail ("Couldn't copy " + name + ".");
+            name = placed.getFileName();
+        }
+        else
+        {
+            name = "missing " + name;
+        }
 
-        pad.file = folder.getFileName() + "/" + placed.getFileName();
+        pad.file = folder.getFileName() + "/" + name;
         return juce::Result::ok();
     });
+}
+
+juce::Result SavedSamples::put()
+{
+    if (folder.isDirectory() && ! folder.moveFileTo (old))
+        return juce::Result::fail ("Couldn't replace " + folder.getFullPathName() + ".");
+
+    swapped = true;
+
+    if (fresh.isDirectory() && ! fresh.moveFileTo (folder))
+        return juce::Result::fail ("Couldn't write " + folder.getFullPathName() + ".");
+
+    return juce::Result::ok();
+}
+
+void SavedSamples::keep()
+{
+    swapped = false;
+    old.deleteRecursively();
 }
 
 juce::Result adopt (juce::ValueTree state, const juce::File& base, const juce::File& bundle)

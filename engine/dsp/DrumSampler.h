@@ -5,6 +5,7 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include <algorithm>
 #include <map>
 
 namespace label
@@ -38,7 +39,7 @@ public:
     bool takesMidiInput() override                              { return true; }
     bool producesAudioWhenNoAudioInput() override               { return true; }
     bool noTail() override                                      { return false; }
-    double getTailLength() const override                       { return tailSeconds * std::exp2 (-(double) tune->getCurrentValue() / 12.0); }
+    double getTailLength() const override                       { return *std::max_element (rings.begin(), rings.end()) * tuneStretch(); }
     int getNumOutputChannelsGivenInputs (int) override          { return 2; }
     BusLayout getBusses() const override                        { return BusLayout::singleStereoInOut(); }
     bool hasNameForMidiNoteNumber (int note, int midiChannel, juce::String& name) override;
@@ -54,6 +55,12 @@ public:
     /** The folder of the song this is in. */
     juce::File bundle() const                                   { return bundleOf (edit); }
     static juce::File bundleOf (te::Edit&);
+    /** How long a hit on this note rings, as the kit is tuned now; 0 for one that ends with its note. */
+    double ringSeconds (int note) const;
+    /** The rate its sounds are kept at. */
+    double soundRate() const                                    { return kitRate > 0 ? kitRate : 48000.0; }
+    /** A pad file's sound, read (at `rate`) on another thread, for setPads() to find. */
+    void offer (const juce::String& file, std::shared_ptr<const drums::Sample>, double rate);
     /** Changes the pads in the song; the sound follows on the message loop's next turn. */
     void setPads (const drums::Pads&, juce::UndoManager*);
     /** True if the pad's file isn't there: the pad is silent. */
@@ -68,9 +75,11 @@ private:
     drums::Player player;
     double kitRate = 0;     // the rate the player's kit was made for (0: none yet)
     std::map<juce::String, std::shared_ptr<const drums::Sample>> files; // the kit's sounds, at kitRate
-    double tailSeconds = 0; // the longest sound, before the kit's Tune
+    std::array<double, drums::numPads> rings {}; // how long each pad's hit rings, before the kit's Tune
 
+    double tuneStretch() const                                  { return std::exp2 (-(double) tune->getCurrentValue() / 12.0); }
     void makeKit (double newRate);
+    void readFiles (const drums::Pads&, double newRate);
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
     void handleAsyncUpdate() override                           { if (kitRate > 0) makeKit (kitRate); }
     void handle (const juce::MidiMessage&) noexcept;

@@ -5201,11 +5201,17 @@ bool Session::padCommand (DrumSampler& drums, const juce::String& type, const ju
         if (const auto name = c["name"].toString().trim(); name.isNotEmpty())
             pad.name = name.substring (0, 60);
 
+        // Each setting is its own undo step (the arrow keys on one slider after a drag of another).
+        juce::String setting;
+        for (const auto* key : { "gain", "pan", "tune", "decay", "choke", "held", "name" })
+            if (c.hasProperty (key))
+                setting << "/" << key;
+
         // Unchanged: no undo step (a slider let go where it was).
         const auto gesture = c["gesture"].toString();
         if (pads != drums.pads() || gesture == "start")
         {
-            beginGesture (drums.itemID.toString() + "/pad" + juce::String (pad.note), gesture, "Change " + pad.name);
+            beginGesture (drums.itemID.toString() + "/pad" + juce::String (pad.note) + setting, gesture, "Change " + pad.name);
             drums.setPads (pads, um);
         }
 
@@ -5262,27 +5268,30 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
     auto* edit = &project->getEdit();
     auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
 
-    importThread.addJob ([this, alive = alive, copies, bundle = privateCopy (project->getBundle()), &formats, id = drums.itemID.toString(), note, left, edit, reply]
+    importThread.addJob ([this, alive = alive, copies, rate = drums.soundRate(), bundle = privateCopy (project->getBundle()), &formats, id = drums.itemID.toString(), note, left, edit, reply]
     {
         juce::StringArray paths, errors;
+        std::vector<std::shared_ptr<const drums::Sample>> samples; // read here, so the window doesn't wait
 
         for (const auto& file : copies)
         {
-            const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-            const auto readable = reader != nullptr && reader->lengthInSamples > 0;
-            const auto path = readable ? drumfiles::bringIn (file, bundle) : juce::String();
+            const auto sample = drums::readSample (formats, file, rate);
+            const auto path = sample != nullptr ? drumfiles::bringIn (file, bundle) : juce::String();
 
             if (path.isNotEmpty())
+            {
                 paths.add (path);
+                samples.push_back (sample);
+            }
             else
-                errors.add (readable ? "Couldn't copy " + file.getFileName() + " into the song."
+                errors.add (sample != nullptr ? "Couldn't copy " + file.getFileName() + " into the song."
                                      : file.getFileName() + " isn't an audio file " LABEL_PRODUCT_NAME " can read.");
         }
 
         if (left > 0)
             errors.add ("The kit has no pads left for " + juce::String (left) + (left == 1 ? " more file." : " more files."));
 
-        juce::MessageManager::callAsync ([this, alive, id, note, edit, paths, errors, copies, reply]
+        juce::MessageManager::callAsync ([this, alive, id, note, edit, paths, errors, copies, samples, rate, reply]
         {
             if (! *alive)
                 return;
@@ -5290,7 +5299,7 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
             auto* target = project != nullptr && &project->getEdit() == edit ? dynamic_cast<DrumSampler*> (findPlugin (id)) : nullptr;
             if (target == nullptr)
                 return reply (fail ("The instrument was removed before the sounds were copied."));
-            if (auto* track = dynamic_cast<te::AudioTrack*> (target->getOwnerTrack()); track != nullptr && freeze::isFrozen (*track))
+            if (auto* track = frozenTargetOf ("plugin.loadPads", object ({ { "id", id } }))) // or being frozen
                 return reply (fail (freeze::lockedMessage (*track)));
             if (! paths.isEmpty() && ! target->bundle().getChildFile (paths[0]).existsAsFile())
                 return reply (fail ("The song was saved elsewhere while the sounds were copied. Try again."));
@@ -5303,6 +5312,7 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
                 // The sound changes; how the pad plays (its level, tuning, choke group) stays.
                 auto& pad = pads[(size_t) (note - drums::firstNote + i)];
                 pad.file = paths[i];
+                target->offer (paths[i], samples[(size_t) i], rate);
                 pad.name = paths[i].fromLastOccurrenceOf ("/", false, false).upToLastOccurrenceOf (".", false, false);
             }
 
