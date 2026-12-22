@@ -4756,7 +4756,9 @@ juce::var Session::openSong (const juce::File& path)
 
     if (bundle == juce::File() && ! path.exists())
     {
-        recentsongs::forget (daw.getSettings(), path);
+        // Not when its whole folder is out of reach: a drive that is unplugged comes back.
+        if (path.getParentDirectory().isDirectory())
+            recentsongs::forget (daw.getSettings(), path);
         return fail (path.getFileNameWithoutExtension() + " isn't at " + path.getFullPathName() + " any more.");
     }
 

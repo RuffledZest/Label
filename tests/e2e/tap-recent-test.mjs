@@ -76,6 +76,27 @@ for (let i = 0; i < 4; i++) {
 check("clicking BPM taps too", await waitFor(async () => (await state()).bpm !== 120), String((await state()).bpm));
 check("...and doesn't take the focus", await app.evaluate(`document.activeElement === document.body`));
 
+await app.send({ type: "tempo.set", bpm: 120 });
+const tempoBox = await box(".tempo input");
+await press(tempoBox.left + 5, tempoBox.top + tempoBox.height / 2);
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2, commands: ["selectAll"] });
+await app.call("Input.insertText", { text: "90" });
+for (let i = 0; i < 4; i++) {
+  await press(tap.left + tap.width / 2, tap.top + tap.height / 2);
+  await sleep(480);
+}
+await waitFor(async () => (await state()).bpm !== 120);
+await app.evaluate(`document.activeElement?.blur()`);
+await sleep(200);
+check("tapping wins over a number typed and not entered", (await state()).bpm > 95, String((await state()).bpm));
+
+await app.send({ type: "tempo.set", bpm: 120 });
+await sleep(100);
+await tapEvery(600, 3);
+await app.send({ type: "project.new", discardChanges: true });
+await sleep(1500);
+check("a tapped tempo doesn't land on the next song", (await state()).bpm === 120 && !(await state()).dirty, String((await state()).bpm));
+
 // Recent songs.
 const folder = path.join(scratch, "recent");
 fs.rmSync(folder, { recursive: true, force: true });
@@ -105,6 +126,15 @@ await sleep(300);
 items = await fileMenu();
 check("...and leaves the list", !items.includes("Rain"), items.join(" | "));
 await key("Escape", "Escape", 27);
+fs.renameSync(folder, `${folder}-away`);
+await app.send({ type: "project.new", discardChanges: true });
+await fileMenu();
+await choose("Dawn");
+await sleep(300);
+items = await fileMenu();
+check("one on a drive that's out of reach stays", items.includes("Dawn"), items.join(" | "));
+await key("Escape", "Escape", 27);
+fs.rmSync(`${folder}-away`, { recursive: true, force: true });
 
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

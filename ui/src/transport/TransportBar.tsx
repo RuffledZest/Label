@@ -9,7 +9,7 @@ import type { Actions } from "../state/actions";
 import { keysFor, type CommandId, type KeyOverrides } from "../keys/keymap";
 import { transport, useIsPlaying } from "../state/transport";
 import { recentEntries } from "../state/recentSongs";
-import { useTappedBpm } from "../state/tapTempo";
+import { cancelTaps, useTappedBpm } from "../state/tapTempo";
 import { MasterMeter } from "./MasterMeter";
 import "./transport.css";
 
@@ -38,10 +38,13 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
     void send({ type: "project.recent" }).then((r) => {
       if (r.ok) setRecentPaths(r.songs);
     });
-  // Opening a song, and Save As, put it on top.
+  // Ready before the menu first opens; opening it asks again (one that was moved has left the list).
   useEffect(() => {
     refreshRecent();
   }, [project.path, project.song]);
+  // A tapped tempo is for this song as it is: not for the next one, nor after another tempo change.
+  const tempoMap = JSON.stringify([project.song, project.bpm, project.tempos]);
+  useEffect(() => cancelTaps, [tempoMap]);
   const recent = recentEntries(recentPaths, project.path);
   useFit(bar, 4);
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
@@ -55,6 +58,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
       <nav className="menus" aria-label={t("Menus")}>
         <Menu
           label={t("File")}
+          onOpen={refreshRecent}
           items={[
             { label: t("New Song"), shortcut: key("newSong"), onSelect: actions.newSong },
             { label: t("New from Template…"), onSelect: actions.newFromTemplate },
@@ -62,8 +66,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
             ...(recent.length
               ? [
                   { separator: true as const },
-                  // Opening one that was moved says so, and it leaves the list.
-                  ...recent.map((song) => ({ label: song.label, onSelect: () => void actions.openRecent(song.path).then(refreshRecent) })),
+                  ...recent.map((song) => ({ label: song.label, onSelect: () => actions.openRecent(song.path) })),
                 ]
               : []),
             { separator: true },
@@ -428,7 +431,9 @@ function Tempo({ grid, onTap, tapKey }: { grid: Grid; onTap: () => void; tapKey:
         data-tapping={tapped !== null}
         onPointerDown={(e) => {
           e.preventDefault();
-          if (e.button === 0) onTap();
+          if (e.button !== 0) return;
+          setDraft(null); // a number typed and not entered gives way
+          onTap();
         }}
       >
         <span>BPM</span>

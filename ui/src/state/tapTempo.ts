@@ -52,6 +52,13 @@ export function tapTempo(perBeat: number, set: (bpm: number) => Promise<unknown>
   }, Math.max(600, (60000 / rate!) * 1.5));
 }
 
+/** Forgets the taps so far; the song keeps its tempo. */
+export function cancelTaps() {
+  clearTimeout(timer);
+  taps = [];
+  if (shown !== null) show(null);
+}
+
 /** The tempo tapped so far, while tapping. */
 export const useTappedBpm = () =>
   useSyncExternalStore(
