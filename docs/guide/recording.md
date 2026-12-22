@@ -43,6 +43,9 @@ Make a range by dragging along the ruler's top strip; loop and punch work on it.
 - **Punch** on: recording happens only inside the range. With looping on too,
   the range is recorded pass by pass instead.
 
+Loop recording needs a range of at least 2 seconds. With a shorter range, recording doesn't start
+and a message asks you to make the range longer or turn looping off.
+
 ## Audio takes and comping
 
 A take folder appears on an audio track when takes pile up: loop recording (one take per pass),
