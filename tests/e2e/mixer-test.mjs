@@ -258,6 +258,8 @@ await app.send({ type: "transport.stop" });
 await app.send({ type: "track.setArm", id: t.id, on: false });
 const recordTicks = await app.evaluate("window.__ticks.filter((tk) => tk.playing).map((tk) => tk.loudness?.integrated ?? null)");
 check("recording from the top starts the integrated loudness again", recordTicks.length > 0 && recordTicks[0] === null, JSON.stringify(recordTicks.slice(0, 5)));
+// The last notes ring on after the stop: wait for silence, or the meter measures them after the click.
+for (let i = 0; i < 100 && (await msText()) !== "M –S –"; i++) await sleep(100);
 await click(await box(`document.querySelector(".strip-master .loudness")`));
 check("clicking it starts the integrated loudness again", (await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`)).startsWith("–"));
 // …in the engine too, not only on screen: the next tick (a seek sends one) has none.
