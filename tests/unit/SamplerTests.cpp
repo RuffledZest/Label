@@ -85,7 +85,7 @@ namespace
             sampler().setSound (s, nullptr);
         }
 
-        juce::AudioBuffer<float> render (double sampleRate = rate)
+        juce::AudioBuffer<float> render (double sampleRate = rate, double tail = 0.0)
         {
             const auto out = temp.dir.getChildFile ("out.wav");
             out.deleteFile();
@@ -93,7 +93,7 @@ namespace
             Exporter::Settings settings;
             settings.bitDepth = 32;
             settings.sampleRate = sampleRate;
-            settings.tailSeconds = 0;
+            settings.tailSeconds = tail;
             bool done = false;
             juce::File written;
             exporter.start (song->getEdit(), settings, out, [] (float) {}, [&] (juce::Result r, juce::File f) { CHECK_MESSAGE (r.wasOk(), r.getErrorMessage()); written = f; done = true; });
@@ -363,7 +363,7 @@ TEST_CASE ("the sampler: a one-shot rings to its end in an export")
     s.note (48, 3.0, 0.1); // at 1.5 s, an octave down: 1 s of sound lasts 2
     s.load (writeSine (s.temp.dir.getChildFile ("Tone.wav"), 1.0), [] (auto& settings) { settings.oneShot = true; });
     CHECK (s.sampler().ringSeconds (48) == doctest::Approx (2.0));
-    const auto out = s.render();
+    const auto out = s.render (rate, 3.0);
     CHECK (out.getNumSamples() >= (int) (3.45 * rate));
     CHECK (peak (out, 3.2, 3.4) > 0.3f);
 }
