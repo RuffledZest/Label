@@ -179,8 +179,12 @@ for (let i = 0; i < 20 && (await app.evaluate(`!!${one("[aria-label='Up one fold
 await app.send({ type: "browser.removeFolder", path: scratch });
 if (!browserWas.open) await app.evaluate(`document.activeElement?.blur()`).then(() => key("b", "KeyB", 66));
 await app.send({ type: "browser.setState", state: browserWas });
-await app.evaluate(`document.activeElement?.blur()`);
-await key("d", "KeyD", 68);
+// The piano roll covers the effects panel: it is back when its clip is gone.
 await app.send({ type: "project.new", discardChanges: true });
+await waitFor(() => app.evaluate(`!${one(".piano-roll")}`));
+await sleep(200);
+await app.evaluate(`document.activeElement?.blur()`);
+if (await app.evaluate(`!!${one(".effects-panel")}`)) await key("d", "KeyD", 68);
+check("the panels are as they were", await waitFor(() => app.evaluate(`!${one(".effects-panel")} && !!${one(".browser")} === ${!!browserWas.open}`)));
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();
