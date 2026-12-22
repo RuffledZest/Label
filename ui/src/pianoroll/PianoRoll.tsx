@@ -47,7 +47,7 @@ type Props = {
 };
 
 /** What the editor needs of a track. */
-export type EditorTrack = Pick<TrackState, "id" | "kind" | "name" | "colour" | "vocal">;
+export type EditorTrack = Pick<TrackState, "id" | "kind" | "name" | "colour" | "vocal"> & Partial<Pick<TrackState, "plugins">>;
 
 /** Where the editor is. In Label (no host) it edits a clip on a track. In the Label Vocal plugin
     (ui/src/plugin) it edits the plugin's one part: from the song's start, with no clip end, on
@@ -159,7 +159,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const zoomAnchor = useRef<{ beat: number; screenX: number } | null>(null);
   const drag = useRef<Drag | null>(null);
   // A drum kit's rows are its pads, by name.
-  const pads = track.plugins[0]?.pads ?? null;
+  const pads = track.plugins?.[0]?.pads ?? null;
   const padName = (pitch: number) => pads?.find((p) => p.note === pitch)?.name;
   const nameOf = (pitch: number) => padName(pitch) ?? noteName(pitch);
   const keysWidth = pads ? DRUMS_WIDTH : KEYS_WIDTH;
