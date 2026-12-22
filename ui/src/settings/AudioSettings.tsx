@@ -70,15 +70,15 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
   const asio = options?.driver === "ASIO";
 
   return (
-    <Dialog title="Audio Settings" onCancel={onClose} actions={[{ label: "Done", kind: "primary", onClick: onClose }]}>
+    <Dialog title={text("Audio Settings")} onCancel={onClose} actions={[{ label: text("Done"), kind: "primary", onClick: onClose }]}>
       {!options ? (
-        <p className="settings-loading">Reading audio devices…</p>
+        <p className="settings-loading">{text("Reading audio devices…")}</p>
       ) : (
         <div className="settings-form" aria-busy={busy}>
           <div
             className="settings-tabs"
             role="tablist"
-            aria-label="Settings"
+            aria-label={text("Settings")}
             onKeyDown={(e) => {
               if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
                 e.preventDefault();
@@ -122,19 +122,19 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
           ) : (
             <div className="settings-panel" role="tabpanel" id="settings-panel-audio" aria-labelledby="settings-tab-audio">
               <label className="settings-row">
-                <span>Driver</span>
+                <span>{text("Driver")}</span>
                 <select value={options.driver} disabled={busy} onChange={(e) => apply({ driver: e.target.value })}>
                   {options.drivers.map((d) => (
                     <option key={d} value={d}>
-                      {DRIVERS[d]?.label ?? d}
+                      {text(DRIVERS[d]?.label ?? d)}
                     </option>
                   ))}
                 </select>
               </label>
-              {driverNote && <p className="settings-note">{driverNote}</p>}
+              {driverNote && <p className="settings-note">{text(driverNote)}</p>}
 
               <label className="settings-row">
-                <span>{asio ? "Interface" : "Output"}</span>
+                <span>{asio ? text("Interface") : text("Output")}</span>
                 <select
                   value={current?.followsSystem && !asio ? SYSTEM : (current?.device ?? SYSTEM)}
                   disabled={busy}
@@ -144,7 +144,7 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
                 >
                   {!asio && (
                     <option value={SYSTEM}>
-                      {system.defaultDevice} ({options.systemDefault || "none"})
+                      {text(system.defaultDevice)} ({options.systemDefault || text("none")})
                     </option>
                   )}
                   {options.outputs.map((name) => (
@@ -156,16 +156,16 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
               </label>
               <p className="settings-note">
                 {asio
-                  ? "The interface Label plays and records through."
+                  ? text("The interface Label plays and records through.")
                   : current?.followsSystem
-                    ? `Follows whatever ${system.owner} uses, and switches with it.`
-                    : `Stays on this device even if ${system.owner} switches.`}
+                    ? text("Follows whatever {system} uses, and switches with it.", { system: text(system.owner) })
+                    : text("Stays on this device even if {system} switches.", { system: text(system.owner) })}
               </p>
 
               {current && current.outputPairs.length > 1 && (
                 <>
                   <label className="settings-row">
-                    <span>Main outputs</span>
+                    <span>{text("Main outputs")}</span>
                     <select value={current.outputPair} disabled={busy} onChange={(e) => apply({ outputPair: Number(e.target.value) })}>
                       {current.outputPairs.map((name, i) => (
                         <option key={name} value={i}>
@@ -174,30 +174,30 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
                       ))}
                     </select>
                   </label>
-                  <p className="settings-note">The outputs the song plays through (your speakers or headphones).</p>
+                  <p className="settings-note">{text("The outputs the song plays through (your speakers or headphones).")}</p>
                 </>
               )}
 
               <label className="settings-row">
-                <span>Input</span>
+                <span>{text("Input")}</span>
                 <select value={current?.input ?? ""} disabled={busy || !current} onChange={(e) => apply({ input: e.target.value })}>
-                  <option value="">None</option>
+                  <option value="">{text("None")}</option>
                   {options.inputs.map((name) => (
                     <option key={name} value={name}>
                       {name}
-                      {name === options.systemDefaultInput && !asio ? ` (${system.defaultDevice})` : ""}
+                      {name === options.systemDefaultInput && !asio ? ` (${text(system.defaultDevice)})` : ""}
                     </option>
                   ))}
                 </select>
               </label>
               <p className="settings-note">
                 {asio
-                  ? "All of the interface's inputs open with it; each audio track picks one (or a stereo pair) under its name."
-                  : `What tracks record from. Arming a track picks ${system.defaultMicrophone} if none is chosen.`}
+                  ? text("All of the interface's inputs open with it; each audio track picks one (or a stereo pair) under its name.")
+                  : text("What tracks record from. Arming a track picks {microphone} if none is chosen.", { microphone: text(system.defaultMicrophone) })}
               </p>
 
               <label className="settings-row">
-                <span>Sample rate</span>
+                <span>{text("Sample rate")}</span>
                 <select
                   value={current?.sampleRate ?? ""}
                   disabled={busy || !current}
@@ -212,7 +212,7 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
               </label>
 
               <label className="settings-row">
-                <span>Buffer size</span>
+                <span>{text("Buffer size")}</span>
                 <select
                   value={current?.bufferSize ?? ""}
                   disabled={busy || !current}
@@ -220,12 +220,12 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
                 >
                   {options.bufferSizes.map((size) => (
                     <option key={size} value={size}>
-                      {size} samples · {latencyFor(size).toFixed(1)} ms
+                      {text("{size} samples · {ms} ms", { size, ms: latencyFor(size).toFixed(1) })}
                     </option>
                   ))}
                 </select>
               </label>
-              <p className="settings-note">Smaller buffers respond faster but need more CPU; raise it if you hear crackles.</p>
+              <p className="settings-note">{text("Smaller buffers respond faster but need more CPU; raise it if you hear crackles.")}</p>
 
               {note && (
                 <p className="settings-note" role="status">
@@ -246,15 +246,15 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
                       await refresh();
                     }}
                   >
-                    {current.device} settings…
+                    {text("{device} settings…", { device: current.device })}
                   </button>
                 </div>
               )}
 
               <div className="settings-status" role="status">
                 {current
-                  ? `Playing through ${current.device} at ${kHz(current.sampleRate)}, ${current.outputLatencyMs.toFixed(1)} ms output latency.`
-                  : "No audio output is open."}
+                  ? text("Playing through {device} at {rate}, {ms} ms output latency.", { device: current.device, rate: kHz(current.sampleRate), ms: current.outputLatencyMs.toFixed(1) })
+                  : text("No audio output is open.")}
               </div>
             </div>
           )}

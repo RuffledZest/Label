@@ -7,6 +7,10 @@ import { keyCommands, keysFor, type KeyOverrides } from "../keys/keymap.ts";
 export type Shortcut = { keys: string; what: string };
 export type ShortcutGroup = { title: string; items: Shortcut[] };
 
+/** Whether a shortcut's keys are a mouse action or words ("Double-click a note", "No key"), shown as
+    text and translated, rather than keys drawn as keys. */
+export const isGesture = (keys: string) => /[a-z]{3,}/.test(keys.replace(/Ctrl|Shift|Alt|Space|Home|Enter|Escape|Delete/g, ""));
+
 /** Keys and gestures that act in one place, by the group they're shown in. */
 export const placeShortcuts: ShortcutGroup[] = [
   {

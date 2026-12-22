@@ -5,13 +5,25 @@ import assert from "node:assert/strict";
 import { allTexts, textsIn } from "./i18nTexts.ts";
 
 const { pieces, setLanguage, t } = await import("../../ui/src/i18n/i18n.ts");
-const { ja } = await import("../../ui/src/i18n/ja.ts");
+const { ja } = await import("../../ui/src/i18n/ja/index.ts");
 const { isComposing } = await import("../../ui/src/i18n/composing.ts");
+const { window: windowTexts } = await import("../../ui/src/i18n/ja/window.ts");
+const { settings } = await import("../../ui/src/i18n/ja/settings.ts");
+const { shortcuts } = await import("../../ui/src/i18n/ja/shortcuts.ts");
+const { keyCommands } = await import("../../ui/src/keys/keymap.ts");
+const { isGesture, placeShortcuts } = await import("../../ui/src/help/shortcuts.ts");
+const { DRIVERS, systemWords } = await import("../../ui/src/settings/system.ts");
 const { TRACK_COLOURS } = await import("../../ui/src/arrange/trackOrder.ts");
 
 const lists = { ja };
 /** Texts that reach t() from a list or a variable, so the source has no t("…") to find them by. */
-const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name), "Files", "Instruments", "Effects", "Other", "Audio", "MIDI", "Editing", "Shortcuts", "Language"]);
+const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
+  ...keyCommands.flatMap((c) => [c.group, c.label]), "No key",
+  ...placeShortcuts.flatMap((g) => [g.title, ...g.items.flatMap((s) => (isGesture(s.keys) ? [s.keys, s.what] : [s.what]))]),
+  ...Object.values(DRIVERS).flatMap((d) => [d.label, d.note]),
+  ...(["windows", "mac", "linux"] as const).flatMap((d) => Object.values(systemWords(d))),
+  "Off (as played)", "1/4 notes", "1/8 notes", "1/8 triplets", "1/16 notes", "1/32 notes",
+  "Files", "Instruments", "Effects", "Other", "Audio", "MIDI", "Editing", "Shortcuts", "Language"]);
 const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort();
 
 afterEach(() => setLanguage("en"));
@@ -34,6 +46,11 @@ for (const [language, list] of Object.entries(lists)) {
     assert.deepEqual(Object.keys(list).filter((x) => !texts.has(x) && !fromLists.has(x)), []);
   });
 }
+
+test("ja: a text is in one file only, so no two of them can disagree", () => {
+  const all = [windowTexts, settings, shortcuts].flatMap(Object.keys);
+  assert.deepEqual(all.filter((x, i) => all.indexOf(x) !== i), []);
+});
 
 test("a text in the chosen language, its values put in; English where there is none", () => {
   assert.equal(t("Undo {name}", { name: "Move Clip" }), "Undo Move Clip");

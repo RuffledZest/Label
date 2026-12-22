@@ -1,7 +1,5 @@
-/** The interface in Japanese, by its English text (i18n.ts). Words used throughout: 音源 is a UTAU
-    voicebank (as UTAU's users say), so an instrument is インストゥルメント; a voice of either kind is
-    歌声; arming a track is 録音待機. {names} stay as they are. */
-export const ja: Readonly<Record<string, string>> = {
+/** The main window: messages, menus, the transport bar, tracks and the browser. */
+export const window: Readonly<Record<string, string>> = {
   // ---- Messages and dialogs
   "Something went wrong.": "問題が発生しました。",
   "Drop {name} on a track to add it there.": "{name}を追加するには、トラックの上にドロップしてください。",
@@ -276,5 +274,4 @@ export const ja: Readonly<Record<string, string>> = {
   "Editing": "編集",
   "Shortcuts": "ショートカット",
   "Language": "言語",
-  "The translation is in progress: texts not translated yet are in English.": "翻訳は作業中です。まだ翻訳されていない部分は英語で表示されます。",
 };

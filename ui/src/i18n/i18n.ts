@@ -3,7 +3,7 @@
 // translated yet shows in English. tests/ui/i18n.test.ts checks that every text passed to t() is in
 // every list, and that no list keeps texts the interface no longer has.
 import { useSyncExternalStore } from "react";
-import { ja } from "./ja.ts";
+import { ja } from "./ja/index.ts";
 
 export type Language = "en" | "ja";
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { EditingSettings as Settings } from "../bridge/protocol";
 
 const TARGETS = [0, -0.1, -0.3, -1, -3, -6];
@@ -21,59 +22,59 @@ export function EditingSettings({ onError }: { onError: (message: string) => voi
     else onError(reply.error);
   };
 
-  if (!settings) return <p className="settings-loading">Reading editing settings…</p>;
+  if (!settings) return <p className="settings-loading">{t("Reading editing settings…")}</p>;
 
   return (
     <>
       <label className="settings-row settings-check">
-        <span>Overlaps</span>
+        <span>{t("Overlaps")}</span>
         <span>
           <input type="checkbox" checked={settings.autoCrossfade} onChange={(e) => change({ autoCrossfade: e.target.checked })} />
-          Crossfade overlapping audio clips
+          {t("Crossfade overlapping audio clips")}
         </span>
       </label>
       <p className="settings-note">
         {settings.autoCrossfade
-          ? "Where two audio clips on a track overlap, one fades out as the other fades in."
-          : "Overlapping audio clips on a track both play over the overlap."}
+          ? t("Where two audio clips on a track overlap, one fades out as the other fades in.")
+          : t("Overlapping audio clips on a track both play over the overlap.")}
       </p>
 
       <label className="settings-row settings-check">
-        <span>Clip edges</span>
+        <span>{t("Clip edges")}</span>
         <span>
           <input type="checkbox" checked={settings.edgeFades} onChange={(e) => change({ edgeFades: e.target.checked })} />
-          Short fades so cuts never click
+          {t("Short fades so cuts never click")}
         </span>
       </label>
       <p className="settings-note">
         {settings.edgeFades
-          ? "Every audio clip fades in and out over 5 ms, even with no fade drawn. The fade handles still show your own fades."
-          : "Audio clips start and stop exactly at their edges. A cut in the middle of a sound can click."}
+          ? t("Every audio clip fades in and out over 5 ms, even with no fade drawn. The fade handles still show your own fades.")
+          : t("Audio clips start and stop exactly at their edges. A cut in the middle of a sound can click.")}
       </p>
 
       <label className="settings-row">
-        <span>Normalize to</span>
+        <span>{t("Normalize to")}</span>
         <select value={settings.normalizeDb} onChange={(e) => change({ normalizeDb: Number(e.target.value) })}>
           {(TARGETS.includes(settings.normalizeDb) ? TARGETS : [...TARGETS, settings.normalizeDb].sort((a, b) => b - a)).map((db) => (
             <option key={db} value={db}>
-              {db === 0 ? "0 dB peak" : `${db} dB peak`}
+              {t("{db} dB peak", { db })}
             </option>
           ))}
         </select>
       </label>
-      <p className="settings-note">Normalize (in an audio clip's menu) sets the clip's gain so its loudest moment reaches this level.</p>
+      <p className="settings-note">{t("Normalize (in an audio clip's menu) sets the clip's gain so its loudest moment reaches this level.")}</p>
 
       <label className="settings-row settings-check">
-        <span>Tempo</span>
+        <span>{t("Tempo")}</span>
         <span>
           <input type="checkbox" checked={settings.offerTempo} onChange={(e) => change({ offerTempo: e.target.checked })} />
-          Offer an imported file's tempo
+          {t("Offer an imported file's tempo")}
         </span>
       </label>
       <p className="settings-note">
         {settings.offerTempo
-          ? "When the first audio file goes into an empty song, Label listens for its tempo and offers to set the song to it."
-          : "Importing never offers a tempo. Clip Tempo… (in an audio clip's menu) still shows what a file sounds like."}
+          ? t("When the first audio file goes into an empty song, Label listens for its tempo and offers to set the song to it.")
+          : t("Importing never offers a tempo. Clip Tempo… (in an audio clip's menu) still shows what a file sounds like.")}
       </p>
     </>
   );

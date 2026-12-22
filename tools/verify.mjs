@@ -85,6 +85,7 @@ const map = [
   [/engine\/daw\/(TrackOrder|Folders)|ui\/src\/arrange\/(TrackHeader|trackOrder|Arrange)|ui\/src\/components\/Menu/, ["tracks-test", "folders-test"]],
   [/ui\/src\/mixer/, ["folders-test"]],
   [/engine\/daw\/(Browser|FilePreview)|ui\/src\/browser/, ["browser-test"]],
+  [/engine\/daw\/UiLanguage|ui\/src\/(i18n|main\.tsx)|ui\/src\/settings\/LanguageSettings/, ["i18n-test", "ux-test"]],
   [/engine\/daw\/Ripple|ui\/src\/arrange\/(Clip|nudge|Arrange)|ui\/src\/transport\/TransportBar/, ["ripple-test"]],
   [/ui\/src\/arrange\/EmptySong/, ["empty-track-test"]],
   [/ui\/src\/arrange\/(TempoSteps|tempoMultiples)/, ["tempo-detect-test"]],
