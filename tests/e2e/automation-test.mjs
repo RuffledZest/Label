@@ -28,6 +28,11 @@ const waitFor = async (fn, ms = 5000) => {
   }
   return false;
 };
+/** Waits for the playhead itself: an audio device can take its time to start. */
+const playedTo = (seconds) => waitFor(async () => {
+  const [m, s] = (await app.evaluate(`document.querySelector(".position-clock")?.textContent ?? "0:0"`)).split(":").map(Number);
+  return m * 60 + s >= seconds;
+}, 15000);
 const mouse = (type, x, y, extra = {}) =>
   app.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...extra });
 const click = async (x, y, modifiers = 0) => {
@@ -165,9 +170,9 @@ await waitBox(`document.querySelector(".mixer .fader")`);
 await sleep(600); // the mixer slides in; read and drag once it has settled
 await app.send({ type: "transport.seek", time: 0 });
 await app.send({ type: "transport.play" });
-await sleep(500);
+await playedTo(0.4);
 const early = Number(await app.evaluate(`document.querySelector(".strip:not(.strip-master) .fader").value`));
-await sleep(2000);
+await playedTo(2.4);
 const late = Number(await app.evaluate(`document.querySelector(".strip:not(.strip-master) .fader").value`));
 await app.send({ type: "transport.stop" });
 check("the mixer fader follows the volume curve while playing", early < -55 && Math.abs(late) < 1, `${early} → ${late}`);
@@ -201,7 +206,7 @@ check("the lane header's mode menu sets Touch", s.tracks[0].automation.mode === 
 const fader = await waitBox(`document.querySelector(".strip:not(.strip-master) .fader")`);
 await app.send({ type: "transport.seek", time: 0 });
 await app.send({ type: "transport.play" });
-await sleep(600);
+await playedTo(0.5);
 const fx = fader.left + fader.width / 2;
 await mouse("mousePressed", fx, fader.top + fader.height * 0.3);
 for (let i = 1; i <= 10; i++) {
