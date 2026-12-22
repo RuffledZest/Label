@@ -73,6 +73,8 @@ Songs with folders need this version of Label to open.
   cutting it moves what comes after it on that track; pasting and duplicating go in as inserts,
   pushing what comes after later. Other tracks stay put, it's all one undo step, and the switch is
   saved with the song.
+- **S** splits the selected clips at the playhead. With nothing selected it splits every clip there,
+  on all tracks but frozen ones. It is one undo step either way.
 - **←** and **→** nudge the selected clips a grid step (Alt: 10 ms).
 - **Ctrl+Alt+drag** a clip (not a take folder) to slide its content inside it without moving the
   clip.

@@ -107,16 +107,17 @@ export function useActions(deps: Deps) {
         const ids = selected();
         if (ids) run({ type: "clip.delete", ...ids });
       },
-      /** Splits every selected clip under the playhead. */
+      /** Splits the selected clips under the playhead; with nothing selected, every clip there
+          (but a frozen track's, which can't be edited). */
       split: async () => {
         const time = transport.positionNow();
-        const clips = d().project?.tracks.flatMap((t) => t.clips) ?? [];
-        const under = d().selection.filter((id) => {
-          const c = clips.find((clip) => clip.id === id);
-          return c && time > c.start && time < c.start + c.length;
-        });
-        if (!under.length) return d().report({ ok: false, error: "Place the playhead inside the clip to split it." });
-        for (const id of under) await run({ type: "clip.split", id, time });
+        const chosen = new Set(d().selection);
+        const ids = (d().project?.tracks ?? [])
+          .flatMap((t) => (chosen.size ? t.clips.filter((c) => chosen.has(c.id)) : t.frozen ? [] : t.clips))
+          .filter((c) => time > c.start && time < c.start + c.length)
+          .map((c) => c.id);
+        if (!ids.length) return d().report({ ok: false, error: "Place the playhead inside the clip to split it." });
+        await run({ type: "clip.split", ids, time });
       },
       selectAll: () => d().setSelection(d().project?.tracks.flatMap((t) => t.clips.map((c) => c.id)) ?? []),
 

@@ -32,7 +32,7 @@ export const keyCommands = [
   // Timeline
   { id: "selectAll", group: "Timeline", label: "Select all clips", keys: ["Ctrl+A"], editsClips: true },
   { id: "deselect", group: "Timeline", label: "Select nothing", keys: ["Escape"] },
-  { id: "split", group: "Timeline", label: "Split the selected clips at the playhead", keys: ["S"], needsSelection: true, editsClips: true },
+  { id: "split", group: "Timeline", label: "Split the selected clips at the playhead (all there, with none selected)", keys: ["S"], editsClips: true },
   { id: "cut", group: "Timeline", label: "Cut", keys: ["Ctrl+X"], needsSelection: true, editsClips: true },
   { id: "copy", group: "Timeline", label: "Copy", keys: ["Ctrl+C"], needsSelection: true, editsClips: true },
   { id: "paste", group: "Timeline", label: "Paste (at the playhead)", keys: ["Ctrl+V"], editsClips: true },

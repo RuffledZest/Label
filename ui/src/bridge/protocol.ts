@@ -341,7 +341,8 @@ export type Command =
   | { type: "clip.move"; moves: ClipMove[] }
   /** slip: only the offset changes (the content slides inside the clip): named "Slip Clip". */
   | { type: "clip.trim"; id: Id; start: number; length: number; offset: number; slip?: boolean }
-  | { type: "clip.split"; id: Id; time: number }
+  /** Cuts one clip or several (on any tracks) at `time`, one undo step; those it isn't inside stay whole. */
+  | ({ type: "clip.split"; time: number } & ClipTargets)
   /** Audio clips: the user's fades (seconds) and curves; what's left out stays. One undo step. */
   | { type: "clip.setFades"; id: Id; fadeIn?: number; fadeOut?: number; fadeInCurve?: FadeCurve; fadeOutCurve?: FadeCurve; action?: string }
   | { type: "clip.setGain"; id: Id; gainDb: number }
@@ -1098,7 +1099,7 @@ export type Replies = {
   "plugins.forget": { plugins: KnownPlugin[] };
   "plugins.unskip": { skipped: SkippedPlugin[] };
   "clip.addMidi": { id: Id };
-  "clip.split": { id: Id };
+  "clip.split": { id: Id; ids: Id[] };
   "clip.paste": { id: Id; ids: Id[] };
   "clip.setLyrics": { assigned: number; unused: number; created: number };
   "track.setLyricLine": { assigned: number; held: number; created: number };

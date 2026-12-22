@@ -3980,8 +3980,81 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
     }
 
-    // Take folders: moved, trimmed and split as one, like a clip.
-    if (type == "clip.move" || type == "clip.trim" || type == "clip.split")
+    // One clip or several, on any tracks, cut at one time as one undo step. Those the time isn't
+    // inside stay whole.
+    if (type == "clip.split")
+    {
+        const auto time = number (c["time"], 0.0);
+        const auto at = tracktion::TimePosition::fromSeconds (time);
+        const auto* named = c["ids"].getArray();
+        const auto asked = named != nullptr ? *named : juce::Array<juce::var> { c["id"] };
+
+        std::vector<te::Clip*> clips;
+        std::vector<std::pair<takes::Folder, te::AudioTrack*>> folders;
+        bool found = false;
+
+        for (const auto& id : asked)
+        {
+            te::AudioTrack* owner = nullptr;
+
+            if (auto* clip = findClip (id))
+            {
+                found = true;
+                const auto range = clip->getPosition().time;
+                if (range.contains (at) && at != range.getStart() && std::find (clips.begin(), clips.end(), clip) == clips.end())
+                    clips.push_back (clip);
+            }
+            else if (auto folder = takes::findFolder (edit, id.toString(), &owner))
+            {
+                found = true;
+                if (time > folder->start + 0.01 && time < folder->end - 0.01)
+                    folders.push_back ({ *folder, owner });
+            }
+        }
+
+        if (! found)
+            return reply (fail ("That clip no longer exists."));
+
+        if (clips.empty() && folders.empty())
+            return reply (fail ("Place the playhead inside the clip to split it."));
+
+        beginEdit (clips.size() + folders.size() > 1 ? "Split Clips" : "Split Clip");
+        juce::Array<juce::var> ids;
+
+        for (auto& [folder, owner] : folders)
+        {
+            auto right = takes::trimmed (folder, time, folder.end);
+            right.id = takes::newId (edit);
+            takes::store (*owner, takes::trimmed (folder, folder.start, time), &undo());
+            takes::store (*owner, right, &undo());
+            ids.add (right.id);
+        }
+
+        for (auto* clip : clips)
+        {
+            auto* track = dynamic_cast<te::ClipTrack*> (clip->getTrack());
+            auto* newClip = track != nullptr ? track->splitClip (*clip, at) : nullptr;
+            if (newClip == nullptr)
+                continue;
+
+            // The cut has no fade of its own on either side (the left keeps its fade-in, the
+            // right its fade-out).
+            auto* left = dynamic_cast<te::AudioClipBase*> (clip);
+            auto* right = dynamic_cast<te::AudioClipBase*> (newClip);
+            if (left != nullptr && right != nullptr)
+                clipedits::afterSplit (*left, *right, &undo());
+
+            ids.add (idOf (*newClip));
+        }
+
+        if (ids.isEmpty())
+            return reply (fail ("Couldn't split the clip."));
+
+        return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
+    }
+
+    // Take folders: moved and trimmed as one, like a clip.
+    if (type == "clip.move" || type == "clip.trim")
     {
         te::AudioTrack* owner = nullptr;
 
@@ -4012,18 +4085,6 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
                 return reply (ok());
             }
-
-            const auto at = number (c["time"], 0.0);
-
-            if (at <= folder->start + 0.01 || at >= folder->end - 0.01)
-                return reply (fail ("Place the playhead inside the clip to split it."));
-
-            beginEdit ("Split Clip");
-            auto right = takes::trimmed (*folder, at, folder->end);
-            right.id = takes::newId (edit);
-            takes::store (*owner, takes::trimmed (*folder, folder->start, at), &undo());
-            takes::store (*owner, right, &undo());
-            return reply (ok ({ { "id", right.id } }));
         }
     }
 
@@ -4605,33 +4666,6 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 ripple::shift (*track, oldEnd, clip->getPosition().getEnd().inSeconds() - oldEnd, { idOf (*clip) }, &undo());
 
             return reply (ok());
-        }
-
-        if (type == "clip.split")
-        {
-            const auto at = seconds (c["time"]);
-
-            if (! clip->getPosition().time.contains (at) || at == clip->getPosition().getStart())
-                return reply (fail ("Place the playhead inside the clip to split it."));
-
-            if (auto* track = dynamic_cast<te::ClipTrack*> (clip->getTrack()))
-            {
-                beginEdit ("Split Clip");
-
-                if (auto* newClip = track->splitClip (*clip, at))
-                {
-                    // The cut has no fade of its own on either side (the left keeps its fade-in,
-                    // the right its fade-out).
-                    auto* left = dynamic_cast<te::AudioClipBase*> (clip);
-                    auto* right = dynamic_cast<te::AudioClipBase*> (newClip);
-                    if (left != nullptr && right != nullptr)
-                        clipedits::afterSplit (*left, *right, &undo());
-
-                    return reply (ok ({ { "id", idOf (*newClip) } }));
-                }
-            }
-
-            return reply (fail ("Couldn't split the clip."));
         }
     }
 
