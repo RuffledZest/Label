@@ -75,7 +75,17 @@ export function TrackHeader({
       onContextMenu={(e) => {
         // Not from the header's portals (a menu's list, the template dialog).
         if (!e.currentTarget.contains(e.target as Node)) return;
-        openContextMenu(e, t("Track {name}", { name: track.name }), [...headerItems(), { separator: true }, ...trackItems(), { separator: true }, ...colourItems()]);
+        openContextMenu(e, t("Track {name}", { name: track.name }), [
+          { label: t("Rename"), onSelect: () => setRenaming(true) },
+          ...trackItems(),
+          { separator: true },
+          ...colourItems(),
+          { separator: true },
+          {
+            label: isFolder ? t("Delete Folder and Its Tracks") : t("Delete Track"),
+            onSelect: () => void send({ type: "track.delete", id: track.id }).then((r) => !r.ok && onNotice(r.error)),
+          },
+        ]);
       }}
       onKeyDown={(e) => {
         // Alt+Up/Down on the header (its name has the keyboard) moves the track one place.
@@ -320,14 +330,6 @@ export function TrackHeader({
   /** The colour bar's menu. */
   function menuItems(): MenuItem[] {
     return [...colourItems(), { separator: true }, ...trackItems()];
-  }
-
-  /** What a right-click adds on top: what the header's own controls do. */
-  function headerItems(): MenuItem[] {
-    return [
-      { label: t("Rename"), onSelect: () => setRenaming(true) },
-      { label: isFolder ? t("Delete Folder and Its Tracks") : t("Delete Track"), onSelect: () => void send({ type: "track.delete", id: track.id }).then((r) => !r.ok && onNotice(r.error)) },
-    ];
   }
 
   function colourItems(): MenuItem[] {
