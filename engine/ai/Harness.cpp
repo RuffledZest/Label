@@ -65,7 +65,7 @@ std::vector<music::Note> songNotes (const juce::var& song, bool includeVocals)
                 continue;
             if ((bool) t["mute"])
                 continue;
-            if (t["plugins"][0]["type"].toString() == "labelDrums")
+            if (const auto* plugins = t["plugins"].getArray(); plugins != nullptr && ! plugins->isEmpty() && plugins->getFirst()["type"].toString() == "labelDrums")
                 continue; // each pitch is a drum, not a note of the harmony
             if (auto* clips = t["clips"].getArray())
                 for (const auto& c : *clips)
