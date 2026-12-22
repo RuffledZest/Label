@@ -280,15 +280,15 @@ TEST_CASE ("a WAV that names its root note and loop is loaded with them")
     auto& formats = engine().getAudioFileFormatManager().readFormatManager;
     const auto file = temp.dir.getChildFile ("Sample.wav");
     {
-        juce::StringPairArray meta;
-        meta.set ("MidiUnityNote", "57");
-        meta.set ("NumSampleLoops", "1");
-        meta.set ("Loop0Identifier", "0");
-        meta.set ("Loop0Type", "0");
-        meta.set ("Loop0Start", "12000");
-        meta.set ("Loop0End", "35999");
-        meta.set ("Loop0Fraction", "0");
-        meta.set ("Loop0PlayCount", "0");
+        std::unordered_map<juce::String, juce::String> meta;
+        meta["MidiUnityNote"] = "57";
+        meta["NumSampleLoops"] = "1";
+        meta["Loop0Identifier"] = "0";
+        meta["Loop0Type"] = "0";
+        meta["Loop0Start"] = "12000";
+        meta["Loop0End"] = "35999";
+        meta["Loop0Fraction"] = "0";
+        meta["Loop0PlayCount"] = "0";
         juce::AudioBuffer<float> silence (1, 48000);
         silence.clear();
         std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
