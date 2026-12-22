@@ -65,7 +65,7 @@ TempFolder::TempFolder()
     : dir ([] {
           static std::atomic<int> made { 0 };
           return juce::File::getSpecialLocation (juce::File::tempDirectory)
-              .getNonexistentChildFile (LABEL_PRODUCT_NAME "-" + juce::String (++made) + "-", {}, false);
+              .getNonexistentChildFile (appFolderName() + "-" + juce::String (++made) + "-", {}, false);
       }())
 {
     dir.createDirectory();
@@ -214,7 +214,8 @@ int main (int argc, char** argv)
         std::fflush (stderr);
     });
 
-    // Start from a clean slate: this build's data folder is LabelTests, never the real app's.
+    // Start from a clean slate: this build's data folder is LabelTests (and the part's name, when
+    // parts run side by side), never the real app's.
     label::localDataFolder().deleteRecursively();
 
     // The helpers the tests crash on purpose write their crash notes there too, not into the

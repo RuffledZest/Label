@@ -91,6 +91,7 @@ target_include_directories(LabelTests PRIVATE
 
 target_compile_definitions(LabelTests PRIVATE
     LABEL_PRODUCT_NAME="LabelTests"
+    LABEL_TEST_PARTS=1
     LABEL_PRODUCT_ID="labeltests"
     LABEL_PRODUCT_VERSION="${LABEL_PRODUCT_version}"
     LABEL_PROJECT_EXTENSION="${LABEL_PRODUCT_projectExtension}"
@@ -138,7 +139,33 @@ if(APPLE)
 endif()
 
 add_dependencies(LabelTests LabelTestGain_VST3 LabelTestSynth_VST3 LabelTestOctave_VST3 LabelTestDelay_VST3 LabelTestClap LabelTestCrash_VST3 LabelTestHang_VST3)
-add_test(NAME unit COMMAND LabelTests)
+
+# The tests run in parts, side by side (ctest's jobs, CMakePresets.json): most of them wait for
+# renders, helpers and timeouts more than they compute. Whole files, dealt out in the order listed
+# above. The first part is everything the others don't name, so no test can fall between them. Each
+# part has its own data and temporary folders (LABEL_TEST_PART: appFolderName, daw/AppFolders.h).
+# Running LabelTests itself still runs them all.
+set(label_test_parts 8)
+get_target_property(label_test_files LabelTests SOURCES)
+list(FILTER label_test_files INCLUDE REGEX "^unit/.*Tests\\.cpp$")
+set(at 0)
+foreach(file IN LISTS label_test_files)
+    math(EXPR part "${at} % ${label_test_parts} + 1")
+    math(EXPR at "${at} + 1")
+    get_filename_component(name "${file}" NAME)
+    list(APPEND label_test_part_${part} "*unit?${name}")
+endforeach()
+set(label_named_tests)
+foreach(part RANGE 2 ${label_test_parts})
+    list(APPEND label_named_tests ${label_test_part_${part}})
+    list(JOIN label_test_part_${part} "," files)
+    add_test(NAME unit-${part} COMMAND LabelTests "--source-file=${files}")
+endforeach()
+list(JOIN label_named_tests "," files)
+add_test(NAME unit-1 COMMAND LabelTests "--source-file-exclude=${files}")
+foreach(part RANGE 1 ${label_test_parts})
+    set_tests_properties(unit-${part} PROPERTIES ENVIRONMENT "LABEL_TEST_PART=${part}")
+endforeach()
 
 if(MSVC)
     target_compile_options(LabelTests PRIVATE /utf-8) # sources are UTF-8 (kana in literals)
