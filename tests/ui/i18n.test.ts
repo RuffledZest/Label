@@ -8,11 +8,13 @@ const { pieces, setLanguage, t } = await import("../../ui/src/i18n/i18n.ts");
 const { ja } = await import("../../ui/src/i18n/ja/index.ts");
 const { isComposing } = await import("../../ui/src/i18n/composing.ts");
 const { window: windowTexts } = await import("../../ui/src/i18n/ja/window.ts");
+const { editors } = await import("../../ui/src/i18n/ja/editors.ts");
 const { mixer } = await import("../../ui/src/i18n/ja/mixer.ts");
 const { settings } = await import("../../ui/src/i18n/ja/settings.ts");
 const { shortcuts } = await import("../../ui/src/i18n/ja/shortcuts.ts");
 const { keyCommands } = await import("../../ui/src/keys/keymap.ts");
 const { isGesture, placeShortcuts } = await import("../../ui/src/help/shortcuts.ts");
+const { MAIN_LANES, NAMED } = await import("../../ui/src/pianoroll/controllers.ts");
 const { DRIVERS, systemWords } = await import("../../ui/src/settings/system.ts");
 const { TRACK_COLOURS } = await import("../../ui/src/arrange/trackOrder.ts");
 
@@ -23,6 +25,9 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...placeShortcuts.flatMap((g) => [g.title, ...g.items.flatMap((s) => (isGesture(s.keys) ? [s.keys, s.what] : [s.what]))]),
   ...Object.values(DRIVERS).flatMap((d) => [d.label, d.note]),
   ...(["windows", "mac", "linux"] as const).flatMap((d) => Object.values(systemWords(d))),
+  ...MAIN_LANES.map((l) => l.name), ...Object.values(NAMED),
+  "Volume", "Gender", "Tension", "Breath", "Vibrato depth", "Vibrato rate", "Vibrato delay", "Glide in",
+  "has terms of use: read them before you share music made with it.", "has no terms file of its own.", "Its vocoder's licence limits commercial use.",
   "Off (as played)", "1/4 notes", "1/8 notes", "1/8 triplets", "1/16 notes", "1/32 notes",
   "Files", "Instruments", "Effects", "Other", "Audio", "MIDI", "Editing", "Shortcuts", "Language"]);
 const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort();
@@ -49,7 +54,7 @@ for (const [language, list] of Object.entries(lists)) {
 }
 
 test("ja: a text is in one file only, so no two of them can disagree", () => {
-  const all = [windowTexts, mixer, settings, shortcuts].flatMap(Object.keys);
+  const all = [windowTexts, mixer, editors, settings, shortcuts].flatMap(Object.keys);
   assert.deepEqual(all.filter((x, i) => all.indexOf(x) !== i), []);
 });
 

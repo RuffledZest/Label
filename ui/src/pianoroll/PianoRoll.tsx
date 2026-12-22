@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { CurveName, DiffSingerVoice, MidiClipState, Note, ProjectState, TrackState, UtauVoice } from "../bridge/protocol";
 import { toFlat, toPoints, type Point } from "../vocal/curves";
 import { tempoMap } from "../vocal/tempo";
@@ -101,7 +102,7 @@ function gridStep(pxPerBeat: number) {
 }
 
 /** A step in beats as musicians name it: 1/4 beat is "1/16". */
-const gridName = (step: number) => (step >= 4 ? "1 bar" : `1/${Math.round(4 / step)}`);
+const gridName = (step: number) => (step >= 4 ? t("1 bar") : `1/${Math.round(4 / step)}`);
 
 const EPSILON = 1e-6;
 
@@ -312,7 +313,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       const order = byTime();
       const reply = await send({ type: "clip.setLyrics", id: clip.id, text: value, indices: order.slice(order.indexOf(index)) });
       if (!reply.ok) onNotice(reply.error);
-      else if (reply.unused > 0) onNotice(`${reply.unused} syllable${reply.unused > 1 ? "s" : ""} left over: add more notes for them.`);
+      else if (reply.unused > 0) onNotice(t(reply.unused > 1 ? "{count} syllables left over: add more notes for them." : "1 syllable left over: add more notes for it.", { count: reply.unused }));
       return;
     }
     // A new lyric is sung automatically: sounds picked for the old one don't carry over.
@@ -326,8 +327,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const reply = await send({ type: "clip.setLyrics", id: clip.id, text, indices, create });
     if (!reply.ok) return onNotice(reply.error);
     setLyricsOpen(false);
-    if (reply.created > 0) onNotice(`Added ${reply.created} note${reply.created > 1 ? "s" : ""} for the extra syllables. Drag them into place.`);
-    else if (reply.unused > 0) onNotice(`${reply.unused} syllable${reply.unused > 1 ? "s" : ""} left over: add more notes for them.`);
+    if (reply.created > 0) onNotice(t(reply.created > 1 ? "Added {count} notes for the extra syllables. Drag them into place." : "Added a note for the extra syllable. Drag it into place.", { count: reply.created }));
+    else if (reply.unused > 0) onNotice(t(reply.unused > 1 ? "{count} syllables left over: add more notes for them." : "1 syllable left over: add more notes for it.", { count: reply.unused }));
   };
 
   /** The Lyric sheet chose a line in this clip: show and select its notes (and, clicked, play from it). */
@@ -380,18 +381,17 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     // Swing follows the song's off-beats wherever the clip starts (the plugin's part starts on its beat 0).
     const origin = plugin ? 0 : beatAt(song, clip.start - clip.offset);
     const { notes: next, changed } = quantizeNotes(notes, targets, { grid: step, ...quantizeOptions, origin });
-    const scope = selected.size ? "selected notes are" : "notes are";
-    if (!changed) return onNotice(`The ${scope} already on the ${gridName(step)} grid. Zoom in for a finer grid.`);
+    if (!changed) return onNotice(t(selected.size ? "The selected notes are already on the {grid} grid. Zoom in for a finer grid." : "The notes are already on the {grid} grid. Zoom in for a finer grid.", { grid: gridName(step) }));
     commit(next, "Quantize");
-    const how = [quantizeOptions.strength < 1 ? `${percent(quantizeOptions.strength)} strength` : "", quantizeOptions.swing > 0 ? `${percent(quantizeOptions.swing)} swing` : ""]
+    const how = [quantizeOptions.strength < 1 ? t("{percent} strength", { percent: percent(quantizeOptions.strength) }) : "", quantizeOptions.swing > 0 ? t("{percent} swing", { percent: percent(quantizeOptions.swing) }) : ""]
       .filter(Boolean)
       .join(", ");
-    onNotice(`Quantized ${changed} note${changed > 1 ? "s" : ""} to ${gridName(step)}${how ? ` (${how})` : ""}.`);
+    onNotice(t(changed > 1 ? "Quantized {count} notes to {grid}{how}." : "Quantized 1 note to {grid}{how}.", { count: changed, grid: gridName(step), how: how && ` (${how})` }));
   };
   const quantizeMenu: MenuItem[] = [
-    ...STRENGTHS.map((s) => ({ label: `Strength ${percent(s)}`, checked: Math.abs(quantizeOptions.strength - s) < EPSILON, onSelect: () => chooseQuantize({ strength: s }) })),
+    ...STRENGTHS.map((s) => ({ label: t("Strength {percent}", { percent: percent(s) }), checked: Math.abs(quantizeOptions.strength - s) < EPSILON, onSelect: () => chooseQuantize({ strength: s }) })),
     { separator: true },
-    ...SWINGS.map((s) => ({ label: s ? `Swing ${percent(s)}` : "No swing", checked: Math.abs(quantizeOptions.swing - s) < EPSILON, onSelect: () => chooseQuantize({ swing: s }) })),
+    ...SWINGS.map((s) => ({ label: s ? t("Swing {percent}", { percent: percent(s) }) : t("No swing"), checked: Math.abs(quantizeOptions.swing - s) < EPSILON, onSelect: () => chooseQuantize({ swing: s }) })),
   ];
 
   // ---- Copy, paste, duplicate, split, join -----------------------------------
@@ -410,7 +410,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     return true;
   };
   const paste = () => {
-    if (!noteClipboard) return onNotice("Copy some notes first (select them, then Ctrl+C).");
+    if (!noteClipboard) return onNotice(t("Copy some notes first (select them, then Ctrl+C)."));
     const playhead = playheadBeat();
     const region = { start: regionStart, end: regionEnd };
     const after = noteClipboard.clipId === clip.id ? noteClipboard.end : null;
@@ -424,12 +424,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const split = (sel: number[]) => {
     const at = playheadBeat();
     const edited = at === null ? null : splitNotes(notes, sel, at, vocal);
-    if (!edited) return onNotice(plugin ? "Splitting notes needs Label's playhead: split them in Label." : "Put the playhead inside the selected notes to split them there.");
+    if (!edited) return onNotice(plugin ? t("Splitting notes needs Label's playhead: split them in Label.") : t("Put the playhead inside the selected notes to split them there."));
     apply(edited, "Split Notes");
   };
   const join = (sel: number[]) => {
     const edited = joinNotes(notes, sel);
-    if (!edited) return onNotice("Select two or more notes of the same pitch to join them.");
+    if (!edited) return onNotice(t("Select two or more notes of the same pitch to join them."));
     apply(edited, "Join Notes");
   };
 
@@ -526,7 +526,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         if (command === "notesDelete" || command === "notesCopy" || command === "notesCut" || command === "notesDuplicate") handled();
         else if (command === "notesSplit" || command === "notesJoin") {
           handled();
-          if (!e.repeat) onNotice(`Select the notes to ${command === "notesSplit" ? "split" : "join"} first.`);
+          if (!e.repeat) onNotice(command === "notesSplit" ? t("Select the notes to split first.") : t("Select the notes to join first."));
         }
         return;
       }
@@ -747,7 +747,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   while (shortestBar * numberEvery * pxPerBeat < 28 && numberEvery < 64) numberEvery *= 2;
 
   return (
-    <section className="piano-roll" aria-label={`Piano roll: ${clip.name} on ${track.name}`} style={{ "--track-colour": track.colour } as React.CSSProperties}>
+    <section className="piano-roll" aria-label={t("Piano roll: {clip} on {track}", { clip: clip.name, track: track.name })} style={{ "--track-colour": track.colour } as React.CSSProperties}>
       <header className="piano-roll-bar">
         {!plugin && (
           <>
@@ -760,43 +760,43 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           </>
         )}
         {vocal && (
-          <div className="pr-tools" role="radiogroup" aria-label="Tool">
-            <button type="button" role="radio" aria-checked={tool === "notes"} onClick={() => setTool("notes")} title={`Notes: add, move and resize notes${keyHint("toolNotes")}`}>
+          <div className="pr-tools" role="radiogroup" aria-label={t("Tool")}>
+            <button type="button" role="radio" aria-checked={tool === "notes"} onClick={() => setTool("notes")} title={t("Notes: add, move and resize notes") + keyHint("toolNotes")}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <rect x="2" y="5" width="8" height="3.5" rx="1" />
                 <rect x="7" y="9.5" width="7" height="3.5" rx="1" />
               </svg>
-              Notes
+              {t("Notes")}
             </button>
-            <button type="button" role="radio" aria-checked={tool === "pitch"} onClick={() => setTool("pitch")} title={`Pitch pen: draw the pitch line${keyHint("toolPitch")}`}>
+            <button type="button" role="radio" aria-checked={tool === "pitch"} onClick={() => setTool("pitch")} title={t("Pitch pen: draw the pitch line") + keyHint("toolPitch")}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M1.5 11c2-5 3.5-5 5-1.5S10 13 14.5 5" />
               </svg>
-              Pitch
+              {t("Pitch")}
             </button>
           </div>
         )}
         <span className="piano-roll-hint">
           {vocal
             ? tool === "pitch"
-              ? "Drag to draw the pitch line · Alt-drag or right-drag to make it automatic again · N back to notes"
-              : "Double-click a note to type its lyric (Tab: next note) · Lyrics… for a whole line · click to add · drag to move · P pitch pen"
-            : "Click to add · drag to move · edge to resize · Ctrl/Shift-click or -drag to select · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip"}
+              ? t("Drag to draw the pitch line · Alt-drag or right-drag to make it automatic again · N back to notes")
+              : t("Double-click a note to type its lyric (Tab: next note) · Lyrics… for a whole line · click to add · drag to move · P pitch pen")
+            : t("Click to add · drag to move · edge to resize · Ctrl/Shift-click or -drag to select · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip")}
         </span>
-        <span className="piano-roll-grid" title="Snap grid (zoom with Ctrl+scroll to change it)">Grid {gridName(step)}</span>
+        <span className="piano-roll-grid" title={t("Snap grid (zoom with Ctrl+scroll to change it)")}>{t("Grid {grid}", { grid: gridName(step) })}</span>
         {vocal && voices && (
           <ClipVoiceMenu clip={clip} trackVoice={track.vocal?.voice ?? null} voices={voices} onNotice={onNotice} />
         )}
         {vocal && (
           <button type="button" className="text-button" aria-expanded={lyricsOpen} onClick={() => setLyricsOpen((o) => !o)}
-            title="Type a lyric line: one syllable per note">
-            Lyrics…
+            title={t("Type a lyric line: one syllable per note")}>
+            {t("Lyrics…")}
           </button>
         )}
         {vocal && (
           <button type="button" className="text-button" aria-pressed={sheetOpen} onClick={() => toggleSheet(!sheetOpen)}
-            title="The song's words, one line per phrase: edit a line to change its notes">
-            Lyric sheet
+            title={t("The song's words, one line per phrase: edit a line to change its notes")}>
+            {t("Lyric sheet")}
           </button>
         )}
         <button
@@ -804,26 +804,26 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           className="text-button"
           disabled={!notes.length}
           onClick={quantize}
-          title={(selected.size ? "Snap the selected notes to the grid" : "Snap all notes to the grid") + keyHint("notesQuantize")}
+          title={(selected.size ? t("Snap the selected notes to the grid") : t("Snap all notes to the grid")) + keyHint("notesQuantize")}
         >
-          Quantize
+          {t("Quantize")}
         </button>
-        <Menu label="Quantize strength and swing" items={quantizeMenu} buttonClassName="text-button pr-quantize-options"
+        <Menu label={t("Quantize strength and swing")} items={quantizeMenu} buttonClassName="text-button pr-quantize-options"
           buttonContent={<span aria-hidden="true">▾</span>} />
         {!plugin && (<>
         <button
           type="button"
           className="icon-button"
           aria-pressed={expanded}
-          aria-label={expanded ? "Show the arrangement again" : "Expand the editor to the whole window"}
-          title={expanded ? "Restore (show the arrangement)" : "Expand to the whole window"}
+          aria-label={expanded ? t("Show the arrangement again") : t("Expand the editor to the whole window")}
+          title={expanded ? t("Restore (show the arrangement)") : t("Expand to the whole window")}
           onClick={onToggleExpanded}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             {expanded ? <path d="M6 2v4H2M10 14v-4h4M6 6L2 2M10 10l4 4" /> : <path d="M2 6V2h4M14 10v4h-4M2 2l4 4M14 14l-4-4" />}
           </svg>
         </button>
-        <button type="button" className="icon-button" aria-label="Close piano roll (Esc)" title="Close (Esc)" onClick={onClose}>
+        <button type="button" className="icon-button" aria-label={t("Close piano roll (Esc)")} title={t("Close (Esc)")} onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
@@ -843,7 +843,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           <div
             className="pr-ruler"
             style={{ marginLeft: KEYS_WIDTH, width }}
-            title={plugin ? undefined : "Click to move the playhead here"}
+            title={plugin ? undefined : t("Click to move the playhead here")}
             onPointerDown={(e) => {
               // In a plugin the host owns the playhead: plugins have no way to move it.
               if (e.button !== 0 || plugin) return;
@@ -862,11 +862,11 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
             {!plugin && <div
               className="pr-clip-end"
               role="slider"
-              aria-label="Clip end"
+              aria-label={t("Clip end")}
               aria-valuenow={Math.round(regionEnd * 100) / 100}
               data-dragging={endPreview !== null}
               style={{ transform: `translateX(${regionEnd * pxPerBeat}px)` }}
-              title="Drag to make the clip longer or shorter"
+              title={t("Drag to make the clip longer or shorter")}
               onPointerDown={onEndDown}
               onPointerMove={onEndMove}
               onPointerUp={onEndUp}
@@ -973,7 +973,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                   width: Math.max(3, n.length * pxPerBeat - 1),
                   opacity: 0.45 + 0.55 * (n.velocity / 127),
                 }}
-                title={vocal ? `${n.lyric ?? ""} · ${noteName(n.pitch)} · double-click to edit the lyric` : `${noteName(n.pitch)} · velocity ${n.velocity}`}
+                title={vocal ? t("{lyric} · {note} · double-click to edit the lyric", { lyric: n.lyric ?? "", note: noteName(n.pitch) }) : t("{note} · velocity {velocity}", { note: noteName(n.pitch), velocity: n.velocity })}
               >
                 {vocal && <span className="pr-lyric">{n.lyric}</span>}
                 {phonemes?.[i] && (
@@ -1029,45 +1029,45 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
 
       {/* Lanes under the grid, scrolled with it: velocity, and on vocal tracks the expression curves */}
       {vocal && (
-        <div className="pr-lane-tabs" role="tablist" aria-label="Lane">
+        <div className="pr-lane-tabs" role="tablist" aria-label={t("Lane")}>
           {(["sounds", "volume", "gender", "tension", "breath", "velocity"] as const).filter((name) => name === "velocity" || usable(name)).map((name) => (
             <button key={name} type="button" role="tab" aria-selected={lane === name} onClick={() => setLane(name)}>
-              {name === "velocity" ? "Velocity" : name === "sounds" ? "Sounds" : LANES[name].name}
+              {name === "velocity" ? t("Velocity") : name === "sounds" ? t("Sounds") : t(LANES[name].name)}
             </button>
           ))}
           <span className="pr-lane-hint">
             {lane === "velocity"
-              ? "Drag a bar to set a note's loudness"
+              ? t("Drag a bar to set a note's loudness")
               : lane === "sounds"
                 ? voice?.kind === "diffsinger"
-                  ? "Drag a phoneme's left edge to move where it starts · click to spell the word · double-click to reset"
-                  : "Drag a sound's left edge to move its consonant · its dot sets the crossfade · click to pick another sound · double-click to reset"
-                : "Drag to draw · Alt-drag or right-drag to reset"}
+                  ? t("Drag a phoneme's left edge to move where it starts · click to spell the word · double-click to reset")
+                  : t("Drag a sound's left edge to move its consonant · its dot sets the crossfade · click to pick another sound · double-click to reset")
+                : t("Drag to draw · Alt-drag or right-drag to reset")}
           </span>
         </div>
       )}
       {!vocal && !plugin && (
-        <div className="pr-lane-tabs" role="tablist" aria-label="Lane">
+        <div className="pr-lane-tabs" role="tablist" aria-label={t("Lane")}>
           {(["velocity", ...MAIN_LANES.map((l) => l.key), ...extraLanes] as const).map((key) => (
             <button key={key} type="button" role="tab" aria-selected={instrumentLane === key} data-has-events={lanesWithData.includes(key)}
               onClick={() => setInstrumentLane(key)}>
-              {key === "velocity" ? "Velocity" : laneInfo(key)!.name}
+              {key === "velocity" ? t("Velocity") : t(laneInfo(key)!.name)}
             </button>
           ))}
           <Menu
-            label="More controller lanes"
+            label={t("More controller lanes")}
             buttonClassName="pr-lane-more"
-            buttonContent={<>More<span aria-hidden="true"> ▾</span></>}
+            buttonContent={<>{t("More")}<span aria-hidden="true"> ▾</span></>}
             items={[
-              ...MORE_CCS.map((n) => ({ label: laneInfo(`cc${n}`)!.name, checked: instrumentLane === `cc${n}`, onSelect: () => setInstrumentLane(`cc${n}`) })),
+              ...MORE_CCS.map((n) => ({ label: t(laneInfo(`cc${n}`)!.name), checked: instrumentLane === `cc${n}`, onSelect: () => setInstrumentLane(`cc${n}`) })),
               { separator: true as const },
-              { label: "Other CC number…", onSelect: () => setOtherCc("") },
+              { label: t("Other CC number…"), onSelect: () => setOtherCc("") },
             ]}
           />
           {otherCc !== null && (
             <input
               className="pr-lane-cc"
-              aria-label="CC number (0-127)"
+              aria-label={t("CC number (0-127)")}
               inputMode="numeric"
               autoFocus
               placeholder="0-127"
@@ -1082,12 +1082,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 if (otherCc && info) {
                   setInstrumentLane(info.key);
                   setOtherCc(null);
-                } else onNotice("A CC number is 0 to 127.");
+                } else onNotice(t("A CC number is 0 to 127."));
               }}
             />
           )}
           <span className="pr-lane-hint">
-            {controllerInfo ? "Drag to draw (one step per grid line) · Alt-drag or right-drag to erase" : "Drag a bar to set a note's loudness"}
+            {controllerInfo ? t("Drag to draw (one step per grid line) · Alt-drag or right-drag to erase") : t("Drag a bar to set a note's loudness")}
           </span>
         </div>
       )}
@@ -1229,10 +1229,13 @@ function LyricsPanel(props: { selectedCount: number; noteCount: number; english:
   useEffect(() => {
     ref.current?.focus();
   }, []);
-  const target = props.selectedCount > 0 ? `the ${props.selectedCount} selected note${props.selectedCount > 1 ? "s" : ""}` : `all ${props.noteCount} notes`;
+  const target =
+    props.selectedCount > 1 ? t("Fills the {count} selected notes, in time order", { count: props.selectedCount })
+      : props.selectedCount === 1 ? t("Fills the selected note")
+      : t("Fills all {count} notes, in time order", { count: props.noteCount });
 
   return (
-    <div className="pr-lyrics" role="group" aria-label="Lyrics">
+    <div className="pr-lyrics" role="group" aria-label={t("Lyrics")}>
       <textarea
         ref={ref}
         className="pr-lyrics-text"
@@ -1240,8 +1243,8 @@ function LyricsPanel(props: { selectedCount: number; noteCount: number; english:
         value={text}
         placeholder={
           props.english
-            ? "Type or paste English lyrics: one word per note, and a note for each further syllable (amazing = 3 notes)."
-            : "Type or paste lyrics: kana (さくら) or romaji (sakura). One syllable per note; + holds a note."
+            ? t("Type or paste English lyrics: one word per note, and a note for each further syllable (amazing = 3 notes).")
+            : t("Type or paste lyrics: kana (さくら) or romaji (sakura). One syllable per note; + holds a note.")
         }
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -1254,16 +1257,16 @@ function LyricsPanel(props: { selectedCount: number; noteCount: number; english:
         }}
       />
       <div className="pr-lyrics-actions">
-        <span className="pr-lyrics-target">Fills {target}, in time order</span>
-        <label className="pr-lyrics-create" title="Syllables beyond the last note get new notes after it">
+        <span className="pr-lyrics-target">{target}</span>
+        <label className="pr-lyrics-create" title={t("Syllables beyond the last note get new notes after it")}>
           <input type="checkbox" checked={create} onChange={(e) => setCreate(e.currentTarget.checked)} />
-          Add notes for extra syllables
+          {t("Add notes for extra syllables")}
         </label>
         <button type="button" className="text-button" onClick={props.onClose}>
-          Cancel
+          {t("Cancel")}
         </button>
         <button type="button" className="text-button" data-primary="true" disabled={!text.trim()} onClick={() => props.onApply(text, create)}>
-          Apply
+          {t("Apply")}
         </button>
       </div>
     </div>
@@ -1295,7 +1298,7 @@ function VelocityLane(props: {
 
   return (
     <div className="pr-velocity" style={{ height: VELOCITY_HEIGHT }}>
-      <div className="pr-velocity-label">Velocity</div>
+      <div className="pr-velocity-label">{t("Velocity")}</div>
       <div className="pr-velocity-track" onPointerMove={props.onMove} onPointerUp={props.onUp} >
         <div ref={inner} className="pr-velocity-inner" style={{ width: props.width }}>
           {props.notes.map((n, i) => (
@@ -1305,7 +1308,7 @@ function VelocityLane(props: {
               data-selected={props.selected.has(i)}
               style={{ left: n.start * props.pxPerBeat, height: `${(n.velocity / 127) * 100}%` }}
               onPointerDown={(e) => props.onDown(e, i)}
-              title={`Velocity ${n.velocity}`}
+              title={t("Velocity {value}", { value: n.velocity })}
             />
           ))}
         </div>

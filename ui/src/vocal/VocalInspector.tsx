@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { Note } from "../bridge/protocol";
 import type { EditorTrack } from "../pianoroll/PianoRoll";
 import { VoiceRow } from "../arrange/TrackHeader";
@@ -47,7 +48,7 @@ const FIELDS: { field: Field; label: string; min: number; max: number; step: num
 /**
  * The Vocal Editor's side panel: the track's auto-pitch strength, and how the selected notes are
  * sung (vibrato and the glide into each note). A value the user hasn't set shows Label's
- * automatic choice, marked "Auto".
+ * automatic choice, marked t("Auto").
  */
 export function VocalInspector({ track, notes, selected, secondsPerBeat, onPreview, onCommit, voice }: Props) {
   const strength = track.vocal?.expression ?? 1;
@@ -72,18 +73,18 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
   const anySet = indices.some((i) => FIELDS.some(({ field }) => notes[i][field] !== undefined));
 
   return (
-    <aside className="pr-inspector" aria-label="Vocal settings">
+    <aside className="pr-inspector" aria-label={t("Vocal settings")}>
       <section>
-        <h3>Track</h3>
+        <h3>{t("Track")}</h3>
         {voice && track.vocal && (
           <div className="pr-voice">
-            <span className="pr-slider-label">Voice</span>
+            <span className="pr-slider-label">{t("Voice")}</span>
             <VoiceRow track={track} onNotice={voice.onNotice} />
           </div>
         )}
         <div className="pr-language">
-          <span className="pr-slider-label">Lyrics</span>
-          <div className="pr-segmented" role="radiogroup" aria-label="Lyrics language">
+          <span className="pr-slider-label">{t("Lyrics")}</span>
+          <div className="pr-segmented" role="radiogroup" aria-label={t("Lyrics language")}>
             {(["ja", "en"] as const).map((language) => (
               <button
                 key={language}
@@ -92,24 +93,24 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
                 aria-checked={(track.vocal?.language ?? "ja") === language}
                 onClick={() => send({ type: "vocal.setLanguage", trackId: track.id, language })}
               >
-                {language === "ja" ? "Japanese" : "English"}
+                {language === "ja" ? t("Japanese") : t("English")}
               </button>
             ))}
           </div>
           {track.vocal?.language === "en" && (
-            <span className="pr-slider-hint">One word per note; “+” notes carry its further syllables. An English voice (an ARPAsing UTAU voicebank or an English DiffSinger voice) sings its own English sounds; a Japanese voicebank uses its Japanese ones.</span>
+            <span className="pr-slider-hint">{t("One word per note; “+” notes carry its further syllables. An English voice (an ARPAsing UTAU voicebank or an English DiffSinger voice) sings its own English sounds; a Japanese voicebank uses its Japanese ones.")}</span>
           )}
         </div>
         <StrengthSlider trackId={track.id} value={strength} diffSinger={diffSinger} />
       </section>
 
       <section>
-        <h3>{indices.length === 0 ? "Note" : indices.length === 1 ? `Note “${notes[indices[0]].lyric ?? ""}”` : `${indices.length} notes`}</h3>
+        <h3>{indices.length === 0 ? t("Note") : indices.length === 1 ? t("Note “{lyric}”", { lyric: notes[indices[0]].lyric ?? "" }) : t("{count} notes", { count: indices.length })}</h3>
         {indices.length === 0 ? (
           <p className="pr-inspector-empty">
             {diffSinger
-              ? "A DiffSinger voice sings its own vibrato and glides; reshape them with the pitch pen (P)."
-              : "Select notes to shape their vibrato and glide."}
+              ? t("A DiffSinger voice sings its own vibrato and glides; reshape them with the pitch pen (P).")
+              : t("Select notes to shape their vibrato and glide.")}
           </p>
         ) : (
           <>
@@ -122,12 +123,12 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
               return (
                 <Slider
                   key={field}
-                  label={label}
+                  label={t(label)}
                   min={min}
                   max={max}
                   step={step}
                   value={value}
-                  text={mixed ? "Mixed" : format(value)}
+                  text={mixed ? t("Mixed") : format(value)}
                   auto={isAuto}
                   onInput={(v) => onPreview(withField(field, v))}
                   onCommit={(v) => onCommit(withField(field, v), `Change ${label}`)}
@@ -146,7 +147,7 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
                 return next;
               }), notes), "Automatic Expression")}
             >
-              Reset to automatic
+              {t("Reset to automatic")}
             </button>
           </>
         )}
@@ -181,9 +182,9 @@ function Slider(props: {
     <label className="pr-slider" data-auto={props.auto && live === null}>
       <span className="pr-slider-label">
         {props.label}
-        {props.auto && live === null && <span className="pr-auto">Auto</span>}
+        {props.auto && live === null && <span className="pr-auto">{t("Auto")}</span>}
       </span>
-      <span className="pr-slider-value">{live === null ? props.text : props.text === "Mixed" ? "" : props.text}</span>
+      <span className="pr-slider-value">{live === null ? props.text : props.text === t("Mixed") ? "" : props.text}</span>
       <input
         type="range"
         min={props.min}
@@ -202,11 +203,11 @@ function Slider(props: {
         onKeyDown={(e) => e.stopPropagation()}
       />
       {props.onReset && (
-        <button type="button" className="pr-slider-reset" title="Back to automatic" aria-label={`${props.label}: back to automatic`} onClick={(e) => {
+        <button type="button" className="pr-slider-reset" title={t("Back to automatic")} aria-label={t("{name}: back to automatic", { name: props.label })} onClick={(e) => {
           e.preventDefault();
           props.onReset!();
         }}>
-          Auto
+          {t("Auto")}
         </button>
       )}
     </label>
@@ -227,7 +228,7 @@ function StrengthSlider({ trackId, value, diffSinger }: { trackId: string; value
 
   return (
     <label className="pr-slider">
-      <span className="pr-slider-label">Auto pitch</span>
+      <span className="pr-slider-label">{t("Auto pitch")}</span>
       <span className="pr-slider-value">{Math.round(shown * 100)}%</span>
       <input
         type="range"
@@ -235,7 +236,7 @@ function StrengthSlider({ trackId, value, diffSinger }: { trackId: string; value
         max={2}
         step={0.05}
         value={shown}
-        aria-valuetext={`${Math.round(shown * 100)}%: ${shown < 0.05 ? "flat" : shown < 0.95 ? "subtle" : shown <= 1.05 ? "default" : "expressive"}`}
+        aria-valuetext={`${Math.round(shown * 100)}%: ${shown < 0.05 ? t("flat") : shown < 0.95 ? t("subtle") : shown <= 1.05 ? t("default") : t("expressive")}`}
         onPointerDown={() => {
           dragging.current = true;
           started.current = false;
@@ -254,8 +255,8 @@ function StrengthSlider({ trackId, value, diffSinger }: { trackId: string; value
       />
       <span className="pr-slider-hint">
         {diffSinger
-          ? "How expressive the voice's own pitch is: lower sings plainer, 100% and up as it was trained."
-          : "Glides, vibrato and natural wobble: 0% sings flat steps."}
+          ? t("How expressive the voice's own pitch is: lower sings plainer, 100% and up as it was trained.")
+          : t("Glides, vibrato and natural wobble: 0% sings flat steps.")}
       </span>
     </label>
   );

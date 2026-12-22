@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "../i18n/i18n";
 import { applyStroke, eraseRange, Stroke, type Point } from "./curves";
 import { basePitchAt, FRAME_SECONDS, type VocalView } from "./view";
 
@@ -218,7 +219,7 @@ export function VocalLayer(props: Props) {
         <div
           className="pr-pitch-surface"
           role="application"
-          aria-label="Pitch pen: drag to draw the pitch line; Alt-drag or right-drag to return it to automatic"
+          aria-label={t("Pitch pen: drag to draw the pitch line; Alt-drag or right-drag to return it to automatic")}
           style={{ width: props.width, height: props.height }}
           onPointerDown={onDown}
           onPointerMove={onMove}

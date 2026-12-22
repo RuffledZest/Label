@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import { lyricLines, type LyricClip, type LyricLine } from "./lyricLines";
 import { barAt, beatAt, type Grid } from "../arrange/time";
 
@@ -68,16 +69,16 @@ export function LyricSheet(props: Props) {
       return false;
     }
     if (reply.created > 0)
-      props.onNotice(`The line's last note was split for ${reply.created} more syllable${reply.created > 1 ? "s" : ""}.`);
+      props.onNotice(t(reply.created > 1 ? "The line's last note was split for {count} more syllables." : "The line's last note was split for one more syllable.", { count: reply.created }));
     return true;
   };
 
   return (
-    <aside className="lyric-sheet" aria-label="Lyric sheet">
+    <aside className="lyric-sheet" aria-label={t("Lyric sheet")}>
       <header className="lyric-sheet-head">
-        <h3>Lyric sheet</h3>
-        <span className="lyric-sheet-count">{lines.length === 1 ? "1 line" : `${lines.length} lines`}</span>
-        <button type="button" className="icon-button" aria-label="Close the lyric sheet" title="Close" onClick={props.onClose}>
+        <h3>{t("Lyric sheet")}</h3>
+        <span className="lyric-sheet-count">{lines.length === 1 ? t("1 line") : t("{count} lines", { count: lines.length })}</span>
+        <button type="button" className="icon-button" aria-label={t("Close the lyric sheet")} title={t("Close")} onClick={props.onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
@@ -85,14 +86,14 @@ export function LyricSheet(props: Props) {
       </header>
       {lines.length === 0 ? (
         <p className="lyric-sheet-empty" role="status">
-          No sung notes yet. Each phrase of notes becomes a line here.
+          {t("No sung notes yet. Each phrase of notes becomes a line here.")}
         </p>
       ) : (
         <>
           <p className="lyric-sheet-hint">
             {props.language === "en"
-              ? "Edit a line to change its notes' words. Enter: next line."
-              : "Edit a line to change its notes' lyrics (kana or romaji; ー holds). Enter: next line."}
+              ? t("Edit a line to change its notes' words. Enter: next line.")
+              : t("Edit a line to change its notes' lyrics (kana or romaji; ー holds). Enter: next line.")}
           </p>
           <ol ref={list} className="lyric-sheet-lines">
             {lines.map((line, i) => (
@@ -148,7 +149,7 @@ function LineRow(props: {
       </span>
       <input
         className="lyric-line-text"
-        aria-label={`Line at bar ${props.bar}, ${line.notes.length} note${line.notes.length > 1 ? "s" : ""}`}
+        aria-label={t(line.notes.length > 1 ? "Line at bar {bar}, {count} notes" : "Line at bar {bar}, 1 note", { bar: props.bar, count: line.notes.length })}
         value={draft}
         title={draft}
         spellCheck={false}

@@ -1,4 +1,5 @@
 // The voices a vocal clip can sing with (ClipVoiceMenu). No React here, so tests/ui can run it.
+import { t } from "../i18n/i18n.ts";
 import type { DiffSingerVoice, MidiClipState, TrackState, UtauVoice } from "../bridge/protocol";
 
 export type Voice = UtauVoice | DiffSingerVoice;
@@ -21,7 +22,7 @@ export function songVoices(tracks: Pick<TrackState, "vocal" | "clips">[]): Voice
 export function voiceChoices(clip: Pick<MidiClipState, "voice">, trackVoice: Voice | null, voices: Voice[]) {
   const others = voices.filter((v) => v.path !== trackVoice?.path);
   return {
-    trackVoice: { label: `Track's voice${trackVoice ? `: ${trackVoice.name}` : ""}`, checked: !clip.voice },
+    trackVoice: { label: trackVoice ? t("Track's voice: {name}", { name: trackVoice.name }) : t("Track's voice"), checked: !clip.voice },
     others: others.map((v) => ({
       voice: v,
       label: v.kind === "diffsinger" ? `${v.name} (DiffSinger)` : v.name,

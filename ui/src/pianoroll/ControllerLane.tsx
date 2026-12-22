@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "../i18n/i18n";
 import type { Note } from "../bridge/protocol";
 import { withAlpha } from "../vocal/VocalLayer";
 import { erase, heldAt, paint, type ControllerEvent, type LaneInfo } from "./controllers";
@@ -178,7 +179,7 @@ export function ControllerLane({ info, events, notes, pxPerBeat, width, grid, co
         ref={track}
         className="pr-lane-track"
         role="application"
-        aria-label={`${info.name}: drag to draw; Alt-drag or right-drag to erase`}
+        aria-label={t("{lane}: drag to draw; Alt-drag or right-drag to erase", { lane: t(info.name) })}
         data-lane={info.key}
         onPointerDown={onDown}
         onPointerMove={onMove}
