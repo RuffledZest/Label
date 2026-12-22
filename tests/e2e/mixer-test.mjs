@@ -247,6 +247,19 @@ check("the master strip shows the integrated loudness", /^-?\d+\.\d LUFS$/.test(
 const msText = () => app.evaluate(`document.querySelector(".strip-master .loudness .loudness-row")?.textContent ?? ""`);
 for (let i = 0; i < 100 && (await msText()) !== "M –S –"; i++) await sleep(100);
 check("after a stop, M and S clear", (await msText()) === "M –S –", await msText());
+// Recording from the top starts it again too, as playing does (an armed instrument track: no microphone).
+await app.send({ type: "track.setArm", id: t.id, on: true });
+await app.send({ type: "transport.seek", time: 0 });
+await sleep(200);
+await app.evaluate("window.__ticks = []; true");
+await app.send({ type: "transport.record" });
+await sleep(700);
+await app.send({ type: "transport.stop" });
+await app.send({ type: "track.setArm", id: t.id, on: false });
+const recordTicks = await app.evaluate("window.__ticks.filter((tk) => tk.playing).map((tk) => tk.loudness?.integrated ?? null)");
+check("recording from the top starts the integrated loudness again", recordTicks.length > 0 && recordTicks[0] === null, JSON.stringify(recordTicks.slice(0, 5)));
+// The last notes ring on after the stop: wait for silence, or the meter measures them after the click.
+for (let i = 0; i < 100 && (await msText()) !== "M –S –"; i++) await sleep(100);
 await click(await box(`document.querySelector(".strip-master .loudness")`));
 check("clicking it starts the integrated loudness again", (await app.evaluate(`document.querySelector(".strip-master .loudness .loudness-integrated")?.textContent ?? ""`)).startsWith("–"));
 // …in the engine too, not only on screen: the next tick (a seek sends one) has none.

@@ -107,7 +107,8 @@ try {
   await mouse("mouseMoved", r.x + r.width / 2, r.y + r.height / 2, 0);
   await sleep(200);
   await clickSel(`.clip[data-clip-id="${id}"] .clip-menu-button`);
-  await sleep(200);
+  await waitFor(() => app.evaluate(`[...document.querySelectorAll("[role^=menuitem]")].some(b => b.textContent.trim().startsWith("Clip Tempo"))`));
+  await sleep(50); // laid out
   const item = await app.evaluate(`JSON.stringify([...document.querySelectorAll("[role^=menuitem]")].find(b => b.textContent.trim().startsWith("Clip Tempo"))?.getBoundingClientRect() ?? null)`).then(JSON.parse);
   if (item) await click(item.x + item.width / 2, item.y + item.height / 2);
   const detected = () => app.evaluate(`document.querySelector("dialog[open] .clip-tempo-detected")?.textContent ?? null`);

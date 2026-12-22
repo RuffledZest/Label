@@ -94,6 +94,7 @@ await type("3/8");
 await key("Enter", "Enter", 13);
 s = await state();
 check("a change with another beat note (3/8 in a 4/4 song) is refused", meters(s) === "1:4/4 3:3/4", meters(s));
+for (let i = 0; i < 60 && !/bottom number/.test(await notices()); i++) await sleep(50); // the notice comes after the reply
 check("…saying why", /bottom number/.test(await notices()), await notices());
 const atBar1 = await app.send({ type: "timeSignature.add", bar: 1, numerator: 3 });
 check("a change at bar 1 is refused (bar 1 is the song's own)", !atBar1.ok, atBar1.error);
