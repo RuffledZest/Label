@@ -2,6 +2,13 @@
 
 ## Next release (not yet released)
 
+- **A drum kit**: + Track → Instrument: Drums (or Instruments in the browser) adds a track whose
+  notes play sixteen drums: kick on C2 (note 36), snare on D2, hi-hats on F♯2, G♯2 and A♯2, then
+  claps, toms and cymbals up to note 51, as on most drum machines and keyboards. Hits ring to their
+  end however short the note is, and closing the hi-hat stops the open one. Level and Tune for the
+  kit can be automated. A MIDI file's drums (channel 10) come in on a Drums track instead of being
+  left out, and go out on channel 10. The assistant can write drum parts now. Label calculates the
+  sounds itself: no samples to download. Older versions of Label can't play these tracks.
 - **Label in Japanese, first part**: Settings → Language switches the window to Japanese at once.
   The main window, the mixer, the editors, the browser, Settings and the keyboard shortcuts are
   translated; some dialogs and the assistant are still in English. English stays the

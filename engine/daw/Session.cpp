@@ -5343,7 +5343,7 @@ juce::var Session::importSongFile (const juce::File& file)
     for (const auto& part : song.parts)
     {
         const auto added = call (part.vocal ? object ({ { "type", "track.add" }, { "kind", "vocal" } })
-                                            : object ({ { "type", "track.add" }, { "kind", "instrument" }, { "preset", "keys" } }));
+                                            : object ({ { "type", "track.add" }, { "kind", "instrument" }, { "preset", part.drums ? "drums" : "keys" } }));
         if (! (bool) added["ok"])
         {
             warnings.add (part.name + ": " + added["error"].toString());

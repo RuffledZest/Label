@@ -2,6 +2,7 @@
 #include "daw/Sidechain.h"
 #include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
+#include "dsp/DrumSampler.h"
 #include "dsp/Dynamics.h"
 #include "dsp/Modulation.h"
 #include "isolation/IsolatedPlugin.h"
@@ -58,6 +59,7 @@ void registerBuiltIns (te::Engine& engine)
     engine.getPluginManager().createBuiltInType<GateEffect>();
     engine.getPluginManager().createBuiltInType<DeEsserEffect>();
     engine.getPluginManager().createBuiltInType<SaturationEffect>();
+    engine.getPluginManager().createBuiltInType<DrumSampler>();        // an instrument (daw/Instruments)
     engine.getPluginManager().createBuiltInType<ChannelInputPlugin>(); // trim and phase invert (daw/Channel)
     engine.getPluginManager().createBuiltInType<VocalPlugin>(); // a Vocal track's voice (Vocals.h)
 }
