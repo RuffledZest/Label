@@ -59,11 +59,15 @@ export type Command =
           per track outside folders, and per bus; sections: a file per section (marker to marker). */
       what?: "song" | "range" | "sections" | "stems" | "folderStems";
       /** Stems of these tracks and buses only. */
-      trackIds?: Id[]; loudness?: number; truePeak?: number;
+      trackIds?: Id[];
+      /** In the files, for players to show. A section's or stem's own name follows the title. */
+      tags?: { title: string; artist: string; album: string }; loudness?: number; truePeak?: number;
       /** Only measures how loud the song or range comes out as mixed (files, without a path): nothing
           is written, and the format, bit depth and loudness don't count. */
       measure?: boolean }
   | { type: "project.cancelExport" }
+  /** What the Export window fills in: the song's name, and the artist of the last export. */
+  | { type: "project.exportTags" }
   /** Shows a file in Explorer. */
   | { type: "app.reveal"; path: string }
   /** About's links: only pages of the project's own site open (engine/bridge/Links.h). */
@@ -1126,6 +1130,7 @@ export type Replies = {
   /** path: the file, or the stems folder. files: each file written and how loud it came out
       (null when silent): integrated loudness (LUFS), true peak (dBTP), loudness range (LU) and the
       loudest 3 seconds (LUFS). */
+  "project.exportTags": { title: string; artist: string };
   "project.export": { path?: string; cancelled?: boolean; files?: ExportedFile[] };
   "transport.toggle": { playing: boolean };
   "transport.record": { recording: boolean };

@@ -217,6 +217,27 @@
   overflow-y: auto;
 }
 
+.export-tags {
+  margin-top: 0.625rem;
+}
+
+.export-tags label {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  align-items: center;
+  font-size: 0.8125rem;
+}
+
+.export-tags input {
+  min-width: 0;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+}
+
 .export-progress {
   position: relative;
   height: 6px;

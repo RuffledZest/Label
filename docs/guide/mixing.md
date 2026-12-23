@@ -99,6 +99,10 @@ In the Export window (Ctrl+E):
 - **Stems** saves a file per track and bus. Open **Every track** under it to untick those you don't
   need.
 
+**Title and artist**, near the bottom, are written into the files for music players to show, in every
+format. The title starts as the song's name, and the artist is remembered. Sections and stems get
+their own name after the title.
+
 Both go in a new folder, and the report shows how loud each file came out.
 
 ## Measure loudness

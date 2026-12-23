@@ -62,6 +62,13 @@ public:
             juce::Range<double> range;
         };
         std::vector<Part> parts;
+        /** Who made it and what it's called, in the file for players to show. A part's or a stem's
+            title gets its own name after the song's. Empty ones aren't written. */
+        struct Tags
+        {
+            juce::String title, artist, album;
+        };
+        Tags tags;
     };
 
     /** The song's sections as parts: from each marker to the next. What comes before the first marker
@@ -77,6 +84,7 @@ public:
         juce::String name;              // the track's name for a stem, else the file's
         juce::File file;
         juce::var integratedLufs, truePeakDb, loudnessRangeLu, maxShortTermLufs;
+        juce::StringPairArray tags;     // a FLAC file's, still to be written into it
     };
 
     ~Exporter() override;
@@ -127,6 +135,7 @@ private:
     te::Edit* edit = nullptr;
     std::unique_ptr<te::RenderQueue> queue;
     std::vector<juce::String> jobNames;
+    std::vector<juce::StringPairArray> jobTags;
     juce::File destination;
     std::function<void (float)> progressCallback;
     std::function<void (juce::Result, juce::File)> doneCallback;
@@ -142,6 +151,7 @@ private:
         juce::String name;
         juce::Range<double> range;
         juce::File file;
+        juce::StringPairArray tags;
     };
     std::vector<Cut> cuts;
     std::unique_ptr<juce::TemporaryFile> wholeMix;

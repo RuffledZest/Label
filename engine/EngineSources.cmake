@@ -24,6 +24,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Effects.cpp
     daw/Exporter.cpp
     daw/FilePreview.cpp
+    daw/FlacTags.cpp
     daw/Folders.cpp
     daw/Freeze.cpp
     daw/Instruments.cpp

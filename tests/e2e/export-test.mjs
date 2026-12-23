@@ -164,13 +164,25 @@ const cut = await app.send({ type: "project.export", format: "wav", bitDepth: 24
 check("sections: a numbered file per section, the first exactly its length",
   cut.ok && fs.readdirSync(sectionsDir).join() === "01 Verse.wav,02 Chorus.wav" && Math.abs((fs.statSync(path.join(sectionsDir, "01 Verse.wav")).size - 44) / (48000 * 6) - 1) < 0.01,
   cut.ok ? fs.readdirSync(sectionsDir).join() : cut.error);
+// Tags, and the artist remembered.
+const tagged = path.join(scratch, "tagged.flac");
+const artistBefore = (await app.send({ type: "project.exportTags" })).artist;
+const withTags = await app.send({ type: "project.export", format: "flac", bitDepth: 16, sampleRate: 48000, path: tagged, tags: { title: "Dawn", artist: "The Band", album: "" } });
+const bytes = withTags.ok ? fs.readFileSync(tagged).toString("latin1") : "";
+check("a FLAC file has its title and artist", bytes.includes("TITLE=Dawn") && bytes.includes("ARTIST=The Band") && !bytes.includes("ALBUM="), withTags.error);
+const next = await app.send({ type: "project.exportTags" });
+check("the artist is remembered, and the title is the song's name", next.artist === "The Band" && next.title === "Stems song", JSON.stringify(next));
 {
   const wait = (test) => app.evaluate(`new Promise((done) => { let n = 0; const t = setInterval(() => { if ((${test}) || ++n > 40) { clearInterval(t); done(!!(${test})); } }, 50); })`);
   await app.evaluate(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE", ctrlKey: true, bubbles: true })); true`);
   await wait(`document.querySelector("dialog[open] select")`);
   const pick = (value) => app.evaluate(`(() => { const s = document.querySelector("dialog[open] select"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(value)}); s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
   await pick("sections");
+  await app.evaluate(`document.querySelector(".export-tags summary").click(); true`);
+  await wait(`document.querySelector(".export-tags input")?.value === "Stems song"`);
   await shot(app, "export-sections");
+  check("the Export window fills in the title and artist", await app.evaluate(`[...document.querySelectorAll(".export-tags input")].map((x) => x.value).join()`) === "Stems song,The Band,");
+  await app.evaluate(`document.querySelector(".export-tags summary").click(); true`);
   await pick("stems");
   await wait(`document.querySelector(".export-tracks summary")`);
   await app.evaluate(`document.querySelector(".export-tracks summary").click(); true`);
@@ -181,6 +193,9 @@ check("sections: a numbered file per section, the first exactly its length",
   check("the Export window lists the tracks, and needs one chosen", blocked);
   await app.evaluate(`[...document.querySelectorAll("dialog[open] .dialog-actions button")][0].click(); true`);
   await wait(`!document.querySelector("dialog[open]")`);
+  // The remembered artist is the user's: put back.
+  await app.send({ type: "project.export", format: "wav", bitDepth: 16, sampleRate: 48000, path: path.join(scratch, "tagged.wav"), tags: { title: "", artist: artistBefore, album: "" } });
+  check("the user's own artist is back", (await app.send({ type: "project.exportTags" })).artist === artistBefore);
 }
 
 // Playback still works after exporting (the render frees the live graph).
