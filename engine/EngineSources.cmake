@@ -69,6 +69,8 @@ set(LABEL_ENGINE_SOURCES
     dsp/Limiter.cpp
     dsp/Modulation.cpp
     dsp/Loudness.cpp
+    dsp/SamplePlayer.cpp
+    dsp/Sampler.cpp
     isolation/IsolatedPlugin.cpp
     isolation/SharedMemory.cpp
     vocal/core/LiveTone.cpp

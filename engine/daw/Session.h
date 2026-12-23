@@ -32,6 +32,7 @@ namespace label
 {
 
 class DrumSampler;
+class Sampler;
 
 /** The app's working state: the open project, its transport, autosave and
     recovery, and every command the UI can send. All on the message thread.
@@ -264,6 +265,9 @@ private:
     bool padCommand (DrumSampler&, const juce::String& type, const juce::var& command, Reply);
     /** Copies files into the song and puts them on the pads from `note` up (one undo step). */
     void loadPads (DrumSampler&, int note, const juce::Array<juce::File>&, Reply);
+    /** plugin.setSound and loadSound: the sampler's recording. False for any other command. */
+    bool soundCommand (Sampler&, const juce::String& type, const juce::var& command, Reply);
+    void loadSound (Sampler&, const juce::Array<juce::File>&, Reply);
 
     /** A/B compare per effect (mixing step 2b): the side not playing now, and which side plays.
         Kept for this song only, while it's open. */

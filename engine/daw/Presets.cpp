@@ -5,6 +5,7 @@
 #include "daw/DrumFiles.h"
 #include "daw/Templates.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 
 namespace label::presets
 {
@@ -35,7 +36,13 @@ namespace
         return own.contains (property);
     }
 
-    /** Where a drum kit preset keeps its pads' files. */
+    /** A drum kit or a sampler: its files go with its presets. */
+    bool playsFiles (te::Plugin& plugin)
+    {
+        return dynamic_cast<DrumSampler*> (&plugin) != nullptr || dynamic_cast<Sampler*> (&plugin) != nullptr;
+    }
+
+    /** Where a preset keeps those files. */
     juce::File samplesFor (const juce::File& preset)
     {
         return preset.getSiblingFile (preset.getFileNameWithoutExtension() + " samples");
@@ -122,10 +129,10 @@ juce::Result save (te::Plugin& plugin, const juce::String& name, bool overwrite)
     if (! file.getParentDirectory().createDirectory())
         return juce::Result::fail ("Label couldn't make the folder " + file.getParentDirectory().getFullPathName() + ".");
 
-    // A drum kit's own files go with it.
+    // A drum kit's or a sampler's own files go with it.
     drumfiles::SavedSamples samples (samplesFor (file));
-    if (auto* drums = dynamic_cast<DrumSampler*> (&plugin))
-        if (auto result = samples.collect (settings, drums->bundle()); result.failed())
+    if (playsFiles (plugin))
+        if (auto result = samples.collect (settings, DrumSampler::bundleOf (plugin.edit)); result.failed())
             return result;
 
     juce::ValueTree preset (presetTag);
@@ -178,8 +185,8 @@ juce::ValueTree load (te::Plugin& plugin, const juce::String& name)
 
     auto settings = preset.getChild (0).createCopy();
 
-    if (auto* drums = dynamic_cast<DrumSampler*> (&plugin))
-        if (drumfiles::adopt (settings, file.getParentDirectory(), drums->bundle()).failed())
+    if (playsFiles (plugin))
+        if (drumfiles::adopt (settings, file.getParentDirectory(), DrumSampler::bundleOf (plugin.edit)).failed())
             return {};
 
     return settings;

@@ -26,10 +26,18 @@
   name, can stop with its note, and can share a group whose pads stop each other. The sounds are
   copied into the song, and travel with presets and track templates. The piano roll names each
   row after its drum.
+- **A sampler**: + Track → Instrument: Sampler, then drop any audio file on its card (D) and play it
+  from the keyboard, higher and lower. Choose the part that plays on its waveform, loop it under a
+  held note, set its root note, and shape it with attack, decay, sustain and release. The sound is
+  copied into the song, and travels with presets and track templates. Older versions of Label can't
+  play these tracks.
 - **A step grid for drums**: a drum track's clip opens with a row for each drum. Click a step on or
   off, drag along a row to fill or empty several, and drag a hit up or down for its loudness. Steps
   go from 1/4 to 1/32, with triplets. They are the clip's ordinary notes: the Notes tool beside it
   moves and resizes them as before.
+- **Tap the tempo** (T, or click BPM): tap in time with the music and the tempo at the playhead
+  follows once you stop.
+- **Recent songs** in the File menu: the last five opened or saved.
 - **Label in Japanese, first part**: Settings → Language switches the window to Japanese at once.
   The main window, the mixer, the editors, the browser, Settings, the keyboard shortcuts, the
   dialogs and the automation lanes are translated; the assistant and the messages about files are
