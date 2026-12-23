@@ -16,28 +16,32 @@ namespace
     // A real container: an initializer_list returned from a function would dangle.
     using Settings = std::vector<std::pair<const char*, juce::var>>;
 
-    // 4OSC wave shapes: 1 sine, 2 triangle, 3 saw up, 4 saw down, 5 square.
+    // 4OSC wave shapes, by Tracktion's own numbers. (They were written as numbers here, in another
+    // order: until December 2026 the bass and the lead had noise where they should have a square.)
+    constexpr int sine = te::Oscillator::sine, square = te::Oscillator::square, saw = te::Oscillator::saw,
+                  triangle = te::Oscillator::triangle, noise = te::Oscillator::noise;
+
     // filterType: 1 low-pass. filterFreq is a MIDI note number (69 = 440 Hz).
     // voiceMode: 0 mono, 1 legato, 2 poly.
     Settings settingsFor (const juce::String& id)
     {
         if (id == "bass")
-            return { { "voiceMode", 1 }, { "waveShape1", 4 }, { "waveShape2", 5 }, { "tune2", -12.0 }, { "level2", -8.0 },
+            return { { "voiceMode", 1 }, { "waveShape1", saw }, { "waveShape2", square }, { "tune2", -12.0 }, { "level2", -8.0 },
                      { "filterType", 1 }, { "filterFreq", 72.0 }, { "filterResonance", 20.0 },
                      { "filterAmount", 0.3 }, { "filterDecay", 0.25 }, { "filterSustain", 20.0 },
                      { "ampAttack", 0.003 }, { "ampDecay", 0.4 }, { "ampSustain", 75.0 }, { "ampRelease", 0.08 },
                      { "masterLevel", -10.0 } };
 
         if (id == "lead")
-            return { { "waveShape1", 3 }, { "voices1", 3 }, { "detune1", 0.15 }, { "spread1", 40.0 },
-                     { "waveShape2", 5 }, { "tune2", 12.0 }, { "level2", -14.0 },
+            return { { "waveShape1", saw }, { "voices1", 3 }, { "detune1", 0.15 }, { "spread1", 40.0 },
+                     { "waveShape2", square }, { "tune2", 12.0 }, { "level2", -14.0 },
                      { "filterType", 1 }, { "filterFreq", 100.0 }, { "filterResonance", 25.0 },
                      { "ampAttack", 0.01 }, { "ampDecay", 0.3 }, { "ampSustain", 80.0 }, { "ampRelease", 0.25 },
                      { "delayOn", true }, { "delayMix", 0.18 }, { "masterLevel", -8.0 } };
 
         if (id == "pad")
-            return { { "waveShape1", 3 }, { "voices1", 4 }, { "detune1", 0.25 }, { "spread1", 80.0 },
-                     { "waveShape2", 2 }, { "tune2", 12.0 }, { "level2", -10.0 },
+            return { { "waveShape1", saw }, { "voices1", 4 }, { "detune1", 0.25 }, { "spread1", 80.0 },
+                     { "waveShape2", square }, { "tune2", 12.0 }, { "level2", -10.0 },
                      { "filterType", 1 }, { "filterFreq", 88.0 }, { "filterResonance", 10.0 },
                      { "ampAttack", 0.6 }, { "ampDecay", 1.0 }, { "ampSustain", 85.0 }, { "ampRelease", 1.4 },
                      { "chorusOn", true }, { "chorusMix", 0.4 }, { "reverbOn", true }, { "reverbSize", 0.7 }, { "reverbMix", 0.3 },
@@ -45,131 +49,131 @@ namespace
 
         // ---- The library's (Browser, Instruments) ----------------------------------------------
         if (id == "electric-piano")
-            return { { "waveShape1", 1 }, { "waveShape2", 1 }, { "tune2", 12.0 }, { "level2", -16.0 },
-                     { "waveShape3", 1 }, { "tune3", 36.0 }, { "level3", -30.0 },
+            return { { "waveShape1", sine }, { "waveShape2", sine }, { "tune2", 12.0 }, { "level2", -16.0 },
+                     { "waveShape3", sine }, { "tune3", 36.0 }, { "level3", -30.0 },
                      { "filterType", 1 }, { "filterFreq", 92.0 }, { "filterVelocity", 40.0 }, { "filterResonance", 5.0 },
                      { "ampAttack", 0.002 }, { "ampDecay", 2.2 }, { "ampSustain", 12.0 }, { "ampRelease", 0.3 },
                      { "chorusOn", true }, { "chorusMix", 0.3 }, { "chorusSpeed", 0.8 }, { "masterLevel", -8.0 } };
 
         if (id == "organ")
-            return { { "waveShape1", 1 }, { "waveShape2", 1 }, { "tune2", 12.0 }, { "level2", -3.0 },
-                     { "waveShape3", 1 }, { "tune3", 19.0 }, { "level3", -8.0 }, { "waveShape4", 1 }, { "tune4", -12.0 }, { "level4", -5.0 },
+            return { { "waveShape1", sine }, { "waveShape2", sine }, { "tune2", 12.0 }, { "level2", -3.0 },
+                     { "waveShape3", sine }, { "tune3", 19.0 }, { "level3", -8.0 }, { "waveShape4", sine }, { "tune4", -12.0 }, { "level4", -5.0 },
                      { "ampAttack", 0.004 }, { "ampDecay", 0.1 }, { "ampSustain", 100.0 }, { "ampRelease", 0.04 }, { "ampVelocity", 20.0 },
-                     { "chorusOn", true }, { "chorusMix", 0.35 }, { "chorusSpeed", 5.5 }, { "chorusDepth", 1.0 }, { "masterLevel", -15.0 } };
+                     { "chorusOn", true }, { "chorusMix", 0.35 }, { "chorusSpeed", 5.5 }, { "chorusDepth", 1.0 }, { "masterLevel", -24.0 } };
 
         if (id == "clav")
-            return { { "waveShape1", 5 }, { "pulseWidth1", 0.18 }, { "waveShape2", 4 }, { "level2", -12.0 },
+            return { { "waveShape1", square }, { "pulseWidth1", 0.18 }, { "waveShape2", saw }, { "level2", -12.0 },
                      { "filterType", 1 }, { "filterFreq", 84.0 }, { "filterResonance", 30.0 }, { "filterAmount", 0.25 }, { "filterAttack", 0.0 },
                      { "filterDecay", 0.15 }, { "filterSustain", 10.0 }, { "filterVelocity", 30.0 },
                      { "ampAttack", 0.001 }, { "ampDecay", 0.7 }, { "ampSustain", 10.0 }, { "ampRelease", 0.06 }, { "masterLevel", -8.0 } };
 
         if (id == "sub-bass")
-            return { { "voiceMode", 1 }, { "waveShape1", 1 }, { "waveShape2", 2 }, { "level2", -14.0 }, { "legato", 40.0 },
+            return { { "voiceMode", 1 }, { "waveShape1", sine }, { "waveShape2", triangle }, { "level2", -14.0 }, { "legato", 40.0 },
                      { "ampAttack", 0.006 }, { "ampDecay", 0.4 }, { "ampSustain", 90.0 }, { "ampRelease", 0.08 }, { "masterLevel", -8.0 } };
 
         if (id == "acid-bass")
-            return { { "voiceMode", 1 }, { "waveShape1", 4 }, { "legato", 50.0 },
+            return { { "voiceMode", 1 }, { "waveShape1", saw }, { "legato", 50.0 },
                      { "filterType", 1 }, { "filterSlope", 24 }, { "filterFreq", 52.0 }, { "filterResonance", 65.0 }, { "filterAmount", 0.4 },
                      { "filterAttack", 0.0 }, { "filterDecay", 0.28 }, { "filterSustain", 5.0 }, { "filterVelocity", 40.0 },
                      { "ampAttack", 0.002 }, { "ampDecay", 0.5 }, { "ampSustain", 60.0 }, { "ampRelease", 0.05 },
                      { "distortionOn", true }, { "distortion", 0.15 }, { "masterLevel", -10.0 } };
 
         if (id == "wide-bass")
-            return { { "voiceMode", 1 }, { "waveShape1", 4 }, { "voices1", 3 }, { "detune1", 0.22 }, { "spread1", 60.0 },
-                     { "waveShape2", 1 }, { "tune2", -12.0 }, { "level2", -4.0 },
+            return { { "voiceMode", 1 }, { "waveShape1", saw }, { "voices1", 3 }, { "detune1", 0.22 }, { "spread1", 60.0 },
+                     { "waveShape2", sine }, { "tune2", -12.0 }, { "level2", -4.0 },
                      { "filterType", 1 }, { "filterSlope", 24 }, { "filterFreq", 68.0 }, { "filterResonance", 12.0 },
                      { "ampAttack", 0.006 }, { "ampDecay", 0.5 }, { "ampSustain", 90.0 }, { "ampRelease", 0.12 }, { "masterLevel", -8.0 } };
 
         if (id == "square-lead")
-            return { { "voiceMode", 1 }, { "waveShape1", 5 }, { "legato", 45.0 }, { "waveShape2", 5 }, { "fineTune2", 8.0 }, { "level2", -6.0 },
+            return { { "voiceMode", 1 }, { "waveShape1", square }, { "legato", 45.0 }, { "waveShape2", square }, { "fineTune2", 8.0 }, { "level2", -6.0 },
                      { "filterType", 1 }, { "filterFreq", 96.0 }, { "filterResonance", 10.0 },
                      { "ampAttack", 0.005 }, { "ampDecay", 0.2 }, { "ampSustain", 85.0 }, { "ampRelease", 0.12 },
                      { "delayOn", true }, { "delay", 0.75 }, { "delayMix", 0.15 }, { "masterLevel", -14.0 } };
 
         if (id == "soft-lead")
-            return { { "voiceMode", 1 }, { "waveShape1", 2 }, { "legato", 70.0 }, { "waveShape2", 1 }, { "tune2", 12.0 }, { "level2", -16.0 },
+            return { { "voiceMode", 1 }, { "waveShape1", triangle }, { "legato", 70.0 }, { "waveShape2", sine }, { "tune2", 12.0 }, { "level2", -16.0 },
                      { "ampAttack", 0.03 }, { "ampDecay", 0.4 }, { "ampSustain", 85.0 }, { "ampRelease", 0.2 },
                      { "reverbOn", true }, { "reverbSize", 0.5 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.2 }, { "masterLevel", -7.0 } };
 
         if (id == "supersaw")
-            return { { "waveShape1", 4 }, { "voices1", 7 }, { "detune1", 0.28 }, { "spread1", 90.0 },
-                     { "waveShape2", 4 }, { "tune2", 12.0 }, { "voices2", 5 }, { "detune2", 0.2 }, { "spread2", -80.0 }, { "level2", -9.0 },
+            return { { "waveShape1", saw }, { "voices1", 7 }, { "detune1", 0.28 }, { "spread1", 90.0 },
+                     { "waveShape2", saw }, { "tune2", 12.0 }, { "voices2", 5 }, { "detune2", 0.2 }, { "spread2", -80.0 }, { "level2", -9.0 },
                      { "filterType", 1 }, { "filterFreq", 116.0 }, { "filterResonance", 5.0 },
                      { "ampAttack", 0.008 }, { "ampDecay", 0.6 }, { "ampSustain", 80.0 }, { "ampRelease", 0.3 },
                      { "reverbOn", true }, { "reverbSize", 0.6 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.18 }, { "masterLevel", -14.0 } };
 
         if (id == "warm-pad")
-            return { { "waveShape1", 4 }, { "voices1", 3 }, { "detune1", 0.14 }, { "spread1", 70.0 }, { "waveShape2", 1 }, { "tune2", -12.0 }, { "level2", -8.0 },
+            return { { "waveShape1", saw }, { "voices1", 3 }, { "detune1", 0.14 }, { "spread1", 70.0 }, { "waveShape2", sine }, { "tune2", -12.0 }, { "level2", -8.0 },
                      { "filterType", 1 }, { "filterSlope", 24 }, { "filterFreq", 76.0 }, { "filterResonance", 6.0 }, { "filterAmount", 0.1 }, { "filterAttack", 1.6 },
                      { "ampAttack", 0.5 }, { "ampDecay", 1.0 }, { "ampSustain", 90.0 }, { "ampRelease", 1.6 },
                      { "chorusOn", true }, { "chorusMix", 0.35 }, { "chorusSpeed", 0.4 },
                      { "reverbOn", true }, { "reverbSize", 0.8 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.25 }, { "masterLevel", -10.0 } };
 
         if (id == "glass-pad")
-            return { { "waveShape1", 1 }, { "waveShape2", 1 }, { "tune2", 19.0 }, { "level2", -10.0 }, { "pan2", -0.5 },
-                     { "waveShape3", 1 }, { "tune3", 24.0 }, { "fineTune3", 6.0 }, { "level3", -12.0 }, { "pan3", 0.5 },
+            return { { "waveShape1", sine }, { "waveShape2", sine }, { "tune2", 19.0 }, { "level2", -10.0 }, { "pan2", -0.5 },
+                     { "waveShape3", sine }, { "tune3", 24.0 }, { "fineTune3", 6.0 }, { "level3", -12.0 }, { "pan3", 0.5 },
                      { "ampAttack", 0.35 }, { "ampDecay", 2.0 }, { "ampSustain", 70.0 }, { "ampRelease", 2.2 },
                      { "chorusOn", true }, { "chorusMix", 0.4 }, { "chorusSpeed", 0.6 },
-                     { "reverbOn", true }, { "reverbSize", 0.9 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.4 }, { "masterLevel", -11.0 } };
+                     { "reverbOn", true }, { "reverbSize", 0.9 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.4 }, { "masterLevel", -20.0 } };
 
         if (id == "air-pad")
-            return { { "waveShape1", 2 }, { "voices1", 3 }, { "detune1", 0.12 }, { "spread1", 80.0 }, { "waveShape2", 6 }, { "level2", -26.0 },
+            return { { "waveShape1", triangle }, { "voices1", 3 }, { "detune1", 0.12 }, { "spread1", 80.0 }, { "waveShape2", noise }, { "level2", -26.0 },
                      { "filterType", 1 }, { "filterFreq", 100.0 }, { "filterResonance", 15.0 },
                      { "ampAttack", 0.8 }, { "ampDecay", 1.0 }, { "ampSustain", 90.0 }, { "ampRelease", 1.8 },
                      { "reverbOn", true }, { "reverbSize", 0.85 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.4 }, { "masterLevel", -9.0 } };
 
         if (id == "pluck")
-            return { { "waveShape1", 4 }, { "voices1", 2 }, { "detune1", 0.1 }, { "spread1", 50.0 }, { "waveShape2", 5 }, { "tune2", 12.0 }, { "level2", -14.0 },
+            return { { "waveShape1", saw }, { "voices1", 2 }, { "detune1", 0.1 }, { "spread1", 50.0 }, { "waveShape2", square }, { "tune2", 12.0 }, { "level2", -14.0 },
                      { "filterType", 1 }, { "filterFreq", 64.0 }, { "filterResonance", 15.0 }, { "filterAmount", 0.4 },
                      { "filterAttack", 0.0 }, { "filterDecay", 0.22 }, { "filterSustain", 0.0 },
                      { "ampAttack", 0.001 }, { "ampDecay", 0.45 }, { "ampSustain", 0.0 }, { "ampRelease", 0.3 },
                      { "delayOn", true }, { "delay", 0.75 }, { "delayMix", 0.2 }, { "masterLevel", -6.0 } };
 
         if (id == "harp")
-            return { { "waveShape1", 2 }, { "waveShape2", 1 }, { "tune2", 12.0 }, { "level2", -10.0 }, { "waveShape3", 4 }, { "level3", -24.0 },
+            return { { "waveShape1", triangle }, { "waveShape2", sine }, { "tune2", 12.0 }, { "level2", -10.0 }, { "waveShape3", saw }, { "level3", -24.0 },
                      { "filterType", 1 }, { "filterFreq", 90.0 }, { "filterAmount", 0.15 }, { "filterAttack", 0.0 }, { "filterDecay", 0.3 }, { "filterSustain", 0.0 },
                      { "ampAttack", 0.001 }, { "ampDecay", 1.6 }, { "ampSustain", 0.0 }, { "ampRelease", 0.9 },
                      { "reverbOn", true }, { "reverbSize", 0.6 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.2 }, { "masterLevel", -5.0 } };
 
         if (id == "marimba")
-            return { { "waveShape1", 1 }, { "waveShape2", 1 }, { "tune2", 24.0 }, { "level2", -14.0 }, { "waveShape3", 1 }, { "tune3", 36.0 }, { "fineTune3", -40.0 }, { "level3", -24.0 },
+            return { { "waveShape1", sine }, { "waveShape2", sine }, { "tune2", 24.0 }, { "level2", -14.0 }, { "waveShape3", sine }, { "tune3", 36.0 }, { "fineTune3", -40.0 }, { "level3", -24.0 },
                      { "ampAttack", 0.001 }, { "ampDecay", 0.55 }, { "ampSustain", 0.0 }, { "ampRelease", 0.35 },
-                     { "reverbOn", true }, { "reverbSize", 0.35 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.12 }, { "masterLevel", -4.0 } };
+                     { "reverbOn", true }, { "reverbSize", 0.35 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.12 }, { "masterLevel", -11.0 } };
 
         if (id == "strings")
-            return { { "waveShape1", 4 }, { "voices1", 4 }, { "detune1", 0.16 }, { "spread1", 70.0 }, { "waveShape2", 4 }, { "tune2", 12.0 }, { "level2", -13.0 },
+            return { { "waveShape1", saw }, { "voices1", 4 }, { "detune1", 0.16 }, { "spread1", 70.0 }, { "waveShape2", saw }, { "tune2", 12.0 }, { "level2", -13.0 },
                      { "filterType", 1 }, { "filterFreq", 95.0 }, { "filterResonance", 4.0 },
                      { "ampAttack", 0.18 }, { "ampDecay", 0.6 }, { "ampSustain", 85.0 }, { "ampRelease", 0.45 },
                      { "chorusOn", true }, { "chorusMix", 0.35 }, { "chorusSpeed", 0.9 },
                      { "reverbOn", true }, { "reverbSize", 0.65 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.22 }, { "masterLevel", -13.0 } };
 
         if (id == "brass")
-            return { { "waveShape1", 4 }, { "waveShape2", 4 }, { "fineTune2", 9.0 }, { "level2", -3.0 },
+            return { { "waveShape1", saw }, { "waveShape2", saw }, { "fineTune2", 9.0 }, { "level2", -3.0 },
                      { "filterType", 1 }, { "filterFreq", 66.0 }, { "filterResonance", 8.0 }, { "filterAmount", 0.28 },
                      { "filterAttack", 0.07 }, { "filterDecay", 0.5 }, { "filterSustain", 55.0 }, { "filterVelocity", 30.0 },
                      { "ampAttack", 0.03 }, { "ampDecay", 0.4 }, { "ampSustain", 85.0 }, { "ampRelease", 0.14 },
                      { "reverbOn", true }, { "reverbSize", 0.45 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.14 }, { "masterLevel", -11.0 } };
 
         if (id == "flute")
-            return { { "waveShape1", 1 }, { "waveShape2", 2 }, { "level2", -9.0 }, { "waveShape3", 6 }, { "level3", -34.0 },
+            return { { "waveShape1", sine }, { "waveShape2", triangle }, { "level2", -9.0 }, { "waveShape3", noise }, { "level3", -34.0 },
                      { "filterType", 1 }, { "filterFreq", 102.0 },
                      { "ampAttack", 0.06 }, { "ampDecay", 0.3 }, { "ampSustain", 85.0 }, { "ampRelease", 0.14 },
                      { "reverbOn", true }, { "reverbSize", 0.6 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.22 }, { "masterLevel", -8.0 } };
 
         // Partials at a struck bar's or bell's pitches, not a string's.
         if (id == "bell")
-            return { { "waveShape1", 1 }, { "waveShape2", 1 }, { "tune2", 17.0 }, { "fineTune2", 30.0 }, { "level2", -8.0 },
-                     { "waveShape3", 1 }, { "tune3", 29.0 }, { "fineTune3", -20.0 }, { "level3", -14.0 }, { "waveShape4", 1 }, { "tune4", -12.0 }, { "level4", -14.0 },
+            return { { "waveShape1", sine }, { "waveShape2", sine }, { "tune2", 17.0 }, { "fineTune2", 30.0 }, { "level2", -8.0 },
+                     { "waveShape3", sine }, { "tune3", 29.0 }, { "fineTune3", -20.0 }, { "level3", -14.0 }, { "waveShape4", sine }, { "tune4", -12.0 }, { "level4", -14.0 },
                      { "ampAttack", 0.001 }, { "ampDecay", 3.2 }, { "ampSustain", 0.0 }, { "ampRelease", 2.0 },
-                     { "reverbOn", true }, { "reverbSize", 0.75 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.28 }, { "masterLevel", -8.0 } };
+                     { "reverbOn", true }, { "reverbSize", 0.75 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.28 }, { "masterLevel", -16.0 } };
 
         if (id == "music-box")
-            return { { "waveShape1", 1 }, { "tune1", 12.0 }, { "waveShape2", 1 }, { "tune2", 36.0 }, { "fineTune2", 15.0 }, { "level2", -15.0 },
+            return { { "waveShape1", sine }, { "tune1", 12.0 }, { "waveShape2", sine }, { "tune2", 36.0 }, { "fineTune2", 15.0 }, { "level2", -15.0 },
                      { "ampAttack", 0.001 }, { "ampDecay", 1.3 }, { "ampSustain", 0.0 }, { "ampRelease", 1.0 },
-                     { "reverbOn", true }, { "reverbSize", 0.5 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.22 }, { "masterLevel", -5.0 } };
+                     { "reverbOn", true }, { "reverbSize", 0.5 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.22 }, { "masterLevel", -13.0 } };
 
         // keys (default): soft electric-piano-like tone
-        return { { "waveShape1", 1 }, { "waveShape2", 2 }, { "tune2", 12.0 }, { "level2", -12.0 },
+        return { { "waveShape1", sine }, { "waveShape2", square }, { "tune2", 12.0 }, { "level2", -12.0 },
                  { "filterType", 1 }, { "filterFreq", 104.0 }, { "filterResonance", 5.0 },
                  { "ampAttack", 0.004 }, { "ampDecay", 1.2 }, { "ampSustain", 35.0 }, { "ampRelease", 0.35 },
                  { "masterLevel", -12.5 } };

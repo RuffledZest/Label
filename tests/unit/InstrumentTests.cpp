@@ -71,7 +71,7 @@ TEST_CASE ("instrument tracks, MIDI notes and synth settings survive save and re
     CHECK (t["kind"].toString() == "instrument");
     REQUIRE (t["plugins"].size() == 1);
     CHECK (t["plugins"][0]["type"].toString() == "4osc");
-    CHECK (t["plugins"][0]["state"].toString().contains ("waveShape1=\"4\"")); // the bass preset's saw
+    CHECK (t["plugins"][0]["state"].toString().contains ("waveShape1=\"3\"")); // the bass preset's saw
 
     const auto& clip = t["clips"][0];
     CHECK (clip["kind"].toString() == "midi");
