@@ -125,6 +125,17 @@ check("a song that was moved says so", await waitFor(() => app.evaluate(`documen
 await fileMenu();
 check("...and leaves the list", await waitFor(async () => (await menu()).length > 0 && !(await menu()).some((i) => i.text === "Rain")), (await menu()).map((i) => i.text).join(" | "));
 await key("Escape", "Escape", 27);
+
+// A new version: the next number, with the one before as it was saved.
+await save("Tide");
+await app.send({ type: "track.add", kind: "audio" });
+await fileMenu();
+await choose("Save New Version");
+check("Save New Version goes on in the next number, saved", await waitFor(async () => (await state()).name === "Tide 2" && !(await state()).dirty), (await state()).name);
+const tracksIn = (name) => (fs.readFileSync(path.join(folder, `${name}.label`, "project.json"), "utf8").match(/"kind": *"audio"/g) ?? []).length;
+check("...the song before is as it was last saved", tracksIn("Tide") === 0 && tracksIn("Tide 2") === 1, `${tracksIn("Tide")} ${tracksIn("Tide 2")}`);
+const again = await app.send({ type: "project.saveVersion" });
+check("...and the next one is 3", again.ok && (await state()).name === "Tide 3", (await state()).name);
 fs.renameSync(folder, `${folder}-away`);
 await app.send({ type: "project.new", discardChanges: true });
 await fileMenu();

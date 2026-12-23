@@ -24,6 +24,7 @@ export const keyCommands = [
   { id: "open", group: "Song", label: "Open a song", keys: ["Ctrl+O"] },
   { id: "save", group: "Song", label: "Save", keys: ["Ctrl+S"] },
   { id: "saveAs", group: "Song", label: "Save as", keys: ["Ctrl+Shift+S"] },
+  { id: "saveVersion", group: "Song", label: "Save a new version (the one before stays as it was)", keys: ["Ctrl+Alt+S"] },
   { id: "importAudio", group: "Song", label: "Import audio, MIDI, UST or USTX", keys: ["Ctrl+I"] },
   { id: "exportSong", group: "Song", label: "Export", keys: ["Ctrl+E"] },
   { id: "undo", group: "Song", label: "Undo", keys: ["Ctrl+Z"], repeats: true },

@@ -48,6 +48,8 @@
   the current track's instrument and effects in the order the sound passes them, their controls
   and presets on each card. Drag a title to reorder (Alt: copy), drop an effect in from the
   browser, click a title to fold its card.
+- **Save New Version** (Ctrl+Alt+S): keeps the song as it was last saved and goes on in the next
+  number, "My Song 2".
 - **A browser in the window** (B, or the button at the left of the transport bar): files,
   instruments and effects in a panel on the left. Go through your folders (Music, Documents,
   Desktop, Downloads and any you add), hear an audio file by choosing it, and drag it onto the

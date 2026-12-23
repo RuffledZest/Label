@@ -68,6 +68,7 @@ export function useActions(deps: Deps) {
       },
       save: () => run({ type: "project.save" }),
       saveAs: () => run({ type: "project.saveAs" }),
+      saveVersion: () => run({ type: "project.saveVersion" }),
       importAudio: () => run({ type: "project.import" }),
       audioSettings: () => d().openAudioSettings(),
       exportSong: () => d().openExport(),

@@ -38,6 +38,7 @@ export const shortcuts: Readonly<Record<string, string>> = {
   "New song": "新規ソング",
   "Open a song": "ソングを開く",
   "Save as": "別名で保存",
+  "Save a new version (the one before stays as it was)": "新しいバージョンを保存 (前のバージョンはそのまま残ります)",
   "Import audio, MIDI, UST or USTX": "オーディオ、MIDI、UST、USTXを読み込む",
   "Export": "書き出し",
   "Undo history": "操作の履歴",

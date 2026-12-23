@@ -390,7 +390,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
     const run: Record<AppCommandId, () => void> = {
       togglePlay: actions.togglePlay, goToStart: actions.goToStart, record: actions.record, captureMidi: actions.captureMidi,
       toggleLoop: actions.toggleLoop, toggleMetronome: actions.toggleMetronome, musicalTyping: actions.musicalTyping, tapTempo: actions.tapTempo,
-      newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, importAudio: actions.importAudio,
+      newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, saveVersion: actions.saveVersion, importAudio: actions.importAudio,
       exportSong: actions.exportSong, undo: actions.undo, redo: actions.redo, history: actions.history, audioSettings: actions.audioSettings,
       selectAll: actions.selectAll, deselect: () => ref.current.setSelection([]), split: actions.split, cut: actions.cut, copy: actions.copy,
       paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, repeatClips: actions.repeatClips, zoomToFit: () => requestZoom("fit"),

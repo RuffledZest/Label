@@ -63,6 +63,10 @@ public:
     juce::Result save();
     juce::Result saveAs (const juce::File& newBundle);
 
+    /** Where a new version of a saved song goes: beside it, numbered after it ("Song" -> "Song 2",
+        "Song 2" -> "Song 3"), past the numbers that are taken. */
+    static juce::File nextVersionOf (const juce::File& bundle);
+
     /** Writes the song as it is now, audio included, to a new bundle that isn't this song's (a
         template); the song stays where it is, unsaved changes and all. Fails if it exists. */
     juce::Result saveAsTemplate (const juce::File& templateBundle);

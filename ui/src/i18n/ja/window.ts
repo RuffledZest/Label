@@ -33,6 +33,7 @@ export const window: Readonly<Record<string, string>> = {
   "New from Template…": "テンプレートから新規作成…",
   "Open Song…": "ソングを開く…",
   "Save As…": "別名で保存…",
+  "Save New Version": "新しいバージョンを保存",
   "Save as Template…": "テンプレートとして保存…",
   "Import…": "読み込み…",
   "Export…": "書き出し…",

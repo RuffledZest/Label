@@ -1519,7 +1519,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // While a freeze renders, undo could change the sound it is rendering, and Save As would move
     // the song away from the file it is writing.
-    if (freezing.has_value() && (type == "edit.undo" || type == "edit.redo" || type == "project.saveAs"))
+    if (freezing.has_value() && (type == "edit.undo" || type == "edit.redo" || type == "project.saveAs" || type == "project.saveVersion"))
         return reply (fail ("Wait for the freeze to finish."));
 
     if (auto* locked = frozenTargetOf (type, c))
@@ -1692,7 +1692,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // While a stem render or a bounce has tracks muted or faders bypassed for a while, a save would
     // keep them so.
-    if ((type == "project.save" || type == "project.saveAs") && exporter.isRenderingStems())
+    if ((type == "project.save" || type == "project.saveAs" || type == "project.saveVersion") && exporter.isRenderingStems())
         return reply (fail ("Wait for the export or bounce to finish, then save."));
 
     if (type == "project.save")
@@ -1709,14 +1709,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
-    if (type == "project.saveAs")
+    // A new version: the song as it is now under the next number, which stays open. The one before is
+    // left as it was last saved. An untitled song has no version yet, so it gets a name first.
+    if (type == "project.saveAs" || type == "project.saveVersion")
     {
-        if (! c["path"].isString() || ! juce::File::isAbsolutePath (c["path"].toString()))
+        const auto version = type == "project.saveVersion";
+        if (version ? project->isUntitled() : ! c["path"].isString() || ! juce::File::isAbsolutePath (c["path"].toString()))
             return chooseAndSaveAs (std::move (reply));
 
         const auto before = project->getBundle();
         const auto wasUntitled = project->isUntitled();
-        if (auto result = project->saveAs (juce::File (c["path"].toString())); result.failed())
+        if (auto result = project->saveAs (version ? Project::nextVersionOf (before) : juce::File (c["path"].toString())); result.failed())
             return reply (fail (result.getErrorMessage()));
 
         chatFollowsSaveAs (before, wasUntitled);
