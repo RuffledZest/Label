@@ -18,7 +18,9 @@ const press = async ([x, y], button = "left", clickCount = 1) => {
 const byText = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)}))`;
 const click = async (js) => {
   if (!(await waitFor(() => app.evaluate(`!!(${js})`), 3000))) throw new Error(`Nothing to click: ${js}`);
-  const b = await box(js);
+  // Where it has come to rest: a new key adds buttons to the toolbar, which moves the rest along.
+  let b = await box(js);
+  for (let was = null; JSON.stringify(b) !== JSON.stringify(was); b = await box(js)) (was = b), await sleep(100);
   await press([b.left + b.width / 2, b.top + b.height / 2]);
 };
 const choose = (text) => click(byText("[role^=menuitem]", text));
