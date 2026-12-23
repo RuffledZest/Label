@@ -2,6 +2,8 @@ import { useMemo, useRef } from "react";
 import { send } from "../bridge/client";
 import type { Command, ProjectState } from "../bridge/protocol";
 import { transport } from "./transport";
+import { tapTempo } from "./tapTempo";
+import { tempoSegments } from "../arrange/time";
 import { addMarkerAtPlayhead } from "../arrange/MarkerLane";
 import { markerFrom } from "../arrange/markers";
 
@@ -14,7 +16,7 @@ type Deps = {
   setSelection: (ids: string[]) => void;
   report: (reply: { ok: boolean; error?: string; warnings?: string[] }) => void;
   /** New/Open go through the unsaved-changes check. */
-  switchSong: (command: SwitchCommand) => void;
+  switchSong: (command: SwitchCommand) => Promise<void>;
   openAudioSettings: () => void;
   openExport: () => void;
   toggleMixer: () => void;
@@ -52,6 +54,17 @@ export function useActions(deps: Deps) {
       startFromTemplate: (id: string) => d().switchSong({ type: "project.new", template: id }),
       saveAsTemplate: () => d().openSaveTemplate(),
       open: () => d().switchSong({ type: "project.open" }),
+      openRecent: (path: string) => d().switchSong({ type: "project.open", path }),
+      /** Sets the tempo at the playhead (as the tempo box does) from taps in time with the music. */
+      tapTempo: () => {
+        const p = d().project;
+        if (!p) return;
+        const segments = tempoSegments({ bpm: p.bpm, timeSignature: p.timeSignature, tempos: p.tempos, meters: p.timeSignatures });
+        const now = transport.positionNow();
+        const index = Math.max(0, segments.filter((s) => s.time <= now + 1e-9).length - 1);
+        const { bpm, secondsPerBeat } = segments[index];
+        tapTempo((bpm * secondsPerBeat) / 60, (tapped) => run({ type: "tempo.set", bpm: tapped, index }));
+      },
       save: () => run({ type: "project.save" }),
       saveAs: () => run({ type: "project.saveAs" }),
       importAudio: () => run({ type: "project.import" }),

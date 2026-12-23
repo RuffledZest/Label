@@ -17,6 +17,7 @@ export const keyCommands = [
   { id: "captureMidi", group: "Playing and recording", label: "Capture MIDI (what you just played becomes a clip)", keys: ["Shift+R"] },
   { id: "toggleLoop", group: "Playing and recording", label: "Loop on or off", keys: ["L"] },
   { id: "toggleMetronome", group: "Playing and recording", label: "Metronome on or off", keys: ["K"] },
+  { id: "tapTempo", group: "Playing and recording", label: "Tap the tempo, in time with the music", keys: ["T"] },
   { id: "musicalTyping", group: "Playing and recording", label: "Musical typing", keys: ["Ctrl+K"] },
   // Song
   { id: "newSong", group: "Song", label: "New song", keys: ["Ctrl+N"] },

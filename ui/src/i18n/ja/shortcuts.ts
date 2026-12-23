@@ -29,6 +29,7 @@ export const shortcuts: Readonly<Record<string, string>> = {
   "Capture MIDI (what you just played becomes a clip)": "MIDIキャプチャ (直前の演奏をクリップにする)",
   "Loop on or off": "ループのオン/オフ",
   "Metronome on or off": "メトロノームのオン/オフ",
+  "Tap the tempo, in time with the music": "音楽に合わせてテンポをタップ",
   "Musical typing": "キーボードで演奏",
   "While musical typing is on: octave, velocity, sustain (A–K play notes)": "キーボードで演奏中: オクターブ、ベロシティ、サスティン (A～Kで音を鳴らす)",
 
