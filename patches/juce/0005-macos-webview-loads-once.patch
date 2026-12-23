@@ -1,0 +1,14 @@
+--- a/modules/juce_gui_extra/native/juce_WebBrowserComponent_mac.mm
++++ b/modules/juce_gui_extra/native/juce_WebBrowserComponent_mac.mm
+@@ -969,7 +969,10 @@
+ 
+         if (browser.isShowing())
+         {
+-            browser.reloadLastURL();
++            // The page loads whether or not it can be seen: load it again only to replace the blank one.
++            if (browser.blankPageShown)
++                browser.reloadLastURL();
++
+             handleAsyncUpdate();
+         }
+         else
