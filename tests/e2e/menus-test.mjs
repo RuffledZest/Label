@@ -179,7 +179,7 @@ await choose("Remove Range");
 check("Remove Range removes it", await waitFor(async () => !(await state()).range));
 await rightClick(secondBar, ruler.top + ruler.height - 6);
 await choose("End the Song Here");
-check("End the Song Here moves its end", await waitFor(async () => !(await state()).endAuto && Math.abs((await state()).end - 2.7) < 0.3), String((await state()).end));
+check("End the Song Here moves its end", await waitFor(async () => !(await state()).endAuto && Math.abs((await state()).end - 2.7) <= halfStep), String((await state()).end));
 await rightClick(secondBar, ruler.top + ruler.height - 6);
 await choose("End After the Last Clip");
 check("...and End After the Last Clip puts it back", await waitFor(async () => (await state()).endAuto));
