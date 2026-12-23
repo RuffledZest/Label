@@ -4,7 +4,12 @@
 #include <map>
 #include <mutex>
 
-#if ! JUCE_WINDOWS
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+#else
  #include <cerrno>
  #include <signal.h>
  #include <sys/wait.h>
@@ -56,7 +61,28 @@ namespace
     (#66). Shared with the thread that collects a crashed helper, which can outlive it. */
 struct HelperPid
 {
-    /** Collects the process if it has ended. True once it's collected (or there's none). */
+    ~HelperPid()
+    {
+       #if JUCE_WINDOWS
+        if (process != nullptr)
+            CloseHandle (process);
+       #endif
+    }
+
+    /** The helper has answered, so it runs now, and this id is its own. */
+    void set (int newPid)
+    {
+        const std::scoped_lock sl (lock);
+        pid = newPid;
+
+       #if JUCE_WINDOWS
+        if (process == nullptr && pid > 0)
+            process = OpenProcess (SYNCHRONIZE, FALSE, (DWORD) pid);
+       #endif
+    }
+
+    /** Whether the process has ended; on macOS and Linux it's collected then (also true if there's
+        none). */
     bool collectIfEnded()
     {
        #if ! JUCE_WINDOWS
@@ -75,7 +101,8 @@ struct HelperPid
 
         return pid <= 0;
        #else
-        return true;
+        const std::scoped_lock sl (lock);
+        return process != nullptr && WaitForSingleObject (process, 0) == WAIT_OBJECT_0;
        #endif
     }
 
@@ -115,6 +142,9 @@ struct HelperPid
 
     std::mutex lock;
     int pid = 0;
+   #if JUCE_WINDOWS
+    HANDLE process = nullptr;
+   #endif
 };
 
 class HelperProcess final : private juce::ChildProcessCoordinator
@@ -238,6 +268,8 @@ public:
     juce::ValueTree request (juce::ValueTree message, int timeoutMs = requestTimeoutMs,
                              const std::function<bool()>& giveUp = {})
     {
+        noticeIfEnded();  // writing to one that has ended would wait for it to connect again
+
         if (died.load())
             return {};
 
@@ -289,13 +321,13 @@ public:
 
     bool hasDied() const noexcept               { return died.load(); }
 
-    /** On macOS and Linux the pipe doesn't break when the helper ends, so ask the system. */
+    /** Asks the system whether the helper has ended. The pipe tells late or never: on Windows JUCE
+        first waits for the helper to connect again, for as long as the silence it allows; on macOS
+        and Linux the pipe doesn't break at all. */
     void noticeIfEnded()
     {
-       #if ! JUCE_WINDOWS
         if (! died.load() && processId() > 0 && child->collectIfEnded())
             handleConnectionLost();
-       #endif
     }
 
     Shared& sharedBlock() const noexcept        { return *shared; }
@@ -323,8 +355,7 @@ private:
         if (! answer.isValid())
             return false;
 
-        const std::scoped_lock sl (child->lock);
-        child->pid = (int) answer[ids::pid];
+        child->set ((int) answer[ids::pid]);
         return true;
     }
 
@@ -525,6 +556,9 @@ IsolatedPlugin::~IsolatedPlugin()
 {
     stopTimer();
     forAudio.store (nullptr);
+
+    if (helper != nullptr)
+        helper->noticeIfEnded();
 
     if (helper != nullptr && ! helper->hasDied())
         helper.reset(); // a live one says goodbye at once

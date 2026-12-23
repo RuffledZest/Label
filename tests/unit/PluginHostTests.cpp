@@ -391,7 +391,7 @@ TEST_CASE ("a plugin that is quiet for a while, on a busy PC, isn't taken for a 
 
     // A real crash is still told at once, not after the long silence.
     plugin->crashForTesting();
-    CHECK (waitFor ([&] { return plugin->hasCrashed(); }, 15000));
+    CHECK (waitFor ([&] { return plugin->hasCrashed(); }, 20000)); // a debug helper takes ~5 s to end
 }
 
 #if ! JUCE_WINDOWS
