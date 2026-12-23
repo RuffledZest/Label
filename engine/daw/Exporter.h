@@ -54,7 +54,8 @@ public:
         /** Stems of these tracks and buses only (empty: all that get one). */
         std::set<te::EditItemID> onlyTracks;
         /** One file for each of these parts of the song, numbered in order, into the destination
-            folder: the full mix, exactly from start to end (seconds). Not with stems or a track. */
+            folder: the full mix, exactly from start to end (seconds). The song is rendered once and
+            cut, so what rings over a cut goes on in the next file. Not with stems or a track. */
         struct Part
         {
             juce::String name;
@@ -134,6 +135,18 @@ private:
     std::vector<te::Plugin::Ptr> bypassed;
     void restoreBypassed();
     std::vector<Written> written;
+
+    /** Parts: the whole song is rendered into this file, then cut into these. */
+    struct Cut
+    {
+        juce::String name;
+        juce::Range<double> range;
+        juce::File file;
+    };
+    std::vector<Cut> cuts;
+    std::unique_ptr<juce::TemporaryFile> wholeMix;
+    Settings settings;
+    te::RenderSpecification finalSpec; // the format to cut them in
 
     std::thread analysis;
     std::atomic<bool> analysing { false }, abortAnalysis { false };

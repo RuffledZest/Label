@@ -355,6 +355,39 @@ TEST_CASE ("sections: a file from each marker to the next, numbered; stems of th
     CHECK (verse.getNumSamples() == doctest::Approx (rate).epsilon (0.001));
     CHECK (verse.getMagnitude (0, 0, verse.getNumSamples()) > 0.3f); // the low tone goes on through it
 
+    // Played one after the other they are the song: what rings over a cut goes on in the next file.
+    auto* track = te::getAudioTracks (edit)[0];
+    instruments::appendUserPlugin (*track, effects::create (edit, "delay"));
+    Exporter::Settings whole;
+    whole.bitDepth = 32;
+    const auto mix = readAudio (exportAndWait (exporter, edit, whole, temp.dir.getChildFile ("mix.wav")));
+    exportAndWait (exporter, edit, s, temp.dir.getChildFile ("Echoes"));
+    REQUIRE (exporter.files().size() == 3);
+    int at = 0;
+    float worst = 0;
+    for (const auto& f : exporter.files())
+    {
+        const auto part = readAudio (f.file);
+        for (int i = 0; i < part.getNumSamples() && at < mix.getNumSamples(); ++i, ++at)
+            worst = juce::jmax (worst, std::abs (part.getSample (0, i) - mix.getSample (0, at)));
+    }
+    CHECK (std::abs (at - mix.getNumSamples()) <= 1);
+    CHECK (worst < 0.001f);
+
+    // A loudness target sets each on its own; FLAC as asked.
+    auto loud = s;
+    loud.format = "flac";
+    loud.bitDepth = 24;
+    loud.loudnessTarget = -20.0;
+    loud.parts = { { "One", { 0.0, 1.5 } }, { "Two", { 1.5, 3.0 } } };
+    exportAndWait (exporter, edit, loud, temp.dir.getChildFile ("Loud"));
+    REQUIRE (exporter.files().size() == 2);
+    for (const auto& f : exporter.files())
+    {
+        CHECK (f.file.hasFileExtension ("flac"));
+        CHECK ((double) f.integratedLufs == doctest::Approx (-20.0).epsilon (0.02));
+    }
+
     // One of the two stems.
     Exporter::Settings one;
     one.stems = true;

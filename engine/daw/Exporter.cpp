@@ -60,6 +60,65 @@ namespace
         tracksMutedForStems = std::move (tracks);
     }
 
+    /** Writes one part of a rendered mix as a file of its own, in the export's format: turned to the
+        loudness target by its own loudness, and dithered, as Tracktion does for a whole song. */
+    bool cutPart (te::Engine& engine, juce::AudioFormatReader& mix, juce::Range<double> range, const juce::File& file,
+                  const Exporter::Settings& s, const te::RenderSpecification& spec, const std::atomic<bool>& abort)
+    {
+        const auto sampleAt = [&] (double seconds) { return juce::jlimit<juce::int64> (0, mix.lengthInSamples, juce::roundToInt64 (seconds * mix.sampleRate)); };
+        const auto start = sampleAt (range.getStart()), end = sampleAt (range.getEnd());
+        const auto channels = (int) mix.numChannels;
+        constexpr int blockSize = 16384;
+        juce::AudioBuffer<float> buffer (channels, blockSize);
+
+        const auto eachBlock = [&] (auto&& use)
+        {
+            for (auto pos = start; pos < end; pos += blockSize)
+            {
+                const auto count = (int) juce::jmin<juce::int64> (blockSize, end - pos);
+                if (abort || ! mix.read (&buffer, 0, count, pos, true, true) || ! use (count))
+                    return false;
+            }
+            return true;
+        };
+
+        auto gain = 1.0f;
+        if (s.loudnessTarget.has_value())
+        {
+            te::LoudnessMeter meter;
+            meter.prepare (mix.sampleRate, channels, blockSize);
+            if (! eachBlock ([&] (int count) { meter.process (buffer.getArrayOfReadPointers(), channels, count); return true; }))
+                return false;
+
+            meter.flush();
+            if (const auto r = meter.getReadings(); r.integratedValid) // silent, or too short to measure: left as it is
+                gain = juce::Decibels::decibelsToGain (juce::jmin ((float) *s.loudnessTarget - r.integratedLufs,
+                                                                   (float) s.truePeakCeilingDb - r.truePeakDb));
+        }
+
+        auto& formats = engine.getAudioFileFormatManager();
+        auto* format = s.format == "mp3" ? formats.getLameFormat() : s.format == "flac" ? formats.getFlacFormat() : formats.getWavFormat();
+        if (format == nullptr)
+            return false;
+
+        te::AudioFileWriter writer (te::AudioFile (engine, file), format, channels, mix.sampleRate, spec.bitDepth, {}, spec.quality);
+        if (! writer.isOpen())
+            return false;
+
+        std::vector<te::Ditherer> ditherers ((size_t) channels);
+        for (auto& d : ditherers)
+            d.reset (spec.bitDepth);
+
+        return eachBlock ([&] (int count)
+        {
+            buffer.applyGain (0, count, gain);
+            if (spec.dither)
+                for (int c = 0; c < channels; ++c)
+                    ditherers[(size_t) c].process (buffer.getWritePointer (c), count);
+            return writer.appendBuffer (buffer, count);
+        });
+    }
+
     /** Loudness results from te::analyseAudioFile: under "levels" (or at the top level). */
     juce::var levelsOf (const juce::var& analysis)
     {
@@ -226,6 +285,8 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     written.clear();
     jobNames.clear();
     mutesBefore.clear();
+    cuts.clear();
+    settings = s;
 
     const auto fail = [this] (const juce::String& message)
     {
@@ -280,20 +341,33 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
             return fail ("Couldn't create the folder " + destination.getFullPathName());
 
         int number = 0;
+        juce::Range<double> whole;
         for (const auto& part : s.parts)
         {
-            auto spec = base;
-            spec.time = timesOf (part.range);
             const auto name = juce::String (++number).paddedLeft ('0', 2) + " " + part.name;
-            spec.destination = destination.getNonexistentChildFile (juce::File::createLegalFileName (name).trim(), extension, false);
-
-            auto job = te::createRenderJob (e, spec);
-            if (! job.has_value())
-                return fail ("Couldn't export " + part.name + ": " + te::validateRenderSpecification (e, spec).getErrorMessage());
-
-            jobNames.push_back (name);
-            jobs.push_back (std::move (*job));
+            cuts.push_back ({ name, part.range, destination.getNonexistentChildFile (juce::File::createLegalFileName (name).trim(), extension, false) });
+            whole = whole.getUnionWith (part.range);
         }
+
+        // One render from the start of the song, cut afterwards (analyse): rendered one by one, a
+        // reverb or a held note that crosses a marker would be missing from the next file.
+        finalSpec = base;
+        wholeMix = std::make_unique<juce::TemporaryFile> (".wav");
+
+        auto spec = base;
+        spec.format = te::RenderFormat::wav;
+        spec.bitDepth = 32;
+        spec.quality = 0;
+        spec.dither = spec.normaliseByLUFS = spec.limitTruePeak = false;
+        spec.time = timesOf ({ 0.0, whole.getEnd() });
+        spec.destination = wholeMix->getFile();
+
+        auto job = te::createRenderJob (e, spec);
+        if (! job.has_value())
+            return fail ("Couldn't export: " + te::validateRenderSpecification (e, spec).getErrorMessage());
+
+        jobNames.push_back ({});
+        jobs.push_back (std::move (*job));
     }
     else if (s.stems)
     {
@@ -527,6 +601,7 @@ void Exporter::finishRendering()
         if (cancelled || error.isNotEmpty())
         {
             written.clear();
+            wholeMix.reset();
             return doneCallback (juce::Result::fail (cancelled ? juce::String ("The export was cancelled.") : error), {});
         }
 
@@ -548,6 +623,32 @@ void Exporter::analyse()
 
     analysis = std::thread ([this, files, &engine, alive = alive]() mutable
     {
+        juce::String failed;
+
+        if (! cuts.empty())
+        {
+            files.clear();
+            std::unique_ptr<juce::AudioFormatReader> mix (te::AudioFileUtils::createReaderFor (engine, wholeMix->getFile()));
+
+            for (const auto& cut : cuts)
+            {
+                files.push_back ({ cut.name, cut.file, {}, {}, {}, {} });
+                if (mix == nullptr || ! cutPart (engine, *mix, cut.range, cut.file, settings, finalSpec, abortAnalysis))
+                {
+                    failed = cut.name;
+                    break;
+                }
+            }
+
+            // Stopped or failed on the way: no half set of files.
+            if (failed.isNotEmpty())
+            {
+                for (const auto& f : files)
+                    f.file.deleteFile();
+                files.clear();
+            }
+        }
+
         te::AudioAnalysisOptions options;
         options.spectrum = options.envelope = options.stereo = options.spectrogram = false;
         options.shouldAbort = [this] { return abortAnalysis.load(); };
@@ -567,7 +668,7 @@ void Exporter::analyse()
             }
         }
 
-        juce::MessageManager::callAsync ([this, files, alive]
+        juce::MessageManager::callAsync ([this, files, failed, alive]
         {
             if (! *alive)
                 return;
@@ -576,8 +677,12 @@ void Exporter::analyse()
                 analysis.join();
 
             analysing = false;
+            wholeMix.reset();
             const auto cancelled = abortAnalysis.load();
             written = cancelled ? std::vector<Written>() : files;
+
+            if (failed.isNotEmpty() && ! cancelled)
+                return doneCallback (juce::Result::fail ("Couldn't write " + failed + "."), {});
 
             if (progressCallback && ! cancelled)
                 progressCallback (1.0f);
