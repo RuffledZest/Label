@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
 import { t } from "./i18n/i18n";
 import { useLanguage } from "./i18n/useLanguage";
@@ -397,7 +397,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
     // What each keyboard command does (the keys are in keys/keymap.ts, the user's changes on top).
     const run: Record<AppCommandId, () => void> = {
       togglePlay: actions.togglePlay, goToStart: actions.goToStart, record: actions.record, captureMidi: actions.captureMidi,
-      toggleLoop: actions.toggleLoop, toggleMetronome: actions.toggleMetronome, musicalTyping: actions.musicalTyping,
+      toggleLoop: actions.toggleLoop, toggleMetronome: actions.toggleMetronome, musicalTyping: actions.musicalTyping, tapTempo: actions.tapTempo,
       newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, importAudio: actions.importAudio,
       exportSong: actions.exportSong, undo: actions.undo, redo: actions.redo, history: actions.history, audioSettings: actions.audioSettings,
       selectAll: actions.selectAll, deselect: () => ref.current.setSelection([]), split: actions.split, cut: actions.cut, copy: actions.copy,

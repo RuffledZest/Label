@@ -4,6 +4,8 @@ import { t } from "../i18n/i18n";
 import type { Gesture, PluginState, TrackState } from "../bridge/protocol";
 import { DrumPads } from "../drums/DrumPads";
 import { useMidiControl } from "./midiControl";
+import { SamplerPanel } from "../sampler/SamplerPanel";
+import { fromSlider, toSlider } from "./skew";
 
 /**
  * Any effect's controls: its sidechain key, if it has one, and one slider per parameter, so
@@ -24,11 +26,13 @@ export function EffectControls({ plugin, tracks, onNotice }: {
     setLocal((l) => ({ ...l, [param]: value }));
     send({ type: "plugin.setParam", id: plugin.id, param, value, gesture });
   };
+  const trackId = tracks.find((track) => track.plugins.some((p) => p.id === plugin.id))?.id;
   const nameOf = (id: string) => tracks.find((track) => track.id === id)?.name ?? t("Track");
 
   return (
     <>
-      {plugin.pads && <DrumPads plugin={plugin} pads={plugin.pads} trackId={tracks.find((track) => track.plugins.some((p) => p.id === plugin.id))?.id} onNotice={onNotice} />}
+      {plugin.pads && <DrumPads plugin={plugin} pads={plugin.pads} trackId={trackId} onNotice={onNotice} />}
+      {plugin.sound && <SamplerPanel plugin={plugin} sound={plugin.sound} trackId={trackId} onNotice={onNotice} />}
       {plugin.key != null && (
         <label className="effect-key">
           <span>{t("Key")}</span>
@@ -57,13 +61,14 @@ export function EffectControls({ plugin, tracks, onNotice }: {
               <ParamSlider
                 midiKey={`${plugin.id}/${p.id}`}
                 name={`${plugin.name}: ${p.name}`}
-                min={p.min}
-                max={p.max}
-                step={(p.max - p.min) / 1000 || 0.001}
-                value={value}
+                min={0}
+                max={1}
+                step={0.001}
+                value={toSlider(p, value)}
+                aria-valuetext={local[p.id] === undefined ? p.text : formatNumber(value)}
                 onPointerDown={() => setParam(p.id, value, "start")}
-                onChange={(e) => setParam(p.id, Number(e.target.value), "update")}
-                onPointerUp={(e) => setParam(p.id, Number((e.target as HTMLInputElement).value), "end")}
+                onChange={(e) => setParam(p.id, fromSlider(p, Number(e.target.value)), "update")}
+                onPointerUp={() => setParam(p.id, local[p.id] ?? p.value, "end")}
               />
               <span className="effect-param-value">{local[p.id] === undefined ? p.text : formatNumber(value)}</span>
             </label>

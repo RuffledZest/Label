@@ -1,25 +1,43 @@
 #include "daw/DrumFiles.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 
 namespace label::drumfiles
 {
 
 namespace
 {
-    /** Runs `change` on each pad with a file and writes the pads back. */
-    juce::Result forEachFile (juce::ValueTree state, const std::function<juce::Result (drums::PadSettings&)>& change)
+    /** Runs `change` on the path of each file a kit's pads or a sampler use, and writes them back. */
+    juce::Result forEachFile (juce::ValueTree state, const std::function<juce::Result (juce::String&)>& change)
     {
+        if (state.hasProperty (Sampler::soundProperty))
+        {
+            auto sound = sampler::settingsFrom (state[Sampler::soundProperty].toString());
+            if (sound.file.isEmpty())
+                return juce::Result::ok();
+
+            const auto result = change (sound.file);
+            if (result.wasOk())
+                state.setProperty (Sampler::soundProperty, sampler::toProperty (sound), nullptr);
+            return result;
+        }
+
         auto pads = drums::padsFrom (state[DrumSampler::padsProperty].toString());
 
         for (auto& pad : pads)
             if (pad.file.isNotEmpty())
-                if (auto result = change (pad); result.failed())
+                if (auto result = change (pad.file); result.failed())
                     return result;
 
         if (const auto text = drums::toProperty (pads); text.isNotEmpty())
             state.setProperty (DrumSampler::padsProperty, text, nullptr);
 
         return juce::Result::ok();
+    }
+
+    juce::File fileAt (const juce::String& path, const juce::File& base)
+    {
+        return juce::File::isAbsolutePath (path) ? juce::File (path) : base.getChildFile (path);
     }
 
     /** `file` in `folder` under its own name, or a numbered one if another file has it. */
@@ -73,9 +91,9 @@ SavedSamples::~SavedSamples()
 
 juce::Result SavedSamples::collect (juce::ValueTree state, const juce::File& bundle)
 {
-    return forEachFile (state, [&] (drums::PadSettings& pad)
+    return forEachFile (state, [&] (juce::String& path)
     {
-        const auto file = drums::fileOf (pad, bundle);
+        const auto file = fileAt (path, bundle);
         auto name = file.getFileName();
 
         // A missing one gets a path here too: its own ("audio/x.wav") could be another sound in
@@ -92,7 +110,7 @@ juce::Result SavedSamples::collect (juce::ValueTree state, const juce::File& bun
             name = "missing " + name;
         }
 
-        pad.file = folder.getFileName() + "/" + name;
+        path = folder.getFileName() + "/" + name;
         return juce::Result::ok();
     });
 }
@@ -118,17 +136,16 @@ void SavedSamples::keep()
 
 juce::Result adopt (juce::ValueTree state, const juce::File& base, const juce::File& bundle)
 {
-    return forEachFile (state, [&] (drums::PadSettings& pad)
+    return forEachFile (state, [&] (juce::String& path)
     {
-        const auto file = drums::fileOf (pad, base);
+        const auto file = fileAt (path, base);
         if (! file.existsAsFile())
             return juce::Result::ok();
 
-        const auto path = bringIn (file, bundle);
+        path = bringIn (file, bundle);
         if (path.isEmpty())
             return juce::Result::fail ("Couldn't copy " + file.getFileName() + " into the song.");
 
-        pad.file = path;
         return juce::Result::ok();
     });
 }
