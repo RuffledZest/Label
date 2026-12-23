@@ -17,6 +17,8 @@ set(LABEL_ENGINE_SOURCES
     daw/Browser.cpp
     daw/Channel.cpp
     daw/ClipEdits.cpp
+    daw/ClipJoin.cpp
+    daw/ClipLoop.cpp
     daw/ClipStretch.cpp
     daw/ClipTempo.cpp
     daw/DrumFiles.cpp

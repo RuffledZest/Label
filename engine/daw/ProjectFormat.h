@@ -111,6 +111,11 @@
          Optional since 16: a track's, folder's or the master's "midiControls": [{ target (and
          bus, or plugin and param, as a lane's), channel, controller }] (daw/MidiControl; absent =
          none). Older builds only leave them out.
+     17  A clip that repeats (daw/ClipLoop): "loop": { start, length, phase }, the part of its
+         content that goes round and how far into it the clip starts, in beats for MIDI clips and
+         audio that follows the tempo, else in seconds at the clip's speed (absent = plays once).
+         Its "offset" is the phase in seconds. The bump keeps older builds, which would play the
+         first pass and then silence, from opening newer songs.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -121,7 +126,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 16;
+constexpr int currentVersion = 17;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */

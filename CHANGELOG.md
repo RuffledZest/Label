@@ -10,7 +10,13 @@
   record as automation in Touch, Latch and Write.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
+- **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
+- **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
+  were split. A held note the split had cut in two is whole again.
 - **Rename a clip**: right-click it → Rename.
+- **Repeat a clip**: drag the top of its end to the right and it plays again and again; or Ctrl+L to
+  repeat up to the next clip. Edit the notes once and every repeat changes. Separate Repeats makes
+  each a clip of its own. Songs with such a clip need this version of Label to open.
 - **A drum kit**: + Track → Instrument: Drums (or Instruments in the browser) adds a track whose
   notes play sixteen drums: kick on C2 (note 36), snare on D2, hi-hats on F♯2, G♯2 and A♯2, then
   claps, toms and cymbals up to note 51, as on most drum machines and keyboards. Hits ring to their
@@ -42,10 +48,19 @@
   Desktop, Downloads and any you add), hear an audio file by choosing it, and drag it onto the
   song, or press Enter to add it at the playhead. Instruments and effects, Label's own and your
   plugins, are listed by maker with a search; drag an effect onto a track to add it there.
+- **Split without selecting**: S with no clip selected splits every clip under the playhead. Splitting
+  several clips is one undo step now.
+- **Tracks named after what's on them**: an audio track still called Audio 1 takes the name of the
+  first file put on it. A track you named keeps its name.
 - **The toolbars fit the window**: at its first size the window cut off the Save button, and
   narrower ones hid Import, Assistant and Mixer too. The transport bar now closes up, then shows
   those buttons as icons, down to the narrowest window. Tune All and Flatten Drift in the pitch
   view are no longer cut off either.
+- **The song's key in the piano roll**: choose it in the editor's bar (the pitch view uses the
+  same one). Rows outside the key are dark and its root is tinted. With Keep in key, new notes
+  land in it, and dragging or the arrow keys move notes along it, so a chord stays one of the key's.
+- **Other tracks' notes behind yours**: Other notes in the piano roll's bar shows what the song's
+  other clips play at the same time, in their tracks' colours. Drum kits are left out.
 - **Zooming the piano roll stays where you point**: Ctrl+scroll keeps the beat under the pointer in
   place. Recording from the top now restarts the loudness reading, as playing from the top does.
 - **Correct the pitch of a recording**: Edit Pitch… in an audio clip's menu finds the notes sung

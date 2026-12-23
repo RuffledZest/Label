@@ -1,4 +1,5 @@
 #include "daw/Takes.h"
+#include "daw/ClipLoop.h"
 #include "daw/ClipStretch.h"
 #include "daw/ClipTempo.h"
 #include "daw/PlainAudio.h"
@@ -573,6 +574,11 @@ juce::String addRecording (te::AudioTrack& track, te::WaveAudioClip& recorded, j
         if (overlaps (f.start, f.end))
             folders.push_back (f);
 
+    // A take plays once: a clip that repeats becomes its repeats first.
+    for (auto* clip : juce::Array<te::Clip*> (track.getClips()))
+        if (clip != &recorded && cliploop::loops (*clip) && overlaps (clip->getPosition().getStart().inSeconds(), clip->getPosition().getEnd().inSeconds()))
+            cliploop::separate (*clip, um);
+
     std::vector<te::WaveAudioClip*> clips;
     for (auto* clip : track.getClips())
         if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && wave != &recorded && folderIdOf (*wave).isEmpty())
@@ -600,17 +606,23 @@ juce::String addRecording (te::AudioTrack& track, te::WaveAudioClip& recorded, j
 
     // Clips the recording overlaps become takes, playing where they did.
     std::stable_sort (clips.begin(), clips.end(), [] (auto* a, auto* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
-    std::vector<Take> existing;
+    std::vector<Take> existing, muted;
 
     for (auto* clip : clips)
     {
         const auto p = clip->getPosition();
         const auto quality = clipstretch::qualityOf (*clip);
-        existing.push_back ({ 0, clip->getName(), clip->getSourceFileReference().getFile(),
+        (clip->isMuted() ? muted : existing).push_back ({ 0, clip->getName(), clip->getSourceFileReference().getFile(),
                               p.getStart().inSeconds(), p.getEnd().inSeconds(), p.getOffset().inSeconds(), clip->getGainDB(),
                               juce::jlimit (clipstretch::minSpeed, clipstretch::maxSpeed, cliptempo::speedOf (*clip)), clipstretch::pitchOf (*clip),
                               quality == clipstretch::Quality::best ? juce::String() : clipstretch::nameOf (quality) });
     }
+
+    // A muted clip is kept as a take that doesn't play.
+    const auto comp = f.comp;
+    (void) addTakes (f, std::move (muted));
+    f.comp = comp;
+    normalise (f);
 
     (void) addTakes (f, std::move (existing));
     (void) addTakes (f, std::move (fresh));

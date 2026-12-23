@@ -15,6 +15,8 @@
 #include "daw/Browser.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipJoin.h"
+#include "daw/ClipLoop.h"
 #include "daw/ClipStretch.h"
 #include "daw/TempoDetection.h"
 #include "daw/Transients.h"
@@ -601,7 +603,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
         "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.paste", "clip.cut",
-        "clip.delete", "clip.duplicate",
+        "clip.delete", "clip.duplicate", "clip.setMuted", "clip.join", "clip.loop", "clip.unloop",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
         "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam",
@@ -671,6 +673,10 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         if (auto* ids = c["ids"].getArray())
             for (const auto& clipId : *ids)
                 named.add (trackOfClip (clipId));
+
+        if (auto* loops = c["loops"].getArray())
+            for (const auto& loop : *loops)
+                named.add (trackOfClip (loop["id"]));
 
         if (auto* moves = c["moves"].getArray())
         {
@@ -3947,6 +3953,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Couldn't paste the clip."));
         }
 
+        sungClipsPlayOnce();
         pasteNext = at + clipboardLength;
         pasteMarker = playhead;
         return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
@@ -4009,6 +4016,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             for (auto& [track, r] : rippled)
                 ripple::shift (*track, r.from, r.by, moved, &undo());
 
+            sungClipsPlayOnce();
             return reply (ok());
         }
 
@@ -4127,8 +4135,83 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
     }
 
-    // Take folders: moved, trimmed and split as one, like a clip.
-    if (type == "clip.move" || type == "clip.trim" || type == "clip.split")
+    // One clip or several, on any tracks, cut at one time as one undo step. Those the time isn't
+    // inside stay whole.
+    if (type == "clip.split")
+    {
+        const auto time = number (c["time"], 0.0);
+        const auto at = tracktion::TimePosition::fromSeconds (time);
+        const auto* named = c["ids"].getArray();
+        const auto asked = named != nullptr ? *named : juce::Array<juce::var> { c["id"] };
+
+        std::vector<te::Clip*> clips;
+        std::vector<std::pair<takes::Folder, te::AudioTrack*>> folders;
+        bool found = false;
+
+        for (const auto& id : asked)
+        {
+            te::AudioTrack* owner = nullptr;
+
+            if (auto* clip = findClip (id))
+            {
+                found = true;
+                const auto range = clip->getPosition().time;
+                if (range.contains (at) && at != range.getStart() && std::find (clips.begin(), clips.end(), clip) == clips.end())
+                    clips.push_back (clip);
+            }
+            else if (auto folder = takes::findFolder (edit, id.toString(), &owner))
+            {
+                found = true;
+                if (time > folder->start + 0.01 && time < folder->end - 0.01)
+                    folders.push_back ({ *folder, owner });
+            }
+        }
+
+        if (! found)
+            return reply (fail ("That clip no longer exists."));
+
+        if (clips.empty() && folders.empty())
+            return reply (fail ("Place the playhead inside the clip to split it."));
+
+        beginEdit (clips.size() + folders.size() > 1 ? "Split Clips" : "Split Clip");
+        juce::Array<juce::var> ids;
+
+        for (auto& [folder, owner] : folders)
+        {
+            auto right = takes::trimmed (folder, time, folder.end);
+            right.id = takes::newId (edit);
+            takes::store (*owner, takes::trimmed (folder, folder.start, time), &undo());
+            takes::store (*owner, right, &undo());
+            ids.add (right.id);
+        }
+
+        for (auto* clip : clips)
+        {
+            auto* track = dynamic_cast<te::ClipTrack*> (clip->getTrack());
+            auto* newClip = track != nullptr ? track->splitClip (*clip, at) : nullptr;
+            if (newClip == nullptr)
+                continue;
+
+            // The cut has no fade of its own on either side (the left keeps its fade-in, the
+            // right its fade-out).
+            auto* left = dynamic_cast<te::AudioClipBase*> (clip);
+            auto* right = dynamic_cast<te::AudioClipBase*> (newClip);
+            if (left != nullptr && right != nullptr)
+                clipedits::afterSplit (*left, *right, &undo());
+            cliploop::tidy (*clip);
+            cliploop::tidy (*newClip);
+
+            ids.add (idOf (*newClip));
+        }
+
+        if (ids.isEmpty())
+            return reply (fail ("Couldn't split the clip."));
+
+        return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
+    }
+
+    // Take folders: moved and trimmed as one, like a clip.
+    if (type == "clip.move" || type == "clip.trim")
     {
         te::AudioTrack* owner = nullptr;
 
@@ -4159,19 +4242,96 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
                 return reply (ok());
             }
-
-            const auto at = number (c["time"], 0.0);
-
-            if (at <= folder->start + 0.01 || at >= folder->end - 0.01)
-                return reply (fail ("Place the playhead inside the clip to split it."));
-
-            beginEdit ("Split Clip");
-            auto right = takes::trimmed (*folder, at, folder->end);
-            right.id = takes::newId (edit);
-            takes::store (*owner, takes::trimmed (*folder, folder->start, at), &undo());
-            takes::store (*owner, right, &undo());
-            return reply (ok ({ { "id", right.id } }));
         }
+    }
+
+    if (type == "clip.loop" || type == "clip.unloop")
+    {
+        // loop: { loops: [{ id, length }] }: each repeats up to that length. unloop: { ids, separate? }:
+        // each plays once, or every repeat becomes a clip of its own.
+        if (type == "clip.loop")
+        {
+            std::vector<std::pair<te::Clip*, double>> loops;
+            if (auto* asked = c["loops"].getArray())
+                for (const auto& one : *asked)
+                {
+                    auto* clip = findClip (one["id"]);
+                    if (clip == nullptr)
+                        return reply (fail (takes::findFolder (edit, one["id"].toString()).has_value()
+                                                ? "Take folders can't repeat. Flatten them first (in the Takes editor)." : "That clip no longer exists."));
+                    const auto length = number (one["length"], 0.0);
+                    if (! (length >= 0.01 && length < 1.0e6))
+                        return reply (fail ("Say how long the clip repeats for (length, in seconds)."));
+                    if (const auto problem = cliploop::problemWith (*clip); problem.isNotEmpty())
+                        return reply (fail (problem));
+                    if (length / clip->getPosition().getLength().inSeconds() > 5000)
+                        return reply (fail (clip->getName() + " is too short to repeat that often."));
+                    loops.push_back ({ clip, length });
+                }
+            if (loops.empty())
+                return reply (fail ("That clip no longer exists."));
+
+            beginEdit (loops.size() > 1 ? "Repeat Clips" : "Repeat Clip");
+            for (auto& [clip, length] : loops)
+            {
+                const auto place = clip->getPosition().time;
+                cliploop::loopTo (*clip, place.getStart() + tracktion::TimeDuration::fromSeconds (length));
+                if (auto* track = dynamic_cast<te::AudioTrack*> (clip->getTrack()); track != nullptr && ripple::isOn (edit))
+                    ripple::shift (*track, place.getEnd().inSeconds(), (clip->getPosition().getEnd() - place.getEnd()).inSeconds(), { idOf (*clip) }, &undo());
+            }
+            return reply (ok());
+        }
+
+        const auto clips = clipsIn (c);
+        if (clips.isEmpty())
+            return reply (fail ("That clip no longer exists."));
+
+        const auto apart = (bool) c["separate"];
+        beginEdit (apart ? "Separate Repeats" : "Stop Repeating");
+        juce::Array<juce::var> ids;
+        for (auto* clip : clips)
+        {
+            if (apart)
+            {
+                for (auto* piece : cliploop::separate (*clip, &undo()))
+                    ids.add (idOf (*piece));
+                continue;
+            }
+
+            const auto oldEnd = clip->getPosition().getEnd().inSeconds();
+            cliploop::stop (*clip);
+            ids.add (idOf (*clip));
+            if (auto* track = dynamic_cast<te::AudioTrack*> (clip->getTrack()); track != nullptr && ripple::isOn (edit))
+                ripple::shift (*track, oldEnd, clip->getPosition().getEnd().inSeconds() - oldEnd, { idOf (*clip) }, &undo());
+        }
+        return reply (ok ({ { "ids", ids } }));
+    }
+
+    if (type == "clip.setMuted" || type == "clip.join")
+    {
+        const auto clips = clipsIn (c);
+
+        if (! foldersIn (c).isEmpty())
+            return reply (fail (type == "clip.join" ? "Take folders can't be joined. Flatten them first (in the Takes editor)."
+                                                    : "Take folders can't be muted. Mute the track, or choose no take in the Takes editor."));
+        if (clips.isEmpty())
+            return reply (fail ("That clip no longer exists."));
+
+        if (type == "clip.setMuted")
+        {
+            const auto on = (bool) c["on"];
+            beginEdit (juce::String (on ? "Mute Clip" : "Unmute Clip") + (clips.size() > 1 ? "s" : ""));
+            for (auto* clip : clips)
+                clipedits::setMuted (*clip, on, &undo());
+            return reply (ok());
+        }
+
+        if (const auto problem = clipjoin::problemWith (clips); problem.isNotEmpty())
+            return reply (fail (problem)); // before the undo step: a refused join leaves none
+
+        beginEdit ("Join Clips");
+        auto* joined = clipjoin::join (clips, &undo());
+        return reply (joined != nullptr ? ok ({ { "id", idOf (*joined) } }) : fail ("Couldn't join the clips."));
     }
 
     if (type == "clip.rename")
@@ -4259,6 +4419,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (clip == nullptr)
             return reply (fail ("That clip no longer exists."));
 
+        // These change which part of its content a clip plays, or how fast: once, not in a loop.
+        static const std::set<juce::String> onceOnly { "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.reverse", "clip.setPitchEdits" };
+        if (cliploop::loops (*clip) && onceOnly.contains (type))
+            return reply (fail (clip->getName() + " repeats. Choose Stop Repeating or Separate Repeats in its menu first."));
+
         if (type == "clip.setNotes")
         {
             auto* midi = dynamic_cast<te::MidiClip*> (clip);
@@ -4293,7 +4458,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 }
             }
 
-            if (const auto length = number (c["length"], 0.0); length > 0.0)
+            // One that repeats keeps its length: its pass doesn't grow with a note after it.
+            if (const auto length = number (c["length"], 0.0); length > 0.0 && ! cliploop::loops (*midi))
             {
                 const auto position = midi->getPosition();
                 midi->setPosition ({ { position.getStart(), tracktion::TimeDuration::fromSeconds (length) }, position.getOffset() });
@@ -4754,6 +4920,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                     clip->moveTo (*target);
 
             clip->setStart (seconds (c["start"]), false, true);
+            sungClipsPlayOnce();
 
             if (ripple::isOn (edit) && from != nullptr && clip->getTrack() == from)
                 ripple::shift (*from, oldStart, clip->getPosition().getStart().inSeconds() - oldStart, { idOf (*clip) }, &undo());
@@ -4765,44 +4932,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             const auto start = seconds (c["start"]);
             const auto length = tracktion::TimeDuration::fromSeconds (juce::jmax (0.01, number (c["length"], 0.01)));
-            const auto offset = tracktion::TimeDuration::fromSeconds (juce::jmax (0.0, number (c["offset"], 0.0)));
+            // Going back past its pass's start, a clip that repeats goes round to the end of it.
+            const auto offset = juce::jlimit (-1.0e6, 1.0e6, number (c["offset"], 0.0));
             const auto oldEnd = clip->getPosition().getEnd().inSeconds();
 
             beginEdit ((bool) c["slip"] ? "Slip Clip" : "Trim Clip");
-            clip->setPosition ({ { start, start + length }, offset });
+            cliploop::place (*clip, { start, start + length }, offset);
 
             // Ripple: what follows moves by as much as the end did.
             if (auto* track = dynamic_cast<te::AudioTrack*> (clip->getTrack()); track != nullptr && ripple::isOn (edit))
                 ripple::shift (*track, oldEnd, clip->getPosition().getEnd().inSeconds() - oldEnd, { idOf (*clip) }, &undo());
 
             return reply (ok());
-        }
-
-        if (type == "clip.split")
-        {
-            const auto at = seconds (c["time"]);
-
-            if (! clip->getPosition().time.contains (at) || at == clip->getPosition().getStart())
-                return reply (fail ("Place the playhead inside the clip to split it."));
-
-            if (auto* track = dynamic_cast<te::ClipTrack*> (clip->getTrack()))
-            {
-                beginEdit ("Split Clip");
-
-                if (auto* newClip = track->splitClip (*clip, at))
-                {
-                    // The cut has no fade of its own on either side (the left keeps its fade-in,
-                    // the right its fade-out).
-                    auto* left = dynamic_cast<te::AudioClipBase*> (clip);
-                    auto* right = dynamic_cast<te::AudioClipBase*> (newClip);
-                    if (left != nullptr && right != nullptr)
-                        clipedits::afterSplit (*left, *right, &undo());
-
-                    return reply (ok ({ { "id", idOf (*newClip) } }));
-                }
-            }
-
-            return reply (fail ("Couldn't split the clip."));
         }
     }
 
@@ -6240,7 +6381,11 @@ juce::var Session::describeTrack (te::Track& listed)
                                          { "start", pos.getStart().inSeconds() },
                                          { "length", pos.getLength().inSeconds() },
                                          { "offset", pos.getOffset().inSeconds() },
+                                         { "muted", midi->isMuted() },
                                          { "notes", notes } });
+
+            if (const auto loop = cliploop::loopOf (*midi))
+                description.getDynamicObject()->setProperty ("loop", object ({ { "start", loop->start }, { "length", loop->length }, { "phase", loop->phase } }));
 
             // Controller lanes (CCs, pitch bend), when the clip has any.
             if (const auto lanes = controllers::toJson (*midi); ! lanes.isVoid())
@@ -6299,14 +6444,20 @@ juce::var Session::describeTrack (te::Track& listed)
         bool peaksReady = false;
         const auto peakKey = peaks.request (wave->getSourceFileReference().getFile(), project->getCacheFolder(), peaksReady);
 
+        juce::var pass; // of a clip that repeats, in seconds at the clip's own speed
+        if (cliploop::loops (*wave))
+            pass = object ({ { "start", wave->getLoopStart().inSeconds() }, { "length", wave->getLoopLength().inSeconds() }, { "phase", pos.getOffset().inSeconds() } });
+
         clips.add (object ({ { "id", idOf (*wave) },
                              { "kind", "audio" },
+                             { "loop", pass },
                              { "name", wave->getName() },
                              { "start", pos.getStart().inSeconds() },
                              { "length", pos.getLength().inSeconds() },
                              { "offset", pos.getOffset().inSeconds() },
                              { "sourceLength", wave->getSourceLength().inSeconds() },
                              { "gainDb", wave->getGainDB() },
+                             { "muted", wave->isMuted() },
                              { "fadeIn", fades.in },
                              { "fadeOut", fades.out },
                              { "fadeInCurve", clipedits::nameOf (fades.inCurve) },
@@ -7252,6 +7403,16 @@ void Session::findPitch (const juce::File& fileIn, std::function<void (const aud
 double Session::normalizeTargetDb() const
 {
     return juce::jlimit (-60.0, 0.0, daw.getSettings().getDoubleValue ("normalizeDb", clipedits::defaultNormalizeDb));
+}
+
+void Session::sungClipsPlayOnce()
+{
+    // A voice sings a clip's notes once: one that repeats, put on a vocal track, becomes its repeats.
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+        if (vocals::isVocal (*track))
+            for (auto* clip : juce::Array<te::Clip*> (track->getClips()))
+                if (cliploop::loops (*clip))
+                    cliploop::separate (*clip, &undo());
 }
 
 void Session::syncClipEdits()

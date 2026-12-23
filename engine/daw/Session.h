@@ -437,6 +437,7 @@ private:
     /** Applies the behaviour to every audio clip outside take folders (what Tracktion plays
         follows the user's fades). Cheap when nothing changed. */
     void syncClipEdits();
+    void sungClipsPlayOnce();
     /** Quantize on input: a grid name from midiinput::grids() ("off" by default). */
     juce::String midiQuantise() const;
     /** Connects the MIDI inputs to exactly the armed tracks and the current one (if it follows). */

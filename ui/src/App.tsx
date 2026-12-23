@@ -401,7 +401,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, importAudio: actions.importAudio,
       exportSong: actions.exportSong, undo: actions.undo, redo: actions.redo, history: actions.history, audioSettings: actions.audioSettings,
       selectAll: actions.selectAll, deselect: () => ref.current.setSelection([]), split: actions.split, cut: actions.cut, copy: actions.copy,
-      paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, zoomToFit: () => requestZoom("fit"),
+      paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, repeatClips: actions.repeatClips, zoomToFit: () => requestZoom("fit"),
       addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
       toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
     };

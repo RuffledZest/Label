@@ -1,4 +1,5 @@
 #include "daw/MidiTakes.h"
+#include "daw/ClipLoop.h"
 
 #include "daw/Vocals.h"
 
@@ -55,21 +56,6 @@ namespace
         }
 
         return juce::var (n);
-    }
-
-    /** Every controller event (CCs, pitch bend, aftertouch, program changes, ...: what Label
-        shows and what it doesn't) as Tracktion keeps it, flat: [beat, type, value, metadata, ...]. */
-    juce::var eventsOf (const te::MidiList& sequence)
-    {
-        juce::Array<juce::var> flat;
-        for (auto* e : sequence.getControllerEvents())
-        {
-            flat.add (e->getBeatPosition().inBeats());
-            flat.add (e->getType());
-            flat.add (e->getControllerValue());
-            flat.add (e->getMetadata());
-        }
-        return flat;
     }
 
     /** Removes every child of this type from the note list, first one first. Tracktion finds a
@@ -179,7 +165,7 @@ namespace
                 const auto oldTakes = count (*old);
                 const auto index = k < oldTakes ? k : current (*old);
                 te::MidiList kept;
-                const te::MidiList* sequence = &old->getSequence();
+                const te::MidiList* sequence = &old->getSequenceLooped(); // with its repeats, if any
                 juce::var oldCurves = vocal ? curvesOf (*old) : juce::var();
                 if (oldTakes > 1 && index != current (*old))
                 {
@@ -194,7 +180,7 @@ namespace
 
                 for (auto* note : sequence->getNotes())
                 {
-                    const auto span = note->getEditTimeRange (*old).getIntersectionWith (heard);
+                    const auto span = cliploop::loopedNoteTime (*note, *old).getIntersectionWith (heard);
                     if (span.getLength().inSeconds() < 0.005)
                         continue;
                     const auto start = beatOf (span.getStart()) - origin;
@@ -207,7 +193,7 @@ namespace
                 std::map<std::pair<int, int>, std::pair<double, int>> inEffect; // (type, metadata) -> (time, value)
                 for (auto* e : sequence->getControllerEvents())
                 {
-                    const auto time = e->getEditTime (*old);
+                    const auto time = cliploop::loopedEventTime (*e, *old);
                     if (time < heard.getStart())
                     {
                         const auto key = std::make_pair (e->getType(), e->getMetadata());
@@ -325,6 +311,8 @@ namespace
 
         for (auto* old : under)
             track->deleteRegionOfClip (old, range, nullptr);
+        for (auto* clip : track->getClips())
+            cliploop::tidy (*clip); // what is left of one that repeats
 
         return result;
     }
@@ -373,6 +361,35 @@ Summary summaryOf (const te::MidiClip& clip)
     return { countIn (takes), currentIn (takes) };
 }
 
+juce::var eventsOf (const te::MidiList& sequence)
+{
+    juce::Array<juce::var> flat;
+    for (auto* e : sequence.getControllerEvents())
+    {
+        flat.add (e->getBeatPosition().inBeats());
+        flat.add (e->getType());
+        flat.add (e->getControllerValue());
+        flat.add (e->getMetadata());
+    }
+    return flat;
+}
+
+void setEvents (te::MidiList& sequence, const juce::var& events, juce::UndoManager* um)
+{
+    // Every controller event goes (shown in a lane or not), then the new ones come,
+    // added to the list's state directly: Tracktion's addControllerEvent looks each new event up
+    // among all of them to return it, which nobody here needs.
+    removeAll (sequence, te::IDs::CONTROL, um);
+
+    if (auto* flat = events.getArray())
+        for (int i = 0; i + 3 < flat->size(); i += 4)
+            sequence.state.addChild (te::MidiControllerEvent::createControllerEvent (
+                                         tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number ((*flat)[i], 0.0))),
+                                         (int) number ((*flat)[i + 1], 0.0), (int) number ((*flat)[i + 2], 0.0),
+                                         (int) number ((*flat)[i + 3], 0.0)),
+                                     -1, um);
+}
+
 juce::var contentOf (const te::MidiList& sequence, bool vocal)
 {
     juce::Array<juce::var> notes;
@@ -407,18 +424,7 @@ void setContent (te::MidiList& sequence, const juce::var& content, juce::UndoMan
             vocals::setSoundEdits (*note, vocal::readSoundEdits (n), um);
         }
 
-    // Every controller event goes (shown in a lane or not), then the take's come back as they were,
-    // added to the list's state directly: Tracktion's addControllerEvent looks each new event up
-    // among all of them to return it, which nobody here needs.
-    removeAll (sequence, te::IDs::CONTROL, um);
-
-    if (auto* flat = content["events"].getArray())
-        for (int i = 0; i + 3 < flat->size(); i += 4)
-            sequence.state.addChild (te::MidiControllerEvent::createControllerEvent (
-                                         tracktion::BeatPosition::fromBeats (juce::jmax (0.0, number ((*flat)[i], 0.0))),
-                                         (int) number ((*flat)[i + 1], 0.0), (int) number ((*flat)[i + 2], 0.0),
-                                         (int) number ((*flat)[i + 3], 0.0)),
-                                     -1, um);
+    setEvents (sequence, content["events"], um);
 }
 
 juce::Array<juce::var> contentsOf (const te::MidiClip& clip)
