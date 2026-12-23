@@ -55,7 +55,10 @@ export type Command =
       mp3Kbps?: number;
       /** stems: a file per track and bus; folderStems: a file per folder (its tracks together),
           per track outside folders, and per bus. */
-      what?: "song" | "range" | "stems" | "folderStems"; loudness?: number; truePeak?: number }
+      what?: "song" | "range" | "stems" | "folderStems"; loudness?: number; truePeak?: number;
+      /** Only measures how loud the song or range comes out as mixed (files, without a path): nothing
+          is written, and the format, bit depth and loudness don't count. */
+      measure?: boolean }
   | { type: "project.cancelExport" }
   /** Shows a file in Explorer. */
   | { type: "app.reveal"; path: string }

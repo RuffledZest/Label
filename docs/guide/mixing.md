@@ -101,6 +101,10 @@ turns red above -1 dBTP, the headroom streaming services ask for.
 - With 32 or more outputs open, loudness isn't measured: choose an output pair in
   **Audio Settings…** (Ctrl+,).
 
+To measure the whole song at once, press **Measure Loudness** in the Export window (Ctrl+E). It
+renders the song, or the range, without saving a file, and says how loud it is, how high its peaks
+go and what streaming services will do with it.
+
 ## Bounce a track in place
 
 Choose **Bounce in Place** in a track's colour-bar menu to render it to audio, which frees the

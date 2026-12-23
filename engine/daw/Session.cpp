@@ -1749,6 +1749,33 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (settings.stems && Exporter::stemTracks (edit).isEmpty())
             return reply (fail ("There's nothing to export: every track is empty or muted."));
 
+        // Only how loud it would come out: rendered to a file nobody keeps. 32-bit float, so peaks
+        // over 0 dB are measured rather than cut off.
+        if ((bool) c["measure"])
+        {
+            if (settings.stems)
+                return reply (fail ("Measure the song or the range: stems are measured as they are exported."));
+
+            settings.format = "wav";
+            settings.bitDepth = 32;
+            settings.loudnessTarget.reset();
+            const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                  .getChildFile ("Label loudness " + juce::Uuid().toString() + ".wav");
+            return startExport (settings, file, [reply, file] (const juce::var& result)
+            {
+                file.deleteFile();
+
+                if (auto* files = result["files"].getArray())
+                    for (auto& f : *files)
+                        f.getDynamicObject()->setProperty ("path", juce::String());
+
+                if (auto* o = result.getDynamicObject(); o != nullptr && o->hasProperty ("path"))
+                    o->setProperty ("path", juce::String());
+
+                reply (result);
+            });
+        }
+
         if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
             return startExport (settings, juce::File (c["path"].toString()), std::move (reply));
 
