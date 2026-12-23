@@ -630,7 +630,7 @@ public:
 
         host = std::make_unique<label::isolation::Host>();
 
-        if (! host->initialiseFromCommandLine (commandLine, label::isolation::commandLineId, 10000))
+        if (! host->initialiseFromCommandLine (commandLine, label::isolation::commandLineId, label::isolation::silenceTimeoutMs))
         {
             host.reset();
             quit(); // started by hand, not by Label

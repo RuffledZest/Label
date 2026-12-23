@@ -58,7 +58,7 @@ public:
         says that other settings changed. */
     void editForTesting (int parameter, float value);
 
-    /** Tests only: the helper's process id (0 on Windows, where helpers aren't collected). */
+    /** Tests only: the helper's process id (0 if it never answered). */
     int helperProcessId() const;
 
     /** The plugin's settings as of its last real change: one the user made in its own window
