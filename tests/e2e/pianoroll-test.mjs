@@ -119,6 +119,7 @@ check("Ctrl+scroll in the piano roll zooms about the pointer", gridBox !== null 
 
 // Escape closes (first clears selection, then closes).
 await key("Escape", "Escape", 27);
+await key("Escape", "Escape", 27);
 check("Escape closes the piano roll", (await rect(".piano-roll")) === null);
 
 // ---- The song's key, and other clips' notes ----------------------------------------------------------
