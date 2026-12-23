@@ -166,7 +166,7 @@ check("sections: a numbered file per section, the first exactly its length",
   cut.ok ? fs.readdirSync(sectionsDir).join() : cut.error);
 {
   const wait = (test) => app.evaluate(`new Promise((done) => { let n = 0; const t = setInterval(() => { if ((${test}) || ++n > 40) { clearInterval(t); done(!!(${test})); } }, 50); })`);
-  await app.evaluate(`document.activeElement?.blur(); window.dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE", ctrlKey: true, bubbles: true })); true`);
+  await app.evaluate(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE", ctrlKey: true, bubbles: true })); true`);
   await wait(`document.querySelector("dialog[open] select")`);
   const pick = (value) => app.evaluate(`(() => { const s = document.querySelector("dialog[open] select"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(value)}); s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
   await pick("sections");
