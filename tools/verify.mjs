@@ -72,9 +72,11 @@ const e2eFiles = changed.filter((f) => f.startsWith("tests/e2e/"));
 
 const aiSuites = ["ai-tools-test", "ai-panel-test", "ai-assistant-test", "ai-chat-test"];
 const map = [
+  [/engine\/daw\/RecentSongs|ui\/src\/state\/(tapTempo|recentSongs)|ui\/src\/transport\/TransportBar/, ["tap-recent-test"]],
   [/engine\/daw\/(Markers|Sections)|ui\/src\/arrange\/(MarkerLane|markers)/, ["markers-test", "sections-test", "arrange-done-test"]],
   [/engine\/daw\/Tempo|ui\/src\/arrange\/(TempoLane|MeterLane|Ruler)/, ["tempo-test", "meters-test", "markers-test"]],
   [/engine\/daw\/SongEnd|ui\/src\/arrange\/SongEnd/, ["song-end-test"]],
+  [/engine\/daw\/ClipLoop|ui\/src\/arrange\/(repeats|Clip|notes)/, ["repeat-test", "pianoroll-test"]],
   [/engine\/daw\/ClipEdits|ui\/src\/arrange\/(Clip|ClipAudioTools|fades|peaks)/, ["edit-test", "fades-test", "selection-test", "arrange-done-test", "follow-tempo-test", "stretch-test", "warp-test"]],
   [/engine\/daw\/ClipTempo/, ["follow-tempo-test", "stretch-test", "fades-test", "tempo-test"]],
   [/engine\/daw\/ClipStretch/, ["stretch-test", "follow-tempo-test", "fades-test"]],
@@ -83,6 +85,7 @@ const map = [
   [/engine\/daw\/(AudioPitch|PitchEdits|PitchRender)|ui\/src\/pitch\//, ["audio-pitch-test"]],
   [/ui\/src\/arrange\/(Range|Arrange|TrackHeader|layout|zoom|time)/, ["range-test", "selection-test", "ux-test"]],
   [/engine\/daw\/(TrackOrder|Folders)|ui\/src\/arrange\/(TrackHeader|trackOrder|Arrange)|ui\/src\/components\/Menu/, ["tracks-test", "folders-test"]],
+  [/engine\/daw\/ClipJoin/, ["clip-join-test", "edit-test"]],
   [/engine\/daw\/TrackCopy|ui\/src\/components\/(Menu|ContextMenu)|ui\/src\/arrange\/(RenameField|TrackHeader|Clip|ClipAudioTools|Arrange)\./, ["menus-test"]],
   [/ui\/src\/mixer/, ["folders-test"]],
   [/engine\/daw\/(Browser|FilePreview)|ui\/src\/browser/, ["browser-test"]],
@@ -96,6 +99,7 @@ const map = [
   [/engine\/daw\/(Sends|Effects|Sidechain)|engine\/dsp\/(Dynamics|Modulation)|ui\/src\/(mixer|effects)/, ["mixer-test", "sends-test", "effects-panel-test"]],
   [/engine\/daw\/Instruments|engine\/dsp/, ["sounds-test", "m2-beat-test"]],
   [/engine\/daw\/Instruments|engine\/daw\/DrumFiles|engine\/dsp\/Drum|ui\/src\/drums/, ["drums-test", "pads-test", "steps-test"]],
+  [/engine\/daw\/DrumFiles|engine\/dsp\/(Sample|Handover)|ui\/src\/(sampler|mixer\/(EffectControls|skew))/, ["sampler-test", "pads-test"]],
   [/engine\/daw\/(PluginLibrary|PluginWindows)|engine\/(isolation|clap)|ui\/src\/settings\/(PluginsDialog|pluginName)/, ["vst3-test", "plugin-editor-test"]],
   [/engine\/plugin|ui\/src\/plugin/, ["plugin-editor-test"]],
   [/engine\/daw\/(Exporter|MidiExport|Bounce|Freeze)|ui\/src\/settings\/(ExportDialog|loudness)/, ["export-test"]],
@@ -103,6 +107,7 @@ const map = [
     ["midi-input-test", "midi-capture-test", "midi-record-modes-test", "midi-takes-test", "midi-devices-test", "midi-activity-test", "midi-sustain-test"]],
   [/engine\/daw\/LatencyProbe/, ["midi-latency-test"]],
   [/ui\/src\/history/, ["history-test"]],
+  [/engine\/daw\/Midi(Control|Capture)|ui\/src\/mixer\/midiControl/, ["midi-control-test"]],
   [/ui\/src\/keys|ui\/src\/help\/shortcuts/, ["keys-test", "ux-test"]],
   [/engine\/daw\/Templates|ui\/src\/templates|ui\/src\/arrange\/EmptySong/, ["templates-test"]],
   [/engine\/daw\/MidiTakes|ui\/src\/arrange\/(ClipTakes|midiTakes)/, ["midi-takes-test"]],

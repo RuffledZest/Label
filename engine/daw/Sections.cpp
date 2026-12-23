@@ -1,4 +1,5 @@
 #include "daw/Sections.h"
+#include "daw/ClipLoop.h"
 
 #include "daw/Automation.h"
 #include "daw/ClipEdits.h"
@@ -72,9 +73,13 @@ namespace
             if (start < at - eps && end > at + eps)
                 if (auto* track = dynamic_cast<te::ClipTrack*> (clip->getTrack()))
                     if (auto* right = track->splitClip (*clip, tracktion::TimePosition::fromSeconds (t)))
+                    {
                         if (auto* l = dynamic_cast<te::AudioClipBase*> (clip))
                             if (auto* r = dynamic_cast<te::AudioClipBase*> (right))
                                 clipedits::afterSplit (*l, *r, &um);
+                        cliploop::tidy (*clip);
+                        cliploop::tidy (*right);
+                    }
         }
 
         for (auto* track : te::getAudioTracks (edit))

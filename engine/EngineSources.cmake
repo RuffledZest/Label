@@ -17,6 +17,8 @@ set(LABEL_ENGINE_SOURCES
     daw/Browser.cpp
     daw/Channel.cpp
     daw/ClipEdits.cpp
+    daw/ClipJoin.cpp
+    daw/ClipLoop.cpp
     daw/ClipStretch.cpp
     daw/ClipTempo.cpp
     daw/DrumFiles.cpp
@@ -48,6 +50,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Sidechain.cpp
     daw/SongEnd.cpp
     daw/SongKey.cpp
+    daw/MidiControl.cpp
     daw/Takes.cpp
     daw/Templates.cpp
     daw/TrackCopy.cpp
@@ -66,6 +69,8 @@ set(LABEL_ENGINE_SOURCES
     dsp/Limiter.cpp
     dsp/Modulation.cpp
     dsp/Loudness.cpp
+    dsp/SamplePlayer.cpp
+    dsp/Sampler.cpp
     isolation/IsolatedPlugin.cpp
     isolation/SharedMemory.cpp
     vocal/core/LiveTone.cpp

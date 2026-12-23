@@ -31,6 +31,7 @@ namespace label
 {
 
 class DrumSampler;
+class Sampler;
 
 /** The app's working state: the open project, its transport, autosave and
     recovery, and every command the UI can send. All on the message thread.
@@ -245,6 +246,34 @@ private:
         ParameterChange* change = nullptr;
     };
     std::vector<GroupFader> groupFaders;
+
+    /** A parameter a MIDI controller is moving now (daw/MidiControl): several knobs turned together
+        are one undo step, which ends when they rest. */
+    struct MidiMove
+    {
+        te::AutomatableParameter::Ptr param;
+        ParameterChange* change = nullptr;  // owned by the UndoManager while the gesture is open
+        bool writing = false;               // into its automation curve
+    };
+    std::vector<MidiMove> midiMoves;
+    juce::String learningKey;               // the parameter the next controller moved will move
+    void useControllers();
+    void moveByMidi (te::AutomatableParameter&, float value);
+    void endMidiMoves();
+    /** Runs something on the message thread, asked for from another one. */
+    struct Later final : juce::AsyncUpdater
+    {
+        std::function<void()> run;
+        ~Later() override { cancelPendingUpdate(); }
+        void handleAsyncUpdate() override { if (run) run(); }
+    };
+    struct After final : juce::Timer
+    {
+        std::function<void()> run;
+        void timerCallback() override { stopTimer(); if (run) run(); }
+    };
+    Later controllersMoved;
+    After controllersRest;
     /** The fader of a track, bus or folder (a VCA folder's VCA), or null. */
     te::AutomatableParameter* faderFor (const juce::var& id) const;
     /** mixer.moveFaders: the dragged fader goes where it's dragged, the others by as many dB. */
@@ -263,6 +292,9 @@ private:
     bool padCommand (DrumSampler&, const juce::String& type, const juce::var& command, Reply);
     /** Copies files into the song and puts them on the pads from `note` up (one undo step). */
     void loadPads (DrumSampler&, int note, const juce::Array<juce::File>&, Reply);
+    /** plugin.setSound and loadSound: the sampler's recording. False for any other command. */
+    bool soundCommand (Sampler&, const juce::String& type, const juce::var& command, Reply);
+    void loadSound (Sampler&, const juce::Array<juce::File>&, Reply);
 
     /** A/B compare per effect (mixing step 2b): the side not playing now, and which side plays.
         Kept for this song only, while it's open. */
@@ -409,6 +441,7 @@ private:
     /** Applies the behaviour to every audio clip outside take folders (what Tracktion plays
         follows the user's fades). Cheap when nothing changed. */
     void syncClipEdits();
+    void sungClipsPlayOnce();
     /** Quantize on input: a grid name from midiinput::grids() ("off" by default). */
     juce::String midiQuantise() const;
     /** Connects the MIDI inputs to exactly the armed tracks and the current one (if it follows). */

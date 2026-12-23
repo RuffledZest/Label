@@ -2,15 +2,18 @@
 #include "daw/Automation.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipLoop.h"
 #include "daw/ClipStretch.h"
 #include "daw/ClipTempo.h"
 #include "daw/Controllers.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 #include "daw/Ripple.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
+#include "daw/MidiControl.h"
 #include "daw/Instruments.h"
 #include "daw/PitchEdits.h"
 #include "daw/PlainAudio.h"
@@ -58,6 +61,24 @@ namespace
         return juce::File::isAbsolutePath (path) ? juce::File (path) : bundleDir.getChildFile (path);
     }
 
+    void writeLoop (juce::var& c, const te::Clip& clip)
+    {
+        if (const auto loop = cliploop::loopOf (clip))
+        {
+            auto o = object();
+            set (o, "start", loop->start);
+            set (o, "length", loop->length);
+            set (o, "phase", loop->phase);
+            set (c, "loop", o);
+        }
+    }
+
+    void readLoop (const juce::var& c, te::Clip& clip)
+    {
+        if (c["loop"].isObject())
+            cliploop::restore (clip, { number (c["loop"], "start", 0.0), number (c["loop"], "length", 0.0), number (c["loop"], "phase", 0.0) });
+    }
+
     juce::var writeAudioClip (te::WaveAudioClip& clip, const juce::File& bundleDir)
     {
         const auto position = clip.getPosition();
@@ -71,6 +92,8 @@ namespace
         set (c, "length", position.getLength().inSeconds());
         set (c, "offset", position.getOffset().inSeconds());
         set (c, "gainDb", clip.getGainDB());
+        if (clip.isMuted()) set (c, "mute", true);
+        writeLoop (c, clip);
 
         // Only what differs from the defaults, so plain clips stay short.
         const auto fades = clipedits::fadesOf (clip);
@@ -118,6 +141,8 @@ namespace
         set (c, "start", position.getStart().inSeconds());
         set (c, "length", position.getLength().inSeconds());
         set (c, "offset", position.getOffset().inSeconds());
+        if (clip.isMuted()) set (c, "mute", true);
+        writeLoop (c, clip);
 
         // Notes are in beats from the clip start, so they follow tempo changes.
         juce::Array<juce::var> notes;
@@ -220,6 +245,54 @@ namespace
         return p;
     }
 
+    /** Says which parameter an entry is about, by what it belongs to (see writeLanes). */
+    void nameParameter (juce::var& lane, te::AutomatableParameter& p, const juce::Array<te::Plugin*>& plugins)
+    {
+        auto* plugin = p.getPlugin();
+
+        if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (plugin))
+        {
+            set (lane, "target", &p == vp->panParam.get() ? "pan" : "volume");
+        }
+        else if (dynamic_cast<te::VCAPlugin*> (plugin) != nullptr) // a VCA folder's fader
+        {
+            set (lane, "target", "volume");
+        }
+        else if (dynamic_cast<ChannelInputPlugin*> (plugin) != nullptr)
+        {
+            set (lane, "target", "trim");
+        }
+        else if (auto* send = dynamic_cast<te::AuxSendPlugin*> (plugin))
+        {
+            set (lane, "target", "send");
+            set (lane, "bus", send->getBusNumber());
+        }
+        else
+        {
+            set (lane, "target", "plugin");
+            set (lane, "plugin", plugins.indexOf (plugin));
+            set (lane, "param", automation::savedIdOf (p));
+        }
+    }
+
+    /** What MIDI controllers move among these parameters: [{ target..., channel, controller }]. */
+    void writeControls (juce::var& owner, te::Edit& edit, const juce::Array<te::AutomatableParameter*>& params, const juce::Array<te::Plugin*>& plugins)
+    {
+        juce::Array<juce::var> controls;
+        for (const auto& link : midicontrol::linksOf (edit))
+            if (auto* p = automation::find (edit, link.key); p != nullptr && params.contains (p))
+            {
+                auto control = object();
+                nameParameter (control, *p, plugins);
+                set (control, "channel", link.channel);
+                set (control, "controller", link.controller);
+                controls.add (control);
+            }
+
+        if (! controls.isEmpty())
+            set (owner, "midiControls", controls);
+    }
+
     /** Lanes as saved: [{ target, bus | plugin + param, shown, points }]. Lanes name their parameter
         by what it belongs to (plugin ids change every time a song opens): target "volume", "pan",
         "send" (with its bus) or "plugin" (an index into the owner's "plugins", and the
@@ -242,32 +315,7 @@ namespace
         for (auto* p : lanes)
         {
             auto lane = object();
-            auto* plugin = p->getPlugin();
-
-            if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (plugin))
-            {
-                set (lane, "target", p == vp->panParam.get() ? "pan" : "volume");
-            }
-            else if (dynamic_cast<te::VCAPlugin*> (plugin) != nullptr) // a VCA folder's fader
-            {
-                set (lane, "target", "volume");
-            }
-            else if (dynamic_cast<ChannelInputPlugin*> (plugin) != nullptr)
-            {
-                set (lane, "target", "trim");
-            }
-            else if (auto* send = dynamic_cast<te::AuxSendPlugin*> (plugin))
-            {
-                set (lane, "target", "send");
-                set (lane, "bus", send->getBusNumber());
-            }
-            else
-            {
-                set (lane, "target", "plugin");
-                set (lane, "plugin", plugins.indexOf (plugin));
-                set (lane, "param", automation::savedIdOf (*p));
-            }
-
+            nameParameter (lane, *p, plugins);
             set (lane, "shown", shown.contains (automation::keyOf (*p)));
             set (lane, "points", automation::pointsOf (*p));
             described.add (lane);
@@ -305,6 +353,15 @@ namespace
         }
 
         return nullptr;
+    }
+
+    /** Restores what writeControls wrote. parameterOf: the parameter an entry names. */
+    void readControls (te::Edit& edit, const juce::var& owner, const std::function<te::AutomatableParameter* (const juce::var&)>& parameterOf)
+    {
+        if (auto* controls = owner["midiControls"].getArray())
+            for (const auto& control : *controls)
+                if (auto* param = parameterOf (control))
+                    midicontrol::link (edit, automation::keyOf (*param), std::make_pair ((int) number (control, "channel", 0.0), (int) number (control, "controller", -1.0)), nullptr);
     }
 
     /** A track's automation: { mode, lanes } (see writeLanes), or void when there is none. */
@@ -379,6 +436,7 @@ namespace
             set (t, "automation", a);
         }
 
+        writeControls (t, folder.edit, automation::folderParameters (folder), {});
         return t;
     }
 
@@ -495,6 +553,7 @@ namespace
 
         if (auto a = writeAutomation (track); a.isObject())
             set (t, "automation", a);
+        writeControls (t, track.edit, automation::parametersOf (track), instruments::userPlugins (track));
 
         // Frozen (optional since 11; absent = plays live): the file it plays and where.
         if (freeze::isFrozen (track))
@@ -616,6 +675,7 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
         set (master, "automation", a);
     }
 
+    writeControls (master, edit, automation::masterParameters (edit), masterPluginList);
     set (project, "master", master);
 
     juce::Array<juce::var> tracks;
@@ -790,6 +850,10 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 15)
         set (project, "version", 16);
 
+    // v16 -> v17: a clip may repeat ("loop"; absent = plays once, as before).
+    if ((int) project["version"] == 16)
+        set (project, "version", 17);
+
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
         return juce::Result::fail ("No migration from project format version " + project["version"].toString()
@@ -915,6 +979,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         }
     }
 
+    readControls (edit, project["master"], [&] (const juce::var& c) { return laneParameter (c, edit.getMasterVolumePlugin().get(), nullptr, loadedMasterPlugins); });
+
     if (auto* tracks = project["tracks"].getArray())
     {
         std::map<int, te::FolderTrack*> foldersRead; // by index in "tracks"
@@ -953,12 +1019,18 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
                 folders::setCollapsed (*folder, flag (t, "collapsed", false));
 
+                const auto parameterOf = [&] (const juce::var& lane)
+                {
+                    return folders::isVca (*folder) ? (lane["target"].toString() == "volume" ? folders::faderOf (*folder) : nullptr)
+                                                    : laneParameter (lane, folders::volumeOf (*folder), nullptr, {});
+                };
+                readControls (edit, t, parameterOf);
+
                 if (auto* lanes = t["automation"]["lanes"].getArray())
                 {
                     for (const auto& lane : *lanes)
                     {
-                        auto* param = folders::isVca (*folder) ? (lane["target"].toString() == "volume" ? folders::faderOf (*folder) : nullptr)
-                                                               : laneParameter (lane, folders::volumeOf (*folder), nullptr, {});
+                        auto* param = parameterOf (lane);
                         if (param != nullptr)
                         {
                             automation::setPoints (*param, lane["points"], nullptr);
@@ -1063,6 +1135,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                             for (const auto& pad : drums->pads())
                                 if (pad.file.isNotEmpty() && ! drums::fileOf (pad, bundleDir).existsAsFile())
                                     warnings.add ("The sound of " + pad.name + " on " + t["name"].toString() + " is missing: " + pad.file);
+                        if (auto* sampler = dynamic_cast<Sampler*> (plugin.get()))
+                            if (const auto sound = sampler->sound(); sound.file.isNotEmpty() && ! sampler::fileOf (sound, bundleDir).existsAsFile())
+                                warnings.add ("The sound of the sampler on " + t["name"].toString() + " is missing: " + sound.file);
 
                         // Its key is set once every track exists (the saved state's id is stale).
                         // Removed rather than set to none: setSidechainSourceID ({}) writes "0"
@@ -1118,6 +1193,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
             }
 
             readAutomation (*track, t["automation"], loadedPlugins);
+            readControls (edit, t, [&] (const juce::var& c) { return laneParameter (c, track->getVolumePlugin(), track.get(), loadedPlugins); });
 
             if (auto* clips = t["clips"].getArray(); clips != nullptr && kind != "bus")
             {
@@ -1132,6 +1208,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         if (auto clip = track->insertMIDIClip (c["name"].toString(), { start, start + length }, nullptr))
                         {
                             clip->setOffset (offset);
+                            if (flag (c, "mute", false))
+                                clipedits::setMuted (*clip, true, nullptr);
 
                             if (auto* notes = c["notes"].getArray())
                             {
@@ -1183,6 +1261,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                                     warnings.addIfNotAlreadyThere ("The voice for clip " + c["name"].toString() + " on " + t["name"].toString()
                                                                    + " isn't at " + path + " any more. Choose it again from the clip.");
                             }
+
+                            readLoop (c, *clip);
                         }
 
                         continue;
@@ -1201,6 +1281,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         playAsRecorded (*clip, { start, start + length }, offset);
                         clip->getSourceFileReference().setToFile (source, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
                         clip->setGainDB ((float) number (c, "gainDb", 0.0));
+                        if (flag (c, "mute", false))
+                            clipedits::setMuted (*clip, true, nullptr);
 
                         clipedits::Fades fades;
                         fades.in = number (c, "fadeIn", 0.0);
@@ -1269,6 +1351,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                                     warnings.addIfNotAlreadyThere (clip->getName() + ": warp markers out of order, or playing a stretch faster than 4x or slower than 0.25x, were left out.");
                             }
                         }
+
+                        readLoop (c, *clip);
                     }
                 }
             }

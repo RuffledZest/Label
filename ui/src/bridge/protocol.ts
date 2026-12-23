@@ -40,6 +40,8 @@ export type Command =
   /** Deletes one of the user's templates (built-in ones can't be). */
   | { type: "template.delete"; id: string }
   | { type: "project.open"; path?: string; discardChanges?: boolean }
+  /** The songs last opened or saved, newest first (they may have been moved since). */
+  | { type: "project.recent" }
   | { type: "project.save" }
   | { type: "project.saveAs"; path?: string }
   | { type: "project.import"; paths?: string[]; trackId?: Id; start?: number }
@@ -336,6 +338,11 @@ export type Command =
   | { type: "plugin.loadPads"; id: Id; note: number; paths?: string[] }
   /** The pad as the standard kit has it. */
   | { type: "plugin.resetPad"; id: Id; note: number }
+  /** Changes how the sampler plays its sound (what is named; the rest stays). */
+  | ({ type: "plugin.setSound"; id: Id; gesture?: Gesture } & Partial<Pick<SamplerSound, "root" | "start" | "end" | "loop" | "loopStart" | "loopEnd" | "oneShot">>)
+  /** Gives the sampler an audio file (copied into the song): the first of paths, or (without) one
+      the user picks. */
+  | { type: "plugin.loadSound"; id: Id; paths?: string[] }
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
   | { type: "clip.move"; id: Id; start: number; trackId?: Id }
@@ -343,7 +350,8 @@ export type Command =
   | { type: "clip.move"; moves: ClipMove[] }
   /** slip: only the offset changes (the content slides inside the clip): named "Slip Clip". */
   | { type: "clip.trim"; id: Id; start: number; length: number; offset: number; slip?: boolean }
-  | { type: "clip.split"; id: Id; time: number }
+  /** Cuts one clip or several (on any tracks) at `time`, one undo step; those it isn't inside stay whole. */
+  | ({ type: "clip.split"; time: number } & ClipTargets)
   /** Audio clips: the user's fades (seconds) and curves; what's left out stays. One undo step. */
   | { type: "clip.setFades"; id: Id; fadeIn?: number; fadeOut?: number; fadeInCurve?: FadeCurve; fadeOutCurve?: FadeCurve; action?: string }
   /** Any kind of clip, or a take folder. An empty name is refused. */
@@ -377,6 +385,15 @@ export type Command =
   | { type: "clip.pitchCompare"; id: Id; on: boolean }
   // The selection commands take one clip (id) or several (ids), always as one undo step.
   | ({ type: "clip.delete" } & ClipTargets)
+  /** Muted clips stay in the song and make no sound. Not take folders. */
+  | ({ type: "clip.setMuted"; on: boolean } & ClipTargets)
+  /** One clip out of several on a track: MIDI and vocal clips, or audio pieces of one recording
+      that follow each other. Refused (nothing changes) when they can't be one. */
+  | ({ type: "clip.join" } & ClipTargets)
+  /** Repeats what each clip plays, up to a length (seconds). One undo step. */
+  | { type: "clip.loop"; loops: { id: Id; length: number }[] }
+  /** Clips that repeat play once again; with `separate`, each repeat becomes a clip of its own. */
+  | ({ type: "clip.unloop"; separate?: boolean } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
   | ({ type: "clip.copy" } & ClipTargets)
   | ({ type: "clip.cut" } & ClipTargets)
@@ -395,6 +412,9 @@ export type Command =
   | { type: "takes.flatten"; id: Id }
   // Automation (lanes are named by parameter key, see AutomationLane)
   /** Replaces a lane's points (flat [seconds, value, curve, ...]); one undo step named by `action`. */
+  /** The next knob or fader moved on a MIDI keyboard moves this parameter from then on (null: never mind). */
+  | { type: "midiControl.learn"; key: string | null }
+  | { type: "midiControl.forget"; key: string }
   | { type: "automation.setPoints"; key: string; points: number[]; action?: string }
   /** Opens or closes a lane under its track (a view: not undoable). With `replace` (an open lane's
       key), the lane opens in that one's place and it closes. trackId "master": the master's lanes;
@@ -499,6 +519,10 @@ export type AudioOptions = {
   current: AudioDeviceInfo | null;
 };
 
+/** The part of a clip's content that goes round, and how far into it the clip starts: in beats for
+    MIDI clips, in seconds on the timeline for audio. */
+export type ClipLoop = { start: number; length: number; phase: number };
+
 type ClipBase = {
   id: Id;
   name: string;
@@ -507,6 +531,10 @@ type ClipBase = {
   length: number;
   /** Seconds of content skipped at the clip's start (trimming the left edge). */
   offset: number;
+  /** Silent, but still in the song (audio and MIDI clips). */
+  muted?: boolean;
+  /** It repeats (audio and MIDI clips); `offset` is then how far into a pass it starts. */
+  loop?: ClipLoop | null;
 };
 
 export type AudioClipState = ClipBase & {
@@ -675,7 +703,8 @@ export type TakesClipState = ClipBase & {
 
 export type ClipState = AudioClipState | MidiClipState | TakesClipState;
 
-export type PluginParam = { id: string; name: string; value: number; min: number; max: number; text: string };
+/** skew: below 1, low values have more of the slider (mixer/skew.ts); null or absent: even. */
+export type PluginParam = { id: string; name: string; value: number; min: number; max: number; skew?: number | null; text: string };
 
 /** external: a third-party plugin with its own window (params is empty for those).
     isolated: it runs in a helper program, so a crash only silences it (off when the user chose
@@ -699,11 +728,34 @@ export type PluginState = {
   params: PluginParam[];
   /** The drum sampler's pads, lowest note first; null for anything else. */
   pads?: DrumPad[] | null;
+  /** The sampler's recording; null for anything else. */
+  sound?: SamplerSound | null;
   /** A third-party plugin in a helper (mixing step 7): the parameters its automation lanes can
       be offered for (it may have hundreds): those with automation, and the one last moved in its
       own window (`touched`), and those with an open lane. Absent for built-in plugins and for
       those run inside Label that have no curves. */
   laneParams?: (PluginParam & { touched?: boolean })[];
+};
+
+/** The sampler's recording and how it plays (engine/dsp/Sampler). Times are seconds of the file. */
+export type SamplerSound = {
+  name: string;
+  /** Has a file; `missing` when it isn't there (silent). */
+  loaded: boolean;
+  missing: boolean;
+  length: number;
+  /** The note that plays it as recorded. */
+  root: number;
+  /** The part that plays; end 0: to the file's end. */
+  start: number;
+  end: number;
+  /** The loop goes round while a note is held; loopEnd 0: to where the sound ends. */
+  loop: boolean;
+  loopStart: number;
+  loopEnd: number;
+  /** Plays to its end however short the note is (and doesn't loop). */
+  oneShot: boolean;
+  peaks?: { key: string; ready: boolean };
 };
 
 /** One of the drum sampler's sixteen pads (engine/dsp/DrumPads). */
@@ -747,6 +799,10 @@ export type BrowserState = { open: boolean; tab: BrowserTab; path: string | null
 export type EffectType = { id: string; name: string };
 
 export type InstrumentPreset = { id: string; name: string };
+
+/** A knob, fader or wheel (controller 0-119 on channel 1-16) that moves a parameter, by its
+    automation key (daw/MidiControl). */
+export type MidiControl = { key: string; channel: number; controller: number };
 
 export type SendState = {
   id: Id;
@@ -941,6 +997,9 @@ export type ProjectState = {
   markers: Marker[];
   /** The song's key, or null for none (Chromatic): daw/SongKey. */
   key: { root: number; scale: string } | null;
+  /** What a MIDI keyboard's knobs and faders move, and the parameter waiting for one ("" none). */
+  midiControls: MidiControl[];
+  midiLearn: string;
   /** End of the last clip, in seconds. */
   length: number;
   /** Where the song ends (seconds): playback loops or stops there, exports stop there. */
@@ -1073,6 +1132,7 @@ export type Replies = {
   };
   "project.state": { state: ProjectState };
   "project.resend": {};
+  "project.recent": { songs: string[] };
   "project.open": { warnings?: string[]; cancelled?: boolean };
   "project.save": { cancelled?: boolean };
   "project.saveAs": { cancelled?: boolean };
@@ -1090,6 +1150,7 @@ export type Replies = {
   "plugin.move": { id: Id };
   "plugin.presets": { presets: string[] };
   "plugin.loadPads": { cancelled?: boolean; warnings?: string[] };
+  "plugin.loadSound": { cancelled?: boolean; warnings?: string[] };
   "plugin.compare": { compare: "A" | "B" };
   "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
   "browser.list": BrowserListing;
@@ -1103,7 +1164,7 @@ export type Replies = {
   "plugins.forget": { plugins: KnownPlugin[] };
   "plugins.unskip": { skipped: SkippedPlugin[] };
   "clip.addMidi": { id: Id };
-  "clip.split": { id: Id };
+  "clip.split": { id: Id; ids: Id[] };
   "clip.paste": { id: Id; ids: Id[] };
   "clip.setLyrics": { assigned: number; unused: number; created: number };
   "track.setLyricLine": { assigned: number; held: number; created: number };
@@ -1113,6 +1174,8 @@ export type Replies = {
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };
   "track.duplicate": { id: Id };
+  "clip.join": { id: Id };
+  "clip.unloop": { ids: Id[] };
   "plugin.state": { state: LabelVocalState };
   "ai.settings": { settings: AiSettings };
   "ai.setSettings": { settings: AiSettings };

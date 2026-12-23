@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <tracktion_engine/tracktion_engine.h>
 #include <vector>
 
@@ -64,6 +65,15 @@ public:
     std::vector<Event> events() const;
     void clear();
 
+    /** A knob, fader, wheel or pedal that moved (daw/MidiControl). */
+    struct Controller { int channel = 1, number = 0, value = 0; };
+    /** The controllers that moved since the last call, in the order they first did, each where it is now. */
+    std::vector<Controller> takeControllers();
+    void add (Controller);
+    /** Called when one moves, on the MIDI thread (the message thread for the computer's keys). Set
+        before attach(). */
+    std::function<void()> controllerMoved;
+
     /** Called by tests: an event as if it came in now. */
     void add (Event);
 
@@ -79,6 +89,7 @@ private:
 
     mutable juce::CriticalSection lock;
     std::vector<Event> kept;
+    std::vector<Controller> moved;
     int pass = 0;
     bool lastRolling = false;
 };

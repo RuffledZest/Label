@@ -3,6 +3,7 @@
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 
 #include <tracktion_engine/testing/tracktion_EnginePlayer.h>
 
@@ -31,7 +32,7 @@ namespace
     }
 }
 
-TEST_CASE ("every built-in preset creates its instrument: 4OSC, or the drum sampler")
+TEST_CASE ("every built-in preset creates its instrument: 4OSC, the drum sampler or the sampler")
 {
     auto song = Project::createUntitled (engine());
 
@@ -43,6 +44,8 @@ TEST_CASE ("every built-in preset creates its instrument: 4OSC, or the drum samp
 
         if (juce::String (preset.id) == "drums")
             CHECK (dynamic_cast<DrumSampler*> (plugin.get()) != nullptr);
+        else if (juce::String (preset.id) == "sampler")
+            CHECK (dynamic_cast<Sampler*> (plugin.get()) != nullptr);
         else
             CHECK (dynamic_cast<te::FourOscPlugin*> (plugin.get()) != nullptr);
     }
@@ -181,6 +184,8 @@ TEST_CASE ("every preset plays a chord at a healthy level (audible, with headroo
     {
         if (juce::String (preset.id) == "drums")
             continue; // no pads on a chord's notes (DrumSamplerTests)
+        if (juce::String (preset.id) == "sampler")
+            continue; // silent until it has a file (SamplerTests)
 
         TempFolder temp;
         auto song = makeInstrumentSong (preset.id);

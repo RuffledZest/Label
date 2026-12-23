@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
 import { t } from "./i18n/i18n";
 import { useLanguage } from "./i18n/useLanguage";
@@ -32,6 +32,7 @@ import { TransportBar } from "./transport/TransportBar";
 import { system } from "./settings/system";
 import { MusicalTyping } from "./transport/MusicalTyping";
 import { MidiActivity } from "./transport/MidiActivity";
+import { MidiControlProvider, MidiLearnStatus } from "./mixer/midiControl";
 import { useCurrentTrack } from "./state/useCurrentTrack";
 import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal/VoiceTerms";
 import { TempoOffer } from "./arrange/TempoOffer";
@@ -150,6 +151,10 @@ export function App() {
     return () => offs.forEach((off) => off());
   }, [connected, switchSong]);
 
+  const controls = project?.midiControls;
+  const learning = project?.midiLearn ?? "";
+  const midiLinks = useMemo(() => ({ controls: controls ?? [], learning }), [controls, learning]);
+
   const keyBindings = useKeyBindings(setNotice);
   useShortcuts(actions, selection, setSelection, keyBindings.overrides);
 
@@ -212,6 +217,7 @@ export function App() {
   };
 
   return (
+    <MidiControlProvider value={midiLinks}>
     <div className="shell" data-editor={editorClipId !== null || mixerOpen || effectsOpen} data-mixer={mixerOpen && editorClipId === null} data-effects={effectsOpen && editorClipId === null} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen} data-browser={browser.state.open}>
       <TransportBar project={project} actions={actions} keys={keyBindings.overrides} hasSelection={selection.length > 0} mixerOpen={mixerOpen} browserOpen={browser.state.open}
         assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((a) => !a)} />
@@ -268,6 +274,7 @@ export function App() {
         </button>
         <MidiActivity onOpen={openMidiSettings} />
         <span className="status-spacer" />
+        <MidiLearnStatus onNotice={setNotice} />
         <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={project.tracks.some((t) => (t.kind === "instrument" || t.kind === "vocal") && t.live)} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
         <TempoOffer song={project.song} songBpm={project.bpm} clipIds={new Set(project.tracks.flatMap((t) => t.clips.map((c) => String(c.id))))} onNotice={setNotice} />
@@ -371,6 +378,7 @@ export function App() {
       <ContextMenuHost />
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>
+    </MidiControlProvider>
   );
 }
 
@@ -389,11 +397,11 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
     // What each keyboard command does (the keys are in keys/keymap.ts, the user's changes on top).
     const run: Record<AppCommandId, () => void> = {
       togglePlay: actions.togglePlay, goToStart: actions.goToStart, record: actions.record, captureMidi: actions.captureMidi,
-      toggleLoop: actions.toggleLoop, toggleMetronome: actions.toggleMetronome, musicalTyping: actions.musicalTyping,
+      toggleLoop: actions.toggleLoop, toggleMetronome: actions.toggleMetronome, musicalTyping: actions.musicalTyping, tapTempo: actions.tapTempo,
       newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, importAudio: actions.importAudio,
       exportSong: actions.exportSong, undo: actions.undo, redo: actions.redo, history: actions.history, audioSettings: actions.audioSettings,
       selectAll: actions.selectAll, deselect: () => ref.current.setSelection([]), split: actions.split, cut: actions.cut, copy: actions.copy,
-      paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, zoomToFit: () => requestZoom("fit"),
+      paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, repeatClips: actions.repeatClips, zoomToFit: () => requestZoom("fit"),
       addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
       toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
     };

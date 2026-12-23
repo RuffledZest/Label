@@ -41,6 +41,7 @@ import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
 import { dropTarget, visibleTracks, type Move, type TrackRows } from "./trackOrder";
 import { nudgeDelta } from "./nudge";
+import { canRepeat } from "./repeats";
 import { fitZoom, onZoomRequest, ZOOM_STEP, type ZoomRequest } from "./zoom";
 import "./arrange.css";
 
@@ -64,7 +65,7 @@ type Props = {
   /** Starts a new song from a template (the empty song's template chips). */
   onStartFromTemplate: (id: string) => void;
   /** What the right-click menus do with the selected clips, and each command's key ("" for none). */
-  actions: Pick<Actions, "cut" | "copy" | "duplicate" | "deleteClip" | "split" | "selectAll">;
+  actions: Pick<Actions, "cut" | "copy" | "duplicate" | "deleteClip" | "split" | "selectAll" | "muteClips" | "joinClips" | "repeatClips">;
   keyOf: (id: CommandId) => string;
 };
 
@@ -380,6 +381,8 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
               trackId: e.trackIndex !== located.get(e.clipId)?.trackIndex ? tracks[e.trackIndex]?.id : undefined,
             })),
           })
+        : edit.loop
+          ? await send({ type: "clip.loop", loops: [{ id: edit.clipId, length: edit.length }] })
         : kind === "stretch"
           ? await send({ type: "clip.setStretch", id: edit.clipId, start: edit.start, length: edit.length })
           : await send({ type: "clip.trim", id: edit.clipId, start: edit.start, length: edit.length, offset: edit.offset, ...(kind === "slip" ? { slip: true } : {}) });
@@ -401,13 +404,25 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     });
     // One clip's own items make no sense for several at once.
     const alone = ids.length === 1;
+    const repeating = ids.every((i) => located.get(i)?.clip.loop);
+    const repeatable = ids.some((i) => {
+      const at = located.get(i);
+      return at && (at.clip.loop || canRepeat(at.clip, tracks[at.trackIndex]?.kind === "vocal"));
+    });
     return [
       ...(alone && clip.kind !== "audio" ? [{ label: clip.kind === "takes" ? t("Open Takes") : t("Edit Notes"), onSelect: () => onOpenEditor(id) }] : []),
       ...(alone ? [{ label: t("Rename"), onSelect: own.rename }, { separator: true as const }] : []),
       { label: t("Cut"), shortcut: keyOf("cut"), onSelect: actions.cut },
       { label: t("Copy"), shortcut: keyOf("copy"), onSelect: actions.copy },
       { label: t("Duplicate"), shortcut: keyOf("duplicate"), onSelect: () => void actions.duplicate() },
+      ...(repeatable ? [{ label: repeating ? t("Stop Repeating") : t("Repeat"), shortcut: keyOf("repeatClips"), onSelect: () => void actions.repeatClips() }] : []),
+      ...(repeating
+        ? [{ label: t("Separate Repeats"), onSelect: () => void send({ type: "clip.unloop", ids, separate: true }).then((r) => (r.ok ? onSelect(r.ids) : onNotice(r.error))) }]
+        : []),
       { label: t("Split at Playhead"), shortcut: keyOf("split"), disabled: !under, onSelect: () => void actions.split() },
+      // Several clips of one track; the engine says why when they can't be one.
+      ...(!alone ? [{ label: t("Join Clips"), shortcut: keyOf("joinClips"), disabled: new Set(ids.map((i) => located.get(i)?.trackIndex)).size > 1, onSelect: () => void actions.joinClips() }] : []),
+      { label: ids.every((i) => located.get(i)?.clip.muted) ? t("Unmute") : t("Mute"), shortcut: keyOf("muteClips"), disabled: ids.some((i) => located.get(i)?.clip.kind === "takes"), onSelect: actions.muteClips },
       { label: t("Delete"), shortcut: keyOf("deleteClip"), onSelect: actions.deleteClip },
       ...(alone && own.tools.length ? [{ separator: true as const }, ...own.tools] : []),
     ];

@@ -119,10 +119,40 @@ export const mixer: Readonly<Record<string, string>> = {
   "Stop when the note ends": "ノートの終わりで止める",
   "Off: the sound rings to its end however short the note is": "オフ: ノートが短くても、音は最後まで鳴ります",
 
+  // ---- The sampler
+  "No sound yet": "音がまだありません",
+  "Play the sound at its root note": "ルート音で鳴らす",
+  "Choose an audio file. It is copied into the song.": "音声ファイルを選びます。曲にコピーされます。",
+  "{name}'s file is missing, so the sampler is silent. Load a sound.": "{name}のファイルが見つからないため、サンプラーは鳴りません。音を読み込んでください。",
+  "Drop a sound here: a note, a voice, anything. The keyboard plays it higher and lower.": "ここに音声ファイルをドロップします (楽器の音、声など何でも)。鍵盤で高さを変えて演奏できます。",
+  "Root note": "ルート音",
+  "The note that plays the sound as it was recorded": "録音されたままの高さで鳴る音",
+  "While a note is held, the part between the loop's handles goes round": "ノートを押さえている間、ループのハンドルの間を繰り返します",
+  "One-shot": "ワンショット",
+  "The sound plays to its end however short the note is": "ノートが短くても、音は最後まで鳴ります",
+  "Play": "鳴らす",
+  "Loop": "ループ",
+  "Start": "始まり",
+  "Loop start": "ループの始まり",
+  "Loop end": "ループの終わり",
+
   // ---- Loudness
   "Loudness isn't measured while 32 or more outputs are open. Choose an output pair in Audio settings.": "32以上の出力を開いている間、ラウドネスは測定されません。オーディオ設定で出力の組を選んでください。",
   "Loudness of everything Label plays out (EBU R128), the click and monitored inputs included. Integrated: since playback started at the top; M: the last 0.4 s; S: the last 3 s; TP: true peak. Click to start again.":
     "Labelが出すすべての音のラウドネス (EBU R128) です。クリックとモニター中の入力も含みます。Integrated: 先頭から再生を始めてからの全体、M: 直近0.4秒、S: 直近3秒、TP: トゥルーピーク。クリックで測り直します。",
   "Loudness: integrated {integrated} LUFS, momentary {momentary}, short-term {shortTerm}, true peak {truePeak} dBTP. Reset":
     "ラウドネス: 全体 {integrated} LUFS、モーメンタリー {momentary}、ショートターム {shortTerm}、トゥルーピーク {truePeak} dBTP。リセット",
+
+  // ---- A MIDI keyboard's knobs and faders
+  "CC {number}": "CC {number}",
+  "CC {number}, channel {channel}": "CC {number} (チャンネル {channel})",
+  "Learn MIDI Control…": "MIDIコントロールを割り当て…",
+  "Learn Another MIDI Control…": "別のMIDIコントロールを割り当て…",
+  "Forget {control}": "{control} の割り当てを解除",
+  "{control} now moves {name}.": "{control} で「{name}」を動かせるようになりました。",
+  "Move a knob or fader on your keyboard": "キーボードのノブかフェーダーを動かしてください",
+  "it will move {name} · Esc cancels": "「{name}」に割り当てます · Escでキャンセル",
+  "this control": "このコントロール",
+  "Cancel (Esc)": "キャンセル (Esc)",
+  "Stop waiting for a MIDI control (Esc)": "MIDIコントロールの割り当てをやめる (Esc)",
 };
