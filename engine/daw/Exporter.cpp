@@ -1,5 +1,6 @@
 #include "daw/Exporter.h"
 
+#include "daw/FlacTags.h"
 #include "daw/Folders.h"
 #include "daw/Markers.h"
 #include "daw/Sends.h"
@@ -49,6 +50,27 @@ namespace
 
     constexpr double shortestPart = 0.05;
 
+    /** A file's tags, named as its format's writer wants them (a FLAC file's: FlacTags.h).
+        part: the section's or track's name; number: which section it is (0: none). */
+    juce::StringPairArray tagsFor (const Exporter::Settings& s, const juce::String& part = {}, int number = 0)
+    {
+        const auto title = s.tags.title.isEmpty() || part.isEmpty() ? s.tags.title : s.tags.title + " - " + part;
+        const auto flac = s.format == "flac";
+        juce::StringPairArray tags;
+        const auto add = [&] (const char* inFlac, const char* id3, const juce::String& value)
+        {
+            if (value.isNotEmpty())
+                tags.set (flac ? inFlac : id3, value);
+        };
+
+        add ("TITLE", "id3title", title);
+        add ("ARTIST", "id3artist", s.tags.artist);
+        add ("ALBUM", "id3album", s.tags.album);
+        if (tags.size() > 0 && number > 0)
+            add ("TRACKNUMBER", "id3trackNumber", juce::String (number));
+        return tags;
+    }
+
     /** Tracks a stem render may mute (the ones the user left unmuted), for sendsWhileMuted.
         Read while render graphs are built, which can be off the message thread. */
     std::mutex stemMutesLock;
@@ -63,7 +85,8 @@ namespace
     /** Writes one part of a rendered mix as a file of its own, in the export's format: turned to the
         loudness target by its own loudness, and dithered, as Tracktion does for a whole song. */
     bool cutPart (te::Engine& engine, juce::AudioFormatReader& mix, juce::Range<double> range, const juce::File& file,
-                  const Exporter::Settings& s, const te::RenderSpecification& spec, const std::atomic<bool>& abort)
+                  const juce::StringPairArray& tags, const Exporter::Settings& s, const te::RenderSpecification& spec,
+                  const std::atomic<bool>& abort)
     {
         const auto sampleAt = [&] (double seconds) { return std::clamp ((juce::int64) std::llround (seconds * mix.sampleRate), (juce::int64) 0, (juce::int64) mix.lengthInSamples); };
         const auto start = sampleAt (range.getStart()), end = sampleAt (range.getEnd());
@@ -101,7 +124,8 @@ namespace
         if (format == nullptr)
             return false;
 
-        te::AudioFileWriter writer (te::AudioFile (engine, file), format, channels, mix.sampleRate, spec.bitDepth, {}, spec.quality);
+        te::AudioFileWriter writer (te::AudioFile (engine, file), format, channels, mix.sampleRate, spec.bitDepth,
+                                    s.format == "flac" ? juce::StringPairArray() : te::translateMetadataForFormat (tags, spec.format), spec.quality);
         if (! writer.isOpen())
             return false;
 
@@ -286,6 +310,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     jobNames.clear();
     mutesBefore.clear();
     cuts.clear();
+    jobTags.clear();
     settings = s;
 
     const auto fail = [this] (const juce::String& message)
@@ -333,6 +358,14 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     }
 
     std::vector<te::PlannedRenderJob> jobs;
+    // The writer puts tags in WAV and MP3 files as it opens them; FLAC files get theirs afterwards (analyse).
+    const auto tag = [&] (te::RenderSpecification& spec, const juce::String& part)
+    {
+        const auto tags = tagsFor (s, part);
+        if (s.format != "flac")
+            spec.metadata = tags;
+        jobTags.push_back (s.format == "flac" ? tags : juce::StringPairArray());
+    };
     const auto extension = mp3 ? ".mp3" : s.format == "flac" ? ".flac" : ".wav";
 
     if (! s.parts.empty())
@@ -345,7 +378,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
         for (const auto& part : s.parts)
         {
             const auto name = juce::String (++number).paddedLeft ('0', 2) + " " + part.name;
-            cuts.push_back ({ name, part.range, destination.getNonexistentChildFile (juce::File::createLegalFileName (name).trim(), extension, false) });
+            cuts.push_back ({ name, part.range, destination.getNonexistentChildFile (juce::File::createLegalFileName (name).trim(), extension, false), tagsFor (s, part.name, number) });
             whole = whole.getUnionWith (part.range);
         }
 
@@ -422,6 +455,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
                 name = "Track";
 
             spec.destination = destination.getNonexistentChildFile (name, extension, false);
+            tag (spec, stemName);
 
             if (auto job = te::createRenderJob (e, spec))
             {
@@ -516,6 +550,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
 
         auto spec = base;
         spec.destination = destination;
+        tag (spec, {});
 
         auto job = te::createRenderJob (e, spec);
 
@@ -575,7 +610,7 @@ void Exporter::finishRendering()
         switch (job->getState())
         {
             case te::RenderQueue::Job::State::completed:
-                written.push_back ({ i < jobNames.size() ? jobNames[i] : job->getName(), job->getFile(), {}, {}, {}, {} });
+                written.push_back ({ i < jobNames.size() ? jobNames[i] : job->getName(), job->getFile(), {}, {}, {}, {}, i < jobTags.size() ? jobTags[i] : juce::StringPairArray() });
                 break;
             case te::RenderQueue::Job::State::cancelled:
                 cancelled = true;
@@ -632,8 +667,8 @@ void Exporter::analyse()
 
             for (const auto& cut : cuts)
             {
-                files.push_back ({ cut.name, cut.file, {}, {}, {}, {} });
-                if (mix == nullptr || ! cutPart (engine, *mix, cut.range, cut.file, settings, finalSpec, abortAnalysis))
+                files.push_back ({ cut.name, cut.file, {}, {}, {}, {}, settings.format == "flac" ? cut.tags : juce::StringPairArray() });
+                if (mix == nullptr || ! cutPart (engine, *mix, cut.range, cut.file, cut.tags, settings, finalSpec, abortAnalysis))
                 {
                     failed = cut.name;
                     break;
@@ -657,6 +692,9 @@ void Exporter::analyse()
         {
             if (abortAnalysis)
                 break;
+
+            // Without its tags the file is still the song: not a reason to fail.
+            flactags::write (f.file, f.tags);
 
             if (auto result = te::analyseAudioFile (engine, f.file, options))
             {
