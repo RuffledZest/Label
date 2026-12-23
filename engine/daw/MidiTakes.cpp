@@ -311,6 +311,8 @@ namespace
 
         for (auto* old : under)
             track->deleteRegionOfClip (old, range, nullptr);
+        for (auto* clip : track->getClips())
+            cliploop::tidy (*clip); // what is left of one that repeats
 
         return result;
     }

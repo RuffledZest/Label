@@ -353,6 +353,27 @@ TEST_CASE ("repeat: what a clip that repeats can't do says why, and what is reco
         CHECK (clip->getSequence().getNumNotes() == 2);
     }
 
+    SUBCASE ("MIDI takes recorded over the middle of it: what is left goes on as it was")
+    {
+        Song s ("instrument");
+        auto* clip = s.midi();
+        setLength (*clip, 5.0);
+        const auto before = heard (*clip);
+        CHECK (before == "60@0.00-0.25 64@0.50-1.00 60@1.00-1.25 64@1.50-2.00 60@2.00-2.25 64@2.50-3.00 60@3.00-3.25 64@3.50-4.00 60@4.00-4.25 64@4.50-5.00");
+        auto fresh = s.track->insertMIDIClip ("New", { TimePosition::fromSeconds (1.5), TimeDuration::fromSeconds (1.0) }, nullptr);
+        Song::add (*fresh, 72, 0.0, 1.0);
+        miditakes::fromRecording (*fresh, nullptr);
+        CHECK (miditakes::count (*fresh) == 2);
+        juce::StringArray each;
+        for (auto* c : s.track->getClips())
+            if (c != fresh.get())
+                each.add (heard (*c));
+        each.sort (false);
+        CHECK (each.joinIntoString (" | ") == "60@0.00-0.25 64@0.50-1.00 60@1.00-1.25 | 64@2.50-3.00 60@3.00-3.25 64@3.50-4.00 60@4.00-4.25 64@4.50-5.00");
+        CHECK (miditakes::select (*fresh, 0, nullptr));
+        CHECK (heard (*fresh) == "64@1.50-2.00 60@2.00-2.25"); // the old take: what the repeats played there
+    }
+
     SUBCASE ("audio recorded over it: its repeats become takes that play around it")
     {
         Song s ("audio");
