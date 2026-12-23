@@ -80,8 +80,18 @@ Settings inOrder (Settings s)
     };
 
     tidy (s.start, s.end, 0, length);
-    if (s.loopStart > 0 || s.loopEnd > 0)
-        tidy (s.loopStart, s.loopEnd, s.start, s.end > 0 ? s.end : length);
+
+    if (s.loop && ! s.oneShot)
+    {
+        const auto end = s.end > 0 ? s.end : length;
+        if (s.loopStart >= end || (s.loopEnd > 0 && s.loopEnd <= s.start))
+            s.loopStart = s.loopEnd = 0; // the part was moved off it while it was off: all of the part
+        if (s.loopStart > 0 || s.loopEnd > 0)
+            tidy (s.loopStart, s.loopEnd, s.start, end);
+    }
+    else
+        tidy (s.loopStart, s.loopEnd, 0, length); // not in use: kept for when it is
+
     return s;
 }
 
@@ -110,7 +120,8 @@ Settings settingsFor (juce::AudioFormatManager& formats, const juce::File& file)
         if (const auto note = data["MidiUnityNote"].getIntValue(); note > 0 && note < 128)
             s.root = note;
 
-    if (data["NumSampleLoops"].getIntValue() > 0)
+    // An AIFF always claims two loops, and names their markers instead of their positions.
+    if (data["NumSampleLoops"].getIntValue() > 0 && data.containsKey ("Loop0Start") && data.containsKey ("Loop0End"))
     {
         const auto from = data["Loop0Start"].getLargeIntValue() / reader->sampleRate;
         const auto to = (data["Loop0End"].getLargeIntValue() + 1) / reader->sampleRate; // the last frame played
@@ -200,11 +211,16 @@ bool Sampler::fileMissing() const
     return s.file.isNotEmpty() && ! sampler::fileOf (s, bundle()).existsAsFile();
 }
 
-double Sampler::ringSeconds (int note) const
+double Sampler::ringSeconds (int note, double held) const
 {
     const auto s = sound();
     const auto played = juce::jmax (0.0, (s.end > 0 ? s.end : s.length) - s.start);
-    return s.oneShot ? played * std::exp2 ((s.root - note - (double) tune->getCurrentValue()) / 12.0) : 0.0;
+    const auto whole = played * std::exp2 ((s.root - note - (double) tune->getCurrentValue()) / 12.0);
+    if (s.oneShot)
+        return whole;
+
+    const auto letGo = held + (double) release->getCurrentValue();
+    return s.loop ? letGo : juce::jmin (letGo, whole);
 }
 
 double Sampler::getTailLength() const
@@ -320,9 +336,10 @@ void Sampler::applyToBuffer (const te::PluginRenderContext& fc)
 
     if (fc.bufferForMidiMessages != nullptr)
     {
-        // Playback jumped or stopped: the notes from before it end.
+        // Playback jumped or stopped: the notes from before it end. Where the pitch wheel is at the
+        // new place comes with the messages below.
         if (fc.bufferForMidiMessages->isAllNotesOff)
-            player.releaseAll();
+            player.jumped();
 
         // Render up to each message, then let it act: a note starts on its own frame.
         for (const auto& m : *fc.bufferForMidiMessages)

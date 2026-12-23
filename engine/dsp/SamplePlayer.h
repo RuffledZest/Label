@@ -64,6 +64,8 @@ public:
     /** Lets go of every held note, pedal or not (one-shots play on). */
     void releaseAll() noexcept;
     void fadeAll() noexcept;
+    /** Playback stopped or moved: held notes are let go of, one-shots cut short, the pitch wheel centred. */
+    void jumped() noexcept;
     /** Adds the next `count` frames to two channels. */
     void render (float* left, float* right, int count) noexcept;
     void endBlock() noexcept;

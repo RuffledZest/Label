@@ -81,7 +81,7 @@
 
 .sampler-wave {
   display: grid;
-  height: 88px;
+  height: 68px;
   /* Room for half a handle at either end. */
   padding: 0 6px;
   border: 1px solid var(--border);

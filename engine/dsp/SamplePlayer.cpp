@@ -28,6 +28,13 @@ namespace
         return ((c3 * t + c2) * t + c1) * t + b;
     }
 
+    /** The same, for the frames that lead into a loop: before the recording's first frame it goes on
+        as its mirror image, turned over, which joins it without a step or a corner. */
+    float leadingIn (const std::vector<float>& data, double position) noexcept
+    {
+        return position >= 0 ? between (data, position) : 2.0f * data.front() - between (data, -position);
+    }
+
     /** What to multiply by each frame to fall 60 dB in this time (0: at once, but not in one step). */
     float fallFactor (float seconds, double rate) noexcept
     {
@@ -57,6 +64,11 @@ std::unique_ptr<Sound> prepared (std::shared_ptr<const drums::Sample> sample, in
             s->loopStart = from;
             s->loopEnd = to;
             s->crossfade = juce::jmin ((int) (crossfadeSeconds * sampleRate), (to - from) / 2, from);
+
+            // Too little before it to blend with (a loop from the first frame): a short blend with
+            // leadingIn's mirror image. Not for a loop of a wave or two, which it would change.
+            if (const auto least = (int) (edgeSeconds * sampleRate); s->crossfade < least && to - from > 16 * least)
+                s->crossfade = least;
         }
     }
 
@@ -211,6 +223,15 @@ void Player::fadeAll() noexcept
             fadeOut (v);
 }
 
+void Player::jumped() noexcept
+{
+    releaseAll();
+    for (auto& v : voices)
+        if (v.sound != nullptr && v.sound->oneShot)
+            fadeOut (v);
+    bend (0);
+}
+
 void Player::render (float* left, float* right, int count) noexcept
 {
     const auto edge = edgeSeconds * rate;
@@ -260,8 +281,8 @@ void Player::render (float* left, float* right, int count) noexcept
             if (loops && s.crossfade > 0 && v.position > s.loopEnd - s.crossfade)
             {
                 const auto t = (float) ((v.position - (s.loopEnd - s.crossfade)) / s.crossfade);
-                a += t * (between (l, v.position - loopLength) - a);
-                b += t * (between (r, v.position - loopLength) - b);
+                a += t * (leadingIn (l, v.position - loopLength) - a);
+                b += t * (leadingIn (r, v.position - loopLength) - b);
             }
 
             auto gain = v.gain * v.level * v.fade;

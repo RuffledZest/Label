@@ -88,8 +88,9 @@ public:
     juce::File bundle() const;
     /** True if the file isn't there: the sampler is silent. */
     bool fileMissing() const;
-    /** How long a one-shot sound rings from its note's start, as tuned now; 0 for one that ends with its note. */
-    double ringSeconds (int note) const;
+    /** How long a note held for `held` seconds sounds from its start, as tuned now: a one-shot to
+        its end, others until they have been let go of and faded (or the recording is over). */
+    double ringSeconds (int note, double held = 0) const;
 
     te::AutomatableParameter::Ptr level, tune, attack, decay, sustain, release;
 

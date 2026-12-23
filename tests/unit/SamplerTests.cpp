@@ -189,10 +189,39 @@ TEST_CASE ("sample player: a loop goes round smoothly while the note is held; a 
     block (player, 4800, [&] { player.noteOff (60); });
     CHECK (player.soundingVoices() == 0);
 
+    // From the recording's first frame there's nothing before it to blend with, and still no click;
+    // it keeps its length, and a loop of one wave stays as it is.
+    auto whole = sampler::prepared (tone, 60, 0, 0, 0, 9731, false, rate);
+    CHECK (whole->loopEnd - whole->loopStart == 9731);
+    CHECK (whole->crossfade > 0);
+    CHECK (sampler::prepared (tone, 60, 0, 0, 0, 480, false, rate)->crossfade == 0);
+    player.setSound (std::move (whole));
+    const auto round = block (player, 48000, [&] { player.noteOn (60, 1.0f); });
+    jump = 0;
+    for (size_t i = 1; i < round.size(); ++i)
+        jump = juce::jmax (jump, std::abs (round[i] - round[i - 1]));
+    CHECK (jump < 0.012f);
+    block (player, 4800, [&] { player.noteOff (60); });
+
     player.setSound (sampler::prepared (flat (4800), 60, 0, 0, 0, 0, true, rate));
     CHECK (block (player, 4700, [&] { player.noteOn (60, 1.0f); player.noteOff (60); })[4699] == 1.0f);
     block (player, 200);
     CHECK (player.soundingVoices() == 0);
+}
+
+TEST_CASE ("sample player: when playback stops or moves, one-shots end too and the pitch wheel is centred")
+{
+    sampler::Player player;
+    player.setSound (sampler::prepared (flat (96000), 60, 0, 0, 0, 0, true, rate));
+    player.prepare (rate);
+    block (player, 4800, [&] { player.noteOn (60, 1.0f); player.bend (1.0f); });
+    CHECK (player.soundingVoices() == 1);
+    block (player, 480, [&] { player.jumped(); });
+    CHECK (player.soundingVoices() == 0);
+
+    const auto ramp = sampleOf (1000, [] (int i) { return (float) i / 1000.0f; });
+    player.setSound (sampler::prepared (ramp, 60, 0, 0, 0, 0, true, rate));
+    CHECK (block (player, 200, [&] { player.noteOn (60, 1.0f); })[100] == doctest::Approx (0.1f)); // as recorded
 }
 
 TEST_CASE ("sample player: a part of a recording starts and ends without a click")
@@ -272,6 +301,19 @@ TEST_CASE ("sampler settings: only what differs is written, and damaged ones are
     CHECK (t.loopStart >= t.start);
     CHECK (t.loopStart < t.end);
     CHECK (t.loopEnd == 0.0); // as far as the sound goes
+
+    // A loop that is off keeps its place while the part is trimmed past it.
+    s.start = 0;
+    s.end = 0.5;
+    s.loopStart = 1.0;
+    s.loopEnd = 1.5;
+    s.loop = false;
+    CHECK (sampler::inOrder (s) == s);
+    s.loop = s.oneShot = true;
+    CHECK (sampler::inOrder (s) == s);
+    s.oneShot = false; // in use, and nowhere in the part: the whole part
+    CHECK (sampler::inOrder (s).loopStart == 0.0);
+    CHECK (sampler::inOrder (s).loopEnd == 0.0);
 }
 
 TEST_CASE ("a WAV that names its root note and loop is loaded with them")
@@ -303,6 +345,24 @@ TEST_CASE ("a WAV that names its root note and loop is loaded with them")
     CHECK (s.loop);
     CHECK (s.loopStart == doctest::Approx (0.25));
     CHECK (s.loopEnd == doctest::Approx (0.75));
+
+    // An AIFF names markers, not positions: its root note, and no made-up loop.
+    const auto aiff = temp.dir.getChildFile ("Sample.aiff");
+    {
+        std::unordered_map<juce::String, juce::String> meta;
+        meta["MidiUnityNote"] = "57";
+        meta["Loop0Type"] = "1";
+        meta["Loop0StartIdentifier"] = "1";
+        meta["Loop0EndIdentifier"] = "2";
+        juce::AudioBuffer<float> silence (1, 4800);
+        silence.clear();
+        std::unique_ptr<juce::OutputStream> stream = aiff.createOutputStream();
+        auto writer = juce::AiffAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (1).withBitsPerSample (16).withMetadataValues (meta));
+        REQUIRE (writer != nullptr);
+        REQUIRE (writer->writeFromAudioSampleBuffer (silence, 0, 4800));
+    }
+    CHECK (sampler::settingsFor (formats, aiff).root == 57);
+    CHECK_FALSE (sampler::settingsFor (formats, aiff).loop);
 
     const auto plain = sampler::settingsFor (formats, writeSine (temp.dir.getChildFile ("A3.wav"), 0.5));
     CHECK (plain.root == 60); // a name isn't a promise
@@ -366,6 +426,16 @@ TEST_CASE ("the sampler: a one-shot rings to its end in an export")
     const auto out = s.render (rate, 3.0);
     CHECK (out.getNumSamples() >= (int) (3.45 * rate));
     CHECK (peak (out, 3.2, 3.4) > 0.3f);
+}
+
+TEST_CASE ("the sampler: a long release is in the export to its end")
+{
+    SamplerSong s;
+    s.note (60, 3.0, 1.0); // to the song's end, at 2 s
+    s.load (writeSine (s.temp.dir.getChildFile ("Tone.wav"), 1.0), [] (auto& settings) { settings.loop = true; });
+    s.sampler().release->setParameter (6.0f, juce::sendNotificationSync);
+    CHECK (s.sampler().ringSeconds (60, 0.5) == doctest::Approx (6.5));
+    CHECK (s.render (rate, 1.0).getNumSamples() >= (int) (7.9 * rate));
 }
 
 TEST_CASE ("a sampler's sound goes with a preset and a track template, and into the next song")

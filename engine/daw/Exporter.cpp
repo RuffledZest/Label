@@ -10,7 +10,7 @@ namespace label
 
 namespace
 {
-    /** When the last drum hit or one-shot sample has rung out, in seconds. */
+    /** When the last drum hit or sampler note has rung out, in seconds. */
     double hitsRingUntil (te::Edit& edit)
     {
         double until = 0;
@@ -20,14 +20,15 @@ namespace
             {
                 auto* drums = dynamic_cast<DrumSampler*> (plugin);
                 auto* sampler = dynamic_cast<Sampler*> (plugin);
-                if (plugin->isEnabled() && (drums != nullptr || (sampler != nullptr && sampler->sound().oneShot)))
+                if (plugin->isEnabled() && (drums != nullptr || sampler != nullptr))
                     for (auto* clip : track->getClips())
                         if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
                             for (auto* note : midi->getSequenceLooped().getNotes())
                             {
                                 const auto at = note->getEditStartTime (*midi);
+                                const auto held = (juce::jmin (note->getEditEndTime (*midi), midi->getEditTimeRange().getEnd()) - at).inSeconds();
                                 if (midi->getEditTimeRange().contains (at))
-                                    until = juce::jmax (until, at.inSeconds() + (drums != nullptr ? drums->ringSeconds (note->getNoteNumber()) : sampler->ringSeconds (note->getNoteNumber())));
+                                    until = juce::jmax (until, at.inSeconds() + (drums != nullptr ? drums->ringSeconds (note->getNoteNumber()) : sampler->ringSeconds (note->getNoteNumber(), held)));
                             }
             }
 

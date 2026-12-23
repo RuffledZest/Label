@@ -159,8 +159,9 @@ function RegionHandle({ handle, name, sound, left, seconds, box, onChange }: {
     grab.current = null;
   };
 
+  // Two at one place: on the right half the left one lies on top, the one that can still move away.
   return (
-    <div className="sampler-handle" data-handle={handle} style={{ left }} role="slider" tabIndex={0}
+    <div className="sampler-handle" data-handle={handle} style={{ left, zIndex: handle.toLowerCase().endsWith("start") && seconds > sound.length / 2 ? 1 : undefined }} role="slider" tabIndex={0}
       aria-label={name} aria-valuemin={low} aria-valuemax={high} aria-valuenow={seconds} aria-valuetext={text} title={`${name}: ${text}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;

@@ -3,7 +3,7 @@ import type { SamplerSound } from "../bridge/protocol";
 /** Which part of the recording the sampler plays, and its loop. No React here: tests/ui/region.test.ts. */
 
 export type Handle = "start" | "end" | "loopStart" | "loopEnd";
-type Region = Pick<SamplerSound, "length" | "start" | "end" | "loop" | "loopStart" | "loopEnd">;
+type Region = Pick<SamplerSound, "length" | "start" | "end" | "loop" | "loopStart" | "loopEnd" | "oneShot">;
 
 /** The least between two handles, as the engine keeps it. */
 const SHORTEST = 0.005;
@@ -18,9 +18,10 @@ export function handlesOf(r: Region): Record<Handle, number> {
 /** How far a handle can go: never past its partner, and the ends stay outside a loop that is on. */
 export function limitsOf(r: Region, handle: Handle): [number, number] {
   const at = handlesOf(r);
+  const loops = r.loop && !r.oneShot;
   // A loop that follows an end of the part goes along with it.
-  const loopFrom = r.loop && r.loopStart > r.start ? at.loopStart : null;
-  const loopTo = r.loop && r.loopEnd > 0 ? at.loopEnd : null;
+  const loopFrom = loops && r.loopStart > r.start ? at.loopStart : null;
+  const loopTo = loops && r.loopEnd > 0 ? at.loopEnd : null;
   const limits: Record<Handle, [number, number]> = {
     start: [0, loopFrom ?? (loopTo ?? at.end) - SHORTEST],
     end: [loopTo ?? (loopFrom ?? at.start) + SHORTEST, r.length],
