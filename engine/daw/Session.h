@@ -5,6 +5,7 @@
 #include "daw/PitchEdits.h"
 #include "daw/Automation.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipMove.h"
 #include "daw/DawEngine.h"
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
@@ -450,11 +451,11 @@ private:
         juce::ValueTree folder;           // a take folder (takes::toState)
         juce::var trackId;   // where it came from (the default paste target)
         int trackOffset = 0; // tracks below the group's top track
-        double offset = 0;   // seconds after the group's start
+        double offset = 0;   // beats after the group's start
         double length = 0;   // seconds
+        std::optional<clipmove::Size> size; // in beats, for clips that keep them
     };
     std::vector<ClipboardItem> clipboard;
-    double clipboardLength = 0;
     /** Where a cut group started: a paste back there with ripple on reopens exactly the gaps the
         cut closed (ripple::openGaps), so cut then paste puts the song back. */
     std::optional<double> clipboardCutFrom;

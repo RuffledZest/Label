@@ -842,15 +842,16 @@ void Session::copyToClipboard (const juce::Array<Clip*>& clips, const juce::Stri
 
         entry.trackId = item.track != nullptr ? juce::var (idOf (*item.track)) : juce::var();
         entry.trackOffset = index >= 0 && top != std::numeric_limits<int>::max() ? index - top : 0;
-        entry.offset = item.start - from;
+        entry.offset = (edit.tempoSequence.toBeats (seconds (item.start)) - edit.tempoSequence.toBeats (seconds (from))).inBeats();
         entry.length = item.end - item.start;
+        if (item.clip != nullptr)
+            entry.size = clipmove::sizeOf (*item.clip);
         clipboard.push_back (std::move (entry));
     }
 
     std::stable_sort (clipboard.begin(), clipboard.end(), [] (const auto& a, const auto& b)
                       { return a.trackOffset != b.trackOffset ? a.trackOffset < b.trackOffset : a.offset < b.offset; });
 
-    clipboardLength = to - from;
     clipboardCutFrom = cut ? std::optional<double> (from) : std::nullopt;
 
     // Paste without moving the playhead: a copy goes right after the originals, a cut back in place.
@@ -3782,6 +3783,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (auto* track = trackFor (item); track != nullptr && freeze::isFrozen (*track))
                 return reply (fail (freeze::lockedMessage (*track)));
 
+        // Where each goes: the group keeps its beats.
+        const auto startOf = [&] (const ClipboardItem& item)
+        {
+            const auto& tempo = edit.tempoSequence;
+            return item.offset <= 0 ? at : tempo.toTime (tempo.toBeats (seconds (at)) + tracktion::BeatDuration::fromBeats (item.offset)).inSeconds();
+        };
+        const auto endOf = [&] (const ClipboardItem& item) { return clipmove::endOf (edit, startOf (item), item.size, item.length); };
+        auto groupEnd = at;
+        for (const auto& item : clipboard)
+            groupEnd = juce::jmax (groupEnd, endOf (item));
+
         // Ripple: the paste goes in as an insert. On each track it lands on, what starts at or
         // after it moves later by the group's length first (so the tracks stay lined up). A cut
         // pasted back where it was reopens exactly the gaps the cut closed instead, so the song
@@ -3791,8 +3803,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             const auto restoring = clipboardCutFrom.has_value() && std::abs (at - *clipboardCutFrom) < 0.005;
             for (const auto& item : clipboard)
-                opened.push_back (restoring ? ripple::Span { trackFor (item), at + item.offset, at + item.offset + item.length }
-                                            : ripple::Span { trackFor (item), at, at + clipboardLength });
+                opened.push_back (restoring ? ripple::Span { trackFor (item), startOf (item), endOf (item) }
+                                            : ripple::Span { trackFor (item), at, groupEnd });
             ripple::openGaps (opened, &undo());
         }
 
@@ -3804,7 +3816,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             {
                 auto folder = takes::fromState (item.folder);
                 folder.id = takes::newId (edit);
-                folder = takes::shifted (folder, at + item.offset - folder.start);
+                folder = takes::shifted (folder, startOf (item) - folder.start);
                 adoptFolderAudio (folder);
                 takes::store (*track, folder, &undo());
                 ids.add (folder.id);
@@ -3815,7 +3827,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             {
                 project->adoptClipAudio (*pasted);
                 pitchEditsChanged = true; // a clip with pitch edits plays its corrected copy (made here if need be)
-                pasted->setStart (tracktion::TimePosition::fromSeconds (at + item.offset), false, true);
+                clipmove::moveTo (*pasted, seconds (startOf (item)), item.size);
                 ids.add (idOf (*pasted));
             }
         }
@@ -3827,7 +3839,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         sungClipsPlayOnce();
-        pasteNext = at + clipboardLength;
+        pasteNext = groupEnd;
         pasteMarker = playhead;
         return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
     }
@@ -3859,6 +3871,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 juce::ignoreUnused (id);
             };
 
+            // A group moved together keeps the beats between its clips: the anchor goes where it says,
+            // the others follow it.
+            std::optional<std::pair<double, double>> anchor;
+            if (const auto id = c["anchor"].toString(); id.isNotEmpty())
+                for (const auto& m : *c["moves"].getArray())
+                    if (m["id"].toString() == id)
+                    {
+                        if (auto folder = takes::findFolder (edit, id))
+                            anchor = { folder->start, number (m["start"], folder->start) };
+                        else if (auto* clip = findClip (m["id"]))
+                            anchor = { clip->getPosition().getStart().inSeconds(), seconds (m["start"]).inSeconds() };
+                    }
+
+            const auto goesTo = [&] (const juce::var& m, double start)
+            {
+                return juce::jmax (0.0, anchor.has_value() ? clipmove::along (edit, start, anchor->first, anchor->second) : number (m["start"], start));
+            };
+
             for (const auto& m : *c["moves"].getArray())
             {
                 te::AudioTrack* owner = nullptr;
@@ -3866,8 +3896,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 if (auto folder = takes::findFolder (edit, m["id"].toString(), &owner))
                 {
                     auto* target = m["trackId"].isVoid() ? owner : findClipTrack (m["trackId"]);
-                    noteRipple (owner, folder->id, folder->start, number (m["start"], folder->start), m["trackId"]);
-                    takes::store (target != nullptr ? *target : *owner, takes::shifted (*folder, number (m["start"], folder->start) - folder->start), &undo());
+                    noteRipple (owner, folder->id, folder->start, goesTo (m, folder->start), m["trackId"]);
+                    takes::store (target != nullptr ? *target : *owner, takes::shifted (*folder, goesTo (m, folder->start) - folder->start), &undo());
                     continue;
                 }
 
@@ -3877,13 +3907,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                     continue;
 
                 noteRipple (dynamic_cast<te::AudioTrack*> (clip->getTrack()), idOf (*clip), clip->getPosition().getStart().inSeconds(),
-                            seconds (m["start"]).inSeconds(), m["trackId"]);
+                            goesTo (m, clip->getPosition().getStart().inSeconds()), m["trackId"]);
 
                 if (! m["trackId"].isVoid())
                     if (auto* target = findClipTrack (m["trackId"]); target != nullptr && target != clip->getTrack())
                         clip->moveTo (*target);
 
-                clip->setStart (seconds (m["start"]), false, true);
+                clipmove::moveTo (*clip, seconds (goesTo (m, clip->getPosition().getStart().inSeconds())));
             }
 
             for (auto& [track, r] : rippled)
@@ -3966,6 +3996,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             to = std::max (to, tracktion::TimePosition::fromSeconds (folder.end));
         }
 
+        // Where the copies end: the group keeps its beats.
+        auto copiesEnd = to;
+        for (auto* clip : clips)
+        {
+            const auto place = clip->getPosition().time;
+            copiesEnd = std::max (copiesEnd, seconds (clipmove::endOf (edit, clipmove::along (edit, place.getStart(), from, to).inSeconds(),
+                                                                       clipmove::sizeOf (*clip), place.getLength().inSeconds())));
+        }
+        for (const auto& [folder, owner] : folderCopies)
+            copiesEnd = std::max (copiesEnd, clipmove::along (edit, seconds (folder.start), from, to) + tracktion::TimeDuration::fromSeconds (folder.end - folder.start));
+
         beginEdit (plural ? "Duplicate Clips" : "Duplicate Clip");
         juce::Array<juce::var> ids;
 
@@ -3975,26 +4016,26 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (ripple::isOn (edit))
         {
             for (auto* clip : clips)
-                opened.push_back ({ dynamic_cast<te::AudioTrack*> (clip->getTrack()), to.inSeconds(), (to + (to - from)).inSeconds() });
+                opened.push_back ({ dynamic_cast<te::AudioTrack*> (clip->getTrack()), to.inSeconds(), copiesEnd.inSeconds() });
             for (const auto& [folder, owner] : folderCopies)
-                opened.push_back ({ owner, to.inSeconds(), (to + (to - from)).inSeconds() });
+                opened.push_back ({ owner, to.inSeconds(), copiesEnd.inSeconds() });
             ripple::openGaps (opened, &undo());
         }
 
         for (auto [folder, owner] : folderCopies)
         {
             folder.id = takes::newId (edit);
-            takes::store (*owner, takes::shifted (folder, (to - from).inSeconds()), &undo());
+            takes::store (*owner, takes::shifted (folder, clipmove::along (edit, folder.start, from.inSeconds(), to.inSeconds()) - folder.start), &undo());
             ids.add (folder.id);
         }
 
         for (auto* clip : clips)
         {
-            const auto start = clip->getPosition().getStart() + (to - from);
+            const auto start = clipmove::along (edit, clip->getPosition().getStart(), from, to);
 
             if (auto copy = te::duplicateClip (*clip))
             {
-                copy->setStart (start, false, true);
+                clipmove::moveTo (*copy, start);
                 ids.add (idOf (*copy));
             }
         }
@@ -4792,7 +4833,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 if (auto* target = findClipTrack (c["trackId"]); target != nullptr && target != clip->getTrack())
                     clip->moveTo (*target);
 
-            clip->setStart (seconds (c["start"]), false, true);
+            clipmove::moveTo (*clip, seconds (c["start"]));
             sungClipsPlayOnce();
 
             if (ripple::isOn (edit) && from != nullptr && clip->getTrack() == from)
