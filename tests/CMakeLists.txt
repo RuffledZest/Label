@@ -22,6 +22,7 @@ target_sources(LabelTests PRIVATE
     unit/FreezeTests.cpp
     unit/ProjectFormatTests.cpp
     unit/ProjectTests.cpp
+    unit/TrackCopyTests.cpp
     unit/RecordingTests.cpp
     unit/TakesTests.cpp
     unit/RecoveryAndPeaksTests.cpp
@@ -48,6 +49,7 @@ target_sources(LabelTests PRIVATE
     unit/SongKeyTests.cpp
     unit/ChannelTests.cpp
     unit/ClipEditsTests.cpp
+    unit/ClipJoinTests.cpp
     unit/RenderJobTests.cpp
     unit/ControllersTests.cpp
     unit/MidiTakesTests.cpp

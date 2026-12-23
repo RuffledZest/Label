@@ -20,6 +20,7 @@ import { Mixer } from "./mixer/Mixer";
 import { EffectsPanel } from "./effects/EffectsPanel";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { requestZoom } from "./arrange/zoom";
+import { ContextMenuHost } from "./components/ContextMenu";
 import { chordOf, commandById, keysFor, resolve, type AppCommandId, type KeyOverrides } from "./keys/keymap";
 import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
@@ -222,6 +223,8 @@ export function App() {
         onOpenSong={actions.open}
         onDropItem={(item, at) => void addItem(item, at)}
         onStartFromTemplate={actions.startFromTemplate}
+        actions={actions}
+        keyOf={(id) => keysFor(id, keyBindings.overrides)[0] ?? ""}
         onOpenEditor={(id) => {
           setSelection([id]);
           setMixerOpen(false);
@@ -365,6 +368,7 @@ export function App() {
       {termsPath && <VoiceTermsDialog path={termsPath} onClose={closeTerms} onNotice={setNotice} />}
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
 
+      <ContextMenuHost />
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>
   );
@@ -389,7 +393,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, importAudio: actions.importAudio,
       exportSong: actions.exportSong, undo: actions.undo, redo: actions.redo, history: actions.history, audioSettings: actions.audioSettings,
       selectAll: actions.selectAll, deselect: () => ref.current.setSelection([]), split: actions.split, cut: actions.cut, copy: actions.copy,
-      paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, zoomToFit: () => requestZoom("fit"),
+      paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, zoomToFit: () => requestZoom("fit"),
       addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
       toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
     };

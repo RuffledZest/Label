@@ -14,6 +14,7 @@
 #include "daw/Browser.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipJoin.h"
 #include "daw/ClipStretch.h"
 #include "daw/TempoDetection.h"
 #include "daw/Transients.h"
@@ -21,6 +22,7 @@
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
+#include "daw/TrackCopy.h"
 #include "daw/TrackOrder.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
@@ -591,7 +593,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
         "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.paste", "clip.cut",
-        "clip.delete", "clip.duplicate",
+        "clip.delete", "clip.duplicate", "clip.setMuted", "clip.join",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
         "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam",
@@ -613,6 +615,10 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
             takes::findFolder (project->getEdit(), id.toString(), &owner);
         return owner;
     };
+
+    // Renaming a take folder makes its clips again; a plain clip's name changes nothing heard.
+    if (type == "clip.rename" && findClip (c["id"]) == nullptr)
+        return frozen (trackOfClip (c["id"]));
 
     if (type == "automation.setPoints")
     {
@@ -3442,6 +3448,20 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             edit.deleteTrack (track);
             return reply (ok());
         }
+        // A copy right below it, with its clips, sounds, mix and automation (daw/TrackCopy).
+        if (type == "track.duplicate")
+        {
+            // Refused before the undo step starts.
+            if (sends::isBus (*track))
+                return reply (fail ("A bus can't be duplicated (each bus has its own number in the song)."));
+
+            beginEdit ("Duplicate Track");
+            juce::String error;
+            auto* copy = trackcopy::duplicate (*track, error);
+            pitchEditsChanged = true; // its clips with pitch edits play their corrected copies (one being compared had its recording)
+            return reply (copy != nullptr ? ok ({ { "id", idOf (*copy) } }) : fail (error));
+        }
+
         if (type == "track.rename")      { beginEdit ("Rename Track"); track->setName (c["name"].toString().trim().substring (0, 100)); return reply (ok()); }
 
         // Track order and colour (arranging step 4). "before": the track it goes in front of, or
@@ -3746,7 +3766,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Couldn't create a track to paste into."));
 
         const auto playhead = juce::jmax (0.0, number (c["start"], transport.getPosition().inSeconds()));
-        const auto at = pasteNext.has_value() && std::abs (playhead - pasteMarker) < 0.005 ? *pasteNext : playhead;
+        // "exact": where the user pointed, even if that's where the last paste went.
+        const auto at = ! (bool) c["exact"] && pasteNext.has_value() && std::abs (playhead - pasteMarker) < 0.005 ? *pasteNext : playhead;
         const auto top = tracks.indexOf (target);
         const auto trackFor = [&] (const ClipboardItem& item) { return tracks[juce::jlimit (0, tracks.size() - 1, top + item.trackOffset)]; };
         juce::Array<juce::var> ids;
@@ -4086,6 +4107,57 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return reply (ok());
             }
         }
+    }
+
+    if (type == "clip.setMuted" || type == "clip.join")
+    {
+        const auto clips = clipsIn (c);
+
+        if (! foldersIn (c).isEmpty())
+            return reply (fail (type == "clip.join" ? "Take folders can't be joined. Flatten them first (in the Takes editor)."
+                                                    : "Take folders can't be muted. Mute the track, or choose no take in the Takes editor."));
+        if (clips.isEmpty())
+            return reply (fail ("That clip no longer exists."));
+
+        if (type == "clip.setMuted")
+        {
+            const auto on = (bool) c["on"];
+            beginEdit (juce::String (on ? "Mute Clip" : "Unmute Clip") + (clips.size() > 1 ? "s" : ""));
+            for (auto* clip : clips)
+                clipedits::setMuted (*clip, on, &undo());
+            return reply (ok());
+        }
+
+        if (const auto problem = clipjoin::problemWith (clips); problem.isNotEmpty())
+            return reply (fail (problem)); // before the undo step: a refused join leaves none
+
+        beginEdit ("Join Clips");
+        auto* joined = clipjoin::join (clips, &undo());
+        return reply (joined != nullptr ? ok ({ { "id", idOf (*joined) } }) : fail ("Couldn't join the clips."));
+    }
+
+    if (type == "clip.rename")
+    {
+        const auto name = c["name"].toString().trim().substring (0, 100);
+        if (name.isEmpty())
+            return reply (fail ("Give the clip a name."));
+
+        te::AudioTrack* owner = nullptr;
+        if (auto folder = takes::findFolder (edit, c["id"].toString(), &owner))
+        {
+            beginEdit ("Rename Clip");
+            folder->name = name;
+            takes::store (*owner, *folder, &undo());
+            return reply (ok());
+        }
+
+        auto* clip = findClip (c["id"]);
+        if (clip == nullptr)
+            return reply (fail ("That clip no longer exists."));
+
+        beginEdit ("Rename Clip");
+        clip->setName (name);
+        return reply (ok());
     }
 
     // ---- Takes and comping -------------------------------------------------
@@ -6096,6 +6168,7 @@ juce::var Session::describeTrack (te::Track& listed)
                                          { "start", pos.getStart().inSeconds() },
                                          { "length", pos.getLength().inSeconds() },
                                          { "offset", pos.getOffset().inSeconds() },
+                                         { "muted", midi->isMuted() },
                                          { "notes", notes } });
 
             // Controller lanes (CCs, pitch bend), when the clip has any.
@@ -6163,6 +6236,7 @@ juce::var Session::describeTrack (te::Track& listed)
                              { "offset", pos.getOffset().inSeconds() },
                              { "sourceLength", wave->getSourceLength().inSeconds() },
                              { "gainDb", wave->getGainDB() },
+                             { "muted", wave->isMuted() },
                              { "fadeIn", fades.in },
                              { "fadeOut", fades.out },
                              { "fadeInCurve", clipedits::nameOf (fades.inCurve) },

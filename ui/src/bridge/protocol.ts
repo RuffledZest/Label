@@ -234,6 +234,8 @@ export type Command =
   | { type: "clip.keepTake"; id: Id }
   | { type: "track.delete"; id: Id }
   | { type: "track.rename"; id: Id; name: string }
+  /** A copy right below it: clips, takes, sounds, mix, sends and automation. One undo step. */
+  | { type: "track.duplicate"; id: Id }
   | { type: "track.setMute"; id: Id; on: boolean }
   | { type: "track.setSolo"; id: Id; on: boolean }
   // Recording (audio tracks)
@@ -345,6 +347,8 @@ export type Command =
   | ({ type: "clip.split"; time: number } & ClipTargets)
   /** Audio clips: the user's fades (seconds) and curves; what's left out stays. One undo step. */
   | { type: "clip.setFades"; id: Id; fadeIn?: number; fadeOut?: number; fadeInCurve?: FadeCurve; fadeOutCurve?: FadeCurve; action?: string }
+  /** Any kind of clip, or a take folder. An empty name is refused. */
+  | { type: "clip.rename"; id: Id; name: string }
   | { type: "clip.setGain"; id: Id; gainDb: number }
   /** Sets the clip's gain so its loudest sample reaches peakDb (default: the Editing setting). */
   | { type: "clip.normalize"; id: Id; peakDb?: number }
@@ -374,12 +378,18 @@ export type Command =
   | { type: "clip.pitchCompare"; id: Id; on: boolean }
   // The selection commands take one clip (id) or several (ids), always as one undo step.
   | ({ type: "clip.delete" } & ClipTargets)
+  /** Muted clips stay in the song and make no sound. Not take folders. */
+  | ({ type: "clip.setMuted"; on: boolean } & ClipTargets)
+  /** One clip out of several on a track: MIDI and vocal clips, or audio pieces of one recording
+      that follow each other. Refused (nothing changes) when they can't be one. */
+  | ({ type: "clip.join" } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
   | ({ type: "clip.copy" } & ClipTargets)
   | ({ type: "clip.cut" } & ClipTargets)
   /** The group's top clip goes on trackId (else where it was copied from), at start (else the
-      playhead). Pasting again without moving the playhead goes right after the last paste. */
-  | { type: "clip.paste"; trackId?: Id; start?: number }
+      playhead). Pasting again without moving the playhead goes right after the last paste, unless
+      exact asks for that very place. */
+  | { type: "clip.paste"; trackId?: Id; start?: number; exact?: boolean }
   /** Places a copy of the clips right after them. */
   | ({ type: "clip.duplicate" } & ClipTargets)
   // Take folders (a clip of kind "takes"; move, trim, split, copy and delete them as clips)
@@ -503,6 +513,8 @@ type ClipBase = {
   length: number;
   /** Seconds of content skipped at the clip's start (trimming the left edge). */
   offset: number;
+  /** Silent, but still in the song (audio and MIDI clips). */
+  muted?: boolean;
 };
 
 export type AudioClipState = ClipBase & {
@@ -1108,6 +1120,8 @@ export type Replies = {
   "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };
+  "track.duplicate": { id: Id };
+  "clip.join": { id: Id };
   "plugin.state": { state: LabelVocalState };
   "ai.settings": { settings: AiSettings };
   "ai.setSettings": { settings: AiSettings };

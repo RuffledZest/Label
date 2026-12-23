@@ -2,6 +2,15 @@
 
 ## Next release (not yet released)
 
+- **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has
+  cut, copy, duplicate, split, rename and delete, and an audio clip's tools too; empty space can
+  paste, or add a clip or marker, right where you clicked. The keyboard's menu key opens them too.
+- **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
+  sends and automation. It's in the track's right-click menu and the colour bar's.
+- **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
+- **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
+  were split. A held note the split had cut in two is whole again.
+- **Rename a clip**: right-click it → Rename.
 - **A drum kit**: + Track → Instrument: Drums (or Instruments in the browser) adds a track whose
   notes play sixteen drums: kick on C2 (note 36), snare on D2, hi-hats on F♯2, G♯2 and A♯2, then
   claps, toms and cymbals up to note 51, as on most drum machines and keyboards. Hits ring to their

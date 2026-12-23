@@ -8,9 +8,144 @@ export type MenuItem =
   | { label: string; shortcut?: string; disabled?: boolean; checked?: boolean; swatch?: string; onSelect: () => void }
   | { separator: true };
 
+/** What a menu's list opens beside: its button, or the point that was right-clicked. */
+export type MenuAnchor = { left: number; right: number; top: number; bottom: number };
+
 /**
- * A menu button with a dropdown list. Keyboard: Enter/Space/↓ opens, ↑↓ move,
- * Home/End jump, Enter selects, Escape closes and returns focus to the button.
+ * A menu's floating list. Keyboard: ↑↓ move, Home/End jump, Enter selects, Escape closes.
+ * It floats over the whole window (a portal, fixed in place), so no scrolling area can clip it or
+ * paint over it. Near the bottom of the window (the mixer) it opens upward, near the right edge
+ * leftward, and it is never taller than the room on the side it opens to.
+ */
+export function MenuList({ id, label, items, anchorOf, gap = 4, host, isTrigger, onClose }: {
+  id?: string;
+  label: string;
+  items: MenuItem[];
+  /** Where it opens; null once its button is gone. The list closes if this moves. */
+  anchorOf: () => MenuAnchor | null;
+  gap?: number;
+  host?: Element;
+  /** A press here doesn't count as one outside the list (its button closes it itself). */
+  isTrigger?: (target: Node) => boolean;
+  /** refocus: chosen or closed with the keyboard, so focus goes back to where it came from. */
+  onClose: (refocus: boolean) => void;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [placement, setPlacement] = useState<{ up: boolean; alignRight: boolean; style: React.CSSProperties } | null>(null);
+  const latest = useRef({ anchorOf, isTrigger, onClose });
+  latest.current = { anchorOf, isTrigger, onClose };
+
+  const entries = () => [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not(:disabled)") ?? [])];
+
+  useLayoutEffect(() => {
+    const anchor = latest.current.anchorOf();
+    if (!anchor) return;
+    const alignRight = anchor.left + 260 > window.innerWidth;
+    const below = window.innerHeight - anchor.bottom - 12;
+    const above = anchor.top - 12;
+    const up = listRef.current!.scrollHeight > below && above > below;
+    setPlacement({
+      up,
+      alignRight,
+      style: {
+        top: up ? "auto" : anchor.bottom + gap,
+        bottom: up ? window.innerHeight - anchor.top + gap : "auto",
+        left: alignRight ? "auto" : anchor.left,
+        right: alignRight ? window.innerWidth - anchor.right : "auto",
+        // As tall as the room allows: the File menu outgrew a fixed 26rem and hid About below a scroll.
+        maxHeight: `${Math.max(120, up ? above : below)}px`,
+      },
+    });
+  }, [gap]);
+
+  useEffect(() => {
+    entries()[0]?.focus();
+    const close = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (!listRef.current?.contains(target) && !latest.current.isTrigger?.(target)) latest.current.onClose(false);
+    };
+    // The list stays where it opened: if its button moves (what it sits in scrolls) or the window
+    // resizes, close it. Other scrolling (the arrange view paging along during playback) doesn't.
+    const anchor = latest.current.anchorOf();
+    const closeOnScroll = (e: Event) => {
+      if (listRef.current?.contains(e.target as Node)) return;
+      const now = latest.current.anchorOf();
+      if (!now || !anchor || Math.abs(now.left - anchor.left) > 1 || Math.abs(now.top - anchor.top) > 1) latest.current.onClose(false);
+    };
+    const closeNow = () => latest.current.onClose(false);
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("scroll", closeOnScroll, true);
+    window.addEventListener("resize", closeNow);
+    return () => {
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("scroll", closeOnScroll, true);
+      window.removeEventListener("resize", closeNow);
+    };
+  }, []);
+
+  return createPortal(
+    <div
+      ref={listRef}
+      id={id}
+      className="menu-list"
+      data-align={placement?.alignRight ? "right" : "left"}
+      data-up={placement?.up ?? false}
+      style={placement?.style}
+      role="menu"
+      aria-label={label}
+      onKeyDown={(e) => {
+        e.stopPropagation(); // app shortcuts stay quiet while navigating a menu
+        const list = entries();
+        const at = list.indexOf(document.activeElement as HTMLButtonElement);
+        const move = (i: number) => list[(i + list.length) % list.length]?.focus();
+        if (e.key === "ArrowDown") (e.preventDefault(), move(at + 1));
+        else if (e.key === "ArrowUp") (e.preventDefault(), move(at - 1));
+        else if (e.key === "Home") (e.preventDefault(), move(0));
+        else if (e.key === "End") (e.preventDefault(), move(list.length - 1));
+        else if (e.key === "Escape") (e.preventDefault(), onClose(true));
+        else if (e.key === "Tab") onClose(false);
+      }}
+    >
+      {items.map((item, i) =>
+        "separator" in item ? (
+          <div key={`sep-${i}`} className="menu-separator" role="separator" />
+        ) : (
+          <button
+            key={`${i}:${item.label}`}
+            type="button"
+            role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+            aria-checked={item.checked}
+            className="menu-item"
+            disabled={item.disabled}
+            onClick={(e) => {
+              // Chosen with the keyboard: focus goes back to the button, to carry on from
+              // there. With the mouse it goes nowhere, so Space plays the song again instead
+              // of reopening the menu (the button would take Space for itself).
+              onClose(e.detail === 0);
+              item.onSelect();
+            }}
+          >
+            <span className="menu-label">
+              {item.swatch && <span className="menu-swatch" style={{ background: item.swatch }} aria-hidden="true" />}
+              {item.label}
+            </span>
+            {item.shortcut && <kbd>{item.shortcut}</kbd>}
+            {item.checked && (
+              <svg className="menu-check" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2.5 6.5l2.5 2.5 4.5-5.5" />
+              </svg>
+            )}
+          </button>
+        ),
+      )}
+    </div>,
+    host ?? document.body,
+  );
+}
+
+/**
+ * A menu button with a dropdown list. Keyboard: Enter/Space/↓ opens (see MenuList for the rest),
+ * Escape closes and returns focus to the button.
  */
 export function Menu({ label, items, buttonClassName = "menu-button", buttonContent }: {
   label: string;
@@ -20,67 +155,8 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
   buttonContent?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  // Near the right edge of the window, open leftward so the list stays on screen.
-  const [alignRight, setAlignRight] = useState(false);
-  // The list floats over the whole window (a portal, fixed in place beside its button), so no
-  // scrolling area can clip it or paint over it. Near the bottom of the window (the mixer) it
-  // opens upward, and it is never taller than the room on the side it opens to.
-  const [placement, setPlacement] = useState<{ up: boolean; style: React.CSSProperties } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
   const id = useId();
-
-  const entries = () => [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not(:disabled)") ?? [])];
-
-  useLayoutEffect(() => {
-    if (!open) return setPlacement(null);
-    const button = buttonRef.current!.getBoundingClientRect();
-    const list = listRef.current!;
-    const below = window.innerHeight - button.bottom - 12;
-    const above = button.top - 12;
-    const up = list.scrollHeight > below && above > below;
-    setPlacement({
-      up,
-      style: {
-        top: up ? "auto" : button.bottom + 4,
-        bottom: up ? window.innerHeight - button.top + 4 : "auto",
-        left: alignRight ? "auto" : button.left,
-        right: alignRight ? window.innerWidth - button.right : "auto",
-        // As tall as the room allows: the File menu outgrew a fixed 26rem and hid About below a scroll.
-        maxHeight: `${Math.max(120, up ? above : below)}px`,
-      },
-    });
-  }, [open, alignRight]);
-
-  useEffect(() => {
-    if (!open) return;
-    entries()[0]?.focus();
-    const close = (e: PointerEvent) => {
-      if (!listRef.current?.contains(e.target as Node) && !buttonRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    // The list stays where it opened: if its button moves (what it sits in scrolls) or the window
-    // resizes, close it. Other scrolling (the arrange view paging along during playback) doesn't.
-    const anchor = buttonRef.current!.getBoundingClientRect();
-    const closeOnScroll = (e: Event) => {
-      if (listRef.current?.contains(e.target as Node)) return;
-      const now = buttonRef.current?.getBoundingClientRect();
-      if (!now || Math.abs(now.left - anchor.left) > 1 || Math.abs(now.top - anchor.top) > 1) setOpen(false);
-    };
-    const closeNow = () => setOpen(false);
-    window.addEventListener("pointerdown", close, true);
-    window.addEventListener("scroll", closeOnScroll, true);
-    window.addEventListener("resize", closeNow);
-    return () => {
-      window.removeEventListener("pointerdown", close, true);
-      window.removeEventListener("scroll", closeOnScroll, true);
-      window.removeEventListener("resize", closeNow);
-    };
-  }, [open]);
-
-  const closeAndFocus = () => {
-    setOpen(false);
-    buttonRef.current?.focus();
-  };
 
   return (
     <div className="menu">
@@ -96,8 +172,6 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
           // Open on press, like native menus.
           if (e.button !== 0) return;
           e.preventDefault();
-          const r = e.currentTarget.getBoundingClientRect();
-          setAlignRight(r.left + 260 > window.innerWidth);
           setOpen((o) => !o);
         }}
         onKeyDown={(e) => {
@@ -111,66 +185,21 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
         {buttonContent ?? label}
       </button>
 
-      {open && createPortal(
-        <div
-          ref={listRef}
+      {open && (
+        <MenuList
           id={id}
-          className="menu-list"
-          data-align={alignRight ? "right" : "left"}
-          data-up={placement?.up ?? false}
-          style={placement?.style}
-          role="menu"
-          aria-label={label}
-          onKeyDown={(e) => {
-            e.stopPropagation(); // app shortcuts stay quiet while navigating a menu
-            const list = entries();
-            const at = list.indexOf(document.activeElement as HTMLButtonElement);
-            const move = (i: number) => list[(i + list.length) % list.length]?.focus();
-            if (e.key === "ArrowDown") (e.preventDefault(), move(at + 1));
-            else if (e.key === "ArrowUp") (e.preventDefault(), move(at - 1));
-            else if (e.key === "Home") (e.preventDefault(), move(0));
-            else if (e.key === "End") (e.preventDefault(), move(list.length - 1));
-            else if (e.key === "Escape") (e.preventDefault(), closeAndFocus());
-            else if (e.key === "Tab") setOpen(false);
+          label={label}
+          items={items}
+          anchorOf={() => buttonRef.current?.getBoundingClientRect() ?? null}
+          isTrigger={(target) => !!buttonRef.current?.contains(target)}
+          // Inside a modal dialog (an effect's editor) the list goes into the dialog: everything
+          // outside an open modal <dialog> is inert, so clicks on it would do nothing.
+          host={buttonRef.current?.closest("dialog") ?? undefined}
+          onClose={(refocus) => {
+            setOpen(false);
+            if (refocus) buttonRef.current?.focus();
           }}
-        >
-          {items.map((item, i) =>
-            "separator" in item ? (
-              <div key={`sep-${i}`} className="menu-separator" role="separator" />
-            ) : (
-              <button
-                key={`${i}:${item.label}`}
-                type="button"
-                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-                aria-checked={item.checked}
-                className="menu-item"
-                disabled={item.disabled}
-                onClick={(e) => {
-                  // Chosen with the keyboard: focus goes back to the button, to carry on from
-                  // there. With the mouse it goes nowhere, so Space plays the song again instead
-                  // of reopening the menu (the button would take Space for itself).
-                  if (e.detail > 0) setOpen(false);
-                  else closeAndFocus();
-                  item.onSelect();
-                }}
-              >
-                <span className="menu-label">
-                  {item.swatch && <span className="menu-swatch" style={{ background: item.swatch }} aria-hidden="true" />}
-                  {item.label}
-                </span>
-                {item.shortcut && <kbd>{item.shortcut}</kbd>}
-                {item.checked && (
-                  <svg className="menu-check" viewBox="0 0 12 12" aria-hidden="true">
-                    <path d="M2.5 6.5l2.5 2.5 4.5-5.5" />
-                  </svg>
-                )}
-              </button>
-            ),
-          )}
-        </div>,
-        // Inside a modal dialog (an effect's editor) the list goes into the dialog: everything
-        // outside an open modal <dialog> is inert, so clicks on it would do nothing.
-        buttonRef.current?.closest("dialog") ?? document.body,
+        />
       )}
     </div>
   );

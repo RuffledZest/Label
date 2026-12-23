@@ -69,7 +69,7 @@ std::vector<music::Note> songNotes (const juce::var& song, bool includeVocals)
                 continue; // each pitch is a drum, not a note of the harmony
             if (auto* clips = t["clips"].getArray())
                 for (const auto& c : *clips)
-                    if (auto* notes = c["notes"].getArray())
+                    if (auto* notes = c["notes"].getArray(); notes != nullptr && ! (bool) c["muted"])
                     {
                         const auto clipStart = time.beatAt ((double) c["start"]);
                         const auto clipEnd = time.beatAt ((double) c["start"] + (double) c["length"]);

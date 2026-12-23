@@ -17,6 +17,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Browser.cpp
     daw/Channel.cpp
     daw/ClipEdits.cpp
+    daw/ClipJoin.cpp
     daw/ClipStretch.cpp
     daw/ClipTempo.cpp
     daw/DrumFiles.cpp
@@ -50,6 +51,7 @@ set(LABEL_ENGINE_SOURCES
     daw/SongKey.cpp
     daw/Takes.cpp
     daw/Templates.cpp
+    daw/TrackCopy.cpp
     daw/Tempo.cpp
     daw/TempoDetection.cpp
     daw/Transients.cpp
