@@ -286,14 +286,26 @@ TEST_CASE ("drum player: kits changed from another thread while it plays")
 TEST_CASE ("drum sounds: every sound is there, at a sensible level, starts at once and ends in silence")
 {
     CHECK (drums::sounds().size() == 16);
+    CHECK (drums::kits().size() == 4);
     CHECK (drums::makeSound ("nothing") == nullptr);
+    CHECK (drums::makeSound ("boom/nothing") == nullptr);
+    CHECK (drums::makeSound ("lofi/nothing") == nullptr);
+    CHECK (drums::soundOn ("boom", 38) == "boom/snare");
+    CHECK (drums::soundOn ("", 38) == "snare");
+    CHECK (drums::soundOn ("from a later Label", 38) == "snare");
+    CHECK (drums::soundOn ("boom", 60).isEmpty());
 
+    std::vector<std::shared_ptr<const drums::Sample>> all;
+    for (const auto& kit : drums::kits())
     for (const auto& s : drums::sounds())
     {
-        CAPTURE (s.id);
-        const auto sound = drums::makeSound (s.id);
+        const auto id = drums::soundOn (kit.id, s.note);
+        CAPTURE (id);
+        const auto sound = drums::makeSound (id);
         REQUIRE (sound != nullptr);
-        CHECK (sound == drums::makeSound (s.id)); // made once
+        CHECK (sound == drums::makeSound (id)); // made once
+        CHECK (std::none_of (all.begin(), all.end(), [&] (const auto& other) { return other->left == sound->left; }));
+        all.push_back (sound);
         REQUIRE (sound->left.size() == sound->right.size());
 
         float loudest = 0, early = 0;
@@ -403,6 +415,51 @@ TEST_CASE ("the Drums instrument's Level and Tune, and its settings after saving
 }
 
 //=======================================================================
+TEST_CASE ("a drum kit changes the sound, not the pads; undone, saved, and unknown ones")
+{
+    std::vector<std::tuple<int, double, double>> hits { { 36, 0.0, 0.05 }, { 38, 2.0, 0.05 } };
+    DrumSong s (hits, 4.0);
+    auto* drums = dynamic_cast<DrumSampler*> (s.drums.get());
+    REQUIRE (drums != nullptr);
+    CHECK (drums->kit().isEmpty());
+    const auto standard = s.render();
+
+    auto pads = drums->pads();
+    pads[2].gainDb = -6.0f;
+    pads[2].name = "Mine";
+    drums->setPads (pads, nullptr);
+    auto& um = s.song->getEdit().getUndoManager();
+    um.beginNewTransaction();
+    drums->setKit ("boom", &um);
+    CHECK (drums->pads() == pads);
+    const auto boom = s.render();
+
+    // The long kick still rings where the standard one is over.
+    CHECK (peak (standard, 0.7, 0.9) < 0.001f);
+    CHECK (peak (boom, 0.7, 0.9) > 0.05f);
+
+    um.undo();
+    CHECK (drums->kit().isEmpty());
+    um.redo();
+    CHECK (drums->kit() == "boom");
+
+    // Its settings as a preset or a paste gives them: with a kit, and without.
+    auto settings = drums->state.createCopy();
+    settings.setProperty (DrumSampler::kitProperty, "dance", nullptr);
+    drums->restorePluginStateFromValueTree (settings);
+    CHECK (drums->kit() == "dance");
+    settings.removeProperty (DrumSampler::kitProperty, nullptr);
+    drums->restorePluginStateFromValueTree (settings);
+    CHECK (drums->kit().isEmpty());
+
+    // A later Label's kit plays as the standard one, and is kept for that Label.
+    drums->setPads (drums::padsFrom ({}), nullptr);
+    drums->setKit ("from a later Label", nullptr);
+    const auto later = s.render();
+    CHECK (peak (later, 0.0, 0.5) == doctest::Approx (peak (standard, 0.0, 0.5)).epsilon (0.001));
+    CHECK (drums->kit() == "from a later Label");
+}
+
 TEST_CASE ("drum pads: the property names only what differs, and survives anything written in it")
 {
     CHECK (drums::toProperty (drums::padsFrom ({})).isEmpty());

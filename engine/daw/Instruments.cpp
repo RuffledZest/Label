@@ -191,6 +191,7 @@ const std::vector<Preset>& presets()
         { "pluck", "Pluck", "Plucks and mallets" }, { "harp", "Harp", "Plucks and mallets" }, { "marimba", "Marimba", "Plucks and mallets" },
         { "strings", "Strings", "Strings and winds" }, { "brass", "Synth Brass", "Strings and winds" }, { "flute", "Flute", "Strings and winds" },
         { "bell", "Bell", "Bells" }, { "music-box", "Music Box", "Bells" },
+        { "kit-boom", "Boom Kit", "Drum kits" }, { "kit-dance", "Dance Kit", "Drum kits" }, { "kit-lofi", "Lo-Fi Kit", "Drum kits" },
     };
     return list;
 }
@@ -199,6 +200,13 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& presetId)
 {
     if (presetId == "drums")
         return edit.getPluginCache().createNewPlugin (DrumSampler::xmlTypeName, {});
+    if (presetId.startsWith ("kit-"))
+    {
+        auto drums = edit.getPluginCache().createNewPlugin (DrumSampler::xmlTypeName, {});
+        if (auto* sampler = dynamic_cast<DrumSampler*> (drums.get()))
+            sampler->setKit (presetId.substring (4), nullptr);
+        return drums;
+    }
     if (presetId == "sampler")
         return edit.getPluginCache().createNewPlugin (Sampler::xmlTypeName, {}); // silent until it has a file
 

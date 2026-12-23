@@ -42,7 +42,7 @@ TEST_CASE ("every built-in preset creates its instrument: 4OSC, the drum sampler
         REQUIRE (plugin != nullptr);
         CHECK (plugin->isSynth());
 
-        if (juce::String (preset.id) == "drums")
+        if (juce::String (preset.id) == "drums" || juce::String (preset.id).startsWith ("kit-"))
             CHECK (dynamic_cast<DrumSampler*> (plugin.get()) != nullptr);
         else if (juce::String (preset.id) == "sampler")
             CHECK (dynamic_cast<Sampler*> (plugin.get()) != nullptr);
@@ -182,7 +182,7 @@ TEST_CASE ("every preset plays a chord at a healthy level (audible, with headroo
 {
     for (const auto& preset : instruments::presets())
     {
-        if (juce::String (preset.id) == "drums")
+        if (juce::String (preset.id) == "drums" || juce::String (preset.id).startsWith ("kit-"))
             continue; // no pads on a chord's notes (DrumSamplerTests)
         if (juce::String (preset.id) == "sampler")
             continue; // silent until it has a file (SamplerTests)

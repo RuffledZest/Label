@@ -26,6 +26,7 @@ class DrumSampler final : public te::Plugin, private juce::AsyncUpdater
 public:
     static const char* xmlTypeName;
     static const juce::Identifier padsProperty;                 // see dsp/DrumPads
+    static const juce::Identifier kitProperty;                  // which of drums::kits(); absent: the standard one
     static const char* getPluginName()                          { return "Drums"; }
 
     explicit DrumSampler (te::PluginCreationInfo);
@@ -63,6 +64,10 @@ public:
     void offer (const juce::String& file, std::shared_ptr<const drums::Sample>, double rate);
     /** Changes the pads in the song; the sound follows on the message loop's next turn. */
     void setPads (const drums::Pads&, juce::UndoManager*);
+    /** Which kit's sounds the pads without a file play. Changing it leaves the pads' own files and
+        settings as they are. */
+    juce::String kit() const                                    { return state[kitProperty].toString(); }
+    void setKit (const juce::String& id, juce::UndoManager*);
     /** True if the pad's file isn't there: the pad is silent. */
     bool isMissing (const drums::PadSettings&) const;
     using te::Plugin::isMissing;

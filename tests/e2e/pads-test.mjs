@@ -93,6 +93,18 @@ check("a sound dragged over a pad marks it", marked);
 check("dropped, it is the pad's, by its name", await waitFor(async () => (await padOf(38)).own && (await padOf(38)).name === "My Snare"), JSON.stringify(await padOf(38)));
 await shot(app, "drum-pads");
 
+// ---- Another kit ------------------------------------------------------------------------------------
+const kitList = one(".drum-kit-choice select"), before = await padOf(38);
+check("the card names the kit", await waitFor(() => app.evaluate(`${kitList}?.selectedOptions[0].textContent === "Standard Kit"`)));
+await app.evaluate(`(() => { const s = ${kitList}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "boom"); s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+check("choosing Boom Kit changes it", await waitFor(async () => (await kit()).kit.id === "boom"), JSON.stringify((await kit()).kit));
+check("…and leaves a pad with its own sound alone", JSON.stringify(await padOf(38)) === JSON.stringify(before));
+await sleep(200);
+await shot(app, "drum-kit-choice");
+await app.send({ type: "edit.undo" });
+check("…in one undo step", (await kit()).kit.id === "" && JSON.stringify(await padOf(38)) === JSON.stringify(before));
+check("a kit that isn't there is refused", !(await app.send({ type: "plugin.setKit", id: (await kit()).id, kit: "nothing" })).ok);
+
 // ---- Its settings ----------------------------------------------------------------------------------
 const level = await box(slider("Level"));
 const y = level.top + level.height / 2;

@@ -32,7 +32,7 @@ export function PadControls({ pad, loading, onChange, onLoad, onReset }: {
         <button type="button" disabled={loading} onClick={onLoad} title={t("Choose an audio file for this pad; more than one fill the pads after it. They are copied into the song.")}>
           {loading ? t("Loading…") : t("Load Sound…")}
         </button>
-        <button type="button" onClick={onReset} title={t("Back to the standard kit's sound and settings")}>{t("Reset")}</button>
+        <button type="button" onClick={onReset} title={t("Back to the kit's own sound and settings")}>{t("Reset")}</button>
       </div>
       <Slider name={t("Level")} min={-48} max={12} step={0.1} value={pad.gain} normal={0} text={decibels(pad.gain)} onChange={(gain, g) => onChange({ gain }, g)} />
       <Slider name={t("Pan")} min={-1} max={1} step={0.01} value={pad.pan} normal={0} text={panning(pad.pan)} onChange={(pan, g) => onChange({ pan }, g)} />

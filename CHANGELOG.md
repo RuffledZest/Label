@@ -66,6 +66,9 @@
   the current track's instrument and effects in the order the sound passes them, their controls
   and presets on each card. Drag a title to reorder (Alt: copy), drop an effect in from the
   browser, click a title to fold its card.
+- **Three more drum kits**: Boom, Dance and Lo-Fi, under Kit on the Drums card (D) or in the browser.
+  They have the same drums on the same notes, so a beat you have can change kits. Older versions of
+  Label play the standard kit instead.
 - **Measure a song's loudness without exporting it**: Measure Loudness in the Export window (Ctrl+E)
   gives the song's or the range's loudness and peaks, and what streaming services will do with it.
 - **A browser in the window** (B, or the button at the left of the transport bar): files,
