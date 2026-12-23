@@ -201,20 +201,20 @@ async function relaunch() {
     The song and the settings are the engine's and stay. False if the page didn't come back. */
 async function freshPage() {
   if (useHook) return true; // no DevTools to load it with
-  try {
-    let app = await connect();
-    await app.evaluate("window.__beforeReload = true");
-    await app.call("Page.reload");
-    app.close();
-    for (const end = Date.now() + 30000; Date.now() < end; await sleep(200)) {
-      app = await connect(); // waits until the page answers a command
-      const old = await app.evaluate("!!window.__beforeReload").catch(() => true);
+  const old = await connect();
+  await old.evaluate("window.__beforeReload = true");
+  await old.call("Page.reload");
+  old.close();
+  for (const end = Date.now() + 30000; Date.now() < end; await sleep(250)) {
+    // A question asked while the page changes over fails: ask again.
+    try {
+      const app = await connect(); // waits until the page answers a command
+      const loaded = await app.evaluate("!window.__beforeReload");
       app.close();
-      if (!old) return true;
-    }
-  } catch (e) {
-    console.log(`(Label's page couldn't be loaded again: ${e.message})`);
+      if (loaded) return true;
+    } catch {}
   }
+  console.log("(Label's page didn't come back after a reload: starting Label again)");
   return false;
 }
 
