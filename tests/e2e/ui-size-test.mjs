@@ -25,6 +25,10 @@ const key = async (k, code, vk) => {
   await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers: 2 });
   await sleep(300);
 };
+const escape = async () => {
+  for (const type of ["keyDown", "keyUp"]) await app.call("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(400);
+};
 const size = () => app.send({ type: "ui.getSize" });
 const near = (a, b) => Math.abs(a - b) <= 2;
 
@@ -57,8 +61,7 @@ await waitFor(() => app.evaluate("!!document.querySelector('[data-command=toggle
 await app.evaluate(`document.querySelector("[data-command=toggleMixer] button").click(); true`);
 await sleep(200);
 await key("g", "KeyG", 71);
-await app.evaluate("document.querySelector('dialog[open]')?.close(); true");
-await sleep(400);
+await escape();
 await key("g", "KeyG", 71);
 check("a command moved to Ctrl+G runs", await waitFor(() => app.evaluate("!!document.querySelector('.mixer')")), JSON.stringify((await app.send({ type: "keys.get" })).bindings));
 await app.evaluate("document.querySelector('.mixer .icon-button')?.click(); true");
@@ -68,7 +71,7 @@ await app.send({ type: "keys.set", bindings: keysBefore });
 const large = await app.send({ type: "ui.setSize", percent: 200 });
 await waitFor(async () => (await width()) < full);
 check("200% in a window too small for it: as large as fits", large.ok && large.percent === 200 && large.shown >= 100 && large.shown < 200 && (await width()) >= 958, `${JSON.stringify(large)}, ${await width()} px`);
-check("nothing is cut off at the right", await app.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
+check("nothing is cut off at the right", await waitFor(() => app.evaluate("document.documentElement.scrollWidth <= window.innerWidth")));
 
 // The setting, and a click where the page says a thing is.
 await key(",", "Comma", 188);
@@ -79,9 +82,7 @@ check("Settings shows the size, and says the window is too small for it", await 
 await shot(app, "ui-size-settings");
 await app.evaluate(`(() => { const s = document.querySelector("[data-setting=ui-size]"); s.value = "80"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
 check("choosing 80% there", await waitFor(async () => (await size()).percent === 80 && near(await width(), full / 0.8)), `${await width()} px`);
-await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-await sleep(300);
+await escape();
 
 const added = await app.send({ type: "track.add", kind: "instrument" });
 await waitFor(() => app.evaluate("!!document.querySelector('.track-header')"));
