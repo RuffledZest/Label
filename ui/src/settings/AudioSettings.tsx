@@ -8,6 +8,7 @@ import { MidiSettings } from "./MidiSettings";
 import { ShortcutEditor } from "../keys/ShortcutEditor";
 import type { KeyOverrides } from "../keys/keymap";
 import { LanguageSettings } from "./LanguageSettings";
+import { SizeSettings } from "./SizeSettings";
 import { t as text } from "../i18n/i18n";
 import { DRIVERS, system } from "./system";
 import "./settings.css";
@@ -22,7 +23,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "midi", label: "MIDI" },
   { id: "editing", label: "Editing" },
   { id: "shortcuts", label: "Shortcuts" },
-  { id: "language", label: "Language" },
+  { id: "language", label: "Display" },
 ];
 
 type Props = {
@@ -110,6 +111,7 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
           ) : tab === "language" ? (
             <div className="settings-panel" role="tabpanel" id="settings-panel-language" aria-labelledby="settings-tab-language">
               <LanguageSettings onError={setError} />
+              <SizeSettings onError={setError} />
             </div>
           ) : tab === "editing" ? (
             <div className="settings-panel" role="tabpanel" id="settings-panel-editing" aria-labelledby="settings-tab-editing">

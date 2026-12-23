@@ -117,6 +117,7 @@ fits (a type, a lint, a test, a script) and move the rule here.
 | A PR called ready to merge also merges with the other open PRs | `tools/check-merges.mjs` (run before saying so) |
 | The shortcut sheet lists every key App.tsx handles | `tests/ui/shortcuts.test.ts` |
 | A concise `useEffect` only sets state, subscribes or returns a cleanup | `tests/ui/effects.test.ts` (#114) |
+| Every C++ test file is compiled into LabelTests | `tests/ui/unitTestList.test.ts` |
 | Vocal renders don't change silently | golden audio in tests/golden (unit tests) |
 | Dependency patches still apply | the root CMakeLists stops naming the patch |
 | The unit-test engine behaves as the app's | shared functions (`Exporter::sendsWhileMuted`, `instruments::newClipCreated`); otherwise prose |

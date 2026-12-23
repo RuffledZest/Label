@@ -289,6 +289,10 @@ export type Command =
   | { type: "plugin.setInside"; id: Id; inside: boolean }
   /** The window's language (ui/src/i18n), kept with the app's settings and given to the page as it loads. */
   | { type: "ui.setLanguage"; language: "en" | "ja" }
+  /** How large the window's contents are, in percent (75 to 200), kept with the app's settings. Both reply
+      with it and with what is shown now: less in a window too small for it. */
+  | { type: "ui.setSize"; percent: number }
+  | { type: "ui.getSize" }
   // The browser panel: files to listen to and add (instruments and effects come from app.info and plugins.list)
   /** The folders it starts from, and the panel as it was left. */
   | { type: "browser.get" }
@@ -1155,6 +1159,8 @@ export type Replies = {
   "plugin.loadPads": { cancelled?: boolean; warnings?: string[] };
   "plugin.loadSound": { cancelled?: boolean; warnings?: string[] };
   "plugin.compare": { compare: "A" | "B" };
+  "ui.setSize": { percent: number; shown: number };
+  "ui.getSize": { percent: number; shown: number };
   "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
   "browser.list": BrowserListing;
   "browser.addFolder": { places?: BrowserPlace[]; path?: string; cancelled?: boolean };

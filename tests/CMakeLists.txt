@@ -90,6 +90,7 @@ target_sources(LabelTests PRIVATE
     unit/LiveToneTests.cpp
     unit/LatencyProbeTests.cpp
     unit/MidiExportTests.cpp
+    unit/UiSizeTests.cpp
     unit/VoiceDiagnosis.cpp)
 
 target_include_directories(LabelTests PRIVATE

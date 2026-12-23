@@ -48,6 +48,7 @@
 #include "daw/WarpMarkers.h"
 #include "daw/RecentSongs.h"
 #include "daw/UiLanguage.h"
+#include "daw/UiSize.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -197,6 +198,8 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
 
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
+
+    uiSize = uisize::get (daw.getSettings());
 
     // Tests set this to 0 to see a big song's way of showing "Edited" in a small one.
     if (const auto ms = juce::SystemStats::getEnvironmentVariable ("LABEL_DIRTY_CHECK_INLINE_MS", {}); ms.containsOnly ("0123456789.") && ms.isNotEmpty())
@@ -1657,6 +1660,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("A language is a code such as \"en\" or \"ja\"."));
 
         return reply (ok());
+    }
+
+    // ---- How large the window's contents are (daw/UiSize.h) ----------------------
+    if (type == "ui.setSize" || type == "ui.getSize")
+    {
+        if (type == "ui.setSize")
+        {
+            const auto percent = (int) c["percent"];
+
+            if (percent < uisize::smallest || percent > uisize::largest)
+                return reply (fail ("The size is from 75 to 200 percent."));
+
+            uisize::set (daw.getSettings(), percent);
+            uiSize = percent;
+        }
+
+        const auto shown = onUiSize != nullptr ? onUiSize() : uiSize;
+        return reply (object ({ { "ok", true }, { "percent", uiSize }, { "shown", shown } }));
     }
 
     // ---- The browser panel (daw/Browser, daw/FilePreview) ----------------------

@@ -81,7 +81,7 @@ test("a conflict names every command that loses the key", () => {
 
 // A chord as the key press that makes it ("Ctrl+Shift+Z" -> Ctrl, Shift and "z").
 const parse = (chord: string) => {
-  const parts = chord.split("+"); // no default key is "+" itself
+  const parts = chord.split(/(?<=[^+])\+(?=.)/); // "Ctrl++" is Ctrl and "+"
   const key = parts[parts.length - 1];
   const mods = new Set(parts.slice(0, -1));
   return { key: key === "Space" ? " " : key, ctrlKey: mods.has("Ctrl"), metaKey: false, altKey: mods.has("Alt"), shiftKey: mods.has("Shift") };

@@ -26,10 +26,11 @@ import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
 import { SaveTemplateDialog, TemplatesDialog } from "./templates/TemplatesDialog";
 import { AboutDialog, type AppIdentity } from "./help/AboutDialog";
-import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
+import { onlyKeptFromBrowser, useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
 import { system } from "./settings/system";
+import { setUiSize, stepUiSize } from "./settings/uiSize";
 import { MusicalTyping } from "./transport/MusicalTyping";
 import { MidiActivity } from "./transport/MidiActivity";
 import { MidiControlProvider, MidiLearnStatus } from "./mixer/midiControl";
@@ -404,10 +405,11 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, repeatClips: actions.repeatClips, zoomToFit: () => requestZoom("fit"),
       addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
       toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
+      uiLarger: () => void stepUiSize(1), uiSmaller: () => void stepUiSize(-1), uiNormal: () => void setUiSize(100),
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented && !onlyKeptFromBrowser(e)) return;
       const target = e.target as HTMLElement;
       // Text fields keep their keys. Sliders don't: after dragging a fader it keeps focus, and
       // Space / Ctrl+Z must still work. (Home stays with a focused slider: it jumps to its minimum.)
