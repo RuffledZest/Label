@@ -47,6 +47,8 @@
 - **Changes made in a plugin's own window are autosaved**: turning a knob there, or drawing notes in
   a Label Vocal inside Label, now marks the song as edited and goes into crash recovery within a few
   seconds. Before, a crash lost them unless something else in the song had changed too.
+- A plugin that is slow for a while on a busy computer is no longer taken for a crashed one, and one
+  that did crash shows at once instead of after five seconds.
 - **Tap the tempo** (T, or click BPM): tap in time with the music and the tempo at the playhead
   follows once you stop.
 - **Recent songs** in the File menu: the last five opened or saved.
