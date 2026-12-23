@@ -1,0 +1,140 @@
+diff --git a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
+index b3d28529357..4997cb543c6 100644
+--- a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
++++ b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
+@@ -2113,8 +2113,9 @@ struct StretchSegment
+ 
+     StretchSegment (Engine& engine, const AudioFile& file,
+                     const AudioClipBase::ProxyRenderingInfo& info,
+-                    double sampleRate, const AudioSegmentList::Segment& s)
+-        : segment (s),
++                    double sampleRate, const AudioSegmentList::Segment& s,
++                    std::vector<SampleRange> partsToJoin = {})
++        : segment (s), parts (std::move (partsToJoin)),
+           fileInfo (file.getInfo()),
+           crossfadeSamples ((int) tracktion::toSamples (info.audioSegmentList->getCrossfadeLength(), sampleRate)),
+           numChannelsToUse (juce::jlimit (1, maxNumChannels, fileInfo.numChannels))
+@@ -2126,7 +2127,11 @@ struct StretchSegment
+         {
+             auto sampleRange = segment.getSampleRange();
+ 
+-            if (segment.isFollowedBySilence())
++            if (! parts.empty())
++            {
++                reader->setReadPosition (parts.front().getStart());
++            }
++            else if (segment.isFollowedBySilence())
+             {
+                 reader->setReadPosition (sampleRange.getStart());
+             }
+@@ -2215,6 +2220,9 @@ struct StretchSegment
+ 
+             if (needed > 0)
+             {
++                if (! parts.empty())
++                    readParts (scratch.buffer, needed, bufferChannels, sourceChannelsToUse);
++                else
+                #if JUCE_DEBUG
+                 jassert (reader->readSamples (needed, scratch.buffer, bufferChannels, 0, sourceChannelsToUse, 5000));
+                #else
+@@ -2241,6 +2249,37 @@ struct StretchSegment
+         return numRead;
+     }
+ 
++    /** Reads the joined parts one after another, then on from the end of the last. */
++    void readParts (juce::AudioBuffer<float>& dest, int numSamples,
++                    const ChannelConfiguration& destChannels, const ChannelConfiguration& sourceChannels)
++    {
++        for (int done = 0; done < numSamples;)
++        {
++            auto numToRead = numSamples - done;
++
++            if (currentPart < parts.size())
++            {
++                const auto left = parts[currentPart].getLength() - posInPart;
++
++                if (left <= 0)
++                {
++                    posInPart = 0;
++
++                    if (++currentPart < parts.size())
++                        reader->setReadPosition (parts[currentPart].getStart());
++
++                    continue;
++                }
++
++                numToRead = (int) std::min ((SampleCount) numToRead, left);
++            }
++
++            reader->readSamples (numToRead, dest, destChannels, done, sourceChannels, 5000);
++            posInPart += numToRead;
++            done += numToRead;
++        }
++    }
++
+     void renderFades (int numSamples)
+     {
+         CRASH_TRACER
+@@ -2291,7 +2330,10 @@ struct StretchSegment
+         }
+     }
+ 
+-    const AudioSegmentList::Segment& segment;
++    const AudioSegmentList::Segment segment;
++    const std::vector<SampleRange> parts; // of the source, played back to back (empty: the segment's own)
++    size_t currentPart = 0;
++    SampleCount posInPart = 0;
+     TimeStretcher timestretcher;
+ 
+     AudioFileInfo fileInfo;
+@@ -2333,8 +2375,48 @@ bool AudioClipBase::ProxyRenderingInfo::render (Engine& engine, const AudioFile&
+ 
+     auto sampleRate = sourceFile.getSampleRate();
+ 
+-    for (auto& segment : audioSegmentList->getSegments())
+-        segments.add (new StretchSegment (engine, sourceFile, *this, sampleRate, segment));
++    // Segments that follow on from each other at the same speed and pitch (a loop's passes) go
++    // through one stretcher as one stream. Crossfading a new stretcher in for each pass faded away
++    // a hit on the loop's first beat, and made a sustained sound dip.
++    const auto& list = audioSegmentList->getSegments();
++
++    for (int first = 0; first < list.size();)
++    {
++        auto joined = list.getReference (first);
++        std::vector<SampleRange> parts;
++        SampleCount total = 0;
++        int next = first + 1;
++
++        for (; next < list.size(); ++next)
++        {
++            auto& previous = list.getReference (next - 1);
++            auto& segment = list.getReference (next);
++
++            if (std::abs (segment.getStretchRatio() - joined.getStretchRatio()) > 0.0001f
++                 || std::abs (segment.getTranspose() - joined.getTranspose()) > 0.0001f
++                 || segment.start > previous.getRange().getEnd() + 0.0001s)
++                break;
++
++            // Up to where the next one starts: without the extra length a crossfade needs
++            const auto length = (SampleCount) std::llround ((segment.start - previous.start).inSeconds()
++                                                              * sampleRate * joined.getStretchRatio());
++            parts.push_back ({ previous.startSample, previous.startSample + length });
++            total += length;
++        }
++
++        if (! parts.empty())
++        {
++            auto& last = list.getReference (next - 1);
++            parts.push_back (last.getSampleRange());
++            joined.length = last.getRange().getEnd() - joined.start;
++            joined.lengthSample = total + last.lengthSample;
++            joined.fadeOut = last.fadeOut;
++            joined.followedBySilence = last.followedBySilence;
++        }
++
++        segments.add (new StretchSegment (engine, sourceFile, *this, sampleRate, joined, std::move (parts)));
++        first = next;
++    }
+ 
+     const int samplesPerBlock = 1024;
+     juce::AudioBuffer<float> buffer (sourceFile.getNumChannels(), samplesPerBlock);
