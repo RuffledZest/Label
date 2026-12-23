@@ -5,7 +5,7 @@ import { transport } from "../state/transport";
 /**
  * The status bar's MIDI light: blinks when a note comes in on a MIDI keyboard or musical typing
  * (the engine's tick says so, midiIn), so it's plain whether Label hears the keyboard. Clicking
- * it opens Audio Settings on the MIDI tab. The light is set on the element directly: ticks come
+ * it opens Settings on the MIDI tab. The light is set on the element directly: ticks come
  * 30 times a second and nothing else needs to re-render.
  */
 export function MidiActivity({ onOpen }: { onOpen: () => void }) {

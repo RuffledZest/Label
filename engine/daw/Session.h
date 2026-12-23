@@ -429,7 +429,7 @@ private:
     juce::Array<te::EditItemID> midiArmed;
     te::EditItemID midiCurrent;
     bool midiFollowsSelection() const;
-    /** The MIDI inputs for Audio Settings (a reply): keyboards (physical inputs) with whether each is on. */
+    /** The MIDI inputs for Settings (a reply): keyboards (physical inputs) with whether each is on. */
     juce::var describeMidiDevices();
     /** Recording over a MIDI clip: "merge" (the default) or "replace" (daw/MidiInput.h). */
     juce::String midiRecordingMode() const;

@@ -1,4 +1,5 @@
 #include "TestHelpers.h"
+#include "daw/Effects.h"
 #include "daw/Instruments.h"
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
@@ -47,7 +48,10 @@ TEST_CASE ("every built-in preset creates its instrument: 4OSC, the drum sampler
         else if (juce::String (preset.id) == "sampler")
             CHECK (dynamic_cast<Sampler*> (plugin.get()) != nullptr);
         else
+        {
             CHECK (dynamic_cast<te::FourOscPlugin*> (plugin.get()) != nullptr);
+            CHECK (effects::nameOf (*plugin) == "Synth");
+        }
     }
 }
 

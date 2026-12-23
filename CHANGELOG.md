@@ -147,6 +147,8 @@
   first; touch, latch and write record those moves, and the curves play on time.
 - **Save New Version** (Ctrl+Alt+S): keeps the song as it was last saved and goes on in the next
   number, "My Song 2".
+- **Clearer names**: the window with every setting is called Settings (it was Audio Settings), the
+  built-in synth is Synth in the mixer, and a send has room for its bus's name.
 - **Freeze a track** (Freeze Track in the track menu): Label renders the track's clips through its
   instrument or voice and effects in the background, then plays that file, so its plugins stop
   using the CPU. Its fader, pan, sends, mute and solo still work. A snowflake by the track's name

@@ -576,7 +576,6 @@ function SendRow({ send: s, track, busName, trackName }: { send: SendState; trac
         <span className="send-name" title={busName}>
           {busName}
         </span>
-        <span className="send-value">{formatDb(shown)}</span>
         <button
           type="button"
           className="send-pre"
@@ -591,29 +590,32 @@ function SendRow({ send: s, track, busName, trackName }: { send: SendState; trac
           ×
         </button>
       </div>
-      <Range
-        className="send-level"
-        {...midi}
-        aria-label={label}
-        min={MIN_DB}
-        max={MAX_DB}
-        step={0.1}
-        value={shown}
-        onPointerDown={() => {
-          setDragging(shown);
-          set(shown, "start");
-        }}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          setDragging(v);
-          set(v, "update");
-        }}
-        onPointerUp={(e) => {
-          set(Number((e.target as HTMLInputElement).value), "end");
-          setDragging(null);
-        }}
-        onDoubleClick={() => set(SEND_DEFAULT_DB, "start")}
-      />
+      <div className="send-amount">
+        <Range
+          className="send-level"
+          {...midi}
+          aria-label={label}
+          min={MIN_DB}
+          max={MAX_DB}
+          step={0.1}
+          value={shown}
+          onPointerDown={() => {
+            setDragging(shown);
+            set(shown, "start");
+          }}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            setDragging(v);
+            set(v, "update");
+          }}
+          onPointerUp={(e) => {
+            set(Number((e.target as HTMLInputElement).value), "end");
+            setDragging(null);
+          }}
+          onDoubleClick={() => set(SEND_DEFAULT_DB, "start")}
+        />
+        <span className="send-value">{formatDb(shown)}</span>
+      </div>
     </div>
   );
 }

@@ -55,7 +55,7 @@ export function App() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [recoveryHandled, setRecoveryHandled] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  /** The tab Audio Settings opens on (the MIDI light opens MIDI). */
+  /** The tab Settings opens on (the MIDI light opens MIDI). */
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("audio");
   const [exportOpen, setExportOpen] = useState(false);
   const openExport = useCallback(() => setExportOpen(true), []);
@@ -274,7 +274,7 @@ export function App() {
       <Assistant open={assistantOpen} project={project} selection={selection} editorClip={editorClipId} onClose={() => setAssistantOpen(false)} />
 
       <footer className="status-bar">
-        <button type="button" className="status-device" onClick={openAudioSettings} title={t("Audio Settings (Ctrl+,)")}>
+        <button type="button" className="status-device" onClick={openAudioSettings} title={t("Settings (Ctrl+,)")}>
           <span className="status-dot" data-ok={audio !== null} aria-hidden="true" />
           {describeAudio(audio)}
         </button>

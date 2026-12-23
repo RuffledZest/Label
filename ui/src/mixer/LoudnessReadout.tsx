@@ -22,7 +22,7 @@ export function LoudnessReadout() {
   if (!text.measured)
     return (
       <p className="loudness loudness-off">
-        {t("Loudness isn't measured while 32 or more outputs are open. Choose an output pair in Audio settings.")}
+        {t("Loudness isn't measured while 32 or more outputs are open. Choose an output pair in Settings.")}
       </p>
     );
 

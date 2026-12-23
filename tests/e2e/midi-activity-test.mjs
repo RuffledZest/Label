@@ -1,6 +1,6 @@
 // The status bar's MIDI light (transport/MidiActivity, the tick's midiIn): dim until a note comes in
 // on the MIDI input, lights when one does (with or without a track to play it), and clicking it
-// opens Audio Settings on the MIDI tab. Notes go through midi.note, the path musical typing takes.
+// opens Settings on the MIDI tab. Notes go through midi.note, the path musical typing takes.
 // Usage: node midi-activity-test.mjs   (app running with the DevTools port)
 import { connect, sleep } from "./cdp.mjs";
 
@@ -32,7 +32,7 @@ check("a note on the selected track lights it too", await lightsFor(64));
 
 await app.evaluate(`document.activeElement?.blur(); document.querySelector('.status-midi').click()`);
 await sleep(800);
-check("clicking it opens Audio Settings on the MIDI tab",
+check("clicking it opens Settings on the MIDI tab",
   (await app.evaluate(`document.querySelector('dialog[open] [role=tab][aria-selected=true]')?.textContent ?? null`)) === "MIDI");
 await app.evaluate(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Done')?.click()`);
 await sleep(400);

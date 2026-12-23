@@ -64,7 +64,7 @@ try {
 
   await openSettings("language");
   await chooseLanguage("ja");
-  check("choosing Japanese in Settings: the open window follows at once", (await heading()) === "オーディオ設定", await heading());
+  check("choosing Japanese in Settings: the open window follows at once", (await heading()) === "設定", await heading());
   check("…and what is behind it", (await addTrack()) === "トラック", String(await addTrack()));
   await app.evaluate(`document.getElementById("settings-tab-shortcuts").click()`);
   await sleep(200);
@@ -162,7 +162,7 @@ try {
   await app.send({ type: "project.new", discardChanges: true });
   await openSettings("language");
   await chooseLanguage("en");
-  check("…and back to English", (await heading()) === "Audio Settings" && (await addTrack()) === "Track");
+  check("…and back to English", (await heading()) === "Settings" && (await addTrack()) === "Track");
 } finally {
   await app.send({ type: "ui.setLanguage", language: "en" });
   await app.send({ type: "project.new", discardChanges: true });

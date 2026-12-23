@@ -2183,7 +2183,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "midi.setDeviceEnabled")
     {
-        // A keyboard turned off in Audio Settings is closed: it plays nothing until turned on.
+        // A keyboard turned off in Settings is closed: it plays nothing until turned on.
         // Tracktion keeps the choice with its device settings.
         for (auto& d : daw.getEngine().getDeviceManager().getMidiInDevices())
         {
@@ -3795,7 +3795,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             beginEdit ("Choose Input");
 
             if (! recording::setInput (*track, c["input"].toString()))
-                return reply (fail ("That input isn't available. Check Audio Settings."));
+                return reply (fail ("That input isn't available. Check Settings."));
 
             return reply (ok());
         }
@@ -8026,7 +8026,7 @@ juce::var Session::armTrack (te::AudioTrack& track, bool on)
         recording::setArmed (track, false);
 
         // The microphone Label opened for arming closes again once nothing is armed (Windows
-        // shows it as in use while open). One chosen in Audio Settings stays open.
+        // shows it as in use while open). One chosen in Settings stays open.
         bool anyArmed = false;
         for (auto* other : te::getAudioTracks (project->getEdit()))
             anyArmed = anyArmed || recording::isArmed (*other);
@@ -8054,7 +8054,7 @@ juce::var Session::armTrack (te::AudioTrack& track, bool on)
     {
         if (! daw.openDefaultInput() || ! recording::hasOpenInput (daw.getEngine()))
             return fail ("Label couldn't open a microphone or audio input. Check that one is connected and "
-                         "that Windows allows apps to use the microphone, then choose it in Audio Settings.", "noInput");
+                         "that Windows allows apps to use the microphone, then choose it in Settings.", "noInput");
 
         openedInputForArming = true;
 
@@ -8093,7 +8093,7 @@ juce::var Session::armTrack (te::AudioTrack& track, bool on)
         beginEdit ("Choose Input");
 
         if (! recording::setInput (track, chosen))
-            return fail ("That input isn't available. Check Audio Settings.", "noInput");
+            return fail ("That input isn't available. Check Settings.", "noInput");
     }
 
     recording::setArmed (track, true);

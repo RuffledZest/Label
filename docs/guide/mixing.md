@@ -127,7 +127,7 @@ turns red above -1 dBTP, the headroom streaming services ask for.
 - It measures everything Label plays out, the click and monitored inputs included.
 - Silence shows dashes. After you stop, M and S clear once the sound has left their windows.
 - With 32 or more outputs open, loudness isn't measured: choose an output pair in
-  **Audio Settings…** (Ctrl+,).
+  **Settings…** (Ctrl+,).
 
 To measure the whole song at once, press **Measure Loudness** in the Export window (Ctrl+E). It
 renders the song, or the range, without saving a file, and says how loud it is, how high its peaks
