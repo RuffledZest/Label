@@ -144,6 +144,9 @@
   its fader moves its tracks' faders instead of summing their sound, so their sends follow. In the
   mixer, Ctrl+click strip names (Cmd on a Mac) to select several; dragging one of their faders
   moves the others by as much.
+- **Songs keep the automation of plugins you don't have**: saving a song on a computer without one
+  of its plugins used to drop that plugin's automation (its settings were kept). Now everything is
+  there when the plugin is back. Opening such a song says what is missing, and so does the mixer.
 - **Chorus and Phaser**: two new effects in + Effect, with automation, presets and A/B.
 - **Effect presets and A/B compare**: a bar at the top of an effect's editor saves and loads
   presets for any effect, built-in or VST3/CLAP, and A/B switches between two versions of its

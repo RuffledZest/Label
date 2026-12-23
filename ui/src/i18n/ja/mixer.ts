@@ -50,6 +50,9 @@ export const mixer: Readonly<Record<string, string>> = {
   "Remove {name}": "{name}を取り除く",
   "{name} crashed. Click to reload it": "{name}がクラッシュしました。クリックで再読み込み",
   "· crashed": "· クラッシュ",
+  "· missing": "· 見つかりません",
+  "{name} isn't available on this computer. Its settings are kept with the song.":
+    "{name}はこのコンピューターでは使えません。設定は曲と一緒に保存されています。",
   "{name} options": "{name}のオプション",
   "Reload": "再読み込み",
   "Open Window": "ウィンドウを開く",
