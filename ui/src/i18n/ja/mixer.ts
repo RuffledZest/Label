@@ -142,4 +142,17 @@ export const mixer: Readonly<Record<string, string>> = {
     "Labelが出すすべての音のラウドネス (EBU R128) です。クリックとモニター中の入力も含みます。Integrated: 先頭から再生を始めてからの全体、M: 直近0.4秒、S: 直近3秒、TP: トゥルーピーク。クリックで測り直します。",
   "Loudness: integrated {integrated} LUFS, momentary {momentary}, short-term {shortTerm}, true peak {truePeak} dBTP. Reset":
     "ラウドネス: 全体 {integrated} LUFS、モーメンタリー {momentary}、ショートターム {shortTerm}、トゥルーピーク {truePeak} dBTP。リセット",
+
+  // ---- A MIDI keyboard's knobs and faders
+  "CC {number}": "CC {number}",
+  "CC {number}, channel {channel}": "CC {number} (チャンネル {channel})",
+  "Learn MIDI Control…": "MIDIコントロールを割り当て…",
+  "Learn Another MIDI Control…": "別のMIDIコントロールを割り当て…",
+  "Forget {control}": "{control} の割り当てを解除",
+  "{control} now moves {name}.": "{control} で「{name}」を動かせるようになりました。",
+  "Move a knob or fader on your keyboard": "キーボードのノブかフェーダーを動かしてください",
+  "it will move {name} · Esc cancels": "「{name}」に割り当てます · Escでキャンセル",
+  "this control": "このコントロール",
+  "Cancel (Esc)": "キャンセル (Esc)",
+  "Stop waiting for a MIDI control (Esc)": "MIDIコントロールの割り当てをやめる (Esc)",
 };

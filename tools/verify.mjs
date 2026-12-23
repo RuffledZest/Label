@@ -107,6 +107,7 @@ const map = [
     ["midi-input-test", "midi-capture-test", "midi-record-modes-test", "midi-takes-test", "midi-devices-test", "midi-activity-test", "midi-sustain-test"]],
   [/engine\/daw\/LatencyProbe/, ["midi-latency-test"]],
   [/ui\/src\/history/, ["history-test"]],
+  [/engine\/daw\/Midi(Control|Capture)|ui\/src\/mixer\/midiControl/, ["midi-control-test"]],
   [/ui\/src\/keys|ui\/src\/help\/shortcuts/, ["keys-test", "ux-test"]],
   [/engine\/daw\/Templates|ui\/src\/templates|ui\/src\/arrange\/EmptySong/, ["templates-test"]],
   [/engine\/daw\/MidiTakes|ui\/src\/arrange\/(ClipTakes|midiTakes)/, ["midi-takes-test"]],

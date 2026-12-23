@@ -412,6 +412,9 @@ export type Command =
   | { type: "takes.flatten"; id: Id }
   // Automation (lanes are named by parameter key, see AutomationLane)
   /** Replaces a lane's points (flat [seconds, value, curve, ...]); one undo step named by `action`. */
+  /** The next knob or fader moved on a MIDI keyboard moves this parameter from then on (null: never mind). */
+  | { type: "midiControl.learn"; key: string | null }
+  | { type: "midiControl.forget"; key: string }
   | { type: "automation.setPoints"; key: string; points: number[]; action?: string }
   /** Opens or closes a lane under its track (a view: not undoable). With `replace` (an open lane's
       key), the lane opens in that one's place and it closes. trackId "master": the master's lanes;
@@ -797,6 +800,10 @@ export type EffectType = { id: string; name: string };
 
 export type InstrumentPreset = { id: string; name: string };
 
+/** A knob, fader or wheel (controller 0-119 on channel 1-16) that moves a parameter, by its
+    automation key (daw/MidiControl). */
+export type MidiControl = { key: string; channel: number; controller: number };
+
 export type SendState = {
   id: Id;
   /** The automation key of its level. */
@@ -990,6 +997,9 @@ export type ProjectState = {
   markers: Marker[];
   /** The song's key, or null for none (Chromatic): daw/SongKey. */
   key: { root: number; scale: string } | null;
+  /** What a MIDI keyboard's knobs and faders move, and the parameter waiting for one ("" none). */
+  midiControls: MidiControl[];
+  midiLearn: string;
   /** End of the last clip, in seconds. */
   length: number;
   /** Where the song ends (seconds): playback loops or stops there, exports stop there. */
