@@ -2,6 +2,7 @@
 #include "daw/Automation.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipLoop.h"
 #include "daw/ClipStretch.h"
 #include "daw/ClipTempo.h"
 #include "daw/Controllers.h"
@@ -59,6 +60,24 @@ namespace
         return juce::File::isAbsolutePath (path) ? juce::File (path) : bundleDir.getChildFile (path);
     }
 
+    void writeLoop (juce::var& c, const te::Clip& clip)
+    {
+        if (const auto loop = cliploop::loopOf (clip))
+        {
+            auto o = object();
+            set (o, "start", loop->start);
+            set (o, "length", loop->length);
+            set (o, "phase", loop->phase);
+            set (c, "loop", o);
+        }
+    }
+
+    void readLoop (const juce::var& c, te::Clip& clip)
+    {
+        if (c["loop"].isObject())
+            cliploop::restore (clip, { number (c["loop"], "start", 0.0), number (c["loop"], "length", 0.0), number (c["loop"], "phase", 0.0) });
+    }
+
     juce::var writeAudioClip (te::WaveAudioClip& clip, const juce::File& bundleDir)
     {
         const auto position = clip.getPosition();
@@ -73,6 +92,7 @@ namespace
         set (c, "offset", position.getOffset().inSeconds());
         set (c, "gainDb", clip.getGainDB());
         if (clip.isMuted()) set (c, "mute", true);
+        writeLoop (c, clip);
 
         // Only what differs from the defaults, so plain clips stay short.
         const auto fades = clipedits::fadesOf (clip);
@@ -121,6 +141,7 @@ namespace
         set (c, "length", position.getLength().inSeconds());
         set (c, "offset", position.getOffset().inSeconds());
         if (clip.isMuted()) set (c, "mute", true);
+        writeLoop (c, clip);
 
         // Notes are in beats from the clip start, so they follow tempo changes.
         juce::Array<juce::var> notes;
@@ -793,6 +814,10 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 15)
         set (project, "version", 16);
 
+    // v16 -> v17: a clip may repeat ("loop"; absent = plays once, as before).
+    if ((int) project["version"] == 16)
+        set (project, "version", 17);
+
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
         return juce::Result::fail ("No migration from project format version " + project["version"].toString()
@@ -1191,6 +1216,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                                     warnings.addIfNotAlreadyThere ("The voice for clip " + c["name"].toString() + " on " + t["name"].toString()
                                                                    + " isn't at " + path + " any more. Choose it again from the clip.");
                             }
+
+                            readLoop (c, *clip);
                         }
 
                         continue;
@@ -1279,6 +1306,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                                     warnings.addIfNotAlreadyThere (clip->getName() + ": warp markers out of order, or playing a stretch faster than 4x or slower than 0.25x, were left out.");
                             }
                         }
+
+                        readLoop (c, *clip);
                     }
                 }
             }

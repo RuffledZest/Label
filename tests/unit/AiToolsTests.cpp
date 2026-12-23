@@ -515,6 +515,34 @@ TEST_CASE ("AI tools: analyze_clip and duplicate_bars")
     CHECK (juce::JSON::toString (lane()["points"], true) == "[0.0, 90.0, 1.0, 30.0]");
 }
 
+TEST_CASE ("AI tools: a clip that repeats is read, and copied, as every repeat plays it")
+{
+    FakeSession session;
+    ai::ToolRunner runner (session);
+
+    // c2 (beats 0 to 4) becomes two beats that go round over bars 1 and 2.
+    auto& c2 = session.song["tracks"][1]["clips"][0];
+    c2.getDynamicObject()->setProperty ("length", 4.0);
+    c2.getDynamicObject()->setProperty ("loop", json (R"({ "start": 0, "length": 2, "phase": 0 })"));
+    c2.getDynamicObject()->setProperty ("notes", json (R"([ { "pitch": 69, "start": 0.5, "length": 9, "velocity": 90, "lyric": "a" } ])"));
+
+    const auto heard = ai::songNotes (session.song, true);
+    std::vector<double> starts;
+    for (const auto& n : heard)
+        if (n.pitch == 69)
+        {
+            starts.push_back (n.start);
+            CHECK (n.length == doctest::Approx (1.5)); // cut where the pass ends
+        }
+    CHECK (starts == std::vector<double> { 0.5, 2.5, 4.5, 6.5 });
+
+    REQUIRE ((bool) runner.run ("duplicate_bars", json (R"({ "from_bar": 2, "to_bar": 2, "to": 5, "track_ids": ["t2"] })"))["ok"]);
+    const auto& copied = session.last()["notes"];
+    REQUIRE (copied.size() == 2);
+    CHECK ((double) copied[0]["start"] == doctest::Approx (0.5));
+    CHECK ((double) copied[1]["start"] == doctest::Approx (2.5));
+}
+
 TEST_CASE ("AI harness: the context tells the AI the song, the key, chords by bar, and what the user is looking at")
 {
     FakeSession session;

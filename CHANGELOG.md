@@ -11,6 +11,9 @@
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
   were split. A held note the split had cut in two is whole again.
 - **Rename a clip**: right-click it → Rename.
+- **Repeat a clip**: drag the top of its end to the right and it plays again and again; or Ctrl+L to
+  repeat up to the next clip. Edit the notes once and every repeat changes. Separate Repeats makes
+  each a clip of its own. Songs with such a clip need this version of Label to open.
 - **A drum kit**: + Track → Instrument: Drums (or Instruments in the browser) adds a track whose
   notes play sixteen drums: kick on C2 (note 36), snare on D2, hi-hats on F♯2, G♯2 and A♯2, then
   claps, toms and cymbals up to note 51, as on most drum machines and keyboards. Hits ring to their

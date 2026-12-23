@@ -390,6 +390,10 @@ export type Command =
   /** One clip out of several on a track: MIDI and vocal clips, or audio pieces of one recording
       that follow each other. Refused (nothing changes) when they can't be one. */
   | ({ type: "clip.join" } & ClipTargets)
+  /** Repeats what each clip plays, up to a length (seconds). One undo step. */
+  | { type: "clip.loop"; loops: { id: Id; length: number }[] }
+  /** Clips that repeat play once again; with `separate`, each repeat becomes a clip of its own. */
+  | ({ type: "clip.unloop"; separate?: boolean } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
   | ({ type: "clip.copy" } & ClipTargets)
   | ({ type: "clip.cut" } & ClipTargets)
@@ -512,6 +516,10 @@ export type AudioOptions = {
   current: AudioDeviceInfo | null;
 };
 
+/** The part of a clip's content that goes round, and how far into it the clip starts: in beats for
+    MIDI clips, in seconds on the timeline for audio. */
+export type ClipLoop = { start: number; length: number; phase: number };
+
 type ClipBase = {
   id: Id;
   name: string;
@@ -522,6 +530,8 @@ type ClipBase = {
   offset: number;
   /** Silent, but still in the song (audio and MIDI clips). */
   muted?: boolean;
+  /** It repeats (audio and MIDI clips); `offset` is then how far into a pass it starts. */
+  loop?: ClipLoop | null;
 };
 
 export type AudioClipState = ClipBase & {
@@ -1155,6 +1165,7 @@ export type Replies = {
   "clip.duplicate": { id: Id; ids: Id[] };
   "track.duplicate": { id: Id };
   "clip.join": { id: Id };
+  "clip.unloop": { ids: Id[] };
   "plugin.state": { state: LabelVocalState };
   "ai.settings": { settings: AiSettings };
   "ai.setSettings": { settings: AiSettings };
