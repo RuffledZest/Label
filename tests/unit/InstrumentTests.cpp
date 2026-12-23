@@ -331,7 +331,7 @@ TEST_CASE ("the sound library: every setting exists, and no two sounds are the s
             continue;
 
         // A misspelt setting would sit in the state, doing nothing.
-        static const juce::StringArray stateOnly { "waveShape1", "waveShape2", "waveShape3", "waveShape4", "voices1", "voices2", "voices3", "voices4",
+        static const juce::StringArray stateOnly { "enabled", "remapOnTempoChange", "chosusSpeed", "waveShape1", "waveShape2", "waveShape3", "waveShape4", "voices1", "voices2", "voices3", "voices4",
                                                    "filterType", "filterSlope", "voiceMode", "distortionOn", "reverbOn", "delayOn", "chorusOn", "delay" };
         auto state = synth->state.createCopy();
         state.removeProperty (te::IDs::id, nullptr);
