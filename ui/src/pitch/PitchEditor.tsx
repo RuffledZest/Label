@@ -5,7 +5,7 @@ import type { AudioClipState, ProjectState } from "../bridge/protocol";
 import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import "../pianoroll/pianoroll.css";
 import { KeyPicker } from "./KeyPicker";
-import { curveRuns, scaleOfKey, draggedShift, driftsOf, editsFor, fittingZoom, inScale, noteBars, pitchName, pitchRange, shiftsOf, tunedShift, ZOOMS, type FoundPitch, type PitchEdit, type Scale } from "./pitch";
+import { curveRuns, scaleOfKey, draggedShift, driftsOf, editsFor, fittingZoom, inScale, KEY_NAMES, noteBars, pitchName, pitchRange, shiftsOf, tunedShift, ZOOMS, type FoundPitch, type PitchEdit } from "./pitch";
 import "./pitch.css";
 
 type Props = {
