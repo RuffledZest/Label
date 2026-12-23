@@ -1,8 +1,8 @@
-// Flattening drift in the pitch view at its edges (ui/src/pitch/pitch.ts driftFix).
+// Flattening drift and note edits in the pitch view at their edges (ui/src/pitch/pitch.ts).
 // Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { driftFix } from "../../ui/src/pitch/pitch.ts";
+import { driftFix, editsFor } from "../../ui/src/pitch/pitch.ts";
 
 const FRAME = 0.01;
 const hzOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
@@ -30,4 +30,15 @@ test("far from any pitch to go on, flattening adds nothing", () => {
   for (let i = 0; i < 70; i++) assert.equal(fix[i], 0, `frame ${i}`);
   for (let i = 130; i < 200; i++) assert.equal(fix[i], 0, `frame ${i}`);
   assert.ok(Math.abs(fix[95]) > 0.01, `the voiced part is flattened: ${fix[95]}`);
+});
+
+test("shifts and drifts shorter than the notes count as unmoved and unflattened past their end", () => {
+  const notes = [
+    { start: 0, length: 0.5, pitch: 60 },
+    { start: 0.5, length: 0.5, pitch: 62 },
+    { start: 1, length: 0.5, pitch: 64 },
+  ];
+  assert.deepEqual(editsFor(notes, [2]), [[0, 0.5, 2]]);
+  assert.deepEqual(editsFor(notes, [0, 0, 1], [], [0.5]), [[0, 0.5, 0, 0.5], [1, 1.5, 1]]);
+  assert.deepEqual(editsFor(notes, []), []);
 });
