@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
 import { t } from "./i18n/i18n";
 import { useLanguage } from "./i18n/useLanguage";
@@ -26,12 +26,14 @@ import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
 import { SaveTemplateDialog, TemplatesDialog } from "./templates/TemplatesDialog";
 import { AboutDialog, type AppIdentity } from "./help/AboutDialog";
-import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
+import { onlyKeptFromBrowser, useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
 import { system } from "./settings/system";
+import { setUiSize, stepUiSize } from "./settings/uiSize";
 import { MusicalTyping } from "./transport/MusicalTyping";
 import { MidiActivity } from "./transport/MidiActivity";
+import { MidiControlProvider, MidiLearnStatus } from "./mixer/midiControl";
 import { useCurrentTrack } from "./state/useCurrentTrack";
 import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal/VoiceTerms";
 import { TempoOffer } from "./arrange/TempoOffer";
@@ -150,6 +152,10 @@ export function App() {
     return () => offs.forEach((off) => off());
   }, [connected, switchSong]);
 
+  const controls = project?.midiControls;
+  const learning = project?.midiLearn ?? "";
+  const midiLinks = useMemo(() => ({ controls: controls ?? [], learning }), [controls, learning]);
+
   const keyBindings = useKeyBindings(setNotice);
   useShortcuts(actions, selection, setSelection, keyBindings.overrides);
 
@@ -212,6 +218,7 @@ export function App() {
   };
 
   return (
+    <MidiControlProvider value={midiLinks}>
     <div className="shell" data-editor={editorClipId !== null || mixerOpen || effectsOpen} data-mixer={mixerOpen && editorClipId === null} data-effects={effectsOpen && editorClipId === null} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen} data-browser={browser.state.open}>
       <TransportBar project={project} actions={actions} keys={keyBindings.overrides} hasSelection={selection.length > 0} mixerOpen={mixerOpen} browserOpen={browser.state.open}
         assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((a) => !a)} />
@@ -268,6 +275,7 @@ export function App() {
         </button>
         <MidiActivity onOpen={openMidiSettings} />
         <span className="status-spacer" />
+        <MidiLearnStatus onNotice={setNotice} />
         <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={project.tracks.some((t) => (t.kind === "instrument" || t.kind === "vocal") && t.live)} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
         <TempoOffer song={project.song} songBpm={project.bpm} clipIds={new Set(project.tracks.flatMap((t) => t.clips.map((c) => String(c.id))))} onNotice={setNotice} />
@@ -371,6 +379,7 @@ export function App() {
       <ContextMenuHost />
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>
+    </MidiControlProvider>
   );
 }
 
@@ -396,10 +405,11 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, repeatClips: actions.repeatClips, zoomToFit: () => requestZoom("fit"),
       addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
       toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
+      uiLarger: () => void stepUiSize(1), uiSmaller: () => void stepUiSize(-1), uiNormal: () => void setUiSize(100),
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented && !onlyKeptFromBrowser(e)) return;
       const target = e.target as HTMLElement;
       // Text fields keep their keys. Sliders don't: after dragging a fader it keeps focus, and
       // Space / Ctrl+Z must still work. (Home stays with a focused slider: it jumps to its minimum.)

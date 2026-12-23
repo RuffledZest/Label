@@ -50,6 +50,9 @@ export const mixer: Readonly<Record<string, string>> = {
   "Remove {name}": "{name}を取り除く",
   "{name} crashed. Click to reload it": "{name}がクラッシュしました。クリックで再読み込み",
   "· crashed": "· クラッシュ",
+  "· missing": "· 見つかりません",
+  "{name} isn't available on this computer. Its settings are kept with the song.":
+    "{name}はこのコンピューターでは使えません。設定は曲と一緒に保存されています。",
   "{name} options": "{name}のオプション",
   "Reload": "再読み込み",
   "Open Window": "ウィンドウを開く",
@@ -142,4 +145,17 @@ export const mixer: Readonly<Record<string, string>> = {
     "Labelが出すすべての音のラウドネス (EBU R128) です。クリックとモニター中の入力も含みます。Integrated: 先頭から再生を始めてからの全体、M: 直近0.4秒、S: 直近3秒、TP: トゥルーピーク。クリックで測り直します。",
   "Loudness: integrated {integrated} LUFS, momentary {momentary}, short-term {shortTerm}, true peak {truePeak} dBTP. Reset":
     "ラウドネス: 全体 {integrated} LUFS、モーメンタリー {momentary}、ショートターム {shortTerm}、トゥルーピーク {truePeak} dBTP。リセット",
+
+  // ---- A MIDI keyboard's knobs and faders
+  "CC {number}": "CC {number}",
+  "CC {number}, channel {channel}": "CC {number} (チャンネル {channel})",
+  "Learn MIDI Control…": "MIDIコントロールを割り当て…",
+  "Learn Another MIDI Control…": "別のMIDIコントロールを割り当て…",
+  "Forget {control}": "{control} の割り当てを解除",
+  "{control} now moves {name}.": "{control} で「{name}」を動かせるようになりました。",
+  "Move a knob or fader on your keyboard": "キーボードのノブかフェーダーを動かしてください",
+  "it will move {name} · Esc cancels": "「{name}」に割り当てます · Escでキャンセル",
+  "this control": "このコントロール",
+  "Cancel (Esc)": "キャンセル (Esc)",
+  "Stop waiting for a MIDI control (Esc)": "MIDIコントロールの割り当てをやめる (Esc)",
 };

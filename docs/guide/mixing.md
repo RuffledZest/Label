@@ -101,6 +101,10 @@ turns red above -1 dBTP, the headroom streaming services ask for.
 - With 32 or more outputs open, loudness isn't measured: choose an output pair in
   **Audio Settings…** (Ctrl+,).
 
+To measure the whole song at once, press **Measure Loudness** in the Export window (Ctrl+E). It
+renders the song, or the range, without saving a file, and says how loud it is, how high its peaks
+go and what streaming services will do with it.
+
 ## Bounce a track in place
 
 Choose **Bounce in Place** in a track's colour-bar menu to render it to audio, which frees the
@@ -125,6 +129,22 @@ live. A snowflake by the track's name shows it's frozen.
   it was.
 - Freezing and unfreezing are one undo step each. A frozen track stays frozen when you save and
   reopen the song.
+
+## Use your keyboard's knobs and faders
+
+Right-click a fader, pan, send or effect slider → **Learn MIDI Control…**, then move a knob, fader
+or wheel on your MIDI keyboard. From then on it moves that control, over its whole range. Esc
+cancels while Label waits.
+
+- Dotted lines around a slider mean a MIDI control moves it. Right-click it again to learn another
+  one, or to forget it.
+- One knob can move several controls: teach it to each.
+- The control goes to where the knob is as soon as you move the knob.
+- Turning knobs is one undo step until you rest for half a second. While the song plays, a track
+  in Touch, Latch or Write records the moves as automation.
+- The links are saved with the song.
+- The keyboard must be on in Settings → MIDI. The knob keeps working for the instrument too (a mod
+  wheel still adds vibrato).
 
 ## Automate a VST3/CLAP plugin
 

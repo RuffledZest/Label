@@ -7,10 +7,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, pluginPort, sleep } from "./cdp.mjs";
-import { labelVocalDir } from "./platform.mjs";
+import { labelVocalDir, recoveryFolder } from "./platform.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const work = path.join(here, ".work");
+const recoveryFile = path.join(recoveryFolder, "recovery.json");
 const voice = path.join(work, "voice", "Label Test Voice");
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
 
@@ -167,6 +168,17 @@ const song = path.join(work, "plugin-editor", "song", "Plugin Editor.label");
 fs.rmSync(path.dirname(song), { recursive: true, force: true });
 fs.mkdirSync(path.dirname(song), { recursive: true });
 check("Label saves the song with the plugin's part in it", (await app.send({ type: "project.saveAs", path: song })).ok);
+
+// An edit in the plugin's window is an edit to Label's song: "Edited" shows, and autosave has it.
+const clean = (await app.send({ type: "project.state" })).state.dirty;
+await key("z", "KeyZ", 2 /* Ctrl */);
+let dirty = false;
+for (let i = 0; i < 40 && !(dirty && fs.existsSync(recoveryFile)); i++) {
+  await sleep(250);
+  dirty = (await app.send({ type: "project.state" })).state.dirty;
+}
+check("an edit in the plugin's window marks the saved song as edited", clean === false && dirty === true, `${clean} -> ${dirty}`);
+check("…and is autosaved, so a crash keeps it", fs.existsSync(recoveryFile));
 const closedPage = win.id;
 win.close();
 check("and opens it again", (await app.send({ type: "project.open", path: song, discardChanges: true })).ok);

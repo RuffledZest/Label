@@ -272,6 +272,18 @@ private:
             volatile int* nowhere = nullptr;
             *nowhere = 1;
         }
+        else if (type == ids::editForTesting.toString())
+        {
+            // As the plugin's own window would.
+            if (auto* param = plugin->getParameters()[(int) request[ids::index]])
+            {
+                param->beginChangeGesture();
+                param->setValueNotifyingHost ((float) request[ids::value]);
+                param->endChangeGesture();
+            }
+            else
+                plugin->updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged (true));
+        }
 
         reply (request, answer);
     }
@@ -431,6 +443,10 @@ private:
 
         if (details.parameterInfoChanged || details.programChanged)
             shared->displayChanges.fetch_add (1);
+
+        // A sample loaded, notes drawn: no parameter moved, but there is something new to save.
+        if (details.nonParameterStateChanged)
+            shared->settingsChanges.fetch_add (1);
     }
 
     //==============================================================================

@@ -1,4 +1,5 @@
 #include "daw/Ripple.h"
+#include "daw/ClipMove.h"
 #include "daw/Takes.h"
 
 namespace label::ripple
@@ -28,6 +29,9 @@ void shift (te::AudioTrack& track, double from, double by, const std::set<juce::
     if (std::abs (by) < epsilon)
         return;
 
+    // As many beats on (or back) as what is at `from` moves.
+    const auto moved = [&] (double start) { return juce::jmax (0.0, clipmove::along (track.edit, start, from, from + by)); };
+
     // Ordinary clips (a take folder's clips are rebuilt when the folder is stored).
     for (auto* clip : juce::Array<te::Clip*> (track.getClips()))
     {
@@ -37,12 +41,12 @@ void shift (te::AudioTrack& track, double from, double by, const std::set<juce::
         const auto start = clip->getPosition().getStart().inSeconds();
 
         if (start >= from - epsilon)
-            clip->setStart (tracktion::TimePosition::fromSeconds (juce::jmax (0.0, start + by)), false, true);
+            clipmove::moveTo (*clip, tracktion::TimePosition::fromSeconds (moved (start)));
     }
 
     for (const auto& folder : takes::foldersOf (track))
         if (folder.start >= from - epsilon && except.count (folder.id) == 0)
-            takes::store (track, takes::shifted (folder, juce::jmax (-folder.start, by)), um);
+            takes::store (track, takes::shifted (folder, moved (folder.start) - folder.start), um);
 }
 
 namespace

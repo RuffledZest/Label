@@ -154,6 +154,11 @@
   outline-offset: 1px;
 }
 
+/* Under the form's values, as the notes are. */
+.export-measure {
+  margin: 0.25rem 0 0 7.75rem;
+}
+
 .settings-note {
   margin: 0;
   padding-left: 7.75rem;
@@ -236,7 +241,8 @@
 }
 
 .loudness-table th[scope="row"],
-.loudness-table thead th:first-child {
+.loudness-table thead th:first-child,
+.loudness-table tbody td:first-child {
   text-align: left;
 }
 

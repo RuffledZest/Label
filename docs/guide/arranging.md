@@ -38,6 +38,8 @@ it in one step.
 - Right-click a track, a clip or the empty space on a track for what can be done with it. Paste
   Here and Add Marker Here work where you clicked (on the grid; hold Alt for exactly there), and Add
   MIDI Clip Here fills the bar you clicked in.
+- Right-click the ruler to play from there, loop the bar, add a marker or end the song there.
+- Right-click or double-click the empty space below the tracks to import audio or add a track.
 - **Duplicate Track** (right-click the track, or its colour bar) adds a copy right below it, with
   its clips, takes, instrument, effects, sends and automation. A frozen track's copy isn't frozen,
   and you choose a recording input for it yourself. Folders and buses can't be duplicated yet.

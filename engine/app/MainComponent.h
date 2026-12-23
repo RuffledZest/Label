@@ -32,6 +32,11 @@ public:
     void openFromCommandLine (const juce::String& commandLine);
 
 private:
+    /** Draws the window at the user's size (daw/UiSize.h), or as near it as the window has room
+        for. Returns that size in percent. */
+    int applyUiSize();
+    int uiSizeShown = 100;
+
     // C++ destroys members bottom-to-top: the WebView (which calls into the
     // bridge and session) goes first, the audio engine last.
     DawEngine daw;

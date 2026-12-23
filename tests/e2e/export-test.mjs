@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 // alone.
 // Usage: node export-test.mjs   (expects the app already running with the DevTools port)
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { connect, shot, sleep } from "./cdp.mjs";
 
@@ -47,6 +48,36 @@ check("progress events arrive", progress.length >= 1, `${progress.length} events
 const measured = reply.files?.[0];
 check("the reply reports the file's loudness", measured && typeof measured.lufs === "number" && measured.lufs < -5 && measured.lufs > -40 && typeof measured.truePeak === "number",
   JSON.stringify(measured));
+
+// Measured only: the same loudness, and no file left behind.
+const leftovers = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith("Label loudness ")).length;
+const leftBefore = leftovers();
+const dry = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, measure: true });
+check("measuring gives the loudness without a file", dry.ok && !dry.path && Math.abs((dry.files?.[0]?.lufs ?? 99) - measured.lufs) < 1 && leftovers() === leftBefore,
+  dry.error ?? JSON.stringify(dry.files));
+await app.send({ type: "track.setVolume", id: t.id, db: 6 });
+await app.send({ type: "master.setVolume", db: 6 });
+const hot = await app.send({ type: "project.export", format: "wav", bitDepth: 16, sampleRate: 48000, measure: true, loudness: -23 });
+check("...as mixed, peaks over 0 dB included", hot.ok && Math.abs(hot.files[0].lufs - dry.files[0].lufs - 12) < 1.5 && Math.abs(hot.files[0].truePeak - dry.files[0].truePeak - 12) < 2.5, JSON.stringify(hot.files));
+await app.send({ type: "track.setVolume", id: t.id, db: 0 });
+await app.send({ type: "master.setVolume", db: 0 });
+check("...not for stems", !(await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, what: "stems", measure: true })).ok);
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "e", code: "KeyE", windowsVirtualKeyCode: 69, modifiers: 2 });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "e", code: "KeyE", windowsVirtualKeyCode: 69, modifiers: 2 });
+await sleep(500);
+await app.evaluate(`document.querySelector("dialog[open] .export-measure").click(); true`);
+let title = "";
+for (let i = 0; i < 100 && title !== "Loudness of the song"; i++) {
+  await sleep(150);
+  title = await app.evaluate(`document.querySelector("dialog[open] h2")?.textContent ?? ""`);
+}
+check("the Export window measures too", title === "Loudness of the song" && (await app.evaluate(`document.querySelector("dialog[open] .loudness-table td").textContent`)).endsWith("LUFS"), title);
+await shot(app, "measured");
+await app.evaluate(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Back to Export").click(); true`);
+await sleep(300);
+check("...and goes back to Export", (await app.evaluate(`document.querySelector("dialog[open] h2")?.textContent`)) === "Export");
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+await sleep(300);
 
 // FLAC: lossless, so as loud as the WAV (within the pad's own render-to-render variation: its
 // oscillators start at random phases).

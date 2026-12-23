@@ -19,6 +19,7 @@ set(LABEL_ENGINE_SOURCES
     daw/ClipEdits.cpp
     daw/ClipJoin.cpp
     daw/ClipLoop.cpp
+    daw/ClipMove.cpp
     daw/ClipStretch.cpp
     daw/ClipTempo.cpp
     daw/DrumFiles.cpp
@@ -50,6 +51,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Sidechain.cpp
     daw/SongEnd.cpp
     daw/SongKey.cpp
+    daw/MidiControl.cpp
     daw/Takes.cpp
     daw/Templates.cpp
     daw/TrackCopy.cpp
