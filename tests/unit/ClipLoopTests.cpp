@@ -244,6 +244,90 @@ TEST_CASE ("repeat: audio with a speed of its own, reversed, and following the t
     }
 }
 
+TEST_CASE ("repeat: stretched, each pass starts on its beat and a held sound goes on through it")
+{
+    Song s ("audio");
+    const auto file = s.temp.dir.getChildFile ("Loop.wav");
+    juce::AudioBuffer<float> audio (1, (int) (2 * rate)); // four beats at 120: a click on each, or a tone
+
+    const auto write = [&]
+    {
+        std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+        auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (1).withBitsPerSample (24));
+        REQUIRE (writer != nullptr);
+        REQUIRE (writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()));
+    };
+
+    // The same stretch two ways: following the song's tempo (127.3), and a speed of its own.
+    bool follows = false, trimmed = false; // trimmed: from its second beat on
+    const auto speed = 127.3 / 120.0;
+    const auto pass = 2.0 / speed;
+
+    const auto repeated = [&]
+    {
+        write();
+        auto* clip = s.audio (file, 0, 2.0);
+        if (follows)
+        {
+            REQUIRE (cliptempo::setFollows (*clip, true, 120.0).isEmpty());
+            tempo::setBpm (s.edit, 0, 127.3);
+        }
+        else
+            REQUIRE (clipstretch::setSpeed (*clip, speed).isEmpty());
+        CHECK (lengthOf (*clip) == doctest::Approx (pass).epsilon (0.001));
+        setLength (*clip, 4 * pass);
+        if (trimmed)
+            cliploop::place (*clip, { tracktion::TimePosition::fromSeconds (pass / 4), tracktion::TimePosition::fromSeconds (4 * pass) }, pass / 4);
+        REQUIRE (waitFor ([&] { return clipedits::playbackCopiesReady (s.edit); }, 20000));
+        return s.render();
+    };
+
+    SUBCASE ("clicks")
+    {
+        SUBCASE ("following the tempo") { follows = true; }
+        SUBCASE ("at a speed of its own") {}
+        SUBCASE ("from its second beat") { trimmed = true; }
+
+        audio.clear();
+        for (int beat = 0; beat < 4; ++beat)
+            for (int i = 0; i < 48; ++i)
+                audio.setSample (0, beat * 24000 + i, 0.9f * (float) std::sin (juce::MathConstants<double>::twoPi * 2000.0 * i / rate));
+
+        const auto out = repeated();
+        const int first = trimmed ? 1 : 0;
+        int found = 0;
+        double worst = 0;
+        for (int i = 0; i < out.getNumSamples(); ++i)
+            if (std::abs (out.getSample (0, i)) > 0.3f)
+            {
+                worst = juce::jmax (worst, std::abs (i / rate - (first + found) * pass / 4));
+                ++found;
+                i += (int) (0.1 * rate);
+            }
+        CHECK (found == 16 - first);
+        CHECK (worst < 0.004);
+    }
+
+    SUBCASE ("a tone")
+    {
+        SUBCASE ("following the tempo") { follows = true; }
+        SUBCASE ("at a speed of its own") {}
+
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            audio.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 220.0 * i / rate)); // whole periods
+
+        const auto out = repeated();
+        for (int seam = 1; seam < 4; ++seam)
+        {
+            float quietest = 1;
+            for (double t = seam * pass - 0.15; t < seam * pass + 0.15; t += 0.005)
+                quietest = juce::jmin (quietest, out.getRMSLevel (0, (int) (t * rate), 480));
+            CAPTURE (seam);
+            CHECK (juce::Decibels::gainToDecibels (quietest / 0.3536f) > -1.5f);
+        }
+    }
+}
+
 TEST_CASE ("repeat: a MIDI clip's notes in each pass, cut where the pass ends")
 {
     Song s ("instrument");
