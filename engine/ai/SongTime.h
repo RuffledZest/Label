@@ -198,4 +198,26 @@ private:
     int perBar = 4;
 };
 
+/** Where a clip's content plays: from which of its beats to which, and how far those are moved
+    to be beats of the song. One for each repeat of a clip that repeats. */
+struct Pass { double from, to, shift; };
+inline std::vector<Pass> passesOf (const juce::var& clip, const SongTime& time)
+{
+    const auto start = time.beatAt ((double) clip["start"]);
+    const auto& loop = clip["loop"];
+    const auto length = (double) loop["length"];
+    if (! loop.isObject() || ! (length > 0.001))
+        return { { -1.0e12, 1.0e12, start } };
+
+    std::vector<Pass> passes;
+    const auto first = start - (double) loop["phase"];
+    const auto end = start + time.beatsIn ((double) clip["start"], (double) clip["length"]);
+    for (auto at = first; at < end - 1.0e-6 && passes.size() < 10000; at += length)
+    {
+        const auto shift = at - (double) loop["start"];
+        passes.push_back ({ juce::jmax (at, start) - shift, juce::jmin (at + length, end) - shift, shift });
+    }
+    return passes;
+}
+
 } // namespace label::ai

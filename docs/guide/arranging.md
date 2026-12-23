@@ -91,6 +91,24 @@ Songs with folders need this version of Label to open.
   clip.
 - **Alt+drag** moves or resizes a clip without snapping.
 
+## Repeating a clip
+
+Drag the top of a clip's end (where the round arrow shows) to the right: the clip plays again and
+again for as long as you drag. Faint lines show where each repeat starts.
+
+- **Ctrl+L**, or **Repeat** in the clip's right-click menu, repeats the selected clips up to the next
+  clip on their track, or to where the song's other clips end. Again to stop.
+- Edit the notes once and every repeat changes: the piano roll shows one pass, and the playhead goes
+  round in it.
+- To change one repeat only, choose **Separate Repeats** in the clip's menu: each becomes a clip of
+  its own.
+- Trimming the end back inside the first pass makes it an ordinary clip again. The lower part of the
+  end still makes a clip longer without repeating it.
+- Vocal clips, take folders, clips with several takes and clips with warp markers can't repeat.
+  Speed, pitch, Reverse and Follow Tempo are set before repeating.
+
+Songs with a clip that repeats need this version of Label to open.
+
 ## Fades and clip gain on audio clips
 
 - Drag the handles at an audio clip's top corners to fade it in or out. Pick each fade's curve in
