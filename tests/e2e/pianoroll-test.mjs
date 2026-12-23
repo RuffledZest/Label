@@ -138,24 +138,25 @@ for (let i = 0; i < 50 && !partBox; i++) {
 }
 await click(partBox.left + 60, partBox.top + 40, 2);
 await sleep(400);
-const button = (text) => app.evaluate(`JSON.stringify([...document.querySelectorAll(".piano-roll-bar button, .menu-list .menu-item")].find((b) => (b.querySelector(".menu-label") ?? b).textContent.replace("▾", "").trim() === ${JSON.stringify(text)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+const button = (text) => app.evaluate(`JSON.stringify([...document.querySelectorAll(".piano-roll-bar button")].find((b) => b.textContent.trim() === ${JSON.stringify(text)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
 const press = async (text) => {
   const b = await button(text);
   if (!b) throw new Error(`Nothing named ${text}`);
   await click(b.left + b.width / 2, b.top + b.height / 2);
 };
-await press("Key");
-await press("Minor");
+const choose = async (label, value) => {
+  await app.evaluate(`(() => { const s = document.querySelector('.piano-roll-bar select[aria-label="${label}"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(value)}); s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await sleep(300);
+};
+await choose("Scale", "Minor");
 s = await state();
-check("the Key menu sets the song's key", s.key?.scale === "Minor" && s.key.root === 0, JSON.stringify(s.key));
-await press("C Minor");
-await press("A");
+check("the scale chosen in the bar is the song's", s.key?.scale === "Minor" && s.key.root === 0, JSON.stringify(s.key));
+await choose("Key", "9");
 s = await state();
-check("...and its root", s.key?.root === 9, JSON.stringify(s.key));
+check("...and so is its root", s.key?.root === 9, JSON.stringify(s.key));
 check("rows outside it are dark, the root's are tinted", await app.evaluate(`document.querySelectorAll(".pr-black-row").length === 128 - Array.from({ length: 128 }, (_, p) => p).filter((p) => [0, 2, 3, 5, 7, 8, 10].includes((p + 3) % 12)).length && document.querySelectorAll(".pr-root-row").length === 10`),
   await app.evaluate(`document.querySelectorAll(".pr-black-row").length + " " + document.querySelectorAll(".pr-root-row").length`));
-await press("A Minor");
-await press("Keep Notes in Key");
+await press("Keep in key");
 await key("a", "KeyA", 65, 2);
 await key("ArrowUp", "ArrowUp", 38);
 check("an arrow key moves a chord along the key", (await pitches()) === "62,65,69", await pitches());
@@ -173,8 +174,7 @@ check("the bass's notes show behind, where they play", ghostly.split("M").length
 await shot(app, "piano-key");
 // As they were: both are kept while Label runs.
 await press("Other notes");
-await press("A Minor");
-await press("Keep Notes in Key");
+await press("Keep in key");
 await key("Escape", "Escape", 27);
 await key("Escape", "Escape", 27);
 await app.send({ type: "project.new", discardChanges: true });

@@ -37,8 +37,8 @@
   narrower ones hid Import, Assistant and Mixer too. The transport bar now closes up, then shows
   those buttons as icons, down to the narrowest window. Tune All and Flatten Drift in the pitch
   view are no longer cut off either.
-- **The song's key in the piano roll**: choose it from Key in the editor's bar (the pitch view uses the
-  same one). Rows outside the key are dark and its root is tinted. With Keep Notes in Key, new notes
+- **The song's key in the piano roll**: choose it in the editor's bar (the pitch view uses the
+  same one). Rows outside the key are dark and its root is tinted. With Keep in key, new notes
   land in it, and dragging or the arrow keys move notes along it, so a chord stays one of the key's.
 - **Other tracks' notes behind yours**: Other notes in the piano roll's bar shows what the song's
   other clips play at the same time, in their tracks' colours. Drum kits are left out.

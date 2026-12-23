@@ -69,6 +69,11 @@
   height: 26px;
 }
 
+.piano-roll-bar .text-button[aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+}
+
 .piano-roll-bar .text-button:disabled {
   opacity: 0.5;
   cursor: default;

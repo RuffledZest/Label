@@ -104,10 +104,11 @@ and punch recording act.
 
 In the piano roll's bar (double-click a MIDI clip):
 
-- **Key** sets the song's key: a scale and its root. Rows outside it are dark and the root's rows are
-  tinted. It is the same key the pitch view of an audio clip tunes to, and it is saved with the song.
-- **Keep Notes in Key**, at the bottom of that menu, puts new notes on the key's nearest note, and
-  moves notes along the key when you drag them or press the up and down arrows: C E G becomes D F A.
-  Shift with an arrow still moves a whole octave. Notes already outside the key stay until you move them.
+- The two lists set the song's **key**: a root and a scale (Chromatic: no key). Rows outside it are
+  dark and the root's rows are tinted. It is the same key the pitch view of an audio clip tunes to,
+  and it is saved with the song.
+- **Keep in key** puts new notes on the key's nearest note, and moves notes along the key when you
+  drag them or press the up and down arrows: C E G becomes D F A. Shift with an arrow still moves a
+  whole octave. Notes already outside the key stay until you move them.
 - **Other notes** shows what the other clips play at the same time, faintly and in their tracks'
   colours, so a melody can follow the chords. Drum kits are left out.

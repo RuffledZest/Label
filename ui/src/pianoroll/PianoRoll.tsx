@@ -27,7 +27,8 @@ import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quanti
 import { cellAt, cellOf, cellStart, changeLoudness, clearSteps, fillSteps, hitsIn, repeatSteps, STEP_SIZES, stepBeats, type StepSize } from "./steps";
 import { ghostNotes, ghostPath } from "./ghosts";
 import { hasKey, stepInKey, stepsOfDrag } from "./songKey";
-import { CHROMATIC, inScale, KEY_NAMES, nearestInScale, SCALE_KINDS, scaleOfKey, type Scale } from "../pitch/pitch";
+import { inScale, nearestInScale, scaleOfKey } from "../pitch/pitch";
+import { KeyPicker } from "../pitch/KeyPicker";
 import "./pianoroll.css";
 import "../vocal/vocal.css";
 
@@ -244,16 +245,6 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     keepInKeyChoice = value;
     setKeepInKeyState(value);
   };
-  const setKey = (next: Scale) =>
-    void send(hasKey(next) ? { type: "song.setKey", root: next.root, scale: next.name } : { type: "song.setKey", scale: "Chromatic" }).then((r) => !r.ok && onNotice(r.error));
-  const keyMenu: MenuItem[] = [
-    { label: t("Chromatic"), checked: !hasKey(scale), onSelect: () => setKey(CHROMATIC) },
-    ...SCALE_KINDS.map((k) => ({ label: t(k.name), checked: scale.name === k.name, onSelect: () => setKey({ name: k.name, root: scale.root, steps: k.steps }) })),
-    { separator: true },
-    ...KEY_NAMES.map((name, root) => ({ label: name, checked: hasKey(scale) && scale.root === root, disabled: !hasKey(scale), onSelect: () => setKey({ ...scale, root }) })),
-    { separator: true },
-    { label: t("Keep Notes in Key"), checked: inKey, disabled: !hasKey(scale), onSelect: () => setKeepInKey(!keepInKey) },
-  ];
   const [othersShown, setOthersShownState] = useState(othersChoice);
   const setOthersShown = (value: boolean) => {
     othersChoice = value;
@@ -960,8 +951,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         )}
         {songTracks && !pads && (
           <>
-            <Menu label={hasKey(scale) ? t("Key: {key}", { key: `${KEY_NAMES[scale.root]} ${t(scale.name)}` }) : t("Key")} buttonClassName="text-button" items={keyMenu}
-              buttonContent={<>{hasKey(scale) ? `${KEY_NAMES[scale.root]} ${t(scale.name)}` : t("Key")}<span aria-hidden="true"> ▾</span></>} />
+            <KeyPicker scale={scale} keyTitle={t("The song's key")} scaleTitle={t("The song's scale: rows outside it are dark")} onNotice={onNotice} />
+            {hasKey(scale) && (
+              <button type="button" className="text-button" aria-pressed={keepInKey} onClick={() => setKeepInKey(!keepInKey)}
+                title={t("New notes land in the key, and moving notes takes them along it")}>
+                {t("Keep in key")}
+              </button>
+            )}
             <button type="button" className="text-button" aria-pressed={othersShown} onClick={() => setOthersShown(!othersShown)}
               title={t("Show the notes other clips play at the same time, behind this one's")}>
               {t("Other notes")}
