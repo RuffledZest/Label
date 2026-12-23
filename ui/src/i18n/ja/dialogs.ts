@@ -39,7 +39,6 @@ export const dialogs: Readonly<Record<string, string>> = {
   "Choose Folder…": "フォルダーを選択…",
   "Exporting…": "書き出しています…",
   "{percent}%. You can keep working while it renders.": "{percent}%。書き出し中も作業を続けられます。",
-  "Measuring…": "測定中…",
   "Measure Loudness": "ラウドネスを測定",
   "Renders it without saving a file, and says how loud it is and how high its peaks go": "ファイルを保存せずに書き出し、ラウドネスとピークの高さを表示します",
   "Loudness of the song": "曲のラウドネス",
