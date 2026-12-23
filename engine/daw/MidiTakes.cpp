@@ -1,4 +1,5 @@
 #include "daw/MidiTakes.h"
+#include "daw/ClipLoop.h"
 
 #include "daw/Vocals.h"
 
@@ -164,7 +165,7 @@ namespace
                 const auto oldTakes = count (*old);
                 const auto index = k < oldTakes ? k : current (*old);
                 te::MidiList kept;
-                const te::MidiList* sequence = &old->getSequence();
+                const te::MidiList* sequence = &old->getSequenceLooped(); // with its repeats, if any
                 juce::var oldCurves = vocal ? curvesOf (*old) : juce::var();
                 if (oldTakes > 1 && index != current (*old))
                 {

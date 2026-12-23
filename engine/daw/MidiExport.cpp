@@ -83,7 +83,7 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
             std::set<int> atStart;
             juce::MidiMessageSequence heard;
             const auto startTick = ticksAtTime (visible.getStart());
-            for (auto* e : midi->getSequence().getControllerEvents())
+            for (auto* e : midi->getSequenceLooped().getControllerEvents())
             {
                 if (controllers::laneOf (e->getType()).isEmpty())
                     continue;
@@ -108,7 +108,7 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
                     events.addEvent (message (*latest.second), startTick);
             events.addSequence (heard, 0);
 
-            for (auto* note : midi->getSequence().getNotes())
+            for (auto* note : midi->getSequenceLooped().getNotes())
             {
                 if (note->isMute())
                     continue;

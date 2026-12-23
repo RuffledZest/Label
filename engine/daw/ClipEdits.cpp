@@ -1,4 +1,5 @@
 #include "daw/ClipEdits.h"
+#include "daw/ClipLoop.h"
 #include "daw/ClipTempo.h"
 
 namespace label::clipedits
@@ -123,8 +124,11 @@ std::optional<double> peakDb (te::WaveAudioClip& clip)
     // follows the tempo plays `speed` seconds of its file per second on the timeline).
     const auto position = clip.getPosition();
     const auto rate = reader->sampleRate * cliptempo::speedOf (clip);
-    const auto from = juce::jlimit ((juce::int64) 0, reader->lengthInSamples, (juce::int64) std::llround (position.getOffset().inSeconds() * rate));
-    const auto count = juce::jlimit ((juce::int64) 0, reader->lengthInSamples - from, (juce::int64) std::llround (position.getLength().inSeconds() * rate));
+    // One that repeats plays its pass.
+    const auto first = cliploop::loops (clip) ? clip.getLoopStart().inSeconds() : position.getOffset().inSeconds();
+    const auto length = cliploop::loops (clip) ? clip.getLoopLength().inSeconds() : position.getLength().inSeconds();
+    const auto from = juce::jlimit ((juce::int64) 0, reader->lengthInSamples, (juce::int64) std::llround (first * rate));
+    const auto count = juce::jlimit ((juce::int64) 0, reader->lengthInSamples - from, (juce::int64) std::llround (length * rate));
 
     // A reversed clip's offset counts from the file's end.
     const auto start = clip.getIsReversed() ? reader->lengthInSamples - from - count : from;

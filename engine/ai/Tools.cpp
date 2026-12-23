@@ -327,11 +327,38 @@ namespace
         return time.secondsIn (time.beatAt ((double) clip["start"]), beats);
     }
 
+    /** Where a clip's content plays: from which of its beats to which, and how far those are moved
+        to be beats of the song. One for each repeat of a clip that repeats. */
+    struct Pass { double from, to, shift; };
+    std::vector<Pass> passesOf (const juce::var& clip, const SongTime& time)
+    {
+        const auto start = time.beatAt ((double) clip["start"]);
+        const auto& loop = clip["loop"];
+        const auto length = (double) loop["length"];
+        if (! loop.isObject() || ! (length > 0.001))
+            return { { -1.0e12, 1.0e12, start } };
+
+        std::vector<Pass> passes;
+        const auto first = start - (double) loop["phase"];
+        const auto end = start + time.beatsIn ((double) clip["start"], (double) clip["length"]);
+        for (auto at = first; at < end - 1.0e-6 && passes.size() < 10000; at += length)
+        {
+            const auto shift = at - (double) loop["start"];
+            passes.push_back ({ juce::jmax (at, start) - shift, juce::jmin (at + length, end) - shift, shift });
+        }
+        return passes;
+    }
+
     juce::var summariseClip (const juce::var& clip, const SongTime& time)
     {
         auto summary = object ({ { "id", clip["id"] }, { "kind", clip["kind"] }, { "name", clip["name"] },
                                  { "start_beat", round3 (time.beatAt ((double) clip["start"])) },
                                  { "length_beats", round3 (time.beatsIn ((double) clip["start"], (double) clip["length"])) } });
+
+        // One that repeats: its notes are one pass, "loop_length_beats" long.
+        if (clip["loop"].isObject())
+            summary.getDynamicObject()->setProperty ("loop_length_beats", round3 (clip["kind"].toString() == "midi"
+                ? (double) clip["loop"]["length"] : time.beatsIn ((double) clip["start"], (double) clip["loop"]["length"])));
 
         if (auto* notes = clip["notes"].getArray())
         {
@@ -1278,31 +1305,37 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                     {
                         if ((bool) c["muted"])
                             continue; // not heard, so not in the copy
-                        const auto clipStart = time.beatAt ((double) c["start"]);
-                        if (auto* object = c["controllers"].getDynamicObject())
-                            for (const auto& [lane, flat] : object->getProperties())
-                                if (auto* values = flat.getArray())
-                                    for (int i = 0; i + 1 < values->size(); i += 2)
-                                    {
-                                        const auto beat = clipStart + (double) (*values)[i];
-                                        const auto value = (double) (*values)[i + 1];
-                                        if (beat >= rangeStart - 1.0e-9 && beat < rangeEnd - 1.0e-9)
-                                            lanes[lane.toString()][std::round ((beat - rangeStart) * 1.0e6) / 1.0e6] = value;
-                                        else if (beat < rangeStart - 1.0e-9)
-                                        {
-                                            auto found = lanesBefore.find (lane.toString());
-                                            if (found == lanesBefore.end() || beat >= found->second.first)
-                                                lanesBefore[lane.toString()] = { beat, value };
-                                        }
-                                    }
-                        for (auto n : copyNotes (c))
+                        for (const auto& pass : passesOf (c, time))
                         {
-                            const auto start = clipStart + (double) n["start"];
-                            if (start >= rangeStart - 1.0e-9 && start < rangeEnd - 1.0e-9)
+                            if (auto* object = c["controllers"].getDynamicObject())
+                                for (const auto& [lane, flat] : object->getProperties())
+                                    if (auto* values = flat.getArray())
+                                        for (int i = 0; i + 1 < values->size(); i += 2)
+                                        {
+                                            const auto own = (double) (*values)[i];
+                                            if (own < pass.from - 1.0e-9 || own >= pass.to - 1.0e-9)
+                                                continue;
+                                            const auto beat = pass.shift + own;
+                                            const auto value = (double) (*values)[i + 1];
+                                            if (beat >= rangeStart - 1.0e-9 && beat < rangeEnd - 1.0e-9)
+                                                lanes[lane.toString()][std::round ((beat - rangeStart) * 1.0e6) / 1.0e6] = value;
+                                            else if (beat < rangeStart - 1.0e-9)
+                                            {
+                                                auto found = lanesBefore.find (lane.toString());
+                                                if (found == lanesBefore.end() || beat >= found->second.first)
+                                                    lanesBefore[lane.toString()] = { beat, value };
+                                            }
+                                        }
+                            for (auto n : copyNotes (c))
                             {
-                                set (n, "start", start - rangeStart);
-                                set (n, "length", std::min ((double) n["length"], rangeEnd - start));
-                                copied.add (n);
+                                const auto own = (double) n["start"];
+                                const auto start = pass.shift + own;
+                                if (own >= pass.from - 1.0e-9 && own < pass.to - 1.0e-9 && start >= rangeStart - 1.0e-9 && start < rangeEnd - 1.0e-9)
+                                {
+                                    set (n, "start", start - rangeStart);
+                                    set (n, "length", std::min (std::min ((double) n["length"], pass.to - own), rangeEnd - start));
+                                    copied.add (n);
+                                }
                             }
                         }
                     }

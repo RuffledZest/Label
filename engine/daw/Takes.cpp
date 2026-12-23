@@ -1,4 +1,5 @@
 #include "daw/Takes.h"
+#include "daw/ClipLoop.h"
 #include "daw/ClipStretch.h"
 #include "daw/ClipTempo.h"
 #include "daw/PlainAudio.h"
@@ -572,6 +573,11 @@ juce::String addRecording (te::AudioTrack& track, te::WaveAudioClip& recorded, j
     for (auto& f : foldersOf (track))
         if (overlaps (f.start, f.end))
             folders.push_back (f);
+
+    // A take plays once: a clip that repeats becomes its repeats first.
+    for (auto* clip : juce::Array<te::Clip*> (track.getClips()))
+        if (clip != &recorded && cliploop::loops (*clip) && overlaps (clip->getPosition().getStart().inSeconds(), clip->getPosition().getEnd().inSeconds()))
+            cliploop::separate (*clip, um);
 
     std::vector<te::WaveAudioClip*> clips;
     for (auto* clip : track.getClips())
