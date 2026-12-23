@@ -92,6 +92,11 @@ clears the selection. While recording automation, only the fader you drag moves.
 
 In the Export window (Ctrl+E):
 
+- **After the last clip**: how long the file goes on after it, so reverbs and long notes finish. A
+  song with an end marker stops exactly there instead.
+- **Channels**: Mono mixes left and right into one channel.
+- The window starts with the choices of your last export.
+
 - **Sections** saves the full mix as one file per section, from each marker to the next, numbered in
   order. They are cut exactly at the markers, so played one after the other they are the song
   (with Loudness on **As mixed**; a target sets each section to that level on its own). What

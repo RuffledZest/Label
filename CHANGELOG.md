@@ -152,6 +152,8 @@
   starts in time.
 - **Gate, De-esser and Saturation**: three new effects in + Effect, with automation, presets and
   A/B like the others.
+- **Export in mono**, and choose how long the file goes on after the last clip (from nothing to 20
+  seconds). The Export window starts with the choices of your last export.
 - **Title, artist and album in exported files** (WAV, FLAC and MP3), for music players to show.
 - **Export a file per section, or only some stems**: Sections in the Export window saves the mix as
   one numbered file from each marker to the next, and stems can leave tracks out.

@@ -29,6 +29,7 @@ public:
         int bitDepth = 24;              // 16, 24, or 32 (WAV only: 32-bit float); not for MP3
         int mp3Kbps = 320;              // MP3 only: constant bit rate, 128 to 320 kb/s
         double sampleRate = 48000.0;
+        bool mono = false;              // one channel: left and right together, at half each
         double tailSeconds = 3.0;       // let reverbs and releases ring out past the last clip
         /** The end marker, when the user placed one: the export stops exactly there (no tail).
             Otherwise it runs to the last clip's end plus the tail. */
@@ -145,16 +146,17 @@ private:
     void restoreBypassed();
     std::vector<Written> written;
 
-    /** Parts: the whole song is rendered into this file, then cut into these. */
+    /** Files Label writes itself from a rendered mix: sections cut from the whole song, and mono
+        files (Tracktion's own mono keeps the left side only). */
     struct Cut
     {
         juce::String name;
         juce::Range<double> range;
         juce::File file;
         juce::StringPairArray tags;
+        std::shared_ptr<juce::TemporaryFile> mix; // stereo, 32-bit float; range is in it
     };
     std::vector<Cut> cuts;
-    std::unique_ptr<juce::TemporaryFile> wholeMix;
     Settings settings;
     te::RenderSpecification finalSpec; // the format to cut them in
 

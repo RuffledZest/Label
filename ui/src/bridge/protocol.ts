@@ -3,6 +3,8 @@
 // The Label Vocal plugin's window (ui/src/plugin) uses the same contract with
 // engine/plugin/PluginBridge.cpp: the Vocal Editor's commands, plus the "plugin." ones.
 
+import type { ExportOptions } from "../settings/exportOptions";
+
 type Id = string;
 
 /** Continuous controls: "start" begins one undo step, "update"s join it, "end" closes it. */
@@ -57,6 +59,12 @@ export type Command =
       and sampleRate must be 44100 or 48000. */
   | { type: "project.export"; format: "wav" | "flac" | "mp3"; bitDepth: number; sampleRate: number; path?: string;
       mp3Kbps?: number;
+      /** One channel: left and right mixed together. */
+      mono?: boolean;
+      /** Seconds after the last clip (3 if absent), for a song without an end marker; not for a range. */
+      tail?: number;
+      /** Kept with the app for next time (project.exportTags gives it back as `last`). */
+      remember?: ExportOptions;
       /** stems: a file per track and bus; folderStems: a file per folder (its tracks together),
           per track outside folders, and per bus; sections: a file per section (marker to marker). */
       what?: "song" | "range" | "sections" | "stems" | "folderStems";
@@ -68,7 +76,7 @@ export type Command =
           is written, and the format, bit depth and loudness don't count. */
       measure?: boolean }
   | { type: "project.cancelExport" }
-  /** What the Export window fills in: the song's name, and the artist of the last export. */
+  /** What the Export window fills in: the song's name, and the last export's artist and options. */
   | { type: "project.exportTags" }
   /** Shows a file in Explorer. */
   | { type: "app.reveal"; path: string }
@@ -1167,7 +1175,7 @@ export type Replies = {
   /** path: the file, or the stems folder. files: each file written and how loud it came out
       (null when silent): integrated loudness (LUFS), true peak (dBTP), loudness range (LU) and the
       loudest 3 seconds (LUFS). */
-  "project.exportTags": { title: string; artist: string };
+  "project.exportTags": { title: string; artist: string; last?: unknown };
   "project.export": { path?: string; cancelled?: boolean; files?: ExportedFile[] };
   "transport.toggle": { playing: boolean };
   "transport.record": { recording: boolean };
