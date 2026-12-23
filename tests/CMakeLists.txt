@@ -40,6 +40,7 @@ target_sources(LabelTests PRIVATE
     unit/PitchEditsTests.cpp
     unit/PitchRenderTests.cpp
     unit/TempoDetectionTests.cpp
+    unit/SliceTests.cpp
     unit/TransientTests.cpp
     unit/WarpMarkerTests.cpp
     unit/ModulationTests.cpp

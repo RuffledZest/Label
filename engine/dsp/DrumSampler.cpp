@@ -110,22 +110,23 @@ void DrumSampler::readFiles (const drums::Pads& settings, double newRate)
     {
         juce::String key;
         juce::File file;
+        double start, end;
         std::shared_ptr<const drums::Sample> sample;
     };
 
     std::vector<Job> jobs;
     for (const auto& pad : settings)
-        if (pad.file.isNotEmpty() && files.count (pad.file) == 0
-            && std::none_of (jobs.begin(), jobs.end(), [&] (const Job& j) { return j.key == pad.file; }))
+        if (const auto key = drums::soundKey (pad); pad.file.isNotEmpty() && files.count (key) == 0
+            && std::none_of (jobs.begin(), jobs.end(), [&] (const Job& j) { return j.key == key; }))
             // A private copy: two threads mustn't share a File's text (JUCE converts it in place).
-            jobs.push_back ({ pad.file, juce::File (juce::String::fromUTF8 (drums::fileOf (pad, bundle()).getFullPathName().toRawUTF8())), nullptr });
+            jobs.push_back ({ key, juce::File (juce::String::fromUTF8 (drums::fileOf (pad, bundle()).getFullPathName().toRawUTF8())), pad.start, pad.end, nullptr });
 
     auto& formats = engine.getAudioFileFormatManager().readFormatManager;
     std::atomic<size_t> next { 0 };
     const auto work = [&]
     {
         for (size_t i; (i = next++) < jobs.size();)
-            jobs[i].sample = drums::readSample (formats, jobs[i].file, newRate);
+            jobs[i].sample = drums::readSample (formats, jobs[i].file, newRate, jobs[i].start, jobs[i].end);
     };
 
     std::vector<std::thread> helpers;
@@ -168,7 +169,7 @@ void DrumSampler::makeKit (double newRate)
         // The kit's own sound, or the file. A missing file's pad is silent, and looked for again at
         // the next change.
         const auto own = drums::soundOn (kitId, settings.note);
-        const auto key = settings.file.isEmpty() ? "kit " + own : settings.file;
+        const auto key = settings.file.isEmpty() ? "kit " + own : drums::soundKey (settings);
         if (const auto found = files.find (key); found != files.end())
             pad.sample = found->second;
         else if (settings.file.isEmpty())

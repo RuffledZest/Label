@@ -77,6 +77,20 @@ and choose it; the arrow keys move between them.
 - Click the pad's name to change it. **Reset** brings back the kit's own sound and settings.
 - A sound longer than 30 seconds is cut there.
 
+## Slice a loop onto the pads
+
+Right-click an audio clip → **Slice to Drum Pads**. Label finds the clip's hits, puts each on a pad
+of a new drum track below it, and adds a clip that plays them in the loop's order. At the loop's own
+tempo it sounds as before; now you can move, swap, repeat or leave out hits in the piano roll, play
+them from the keyboard, or change the song's tempo without stretching the sound.
+
+- The audio clip is muted, not removed. One undo takes everything back.
+- It slices what the clip plays: trim it first to use part of a file.
+- With more than sixteen hits, the loudest are cut at and the quiet ones stay in the slice before.
+- The slices stop each other. For hits that ring over the next, set their pads' **Stops with** to none.
+- The drum track starts with a plain fader and no effects; the clip's gain and pitch go along.
+- A take folder is flattened first, and a reversed clip has **Reverse** turned off first.
+
 ## How it plays
 
 - A hit rings to its end, however short its note is. Velocity sets how loud it is.

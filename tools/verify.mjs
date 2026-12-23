@@ -101,6 +101,7 @@ const map = [
   [/engine\/daw\/(Sends|Effects|Sidechain)|engine\/dsp\/(Dynamics|Modulation)|ui\/src\/(mixer|effects)/, ["mixer-test", "sends-test", "effects-panel-test"]],
   [/engine\/daw\/Instruments|engine\/dsp/, ["sounds-test", "m2-beat-test"]],
   [/engine\/daw\/Instruments|engine\/daw\/DrumFiles|engine\/dsp\/Drum|ui\/src\/drums/, ["drums-test", "pads-test", "steps-test"]],
+  [/engine\/daw\/(Slices|Transients)|engine\/dsp\/DrumPads|ui\/src\/arrange\/ClipAudioTools/, ["slice-test", "pads-test"]],
   [/engine\/daw\/DrumFiles|engine\/dsp\/(Sample|Handover)|ui\/src\/(sampler|mixer\/(EffectControls|skew))/, ["sampler-test", "pads-test"]],
   [/engine\/daw\/(PluginLibrary|PluginWindows)|engine\/(isolation|clap)|ui\/src\/settings\/(PluginsDialog|pluginName)/, ["vst3-test", "plugin-editor-test"]],
   [/engine\/plugin|ui\/src\/plugin/, ["plugin-editor-test"]],

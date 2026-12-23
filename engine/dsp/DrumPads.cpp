@@ -17,7 +17,7 @@ namespace
 
 bool PadSettings::operator== (const PadSettings& o) const
 {
-    return note == o.note && name == o.name && file == o.file && gainDb == o.gainDb && pan == o.pan && tune == o.tune
+    return note == o.note && name == o.name && file == o.file && start == o.start && end == o.end && gainDb == o.gainDb && pan == o.pan && tune == o.tune
            && decay == o.decay && choke == o.choke && held == o.held;
 }
 
@@ -58,6 +58,16 @@ Pads padsFrom (const juce::String& property)
                 pad.name = p["name"].toString();
             if (p["file"].isString())
                 pad.file = p["file"].toString();
+            const auto seconds = [&p] (const char* key)
+            {
+                const auto& v = p[key];
+                const auto x = v.isDouble() || v.isInt() || v.isInt64() ? (double) v : 0.0;
+                return std::isfinite (x) && x > 0 ? x : 0.0;
+            };
+            pad.start = seconds ("start");
+            pad.end = seconds ("end");
+            if (pad.end > 0 && pad.end <= pad.start)
+                pad.start = pad.end = 0;
             pad.gainDb = numberIn (p["gain"], pad.gainDb, -48.0f, 12.0f);
             pad.pan = numberIn (p["pan"], pad.pan, -1.0f, 1.0f);
             pad.tune = numberIn (p["tune"], pad.tune, -24.0f, 24.0f);
@@ -94,6 +104,10 @@ juce::String toProperty (const Pads& pads)
             o->setProperty ("name", pad.name);
         if (pad.file.isNotEmpty())
             o->setProperty ("file", pad.file);
+        if (pad.start > 0)
+            o->setProperty ("start", pad.start);
+        if (pad.end > 0)
+            o->setProperty ("end", pad.end);
         number ("gain", pad.gainDb, standard.gainDb);
         number ("pan", pad.pan, standard.pan);
         number ("tune", pad.tune, standard.tune);
@@ -116,22 +130,42 @@ juce::File fileOf (const PadSettings& pad, const juce::File& bundle)
     return juce::File::isAbsolutePath (pad.file) ? juce::File (pad.file) : bundle.getChildFile (pad.file);
 }
 
-std::shared_ptr<const Sample> readSample (juce::AudioFormatManager& formats, const juce::File& file, double rate)
+juce::String soundKey (const PadSettings& pad)
+{
+    return pad.start > 0 || pad.end > 0 ? pad.file + "|" + juce::String (pad.start, 6) + "|" + juce::String (pad.end, 6) : pad.file;
+}
+
+std::shared_ptr<const Sample> readSample (juce::AudioFormatManager& formats, const juce::File& file, double rate, double start, double end)
 {
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
 
     if (reader == nullptr || reader->lengthInSamples <= 0 || reader->numChannels == 0 || ! (reader->sampleRate > 0))
         return nullptr;
 
-    const auto most = (juce::int64) (longestSeconds * reader->sampleRate);
-    const auto length = (int) juce::jmin (reader->lengthInSamples, most);
+    const auto frames = [&] (double seconds) { return (juce::int64) std::llround (seconds * reader->sampleRate); };
+    const auto cutFade = (int) frames (0.002);
+    const auto first = juce::jlimit ((juce::int64) 0, reader->lengthInSamples, frames (start));
+    const auto last = end > 0 ? juce::jlimit (first, reader->lengthInSamples, frames (end) + cutFade) : reader->lengthInSamples;
+    if (last <= first)
+        return nullptr;
+
+    const auto most = frames (longestSeconds);
+    const auto length = (int) juce::jmin (last - first, most);
     juce::AudioBuffer<float> audio (2, length);
     audio.clear();
-    reader->read (&audio, 0, length, 0, true, true); // a mono file fills both sides
+    reader->read (&audio, 0, length, first, true, true); // a mono file fills both sides
 
-    if (reader->lengthInSamples > most)
+    if (first > 0)
+        audio.applyGainRamp (0, juce::jmin (length, cutFade), 0.0f, 1.0f);
+
+    if (last - first > most)
     {
         const auto fade = juce::jmin (length, (int) (0.02 * reader->sampleRate));
+        audio.applyGainRamp (length - fade, fade, 1.0f, 0.0f);
+    }
+    else if (last < reader->lengthInSamples)
+    {
+        const auto fade = juce::jmin (length, cutFade);
         audio.applyGainRamp (length - fade, fade, 1.0f, 0.0f);
     }
 

@@ -66,6 +66,9 @@
   the current track's instrument and effects in the order the sound passes them, their controls
   and presets on each card. Drag a title to reorder (Alt: copy), drop an effect in from the
   browser, click a title to fold its card.
+- **Slice a loop onto drum pads**: right-click an audio clip → Slice to Drum Pads. Each hit gets a
+  pad on a new drum track, with a clip that plays them as the loop did: rearrange the beat, play
+  the hits yourself, or change the tempo without stretching them.
 - **Three more drum kits**: Boom, Dance and Lo-Fi, under Kit on the Drums card (D) or in the browser.
   They have the same drums on the same notes, so a beat you have can change kits. Older versions of
   Label play the standard kit instead.

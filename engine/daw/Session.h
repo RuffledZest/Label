@@ -150,6 +150,8 @@ private:
         (null: it couldn't be read, or the song changed first) on the message thread. A search
         still to run or running for an earlier song stops. */
     void findTransients (const juce::File&, std::function<void (const std::vector<double>*)> done);
+    /** An audio clip's hits onto the pads of a new drum track (daw/Slices). */
+    void sliceToPads (te::WaveAudioClip&, Reply);
     juce::ThreadPool transientThread { juce::ThreadPoolOptions().withThreadName ("Label hits").withNumberOfThreads (1) };
     std::map<juce::String, std::vector<double>> foundTransients;
     std::map<juce::String, std::vector<std::function<void (const std::vector<double>*)>>> findingTransients;

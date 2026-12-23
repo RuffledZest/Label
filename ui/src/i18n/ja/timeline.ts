@@ -23,6 +23,10 @@ export const timeline: Readonly<Record<string, string>> = {
   "Normalize": "ノーマライズ",
   "Normalized {name}: gain {gain} (its peak was {peak} dB).": "{name}をノーマライズしました: ゲイン {gain} (元のピーク {peak} dB)。",
   "Reverse": "逆再生",
+  "Slice to Drum Pads": "ドラムパッドにスライス",
+  "{name} is on {count} drum pads of a new track. The clip is muted.": "{name}を新しいトラックの{count}個のドラムパッドに分けました。クリップはミュートされています。",
+  "{name} is on {count} drum pads of a new track, cut at the loudest of its {hits} hits. The clip is muted.":
+    "{name}を新しいトラックの{count}個のドラムパッドに分けました ({hits}個のヒットのうち大きいもので分割)。クリップはミュートされています。",
   "Clip gain": "クリップゲイン",
   "Clip gain (dB)": "クリップゲイン (dB)",
   "Clip gain: drag up or down (Shift: finer), double-click to type": "クリップゲイン: 上下にドラッグ (Shift: 細かく)、ダブルクリックで入力",
