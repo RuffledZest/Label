@@ -30,7 +30,7 @@ export function EmptySong({ presets, onImport, onOpen, onTemplate, onNotice }: P
           <p>{t("A track of notes you draw in the piano roll.")}</p>
           <div className="empty-song-chips">
             {/* Ones that play at once: a sampler needs a sound first. */}
-            {presets.filter((p) => p.id !== "sampler").map((p) => (
+            {presets.filter((p) => !p.group && p.id !== "sampler").map((p) => (
               <button key={p.id} type="button" className="chip" onClick={() => add({ type: "track.add", kind: "instrument", preset: p.id })}>
                 {p.name}
               </button>

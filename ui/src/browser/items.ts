@@ -81,7 +81,14 @@ function withPlugins(own: Row[], plugins: KnownPlugin[], search: string, item: (
 }
 
 export function instrumentRows(presets: InstrumentPreset[], plugins: KnownPlugin[], search: string): Row[] {
-  const own = presets.filter((p) => matches(p.name, search)).map((p): Row => ({ row: "item", item: { type: "instrument", name: p.name, preset: p.id }, detail: "" }));
+  // Label's first few, then its library by group ("bells" finds the group's too).
+  const own: Row[] = [];
+  let group = "";
+  for (const p of presets.filter((p) => matches(`${p.name} ${p.group}`, search))) {
+    if (p.group !== group) own.push({ row: "heading", text: p.group });
+    group = p.group;
+    own.push({ row: "item", item: { type: "instrument", name: p.name, preset: p.id }, detail: "" });
+  }
   return withPlugins(own, plugins, search, (p) => ({ type: "instrument", name: p.name, plugin: p.id }));
 }
 

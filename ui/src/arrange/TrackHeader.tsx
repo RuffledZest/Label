@@ -21,6 +21,7 @@ export function TrackHeader({
   track,
   inputs,
   onNotice,
+  onChangeSound,
   current = false,
   onChoose,
   all = [],
@@ -29,6 +30,8 @@ export function TrackHeader({
   track: TrackState;
   inputs: InputState[];
   onNotice: (message: string) => void;
+  /** Shows the instruments to choose from. */
+  onChangeSound?: () => void;
   /** The track the user is on (state/currentTrack.ts): highlighted; an instrument plays MIDI. */
   current?: boolean;
   onChoose?: (id: string) => void;
@@ -349,6 +352,17 @@ export function TrackHeader({
 
   function trackItems(): MenuItem[] {
     return [
+      ...(track.kind === "instrument"
+        ? [
+            {
+              label: t("Change Sound…"),
+              onSelect: () => {
+                onChoose?.(track.id);
+                onChangeSound?.();
+              },
+            },
+          ]
+        : []),
       // A folder has no copy of its own yet, and each bus has its own number in the song.
       ...(isFolder || track.kind === "bus"
         ? []

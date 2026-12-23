@@ -238,6 +238,14 @@
   font-size: 0.75rem;
 }
 
+/* A long track name gives way, not the button beside it. */
+.browser-use {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .browser-auto {
   display: flex;
   align-items: center;

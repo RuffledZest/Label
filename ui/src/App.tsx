@@ -128,7 +128,7 @@ export function App() {
     setSettingsTab("midi");
     setSettingsOpen(true);
   }, []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, toggleEffects, openPlugins, openShortcuts, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, toggleMusicalTyping });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -242,7 +242,12 @@ export function App() {
 
       {browser.state.open && (
         <Browser places={browser.places} onPlaces={browser.setPlaces} state={browser.state} onState={browser.change} presets={presets} effects={effectTypes}
-          plugins={onePerPlugin(knownPlugins)} onAdd={(item) => void addItem(item)} onClose={browser.toggle} onNotice={setNotice} />
+          plugins={onePerPlugin(knownPlugins)} onAdd={(item) => void addItem(item)}
+          soundTrack={project.tracks.find((x) => x.id === currentTrack && x.kind === "instrument") ?? null}
+          onSetSound={(item) => {
+            if (item.type === "instrument" && currentTrack) void send({ type: "track.setInstrument", id: currentTrack, preset: item.preset, plugin: item.plugin }).then(report);
+          }}
+          onClose={browser.toggle} onNotice={setNotice} />
       )}
 
       {editorClipId &&

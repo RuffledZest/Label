@@ -608,7 +608,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
     // its fader, pan, sends, mute, solo, name, colour and lanes (unless the lane's parameter is
     // frozen), and reading (copying a clip, a plugin's presets).
     static const juce::StringArray locked {
-        "track.setTrim", "track.setInvert", "track.setArm", "track.setLyricLine",
+        "track.setTrim", "track.setInvert", "track.setArm", "track.setLyricLine", "track.setInstrument",
         "vocal.setVoice", "vocal.setLanguage", "vocal.setExpression",
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
@@ -3683,6 +3683,38 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         if (type == "track.rename")      { beginEdit ("Rename Track"); track->setName (c["name"].toString().trim().substring (0, 100)); return reply (ok()); }
+
+        // Another sound for an instrument track: a built-in one or an installed plugin.
+        if (type == "track.setInstrument")
+        {
+            if (instruments::kindOf (*track) != "instrument")
+                return reply (fail (track->getName() + " isn't an instrument track."));
+
+            juce::String error = "There is no such instrument.", name;
+            te::Plugin::Ptr plugin;
+
+            if (c["plugin"].isString())
+            {
+                if ((plugin = pluginLibrary.create (edit, c["plugin"].toString(), error)) != nullptr)
+                    name = plugin->getName();
+            }
+            else
+            {
+                for (const auto& p : instruments::presets())
+                    if (c["preset"].toString() == p.id)
+                    {
+                        plugin = instruments::create (edit, p.id);
+                        name = p.name;
+                    }
+            }
+
+            if (plugin == nullptr)
+                return reply (fail (error));
+
+            beginEdit ("Change Sound");
+            instruments::replace (*track, plugin, name);
+            return reply (ok());
+        }
 
         // Track order and colour (arranging step 4). "before": the track it goes in front of, or
         // "" for the end. The mixer and the saved song follow the same order.

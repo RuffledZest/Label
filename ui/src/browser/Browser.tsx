@@ -23,6 +23,9 @@ type Props = {
   plugins: KnownPlugin[];
   /** Adds an item to the song (Enter, a double-click): a file at the playhead, an effect on the current track. */
   onAdd: (item: BrowserItem) => void;
+  /** The current track, if it is an instrument track: the one whose sound can be changed. */
+  soundTrack: { name: string } | null;
+  onSetSound: (item: BrowserItem) => void;
   onClose: () => void;
   onNotice: (message: string) => void;
 };
@@ -31,7 +34,7 @@ type Props = {
  * The browser: files, instruments and effects in a panel on the left, to listen to and drag onto
  * the song. A list box with one tab stop: arrows move, → opens a folder, ← goes up, Enter adds.
  */
-export function Browser({ places, onPlaces, state, onState, presets, effects, plugins, onAdd, onClose, onNotice }: Props) {
+export function Browser({ places, onPlaces, state, onState, presets, effects, plugins, onAdd, soundTrack, onSetSound, onClose, onNotice }: Props) {
   const { tab, path, autoPreview } = state;
   const [listing, setListing] = useState<BrowserListing | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -155,6 +158,7 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
 
   const chosen = rows[at];
   const folderName = path && (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
+  const chosenItem = chosen?.row === "item" ? chosen.item : null;
   const chosenFile = chosen?.row === "item" && chosen.item.type === "file" ? chosen.item : null;
   const empty = emptyMessage({ tab, path, search, loading: tab === "files" && !!path && !listing && !error, error });
 
@@ -217,6 +221,15 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
         empty={empty} />
       {listing?.truncated && tab === "files" && <p className="browser-note">{t("This folder has more files than fit here: only the first 5,000 were read.")}</p>}
 
+      {tab === "instruments" && (
+        <div className="browser-foot">
+          <button type="button" className="text-button" disabled={chosenItem?.type !== "instrument"} onClick={() => chosenItem && onAdd(chosenItem)}>{t("New Track")}</button>
+          <button type="button" className="text-button browser-use" disabled={!soundTrack || chosenItem?.type !== "instrument"} onClick={() => chosenItem && onSetSound(chosenItem)}
+            title={soundTrack ? t("Its clips and effects stay") : t("Select an instrument track to change its sound")}>
+            {soundTrack ? t("Use on {track}", { track: soundTrack.name }) : t("Use on Track")}
+          </button>
+        </div>
+      )}
       {tab === "files" && (
         <div className="browser-foot">
           {!path ? (

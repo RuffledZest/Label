@@ -1,6 +1,7 @@
 // The interface's languages (ui/src/i18n). Run: node --test tests/ui
 import "./hooks/ts-resolve.ts";
 import { afterEach, test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { allTexts, textsIn } from "./i18nTexts.ts";
 
@@ -24,6 +25,9 @@ const { TARGETS } = await import("../../ui/src/settings/loudness.ts");
 const { TRACK_COLOURS } = await import("../../ui/src/arrange/trackOrder.ts");
 
 const lists = { ja };
+/** The headings of Label's instrument library: { "id", "Name", "Group" } in the engine's list. */
+const instrumentGroups = [...readFileSync(new URL("../../engine/daw/Instruments.cpp", import.meta.url), "utf8").matchAll(/\{ "[\w-]+", "[^"]+", "([^"]+)" \}/g)].map((m) => m[1]);
+assert.ok(instrumentGroups.includes("Keys") && instrumentGroups.length >= 20, "the engine's list of instruments wasn't found");
 /** Texts that reach t() from a list or a variable, so the source has no t("…") to find them by. */
 const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...keyCommands.flatMap((c) => [c.group, c.label]), "No key",
@@ -32,6 +36,7 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...(["windows", "mac", "linux"] as const).flatMap((d) => Object.values(systemWords(d))),
   ...SCALE_KINDS.map((k) => k.name), ...TEMPO_MULTIPLES.map((m) => m.name),
   ...TARGETS.flatMap((x) => [x.label, x.where]),
+  ...instrumentGroups,
   // The engine's own templates (engine/daw/Templates.cpp) and the automation modes.
   "Song", "A vocal with keys, bass and a pad", "Vocal only", "One vocal track", "Instrumental", "Keys, bass, lead and pad",
   "Read", "Touch", "Latch", "Write", "Plays the curves", "Writes while you hold a control during playback", "Writes from the first touch until playback stops", "Writes from the start of playback (then Latch)",

@@ -466,10 +466,11 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     { label: t("Reverb Bus"), onSelect: () => send({ type: "track.add", kind: "bus", effect: "reverb" }) },
     { label: t("Folder"), onSelect: () => send({ type: "track.add", kind: "folder" }) },
     { separator: true },
-    ...instrumentPresets.map((p) => ({
+    ...instrumentPresets.filter((p) => !p.group).map((p) => ({
       label: t("Instrument: {name}", { name: p.name }),
       onSelect: () => send({ type: "track.add", kind: "instrument", preset: p.id }),
     })),
+    { label: t("More Instruments…"), onSelect: actions.browseInstruments },
     ...(instrumentPlugins.length ? [{ separator: true as const }] : []),
     ...onePerPlugin(instrumentPlugins).map((p, _, listed) => ({
       label: pluginMenuName(p, listed, true),
@@ -731,6 +732,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                 track={track}
                 inputs={project.inputs}
                 onNotice={onNotice}
+                onChangeSound={actions.browseInstruments}
                 current={track.id === currentTrack}
                 onChoose={onChooseTrack}
                 all={project.tracks}

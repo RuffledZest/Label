@@ -98,7 +98,7 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
     {
         juce::Array<juce::var> presets;
         for (const auto& p : instruments::presets())
-            presets.add (makeObject ({ { "id", p.id }, { "name", p.name } }));
+            presets.add (makeObject ({ { "id", p.id }, { "name", p.name }, { "group", p.group } }));
 
         juce::Array<juce::var> effectTypes;
         for (const auto& e : effects::list())

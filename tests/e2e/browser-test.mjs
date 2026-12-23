@@ -152,6 +152,23 @@ try {
   await clickOn(rowJs("Keys"), 2);
   check("a double-click adds an instrument track", await waitFor(async () => (await state()).tracks.some((t) => t.kind === "instrument" && t.name === "Keys")));
 
+  // Another sound for the track that is there, from its library.
+  const keys = (await state()).tracks.find((t) => t.name === "Keys");
+  const tracksBefore = (await state()).tracks.length;
+  await clickOn(`document.querySelector('.track-header[data-track-id="${keys.id}"]') ?? [...document.querySelectorAll(".track-header")].find((h) => h.textContent.includes("Keys"))`);
+  await clickOn(rowJs("Organ"));
+  check("the library is listed by group", await app.evaluate(`[...document.querySelectorAll(".browser-heading")].some((h) => h.textContent === "Basses")`));
+  check("the chosen sound can go on the current track", await waitFor(() => app.evaluate(`document.querySelector(".browser-use")?.textContent === "Use on Keys" && !document.querySelector(".browser-use").disabled`)));
+  await shot(app, "library");
+  await clickOn(`document.querySelector(".browser-use")`);
+  check("…and its name follows, with no new track", await waitFor(async () => (await state()).tracks.find((t) => t.id === keys.id).name === "Organ") && (await state()).tracks.length === tracksBefore);
+  await app.send({ type: "edit.undo" });
+  check("one undo brings the old sound back", await waitFor(async () => (await state()).tracks.find((t) => t.id === keys.id).name === "Keys"));
+  const audioTrack = (await state()).tracks.find((t) => t.kind === "audio");
+  const refused = await app.send({ type: "track.setInstrument", id: audioTrack.id, preset: "organ" });
+  check("an audio track has no sound to change", !refused.ok, refused.error);
+  check("an unknown sound changes nothing", !(await app.send({ type: "track.setInstrument", id: keys.id, preset: "nope" })).ok && (await state()).tracks.find((t) => t.id === keys.id).name === "Keys");
+
   await tab("Effects");
   const effects = await names();
   check("Effects lists Label's own", effects.includes("Reverb"), effects.slice(0, 8).join(", "));

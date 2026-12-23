@@ -281,3 +281,67 @@ TEST_CASE ("a note removed while it sounds stops: MIDI clips stop notes an edit 
     CHECK (loudest (0.5) < 1.0e-4f); // silence: the note was stopped, not left droning
     transport.stop (false, false);
 }
+
+TEST_CASE ("another sound for a track: in the old one's place, with its clips and effects, undone in one step")
+{
+    auto song = makeInstrumentSong ("bass");
+    auto& edit = song->getEdit();
+    auto* track = te::getAudioTracks (edit)[0];
+    track->setName ("Bass");
+    auto effect = edit.getPluginCache().createNewPlugin (te::ReverbPlugin::xmlTypeName, {});
+    instruments::appendUserPlugin (*track, effect);
+    const auto before = instruments::userPlugins (*track)[0]->itemID;
+
+    edit.getUndoManager().beginNewTransaction();
+    instruments::replace (*track, instruments::create (edit, "drums"), "Drums");
+    auto plugins = instruments::userPlugins (*track);
+    REQUIRE (plugins.size() == 2);
+    CHECK (dynamic_cast<DrumSampler*> (plugins[0]) != nullptr);
+    CHECK (track->pluginList[0] == plugins[0]);
+    CHECK (plugins[1] == effect.get());
+    CHECK (track->getName() == "Drums");
+    CHECK (track->getClips().size() == 1);
+
+    edit.getUndoManager().undo();
+    plugins = instruments::userPlugins (*track);
+    REQUIRE (plugins.size() == 2);
+    CHECK (plugins[0]->itemID == before);
+    CHECK (track->getName() == "Bass");
+
+    // The user's own name stays; a track left without an instrument gets one, before its effects.
+    track->setName ("My Riff");
+    instruments::userPlugins (*track)[0]->deleteFromParent();
+    instruments::replace (*track, instruments::create (edit, "organ"), "Organ");
+    CHECK (instruments::userPlugins (*track)[0]->isSynth());
+    CHECK (instruments::userPlugins (*track)[1] == effect.get());
+    CHECK (track->getName() == "My Riff");
+}
+
+TEST_CASE ("the sound library: every setting exists, and no two sounds are the same")
+{
+    auto song = Project::createUntitled (engine());
+    juce::StringArray ids, states;
+    for (const auto& preset : instruments::presets())
+    {
+        CHECK_FALSE (ids.contains (preset.id));
+        ids.add (preset.id);
+        auto plugin = instruments::create (song->getEdit(), preset.id);
+        auto* synth = dynamic_cast<te::FourOscPlugin*> (plugin.get());
+        if (synth == nullptr)
+            continue;
+
+        // A misspelt setting would sit in the state, doing nothing.
+        static const juce::StringArray stateOnly { "waveShape1", "waveShape2", "waveShape3", "waveShape4", "voices1", "voices2", "voices3", "voices4",
+                                                   "filterType", "filterSlope", "voiceMode", "distortionOn", "reverbOn", "delayOn", "chorusOn", "delay" };
+        auto state = synth->state.createCopy();
+        state.removeProperty (te::IDs::id, nullptr);
+        for (int i = 0; i < state.getNumProperties(); ++i)
+        {
+            const auto key = state.getPropertyName (i).toString();
+            CHECK_MESSAGE ((key == "type" || stateOnly.contains (key) || synth->getAutomatableParameterByID (key) != nullptr), (juce::String (preset.id) + ": " + key).toStdString());
+        }
+        const auto xml = state.toXmlString();
+        CHECK_FALSE (states.contains (xml));
+        states.add (xml);
+    }
+}
