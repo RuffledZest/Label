@@ -185,9 +185,10 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
 {
     preview.onEnded = [this] { emit ("browser.previewEnded", object ({ { "path", previewPath } })); };
 
-    uiSize = uisize::get (daw.getSettings());
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
+
+    uiSize = uisize::get (daw.getSettings());
 
     // Tests set this to 0 to see a big song's way of showing "Edited" in a small one.
     if (const auto ms = juce::SystemStats::getEnvironmentVariable ("LABEL_DIRTY_CHECK_INLINE_MS", {}); ms.containsOnly ("0123456789.") && ms.isNotEmpty())

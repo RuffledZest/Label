@@ -2,9 +2,6 @@
 
 ## Next release (not yet released)
 
-- **Larger or smaller**: Ctrl+= and Ctrl+- draw everything in the window larger or smaller, Ctrl+0
-  puts it back; or pick 80% to 200% in Audio Settings… → Display. Label remembers it. In a window
-  too small for the size, it draws as large as fits.
 - **A drum kit**: + Track → Instrument: Drums (or Instruments in the browser) adds a track whose
   notes play sixteen drums: kick on C2 (note 36), snare on D2, hi-hats on F♯2, G♯2 and A♯2, then
   claps, toms and cymbals up to note 51, as on most drum machines and keyboards. Hits ring to their
@@ -12,6 +9,9 @@
   kit can be automated. A MIDI file's drums (channel 10) come in on a Drums track instead of being
   left out, and go out on channel 10. The assistant can write drum parts now. Label calculates the
   sounds itself: no samples to download. Older versions of Label can't play these tracks.
+- **Larger or smaller**: Ctrl+= and Ctrl+- draw everything in the window larger or smaller, Ctrl+0
+  puts it back; or pick 80% to 200% in Audio Settings… → Display. Label remembers it. In a window
+  too small for the size, it draws as large as fits.
 - **Your own drum sounds**: drop audio files on the drum kit's pads (D), from the browser or the
   computer's file window, or press Load Sound…. Each pad has its own level, pan, tuning, decay and
   name, can stop with its note, and can share a group whose pads stop each other. The sounds are
