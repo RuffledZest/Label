@@ -1,0 +1,13 @@
+diff --git a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+--- a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+@@ -947,7 +947,8 @@
+ 
+         for (auto c : getClips())
+         {
+-            if (c->getPosition().time.overlaps ({ start, end }))
++            // A recording merged into a muted clip would not be heard: it gets a clip of its own.
++            if (! c->isMuted() && c->getPosition().time.overlaps ({ start, end }))
+             {
+                 mc = dynamic_cast<MidiClip*> (c);
+ 

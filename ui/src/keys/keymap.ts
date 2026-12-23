@@ -17,6 +17,7 @@ export const keyCommands = [
   { id: "captureMidi", group: "Playing and recording", label: "Capture MIDI (what you just played becomes a clip)", keys: ["Shift+R"] },
   { id: "toggleLoop", group: "Playing and recording", label: "Loop on or off", keys: ["L"] },
   { id: "toggleMetronome", group: "Playing and recording", label: "Metronome on or off", keys: ["K"] },
+  { id: "tapTempo", group: "Playing and recording", label: "Tap the tempo, in time with the music", keys: ["T"] },
   { id: "musicalTyping", group: "Playing and recording", label: "Musical typing", keys: ["Ctrl+K"] },
   // Song
   { id: "newSong", group: "Song", label: "New song", keys: ["Ctrl+N"] },
@@ -32,11 +33,14 @@ export const keyCommands = [
   // Timeline
   { id: "selectAll", group: "Timeline", label: "Select all clips", keys: ["Ctrl+A"], editsClips: true },
   { id: "deselect", group: "Timeline", label: "Select nothing", keys: ["Escape"] },
-  { id: "split", group: "Timeline", label: "Split the selected clips at the playhead", keys: ["S"], needsSelection: true, editsClips: true },
+  { id: "split", group: "Timeline", label: "Split the selected clips at the playhead (all there, with none selected)", keys: ["S"], editsClips: true },
   { id: "cut", group: "Timeline", label: "Cut", keys: ["Ctrl+X"], needsSelection: true, editsClips: true },
   { id: "copy", group: "Timeline", label: "Copy", keys: ["Ctrl+C"], needsSelection: true, editsClips: true },
   { id: "paste", group: "Timeline", label: "Paste (at the playhead)", keys: ["Ctrl+V"], editsClips: true },
   { id: "duplicate", group: "Timeline", label: "Duplicate the selected clips", keys: ["Ctrl+D"], needsSelection: true, editsClips: true },
+  { id: "muteClips", group: "Timeline", label: "Mute or unmute the selected clips", keys: ["0"], needsSelection: true, editsClips: true },
+  { id: "repeatClips", group: "Timeline", label: "Repeat the selected clips, or stop", keys: ["Ctrl+L"], needsSelection: true, editsClips: true },
+  { id: "joinClips", group: "Timeline", label: "Join the selected clips into one", keys: ["Ctrl+J"], needsSelection: true, editsClips: true },
   { id: "deleteClip", group: "Timeline", label: "Delete the selected clips", keys: ["Delete", "Backspace"], needsSelection: true, editsClips: true, repeats: true },
   { id: "zoomToFit", group: "Timeline", label: "Show the whole song", keys: ["Z"] },
   { id: "addMarker", group: "Timeline", label: "Add a marker at the playhead", keys: ["M"] },

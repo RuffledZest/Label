@@ -2,8 +2,11 @@ import { useMemo, useRef } from "react";
 import { send } from "../bridge/client";
 import type { Command, ProjectState } from "../bridge/protocol";
 import { transport } from "./transport";
+import { tapTempo } from "./tapTempo";
+import { tempoSegments } from "../arrange/time";
 import { addMarkerAtPlayhead } from "../arrange/MarkerLane";
 import { markerFrom } from "../arrange/markers";
+import { canRepeat, repeatLength } from "../arrange/repeats";
 
 export type SwitchCommand = Extract<Command, { type: "project.new" | "project.open" }>;
 
@@ -14,7 +17,7 @@ type Deps = {
   setSelection: (ids: string[]) => void;
   report: (reply: { ok: boolean; error?: string; warnings?: string[] }) => void;
   /** New/Open go through the unsaved-changes check. */
-  switchSong: (command: SwitchCommand) => void;
+  switchSong: (command: SwitchCommand) => Promise<void>;
   openAudioSettings: () => void;
   openExport: () => void;
   toggleMixer: () => void;
@@ -52,6 +55,17 @@ export function useActions(deps: Deps) {
       startFromTemplate: (id: string) => d().switchSong({ type: "project.new", template: id }),
       saveAsTemplate: () => d().openSaveTemplate(),
       open: () => d().switchSong({ type: "project.open" }),
+      openRecent: (path: string) => d().switchSong({ type: "project.open", path }),
+      /** Sets the tempo at the playhead (as the tempo box does) from taps in time with the music. */
+      tapTempo: () => {
+        const p = d().project;
+        if (!p) return;
+        const segments = tempoSegments({ bpm: p.bpm, timeSignature: p.timeSignature, tempos: p.tempos, meters: p.timeSignatures });
+        const now = transport.positionNow();
+        const index = Math.max(0, segments.filter((s) => s.time <= now + 1e-9).length - 1);
+        const { bpm, secondsPerBeat } = segments[index];
+        tapTempo((bpm * secondsPerBeat) / 60, (tapped) => run({ type: "tempo.set", bpm: tapped, index }));
+      },
       save: () => run({ type: "project.save" }),
       saveAs: () => run({ type: "project.saveAs" }),
       importAudio: () => run({ type: "project.import" }),
@@ -103,20 +117,53 @@ export function useActions(deps: Deps) {
         if (reply.ok) d().setSelection(reply.ids);
         d().report(reply);
       },
+      /** Unmutes when every selected clip is muted, else mutes them all. */
+      muteClips: () => {
+        const ids = selected();
+        if (!ids) return;
+        const clips = d().project?.tracks.flatMap((t) => t.clips).filter((c) => ids.ids.includes(c.id)) ?? [];
+        run({ type: "clip.setMuted", ...ids, on: !clips.every((c) => c.muted) });
+      },
+      joinClips: async () => {
+        const ids = selected();
+        if (!ids) return;
+        const reply = await send({ type: "clip.join", ...ids });
+        if (reply.ok) d().setSelection([reply.id]);
+        d().report(reply);
+      },
+      /** Repeats the selected clips up to the next clip (repeats.ts); if all of them do, they stop. */
+      repeatClips: async () => {
+        const tracks = d().project?.tracks ?? [];
+        const chosen = new Set(d().selection);
+        const clips = tracks.flatMap((track) => track.clips.filter((c) => chosen.has(c.id)).map((clip) => ({ clip, track })));
+        if (!clips.length) return;
+        if (clips.every((c) => c.clip.loop)) return run({ type: "clip.unloop", ids: clips.map((c) => c.clip.id) });
+        const songEnd = Math.max(0, ...tracks.flatMap((track) => track.clips.map((c) => c.start + c.length)));
+        const able = clips.filter(({ clip, track }) => !clip.loop && canRepeat(clip, track.kind === "vocal"));
+        // One that can't is sent as it is, for the engine to say why.
+        if (!able.length) return run({ type: "clip.loop", loops: [{ id: clips.find((c) => !c.clip.loop)!.clip.id, length: 1 }] });
+        const loops = able.flatMap(({ clip, track }) => {
+          const length = repeatLength(clip, track.clips, songEnd);
+          return length === null ? [] : [{ id: clip.id, length }];
+        });
+        if (!loops.length) return d().report({ ok: false, error: "There's no room to repeat it: another clip starts where it ends." });
+        await run({ type: "clip.loop", loops });
+      },
       deleteClip: () => {
         const ids = selected();
         if (ids) run({ type: "clip.delete", ...ids });
       },
-      /** Splits every selected clip under the playhead. */
+      /** Splits the selected clips under the playhead; with nothing selected, every clip there
+          (but a frozen track's, which can't be edited). */
       split: async () => {
         const time = transport.positionNow();
-        const clips = d().project?.tracks.flatMap((t) => t.clips) ?? [];
-        const under = d().selection.filter((id) => {
-          const c = clips.find((clip) => clip.id === id);
-          return c && time > c.start && time < c.start + c.length;
-        });
-        if (!under.length) return d().report({ ok: false, error: "Place the playhead inside the clip to split it." });
-        for (const id of under) await run({ type: "clip.split", id, time });
+        const chosen = new Set(d().selection);
+        const ids = (d().project?.tracks ?? [])
+          .flatMap((t) => (chosen.size ? t.clips.filter((c) => chosen.has(c.id)) : t.frozen ? [] : t.clips))
+          .filter((c) => time > c.start && time < c.start + c.length)
+          .map((c) => c.id);
+        if (!ids.length) return d().report({ ok: false, error: "Place the playhead inside the clip to split it." });
+        await run({ type: "clip.split", ids, time });
       },
       selectAll: () => d().setSelection(d().project?.tracks.flatMap((t) => t.clips.map((c) => c.id)) ?? []),
 

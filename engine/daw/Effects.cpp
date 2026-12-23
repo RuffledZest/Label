@@ -3,6 +3,7 @@
 #include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 #include "dsp/Dynamics.h"
 #include "dsp/Modulation.h"
 #include "isolation/IsolatedPlugin.h"
@@ -60,6 +61,7 @@ void registerBuiltIns (te::Engine& engine)
     engine.getPluginManager().createBuiltInType<DeEsserEffect>();
     engine.getPluginManager().createBuiltInType<SaturationEffect>();
     engine.getPluginManager().createBuiltInType<DrumSampler>();        // an instrument (daw/Instruments)
+    engine.getPluginManager().createBuiltInType<Sampler>();            // another
     engine.getPluginManager().createBuiltInType<ChannelInputPlugin>(); // trim and phase invert (daw/Channel)
     engine.getPluginManager().createBuiltInType<VocalPlugin>(); // a Vocal track's voice (Vocals.h)
 }
@@ -123,6 +125,8 @@ juce::var describe (te::Plugin& plugin)
                               { "value", p->getCurrentValue() },
                               { "min", range.getStart() },
                               { "max", range.getEnd() },
+                              // A range that rises slowly at first (seconds): the slider follows it.
+                              { "skew", juce::exactlyEqual (p->valueRange.skew, 1.0f) ? juce::var() : juce::var (p->valueRange.skew) },
                               { "text", p->getCurrentValueAsStringWithLabel() } }));
     }
 
@@ -141,6 +145,24 @@ juce::var describe (te::Plugin& plugin)
                                    { "decay", p.decay },
                                    { "choke", p.choke },
                                    { "held", p.held } }));
+
+    // The sampler's recording and how it plays (dsp/Sampler); the session adds its waveform.
+    juce::var sound;
+    if (auto* sampler = dynamic_cast<Sampler*> (&plugin))
+    {
+        const auto s = sampler->sound();
+        sound = object ({ { "name", s.name },
+                          { "loaded", s.file.isNotEmpty() },
+                          { "missing", sampler->fileMissing() },
+                          { "length", s.length },
+                          { "root", s.root },
+                          { "start", s.start },
+                          { "end", s.end },
+                          { "loop", s.loop },
+                          { "loopStart", s.loopStart },
+                          { "loopEnd", s.loopEnd },
+                          { "oneShot", s.oneShot } });
+    }
 
     return object ({ { "id", plugin.itemID.toString() },
                      { "type", plugin.getPluginType() },
@@ -162,7 +184,10 @@ juce::var describe (te::Plugin& plugin)
                      // run inside Label; a crashed one is silent until reloaded.
                      { "isolated", isolated != nullptr },
                      { "crashed", isolated != nullptr && isolated->hasCrashed() },
+                     // Not on this computer (or it wouldn't start): a silent placeholder.
+                     { "absent", external && externalPlugin->getAudioPluginInstance() == nullptr },
                      { "pads", pads }, // absent but for the drum sampler
+                     { "sound", sound }, // absent but for the sampler
                      { "params", params } });
 }
 

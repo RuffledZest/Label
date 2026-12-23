@@ -65,9 +65,10 @@ TEST_CASE ("AI: a drum track's notes don't count towards the song's key and chor
     const auto song = json (R"({ "bpm": 120, "timeSignature": [4, 4], "end": 4, "tracks": [
         { "kind": "instrument", "plugins": [ { "type": "4osc" } ], "clips": [ { "start": 0, "length": 2, "notes": [ { "pitch": 63, "start": 0, "length": 1, "velocity": 100 } ] } ] },
         { "kind": "instrument", "plugins": [ { "type": "labelDrums" } ], "clips": [ { "start": 0, "length": 2, "notes": [ { "pitch": 42, "start": 0, "length": 1, "velocity": 100 } ] } ] },
-        { "kind": "instrument", "plugins": [], "clips": [ { "start": 2, "length": 2, "notes": [ { "pitch": 65, "start": 0, "length": 1, "velocity": 100 } ] } ] } ] })");
+        { "kind": "instrument", "plugins": [], "clips": [ { "start": 2, "length": 2, "notes": [ { "pitch": 65, "start": 0, "length": 1, "velocity": 100 } ] },
+            { "start": 2, "length": 2, "muted": true, "notes": [ { "pitch": 66, "start": 0, "length": 1, "velocity": 100 } ] } ] } ] })");
     const auto notes = ai::songNotes (song, true);
-    REQUIRE (notes.size() == 2);
+    REQUIRE (notes.size() == 2); // nor do a muted clip's
     CHECK (notes[0].pitch == 63);
     CHECK (notes[1].pitch == 65); // a track with no instrument counts
 }
@@ -512,6 +513,34 @@ TEST_CASE ("AI tools: analyze_clip and duplicate_bars")
     // Bar 3 starts after the 90 at song beat 7: the copy starts with it, then the 30 at beat 9.
     REQUIRE ((bool) runner.run ("duplicate_bars", json (R"({ "from_bar": 3, "to_bar": 3, "to": 6, "track_ids": ["t1"] })"))["ok"]);
     CHECK (juce::JSON::toString (lane()["points"], true) == "[0.0, 90.0, 1.0, 30.0]");
+}
+
+TEST_CASE ("AI tools: a clip that repeats is read, and copied, as every repeat plays it")
+{
+    FakeSession session;
+    ai::ToolRunner runner (session);
+
+    // c2 (beats 0 to 4) becomes two beats that go round over bars 1 and 2.
+    auto& c2 = session.song["tracks"][1]["clips"][0];
+    c2.getDynamicObject()->setProperty ("length", 4.0);
+    c2.getDynamicObject()->setProperty ("loop", json (R"({ "start": 0, "length": 2, "phase": 0 })"));
+    c2.getDynamicObject()->setProperty ("notes", json (R"([ { "pitch": 69, "start": 0.5, "length": 9, "velocity": 90, "lyric": "a" } ])"));
+
+    const auto heard = ai::songNotes (session.song, true);
+    std::vector<double> starts;
+    for (const auto& n : heard)
+        if (n.pitch == 69)
+        {
+            starts.push_back (n.start);
+            CHECK (n.length == doctest::Approx (1.5)); // cut where the pass ends
+        }
+    CHECK (starts == std::vector<double> { 0.5, 2.5, 4.5, 6.5 });
+
+    REQUIRE ((bool) runner.run ("duplicate_bars", json (R"({ "from_bar": 2, "to_bar": 2, "to": 5, "track_ids": ["t2"] })"))["ok"]);
+    const auto& copied = session.last()["notes"];
+    REQUIRE (copied.size() == 2);
+    CHECK ((double) copied[0]["start"] == doctest::Approx (0.5));
+    CHECK ((double) copied[1]["start"] == doctest::Approx (2.5));
 }
 
 TEST_CASE ("AI harness: the context tells the AI the song, the key, chords by bar, and what the user is looking at")

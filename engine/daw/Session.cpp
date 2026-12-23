@@ -10,10 +10,13 @@
 #include "daw/Sidechain.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
+#include "daw/MidiControl.h"
 #include "daw/Bounce.h"
 #include "daw/Browser.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipJoin.h"
+#include "daw/ClipLoop.h"
 #include "daw/ClipStretch.h"
 #include "daw/TempoDetection.h"
 #include "daw/Transients.h"
@@ -21,11 +24,13 @@
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
+#include "daw/TrackCopy.h"
 #include "daw/TrackOrder.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
 #include "daw/DrumFiles.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 #include "daw/Ripple.h"
 #include "daw/Sections.h"
 #include "daw/Log.h"
@@ -41,6 +46,7 @@
 #include "vocal/core/LiveTone.h"
 #include "daw/MidiExport.h"
 #include "daw/WarpMarkers.h"
+#include "daw/RecentSongs.h"
 #include "daw/UiLanguage.h"
 #include "daw/UiSize.h"
 #include "vocal/english/English.h"
@@ -185,6 +191,11 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
 {
     preview.onEnded = [this] { emit ("browser.previewEnded", object ({ { "path", previewPath } })); };
 
+    // Knobs and faders of a MIDI keyboard (daw/MidiControl): heard on the MIDI thread, used here.
+    controllersMoved.run = [this] { if (project != nullptr) useControllers(); };
+    controllersRest.run = [this] { endMidiMoves(); };
+    midiCapture.controllerMoved = [this] { controllersMoved.triggerAsyncUpdate(); };
+
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
 
@@ -284,6 +295,10 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     // A control moved in a plugin's own window: its lane can be added (mixing step 7).
     isolation::setTouchListener ([this] (isolation::IsolatedPlugin&) { triggerAsyncUpdate(); });
 
+    // Edits made there change nothing in the song's tree until it is next written.
+    isolation::setEditListener ([this] (isolation::IsolatedPlugin&) { pluginEdited(); });
+    pluginWindows.onEdit = [this] { pluginEdited(); };
+
     openProject (Project::createUntitled (daw.getEngine()));
     startTimer (500);
 }
@@ -293,6 +308,7 @@ Session::~Session()
     *alive = false;
     isolation::setCrashListener (nullptr);
     isolation::setTouchListener (nullptr);
+    isolation::setEditListener (nullptr);
     daw.getEngine().getDeviceManager().removeChangeListener (this);
     if (auto* meter = midiActivityMeter.get())
         meter->removeClient (midiActivity);
@@ -310,6 +326,7 @@ Session::~Session()
     {
         writingParameter = nullptr; // before its song goes
         passKeeper.reset();
+        endMidiMoves();
         midiCapture.detach();
         detachMeter();
         project->getEdit().getTransport().removeListener (this);
@@ -334,6 +351,8 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
             project->getEdit().getTransport().stop (false, true);
 
         detachMeter();
+        endMidiMoves();
+        learningKey.clear();
         midiCapture.detach();
         midiCapture.clear(); // another song's playing isn't this one's take
         project->getEdit().getTransport().removeListener (this);
@@ -594,11 +613,11 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
         "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.paste", "clip.cut",
-        "clip.delete", "clip.duplicate",
+        "clip.delete", "clip.duplicate", "clip.setMuted", "clip.join", "clip.loop", "clip.unloop",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
         "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam",
-        "plugin.setPad", "plugin.loadPads", "plugin.resetPad",
+        "plugin.setPad", "plugin.loadPads", "plugin.resetPad", "plugin.setSound", "plugin.loadSound",
     };
 
     const auto frozen = [this] (te::AudioTrack* t)
@@ -616,6 +635,10 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
             takes::findFolder (project->getEdit(), id.toString(), &owner);
         return owner;
     };
+
+    // Renaming a take folder makes its clips again; a plain clip's name changes nothing heard.
+    if (type == "clip.rename" && findClip (c["id"]) == nullptr)
+        return frozen (trackOfClip (c["id"]));
 
     if (type == "automation.setPoints")
     {
@@ -660,6 +683,10 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         if (auto* ids = c["ids"].getArray())
             for (const auto& clipId : *ids)
                 named.add (trackOfClip (clipId));
+
+        if (auto* loops = c["loops"].getArray())
+            for (const auto& loop : *loops)
+                named.add (trackOfClip (loop["id"]));
 
         if (auto* moves = c["moves"].getArray())
         {
@@ -834,15 +861,16 @@ void Session::copyToClipboard (const juce::Array<Clip*>& clips, const juce::Stri
 
         entry.trackId = item.track != nullptr ? juce::var (idOf (*item.track)) : juce::var();
         entry.trackOffset = index >= 0 && top != std::numeric_limits<int>::max() ? index - top : 0;
-        entry.offset = item.start - from;
+        entry.offset = (edit.tempoSequence.toBeats (seconds (item.start)) - edit.tempoSequence.toBeats (seconds (from))).inBeats();
         entry.length = item.end - item.start;
+        if (item.clip != nullptr)
+            entry.size = clipmove::sizeOf (*item.clip);
         clipboard.push_back (std::move (entry));
     }
 
     std::stable_sort (clipboard.begin(), clipboard.end(), [] (const auto& a, const auto& b)
                       { return a.trackOffset != b.trackOffset ? a.trackOffset < b.trackOffset : a.offset < b.offset; });
 
-    clipboardLength = to - from;
     clipboardCutFrom = cut ? std::optional<double> (from) : std::nullopt;
 
     // Paste without moving the playhead: a copy goes right after the originals, a cut back in place.
@@ -864,6 +892,8 @@ void Session::beginEdit (const juce::String& name)
     activeGesture.clear();
     openParameterChange = nullptr;
     groupFaders.clear();
+    for (auto& m : midiMoves)
+        m.change = nullptr; // the undo manager's, and closed now
     newUndoStep (name);
 }
 
@@ -908,6 +938,8 @@ void Session::endTurn()
     activeGesture.clear();
     openParameterChange = nullptr;
     groupFaders.clear();
+    for (auto& m : midiMoves)
+        m.change = nullptr; // the undo manager's, and closed now
 }
 
 namespace
@@ -1221,6 +1253,14 @@ juce::var Session::describePlugin (te::Plugin& plugin)
 {
     auto d = effects::describe (plugin);
 
+    if (auto* sampler = dynamic_cast<Sampler*> (&plugin))
+        if (const auto file = sampler::fileOf (sampler->sound(), project->getBundle()); file.existsAsFile())
+        {
+            bool ready = false;
+            const auto key = peaks.request (file, project->getCacheFolder(), ready);
+            d["sound"].getDynamicObject()->setProperty ("peaks", object ({ { "key", key }, { "ready", ready } }));
+        }
+
     // Which side of an A/B compare plays, once one was started.
     if (const auto found = compares.find (plugin.itemID); found != compares.end())
         d.getDynamicObject()->setProperty ("compare", found->second.onB ? "B" : "A");
@@ -1335,6 +1375,94 @@ void Session::setParameter (te::AutomatableParameter& param, float value, const 
     triggerAsyncUpdate(); // parameter changes don't touch the edit's tree synchronously
 }
 
+void Session::useControllers()
+{
+    for (const auto& moved : midiCapture.takeControllers())
+    {
+        auto& edit = project->getEdit();
+
+        if (learningKey.isNotEmpty())
+        {
+            if (! midicontrol::isUsable (moved.channel, moved.number))
+                continue;
+
+            // This move only says which one it is.
+            const auto key = std::exchange (learningKey, {});
+            if (automation::find (edit, key) != nullptr)
+            {
+                beginEdit ("Learn MIDI Control");
+                midicontrol::link (edit, key, std::make_pair (moved.channel, moved.number), &undo());
+            }
+            triggerAsyncUpdate();
+            continue;
+        }
+
+        for (const auto& link : midicontrol::linksOf (edit))
+            if (link.channel == moved.channel && link.controller == moved.number)
+                if (auto* param = automation::find (edit, link.key))
+                    moveByMidi (*param, midicontrol::valueFor (*param, moved.value));
+    }
+}
+
+void Session::moveByMidi (te::AutomatableParameter& param, float value)
+{
+    auto* track = dynamic_cast<te::AudioTrack*> (param.getTrack());
+
+    // A frozen track's effects are in the file it plays.
+    if (auto* plugin = param.getPlugin(); track != nullptr && plugin != nullptr)
+        if ((freeze::isFrozen (*track) || (freezing.has_value() && track->itemID == *freezing)) && freeze::pluginsCovered (*track).contains (plugin))
+            return;
+
+    auto move = std::find_if (midiMoves.begin(), midiMoves.end(), [&] (const MidiMove& m) { return m.param.get() == &param; });
+    const juce::String gesture (midiMoves.empty() ? "start" : "update");
+    controllersRest.startTimer (500);
+
+    // As setParameter: into the curve on a track that writes automation, else an undoable change.
+    if ((move != midiMoves.end() && move->writing)
+        || (move == midiMoves.end() && track != nullptr && project->getEdit().getTransport().isPlaying()
+            && automation::modeOf (*track) != te::AutomationMode::read && automation::parametersOf (*track).contains (&param)))
+    {
+        if (move == midiMoves.end())
+        {
+            beginGesture ("midi", gesture, "Write Automation");
+            endAutomationGesture();
+            passKeeper->watch();
+            param.parameterChangeGestureBegin();
+            midiMoves.push_back ({ &param, nullptr, true });
+        }
+
+        param.setParameter (value, juce::sendNotificationSync);
+        triggerAsyncUpdate();
+        return;
+    }
+
+    beginGesture ("midi", gesture, "MIDI Control"); // forgets the changes if something else came between
+
+    if (move == midiMoves.end())
+        move = midiMoves.insert (midiMoves.end(), { &param, nullptr, false });
+
+    if (move->change != nullptr)
+    {
+        move->change->after = value;
+        param.setParameter (value, juce::sendNotificationSync);
+    }
+    else
+    {
+        move->change = new ParameterChange (project->getEdit(), param, param.getCurrentValue(), value);
+        undo().perform (move->change);
+    }
+
+    triggerAsyncUpdate();
+}
+
+void Session::endMidiMoves()
+{
+    controllersRest.stopTimer();
+    for (auto& move : std::exchange (midiMoves, {}))
+        if (move.writing)
+            move.param->parameterChangeGestureEnd();
+}
+
 te::AutomatableParameter* Session::faderFor (const juce::var& id) const
 {
     if (auto* folder = findFolder (id))
@@ -1435,6 +1563,8 @@ bool Session::beginGesture (const juce::String& control, const juce::String& ges
         activeGesture = control;
         openParameterChange = nullptr;
         groupFaders.clear();
+        for (auto& m : midiMoves)
+            m.change = nullptr;
     }
 
     return continues;
@@ -1457,6 +1587,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         sendState (snapshot (dirtyForRefresh()));
         return reply (ok());
     }
+    if (type == "project.recent")     return reply (ok ({ { "songs", recentsongs::list (daw.getSettings()) } }));
     if (type == "project.recover")    return reply (recover ((bool) c["restore"]));
 
     if (type == "project.new" || type == "project.open")
@@ -1769,6 +1900,33 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (settings.stems && Exporter::stemTracks (edit).isEmpty())
             return reply (fail ("There's nothing to export: every track is empty or muted."));
+
+        // Only how loud it would come out: rendered to a file nobody keeps. 32-bit float, so peaks
+        // over 0 dB are measured rather than cut off.
+        if ((bool) c["measure"])
+        {
+            if (settings.stems)
+                return reply (fail ("Measure the song or the range: stems are measured as they are exported."));
+
+            settings.format = "wav";
+            settings.bitDepth = 32;
+            settings.loudnessTarget.reset();
+            const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                  .getChildFile ("Label loudness " + juce::Uuid().toString() + ".wav");
+            return startExport (settings, file, [reply, file] (const juce::var& result)
+            {
+                file.deleteFile();
+
+                if (auto* files = result["files"].getArray())
+                    for (auto& f : *files)
+                        f.getDynamicObject()->setProperty ("path", juce::String());
+
+                if (auto* o = result.getDynamicObject(); o != nullptr && o->hasProperty ("path"))
+                    o->setProperty ("path", juce::String());
+
+                reply (result);
+            });
+        }
 
         if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
             return startExport (settings, juce::File (c["path"].toString()), std::move (reply));
@@ -3074,6 +3232,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (auto* drums = dynamic_cast<DrumSampler*> (plugin); drums != nullptr && padCommand (*drums, type, c, reply))
             return;
+        if (auto* sampler = dynamic_cast<Sampler*> (plugin); sampler != nullptr && soundCommand (*sampler, type, c, reply))
+            return;
 
         if (type == "plugin.openEditor")
         {
@@ -3293,6 +3453,30 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    // ---- MIDI control (daw/MidiControl) ----------------------------------------
+    // learn: { key }: the next knob or fader moved on a keyboard moves this parameter from then on;
+    // no key: never mind. forget: { key }: nothing moves it any more.
+    if (type == "midiControl.learn" || type == "midiControl.forget")
+    {
+        const auto key = c["key"].toString();
+        const auto learn = type == "midiControl.learn";
+
+        if ((key.isNotEmpty() || ! learn) && automation::find (edit, key) == nullptr)
+            return reply (fail ("A MIDI control can't move that."));
+
+        if (learn)
+        {
+            midiCapture.takeControllers(); // moved before asking: not the answer
+            learningKey = key;
+            triggerAsyncUpdate();
+            return reply (ok());
+        }
+
+        beginEdit ("Forget MIDI Control");
+        midicontrol::link (edit, key, std::nullopt, &undo());
+        return reply (ok());
+    }
+
     // ---- Automation ----------------------------------------------------------
     if (type == "automation.setPoints")
     {
@@ -3463,6 +3647,20 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             edit.deleteTrack (track);
             return reply (ok());
         }
+        // A copy right below it, with its clips, sounds, mix and automation (daw/TrackCopy).
+        if (type == "track.duplicate")
+        {
+            // Refused before the undo step starts.
+            if (sends::isBus (*track))
+                return reply (fail ("A bus can't be duplicated (each bus has its own number in the song)."));
+
+            beginEdit ("Duplicate Track");
+            juce::String error;
+            auto* copy = trackcopy::duplicate (*track, error);
+            pitchEditsChanged = true; // its clips with pitch edits play their corrected copies (one being compared had its recording)
+            return reply (copy != nullptr ? ok ({ { "id", idOf (*copy) } }) : fail (error));
+        }
+
         if (type == "track.rename")      { beginEdit ("Rename Track"); track->setName (c["name"].toString().trim().substring (0, 100)); return reply (ok()); }
 
         // Track order and colour (arranging step 4). "before": the track it goes in front of, or
@@ -3767,7 +3965,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Couldn't create a track to paste into."));
 
         const auto playhead = juce::jmax (0.0, number (c["start"], transport.getPosition().inSeconds()));
-        const auto at = pasteNext.has_value() && std::abs (playhead - pasteMarker) < 0.005 ? *pasteNext : playhead;
+        // "exact": where the user pointed, even if that's where the last paste went.
+        const auto at = ! (bool) c["exact"] && pasteNext.has_value() && std::abs (playhead - pasteMarker) < 0.005 ? *pasteNext : playhead;
         const auto top = tracks.indexOf (target);
         const auto trackFor = [&] (const ClipboardItem& item) { return tracks[juce::jlimit (0, tracks.size() - 1, top + item.trackOffset)]; };
         juce::Array<juce::var> ids;
@@ -3776,6 +3975,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         for (const auto& item : clipboard)
             if (auto* track = trackFor (item); track != nullptr && freeze::isFrozen (*track))
                 return reply (fail (freeze::lockedMessage (*track)));
+
+        // Where each goes: the group keeps its beats.
+        const auto startOf = [&] (const ClipboardItem& item)
+        {
+            const auto& tempo = edit.tempoSequence;
+            return item.offset <= 0 ? at : tempo.toTime (tempo.toBeats (seconds (at)) + tracktion::BeatDuration::fromBeats (item.offset)).inSeconds();
+        };
+        const auto endOf = [&] (const ClipboardItem& item) { return clipmove::endOf (edit, startOf (item), item.size, item.length); };
+        auto groupEnd = at;
+        for (const auto& item : clipboard)
+            groupEnd = juce::jmax (groupEnd, endOf (item));
 
         // Ripple: the paste goes in as an insert. On each track it lands on, what starts at or
         // after it moves later by the group's length first (so the tracks stay lined up). A cut
@@ -3786,8 +3996,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             const auto restoring = clipboardCutFrom.has_value() && std::abs (at - *clipboardCutFrom) < 0.005;
             for (const auto& item : clipboard)
-                opened.push_back (restoring ? ripple::Span { trackFor (item), at + item.offset, at + item.offset + item.length }
-                                            : ripple::Span { trackFor (item), at, at + clipboardLength });
+                opened.push_back (restoring ? ripple::Span { trackFor (item), startOf (item), endOf (item) }
+                                            : ripple::Span { trackFor (item), at, groupEnd });
             ripple::openGaps (opened, &undo());
         }
 
@@ -3799,7 +4009,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             {
                 auto folder = takes::fromState (item.folder);
                 folder.id = takes::newId (edit);
-                folder = takes::shifted (folder, at + item.offset - folder.start);
+                folder = takes::shifted (folder, startOf (item) - folder.start);
                 adoptFolderAudio (folder);
                 takes::store (*track, folder, &undo());
                 ids.add (folder.id);
@@ -3810,7 +4020,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             {
                 project->adoptClipAudio (*pasted);
                 pitchEditsChanged = true; // a clip with pitch edits plays its corrected copy (made here if need be)
-                pasted->setStart (tracktion::TimePosition::fromSeconds (at + item.offset), false, true);
+                clipmove::moveTo (*pasted, seconds (startOf (item)), item.size);
                 ids.add (idOf (*pasted));
             }
         }
@@ -3821,7 +4031,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Couldn't paste the clip."));
         }
 
-        pasteNext = at + clipboardLength;
+        sungClipsPlayOnce();
+        pasteNext = groupEnd;
         pasteMarker = playhead;
         return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
     }
@@ -3853,6 +4064,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 juce::ignoreUnused (id);
             };
 
+            // A group moved together keeps the beats between its clips: the anchor goes where it says,
+            // the others follow it.
+            std::optional<std::pair<double, double>> anchor;
+            if (const auto id = c["anchor"].toString(); id.isNotEmpty())
+                for (const auto& m : *c["moves"].getArray())
+                    if (m["id"].toString() == id)
+                    {
+                        if (auto folder = takes::findFolder (edit, id))
+                            anchor = { folder->start, number (m["start"], folder->start) };
+                        else if (auto* clip = findClip (m["id"]))
+                            anchor = { clip->getPosition().getStart().inSeconds(), seconds (m["start"]).inSeconds() };
+                    }
+
+            const auto goesTo = [&] (const juce::var& m, double start)
+            {
+                return juce::jmax (0.0, anchor.has_value() ? clipmove::along (edit, start, anchor->first, anchor->second) : number (m["start"], start));
+            };
+
             for (const auto& m : *c["moves"].getArray())
             {
                 te::AudioTrack* owner = nullptr;
@@ -3860,8 +4089,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 if (auto folder = takes::findFolder (edit, m["id"].toString(), &owner))
                 {
                     auto* target = m["trackId"].isVoid() ? owner : findClipTrack (m["trackId"]);
-                    noteRipple (owner, folder->id, folder->start, number (m["start"], folder->start), m["trackId"]);
-                    takes::store (target != nullptr ? *target : *owner, takes::shifted (*folder, number (m["start"], folder->start) - folder->start), &undo());
+                    noteRipple (owner, folder->id, folder->start, goesTo (m, folder->start), m["trackId"]);
+                    takes::store (target != nullptr ? *target : *owner, takes::shifted (*folder, goesTo (m, folder->start) - folder->start), &undo());
                     continue;
                 }
 
@@ -3871,18 +4100,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                     continue;
 
                 noteRipple (dynamic_cast<te::AudioTrack*> (clip->getTrack()), idOf (*clip), clip->getPosition().getStart().inSeconds(),
-                            seconds (m["start"]).inSeconds(), m["trackId"]);
+                            goesTo (m, clip->getPosition().getStart().inSeconds()), m["trackId"]);
 
                 if (! m["trackId"].isVoid())
                     if (auto* target = findClipTrack (m["trackId"]); target != nullptr && target != clip->getTrack())
                         clip->moveTo (*target);
 
-                clip->setStart (seconds (m["start"]), false, true);
+                clipmove::moveTo (*clip, seconds (goesTo (m, clip->getPosition().getStart().inSeconds())));
             }
 
             for (auto& [track, r] : rippled)
                 ripple::shift (*track, r.from, r.by, moved, &undo());
 
+            sungClipsPlayOnce();
             return reply (ok());
         }
 
@@ -3959,6 +4189,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             to = std::max (to, tracktion::TimePosition::fromSeconds (folder.end));
         }
 
+        // Where the copies end: the group keeps its beats.
+        auto copiesEnd = to;
+        for (auto* clip : clips)
+        {
+            const auto place = clip->getPosition().time;
+            copiesEnd = std::max (copiesEnd, seconds (clipmove::endOf (edit, clipmove::along (edit, place.getStart(), from, to).inSeconds(),
+                                                                       clipmove::sizeOf (*clip), place.getLength().inSeconds())));
+        }
+        for (const auto& [folder, owner] : folderCopies)
+            copiesEnd = std::max (copiesEnd, clipmove::along (edit, seconds (folder.start), from, to) + tracktion::TimeDuration::fromSeconds (folder.end - folder.start));
+
         beginEdit (plural ? "Duplicate Clips" : "Duplicate Clip");
         juce::Array<juce::var> ids;
 
@@ -3968,26 +4209,26 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (ripple::isOn (edit))
         {
             for (auto* clip : clips)
-                opened.push_back ({ dynamic_cast<te::AudioTrack*> (clip->getTrack()), to.inSeconds(), (to + (to - from)).inSeconds() });
+                opened.push_back ({ dynamic_cast<te::AudioTrack*> (clip->getTrack()), to.inSeconds(), copiesEnd.inSeconds() });
             for (const auto& [folder, owner] : folderCopies)
-                opened.push_back ({ owner, to.inSeconds(), (to + (to - from)).inSeconds() });
+                opened.push_back ({ owner, to.inSeconds(), copiesEnd.inSeconds() });
             ripple::openGaps (opened, &undo());
         }
 
         for (auto [folder, owner] : folderCopies)
         {
             folder.id = takes::newId (edit);
-            takes::store (*owner, takes::shifted (folder, (to - from).inSeconds()), &undo());
+            takes::store (*owner, takes::shifted (folder, clipmove::along (edit, folder.start, from.inSeconds(), to.inSeconds()) - folder.start), &undo());
             ids.add (folder.id);
         }
 
         for (auto* clip : clips)
         {
-            const auto start = clip->getPosition().getStart() + (to - from);
+            const auto start = clipmove::along (edit, clip->getPosition().getStart(), from, to);
 
             if (auto copy = te::duplicateClip (*clip))
             {
-                copy->setStart (start, false, true);
+                clipmove::moveTo (*copy, start);
                 ids.add (idOf (*copy));
             }
         }
@@ -4001,8 +4242,83 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
     }
 
-    // Take folders: moved, trimmed and split as one, like a clip.
-    if (type == "clip.move" || type == "clip.trim" || type == "clip.split")
+    // One clip or several, on any tracks, cut at one time as one undo step. Those the time isn't
+    // inside stay whole.
+    if (type == "clip.split")
+    {
+        const auto time = number (c["time"], 0.0);
+        const auto at = tracktion::TimePosition::fromSeconds (time);
+        const auto* named = c["ids"].getArray();
+        const auto asked = named != nullptr ? *named : juce::Array<juce::var> { c["id"] };
+
+        std::vector<te::Clip*> clips;
+        std::vector<std::pair<takes::Folder, te::AudioTrack*>> folders;
+        bool found = false;
+
+        for (const auto& id : asked)
+        {
+            te::AudioTrack* owner = nullptr;
+
+            if (auto* clip = findClip (id))
+            {
+                found = true;
+                const auto range = clip->getPosition().time;
+                if (range.contains (at) && at != range.getStart() && std::find (clips.begin(), clips.end(), clip) == clips.end())
+                    clips.push_back (clip);
+            }
+            else if (auto folder = takes::findFolder (edit, id.toString(), &owner))
+            {
+                found = true;
+                if (time > folder->start + 0.01 && time < folder->end - 0.01)
+                    folders.push_back ({ *folder, owner });
+            }
+        }
+
+        if (! found)
+            return reply (fail ("That clip no longer exists."));
+
+        if (clips.empty() && folders.empty())
+            return reply (fail ("Place the playhead inside the clip to split it."));
+
+        beginEdit (clips.size() + folders.size() > 1 ? "Split Clips" : "Split Clip");
+        juce::Array<juce::var> ids;
+
+        for (auto& [folder, owner] : folders)
+        {
+            auto right = takes::trimmed (folder, time, folder.end);
+            right.id = takes::newId (edit);
+            takes::store (*owner, takes::trimmed (folder, folder.start, time), &undo());
+            takes::store (*owner, right, &undo());
+            ids.add (right.id);
+        }
+
+        for (auto* clip : clips)
+        {
+            auto* track = dynamic_cast<te::ClipTrack*> (clip->getTrack());
+            auto* newClip = track != nullptr ? track->splitClip (*clip, at) : nullptr;
+            if (newClip == nullptr)
+                continue;
+
+            // The cut has no fade of its own on either side (the left keeps its fade-in, the
+            // right its fade-out).
+            auto* left = dynamic_cast<te::AudioClipBase*> (clip);
+            auto* right = dynamic_cast<te::AudioClipBase*> (newClip);
+            if (left != nullptr && right != nullptr)
+                clipedits::afterSplit (*left, *right, &undo());
+            cliploop::tidy (*clip);
+            cliploop::tidy (*newClip);
+
+            ids.add (idOf (*newClip));
+        }
+
+        if (ids.isEmpty())
+            return reply (fail ("Couldn't split the clip."));
+
+        return reply (ok ({ { "id", ids.getFirst() }, { "ids", ids } }));
+    }
+
+    // Take folders: moved and trimmed as one, like a clip.
+    if (type == "clip.move" || type == "clip.trim")
     {
         te::AudioTrack* owner = nullptr;
 
@@ -4033,19 +4349,120 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
                 return reply (ok());
             }
-
-            const auto at = number (c["time"], 0.0);
-
-            if (at <= folder->start + 0.01 || at >= folder->end - 0.01)
-                return reply (fail ("Place the playhead inside the clip to split it."));
-
-            beginEdit ("Split Clip");
-            auto right = takes::trimmed (*folder, at, folder->end);
-            right.id = takes::newId (edit);
-            takes::store (*owner, takes::trimmed (*folder, folder->start, at), &undo());
-            takes::store (*owner, right, &undo());
-            return reply (ok ({ { "id", right.id } }));
         }
+    }
+
+    if (type == "clip.loop" || type == "clip.unloop")
+    {
+        // loop: { loops: [{ id, length }] }: each repeats up to that length. unloop: { ids, separate? }:
+        // each plays once, or every repeat becomes a clip of its own.
+        if (type == "clip.loop")
+        {
+            std::vector<std::pair<te::Clip*, double>> loops;
+            if (auto* asked = c["loops"].getArray())
+                for (const auto& one : *asked)
+                {
+                    auto* clip = findClip (one["id"]);
+                    if (clip == nullptr)
+                        return reply (fail (takes::findFolder (edit, one["id"].toString()).has_value()
+                                                ? "Take folders can't repeat. Flatten them first (in the Takes editor)." : "That clip no longer exists."));
+                    const auto length = number (one["length"], 0.0);
+                    if (! (length >= 0.01 && length < 1.0e6))
+                        return reply (fail ("Say how long the clip repeats for (length, in seconds)."));
+                    if (const auto problem = cliploop::problemWith (*clip); problem.isNotEmpty())
+                        return reply (fail (problem));
+                    if (length / clip->getPosition().getLength().inSeconds() > 5000)
+                        return reply (fail (clip->getName() + " is too short to repeat that often."));
+                    loops.push_back ({ clip, length });
+                }
+            if (loops.empty())
+                return reply (fail ("That clip no longer exists."));
+
+            beginEdit (loops.size() > 1 ? "Repeat Clips" : "Repeat Clip");
+            for (auto& [clip, length] : loops)
+            {
+                const auto place = clip->getPosition().time;
+                cliploop::loopTo (*clip, place.getStart() + tracktion::TimeDuration::fromSeconds (length));
+                if (auto* track = dynamic_cast<te::AudioTrack*> (clip->getTrack()); track != nullptr && ripple::isOn (edit))
+                    ripple::shift (*track, place.getEnd().inSeconds(), (clip->getPosition().getEnd() - place.getEnd()).inSeconds(), { idOf (*clip) }, &undo());
+            }
+            return reply (ok());
+        }
+
+        const auto clips = clipsIn (c);
+        if (clips.isEmpty())
+            return reply (fail ("That clip no longer exists."));
+
+        const auto apart = (bool) c["separate"];
+        beginEdit (apart ? "Separate Repeats" : "Stop Repeating");
+        juce::Array<juce::var> ids;
+        for (auto* clip : clips)
+        {
+            if (apart)
+            {
+                for (auto* piece : cliploop::separate (*clip, &undo()))
+                    ids.add (idOf (*piece));
+                continue;
+            }
+
+            const auto oldEnd = clip->getPosition().getEnd().inSeconds();
+            cliploop::stop (*clip);
+            ids.add (idOf (*clip));
+            if (auto* track = dynamic_cast<te::AudioTrack*> (clip->getTrack()); track != nullptr && ripple::isOn (edit))
+                ripple::shift (*track, oldEnd, clip->getPosition().getEnd().inSeconds() - oldEnd, { idOf (*clip) }, &undo());
+        }
+        return reply (ok ({ { "ids", ids } }));
+    }
+
+    if (type == "clip.setMuted" || type == "clip.join")
+    {
+        const auto clips = clipsIn (c);
+
+        if (! foldersIn (c).isEmpty())
+            return reply (fail (type == "clip.join" ? "Take folders can't be joined. Flatten them first (in the Takes editor)."
+                                                    : "Take folders can't be muted. Mute the track, or choose no take in the Takes editor."));
+        if (clips.isEmpty())
+            return reply (fail ("That clip no longer exists."));
+
+        if (type == "clip.setMuted")
+        {
+            const auto on = (bool) c["on"];
+            beginEdit (juce::String (on ? "Mute Clip" : "Unmute Clip") + (clips.size() > 1 ? "s" : ""));
+            for (auto* clip : clips)
+                clipedits::setMuted (*clip, on, &undo());
+            return reply (ok());
+        }
+
+        if (const auto problem = clipjoin::problemWith (clips); problem.isNotEmpty())
+            return reply (fail (problem)); // before the undo step: a refused join leaves none
+
+        beginEdit ("Join Clips");
+        auto* joined = clipjoin::join (clips, &undo());
+        return reply (joined != nullptr ? ok ({ { "id", idOf (*joined) } }) : fail ("Couldn't join the clips."));
+    }
+
+    if (type == "clip.rename")
+    {
+        const auto name = c["name"].toString().trim().substring (0, 100);
+        if (name.isEmpty())
+            return reply (fail ("Give the clip a name."));
+
+        te::AudioTrack* owner = nullptr;
+        if (auto folder = takes::findFolder (edit, c["id"].toString(), &owner))
+        {
+            beginEdit ("Rename Clip");
+            folder->name = name;
+            takes::store (*owner, *folder, &undo());
+            return reply (ok());
+        }
+
+        auto* clip = findClip (c["id"]);
+        if (clip == nullptr)
+            return reply (fail ("That clip no longer exists."));
+
+        beginEdit ("Rename Clip");
+        clip->setName (name);
+        return reply (ok());
     }
 
     // ---- Takes and comping -------------------------------------------------
@@ -4109,6 +4526,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (clip == nullptr)
             return reply (fail ("That clip no longer exists."));
 
+        // These change which part of its content a clip plays, or how fast: once, not in a loop.
+        static const std::set<juce::String> onceOnly { "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.reverse", "clip.setPitchEdits" };
+        if (cliploop::loops (*clip) && onceOnly.contains (type))
+            return reply (fail (clip->getName() + " repeats. Choose Stop Repeating or Separate Repeats in its menu first."));
+
         if (type == "clip.setNotes")
         {
             auto* midi = dynamic_cast<te::MidiClip*> (clip);
@@ -4143,7 +4565,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 }
             }
 
-            if (const auto length = number (c["length"], 0.0); length > 0.0)
+            // One that repeats keeps its length: its pass doesn't grow with a note after it.
+            if (const auto length = number (c["length"], 0.0); length > 0.0 && ! cliploop::loops (*midi))
             {
                 const auto position = midi->getPosition();
                 midi->setPosition ({ { position.getStart(), tracktion::TimeDuration::fromSeconds (length) }, position.getOffset() });
@@ -4603,7 +5026,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 if (auto* target = findClipTrack (c["trackId"]); target != nullptr && target != clip->getTrack())
                     clip->moveTo (*target);
 
-            clip->setStart (seconds (c["start"]), false, true);
+            clipmove::moveTo (*clip, seconds (c["start"]));
+            sungClipsPlayOnce();
 
             if (ripple::isOn (edit) && from != nullptr && clip->getTrack() == from)
                 ripple::shift (*from, oldStart, clip->getPosition().getStart().inSeconds() - oldStart, { idOf (*clip) }, &undo());
@@ -4615,44 +5039,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             const auto start = seconds (c["start"]);
             const auto length = tracktion::TimeDuration::fromSeconds (juce::jmax (0.01, number (c["length"], 0.01)));
-            const auto offset = tracktion::TimeDuration::fromSeconds (juce::jmax (0.0, number (c["offset"], 0.0)));
+            // Going back past its pass's start, a clip that repeats goes round to the end of it.
+            const auto offset = juce::jlimit (-1.0e6, 1.0e6, number (c["offset"], 0.0));
             const auto oldEnd = clip->getPosition().getEnd().inSeconds();
 
             beginEdit ((bool) c["slip"] ? "Slip Clip" : "Trim Clip");
-            clip->setPosition ({ { start, start + length }, offset });
+            cliploop::place (*clip, { start, start + length }, offset);
 
             // Ripple: what follows moves by as much as the end did.
             if (auto* track = dynamic_cast<te::AudioTrack*> (clip->getTrack()); track != nullptr && ripple::isOn (edit))
                 ripple::shift (*track, oldEnd, clip->getPosition().getEnd().inSeconds() - oldEnd, { idOf (*clip) }, &undo());
 
             return reply (ok());
-        }
-
-        if (type == "clip.split")
-        {
-            const auto at = seconds (c["time"]);
-
-            if (! clip->getPosition().time.contains (at) || at == clip->getPosition().getStart())
-                return reply (fail ("Place the playhead inside the clip to split it."));
-
-            if (auto* track = dynamic_cast<te::ClipTrack*> (clip->getTrack()))
-            {
-                beginEdit ("Split Clip");
-
-                if (auto* newClip = track->splitClip (*clip, at))
-                {
-                    // The cut has no fade of its own on either side (the left keeps its fade-in,
-                    // the right its fade-out).
-                    auto* left = dynamic_cast<te::AudioClipBase*> (clip);
-                    auto* right = dynamic_cast<te::AudioClipBase*> (newClip);
-                    if (left != nullptr && right != nullptr)
-                        clipedits::afterSplit (*left, *right, &undo());
-
-                    return reply (ok ({ { "id", idOf (*newClip) } }));
-                }
-            }
-
-            return reply (fail ("Couldn't split the clip."));
         }
     }
 
@@ -4692,6 +5090,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if ((type == "edit.undo" || type == "edit.redo") && endsAgentTurn())
         endAiTurn(); // the user's undo takes back the agent's step as it stands, not part of it
+
+    if (type == "edit.undo" || type == "edit.redo" || type == "edit.jump")
+    {
+        endMidiMoves(); // a knob still turning starts a step of its own
+        if (activeGesture == "midi")
+            activeGesture.clear();
+    }
 
     // Undo and redo can bring back a frozen track's path from before a Save As (daw/Freeze::adopt).
     if (type == "edit.undo")   { undo().undo(); freeze::adopt (edit, project->getBundle()); return reply (ok()); }
@@ -4763,6 +5168,7 @@ juce::File Session::lastFolder() const
 void Session::rememberFolder (const juce::File& song)
 {
     daw.getSettings().setValue ("lastSongFolder", song.getParentDirectory().getFullPathName());
+    recentsongs::add (daw.getSettings(), song);
 }
 
 juce::var Session::openSong (const juce::File& path)
@@ -4771,6 +5177,14 @@ juce::var Session::openSong (const juce::File& path)
         return fail ("A bounce is still running: wait for it to finish.");
 
     const auto bundle = songBundleFor (path);
+
+    if (bundle == juce::File() && ! path.exists())
+    {
+        // Not when its whole folder is out of reach: a drive that is unplugged comes back.
+        if (path.getParentDirectory().isDirectory())
+            recentsongs::forget (daw.getSettings(), path);
+        return fail (path.getFileNameWithoutExtension() + " isn't at " + path.getFullPathName() + " any more.");
+    }
 
     if (bundle == juce::File())
         return fail (path.getFileName() + " isn't a " LABEL_PRODUCT_NAME " song. Choose a ." LABEL_PROJECT_EXTENSION
@@ -5344,6 +5758,116 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
     });
 }
 
+bool Session::soundCommand (Sampler& target, const juce::String& type, const juce::var& c, Reply reply)
+{
+    if (type == "plugin.setSound")
+    {
+        const auto was = target.sound();
+        auto sound = was;
+        juce::String setting; // each is its own undo step, as for the pads
+        const auto given = [&] (const char* key)
+        {
+            if (! c.hasProperty (key))
+                return false;
+            setting << "/" << key;
+            return true;
+        };
+
+        if (given ("root"))         sound.root = juce::jlimit (0, 127, (int) number (c["root"], sound.root));
+        if (given ("start"))        sound.start = juce::jmax (0.0, number (c["start"], sound.start));
+        if (given ("end"))          sound.end = juce::jmax (0.0, number (c["end"], sound.end));
+        if (given ("loop"))         sound.loop = (bool) c["loop"];
+        if (given ("loopStart"))    sound.loopStart = juce::jmax (0.0, number (c["loopStart"], sound.loopStart));
+        if (given ("loopEnd"))      sound.loopEnd = juce::jmax (0.0, number (c["loopEnd"], sound.loopEnd));
+        if (given ("oneShot"))      sound.oneShot = (bool) c["oneShot"];
+        sound = sampler::inOrder (sound);
+
+        const auto gesture = c["gesture"].toString();
+        if (! (sound == was) || gesture == "start")
+        {
+            beginGesture (target.itemID.toString() + "/sound" + setting, gesture, "Change " + (sound.name.isEmpty() ? target.getName() : sound.name));
+            target.setSound (sound, &project->getEdit().getUndoManager());
+        }
+
+        reply (ok());
+        return true;
+    }
+
+    if (type != "plugin.loadSound")
+        return false;
+
+    if (c["paths"].isArray())
+    {
+        loadSound (target, filesFrom (c["paths"]), reply);
+        return true;
+    }
+
+    chooser = std::make_unique<juce::FileChooser> ("Choose a sound for the sampler", lastFolder(),
+                                                   daw.getEngine().getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats());
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this, id = c["id"], reply] (const juce::FileChooser& fc)
+    {
+        if (fc.getResults().isEmpty())
+            return reply (ok ({ { "cancelled", true } }));
+
+        auto* found = project != nullptr ? dynamic_cast<Sampler*> (findPlugin (id)) : nullptr;
+        if (found == nullptr)
+            return reply (fail ("That instrument no longer exists."));
+
+        loadSound (*found, fc.getResults(), reply);
+    });
+    return true;
+}
+
+void Session::loadSound (Sampler& sampler, const juce::Array<juce::File>& files, Reply reply)
+{
+    if (files.isEmpty())
+        return reply (fail ("There's no sound file to load."));
+
+    // As loadPads: the import thread copies the file into the song and reads it.
+    const auto privateCopy = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
+    auto* edit = &project->getEdit();
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+
+    importThread.addJob ([this, alive = alive, file = privateCopy (files[0]), more = files.size() > 1, rate = sampler.soundRate(),
+                          bundle = privateCopy (project->getBundle()), &formats, id = sampler.itemID.toString(), edit, reply]
+    {
+        const auto sample = drums::readSample (formats, file, rate);
+        auto sound = sampler::settingsFor (formats, file);
+        sound.file = sample != nullptr ? drumfiles::bringIn (file, bundle) : juce::String();
+        const auto error = sample == nullptr ? file.getFileName() + " isn't an audio file " LABEL_PRODUCT_NAME " can read."
+                         : sound.file.isEmpty() ? "Couldn't copy " + file.getFileName() + " into the song." : juce::String();
+
+        juce::MessageManager::callAsync ([this, alive, id, edit, sample, sound, error, more, rate, reply]
+        {
+            if (! *alive)
+                return;
+
+            auto* target = project != nullptr && &project->getEdit() == edit ? dynamic_cast<Sampler*> (findPlugin (id)) : nullptr;
+            if (target == nullptr)
+                return reply (fail ("The instrument was removed before the sound was copied."));
+            if (auto* track = frozenTargetOf ("plugin.loadSound", object ({ { "id", id } }))) // or being frozen
+                return reply (fail (freeze::lockedMessage (*track)));
+            if (error.isNotEmpty())
+                return reply (fail (error));
+            if (! target->bundle().getChildFile (sound.file).existsAsFile())
+                return reply (fail ("The song was saved elsewhere while the sound was copied. Try again."));
+
+            // Which part plays and its root note belong to the file; one-shot is how the user plays it.
+            auto next = sound;
+            next.oneShot = target->sound().oneShot;
+            target->offer (next.file, sample, rate);
+            beginEdit ("Load " + next.name);
+            target->setSound (next, &edit->getUndoManager());
+
+            juce::StringArray warnings;
+            if (more)
+                warnings.add ("The sampler plays one sound: only " + next.name + " was loaded.");
+            reply (ok ({ { "warnings", warnings } }));
+        });
+    });
+}
+
 void Session::offerTempoOf (te::Clip* first)
 {
     // Time and pitch step 4: a file that plays as recorded (no loop data saying its tempo), put
@@ -5698,6 +6222,9 @@ void Session::handleDrop (const juce::var& payload)
     // On a drum pad: its sound, and the next pads' for more files.
     if (payload["padOf"].isString())
         return handle ("plugin.loadPads", object ({ { "type", "plugin.loadPads" }, { "id", payload["padOf"] }, { "note", payload["note"] }, { "paths", payload["__juce__files"] } }), tell);
+
+    if (payload["soundOf"].isString())
+        return handle ("plugin.loadSound", object ({ { "type", "plugin.loadSound" }, { "id", payload["soundOf"] }, { "paths", payload["__juce__files"] } }), tell);
 
     auto* track = findClipTrack (payload["trackId"]);
 
@@ -6083,7 +6610,11 @@ juce::var Session::describeTrack (te::Track& listed)
                                          { "start", pos.getStart().inSeconds() },
                                          { "length", pos.getLength().inSeconds() },
                                          { "offset", pos.getOffset().inSeconds() },
+                                         { "muted", midi->isMuted() },
                                          { "notes", notes } });
+
+            if (const auto loop = cliploop::loopOf (*midi))
+                description.getDynamicObject()->setProperty ("loop", object ({ { "start", loop->start }, { "length", loop->length }, { "phase", loop->phase } }));
 
             // Controller lanes (CCs, pitch bend), when the clip has any.
             if (const auto lanes = controllers::toJson (*midi); ! lanes.isVoid())
@@ -6142,14 +6673,20 @@ juce::var Session::describeTrack (te::Track& listed)
         bool peaksReady = false;
         const auto peakKey = peaks.request (wave->getSourceFileReference().getFile(), project->getCacheFolder(), peaksReady);
 
+        juce::var pass; // of a clip that repeats, in seconds at the clip's own speed
+        if (cliploop::loops (*wave))
+            pass = object ({ { "start", wave->getLoopStart().inSeconds() }, { "length", wave->getLoopLength().inSeconds() }, { "phase", pos.getOffset().inSeconds() } });
+
         clips.add (object ({ { "id", idOf (*wave) },
                              { "kind", "audio" },
+                             { "loop", pass },
                              { "name", wave->getName() },
                              { "start", pos.getStart().inSeconds() },
                              { "length", pos.getLength().inSeconds() },
                              { "offset", pos.getOffset().inSeconds() },
                              { "sourceLength", wave->getSourceLength().inSeconds() },
                              { "gainDb", wave->getGainDB() },
+                             { "muted", wave->isMuted() },
                              { "fadeIn", fades.in },
                              { "fadeOut", fades.out },
                              { "fadeInCurve", clipedits::nameOf (fades.inCurve) },
@@ -6284,6 +6821,8 @@ juce::var Session::snapshot (std::optional<bool> dirty, const std::map<juce::Str
                      { "timeSignatures", tempo::describeMeters (edit) },
                      { "markers", markers::describe (edit) },
                      { "key", songkey::describe (edit) },
+                     { "midiControls", midicontrol::describe (edit) },
+                     { "midiLearn", learningKey },
                      { "length", edit.getLength().inSeconds() },
                      { "end", songend::effectiveEnd (edit) },
                      { "endAuto", ! songend::manualEnd (edit).has_value() },
@@ -6391,6 +6930,16 @@ void Session::valueTreeChanged()
     ++songChanges;
     lastChangeTime = juce::Time::getMillisecondCounter();
     juce::AsyncUpdater::triggerAsyncUpdate(); // the tracks it touched are noted (noteTouched)
+}
+
+void Session::pluginEdited()
+{
+    // The song is saved and autosaved as after any edit. Only "Edited" can change in the window.
+    ++songChanges;
+    lastChangeTime = juce::Time::getMillisecondCounter();
+
+    if (knownDirty != true)
+        dirtyCheck.startTimer (150);
 }
 
 void Session::valueTreeChildOrderChanged (juce::ValueTree& parent, int, int newIndex)
@@ -7093,6 +7642,16 @@ void Session::findPitch (const juce::File& fileIn, std::function<void (const aud
 double Session::normalizeTargetDb() const
 {
     return juce::jlimit (-60.0, 0.0, daw.getSettings().getDoubleValue ("normalizeDb", clipedits::defaultNormalizeDb));
+}
+
+void Session::sungClipsPlayOnce()
+{
+    // A voice sings a clip's notes once: one that repeats, put on a vocal track, becomes its repeats.
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+        if (vocals::isVocal (*track))
+            for (auto* clip : juce::Array<te::Clip*> (track->getClips()))
+                if (cliploop::loops (*clip))
+                    cliploop::separate (*clip, &undo());
 }
 
 void Session::syncClipEdits()

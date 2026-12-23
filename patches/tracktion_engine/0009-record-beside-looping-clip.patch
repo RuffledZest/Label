@@ -1,0 +1,14 @@
+diff --git a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+--- a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+@@ -952,6 +952,10 @@ bool AudioTrack::mergeInMidiSequence (juce::MidiMessageSequence ms, TimePosition
+             {
+                 mc = dynamic_cast<MidiClip*> (c);
+ 
++                // In a clip that loops it would be heard in every pass, or in none: a clip of its own too.
++                if (mc != nullptr && mc->isLooping())
++                    mc = nullptr;
++
+                 if (mc != nullptr)
+                     break;
+             }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { SaveTemplateDialog } from "../templates/TemplatesDialog";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
@@ -6,7 +6,10 @@ import type { DiffSingerVoice, InputState, TrackState, VocalState } from "../bri
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
 import { AutomationToggle } from "../automation/AutomationLane";
+import { openContextMenu } from "../components/ContextMenu";
 import { Menu, type MenuItem } from "../components/Menu";
+import { RenameField } from "./RenameField";
+import { useMidiControl } from "../mixer/midiControl";
 import { TRACK_COLOURS, neighbourMove, type Move } from "./trackOrder";
 
 const MIN_DB = -60;
@@ -36,6 +39,7 @@ export function TrackHeader({
   onReorderStart?: (e: React.PointerEvent<HTMLDivElement>, id: string) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
+  const midi = useMidiControl(track.automation.volume, t("Volume for {name}", { name: track.name }));
   const [savingTemplate, setSavingTemplate] = useState(false);
   // While the fader is held, show the local value; send once on release (one undo step).
   const [volume, setVolume] = useState<number | null>(null);
@@ -69,6 +73,21 @@ export function TrackHeader({
         const target = e.target as HTMLElement;
         if (e.button === 0 && !renaming && !target.closest("input, select, .track-controls, .track-delete, .track-colour, .track-input, .track-voice, button:not(.track-name)"))
           onReorderStart?.(e, track.id);
+      }}
+      onContextMenu={(e) => {
+        // Not from the header's portals (a menu's list, the template dialog).
+        if (!e.currentTarget.contains(e.target as Node)) return;
+        openContextMenu(e, t("Track {name}", { name: track.name }), [
+          { label: t("Rename"), onSelect: () => setRenaming(true) },
+          ...trackItems(),
+          { separator: true },
+          ...colourItems(),
+          { separator: true },
+          {
+            label: isFolder ? t("Delete Folder and Its Tracks") : t("Delete Track"),
+            onSelect: () => void send({ type: "track.delete", id: track.id }).then((r) => !r.ok && onNotice(r.error)),
+          },
+        ]);
       }}
       onKeyDown={(e) => {
         // Alt+Up/Down on the header (its name has the keyboard) moves the track one place.
@@ -122,6 +141,7 @@ export function TrackHeader({
         {renaming ? (
           <RenameField
             initial={track.name}
+            label={t("Track name")}
             onDone={(name) => {
               setRenaming(false);
               if (name !== null && name.trim() && name !== track.name) send({ type: "track.rename", id: track.id, name });
@@ -242,6 +262,7 @@ export function TrackHeader({
           <span className="sr-only">{t("Volume for {name}", { name: track.name })}</span>
           <input
             type="range"
+            {...midi}
             min={MIN_DB}
             max={MAX_DB}
             step={0.1}
@@ -309,18 +330,38 @@ export function TrackHeader({
     return tops[i + 1]?.id ?? "";
   }
 
+  /** The colour bar's menu. */
   function menuItems(): MenuItem[] {
+    return [...colourItems(), { separator: true }, ...trackItems()];
+  }
+
+  function colourItems(): MenuItem[] {
     const colour = track.colour.toLowerCase();
+    return TRACK_COLOURS.map((c) => ({
+      label: t(c.name),
+      swatch: c.colour,
+      checked: c.colour === colour,
+      onSelect: () => {
+        if (c.colour !== colour) send({ type: "track.setColour", id: track.id, colour: c.colour });
+      },
+    }));
+  }
+
+  function trackItems(): MenuItem[] {
     return [
-      ...TRACK_COLOURS.map((c) => ({
-        label: t(c.name),
-        swatch: c.colour,
-        checked: c.colour === colour,
-        onSelect: () => {
-          if (c.colour !== colour) send({ type: "track.setColour", id: track.id, colour: c.colour });
-        },
-      })),
-      { separator: true as const },
+      // A folder has no copy of its own yet, and each bus has its own number in the song.
+      ...(isFolder || track.kind === "bus"
+        ? []
+        : [
+            {
+              label: t("Duplicate Track"),
+              onSelect: () =>
+                void send({ type: "track.duplicate", id: track.id }).then((r) => {
+                  if (r.ok) onChoose?.(r.id);
+                  else onNotice(r.error);
+                }),
+            },
+          ]),
       { label: t("Move Up"), shortcut: "Alt+↑", disabled: neighbourMove(all, track.id, -1) === null, onSelect: () => move(-1) },
       { label: t("Move Down"), shortcut: "Alt+↓", disabled: neighbourMove(all, track.id, 1) === null, onSelect: () => move(1) },
       ...(() => {
@@ -525,37 +566,5 @@ function DiffSingerVoiceRow({
         </span>
       )}
     </div>
-  );
-}
-
-function RenameField({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
-
-  useEffect(() => {
-    ref.current?.focus();
-    ref.current?.select();
-  }, []);
-
-  const finish = (name: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(name);
-  };
-
-  return (
-    <input
-      ref={ref}
-      className="track-rename"
-      defaultValue={initial}
-      aria-label={t("Track name")}
-      maxLength={100}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") finish(e.currentTarget.value);
-        if (e.key === "Escape") finish(null);
-        e.stopPropagation(); // typing here must not trigger shortcuts
-      }}
-      onBlur={(e) => finish(e.currentTarget.value)}
-    />
   );
 }

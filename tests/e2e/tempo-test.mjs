@@ -203,5 +203,33 @@ check("the tempo map comes back as saved", JSON.stringify(tempos(s)) === JSON.st
 const c2 = s.tracks[0].clips[0];
 check("…and the clip with it", Math.abs(c2.start - before.clip.start) < 1e-6 && Math.abs(c2.length - before.clip.length) < 1e-3 && c2.notes.length === beats,
       `${c2.start} + ${c2.length} vs ${before.clip.start} + ${before.clip.length}`);
+
+// ---- Clips keep their beats in another tempo --------------------------------------------------
+// 120 for two bars (4 s), then 60: a bar lasts 2 s before beat 8 and 4 s after it.
+await app.send({ type: "project.new", discardChanges: true });
+const keys = await app.send({ type: "track.add", kind: "instrument" });
+const bars = [];
+for (const start of [0, 2]) bars.push((await app.send({ type: "clip.addMidi", trackId: keys.id, start, length: 2 })).id);
+await app.send({ type: "clip.setNotes", id: bars[0], notes: [0, 1, 2, 3].map((start) => ({ pitch: 60 + start, start, length: 1, velocity: 100 })) });
+await app.send({ type: "tempo.add", beat: 8, bpm: 60 });
+const spans = async () =>
+  (await state()).tracks[0].clips.map((c) => [c.start, c.start + c.length].map((x) => Math.round(x * 100) / 100)).sort((a, b) => a[0] - b[0]).map((c) => c.join("-")).join(" ");
+check("two bars at 120, then 60", (await spans()) === "0-2 2-4", await spans());
+await app.send({ type: "clip.move", moves: [{ id: bars[0], start: 4 }, { id: bars[1], start: 6 }], anchor: bars[0] });
+check("clips dragged together into the slower part stay a bar long, one after the other", (await spans()) === "4-8 8-12", await spans());
+const slow = (await state()).tracks[0].clips.find((c) => c.id === bars[0]);
+check("…with every note", slow.notes.map((n) => `${n.start}+${n.length}`).join(" ") === "0+1 1+1 2+1 3+1", JSON.stringify(slow.notes));
+await app.send({ type: "edit.undo" });
+check("…one undo step", (await spans()) === "0-2 2-4", await spans());
+await app.send({ type: "clip.copy", ids: bars });
+await app.send({ type: "clip.paste", start: 4, exact: true });
+check("pasted there, the same", (await spans()) === "0-2 2-4 4-8 8-12", await spans());
+await app.send({ type: "edit.undo" });
+await app.send({ type: "clip.duplicate", ids: bars });
+check("duplicated into it, the same", (await spans()) === "0-2 2-4 4-8 8-12", await spans());
+await app.send({ type: "edit.undo" });
+await app.send({ type: "clip.move", id: bars[1], start: 4 });
+await app.send({ type: "clip.move", id: bars[1], start: 2 });
+check("there and back, as it was", (await spans()) === "0-2 2-4", await spans());
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

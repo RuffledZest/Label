@@ -11,6 +11,7 @@ Short, task-first pages on using Label. Each covers one area of the app.
 - [Recording and takes](recording.md): record audio and MIDI, loop and punch, and build the best
   version from your takes.
 - [Drums](drums.md): add a drum kit, and which note plays which drum.
+- [The sampler](sampler.md): play any recording from the keyboard.
 - [Arranging](arranging.md): markers and sections, track order and folders, templates, and
   editing clips on the timeline.
 - [The browser](browser.md): find files, instruments and effects, listen to audio files, and

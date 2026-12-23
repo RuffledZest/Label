@@ -4,6 +4,13 @@ How to make an audio clip play in time with your song, stretch it, change its pi
 the tempo of a file you import. Everything here is in an audio clip's menu (the ▾ on the clip)
 unless it says otherwise.
 
+## Tap the song's tempo
+
+Press **T** in time with the music, or click **BPM** in the transport bar (it says **Tap** under the
+pointer). The tempo box shows what you are tapping from the second tap on, and the tempo at the
+playhead is set once you stop: one undo step. A pause of two seconds, or taps at another speed, start
+a new count.
+
 ## Make a clip follow the song's tempo
 
 1. Open the clip's menu and choose **Follow Tempo**.

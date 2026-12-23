@@ -21,6 +21,12 @@ namespace
         return listener;
     }
 
+    std::function<void (IsolatedPlugin&)>& editListener()
+    {
+        static std::function<void (IsolatedPlugin&)> listener;
+        return listener;
+    }
+
     std::function<void (IsolatedPlugin&)>& crashListener()
     {
         static std::function<void (IsolatedPlugin&)> listener;
@@ -862,6 +868,7 @@ void IsolatedPlugin::takeReportedValues (HelperProcess& h)
     auto& s = h.sharedBlock();
     const auto& params = getParameters();
     seenPluginChanges = s.pluginChanges.load();
+    seenSettingsChanges = s.settingsChanges.load(); // it took in what Label gave it: no edit
 
     for (int i = 0; i < juce::jmin (params.size(), maxParameters); ++i)
     {
@@ -923,6 +930,15 @@ void IsolatedPlugin::crashForTesting()
     helper->send (r);
 }
 
+void IsolatedPlugin::editForTesting (int parameter, float value)
+{
+    juce::ValueTree r (ids::request);
+    r.setProperty (ids::type, ids::editForTesting.toString(), nullptr);
+    r.setProperty (ids::index, parameter, nullptr);
+    r.setProperty (ids::value, value, nullptr);
+    helper->send (r);
+}
+
 juce::Result IsolatedPlugin::restart()
 {
     JUCE_ASSERT_MESSAGE_THREAD
@@ -964,6 +980,7 @@ juce::Result IsolatedPlugin::restart()
     }
 
     closeOpenGestures();
+    seenSettingsChanges = 0;
 
     // Where each one is now, the plugin's own changes included (else a resend would undo them),
     // sent to the fresh helper with its first block (its counts are all behind).
@@ -1019,6 +1036,14 @@ void IsolatedPlugin::timerCallback()
     if (++ticksSinceKept >= 60 && stateChanged)
         keepState();
 
+    // Whoever asked for them (this, or a save in between), the song has something new to keep.
+    if (editedInWindow && ! settledStale)
+    {
+        editedInWindow = false;
+        if (auto& listener = editListener())
+            listener (*this);
+    }
+
     if (const auto changes = s.pluginChanges.load(); changes != seenPluginChanges)
     {
         seenPluginChanges = changes;
@@ -1056,7 +1081,7 @@ void IsolatedPlugin::timerCallback()
             }
 
             if (steps.endFirst || steps.endAfter)
-                settledStale = true;
+                settledStale = editedInWindow = true;
 
             if (steps.endAfter)
                 param->endChangeGesture();
@@ -1070,11 +1095,18 @@ void IsolatedPlugin::timerCallback()
         updateHostDisplay (ChangeDetails().withLatencyChanged (true));
     }
 
+    if (const auto settings = s.settingsChanges.load(); settings != seenSettingsChanges)
+    {
+        seenSettingsChanges = settings;
+        stateChanged = true;
+        settledStale = editedInWindow = true;
+    }
+
     if (const auto display = s.displayChanges.load(); display != seenDisplayChanges)
     {
         seenDisplayChanges = display;
         stateChanged = true;
-        settledStale = true; // a preset or program it loaded itself
+        settledStale = editedInWindow = true; // a preset or program it loaded itself
         updateHostDisplay (ChangeDetails().withParameterInfoChanged (true).withProgramChanged (true));
     }
 }
@@ -1099,6 +1131,11 @@ juce::String switchKey (const juce::PluginDescription& d)
 void setTouchListener (std::function<void (IsolatedPlugin&)> listener)
 {
     touchListener() = std::move (listener);
+}
+
+void setEditListener (std::function<void (IsolatedPlugin&)> listener)
+{
+    editListener() = std::move (listener);
 }
 
 void setCrashListener (std::function<void (IsolatedPlugin&)> listener)

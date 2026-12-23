@@ -235,6 +235,49 @@
   opacity: 1;
 }
 
+/* The top of the end edge, dragged out: the clip repeats. */
+.clip-repeat-grip {
+  position: absolute;
+  top: 11px;
+  right: 1px;
+  z-index: 2;
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+  pointer-events: none;
+}
+
+.clip:hover .clip-repeat-grip {
+  opacity: 1;
+}
+
+/* Where a repeat begins: a notch in the name bar and a faint line down. */
+.clip-joint {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 1px;
+  background: rgb(255 255 255 / 0.22);
+  pointer-events: none;
+}
+
+.clip-joint::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -3px;
+  border: 3.5px solid transparent;
+  border-top-color: var(--surface-0);
+}
+
+.clip[data-narrow="true"] .clip-repeat-grip,
 .clip[data-narrow="true"] .clip-grip {
   display: none;
 }
@@ -246,6 +289,16 @@
   border-radius: 2px;
   background: color-mix(in oklab, var(--text) 8%, transparent);
   pointer-events: none;
+}
+
+/* Muted: still there to move and edit, drained of its colour. */
+.clip[data-muted="true"] > .clip-name,
+.clip[data-muted="true"] > .clip-wave {
+  opacity: 0.45;
+}
+
+.clip[data-muted="true"] {
+  background: color-mix(in oklab, var(--clip-colour) 9%, var(--surface-1));
 }
 
 .clip[data-missing="true"] {
@@ -1671,6 +1724,20 @@
 
 .clip:not(:hover):not([data-selected="true"]) .clip-tools .clip-menu-button {
   visibility: hidden;
+}
+
+.clip-rename {
+  width: 12rem;
+  max-width: 100%;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  user-select: text;
+  outline: none;
+  pointer-events: auto; /* the name around it lets presses through to the clip */
 }
 
 .clip-gain-input {

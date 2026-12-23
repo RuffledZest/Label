@@ -4,6 +4,7 @@
 #include "vocal/core/VocalPlugin.h"
 #include "dsp/ChannelInput.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 
 namespace label::instruments
 {
@@ -52,7 +53,7 @@ namespace
 
 const std::vector<Preset>& presets()
 {
-    static const std::vector<Preset> list { { "keys", "Keys" }, { "bass", "Bass" }, { "lead", "Lead" }, { "pad", "Pad" }, { "drums", "Drums" } };
+    static const std::vector<Preset> list { { "keys", "Keys" }, { "bass", "Bass" }, { "lead", "Lead" }, { "pad", "Pad" }, { "drums", "Drums" }, { "sampler", "Sampler" } };
     return list;
 }
 
@@ -60,6 +61,8 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& presetId)
 {
     if (presetId == "drums")
         return edit.getPluginCache().createNewPlugin (DrumSampler::xmlTypeName, {});
+    if (presetId == "sampler")
+        return edit.getPluginCache().createNewPlugin (Sampler::xmlTypeName, {}); // silent until it has a file
 
     auto plugin = edit.getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
 

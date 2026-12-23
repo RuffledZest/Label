@@ -21,7 +21,9 @@ target_sources(LabelTests PRIVATE
     unit/BrowserTests.cpp
     unit/FreezeTests.cpp
     unit/ProjectFormatTests.cpp
+    unit/RecentSongsTests.cpp
     unit/ProjectTests.cpp
+    unit/TrackCopyTests.cpp
     unit/RecordingTests.cpp
     unit/TakesTests.cpp
     unit/RecoveryAndPeaksTests.cpp
@@ -30,6 +32,7 @@ target_sources(LabelTests PRIVATE
     unit/LabelVocalPluginTests.cpp
     unit/ExportTests.cpp
     unit/DrumSamplerTests.cpp
+    unit/SamplerTests.cpp
     unit/EffectsTests.cpp
     unit/FollowTempoTests.cpp
     unit/ClipStretchTests.cpp
@@ -46,8 +49,12 @@ target_sources(LabelTests PRIVATE
     unit/SendsTests.cpp
     unit/SongEndTests.cpp
     unit/SongKeyTests.cpp
+    unit/MidiControlTests.cpp
     unit/ChannelTests.cpp
     unit/ClipEditsTests.cpp
+    unit/ClipJoinTests.cpp
+    unit/ClipLoopTests.cpp
+    unit/ClipMoveTests.cpp
     unit/RenderJobTests.cpp
     unit/ControllersTests.cpp
     unit/MidiTakesTests.cpp

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { AudioClipState, ClipState } from "../bridge/protocol";
+import type { AudioClipState, ClipLoop, ClipState } from "../bridge/protocol";
 import { MIN_CLIP_LENGTH, TRACK_HEIGHT, trackIndexAt } from "./layout";
 import { drawNotes } from "./notes";
+import { canRepeat, passesIn, phaseIn, repeatedNotes } from "./repeats";
 import { clipBeats, type Grid } from "./time";
 import { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } from "./peaks";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
@@ -11,6 +12,9 @@ import { sourceAtClipX, WarpMarkers, WarpOffers } from "./WarpMarkers";
 import { movedPoints, warpPoints, warpSpans } from "./warp";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
+import type { MenuItem } from "../components/Menu";
+import { openContextMenu } from "../components/ContextMenu";
+import { RenameField } from "./RenameField";
 
 /** What a drag would do if released now. */
 export type ClipEdit = {
@@ -21,6 +25,8 @@ export type ClipEdit = {
   offset: number;
   /** A stretch (Ctrl+drag an audio clip's edge): the speed it would play its file at. */
   speed?: number;
+  /** The clip repeats this part, which it didn't before (its end dragged by the top). */
+  loop?: Pick<ClipLoop, "start" | "length">;
 };
 
 type Props = {
@@ -56,6 +62,8 @@ type Props = {
   onOpen?: (id: string) => void;
   /** A message for the status line (an audio clip's menu: Normalize's result, or why it failed). */
   onNotice?: (message: string) => void;
+  /** The right-click menu's items for the selection, `own` being this clip's. */
+  menuItems?: (id: string, own: { rename: () => void; tools: MenuItem[] }) => MenuItem[];
 };
 
 /** What a drag does: move the clip, trim an edge, slip its content inside it (Ctrl+Alt), or stretch
@@ -67,10 +75,11 @@ export type DragKind = "move" | "trim" | "slip" | "stretch";
 const fromDialog = (e: React.SyntheticEvent) => e.target instanceof Element && e.target.closest("dialog") !== null;
 
 const EDGE_PX = 8;          // grab zone for trimming
+const REPEAT_ZONE_PX = 23;   // the top of the end edge, above the trim grip: dragging it out repeats the clip
 const DRAG_THRESHOLD_PX = 3; // movement before a press becomes a drag
 
 type Drag = {
-  kind: "move" | "trim-start" | "trim-end" | "slip" | "stretch-start" | "stretch-end";
+  kind: "move" | "trim-start" | "trim-end" | "repeat" | "slip" | "stretch-start" | "stretch-end";
   pointerX: number;
   pointerY: number;
   started: boolean;
@@ -87,7 +96,7 @@ export function Clip(props: Props) {
       ? t("Take folder {name}, {count} takes (double-click to comp)", { name: clip.name, count: clip.takes.length })
       : clip.kind === "midi" && clip.takes
         ? t("Clip {name}, take {take} of {count}", { name: clip.name, take: clip.takes.current + 1, count: clip.takes.count })
-        : t("Clip {name}", { name: clip.name });
+        : t(clip.muted ? "Clip {name}, muted" : "Clip {name}", { name: clip.name });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // MIDI clips have no audio file: no waveform, no source-length limit, never "missing".
   const audio = clip.kind === "audio" ? clip : null;
@@ -97,6 +106,9 @@ export function Clip(props: Props) {
   // A loop-recorded MIDI clip: its takes (one of them plays).
   const midiTakes = clip.kind === "midi" && clip.takes ? { ...clip, takes: clip.takes } : null;
   const drag = useRef<Drag | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  // An audio clip's own menu items (Normalize, Reverse…), kept here by ClipAudioTools.
+  const tools = useRef<MenuItem[]>([]);
   // A warp marker being dragged (the waveform follows it).
   const [warpDrag, setWarpDrag] = useState<{ index: number; at: number } | null>(null);
 
@@ -105,6 +117,9 @@ export function Clip(props: Props) {
   const left = shown.start * pxPerSecond;
   const width = Math.max(2, shown.length * pxPerSecond);
   const laneShift = (props.trackTops[shown.trackIndex] ?? 0) - (props.trackTops[trackIndex] ?? 0);
+
+  const repeats = canRepeat(clip, !!props.vocal) && !clip.loop;
+  const loop = preview?.loop ?? clip.loop ?? null;
 
   // Draw only the on-screen slice (plus a margin) of long clips: canvases have a size limit.
   const margin = 200;
@@ -125,7 +140,22 @@ export function Clip(props: Props) {
       const to = (shown.offset + visibleTo / pxPerSecond) * speed;
       const scale = Math.pow(10, (audio.gainDb ?? 0) / 20);
       // A reversed clip plays its file backwards from the end: draw that stretch, mirrored (CSS).
-      if (audio.reversed) drawPeaks(canvasRef.current, peaks, audio.sourceLength - to, audio.sourceLength - from, "rgb(255 255 255 / 0.62)", scale);
+      if (loop) {
+        // Each pass, from the clip's own time (a reversed clip's canvas is mirrored, so its passes
+        // are placed from the right).
+        const g = prepareCanvas(canvasRef.current);
+        if (!g) return;
+        const dpr = window.devicePixelRatio || 1;
+        const phase = phaseIn(loop.length, shown.offset);
+        const x = (time: number) => (time * pxPerSecond - visibleFrom) * dpr;
+        for (const at of passesIn(loop.length, phase + visibleFrom / pxPerSecond, phase + visibleTo / pxPerSecond)) {
+          const a = Math.max(0, at - phase), b = Math.min(shown.length, at - phase + loop.length);
+          const s0 = (loop.start + phase + a - at) * speed, s1 = (loop.start + phase + b - at) * speed;
+          const tone = at === 0 ? "rgb(255 255 255 / 0.62)" : "rgb(255 255 255 / 0.4)";
+          if (audio.reversed) drawPeaksSpan(g, peaks, audio.sourceLength - s1, audio.sourceLength - s0, g.canvas.width - x(b), g.canvas.width - x(a), tone, scale);
+          else drawPeaksSpan(g, peaks, s0, s1, x(a), x(b), tone, scale);
+        }
+      } else if (audio.reversed) drawPeaks(canvasRef.current, peaks, audio.sourceLength - to, audio.sourceLength - from, "rgb(255 255 255 / 0.62)", scale);
       else if (audio.warp.length === 0) drawPeaks(canvasRef.current, peaks, from, to, "rgb(255 255 255 / 0.62)", scale);
       else {
         // Warped: each stretch between markers drawn over where it plays (`from`/`to` are then
@@ -142,7 +172,7 @@ export function Clip(props: Props) {
     return () => {
       cancelled = true;
     };
-  }, [audio?.peaks.key, audio?.peaks.ready, audio?.gainDb, audio?.reversed, audio?.sourceLength, audio?.speed, warpKey, warpDrag, shown.offset, shown.speed, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
+  }, [audio?.peaks.key, audio?.peaks.ready, audio?.gainDb, audio?.reversed, audio?.sourceLength, audio?.speed, warpKey, warpDrag, shown.offset, shown.length, shown.speed, loop?.start, loop?.length, pxPerSecond, visibleFrom, visibleTo, canvasWidth]);
 
   // Take folders: the comp, each segment from its take's waveform.
   const compKey = folder ? JSON.stringify([folder.comp, folder.takes.map((t) => [t.id, t.peaks.key, t.peaks.ready, t.start, t.offset])]) : "";
@@ -211,13 +241,34 @@ export function Clip(props: Props) {
   const notes = clip.kind === "midi" ? clip.notes : null;
   useEffect(() => {
     if (!notes || canvasWidth <= 0 || !canvasRef.current) return;
-    drawNotes(canvasRef.current, notes, {
-      toSeconds: clipBeats(props.grid, { start: shown.start, offset: shown.offset }).toSeconds,
-      pxPerSecond,
-      fromPx: visibleFrom,
-      lyrics: props.vocal,
-    });
-  }, [notes, props.grid.tempos, props.grid.bpm, props.grid.timeSignature, props.vocal, pxPerSecond, shown.start, shown.offset, visibleFrom, visibleTo, canvasWidth]);
+    const placed = clipBeats(props.grid, { start: shown.start, offset: shown.offset });
+    if (loop) {
+      // Beats from the first pass's start.
+      const phase = phaseIn(loop.length, placed.startBeat), by = placed.startBeat - phase;
+      const beatAtPx = (px: number) => placed.toBeat(px / pxPerSecond) - by;
+      drawNotes(canvasRef.current, repeatedNotes(notes, loop, beatAtPx(visibleFrom), beatAtPx(visibleTo)), {
+        toSeconds: (beat) => placed.toSeconds(beat + by),
+        pxPerSecond,
+        fromPx: visibleFrom,
+        all: notes,
+        fadeFrom: loop.length,
+      });
+      return;
+    }
+    drawNotes(canvasRef.current, notes, { toSeconds: placed.toSeconds, pxPerSecond, fromPx: visibleFrom, lyrics: props.vocal });
+  }, [notes, props.grid.tempos, props.grid.bpm, props.grid.timeSignature, props.vocal, pxPerSecond, shown.start, shown.offset, loop?.start, loop?.length, visibleFrom, visibleTo, canvasWidth]);
+
+  /** Where a repeat begins, in px from the clip's left edge (those on screen). */
+  const joints = (() => {
+    if (!loop) return [];
+    if (clip.kind !== "midi") {
+      const phase = phaseIn(loop.length, shown.offset);
+      return passesIn(loop.length, phase + visibleFrom / pxPerSecond, phase + visibleTo / pxPerSecond).map((at) => (at - phase) * pxPerSecond);
+    }
+    const placed = clipBeats(props.grid, { start: shown.start, offset: shown.offset });
+    const phase = phaseIn(loop.length, placed.startBeat), by = placed.startBeat - phase;
+    return passesIn(loop.length, placed.toBeat(visibleFrom / pxPerSecond) - by, placed.toBeat(visibleTo / pxPerSecond) - by).map((at) => placed.toSeconds(at + by) * pxPerSecond);
+  })().filter((x) => x > 1 && x < width - 1);
 
   const editFrom = (e: React.PointerEvent, d: Drag): ClipEdit => {
     const dx = (e.clientX - d.pointerX) / pxPerSecond;
@@ -236,6 +287,8 @@ export function Clip(props: Props) {
 
     if (d.kind === "slip") {
       // The content slides under the clip, which stays put: dragging right shows earlier content.
+      // A clip that repeats has no end to slide to: it goes round.
+      if (clip.loop) return { clipId: clip.id, trackIndex, start: clip.start, length: clip.length, offset: clip.offset - dx };
       const maxOffset = sourced ? Math.max(0, sourced.sourceLength / (sourced.kind === "audio" ? sourced.speed : 1) - clip.length) : Infinity;
       const offset = Math.min(maxOffset, Math.max(0, clip.offset - dx));
       return { clipId: clip.id, trackIndex, start: clip.start, length: clip.length, offset };
@@ -257,14 +310,22 @@ export function Clip(props: Props) {
       return { clipId: clip.id, trackIndex, start: end - length, length, offset: clip.offset * scale, speed: audio.speed / scale };
     }
 
+    if (d.kind === "repeat") {
+      const newEnd = Math.max(clip.start + MIN_CLIP_LENGTH, props.snapEdge(clip.id, end + dx, trackIndex, free));
+      const edit = { clipId: clip.id, trackIndex, start: clip.start, length: newEnd - clip.start, offset: clip.offset };
+      if (newEnd <= end) return edit;
+      const placed = clipBeats(props.grid, clip);
+      return { ...edit, offset: 0, loop: clip.kind === "midi" ? { start: placed.startBeat, length: placed.toBeat(clip.length) - placed.startBeat } : { start: clip.offset, length: clip.length } };
+    }
+
     if (d.kind === "trim-end") {
-      const maxEnd = sourced ? clip.start + (sourced.sourceLength / (sourced.kind === "audio" ? sourced.speed : 1) - clip.offset) : Infinity;
+      const maxEnd = sourced && !clip.loop ? clip.start + (sourced.sourceLength / (sourced.kind === "audio" ? sourced.speed : 1) - clip.offset) : Infinity;
       const newEnd = Math.min(maxEnd, Math.max(clip.start + MIN_CLIP_LENGTH, props.snapEdge(clip.id, end + dx, trackIndex, free)));
       return { clipId: clip.id, trackIndex, start: clip.start, length: newEnd - clip.start, offset: clip.offset };
     }
 
     // trim-start: the right edge stays put; the source slides under the clip.
-    const minStart = Math.max(0, clip.start - clip.offset);
+    const minStart = clip.loop ? 0 : Math.max(0, clip.start - clip.offset);
     const newStart = Math.min(end - MIN_CLIP_LENGTH, Math.max(minStart, props.snapEdge(clip.id, clip.start + dx, trackIndex, free)));
     const delta = newStart - clip.start;
     return { clipId: clip.id, trackIndex, start: newStart, length: clip.length - delta, offset: clip.offset + delta };
@@ -274,10 +335,11 @@ export function Clip(props: Props) {
     d.kind === "move" ? "move" : d.kind === "slip" ? "slip" : d.kind.startsWith("stretch") ? "stretch" : "trim";
 
   const kindAt = (e: React.PointerEvent): Drag["kind"] => {
-    const x = e.clientX - (e.currentTarget as HTMLElement).getBoundingClientRect().left;
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = e.clientX - box.left;
     if (width > EDGE_PX * 4) {
       if (x <= EDGE_PX) return "trim-start";
-      if (x >= width - EDGE_PX) return "trim-end";
+      if (x >= width - EDGE_PX) return repeats && !e.ctrlKey && !e.metaKey && e.clientY - box.top < REPEAT_ZONE_PX ? "repeat" : "trim-end";
     }
     return "move";
   };
@@ -288,12 +350,21 @@ export function Clip(props: Props) {
       data-clip-id={clip.id}
       data-selected={selected}
       data-missing={sourced?.missing ?? false}
+      data-muted={!!clip.muted}
       data-kind={clip.kind}
       data-dragging={preview !== null}
       data-narrow={width <= EDGE_PX * 4}
       data-reversed={audio?.reversed ?? false}
+      data-repeats={!!loop}
       style={{ transform: `translate(${left}px, ${laneShift}px)`, width, "--clip-colour": colour } as React.CSSProperties}
       aria-label={label}
+      onContextMenu={(e) => {
+        // On the clip itself: its dialogs and menus are portals, but React passes their events up.
+        if (!props.menuItems || !e.currentTarget.contains(e.target as Node)) return;
+        // The menu is about what's selected: a clip outside the selection becomes it.
+        if (!selected) props.onPress(clip.id, false);
+        openContextMenu(e, label, props.menuItems(clip.id, { rename: () => setRenaming(true), tools: audio && width > EDGE_PX * 4 ? tools.current : [] }));
+      }}
       onPointerDown={(e) => {
         if (fromDialog(e)) {
           // The dialog's own: no selection, no drag, no pointer capture (its buttons would miss their clicks).
@@ -306,7 +377,7 @@ export function Clip(props: Props) {
         const slip = (e.ctrlKey || e.metaKey) && e.altKey && clip.kind !== "takes";
         // Ctrl at an audio clip's edge: stretch it from that edge.
         const at = kindAt(e);
-        const stretch = !slip && !!audio && (e.ctrlKey || e.metaKey) && at !== "move";
+        const stretch = !slip && !!audio && !audio.loop && (e.ctrlKey || e.metaKey) && at !== "move";
         // Selection changes on press (instant feedback), not on release.
         const toggle = !slip && !stretch && (e.ctrlKey || e.metaKey || e.shiftKey);
         const wasSelected = selected;
@@ -327,7 +398,7 @@ export function Clip(props: Props) {
         if (!d) {
           // Hover: show which edit a press would start.
           const k = kindAt(e);
-          e.currentTarget.style.cursor = k === "move" ? "" : audio && (e.ctrlKey || e.metaKey) ? "col-resize" : "ew-resize";
+          e.currentTarget.style.cursor = k === "move" ? "" : k === "repeat" ? "e-resize" : audio && !audio.loop && (e.ctrlKey || e.metaKey) ? "col-resize" : "ew-resize";
           return;
         }
         if (!d.started && Math.hypot(e.clientX - d.pointerX, e.clientY - d.pointerY) < DRAG_THRESHOLD_PX) return;
@@ -373,13 +444,32 @@ export function Clip(props: Props) {
       {/* Grips that show where to drag to resize (the whole edge zone works). */}
       <span className="clip-grip" data-edge="start" aria-hidden="true" />
       <span className="clip-grip" data-edge="end" aria-hidden="true" />
+      {repeats && (
+        <svg className="clip-repeat-grip" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M8.2 3.4A3.6 3.6 0 1 0 8.6 5.6M8.6 1.2v2.4H6.2" />
+        </svg>
+      )}
+      {joints.map((x) => <span key={x.toFixed(1)} className="clip-joint" style={{ left: x }} aria-hidden="true" />)}
       <div className="clip-name">
         {(folder || midiTakes) && (
           <svg className="clip-takes-icon" viewBox="0 0 12 12" aria-hidden="true">
             <path d="M2 3.5h8M2 6h8M2 8.5h5" />
           </svg>
         )}
-        {clip.name}
+        {renaming ? (
+          <RenameField
+            initial={clip.name}
+            label={t("Clip name")}
+            className="clip-rename"
+            onDone={(name) => {
+              setRenaming(false);
+              if (name === null || !name.trim() || name.trim() === clip.name) return;
+              void send({ type: "clip.rename", id: clip.id, name }).then((r) => !r.ok && props.onNotice?.(r.error));
+            }}
+          />
+        ) : (
+          clip.name
+        )}
         {folder && <span className="clip-takes"> · {folder.takes.length} takes</span>}
         {/* A vocal clip sung by its own voice, not its track's. */}
         {clip.kind === "midi" && clip.voice && (
@@ -394,10 +484,10 @@ export function Clip(props: Props) {
         <canvas ref={canvasRef} className="clip-wave" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
       )}
       {audio && width > EDGE_PX * 4 && (
-        <ClipAudioTools clip={audio} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} onEditPitch={props.onOpen} />
+        <ClipAudioTools clip={audio} toolsRef={tools} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} onEditPitch={props.onOpen} />
       )}
       {/* The hits in a selected clip's audio, offered as markers (not while one is dragged). */}
-      {audio && selected && audio.followTempo && !audio.reversed && !audio.missing && !warpDrag && width > EDGE_PX * 4 && (
+      {audio && selected && audio.followTempo && !loop && !audio.reversed && !audio.missing && !warpDrag && width > EDGE_PX * 4 && (
         <WarpOffers clip={audio} width={width} pxPerSecond={pxPerSecond} onNotice={props.onNotice} />
       )}
       {audio && width > EDGE_PX * 4 && (
