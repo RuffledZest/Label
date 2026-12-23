@@ -53,6 +53,8 @@
   the current track's instrument and effects in the order the sound passes them, their controls
   and presets on each card. Drag a title to reorder (Alt: copy), drop an effect in from the
   browser, click a title to fold its card.
+- **Measure a song's loudness without exporting it**: Measure Loudness in the Export window (Ctrl+E)
+  gives the song's or the range's loudness and peaks, and what streaming services will do with it.
 - **A browser in the window** (B, or the button at the left of the transport bar): files,
   instruments and effects in a panel on the left. Go through your folders (Music, Documents,
   Desktop, Downloads and any you add), hear an audio file by choosing it, and drag it onto the

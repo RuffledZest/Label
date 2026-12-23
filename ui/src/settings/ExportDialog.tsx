@@ -11,8 +11,9 @@ type What = "song" | "range" | "stems" | "folderStems";
 
 type Phase =
   | { kind: "settings" }
-  | { kind: "running"; progress: number }
+  | { kind: "running"; progress: number; measuring: boolean }
   | { kind: "done"; path: string; files: ExportedFile[]; stems: boolean }
+  | { kind: "measured"; files: ExportedFile[]; range: boolean }
   | { kind: "error"; message: string };
 
 type Format = "wav" | "flac" | "mp3";
@@ -40,7 +41,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
   const [target, setTarget] = useState<string>("none");
   const [phase, setPhase] = useState<Phase>({ kind: "settings" });
 
-  useEffect(() => on("export.progress", ({ progress }) => setPhase((p) => (p.kind === "running" ? { kind: "running", progress } : p))), []);
+  useEffect(() => on("export.progress", ({ progress }) => setPhase((p) => (p.kind === "running" ? { ...p, progress } : p))), []);
 
   // FLAC has no 32-bit float.
   useEffect(() => {
@@ -59,7 +60,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
   }, [what, range]);
 
   const start = async () => {
-    setPhase({ kind: "running", progress: 0 });
+    setPhase({ kind: "running", progress: 0, measuring: false });
     // Stems keep the mix's levels: normalised one by one, they wouldn't add up to the song.
     const lufs = stems ? undefined : TARGETS.find((x) => x.id === target)?.lufs;
     const reply = await send({
@@ -76,9 +77,17 @@ export function ExportDialog({ onClose, deviceRate, range }: {
     else setPhase({ kind: "done", path: reply.path, files: reply.files ?? [], stems });
   };
 
+  /** How loud it comes out as mixed, without writing a file. */
+  const measure = async () => {
+    setPhase({ kind: "running", progress: 0, measuring: true });
+    const reply = await send({ type: "project.export", format: "wav", bitDepth: 32, sampleRate, what, measure: true });
+    if (!reply.ok) setPhase({ kind: "error", message: reply.error });
+    else setPhase({ kind: "measured", files: reply.files ?? [], range: what === "range" });
+  };
+
   if (phase.kind === "running") {
     return (
-      <Dialog title={t("Exporting…")} actions={[{ label: t("Cancel"), onClick: () => send({ type: "project.cancelExport" }) }]}>
+      <Dialog title={phase.measuring ? t("Measuring…") : t("Exporting…")} actions={[{ label: t("Cancel"), onClick: () => send({ type: "project.cancelExport" }) }]}>
         <div className="export-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(phase.progress * 100)}>
           <div className="export-progress-fill" style={{ transform: `scaleX(${phase.progress})` }} />
         </div>
@@ -88,6 +97,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
   }
 
   if (phase.kind === "done") return <Report phase={phase} onClose={onClose} />;
+  if (phase.kind === "measured") return <Measured files={phase.files} range={phase.range} onBack={() => setPhase({ kind: "settings" })} onClose={onClose} />;
 
   return (
     <Dialog
@@ -175,6 +185,11 @@ export function ExportDialog({ onClose, deviceRate, range }: {
               ? t("The level you mixed at. The report afterwards shows how loud it is.")
               : t("Turned up or down to the level of {where}. Peaks stay under −1 dBTP, so a very dynamic song can come out a little quieter.", { where: t(TARGETS.find((x) => x.id === target)!.where) })}
         </p>
+        {!stems && (
+          <button type="button" className="settings-button export-measure" onClick={measure} title={t("Renders it without saving a file, and says how loud it is and how high its peaks go")}>
+            {t("Measure Loudness")}
+          </button>
+        )}
         {phase.kind === "error" && (
           <p className="settings-error" role="alert">
             {phase.message}
@@ -206,26 +221,7 @@ function Report({ phase, onClose }: { phase: Extract<Phase, { kind: "done" }>; o
           )}
         </p>
         {phase.files.length > 0 && (
-          <table className="loudness-table">
-            <thead>
-              <tr>
-                {phase.stems && <th scope="col">{t("Stem")}</th>}
-                <th scope="col" title={t("Integrated loudness: how loud it sounds overall (EBU R128)")}>{t("Loudness")}</th>
-                <th scope="col" title={t("The highest point of the waveform, between samples too")}>{t("True peak")}</th>
-                <th scope="col" title={t("How much the loudness varies (EBU Tech 3342)")}>{t("Range")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {phase.files.map((f) => (
-                <tr key={f.path}>
-                  {phase.stems && <th scope="row">{f.name}</th>}
-                  <td>{formatLufs(f.lufs)} LUFS</td>
-                  <td data-warn={f.truePeak !== null && f.truePeak > TRUE_PEAK_CEILING}>{formatLufs(f.truePeak)} dBTP</td>
-                  <td>{f.range === null ? "—" : `${f.range.toFixed(1)} LU`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <LoudnessTable files={phase.files} stems={phase.stems} />
         )}
         {single &&
           advice(single.lufs, single.truePeak).map((line) => (
@@ -233,6 +229,55 @@ function Report({ phase, onClose }: { phase: Extract<Phase, { kind: "done" }>; o
               {line}
             </p>
           ))}
+      </div>
+    </Dialog>
+  );
+}
+
+function LoudnessTable({ files, stems = false }: { files: ExportedFile[]; stems?: boolean }) {
+  return (
+    <table className="loudness-table">
+      <thead>
+        <tr>
+          {stems && <th scope="col">{t("Stem")}</th>}
+          <th scope="col" title={t("Integrated loudness: how loud it sounds overall (EBU R128)")}>{t("Loudness")}</th>
+          <th scope="col" title={t("The highest point of the waveform, between samples too")}>{t("True peak")}</th>
+          <th scope="col" title={t("How much the loudness varies (EBU Tech 3342)")}>{t("Range")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {files.map((f) => (
+          <tr key={f.path || f.name}>
+            {stems && <th scope="row">{f.name}</th>}
+            <td>{formatLufs(f.lufs)} LUFS</td>
+            <td data-warn={f.truePeak !== null && f.truePeak > TRUE_PEAK_CEILING}>{formatLufs(f.truePeak)} dBTP</td>
+            <td>{f.range === null ? "—" : `${f.range.toFixed(1)} LU`}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** After Measure Loudness: how loud the song or range is as mixed. No file was written. */
+function Measured({ files, range, onBack, onClose }: { files: ExportedFile[]; range: boolean; onBack: () => void; onClose: () => void }) {
+  return (
+    <Dialog
+      title={range ? t("Loudness of the range") : t("Loudness of the song")}
+      onCancel={onClose}
+      actions={[
+        { label: t("Close"), onClick: onClose },
+        { label: t("Back to Export"), kind: "primary", onClick: onBack },
+      ]}
+    >
+      <div className="settings-form export-report">
+        {files.length > 0 && <LoudnessTable files={files} />}
+        {files.slice(0, 1).flatMap((f) => advice(f.lufs, f.truePeak)).map((line) => (
+          <p key={line} className="settings-note export-note">
+            {line}
+          </p>
+        ))}
+        <p className="settings-note export-note">{t("As mixed. No file was saved.")}</p>
       </div>
     </Dialog>
   );
