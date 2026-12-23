@@ -489,7 +489,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
 
   const footerMenu = (e: React.MouseEvent<HTMLElement>) => {
     void refreshTrackTemplates();
-    openContextMenu(e, t("Add track"), [{ label: t("Import Audio…"), onSelect: onImport }, { separator: true }, ...addTrackItems()]);
+    openContextMenu(e, t("Add track"), [{ label: t("Import…"), onSelect: onImport }, { separator: true }, ...addTrackItems()]);
   };
 
   /** The ruler's right-click menu. `time` is on the grid; `pointer` is where the pointer is. */
