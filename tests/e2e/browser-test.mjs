@@ -165,8 +165,8 @@ try {
   await app.send({ type: "edit.undo" });
   check("one undo brings the old sound back", await waitFor(async () => (await state()).tracks.find((t) => t.id === keys.id).name === "Keys"));
   const audioTrack = (await state()).tracks.find((t) => t.kind === "audio");
-  const refused = await app.send({ type: "track.setInstrument", id: audioTrack.id, preset: "organ" });
-  check("an audio track has no sound to change", !refused.ok, refused.error);
+  const notFrozen = await app.send({ type: "track.setInstrument", id: audioTrack.id, preset: "organ" });
+  check("an audio track has no sound to change", !notFrozen.ok, notFrozen.error);
   check("an unknown sound changes nothing", !(await app.send({ type: "track.setInstrument", id: keys.id, preset: "nope" })).ok && (await state()).tracks.find((t) => t.id === keys.id).name === "Keys");
 
   await tab("Effects");
