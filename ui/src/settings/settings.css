@@ -193,6 +193,16 @@
 /* ── Export ──────────────────────────────────────────── */
 
 /* Which tracks get a stem: folded until opened, and scrolling in a song with many. */
+.export-tracks {
+  padding-left: 7.75rem; /* under the fields, as the notes are */
+}
+
+.export-tracks .settings-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .export-tracks summary {
   color: var(--text);
   font-size: 0.8125rem;

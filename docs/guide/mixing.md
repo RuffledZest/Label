@@ -93,7 +93,8 @@ clears the selection. While recording automation, only the fader you drag moves.
 In the Export window (Ctrl+E):
 
 - **Sections** saves the full mix as one file per section, from each marker to the next, numbered in
-  order. They are cut exactly at the markers, so played one after the other they are the song. What
+  order. They are cut exactly at the markers, so played one after the other they are the song
+  (with Loudness on **As mixed**; a target sets each section to that level on its own). What
   comes before the first marker is a file of its own if anything starts there.
 - **Stems** saves a file per track and bus. Open **Every track** under it to untick those you don't
   need.
