@@ -29,6 +29,7 @@ import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
 import { system } from "./settings/system";
+import { setUiSize, stepUiSize } from "./settings/uiSize";
 import { MusicalTyping } from "./transport/MusicalTyping";
 import { MidiActivity } from "./transport/MidiActivity";
 import { useCurrentTrack } from "./state/useCurrentTrack";
@@ -392,6 +393,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, zoomToFit: () => requestZoom("fit"),
       addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
       toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
+      uiLarger: () => void stepUiSize(1), uiSmaller: () => void stepUiSize(-1), uiNormal: () => void setUiSize(100),
     };
 
     const onKey = (e: KeyboardEvent) => {

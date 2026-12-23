@@ -42,6 +42,7 @@
 #include "daw/MidiExport.h"
 #include "daw/WarpMarkers.h"
 #include "daw/UiLanguage.h"
+#include "daw/UiSize.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
@@ -184,6 +185,7 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
 {
     preview.onEnded = [this] { emit ("browser.previewEnded", object ({ { "path", previewPath } })); };
 
+    uiSize = uisize::get (daw.getSettings());
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
 
@@ -1532,6 +1534,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("A language is a code such as \"en\" or \"ja\"."));
 
         return reply (ok());
+    }
+
+    // ---- How large the window's contents are (daw/UiSize.h) ----------------------
+    if (type == "ui.setSize" || type == "ui.getSize")
+    {
+        if (type == "ui.setSize")
+        {
+            const auto percent = (int) c["percent"];
+
+            if (percent < uisize::smallest || percent > uisize::largest)
+                return reply (fail ("The size is from 75 to 200 percent."));
+
+            uisize::set (daw.getSettings(), percent);
+            uiSize = percent;
+        }
+
+        const auto shown = onUiSize != nullptr ? onUiSize() : uiSize;
+        return reply (object ({ { "ok", true }, { "percent", uiSize }, { "shown", shown } }));
     }
 
     // ---- The browser panel (daw/Browser, daw/FilePreview) ----------------------

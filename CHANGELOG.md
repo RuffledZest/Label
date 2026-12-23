@@ -2,6 +2,9 @@
 
 ## Next release (not yet released)
 
+- **Larger or smaller**: Ctrl+= and Ctrl+- draw everything in the window larger or smaller, Ctrl+0
+  puts it back; or pick 80% to 200% in Audio Settings… → Display. Label remembers it. In a window
+  too small for the size, it draws as large as fits.
 - **A drum kit**: + Track → Instrument: Drums (or Instruments in the browser) adds a track whose
   notes play sixteen drums: kick on C2 (note 36), snare on D2, hi-hats on F♯2, G♯2 and A♯2, then
   claps, toms and cymbals up to note 51, as on most drum machines and keyboards. Hits ring to their

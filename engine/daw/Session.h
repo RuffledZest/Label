@@ -96,6 +96,11 @@ public:
     /** Called when the user confirms quitting from the UI dialog. */
     std::function<void()> onQuitConfirmed;
 
+    /** How large the window's contents are, in percent (daw/UiSize.h). onUiSize applies it and
+        returns what is shown, less in a window too small for it. */
+    int uiSize = 100;
+    std::function<int()> onUiSize;
+
 private:
     using Clip = te::Clip;
 
