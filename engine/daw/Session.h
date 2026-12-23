@@ -282,6 +282,8 @@ private:
 
     // State broadcasting + autosave
     void valueTreeChanged();
+    /** An edit made in a third-party plugin's own window. */
+    void pluginEdited();
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
     void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree& child) override
     {

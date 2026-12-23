@@ -18,6 +18,9 @@
   off, drag along a row to fill or empty several, and drag a hit up or down for its loudness. Steps
   go from 1/4 to 1/32, with triplets. They are the clip's ordinary notes: the Notes tool beside it
   moves and resizes them as before.
+- **Changes made in a plugin's own window are autosaved**: turning a knob there, or drawing notes in
+  a Label Vocal inside Label, now marks the song as edited and goes into crash recovery within a few
+  seconds. Before, a crash lost them unless something else in the song had changed too.
 - **Label in Japanese, first part**: Settings → Language switches the window to Japanese at once.
   The main window, the mixer, the editors, the browser, Settings, the keyboard shortcuts, the
   dialogs and the automation lanes are translated; the assistant and the messages about files are
