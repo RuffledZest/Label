@@ -65,7 +65,7 @@ namespace
     bool cutPart (te::Engine& engine, juce::AudioFormatReader& mix, juce::Range<double> range, const juce::File& file,
                   const Exporter::Settings& s, const te::RenderSpecification& spec, const std::atomic<bool>& abort)
     {
-        const auto sampleAt = [&] (double seconds) { return juce::jlimit<juce::int64> (0, mix.lengthInSamples, juce::roundToInt64 (seconds * mix.sampleRate)); };
+        const auto sampleAt = [&] (double seconds) { return juce::jlimit<juce::int64> (0, mix.lengthInSamples, (juce::int64) std::llround (seconds * mix.sampleRate)); };
         const auto start = sampleAt (range.getStart()), end = sampleAt (range.getEnd());
         const auto channels = (int) mix.numChannels;
         constexpr int blockSize = 16384;
