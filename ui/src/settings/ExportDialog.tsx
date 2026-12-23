@@ -50,7 +50,12 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
   const [mp3Kbps, setMp3Kbps] = useState(320);
   const [sampleRate, setSampleRate] = useState(deviceRate && RATES.includes(deviceRate) ? deviceRate : 48000);
   const [target, setTarget] = useState<string>("none");
+  const [tags, setTags] = useState({ title: "", artist: "", album: "" });
   const [phase, setPhase] = useState<Phase>({ kind: "settings" });
+
+  useEffect(() => {
+    void send({ type: "project.exportTags" }).then((r) => r.ok && setTags((now) => ({ ...now, title: now.title || r.title, artist: now.artist || r.artist })));
+  }, []);
 
   useEffect(() => on("export.progress", ({ progress }) => setPhase((p) => (p.kind === "running" ? { ...p, progress } : p))), []);
 
@@ -81,6 +86,7 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
       ...(format === "mp3" ? { mp3Kbps } : {}),
       sampleRate,
       what,
+      tags,
       ...(stems && chosen.length < candidates.length ? { trackIds: chosen.map((x) => x.id) } : {}),
       ...(lufs !== undefined ? { loudness: lufs, truePeak: TRUE_PEAK_CEILING } : {}),
     });
@@ -215,6 +221,18 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
               ? t("The level you mixed at. The report afterwards shows how loud it is.")
               : t("Turned up or down to the level of {where}. Peaks stay under −1 dBTP, so a very dynamic song can come out a little quieter.", { where: t(TARGETS.find((x) => x.id === target)!.where) })}
         </p>
+        <details className="export-tracks export-tags">
+          <summary>{[tags.title.trim(), tags.artist.trim()].filter(Boolean).join(" · ") || t("Title and artist")}</summary>
+          <div role="group" aria-label={t("Title and artist")}>
+            {([["title", t("Title")], ["artist", t("Artist")], ["album", t("Album")]] as const).map(([key, name]) => (
+              <label key={key}>
+                <span>{name}</span>
+                <input type="text" value={tags[key]} spellCheck={false} onChange={(e) => setTags({ ...tags, [key]: e.target.value })} />
+              </label>
+            ))}
+          </div>
+        </details>
+        <p className="settings-note">{t("Written in the file, for music players to show.")}</p>
         {!stems && what !== "sections" && (
           <button type="button" className="settings-button export-measure" onClick={measure} title={t("Renders it without saving a file, and says how loud it is and how high its peaks go")}>
             {t("Measure Loudness")}
