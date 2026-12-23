@@ -144,8 +144,8 @@ let chordChoice: string | null = null;
 
 const chordName = (id: string) =>
   ({
-    key: t("In key: triad"),
-    key7: t("In key: seventh"),
+    key: t("Triad in key"),
+    key7: t("Seventh in key"),
     major: t("Major"),
     minor: t("Minor"),
     major7: t("Major 7th"),

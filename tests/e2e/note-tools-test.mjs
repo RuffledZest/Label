@@ -59,7 +59,7 @@ await open(clip.id);
 
 const chordButton = byText(".piano-roll button", "Chord");
 await click(chordButton);
-check("without a key, no chords in the key", (await offered("In key: triad")) === null && (await offered("Minor 7th")) === true);
+check("without a key, no chords in the key", (await offered("Triad in key")) === null && (await offered("Minor 7th")) === true);
 await choose("Minor 7th");
 await press(await at(60, 0.1));
 await becomes("one click writes the whole chord", "60@0+1 63@0+1 67@0+1 70@0+1");
@@ -76,7 +76,7 @@ await press(await at(62, 0.2), "right");
 check("right-clicking a note opens its menu", await waitFor(() => app.evaluate(`!!document.querySelector("[role=menu]")`)));
 check("…what would change nothing can't be chosen", (await offered("Join Notes")) === false && (await offered("Strum Chords")) === false && (await offered("Legato")) === false);
 await shot(app, "note-menu");
-await choose("Make Chords: In key");
+await choose("Make Chords: Triad in key");
 await becomes("a note becomes a chord in the key (D is minor)", "62@0+0.5 65@0+0.5 67@2+1 69@0+0.5");
 
 await app.evaluate(`document.activeElement?.blur(); true`);
