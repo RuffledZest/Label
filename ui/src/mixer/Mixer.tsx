@@ -15,6 +15,7 @@ import { Dialog } from "../components/Dialog";
 import "./mixer.css";
 import { LoudnessReadout } from "./LoudnessReadout";
 import { clickName, movingWith } from "./faderGroup";
+import { useMidiControl } from "./midiControl";
 
 const MIN_DB = -60;
 const MAX_DB = 6;
@@ -293,6 +294,7 @@ function TrackStrip({
         >
           <Knob
             label={t("Input trim for {name}", { name: track.name })}
+            midiKey={track.automation.trim}
             value={liveTrim ?? track.trimDb ?? 0}
             min={-24}
             max={24}
@@ -320,6 +322,7 @@ function TrackStrip({
       ) : (
       <Knob
         label={t("Pan for {name}", { name: track.name })}
+        midiKey={track.automation.pan}
         value={livePan ?? track.pan}
         min={-1}
         max={1}
@@ -331,6 +334,7 @@ function TrackStrip({
 
       <FaderWithMeter
         label={t("Volume for {name}", { name: track.name })}
+        midiKey={track.automation.volume}
         db={liveVolume !== undefined ? faderToDb(liveVolume) : track.volumeDb}
         onChange={(db, gesture) =>
           send(moveWith ? { type: "mixer.moveFaders", ids: moveWith, id: track.id, db, gesture } : { type: "track.setVolume", id: track.id, db, gesture })
@@ -401,6 +405,7 @@ function MasterStrip({ project, inserts }: { project: ProjectState; inserts: Ins
       <div className="strip-spacer" />
       <FaderWithMeter
         label={t("Master volume")}
+        midiKey={master.automation.volume}
         db={liveVolume !== undefined ? faderToDb(liveVolume) : project.master.volumeDb}
         onChange={(db, gesture) => send({ type: "master.setVolume", db, gesture })}
         read={(t) => t.peakDb}
@@ -556,6 +561,8 @@ function SendRow({ send: s, track, busName, trackName }: { send: SendState; trac
   const [dragging, setDragging] = useState<number | null>(null);
   const live = useAutomatedValue(automatedLane(track, s.key));
   const shown = dragging ?? Math.max(MIN_DB, live !== undefined ? faderToDb(live) : s.levelDb);
+  const label = t("Send from {track} to {bus}", { track: trackName, bus: busName });
+  const midi = useMidiControl(s.key, label);
   const set = (db: number, gesture: Gesture) => send({ type: "send.setLevel", id: s.id, db: db <= MIN_DB ? -100 : db, gesture });
 
   return (
@@ -582,7 +589,8 @@ function SendRow({ send: s, track, busName, trackName }: { send: SendState; trac
       <input
         type="range"
         className="send-level"
-        aria-label={t("Send from {track} to {bus}", { track: trackName, bus: busName })}
+        {...midi}
+        aria-label={label}
         min={MIN_DB}
         max={MAX_DB}
         step={0.1}
@@ -609,11 +617,14 @@ function SendRow({ send: s, track, busName, trackName }: { send: SendState; trac
 /** Vertical fader (dB) beside a stereo meter. Local value while dragging. */
 function FaderWithMeter(props: {
   label: string;
+  /** Its automation key, for a MIDI keyboard's control. */
+  midiKey?: string;
   db: number;
   onChange: (db: number, gesture: Gesture) => void;
   read: Parameters<typeof ChannelMeter>[0]["read"];
 }) {
   const [dragging, setDragging] = useState<number | null>(null);
+  const midi = useMidiControl(props.midiKey, props.label);
   const shown = dragging ?? Math.max(MIN_DB, props.db);
   const send = (db: number, gesture: Gesture) => props.onChange(db <= MIN_DB ? -100 : db, gesture);
 
@@ -624,6 +635,7 @@ function FaderWithMeter(props: {
         <input
           type="range"
           className="fader"
+          {...midi}
           aria-label={props.label}
           min={MIN_DB}
           max={MAX_DB}
@@ -653,6 +665,8 @@ function FaderWithMeter(props: {
 /** A horizontal "knob" (slider) for pan-like controls; double-click resets. */
 function Knob(props: {
   label: string;
+  /** Its automation key, for a MIDI keyboard's control. */
+  midiKey?: string;
   value: number;
   min: number;
   max: number;
@@ -661,12 +675,14 @@ function Knob(props: {
   onChange: (v: number, gesture: Gesture) => void;
 }) {
   const [dragging, setDragging] = useState<number | null>(null);
+  const midi = useMidiControl(props.midiKey, props.label);
   const shown = dragging ?? props.value;
 
   return (
     <label className="knob">
       <input
         type="range"
+        {...midi}
         aria-label={props.label}
         min={props.min}
         max={props.max}

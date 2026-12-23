@@ -48,6 +48,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Sidechain.cpp
     daw/SongEnd.cpp
     daw/SongKey.cpp
+    daw/MidiControl.cpp
     daw/Takes.cpp
     daw/Templates.cpp
     daw/TrackCopy.cpp

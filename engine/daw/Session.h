@@ -245,6 +245,34 @@ private:
         ParameterChange* change = nullptr;
     };
     std::vector<GroupFader> groupFaders;
+
+    /** A parameter a MIDI controller is moving now (daw/MidiControl): several knobs turned together
+        are one undo step, which ends when they rest. */
+    struct MidiMove
+    {
+        te::AutomatableParameter::Ptr param;
+        ParameterChange* change = nullptr;  // owned by the UndoManager while the gesture is open
+        bool writing = false;               // into its automation curve
+    };
+    std::vector<MidiMove> midiMoves;
+    juce::String learningKey;               // the parameter the next controller moved will move
+    void useControllers();
+    void moveByMidi (te::AutomatableParameter&, float value);
+    void endMidiMoves();
+    /** Runs something on the message thread, asked for from another one. */
+    struct Later final : juce::AsyncUpdater
+    {
+        std::function<void()> run;
+        ~Later() override { cancelPendingUpdate(); }
+        void handleAsyncUpdate() override { if (run) run(); }
+    };
+    struct After final : juce::Timer
+    {
+        std::function<void()> run;
+        void timerCallback() override { stopTimer(); if (run) run(); }
+    };
+    Later controllersMoved;
+    After controllersRest;
     /** The fader of a track, bus or folder (a VCA folder's VCA), or null. */
     te::AutomatableParameter* faderFor (const juce::var& id) const;
     /** mixer.moveFaders: the dragged fader goes where it's dragged, the others by as many dB. */

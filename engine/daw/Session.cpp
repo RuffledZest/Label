@@ -10,6 +10,7 @@
 #include "daw/Sidechain.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
+#include "daw/MidiControl.h"
 #include "daw/Bounce.h"
 #include "daw/Browser.h"
 #include "daw/Channel.h"
@@ -185,6 +186,11 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
 {
     preview.onEnded = [this] { emit ("browser.previewEnded", object ({ { "path", previewPath } })); };
 
+    // Knobs and faders of a MIDI keyboard (daw/MidiControl): heard on the MIDI thread, used here.
+    controllersMoved.run = [this] { if (project != nullptr) useControllers(); };
+    controllersRest.run = [this] { endMidiMoves(); };
+    midiCapture.controllerMoved = [this] { controllersMoved.triggerAsyncUpdate(); };
+
     pendingRecovery = recovery::find();
     cleanUpUntitledBundles (pendingRecovery);
 
@@ -308,6 +314,7 @@ Session::~Session()
     {
         writingParameter = nullptr; // before its song goes
         passKeeper.reset();
+        endMidiMoves();
         midiCapture.detach();
         detachMeter();
         project->getEdit().getTransport().removeListener (this);
@@ -332,6 +339,8 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
             project->getEdit().getTransport().stop (false, true);
 
         detachMeter();
+        endMidiMoves();
+        learningKey.clear();
         midiCapture.detach();
         midiCapture.clear(); // another song's playing isn't this one's take
         project->getEdit().getTransport().removeListener (this);
@@ -866,6 +875,8 @@ void Session::beginEdit (const juce::String& name)
     activeGesture.clear();
     openParameterChange = nullptr;
     groupFaders.clear();
+    for (auto& m : midiMoves)
+        m.change = nullptr; // the undo manager's, and closed now
     newUndoStep (name);
 }
 
@@ -910,6 +921,8 @@ void Session::endTurn()
     activeGesture.clear();
     openParameterChange = nullptr;
     groupFaders.clear();
+    for (auto& m : midiMoves)
+        m.change = nullptr; // the undo manager's, and closed now
 }
 
 namespace
@@ -1337,6 +1350,94 @@ void Session::setParameter (te::AutomatableParameter& param, float value, const 
     triggerAsyncUpdate(); // parameter changes don't touch the edit's tree synchronously
 }
 
+void Session::useControllers()
+{
+    for (const auto& moved : midiCapture.takeControllers())
+    {
+        auto& edit = project->getEdit();
+
+        if (learningKey.isNotEmpty())
+        {
+            if (! midicontrol::isUsable (moved.channel, moved.number))
+                continue;
+
+            // This move only says which one it is.
+            const auto key = std::exchange (learningKey, {});
+            if (automation::find (edit, key) != nullptr)
+            {
+                beginEdit ("Learn MIDI Control");
+                midicontrol::link (edit, key, std::make_pair (moved.channel, moved.number), &undo());
+            }
+            triggerAsyncUpdate();
+            continue;
+        }
+
+        for (const auto& link : midicontrol::linksOf (edit))
+            if (link.channel == moved.channel && link.controller == moved.number)
+                if (auto* param = automation::find (edit, link.key))
+                    moveByMidi (*param, midicontrol::valueFor (*param, moved.value));
+    }
+}
+
+void Session::moveByMidi (te::AutomatableParameter& param, float value)
+{
+    auto* track = dynamic_cast<te::AudioTrack*> (param.getTrack());
+
+    // A frozen track's effects are in the file it plays.
+    if (auto* plugin = param.getPlugin(); track != nullptr && plugin != nullptr)
+        if ((freeze::isFrozen (*track) || (freezing.has_value() && track->itemID == *freezing)) && freeze::pluginsCovered (*track).contains (plugin))
+            return;
+
+    auto move = std::find_if (midiMoves.begin(), midiMoves.end(), [&] (const MidiMove& m) { return m.param.get() == &param; });
+    const juce::String gesture (midiMoves.empty() ? "start" : "update");
+    controllersRest.startTimer (500);
+
+    // As setParameter: into the curve on a track that writes automation, else an undoable change.
+    if ((move != midiMoves.end() && move->writing)
+        || (move == midiMoves.end() && track != nullptr && project->getEdit().getTransport().isPlaying()
+            && automation::modeOf (*track) != te::AutomationMode::read && automation::parametersOf (*track).contains (&param)))
+    {
+        if (move == midiMoves.end())
+        {
+            beginGesture ("midi", gesture, "Write Automation");
+            endAutomationGesture();
+            passKeeper->watch();
+            param.parameterChangeGestureBegin();
+            midiMoves.push_back ({ &param, nullptr, true });
+        }
+
+        param.setParameter (value, juce::sendNotificationSync);
+        triggerAsyncUpdate();
+        return;
+    }
+
+    beginGesture ("midi", gesture, "MIDI Control"); // forgets the changes if something else came between
+
+    if (move == midiMoves.end())
+        move = midiMoves.insert (midiMoves.end(), { &param, nullptr, false });
+
+    if (move->change != nullptr)
+    {
+        move->change->after = value;
+        param.setParameter (value, juce::sendNotificationSync);
+    }
+    else
+    {
+        move->change = new ParameterChange (project->getEdit(), param, param.getCurrentValue(), value);
+        undo().perform (move->change);
+    }
+
+    triggerAsyncUpdate();
+}
+
+void Session::endMidiMoves()
+{
+    controllersRest.stopTimer();
+    for (auto& move : std::exchange (midiMoves, {}))
+        if (move.writing)
+            move.param->parameterChangeGestureEnd();
+}
+
 te::AutomatableParameter* Session::faderFor (const juce::var& id) const
 {
     if (auto* folder = findFolder (id))
@@ -1437,6 +1538,8 @@ bool Session::beginGesture (const juce::String& control, const juce::String& ges
         activeGesture = control;
         openParameterChange = nullptr;
         groupFaders.clear();
+        for (auto& m : midiMoves)
+            m.change = nullptr;
     }
 
     return continues;
@@ -3277,6 +3380,30 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    // ---- MIDI control (daw/MidiControl) ----------------------------------------
+    // learn: { key }: the next knob or fader moved on a keyboard moves this parameter from then on;
+    // no key: never mind. forget: { key }: nothing moves it any more.
+    if (type == "midiControl.learn" || type == "midiControl.forget")
+    {
+        const auto key = c["key"].toString();
+        const auto learn = type == "midiControl.learn";
+
+        if ((key.isNotEmpty() || ! learn) && automation::find (edit, key) == nullptr)
+            return reply (fail ("A MIDI control can't move that."));
+
+        if (learn)
+        {
+            midiCapture.takeControllers(); // moved before asking: not the answer
+            learningKey = key;
+            triggerAsyncUpdate();
+            return reply (ok());
+        }
+
+        beginEdit ("Forget MIDI Control");
+        midicontrol::link (edit, key, std::nullopt, &undo());
+        return reply (ok());
+    }
+
     // ---- Automation ----------------------------------------------------------
     if (type == "automation.setPoints")
     {
@@ -4715,6 +4842,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if ((type == "edit.undo" || type == "edit.redo") && endsAgentTurn())
         endAiTurn(); // the user's undo takes back the agent's step as it stands, not part of it
+
+    if (type == "edit.undo" || type == "edit.redo" || type == "edit.jump")
+    {
+        endMidiMoves(); // a knob still turning starts a step of its own
+        if (activeGesture == "midi")
+            activeGesture.clear();
+    }
 
     // Undo and redo can bring back a frozen track's path from before a Save As (daw/Freeze::adopt).
     if (type == "edit.undo")   { undo().undo(); freeze::adopt (edit, project->getBundle()); return reply (ok()); }
@@ -6307,6 +6441,8 @@ juce::var Session::snapshot (std::optional<bool> dirty, const std::map<juce::Str
                      { "timeSignatures", tempo::describeMeters (edit) },
                      { "markers", markers::describe (edit) },
                      { "key", songkey::describe (edit) },
+                     { "midiControls", midicontrol::describe (edit) },
+                     { "midiLearn", learningKey },
                      { "length", edit.getLength().inSeconds() },
                      { "end", songend::effectiveEnd (edit) },
                      { "endAuto", ! songend::manualEnd (edit).has_value() },

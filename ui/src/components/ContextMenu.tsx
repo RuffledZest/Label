@@ -17,7 +17,7 @@ const set = (next: Opened | null) => {
  * Shift+F10) asked. Text fields keep their own menu (cut, copy, paste), so nothing opens there.
  */
 export function openContextMenu(e: React.MouseEvent<HTMLElement>, label: string, items: MenuItem[]) {
-  if ((e.target as HTMLElement).closest("input, textarea")) return;
+  if ((e.target as HTMLElement).closest('input:not([type="range"]), textarea')) return;
   e.preventDefault();
   e.stopPropagation();
   const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;

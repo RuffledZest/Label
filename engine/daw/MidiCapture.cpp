@@ -128,6 +128,12 @@ void Recorder::clear()
     kept.clear();
 }
 
+std::vector<Recorder::Controller> Recorder::takeControllers()
+{
+    const juce::ScopedLock sl (lock);
+    return std::exchange (moved, {});
+}
+
 void Recorder::add (Event e)
 {
     const juce::ScopedLock sl (lock);
@@ -155,6 +161,23 @@ void Recorder::handleIncomingMidiMessage (const juce::MidiMessage& m, te::MPESou
 {
     // Called by the instance this listens to, so it is alive here.
     auto* from = instance;
+
+    if (m.isController())
+    {
+        {
+            const juce::ScopedLock sl (lock);
+            const auto same = std::find_if (moved.begin(), moved.end(), [&] (const Controller& c) { return c.channel == m.getChannel() && c.number == m.getControllerNumber(); });
+            if (same != moved.end())
+                same->value = m.getControllerValue();
+            else
+                moved.push_back ({ m.getChannel(), m.getControllerNumber(), m.getControllerValue() }); // at most 16 x 128
+        }
+
+        if (controllerMoved)
+            controllerMoved();
+        return;
+    }
+
     if (from == nullptr || ! m.isNoteOnOrOff())
         return;
 

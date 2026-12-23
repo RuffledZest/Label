@@ -11,6 +11,7 @@
 #include "daw/Ripple.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
+#include "daw/MidiControl.h"
 #include "daw/Instruments.h"
 #include "daw/PitchEdits.h"
 #include "daw/PlainAudio.h"
@@ -220,6 +221,54 @@ namespace
         return p;
     }
 
+    /** Says which parameter an entry is about, by what it belongs to (see writeLanes). */
+    void nameParameter (juce::var& lane, te::AutomatableParameter& p, const juce::Array<te::Plugin*>& plugins)
+    {
+        auto* plugin = p.getPlugin();
+
+        if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (plugin))
+        {
+            set (lane, "target", &p == vp->panParam.get() ? "pan" : "volume");
+        }
+        else if (dynamic_cast<te::VCAPlugin*> (plugin) != nullptr) // a VCA folder's fader
+        {
+            set (lane, "target", "volume");
+        }
+        else if (dynamic_cast<ChannelInputPlugin*> (plugin) != nullptr)
+        {
+            set (lane, "target", "trim");
+        }
+        else if (auto* send = dynamic_cast<te::AuxSendPlugin*> (plugin))
+        {
+            set (lane, "target", "send");
+            set (lane, "bus", send->getBusNumber());
+        }
+        else
+        {
+            set (lane, "target", "plugin");
+            set (lane, "plugin", plugins.indexOf (plugin));
+            set (lane, "param", automation::savedIdOf (p));
+        }
+    }
+
+    /** What MIDI controllers move among these parameters: [{ target..., channel, controller }]. */
+    void writeControls (juce::var& owner, te::Edit& edit, const juce::Array<te::AutomatableParameter*>& params, const juce::Array<te::Plugin*>& plugins)
+    {
+        juce::Array<juce::var> controls;
+        for (const auto& link : midicontrol::linksOf (edit))
+            if (auto* p = automation::find (edit, link.key); p != nullptr && params.contains (p))
+            {
+                auto control = object();
+                nameParameter (control, *p, plugins);
+                set (control, "channel", link.channel);
+                set (control, "controller", link.controller);
+                controls.add (control);
+            }
+
+        if (! controls.isEmpty())
+            set (owner, "midiControls", controls);
+    }
+
     /** Lanes as saved: [{ target, bus | plugin + param, shown, points }]. Lanes name their parameter
         by what it belongs to (plugin ids change every time a song opens): target "volume", "pan",
         "send" (with its bus) or "plugin" (an index into the owner's "plugins", and the
@@ -242,32 +291,7 @@ namespace
         for (auto* p : lanes)
         {
             auto lane = object();
-            auto* plugin = p->getPlugin();
-
-            if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (plugin))
-            {
-                set (lane, "target", p == vp->panParam.get() ? "pan" : "volume");
-            }
-            else if (dynamic_cast<te::VCAPlugin*> (plugin) != nullptr) // a VCA folder's fader
-            {
-                set (lane, "target", "volume");
-            }
-            else if (dynamic_cast<ChannelInputPlugin*> (plugin) != nullptr)
-            {
-                set (lane, "target", "trim");
-            }
-            else if (auto* send = dynamic_cast<te::AuxSendPlugin*> (plugin))
-            {
-                set (lane, "target", "send");
-                set (lane, "bus", send->getBusNumber());
-            }
-            else
-            {
-                set (lane, "target", "plugin");
-                set (lane, "plugin", plugins.indexOf (plugin));
-                set (lane, "param", automation::savedIdOf (*p));
-            }
-
+            nameParameter (lane, *p, plugins);
             set (lane, "shown", shown.contains (automation::keyOf (*p)));
             set (lane, "points", automation::pointsOf (*p));
             described.add (lane);
@@ -305,6 +329,15 @@ namespace
         }
 
         return nullptr;
+    }
+
+    /** Restores what writeControls wrote. parameterOf: the parameter an entry names. */
+    void readControls (te::Edit& edit, const juce::var& owner, const std::function<te::AutomatableParameter* (const juce::var&)>& parameterOf)
+    {
+        if (auto* controls = owner["midiControls"].getArray())
+            for (const auto& control : *controls)
+                if (auto* param = parameterOf (control))
+                    midicontrol::link (edit, automation::keyOf (*param), std::make_pair ((int) number (control, "channel", 0.0), (int) number (control, "controller", -1.0)), nullptr);
     }
 
     /** A track's automation: { mode, lanes } (see writeLanes), or void when there is none. */
@@ -379,6 +412,7 @@ namespace
             set (t, "automation", a);
         }
 
+        writeControls (t, folder.edit, automation::folderParameters (folder), {});
         return t;
     }
 
@@ -495,6 +529,7 @@ namespace
 
         if (auto a = writeAutomation (track); a.isObject())
             set (t, "automation", a);
+        writeControls (t, track.edit, automation::parametersOf (track), instruments::userPlugins (track));
 
         // Frozen (optional since 11; absent = plays live): the file it plays and where.
         if (freeze::isFrozen (track))
@@ -616,6 +651,7 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
         set (master, "automation", a);
     }
 
+    writeControls (master, edit, automation::masterParameters (edit), masterPluginList);
     set (project, "master", master);
 
     juce::Array<juce::var> tracks;
@@ -915,6 +951,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         }
     }
 
+    readControls (edit, project["master"], [&] (const juce::var& c) { return laneParameter (c, edit.getMasterVolumePlugin().get(), nullptr, loadedMasterPlugins); });
+
     if (auto* tracks = project["tracks"].getArray())
     {
         std::map<int, te::FolderTrack*> foldersRead; // by index in "tracks"
@@ -953,12 +991,18 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
                 folders::setCollapsed (*folder, flag (t, "collapsed", false));
 
+                const auto parameterOf = [&] (const juce::var& lane)
+                {
+                    return folders::isVca (*folder) ? (lane["target"].toString() == "volume" ? folders::faderOf (*folder) : nullptr)
+                                                    : laneParameter (lane, folders::volumeOf (*folder), nullptr, {});
+                };
+                readControls (edit, t, parameterOf);
+
                 if (auto* lanes = t["automation"]["lanes"].getArray())
                 {
                     for (const auto& lane : *lanes)
                     {
-                        auto* param = folders::isVca (*folder) ? (lane["target"].toString() == "volume" ? folders::faderOf (*folder) : nullptr)
-                                                               : laneParameter (lane, folders::volumeOf (*folder), nullptr, {});
+                        auto* param = parameterOf (lane);
                         if (param != nullptr)
                         {
                             automation::setPoints (*param, lane["points"], nullptr);
@@ -1118,6 +1162,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
             }
 
             readAutomation (*track, t["automation"], loadedPlugins);
+            readControls (edit, t, [&] (const juce::var& c) { return laneParameter (c, track->getVolumePlugin(), track.get(), loadedPlugins); });
 
             if (auto* clips = t["clips"].getArray(); clips != nullptr && kind != "bus")
             {
