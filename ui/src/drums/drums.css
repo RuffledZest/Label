@@ -184,9 +184,8 @@
 }
 
 .pad-row input {
+  --slider-colour: var(--accent);
   width: 100%;
-  margin: 0;
-  accent-color: var(--accent);
 }
 
 .pad-value {

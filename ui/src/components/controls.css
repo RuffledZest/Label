@@ -1,0 +1,281 @@
+/* Label's own sliders, faders, knobs and pop-up lists, drawn the same everywhere. A control's
+   colour comes from --slider-colour where it is used (the track's, or the accent). */
+
+:root {
+  --control-groove: #050506;
+  --control-cap: #d9d9de;
+}
+
+/* ── Slider ──────────────────────────────────────────── */
+
+.slider {
+  --thumb: 9px;
+  --slider-colour: var(--text-muted);
+  /* The filled part ends under the middle of the thumb, which stays inside the track. */
+  --fill-from: calc(var(--thumb) / 2 + var(--from) * (100% - var(--thumb)));
+  --fill-to: calc(var(--thumb) / 2 + var(--to) * (100% - var(--thumb)));
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background:
+    linear-gradient(to right, transparent var(--fill-from), var(--slider-colour) var(--fill-from) var(--fill-to), transparent var(--fill-to)),
+    var(--control-groove);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.slider::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: 16px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 3px;
+  appearance: none;
+  background: linear-gradient(to right, transparent 4px, rgb(0 0 0 / 0.55) 4px 5px, transparent 5px) center / 100% 8px no-repeat, var(--control-cap);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+@media (hover: hover) {
+  .slider:hover::-webkit-slider-thumb {
+    background-color: white;
+  }
+}
+
+.slider:active::-webkit-slider-thumb {
+  background-color: white;
+}
+
+.slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+.slider:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── Fader: the same, standing up, with a mixing desk's cap ── */
+
+.slider.fader {
+  --thumb: 26px;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 22px;
+  height: 100%;
+}
+
+.slider.fader::-webkit-slider-runnable-track {
+  width: 4px;
+  height: auto;
+  background:
+    linear-gradient(to top, transparent var(--fill-from), var(--slider-colour) var(--fill-from) var(--fill-to), transparent var(--fill-to)),
+    var(--control-groove);
+}
+
+.slider.fader::-webkit-slider-thumb {
+  width: 20px;
+  height: var(--thumb);
+  margin: 0 0 0 -8px;
+  border-radius: 3px;
+  background:
+    linear-gradient(to bottom, transparent 12px, #111114 12px 14px, transparent 14px),
+    linear-gradient(to bottom, #f1f1f4, #b9b9c1 42%, #8f8f99 50%, #b9b9c1 58%, #d5d5db);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6), 0 2px 5px rgb(0 0 0 / 0.55);
+}
+
+.slider.fader:is(:hover, :active)::-webkit-slider-thumb {
+  filter: brightness(1.08);
+}
+
+/* ── Knob ────────────────────────────────────────────── */
+
+.knob {
+  --slider-colour: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.knob-dial {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.knob-dial svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linecap: round;
+}
+
+.knob-track {
+  stroke: var(--control-groove);
+  stroke-width: 3;
+}
+
+.knob-arc {
+  stroke: var(--slider-colour);
+  stroke-width: 3;
+}
+
+.knob-body {
+  fill: var(--surface-3);
+  stroke: var(--border-strong);
+}
+
+.knob-pointer {
+  stroke: var(--control-cap);
+  stroke-width: 2;
+}
+
+@media (hover: hover) {
+  .knob-dial:hover .knob-body {
+    fill: #34343b;
+  }
+}
+
+.knob[data-turning] .knob-body {
+  fill: #3d3d45;
+}
+
+.knob-dial input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: inherit;
+}
+
+.knob-dial input::-webkit-slider-thumb {
+  width: 1px;
+  height: 1px;
+  appearance: none;
+  opacity: 0;
+}
+
+.knob-dial input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 50%;
+}
+
+.knob-value {
+  min-width: 2.5rem;
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Pop-up lists ────────────────────────────────────── */
+
+/* The arrow is Label's own; each place sets its height and colours. */
+/* (:root twice: over the places' own backgrounds.) */
+:root:root select {
+  padding-right: 1.375rem;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%239b9ba4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.75 5 6.75 8 3.75'/%3E%3C/svg%3E");
+  background-position: right 0.4375rem center;
+  background-size: 0.625rem;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  select:not(:disabled):hover {
+    border-color: var(--text-faint);
+  }
+}
+
+/* Where the web view can (Windows), the open list looks like Label's menus too. */
+@supports (appearance: base-select) {
+  :root:root select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select::picker-icon {
+    display: none;
+  }
+
+  /* A web view's own least size for these is taller than Label's rows. */
+  select {
+    display: inline-flex;
+    align-items: center;
+    min-height: 0;
+    line-height: 1.2;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  ::picker(select) {
+    min-width: anchor-size(width);
+    margin: 4px 0;
+    padding: 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 0.8125rem;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  }
+
+  option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 28px;
+    padding: 0 0.625rem;
+    border-radius: var(--radius-s);
+    white-space: nowrap;
+  }
+
+  option:is(:hover, :focus-visible) {
+    outline: none;
+    background: var(--surface-3);
+  }
+
+  option:disabled {
+    color: var(--text-faint);
+  }
+
+  option::checkmark {
+    content: "";
+    order: 1;
+    width: 12px;
+    height: 12px;
+    margin-left: auto;
+    background: var(--accent);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.5 5 9l4.5-5.5'/%3E%3C/svg%3E");
+  }
+}
+
+@media (forced-colors: active) {
+  .slider,
+  select {
+    appearance: auto;
+  }
+}

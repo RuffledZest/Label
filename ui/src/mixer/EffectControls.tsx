@@ -1,3 +1,4 @@
+import { Range } from "../components/Range";
 import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
@@ -65,6 +66,7 @@ export function EffectControls({ plugin, tracks, onNotice }: {
                 max={1}
                 step={0.001}
                 value={toSlider(p, value)}
+                origin={p.min < 0 && p.max > 0 ? toSlider(p, 0) : 0}
                 aria-valuetext={local[p.id] === undefined ? p.text : formatNumber(value)}
                 onPointerDown={() => setParam(p.id, value, "start")}
                 onChange={(e) => setParam(p.id, fromSlider(p, Number(e.target.value)), "update")}
@@ -80,8 +82,8 @@ export function EffectControls({ plugin, tracks, onNotice }: {
 }
 
 /** A parameter's slider, which a MIDI keyboard's control can move. */
-function ParamSlider({ midiKey, name, ...input }: { midiKey: string; name: string } & React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input type="range" {...useMidiControl(midiKey, name)} {...input} />;
+function ParamSlider({ midiKey, name, ...input }: { midiKey: string; name: string } & React.ComponentProps<typeof Range>) {
+  return <Range {...useMidiControl(midiKey, name)} {...input} />;
 }
 
 function formatNumber(v: number) {

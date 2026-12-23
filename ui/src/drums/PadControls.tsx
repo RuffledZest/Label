@@ -1,3 +1,4 @@
+import { Range } from "../components/Range";
 import type { DrumPad, Gesture } from "../bridge/protocol";
 import { t } from "../i18n/i18n";
 import { PadPart } from "./PadPart";
@@ -70,7 +71,7 @@ function Slider({ name, min, max, step, value, normal, text, onChange }: {
   return (
     <label className="pad-row">
       <span>{name}</span>
-      <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={text}
+      <Range min={min} max={max} step={step} value={value} origin={min < 0 && max > 0 ? 0 : min} aria-valuetext={text}
         onPointerDown={() => onChange(value, "start")}
         onChange={(e) => onChange(Number(e.target.value), "update")}
         onPointerUp={(e) => onChange(Number(e.currentTarget.value), "end")}

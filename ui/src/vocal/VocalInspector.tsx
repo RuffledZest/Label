@@ -1,3 +1,4 @@
+import { Range } from "../components/Range";
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
@@ -185,8 +186,7 @@ function Slider(props: {
         {props.auto && live === null && <span className="pr-auto">{t("Auto")}</span>}
       </span>
       <span className="pr-slider-value">{live === null ? props.text : props.text === t("Mixed") ? "" : props.text}</span>
-      <input
-        type="range"
+      <Range
         min={props.min}
         max={props.max}
         step={props.step}
@@ -230,8 +230,7 @@ function StrengthSlider({ trackId, value, diffSinger }: { trackId: string; value
     <label className="pr-slider">
       <span className="pr-slider-label">{t("Auto pitch")}</span>
       <span className="pr-slider-value">{Math.round(shown * 100)}%</span>
-      <input
-        type="range"
+      <Range
         min={0}
         max={2}
         step={0.05}

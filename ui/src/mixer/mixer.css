@@ -111,7 +111,7 @@
 }
 
 .strip[data-grouped] .fader {
-  accent-color: var(--accent);
+  --slider-colour: var(--accent);
 }
 
 .strip-spacer {
@@ -400,37 +400,16 @@
 
 .send-level {
   width: 100%;
-  height: 12px;
-  margin: 0;
-  accent-color: var(--track-colour, var(--text-muted));
+  --slider-colour: var(--track-colour, var(--text-muted));
 }
 
-/* ── Pan knob ────────────────────────────────────────── */
-
-.knob {
-  display: grid;
-  gap: 2px;
-  justify-items: center;
-}
-
-.knob input {
-  width: 100%;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--text-muted);
-}
+/* ── Pan ─────────────────────────────────────────────── */
 
 .knob-none {
   min-height: 30px;
   align-content: center;
   font-size: 0.625rem;
   color: var(--text-faint);
-}
-
-.knob-value {
-  font-size: 0.625rem;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ── Fader and meter ─────────────────────────────────── */
@@ -450,6 +429,7 @@
 }
 
 .fader-row {
+  container-type: size;
   display: flex;
   justify-content: center;
   gap: 8px;
@@ -457,14 +437,48 @@
 }
 
 .fader {
-  writing-mode: vertical-lr;
-  direction: rtl;
-  width: 22px;
-  height: 100%;
+  --slider-colour: color-mix(in oklab, var(--track-colour, var(--text-muted)) 75%, var(--text-muted));
   min-height: 80px;
-  margin: 0;
-  accent-color: var(--text);
-  cursor: pointer;
+}
+
+/* The levels beside the fader, each where the middle of its cap is at that level. */
+.fader-scale {
+  position: relative;
+  width: 18px;
+  margin-right: -6px;
+  color: var(--text-faint);
+  font-size: 0.5625rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.fader-scale span {
+  position: absolute;
+  right: 0;
+  bottom: calc(13px + var(--at) * (100% - 26px));
+  padding-right: 6px;
+  transform: translateY(50%);
+}
+
+.fader-scale span::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 4px;
+  height: 1px;
+  background: currentColor;
+}
+
+.fader-scale [data-zero] {
+  color: var(--text);
+}
+
+/* Too short for every level: the numbers would run into each other. */
+@container (max-height: 190px) {
+  .fader-scale .fader-mark-close {
+    display: none;
+  }
 }
 
 .channel-meter {
@@ -506,6 +520,10 @@
 }
 
 /* Input stage (mixing step 1): automation mode, then the trim under it. */
+.strip .knob {
+  --slider-colour: var(--track-colour, var(--text-muted));
+}
+
 .strip-input {
   display: grid;
   gap: 4px;
@@ -581,9 +599,8 @@
 }
 
 .effect-param input {
+  --slider-colour: var(--accent);
   width: 100%;
-  margin: 0;
-  accent-color: var(--accent);
 }
 
 .effect-param-name {

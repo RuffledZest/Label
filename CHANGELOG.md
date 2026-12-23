@@ -12,6 +12,9 @@
   record as automation in Touch, Latch and Write.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
+- **Controls of Label's own**: the mixer has rotary knobs for trim and pan and proper faders with a
+  dB scale, sliders fill in the track's colour (from the middle for pan and tuning), and lists open
+  in the same style as the menus.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
   were split. A held note the split had cut in two is whole again.
