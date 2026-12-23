@@ -95,7 +95,7 @@ dd {
 
 /* The mixer needs height for its faders more than the arrangement does while mixing. */
 .shell[data-mixer="true"] {
-  grid-template-rows: auto minmax(120px, 1fr) minmax(300px, 60vh) auto;
+  grid-template-rows: auto minmax(min(120px, 16vh), 1fr) minmax(min(27rem, 84vh - 74px), 60vh) auto;
 }
 
 /* The effects panel is as tall as its cards need, so the song keeps the rest. */
