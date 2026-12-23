@@ -47,6 +47,7 @@ export const window: Readonly<Record<string, string>> = {
   "Plucks and mallets": "撥弦・打楽器系",
   "Strings and winds": "弦楽器・管楽器",
   "Bells": "ベル",
+  "Drum kits": "ドラムキット",
   "Save New Version": "新しいバージョンを保存",
   "Save as Template…": "テンプレートとして保存…",
   "Import…": "読み込み…",

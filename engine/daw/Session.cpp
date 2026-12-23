@@ -31,6 +31,7 @@
 #include "daw/DrumFiles.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
+#include "dsp/DrumSounds.h"
 #include "daw/Ripple.h"
 #include "daw/Sections.h"
 #include "daw/Log.h"
@@ -617,7 +618,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
         "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam",
-        "plugin.setPad", "plugin.loadPads", "plugin.resetPad", "plugin.setSound", "plugin.loadSound",
+        "plugin.setKit", "plugin.setPad", "plugin.loadPads", "plugin.resetPad", "plugin.setSound", "plugin.loadSound",
     };
 
     const auto frozen = [this] (te::AudioTrack* t)
@@ -5666,6 +5667,26 @@ void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrac
 
 bool Session::padCommand (DrumSampler& drums, const juce::String& type, const juce::var& c, Reply reply)
 {
+    if (type == "plugin.setKit")
+    {
+        const auto kit = c["kit"].toString();
+        const auto& all = drums::kits();
+        const auto found = std::find_if (all.begin(), all.end(), [&] (const auto& k) { return kit == k.id; });
+
+        if (found == all.end())
+            reply (fail ("There's no such drum kit."));
+        else
+        {
+            if (kit != drums.kit())
+            {
+                beginEdit ("Change Drum Kit");
+                drums.setKit (kit, &project->getEdit().getUndoManager());
+            }
+            reply (ok());
+        }
+        return true;
+    }
+
     if (type != "plugin.setPad" && type != "plugin.loadPads" && type != "plugin.resetPad")
         return false;
 

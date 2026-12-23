@@ -5,6 +5,15 @@
   margin-bottom: 0.75rem;
 }
 
+.drum-kit-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
 .drum-kit-title {
   margin: 0 0 0.25rem;
   color: var(--text-muted);
@@ -111,6 +120,7 @@
 }
 
 .pad-head button,
+.drum-kit-choice select,
 .pad-row select {
   height: 24px;
   padding: 0 0.5rem;
@@ -154,6 +164,7 @@
 }
 
 .pad-head button:focus-visible,
+.drum-kit-choice select:focus-visible,
 .pad-row select:focus-visible,
 .pad-name:focus-visible {
   outline: 2px solid var(--accent);

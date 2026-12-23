@@ -81,6 +81,14 @@ export function DrumPads({ plugin, pads, trackId, onNotice }: {
 
   return (
     <div className="drum-kit" ref={root}>
+      {plugin.kit && (
+        <label className="drum-kit-choice" title={t("Which drums the pads play. Pads with a sound of yours keep it.")}>
+          <span>{t("Kit")}</span>
+          <select value={plugin.kit.id} onChange={(e) => send({ type: "plugin.setKit", id: plugin.id, kit: e.target.value }).then((r) => !r.ok && onNotice(r.error))}>
+            {plugin.kit.all.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+          </select>
+        </label>
+      )}
       <div className="drum-kit-columns">
         <div className="drum-pads" ref={grid} role="group" aria-label={t("Drum pads")} onKeyDown={onKeyDown}>
           {padRows(pads).map((p) => (

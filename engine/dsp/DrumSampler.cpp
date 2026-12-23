@@ -15,6 +15,7 @@ namespace
 
 const char* DrumSampler::xmlTypeName = "labelDrums";
 const juce::Identifier DrumSampler::padsProperty ("pads");
+const juce::Identifier DrumSampler::kitProperty ("kit");
 
 DrumSampler::DrumSampler (te::PluginCreationInfo info) : te::Plugin (info)
 {
@@ -54,6 +55,14 @@ void DrumSampler::setPads (const drums::Pads& pads, juce::UndoManager* um)
         state.setProperty (padsProperty, text, um);
 }
 
+void DrumSampler::setKit (const juce::String& id, juce::UndoManager* um)
+{
+    if (id.isEmpty())
+        state.removeProperty (kitProperty, um);
+    else
+        state.setProperty (kitProperty, id, um);
+}
+
 bool DrumSampler::isMissing (const drums::PadSettings& pad) const
 {
     return pad.file.isNotEmpty() && ! drums::fileOf (pad, bundle()).existsAsFile();
@@ -77,7 +86,7 @@ void DrumSampler::valueTreePropertyChanged (juce::ValueTree& tree, const juce::I
     if (tree == state && property == te::IDs::enabled)
         player.clear();
 
-    if (tree == state && property == padsProperty)
+    if (tree == state && (property == padsProperty || property == kitProperty))
         triggerAsyncUpdate(); // once for several changes in a row (a drag)
 }
 
@@ -141,6 +150,7 @@ void DrumSampler::makeKit (double newRate)
     auto kit = std::make_unique<drums::Kit>();
     std::map<juce::String, std::shared_ptr<const drums::Sample>> used;
     const auto settingsOfAll = pads();
+    const auto kitId = this->kit();
     readFiles (settingsOfAll, newRate);
     rings.fill (0.0);
 
@@ -155,15 +165,14 @@ void DrumSampler::makeKit (double newRate)
         pad.choke = settings.choke;
         pad.oneShot = ! settings.held;
 
-        // The standard sound, or the file. A missing file's pad is silent, and looked for again at
+        // The kit's own sound, or the file. A missing file's pad is silent, and looked for again at
         // the next change.
-        const auto key = settings.file.isEmpty() ? "standard " + juce::String (settings.note) : settings.file;
+        const auto own = drums::soundOn (kitId, settings.note);
+        const auto key = settings.file.isEmpty() ? "kit " + own : settings.file;
         if (const auto found = files.find (key); found != files.end())
             pad.sample = found->second;
         else if (settings.file.isEmpty())
-            for (const auto& s : drums::sounds())
-                if (s.note == settings.note)
-                    pad.sample = drums::atRate (drums::makeSound (s.id), drums::soundRate, newRate);
+            pad.sample = drums::atRate (drums::makeSound (own), drums::soundRate, newRate);
 
         if (pad.sample != nullptr)
         {
@@ -196,10 +205,11 @@ void DrumSampler::restorePluginStateFromValueTree (const juce::ValueTree& v)
 {
     te::copyPropertiesToCachedValues (v, levelValue, tuneValue);
 
-    if (v.hasProperty (padsProperty))
-        state.setProperty (padsProperty, v[padsProperty], getUndoManager());
-    else
-        state.removeProperty (padsProperty, getUndoManager());
+    for (const auto& property : { padsProperty, kitProperty })
+        if (v.hasProperty (property))
+            state.setProperty (property, v[property], getUndoManager());
+        else
+            state.removeProperty (property, getUndoManager());
 
     for (auto* p : getAutomatableParameters())
         p->updateFromAttachedValue();

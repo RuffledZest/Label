@@ -348,6 +348,8 @@ export type Command =
   /** A/B compare: the first switch makes B a copy of A, then each swaps them (one undo step each). */
   | { type: "plugin.compare"; id: Id }
   | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
+  /** The sounds of the pads that have none of their own: a kit's id, "" for the standard one. */
+  | { type: "plugin.setKit"; id: Id; kit: string }
   /** Changes how one of the drum sampler's pads plays (what is named; the rest stays), or its name. */
   | ({ type: "plugin.setPad"; id: Id; note: number; gesture?: Gesture } & Partial<Pick<DrumPad, "name" | "gain" | "pan" | "tune" | "decay" | "choke" | "held">>)
   /** Puts audio files (copied into the song) on a pad and those after it: paths, or (without) ones
@@ -748,6 +750,8 @@ export type PluginState = {
   params: PluginParam[];
   /** The drum sampler's pads, lowest note first; null for anything else. */
   pads?: DrumPad[] | null;
+  /** The drum sampler's kit, and those there are ("" is the standard one's id). */
+  kit?: { id: string; all: { id: string; name: string }[] } | null;
   /** The sampler's recording; null for anything else. */
   sound?: SamplerSound | null;
   /** A third-party plugin in a helper (mixing step 7): the parameters its automation lanes can

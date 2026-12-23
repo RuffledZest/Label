@@ -110,7 +110,9 @@ export const mixer: Readonly<Record<string, string>> = {
   "Loading…": "読み込み中…",
   "Choose an audio file for this pad; more than one fill the pads after it. They are copied into the song.":
     "このパッドの音声ファイルを選びます。複数選ぶと、続くパッドにも入ります。ファイルは曲にコピーされます。",
-  "Back to the standard kit's sound and settings": "標準キットの音と設定に戻す",
+  "Back to the kit's own sound and settings": "キット本来の音と設定に戻す",
+  "Kit": "キット",
+  "Which drums the pads play. Pads with a sound of yours keep it.": "パッドが鳴らすドラムの種類。自分の音を入れたパッドはそのままです。",
   "Level": "レベル",
   "Tune": "チューン",
   "Decay": "ディケイ",

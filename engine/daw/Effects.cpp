@@ -3,6 +3,7 @@
 #include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/DrumSounds.h"
 #include "dsp/Sampler.h"
 #include "dsp/Dynamics.h"
 #include "dsp/Modulation.h"
@@ -132,7 +133,14 @@ juce::var describe (te::Plugin& plugin)
 
 
     // The drum sampler's pads (dsp/DrumPads): "own" when a file of the user's is on it.
-    juce::var pads;
+    juce::var pads, kit;
+    if (auto* drums = dynamic_cast<DrumSampler*> (&plugin))
+    {
+        juce::Array<juce::var> all;
+        for (const auto& k : drums::kits())
+            all.add (object ({ { "id", k.id }, { "name", k.name } }));
+        kit = object ({ { "id", drums->kit() }, { "all", all } });
+    }
     if (auto* drums = dynamic_cast<DrumSampler*> (&plugin))
         for (const auto& p : drums->pads())
             pads.append (object ({ { "note", p.note },
@@ -187,6 +195,7 @@ juce::var describe (te::Plugin& plugin)
                      // Not on this computer (or it wouldn't start): a silent placeholder.
                      { "absent", external && externalPlugin->getAudioPluginInstance() == nullptr },
                      { "pads", pads }, // absent but for the drum sampler
+                     { "kit", kit },   // the same
                      { "sound", sound }, // absent but for the sampler
                      { "params", params } });
 }

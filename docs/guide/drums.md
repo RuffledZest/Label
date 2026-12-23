@@ -9,6 +9,19 @@ How to add a drum kit, put in a beat, which note plays which drum, and how the h
 - Double-click the track's lane to make a clip, and open it to put in a beat (below). A MIDI
   keyboard or musical typing plays the drums too.
 
+## Choose a kit
+
+**Kit** on the instrument's card (D) picks the drums the pads play. All kits have the same drums on
+the same notes, so a beat you have changes its sound and nothing else. Pads with a sound of yours
+keep it.
+
+- **Standard Kit**: a clean acoustic-style kit.
+- **Boom Kit**: electronic, with a long low kick, ringing hi-hats and round toms.
+- **Dance Kit**: a hard kick, bright hi-hats and a wide clap.
+- **Lo-Fi Kit**: the standard one, lower, duller and grainy, as an early sampler played it.
+
+The browser's Instruments has each as an instrument of its own too, under Drum kits.
+
 ## Put in a beat
 
 A drum clip opens on the step grid: a row for each drum, by name, and a cell for each step.
@@ -61,7 +74,7 @@ and choose it; the arrow keys move between them.
   sound; all the way right it plays as recorded. Double-click a slider to put it back.
 - **Stops with**: pads in the same group stop each other, as the hi-hats do.
 - **Stop when the note ends**: for loops and long sounds; off, a hit rings to its end.
-- Click the pad's name to change it. **Reset** brings back the standard kit's sound and settings.
+- Click the pad's name to change it. **Reset** brings back the kit's own sound and settings.
 - A sound longer than 30 seconds is cut there.
 
 ## How it plays
