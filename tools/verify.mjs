@@ -77,6 +77,7 @@ const map = [
   [/engine\/daw\/SongEnd|ui\/src\/arrange\/SongEnd/, ["song-end-test"]],
   [/engine\/daw\/ClipLoop|ui\/src\/arrange\/(repeats|Clip|notes)/, ["repeat-test", "pianoroll-test"]],
   [/engine\/daw\/ClipEdits|ui\/src\/arrange\/(Clip|ClipAudioTools|fades|peaks)/, ["edit-test", "fades-test", "selection-test", "arrange-done-test", "follow-tempo-test", "stretch-test", "warp-test"]],
+  [/engine\/daw\/ClipMove/, ["tempo-test", "ripple-test", "edit-test", "repeat-test"]],
   [/engine\/daw\/ClipTempo/, ["follow-tempo-test", "stretch-test", "fades-test", "tempo-test"]],
   [/engine\/daw\/ClipStretch/, ["stretch-test", "follow-tempo-test", "fades-test"]],
   [/engine\/daw\/(WarpMarkers|Transients)|ui\/src\/arrange\/(WarpMarkers|warp)|patches\/tracktion_engine\/000[67]/, ["warp-test", "stretch-test", "follow-tempo-test", "fades-test"]],
