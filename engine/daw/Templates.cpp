@@ -1,4 +1,5 @@
 #include "daw/Templates.h"
+#include "daw/TrackCopy.h"
 #include "daw/Freeze.h"
 #include "daw/Sidechain.h"
 
@@ -7,6 +8,7 @@
 #include "daw/DrumFiles.h"
 #include "daw/Takes.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 
 namespace label::templates
 {
@@ -124,18 +126,18 @@ namespace
         return clean.isEmpty() ? juce::File() : trackFolder().getChildFile (clean + ".xml");
     }
 
-    /** Where a track template keeps the files of its drum kits' pads: a folder for each kit. */
+    /** Where a track template keeps the files of its drum kits and samplers: a folder for each. */
     juce::File samplesFor (const juce::File& file, int kit)
     {
         return file.getSiblingFile (file.getFileNameWithoutExtension() + " samples" + (kit > 0 ? " " + juce::String (kit + 1) : juce::String()));
     }
 
-    /** The drum samplers among a track's plugins. */
-    juce::Array<juce::ValueTree> drumKits (const juce::ValueTree& track)
+    /** The drum samplers and samplers among a track's plugins: those with files of their own. */
+    juce::Array<juce::ValueTree> filePlayers (const juce::ValueTree& track)
     {
         juce::Array<juce::ValueTree> kits;
         for (const auto& child : track)
-            if (child.hasType (te::IDs::PLUGIN) && child[te::IDs::type].toString() == DrumSampler::xmlTypeName)
+            if (const auto type = child[te::IDs::type].toString(); child.hasType (te::IDs::PLUGIN) && (type == DrumSampler::xmlTypeName || type == Sampler::xmlTypeName))
                 kits.add (child);
         return kits;
     }
@@ -166,30 +168,7 @@ juce::Result saveTrack (te::AudioTrack& track, const juce::String& name, bool ov
     if (file.exists() && ! overwrite)
         return juce::Result::fail ("exists:A track template named " + file.getFileNameWithoutExtension() + " already exists.");
 
-    // Plugins write their current settings into their state first (4OSC through the base class,
-    // as ProjectFormat does: its own flush rewrites its modulation matrix every time).
-    for (auto* plugin : track.pluginList)
-    {
-        if (dynamic_cast<te::FourOscPlugin*> (plugin) != nullptr)
-            plugin->te::Plugin::flushPluginStateToValueTree();
-        else
-            plugin->flushPluginStateToValueTree();
-    }
-
-    auto copy = track.state.createCopy();
-
-    // Each plugin as the user set it: playback writes an automated parameter's value under the
-    // playhead into its state (a fade's end would save as silence). Volume and pan included.
-    for (auto* plugin : track.pluginList)
-    {
-        const auto saved = copy.getChildWithProperty (te::IDs::id, plugin->itemID.toVar());
-        if (saved.isValid() && saved.hasType (te::IDs::PLUGIN))
-        {
-            const auto index = copy.indexOf (saved);
-            copy.removeChild (index, nullptr);
-            copy.addChild (automation::stableStateOf (*plugin), index, nullptr);
-        }
-    }
+    auto copy = trackcopy::settledStateOf (track);
 
     // How the track was being played at the time, not its setup: a template saved while soloed
     // would silence the song every time it's added; one in Write mode would write over curves.
@@ -201,9 +180,9 @@ juce::Result saveTrack (te::AudioTrack& track, const juce::String& name, bool ov
     sidechain::stripKeys (copy); // they name tracks of this song
     freeze::stripFrom (copy);    // its file is this song's, and the template has no clips
 
-    // Its drum kits' own files go with it, in place of those of the template it replaces.
+    // Its drum kits' and samplers' own files go with it, in place of those of the template it replaces.
     std::vector<std::unique_ptr<drumfiles::SavedSamples>> samples;
-    for (const auto& state : drumKits (copy))
+    for (const auto& state : filePlayers (copy))
     {
         samples.push_back (std::make_unique<drumfiles::SavedSamples> (samplesFor (file, (int) samples.size())));
         if (auto result = samples.back()->collect (state, DrumSampler::bundleOf (track.edit)); result.failed())
@@ -236,7 +215,7 @@ te::AudioTrack* addTrack (te::Edit& edit, const juce::String& name, juce::String
         return nullptr;
     }
 
-    for (const auto& state : drumKits (tree))
+    for (const auto& state : filePlayers (tree))
         if (auto result = drumfiles::adopt (state, file.getParentDirectory(), DrumSampler::bundleOf (edit)); result.failed())
         {
             error = result.getErrorMessage();

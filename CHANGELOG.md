@@ -2,6 +2,15 @@
 
 ## Next release (not yet released)
 
+- **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has
+  cut, copy, duplicate, split, rename and delete, and an audio clip's tools too; empty space can
+  paste, or add a clip or marker, right where you clicked. The keyboard's menu key opens them too.
+- **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
+  sends and automation. It's in the track's right-click menu and the colour bar's.
+- **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
+- **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
+  were split. A held note the split had cut in two is whole again.
+- **Rename a clip**: right-click it → Rename.
 - **A drum kit**: + Track → Instrument: Drums (or Instruments in the browser) adds a track whose
   notes play sixteen drums: kick on C2 (note 36), snare on D2, hi-hats on F♯2, G♯2 and A♯2, then
   claps, toms and cymbals up to note 51, as on most drum machines and keyboards. Hits ring to their
@@ -14,6 +23,11 @@
   name, can stop with its note, and can share a group whose pads stop each other. The sounds are
   copied into the song, and travel with presets and track templates. The piano roll names each
   row after its drum.
+- **A sampler**: + Track → Instrument: Sampler, then drop any audio file on its card (D) and play it
+  from the keyboard, higher and lower. Choose the part that plays on its waveform, loop it under a
+  held note, set its root note, and shape it with attack, decay, sustain and release. The sound is
+  copied into the song, and travels with presets and track templates. Older versions of Label can't
+  play these tracks.
 - **A step grid for drums**: a drum track's clip opens with a row for each drum. Click a step on or
   off, drag along a row to fill or empty several, and drag a hit up or down for its loudness. Steps
   go from 1/4 to 1/32, with triplets. They are the clip's ordinary notes: the Notes tool beside it
@@ -21,6 +35,9 @@
 - **Changes made in a plugin's own window are autosaved**: turning a knob there, or drawing notes in
   a Label Vocal inside Label, now marks the song as edited and goes into crash recovery within a few
   seconds. Before, a crash lost them unless something else in the song had changed too.
+- **Tap the tempo** (T, or click BPM): tap in time with the music and the tempo at the playhead
+  follows once you stop.
+- **Recent songs** in the File menu: the last five opened or saved.
 - **Label in Japanese, first part**: Settings → Language switches the window to Japanese at once.
   The main window, the mixer, the editors, the browser, Settings, the keyboard shortcuts, the
   dialogs and the automation lanes are translated; the assistant and the messages about files are
@@ -36,10 +53,19 @@
   Desktop, Downloads and any you add), hear an audio file by choosing it, and drag it onto the
   song, or press Enter to add it at the playhead. Instruments and effects, Label's own and your
   plugins, are listed by maker with a search; drag an effect onto a track to add it there.
+- **Split without selecting**: S with no clip selected splits every clip under the playhead. Splitting
+  several clips is one undo step now.
+- **Tracks named after what's on them**: an audio track still called Audio 1 takes the name of the
+  first file put on it. A track you named keeps its name.
 - **The toolbars fit the window**: at its first size the window cut off the Save button, and
   narrower ones hid Import, Assistant and Mixer too. The transport bar now closes up, then shows
   those buttons as icons, down to the narrowest window. Tune All and Flatten Drift in the pitch
   view are no longer cut off either.
+- **The song's key in the piano roll**: choose it in the editor's bar (the pitch view uses the
+  same one). Rows outside the key are dark and its root is tinted. With Keep in key, new notes
+  land in it, and dragging or the arrow keys move notes along it, so a chord stays one of the key's.
+- **Other tracks' notes behind yours**: Other notes in the piano roll's bar shows what the song's
+  other clips play at the same time, in their tracks' colours. Drum kits are left out.
 - **Zooming the piano roll stays where you point**: Ctrl+scroll keeps the beat under the pointer in
   place. Recording from the top now restarts the loudness reading, as playing from the top does.
 - **Correct the pitch of a recording**: Edit Pitch… in an audio clip's menu finds the notes sung

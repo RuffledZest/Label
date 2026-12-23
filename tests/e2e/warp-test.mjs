@@ -155,9 +155,10 @@ try {
 
   // The keyboard: arrows nudge 10 ms, Delete removes.
   await app.evaluate(`document.querySelector(${JSON.stringify(handle(id))})?.focus(); true`);
+  const beforeNudge = (await markersOf(id))[0]?.at ?? 0; // the drag lands within a pixel of 1.5
   await key("ArrowLeft", "ArrowLeft", 37);
   await sleep(300);
-  check("Left arrow moves a focused marker 10 ms earlier", near((await markersOf(id))[0]?.at ?? 0, 1.49, 0.002), JSON.stringify(await markersOf(id)));
+  check("Left arrow moves a focused marker 10 ms earlier", near((await markersOf(id))[0]?.at ?? 0, beforeNudge - 0.01, 0.002), JSON.stringify(await markersOf(id)));
 
   // A second marker, then double-click the first's handle: it goes.
   r = await rectOf(`.clip[data-clip-id="${id}"]`);

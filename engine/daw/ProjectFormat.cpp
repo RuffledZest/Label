@@ -8,6 +8,7 @@
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 #include "daw/Ripple.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
@@ -71,6 +72,7 @@ namespace
         set (c, "length", position.getLength().inSeconds());
         set (c, "offset", position.getOffset().inSeconds());
         set (c, "gainDb", clip.getGainDB());
+        if (clip.isMuted()) set (c, "mute", true);
 
         // Only what differs from the defaults, so plain clips stay short.
         const auto fades = clipedits::fadesOf (clip);
@@ -118,6 +120,7 @@ namespace
         set (c, "start", position.getStart().inSeconds());
         set (c, "length", position.getLength().inSeconds());
         set (c, "offset", position.getOffset().inSeconds());
+        if (clip.isMuted()) set (c, "mute", true);
 
         // Notes are in beats from the clip start, so they follow tempo changes.
         juce::Array<juce::var> notes;
@@ -1063,6 +1066,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                             for (const auto& pad : drums->pads())
                                 if (pad.file.isNotEmpty() && ! drums::fileOf (pad, bundleDir).existsAsFile())
                                     warnings.add ("The sound of " + pad.name + " on " + t["name"].toString() + " is missing: " + pad.file);
+                        if (auto* sampler = dynamic_cast<Sampler*> (plugin.get()))
+                            if (const auto sound = sampler->sound(); sound.file.isNotEmpty() && ! sampler::fileOf (sound, bundleDir).existsAsFile())
+                                warnings.add ("The sound of the sampler on " + t["name"].toString() + " is missing: " + sound.file);
 
                         // Its key is set once every track exists (the saved state's id is stale).
                         // Removed rather than set to none: setSidechainSourceID ({}) writes "0"
@@ -1132,6 +1138,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         if (auto clip = track->insertMIDIClip (c["name"].toString(), { start, start + length }, nullptr))
                         {
                             clip->setOffset (offset);
+                            if (flag (c, "mute", false))
+                                clipedits::setMuted (*clip, true, nullptr);
 
                             if (auto* notes = c["notes"].getArray())
                             {
@@ -1201,6 +1209,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         playAsRecorded (*clip, { start, start + length }, offset);
                         clip->getSourceFileReference().setToFile (source, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
                         clip->setGainDB ((float) number (c, "gainDb", 0.0));
+                        if (flag (c, "mute", false))
+                            clipedits::setMuted (*clip, true, nullptr);
 
                         clipedits::Fades fades;
                         fades.in = number (c, "fadeIn", 0.0);

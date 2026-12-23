@@ -202,5 +202,40 @@ check("dragging the clip-end marker in the ruler lengthens the clip", Math.abs(s
 await key("Escape", "Escape", 27);
 await key("Escape", "Escape", 27);
 
+// ---- S cuts several clips as one undo step; with nothing selected, all under the playhead ------------
+await app.send({ type: "project.new", discardChanges: true });
+const drums = path.join(scratch, "media", "Drums.wav");
+const under = [];
+for (let i = 0; i < 3; i++) under.push((await app.send({ type: "track.add", kind: "instrument", preset: "keys" })).id);
+for (const id of under.slice(0, 2)) await app.send({ type: "clip.addMidi", trackId: id, start: 0, length: 8 });
+await app.send({ type: "clip.addMidi", trackId: under[2], start: 40, length: 8 });
+await sleep(400);
+const counts = async () => (await state()).tracks.map((t) => t.clips.length).join();
+s = await state();
+const box0 = await clipRect(s.tracks[0].clips[0].id);
+const ruler2 = await rectOf(".ruler");
+await click(ruler2.left + box0.width / 2, ruler2.top + ruler2.height / 2); // the playhead, inside the first two
+await key("Escape", "Escape", 27);
+await key("s", "KeyS", 83);
+check("S with nothing selected splits every clip under the playhead", (await selectedCount()) === 0 && (await counts()) === "2,2,1", await counts());
+await key("z", "KeyZ", 90, CTRL);
+check("one Ctrl+Z puts them all back", (await counts()) === "1,1,1", await counts());
+await click(box0.left + 20, box0.top + 40);
+await key("s", "KeyS", 83);
+check("with one selected, only that one", (await counts()) === "2,1,1", await counts());
+
+// ---- An audio track still named by the app takes its first file's name ----------------------------
+await app.send({ type: "project.new", discardChanges: true });
+const plain = await app.send({ type: "track.add", kind: "audio" });
+const named = await app.send({ type: "track.add", kind: "audio" });
+await app.send({ type: "track.rename", id: named.id, name: "Guitar" });
+await app.send({ type: "project.import", paths: [drums], trackId: plain.id, start: 0 });
+await app.send({ type: "project.import", paths: [drums], trackId: named.id, start: 0 });
+s = await state();
+check("an unnamed track takes its first file's name; one the user named keeps it", s.tracks.map((t) => t.name).join() === "Drums,Guitar", s.tracks.map((t) => t.name).join());
+await app.send({ type: "project.import", paths: [path.join(scratch, "media", "Chord.wav")], trackId: plain.id, start: 20 });
+check("a later file doesn't rename it", (await state()).tracks[0].name === "Drums");
+await app.send({ type: "project.new", discardChanges: true });
+
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();
