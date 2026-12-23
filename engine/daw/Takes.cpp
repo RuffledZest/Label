@@ -600,17 +600,23 @@ juce::String addRecording (te::AudioTrack& track, te::WaveAudioClip& recorded, j
 
     // Clips the recording overlaps become takes, playing where they did.
     std::stable_sort (clips.begin(), clips.end(), [] (auto* a, auto* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
-    std::vector<Take> existing;
+    std::vector<Take> existing, muted;
 
     for (auto* clip : clips)
     {
         const auto p = clip->getPosition();
         const auto quality = clipstretch::qualityOf (*clip);
-        existing.push_back ({ 0, clip->getName(), clip->getSourceFileReference().getFile(),
+        (clip->isMuted() ? muted : existing).push_back ({ 0, clip->getName(), clip->getSourceFileReference().getFile(),
                               p.getStart().inSeconds(), p.getEnd().inSeconds(), p.getOffset().inSeconds(), clip->getGainDB(),
                               juce::jlimit (clipstretch::minSpeed, clipstretch::maxSpeed, cliptempo::speedOf (*clip)), clipstretch::pitchOf (*clip),
                               quality == clipstretch::Quality::best ? juce::String() : clipstretch::nameOf (quality) });
     }
+
+    // A muted clip is kept as a take that doesn't play.
+    const auto comp = f.comp;
+    (void) addTakes (f, std::move (muted));
+    f.comp = comp;
+    normalise (f);
 
     (void) addTakes (f, std::move (existing));
     (void) addTakes (f, std::move (fresh));

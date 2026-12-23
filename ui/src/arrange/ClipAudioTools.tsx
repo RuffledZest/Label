@@ -16,6 +16,8 @@ const CURVES: { value: FadeCurve; label: string }[] = [
 ];
 
 type Props = {
+  /** Filled with the clip's menu items, for its right-click menu. */
+  toolsRef?: React.RefObject<MenuItem[]>;
   clip: AudioClipState;
   /** The clip's drawn width in pixels (it follows a trim preview). */
   width: number;
@@ -34,7 +36,7 @@ type Props = {
  *   Warp Markers, Pitch and Speed, reset gain, remove fades. A badge shows the clip's own tempo when it follows the
  *   tempo, else its speed when it isn't 100%, and its pitch change.
  */
-export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onEditPitch }: Props) {
+export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onEditPitch, toolsRef }: Props) {
   const [fadePreview, setFadePreview] = useState<{ edge: "in" | "out"; seconds: number } | null>(null);
   const [gainPreview, setGainPreview] = useState<number | null>(null);
   const [typing, setTyping] = useState(false);
@@ -139,7 +141,7 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
     );
   };
 
-  const items: MenuItem[] = [
+  const curves: MenuItem[] = [
     ...CURVES.map((c) => ({
       label: t("Fade in: {curve}", { curve: t(c.label) }),
       checked: clip.fadeInCurve === c.value,
@@ -151,7 +153,8 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
       checked: clip.fadeOutCurve === c.value,
       onSelect: () => void setFades({ fadeOutCurve: c.value }, "Fade Curve"),
     })),
-    { separator: true as const },
+  ];
+  const tools: MenuItem[] = [
     {
       label: t("Normalize"),
       onSelect: () =>
@@ -181,6 +184,8 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
       onSelect: () => void setFades({ fadeIn: 0, fadeOut: 0 }, "Remove Fades"),
     },
   ];
+  // The clip's right-click menu has these too (the fades' curves stay in the ▾ menu).
+  if (toolsRef) toolsRef.current = tools;
 
   return (
     <>
@@ -265,7 +270,7 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
             {formatDb(gainDb)}
           </span>
         )}
-        <Menu label={t("Clip {name} options", { name: clip.name })} items={items} buttonClassName="clip-menu-button" buttonContent={<span aria-hidden="true">▾</span>} />
+        <Menu label={t("Clip {name} options", { name: clip.name })} items={[...curves, { separator: true }, ...tools]} buttonClassName="clip-menu-button" buttonContent={<span aria-hidden="true">▾</span>} />
       </span>
       {badge(clip)}
       {askingTempo && <ClipTempoDialog clip={clip} onClose={() => setAskingTempo(false)} onNotice={onNotice} />}

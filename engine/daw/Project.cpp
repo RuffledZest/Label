@@ -9,6 +9,7 @@
 #include "daw/Log.h"
 #include "daw/PlainAudio.h"
 #include "daw/ClipTempo.h"
+#include "daw/Instruments.h"
 
 namespace label
 {
@@ -358,6 +359,14 @@ juce::Colour Project::nextTrackColour() const
     return juce::Colour ((juce::uint32) (0xff000000u | (juce::uint32) hex.substring (1).getHexValue32()));
 }
 
+/** Whether the track is still as + Track made it: audio, empty, and named "Audio 3" by the app. */
+static bool isUnnamedAndEmpty (te::AudioTrack& track)
+{
+    const auto name = track.getName();
+    return instruments::kindOf (track) == "audio" && track.getClips().isEmpty() && takes::foldersOf (track).empty()
+        && name.startsWith ("Audio ") && name.length() > 6 && name.substring (6).containsOnly ("0123456789");
+}
+
 juce::Array<te::WaveAudioClip*> Project::importAudio (const juce::Array<juce::File>& files,
                                                       te::AudioTrack* targetTrack,
                                                       tracktion::TimePosition start,
@@ -409,6 +418,7 @@ juce::Array<te::WaveAudioClip*> Project::placeImport (const std::vector<Prepared
                                                       tracktion::TimePosition start, juce::StringArray& errors)
 {
     juce::Array<te::WaveAudioClip*> created;
+    const bool nameTrack = targetTrack != nullptr && isUnnamedAndEmpty (*targetTrack);
 
     for (const auto& item : prepared)
     {
@@ -446,6 +456,8 @@ juce::Array<te::WaveAudioClip*> Project::placeImport (const std::vector<Prepared
             clip->getSourceFileReference().setToFile (source, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
             // A loop from a library (its file says its tempo) follows the song's tempo.
             cliptempo::followIfLoop (*clip);
+            if (nameTrack && created.isEmpty())
+                track->setName (file.getFileNameWithoutExtension());
             created.add (clip.get());
         }
         else

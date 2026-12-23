@@ -4,7 +4,8 @@ import { t } from "../i18n/i18n";
 import type { AudioClipState, ProjectState } from "../bridge/protocol";
 import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import "../pianoroll/pianoroll.css";
-import { CHROMATIC, curveRuns, scaleOfKey, draggedShift, driftsOf, editsFor, fittingZoom, inScale, KEY_NAMES, noteBars, pitchName, pitchRange, SCALE_KINDS, shiftsOf, tunedShift, ZOOMS, type FoundPitch, type PitchEdit, type Scale } from "./pitch";
+import { KeyPicker } from "./KeyPicker";
+import { curveRuns, scaleOfKey, draggedShift, driftsOf, editsFor, fittingZoom, inScale, KEY_NAMES, noteBars, pitchName, pitchRange, shiftsOf, tunedShift, ZOOMS, type FoundPitch, type PitchEdit } from "./pitch";
 import "./pitch.css";
 
 type Props = {
@@ -65,10 +66,6 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
   const [zoom, setZoom] = useState(6);
   const scale = scaleOfKey(songKey);
   const [amount, setAmountState] = useState(amountChoice);
-  const setScale = (next: Scale) =>
-    void send(next.steps.length === 12 ? { type: "song.setKey", scale: "Chromatic" } : { type: "song.setKey", root: next.root, scale: next.name }).then(
-      (r) => !r.ok && onNotice(r.error),
-    );
   const setAmount = (next: number) => setAmountState((amountChoice = next));
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -210,38 +207,7 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
         <span className="pitch-status" role="status" data-error={!!error || clip.pitchFailed}>
           {status}
         </span>
-        <select
-          className="pitch-select"
-          aria-label={t("Key")}
-          title={t("The key notes are tuned to")}
-          value={scale.steps.length === 12 ? "" : String(scale.root)}
-          disabled={scale.steps.length === 12}
-          onChange={(e) => setScale({ ...scale, root: Number(e.target.value) })}
-        >
-          {scale.steps.length === 12 && <option value="">–</option>}
-          {KEY_NAMES.map((name, root) => (
-            <option key={root} value={root}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <select
-          className="pitch-select"
-          aria-label={t("Scale")}
-          title={t("Tune to every semitone (Chromatic), or to a scale's notes")}
-          value={scale.name}
-          onChange={(e) => {
-            const kind = SCALE_KINDS.find((k) => k.name === e.target.value);
-            setScale(kind ? { name: kind.name, root: scale.steps.length === 12 ? 0 : scale.root, steps: kind.steps } : CHROMATIC);
-          }}
-        >
-          <option value="Chromatic">{t("Chromatic")}</option>
-          {SCALE_KINDS.map((k) => (
-            <option key={k.name} value={k.name}>
-              {t(k.name)}
-            </option>
-          ))}
-        </select>
+        <KeyPicker scale={scale} keyTitle={t("The key notes are tuned to")} scaleTitle={t("Tune to every semitone (Chromatic), or to a scale's notes")} onNotice={onNotice} />
         <select className="pitch-select" aria-label={t("Tuning amount")} title={t("How far Tune All moves each note toward its note, and how much Flatten Drift (and F) flattens")} value={amount} onChange={(e) => setAmount(Number(e.target.value))}>
           {AMOUNTS.map((a) => (
             <option key={a} value={a}>

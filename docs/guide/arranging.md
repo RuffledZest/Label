@@ -35,6 +35,17 @@ it in one step.
 - Drag a track's header up or down to move it (a line shows where it lands; **Esc** cancels), or
   press **Alt+↑** and **Alt+↓** on its name.
 - Click the colour bar on a track's left edge to pick one of eight colours, or to move the track.
+- Right-click a track, a clip or the empty space on a track for what can be done with it. Paste
+  Here and Add Marker Here work where you clicked (on the grid; hold Alt for exactly there), and Add
+  MIDI Clip Here fills the bar you clicked in.
+- **Duplicate Track** (right-click the track, or its colour bar) adds a copy right below it, with
+  its clips, takes, instrument, effects, sends and automation. A frozen track's copy isn't frozen,
+  and you choose a recording input for it yourself. Folders and buses can't be duplicated yet.
+- Rename a clip with a right-click → **Rename**.
+- **Mute** a clip with 0 (again to unmute). It stays in place, silent, in exports too.
+- **Join Clips** (Ctrl+J) makes one clip of several on a track. MIDI and vocal clips can have space
+  between them; audio clips join when they are pieces of one recording that follow each other, with
+  the same settings. To make one file of anything else, use **Bounce in Place**.
 
 The mixer and the saved song follow the new order, and each change is one undo step.
 
@@ -73,6 +84,8 @@ Songs with folders need this version of Label to open.
   cutting it moves what comes after it on that track; pasting and duplicating go in as inserts,
   pushing what comes after later. Other tracks stay put, it's all one undo step, and the switch is
   saved with the song.
+- **S** splits the selected clips at the playhead. With nothing selected it splits every clip there,
+  on all tracks but frozen ones. It is one undo step either way.
 - **←** and **→** nudge the selected clips a grid step (Alt: 10 ms).
 - **Ctrl+Alt+drag** a clip (not a take folder) to slide its content inside it without moving the
   clip.
@@ -99,3 +112,16 @@ and punch recording act.
 - Click it to turn looping on or off.
 - Double-click it, press **Delete** with it selected, or click the **×** that shows when you hover
   a range wide enough for it, to remove it. Making, moving, resizing and removing a range are undo steps.
+
+## Writing notes to fit the song
+
+In the piano roll's bar (double-click a MIDI clip):
+
+- The two lists set the song's **key**: a root and a scale (Chromatic: no key). Rows outside it are
+  dark and the root's rows are tinted. It is the same key the pitch view of an audio clip tunes to,
+  and it is saved with the song.
+- **Keep in key** puts new notes on the key's nearest note, and moves notes along the key when you
+  drag them or press the up and down arrows: C E G becomes D F A. Shift with an arrow still moves a
+  whole octave. Notes already outside the key stay until you move them.
+- **Other notes** shows what the other clips play at the same time, faintly and in their tracks'
+  colours, so a melody can follow the chords. Drum kits are left out.

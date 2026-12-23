@@ -78,6 +78,14 @@ void setFades (te::AudioClipBase& clip, Fades f, juce::UndoManager* um)
     setIfDifferent (state, te::IDs::fadeOutType, (int) f.outCurve, um);
 }
 
+void setMuted (te::Clip& clip, bool muted, juce::UndoManager* um)
+{
+    if (muted)
+        clip.state.setProperty (te::IDs::mute, true, um);
+    else
+        clip.state.removeProperty (te::IDs::mute, um);
+}
+
 void afterSplit (te::AudioClipBase& left, te::AudioClipBase& right, juce::UndoManager* um)
 {
     // The right part is a copy of the whole clip: it starts at the cut.
@@ -96,7 +104,10 @@ void sync (te::AudioClipBase& clip, Behaviour behaviour)
     // Derived, not the user's edit: no undo, so undoing a fade change doesn't need two steps.
     setIfDifferent (clip.state, te::IDs::fadeIn, juce::jmax (user.in, edge), nullptr);
     setIfDifferent (clip.state, te::IDs::fadeOut, juce::jmax (user.out, edge), nullptr);
-    setIfDifferent (clip.state, te::IDs::autoCrossfade, behaviour.autoCrossfade, nullptr);
+    // A muted clip fades nothing: its neighbour plays on at full level.
+    const auto silent = [&clip] (te::AudioClipBase::ClipDirection side) { auto* c = clip.getOverlappingClip (side); return c != nullptr && c->isMuted(); };
+    const auto crossfade = behaviour.autoCrossfade && ! silent (te::AudioClipBase::ClipDirection::previous) && ! silent (te::AudioClipBase::ClipDirection::next);
+    setIfDifferent (clip.state, te::IDs::autoCrossfade, crossfade, nullptr);
 }
 
 std::optional<double> peakDb (te::WaveAudioClip& clip)

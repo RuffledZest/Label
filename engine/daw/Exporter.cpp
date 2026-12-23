@@ -4,28 +4,34 @@
 #include "daw/Markers.h"
 #include "daw/Sends.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 
 namespace label
 {
 
 namespace
 {
-    /** When the last drum hit has rung out, in seconds. */
-    double drumsRingUntil (te::Edit& edit)
+    /** When the last drum hit or sampler note has rung out, in seconds. */
+    double hitsRingUntil (te::Edit& edit)
     {
         double until = 0;
 
         for (auto* track : te::getAudioTracks (edit))
             for (auto* plugin : track->pluginList)
-                if (auto* drums = dynamic_cast<DrumSampler*> (plugin); drums != nullptr && drums->isEnabled())
+            {
+                auto* drums = dynamic_cast<DrumSampler*> (plugin);
+                auto* sampler = dynamic_cast<Sampler*> (plugin);
+                if (plugin->isEnabled() && (drums != nullptr || sampler != nullptr))
                     for (auto* clip : track->getClips())
                         if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
                             for (auto* note : midi->getSequenceLooped().getNotes())
                             {
                                 const auto at = note->getEditStartTime (*midi);
+                                const auto held = (juce::jmin (note->getEditEndTime (*midi), midi->getEditTimeRange().getEnd()) - at).inSeconds();
                                 if (midi->getEditTimeRange().contains (at))
-                                    until = juce::jmax (until, at.inSeconds() + drums->ringSeconds (note->getNoteNumber()));
+                                    until = juce::jmax (until, at.inSeconds() + (drums != nullptr ? drums->ringSeconds (note->getNoteNumber()) : sampler->ringSeconds (note->getNoteNumber(), held)));
                             }
+            }
 
         return until;
     }
@@ -38,7 +44,7 @@ namespace
             return *s.endSeconds;
 
         const auto length = edit.getLength().inSeconds();
-        return length + (s.tailSeconds > 0 ? juce::jmax (s.tailSeconds, drumsRingUntil (edit) - length) : 0.0);
+        return length + (s.tailSeconds > 0 ? juce::jmax (s.tailSeconds, hitsRingUntil (edit) - length) : 0.0);
     }
 
     constexpr double shortestPart = 0.05;
