@@ -13,7 +13,7 @@ import { execSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { debugEnv, port, refreshCheckFile, useHook, hookPort } from "./cdp.mjs";
+import { connect, debugEnv, port, refreshCheckFile, useHook, hookPort } from "./cdp.mjs";
 import { defaultApp, isRunning, kill as killApp, recoveryFolder, unitTestsFor } from "./platform.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -130,12 +130,12 @@ function run(suite) {
   const [script, ...extra] = Array.isArray(suite) ? suite : [suite];
   if (isDone(script)) {
     output.push(fs.readFileSync(doneFile(script), "utf8"));
-    return;
+    return true;
   }
   pauseIfAsked();
   if (noMic && usesMic.has(script)) {
     console.log(`\n── ${script}\nSKIP  uses the microphone (--no-mic)`);
-    return;
+    return true;
   }
   if (stateDir) fs.writeFileSync(path.join(stateDir, "current.txt"), script);
   fs.rmSync(refreshCheckFile, { force: true });
@@ -196,14 +196,44 @@ async function relaunch() {
   await launch();
 }
 
+/** Loads Label's page again, so a suite starts with a fresh window: the zoom, open panels and the
+    selection live in the page, and one suite's zoom put the next one's buttons off the screen.
+    The song and the settings are the engine's and stay. False if the page didn't come back. */
+async function freshPage() {
+  if (useHook) return true; // no DevTools to load it with
+  try {
+    let app = await connect();
+    await app.evaluate("window.__beforeReload = true");
+    await app.call("Page.reload");
+    app.close();
+    for (const end = Date.now() + 30000; Date.now() < end; await sleep(200)) {
+      app = await connect(); // waits until the page answers a command
+      const old = await app.evaluate("!!window.__beforeReload").catch(() => true);
+      app.close();
+      if (!old) return true;
+    }
+  } catch (e) {
+    console.log(`(Label's page couldn't be loaded again: ${e.message})`);
+  }
+  return false;
+}
+
 if (shared.some((s) => !isDone(name(s)))) {
   pauseIfAsked();
   kill();
   await sleep(1000);
   await launch();
 }
-for (const suite of shared)
-  if (!run(suite)) await relaunch();
+let first = true;
+for (const suite of shared) {
+  const skipped = isDone(name(suite)) || (noMic && usesMic.has(name(suite)));
+  if (!first && !skipped && !(await freshPage())) await relaunch();
+  if (!skipped) first = false;
+  if (!run(suite)) {
+    await relaunch();
+    first = true;
+  }
+}
 kill();
 await sleep(1000);
 for (const suite of ownApp) {

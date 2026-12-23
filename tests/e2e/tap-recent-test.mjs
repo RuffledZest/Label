@@ -69,9 +69,10 @@ await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: tap.left + t
 await sleep(150);
 await shot(app, "tap-hover");
 check("BPM turns into Tap under the pointer without moving anything", JSON.stringify(await box(".tempo-group")) === barBefore);
+// About 95 BPM: well away from the song's own 120, which would look like no change.
 for (let i = 0; i < 4; i++) {
   await press(tap.left + tap.width / 2, tap.top + tap.height / 2);
-  await sleep(480);
+  await sleep(600);
 }
 check("clicking BPM taps too", await waitFor(async () => (await state()).bpm !== 120), String((await state()).bpm));
 check("...and doesn't take the focus", await app.evaluate(`document.activeElement === document.body`));
@@ -83,7 +84,7 @@ await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "Key
 await app.call("Input.insertText", { text: "90" });
 for (let i = 0; i < 4; i++) {
   await press(tap.left + tap.width / 2, tap.top + tap.height / 2);
-  await sleep(480);
+  await sleep(600);
 }
 await waitFor(async () => (await state()).bpm !== 120);
 await app.evaluate(`document.activeElement?.blur()`);
