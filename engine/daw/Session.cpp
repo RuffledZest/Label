@@ -1860,6 +1860,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    if (type == "project.exportTags")
+        return reply (ok ({ { "title", project->isUntitled() ? juce::String() : project->getName() },
+                            { "artist", daw.getSettings().getValue ("exportArtist") } }));
+
     if (type == "project.export")
     {
         if (exporter.isBusy())
@@ -1903,6 +1907,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
             if (settings.onlyTracks.empty())
                 return reply (fail ("Choose at least one track that has clips and isn't muted."));
+        }
+
+        // The artist is remembered for the next song (with the app, not the song).
+        if (const auto& tags = c["tags"]; tags.isObject())
+        {
+            settings.tags = { tags["title"].toString().trim(), tags["artist"].toString().trim(), tags["album"].toString().trim() };
+            daw.getSettings().setValue ("exportArtist", settings.tags.artist);
         }
 
         // Stems keep the mix's levels: normalised one by one they wouldn't add up to the song.

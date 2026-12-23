@@ -52,6 +52,11 @@ export const dialogs: Readonly<Record<string, string>> = {
   "Sections (place markers first)": "セクション（先にマーカーを置いてください）",
   "The full mix, cut exactly at the markers and numbered in order. The last one runs to the end of the song. They go in a new folder.":
     "ミックス全体をマーカーの位置で正確に分け、順に番号を付けます。最後のファイルは曲の終わりまでです。新しいフォルダーに保存されます。",
+  "Title": "タイトル",
+  "Artist": "アーティスト",
+  "Album": "アルバム",
+  "Title and artist": "タイトルとアーティスト",
+  "Written in the file, for music players to show.": "ファイルに書き込まれ、音楽プレーヤーで表示されます。",
   "Every track": "すべてのトラック",
   "{count} of {all} tracks": "{all}トラック中{count}トラック",
   "Tracks to export": "書き出すトラック",

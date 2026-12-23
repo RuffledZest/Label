@@ -1,5 +1,6 @@
 #include "TestHelpers.h"
 #include "daw/Exporter.h"
+#include "daw/FlacTags.h"
 #include "daw/Project.h"
 #include "daw/Effects.h"
 #include "daw/Instruments.h"
@@ -395,4 +396,78 @@ TEST_CASE ("sections: a file from each marker to the next, numbered; stems of th
     exportAndWait (exporter, edit, one, temp.dir.getChildFile ("Stems"));
     REQUIRE (exporter.files().size() == 1);
     CHECK (exporter.files()[0].name == te::getAudioTracks (edit)[1]->getName());
+}
+
+TEST_CASE ("exported files carry the title, artist and album, FLAC too")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Low.wav"), 2.0, 220.0, 0.5f) }, nullptr, tracktion::TimePosition(), errors).size() == 1);
+
+    const auto album = juce::String::fromUTF8 ("\xe3\x81\x95\xe3\x81\x8f\xe3\x82\x89"); // さくら
+    Exporter exporter;
+    Exporter::Settings s;
+    s.tags = { "Dawn", "The Band", album };
+
+    s.format = "flac";
+    const auto flac = exportAndWait (exporter, edit, s, temp.dir.getChildFile ("a.flac"));
+    const auto tags = flactags::read (flac);
+    CHECK (tags["TITLE"] == "Dawn");
+    CHECK (tags["ARTIST"] == "The Band");
+    CHECK (tags["ALBUM"] == album);
+
+    // The sound is as without them.
+    auto plain = s;
+    plain.tags = {};
+    plain.bitDepth = s.bitDepth = 24;
+    const auto untagged = exportAndWait (exporter, edit, plain, temp.dir.getChildFile ("b.flac"));
+    CHECK (flactags::read (untagged)["TITLE"].isEmpty());
+    const auto withTags = readAudio (flac), without = readAudio (untagged);
+    CHECK (withTags.getNumSamples() == without.getNumSamples());
+    CHECK (withTags.getMagnitude (0, 0, 40000) == doctest::Approx (without.getMagnitude (0, 0, 40000)).epsilon (0.001));
+
+    // Written again they replace, and a file that isn't FLAC is left alone.
+    juce::StringPairArray other;
+    other.set ("TITLE", "Dusk");
+    CHECK (flactags::write (flac, other));
+    CHECK (flactags::read (flac).size() == 1);
+    CHECK (flactags::read (flac)["TITLE"] == "Dusk");
+    CHECK (readAudio (flac).getNumSamples() == without.getNumSamples());
+    const auto text = temp.dir.getChildFile ("not.flac");
+    REQUIRE (text.replaceWithText ("hello"));
+    CHECK_FALSE (flactags::write (text, other));
+    CHECK (text.loadFileAsString() == "hello");
+
+    // A FLAC whose block says it is longer than the file.
+    juce::MemoryBlock cut ("fLaC\x84\xff\xff\xff....", 12);
+    REQUIRE (text.replaceWithData (cut.getData(), cut.getSize()));
+    CHECK_FALSE (flactags::write (text, other));
+
+    const auto holds = [] (const juce::File& f, const char* what)
+    {
+        juce::MemoryBlock bytes;
+        f.loadFileAsData (bytes);
+        return std::string_view ((const char*) bytes.getData(), bytes.getSize()).find (what) != std::string_view::npos;
+    };
+    s.format = "wav";
+    const auto wav = exportAndWait (exporter, edit, s, temp.dir.getChildFile ("c.wav"));
+    CHECK (holds (wav, "INAM"));
+    CHECK (holds (wav, "Dawn"));
+    CHECK (holds (wav, "The Band"));
+    s.format = "mp3";
+    const auto mp3 = exportAndWait (exporter, edit, s, temp.dir.getChildFile ("d.mp3"));
+    CHECK (holds (mp3, "TIT2"));
+    CHECK (holds (mp3, "Dawn"));
+
+    // Sections: the song's name and theirs, numbered.
+    s.format = "flac";
+    s.parts = { { "Verse", { 0.0, 1.0 } }, { "Chorus", { 1.0, 2.0 } } };
+    exportAndWait (exporter, edit, s, temp.dir.getChildFile ("Sections"));
+    REQUIRE (exporter.files().size() == 2);
+    const auto second = flactags::read (exporter.files()[1].file);
+    CHECK (second["TITLE"] == "Dawn - Chorus");
+    CHECK (second["TRACKNUMBER"] == "2");
+    CHECK (second["ARTIST"] == "The Band");
 }
