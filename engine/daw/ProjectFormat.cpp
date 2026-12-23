@@ -71,6 +71,7 @@ namespace
         set (c, "length", position.getLength().inSeconds());
         set (c, "offset", position.getOffset().inSeconds());
         set (c, "gainDb", clip.getGainDB());
+        if (clip.isMuted()) set (c, "mute", true);
 
         // Only what differs from the defaults, so plain clips stay short.
         const auto fades = clipedits::fadesOf (clip);
@@ -118,6 +119,7 @@ namespace
         set (c, "start", position.getStart().inSeconds());
         set (c, "length", position.getLength().inSeconds());
         set (c, "offset", position.getOffset().inSeconds());
+        if (clip.isMuted()) set (c, "mute", true);
 
         // Notes are in beats from the clip start, so they follow tempo changes.
         juce::Array<juce::var> notes;
@@ -1132,6 +1134,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         if (auto clip = track->insertMIDIClip (c["name"].toString(), { start, start + length }, nullptr))
                         {
                             clip->setOffset (offset);
+                            if (flag (c, "mute", false))
+                                clipedits::setMuted (*clip, true, nullptr);
 
                             if (auto* notes = c["notes"].getArray())
                             {
@@ -1201,6 +1205,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         playAsRecorded (*clip, { start, start + length }, offset);
                         clip->getSourceFileReference().setToFile (source, te::SourceFileReference::PathStyle::alwaysAbsolute, false);
                         clip->setGainDB ((float) number (c, "gainDb", 0.0));
+                        if (flag (c, "mute", false))
+                            clipedits::setMuted (*clip, true, nullptr);
 
                         clipedits::Fades fades;
                         fades.in = number (c, "fadeIn", 0.0);

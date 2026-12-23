@@ -14,6 +14,7 @@
 #include "daw/Browser.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
+#include "daw/ClipJoin.h"
 #include "daw/ClipStretch.h"
 #include "daw/TempoDetection.h"
 #include "daw/Transients.h"
@@ -592,7 +593,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
         "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.paste", "clip.cut",
-        "clip.delete", "clip.duplicate",
+        "clip.delete", "clip.duplicate", "clip.setMuted", "clip.join",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
         "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam",
@@ -4047,6 +4048,33 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
     }
 
+    if (type == "clip.setMuted" || type == "clip.join")
+    {
+        const auto clips = clipsIn (c);
+
+        if (! foldersIn (c).isEmpty())
+            return reply (fail (type == "clip.join" ? "Take folders can't be joined. Flatten them first (in the Takes editor)."
+                                                    : "Take folders can't be muted. Mute the track, or choose no take in the Takes editor."));
+        if (clips.isEmpty())
+            return reply (fail ("That clip no longer exists."));
+
+        if (type == "clip.setMuted")
+        {
+            const auto on = (bool) c["on"];
+            beginEdit (juce::String (on ? "Mute Clip" : "Unmute Clip") + (clips.size() > 1 ? "s" : ""));
+            for (auto* clip : clips)
+                clipedits::setMuted (*clip, on, &undo());
+            return reply (ok());
+        }
+
+        if (const auto problem = clipjoin::problemWith (clips); problem.isNotEmpty())
+            return reply (fail (problem)); // before the undo step: a refused join leaves none
+
+        beginEdit ("Join Clips");
+        auto* joined = clipjoin::join (clips, &undo());
+        return reply (joined != nullptr ? ok ({ { "id", idOf (*joined) } }) : fail ("Couldn't join the clips."));
+    }
+
     if (type == "clip.rename")
     {
         const auto name = c["name"].toString().trim().substring (0, 100);
@@ -6106,6 +6134,7 @@ juce::var Session::describeTrack (te::Track& listed)
                                          { "start", pos.getStart().inSeconds() },
                                          { "length", pos.getLength().inSeconds() },
                                          { "offset", pos.getOffset().inSeconds() },
+                                         { "muted", midi->isMuted() },
                                          { "notes", notes } });
 
             // Controller lanes (CCs, pitch bend), when the clip has any.
@@ -6173,6 +6202,7 @@ juce::var Session::describeTrack (te::Track& listed)
                              { "offset", pos.getOffset().inSeconds() },
                              { "sourceLength", wave->getSourceLength().inSeconds() },
                              { "gainDb", wave->getGainDB() },
+                             { "muted", wave->isMuted() },
                              { "fadeIn", fades.in },
                              { "fadeOut", fades.out },
                              { "fadeInCurve", clipedits::nameOf (fades.inCurve) },

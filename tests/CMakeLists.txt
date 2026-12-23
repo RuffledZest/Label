@@ -49,6 +49,7 @@ target_sources(LabelTests PRIVATE
     unit/SongKeyTests.cpp
     unit/ChannelTests.cpp
     unit/ClipEditsTests.cpp
+    unit/ClipJoinTests.cpp
     unit/RenderJobTests.cpp
     unit/ControllersTests.cpp
     unit/MidiTakesTests.cpp

@@ -42,6 +42,10 @@ it in one step.
   its clips, takes, instrument, effects, sends and automation. A frozen track's copy isn't frozen,
   and you choose a recording input for it yourself. Folders and buses can't be duplicated yet.
 - Rename a clip with a right-click → **Rename**.
+- **Mute** a clip with 0 (again to unmute). It stays in place, silent, in exports too.
+- **Join Clips** (Ctrl+J) makes one clip of several on a track. MIDI and vocal clips can have space
+  between them; audio clips join when they are pieces of one recording that follow each other, with
+  the same settings. To make one file of anything else, use **Bounce in Place**.
 
 The mixer and the saved song follow the new order, and each change is one undo step.
 

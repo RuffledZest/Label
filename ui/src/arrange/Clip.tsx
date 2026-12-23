@@ -92,7 +92,7 @@ export function Clip(props: Props) {
       ? t("Take folder {name}, {count} takes (double-click to comp)", { name: clip.name, count: clip.takes.length })
       : clip.kind === "midi" && clip.takes
         ? t("Clip {name}, take {take} of {count}", { name: clip.name, take: clip.takes.current + 1, count: clip.takes.count })
-        : t("Clip {name}", { name: clip.name });
+        : t(clip.muted ? "Clip {name}, muted" : "Clip {name}", { name: clip.name });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // MIDI clips have no audio file: no waveform, no source-length limit, never "missing".
   const audio = clip.kind === "audio" ? clip : null;
@@ -296,6 +296,7 @@ export function Clip(props: Props) {
       data-clip-id={clip.id}
       data-selected={selected}
       data-missing={sourced?.missing ?? false}
+      data-muted={!!clip.muted}
       data-kind={clip.kind}
       data-dragging={preview !== null}
       data-narrow={width <= EDGE_PX * 4}

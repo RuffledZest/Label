@@ -103,6 +103,20 @@ export function useActions(deps: Deps) {
         if (reply.ok) d().setSelection(reply.ids);
         d().report(reply);
       },
+      /** Unmutes when every selected clip is muted, else mutes them all. */
+      muteClips: () => {
+        const ids = selected();
+        if (!ids) return;
+        const clips = d().project?.tracks.flatMap((t) => t.clips).filter((c) => ids.ids.includes(c.id)) ?? [];
+        run({ type: "clip.setMuted", ...ids, on: !clips.every((c) => c.muted) });
+      },
+      joinClips: async () => {
+        const ids = selected();
+        if (!ids) return;
+        const reply = await send({ type: "clip.join", ...ids });
+        if (reply.ok) d().setSelection([reply.id]);
+        d().report(reply);
+      },
       deleteClip: () => {
         const ids = selected();
         if (ids) run({ type: "clip.delete", ...ids });
