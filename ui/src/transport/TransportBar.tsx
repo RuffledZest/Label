@@ -8,6 +8,8 @@ import { useFit } from "../components/useFit";
 import type { Actions } from "../state/actions";
 import { keysFor, type CommandId, type KeyOverrides } from "../keys/keymap";
 import { transport, useIsPlaying } from "../state/transport";
+import { recentEntries } from "../state/recentSongs";
+import { cancelTaps, useTappedBpm } from "../state/tapTempo";
 import { MasterMeter } from "./MasterMeter";
 import "./transport.css";
 
@@ -31,6 +33,19 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
   const key = (id: CommandId) => keysFor(id, keys)[0] ?? "";
   const playing = useIsPlaying();
   const bar = useRef<HTMLElement>(null);
+  const [recentPaths, setRecentPaths] = useState<string[]>([]);
+  const refreshRecent = () =>
+    void send({ type: "project.recent" }).then((r) => {
+      if (r.ok) setRecentPaths(r.songs);
+    });
+  // Ready before the menu first opens; opening it asks again (one that was moved has left the list).
+  useEffect(() => {
+    refreshRecent();
+  }, [project.path, project.song]);
+  // A tapped tempo is for this song as it is: not for the next one, nor after another tempo change.
+  const tempoMap = JSON.stringify([project.song, project.bpm, project.tempos]);
+  useEffect(() => () => cancelTaps(), [tempoMap]);
+  const recent = recentEntries(recentPaths, project.path);
   useFit(bar, 4);
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
 
@@ -40,13 +55,20 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
       <IconButton label={t("Browser: files, instruments and effects ({key})", { key: key("toggleBrowser") })} pressed={browserOpen} className="toggle-button browser-button" onClick={actions.toggleBrowser}>
         <path d="M2.5 3.5h11v9h-11zM6.5 3.5v9" />
       </IconButton>
-      <nav className="menus" aria-label={t("Menus")}>
+      {/* A menu that opens takes the focus: what it lists is looked up again then. */}
+      <nav className="menus" aria-label={t("Menus")} onFocus={(e) => !(e.relatedTarget as Element | null)?.closest(".menu-list") && refreshRecent()}>
         <Menu
           label={t("File")}
           items={[
             { label: t("New Song"), shortcut: key("newSong"), onSelect: actions.newSong },
             { label: t("New from Template…"), onSelect: actions.newFromTemplate },
             { label: t("Open Song…"), shortcut: key("open"), onSelect: actions.open },
+            ...(recent.length
+              ? [
+                  { separator: true as const },
+                  ...recent.map((song) => ({ label: song.label, onSelect: () => actions.openRecent(song.path) })),
+                ]
+              : []),
             { separator: true },
             { label: t("Save"), shortcut: key("save"), onSelect: actions.save },
             { label: t("Save As…"), shortcut: key("saveAs"), onSelect: actions.saveAs },
@@ -136,7 +158,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
 
       <Position grid={grid} />
       <div className="tempo-group">
-        <Tempo grid={grid} />
+        <Tempo grid={grid} onTap={actions.tapTempo} tapKey={key("tapTempo")} />
         <Menu
           label={t("Time signature")}
           buttonClassName="time-signature"
@@ -361,12 +383,13 @@ function useSegmentAtPlayhead(grid: Grid): number {
 
 /** The tempo at the playhead: editing it changes that part of the song (the first tempo before
     any change). */
-function Tempo({ grid }: { grid: Grid }) {
+function Tempo({ grid, onTap, tapKey }: { grid: Grid; onTap: () => void; tapKey: string }) {
   const index = useSegmentAtPlayhead(grid);
   const segments = tempoSegments(grid);
   const bpm = segments[index].bpm;
   const [draft, setDraft] = useState<string | null>(null);
-  const shown = draft ?? (Math.round(bpm * 100) / 100).toString();
+  const tapped = useTappedBpm();
+  const shown = draft ?? (tapped ?? Math.round(bpm * 100) / 100).toString();
   const set = (value: number) => send({ type: "tempo.set", bpm: value, index });
 
   const commit = () => {
@@ -378,7 +401,7 @@ function Tempo({ grid }: { grid: Grid }) {
 
   const which = segments.length > 1 ? (index === 0 ? " · the song's first tempo" : ` · tempo change ${index} of ${segments.length - 1}`) : "";
   return (
-    <label className="tempo" title={`Tempo at the playhead (20–999 BPM)${which}`} data-changes={segments.length > 1}>
+    <div className="tempo" title={`Tempo at the playhead (20–999 BPM)${which}`} data-changes={segments.length > 1}>
       <input
         inputMode="decimal"
         value={shown}
@@ -399,7 +422,25 @@ function Tempo({ grid }: { grid: Grid }) {
           }
         }}
       />
-      <span>BPM</span>
-    </label>
+      {/* "Tap" while pointed at. Not focusable: T does the same from the keyboard, and a click
+          mustn't take the focus (Space would tap instead of playing). */}
+      <button
+        type="button"
+        className="tempo-tap"
+        tabIndex={-1}
+        title={t("Tap here in time with the music to set the tempo ({key})", { key: tapKey })}
+        aria-label={t("Tap tempo")}
+        data-tap={t("Tap")}
+        data-tapping={tapped !== null}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          if (e.button !== 0) return;
+          setDraft(null); // a number typed and not entered gives way
+          onTap();
+        }}
+      >
+        <span>BPM</span>
+      </button>
+    </div>
   );
 }
