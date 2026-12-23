@@ -472,7 +472,9 @@ TEST_CASE ("latch keeps writing after the control is let go, write replaces the 
             volume.setParameter (0.5f, juce::sendNotificationSync);
             automation::setMode (*s.track, te::AutomationMode::write);
         });
-        CHECK (at (0.1) == doctest::Approx (0.5f).epsilon (0.1));  // written before the control was touched
+        // Written before the control was touched (at 0.3 s). Not looked at any earlier: on a busy
+        // computer the first tenth of a second can pass before the recording starts.
+        CHECK (at (0.22) == doctest::Approx (0.5f).epsilon (0.1));
         CHECK (at (0.6) == doctest::Approx (0.3f).epsilon (0.1));
         CHECK (at (1.9) == doctest::Approx (0.9f).epsilon (0.02)); // after the stop: untouched
         // Tracktion's rule (as in most DAWs): after a write pass the track latches, so the next

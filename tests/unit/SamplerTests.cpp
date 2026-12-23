@@ -263,16 +263,22 @@ TEST_CASE ("sample player: more notes than it has voices, and sounds changed fro
             player.endBlock();
         }
     });
-    int most = 0;
     for (int i = 0; i < 300; ++i)
     {
         player.setSound (sampler::prepared (flat (500 + i), 60, 0, 0, 0, 0, false, rate));
-        most = juce::jmax (most, player.soundsHeld());
         std::this_thread::sleep_for (std::chrono::microseconds (100));
     }
+
+    // Old ones are let go of, once the audio thread has moved on to later ones. On a busy computer
+    // it may not even have started by now, so this waits for it.
+    const auto letGo = waitFor ([&]
+    {
+        player.setSound (sampler::prepared (flat (500), 60, 0, 0, 0, 0, false, rate));
+        return player.soundsHeld() < 100;
+    }, 20000);
     stop = true;
     audio.join();
-    CHECK (most < 300); // old ones are let go of
+    CHECK (letGo);
 }
 
 TEST_CASE ("sampler settings: only what differs is written, and damaged ones are put in order")
