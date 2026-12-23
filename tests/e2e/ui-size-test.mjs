@@ -45,6 +45,25 @@ await shot(app, "ui-size-90");
 await key("0", "Digit0", 48);
 check("Ctrl+0 puts it back", (await size()).percent === 100 && (await waitFor(async () => (await width()) === full)), `${await width()} px`);
 
+// Keys the browser would act on (print, find): kept from it, but a command put on one still runs.
+const keysBefore = (await app.send({ type: "keys.get" })).bindings ?? {};
+await app.evaluate(`window.__prevented = null; window.addEventListener("keydown", (e) => { window.__prevented = e.defaultPrevented; }); true`);
+await key("g", "KeyG", 71);
+check("Ctrl+G does nothing in the browser either", (await app.evaluate("window.__prevented")) === true);
+await key(",", "Comma", 188);
+await waitFor(() => app.evaluate("!!document.querySelector('#settings-tab-shortcuts')"), 20000);
+await app.evaluate("document.getElementById('settings-tab-shortcuts').click(); true");
+await waitFor(() => app.evaluate("!!document.querySelector('[data-command=toggleMixer]')"));
+await app.evaluate(`document.querySelector("[data-command=toggleMixer] button").click(); true`);
+await sleep(200);
+await key("g", "KeyG", 71);
+await app.evaluate("document.querySelector('dialog[open]')?.close(); true");
+await sleep(400);
+await key("g", "KeyG", 71);
+check("a command moved to Ctrl+G runs", await waitFor(() => app.evaluate("!!document.querySelector('.mixer')")), JSON.stringify((await app.send({ type: "keys.get" })).bindings));
+await app.evaluate("document.querySelector('.mixer .icon-button')?.click(); true");
+await app.send({ type: "keys.set", bindings: keysBefore });
+
 // The page always keeps the room it needs.
 const large = await app.send({ type: "ui.setSize", percent: 200 });
 await waitFor(async () => (await width()) < full);

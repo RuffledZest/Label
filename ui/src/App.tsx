@@ -25,7 +25,7 @@ import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
 import { SaveTemplateDialog, TemplatesDialog } from "./templates/TemplatesDialog";
 import { AboutDialog, type AppIdentity } from "./help/AboutDialog";
-import { useDesktopBehaviour } from "./state/useDesktopBehaviour";
+import { onlyKeptFromBrowser, useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
 import { system } from "./settings/system";
@@ -397,7 +397,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented && !onlyKeptFromBrowser(e)) return;
       const target = e.target as HTMLElement;
       // Text fields keep their keys. Sliders don't: after dragging a fader it keeps focus, and
       // Space / Ctrl+Z must still work. (Home stays with a focused slider: it jumps to its minimum.)
