@@ -81,3 +81,32 @@ export function repeatSteps(notes: readonly Note[], selected: Iterable<number>, 
 /** These hits louder or quieter by the same amount. */
 export const changeLoudness = (notes: readonly Note[], indices: readonly number[], by: number): Note[] =>
   notes.map((n, i) => (indices.includes(i) ? { ...n, velocity: Math.max(1, Math.min(127, Math.round(n.velocity + by))) } : n));
+
+/** The steps that start between two places in the clip (its trimmed start and its end). */
+function cellsBetween(from: number, to: number, g: StepGrid): number[] {
+  const out: number[] = [];
+  for (let cell = Math.ceil((from + g.origin) / g.step - EPSILON); cellStart(cell, g) < to - EPSILON; cell++) out.push(cell);
+  return out;
+}
+
+/** A drum's row filled with a hit every `every` steps, counted from the bar line the song's steps are
+    on; what was in the row between `from` and `to` goes. */
+export function fillRow(notes: readonly Note[], pitch: number, every: number, from: number, to: number, g: StepGrid): Note[] {
+  const cells = cellsBetween(from, to, g);
+  if (!cells.length) return [...notes];
+  const out = clearSteps(notes, pitch, cells[0], cells[cells.length - 1], g);
+  for (const cell of cells) if (cell % every === 0) out.push({ pitch, start: cellStart(cell, g), length: g.step, velocity: 100 });
+  return out;
+}
+
+/** A drum's hits between `from` and `to` moved by whole steps; what leaves one end comes in at the
+    other. A hit played off the grid stays as early or late as it was. */
+export function shiftRow(notes: readonly Note[], pitch: number, by: number, from: number, to: number, g: StepGrid): Note[] {
+  const cells = cellsBetween(from, to, g);
+  return notes.map((n) => {
+    const at = n.pitch === pitch ? cells.indexOf(cellOf(n.start, g)) : -1;
+    if (at < 0) return n;
+    const cell = cells[(((at + by) % cells.length) + cells.length) % cells.length];
+    return { ...n, start: Math.max(0, n.start + (cell - cells[at]) * g.step) };
+  });
+}

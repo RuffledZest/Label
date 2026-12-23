@@ -1,0 +1,134 @@
+import type { Note } from "../bridge/protocol.ts";
+import { inScale, type Scale } from "../pitch/pitch.ts";
+import { MIN_NOTE, type Edited } from "./noteEdits.ts";
+
+/** What the piano roll's note menu does to the selected notes, and whole chords from one note.
+    Pure functions, as noteEdits.ts. No React here: tests/ui/noteTools.test.ts. */
+
+const EPSILON = 1e-6;
+/** Notes that start this close together (beats) are one chord. */
+const TOGETHER = 1 / 32;
+
+const chosen = (notes: readonly Note[], selected: Iterable<number>) => [...new Set(selected)].filter((i) => notes[i]);
+const replaced = (notes: readonly Note[], changes: Map<number, Note>) => notes.map((n, i) => changes.get(i) ?? n);
+
+// ---- Chords -------------------------------------------------------------------------------------
+
+/** steps: semitones above the root. inKey: which of the song's key's notes, counted from the root. */
+export type Chord = { id: string } & ({ steps: number[] } | { inKey: number[] });
+
+export const CHORDS: readonly Chord[] = [
+  { id: "key", inKey: [2, 4] },
+  { id: "key7", inKey: [2, 4, 6] },
+  { id: "major", steps: [4, 7] },
+  { id: "minor", steps: [3, 7] },
+  { id: "major7", steps: [4, 7, 11] },
+  { id: "minor7", steps: [3, 7, 10] },
+  { id: "dominant7", steps: [4, 7, 10] },
+  { id: "sus2", steps: [2, 7] },
+  { id: "sus4", steps: [5, 7] },
+  { id: "diminished", steps: [3, 6] },
+  { id: "augmented", steps: [4, 8] },
+  { id: "fifth", steps: [7] },
+  { id: "octave", steps: [12] },
+];
+
+/** The chord's notes from its root up, those past the top of the keyboard left out. */
+export function chordPitches(chord: Chord, root: number, scale: Scale): number[] {
+  if ("steps" in chord) return [root, ...chord.steps.map((s) => root + s)].filter((p) => p <= 127);
+  const above: number[] = [];
+  for (let p = root + 1; p <= 127 && above.length < Math.max(...chord.inKey); p++) if (inScale(scale, p)) above.push(p);
+  return [root, ...chord.inKey.flatMap((nth) => above[nth - 1] ?? [])];
+}
+
+/** Each selected note becomes the root of a chord as long and as loud as it. A chord note that is
+    there already isn't doubled. The chords are selected. Nothing when nothing was added. */
+export function makeChords(notes: Note[], selected: Iterable<number>, chord: Chord, scale: Scale): Edited | null {
+  const roots = chosen(notes, selected);
+  const out = [...notes], select = new Set(roots);
+  for (const i of roots) {
+    const root = notes[i];
+    for (const pitch of chordPitches(chord, root.pitch, scale).slice(1)) {
+      const there = out.findIndex((n) => n.pitch === pitch && Math.abs(n.start - root.start) < TOGETHER);
+      select.add(there >= 0 ? there : out.push({ pitch, start: root.start, length: root.length, velocity: root.velocity }) - 1);
+    }
+  }
+  return out.length > notes.length ? { notes: out, select: [...select] } : null;
+}
+
+// ---- Time ---------------------------------------------------------------------------------------
+
+/** Each selected note lasts until the next selected one starts (a chord's notes together). The last
+    ones keep their length. Nothing when none changes. */
+export function legato(notes: Note[], selected: Iterable<number>): Edited | null {
+  const picked = chosen(notes, selected);
+  const starts = picked.map((i) => notes[i].start).sort((a, b) => a - b);
+  const changes = new Map<number, Note>();
+  for (const i of picked) {
+    const next = starts.find((s) => s > notes[i].start + TOGETHER);
+    if (next !== undefined && Math.abs(next - notes[i].start - notes[i].length) > EPSILON) changes.set(i, { ...notes[i], length: next - notes[i].start });
+  }
+  return changes.size ? { notes: replaced(notes, changes), select: picked } : null;
+}
+
+/** The selected notes of each chord start one after another, from the lowest up, `by` beats apart.
+    They end where they did. Nothing without a chord. */
+export function strum(notes: Note[], selected: Iterable<number>, by = 1 / 24): Edited | null {
+  const picked = chosen(notes, selected).sort((a, b) => notes[a].start - notes[b].start);
+  const changes = new Map<number, Note>();
+  for (let from = 0; from < picked.length; ) {
+    let to = from + 1;
+    while (to < picked.length && notes[picked[to]].start - notes[picked[from]].start < TOGETHER) to++;
+    const chord = picked.slice(from, to).sort((a, b) => notes[a].pitch - notes[b].pitch);
+    chord.forEach((i, nth) => {
+      const n = notes[i], start = notes[picked[from]].start + nth * by, end = n.start + n.length;
+      if (chord.length > 1) changes.set(i, { ...n, start, length: Math.max(MIN_NOTE, end - start) });
+    });
+    from = to;
+  }
+  return changes.size ? { notes: replaced(notes, changes), select: picked } : null;
+}
+
+/** The selected notes backwards in time, in the same place. */
+export function reverse(notes: Note[], selected: Iterable<number>): Edited | null {
+  const picked = chosen(notes, selected);
+  if (picked.length < 2) return null;
+  const first = Math.min(...picked.map((i) => notes[i].start));
+  const end = Math.max(...picked.map((i) => notes[i].start + notes[i].length));
+  return { notes: replaced(notes, new Map(picked.map((i) => [i, { ...notes[i], start: Math.max(0, first + end - notes[i].start - notes[i].length) }]))), select: picked };
+}
+
+/** Cuts the selected notes into pieces a grid step long, counted from each note's start. The pieces
+    are selected. Nothing when none is longer than a step. */
+export function chop(notes: Note[], selected: Iterable<number>, grid: number): Edited | null {
+  const targets = new Set(chosen(notes, selected));
+  if (grid < MIN_NOTE || ![...targets].some((i) => notes[i].length > grid + EPSILON)) return null;
+  const out: Note[] = [], select: number[] = [];
+  notes.forEach((n, i) => {
+    if (!targets.has(i)) return void out.push(n);
+    const pieces = Math.max(1, Math.ceil(n.length / grid - EPSILON));
+    for (let k = 0; k < pieces; k++) {
+      const length = Math.min(grid, n.length - k * grid);
+      if (k && length < MIN_NOTE - EPSILON) out[out.length - 1] = { ...out[out.length - 1], length: grid + length }; // no sliver at the end
+      else select.push(out.push({ ...n, start: n.start + k * grid, length: pieces > 1 ? length : n.length }) - 1);
+    }
+  });
+  return { notes: out, select };
+}
+
+// ---- Feel ---------------------------------------------------------------------------------------
+
+/** Small differences in time (up to 1/40 beat either way) and loudness (up to 10), as played by hand. */
+export function humanize(notes: Note[], selected: Iterable<number>, random: () => number = Math.random): Edited | null {
+  const picked = chosen(notes, selected);
+  if (!picked.length) return null;
+  const either = () => random() * 2 - 1;
+  return {
+    notes: replaced(notes, new Map(picked.map((i) => [i, {
+      ...notes[i],
+      start: Math.max(0, notes[i].start + either() / 40),
+      velocity: Math.max(1, Math.min(127, Math.round(notes[i].velocity + either() * 10))),
+    }]))),
+    select: picked,
+  };
+}

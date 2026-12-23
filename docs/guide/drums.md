@@ -20,6 +20,9 @@ A drum clip opens on the step grid: a row for each drum, by name, and a cell for
 - **Step 1/16** in the editor's bar sets the length of a step: 1/4 to 1/32, and triplets.
 - Steps past the clip's end make the clip longer. To repeat a bar, select its hits and press
   Ctrl+D: they come again in the next bar (or the next beat, when they fit in one).
+- **Right-click a drum's row**, or its name, to fill every 2, 4 or 8 steps, move the whole row a step
+  earlier or later (what leaves one end comes in at the other), or clear it. Right-click selected
+  hits for the same menu as in the piano roll.
 - **Quantize** and its swing move the hits onto the steps, or off them.
 
 The steps are ordinary notes. **Notes**, beside **Steps**, switches to the piano roll, where hits can
