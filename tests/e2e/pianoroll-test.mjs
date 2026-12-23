@@ -176,10 +176,6 @@ await shot(app, "piano-key");
 await press("Other notes");
 await press("Keep in key");
 await key("Escape", "Escape", 27);
-await key("Escape", "Escape", 27);
-await app.send({ type: "project.new", discardChanges: true });
-
-console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 // ---- Ctrl+Shift+scroll: taller rows ------------------------------------------------------------
 {
   const rowOf = () => app.evaluate(`parseFloat(getComputedStyle(document.querySelector(".pr-key")).height)`);
@@ -197,4 +193,8 @@ console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(n
   check("...and back", (await rowOf()) === before, `${await rowOf()}`);
 }
 
+await key("Escape", "Escape", 27);
+await app.send({ type: "project.new", discardChanges: true });
+
+console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();
