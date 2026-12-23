@@ -241,7 +241,8 @@
 }
 
 .loudness-table th[scope="row"],
-.loudness-table thead th:first-child {
+.loudness-table thead th:first-child,
+.loudness-table tbody td:first-child {
   text-align: left;
 }
 
