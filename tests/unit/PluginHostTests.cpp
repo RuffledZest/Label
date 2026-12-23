@@ -4,6 +4,7 @@
 #include "daw/Automation.h"
 #include "daw/Channel.h"
 #include "daw/Instruments.h"
+#include "daw/MidiControl.h"
 #include "daw/PluginLibrary.h"
 #include "daw/Project.h"
 #include "clap/ClapFormat.h"
@@ -174,6 +175,31 @@ TEST_CASE ("MIDI a protected plugin sends out reaches the next plugin on the tra
     CHECK (crossings / (length / rate) == doctest::Approx (880.0).epsilon (0.02));
 }
 
+namespace
+{
+    /** The song as it is where the first track's plugin isn't installed, or back again. Tracktion
+        finds a plugin by its ids too, so another name and file alone still open the real one. */
+    juce::var withPluginMissing (const juce::var& song, bool missing)
+    {
+        auto copy = juce::JSON::parse (juce::JSON::toString (song));
+        auto* p = copy["tracks"][0]["plugins"][0].getDynamicObject();
+        auto state = juce::parseXML (p->getProperty ("state").toString());
+        REQUIRE (state != nullptr);
+
+        for (const auto* id : { "uid", "uniqueId" })
+            if (const auto now = state->getStringAttribute (id).getHexValue32(); now != 0)
+                state->setAttribute (id, juce::String::toHexString (now ^ 0x5a5a5a5a)); // twice: as it was
+
+        auto text = state->toString (juce::XmlElement::TextFormat().singleLine());
+        for (const auto& [here, gone] : { std::pair ("Label Test Gain", "Uninstalled Plugin"), std::pair (".vst3", "-gone.vst3") })
+            text = missing ? text.replace (here, gone) : text.replace (gone, here);
+
+        p->setProperty ("state", text);
+        p->setProperty ("name", missing ? "Uninstalled Plugin" : "Label Test Gain");
+        return copy;
+    }
+}
+
 TEST_CASE ("a song whose plugin is missing opens with a warning")
 {
     TempFolder temp;
@@ -185,17 +211,73 @@ TEST_CASE ("a song whose plugin is missing opens with a warning")
     instruments::appendUserPlugin (*track, plugin);
 
     // Point the saved plugin at a file that doesn't exist, as if it was uninstalled.
-    auto json = song->toJson();
-    auto state = json["tracks"][0]["plugins"][0]["state"].toString();
-    state = state.replace ("Label Test Gain", "Uninstalled Plugin").replace (".vst3", "-gone.vst3");
-    json["tracks"][0]["plugins"][0].getDynamicObject()->setProperty ("state", state);
-    json["tracks"][0]["plugins"][0].getDynamicObject()->setProperty ("name", "Uninstalled Plugin");
+    const auto json = withPluginMissing (song->toJson(), true);
 
     juce::StringArray warnings;
     auto reopened = Project::open (engine(), song->getBundle(), error, warnings, &json);
     REQUIRE (reopened != nullptr);         // the song still opens
     CHECK (te::getAudioTracks (reopened->getEdit()).size() == 1);
-    juce::ignoreUnused (warnings);         // Tracktion may keep a placeholder rather than warn; the song must open either way
+    CHECK (warnings.joinIntoString ("\n").contains ("Uninstalled Plugin"));
+}
+
+TEST_CASE ("a song saved while a plugin is missing keeps its settings, automation and MIDI controls for when it's back")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    juce::String error;
+    auto plugin = scannedLibrary().create (edit, idOf ("Label Test Gain"), error);
+    REQUIRE_MESSAGE (plugin != nullptr, error);
+    instruments::appendUserPlugin (*track, plugin);
+
+    te::AutomatableParameter* gain = nullptr;
+    for (auto* p : plugin->getAutomatableParameters())
+        if (p->getParameterName() == "Gain")
+            gain = p;
+    REQUIRE (gain != nullptr);
+    const auto points = juce::JSON::parse ("[0, 0.25, 0, 2, 0.75, 0]");
+    automation::setPoints (*gain, points, nullptr);
+    automation::setShown (*track, automation::keyOf (*gain), true);
+    midicontrol::link (edit, automation::keyOf (*gain), std::make_pair (1, 74), nullptr);
+
+    const auto saved = song->toJson();
+    const auto textOf = [] (const juce::var& v) { return juce::JSON::toString (v, true); };
+    const auto lanesOf = [&] (const juce::var& json) { return textOf (json["tracks"][0]["automation"]); };
+    const auto controlsOf = [&] (const juce::var& json) { return textOf (json["tracks"][0]["midiControls"]); };
+    REQUIRE (saved["tracks"][0]["automation"]["lanes"].size() == 1);
+    REQUIRE (saved["tracks"][0]["midiControls"].size() == 1);
+
+    const auto away = withPluginMissing (saved, true);
+
+    juce::StringArray warnings;
+    auto without = Project::open (engine(), song->getBundle(), error, warnings, &away);
+    REQUIRE (without != nullptr);
+    auto* placeholder = instruments::userPlugins (*te::getAudioTracks (without->getEdit())[0])[0];
+    REQUIRE (placeholder != nullptr);
+    REQUIRE (automation::isolatedOf (*placeholder) == nullptr); // it really is missing
+    auto resaved = without->toJson();
+    CHECK (lanesOf (resaved) == lanesOf (saved));
+    CHECK (controlsOf (resaved) == controlsOf (saved));
+
+    // Another effect put before it: the lane still names the right one.
+    {
+        auto first = without->getEdit().getPluginCache().createNewPlugin (te::EqualiserPlugin::xmlTypeName, {});
+        te::getAudioTracks (without->getEdit())[0]->pluginList.insertPlugin (first, 0, nullptr);
+        const auto moved = without->toJson();
+        CHECK ((int) moved["tracks"][0]["automation"]["lanes"][0]["plugin"] == 1);
+        CHECK ((int) moved["tracks"][0]["midiControls"][0]["plugin"] == 1);
+    }
+
+    // Back on a computer that has it: as it was.
+    const auto home = withPluginMissing (resaved, false);
+    warnings.clear();
+    auto again = Project::open (engine(), song->getBundle(), error, warnings, &home);
+    REQUIRE (again != nullptr);
+    CHECK (warnings.isEmpty());
+    const auto back = again->toJson();
+    CHECK (lanesOf (back) == lanesOf (saved));
+    CHECK (controlsOf (back) == controlsOf (saved));
+    CHECK_FALSE (textOf (back).contains ("labelKept")); // nothing left over
 }
 
 TEST_CASE ("plugin crash isolation: a plugin runs in its own helper, and a crash there only silences it")

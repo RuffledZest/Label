@@ -217,6 +217,10 @@ namespace
         return c;
     }
 
+    // What the song says about a placeholder's parameters, kept on it (as JSON text) so that saving
+    // the song here loses nothing for when the plugin is back.
+    const juce::Identifier keptLanes ("labelKeptLanes"), keptControls ("labelKeptControls");
+
     /** A plugin as { type, name, enabled, state }. "state" is the plugin's own settings
         (Tracktion's XML for it, which wraps a VST3's data): opaque by design. */
     juce::var writePlugin (te::Plugin& plugin)
@@ -241,8 +245,53 @@ namespace
         // Without the freeze mark: the track's "freeze" says what is frozen (read applies it).
         auto state = automation::stableStateOf (plugin);
         state.removeProperty (freeze::pluginMark, nullptr);
+        state.removeProperty (keptLanes, nullptr); // written with the song's own (addKept)
+        state.removeProperty (keptControls, nullptr);
         set (p, "state", state.toXmlString (juce::XmlElement::TextFormat().singleLine()));
         return p;
+    }
+
+    /** A third-party plugin this computer doesn't have (or that wouldn't start): a silent
+        placeholder that keeps the plugin's settings (Tracktion's), but has no parameters. */
+    bool isPlaceholder (te::Plugin& plugin)
+    {
+        auto* external = dynamic_cast<te::ExternalPlugin*> (&plugin);
+        return external != nullptr && external->getAudioPluginInstance() == nullptr;
+    }
+
+    juce::String notHere (const juce::String& plugin, const juce::String& where)
+    {
+        return plugin + " isn't available, so " + where + " plays without it. Its settings are kept.";
+    }
+
+    /** Keeps an entry whose parameter isn't there, if its plugin is a placeholder. */
+    void keepForLater (const juce::var& entry, const std::vector<te::Plugin*>& plugins, const juce::Identifier& where)
+    {
+        const auto index = (int) number (entry, "plugin", -1.0);
+        if (entry["target"].toString() != "plugin" || index < 0 || index >= (int) plugins.size())
+            return;
+
+        if (auto* plugin = plugins[(size_t) index]; plugin != nullptr && isPlaceholder (*plugin))
+        {
+            auto kept = juce::JSON::parse (plugin->state[where].toString());
+            if (! kept.isArray())
+                kept = juce::Array<juce::var>();
+            kept.append (entry);
+            plugin->state.setProperty (where, juce::JSON::toString (kept, true), nullptr);
+        }
+    }
+
+    /** Adds what keepForLater kept to the entries being saved. */
+    void addKept (juce::Array<juce::var>& entries, const juce::Array<te::Plugin*>& plugins, const juce::Identifier& where)
+    {
+        for (int i = 0; i < plugins.size(); ++i)
+            if (isPlaceholder (*plugins[i]))
+                if (const auto kept = juce::JSON::parse (plugins[i]->state[where].toString()); kept.isArray())
+                    for (const auto& entry : *kept.getArray())
+                    {
+                        entry.getDynamicObject()->setProperty ("plugin", i); // it may have moved
+                        entries.add (entry);
+                    }
     }
 
     /** Says which parameter an entry is about, by what it belongs to (see writeLanes). */
@@ -289,6 +338,8 @@ namespace
                 controls.add (control);
             }
 
+        addKept (controls, plugins, keptControls);
+
         if (! controls.isEmpty())
             set (owner, "midiControls", controls);
     }
@@ -321,6 +372,7 @@ namespace
             described.add (lane);
         }
 
+        addKept (described, plugins, keptLanes);
         return described;
     }
 
@@ -356,12 +408,15 @@ namespace
     }
 
     /** Restores what writeControls wrote. parameterOf: the parameter an entry names. */
-    void readControls (te::Edit& edit, const juce::var& owner, const std::function<te::AutomatableParameter* (const juce::var&)>& parameterOf)
+    void readControls (te::Edit& edit, const juce::var& owner, const std::vector<te::Plugin*>& plugins,
+                       const std::function<te::AutomatableParameter* (const juce::var&)>& parameterOf)
     {
         if (auto* controls = owner["midiControls"].getArray())
             for (const auto& control : *controls)
                 if (auto* param = parameterOf (control))
                     midicontrol::link (edit, automation::keyOf (*param), std::make_pair ((int) number (control, "channel", 0.0), (int) number (control, "controller", -1.0)), nullptr);
+                else
+                    keepForLater (control, plugins, keptControls);
     }
 
     /** A track's automation: { mode, lanes } (see writeLanes), or void when there is none. */
@@ -400,6 +455,10 @@ namespace
 
                     if (flag (lane, "shown", false))
                         automation::setShown (track, automation::keyOf (*param), true);
+                }
+                else
+                {
+                    keepForLater (lane, plugins, keptLanes);
                 }
             }
         }
@@ -957,6 +1016,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 list.insertPlugin (plugin, list.size(), nullptr);
                 plugin->setEnabled (flag (p, "enabled", true));
                 loadedMasterPlugins.back() = plugin.get();
+
+                if (isPlaceholder (*plugin))
+                    warnings.add (notHere (p["name"].toString(), "the master"));
             }
             else
             {
@@ -976,10 +1038,14 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 if (flag (lane, "shown", false))
                     automation::setMasterShown (edit, automation::keyOf (*param), true);
             }
+            else
+            {
+                keepForLater (lane, loadedMasterPlugins, keptLanes);
+            }
         }
     }
 
-    readControls (edit, project["master"], [&] (const juce::var& c) { return laneParameter (c, edit.getMasterVolumePlugin().get(), nullptr, loadedMasterPlugins); });
+    readControls (edit, project["master"], loadedMasterPlugins, [&] (const juce::var& c) { return laneParameter (c, edit.getMasterVolumePlugin().get(), nullptr, loadedMasterPlugins); });
 
     if (auto* tracks = project["tracks"].getArray())
     {
@@ -1024,7 +1090,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                     return folders::isVca (*folder) ? (lane["target"].toString() == "volume" ? folders::faderOf (*folder) : nullptr)
                                                     : laneParameter (lane, folders::volumeOf (*folder), nullptr, {});
                 };
-                readControls (edit, t, parameterOf);
+                readControls (edit, t, {}, parameterOf);
 
                 if (auto* lanes = t["automation"]["lanes"].getArray())
                 {
@@ -1131,6 +1197,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         plugin->setEnabled (flag (p, "enabled", true));
                         loadedPlugins.back() = plugin.get();
 
+                        if (isPlaceholder (*plugin))
+                            warnings.add (notHere (p["name"].toString(), t["name"].toString()));
+
                         if (auto* drums = dynamic_cast<DrumSampler*> (plugin.get()))
                             for (const auto& pad : drums->pads())
                                 if (pad.file.isNotEmpty() && ! drums::fileOf (pad, bundleDir).existsAsFile())
@@ -1193,7 +1262,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
             }
 
             readAutomation (*track, t["automation"], loadedPlugins);
-            readControls (edit, t, [&] (const juce::var& c) { return laneParameter (c, track->getVolumePlugin(), track.get(), loadedPlugins); });
+            readControls (edit, t, loadedPlugins, [&] (const juce::var& c) { return laneParameter (c, track->getVolumePlugin(), track.get(), loadedPlugins); });
 
             if (auto* clips = t["clips"].getArray(); clips != nullptr && kind != "bus")
             {
