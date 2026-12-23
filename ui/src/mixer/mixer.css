@@ -52,7 +52,7 @@
   grid-template-columns: repeat(var(--strip-count, 0), 104px) minmax(0, 1fr) 104px;
   /* name, automation mode, inserts, sends, pan, fader (fills), mute/solo: shared by every
      strip (subgrid), so the faders line up even when one strip has more inserts or sends. */
-  grid-template-rows: auto auto auto auto auto minmax(110px, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto minmax(100px, 1fr) auto;
   /* A short window scrolls down to the faders rather than cutting them off. */
   overflow: auto;
   background: var(--surface-0);
