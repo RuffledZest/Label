@@ -153,5 +153,6 @@ export const mixer: Readonly<Record<string, string>> = {
   "Move a knob or fader on your keyboard": "キーボードのノブかフェーダーを動かしてください",
   "it will move {name} · Esc cancels": "「{name}」に割り当てます · Escでキャンセル",
   "this control": "このコントロール",
+  "Cancel (Esc)": "キャンセル (Esc)",
   "Stop waiting for a MIDI control (Esc)": "MIDIコントロールの割り当てをやめる (Esc)",
 };
