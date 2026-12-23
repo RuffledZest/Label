@@ -48,6 +48,7 @@ export const shortcuts: Readonly<Record<string, string>> = {
   "Split the selected clips at the playhead (all there, with none selected)": "選択したクリップを再生位置で分割（未選択ならその位置のすべて）",
   "Paste (at the playhead)": "貼り付け (再生位置に)",
   "Duplicate the selected clips": "選択したクリップを複製",
+  "Repeat the selected clips, or stop": "選択したクリップを繰り返す／やめる",
   "Mute or unmute the selected clips": "選択したクリップのミュートを切り替え",
   "Join the selected clips into one": "選択したクリップを1つに結合",
   "Delete the selected clips": "選択したクリップを削除",

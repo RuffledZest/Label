@@ -59,7 +59,7 @@ namespace
         return juce::File::isAbsolutePath (path) ? juce::File (path) : bundleDir.getChildFile (path);
     }
 
-    void writeLoop (const juce::var& c, const te::Clip& clip)
+    void writeLoop (juce::var& c, const te::Clip& clip)
     {
         if (const auto loop = cliploop::loopOf (clip))
         {

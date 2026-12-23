@@ -11,6 +11,7 @@
 #include "daw/MidiExport.h"
 #include "daw/MidiTakes.h"
 #include "daw/Project.h"
+#include "daw/PlainAudio.h"
 #include "daw/ProjectFormat.h"
 #include "daw/Sections.h"
 #include "daw/Takes.h"

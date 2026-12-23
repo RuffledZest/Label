@@ -665,6 +665,10 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
             for (const auto& clipId : *ids)
                 named.add (trackOfClip (clipId));
 
+        if (auto* loops = c["loops"].getArray())
+            for (const auto& loop : *loops)
+                named.add (trackOfClip (loop["id"]));
+
         if (auto* moves = c["moves"].getArray())
         {
             for (const auto& move : *moves)
@@ -4116,31 +4120,44 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "clip.loop" || type == "clip.unloop")
     {
-        // loop: { id, length }: the clip repeats up to that length. unloop: { ids, separate? }:
+        // loop: { loops: [{ id, length }] }: each repeats up to that length. unloop: { ids, separate? }:
         // each plays once, or every repeat becomes a clip of its own.
-        const auto clips = clipsIn (c);
-        if (! foldersIn (c).isEmpty())
-            return reply (fail ("Take folders can't repeat. Flatten them first (in the Takes editor)."));
-        if (clips.isEmpty())
-            return reply (fail ("That clip no longer exists."));
-
         if (type == "clip.loop")
         {
-            auto& clip = *clips.getFirst();
-            const auto length = number (c["length"], 0.0);
-            if (! (length >= 0.01))
-                return reply (fail ("Say how long the clip repeats for (length, in seconds)."));
-            if (const auto problem = cliploop::problemWith (clip); problem.isNotEmpty())
-                return reply (fail (problem));
+            std::vector<std::pair<te::Clip*, double>> loops;
+            if (auto* asked = c["loops"].getArray())
+                for (const auto& one : *asked)
+                {
+                    auto* clip = findClip (one["id"]);
+                    if (clip == nullptr)
+                        return reply (fail (takes::findFolder (edit, one["id"].toString()).has_value()
+                                                ? "Take folders can't repeat. Flatten them first (in the Takes editor)." : "That clip no longer exists."));
+                    const auto length = number (one["length"], 0.0);
+                    if (! (length >= 0.01 && length < 1.0e6))
+                        return reply (fail ("Say how long the clip repeats for (length, in seconds)."));
+                    if (const auto problem = cliploop::problemWith (*clip); problem.isNotEmpty())
+                        return reply (fail (problem));
+                    if (length / clip->getPosition().getLength().inSeconds() > 5000)
+                        return reply (fail (clip->getName() + " is too short to repeat that often."));
+                    loops.push_back ({ clip, length });
+                }
+            if (loops.empty())
+                return reply (fail ("That clip no longer exists."));
 
-            const auto place = clip.getPosition().time;
-            beginEdit ("Repeat Clip");
-            cliploop::loopTo (clip, place.getStart() + tracktion::TimeDuration::fromSeconds (length));
-
-            if (auto* track = dynamic_cast<te::AudioTrack*> (clip.getTrack()); track != nullptr && ripple::isOn (edit))
-                ripple::shift (*track, place.getEnd().inSeconds(), (clip.getPosition().getEnd() - place.getEnd()).inSeconds(), { idOf (clip) }, &undo());
+            beginEdit (loops.size() > 1 ? "Repeat Clips" : "Repeat Clip");
+            for (auto& [clip, length] : loops)
+            {
+                const auto place = clip->getPosition().time;
+                cliploop::loopTo (*clip, place.getStart() + tracktion::TimeDuration::fromSeconds (length));
+                if (auto* track = dynamic_cast<te::AudioTrack*> (clip->getTrack()); track != nullptr && ripple::isOn (edit))
+                    ripple::shift (*track, place.getEnd().inSeconds(), (clip->getPosition().getEnd() - place.getEnd()).inSeconds(), { idOf (*clip) }, &undo());
+            }
             return reply (ok());
         }
+
+        const auto clips = clipsIn (c);
+        if (clips.isEmpty())
+            return reply (fail ("That clip no longer exists."));
 
         const auto apart = (bool) c["separate"];
         beginEdit (apart ? "Separate Repeats" : "Stop Repeating");
