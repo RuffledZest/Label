@@ -163,6 +163,55 @@ TEST_CASE ("exporting to MP3 (LAME): the song at the chosen bit rate, measured a
     CHECK (exporter.files()[0].integratedLufs.isDouble());
 }
 
+TEST_CASE ("exporting in mono: one channel with both sides in it, whole song and sections")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 2.0, 220.0, 0.5f) },
+                                nullptr, tracktion::TimePosition(), errors).size() == 1);
+    auto* track = te::getAudioTracks (song->getEdit())[0];
+    Exporter exporter;
+    Exporter::Settings s;
+    s.bitDepth = 32;
+    s.tailSeconds = 0.0;
+
+    // Mono is the mean of what stereo has left and right: nothing louder, and neither side lost.
+    for (const auto pan : { -1.0f, 0.0f, 1.0f })
+    {
+        CAPTURE (pan);
+        track->getVolumePlugin()->setPan (pan);
+        s.mono = false;
+        const auto stereo = readAudio (exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("stereo.wav")));
+        s.mono = true;
+        const auto mono = readAudio (exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("mono.wav")));
+        REQUIRE (stereo.getNumChannels() == 2);
+        REQUIRE (mono.getNumChannels() == 1);
+        REQUIRE (mono.getNumSamples() == stereo.getNumSamples());
+        CHECK ((double) mono.getNumSamples() / s.sampleRate == doctest::Approx (2.0).epsilon (0.01)); // no tail
+
+        float worst = 0;
+        for (int i = 0; i < mono.getNumSamples(); ++i)
+            worst = juce::jmax (worst, std::abs (mono.getSample (0, i) - 0.5f * (stereo.getSample (0, i) + stereo.getSample (1, i))));
+        CHECK (worst < 0.001f);
+        CHECK (mono.getMagnitude (0, mono.getNumSamples()) > 0.2f);
+    }
+
+    s.parts = { { "A", { 0.0, 1.0 } }, { "B", { 1.0, 2.0 } } };
+    exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("parts"));
+    REQUIRE (exporter.files().size() == 2);
+    CHECK (readAudio (exporter.files()[1].file).getNumChannels() == 1);
+
+    if (Exporter::canWriteMp3())
+    {
+        s.parts.clear();
+        s.format = "mp3";
+        const auto mp3 = exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("mono.mp3"));
+        CHECK (mp3.getSize() > 1000);
+        CHECK (readAudio (mp3).getMagnitude (0, 48000) > 0.2f);
+    }
+}
+
 TEST_CASE ("exporting a range writes exactly that part of the song")
 {
     TempFolder temp;

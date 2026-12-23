@@ -1862,7 +1862,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "project.exportTags")
         return reply (ok ({ { "title", project->isUntitled() ? juce::String() : project->getName() },
-                            { "artist", daw.getSettings().getValue ("exportArtist") } }));
+                            { "artist", daw.getSettings().getValue ("exportArtist") },
+                            { "last", juce::JSON::parse (daw.getSettings().getValue ("exportOptions")) } }));
 
     if (type == "project.export")
     {
@@ -1875,6 +1876,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         settings.bitDepth = (int) number (c["bitDepth"], 24.0);
         settings.mp3Kbps = (int) number (c["mp3Kbps"], 320.0);
         settings.sampleRate = number (c["sampleRate"], 48000.0);
+        settings.mono = (bool) c["mono"];
+        settings.tailSeconds = juce::jlimit (0.0, 60.0, number (c["tail"], 3.0));
 
         // What: the song, the ruler range, a file per section, or a file per track and bus (or per folder).
         const auto what = c["what"].toString();
@@ -1932,6 +1935,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (settings.stems && Exporter::stemTracks (edit).isEmpty())
             return reply (fail ("There's nothing to export: every track is empty or muted."));
+
+        // What the Export window starts with next time (with the app, not the song).
+        if (c["remember"].isObject())
+            daw.getSettings().setValue ("exportOptions", juce::JSON::toString (c["remember"], true));
 
         // Only how loud it would come out: rendered to a file nobody keeps. 32-bit float, so peaks
         // over 0 dB are measured rather than cut off.

@@ -29,6 +29,7 @@ public:
         int bitDepth = 24;              // 16, 24, or 32 (WAV only: 32-bit float); not for MP3
         int mp3Kbps = 320;              // MP3 only: constant bit rate, 128 to 320 kb/s
         double sampleRate = 48000.0;
+        bool mono = false;              // one channel: left and right together, at half each
         double tailSeconds = 3.0;       // let reverbs and releases ring out past the last clip
         /** The end marker, when the user placed one: the export stops exactly there (no tail).
             Otherwise it runs to the last clip's end plus the tail. */

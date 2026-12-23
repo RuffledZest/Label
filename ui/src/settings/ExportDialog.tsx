@@ -5,6 +5,7 @@ import { Dialog } from "../components/Dialog";
 import { pieces, t } from "../i18n/i18n";
 import { formatClock } from "../arrange/time";
 import { advice, formatLufs, TARGETS, TRUE_PEAK_CEILING } from "./loudness";
+import { MP3_KBPS, MP3_RATES, RATES, startOptions, TAILS, type ExportOptions, type Format } from "./exportOptions";
 import "./settings.css";
 
 type What = "song" | "range" | "sections" | "stems" | "folderStems";
@@ -16,12 +17,6 @@ type Phase =
   | { kind: "measured"; files: ExportedFile[]; range: boolean }
   | { kind: "error"; message: string };
 
-type Format = "wav" | "flac" | "mp3";
-
-const RATES = [44100, 48000, 88200, 96000];
-/** MP3 tops out at 48 kHz. */
-const MP3_RATES = [44100, 48000];
-const MP3_KBPS = [128, 160, 192, 224, 256, 320];
 const kHz = (rate: number) => `${(rate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
 
 /** Tracks and buses that get a stem (Exporter::stemTracks, but for buses nothing feeds). */
@@ -45,29 +40,32 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
   const [leftOut, setLeftOut] = useState<string[]>([]);
   const candidates = stemTracks(tracks);
   const chosen = candidates.filter((x) => !leftOut.includes(x.id));
-  const [format, setFormat] = useState<Format>("wav");
-  const [bitDepth, setBitDepth] = useState(24);
-  const [mp3Kbps, setMp3Kbps] = useState(320);
-  const [sampleRate, setSampleRate] = useState(deviceRate && RATES.includes(deviceRate) ? deviceRate : 48000);
-  const [target, setTarget] = useState<string>("none");
+  const [options, setOptions] = useState<ExportOptions>(() => startOptions(null, deviceRate));
+  const { format, bitDepth, mp3Kbps, sampleRate, mono, tail, target } = options;
+  const set = (values: Partial<ExportOptions>) => setOptions((o) => ({ ...o, ...values }));
   const [tags, setTags] = useState({ title: "", artist: "", album: "" });
   const [phase, setPhase] = useState<Phase>({ kind: "settings" });
 
   useEffect(() => {
-    void send({ type: "project.exportTags" }).then((r) => r.ok && setTags((now) => ({ ...now, title: now.title || r.title, artist: now.artist || r.artist })));
+    void send({ type: "project.exportTags" }).then((r) => {
+      if (!r.ok) return;
+      setTags((now) => ({ ...now, title: now.title || r.title, artist: now.artist || r.artist }));
+      if (r.last) setOptions(startOptions(r.last, deviceRate));
+    });
+    // Once, when it opens: not again if the device changes meanwhile.
   }, []);
 
   useEffect(() => on("export.progress", ({ progress }) => setPhase((p) => (p.kind === "running" ? { ...p, progress } : p))), []);
 
   // FLAC has no 32-bit float.
   useEffect(() => {
-    if (format === "flac" && bitDepth === 32) setBitDepth(24);
+    if (format === "flac" && bitDepth === 32) set({ bitDepth: 24 });
   }, [format, bitDepth]);
 
   // MP3 has no 88.2 or 96 kHz.
   const rates = format === "mp3" ? MP3_RATES : RATES;
   useEffect(() => {
-    if (!rates.includes(sampleRate)) setSampleRate(48000);
+    if (!rates.includes(sampleRate)) set({ sampleRate: 48000 });
   }, [rates, sampleRate]);
 
   // The range can go away while the dialog is open.
@@ -85,8 +83,11 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
       bitDepth,
       ...(format === "mp3" ? { mp3Kbps } : {}),
       sampleRate,
+      mono,
+      tail,
       what,
       tags,
+      remember: options,
       ...(stems && chosen.length < candidates.length ? { trackIds: chosen.map((x) => x.id) } : {}),
       ...(lufs !== undefined ? { loudness: lufs, truePeak: TRUE_PEAK_CEILING } : {}),
     });
@@ -98,7 +99,7 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
   /** How loud it comes out as mixed, without writing a file. */
   const measure = async () => {
     setPhase({ kind: "running", progress: 0, measuring: true });
-    const reply = await send({ type: "project.export", format: "wav", bitDepth: 32, sampleRate, what, measure: true });
+    const reply = await send({ type: "project.export", format: "wav", bitDepth: 32, sampleRate, mono, tail, what, measure: true });
     if (!reply.ok) setPhase({ kind: "error", message: reply.error });
     else setPhase({ kind: "measured", files: reply.files ?? [], range: what === "range" });
   };
@@ -142,7 +143,7 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
           </select>
         </label>
         <p className="settings-note">
-          {what === "song" && t("Up to the end marker, or 3 seconds past the last clip so reverbs and note releases finish.")}
+          {what === "song" && t("Up to the end marker if you placed one, or past the last clip by the time below, so reverbs and note releases finish.")}
           {what === "range" && t("Exactly the range on the ruler.")}
           {what === "sections" && t("The full mix, cut exactly at the markers and numbered in order. The last one runs to the end of the song. They go in a new folder.")}
           {what === "stems" &&
@@ -164,9 +165,21 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
             </div>
           </details>
         )}
+        {what !== "range" && (
+          <label className="settings-row" title={t("For a song without an end marker: one that has it stops exactly there")}>
+            <span>{t("After the last clip")}</span>
+            <select value={tail} onChange={(e) => set({ tail: Number(e.target.value) })}>
+              {TAILS.map((s) => (
+                <option key={s} value={s}>
+                  {s === 0 ? t("Nothing (cut there)") : s === 1 ? t("1 second") : t("{count} seconds", { count: s })}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="settings-row">
           <span>{t("Format")}</span>
-          <select value={format} onChange={(e) => setFormat(e.target.value as Format)}>
+          <select value={format} onChange={(e) => set({ format: e.target.value as Format })}>
             <option value="wav">{t("WAV (uncompressed)")}</option>
             <option value="flac">{t("FLAC (lossless, smaller)")}</option>
             <option value="mp3">{t("MP3 (for sharing, smallest)")}</option>
@@ -175,7 +188,7 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
         {format === "mp3" ? (
           <label className="settings-row">
             <span>{t("Quality")}</span>
-            <select value={mp3Kbps} onChange={(e) => setMp3Kbps(Number(e.target.value))}>
+            <select value={mp3Kbps} onChange={(e) => set({ mp3Kbps: Number(e.target.value) })}>
               {MP3_KBPS.map((k) => (
                 <option key={k} value={k}>
                   {k === 320 ? t("{rate} kb/s (best)", { rate: k }) : k === 128 ? t("{rate} kb/s (smallest)", { rate: k }) : `${k} kb/s`}
@@ -186,7 +199,7 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
         ) : (
           <label className="settings-row">
             <span>{t("Bit depth")}</span>
-            <select value={bitDepth} onChange={(e) => setBitDepth(Number(e.target.value))}>
+            <select value={bitDepth} onChange={(e) => set({ bitDepth: Number(e.target.value) })}>
               <option value={16}>{t("16-bit (CD)")}</option>
               <option value={24}>{t("24-bit")}</option>
               {format === "wav" && <option value={32}>{t("32-bit float")}</option>}
@@ -195,7 +208,7 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
         )}
         <label className="settings-row">
           <span>{t("Sample rate")}</span>
-          <select value={sampleRate} onChange={(e) => setSampleRate(Number(e.target.value))}>
+          <select value={sampleRate} onChange={(e) => set({ sampleRate: Number(e.target.value) })}>
             {rates.map((r) => (
               <option key={r} value={r}>
                 {kHz(r)}
@@ -204,8 +217,15 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
           </select>
         </label>
         <label className="settings-row">
+          <span>{t("Channels")}</span>
+          <select value={mono ? "mono" : "stereo"} onChange={(e) => set({ mono: e.target.value === "mono" })}>
+            <option value="stereo">{t("Stereo")}</option>
+            <option value="mono">{t("Mono (left and right together)")}</option>
+          </select>
+        </label>
+        <label className="settings-row">
           <span>{t("Loudness")}</span>
-          <select value={stems ? "none" : target} disabled={stems} onChange={(e) => setTarget(e.target.value)}>
+          <select value={stems ? "none" : target} disabled={stems} onChange={(e) => set({ target: e.target.value })}>
             <option value="none">{t("As mixed")}</option>
             {TARGETS.map((x) => (
               <option key={x.id} value={x.id}>

@@ -7,8 +7,16 @@ export const dialogs: Readonly<Record<string, string>> = {
   "The range (set one on the ruler first)": "範囲 (先にルーラーで設定してください)",
   "Stems: a file per track and bus": "ステム: トラックとバスごとに1ファイル",
   "Stems by folder: a file per folder, track and bus": "フォルダーごとのステム: フォルダー、トラック、バスごとに1ファイル",
-  "Up to the end marker, or 3 seconds past the last clip so reverbs and note releases finish.":
-    "曲の終わりのマーカーまで。マーカーがなければ、リバーブや音の余韻が消えるよう、最後のクリップの3秒後まで書き出します。",
+  "Up to the end marker if you placed one, or past the last clip by the time below, so reverbs and note releases finish.":
+    "曲の終わりのマーカーがあればそこまで、なければ最後のクリップのあと下の時間まで書き出し、リバーブや音の余韻を最後まで残します。",
+  "After the last clip": "最後のクリップのあと",
+  "For a song without an end marker: one that has it stops exactly there": "曲の終わりのマーカーのない曲の場合。マーカーがあれば、ちょうどそこで終わります",
+  "Nothing (cut there)": "なし（そこで切る）",
+  "1 second": "1秒",
+  "{count} seconds": "{count}秒",
+  "Channels": "チャンネル",
+  "Stereo": "ステレオ",
+  "Mono (left and right together)": "モノラル（左右をまとめる）",
   "Exactly the range on the ruler.": "ルーラーの範囲だけを書き出します。",
   "Each track's own sound (not its sends) and each bus, without the master's effects. Played together they make the song. They go in a new folder.":
     "各トラックの音 (センドを除く) と各バスを、マスターのエフェクトなしで書き出します。すべてを同時に再生すると曲になります。新しいフォルダーに保存します。",

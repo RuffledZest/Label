@@ -340,7 +340,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     base.includeTails = false;          // Label sets the length itself (below)
     base.usePlugins = true;
     base.useMasterPlugins = ! s.stems && ! s.track.has_value(); // stems, a bounce: the master's effects are for the whole mix
-    base.channelLayout = "stereo";
+    base.channelLayout = s.mono ? "mono" : "stereo";
 
     // The whole song, or exactly the range.
     const auto timesOf = [] (juce::Range<double> r)
