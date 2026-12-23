@@ -51,7 +51,23 @@ public:
             (they stay on the track the bounce makes). They are bypassed while it renders. Not
             with stems; the master's effects are left out. */
         std::optional<te::EditItemID> track;
+        /** Stems of these tracks and buses only (empty: all that get one). */
+        std::set<te::EditItemID> onlyTracks;
+        /** One file for each of these parts of the song, numbered in order, into the destination
+            folder: the full mix, exactly from start to end (seconds). Not with stems or a track. */
+        struct Part
+        {
+            juce::String name;
+            juce::Range<double> range;
+        };
+        std::vector<Part> parts;
     };
+
+    /** The song's sections as parts: from each marker to the next. What comes before the first marker
+        is a part of its own if a clip starts there; the last one ends where the whole song would
+        (the end marker, or the tail after the last clip). Those shorter than validate allows are
+        left out. Empty without markers. */
+    static std::vector<Settings::Part> sectionsOf (te::Edit&, const Settings&);
 
     /** What was written: one entry per file. Loudness values are null when the file is
         silent (or too short to measure). */

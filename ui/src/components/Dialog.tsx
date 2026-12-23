@@ -6,6 +6,7 @@ export type DialogAction = {
   label: string;
   onClick: () => void;
   kind?: "primary" | "default" | "danger";
+  disabled?: boolean;
 };
 
 type Props = {
@@ -55,6 +56,7 @@ export function Dialog({ title, children, actions, onCancel, className }: Props)
             className={`dialog-button dialog-button-${a.kind ?? "default"}`}
             autoFocus={a.kind === "primary" || (i === actions.length - 1 && !actions.some((x) => x.kind === "primary"))}
             data-default={a.kind === "primary" || (i === actions.length - 1 && !actions.some((x) => x.kind === "primary")) || undefined}
+            disabled={a.disabled}
             onClick={a.onClick}
           >
             {a.label}

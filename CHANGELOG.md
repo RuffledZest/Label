@@ -92,6 +92,8 @@
   starts in time.
 - **Gate, De-esser and Saturation**: three new effects in + Effect, with automation, presets and
   A/B like the others.
+- **Export a file per section, or only some stems**: Sections in the Export window saves the mix as
+  one numbered file from each marker to the next, and stems can leave tracks out.
 - **Bounce in Place** (in a track's colour-bar menu): renders the track to a new audio track right
   below it, with the same fader, pan and sends, so the mix sounds the same. The original is muted
   and kept. One undo step.

@@ -1,6 +1,7 @@
 #include "daw/Exporter.h"
 
 #include "daw/Folders.h"
+#include "daw/Markers.h"
 #include "daw/Sends.h"
 #include "dsp/DrumSampler.h"
 
@@ -28,6 +29,19 @@ namespace
 
         return until;
     }
+
+    /** Where an export of the whole song ends: at the end marker exactly, or after the last clip with
+        its tail (reverbs, note releases, and the last drum hits, which may outlast the usual tail). */
+    double songEnd (te::Edit& edit, const Exporter::Settings& s)
+    {
+        if (s.endSeconds.has_value())
+            return *s.endSeconds;
+
+        const auto length = edit.getLength().inSeconds();
+        return length + (s.tailSeconds > 0 ? juce::jmax (s.tailSeconds, drumsRingUntil (edit) - length) : 0.0);
+    }
+
+    constexpr double shortestPart = 0.05;
 
     /** Tracks a stem render may mute (the ones the user left unmuted), for sendsWhileMuted.
         Read while render graphs are built, which can be off the message thread. */
@@ -99,7 +113,7 @@ juce::String Exporter::validate (const Settings& s)
     if (s.sampleRate < 22050.0 || s.sampleRate > 192000.0)
         return "Sample rate must be between 22.05 and 192 kHz.";
 
-    if (s.range.has_value() && s.range->getLength() < 0.05)
+    if (s.range.has_value() && s.range->getLength() < shortestPart)
         return "The range is too short to export.";
 
     if (s.loudnessTarget.has_value() && (*s.loudnessTarget < -40.0 || *s.loudnessTarget > -5.0))
@@ -149,6 +163,33 @@ juce::Array<te::AudioTrack*> Exporter::stemTracks (te::Edit& edit)
     }
 
     return tracks;
+}
+
+std::vector<Exporter::Settings::Part> Exporter::sectionsOf (te::Edit& edit, const Settings& s)
+{
+    std::vector<Settings::Part> parts;
+    const auto marks = markers::listOf (edit);
+    if (marks.empty())
+        return parts;
+
+    const auto timeOf = [&] (double beat) { return edit.tempoSequence.toTime (tracktion::BeatPosition::fromBeats (beat)).inSeconds(); };
+    const auto end = songEnd (edit, s);
+    const auto add = [&] (const juce::String& name, double from, double to)
+    {
+        if (juce::jmin (to, end) - from >= shortestPart)
+            parts.push_back ({ name, { from, juce::jmin (to, end) } });
+    };
+
+    const auto first = timeOf (marks.front().beat);
+    for (auto* track : te::getAudioTracks (edit))
+        if (parts.empty() && std::any_of (track->getClips().begin(), track->getClips().end(),
+                                          [&] (te::Clip* c) { return c->getPosition().getStart().inSeconds() < first - shortestPart; }))
+            add ("Start", 0.0, first);
+
+    for (size_t i = 0; i < marks.size(); ++i)
+        add (marks[i].name, timeOf (marks[i].beat), i + 1 < marks.size() ? timeOf (marks[i + 1].beat) : end);
+
+    return parts;
 }
 
 bool Exporter::sendsWhileMuted (te::AuxSendPlugin& send)
@@ -209,19 +250,12 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     base.useMasterPlugins = ! s.stems && ! s.track.has_value(); // stems, a bounce: the master's effects are for the whole mix
     base.channelLayout = "stereo";
 
-    // The whole song with its tail (reverbs, note releases, and the last drum hits, which may
-    // outlast the usual tail), or up to the end marker exactly, or exactly the range.
-    auto tail = s.tailSeconds;
-    if (tail > 0)
-        tail = juce::jmax (tail, drumsRingUntil (e) - e.getLength().inSeconds());
-
-    if (s.range.has_value())
-        base.time = tracktion::TimeRange (tracktion::TimePosition::fromSeconds (s.range->getStart()),
-                                          tracktion::TimePosition::fromSeconds (s.range->getEnd()));
-    else
-        base.time = tracktion::TimeRange (tracktion::TimePosition(),
-                                          s.endSeconds.has_value() ? tracktion::TimePosition::fromSeconds (*s.endSeconds)
-                                                                   : tracktion::toPosition (e.getLength() + tracktion::TimeDuration::fromSeconds (tail)));
+    // The whole song, or exactly the range.
+    const auto timesOf = [] (juce::Range<double> r)
+    {
+        return tracktion::TimeRange (tracktion::TimePosition::fromSeconds (r.getStart()), tracktion::TimePosition::fromSeconds (r.getEnd()));
+    };
+    base.time = timesOf (s.range.value_or (juce::Range<double> (0.0, songEnd (e, s))));
 
     if (s.loudnessTarget.has_value())
     {
@@ -234,12 +268,35 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     std::vector<te::PlannedRenderJob> jobs;
     const auto extension = mp3 ? ".mp3" : s.format == "flac" ? ".flac" : ".wav";
 
-    if (s.stems)
+    if (! s.parts.empty())
     {
         if (! destination.createDirectory())
             return fail ("Couldn't create the folder " + destination.getFullPathName());
 
-        const auto tracks = stemTracks (e);
+        int number = 0;
+        for (const auto& part : s.parts)
+        {
+            auto spec = base;
+            spec.time = timesOf (part.range);
+            const auto name = juce::String (++number).paddedLeft ('0', 2) + " " + part.name;
+            spec.destination = destination.getNonexistentChildFile (juce::File::createLegalFileName (name).trim(), extension, false);
+
+            auto job = te::createRenderJob (e, spec);
+            if (! job.has_value())
+                return fail ("Couldn't export " + part.name + ": " + te::validateRenderSpecification (e, spec).getErrorMessage());
+
+            jobNames.push_back (name);
+            jobs.push_back (std::move (*job));
+        }
+    }
+    else if (s.stems)
+    {
+        if (! destination.createDirectory())
+            return fail ("Couldn't create the folder " + destination.getFullPathName());
+
+        auto tracks = stemTracks (e);
+        if (! s.onlyTracks.empty())
+            tracks.removeIf ([&] (te::AudioTrack* t) { return s.onlyTracks.count (t->itemID) == 0; });
 
         if (tracks.isEmpty())
             return fail ("There's nothing to export: no track has clips.");

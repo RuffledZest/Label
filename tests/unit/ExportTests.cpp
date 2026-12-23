@@ -3,6 +3,7 @@
 #include "daw/Project.h"
 #include "daw/Effects.h"
 #include "daw/Instruments.h"
+#include "daw/Markers.h"
 #include "daw/Sends.h"
 
 using namespace label;
@@ -311,4 +312,54 @@ TEST_CASE ("stems: a file per track and bus that makes sound, mutes left as they
     CHECK_FALSE (low->isMuted (false));
     CHECK (muted->isMuted (false));
     CHECK_FALSE (exporter.isRenderingStems());
+}
+
+TEST_CASE ("sections: a file from each marker to the next, numbered; stems of the chosen tracks only")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Low.wav"), 3.0, 220.0, 0.5f),
+                                  writeSine (temp.dir.getChildFile ("High.wav"), 1.0, 880.0, 0.25f) },
+                                nullptr, tracktion::TimePosition(), errors).size() == 2);
+
+    Exporter exporter;
+    Exporter::Settings s;
+    s.bitDepth = 32;
+    CHECK (Exporter::sectionsOf (edit, s).empty()); // no markers
+
+    // At 120: 1 s and 2 s. A clip starts before the first one.
+    markers::setAll (edit, { { "a", 2.0, "Verse", {} }, { "b", 4.0, "Chorus: 1/2", {} } });
+    s.parts = Exporter::sectionsOf (edit, s);
+    REQUIRE (s.parts.size() == 3);
+    CHECK (s.parts[0].name == "Start");
+    CHECK (s.parts[1].range == juce::Range<double> (1.0, 2.0));
+    CHECK (s.parts[2].range.getEnd() == doctest::Approx (6.0)); // the last clip's end and the usual tail
+
+    // The end marker cuts the last one, and drops one that starts after it.
+    auto ended = s;
+    ended.endSeconds = 2.5;
+    CHECK (Exporter::sectionsOf (edit, ended).back().range.getEnd() == doctest::Approx (2.5));
+    ended.endSeconds = 1.5;
+    CHECK (Exporter::sectionsOf (edit, ended).size() == 2);
+
+    const auto folder = temp.dir.getChildFile ("Song Sections");
+    exportAndWait (exporter, edit, s, folder);
+    REQUIRE (exporter.files().size() == 3);
+    CHECK (exporter.files()[1].file == folder.getChildFile ("02 Verse.wav"));
+    CHECK (exporter.files()[2].file.getParentDirectory() == folder); // the slash in its name makes no folder
+
+    double rate = 0;
+    const auto verse = readAudio (exporter.files()[1].file, &rate);
+    CHECK (verse.getNumSamples() == doctest::Approx (rate).epsilon (0.001));
+    CHECK (verse.getMagnitude (0, 0, verse.getNumSamples()) > 0.3f); // the low tone goes on through it
+
+    // One of the two stems.
+    Exporter::Settings one;
+    one.stems = true;
+    one.onlyTracks = { te::getAudioTracks (edit)[1]->itemID };
+    exportAndWait (exporter, edit, one, temp.dir.getChildFile ("Stems"));
+    REQUIRE (exporter.files().size() == 1);
+    CHECK (exporter.files()[0].name == te::getAudioTracks (edit)[1]->getName());
 }

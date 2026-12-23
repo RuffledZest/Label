@@ -54,8 +54,10 @@ export type Command =
   | { type: "project.export"; format: "wav" | "flac" | "mp3"; bitDepth: number; sampleRate: number; path?: string;
       mp3Kbps?: number;
       /** stems: a file per track and bus; folderStems: a file per folder (its tracks together),
-          per track outside folders, and per bus. */
-      what?: "song" | "range" | "stems" | "folderStems"; loudness?: number; truePeak?: number;
+          per track outside folders, and per bus; sections: a file per section (marker to marker). */
+      what?: "song" | "range" | "sections" | "stems" | "folderStems";
+      /** Stems of these tracks and buses only. */
+      trackIds?: Id[]; loudness?: number; truePeak?: number;
       /** Only measures how loud the song or range comes out as mixed (files, without a path): nothing
           is written, and the format, bit depth and loudness don't count. */
       measure?: boolean }
