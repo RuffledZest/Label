@@ -128,6 +128,8 @@
 - **Automate VST3 and CLAP plugins**: a plugin's controls get automation lanes like Label's own
   effects. The lane menu offers the control last moved in the plugin's window, so move it there
   first; touch, latch and write record those moves, and the curves play on time.
+- **Save New Version** (Ctrl+Alt+S): keeps the song as it was last saved and goes on in the next
+  number, "My Song 2".
 - **Freeze a track** (Freeze Track in the track menu): Label renders the track's clips through its
   instrument or voice and effects in the background, then plays that file, so its plugins stop
   using the CPU. Its fader, pan, sends, mute and solo still work. A snowflake by the track's name

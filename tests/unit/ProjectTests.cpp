@@ -442,3 +442,20 @@ TEST_CASE ("a track template keeps the track's sound and mix, not its clips or a
     CHECK (templates::deleteTrack ("Warm Keys"));
     CHECK_FALSE (templates::trackTemplates().contains ("Warm Keys"));
 }
+
+TEST_CASE ("a new version goes beside the song under the next free number")
+{
+    TempFolder temp;
+    const auto next = [&] (const char* name) { return Project::nextVersionOf (temp.dir.getChildFile (name)).getFileName(); };
+
+    CHECK (next ("Song.label") == "Song 2.label");
+    CHECK (next ("Song 2.label") == "Song 3.label");
+    CHECK (next ("Mix v1.5.label") == "Mix v1.5 2.label"); // the dot isn't an extension
+    CHECK (next ("Summer 2026.label") == "Summer 2026 2.label");
+    CHECK (next ("B52.label") == "B52 2.label");
+    CHECK (next ("7.label") == "7 2.label");
+
+    REQUIRE (temp.dir.getChildFile ("Song 2.label").createDirectory());
+    REQUIRE (temp.dir.getChildFile ("Song 3.label").createDirectory());
+    CHECK (next ("Song.label") == "Song 4.label");
+}

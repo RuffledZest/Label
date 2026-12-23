@@ -44,6 +44,8 @@ export type Command =
   | { type: "project.recent" }
   | { type: "project.save" }
   | { type: "project.saveAs"; path?: string }
+  /** Saves the song as the next numbered version beside this one ("Song 2") and goes on in it. */
+  | { type: "project.saveVersion" }
   | { type: "project.import"; paths?: string[]; trackId?: Id; start?: number }
   | { type: "project.recover"; restore: boolean }
   /** Renders the song to a file (asks where unless path is given); replies when finished. */
@@ -1148,6 +1150,7 @@ export type Replies = {
   "project.open": { warnings?: string[]; cancelled?: boolean };
   "project.save": { cancelled?: boolean };
   "project.saveAs": { cancelled?: boolean };
+  "project.saveVersion": { cancelled?: boolean };
   "project.import": { clipIds?: Id[]; warnings?: string[]; cancelled?: boolean };
   "project.recover": { warnings?: string[] };
   /** path: the file, or the stems folder. files: each file written and how loud it came out

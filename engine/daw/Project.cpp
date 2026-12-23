@@ -254,6 +254,27 @@ juce::Result Project::save()
     return juce::Result::ok();
 }
 
+juce::File Project::nextVersionOf (const juce::File& bundle)
+{
+    auto name = bundle.getFileNameWithoutExtension();
+    int number = 1;
+
+    // A version's number is short and stands alone: "Take 5" goes on to 6; "Summer 2026" and "B52" are names.
+    const auto last = name.fromLastOccurrenceOf (" ", false, false);
+    if (last.length() < name.length() && last.isNotEmpty() && last.length() <= 3 && last.containsOnly ("0123456789"))
+    {
+        number = last.getIntValue();
+        name = name.upToLastOccurrenceOf (" ", false, false);
+    }
+
+    juce::File next;
+    do
+        next = bundle.getSiblingFile (name + " " + juce::String (++number) + "." LABEL_PROJECT_EXTENSION);
+    while (next.exists());
+
+    return next;
+}
+
 juce::Result Project::saveAs (const juce::File& requestedBundle)
 {
     const auto newBundle = requestedBundle.withFileExtension (LABEL_PROJECT_EXTENSION);
