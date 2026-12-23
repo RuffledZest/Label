@@ -65,7 +65,7 @@ type Props = {
   /** Starts a new song from a template (the empty song's template chips). */
   onStartFromTemplate: (id: string) => void;
   /** What the right-click menus do with the selected clips, and each command's key ("" for none). */
-  actions: Pick<Actions, "cut" | "copy" | "duplicate" | "deleteClip" | "split" | "selectAll" | "muteClips" | "joinClips" | "repeatClips">;
+  actions: Pick<Actions, "cut" | "copy" | "duplicate" | "deleteClip" | "split" | "browseInstruments" | "selectAll" | "muteClips" | "joinClips" | "repeatClips">;
   keyOf: (id: CommandId) => string;
 };
 
