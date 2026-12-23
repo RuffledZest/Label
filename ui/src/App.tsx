@@ -6,6 +6,8 @@ import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin } from 
 import { Arrange } from "./arrange/Arrange";
 import { Browser } from "./browser/Browser";
 import { useBrowser } from "./browser/useBrowser";
+import { PanelEdge, usePanelSizes } from "./components/PanelEdge";
+import { sizeStyle } from "./state/panelSizes";
 import type { BrowserItem } from "./browser/items";
 import { Assistant } from "./assistant/Assistant";
 import { Dialog, Notice } from "./components/Dialog";
@@ -64,6 +66,7 @@ export function App() {
   /** The current track's effects, in the mixer's place (one of them at a time). */
   const [effectsOpen, setEffectsOpen] = useState(false);
   const browser = useBrowser();
+  const panels = usePanelSizes();
   const [assistantOpen, setAssistantOpen] = useState(false);
   /** The note editor fills the window (the arrangement hides). Remembered while the app runs. */
   const [editorExpanded, setEditorExpanded] = useState(false);
@@ -219,7 +222,8 @@ export function App() {
 
   return (
     <MidiControlProvider value={midiLinks}>
-    <div className="shell" data-editor={editorClipId !== null || mixerOpen || effectsOpen} data-mixer={mixerOpen && editorClipId === null} data-effects={effectsOpen && editorClipId === null} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen} data-browser={browser.state.open}>
+    <div className="shell" data-editor={editorClipId !== null || mixerOpen || effectsOpen} data-mixer={mixerOpen && editorClipId === null} data-effects={effectsOpen && editorClipId === null} data-editor-expanded={editorClipId !== null && editorExpanded} data-assistant={assistantOpen} data-browser={browser.state.open}
+      style={sizeStyle(panels.sizes) as React.CSSProperties}>
       <TransportBar project={project} actions={actions} keys={keyBindings.overrides} hasSelection={selection.length > 0} mixerOpen={mixerOpen} browserOpen={browser.state.open}
         assistantOpen={assistantOpen} onToggleAssistant={() => setAssistantOpen((a) => !a)} />
 
@@ -272,6 +276,12 @@ export function App() {
       )}
 
       <Assistant open={assistantOpen} project={project} selection={selection} editorClip={editorClipId} onClose={() => setAssistantOpen(false)} />
+
+      {browser.state.open && <PanelEdge panel="browser" label={t("Width of the browser")} onChange={panels.change} />}
+      {assistantOpen && <PanelEdge panel="assistant" label={t("Width of the assistant")} onChange={panels.change} />}
+      {editorClipId !== null && !editorExpanded && <PanelEdge panel="editor" label={t("Height of the editor")} onChange={panels.change} />}
+      {mixerOpen && !editorClipId && <PanelEdge panel="mixer" label={t("Height of the mixer")} onChange={panels.change} />}
+      {effectsOpen && !mixerOpen && !editorClipId && <PanelEdge panel="effects" label={t("Height of the effects panel")} onChange={panels.change} />}
 
       <footer className="status-bar">
         <button type="button" className="status-device" onClick={openAudioSettings} title={t("Audio Settings (Ctrl+,)")}>

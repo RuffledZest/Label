@@ -311,6 +311,9 @@ export type Command =
       with it and with what is shown now: less in a window too small for it. */
   | { type: "ui.setSize"; percent: number }
   | { type: "ui.getSize" }
+  /** How large the panels were dragged (state/panelSizes.ts), kept with the app's settings. */
+  | { type: "ui.setPanels"; sizes: Record<string, number> }
+  | { type: "ui.getPanels" }
   // The browser panel: files to listen to and add (instruments and effects come from app.info and plugins.list)
   /** The folders it starts from, and the panel as it was left. */
   | { type: "browser.get" }
@@ -1199,6 +1202,7 @@ export type Replies = {
   "plugin.compare": { compare: "A" | "B" };
   "ui.setSize": { percent: number; shown: number };
   "ui.getSize": { percent: number; shown: number };
+  "ui.getPanels": { sizes: unknown };
   "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
   "browser.list": BrowserListing;
   "browser.addFolder": { places?: BrowserPlace[]; path?: string; cancelled?: boolean };

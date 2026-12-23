@@ -121,6 +121,12 @@ export const window: Readonly<Record<string, string>> = {
   "Save ({key})": "保存 ({key})",
 
   // ---- An empty song
+  "Drag to resize · double-click for the usual size": "ドラッグでサイズを変更 · ダブルクリックで元のサイズ",
+  "Width of the browser": "ブラウザーの幅",
+  "Width of the assistant": "アシスタントの幅",
+  "Height of the editor": "エディターの高さ",
+  "Height of the mixer": "ミキサーの高さ",
+  "Height of the effects panel": "エフェクトパネルの高さ",
   "Start a song": "曲を始める",
   "Play an instrument": "楽器を弾く",
   "A track of notes you draw in the piano roll.": "ピアノロールに音符を描いて鳴らすトラックです。",

@@ -19,6 +19,9 @@
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
   were split. A held note the split had cut in two is whole again.
 - **Rename a clip**: right-click it → Rename.
+- **Panels you can resize**: drag the top edge of the piano roll, mixer or effects panel, or the
+  inner edge of the browser and the assistant. Label remembers each size; double-click an edge for
+  the usual one.
 - **Repeat a clip**: drag the top of its end to the right and it plays again and again; or Ctrl+L to
   repeat up to the next clip. Edit the notes once and every repeat changes. Separate Repeats makes
   each a clip of its own. Songs with such a clip need this version of Label to open.
