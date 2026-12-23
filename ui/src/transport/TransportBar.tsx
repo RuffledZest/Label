@@ -44,7 +44,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
   }, [project.path, project.song]);
   // A tapped tempo is for this song as it is: not for the next one, nor after another tempo change.
   const tempoMap = JSON.stringify([project.song, project.bpm, project.tempos]);
-  useEffect(() => cancelTaps, [tempoMap]);
+  useEffect(() => () => cancelTaps(), [tempoMap]);
   const recent = recentEntries(recentPaths, project.path);
   useFit(bar, 4);
   const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
