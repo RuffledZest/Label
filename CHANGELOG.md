@@ -89,6 +89,10 @@
   wandering note on its pitch and leaves its vibrato; each change is one undo step, and the
   clip plays the corrected audio, same timing, with the voice's vowels kept. Compare plays the
   recording as sung. Songs with pitch corrections need this version of Label to open.
+- **Clips keep their beats when they move to another tempo**: in a song whose tempo changes, a clip
+  of notes moved, pasted or duplicated into a slower part lost its last notes, and one trimmed at
+  its start played different ones. Its length and notes now stay the same in beats, as does the
+  space between clips moved together. Audio that doesn't follow the tempo lasts as long as before.
 - **Warp markers**: on an audio clip that follows the song's tempo, double-click the waveform to
   pin that moment of the file, then drag the marker's handle to move where it plays: the audio on
   either side stretches to meet it, at the same pitch. A selected clip shows the hits found in its

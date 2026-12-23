@@ -337,7 +337,8 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     if (members.length === 0) return false;
     const dt = nudgeDelta(members.map((m) => m.clip.start), direction, step, fine);
     if (Math.abs(dt) < 1e-9) return true;
-    send({ type: "clip.move", moves: members.map((m) => ({ id: m.clip.id, start: m.clip.start + dt })) }).then((r) => {
+    const first = members.reduce((a, b) => (b.clip.start < a.clip.start ? b : a)); // the one on the grid
+    send({ type: "clip.move", moves: members.map((m) => ({ id: m.clip.id, start: m.clip.start + dt })), anchor: first.clip.id }).then((r) => {
       if (!r.ok) onNotice(r.error);
     });
     return true;
@@ -375,6 +376,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
       kind === "move"
         ? await send({
             type: "clip.move",
+            anchor: edit.clipId,
             moves: edits.map((e) => ({
               id: e.clipId,
               start: e.start,

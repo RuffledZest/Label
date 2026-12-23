@@ -353,8 +353,9 @@ export type Command =
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
   | { type: "clip.move"; id: Id; start: number; trackId?: Id }
-  /** A group drag: every clip in one undo step. */
-  | { type: "clip.move"; moves: ClipMove[] }
+  /** A group drag: every clip in one undo step. anchor: the one that goes exactly where it says; the
+      others keep their distance from it in beats (it differs in seconds where the tempo changes). */
+  | { type: "clip.move"; moves: ClipMove[]; anchor?: Id }
   /** slip: only the offset changes (the content slides inside the clip): named "Slip Clip". */
   | { type: "clip.trim"; id: Id; start: number; length: number; offset: number; slip?: boolean }
   /** Cuts one clip or several (on any tracks) at `time`, one undo step; those it isn't inside stay whole. */
