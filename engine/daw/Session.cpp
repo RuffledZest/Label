@@ -295,6 +295,10 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     // A control moved in a plugin's own window: its lane can be added (mixing step 7).
     isolation::setTouchListener ([this] (isolation::IsolatedPlugin&) { triggerAsyncUpdate(); });
 
+    // Edits made there change nothing in the song's tree until it is next written.
+    isolation::setEditListener ([this] (isolation::IsolatedPlugin&) { pluginEdited(); });
+    pluginWindows.onEdit = [this] { pluginEdited(); };
+
     openProject (Project::createUntitled (daw.getEngine()));
     startTimer (500);
 }
@@ -304,6 +308,7 @@ Session::~Session()
     *alive = false;
     isolation::setCrashListener (nullptr);
     isolation::setTouchListener (nullptr);
+    isolation::setEditListener (nullptr);
     daw.getEngine().getDeviceManager().removeChangeListener (this);
     if (auto* meter = midiActivityMeter.get())
         meter->removeClient (midiActivity);
@@ -6884,6 +6889,16 @@ void Session::valueTreeChanged()
     ++songChanges;
     lastChangeTime = juce::Time::getMillisecondCounter();
     juce::AsyncUpdater::triggerAsyncUpdate(); // the tracks it touched are noted (noteTouched)
+}
+
+void Session::pluginEdited()
+{
+    // The song is saved and autosaved as after any edit. Only "Edited" can change in the window.
+    ++songChanges;
+    lastChangeTime = juce::Time::getMillisecondCounter();
+
+    if (knownDirty != true)
+        dirtyCheck.startTimer (150);
 }
 
 void Session::valueTreeChildOrderChanged (juce::ValueTree& parent, int, int newIndex)

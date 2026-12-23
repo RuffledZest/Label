@@ -849,6 +849,45 @@ TEST_CASE ("plugin automation: a VST3 parameter in a helper has a lane that play
     CHECK (automation::isolatedOf (*again)->lastTouchedParameter() == -1);
 }
 
+TEST_CASE ("an edit in a plugin's own window is told once it is kept, so the song is saved again")
+{
+    auto song = Project::createUntitled (engine());
+    auto track = song->getEdit().insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (song->getEdit()), nullptr);
+    juce::String error;
+    auto plugin = scannedLibrary().create (song->getEdit(), idOf ("Label Test Gain"), error);
+    REQUIRE_MESSAGE (plugin != nullptr, error);
+    instruments::appendUserPlugin (*track, plugin);
+    auto* isolated = automation::isolatedOf (*plugin);
+    REQUIRE (isolated != nullptr);
+
+    int told = 0;
+    isolation::setEditListener ([&] (isolation::IsolatedPlugin& p) { told += &p == isolated ? 1 : 100; });
+    const juce::ScopeGuard forget { [] { isolation::setEditListener (nullptr); } };
+    const auto wait = [&] (int until)
+    {
+        for (int i = 0; i < 80 && told < until; ++i)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+    };
+
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+    CHECK (told == 0); // loading isn't an edit
+
+    const auto before = isolated->settledState();
+    isolated->editForTesting (0, 0.2f);
+    wait (1);
+    CHECK (told == 1);
+    CHECK (isolated->settledState() != before);
+
+    isolated->editForTesting (-1, 0.0f); // settings that aren't parameters
+    wait (2);
+    CHECK (told == 2);
+
+    // Values Label sets (automation, the mixer) aren't edits in the window.
+    isolated->getParameters()[0]->setValue (0.7f);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (2500);
+    CHECK (told == 2);
+}
+
 TEST_CASE ("a plugin's gestures reach Tracktion paired: a stray end is dropped, and a crash closes an open one")
 {
     // Apple's Audio Unit views send gesture ends without begins (#66). The helper passes an end on

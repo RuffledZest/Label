@@ -44,6 +44,9 @@
   off, drag along a row to fill or empty several, and drag a hit up or down for its loudness. Steps
   go from 1/4 to 1/32, with triplets. They are the clip's ordinary notes: the Notes tool beside it
   moves and resizes them as before.
+- **Changes made in a plugin's own window are autosaved**: turning a knob there, or drawing notes in
+  a Label Vocal inside Label, now marks the song as edited and goes into crash recovery within a few
+  seconds. Before, a crash lost them unless something else in the song had changed too.
 - **Tap the tempo** (T, or click BPM): tap in time with the music and the tempo at the playhead
   follows once you stop.
 - **Recent songs** in the File menu: the last five opened or saved.
