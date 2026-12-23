@@ -84,7 +84,7 @@ check("the editor expands to the whole window", await app.evaluate(`document.que
 const grid = await rect(".pr-grid");
 const pxPerBeat = await app.evaluate(`parseFloat(getComputedStyle(document.querySelector('.pr-grid')).getPropertyValue('--beat'))`);
 const xOf = (beat) => grid.left + beat * pxPerBeat;
-const yOf = (pitch) => grid.top + (127 - pitch) * 14 + 7;
+const yOf = (pitch) => grid.top + (127 - pitch) * 20 /* a vocal clip's row */ + 10;
 // The piano roll opened centred on middle C. One note (a beat long) sets the length and pitch for the rest.
 await click(xOf(0) + 3, yOf(60));
 const lyricsButton = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.piano-roll-bar button')].find(b => b.textContent === 'Lyrics…').getBoundingClientRect())`).then(JSON.parse);
@@ -160,7 +160,7 @@ const scoop = [];
 for (let i = 0; i <= 24; i++) {
   const beat = third.start + (i / 24) * 0.5;
   const pitch = 68 + 3 * Math.sin((i / 24) * (Math.PI / 2)); // from G#4 up into B4
-  scoop.push([xOf(beat), grid.top + (127.5 - pitch) * 14]);
+  scoop.push([xOf(beat), grid.top + (127.5 - pitch) * 20 /* a vocal clip's row */]);
 }
 await drag(scoop);
 s = await state();
