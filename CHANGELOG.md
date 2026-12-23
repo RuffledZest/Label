@@ -15,6 +15,8 @@
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
   were split. A held note the split had cut in two is whole again.
+- **An icon and a new start screen**: an empty song offers its first track in one click (Vocal, an
+  instrument, or audio to record), your recent songs, the templates, and files to bring in.
 - **Rename a clip**: right-click it → Rename.
 - **Repeat a clip**: drag the top of its end to the right and it plays again and again; or Ctrl+L to
   repeat up to the next clip. Edit the notes once and every repeat changes. Separate Repeats makes

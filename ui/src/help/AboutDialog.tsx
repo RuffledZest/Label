@@ -1,5 +1,6 @@
 import { send } from "../bridge/client";
 import { Dialog } from "../components/Dialog";
+import { Mark } from "../components/Mark";
 import { t } from "../i18n/i18n";
 import "./help.css";
 
@@ -16,6 +17,7 @@ export function AboutDialog({ app, onClose, onNotice }: { app: AppIdentity | nul
   return (
     <Dialog title={app ? `${app.name} ${app.version}` : t("About")} className="about-dialog" actions={[{ label: t("Close"), kind: "primary", onClick: onClose }]} onCancel={onClose}>
       <div className="about">
+        <div className="about-mark"><Mark size={44} /></div>
         <p>{t("An open-source DAW where Vocal is a track type. Early release: keep backups of songs you care about.")}</p>
         <p className="about-privacy">{t("Label sends nothing anywhere by itself: no accounts, no analytics, no update checks. The AI assistant, if you set it up, talks only to the provider you chose, with your key. Crash reports stay on this computer.")}</p>
         <p className="about-licence">{t("Free software under the GNU AGPL v3. Voices are your own: Label never bundles or downloads any.")}</p>

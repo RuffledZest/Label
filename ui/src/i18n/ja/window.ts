@@ -122,16 +122,15 @@ export const window: Readonly<Record<string, string>> = {
 
   // ---- An empty song
   "Start a song": "曲を始める",
-  "Play an instrument": "楽器を弾く",
+  "Add the first track": "最初のトラックを追加",
+  "Vocal": "ボーカル",
+  "Record a microphone or an instrument": "マイクや楽器を録音します",
+  "Or bring something in": "ファイルから始める",
+  "Audio files, MIDI files, UTAU songs (UST) or OpenUtau songs (USTX). Or drop them on the timeline.": "オーディオファイル、MIDIファイル、UTAUのソング (UST)、OpenUtauのソング (USTX)。タイムラインにドロップしても使えます。",
+  "Import a file…": "ファイルを読み込む…",
+  "Recent songs": "最近のソング",
   "A track of notes you draw in the piano roll.": "ピアノロールに音符を描いて鳴らすトラックです。",
-  "Write a vocal": "歌を作る",
   "Notes with lyrics, sung by a voice you have: a UTAU voicebank or a DiffSinger voice.": "歌詞つきの音符を、お持ちの歌声 (UTAU音源またはDiffSinger) が歌います。",
-  "Vocal track": "ボーカルトラック",
-  "A UTAU song (UST), an OpenUtau song (USTX) or a MIDI file with lyrics": "UTAUのソング (UST)、OpenUtauのソング (USTX)、または歌詞つきのMIDIファイル",
-  "Import UST, USTX or MIDI…": "UST、USTX、MIDIを読み込む…",
-  "Use recordings": "録音を使う",
-  "Audio files: loops, drums, stems. Or drop them on the timeline.": "ループ、ドラム、ステムなどのオーディオファイル。タイムラインにドロップしても使えます。",
-  "Import audio…": "オーディオを読み込む…",
   "Open a song…": "ソングを開く…",
   "Or start from a template": "テンプレートから始める",
   "Set the tempo and time signature at the top. {K} turns the click on, {L} loops at the song's end (the End flag in the ruler), {Space} plays.":
