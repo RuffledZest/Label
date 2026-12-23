@@ -1,8 +1,16 @@
 // The size of everything in the window (engine/daw/UiSize.h, ui/src/settings/uiSize.ts): the keys,
 // the setting, and that clicks still land where they should. Nothing is saved in tests.
-import { connect, shot, sleep } from "./cdp.mjs";
+// Usage: node ui-size-test.mjs <exe>   (launches and kills the app itself)
+import { spawn } from "node:child_process";
+import { connect, debugEnv, shot, sleep } from "./cdp.mjs";
+import { kill } from "./platform.mjs";
 
+kill();
+await sleep(1000);
+spawn(process.argv[2], [], { env: debugEnv, detached: true, stdio: "ignore" }).unref();
+await sleep(8000);
 const app = await connect();
+await app.send({ type: "project.recover", restore: false });
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
 const waitFor = async (fn, ms = 4000) => {
   for (let t = 0; t < ms; t += 50) {
@@ -74,3 +82,4 @@ await app.send({ type: "ui.setSize", percent: 100 });
 await app.send({ type: "project.new", discardChanges: true });
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();
+kill();

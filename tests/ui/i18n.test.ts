@@ -41,7 +41,7 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   "Volume", "Gender", "Tension", "Breath", "Vibrato depth", "Vibrato rate", "Vibrato delay", "Glide in",
   "has terms of use: read them before you share music made with it.", "has no terms file of its own.", "Its vocoder's licence limits commercial use.",
   "Off (as played)", "1/4 notes", "1/8 notes", "1/8 triplets", "1/16 notes", "1/32 notes",
-  "Files", "Instruments", "Effects", "Other", "Audio", "MIDI", "Editing", "Shortcuts", "Language"]);
+  "Files", "Instruments", "Effects", "Other", "Audio", "MIDI", "Editing", "Shortcuts", "Display"]);
 const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort();
 
 afterEach(() => setLanguage("en"));
