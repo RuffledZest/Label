@@ -184,6 +184,8 @@ juce::var describe (te::Plugin& plugin)
                      // run inside Label; a crashed one is silent until reloaded.
                      { "isolated", isolated != nullptr },
                      { "crashed", isolated != nullptr && isolated->hasCrashed() },
+                     // Not on this computer (or it wouldn't start): a silent placeholder.
+                     { "absent", external && externalPlugin->getAudioPluginInstance() == nullptr },
                      { "pads", pads }, // absent but for the drum sampler
                      { "sound", sound }, // absent but for the sampler
                      { "params", params } });

@@ -73,6 +73,8 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
   const onEdit = (p: PluginState) =>
     p.crashed
       ? send({ type: "plugin.reload", id: p.id }).then((r) => !r.ok && onNotice(r.error))
+      : p.absent
+        ? onNotice(t("{name} isn't available on this computer. Its settings are kept with the song.", { name: p.name }))
       : p.external
         ? send({ type: "plugin.openEditor", id: p.id }).then((r) => !r.ok && onNotice(r.error))
         : setEditing(p.id);
@@ -478,17 +480,18 @@ function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNo
                 onNotice(r.error);
               });
             }}
-            title={p.crashed ? t("{name} crashed. Click to reload it", { name: p.name }) : p.external ? t("Open {name}", { name: p.name }) : t("Edit {name}", { name: p.name })}
+            title={p.crashed ? t("{name} crashed. Click to reload it", { name: p.name }) : p.absent ? t("{name} isn't available on this computer. Its settings are kept with the song.", { name: p.name }) : p.external ? t("Open {name}", { name: p.name }) : t("Edit {name}", { name: p.name })}
           >
             {p.name}
             {p.crashed && <span className="insert-crashed"> {t("· crashed")}</span>}
+            {p.absent && <span className="insert-crashed"> {t("· missing")}</span>}
           </button>
           {p.external ? (
             <Menu
               label={t("{name} options", { name: p.name })}
               buttonClassName="insert-remove insert-more"
               buttonContent="⋯"
-              items={[
+              items={p.absent ? [{ label: t("Remove"), onSelect: () => send({ type: "plugin.remove", id: p.id }) }] : [
                 p.crashed
                   ? { label: t("Reload"), onSelect: () => onEdit(p) }
                   : { label: t("Open Window"), onSelect: () => onEdit(p) },

@@ -725,6 +725,8 @@ export type PluginState = {
   external: boolean;
   isolated?: boolean;
   crashed?: boolean;
+  /** Not installed on this computer: silent, its settings and automation kept with the song. */
+  absent?: boolean;
   params: PluginParam[];
   /** The drum sampler's pads, lowest note first; null for anything else. */
   pads?: DrumPad[] | null;
