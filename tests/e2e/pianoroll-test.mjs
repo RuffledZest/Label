@@ -119,7 +119,6 @@ check("Ctrl+scroll in the piano roll zooms about the pointer", gridBox !== null 
 
 // Escape closes (first clears selection, then closes).
 await key("Escape", "Escape", 27);
-await key("Escape", "Escape", 27);
 check("Escape closes the piano roll", (await rect(".piano-roll")) === null);
 
 // ---- The song's key, and other clips' notes ----------------------------------------------------------
@@ -175,7 +174,6 @@ await shot(app, "piano-key");
 // As they were: both are kept while Label runs.
 await press("Other notes");
 await press("Keep in key");
-await key("Escape", "Escape", 27);
 // ---- Ctrl+Shift+scroll: taller rows ------------------------------------------------------------
 {
   const rowOf = () => app.evaluate(`parseFloat(getComputedStyle(document.querySelector(".pr-key")).height)`);
