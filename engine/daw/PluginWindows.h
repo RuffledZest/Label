@@ -24,6 +24,10 @@ public:
 
     void closeAll();
 
+    /** An edit was made in the window of a plugin that runs inside Label (message thread). Those
+        in helpers say so themselves (isolation::setEditListener). */
+    std::function<void()> onEdit;
+
 private:
     struct Window;
     std::vector<std::unique_ptr<Window>> windows;

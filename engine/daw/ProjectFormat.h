@@ -108,6 +108,9 @@
          values = none, as in 15).
          Optional since 16: "key": { root (0 = C ... 11 = B), scale } (daw/SongKey; absent = none).
          Older builds open these songs and play them the same; they only leave the key out.
+         Optional since 16: a track's, folder's or the master's "midiControls": [{ target (and
+         bus, or plugin and param, as a lane's), channel, controller }] (daw/MidiControl; absent =
+         none). Older builds only leave them out.
      17  A clip that repeats (daw/ClipLoop): "loop": { start, length, phase }, the part of its
          content that goes round and how far into it the clip starts, in beats for MIDI clips and
          audio that follows the tempo, else in seconds at the clip's speed (absent = plays once).

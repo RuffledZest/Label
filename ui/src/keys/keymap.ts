@@ -53,6 +53,9 @@ export const keyCommands = [
   { id: "toggleBrowser", group: "Windows and panels", label: "Browser (files, instruments, effects)", keys: ["B"] },
   { id: "toggleAutomation", group: "Windows and panels", label: "Show or hide automation lanes", keys: ["A"] },
   { id: "shortcuts", group: "Windows and panels", label: "Keyboard shortcuts", keys: ["?", "F1"] },
+  { id: "uiLarger", group: "Windows and panels", label: "Make everything larger", keys: ["Ctrl+=", "Ctrl++"] },
+  { id: "uiSmaller", group: "Windows and panels", label: "Make everything smaller", keys: ["Ctrl+-"] },
+  { id: "uiNormal", group: "Windows and panels", label: "Everything at its normal size", keys: ["Ctrl+0"] },
   // The piano roll and Vocal Editor (their keys act on notes while one is open)
   { id: "notesSelectAll", group: PIANO_ROLL, label: "Select all notes", keys: ["Ctrl+A"], scope: "pianoRoll" },
   { id: "notesCopy", group: PIANO_ROLL, label: "Copy notes", keys: ["Ctrl+C"], scope: "pianoRoll" },

@@ -48,7 +48,7 @@ function Keys({ text }: { text: string }) {
       {text.split(" / ").map((alt, i) => (
         <span key={i}>
           {i > 0 && <span className="shortcut-or">{t(" or ")}</span>}
-          {alt.split("+").map((k, j) => (
+          {alt.split(/(?<=[^+])\+(?=.)/).map((k, j) => (
             <span key={j}>
               {j > 0 && "+"}
               <kbd>{k}</kbd>

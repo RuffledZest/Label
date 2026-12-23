@@ -299,5 +299,5 @@ export const window: Readonly<Record<string, string>> = {
   "MIDI": "MIDI",
   "Editing": "編集",
   "Shortcuts": "ショートカット",
-  "Language": "言語",
+  "Display": "表示",
 };

@@ -23,8 +23,8 @@ namespace te = tracktion::engine;
 bool isOn (const te::Edit&);
 void setOn (te::Edit&, bool);
 
-/** Moves the clips and take folders on the track that start at or after `from` (seconds) by `by`,
-    except the ids in `except` (clips' item ids, folders' ids). Nothing goes before 0. */
+/** Moves the clips and take folders on the track that start at or after `from` (seconds) by `by`
+    (where the tempo changes, by as many beats as that is at `from`: daw/ClipMove), except the ids in `except` (clips' item ids, folders' ids). Nothing goes before 0. */
 void shift (te::AudioTrack&, double from, double by, const std::set<juce::String>& except, juce::UndoManager*);
 
 /** One deleted span on a track, for closeGaps. */

@@ -3,6 +3,7 @@ import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
 import type { Gesture, PluginState, TrackState } from "../bridge/protocol";
 import { DrumPads } from "../drums/DrumPads";
+import { useMidiControl } from "./midiControl";
 import { SamplerPanel } from "../sampler/SamplerPanel";
 import { fromSlider, toSlider } from "./skew";
 
@@ -57,8 +58,9 @@ export function EffectControls({ plugin, tracks, onNotice }: {
           return (
             <label key={p.id} className="effect-param">
               <span className="effect-param-name">{p.name}</span>
-              <input
-                type="range"
+              <ParamSlider
+                midiKey={`${plugin.id}/${p.id}`}
+                name={`${plugin.name}: ${p.name}`}
                 min={0}
                 max={1}
                 step={0.001}
@@ -75,6 +77,11 @@ export function EffectControls({ plugin, tracks, onNotice }: {
       </div>
     </>
   );
+}
+
+/** A parameter's slider, which a MIDI keyboard's control can move. */
+function ParamSlider({ midiKey, name, ...input }: { midiKey: string; name: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return <input type="range" {...useMidiControl(midiKey, name)} {...input} />;
 }
 
 function formatNumber(v: number) {
