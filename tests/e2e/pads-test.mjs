@@ -93,6 +93,18 @@ check("a sound dragged over a pad marks it", marked);
 check("dropped, it is the pad's, by its name", await waitFor(async () => (await padOf(38)).own && (await padOf(38)).name === "My Snare"), JSON.stringify(await padOf(38)));
 await shot(app, "drum-pads");
 
+// ---- Another kit ------------------------------------------------------------------------------------
+const kitList = one(".drum-kit-choice select"), before = await padOf(38);
+check("the card names the kit", await waitFor(() => app.evaluate(`${kitList}?.selectedOptions[0].textContent === "Standard Kit"`)));
+await app.evaluate(`(() => { const s = ${kitList}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "boom"); s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+check("choosing Boom Kit changes it", await waitFor(async () => (await kit()).kit.id === "boom"), JSON.stringify((await kit()).kit));
+check("…and leaves a pad with its own sound alone", JSON.stringify(await padOf(38)) === JSON.stringify(before));
+await sleep(200);
+await shot(app, "drum-kit-choice");
+await app.send({ type: "edit.undo" });
+check("…in one undo step", (await kit()).kit.id === "" && JSON.stringify(await padOf(38)) === JSON.stringify(before));
+check("a kit that isn't there is refused", !(await app.send({ type: "plugin.setKit", id: (await kit()).id, kit: "nothing" })).ok);
+
 // ---- Its settings ----------------------------------------------------------------------------------
 const level = await box(slider("Level"));
 const y = level.top + level.height / 2;
@@ -169,18 +181,6 @@ const again = await padOf(38);
 check("with the pad as it was, its sound kept in the song", again.own && !again.missing && again.name === "Mine" && again.gain === -6, JSON.stringify(again));
 await app.send({ type: "plugin.resetPad", id: (await kit()).id, note: 38 });
 check("Reset brings the standard snare back", !(await padOf(38)).own && (await padOf(38)).name === "Snare" && (await padOf(38)).gain === 0);
-
-// Another kit: by the card's list, with the pads as they are.
-await app.send({ type: "plugin.setPad", id: (await kit()).id, note: 38, gain: -3 });
-const kitList = one(".drum-kit-choice select");
-check("the card names the kit", await waitFor(() => app.evaluate(`${kitList}?.selectedOptions[0].textContent === "Standard Kit"`)));
-await app.evaluate(`(() => { const s = ${kitList}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "boom"); s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
-check("choosing Boom Kit changes it", await waitFor(async () => (await kit()).kit.id === "boom"), JSON.stringify((await kit()).kit));
-check("…and leaves the pads alone", (await padOf(38)).gain === -3 && (await padOf(38)).name === "Snare");
-await shot(app, "drum-kit-choice");
-await app.send({ type: "edit.undo" });
-check("…in one undo step", (await kit()).kit.id === "" && (await padOf(38)).gain === -3);
-check("a kit there isn't is refused", !(await app.send({ type: "plugin.setKit", id: (await kit()).id, kit: "nothing" })).ok);
 
 // Everything as it was found.
 // The panel goes back to its places first: it remembers its folder while Label runs, for the next suite too.
