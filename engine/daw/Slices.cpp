@@ -226,8 +226,10 @@ te::MidiClip* toPads (te::WaveAudioClip& clip, const juce::String& path, const s
             const auto at = pass + content.of (slices[i].start) - content.start;
             const auto end = juce::jmin (content.length, pass + content.of (slices[i].end) - content.start);
 
-            // A slice the clip starts in the middle of has lost its hit.
-            if (at < -1.0e-4 || at >= content.length - 1.0e-4)
+            // A slice the clip starts in the middle of has lost its hit, and one that starts just
+            // before the clip's end hasn't reached it (a slice starts a little early).
+            const auto toHit = content.of (slices[i].start + 2.0 * lead) - content.of (slices[i].start);
+            if (at < -1.0e-4 || at >= content.length - toHit)
                 continue;
 
             const auto first = tempo.toBeats (content.songTime (juce::jmax (0.0, at))) - clipStart;

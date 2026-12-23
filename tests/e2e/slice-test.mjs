@@ -80,3 +80,4 @@ await app.send({ type: "clip.reverse", id: busy.clipIds[0] });
 const refused = await app.send({ type: "clip.slice", id: busy.clipIds[0] });
 check("a reversed clip says why it can't be", !refused.ok && /Reverse/.test(refused.error ?? ""), refused.error);
 await app.send({ type: "project.new", discardChanges: true });
+app.close();
