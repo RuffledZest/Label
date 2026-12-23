@@ -4,7 +4,9 @@
 
 - **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has
   cut, copy, duplicate, split, rename and delete, and an audio clip's tools too; empty space can
-  paste, or add a clip or marker, right where you clicked. The keyboard's menu key opens them too.
+  paste, or add a clip or marker, right where you clicked. The ruler's plays from there, loops the
+  bar or ends the song there; below the tracks, a right-click or double-click adds a track. The
+  keyboard's menu key opens them too.
 - **Your keyboard's knobs and faders move Label's**: right-click a fader, pan, send or effect
   slider → Learn MIDI Control…, then move a knob. Saved with the song; the moves are undoable, and
   record as automation in Touch, Latch and Write.

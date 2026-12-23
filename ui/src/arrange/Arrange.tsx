@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { send, sendDroppedFiles } from "../bridge/client";
-import type { ClipState, InstrumentPreset, KnownPlugin, ProjectState } from "../bridge/protocol";
+import type { ClipState, Command, InstrumentPreset, KnownPlugin, ProjectState } from "../bridge/protocol";
 import { Menu, type MenuItem } from "../components/Menu";
 import type { Actions } from "../state/actions";
 import type { CommandId } from "../keys/keymap";
@@ -456,6 +456,78 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     ];
   };
 
+  /** The kinds of track that can be added: + Track's menu, and the empty space's below the tracks. */
+  const addTrackItems = (): MenuItem[] => [
+    { label: t("Audio Track"), onSelect: () => send({ type: "track.add", kind: "audio" }) },
+    { label: t("Vocal Track"), onSelect: () => send({ type: "track.add", kind: "vocal" }) },
+    { label: t("Bus"), onSelect: () => send({ type: "track.add", kind: "bus" }) },
+    { label: t("Reverb Bus"), onSelect: () => send({ type: "track.add", kind: "bus", effect: "reverb" }) },
+    { label: t("Folder"), onSelect: () => send({ type: "track.add", kind: "folder" }) },
+    { separator: true },
+    ...instrumentPresets.map((p) => ({
+      label: t("Instrument: {name}", { name: p.name }),
+      onSelect: () => send({ type: "track.add", kind: "instrument", preset: p.id }),
+    })),
+    ...(instrumentPlugins.length ? [{ separator: true as const }] : []),
+    ...onePerPlugin(instrumentPlugins).map((p, _, listed) => ({
+      label: pluginMenuName(p, listed, true),
+      onSelect: () =>
+        send({ type: "track.add", kind: "instrument", plugin: p.id }).then((r) => {
+          if (!r.ok) onNotice(r.error);
+        }),
+    })),
+    ...(trackTemplates.length ? [{ separator: true as const }] : []),
+    ...trackTemplates.map((name) => ({
+      label: t("Template: {name}", { name }),
+      onSelect: () =>
+        send({ type: "track.add", template: name }).then((r) => {
+          if (!r.ok) onNotice(r.error);
+        }),
+    })),
+    ...(trackTemplates.length ? [{ label: t("Track Templates…"), onSelect: () => setTrackTemplatesOpen(true) }] : []),
+  ];
+
+  const footerMenu = (e: React.MouseEvent<HTMLElement>) => {
+    void refreshTrackTemplates();
+    openContextMenu(e, t("Add track"), [{ label: t("Import…"), onSelect: onImport }, { separator: true }, ...addTrackItems()]);
+  };
+
+  /** The ruler's right-click menu. `time` is on the grid; `pointer` is where the pointer is. */
+  const rulerMenu = (time: number, pointer: number): MenuItem[] => {
+    const run = (command: Command) => () =>
+      void send(command).then((r) => {
+        if (!r.ok) onNotice(r.error);
+      });
+    const { range } = project;
+    const bar = beatOfBar(grid, barAt(grid, beatAt(grid, pointer)).bar);
+    const loopBar = async () => {
+      const r = await send({ type: "transport.setRange", start: secondsAt(grid, bar), end: secondsAt(grid, bar + barAt(grid, bar).numerator) });
+      if (!r.ok) onNotice(r.error);
+      else if (!project.loop) await send({ type: "transport.setLoop", on: true });
+    };
+    return [
+      {
+        label: t("Play From Here"),
+        onSelect: () => {
+          seek(time);
+          void send({ type: "transport.play" });
+        },
+      },
+      { label: t("Add Marker Here"), onSelect: run({ type: "marker.add", beat: beatAt(grid, time) }) },
+      { separator: true },
+      { label: t("Loop This Bar"), onSelect: () => void loopBar() },
+      ...(range
+        ? [
+            { label: project.loop ? t("Turn Looping Off") : t("Turn Looping On"), onSelect: run({ type: "transport.setLoop", on: !project.loop }) },
+            { label: t("Remove Range"), onSelect: run({ type: "transport.setRange" }) },
+          ]
+        : []),
+      { separator: true },
+      { label: t("End the Song Here"), disabled: time <= 0, onSelect: run({ type: "song.setEnd", time }) },
+      ...(project.endAuto ? [] : [{ label: t("End After the Last Clip"), onSelect: run({ type: "song.setEnd", time: null }) }]),
+    ];
+  };
+
   /** A clip of the bar at `time`, on the song's tempo map. */
   const addClipAt = (trackId: string, time: number) => {
     const barBeat = beatOfBar(grid, barAt(grid, beatAt(grid, time)).bar);
@@ -563,35 +635,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                 {t("Track")}
               </>
             }
-            items={[
-              { label: t("Audio Track"), onSelect: () => send({ type: "track.add", kind: "audio" }) },
-              { label: t("Vocal Track"), onSelect: () => send({ type: "track.add", kind: "vocal" }) },
-              { label: t("Bus"), onSelect: () => send({ type: "track.add", kind: "bus" }) },
-              { label: t("Reverb Bus"), onSelect: () => send({ type: "track.add", kind: "bus", effect: "reverb" }) },
-              { label: t("Folder"), onSelect: () => send({ type: "track.add", kind: "folder" }) },
-              { separator: true },
-              ...instrumentPresets.map((p) => ({
-                label: t("Instrument: {name}", { name: p.name }),
-                onSelect: () => send({ type: "track.add", kind: "instrument", preset: p.id }),
-              })),
-              ...(instrumentPlugins.length ? [{ separator: true as const }] : []),
-              ...onePerPlugin(instrumentPlugins).map((p, _, listed) => ({
-                label: pluginMenuName(p, listed, true),
-                onSelect: () =>
-                  send({ type: "track.add", kind: "instrument", plugin: p.id }).then((r) => {
-                    if (!r.ok) onNotice(r.error);
-                  }),
-              })),
-              ...(trackTemplates.length ? [{ separator: true as const }] : []),
-              ...trackTemplates.map((name) => ({
-                label: t("Template: {name}", { name }),
-                onSelect: () =>
-                  send({ type: "track.add", template: name }).then((r) => {
-                    if (!r.ok) onNotice(r.error);
-                  }),
-              })),
-              ...(trackTemplates.length ? [{ label: t("Track Templates…"), onSelect: () => setTrackTemplatesOpen(true) }] : []),
-            ]}
+            items={addTrackItems()}
           />
           {trackTemplatesOpen && <TrackTemplatesDialog onClose={() => setTrackTemplatesOpen(false)} onNotice={onNotice} />}
           <div className="zoom-buttons" role="group" aria-label={t("Zoom")}>
@@ -611,7 +655,13 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
           </div>
         </div>
 
-        <div className="arrange-ruler">
+        <div
+          className="arrange-ruler"
+          onContextMenu={(e) => {
+            const x = Math.max(0, (e.clientX - e.currentTarget.getBoundingClientRect().left) / pxPerSecond);
+            openContextMenu(e, t("Ruler"), rulerMenu(e.altKey ? x : snap(x, step), x));
+          }}
+        >
           <Ruler grid={grid} pxPerSecond={pxPerSecond} viewLeft={view.left} viewWidth={view.width} onSeek={seek} />
           <RangeBar range={project.range} loop={project.loop} punch={project.punch} grid={grid} pxPerSecond={pxPerSecond} step={step} onSeek={seek} onNotice={onNotice} />
           <EndMarker end={project.end} auto={project.endAuto} loop={project.loop} grid={grid} pxPerSecond={pxPerSecond} step={step} onSeek={seek} />
@@ -862,7 +912,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
         </div>
 
         <div className="arrange-footer-header" />
-        <div className="arrange-footer" data-drop={drop?.trackIndex === tracks.length}>
+        <div className="arrange-footer" data-drop={drop?.trackIndex === tracks.length} onContextMenu={footerMenu} onDoubleClick={tracks.length ? footerMenu : undefined}>
           {tracks.length === 0 ? (
             <div className="empty-song-place" style={{ left: Math.max(0, view.left), width: view.width > 0 ? view.width : undefined }}>
               <EmptySong presets={instrumentPresets} onImport={onImport} onOpen={onOpenSong} onTemplate={onStartFromTemplate} onNotice={onNotice} />
