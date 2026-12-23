@@ -1869,7 +1869,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         settings.mp3Kbps = (int) number (c["mp3Kbps"], 320.0);
         settings.sampleRate = number (c["sampleRate"], 48000.0);
 
-        // What: the song, the ruler range, or a file per track and bus (or per folder).
+        // What: the song, the ruler range, a file per section, or a file per track and bus (or per folder).
         const auto what = c["what"].toString();
         settings.stems = what == "stems" || what == "folderStems";
         settings.stemsByFolder = what == "folderStems";
@@ -1882,6 +1882,24 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return reply (fail ("Set a range first: drag along the top of the ruler.", "noRange"));
 
             settings.range = *range;
+        }
+
+        if (what == "sections")
+        {
+            settings.parts = Exporter::sectionsOf (edit, settings);
+
+            if (settings.parts.empty())
+                return reply (fail ("Place markers first: a section goes from one marker to the next.", "noSections"));
+        }
+
+        if (auto* ids = c["trackIds"].getArray(); ids != nullptr && settings.stems)
+        {
+            for (auto* track : Exporter::stemTracks (edit))
+                if (ids->contains (idOf (*track)))
+                    settings.onlyTracks.insert (track->itemID);
+
+            if (settings.onlyTracks.empty())
+                return reply (fail ("Choose at least one track that has clips and isn't muted."));
         }
 
         // Stems keep the mix's levels: normalised one by one they wouldn't add up to the song.
@@ -1905,8 +1923,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         // over 0 dB are measured rather than cut off.
         if ((bool) c["measure"])
         {
-            if (settings.stems)
-                return reply (fail ("Measure the song or the range: stems are measured as they are exported."));
+            if (settings.stems || ! settings.parts.empty())
+                return reply (fail ("Measure the song or the range: stems and sections are measured as they are exported."));
 
             settings.format = "wav";
             settings.bitDepth = 32;
@@ -1931,11 +1949,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
             return startExport (settings, juce::File (c["path"].toString()), std::move (reply));
 
-        if (settings.stems)
+        if (settings.stems || ! settings.parts.empty())
         {
-            // Stems go in a new folder, "<song> Stems", inside the folder the user picks.
+            // They go in a new folder, "<song> Stems" or "<song> Sections", inside the folder the user picks.
             const auto folder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
-            chooser = std::make_unique<juce::FileChooser> ("Choose where to put the stems", folder);
+            chooser = std::make_unique<juce::FileChooser> (settings.stems ? "Choose where to put the stems" : "Choose where to put the sections", folder);
 
             chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                                   [this, settings, reply] (const juce::FileChooser& fc)
@@ -1945,7 +1963,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 if (parent == juce::File())
                     return reply (ok ({ { "cancelled", true } }));
 
-                startExport (settings, parent.getNonexistentChildFile (project->getName() + " Stems", {}, false), reply);
+                startExport (settings, parent.getNonexistentChildFile (project->getName() + (settings.stems ? " Stems" : " Sections"), {}, false), reply);
             });
             return;
         }

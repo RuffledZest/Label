@@ -88,6 +88,19 @@ select them, then drag one of their faders: the others move by as many dB, so th
 the same relative to each other. A fader at the bottom stays there. A plain click on a name
 clears the selection. While recording automation, only the fader you drag moves.
 
+## Export sections, or some of the tracks
+
+In the Export window (Ctrl+E):
+
+- **Sections** saves the full mix as one file per section, from each marker to the next, numbered in
+  order. They are cut exactly at the markers, so played one after the other they are the song
+  (with Loudness on **As mixed**; a target sets each section to that level on its own). What
+  comes before the first marker is a file of its own if anything starts there.
+- **Stems** saves a file per track and bus. Open **Every track** under it to untick those you don't
+  need.
+
+Both go in a new folder, and the report shows how loud each file came out.
+
 ## Measure loudness
 
 The master strip shows the mix's loudness while you play: integrated loudness in LUFS (large),

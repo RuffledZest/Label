@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
 import { on, send } from "../bridge/client";
-import type { ExportedFile } from "../bridge/protocol";
+import type { ExportedFile, TrackState } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { pieces, t } from "../i18n/i18n";
 import { formatClock } from "../arrange/time";
 import { advice, formatLufs, TARGETS, TRUE_PEAK_CEILING } from "./loudness";
 import "./settings.css";
 
-type What = "song" | "range" | "stems" | "folderStems";
+type What = "song" | "range" | "sections" | "stems" | "folderStems";
 
 type Phase =
   | { kind: "settings" }
   | { kind: "running"; progress: number; measuring: boolean }
-  | { kind: "done"; path: string; files: ExportedFile[]; stems: boolean }
+  | { kind: "done"; path: string; files: ExportedFile[]; what: What }
   | { kind: "measured"; files: ExportedFile[]; range: boolean }
   | { kind: "error"; message: string };
 
@@ -24,16 +24,27 @@ const MP3_RATES = [44100, 48000];
 const MP3_KBPS = [128, 160, 192, 224, 256, 320];
 const kHz = (rate: number) => `${(rate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
 
-/** File → Export: render the song, its range, or stems to WAV, FLAC or MP3 in the background, then
+/** Tracks and buses that get a stem (Exporter::stemTracks, but for buses nothing feeds). */
+const stemTracks = (tracks: TrackState[]) =>
+  tracks.filter((x) => x.kind !== "folder" && !x.mute && !tracks.find((f) => f.id === x.parent)?.mute && (x.kind === "bus" || x.clips.length > 0));
+
+/** File → Export: render the song, its range, a file per section, or stems to WAV, FLAC or MP3 in the background, then
     report how loud each file came out. */
-export function ExportDialog({ onClose, deviceRate, range }: {
+export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
   onClose: () => void;
   deviceRate: number | null;
   /** The ruler range, if one is set (seconds). */
   range: { start: number; end: number } | null;
+  /** How many markers the song has: each starts a section. */
+  sections: number;
+  tracks: TrackState[];
 }) {
   const [what, setWhat] = useState<What>("song");
   const stems = what === "stems" || what === "folderStems";
+  /** Tracks left out of the stems. */
+  const [leftOut, setLeftOut] = useState<string[]>([]);
+  const candidates = stemTracks(tracks);
+  const chosen = candidates.filter((x) => !leftOut.includes(x.id));
   const [format, setFormat] = useState<Format>("wav");
   const [bitDepth, setBitDepth] = useState(24);
   const [mp3Kbps, setMp3Kbps] = useState(320);
@@ -56,8 +67,8 @@ export function ExportDialog({ onClose, deviceRate, range }: {
 
   // The range can go away while the dialog is open.
   useEffect(() => {
-    if (what === "range" && !range) setWhat("song");
-  }, [what, range]);
+    if ((what === "range" && !range) || (what === "sections" && !sections)) setWhat("song");
+  }, [what, range, sections]);
 
   const start = async () => {
     setPhase({ kind: "running", progress: 0, measuring: false });
@@ -70,11 +81,12 @@ export function ExportDialog({ onClose, deviceRate, range }: {
       ...(format === "mp3" ? { mp3Kbps } : {}),
       sampleRate,
       what,
+      ...(stems && chosen.length < candidates.length ? { trackIds: chosen.map((x) => x.id) } : {}),
       ...(lufs !== undefined ? { loudness: lufs, truePeak: TRUE_PEAK_CEILING } : {}),
     });
     if (!reply.ok) setPhase({ kind: "error", message: reply.error });
     else if (reply.cancelled || !reply.path) setPhase({ kind: "settings" });
-    else setPhase({ kind: "done", path: reply.path, files: reply.files ?? [], stems });
+    else setPhase({ kind: "done", path: reply.path, files: reply.files ?? [], what });
   };
 
   /** How loud it comes out as mixed, without writing a file. */
@@ -105,7 +117,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
       onCancel={onClose}
       actions={[
         { label: t("Cancel"), onClick: onClose },
-        { label: stems ? t("Choose Folder…") : t("Export…"), kind: "primary", onClick: start },
+        { label: stems || what === "sections" ? t("Choose Folder…") : t("Export…"), kind: "primary", onClick: start, disabled: stems && candidates.length > 0 && chosen.length === 0 },
       ]}
     >
       <div className="settings-form">
@@ -116,6 +128,9 @@ export function ExportDialog({ onClose, deviceRate, range }: {
             <option value="range" disabled={!range}>
               {range ? t("The range ({start} – {end})", { start: formatClock(range.start), end: formatClock(range.end) }) : t("The range (set one on the ruler first)")}
             </option>
+            <option value="sections" disabled={!sections}>
+              {sections ? t("Sections: a file from each marker to the next") : t("Sections (place markers first)")}
+            </option>
             <option value="stems">{t("Stems: a file per track and bus")}</option>
             <option value="folderStems">{t("Stems by folder: a file per folder, track and bus")}</option>
           </select>
@@ -123,11 +138,26 @@ export function ExportDialog({ onClose, deviceRate, range }: {
         <p className="settings-note">
           {what === "song" && t("Up to the end marker, or 3 seconds past the last clip so reverbs and note releases finish.")}
           {what === "range" && t("Exactly the range on the ruler.")}
+          {what === "sections" && t("The full mix, cut exactly at the markers and numbered in order. The last one runs to the end of the song. They go in a new folder.")}
           {what === "stems" &&
             t("Each track's own sound (not its sends) and each bus, without the master's effects. Played together they make the song. They go in a new folder.")}
           {what === "folderStems" &&
             t("Each folder's tracks together, through the folder's fader; each track outside a folder and each bus on its own. Without the master's effects. Played together they make the song. They go in a new folder.")}
         </p>
+        {stems && candidates.length > 1 && (
+          <details className="export-tracks">
+            <summary>{chosen.length === candidates.length ? t("Every track") : t("{count} of {all} tracks", { count: chosen.length, all: candidates.length })}</summary>
+            <div role="group" aria-label={t("Tracks to export")}>
+              {candidates.map((x) => (
+                <label key={x.id} className="settings-check">
+                  <input type="checkbox" checked={!leftOut.includes(x.id)}
+                    onChange={(e) => setLeftOut(e.target.checked ? leftOut.filter((id) => id !== x.id) : [...leftOut, x.id])} />
+                  <span>{x.name}</span>
+                </label>
+              ))}
+            </div>
+          </details>
+        )}
         <label className="settings-row">
           <span>{t("Format")}</span>
           <select value={format} onChange={(e) => setFormat(e.target.value as Format)}>
@@ -185,7 +215,7 @@ export function ExportDialog({ onClose, deviceRate, range }: {
               ? t("The level you mixed at. The report afterwards shows how loud it is.")
               : t("Turned up or down to the level of {where}. Peaks stay under −1 dBTP, so a very dynamic song can come out a little quieter.", { where: t(TARGETS.find((x) => x.id === target)!.where) })}
         </p>
-        {!stems && (
+        {!stems && what !== "sections" && (
           <button type="button" className="settings-button export-measure" onClick={measure} title={t("Renders it without saving a file, and says how loud it is and how high its peaks go")}>
             {t("Measure Loudness")}
           </button>
@@ -203,7 +233,9 @@ export function ExportDialog({ onClose, deviceRate, range }: {
 /** After an export: what was written and how loud it is. */
 function Report({ phase, onClose }: { phase: Extract<Phase, { kind: "done" }>; onClose: () => void }) {
   const name = phase.path.split(/[\\/]/).pop();
-  const single = !phase.stems && phase.files.length === 1 ? phase.files[0] : null;
+  const sections = phase.what === "sections";
+  const several = phase.what !== "song" && phase.what !== "range";
+  const single = !several && phase.files.length === 1 ? phase.files[0] : null;
 
   return (
     <Dialog
@@ -216,12 +248,12 @@ function Report({ phase, onClose }: { phase: Extract<Phase, { kind: "done" }>; o
     >
       <div className="settings-form export-report">
         <p>
-          {pieces(phase.stems ? "Saved {count} stems in {name}." : "Saved {name}.").map((p, i) =>
+          {pieces(sections ? "Saved {count} sections in {name}." : several ? "Saved {count} stems in {name}." : "Saved {name}.").map((p, i) =>
             typeof p === "string" ? p : p.slot === "count" ? phase.files.length : <strong key={i}>{name}</strong>,
           )}
         </p>
         {phase.files.length > 0 && (
-          <LoudnessTable files={phase.files} stems={phase.stems} />
+          <LoudnessTable files={phase.files} label={several ? (sections ? t("Section") : t("Stem")) : undefined} />
         )}
         {single &&
           advice(single.lufs, single.truePeak).map((line) => (
@@ -234,12 +266,13 @@ function Report({ phase, onClose }: { phase: Extract<Phase, { kind: "done" }>; o
   );
 }
 
-function LoudnessTable({ files, stems = false }: { files: ExportedFile[]; stems?: boolean }) {
+/** label: what each file is, when there are several. */
+function LoudnessTable({ files, label }: { files: ExportedFile[]; label?: string }) {
   return (
     <table className="loudness-table">
       <thead>
         <tr>
-          {stems && <th scope="col">{t("Stem")}</th>}
+          {label && <th scope="col">{label}</th>}
           <th scope="col" title={t("Integrated loudness: how loud it sounds overall (EBU R128)")}>{t("Loudness")}</th>
           <th scope="col" title={t("The highest point of the waveform, between samples too")}>{t("True peak")}</th>
           <th scope="col" title={t("How much the loudness varies (EBU Tech 3342)")}>{t("Range")}</th>
@@ -248,7 +281,7 @@ function LoudnessTable({ files, stems = false }: { files: ExportedFile[]; stems?
       <tbody>
         {files.map((f) => (
           <tr key={f.path || f.name}>
-            {stems && <th scope="row">{f.name}</th>}
+            {label && <th scope="row">{f.name}</th>}
             <td>{formatLufs(f.lufs)} LUFS</td>
             <td data-warn={f.truePeak !== null && f.truePeak > TRUE_PEAK_CEILING}>{formatLufs(f.truePeak)} dBTP</td>
             <td>{f.range === null ? "—" : `${f.range.toFixed(1)} LU`}</td>

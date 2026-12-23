@@ -147,6 +147,42 @@ let st = (await app.send({ type: "project.state" })).state;
 check("…mutes are as they were afterwards", st.tracks.map((x) => x.mute).join() === "false,false,true,false,false", st.tracks.map((x) => x.mute).join());
 check("…and the saved song is still saved", st.dirty === false);
 
+// Stems of the chosen tracks, and a file per section.
+const someDir = path.join(scratch, "Some Stems");
+fs.rmSync(someDir, { recursive: true, force: true });
+const some = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: someDir, what: "stems", trackIds: [t2.id] });
+check("stems of chosen tracks only", some.ok && fs.readdirSync(someDir).length === 1 && some.files.length === 1, JSON.stringify(some.files?.map((f) => f.name) ?? some.error));
+const noneChosen = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: someDir, what: "stems", trackIds: [t3.id] });
+check("…a muted one alone is refused", !noneChosen.ok, noneChosen.error);
+const noMarkers = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: someDir, what: "sections" });
+check("sections need markers", !noMarkers.ok && /markers/.test(noMarkers.error), noMarkers.error);
+await app.send({ type: "marker.add", beat: 0, name: "Verse" });
+await app.send({ type: "marker.add", beat: 2, name: "Chorus" });
+const sectionsDir = path.join(scratch, "Pad Sections");
+fs.rmSync(sectionsDir, { recursive: true, force: true });
+const cut = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: sectionsDir, what: "sections" });
+check("sections: a numbered file per section, the first exactly its length",
+  cut.ok && fs.readdirSync(sectionsDir).join() === "01 Verse.wav,02 Chorus.wav" && Math.abs((fs.statSync(path.join(sectionsDir, "01 Verse.wav")).size - 44) / (48000 * 6) - 1) < 0.01,
+  cut.ok ? fs.readdirSync(sectionsDir).join() : cut.error);
+{
+  const wait = (test) => app.evaluate(`new Promise((done) => { let n = 0; const t = setInterval(() => { if ((${test}) || ++n > 40) { clearInterval(t); done(!!(${test})); } }, 50); })`);
+  await app.evaluate(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE", ctrlKey: true, bubbles: true })); true`);
+  await wait(`document.querySelector("dialog[open] select")`);
+  const pick = (value) => app.evaluate(`(() => { const s = document.querySelector("dialog[open] select"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(value)}); s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  await pick("sections");
+  await shot(app, "export-sections");
+  await pick("stems");
+  await wait(`document.querySelector(".export-tracks summary")`);
+  await app.evaluate(`document.querySelector(".export-tracks summary").click(); true`);
+  await wait(`document.querySelectorAll(".export-tracks input").length === 3`);
+  await shot(app, "export-stems-tracks");
+  await app.evaluate(`document.querySelectorAll(".export-tracks input").forEach((x) => x.click()); true`);
+  const blocked = await wait(`[...document.querySelectorAll("dialog[open] .dialog-actions button")].pop().disabled`);
+  check("the Export window lists the tracks, and needs one chosen", blocked);
+  await app.evaluate(`[...document.querySelectorAll("dialog[open] .dialog-actions button")][0].click(); true`);
+  await wait(`!document.querySelector("dialog[open]")`);
+}
+
 // Playback still works after exporting (the render frees the live graph).
 await app.evaluate(`window.__ticks = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => window.__ticks.push(t)); true`);
 await app.send({ type: "transport.seek", time: 0 });
