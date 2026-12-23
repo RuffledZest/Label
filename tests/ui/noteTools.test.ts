@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Note } from "../../ui/src/bridge/protocol.ts";
+import { CHORDS, chop, chordPitches, humanize, legato, makeChords, reverse, strum } from "../../ui/src/pianoroll/noteTools.ts";
+import { fillRow, shiftRow } from "../../ui/src/pianoroll/steps.ts";
+import { scaleOfKey } from "../../ui/src/pitch/pitch.ts";
+
+const note = (pitch: number, start: number, length = 1, velocity = 100): Note => ({ pitch, start, length, velocity });
+const chord = (id: string) => CHORDS.find((c) => c.id === id)!;
+const C = scaleOfKey({ root: 0, scale: "Major" });
+const none = scaleOfKey(null);
+const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`);
+
+test("a chord in the key takes the key's notes: C is major, D minor, B diminished", () => {
+  assert.deepEqual(chordPitches(chord("key"), 60, C), [60, 64, 67]);
+  assert.deepEqual(chordPitches(chord("key"), 62, C), [62, 65, 69]);
+  assert.deepEqual(chordPitches(chord("key"), 71, C), [71, 74, 77]);
+  assert.deepEqual(chordPitches(chord("key7"), 67, C), [67, 71, 74, 77]);
+  assert.deepEqual(chordPitches(chord("minor7"), 60, none), [60, 63, 67, 70]);
+  assert.deepEqual(chordPitches(chord("major"), 122, none), [122, 126]); // the keyboard ends at 127
+});
+
+test("notes become chords as long and loud as they were; a note that is there isn't doubled", () => {
+  const notes = [note(60, 0, 2, 80), note(64, 0, 2), note(62, 2)];
+  const made = makeChords(notes, [0], chord("major"), none)!;
+  assert.deepEqual(made.notes, [...notes, note(67, 0, 2, 80)]);
+  assert.deepEqual(made.select.sort(), [0, 1, 3]);
+  assert.equal(makeChords([note(60, 0), note(67, 0)], [0], chord("fifth"), none), null);
+});
+
+test("legato: each note reaches the next, chords together, and the last keeps its length", () => {
+  const notes = [note(60, 0, 0.5), note(64, 0, 3), note(62, 2, 0.25), note(50, 1, 1)];
+  assert.deepEqual(legato(notes, [0, 1, 2])!.notes.map((n) => n.length), [2, 2, 0.25, 1]); // the fourth isn't selected
+  assert.equal(legato([note(60, 0, 1), note(62, 1, 1)], [0, 1]), null);
+});
+
+test("strum: from the lowest up, ending where they did; single notes stay", () => {
+  const s = strum([note(67, 0), note(60, 0), note(64, 0), note(72, 2)], [0, 1, 2, 3], 0.05)!.notes;
+  near(s[1].start, 0);
+  near(s[2].start, 0.05);
+  near(s[0].start, 0.1);
+  s.slice(0, 3).forEach((n) => near(n.start + n.length, 1));
+  assert.deepEqual(s[3], note(72, 2));
+  assert.equal(strum([note(60, 0), note(62, 1)], [0, 1]), null);
+});
+
+test("reverse keeps the place and the lengths", () => {
+  assert.deepEqual(reverse([note(60, 1, 1), note(62, 2, 0.5), note(64, 2.5, 1.5)], [0, 1, 2])!.notes, [note(60, 3, 1), note(62, 2.5, 0.5), note(64, 1, 1.5)]);
+  assert.equal(reverse([note(60, 1)], [0]), null);
+});
+
+test("chop: pieces of a step, the rest at the end, and no sliver", () => {
+  const c = chop([note(60, 0.5, 1.25), note(62, 0, 4)], [0], 0.5)!;
+  assert.deepEqual(c.notes.map((n) => [n.pitch, n.start, n.length]), [[60, 0.5, 0.5], [60, 1, 0.5], [60, 1.5, 0.25], [62, 0, 4]]);
+  assert.deepEqual(c.select, [0, 1, 2]);
+  const sliver = chop([note(60, 0, 1.03)], [0], 0.5)!.notes;
+  assert.equal(sliver.length, 2);
+  near(sliver[1].length, 0.53);
+  assert.equal(chop([note(60, 0, 0.5)], [0], 0.5), null);
+});
+
+test("humanize stays small, and in range", () => {
+  const h = humanize([note(60, 0, 1, 125), note(62, 1), note(64, 2)], [0, 1], () => 1)!.notes;
+  near(h[0].start, 1 / 40);
+  assert.equal(h[0].velocity, 127);
+  assert.equal(h[1].velocity, 110);
+  assert.deepEqual(h[2], note(64, 2));
+  assert.equal(humanize([note(60, 0)], [0], () => 0)!.notes[0].start, 0); // never before the clip
+});
+
+test("a drum's row filled every so many steps, on the song's beats, inside the clip", () => {
+  const g = { step: 0.25, origin: 0 };
+  const filled = fillRow([note(36, 0.25), note(38, 0.25), note(36, 9)], 36, 4, 0, 4, g);
+  assert.deepEqual(filled.filter((n) => n.pitch === 36).map((n) => n.start), [9, 0, 1, 2, 3]);
+  assert.equal(filled.filter((n) => n.pitch === 38).length, 1);
+  // A clip that starts a step into the beat: the hits are still on the song's beats.
+  assert.deepEqual(fillRow([], 36, 4, 0, 2, { step: 0.25, origin: 0.25 }).map((n) => n.start), [0.75, 1.75]);
+});
+
+test("a drum's row moved by a step goes round, and keeps its feel", () => {
+  const g = { step: 0.25, origin: 0 };
+  const row = shiftRow([note(36, 0), note(36, 0.77), note(38, 0)], 36, 1, 0, 1, g);
+  near(row[0].start, 0.25);
+  near(row[1].start, 0.02);
+  assert.equal(row[2].start, 0);
+  near(shiftRow([note(36, 0)], 36, -1, 0, 1, g)[0].start, 0.75);
+});

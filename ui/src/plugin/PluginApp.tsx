@@ -7,6 +7,7 @@ import { isConnected, on, send, sendDroppedFiles } from "../bridge/client";
 import type { LabelVocalState, MidiClipState } from "../bridge/protocol";
 import { VoiceRow } from "../arrange/TrackHeader";
 import { Notice } from "../components/Dialog";
+import { ContextMenuHost } from "../components/ContextMenu";
 import { PartEditor, type EditorTrack } from "../pianoroll/PianoRoll";
 import { useDesktopBehaviour } from "../state/useDesktopBehaviour";
 import "../arrange/arrange.css";
@@ -192,6 +193,7 @@ export function PluginApp() {
         </div>
       )}
 
+      <ContextMenuHost />
       {notice && <Notice message={notice} onDone={clearNotice} />}
     </div>
   );

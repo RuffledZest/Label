@@ -110,7 +110,7 @@ const map = [
   [/ui\/src\/keys|ui\/src\/help\/shortcuts/, ["keys-test", "ux-test"]],
   [/engine\/daw\/Templates|ui\/src\/templates|ui\/src\/arrange\/EmptySong/, ["templates-test"]],
   [/engine\/daw\/MidiTakes|ui\/src\/arrange\/(ClipTakes|midiTakes)/, ["midi-takes-test"]],
-  [/ui\/src\/pianoroll|ui\/src\/arrange\/notes/, ["pianoroll-test", "steps-test", "midi-quantise-test", "notes-test", "controllers-test", "meters-test"]],
+  [/ui\/src\/pianoroll|ui\/src\/arrange\/notes/, ["pianoroll-test", "note-tools-test", "steps-test", "midi-quantise-test", "notes-test", "controllers-test", "meters-test"]],
   [/engine\/daw\/(Controllers|MidiExport)/, ["controllers-test", "export-test"]],
   [/engine\/daw\/Vocals|engine\/vocal\/(?!diffsinger)|engine\/voicehost|ui\/src\/vocal/, ["vocal-test", "m4-editor-test", "vocal-pro-test", "lyrics-sheet-test", "clip-voice-test", "english-test", "voice-terms-test"]],
   [/diffsinger|engine\/vocal\/onnx/i, ["diffsinger-voice-test"]],

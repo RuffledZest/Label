@@ -143,3 +143,15 @@ In the piano roll's bar (double-click a MIDI clip):
   whole octave. Notes already outside the key stay until you move them.
 - **Other notes** shows what the other clips play at the same time, faintly and in their tracks'
   colours, so a melody can follow the chords. Drum kits are left out.
+- **Chord** makes each click write a whole chord. With a key set, **In key** picks the chord that
+  belongs on that note: in C major, D gives D minor. **One note** goes back.
+
+**Right-click a note** for what it, or all the selected notes, can become:
+
+- **Legato** makes each note last until the next one starts. **Chop** cuts long notes into grid steps.
+- **Make Chords** builds the chord chosen in the bar on each note, and **Strum Chords** starts a
+  chord's notes one after another, lowest first.
+- **Humanize** shifts timing and loudness a little, as if played by hand. Choose it again for more.
+- **Reverse Order**, **Join Notes**, **Louder** and **Quieter** do what they say.
+
+Each is one undo step. A choice that would change nothing is greyed out.

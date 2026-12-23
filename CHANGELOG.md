@@ -66,6 +66,10 @@
   land in it, and dragging or the arrow keys move notes along it, so a chord stays one of the key's.
 - **Other tracks' notes behind yours**: Other notes in the piano roll's bar shows what the song's
   other clips play at the same time, in their tracks' colours. Drum kits are left out.
+- **Whole chords in one click**: choose a chord in the piano roll's bar, or one that fits the song's
+  key, and each click writes all its notes.
+- **Right-click notes in the piano roll**: join, legato, chop, reverse, make chords, strum, humanize,
+  louder and quieter. On a drum's row: fill every 2, 4 or 8 steps, move the row a step, or clear it.
 - **Zooming the piano roll stays where you point**: Ctrl+scroll keeps the beat under the pointer in
   place. Recording from the top now restarts the loudness reading, as playing from the top does.
 - **Correct the pitch of a recording**: Edit Pitch… in an audio clip's menu finds the notes sung

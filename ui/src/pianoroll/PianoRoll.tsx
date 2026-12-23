@@ -22,9 +22,11 @@ import { currentKeyOverrides } from "../keys/useKeyBindings";
 import { barEndAfter, editorBars } from "./bars";
 import { ControllerLane } from "./ControllerLane";
 import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
+import { openContextMenu } from "../components/ContextMenu";
 import { Menu, type MenuItem } from "../components/Menu";
 import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quantizeNotes, splitNotes, type Edited, type NoteClip } from "./noteEdits";
-import { cellAt, cellOf, cellStart, changeLoudness, clearSteps, fillSteps, hitsIn, repeatSteps, STEP_SIZES, stepBeats, type StepSize } from "./steps";
+import { CHORDS, chop, chordPitches, humanize, legato, makeChords, reverse, strum, type Chord } from "./noteTools";
+import { cellAt, cellOf, cellStart, changeLoudness, clearSteps, fillRow, fillSteps, hitsIn, repeatSteps, shiftRow, STEP_SIZES, stepBeats, type StepSize } from "./steps";
 import { ghostNotes, ghostPath } from "./ghosts";
 import { hasKey, stepInKey, stepsOfDrag } from "./songKey";
 import { inScale, nearestInScale, scaleOfKey } from "../pitch/pitch";
@@ -137,6 +139,25 @@ let quantizeChoice = { strength: 1, swing: 0 };
 /** Whether notes stay in the song's key, and other clips' notes show: kept while Label runs. */
 let keepInKeyChoice = false;
 let othersChoice = false;
+/** The chord a click writes (null: one note), kept while Label runs. */
+let chordChoice: string | null = null;
+
+const chordName = (id: string) =>
+  ({
+    key: t("In key: triad"),
+    key7: t("In key: seventh"),
+    major: t("Major"),
+    minor: t("Minor"),
+    major7: t("Major 7th"),
+    minor7: t("Minor 7th"),
+    dominant7: t("Dominant 7th"),
+    sus2: t("Suspended 2nd"),
+    sus4: t("Suspended 4th"),
+    diminished: t("Diminished"),
+    augmented: t("Augmented"),
+    fifth: t("Fifth"),
+    octave: t("Octave"),
+  })[id] ?? id;
 const STRENGTHS = [1, 0.75, 0.5, 0.25];
 const SWINGS = [0, 0.25, 0.5, 0.75, 1];
 const percent = (x: number) => `${Math.round(x * 100)}%`;
@@ -253,6 +274,14 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     keepInKeyChoice = value;
     setKeepInKeyState(value);
   };
+  // Whole chords from one click (not for a drum kit or a voice). Those in the key need one.
+  const [chordId, setChordIdState] = useState(chordChoice);
+  const setChordId = (id: string | null) => {
+    chordChoice = id;
+    setChordIdState(id);
+  };
+  const chords = pads || vocal ? [] : CHORDS.filter((c) => !("inKey" in c) || hasKey(scale));
+  const chord = chords.find((c) => c.id === chordId) ?? null;
   const [othersShown, setOthersShownState] = useState(othersChoice);
   const setOthersShown = (value: boolean) => {
     othersChoice = value;
@@ -476,8 +505,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     setSelected(new Set(edited.select));
     commit(edited.notes, action);
   };
-  const copySelection = () => {
-    const picked = [...selected].filter((i) => notes[i]);
+  const copySelection = (sel: number[]) => {
+    const picked = sel.filter((i) => notes[i]);
     const copied = copyNotes(notes, picked);
     if (!copied) return false;
     const first = Math.min(...picked.map((i) => notes[i].start));
@@ -496,6 +525,16 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     if (pastePosition(playhead, region, null) !== playhead || playhead === null)
       noteClipboard = { ...noteClipboard, clipId: clip.id, end: at + noteClipboard.clip.length };
   };
+  const remove = (sel: number[], cut = false) => {
+    if (cut && !copySelection(sel)) return;
+    setSelected(new Set());
+    const many = sel.length > 1;
+    commit(notes.filter((_, i) => !sel.includes(i)), cut ? (many ? "Cut Notes" : "Cut Note") : many ? "Delete Notes" : "Delete Note");
+  };
+  const duplicate = (sel: number[]) => {
+    const edited = steps ? repeatSteps(notes, sel, grid, beatsPerBar) : duplicateNotes(notes, sel, step, vocal);
+    if (edited) apply(edited, sel.length > 1 ? "Duplicate Notes" : "Duplicate Note");
+  };
   const split = (sel: number[]) => {
     const at = playheadBeat();
     const edited = at === null ? null : splitNotes(notes, sel, at, vocal);
@@ -506,6 +545,79 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const edited = joinNotes(notes, sel);
     if (!edited) return onNotice(t("Select two or more notes of the same pitch to join them."));
     apply(edited, "Join Notes");
+  };
+
+  // ---- Right-click: what the selected notes can become, a drum's row --------
+  const keyOf = (id: CommandId) => keysFor(id, currentKeyOverrides())[0];
+  const noteMenu = (sel: number[]): MenuItem[] => {
+    /** An item that does an edit, or can't be chosen when it would change nothing. */
+    const edit = (label: string, edited: Edited | null, action: string): MenuItem => ({ label, disabled: !edited, onSelect: () => edited && apply(edited, action) });
+    const made: Chord = chord ?? chords[0];
+    return [
+      { label: t("Cut"), shortcut: keyOf("notesCut"), onSelect: () => remove(sel, true) },
+      { label: t("Copy"), shortcut: keyOf("notesCopy"), onSelect: () => void copySelection(sel) },
+      { label: t("Duplicate"), shortcut: keyOf("notesDuplicate"), onSelect: () => duplicate(sel) },
+      { label: t("Delete"), shortcut: keyOf("notesDelete"), onSelect: () => remove(sel) },
+      ...(plugin && !vocal ? [] : [{ separator: true } as const]),
+      ...(plugin ? [] : [{ label: t("Split at Playhead"), shortcut: keyOf("notesSplit"), onSelect: () => split(sel) }]),
+      { label: t("Join Notes"), shortcut: keyOf("notesJoin"), disabled: !joinNotes(notes, sel), onSelect: () => join(sel) },
+      ...(steps ? [] : [edit(t("Legato: Reach the Next Note"), legato(notes, sel), "Legato")]),
+      // A voice sings one note at a time, and has its own timing and loudness.
+      ...(vocal
+        ? []
+        : [
+            ...(steps ? [] : [edit(t("Chop to {grid}", { grid: stepName }), chop(notes, sel, step), "Chop Notes")]),
+            edit(t("Reverse Order"), reverse(notes, sel), "Reverse Notes"),
+            { separator: true } as const,
+            ...(pads
+              ? []
+              : [
+                  edit(t("Make Chords: {chord}", { chord: chordName(made.id) }), makeChords(notes, sel, made, scale), "Make Chords"),
+                  edit(t("Strum Chords"), strum(notes, sel), "Strum"),
+                ]),
+            edit(t("Humanize"), humanize(notes, sel), "Humanize"),
+            edit(t("Louder"), { notes: changeLoudness(notes, sel, 10), select: sel }, "Change Velocity"),
+            edit(t("Quieter"), { notes: changeLoudness(notes, sel, -10), select: sel }, "Change Velocity"),
+          ]),
+    ];
+  };
+  const rowMenu = (pitch: number): MenuItem[] => {
+    const change = (next: Note[], action: string) => {
+      setSelected(new Set());
+      commit(next, action);
+    };
+    const inRow = (n: Note) => n.pitch === pitch && n.start >= regionStart - EPSILON && n.start < regionEnd - EPSILON;
+    const empty = !notes.some(inRow);
+    const shift = (by: number) => change(shiftRow(notes, pitch, by, regionStart, regionEnd, grid), "Move Steps");
+    return [
+      ...[1, 2, 4, 8].map((every) => ({
+        label: every === 1 ? t("Fill Every Step") : t("Fill Every {count} Steps", { count: every }),
+        onSelect: () => change(fillRow(notes, pitch, every, regionStart, regionEnd, grid), "Fill Steps"),
+      })),
+      { separator: true },
+      { label: t("Move One Step Earlier"), disabled: empty, onSelect: () => shift(-1) },
+      { label: t("Move One Step Later"), disabled: empty, onSelect: () => shift(1) },
+      { separator: true },
+      { label: t("Clear {drum}", { drum: nameOf(pitch) }), disabled: empty, onSelect: () => change(notes.filter((n) => !inRow(n)), "Remove Steps") },
+    ];
+  };
+  const onGridContextMenu = (e: React.MouseEvent<HTMLElement>) => {
+    if (e.defaultPrevented) return; // the pitch pen's right-drag
+    const { beat, pitch } = pointToNote(e);
+    const over = steps ? hitsIn(notes, pitch, cellAt(beat, grid), grid) : notes.flatMap((n, i) => (n.pitch === pitch && beat >= n.start && beat < n.start + n.length ? [i] : [])).slice(-1);
+    // On chosen hits: theirs. Elsewhere on a drum's row: the row's.
+    if (steps && !over.some((i) => selected.has(i))) {
+      if (padName(pitch) === undefined) return e.preventDefault();
+      return openContextMenu(e, nameOf(pitch), rowMenu(pitch));
+    }
+    if (!over.length)
+      return openContextMenu(e, t("Notes"), [
+        { label: t("Paste"), shortcut: keyOf("notesPaste"), disabled: !noteClipboard, onSelect: paste },
+        { label: t("Select All Notes"), shortcut: keyOf("notesSelectAll"), disabled: !notes.length, onSelect: () => setSelected(new Set(notes.map((_, i) => i))) },
+      ]);
+    const sel = over.some((i) => selected.has(i)) ? [...selected] : over;
+    setSelected(new Set(sel));
+    openContextMenu(e, t("Notes"), noteMenu(sel));
   };
 
   // ---- Clip length: drag the end marker in the ruler -------------------------
@@ -608,20 +720,16 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
 
       if (command === "notesDelete") {
         handled();
-        setSelected(new Set());
-        commit(notes.filter((_, i) => !selected.has(i)), sel.length > 1 ? "Delete Notes" : "Delete Note");
+        remove(sel);
       } else if (command === "notesCopy") {
         handled();
-        copySelection();
+        copySelection(sel);
       } else if (command === "notesCut") {
         handled();
-        if (e.repeat || !copySelection()) return;
-        setSelected(new Set());
-        commit(notes.filter((_, i) => !selected.has(i)), sel.length > 1 ? "Cut Notes" : "Cut Note");
+        if (!e.repeat) remove(sel, true);
       } else if (command === "notesDuplicate") {
         handled();
-        const edited = !e.repeat && (steps ? repeatSteps(notes, sel, grid, beatsPerBar) : duplicateNotes(notes, sel, step, vocal));
-        if (edited) apply(edited, sel.length > 1 ? "Duplicate Notes" : "Duplicate Note");
+        if (!e.repeat) duplicate(sel);
       } else if (command === "notesSplit") {
         handled();
         if (!e.repeat) split(sel);
@@ -680,11 +788,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       const pitch = inKey ? Math.max(0, Math.min(127, nearestInScale(scale, row))) : row;
       const start = e.altKey ? Math.max(0, beat) : Math.floor(beat / step) * step;
       const note: Note = { pitch, start, length: lastLength.current, velocity: 100, ...(vocal ? { lyric: "a" } : {}) };
-      const next = [...notes, note];
+      const pitches = chord ? chordPitches(chord, pitch, scale) : [pitch];
+      const next = [...notes, ...pitches.map((p) => ({ ...note, pitch: p }))];
+      const added = pitches.map((_, i) => notes.length + i);
       setNotes(next);
-      setSelected(new Set([next.length - 1]));
-      audition(pitch);
-      drag.current = { kind: "resize", x0: e.clientX, y0: e.clientY, origin: next, indices: [next.length - 1], started: true, auditioned: pitch, created: true };
+      setSelected(new Set(added));
+      pitches.forEach((p) => audition(p));
+      drag.current = { kind: "resize", x0: e.clientX, y0: e.clientY, origin: next, indices: added, started: true, auditioned: pitch, created: true };
       return;
     }
 
@@ -821,9 +931,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const final = d.started ? applyDrag(d, e) : d.origin;
 
     // The next new note gets the length of the last one drawn or resized.
-    if (d.kind === "resize" && d.indices.length === 1) lastLength.current = final[d.indices[0]].length;
+    if (d.kind === "resize" && (d.created || d.indices.length === 1)) lastLength.current = final[d.indices[0]].length;
 
-    if (d.created) commit(final, "Add Note");
+    if (d.created) commit(final, d.indices.length > 1 ? "Add Chord" : "Add Note");
     else if (d.started) commit(final, d.kind === "move" ? (d.indices.length > 1 ? "Move Notes" : "Move Note") : "Resize Note");
   };
 
@@ -957,6 +1067,15 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         ) : (
           <span className="piano-roll-grid" title={t("Snap grid (zoom with Ctrl+scroll to change it)")}>{t("Grid {grid}", { grid: stepName })}</span>
         )}
+        {chords.length > 0 && (
+          <Menu label={t("What a click writes: one note, or a whole chord")} buttonClassName="text-button"
+            buttonContent={<>{chord ? chordName(chord.id) : t("Chord")}<span aria-hidden="true"> ▾</span></>}
+            items={[
+              { label: t("One note"), checked: !chord, onSelect: () => setChordId(null) },
+              { separator: true },
+              ...chords.map((c) => ({ label: chordName(c.id), checked: c === chord, onSelect: () => setChordId(c.id) })),
+            ]} />
+        )}
         {songTracks && !pads && (
           <>
             <KeyPicker scale={scale} keyTitle={t("The song's key")} scaleTitle={t("The song's scale: rows outside it are dark")} onNotice={onNotice} />
@@ -1075,7 +1194,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 data-black={isBlack(pitch)}
                 data-pad={padName(pitch) !== undefined || undefined}
                 style={{ top: (127 - pitch) * ROW }}
-                onPointerDown={() => audition(pitch)}
+                onPointerDown={(e) => e.button === 0 && audition(pitch)}
+                onContextMenu={(e) => (steps && padName(pitch) !== undefined ? openContextMenu(e, nameOf(pitch), rowMenu(pitch)) : e.preventDefault())}
                 aria-label={nameOf(pitch)}
                 title={pads ? `${nameOf(pitch)} (${noteName(pitch)})` : undefined}
               >
@@ -1102,6 +1222,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
               } as React.CSSProperties
             }
             onPointerDown={onGridPointerDown}
+            onContextMenu={onGridContextMenu}
             onPointerMove={onGridPointerMove}
             onPointerUp={onGridPointerUp}
             onDoubleClick={(e) => {
