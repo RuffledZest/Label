@@ -132,6 +132,10 @@
   white-space: nowrap;
 }
 
+.sampler-wave.pad-part {
+  height: 44px;
+}
+
 /* Reads as the pad's title until it's pointed at. */
 .pad-name {
   flex: 1;

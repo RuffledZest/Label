@@ -63,12 +63,56 @@ await app.send({ type: "edit.undo" });
 check("one undo takes it all back", (await state()).tracks.length === 1 && !(await state()).tracks[0].clips[0].muted);
 await app.send({ type: "edit.redo" });
 
+// ---- A slice's ends, on its pad ----------------------------------------------------------------------
+await waitFor(() => app.evaluate(`document.querySelectorAll(".track-header .track-name").length === 2`));
+const click = async (js) => {
+  const b = await box(js);
+  await press(b.left + b.width / 2, b.top + b.height / 2);
+};
+await click(`document.querySelectorAll(".track-header .track-name")[1]`);
+for (const type of ["keyDown", "keyUp"]) await app.call("Input.dispatchKeyEvent", { type, key: "d", code: "KeyD", windowsVirtualKeyCode: 68 });
+await waitFor(() => app.evaluate(`document.querySelectorAll(".drum-pad").length === 16`));
+await sleep(300); // the panel slides in
+await click(`document.querySelector('.drum-pad[data-note="38"]')`);
+const handle = (name) => `document.querySelector('.pad-part [data-handle="${name}"]')`;
+check("a slice's pad shows its part of the file", await waitFor(() => app.evaluate(`!!${handle("start")} && !!${handle("end")}`)));
+const part = async () => (await state()).tracks[1].plugins.find((p) => p.pads).pads[2];
+check("...with its waveform", await waitFor(async () => (await part()).peaks?.ready), JSON.stringify((await part()).peaks));
+await sleep(300);
+await shot(app, "slice-part");
+check("the card doesn't scroll sideways", await app.evaluate(`(() => { const b = document.querySelector(".pad-part").closest(".effect-card-body"); return b.scrollWidth <= b.clientWidth; })()`));
+const was = await part();
+const start = await box(handle("start")), wave = await box(`document.querySelector(".pad-part .sampler-region")`);
+// Half the part's length is shown on either side, so the whole is twice the part.
+const secondsPerPx = (2 * (was.end - was.start)) / wave.width;
+const grabX = start.left + start.width / 2, grabY = start.top + 5;
+await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x: grabX, y: grabY, button: "left", buttons: 1, clickCount: 1 });
+for (const dx of [8, 16, 24]) await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: grabX + dx, y: grabY, button: "left", buttons: 1 });
+check("nothing changes in the song during a drag", (await part()).start === was.start);
+await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: grabX + 24, y: grabY, button: "left", buttons: 0, clickCount: 1 });
+check("dragging the start moves it", await waitFor(async () => Math.abs((await part()).start - was.start - 24 * secondsPerPx) < 0.004), `${was.start} -> ${(await part()).start}`);
+check("...and leaves the end", (await part()).end === was.end);
+await app.send({ type: "edit.undo" });
+check("one undo puts it back", (await part()).start === was.start && (await state()).tracks.length === 2);
+await app.evaluate(`${handle("end")}.focus()`);
+for (const type of ["keyDown", "keyUp"]) await app.call("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+check("an arrow key moves the end by 10 ms", await waitFor(async () => Math.abs((await part()).end - was.end - 0.01) < 1e-6), `${was.end} -> ${(await part()).end}`);
+await app.send({ type: "edit.undo" });
+const kitId = (await state()).tracks[1].plugins.find((p) => p.pads).id;
+const wild = await app.send({ type: "plugin.setPad", id: kitId, note: 38, start: 99, end: 99 });
+check("ends outside the file are kept inside it", wild.ok && (await part()).end === 0 && (await part()).start < was.length, JSON.stringify([(await part()).start, (await part()).end]));
+await app.send({ type: "edit.undo" });
+const none = await app.send({ type: "plugin.setPad", id: kitId, note: 50, start: 0.1 });
+check("a kit sound has no part to choose", !none.ok, none.error);
+for (const type of ["keyDown", "keyUp"]) await app.call("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+
 const bundle = path.join(scratch, "Sliced.label");
 const saved = await app.send({ type: "project.saveAs", path: bundle });
 await app.send({ type: "project.new", discardChanges: true });
 const opened = await app.send({ type: "project.open", path: bundle });
+const plain = (list) => list.map(({ peaks, ...p }) => p); // the waveform is ready or not yet
 const again = (await state()).tracks[1]?.plugins.find((p) => p.pads)?.pads ?? [];
-check("a saved song keeps the slices", saved.ok && opened.ok && JSON.stringify(again) === JSON.stringify(pads), saved.error ?? opened.error ?? "");
+check("a saved song keeps the slices", saved.ok && opened.ok && JSON.stringify(plain(again)) === JSON.stringify(plain(pads)), saved.error ?? opened.error ?? "");
 
 // More hits than pads.
 await app.send({ type: "project.new", discardChanges: true });

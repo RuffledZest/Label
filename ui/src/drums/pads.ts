@@ -19,6 +19,14 @@ export function nextPad(at: number, key: string, count: number): number {
   return at;
 }
 
+/** What of a pad's file its waveform shows, in seconds: the part it plays with half as much again on
+    either side, so a slice of a long loop can be seen and its ends moved out. */
+export function viewOf({ start, end, length }: { start: number; end: number; length: number }): [number, number] {
+  const to = end > 0 ? Math.min(end, length) : length;
+  const margin = Math.max(0.02, (to - start) / 2);
+  return [Math.max(0, start - margin), Math.min(length, to + margin)];
+}
+
 const SHORTEST = 0.03;
 const LONGEST = 10;
 

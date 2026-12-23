@@ -359,7 +359,7 @@ export type Command =
   /** The sounds of the pads that have none of their own: a kit's id, "" for the standard one. */
   | { type: "plugin.setKit"; id: Id; kit: string }
   /** Changes how one of the drum sampler's pads plays (what is named; the rest stays), or its name. */
-  | ({ type: "plugin.setPad"; id: Id; note: number; gesture?: Gesture } & Partial<Pick<DrumPad, "name" | "gain" | "pan" | "tune" | "decay" | "choke" | "held">>)
+  | ({ type: "plugin.setPad"; id: Id; note: number; gesture?: Gesture } & Partial<Pick<DrumPad, "name" | "start" | "end" | "gain" | "pan" | "tune" | "decay" | "choke" | "held">>)
   /** Puts audio files (copied into the song) on a pad and those after it: paths, or (without) ones
       the user picks. One undo step. */
   | { type: "plugin.loadPads"; id: Id; note: number; paths?: string[] }
@@ -800,6 +800,11 @@ export type DrumPad = {
   /** A file of the user's, not the standard kit's sound; `missing` when it isn't there (silent). */
   own: boolean;
   missing: boolean;
+  /** Its file's length, and the part of it that plays (seconds; an end of 0: the file's). */
+  length: number;
+  start: number;
+  end: number;
+  peaks?: { key: string; ready: boolean };
   /** dB, -48 to 12. */
   gain: number;
   /** -1 (left) to 1. */

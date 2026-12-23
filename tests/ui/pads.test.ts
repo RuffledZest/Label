@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decayAt, decayPosition, nextPad, padRows, panning } from "../../ui/src/drums/pads.ts";
+import { decayAt, decayPosition, nextPad, padRows, panning, viewOf } from "../../ui/src/drums/pads.ts";
 
 const notes = Array.from({ length: 16 }, (_, i) => 36 + i);
 
@@ -27,4 +27,11 @@ test("the Decay slider's right end is the sound as recorded, and places read bac
 
 test("pan reads left, centre, right", () => {
   assert.deepEqual([-1, -0.004, 0.3].map(panning), ["L100", "C", "R30"]);
+});
+
+test("a pad's waveform shows its part with room on either side, inside the file", () => {
+  assert.deepEqual(viewOf({ start: 1, end: 2, length: 4 }), [0.5, 2.5]);
+  assert.deepEqual(viewOf({ start: 0, end: 0, length: 4 }), [0, 4]);
+  assert.deepEqual(viewOf({ start: 3, end: 0, length: 4 }), [2.5, 4]);
+  assert.deepEqual(viewOf({ start: 1, end: 1.01, length: 4 }), [0.98, 1.03]);
 });

@@ -70,6 +70,8 @@ and choose it; the arrow keys move between them.
   own file window, or choose the pad and press **Load Sound…**. Several files fill the pads after it
   too. The files are copied into the song, so it plays on another computer; saving the kit as a
   preset keeps them with the preset.
+- **The part that plays**: a pad with a file shows its waveform. Drag the two ends, or move them with
+  the arrow keys (Shift: finer), to skip a slow start or fix a slice that was cut late.
 - **Level**, **Pan** and **Tune** are the pad's own, on top of the kit's. **Decay** shortens the
   sound; all the way right it plays as recorded. Double-click a slider to put it back.
 - **Stops with**: pads in the same group stop each other, as the hi-hats do.

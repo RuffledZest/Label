@@ -138,6 +138,7 @@ export const mixer: Readonly<Record<string, string>> = {
   "Play": "鳴らす",
   "Loop": "ループ",
   "Start": "始まり",
+  "The part of the file this pad plays. Drag its ends.": "このパッドが再生するファイルの範囲。両端をドラッグして変更します。",
   "Loop start": "ループの始まり",
   "Loop end": "ループの終わり",
 

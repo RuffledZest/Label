@@ -1263,6 +1263,18 @@ juce::var Session::describePlugin (te::Plugin& plugin)
             d["sound"].getDynamicObject()->setProperty ("peaks", object ({ { "key", key }, { "ready", ready } }));
         }
 
+    if (auto* drums = dynamic_cast<DrumSampler*> (&plugin))
+    {
+        const auto pads = drums->pads();
+        for (size_t i = 0; i < pads.size(); ++i)
+            if (const auto file = drums::fileOf (pads[i], project->getBundle()); file.existsAsFile())
+            {
+                bool ready = false;
+                const auto key = peaks.request (file, project->getCacheFolder(), ready);
+                d["pads"][(int) i].getDynamicObject()->setProperty ("peaks", object ({ { "key", key }, { "ready", ready } }));
+            }
+    }
+
     // Which side of an A/B compare plays, once one was started.
     if (const auto found = compares.find (plugin.itemID); found != compares.end())
         d.getDynamicObject()->setProperty ("compare", found->second.onB ? "B" : "A");
@@ -5732,9 +5744,26 @@ bool Session::padCommand (DrumSampler& drums, const juce::String& type, const ju
         if (const auto name = c["name"].toString().trim(); name.isNotEmpty())
             pad.name = name.substring (0, 60);
 
+        if (c.hasProperty ("start") || c.hasProperty ("end"))
+        {
+            const auto length = te::AudioFile (daw.getEngine(), drums::fileOf (pad, project->getBundle())).getLength();
+            if (pad.file.isEmpty() || length <= 0)
+            {
+                reply (fail (pad.name + " has no file of its own to play a part of."));
+                return true;
+            }
+
+            constexpr double least = 0.005;
+            pad.end = number (c["end"], pad.end);
+            if (pad.end <= 0 || pad.end >= length)
+                pad.end = 0;
+            const auto stop = pad.end > 0 ? pad.end = juce::jmax (least, pad.end) : length;
+            pad.start = juce::jlimit (0.0, juce::jmax (0.0, stop - least), number (c["start"], pad.start));
+        }
+
         // Each setting is its own undo step (the arrow keys on one slider after a drag of another).
         juce::String setting;
-        for (const auto* key : { "gain", "pan", "tune", "decay", "choke", "held", "name" })
+        for (const auto* key : { "start", "end", "gain", "pan", "tune", "decay", "choke", "held", "name" })
             if (c.hasProperty (key))
                 setting << "/" << key;
 

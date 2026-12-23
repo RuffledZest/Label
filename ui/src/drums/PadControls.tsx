@@ -1,5 +1,6 @@
 import type { DrumPad, Gesture } from "../bridge/protocol";
 import { t } from "../i18n/i18n";
+import { PadPart } from "./PadPart";
 import { decayAt, decayPosition, decibels, panning, seconds, semitones } from "./pads";
 
 /** How the chosen pad plays. A drag of a slider is one undo step; a double-click puts it back. */
@@ -34,6 +35,7 @@ export function PadControls({ pad, loading, onChange, onLoad, onReset }: {
         </button>
         <button type="button" onClick={onReset} title={t("Back to the kit's own sound and settings")}>{t("Reset")}</button>
       </div>
+      {pad.own && !pad.missing && pad.length > 0 && <PadPart pad={pad} onChange={onChange} />}
       <Slider name={t("Level")} min={-48} max={12} step={0.1} value={pad.gain} normal={0} text={decibels(pad.gain)} onChange={(gain, g) => onChange({ gain }, g)} />
       <Slider name={t("Pan")} min={-1} max={1} step={0.01} value={pad.pan} normal={0} text={panning(pad.pan)} onChange={(pan, g) => onChange({ pan }, g)} />
       <Slider name={t("Tune")} min={-24} max={24} step={1} value={pad.tune} normal={0} text={semitones(pad.tune)} onChange={(tune, g) => onChange({ tune }, g)} />

@@ -69,6 +69,8 @@
 - **Slice a loop onto drum pads**: right-click an audio clip → Slice to Drum Pads. Each hit gets a
   pad on a new drum track, with a clip that plays them as the loop did: rearrange the beat, play
   the hits yourself, or change the tempo without stretching them.
+- **Choose the part of a file a drum pad plays**: its waveform is on the kit's card (D), with a handle
+  at either end to drag. Handy after slicing a loop.
 - **Three more drum kits**: Boom, Dance and Lo-Fi, under Kit on the Drums card (D) or in the browser.
   They have the same drums on the same notes, so a beat you have can change kits. Older versions of
   Label play the standard kit instead.
