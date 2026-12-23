@@ -1,0 +1,198 @@
+/* The sampler's sound: its waveform, the part that plays and its loop. */
+
+.sampler {
+  display: grid;
+  gap: 0.5rem;
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+/* In the effects panel, which is wide and low: the envelope beside the waveform, all in sight. */
+.effect-card:not([data-folded="true"]):has(.sampler) {
+  width: 46rem;
+}
+
+.effect-card-body:has(.sampler) {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  align-content: start;
+  align-items: start;
+  column-gap: 1.25rem;
+
+  > .preset-bar {
+    grid-column: 1 / -1;
+  }
+}
+
+.sampler-head,
+.sampler-options {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sampler-options {
+  flex-wrap: wrap;
+  gap: 4px 1rem;
+}
+
+.sampler-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 24px;
+}
+
+.sampler-options input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.sampler-options label:has(:disabled) {
+  color: var(--text-muted);
+}
+
+.sampler-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sampler-head button,
+.sampler-options select {
+  height: 24px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .sampler-head button:not(:disabled):hover {
+    background: var(--surface-3);
+  }
+}
+
+.sampler-wave {
+  display: grid;
+  height: 68px;
+  /* Room for half a handle at either end. */
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-0);
+}
+
+.sampler-wave[data-over] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.sampler-wave p {
+  max-width: 22rem;
+  margin: auto;
+  color: var(--text-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.sampler-region {
+  position: relative;
+  min-width: 0;
+}
+
+.sampler-region canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--accent);
+}
+
+.sampler-outside,
+.sampler-loop {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+}
+
+.sampler-outside {
+  background: color-mix(in srgb, var(--surface-0) 75%, transparent);
+}
+
+.sampler-loop {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+/* A line with a tab to hold: the part's tabs at the top, the loop's at the bottom, so two at one
+   place can both be reached. */
+.sampler-handle {
+  position: absolute;
+  inset-block: 0;
+  width: 12px;
+  margin-left: -6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.sampler-handle::before,
+.sampler-handle::after {
+  content: "";
+  position: absolute;
+  background: var(--text);
+}
+
+.sampler-handle::before {
+  inset-block: 0;
+  left: 5px;
+  width: 1px;
+}
+
+.sampler-handle::after {
+  top: 0;
+  left: 2px;
+  width: 7px;
+  height: 12px;
+  border-radius: 0 0 3px 3px;
+}
+
+.sampler-handle[data-handle="start"],
+.sampler-handle[data-handle="end"] {
+  bottom: 50%;
+}
+
+.sampler-handle[data-handle="start"]::before,
+.sampler-handle[data-handle="end"]::before {
+  bottom: -100%;
+}
+
+.sampler-handle[data-handle^="loop"] {
+  top: 50%;
+}
+
+.sampler-handle[data-handle^="loop"]::before {
+  top: -100%;
+  opacity: 0.6;
+}
+
+.sampler-handle[data-handle^="loop"]::after {
+  top: auto;
+  bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+
+.sampler-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.sampler-head button:focus-visible,
+.sampler-options select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}

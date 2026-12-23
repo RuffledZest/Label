@@ -23,6 +23,11 @@
   name, can stop with its note, and can share a group whose pads stop each other. The sounds are
   copied into the song, and travel with presets and track templates. The piano roll names each
   row after its drum.
+- **A sampler**: + Track → Instrument: Sampler, then drop any audio file on its card (D) and play it
+  from the keyboard, higher and lower. Choose the part that plays on its waveform, loop it under a
+  held note, set its root note, and shape it with attack, decay, sustain and release. The sound is
+  copied into the song, and travels with presets and track templates. Older versions of Label can't
+  play these tracks.
 - **A step grid for drums**: a drum track's clip opens with a row for each drum. Click a step on or
   off, drag along a row to fill or empty several, and drag a hit up or down for its loudness. Steps
   go from 1/4 to 1/32, with triplets. They are the clip's ordinary notes: the Notes tool beside it
