@@ -6,7 +6,7 @@ import { instrumentRows, nextRow } from "../../ui/src/browser/items.ts";
 
 const plugin = (name: string, vendor: string) => ({ id: `${vendor}/${name}`, name, vendor, instrument: true, format: "VST3" });
 // [Label] Keys [Xfer] Serum
-const rows = instrumentRows([{ id: "keys", name: "Keys" }], [plugin("Serum", "Xfer")], "");
+const rows = instrumentRows([{ id: "keys", name: "Keys", group: "" }], [plugin("Serum", "Xfer")], "");
 
 test("with no row chosen, Up goes to the last row and Down to the first", () => {
   assert.deepEqual(rows.map((r) => r.row), ["heading", "item", "heading", "item"]);

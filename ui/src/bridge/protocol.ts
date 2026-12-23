@@ -247,6 +247,8 @@ export type Command =
   | { type: "clip.keepTake"; id: Id }
   | { type: "track.delete"; id: Id }
   | { type: "track.rename"; id: Id; name: string }
+  /** Another sound for an instrument track (a built-in preset or a plugin); its clips and effects stay. */
+  | { type: "track.setInstrument"; id: Id; preset?: string; plugin?: string }
   /** A copy right below it: clips, takes, sounds, mix, sends and automation. One undo step. */
   | { type: "track.duplicate"; id: Id }
   | { type: "track.setMute"; id: Id; on: boolean }
@@ -816,7 +818,8 @@ export type BrowserState = { open: boolean; tab: BrowserTab; path: string | null
 
 export type EffectType = { id: string; name: string };
 
-export type InstrumentPreset = { id: string; name: string };
+/** group: what it is listed under in the browser; "" for the first few, which every menu has. */
+export type InstrumentPreset = { id: string; name: string; group: string };
 
 /** A knob, fader or wheel (controller 0-119 on channel 1-16) that moves a parameter, by its
     automation key (daw/MidiControl). */

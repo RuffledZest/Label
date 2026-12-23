@@ -58,6 +58,10 @@
   still in English. English stays the
   default. Typing Japanese lyrics and names: the Enter that accepts the characters no longer also
   closes the text box.
+- **Twenty more instrument sounds** in the browser, by group: electric piano, organ, basses, leads,
+  pads, plucks, strings, bells and more. **Change Sound…** in a track's menu puts another one on a
+  track you already have. The Bass and Lead lose a hiss that was never meant to be there, on
+  new tracks; songs you have sound as they did.
 - **A track's effects side by side** (D, or Effects in the status bar): a panel under the song with
   the current track's instrument and effects in the order the sound passes them, their controls
   and presets on each card. Drag a title to reorder (Alt: copy), drop an effect in from the

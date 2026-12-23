@@ -12,6 +12,7 @@ struct Preset
 {
     const char* id;      // stable, stored nowhere but used by the UI's menu
     const char* name;    // shown to the user and used as the track name
+    const char* group;   // what it is listed under in the browser; "" for the first few, in every menu
 };
 
 /** Label's built-in sounds: Tracktion's 4OSC synth with our own settings, and the drum sampler
@@ -20,6 +21,11 @@ const std::vector<Preset>& presets();
 
 /** Creates the instrument plugin for a preset id ("keys", "bass", ...). Falls back to "keys". */
 te::Plugin::Ptr create (te::Edit&, const juce::String& presetId);
+
+/** Puts another instrument on an instrument track, in the old one's place: its clips, effects and
+    mix stay; the old one's automation goes with it. A track still named after its old sound takes
+    `name`. In whatever undo step is open. */
+void replace (te::AudioTrack&, const te::Plugin::Ptr&, const juce::String& name);
 
 /** Label's track kind, stored on the Tracktion track: "audio", "instrument", "vocal" or "bus". */
 juce::String kindOf (const te::Track&);

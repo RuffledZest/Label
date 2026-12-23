@@ -31,7 +31,7 @@ test("sizes read as Explorer says them", () => {
 });
 
 test("instruments and effects: Label's own first, then plugins by maker, both in order", () => {
-  const presets = [{ id: "keys", name: "Keys" }, { id: "bass", name: "Bass" }];
+  const presets = [{ id: "keys", name: "Keys", group: "" }, { id: "bass", name: "Bass", group: "" }];
   const plugins = [plugin("Vital", "Vital Audio", true), plugin("Serum", "Xfer", true), plugin("Dexed", "", true), plugin("Cthulhu", "Xfer", true)];
   assert.deepEqual(text(instrumentRows(presets, plugins, "")), ["[Label]", "Keys", "Bass", "[Other]", "Dexed", "[Vital Audio]", "Vital", "[Xfer]", "Cthulhu", "Serum"]);
   assert.deepEqual(text(instrumentRows(presets, plugins, "xfer")), ["[Xfer]", "Cthulhu", "Serum"]);
@@ -41,7 +41,7 @@ test("instruments and effects: Label's own first, then plugins by maker, both in
 });
 
 test("the arrow keys pass over headings and stop at the ends", () => {
-  const rows = instrumentRows([{ id: "keys", name: "Keys" }], [plugin("Serum", "Xfer", true)], ""); // [Label] Keys [Xfer] Serum
+  const rows = instrumentRows([{ id: "keys", name: "Keys", group: "" }], [plugin("Serum", "Xfer", true)], ""); // [Label] Keys [Xfer] Serum
   assert.equal(nextRow(rows, -1, "down"), 1);
   assert.equal(nextRow(rows, 1, "down"), 3);
   assert.equal(nextRow(rows, 3, "down"), null);
@@ -70,4 +70,10 @@ test("a row is known by what it is, not where it is", () => {
   assert.deepEqual([rowKey(folder), rowKey(file)], ["C:/m/Drums", "C:/m/a.wav"]);
   const keys = effectRows([{ id: "eq", name: "EQ" }], [plugin("EQ", "Maker")], "").map(rowKey);
   assert.deepEqual(keys, [null, "effect:eq", null, "effect:Maker/EQ"]);
+});
+
+test("Label's library is listed by group, and a search finds a group's sounds", () => {
+  const presets = [{ id: "keys", name: "Keys", group: "" }, { id: "organ", name: "Organ", group: "Keys" }, { id: "warm-pad", name: "Warm Pad", group: "Pads" }, { id: "air-pad", name: "Air Pad", group: "Pads" }];
+  assert.deepEqual(text(instrumentRows(presets, [], "")), ["[Label]", "Keys", "[Keys]", "Organ", "[Pads]", "Warm Pad", "Air Pad"]);
+  assert.deepEqual(text(instrumentRows(presets, [], "pads")), ["[Label]", "[Pads]", "Warm Pad", "Air Pad"]);
 });
