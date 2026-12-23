@@ -3,6 +3,7 @@
 #include "app/Theme.h"
 #include "daw/AppFolders.h"
 #include "daw/Log.h"
+#include "daw/UiSize.h"
 
 #if JUCE_LINUX
  #include <dlfcn.h>
@@ -69,6 +70,8 @@ MainComponent::MainComponent()
         session.prepareToQuit (false);
         juce::JUCEApplication::getInstance()->quit();
     };
+
+    session.onUiSize = [this] { return applyUiSize(); };
 
     using Options = juce::WebBrowserComponent::Options;
 
@@ -186,6 +189,17 @@ void MainComponent::resized()
 {
     webView->setBounds (getLocalBounds());
     startupCover.setBounds (getLocalBounds());
+    applyUiSize();
+}
+
+int MainComponent::applyUiSize()
+{
+    const auto shown = uisize::shown (session.uiSize, getWidth(), getHeight());
+
+    if (std::exchange (uiSizeShown, shown) != shown)
+        webView->setZoomFactor (shown / 100.0);
+
+    return shown;
 }
 
 void MainComponent::revealWebView()

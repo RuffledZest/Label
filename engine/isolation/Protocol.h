@@ -27,7 +27,7 @@ namespace label::isolation
 {
 
 constexpr juce::uint32 magic = 0x4c61624c;  // "LabL"
-constexpr int version = 4;  // 2: MIDI out; 3: setOffline; 4: parameter changes per block
+constexpr int version = 5;  // 2: MIDI out; 3: setOffline; 4: parameter changes per block; 5: settings changed
 
 constexpr int maxChannels = 16;
 constexpr int ringSamples = 1 << 15;         // per channel; far more than one block behind needs
@@ -141,6 +141,7 @@ struct Shared
     std::atomic<std::uint32_t> pluginChanges { 0 };             // any Parameter::changes moved
     std::atomic<std::int32_t> latencySamples { 0 };             // the plugin's own latency
     std::atomic<std::uint32_t> displayChanges { 0 };            // plugin said its programs/names changed
+    std::atomic<std::uint32_t> settingsChanges { 0 };           // plugin said settings that aren't parameters changed
     std::atomic<std::int64_t> midiOutWritten { 0 };             // events in midiOut so far (before `processed` moves)
 
     Block blocks[blockRing];
@@ -191,6 +192,7 @@ namespace ids
     LABEL_ISOLATION_ID (showEditor)
     LABEL_ISOLATION_ID (setOffline) // offline: the plugin renders offline (a bounce) or live (setNonRealtime)
     LABEL_ISOLATION_ID (crashForTesting)   // makes the helper crash (tests only)
+    LABEL_ISOLATION_ID (editForTesting)    // index, value: as if moved in the plugin's window (tests only)
     LABEL_ISOLATION_ID (scan)       // format, file -> a "found" child per plugin (description XML)
     LABEL_ISOLATION_ID (hello)      // -> pid: the helper's process id (Label collects it once it ends)
     LABEL_ISOLATION_ID (pid)

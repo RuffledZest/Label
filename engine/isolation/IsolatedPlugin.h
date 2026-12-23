@@ -54,6 +54,10 @@ public:
     /** Tests only: makes the helper crash, as a buggy plugin would. */
     void crashForTesting();
 
+    /** Tests only: moves a parameter as the plugin's own window would, or with no such parameter
+        says that other settings changed. */
+    void editForTesting (int parameter, float value);
+
     /** Tests only: the helper's process id (0 on Windows, where helpers aren't collected). */
     int helperProcessId() const;
 
@@ -143,9 +147,10 @@ private:
 
     /** Ends, in Tracktion, the gestures the helper left open (it crashed, or is being replaced). */
     void closeOpenGestures();
-    std::uint32_t seenPluginChanges = 0, seenDisplayChanges = 0;
+    std::uint32_t seenPluginChanges = 0, seenDisplayChanges = 0, seenSettingsChanges = 0;
     std::int32_t seenLatency = 0;
     bool stateChanged = false;      // the plugin changed itself since keepState()
+    bool editedInWindow = false;    // an edit in its window the edit listener hasn't heard of
     int ticksSinceKept = 0;
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (IsolatedPlugin)
@@ -166,6 +171,10 @@ void setCrashListener (std::function<void (IsolatedPlugin&)>);
 /** Called on the message thread when a parameter other than the last one is moved in an
     isolated plugin's own window (IsolatedPlugin::lastTouchedParameter). */
 void setTouchListener (std::function<void (IsolatedPlugin&)>);
+
+/** Called on the message thread once an edit made in an isolated plugin's own window is kept
+    (within a couple of seconds): there is something new to save. Not for automation playing. */
+void setEditListener (std::function<void (IsolatedPlugin&)>);
 
 /** Where the helper program is (next to the app), or a non-existent file. */
 juce::File helperExecutable();

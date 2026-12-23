@@ -179,7 +179,7 @@ export function EffectsPanel({ project, track, effects, plugins, onDropItem, onC
                   </button>
                   <Menu label={t("{name} options", { name: p.name })} buttonClassName="insert-remove insert-more" buttonContent="⋯"
                     items={[
-                      ...(p.external && !p.crashed ? [{ label: t("Open Window"), onSelect: () => void send({ type: "plugin.openEditor", id: p.id }).then(report) }] : []),
+                      ...(p.external && !p.crashed && !p.absent ? [{ label: t("Open Window"), onSelect: () => void send({ type: "plugin.openEditor", id: p.id }).then(report) }] : []),
                       ...(p.crashed ? [{ label: t("Reload"), onSelect: () => void send({ type: "plugin.reload", id: p.id }).then(report) }] : []),
                       { label: t("Remove"), onSelect: () => void send({ type: "plugin.remove", id: p.id }).then(report) },
                     ]} />
@@ -190,6 +190,10 @@ export function EffectsPanel({ project, track, effects, plugins, onDropItem, onC
                       <div className="effect-card-own">
                         <p>{t("{name} crashed. The rest of the song still plays.", { name: p.name })}</p>
                         <button type="button" onClick={() => send({ type: "plugin.reload", id: p.id }).then(report)}>{t("Reload")}</button>
+                      </div>
+                    ) : p.absent ? (
+                      <div className="effect-card-own">
+                        <p>{t("{name} isn't available on this computer. Its settings are kept with the song.", { name: p.name })}</p>
                       </div>
                     ) : (
                       <>

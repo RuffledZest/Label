@@ -9,6 +9,7 @@ import { AutomationToggle } from "../automation/AutomationLane";
 import { openContextMenu } from "../components/ContextMenu";
 import { Menu, type MenuItem } from "../components/Menu";
 import { RenameField } from "./RenameField";
+import { useMidiControl } from "../mixer/midiControl";
 import { TRACK_COLOURS, neighbourMove, type Move } from "./trackOrder";
 
 const MIN_DB = -60;
@@ -38,6 +39,7 @@ export function TrackHeader({
   onReorderStart?: (e: React.PointerEvent<HTMLDivElement>, id: string) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
+  const midi = useMidiControl(track.automation.volume, t("Volume for {name}", { name: track.name }));
   const [savingTemplate, setSavingTemplate] = useState(false);
   // While the fader is held, show the local value; send once on release (one undo step).
   const [volume, setVolume] = useState<number | null>(null);
@@ -260,6 +262,7 @@ export function TrackHeader({
           <span className="sr-only">{t("Volume for {name}", { name: track.name })}</span>
           <input
             type="range"
+            {...midi}
             min={MIN_DB}
             max={MAX_DB}
             step={0.1}

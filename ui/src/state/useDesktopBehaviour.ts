@@ -1,5 +1,11 @@
 import { useEffect } from "react";
 
+const keptFromBrowser = new WeakSet<Event>();
+
+/** Whether a key press is only marked as handled to keep it from the browser: Label's own shortcuts
+    may still act on it (Ctrl+= is one, and the user can put a command on any of them). */
+export const onlyKeptFromBrowser = (e: KeyboardEvent) => keptFromBrowser.has(e);
+
 /**
  * The UI runs in a browser engine, but it is a desktop app: switch off browser
  * behaviours that would break it (page zoom, reload, print, find, the browser's
@@ -10,8 +16,11 @@ export function useDesktopBehaviour() {
     const blockKeys = (e: KeyboardEvent) => {
       const ctrl = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
-      if (e.key === "F5" || e.key === "F3" || (ctrl && ["r", "p", "f", "g", "=", "+", "-", "0", "u"].includes(key)))
+      if (e.defaultPrevented) return;
+      if (e.key === "F5" || e.key === "F3" || (ctrl && ["r", "p", "f", "g", "=", "+", "-", "0", "u"].includes(key))) {
         e.preventDefault();
+        keptFromBrowser.add(e);
+      }
     };
     const blockZoom = (e: WheelEvent) => {
       if (e.ctrlKey) e.preventDefault();

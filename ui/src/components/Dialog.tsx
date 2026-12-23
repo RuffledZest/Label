@@ -69,10 +69,13 @@ export function Dialog({ title, children, actions, onCancel, className }: Props)
 
 /** Brief message at the bottom of the window; announced to screen readers. */
 export function Notice({ message, onDone }: { message: string; onDone: () => void }) {
+  // The window draws again at every edit, with a new onDone: that mustn't start the wait again.
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
-    const timer = setTimeout(onDone, 5000);
+    const timer = setTimeout(() => done.current(), 5000);
     return () => clearTimeout(timer);
-  }, [message, onDone]);
+  }, [message]);
 
   return (
     <div className="notice" role="status">

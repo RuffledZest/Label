@@ -10,6 +10,7 @@
 #include "daw/Instruments.h"
 #include "daw/Session.h"
 #include "daw/UiLanguage.h"
+#include "daw/UiSize.h"
 
 namespace label
 {
@@ -55,6 +56,7 @@ juce::WebBrowserComponent::Options Bridge::addTo (juce::WebBrowserComponent::Opt
 {
     return options
         .withInitialisationData ("language", uilanguage::get (daw.getSettings())) // read by ui/src/main.tsx
+        .withInitialisationData ("size", uisize::get (daw.getSettings()))
         .withNativeFunction ("label_invoke", [this] (const juce::Array<juce::var>& args, auto complete)
         {
             if (args.isEmpty())

@@ -1,4 +1,5 @@
 #include "daw/MidiTakes.h"
+#include "daw/ClipLoop.h"
 
 #include "daw/Vocals.h"
 
@@ -164,7 +165,7 @@ namespace
                 const auto oldTakes = count (*old);
                 const auto index = k < oldTakes ? k : current (*old);
                 te::MidiList kept;
-                const te::MidiList* sequence = &old->getSequence();
+                const te::MidiList* sequence = &old->getSequenceLooped(); // with its repeats, if any
                 juce::var oldCurves = vocal ? curvesOf (*old) : juce::var();
                 if (oldTakes > 1 && index != current (*old))
                 {
@@ -179,7 +180,7 @@ namespace
 
                 for (auto* note : sequence->getNotes())
                 {
-                    const auto span = note->getEditTimeRange (*old).getIntersectionWith (heard);
+                    const auto span = cliploop::loopedNoteTime (*note, *old).getIntersectionWith (heard);
                     if (span.getLength().inSeconds() < 0.005)
                         continue;
                     const auto start = beatOf (span.getStart()) - origin;
@@ -192,7 +193,7 @@ namespace
                 std::map<std::pair<int, int>, std::pair<double, int>> inEffect; // (type, metadata) -> (time, value)
                 for (auto* e : sequence->getControllerEvents())
                 {
-                    const auto time = e->getEditTime (*old);
+                    const auto time = cliploop::loopedEventTime (*e, *old);
                     if (time < heard.getStart())
                     {
                         const auto key = std::make_pair (e->getType(), e->getMetadata());
@@ -310,6 +311,8 @@ namespace
 
         for (auto* old : under)
             track->deleteRegionOfClip (old, range, nullptr);
+        for (auto* clip : track->getClips())
+            cliploop::tidy (*clip); // what is left of one that repeats
 
         return result;
     }

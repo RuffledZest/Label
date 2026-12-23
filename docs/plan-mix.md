@@ -16,8 +16,8 @@ later; vocal pitch correction on recorded audio needs time-stretch and comes wit
   Third-party plugin parameters can't be automated (they run in helper processes).
 - **Meters:** peak meters per strip and on the master; loudness (LUFS, true peak) only in the
   export report.
-- **Effects:** EQ, Compressor, Limiter, Reverb, Delay, Filter, Pitch Shift. Tracktion also ships a
-  chorus and a phaser that Label doesn't offer yet.
+- **Effects:** EQ, Compressor, Limiter, Reverb, Delay, Filter, Pitch Shift. (Chorus and Phaser
+  came in step 6a, #136; Gate, De-esser and Saturation in step 6b, #139.)
 - **No** sidechain, pre-fader sends, phase invert, input trim, VCA faders, plugin presets or A/B,
   effect reordering by drag, freeze or bounce in place.
 
@@ -37,9 +37,10 @@ later; vocal pitch correction on recorded audio needs time-stretch and comes wit
    summing them), a setting on the folder. Selecting several faders moves them together (relative).
 5. **Live loudness.** Momentary/short-term/integrated LUFS and true peak on the master strip (and
    in a bigger meter panel), reset on play-from-start.
-6. **New effects, to the standard of the existing ones.** Chorus and Phaser (Tracktion's, with
-   Label's UI), a gate (with sidechain), a de-esser and a saturation (Label's own DSP, golden
-   audio for each).
+6. **New effects, to the standard of the existing ones.** Chorus and Phaser (as built in #136:
+   Label's own, on JUCE's `dsp::Chorus` and `dsp::Phaser`, because Tracktion's keep their settings
+   outside automatable parameters), a gate (with sidechain), a de-esser and a saturation (Label's
+   own DSP, golden audio for each).
 7. **Plugin automation.** Any VST3/CLAP parameter gets a lane: parameter changes go to the helper
    as timestamped events per block; touch/latch/write read the plugin's own gestures back.
    First part as built: a plugin in a helper offers lanes for its automated parameters and the

@@ -49,9 +49,12 @@ target_sources(LabelTests PRIVATE
     unit/SendsTests.cpp
     unit/SongEndTests.cpp
     unit/SongKeyTests.cpp
+    unit/MidiControlTests.cpp
     unit/ChannelTests.cpp
     unit/ClipEditsTests.cpp
     unit/ClipJoinTests.cpp
+    unit/ClipLoopTests.cpp
+    unit/ClipMoveTests.cpp
     unit/RenderJobTests.cpp
     unit/ControllersTests.cpp
     unit/MidiTakesTests.cpp
@@ -88,6 +91,7 @@ target_sources(LabelTests PRIVATE
     unit/LiveToneTests.cpp
     unit/LatencyProbeTests.cpp
     unit/MidiExportTests.cpp
+    unit/UiSizeTests.cpp
     unit/VoiceDiagnosis.cpp)
 
 target_include_directories(LabelTests PRIVATE

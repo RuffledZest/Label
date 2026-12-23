@@ -38,6 +38,8 @@ it in one step.
 - Right-click a track, a clip or the empty space on a track for what can be done with it. Paste
   Here and Add Marker Here work where you clicked (on the grid; hold Alt for exactly there), and Add
   MIDI Clip Here fills the bar you clicked in.
+- Right-click the ruler to play from there, loop the bar, add a marker or end the song there.
+- Right-click or double-click the empty space below the tracks to import audio or add a track.
 - **Duplicate Track** (right-click the track, or its colour bar) adds a copy right below it, with
   its clips, takes, instrument, effects, sends and automation. A frozen track's copy isn't frozen,
   and you choose a recording input for it yourself. Folders and buses can't be duplicated yet.
@@ -90,6 +92,24 @@ Songs with folders need this version of Label to open.
 - **Ctrl+Alt+drag** a clip (not a take folder) to slide its content inside it without moving the
   clip.
 - **Alt+drag** moves or resizes a clip without snapping.
+
+## Repeating a clip
+
+Drag the top of a clip's end (where the round arrow shows) to the right: the clip plays again and
+again for as long as you drag. Faint lines show where each repeat starts.
+
+- **Ctrl+L**, or **Repeat** in the clip's right-click menu, repeats the selected clips up to the next
+  clip on their track, or to where the song's other clips end. Again to stop.
+- Edit the notes once and every repeat changes: the piano roll shows one pass, and the playhead goes
+  round in it.
+- To change one repeat only, choose **Separate Repeats** in the clip's menu: each becomes a clip of
+  its own.
+- Trimming the end back inside the first pass makes it an ordinary clip again. The lower part of the
+  end still makes a clip longer without repeating it.
+- Vocal clips, take folders, clips with several takes and clips with warp markers can't repeat.
+  Speed, pitch, Reverse and Follow Tempo are set before repeating.
+
+Songs with a clip that repeats need this version of Label to open.
 
 ## Fades and clip gain on audio clips
 

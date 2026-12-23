@@ -71,15 +71,16 @@ std::vector<music::Note> songNotes (const juce::var& song, bool includeVocals)
                 for (const auto& c : *clips)
                     if (auto* notes = c["notes"].getArray(); notes != nullptr && ! (bool) c["muted"])
                     {
-                        const auto clipStart = time.beatAt ((double) c["start"]);
                         const auto clipEnd = time.beatAt ((double) c["start"] + (double) c["length"]);
-                        for (const auto& n : *notes)
-                        {
-                            const auto start = clipStart + (double) n["start"];
-                            if (start >= clipEnd)
-                                continue; // past the clip's end: not heard
-                            out.push_back ({ (int) n["pitch"], start, std::min ((double) n["length"], clipEnd - start), (int) n["velocity"] });
-                        }
+                        for (const auto& pass : passesOf (c, time)) // each repeat of one that repeats
+                            for (const auto& n : *notes)
+                            {
+                                const auto own = (double) n["start"];
+                                const auto start = pass.shift + own;
+                                if (own < pass.from - 1.0e-9 || own >= pass.to - 1.0e-9 || start >= clipEnd)
+                                    continue; // outside what the clip plays: not heard
+                                out.push_back ({ (int) n["pitch"], start, std::min (std::min ((double) n["length"], pass.to - own), clipEnd - start), (int) n["velocity"] });
+                            }
                     }
         }
 

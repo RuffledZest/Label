@@ -167,6 +167,33 @@ await app.send({ type: "clip.copy", ids: [clip.id] });
 const there = await app.send({ type: "clip.paste", trackId: keys.id, start: 0, exact: true });
 check("Paste Here at the playhead isn't moved after the clip", (await state()).tracks[0].clips.find((k) => k.id === there.id)?.start === 0);
 
+// The ruler: loop the bar under the pointer, end the song there; below the tracks: a new track.
+const ruler = await box(".arrange-ruler .ruler");
+const secondBar = lane.left + 2.7 * (c.width / 4); // the clip is 4 s long
+await rightClick(secondBar, ruler.top + ruler.height - 6);
+check("the ruler has a menu", has(await menu(), "Play From Here", "Add Marker Here", "Loop This Bar"));
+await choose("Loop This Bar");
+check("Loop This Bar puts the range around it", await waitFor(async () => (await state()).range?.start === 2 && (await state()).range?.end === 4 && (await state()).loop), JSON.stringify((await state()).range));
+await rightClick(secondBar, ruler.top + ruler.height - 6);
+await choose("Remove Range");
+check("Remove Range removes it", await waitFor(async () => !(await state()).range));
+await rightClick(secondBar, ruler.top + ruler.height - 6);
+await choose("End the Song Here");
+check("End the Song Here moves its end", await waitFor(async () => !(await state()).endAuto && Math.abs((await state()).end - 2.7) < 0.3), String((await state()).end));
+await rightClick(secondBar, ruler.top + ruler.height - 6);
+await choose("End After the Last Clip");
+check("...and End After the Last Clip puts it back", await waitFor(async () => (await state()).endAuto));
+const below = await box(".arrange-footer");
+const count = (await state()).tracks.length;
+for (let n = 1; n <= 2; n++) {
+  await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x: lane.left + 200, y: below.top + 90, button: "left", buttons: 1, clickCount: n });
+  await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: lane.left + 200, y: below.top + 90, button: "left", buttons: 0, clickCount: n });
+}
+await waitFor(async () => (await menu()).length > 0);
+await choose("Audio Track");
+check("a double-click below the tracks adds one", await waitFor(async () => (await state()).tracks.length === count + 1));
+await app.send({ type: "edit.undo" });
+
 // The keyboard's menu key, and focus going back.
 await app.evaluate(`document.querySelector(${JSON.stringify(header(keys.id))}).focus()`);
 await key("F10", "F10", 121, 8);
