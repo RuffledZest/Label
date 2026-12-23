@@ -97,3 +97,27 @@ test("a script from the runner runs, and its result goes back with the request's
   assert.equal("value" in failed, false);
   assert.deepEqual(empty, { id: 6, value: null });
 });
+
+test("when the runner goes, the driver tries again 300 ms later and uses the new connection", (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  const { socket } = start(t);
+  const first = socket();
+  first.readyState = FakeSocket.OPEN;
+  first.onclose!();
+  console.log("while away");
+  assert.deepEqual(first.sent, [], "nothing goes to a closed connection");
+  mock.timers.tick(299);
+  assert.equal(FakeSocket.made.length, 1, "not before 300 ms");
+  mock.timers.tick(1);
+  assert.equal(FakeSocket.made.length, 2);
+  const second = socket();
+  assert.equal(second.url, ADDRESS);
+  second.readyState = FakeSocket.OPEN;
+  console.log("back");
+  assert.deepEqual(second.sent, [{ log: "log: back" }]);
+  assert.deepEqual(first.sent, []);
+  second.onclose!();
+  mock.timers.tick(300);
+  assert.equal(FakeSocket.made.length, 3, "and again, for as long as it takes");
+});
