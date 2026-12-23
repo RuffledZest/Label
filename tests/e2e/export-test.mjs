@@ -172,9 +172,10 @@ const bytes = withTags.ok ? fs.readFileSync(tagged).toString("latin1") : "";
 check("a FLAC file has its title and artist", bytes.includes("TITLE=Dawn") && bytes.includes("ARTIST=The Band") && !bytes.includes("ALBUM="), withTags.error);
 const next = await app.send({ type: "project.exportTags" });
 const choices = { format: "wav", bitDepth: 16, mp3Kbps: 320, sampleRate: 44100, mono: true, tail: 1, target: "none" };
+const channelsOf = (wav) => wav.readUInt16LE(wav.indexOf("fmt ") + 10); // other chunks may come before "fmt "
 const monoFile = path.join(scratch, "mono.wav");
 const inMono = await app.send({ type: "project.export", format: "wav", bitDepth: 16, sampleRate: 44100, path: monoFile, mono: true, tail: 1, remember: choices });
-check("a mono export has one channel", inMono.ok && fs.readFileSync(monoFile).readUInt16LE(22) === 1, inMono.error);
+check("a mono export has one channel", inMono.ok && channelsOf(fs.readFileSync(monoFile)) === 1, inMono.error);
 check("the last export's options are remembered", JSON.stringify((await app.send({ type: "project.exportTags" })).last) === JSON.stringify(choices));
 check("the artist is remembered, and the title is the song's name", next.artist === "The Band" && next.title === "Stems song", JSON.stringify(next));
 {
