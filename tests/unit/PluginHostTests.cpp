@@ -10,7 +10,10 @@
 #include "clap/ClapFormat.h"
 #include "isolation/IsolatedPlugin.h"
 
-#if ! JUCE_WINDOWS
+#if JUCE_WINDOWS
+ #define NOMINMAX
+ #include <windows.h>
+#else
  #include <cerrno>
  #include <signal.h>
 #endif
@@ -344,6 +347,51 @@ TEST_CASE ("plugin crash isolation: a plugin runs in its own helper, and a crash
         CHECK (after == doctest::Approx (before).epsilon (0.01));
         isolation::setCrashListener (nullptr);
     }
+}
+
+TEST_CASE ("a plugin that is quiet for a while, on a busy PC, isn't taken for a crash")
+{
+    const auto description = scannedLibrary().find (idOf ("Label Test Gain"));
+    REQUIRE (description.has_value());
+    juce::String error;
+    auto plugin = isolation::IsolatedPlugin::create (*description, 48000.0, 256, error);
+    REQUIRE_MESSAGE (plugin != nullptr, error);
+    const auto pid = plugin->helperProcessId();
+    REQUIRE (pid > 0);
+
+    // The helper gets no processor time at all for longer than the 5 s that used to be allowed.
+   #if JUCE_WINDOWS
+    const auto process = OpenProcess (PROCESS_SUSPEND_RESUME, FALSE, (DWORD) pid);
+    REQUIRE (process != nullptr);
+    using Call = LONG (NTAPI*) (HANDLE);
+    const auto ntdll = GetModuleHandleW (L"ntdll.dll");
+    const auto suspend = (Call) (void*) GetProcAddress (ntdll, "NtSuspendProcess"), resume = (Call) (void*) GetProcAddress (ntdll, "NtResumeProcess");
+    REQUIRE ((suspend != nullptr && resume != nullptr));
+    suspend (process);
+   #else
+    ::kill (pid, SIGSTOP);
+   #endif
+
+    const auto gaveUp = waitFor ([&] { return plugin->hasCrashed(); }, 9000);
+
+   #if JUCE_WINDOWS
+    resume (process);
+    CloseHandle (process);
+   #else
+    ::kill (pid, SIGCONT);
+   #endif
+
+    CHECK_FALSE (gaveUp);
+
+    // And it goes on as if nothing had happened.
+    juce::MemoryBlock state;
+    plugin->getStateInformation (state);
+    CHECK (state.getSize() > 0);
+    CHECK_FALSE (plugin->hasCrashed());
+
+    // A real crash is still told at once, not after the long silence.
+    plugin->crashForTesting();
+    CHECK (waitFor ([&] { return plugin->hasCrashed(); }, 15000));
 }
 
 #if ! JUCE_WINDOWS

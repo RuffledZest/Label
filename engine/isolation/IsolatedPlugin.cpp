@@ -39,7 +39,7 @@ namespace
     }
 
     constexpr int mask = ringSamples - 1;
-    constexpr int launchTimeoutMs = 5000, loadTimeoutMs = 60000, requestTimeoutMs = 10000;
+    constexpr int launchTimeoutMs = 15000, loadTimeoutMs = 60000, requestTimeoutMs = 10000;
 
     /** Rendering offline, the longest a block waits for the helper. A plugin that renders ahead
         can take a while on one block (Label Vocal waits up to a minute for its phrases); a
@@ -133,7 +133,7 @@ public:
 
         std::unique_ptr<HelperProcess> h (new HelperProcess());
 
-        if (! h->launchWorkerProcess (exe, commandLineId, launchTimeoutMs, 0) || ! h->greet())
+        if (! h->launchWorkerProcess (exe, commandLineId, silenceTimeoutMs, 0) || ! h->greet())
         {
             error = "The plugin helper didn't start.";
             return {};
@@ -168,7 +168,7 @@ public:
         h->shared->magicNumber = magic;
         h->shared->versionNumber = version;
 
-        if (! h->launchWorkerProcess (exe, commandLineId, launchTimeoutMs, 0) || ! h->greet())
+        if (! h->launchWorkerProcess (exe, commandLineId, silenceTimeoutMs, 0) || ! h->greet())
         {
             error = "The plugin helper didn't start.";
             return {};
@@ -213,8 +213,8 @@ public:
        #endif
     }
 
-    /** The helper's process id, for collecting it once it ends (0 on Windows, where nothing needs
-        collecting, or before it answered). */
+    /** The helper's process id, for collecting it once it ends (Windows needs no collecting); 0
+        before it answered. */
     int processId() const
     {
         const std::scoped_lock sl (child->lock);
@@ -253,17 +253,15 @@ public:
         const auto sent = sendOne (message);
         auto answered = false;
 
-        if (sent && giveUp == nullptr)
-        {
-            answered = pending->done.wait (timeoutMs);
-        }
-        else if (sent)
-        {
-            // In slices, so the caller can stop waiting (a scan the user cancelled).
-            for (auto left = timeoutMs; left > 0 && ! answered && ! giveUp(); left -= 50)
+        // In slices, so the caller can stop waiting (a scan the user cancelled), and so does this
+        // when the helper has ended.
+        if (sent)
+            for (auto left = timeoutMs; left > 0 && ! answered && ! (giveUp != nullptr && giveUp()); left -= 50)
+            {
                 answered = pending->done.wait (juce::jmin (50, left));
-        }
-
+                if (! answered)
+                    noticeIfEnded();
+            }
 
         const std::scoped_lock lock (pendingLock);
         waiting.erase (id);
@@ -290,6 +288,16 @@ public:
     }
 
     bool hasDied() const noexcept               { return died.load(); }
+
+    /** On macOS and Linux the pipe doesn't break when the helper ends, so ask the system. */
+    void noticeIfEnded()
+    {
+       #if ! JUCE_WINDOWS
+        if (! died.load() && processId() > 0 && child->collectIfEnded())
+            handleConnectionLost();
+       #endif
+    }
+
     Shared& sharedBlock() const noexcept        { return *shared; }
     void wake() noexcept                        { wakeEvent->signal(); }
 
@@ -315,10 +323,8 @@ private:
         if (! answer.isValid())
             return false;
 
-       #if ! JUCE_WINDOWS
         const std::scoped_lock sl (child->lock);
         child->pid = (int) answer[ids::pid];
-       #endif
         return true;
     }
 
@@ -1023,6 +1029,9 @@ void IsolatedPlugin::closeOpenGestures()
 
 void IsolatedPlugin::timerCallback()
 {
+    if (helper != nullptr)
+        helper->noticeIfEnded();
+
     auto* h = helper.get();
 
     if (h == nullptr || h->hasDied())

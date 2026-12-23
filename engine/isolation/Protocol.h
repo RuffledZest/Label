@@ -232,4 +232,10 @@ namespace ids
 /** The id the helper's command line carries (juce::ChildProcessWorker). */
 inline const char* commandLineId = "label-plugin-host";
 
+/** How long either side may hear nothing from the other before it takes it for dead. Long: each
+    says it is there once a second from a low-priority thread, and on a busy PC (or one short of
+    memory) that can stall for many seconds in a plugin that is fine. A crash doesn't wait for this:
+    the pipe breaks (Windows), or Label sees that the process has ended (macOS, Linux). */
+constexpr int silenceTimeoutMs = 30000;
+
 } // namespace label::isolation
