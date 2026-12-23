@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { send, sendDroppedFiles } from "../bridge/client";
 import type { ClipState, InstrumentPreset, KnownPlugin, ProjectState } from "../bridge/protocol";
-import { Menu } from "../components/Menu";
+import { Menu, type MenuItem } from "../components/Menu";
+import type { Actions } from "../state/actions";
+import type { CommandId } from "../keys/keymap";
+import { openContextMenu } from "../components/ContextMenu";
 import { onePerPlugin, pluginMenuName } from "../settings/pluginName";
 import { transport } from "../state/transport";
 import { Clip, type ClipEdit, type DragKind } from "./Clip";
@@ -60,6 +63,9 @@ type Props = {
   onDropItem: (item: BrowserItem, at: { trackId?: string; time: number }) => void;
   /** Starts a new song from a template (the empty song's template chips). */
   onStartFromTemplate: (id: string) => void;
+  /** What the right-click menus do with the selected clips, and each command's key ("" for none). */
+  actions: Pick<Actions, "cut" | "copy" | "duplicate" | "deleteClip" | "split" | "selectAll">;
+  keyOf: (id: CommandId) => string;
 };
 
 type DropTarget = { trackIndex: number; time: number };
@@ -69,7 +75,7 @@ type Marquee = { x0: number; y0: number; x1: number; y1: number; base: string[];
 
 const MAGNET_PX = 10; // a dragged edge this close to another clip's edge sticks to it
 
-export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong, onDropItem, onStartFromTemplate }: Props) {
+export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong, onDropItem, onStartFromTemplate, actions, keyOf }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const trackTemplates = useTrackTemplates();
   const [trackTemplatesOpen, setTrackTemplatesOpen] = useState(false);
@@ -383,6 +389,68 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     }
   };
 
+  // ---- Right-click menus -----------------------------------------------------
+  const clipMenu = (id: string, own: { rename: () => void; tools: MenuItem[] }): MenuItem[] => {
+    const clip = located.get(id)?.clip;
+    if (!clip) return [];
+    const ids = groupOf(id);
+    const now = transport.positionNow();
+    const under = ids.some((i) => {
+      const c = located.get(i)?.clip;
+      return c !== undefined && now > c.start && now < c.start + c.length;
+    });
+    // One clip's own items make no sense for several at once.
+    const alone = ids.length === 1;
+    return [
+      ...(alone && clip.kind !== "audio" ? [{ label: clip.kind === "takes" ? t("Open Takes") : t("Edit Notes"), onSelect: () => onOpenEditor(id) }] : []),
+      ...(alone ? [{ label: t("Rename"), onSelect: own.rename }, { separator: true as const }] : []),
+      { label: t("Cut"), shortcut: keyOf("cut"), onSelect: actions.cut },
+      { label: t("Copy"), shortcut: keyOf("copy"), onSelect: actions.copy },
+      { label: t("Duplicate"), shortcut: keyOf("duplicate"), onSelect: () => void actions.duplicate() },
+      { label: t("Split at Playhead"), shortcut: keyOf("split"), disabled: !under, onSelect: () => void actions.split() },
+      { label: t("Delete"), shortcut: keyOf("deleteClip"), onSelect: actions.deleteClip },
+      ...(alone && own.tools.length ? [{ separator: true as const }, ...own.tools] : []),
+    ];
+  };
+
+  /** Empty space on a track: what can go there, at the grid line by the pointer (Alt: exactly
+      there). A new clip fills the bar the pointer is in, as a double-click's does. */
+  const laneMenu = (track: ProjectState["tracks"][number], time: number, pointer: number): MenuItem[] => {
+    const report = (r: { ok: boolean; error?: string }) => {
+      if (!r.ok && r.error) onNotice(r.error);
+    };
+    const holds = track.kind !== "bus" && track.kind !== "folder";
+    return [
+      ...(track.kind === "instrument" || track.kind === "vocal" ? [{ label: t("Add MIDI Clip Here"), onSelect: () => addClipAt(track.id, pointer) }] : []),
+      ...(holds
+        ? [
+            {
+              label: t("Paste Here"),
+              disabled: !project.canPaste,
+              onSelect: () =>
+                void send({ type: "clip.paste", trackId: track.id, start: time, exact: true }).then((r) => {
+                  if (r.ok) onSelect(r.ids);
+                  else report(r);
+                }),
+            },
+          ]
+        : []),
+      { label: t("Add Marker Here"), onSelect: () => void send({ type: "marker.add", beat: beatAt(grid, time) }).then(report) },
+      { separator: true },
+      { label: t("Select All Clips"), shortcut: keyOf("selectAll"), onSelect: actions.selectAll },
+    ];
+  };
+
+  /** A clip of the bar at `time`, on the song's tempo map. */
+  const addClipAt = (trackId: string, time: number) => {
+    const barBeat = beatOfBar(grid, barAt(grid, beatAt(grid, time)).bar);
+    const start = secondsAt(grid, barBeat);
+    send({ type: "clip.addMidi", trackId, start, length: secondsAt(grid, barBeat + barAt(grid, barBeat).numerator) - start }).then((r) => {
+      if (r.ok) onSelect([r.id]);
+      else onNotice(r.error);
+    });
+  };
+
   // ---- Drag to select --------------------------------------------------------
   const laneCoords = (e: React.PointerEvent, lanes: HTMLElement) => {
     const rect = lanes.getBoundingClientRect();
@@ -654,17 +722,16 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
               data-kind={track.kind}
               data-frozen={!!track.frozen}
               style={{ "--track-colour": track.colour } as React.CSSProperties}
+              onContextMenu={(e) => {
+                if (e.target !== e.currentTarget) return; // a clip has its own
+                const x = (e.clientX - e.currentTarget.getBoundingClientRect().left) / pxPerSecond;
+                openContextMenu(e, t("Track {name}", { name: track.name }), laneMenu(track, e.altKey ? x : snap(x, step), x));
+              }}
               onDoubleClick={(e) => {
                 // Instrument and vocal tracks: double-click empty space for a one-bar clip there.
                 if ((track.kind !== "instrument" && track.kind !== "vocal") || e.target !== e.currentTarget) return;
                 const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
-                // The bar under the pointer, on the song's tempo map.
-                const barBeat = beatOfBar(grid, barAt(grid, beatAt(grid, x / pxPerSecond)).bar);
-                const start = secondsAt(grid, barBeat);
-                send({ type: "clip.addMidi", trackId: track.id, start, length: secondsAt(grid, barBeat + barAt(grid, barBeat).numerator) - start }).then((r) => {
-                  if (r.ok) onSelect([r.id]);
-                  else onNotice(r.error);
-                });
+                addClipAt(track.id, x / pxPerSecond);
               }}
             >
               {track.kind === "bus" && (
@@ -725,6 +792,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                   onPreview={showPreview}
                   onCommit={commit}
                   onOpen={onOpenEditor}
+                  menuItems={clipMenu}
                   onNotice={onNotice}
                 />
               ))}

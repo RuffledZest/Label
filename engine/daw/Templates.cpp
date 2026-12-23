@@ -1,4 +1,5 @@
 #include "daw/Templates.h"
+#include "daw/TrackCopy.h"
 #include "daw/Freeze.h"
 #include "daw/Sidechain.h"
 
@@ -166,30 +167,7 @@ juce::Result saveTrack (te::AudioTrack& track, const juce::String& name, bool ov
     if (file.exists() && ! overwrite)
         return juce::Result::fail ("exists:A track template named " + file.getFileNameWithoutExtension() + " already exists.");
 
-    // Plugins write their current settings into their state first (4OSC through the base class,
-    // as ProjectFormat does: its own flush rewrites its modulation matrix every time).
-    for (auto* plugin : track.pluginList)
-    {
-        if (dynamic_cast<te::FourOscPlugin*> (plugin) != nullptr)
-            plugin->te::Plugin::flushPluginStateToValueTree();
-        else
-            plugin->flushPluginStateToValueTree();
-    }
-
-    auto copy = track.state.createCopy();
-
-    // Each plugin as the user set it: playback writes an automated parameter's value under the
-    // playhead into its state (a fade's end would save as silence). Volume and pan included.
-    for (auto* plugin : track.pluginList)
-    {
-        const auto saved = copy.getChildWithProperty (te::IDs::id, plugin->itemID.toVar());
-        if (saved.isValid() && saved.hasType (te::IDs::PLUGIN))
-        {
-            const auto index = copy.indexOf (saved);
-            copy.removeChild (index, nullptr);
-            copy.addChild (automation::stableStateOf (*plugin), index, nullptr);
-        }
-    }
+    auto copy = trackcopy::settledStateOf (track);
 
     // How the track was being played at the time, not its setup: a template saved while soloed
     // would silence the song every time it's added; one in Write mode would write over curves.

@@ -234,6 +234,8 @@ export type Command =
   | { type: "clip.keepTake"; id: Id }
   | { type: "track.delete"; id: Id }
   | { type: "track.rename"; id: Id; name: string }
+  /** A copy right below it: clips, takes, sounds, mix, sends and automation. One undo step. */
+  | { type: "track.duplicate"; id: Id }
   | { type: "track.setMute"; id: Id; on: boolean }
   | { type: "track.setSolo"; id: Id; on: boolean }
   // Recording (audio tracks)
@@ -344,6 +346,8 @@ export type Command =
   | { type: "clip.split"; id: Id; time: number }
   /** Audio clips: the user's fades (seconds) and curves; what's left out stays. One undo step. */
   | { type: "clip.setFades"; id: Id; fadeIn?: number; fadeOut?: number; fadeInCurve?: FadeCurve; fadeOutCurve?: FadeCurve; action?: string }
+  /** Any kind of clip, or a take folder. An empty name is refused. */
+  | { type: "clip.rename"; id: Id; name: string }
   | { type: "clip.setGain"; id: Id; gainDb: number }
   /** Sets the clip's gain so its loudest sample reaches peakDb (default: the Editing setting). */
   | { type: "clip.normalize"; id: Id; peakDb?: number }
@@ -377,8 +381,9 @@ export type Command =
   | ({ type: "clip.copy" } & ClipTargets)
   | ({ type: "clip.cut" } & ClipTargets)
   /** The group's top clip goes on trackId (else where it was copied from), at start (else the
-      playhead). Pasting again without moving the playhead goes right after the last paste. */
-  | { type: "clip.paste"; trackId?: Id; start?: number }
+      playhead). Pasting again without moving the playhead goes right after the last paste, unless
+      exact asks for that very place. */
+  | { type: "clip.paste"; trackId?: Id; start?: number; exact?: boolean }
   /** Places a copy of the clips right after them. */
   | ({ type: "clip.duplicate" } & ClipTargets)
   // Take folders (a clip of kind "takes"; move, trim, split, copy and delete them as clips)
@@ -1107,6 +1112,7 @@ export type Replies = {
   "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };
+  "track.duplicate": { id: Id };
   "plugin.state": { state: LabelVocalState };
   "ai.settings": { settings: AiSettings };
   "ai.setSettings": { settings: AiSettings };
