@@ -69,6 +69,7 @@ public:
     struct Controller { int channel = 1, number = 0, value = 0; };
     /** The controllers that moved since the last call, in the order they first did, each where it is now. */
     std::vector<Controller> takeControllers();
+    void add (Controller);
     /** Called when one moves, on the MIDI thread (the message thread for the computer's keys). Set
         before attach(). */
     std::function<void()> controllerMoved;

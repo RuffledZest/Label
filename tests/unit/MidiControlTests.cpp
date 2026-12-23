@@ -100,7 +100,7 @@ TEST_CASE ("MIDI control: the recorder keeps where each control is now, and they
     int told = 0;
     recorder.controllerMoved = [&] { ++told; };
     for (const auto& [channel, number, value] : { std::tuple (1, 7, 10), std::tuple (2, 7, 20), std::tuple (1, 7, 30) })
-        recorder.handleIncomingMidiMessage (juce::MidiMessage::controllerEvent (channel, number, value), {});
+        recorder.add (midicapture::Recorder::Controller { channel, number, value });
     CHECK (told == 3);
     CHECK (recorder.events().empty());
     const auto moved = recorder.takeControllers();
