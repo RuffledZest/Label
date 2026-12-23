@@ -370,6 +370,8 @@ export type Command =
   /** Gives the sampler an audio file (copied into the song): the first of paths, or (without) one
       the user picks. */
   | { type: "plugin.loadSound"; id: Id; paths?: string[] }
+  /** Changes one of the synth's choices: a key of SynthSound, or wave1-4 and voices1-4. */
+  | { type: "plugin.setSynth"; id: Id; key: string; value: number | boolean }
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
   | { type: "clip.move"; id: Id; start: number; trackId?: Id }
@@ -765,11 +767,31 @@ export type PluginState = {
   kit?: { id: string; all: { id: string; name: string }[] } | null;
   /** The sampler's recording; null for anything else. */
   sound?: SamplerSound | null;
+  /** The built-in synth's choices; null for anything else. Its knobs are in params. */
+  synth?: SynthSound | null;
   /** A third-party plugin in a helper (mixing step 7): the parameters its automation lanes can
       be offered for (it may have hundreds): those with automation, and the one last moved in its
       own window (`touched`), and those with an open lane. Absent for built-in plugins and for
       those run inside Label that have no curves. */
   laneParams?: (PluginParam & { touched?: boolean })[];
+};
+
+/** The built-in synth's choices that aren't parameters (engine/daw/SynthSound). */
+export type SynthSound = {
+  /** Each oscillator's wave: 0 off, 1 sine, 2 square, 3 saw, 4 triangle, 5 noise. */
+  waves: number[];
+  /** How many copies of its wave each oscillator plays, 1 to 8. */
+  voices: number[];
+  /** 0 off, 1 low-pass, 2 high-pass, 3 band-pass, 4 notch; its slope in dB an octave (12 or 24). */
+  filter: number;
+  slope: number;
+  /** 0 mono, 1 legato, 2 poly. */
+  mode: number;
+  delayBeats: number;
+  distortion: boolean;
+  chorus: boolean;
+  delay: boolean;
+  reverb: boolean;
 };
 
 /** The sampler's recording and how it plays (engine/dsp/Sampler). Times are seconds of the file. */

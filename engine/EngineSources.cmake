@@ -50,6 +50,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Sections.cpp
     daw/Sends.cpp
     daw/Sidechain.cpp
+    daw/SynthSound.cpp
     daw/Slices.cpp
     daw/SongEnd.cpp
     daw/SongKey.cpp

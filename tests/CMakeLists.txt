@@ -46,6 +46,7 @@ target_sources(LabelTests PRIVATE
     unit/ModulationTests.cpp
     unit/SidechainTests.cpp
     unit/PresetsTests.cpp
+    unit/SynthSoundTests.cpp
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
     unit/SongEndTests.cpp

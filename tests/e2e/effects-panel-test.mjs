@@ -5,7 +5,9 @@ import { connect, shot, sleep } from "./cdp.mjs";
 const app = await connect();
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
 const state = async () => (await app.send({ type: "project.state" })).state;
-const box = (js) => app.evaluate(`JSON.stringify((${js})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+// In the middle of the panel first: a card can be scrolled out of it.
+const rawBox = (js) => app.evaluate(`JSON.stringify(${js}.getBoundingClientRect())`).then(JSON.parse);
+const box = (js) => app.evaluate(`(() => { const e = ${js}, r = e?.getBoundingClientRect(), p = e?.closest(".effects-chain")?.getBoundingClientRect(); p && (r.left < p.left || r.right > p.right - 110) && e.scrollIntoView({ block: "nearest", inline: "center" }); return JSON.stringify(e?.getBoundingClientRect() ?? null); })()`).then(JSON.parse);
 const waitFor = async (test, ms = 5000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await test()) return true;
   return false;
@@ -46,8 +48,11 @@ const add = async (name) => {
 check("+ Effect adds an EQ after the instrument", (await add("EQ")) && (await cards()) === `${instrument},EQ`, await cards());
 check("…and a Compressor after that", (await add("Compressor")) && (await cards()) === `${instrument},EQ,Compressor`, await cards());
 check("an EQ has no key to choose", await app.evaluate(`!${card("EQ", " .effect-key")}`));
+check("an effect added is in view", await app.evaluate(`(() => { const c = ${card("Compressor")}.getBoundingClientRect(), p = ${one(".effects-chain")}.getBoundingClientRect(); return c.left >= p.left && c.right <= p.right; })()`));
 check("a compressor's key can be chosen on its card", await app.evaluate(`!!${card("Compressor", " .effect-key select")}`));
 await shot(app, "effects-panel");
+await app.evaluate(`${card(instrument, " .effect-card-name")}.click(); true`); // folded, so the other cards are in sight
+await waitFor(async () => (await box(card(instrument))).width < 60);
 
 // One slider drag is one undo step.
 const eqValue = async () => (await state()).tracks[0].plugins.find((p) => p.name === "EQ").params[0].value;
@@ -101,6 +106,32 @@ await click(card("EQ", " .insert-more"));
 await waitFor(() => app.evaluate(`!!${one("[role=menuitem]")}`));
 await click(`[...document.querySelectorAll("[role=menuitem]")].find((e) => e.textContent === "Remove")`);
 check("Remove takes the effect off", await waitFor(async () => (await saved()) === `${instrument},Compressor` && (await cards()) === (await saved())), await cards());
+
+// ---- The synth's own panel: waves, knobs, envelopes, its effects ---------------------------------
+const synth = async () => (await state()).tracks[0].plugins[0];
+const param = async (id) => (await synth()).params.find((p) => p.id === id).value;
+await sleep(400); // a title takes no click right after a drag
+await app.evaluate(`${card(instrument, " .effect-card-name")}.click(); true`);
+await waitFor(() => app.evaluate(`!!${one(".synth")}`));
+check("the synth's card shows its oscillators, filter, envelopes and effects", await app.evaluate(`document.querySelectorAll(".effect-card .synth-part").length === 5`));
+await shot(app, "synth-panel");
+await click(one('.synth-waves button[aria-label="Saw"]'));
+check("a click chooses a wave", await waitFor(async () => (await synth()).synth.waves[0] === 3), JSON.stringify((await synth()).synth.waves));
+await app.send({ type: "edit.undo" });
+check("...as one undo step", await waitFor(async () => (await synth()).synth.waves[0] === 1), JSON.stringify((await synth()).synth.waves));
+const wasAttack = await param("ampAttack");
+const handle = await box(one('.synth-part[data-part="amp"] .synth-handle[data-stage="attack"] .synth-handle-dot'));
+const at = { x: handle.left + handle.width / 2, y: handle.top + handle.height / 2 };
+await mouse("mousePressed", at.x, at.y);
+for (const k of [8, 16, 24]) await mouse("mouseMoved", at.x + k, at.y);
+await mouse("mouseReleased", at.x + 24, at.y);
+check("dragging the envelope's first handle lengthens the attack", await waitFor(async () => (await param("ampAttack")) > wasAttack * 2), `${wasAttack} -> ${await param("ampAttack")}`);
+const now = await rawBox(one('.synth-part[data-part="amp"] .synth-handle[data-stage="attack"] .synth-handle-dot'));
+check("...and the handle stays under the pointer", Math.abs(now.left + now.width / 2 - at.x - 24) < 1.5, `${now.left + now.width / 2 - at.x}`);
+await app.send({ type: "edit.undo" });
+check("...as one undo step", await waitFor(async () => Math.abs((await param("ampAttack")) - wasAttack) < 1e-6), `${await param("ampAttack")}`);
+await click(one('.synth-effect[data-effect="Reverb"] .synth-switch'));
+check("its reverb turns on with a level that can be heard", await waitFor(async () => (await synth()).synth.reverb && (await param("reverbMix")) > 0.1), `${await param("reverbMix")}`);
 
 // The mixer and the panel share the place under the song.
 await key("x", "KeyX", 88);
