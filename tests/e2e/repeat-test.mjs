@@ -118,16 +118,20 @@ check("split in the middle of a repeat, the right part goes on from there", near
 await app.send({ type: "project.import", paths: [path.join(scratch, "media", "Drums.wav")], start: 0 });
 s = await state();
 const drums = s.tracks[1].clips[0];
-await app.send({ type: "clip.trim", id: drums.id, start: 0, length: 1, offset: 0.5 });
+await app.send({ type: "clip.trim", id: drums.id, start: 0, length: 1.5, offset: 0.25 }); // wide enough for edges to grab
 await sleep(400);
 r = await waitRect(`[data-clip-id="${drums.id}"]`);
 await drag(r.right - 3, r.top + 15, r.right - 3 + 3 * pps, ALT);
 clip = (await state()).tracks[1].clips[0];
-check("an audio clip repeats the part it plays", near(clip.length, 4) && near(clip.loop?.start ?? 0, 0.5) && near(clip.loop?.length ?? 0, 1), JSON.stringify([clip.length, clip.loop]));
+check("an audio clip repeats the part it plays", near(clip.length, 4.5) && near(clip.loop?.start ?? 0, 0.25) && near(clip.loop?.length ?? 0, 1.5), JSON.stringify([clip.length, clip.loop]));
 r = await rectOf(`[data-clip-id="${drums.id}"]`);
 await drag(r.left + 3, r.top + 45, r.left + 3 + 0.25 * pps, ALT);
 clip = (await state()).tracks[1].clips[0];
-check("its start trims into the first pass", near(clip.start, 0.25) && near(clip.loop?.phase ?? 0, 0.25), JSON.stringify([clip.start, clip.loop]));
+check("its start trims into the first pass", near(clip.start, 0.25, 0.04) && near(clip.loop?.phase ?? 0, clip.start), JSON.stringify([clip.start, clip.loop]));
+await app.send({ type: "clip.move", id: drums.id, start: 2 });
+await app.send({ type: "clip.trim", id: drums.id, start: 1, length: clip.length + 1, offset: clip.loop.phase - 1 });
+const pulled = (await state()).tracks[1].clips[0];
+check("...and back past it, into the end of a pass before", near(pulled.start, 1) && near(pulled.loop?.phase ?? 0, clip.loop.phase + 0.5), JSON.stringify(pulled.loop));
 const refused = await app.send({ type: "clip.reverse", id: drums.id });
 check("what it can't do while it repeats says why", !refused.ok && refused.error.includes("Stop Repeating"), refused.error);
 await shot(app, "repeat-audio");

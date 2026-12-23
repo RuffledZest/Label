@@ -35,6 +35,16 @@ juce::String problemWith (te::Clip&);
     that; one that ends within its first pass plays once again. */
 void loopTo (te::Clip&, tracktion::TimePosition end);
 
+/** Puts a clip in a place, playing from `offset` seconds: a clip that repeats may start before its
+    pass does (a negative offset), and goes round to the end of one. Tidied after. */
+void place (te::Clip&, tracktion::TimeRange, double offset);
+
+/** Where a note of MidiClip::getSequenceLooped() plays. (MidiNote::getEditTimeRange is for the
+    clip's own notes: it takes the loop's start off, which the looped ones have off already.) */
+tracktion::TimeRange loopedNoteTime (const te::MidiNote&, const te::MidiClip&);
+/** The same for one of its controller events. */
+tracktion::TimePosition loopedEventTime (const te::MidiControllerEvent&, const te::MidiClip&);
+
 /** Sets a saved loop on a clip whose place is already set (its phase is kept inside the pass). */
 void restore (te::Clip&, const Loop&);
 

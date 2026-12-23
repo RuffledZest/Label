@@ -1,4 +1,5 @@
 #include "daw/MidiExport.h"
+#include "daw/ClipLoop.h"
 #include "daw/Controllers.h"
 #include "daw/Instruments.h"
 #include "daw/Markers.h"
@@ -88,7 +89,7 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
                 if (controllers::laneOf (e->getType()).isEmpty())
                     continue;
 
-                const auto time = e->getEditTime (*midi);
+                const auto time = cliploop::loopedEventTime (*e, *midi);
                 if (time < visible.getStart())
                 {
                     auto& latest = inEffect[e->getType()];
@@ -113,7 +114,7 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
                 if (note->isMute())
                     continue;
 
-                const auto range = note->getEditTimeRange (*midi).getIntersectionWith (visible);
+                const auto range = cliploop::loopedNoteTime (*note, *midi).getIntersectionWith (visible);
                 if (range.getLength().inSeconds() < 0.005)
                     continue;
 

@@ -118,7 +118,7 @@ namespace
         std::vector<std::pair<double, juce::String>> notes;
         for (auto* n : midi.getSequenceLooped().getNotes())
         {
-            const auto range = n->getEditTimeRange (midi).getIntersectionWith (midi.getPosition().time);
+            const auto range = cliploop::loopedNoteTime (*n, midi).getIntersectionWith (midi.getPosition().time);
             if (range.getLength().inSeconds() > 0.001)
                 notes.push_back ({ range.getStart().inSeconds(), juce::String (n->getNoteNumber()) + "@" + juce::String (range.getStart().inSeconds(), 2) + "-" + juce::String (range.getEnd().inSeconds(), 2) });
         }
@@ -175,8 +175,7 @@ TEST_CASE ("repeat: an audio clip goes round the part it plays, and stops being 
 
         // Pulled to the left, past its pass's start: it goes round to the end of one.
         clip->removeFromParent();
-        right->setPosition ({ { TimePosition::fromSeconds (0.25), TimePosition::fromSeconds (1.75) }, TimeDuration::fromSeconds (-0.25) });
-        cliploop::tidy (*right);
+        cliploop::place (*right, { TimePosition::fromSeconds (0.25), TimePosition::fromSeconds (1.75) }, -0.25);
         CHECK (levels (s.render(), { 0.37, 0.62, 0.87, 1.12 }) == "3 2 3 2");
     }
 
@@ -222,7 +221,14 @@ TEST_CASE ("repeat: audio with a speed of its own, reversed, and following the t
     {
         clip->setIsReversed (true);
         setLength (*clip, 1.5);
-        CHECK (levels (s.render(), { 0.12, 0.37, 0.62, 0.87, 1.12, 1.37 }) == "3 2 3 2 3 2");
+        // Tracktion plays a reversed copy of the file, made in the background.
+        juce::String heardLevels;
+        waitFor ([&]
+        {
+            heardLevels = levels (s.render(), { 0.12, 0.37, 0.62, 0.87, 1.12, 1.37 });
+            return ! heardLevels.startsWith ("0");
+        }, 20000);
+        CHECK (heardLevels == "3 2 3 2 3 2");
     }
 
     SUBCASE ("following the tempo: its passes keep to the beats when the tempo changes")
@@ -269,10 +275,27 @@ TEST_CASE ("repeat: a MIDI clip's notes in each pass, cut where the pass ends")
 
     SUBCASE ("the piece of it that is trimmed off stays out")
     {
+        clip->getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (1.5), 1, 100 << 7, nullptr);
         cliploop::stop (*clip);
         clip->setPosition ({ { TimePosition::fromSeconds (1.5), TimePosition::fromSeconds (2.0) }, TimeDuration::fromSeconds (0.5) });
         setLength (*clip, 1.0);
         CHECK (heard (*clip) == "64@1.50-2.00 64@2.00-2.50");
+        const auto wheel = clip->getSequenceLooped().getControllerEvents();
+        REQUIRE (wheel.size() == 2);
+        CHECK (cliploop::loopedEventTime (*wheel[0], *clip).inSeconds() == doctest::Approx (1.75));
+        CHECK (cliploop::loopedEventTime (*wheel[1], *clip).inSeconds() == doctest::Approx (2.25));
+
+        // And in a MIDI file of the song.
+        const auto file = s.temp.dir.getChildFile ("part.mid");
+        REQUIRE (midiexport::write (s.edit, file).wasOk());
+        juce::MidiFile midi;
+        juce::FileInputStream in (file);
+        REQUIRE (midi.readFrom (in));
+        int notesOn = 0;
+        for (int i = 0; i < midi.getNumTracks(); ++i)
+            for (auto* e : *midi.getTrack (i))
+                notesOn += e->message.isNoteOn() ? 1 : 0;
+        CHECK (notesOn == 2);
     }
 
     SUBCASE ("a section cut out of the song")

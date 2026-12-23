@@ -4806,12 +4806,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             const auto start = seconds (c["start"]);
             const auto length = tracktion::TimeDuration::fromSeconds (juce::jmax (0.01, number (c["length"], 0.01)));
             // Going back past its pass's start, a clip that repeats goes round to the end of it.
-            const auto offset = tracktion::TimeDuration::fromSeconds (juce::jmax (cliploop::loops (*clip) ? -1.0e6 : 0.0, number (c["offset"], 0.0)));
+            const auto offset = juce::jlimit (-1.0e6, 1.0e6, number (c["offset"], 0.0));
             const auto oldEnd = clip->getPosition().getEnd().inSeconds();
 
             beginEdit ((bool) c["slip"] ? "Slip Clip" : "Trim Clip");
-            clip->setPosition ({ { start, start + length }, offset });
-            cliploop::tidy (*clip);
+            cliploop::place (*clip, { start, start + length }, offset);
 
             // Ripple: what follows moves by as much as the end did.
             if (auto* track = dynamic_cast<te::AudioTrack*> (clip->getTrack()); track != nullptr && ripple::isOn (edit))

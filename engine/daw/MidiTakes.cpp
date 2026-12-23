@@ -180,7 +180,7 @@ namespace
 
                 for (auto* note : sequence->getNotes())
                 {
-                    const auto span = note->getEditTimeRange (*old).getIntersectionWith (heard);
+                    const auto span = cliploop::loopedNoteTime (*note, *old).getIntersectionWith (heard);
                     if (span.getLength().inSeconds() < 0.005)
                         continue;
                     const auto start = beatOf (span.getStart()) - origin;
@@ -193,7 +193,7 @@ namespace
                 std::map<std::pair<int, int>, std::pair<double, int>> inEffect; // (type, metadata) -> (time, value)
                 for (auto* e : sequence->getControllerEvents())
                 {
-                    const auto time = e->getEditTime (*old);
+                    const auto time = cliploop::loopedEventTime (*e, *old);
                     if (time < heard.getStart())
                     {
                         const auto key = std::make_pair (e->getType(), e->getMetadata());

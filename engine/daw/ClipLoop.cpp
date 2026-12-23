@@ -127,6 +127,28 @@ void loopTo (te::Clip& clip, TimePosition end)
     tidy (clip);
 }
 
+void place (te::Clip& clip, tracktion::TimeRange range, double offset)
+{
+    clip.setPosition ({ range, TimeDuration::fromSeconds (juce::jmax (0.0, offset)) });
+
+    // Tracktion keeps an offset at 0 or more, so it is brought inside the pass first.
+    if (const auto loop = loopOf (clip))
+        clip.setOffset (asOffset (clip, wrapped (inBeats (clip) ? offset * beatsPerSecond (clip) : offset, loop->length)));
+
+    tidy (clip);
+}
+
+tracktion::TimeRange loopedNoteTime (const te::MidiNote& note, const te::MidiClip& clip)
+{
+    return { note.getEditStartTime (clip), note.getEditEndTime (clip) };
+}
+
+TimePosition loopedEventTime (const te::MidiControllerEvent& event, const te::MidiClip& clip)
+{
+    const auto beat = event.getBeatPosition() + tracktion::toDuration (clip.getContentStartBeat());
+    return clip.edit.tempoSequence.toTime (clip.getQuantisation().roundBeatToNearest (beat));
+}
+
 void restore (te::Clip& clip, const Loop& loop)
 {
     if (! (loop.length > 0.001 && loop.length < 1.0e6) || ! (loop.start >= 0 && loop.start < 1.0e6))
