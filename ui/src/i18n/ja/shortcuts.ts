@@ -46,7 +46,7 @@ export const shortcuts: Readonly<Record<string, string>> = {
   "Timeline": "タイムライン",
   "Select all clips": "すべてのクリップを選択",
   "Select nothing": "選択を解除",
-  "Split the selected clips at the playhead": "選択したクリップを再生位置で分割",
+  "Split the selected clips at the playhead (all there, with none selected)": "選択したクリップを再生位置で分割（未選択ならその位置のすべて）",
   "Paste (at the playhead)": "貼り付け (再生位置に)",
   "Duplicate the selected clips": "選択したクリップを複製",
   "Mute or unmute the selected clips": "選択したクリップのミュートを切り替え",

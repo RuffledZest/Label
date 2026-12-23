@@ -1,6 +1,7 @@
 #include "TestHelpers.h"
 #include "daw/ClipEdits.h"
 #include "daw/Exporter.h"
+#include "daw/Instruments.h"
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
 
@@ -333,4 +334,43 @@ TEST_CASE ("fades and clip gain golden audio: a convex fade-in, a crossfade, an 
 
     // 24-bit reference: rounding alone stays far above this.
     CHECK (10.0 * std::log10 (signal / std::max (difference, 1e-30)) > 60.0);
+}
+
+TEST_CASE ("an audio track the app named takes its first file's name, as part of the import")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    REQUIRE (song != nullptr);
+    auto& edit = song->getEdit();
+    const auto file = writeSine (temp.dir.getChildFile ("Rain.wav"), 0.5, 220.0, 0.25f);
+
+    const auto addTrack = [&] (const juce::String& name)
+    {
+        auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+        track->setName (name);
+        return track;
+    };
+    const auto import = [&] (te::AudioTrack& track, double at)
+    {
+        juce::StringArray errors;
+        CHECK (song->importAudio ({ file }, &track, tracktion::TimePosition::fromSeconds (at), errors).size() == 1);
+    };
+
+    auto plain = addTrack ("Audio 12"), named = addTrack ("Audio B"), instrument = addTrack ("Audio 2");
+    instruments::setKind (*instrument, "instrument");
+    edit.getUndoManager().beginNewTransaction ("Import");
+    import (*plain, 0.0);
+    CHECK (plain->getName() == "Rain");
+    edit.getUndoManager().undo();
+    CHECK (plain->getName() == "Audio 12");
+
+    import (*named, 0.0);
+    CHECK (named->getName() == "Audio B");
+    import (*instrument, 0.0);
+    CHECK (instrument->getName() == "Audio 2");
+
+    // Named "Audio 1" by hand after something was on it: left alone.
+    named->setName ("Audio 1");
+    import (*named, 2.0);
+    CHECK (named->getName() == "Audio 1");
 }

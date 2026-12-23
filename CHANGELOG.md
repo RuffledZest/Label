@@ -50,6 +50,10 @@
   Desktop, Downloads and any you add), hear an audio file by choosing it, and drag it onto the
   song, or press Enter to add it at the playhead. Instruments and effects, Label's own and your
   plugins, are listed by maker with a search; drag an effect onto a track to add it there.
+- **Split without selecting**: S with no clip selected splits every clip under the playhead. Splitting
+  several clips is one undo step now.
+- **Tracks named after what's on them**: an audio track still called Audio 1 takes the name of the
+  first file put on it. A track you named keeps its name.
 - **The toolbars fit the window**: at its first size the window cut off the Save button, and
   narrower ones hid Import, Assistant and Mixer too. The transport bar now closes up, then shows
   those buttons as icons, down to the narrowest window. Tune All and Flatten Drift in the pitch
