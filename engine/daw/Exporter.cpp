@@ -90,16 +90,27 @@ namespace
     {
         const auto sampleAt = [&] (double seconds) { return std::clamp ((juce::int64) std::llround (seconds * mix.sampleRate), (juce::int64) 0, (juce::int64) mix.lengthInSamples); };
         const auto start = sampleAt (range.getStart()), end = sampleAt (range.getEnd());
-        const auto channels = (int) mix.numChannels;
+        const auto channels = s.mono ? 1 : (int) mix.numChannels;
         constexpr int blockSize = 16384;
-        juce::AudioBuffer<float> buffer (channels, blockSize);
+        juce::AudioBuffer<float> whole ((int) mix.numChannels, blockSize);
+        juce::AudioBuffer<float> buffer (whole.getArrayOfWritePointers(), channels, blockSize); // its first channels
 
         const auto eachBlock = [&] (auto&& use)
         {
             for (auto pos = start; pos < end; pos += blockSize)
             {
                 const auto count = (int) std::min ((juce::int64) blockSize, end - pos);
-                if (abort || ! mix.read (&buffer, 0, count, pos, true, true) || ! use (count))
+                if (abort || ! mix.read (&whole, 0, count, pos, true, true))
+                    return false;
+
+                // Mono is the mean of both sides: a sound in the middle keeps its level.
+                if (s.mono && whole.getNumChannels() > 1)
+                {
+                    whole.addFrom (0, 0, whole, 1, 0, count);
+                    whole.applyGain (0, 0, count, 0.5f);
+                }
+
+                if (! use (count))
                     return false;
             }
             return true;
@@ -340,7 +351,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     base.includeTails = false;          // Label sets the length itself (below)
     base.usePlugins = true;
     base.useMasterPlugins = ! s.stems && ! s.track.has_value(); // stems, a bounce: the master's effects are for the whole mix
-    base.channelLayout = s.mono ? "mono" : "stereo";
+    base.channelLayout = "stereo";      // mono too: mixed down afterwards (cutPart)
 
     // The whole song, or exactly the range.
     const auto timesOf = [] (juce::Range<double> r)
@@ -368,6 +379,19 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     };
     const auto extension = mp3 ? ".mp3" : s.format == "flac" ? ".flac" : ".wav";
 
+    // What a render that Label writes the files from is rendered as.
+    const auto asMix = [] (te::RenderSpecification spec, const juce::File& file)
+    {
+        spec.format = te::RenderFormat::wav;
+        spec.bitDepth = 32;
+        spec.quality = 0;
+        spec.dither = spec.normaliseByLUFS = spec.limitTruePeak = false;
+        spec.destination = file;
+        return spec;
+    };
+    finalSpec = base;
+    const juce::Range<double> all (0.0, base.time->getLength().inSeconds());
+
     if (! s.parts.empty())
     {
         if (! destination.createDirectory())
@@ -375,25 +399,18 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
 
         int number = 0;
         juce::Range<double> whole;
+        const auto wholeMix = std::make_shared<juce::TemporaryFile> (".wav");
         for (const auto& part : s.parts)
         {
             const auto name = juce::String (++number).paddedLeft ('0', 2) + " " + part.name;
-            cuts.push_back ({ name, part.range, destination.getNonexistentChildFile (juce::File::createLegalFileName (name).trim(), extension, false), tagsFor (s, part.name, number) });
+            cuts.push_back ({ name, part.range, destination.getNonexistentChildFile (juce::File::createLegalFileName (name).trim(), extension, false), tagsFor (s, part.name, number), wholeMix });
             whole = whole.getUnionWith (part.range);
         }
 
         // One render from the start of the song, cut afterwards (analyse): rendered one by one, a
         // reverb or a held note that crosses a marker would be missing from the next file.
-        finalSpec = base;
-        wholeMix = std::make_unique<juce::TemporaryFile> (".wav");
-
-        auto spec = base;
-        spec.format = te::RenderFormat::wav;
-        spec.bitDepth = 32;
-        spec.quality = 0;
-        spec.dither = spec.normaliseByLUFS = spec.limitTruePeak = false;
+        auto spec = asMix (base, wholeMix->getFile());
         spec.time = timesOf ({ 0.0, whole.getEnd() });
-        spec.destination = wholeMix->getFile();
 
         auto job = te::createRenderJob (e, spec);
         if (! job.has_value())
@@ -415,6 +432,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
             return fail ("There's nothing to export: no track has clips.");
 
         std::set<te::Track*> foldersDone;
+        juce::StringArray taken; // this export's own files, not written yet: tracks can share a name
 
         for (auto* track : tracks)
         {
@@ -455,7 +473,19 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
                 name = "Track";
 
             spec.destination = destination.getNonexistentChildFile (name, extension, false);
-            tag (spec, stemName);
+            for (int n = 2; taken.contains (spec.destination.getFileName(), true); ++n)
+                spec.destination = destination.getNonexistentChildFile (name + " (" + juce::String (n) + ")", extension, false);
+            taken.add (spec.destination.getFileName());
+
+            if (s.mono)
+            {
+                cuts.push_back ({ stemName, all, spec.destination, tagsFor (s, stemName), std::make_shared<juce::TemporaryFile> (".wav") });
+                spec = asMix (spec, cuts.back().mix->getFile());
+            }
+            else
+            {
+                tag (spec, stemName);
+            }
 
             if (auto job = te::createRenderJob (e, spec))
             {
@@ -550,7 +580,16 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
 
         auto spec = base;
         spec.destination = destination;
-        tag (spec, {});
+
+        if (s.mono)
+        {
+            cuts.push_back ({ destination.getFileNameWithoutExtension(), all, destination, tagsFor (s), std::make_shared<juce::TemporaryFile> (".wav") });
+            spec = asMix (base, cuts.back().mix->getFile());
+        }
+        else
+        {
+            tag (spec, {});
+        }
 
         auto job = te::createRenderJob (e, spec);
 
@@ -636,7 +675,7 @@ void Exporter::finishRendering()
         if (cancelled || error.isNotEmpty())
         {
             written.clear();
-            wholeMix.reset();
+            cuts.clear();
             return doneCallback (juce::Result::fail (cancelled ? juce::String ("The export was cancelled.") : error), {});
         }
 
@@ -663,10 +702,17 @@ void Exporter::analyse()
         if (! cuts.empty())
         {
             files.clear();
-            std::unique_ptr<juce::AudioFormatReader> mix (te::AudioFileUtils::createReaderFor (engine, wholeMix->getFile()));
+            std::unique_ptr<juce::AudioFormatReader> mix;
+            juce::TemporaryFile* open = nullptr;
 
             for (const auto& cut : cuts)
             {
+                if (open != cut.mix.get())
+                {
+                    open = cut.mix.get();
+                    mix.reset (te::AudioFileUtils::createReaderFor (engine, open->getFile()));
+                }
+
                 files.push_back ({ cut.name, cut.file, {}, {}, {}, {}, settings.format == "flac" ? cut.tags : juce::StringPairArray() });
                 if (mix == nullptr || ! cutPart (engine, *mix, cut.range, cut.file, cut.tags, settings, finalSpec, abortAnalysis))
                 {
@@ -715,7 +761,7 @@ void Exporter::analyse()
                 analysis.join();
 
             analysing = false;
-            wholeMix.reset();
+            cuts.clear(); // and the mixes they were written from
             const auto cancelled = abortAnalysis.load();
             written = cancelled ? std::vector<Written>() : files;
 

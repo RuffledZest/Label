@@ -146,16 +146,17 @@ private:
     void restoreBypassed();
     std::vector<Written> written;
 
-    /** Parts: the whole song is rendered into this file, then cut into these. */
+    /** Files Label writes itself from a rendered mix: sections cut from the whole song, and mono
+        files (Tracktion's own mono keeps the left side only). */
     struct Cut
     {
         juce::String name;
         juce::Range<double> range;
         juce::File file;
         juce::StringPairArray tags;
+        std::shared_ptr<juce::TemporaryFile> mix; // stereo, 32-bit float; range is in it
     };
     std::vector<Cut> cuts;
-    std::unique_ptr<juce::TemporaryFile> wholeMix;
     Settings settings;
     te::RenderSpecification finalSpec; // the format to cut them in
 

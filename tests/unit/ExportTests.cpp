@@ -202,9 +202,39 @@ TEST_CASE ("exporting in mono: one channel with both sides in it, whole song and
     REQUIRE (exporter.files().size() == 2);
     CHECK (readAudio (exporter.files()[1].file).getNumChannels() == 1);
 
+    // Stems too, and two tracks of one name are two files.
+    s.parts.clear();
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Low.wav"), 2.0, 110.0, 0.5f) },
+                                nullptr, tracktion::TimePosition(), errors).size() == 1);
+    REQUIRE (te::getAudioTracks (song->getEdit()).size() == 2);
+    for (auto* t : te::getAudioTracks (song->getEdit()))
+        t->setName ("Same");
+    s.stems = true;
+    for (const auto mono : { false, true })
+    {
+        CAPTURE (mono);
+        s.mono = mono;
+        exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile (mono ? "mono stems" : "stems"));
+        REQUIRE (exporter.files().size() == 2);
+        CHECK (exporter.files()[0].file != exporter.files()[1].file);
+        for (const auto& f : exporter.files())
+        {
+            REQUIRE (f.file.existsAsFile());
+            const auto stem = readAudio (f.file);
+            CHECK (stem.getNumChannels() == (mono ? 1 : 2));
+            CHECK (stem.getMagnitude (0, stem.getNumSamples()) > 0.2f);
+        }
+    }
+    s.stems = false;
+
+    // To a loudness, by what the mono file measures.
+    s.loudnessTarget = -20.0;
+    exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("quiet.wav"));
+    CHECK ((double) exporter.files()[0].integratedLufs == doctest::Approx (-20.0).epsilon (0.02));
+    s.loudnessTarget.reset();
+
     if (Exporter::canWriteMp3())
     {
-        s.parts.clear();
         s.format = "mp3";
         const auto mp3 = exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("mono.mp3"));
         CHECK (mp3.getSize() > 1000);
