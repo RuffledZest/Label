@@ -47,7 +47,8 @@ const track = async () => (await state()).tracks[0];
 await app.send({ type: "project.new", discardChanges: true });
 const keys = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
 await sleep(300);
-if (!(await rectOf(".mixer"))) {
+const openedMixer = !(await rectOf(".mixer"));
+if (openedMixer) {
   await app.evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent === "Mixer").click()`);
   await waitFor(() => rectOf(".mixer"));
 }
@@ -129,6 +130,19 @@ await choose("Forget CC 21");
 check("...and it is forgotten", await waitFor(async () => (await state()).midiControls.length === 1));
 const refused = await app.send({ type: "midiControl.learn", key: "nothing/here" });
 check("something that isn't there can't learn", !refused.ok, refused.error);
+
+// The notice about the last one learned goes by itself, also while the song keeps changing.
+await menuOn(pan);
+await choose("Learn MIDI Control");
+await knob(22, 10);
+const noticed = () => app.evaluate(`document.querySelector(".notice")?.textContent ?? ""`);
+check("a notice says what was learned", await waitFor(async () => (await noticed()).includes("CC 22")), await noticed());
+for (let i = 0; i < 14; i++) {
+  await app.send({ type: "track.setPan", id: (await track()).id, pan: i / 20 });
+  await sleep(450);
+}
+check("...and goes after a few seconds, edits or not", (await noticed()) === "", await noticed());
+if (openedMixer) await app.evaluate(`document.querySelector(".mixer .icon-button").click(); true`); // as it was
 
 await app.send({ type: "project.new", discardChanges: true });
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
