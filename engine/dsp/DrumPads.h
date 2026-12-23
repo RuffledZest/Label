@@ -18,6 +18,7 @@ struct PadSettings
     int note = 0;
     juce::String name;          // shown on the pad
     juce::String file;          // "audio/x.wav" inside the song (or a full path); empty: the standard sound
+    double start = 0, end = 0;  // the part of the file it plays, in seconds (end 0: to the file's end)
     float gainDb = 0;           // -48 ... 12
     float pan = 0;              // -1 ... 1
     float tune = 0;             // semitones, -24 ... 24
@@ -46,8 +47,13 @@ juce::File fileOf (const PadSettings&, const juce::File& bundle);
 /** Pads longer than this are cut (with a short fade). */
 constexpr double longestSeconds = 30.0;
 
-/** Reads a file for a pad, at `rate`; null if it can't be read. */
-std::shared_ptr<const Sample> readSample (juce::AudioFormatManager&, const juce::File&, double rate);
+/** Tells the sound of one pad from another's: its file and the part of it. */
+juce::String soundKey (const PadSettings&);
+
+/** Reads a file for a pad, at `rate`, or the part of it from `start` to `end` seconds (0: to the end);
+    null if it can't be read. A cut inside the file fades over 2 ms, the end's just past `end`: two
+    parts that meet, played one after the other, are the file again. */
+std::shared_ptr<const Sample> readSample (juce::AudioFormatManager&, const juce::File&, double rate, double start = 0, double end = 0);
 
 /** `from` as it sounds the same at another rate (hits stay on their first frame). */
 std::shared_ptr<const Sample> atRate (std::shared_ptr<const Sample> from, double fromRate, double rate);

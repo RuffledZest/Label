@@ -8,6 +8,7 @@
 #include "daw/Presets.h"
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
+#include "daw/Slices.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
 #include "daw/MidiControl.h"
@@ -614,7 +615,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
         "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.paste", "clip.cut",
-        "clip.delete", "clip.duplicate", "clip.setMuted", "clip.join", "clip.loop", "clip.unloop",
+        "clip.delete", "clip.duplicate", "clip.setMuted", "clip.slice", "clip.join", "clip.loop", "clip.unloop",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
         "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam",
@@ -4809,7 +4810,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
             || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.detectTempo" || type == "clip.warp"
-            || type == "clip.transients" || type == "clip.pitch" || type == "clip.setPitchEdits" || type == "clip.pitchCompare")
+            || type == "clip.transients" || type == "clip.slice" || type == "clip.pitch" || type == "clip.setPitchEdits" || type == "clip.pitchCompare")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
@@ -4944,6 +4945,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 });
                 return;
             }
+
+            if (type == "clip.slice")
+                return sliceToPads (*wave, reply);
 
             if (type == "clip.detectTempo")
             {
@@ -5839,6 +5843,7 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
                 // The sound changes; how the pad plays (its level, tuning, choke group) stays.
                 auto& pad = pads[(size_t) (note - drums::firstNote + i)];
                 pad.file = paths[i];
+                pad.start = pad.end = 0; // all of it
                 target->offer (paths[i], samples[(size_t) i], rate);
                 pad.name = paths[i].fromLastOccurrenceOf ("/", false, false).upToLastOccurrenceOf (".", false, false);
             }
@@ -7580,6 +7585,69 @@ void Session::detectTempo (const juce::File& fileIn, std::function<void (std::op
             detectingTempos.erase (key);
             for (auto& callback : callbacks)
                 callback (bpm);
+        });
+    });
+}
+
+void Session::sliceToPads (te::WaveAudioClip& clip, Reply reply)
+{
+    if (const auto problem = slices::problemWith (clip); problem.isNotEmpty())
+        return reply (fail (problem));
+
+    // Its hits first, then where to cut and the file's copy into the song (if it plays from
+    // elsewhere) on the import thread, and the track last: the song can change meanwhile.
+    findTransients (pitchedits::originalOf (clip), [this, reply, song = songSerial, id = idOf (clip)] (const std::vector<double>* times)
+    {
+        const auto wave = [this, id, song]
+        {
+            return project != nullptr && songSerial == song ? dynamic_cast<te::WaveAudioClip*> (findClip (id)) : nullptr;
+        };
+        auto* found = wave();
+        if (found == nullptr)
+            return reply (fail ("The clip was removed before it was sliced."));
+        if (times == nullptr)
+            return reply (fail ("The clip's file can't be read."));
+
+        // Private copies for the other thread: JUCE converts a File's text in place.
+        const auto privateCopy = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
+        const auto part = slices::playedPart (*found);
+        const auto file = slices::fileOf (*found);
+        const auto hits = (int) std::count_if (times->begin(), times->end(), [&] (double t) { return part.contains (t); });
+        auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+
+        importThread.addJob ([this, alive = alive, reply, wave, part, hits, times = *times, &formats, file = privateCopy (file), bundle = privateCopy (project->getBundle())]
+        {
+            const auto cuts = slices::cutFile (file, formats, part, times);
+            const auto path = cuts.has_value() && cuts->size() > 1 ? drumfiles::bringIn (file, bundle) : juce::String();
+
+            juce::MessageManager::callAsync ([this, alive, reply, wave, part, hits, cuts, path, bundle]
+            {
+                if (! *alive)
+                    return;
+
+                auto* target = wave();
+                if (target == nullptr)
+                    return reply (fail ("The clip was removed before it was sliced."));
+                if (! cuts.has_value())
+                    return reply (fail ("The clip's file can't be read."));
+                if (cuts->size() < 2)
+                    return reply (fail (target->getName() + " has no hits to slice it at."));
+                if (path.isEmpty())
+                    return reply (fail ("Couldn't copy the clip's file into the song."));
+                if (auto* track = frozenTargetOf ("clip.slice", object ({ { "id", idOf (*target) } })))
+                    return reply (fail (freeze::lockedMessage (*track)));
+
+                const auto now = slices::playedPart (*target);
+                if (slices::problemWith (*target).isNotEmpty() || std::abs (now.getStart() - part.getStart()) + std::abs (now.getEnd() - part.getEnd()) > 1.0e-3
+                    || project->getBundle().getFullPathName() != bundle.getFullPathName())
+                    return reply (fail ("The clip changed while it was being sliced. Try again."));
+
+                beginEdit ("Slice to Drum Pads");
+                auto* midi = slices::toPads (*target, path, *cuts, project->nextTrackColour());
+                if (midi == nullptr)
+                    return reply (fail ("Couldn't add the drum track."));
+                reply (ok ({ { "id", idOf (*midi) }, { "trackId", idOf (*midi->getTrack()) }, { "slices", (int) cuts->size() }, { "hits", hits } }));
+            });
         });
     });
 }

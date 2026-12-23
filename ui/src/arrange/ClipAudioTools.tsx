@@ -177,6 +177,19 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
     },
     { label: t("Pitch and Speed…"), onSelect: () => setAskingStretch(true) },
     ...(onEditPitch ? [{ label: t("Edit Pitch…"), disabled: clip.missing, onSelect: () => onEditPitch(clip.id) }] : []),
+    {
+      label: t("Slice to Drum Pads"),
+      disabled: clip.missing,
+      onSelect: () =>
+        void send({ type: "clip.slice", id: clip.id }).then((r) => {
+          if (!r.ok) return report(r);
+          onNotice?.(
+            r.hits > r.slices
+              ? t("{name} is on {count} drum pads of a new track, cut at the loudest of its {hits} hits. The clip is muted.", { name: clip.name, count: r.slices, hits: r.hits })
+              : t("{name} is on {count} drum pads of a new track. The clip is muted.", { name: clip.name, count: r.slices }),
+          );
+        }),
+    },
     { label: t("Reset Gain to 0 dB"), disabled: clip.gainDb === 0, onSelect: () => void setGain(0) },
     {
       label: t("Remove Fades"),
