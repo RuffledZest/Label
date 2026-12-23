@@ -5,6 +5,7 @@ import { PluginApp } from "./plugin/PluginApp";
 import { startTestDriver } from "./testing/testDriver";
 import { guardComposition } from "./i18n/composing";
 import { isLanguage, setLanguage } from "./i18n/i18n";
+import { startWithUiSize } from "./settings/uiSize";
 import "./styles.css";
 
 // Does nothing unless a debug build was started by the end-to-end tests.
@@ -24,5 +25,6 @@ guardComposition(window);
 // The language comes with the page (engine/bridge/Bridge.cpp), so the first thing drawn is in it.
 const language = startupValue("language");
 if (isLanguage(language)) setLanguage(language);
+startWithUiSize(startupValue("size"));
 
 createRoot(document.getElementById("root")!).render(<StrictMode>{isPluginWindow() ? <PluginApp /> : <App />}</StrictMode>);

@@ -6,6 +6,7 @@ import { tapTempo } from "./tapTempo";
 import { tempoSegments } from "../arrange/time";
 import { addMarkerAtPlayhead } from "../arrange/MarkerLane";
 import { markerFrom } from "../arrange/markers";
+import { canRepeat, repeatLength } from "../arrange/repeats";
 
 export type SwitchCommand = Extract<Command, { type: "project.new" | "project.open" }>;
 
@@ -129,6 +130,24 @@ export function useActions(deps: Deps) {
         const reply = await send({ type: "clip.join", ...ids });
         if (reply.ok) d().setSelection([reply.id]);
         d().report(reply);
+      },
+      /** Repeats the selected clips up to the next clip (repeats.ts); if all of them do, they stop. */
+      repeatClips: async () => {
+        const tracks = d().project?.tracks ?? [];
+        const chosen = new Set(d().selection);
+        const clips = tracks.flatMap((track) => track.clips.filter((c) => chosen.has(c.id)).map((clip) => ({ clip, track })));
+        if (!clips.length) return;
+        if (clips.every((c) => c.clip.loop)) return run({ type: "clip.unloop", ids: clips.map((c) => c.clip.id) });
+        const songEnd = Math.max(0, ...tracks.flatMap((track) => track.clips.map((c) => c.start + c.length)));
+        const able = clips.filter(({ clip, track }) => !clip.loop && canRepeat(clip, track.kind === "vocal"));
+        // One that can't is sent as it is, for the engine to say why.
+        if (!able.length) return run({ type: "clip.loop", loops: [{ id: clips.find((c) => !c.clip.loop)!.clip.id, length: 1 }] });
+        const loops = able.flatMap(({ clip, track }) => {
+          const length = repeatLength(clip, track.clips, songEnd);
+          return length === null ? [] : [{ id: clip.id, length }];
+        });
+        if (!loops.length) return d().report({ ok: false, error: "There's no room to repeat it: another clip starts where it ends." });
+        await run({ type: "clip.loop", loops });
       },
       deleteClip: () => {
         const ids = selected();

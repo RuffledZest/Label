@@ -39,6 +39,7 @@ export const keyCommands = [
   { id: "paste", group: "Timeline", label: "Paste (at the playhead)", keys: ["Ctrl+V"], editsClips: true },
   { id: "duplicate", group: "Timeline", label: "Duplicate the selected clips", keys: ["Ctrl+D"], needsSelection: true, editsClips: true },
   { id: "muteClips", group: "Timeline", label: "Mute or unmute the selected clips", keys: ["0"], needsSelection: true, editsClips: true },
+  { id: "repeatClips", group: "Timeline", label: "Repeat the selected clips, or stop", keys: ["Ctrl+L"], needsSelection: true, editsClips: true },
   { id: "joinClips", group: "Timeline", label: "Join the selected clips into one", keys: ["Ctrl+J"], needsSelection: true, editsClips: true },
   { id: "deleteClip", group: "Timeline", label: "Delete the selected clips", keys: ["Delete", "Backspace"], needsSelection: true, editsClips: true, repeats: true },
   { id: "zoomToFit", group: "Timeline", label: "Show the whole song", keys: ["Z"] },
@@ -51,6 +52,9 @@ export const keyCommands = [
   { id: "toggleBrowser", group: "Windows and panels", label: "Browser (files, instruments, effects)", keys: ["B"] },
   { id: "toggleAutomation", group: "Windows and panels", label: "Show or hide automation lanes", keys: ["A"] },
   { id: "shortcuts", group: "Windows and panels", label: "Keyboard shortcuts", keys: ["?", "F1"] },
+  { id: "uiLarger", group: "Windows and panels", label: "Make everything larger", keys: ["Ctrl+=", "Ctrl++"] },
+  { id: "uiSmaller", group: "Windows and panels", label: "Make everything smaller", keys: ["Ctrl+-"] },
+  { id: "uiNormal", group: "Windows and panels", label: "Everything at its normal size", keys: ["Ctrl+0"] },
   // The piano roll and Vocal Editor (their keys act on notes while one is open)
   { id: "notesSelectAll", group: PIANO_ROLL, label: "Select all notes", keys: ["Ctrl+A"], scope: "pianoRoll" },
   { id: "notesCopy", group: PIANO_ROLL, label: "Copy notes", keys: ["Ctrl+C"], scope: "pianoRoll" },

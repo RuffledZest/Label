@@ -291,6 +291,10 @@ export type Command =
   | { type: "plugin.setInside"; id: Id; inside: boolean }
   /** The window's language (ui/src/i18n), kept with the app's settings and given to the page as it loads. */
   | { type: "ui.setLanguage"; language: "en" | "ja" }
+  /** How large the window's contents are, in percent (75 to 200), kept with the app's settings. Both reply
+      with it and with what is shown now: less in a window too small for it. */
+  | { type: "ui.setSize"; percent: number }
+  | { type: "ui.getSize" }
   // The browser panel: files to listen to and add (instruments and effects come from app.info and plugins.list)
   /** The folders it starts from, and the panel as it was left. */
   | { type: "browser.get" }
@@ -351,8 +355,9 @@ export type Command =
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
   | { type: "clip.move"; id: Id; start: number; trackId?: Id }
-  /** A group drag: every clip in one undo step. */
-  | { type: "clip.move"; moves: ClipMove[] }
+  /** A group drag: every clip in one undo step. anchor: the one that goes exactly where it says; the
+      others keep their distance from it in beats (it differs in seconds where the tempo changes). */
+  | { type: "clip.move"; moves: ClipMove[]; anchor?: Id }
   /** slip: only the offset changes (the content slides inside the clip): named "Slip Clip". */
   | { type: "clip.trim"; id: Id; start: number; length: number; offset: number; slip?: boolean }
   /** Cuts one clip or several (on any tracks) at `time`, one undo step; those it isn't inside stay whole. */
@@ -395,6 +400,10 @@ export type Command =
   /** One clip out of several on a track: MIDI and vocal clips, or audio pieces of one recording
       that follow each other. Refused (nothing changes) when they can't be one. */
   | ({ type: "clip.join" } & ClipTargets)
+  /** Repeats what each clip plays, up to a length (seconds). One undo step. */
+  | { type: "clip.loop"; loops: { id: Id; length: number }[] }
+  /** Clips that repeat play once again; with `separate`, each repeat becomes a clip of its own. */
+  | ({ type: "clip.unloop"; separate?: boolean } & ClipTargets)
   /** Copy/cut put the clips' full state on the engine's clipboard, keeping their spacing and tracks. */
   | ({ type: "clip.copy" } & ClipTargets)
   | ({ type: "clip.cut" } & ClipTargets)
@@ -413,6 +422,9 @@ export type Command =
   | { type: "takes.flatten"; id: Id }
   // Automation (lanes are named by parameter key, see AutomationLane)
   /** Replaces a lane's points (flat [seconds, value, curve, ...]); one undo step named by `action`. */
+  /** The next knob or fader moved on a MIDI keyboard moves this parameter from then on (null: never mind). */
+  | { type: "midiControl.learn"; key: string | null }
+  | { type: "midiControl.forget"; key: string }
   | { type: "automation.setPoints"; key: string; points: number[]; action?: string }
   /** Opens or closes a lane under its track (a view: not undoable). With `replace` (an open lane's
       key), the lane opens in that one's place and it closes. trackId "master": the master's lanes;
@@ -517,6 +529,10 @@ export type AudioOptions = {
   current: AudioDeviceInfo | null;
 };
 
+/** The part of a clip's content that goes round, and how far into it the clip starts: in beats for
+    MIDI clips, in seconds on the timeline for audio. */
+export type ClipLoop = { start: number; length: number; phase: number };
+
 type ClipBase = {
   id: Id;
   name: string;
@@ -527,6 +543,8 @@ type ClipBase = {
   offset: number;
   /** Silent, but still in the song (audio and MIDI clips). */
   muted?: boolean;
+  /** It repeats (audio and MIDI clips); `offset` is then how far into a pass it starts. */
+  loop?: ClipLoop | null;
 };
 
 export type AudioClipState = ClipBase & {
@@ -717,6 +735,8 @@ export type PluginState = {
   external: boolean;
   isolated?: boolean;
   crashed?: boolean;
+  /** Not installed on this computer: silent, its settings and automation kept with the song. */
+  absent?: boolean;
   params: PluginParam[];
   /** The drum sampler's pads, lowest note first; null for anything else. */
   pads?: DrumPad[] | null;
@@ -791,6 +811,10 @@ export type BrowserState = { open: boolean; tab: BrowserTab; path: string | null
 export type EffectType = { id: string; name: string };
 
 export type InstrumentPreset = { id: string; name: string };
+
+/** A knob, fader or wheel (controller 0-119 on channel 1-16) that moves a parameter, by its
+    automation key (daw/MidiControl). */
+export type MidiControl = { key: string; channel: number; controller: number };
 
 export type SendState = {
   id: Id;
@@ -985,6 +1009,9 @@ export type ProjectState = {
   markers: Marker[];
   /** The song's key, or null for none (Chromatic): daw/SongKey. */
   key: { root: number; scale: string } | null;
+  /** What a MIDI keyboard's knobs and faders move, and the parameter waiting for one ("" none). */
+  midiControls: MidiControl[];
+  midiLearn: string;
   /** End of the last clip, in seconds. */
   length: number;
   /** Where the song ends (seconds): playback loops or stops there, exports stop there. */
@@ -1137,6 +1164,8 @@ export type Replies = {
   "plugin.loadPads": { cancelled?: boolean; warnings?: string[] };
   "plugin.loadSound": { cancelled?: boolean; warnings?: string[] };
   "plugin.compare": { compare: "A" | "B" };
+  "ui.setSize": { percent: number; shown: number };
+  "ui.getSize": { percent: number; shown: number };
   "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
   "browser.list": BrowserListing;
   "browser.addFolder": { places?: BrowserPlace[]; path?: string; cancelled?: boolean };
@@ -1160,6 +1189,7 @@ export type Replies = {
   "clip.duplicate": { id: Id; ids: Id[] };
   "track.duplicate": { id: Id };
   "clip.join": { id: Id };
+  "clip.unloop": { ids: Id[] };
   "plugin.state": { state: LabelVocalState };
   "ai.settings": { settings: AiSettings };
   "ai.setSettings": { settings: AiSettings };

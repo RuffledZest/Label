@@ -143,6 +143,22 @@ live. A snowflake by the track's name shows it's frozen.
 - Freezing and unfreezing are one undo step each. A frozen track stays frozen when you save and
   reopen the song.
 
+## Use your keyboard's knobs and faders
+
+Right-click a fader, pan, send or effect slider → **Learn MIDI Control…**, then move a knob, fader
+or wheel on your MIDI keyboard. From then on it moves that control, over its whole range. Esc
+cancels while Label waits.
+
+- Dotted lines around a slider mean a MIDI control moves it. Right-click it again to learn another
+  one, or to forget it.
+- One knob can move several controls: teach it to each.
+- The control goes to where the knob is as soon as you move the knob.
+- Turning knobs is one undo step until you rest for half a second. While the song plays, a track
+  in Touch, Latch or Write records the moves as automation.
+- The links are saved with the song.
+- The keyboard must be on in Settings → MIDI. The knob keeps working for the instrument too (a mod
+  wheel still adds vibrato).
+
 ## Automate a VST3/CLAP plugin
 
 A plugin's parameters can have automation lanes like Label's own effects. Since a plugin can have

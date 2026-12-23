@@ -235,6 +235,49 @@
   opacity: 1;
 }
 
+/* The top of the end edge, dragged out: the clip repeats. */
+.clip-repeat-grip {
+  position: absolute;
+  top: 11px;
+  right: 1px;
+  z-index: 2;
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+  pointer-events: none;
+}
+
+.clip:hover .clip-repeat-grip {
+  opacity: 1;
+}
+
+/* Where a repeat begins: a notch in the name bar and a faint line down. */
+.clip-joint {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 1px;
+  background: rgb(255 255 255 / 0.22);
+  pointer-events: none;
+}
+
+.clip-joint::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -3px;
+  border: 3.5px solid transparent;
+  border-top-color: var(--surface-0);
+}
+
+.clip[data-narrow="true"] .clip-repeat-grip,
 .clip[data-narrow="true"] .clip-grip {
   display: none;
 }

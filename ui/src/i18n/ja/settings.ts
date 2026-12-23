@@ -119,4 +119,7 @@ export const settings: Readonly<Record<string, string>> = {
 
   // ---- Language
   "The translation is in progress: texts not translated yet are in English.": "翻訳は作業中です。まだ翻訳されていない部分は英語で表示されます。",
+  "Size of everything": "表示サイズ",
+  "The window is too small for {chosen}%: it's at {shown}% now, and grows with the window.":
+    "ウィンドウが小さいため{chosen}%では表示できません。現在は{shown}%で、ウィンドウを広げると大きくなります。",
 };

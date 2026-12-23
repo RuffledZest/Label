@@ -1,4 +1,5 @@
 #include "daw/ClipJoin.h"
+#include "daw/ClipLoop.h"
 #include "daw/ClipEdits.h"
 #include "daw/ClipStretch.h"
 #include "daw/ClipTempo.h"
@@ -255,6 +256,8 @@ juce::String problemWith (const juce::Array<te::Clip*>& given)
             return "Only clips on the same track can be joined.";
         if (takes::folderIdOf (*clip).isNotEmpty())
             return "Take folders can't be joined. Flatten them first (in the Takes editor).";
+        if (cliploop::loops (*clip))
+            return clip->getName() + " repeats. Choose Separate Repeats in its menu first.";
         midi += dynamic_cast<te::MidiClip*> (clip) != nullptr ? 1 : 0;
     }
 

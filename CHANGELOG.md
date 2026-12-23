@@ -4,13 +4,21 @@
 
 - **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has
   cut, copy, duplicate, split, rename and delete, and an audio clip's tools too; empty space can
-  paste, or add a clip or marker, right where you clicked. The keyboard's menu key opens them too.
+  paste, or add a clip or marker, right where you clicked. The ruler's plays from there, loops the
+  bar or ends the song there; below the tracks, a right-click or double-click adds a track. The
+  keyboard's menu key opens them too.
+- **Your keyboard's knobs and faders move Label's**: right-click a fader, pan, send or effect
+  slider → Learn MIDI Control…, then move a knob. Saved with the song; the moves are undoable, and
+  record as automation in Touch, Latch and Write.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
   were split. A held note the split had cut in two is whole again.
 - **Rename a clip**: right-click it → Rename.
+- **Repeat a clip**: drag the top of its end to the right and it plays again and again; or Ctrl+L to
+  repeat up to the next clip. Edit the notes once and every repeat changes. Separate Repeats makes
+  each a clip of its own. Songs with such a clip need this version of Label to open.
 - **A drum kit**: + Track → Instrument: Drums (or Instruments in the browser) adds a track whose
   notes play sixteen drums: kick on C2 (note 36), snare on D2, hi-hats on F♯2, G♯2 and A♯2, then
   claps, toms and cymbals up to note 51, as on most drum machines and keyboards. Hits ring to their
@@ -18,6 +26,10 @@
   kit can be automated. A MIDI file's drums (channel 10) come in on a Drums track instead of being
   left out, and go out on channel 10. The assistant can write drum parts now. Label calculates the
   sounds itself: no samples to download. Older versions of Label can't play these tracks.
+- **Larger or smaller**: Ctrl+= and Ctrl+- draw everything in the window larger or smaller, Ctrl+0
+  puts it back; or pick 80% to 200% in Audio Settings… → Display. Label remembers it. In a window
+  too small for the size, it draws as large as fits. A shortcut you put on Ctrl+F, G, P, R or U
+  works now too.
 - **Your own drum sounds**: drop audio files on the drum kit's pads (D), from the browser or the
   computer's file window, or press Load Sound…. Each pad has its own level, pan, tuning, decay and
   name, can stop with its note, and can share a group whose pads stop each other. The sounds are
@@ -32,6 +44,9 @@
   off, drag along a row to fill or empty several, and drag a hit up or down for its loudness. Steps
   go from 1/4 to 1/32, with triplets. They are the clip's ordinary notes: the Notes tool beside it
   moves and resizes them as before.
+- **Changes made in a plugin's own window are autosaved**: turning a knob there, or drawing notes in
+  a Label Vocal inside Label, now marks the song as edited and goes into crash recovery within a few
+  seconds. Before, a crash lost them unless something else in the song had changed too.
 - **Tap the tempo** (T, or click BPM): tap in time with the music and the tempo at the playhead
   follows once you stop.
 - **Recent songs** in the File menu: the last five opened or saved.
@@ -74,6 +89,10 @@
   wandering note on its pitch and leaves its vibrato; each change is one undo step, and the
   clip plays the corrected audio, same timing, with the voice's vowels kept. Compare plays the
   recording as sung. Songs with pitch corrections need this version of Label to open.
+- **Clips keep their beats when they move to another tempo**: in a song whose tempo changes, a clip
+  of notes moved, pasted or duplicated into a slower part lost its last notes, and one trimmed at
+  its start played different ones. Its length and notes now stay the same in beats, as does the
+  space between clips moved together. Audio that doesn't follow the tempo lasts as long as before.
 - **Warp markers**: on an audio clip that follows the song's tempo, double-click the waveform to
   pin that moment of the file, then drag the marker's handle to move where it plays: the audio on
   either side stretches to meet it, at the same pitch. A selected clip shows the hits found in its
@@ -127,6 +146,9 @@
   its fader moves its tracks' faders instead of summing their sound, so their sends follow. In the
   mixer, Ctrl+click strip names (Cmd on a Mac) to select several; dragging one of their faders
   moves the others by as much.
+- **Songs keep the automation of plugins you don't have**: saving a song on a computer without one
+  of its plugins used to drop that plugin's automation (its settings were kept). Now everything is
+  there when the plugin is back. Opening such a song says what is missing, and so does the mixer.
 - **Chorus and Phaser**: two new effects in + Effect, with automation, presets and A/B.
 - **Effect presets and A/B compare**: a bar at the top of an effect's editor saves and loads
   presets for any effect, built-in or VST3/CLAP, and A/B switches between two versions of its

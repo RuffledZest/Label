@@ -29,6 +29,7 @@ import { ghostNotes, ghostPath } from "./ghosts";
 import { hasKey, stepInKey, stepsOfDrag } from "./songKey";
 import { inScale, nearestInScale, scaleOfKey } from "../pitch/pitch";
 import { KeyPicker } from "../pitch/KeyPicker";
+import { editorPass } from "../arrange/repeats";
 import "./pianoroll.css";
 import "../vocal/vocal.css";
 
@@ -77,6 +78,8 @@ export type PartEditorProps = {
   /** The track's clips, for the Lyric sheet's lines across them (without: this clip only). */
   songClips?: MidiClipState[];
   onOpenClip?: (clipId: string) => void;
+  /** A clip that repeats, as its first whole pass: takes a time in any repeat to that pass. */
+  toPass?: (seconds: number) => number;
   /** The song's key, and its tracks for their notes behind this clip's (without: neither, as in the plugin). */
   songKey?: ProjectState["key"];
   songTracks?: TrackState[];
@@ -146,6 +149,11 @@ export function PianoRoll(props: Props) {
     return null;
   }, [project, clipId]);
   const voices = useMemo(() => songVoices(project.tracks), [project.tracks]);
+  // One that repeats: its notes are one pass, edited where it first plays whole.
+  const pass = useMemo(
+    () => (found?.clip.loop ? editorPass(found.clip, { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures }) : null),
+    [found, project.bpm, project.timeSignature, project.tempos, project.timeSignatures],
+  );
 
   // The clip was deleted (or undone away): nothing to edit. A clip made a moment ago may not be in
   // the project state yet (the command's reply comes before the state), so a clip never seen gets
@@ -162,7 +170,7 @@ export function PianoRoll(props: Props) {
   }, [found, clipId, onClose]);
 
   if (!found) return null;
-  return <PartEditor key={clipId} track={found.track} clip={found.clip} bpm={project.bpm} timeSignature={project.timeSignature} tempos={project.tempos}
+  return <PartEditor key={clipId} track={found.track} clip={pass?.clip ?? found.clip} toPass={pass?.toPass} bpm={project.bpm} timeSignature={project.timeSignature} tempos={project.tempos}
     meters={project.timeSignatures}
     onClose={onClose} onNotice={onNotice} expanded={props.expanded} onToggleExpanded={props.onToggleExpanded}
     songClips={found.track.clips.filter((c): c is MidiClipState => c.kind === "midi")} onOpenClip={props.onOpenClip}
@@ -170,7 +178,7 @@ export function PianoRoll(props: Props) {
 }
 
 /** The note editor (the Vocal Editor on vocal tracks) for one clip or part. */
-export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices, songKey, songTracks }: PartEditorProps) {
+export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices, songKey, songTracks, toPass }: PartEditorProps) {
   const plugin = host?.kind === "plugin";
   const scroller = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState<Note[]>(clip.notes);
@@ -350,7 +358,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     transport.setLocal({ position: seconds });
     send({ type: "transport.seek", time: seconds });
   };
-  const playheadX = useCallback((seconds: number) => keysWidth + toBeat(seconds) * pxPerBeat, [toBeat, pxPerBeat, keysWidth]);
+  const playheadX = useCallback((seconds: number) => keysWidth + toBeat(toPass?.(seconds) ?? seconds) * pxPerBeat, [toBeat, toPass, pxPerBeat, keysWidth]);
 
   const commitCurve = async (name: CurveName, points: Point[], action: string) => {
     const reply = await send({ type: "clip.setCurve", id: clip.id, param: name, points: toFlat(points), action });
@@ -463,7 +471,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
 
   // ---- Copy, paste, duplicate, split, join -----------------------------------
   /** The playhead in this clip's beats (none in the plugin: its host owns the playhead). */
-  const playheadBeat = () => (plugin ? null : inClip.toBeat(transport.positionNow() - clip.start));
+  const playheadBeat = () => (plugin ? null : inClip.toBeat((toPass?.(transport.positionNow()) ?? transport.positionNow()) - clip.start));
   const apply = (edited: Edited, action: string) => {
     setSelected(new Set(edited.select));
     commit(edited.notes, action);
@@ -1039,7 +1047,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 {b.bar}
               </span>
             ))}
-            {!plugin && <div
+            {!plugin && !toPass && <div
               className="pr-clip-end"
               role="slider"
               aria-label={t("Clip end")}
