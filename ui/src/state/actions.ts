@@ -33,6 +33,7 @@ type Deps = {
   openSaveTemplate: () => void;
   openAbout: () => void;
   openCredits: () => void;
+  openNotes: () => void;
   toggleMusicalTyping: () => void;
 };
 
@@ -86,6 +87,7 @@ export function useActions(deps: Deps) {
       history: () => d().openHistory(),
       about: () => d().openAbout(),
       credits: () => d().openCredits(),
+      songNotes: () => d().openNotes(),
       exportMidi: async () => {
         const reply = await send({ type: "project.exportMidi" });
         if (reply.ok && reply.path) d().report({ ok: true, warnings: [`Saved ${reply.path}`] });

@@ -13,6 +13,7 @@
 #include "daw/Ripple.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
+#include "daw/SongNotes.h"
 #include "daw/MidiControl.h"
 #include "daw/Instruments.h"
 #include "daw/PitchEdits.h"
@@ -688,6 +689,10 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
     if (const auto key = songkey::describe (edit); ! key.isVoid())
         set (project, "key", key);
 
+    // The user's notes on the song (absent = none).
+    if (const auto notes = songnotes::textOf (edit); notes.isNotEmpty())
+        set (project, "notes", notes);
+
     // The end marker (absent = automatic), looping and the metronome.
     auto playback = object();
     if (const auto end = songend::manualEnd (edit))
@@ -978,6 +983,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         else
             label::songkey::setKey (edit, k, nullptr);
     }
+
+    if (project["notes"].isString())
+        label::songnotes::setText (edit, project["notes"].toString(), nullptr);
 
     const auto& playback = project["playback"];
     songend::setManualEnd (edit, playback.hasProperty ("end") ? std::optional<double> (number (playback, "end", 0.0)) : std::nullopt, nullptr);

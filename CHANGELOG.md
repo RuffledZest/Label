@@ -113,6 +113,8 @@
   of notes moved, pasted or duplicated into a slower part lost its last notes, and one trimmed at
   its start played different ones. Its length and notes now stay the same in beats, as does the
   space between clips moved together. Audio that doesn't follow the tempo lasts as long as before.
+- **Song notes** (File → Song Notes…): a page for ideas, chords or what's left to mix, saved with the
+  song.
 - **Warp markers**: on an audio clip that follows the song's tempo, double-click the waveform to
   pin that moment of the file, then drag the marker's handle to move where it plays: the audio on
   either side stretches to meet it, at the same pitch. A selected clip shows the hits found in its
