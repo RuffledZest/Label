@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
-import type { CurveName, DiffSingerVoice, MidiClipState, Note, ProjectState, TrackState, UtauVoice } from "../bridge/protocol";
+import type { CurveName, DiffSingerVoice, KnownVoice, MidiClipState, Note, ProjectState, TrackState, UtauVoice } from "../bridge/protocol";
 import { toFlat, toPoints, type Point } from "../vocal/curves";
 import { tempoMap } from "../vocal/tempo";
 import { beatAt, clipBeats, tempoSegments, type Grid, type MeterChange, type TempoChange } from "../arrange/time";
@@ -13,6 +13,7 @@ import { rowHeights } from "./rowHeight";
 import { VocalLayer } from "../vocal/VocalLayer";
 import { LyricSheet, lyricSheetOpen, rememberLyricSheet } from "../vocal/LyricSheet";
 import { ClipVoiceMenu, clipVoiceItems } from "../vocal/ClipVoiceMenu";
+import { useKnownVoices } from "../vocal/knownVoices";
 import { songVoices } from "../vocal/voices";
 import type { LyricLine } from "../vocal/lyricLines";
 import { useVocalView } from "../vocal/view";
@@ -90,6 +91,8 @@ export type PartEditorProps = {
   songTracks?: TrackState[];
   /** The voices the song sings with, for the clip's voice menu (without: no menu, as in the plugin). */
   voices?: (UtauVoice | DiffSingerVoice)[];
+  /** The voices chosen before on this computer, offered there too. */
+  knownVoices?: KnownVoice[];
 };
 
 const KEYS_WIDTH = 64;     // keyboard column
@@ -172,6 +175,7 @@ export function PianoRoll(props: Props) {
     return null;
   }, [project, clipId]);
   const voices = useMemo(() => songVoices(project.tracks), [project.tracks]);
+  const knownVoices = useKnownVoices(voices.map((v) => v.path).join("\n"));
   // One that repeats: its notes are one pass, edited where it first plays whole.
   const pass = useMemo(
     () => (found?.clip.loop ? editorPass(found.clip, { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures }) : null),
@@ -197,11 +201,11 @@ export function PianoRoll(props: Props) {
     meters={project.timeSignatures}
     onClose={onClose} onNotice={onNotice} expanded={props.expanded} onToggleExpanded={props.onToggleExpanded}
     songClips={found.track.clips.filter((c): c is MidiClipState => c.kind === "midi")} onOpenClip={props.onOpenClip}
-    voices={voices} songKey={project.key} songTracks={project.tracks} />;
+    voices={voices} knownVoices={knownVoices} songKey={project.key} songTracks={project.tracks} />;
 }
 
 /** The note editor (the Vocal Editor on vocal tracks) for one clip or part. */
-export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices, songKey, songTracks, toPass }: PartEditorProps) {
+export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, onClose, onNotice, expanded = false, onToggleExpanded, host, songClips, onOpenClip, voices, knownVoices = [], songKey, songTracks, toPass }: PartEditorProps) {
   const plugin = host?.kind === "plugin";
   const scroller = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState<Note[]>(clip.notes);
@@ -1041,7 +1045,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     ] : []),
     ...(fit >= 4 && vocal && voices ? [
       { separator: true as const },
-      ...clipVoiceItems({ clip, trackVoice: track.vocal?.voice ?? null, voices, onNotice }),
+      ...clipVoiceItems({ clip, trackVoice: track.vocal?.voice ?? null, voices, known: knownVoices, onNotice }),
     ] : []),
   ];
 
@@ -1134,7 +1138,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           </>
         )}
         {vocal && voices && (
-          <ClipVoiceMenu clip={clip} trackVoice={track.vocal?.voice ?? null} voices={voices} onNotice={onNotice} />
+          <ClipVoiceMenu clip={clip} trackVoice={track.vocal?.voice ?? null} voices={voices} known={knownVoices} onNotice={onNotice} />
         )}
         {vocal && (
           <button type="button" className="text-button bar-later" aria-expanded={lyricsOpen} onClick={() => setLyricsOpen((o) => !o)}

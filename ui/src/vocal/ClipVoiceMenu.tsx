@@ -1,32 +1,38 @@
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
-import type { MidiClipState } from "../bridge/protocol";
+import type { KnownVoice, MidiClipState } from "../bridge/protocol";
 import { Menu, type MenuItem } from "../components/Menu";
 import { requestVoiceTerms } from "./terms";
-import { voiceChoices, type Voice } from "./voices";
+import { knownChoices, voiceChoices, type Voice } from "./voices";
 
 type Props = {
   clip: MidiClipState;
   trackVoice: Voice | null;
   /** The song's voices (songVoices). */
   voices: Voice[];
+  /** Voices used before (useKnownVoices). */
+  known: KnownVoice[];
   onNotice: (message: string) => void;
 };
 
 /**
  * Which voice a vocal clip sings with: its track's (the default), or its own, so one track can
- * hold a duet. Lists the voices already in the song first; t("Choose voice folder…") finds another.
+ * hold a duet. Lists the voices already in the song first, then the others used before;
+ * "Choose voice folder…" finds a new one.
  */
-export function clipVoiceItems({ clip, trackVoice, voices, onNotice }: Props): MenuItem[] {
+export function clipVoiceItems({ clip, trackVoice, voices, known, onNotice }: Props): MenuItem[] {
   const choose = (command: { path?: string; trackVoice?: boolean }) =>
     send({ type: "clip.setVoice", id: clip.id, ...command }).then((r) => {
       if (!r.ok) onNotice(r.error);
     });
 
   const choices = voiceChoices(clip, trackVoice, voices);
+  const before = knownChoices(known, clip.voice?.path, [...(trackVoice ? [trackVoice.path] : []), ...voices.map((v) => v.path)]);
   const items: MenuItem[] = [
     { label: choices.trackVoice.label, checked: choices.trackVoice.checked, onSelect: () => choose({ trackVoice: true }) },
     ...choices.others.map((c) => ({ label: c.label, checked: c.checked, onSelect: () => choose({ path: c.voice.path }) })),
+    ...(before.length ? [{ separator: true as const }] : []),
+    ...before.map((c) => ({ label: c.label, checked: c.checked, onSelect: () => choose({ path: c.voice.path }) })),
     { separator: true as const },
     { label: t("Choose voice folder…"), onSelect: () => choose({}) },
   ];

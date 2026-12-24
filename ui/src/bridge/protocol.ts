@@ -221,6 +221,8 @@ export type Command =
   /** A vocal track's voice: the folder at path, or (without path) one the user picks. A UTAU
       voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml). */
   | { type: "vocal.setVoice"; trackId: Id; path?: string }
+  /** The voices to offer: those chosen before on this computer (the last first), then others in the song. */
+  | { type: "vocal.voices" }
   /** A vocal clip's own voice (a duet on one track): the folder at path, or (without path) one the
       user picks; trackVoice: back to the track's voice. */
   | { type: "clip.setVoice"; id: Id; path?: string; trackVoice?: boolean }
@@ -980,6 +982,9 @@ export type InputState = { id: Id; name: string; channels: number };
     (20 a second, 0..1) from index `from`; earlier points came in earlier ticks. */
 export type LiveTake = { track: Id; start: number; length: number; from: number; peaks: number[] };
 
+/** A voice the menus offer: its folder may be gone by now. */
+export type KnownVoice = { path: string; name: string; kind: "utau" | "diffsinger" };
+
 /** A UTAU voicebank: recordings Label cuts and joins. */
 export type UtauVoice = { kind: "utau"; path: string; name: string; error: string | null };
 
@@ -1261,6 +1266,7 @@ export type Replies = {
   "clip.paste": { id: Id; ids: Id[] };
   "clip.setLyrics": { assigned: number; unused: number; created: number };
   "track.setLyricLine": { assigned: number; held: number; created: number };
+  "vocal.voices": { voices: KnownVoice[] };
   "vocal.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean };
   "clip.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean };
   "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };
