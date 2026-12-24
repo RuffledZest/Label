@@ -109,6 +109,9 @@
   key, and each click writes all its notes.
 - **Right-click notes in the piano roll**: join, legato, chop, reverse, make chords, strum, humanize,
   louder and quieter. On a drum's row: fill every 2, 4 or 8 steps, move the row a step, or clear it.
+- **Lyrics you can read in the Vocal Editor**: taller notes with larger words, in front of the pitch
+  line. The sound a note starts is written above it only when it differs from the lyric.
+- **Taller or lower rows** in the piano roll and Vocal Editor: Ctrl+Shift+scroll.
 - **Zooming the piano roll stays where you point**: Ctrl+scroll keeps the beat under the pointer in
   place. Recording from the top now restarts the loudness reading, as playing from the top does.
 - **Correct the pitch of a recording**: Edit Pitch… in an audio clip's menu finds the notes sung

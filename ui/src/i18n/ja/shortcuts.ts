@@ -71,6 +71,8 @@ export const shortcuts: Readonly<Record<string, string>> = {
   "Double-click a track": "トラックをダブルクリック",
   "Add a clip (instrument and vocal tracks)": "クリップを追加 (インストゥルメントとボーカルのトラック)",
   "Ctrl+scroll": "Ctrl+スクロール",
+  "Ctrl+Shift+scroll": "Ctrl+Shift+スクロール",
+  "Taller or lower rows": "行の高さを変える",
 
   // ---- Windows and panels
   "Windows and panels": "ウィンドウとパネル",

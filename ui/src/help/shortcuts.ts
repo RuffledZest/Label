@@ -45,6 +45,7 @@ export const placeShortcuts: ShortcutGroup[] = [
       { keys: "Click / drag", what: "Add a note / move notes" },
       { keys: "Drag an edge", what: "Change a note's length" },
       { keys: "↑ / ↓", what: "Move the selected notes a semitone (Shift: an octave)" },
+      { keys: "Ctrl+Shift+scroll", what: "Taller or lower rows" },
       { keys: "▾ beside Quantize", what: "Quantize strength and swing" },
       { keys: "Escape", what: "Select nothing, then close the editor" },
       { keys: "Double-click a note", what: "Type its lyric (Tab / Shift+Tab: next / previous note)" },

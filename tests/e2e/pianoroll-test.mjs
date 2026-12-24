@@ -175,7 +175,23 @@ await shot(app, "piano-key");
 // As they were: both are kept while Label runs.
 await press("Other notes");
 await press("Keep in key");
-await key("Escape", "Escape", 27);
+// ---- Ctrl+Shift+scroll: taller rows ------------------------------------------------------------
+{
+  const rowOf = () => app.evaluate(`parseFloat(getComputedStyle(document.querySelector(".pr-key")).height)`);
+  const g = JSON.parse(await app.evaluate(`JSON.stringify(document.querySelector(".piano-roll-scroll").getBoundingClientRect())`));
+  const under = () => app.evaluate(`document.elementFromPoint(${g.x + 10}, ${g.y + 100}).closest(".pr-key")?.ariaLabel`);
+  const wheel = async (deltaY) => {
+    await app.call("Input.dispatchMouseEvent", { type: "mouseWheel", x: g.x + 10, y: g.y + 100, deltaX: 0, deltaY, modifiers: 10 });
+    await sleep(300);
+  };
+  const before = await rowOf(), key = await under();
+  await wheel(-300);
+  check("Ctrl+Shift+scroll makes the rows taller", (await rowOf()) > before + 3, `${before} -> ${await rowOf()}`);
+  check("...around the row under the pointer", (await under()) === key, `${key}, ${await under()}`);
+  await wheel(300);
+  check("...and back", (await rowOf()) === before, `${await rowOf()}`);
+}
+
 await key("Escape", "Escape", 27);
 await app.send({ type: "project.new", discardChanges: true });
 
