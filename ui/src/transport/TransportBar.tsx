@@ -3,6 +3,7 @@ import { send } from "../bridge/client";
 import type { ProjectState } from "../bridge/protocol";
 import { formatBars, formatClock, tempoSegments, type Grid } from "../arrange/time";
 import { Menu } from "../components/Menu";
+import { stepText } from "../i18n/engineText";
 import { t } from "../i18n/i18n";
 import { useFit } from "../components/useFit";
 import type { Actions } from "../state/actions";
@@ -93,8 +94,8 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
         <Menu
           label={t("Edit")}
           items={[
-            { label: project.canUndo ? t("Undo {name}", { name: project.undoName }) : t("Undo"), shortcut: key("undo"), disabled: !project.canUndo, onSelect: actions.undo },
-            { label: project.canRedo ? t("Redo {name}", { name: project.redoName }) : t("Redo"), shortcut: key("redo"), disabled: !project.canRedo, onSelect: actions.redo },
+            { label: project.canUndo ? t("Undo {name}", { name: stepText(project.undoName) }) : t("Undo"), shortcut: key("undo"), disabled: !project.canUndo, onSelect: actions.undo },
+            { label: project.canRedo ? t("Redo {name}", { name: stepText(project.redoName) }) : t("Redo"), shortcut: key("redo"), disabled: !project.canRedo, onSelect: actions.redo },
             { label: t("Undo History…"), shortcut: key("history"), onSelect: actions.history },
             { separator: true },
             { label: t("Cut"), shortcut: key("cut"), disabled: !hasSelection, onSelect: actions.cut },
@@ -224,7 +225,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
 
       <div className="bar-actions">
         <IconButton
-          label={project.canUndo ? t("Undo {name} ({key})", { name: project.undoName, key: key("undo") }) : t("Nothing to undo")}
+          label={project.canUndo ? t("Undo {name} ({key})", { name: stepText(project.undoName), key: key("undo") }) : t("Nothing to undo")}
           disabled={!project.canUndo}
           className="in-menu"
           onClick={actions.undo}
@@ -232,7 +233,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
           <path d="M6 4L3 7l3 3M3 7h6.5a3.5 3.5 0 010 7H7" />
         </IconButton>
         <IconButton
-          label={project.canRedo ? t("Redo {name} ({key})", { name: project.redoName, key: key("redo") }) : t("Nothing to redo")}
+          label={project.canRedo ? t("Redo {name} ({key})", { name: stepText(project.redoName), key: key("redo") }) : t("Nothing to redo")}
           disabled={!project.canRedo}
           className="in-menu"
           onClick={actions.redo}
