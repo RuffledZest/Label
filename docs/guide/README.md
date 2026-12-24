@@ -18,7 +18,7 @@ Short, task-first pages on using Label. Each covers one area of the app.
 - [The browser](browser.md): find files, instruments and effects, listen to audio files, and
   add them to the song.
 
-Can't find something? Press **Ctrl+Shift+P** (**File → Find a Command…**) and type part of its name: a
+Can't find something? Press **Ctrl+Shift+P** (**Help → Find a Command…**) and type part of its name: a
 command, an effect or instrument to add, or a marker to go to.
 
 To make everything in the window larger or smaller, press Ctrl+= or Ctrl+- (Ctrl+0 puts it back), or

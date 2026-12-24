@@ -158,6 +158,17 @@ In the piano roll's bar (double-click a MIDI clip):
 
 Each is one undo step. A choice that would change nothing is greyed out.
 
+## Go back to an earlier version
+
+Each save keeps the one before it. **File → Earlier Versions…** lists them by day and time: click one to
+open the song as it was then. The saved song stays as it is until you save.
+
+To keep a version under its own name and go on in a new one, choose **File → Save New Version**.
+
+## Keep notes on the song
+
+**File → Song Notes…** is a page for ideas, chords or what's left to mix, saved with the song.
+
 ## When an audio file is missing
 
 A song keeps its audio in its own folder. If a file there was moved, renamed or deleted, its clips say
