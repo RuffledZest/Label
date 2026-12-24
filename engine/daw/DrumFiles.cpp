@@ -1,4 +1,5 @@
 #include "daw/DrumFiles.h"
+#include "daw/Recording.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
 
@@ -56,6 +57,14 @@ namespace
         target.deleteFile(); // part of it (a full disk)
         return {};
     }
+}
+
+juce::File readable (const juce::File& file, const juce::File& bundle)
+{
+    if (! recording::hasWrongLength (file))
+        return file;
+
+    return recording::mendedCopy (file, bundle.getChildFile ("audio"));
 }
 
 juce::String bringIn (const juce::File& file, const juce::File& bundle)

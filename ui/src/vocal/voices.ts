@@ -1,6 +1,6 @@
 // The voices a vocal clip can sing with (ClipVoiceMenu). No React here, so tests/ui can run it.
 import { t } from "../i18n/i18n.ts";
-import type { DiffSingerVoice, MidiClipState, TrackState, UtauVoice } from "../bridge/protocol";
+import type { DiffSingerVoice, KnownVoice, MidiClipState, TrackState, UtauVoice } from "../bridge/protocol";
 
 export type Voice = UtauVoice | DiffSingerVoice;
 
@@ -29,4 +29,16 @@ export function voiceChoices(clip: Pick<MidiClipState, "voice">, trackVoice: Voi
       checked: clip.voice?.path === v.path,
     })),
   };
+}
+
+/** Voices used before, as a menu lists them: the one sung now ticked, two of one name told apart by
+    the folder they're in. `except`: paths already listed above them. */
+export function knownChoices(known: KnownVoice[], current: string | undefined, except: string[] = []) {
+  const listed = known.filter((v) => !except.includes(v.path));
+  const folderOf = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-2) ?? "";
+  return listed.map((voice) => {
+    const twins = listed.some((v) => v !== voice && v.name === voice.name && v.kind === voice.kind);
+    const notes = [voice.kind === "diffsinger" ? "DiffSinger" : "", twins ? folderOf(voice.path) : ""].filter(Boolean);
+    return { voice, label: notes.length ? `${voice.name} (${notes.join(", ")})` : voice.name, checked: voice.path === current };
+  });
 }

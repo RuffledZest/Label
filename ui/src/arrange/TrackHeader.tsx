@@ -13,6 +13,7 @@ import { openContextMenu } from "../components/ContextMenu";
 import { Menu, type MenuItem } from "../components/Menu";
 import { RenameField } from "./RenameField";
 import { useMidiControl } from "../mixer/midiControl";
+import { TrackVoiceButton } from "../vocal/TrackVoiceButton";
 import { TRACK_COLOURS, neighbourMove, type Move } from "./trackOrder";
 
 const MIN_DB = -60;
@@ -472,42 +473,39 @@ function InputRow({ track, inputs, onNotice }: { track: TrackState; inputs: Inpu
     (ui/src/plugin), which has a vocal part but no track. */
 export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "vocal">; onNotice: (message: string) => void }) {
   const vocal = track.vocal!;
-  const choose = () =>
-    send({ type: "vocal.setVoice", trackId: track.id }).then((r) => {
-      if (!r.ok) onNotice(r.error);
-    });
 
   if (!vocal.voice) {
     return (
       <div className="track-voice">
-        <button
-          type="button"
+        <TrackVoiceButton
+          trackId={track.id}
+          voice={null}
           className="track-voice-choose"
-          onClick={choose}
           title={t("Choose a voice folder: a UTAU voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml)")}
+          onNotice={onNotice}
         >
           {t("Choose voice…")}
-        </button>
+        </TrackVoiceButton>
       </div>
     );
   }
 
-  if (vocal.voice.kind === "diffsinger") return <DiffSingerVoiceRow vocal={vocal} voice={vocal.voice} choose={choose} onNotice={onNotice} />;
+  if (vocal.voice.kind === "diffsinger") return <DiffSingerVoiceRow vocal={vocal} voice={vocal.voice} trackId={track.id} onNotice={onNotice} />;
 
   const rendering = vocal.rendered < vocal.phrases;
   const missing = vocal.missing.length;
 
   return (
     <div className="track-voice">
-      <button
-        type="button"
+      <TrackVoiceButton
+        trackId={track.id}
+        voice={vocal.voice}
         className="track-voice-name"
-        data-error={vocal.voice.error !== null}
-        onClick={choose}
         title={vocal.voice.error ?? `${vocal.voice.path}\n${t("Click to choose another voice")}`}
+        onNotice={onNotice}
       >
         {vocal.voice.error ? t("{name} (not found)", { name: vocal.voice.name }) : vocal.voice.name}
-      </button>
+      </TrackVoiceButton>
       {!vocal.voice.error && rendering && (
         <span className="track-voice-status" role="status" data-busy="true">
           {t("Rendering {done}/{all}", { done: vocal.rendered, all: vocal.phrases })}
@@ -527,12 +525,12 @@ export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "
 function DiffSingerVoiceRow({
   vocal,
   voice,
-  choose,
+  trackId,
   onNotice,
 }: {
   vocal: VocalState;
   voice: DiffSingerVoice;
-  choose: () => void;
+  trackId: string;
   onNotice: (message: string) => void;
 }) {
   const chooseVocoders = () =>
@@ -548,15 +546,15 @@ function DiffSingerVoiceRow({
 
   return (
     <div className="track-voice">
-      <button
-        type="button"
+      <TrackVoiceButton
+        trackId={trackId}
+        voice={voice}
         className="track-voice-name"
-        data-error={voice.error !== null}
-        onClick={choose}
         title={voice.error ?? `${voice.path}\n${t("Click to choose another voice")}`}
+        onNotice={onNotice}
       >
         {voice.error ? t("{name} (can't load)", { name: voice.name }) : voice.name}
-      </button>
+      </TrackVoiceButton>
       {/* The kind, when nothing else needs the room (only DiffSinger voices need a vocoder anyway). */}
       {ready && !rendering && !problem && missing === 0 && <span className="track-voice-kind">DiffSinger</span>}
       {!voice.error && vocoderError !== null && (

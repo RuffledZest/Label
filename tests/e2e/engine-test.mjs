@@ -1,8 +1,9 @@
 import { fileURLToPath } from "node:url";
 // Engine round-trip test: import -> arrange -> save -> reopen -> compare -> play.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
 const media = path.join(scratch, "media");
@@ -143,6 +144,27 @@ if (moved) {
   fs.renameSync(aside, drumsFile);
   await app.evaluate("window.__states = []; true");
   check("…and as there again once it's back", await missingShown(false));
+
+  // Gone for good from the song's folder: the status bar offers to find it, and a folder that has
+  // it (inside another one) brings it back (daw/MissingFiles).
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "label-missing-"));
+  fs.mkdirSync(path.join(elsewhere, "Old songs"));
+  fs.renameSync(drumsFile, path.join(elsewhere, "Old songs", "Drums.wav"));
+  const offered = async () => app.evaluate(`!!document.querySelector(".status-missing")`);
+  for (let i = 0; i < 24 && !(await offered()); i++) await sleep(250);
+  check("the status bar offers to find missing audio", await offered());
+  await app.evaluate(`document.querySelector(".status-missing").click()`);
+  for (let i = 0; i < 12 && !(await app.evaluate(`!!document.querySelector(".missing-files[open] li")`)); i++) await sleep(250);
+  check("the window lists the file and what plays it", (await app.evaluate(`document.querySelector(".missing-files[open] .missing-name")?.textContent ?? ""`)) === "Drums.wav");
+  await shot(app, "engine-missing-files");
+  const nothing = await app.send({ type: "project.findMissingFiles", folder: fs.mkdtempSync(path.join(elsewhere, "empty-")) });
+  check("a folder without it finds nothing", nothing.ok && nothing.found === 0 && nothing.files.length === 1, JSON.stringify(nothing));
+  const back = await app.send({ type: "project.findMissingFiles", folder: elsewhere });
+  check("a folder that has it brings it back into the song", back.ok && back.found === 1 && back.files.length === 0 && fs.existsSync(drumsFile), JSON.stringify(back));
+  for (let i = 0; i < 12 && (await offered()); i++) await sleep(250);
+  check("…and the offer goes away", !(await offered()));
+  await app.evaluate(`[...document.querySelectorAll(".missing-files[open] button")].find((b) => b.textContent === "Close")?.click()`);
+  fs.rmSync(elsewhere, { recursive: true, force: true });
 }
 
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");

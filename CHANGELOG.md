@@ -19,10 +19,15 @@
 - **Play a drum kit by hand**: with musical typing (Ctrl+K) on a Drums track, A is the kick, S the
   snare, and the pads show their keys. Pads pressed on screen are recorded and captured as well, louder
   near the top.
+- **Damaged WAV files import**: a recording cut off by a crash in another program could crash Label,
+  and one with a wrong length in it became a clip hours long. The song now gets a repaired copy, on
+  pads and in the sampler too; the file itself isn't changed.
 - **Controls of Label's own**: the mixer has rotary knobs for trim and pan and proper faders with a
   dB scale, sliders fill in the track's colour (from the middle for pan and tuning), and lists open
   in the same style as the menus.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
+- **A demo song** to open from the start screen (or File → New from Template): a minute of music made
+  with Label's own sounds, to play, look into and change.
 - Fixed: in a song in 6/8 (or any time signature that doesn't count quarter notes), audio that
   follows the tempo played at the wrong speed.
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
@@ -30,12 +35,16 @@
 - **An icon and a new start screen**: an empty song offers its first track in one click (Vocal, an
   instrument, or audio to record), your recent songs, the templates, and files to bring in.
 - **Rename a clip**: right-click it → Rename.
+- **Your voices, one press away**: a vocal track's voice name lists the voices you've used before, the
+  last one first, and so does a clip's Voice menu. Choose voice folder… finds a new one.
 - **Panels you can resize**: drag the top edge of the piano roll, mixer or effects panel, or the
   inner edge of the browser and the assistant. Label remembers each size; double-click an edge for
   the usual one.
 - **Repeat a clip**: drag the top of its end to the right and it plays again and again; or Ctrl+L to
   repeat up to the next clip. Edit the notes once and every repeat changes. Separate Repeats makes
   each a clip of its own. Songs with such a clip need this version of Label to open.
+- **Help → Report a Problem…** asks what happened and fills in the version, the computer, its audio device
+  and the last crash. It shows all of it before you continue to GitHub.
 - **A drum kit**: + Track → Instrument: Drums (or Instruments in the browser) adds a track whose
   notes play sixteen drums: kick on C2 (note 36), snare on D2, hi-hats on F♯2, G♯2 and A♯2, then
   claps, toms and cymbals up to note 51, as on most drum machines and keyboards. Hits ring to their
@@ -88,6 +97,7 @@
   the hits yourself, or change the tempo without stretching them.
 - **Choose the part of a file a drum pad plays**: its waveform is on the kit's card (D), with a handle
   at either end to drag. Handy after slicing a loop.
+- **How long each sound is**, in the browser, in place of its size (which is in its tooltip).
 - **Three more drum kits**: Boom, Dance and Lo-Fi, under Kit on the Drums card (D) or in the browser.
   They have the same drums on the same notes, so a beat you have can change kits. Older versions of
   Label play the standard kit instead.
@@ -243,6 +253,8 @@
   tracks stay put), all in one undo step; it's saved with the song. The arrow keys nudge the
   selected clips a grid step (Alt+arrow: 10 ms). Ctrl+Alt+drag a clip to slide its content inside
   it without moving the clip.
+- **Find missing audio**: when a song's audio files were moved or renamed, Label says so in the status
+  bar. Choose a folder and it looks for them by name, or point to a file yourself; it copies them back.
 - **Folder tracks**: + Track > Folder, or "New Folder With This Track" on a track's colour bar.
   A folder holds tracks and plays them through its own fader, pan, mute and solo (it has a strip
   in the mixer too). Put tracks in by dragging them onto it, with Alt+Up/Down (they step into and

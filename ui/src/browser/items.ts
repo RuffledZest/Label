@@ -19,6 +19,7 @@ export const draggedItem = () => dragged;
 export type Row =
   | { row: "place"; place: BrowserPlace }
   | { row: "folder"; folder: BrowserFolder }
+  /** detail: beside its name. An audio file's length goes there once it is known (its size, when it can't be). */
   | { row: "item"; item: BrowserItem; detail: string }
   | { row: "heading"; text: string };
 
@@ -54,6 +55,15 @@ export function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   const mb = bytes / (1024 * 1024);
   return mb < 1024 ? `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`;
+}
+
+/** How long a sound is: "0.35 s", "4.2 s", "1:24", "1:02:30". */
+export function formatLength(seconds: number): string {
+  if (seconds < 0.995) return `${Math.max(0.01, seconds).toFixed(2)} s`;
+  if (seconds < 59.95) return `${seconds.toFixed(1)} s`;
+  const whole = Math.round(seconds), two = (n: number) => String(n).padStart(2, "0");
+  const minutes = Math.floor(whole / 60);
+  return minutes < 60 ? `${minutes}:${two(whole % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(whole % 60)}`;
 }
 
 /** An open folder's rows: its folders, then its files. */

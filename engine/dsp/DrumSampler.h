@@ -68,6 +68,8 @@ public:
         settings as they are. */
     juce::String kit() const                                    { return state[kitProperty].toString(); }
     void setKit (const juce::String& id, juce::UndoManager*);
+    /** Looks again for the files that were missing (one of them is back). */
+    void readFilesAgain()                                       { triggerAsyncUpdate(); }
     /** True if the pad's file isn't there: the pad is silent. */
     bool isMissing (const drums::PadSettings&) const;
     using te::Plugin::isMissing;

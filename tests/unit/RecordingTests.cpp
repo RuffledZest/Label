@@ -1,5 +1,6 @@
 // Recording: inputs, arming, takes in the song's audio/ folder, and takes that survive a crash.
 #include "TestHelpers.h"
+#include "daw/DrumFiles.h"
 #include "daw/Project.h"
 #include "daw/Recording.h"
 #include "daw/SongEnd.h"
@@ -119,6 +120,69 @@ TEST_CASE ("a take cut off by a crash is repaired to hold all its audio")
     text.replaceWithText ("not audio");
     CHECK (recording::repairWav (text, frames).failed());
     CHECK (text.loadFileAsString() == "not audio");
+}
+
+TEST_CASE ("a WAV with a wrong length in its header is imported as a repaired copy; the file itself stays as it was")
+{
+    TempFolder temp;
+    const auto audio = tone (2, 1.5);
+    juce::File finished;
+    const auto cutOff = writeCutOffTake (temp.dir, audio, 0, finished);
+
+    // The other way round: a program that streams its output writes the largest size there is.
+    juce::MemoryBlock bytes;
+    finished.loadFileAsData (bytes);
+    auto* data = static_cast<juce::uint8*> (bytes.getData());
+    size_t at = 12;
+    while (std::memcmp (data + at, "data", 4) != 0)
+        at += 8 + juce::ByteOrder::littleEndianInt (data + at + 4);
+    std::memset (data + 4, 0xff, 4);
+    std::memset (data + at + 4, 0xff, 4);
+    const auto streamed = temp.dir.getChildFile ("Streamed.wav");
+    REQUIRE (streamed.replaceWithData (bytes.getData(), bytes.getSize()));
+
+    CHECK (recording::hasWrongLength (cutOff));
+    CHECK (recording::hasWrongLength (streamed));
+    CHECK (lengthOf (streamed) > 44100 * 3600); // what a program that believes the header sees
+    CHECK_FALSE (recording::isCutOff (streamed));
+    CHECK_FALSE (recording::hasWrongLength (finished));
+
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const auto bundle = temp.dir.getChildFile ("Song." LABEL_PROJECT_EXTENSION);
+    const auto folder = bundle.getChildFile ("audio");
+    REQUIRE (folder.createDirectory());
+
+    for (const auto& file : { cutOff, streamed })
+    {
+        CAPTURE (file.getFileName());
+        juce::MemoryBlock before, after;
+        file.loadFileAsData (before);
+
+        const auto items = Project::prepareImport ({ file }, folder, bundle, formats);
+        REQUIRE (items.size() == 1);
+        CHECK (items[0].error.isEmpty());
+        CHECK (items[0].seconds == doctest::Approx (1.5));
+        CHECK (items[0].source.isAChildOf (folder));
+        CHECK (lengthOf (items[0].source) == audio.getNumSamples());
+
+        // On a pad or in the sampler, the same.
+        const auto sound = drumfiles::readable (file, bundle);
+        CHECK (sound.isAChildOf (folder));
+        CHECK (lengthOf (sound) == audio.getNumSamples());
+
+        file.loadFileAsData (after);
+        CHECK (before == after);
+    }
+
+    CHECK (drumfiles::readable (finished, bundle) == finished);
+
+    // Nothing in it but a header: refused, and no copy is left behind.
+    const auto files = folder.getNumberOfChildFiles (juce::File::findFiles);
+    const auto empty = temp.dir.getChildFile ("Empty.wav");
+    REQUIRE (empty.replaceWithData (bytes.getData(), at + 8));
+    CHECK (Project::prepareImport ({ empty }, folder, bundle, formats)[0].error.isNotEmpty());
+    CHECK (folder.getNumberOfChildFiles (juce::File::findFiles) == files);
 }
 
 TEST_CASE ("the takes journal round-trips and can be cleared")

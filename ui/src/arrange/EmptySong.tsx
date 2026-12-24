@@ -40,6 +40,11 @@ export function EmptySong({ presets, onImport, onOpen, onOpenRecent, onTemplate,
       <header className="empty-song-head">
         <Mark size={28} />
         <h2 id="empty-song-title">{t("Start a song")}</h2>
+        {templates?.some((x) => x.id === "demo") && (
+          <button type="button" className="chip empty-song-demo" onClick={() => onTemplate("demo")} title={t("A short finished piece made with Label's own sounds, to play and take apart")}>
+            {t("Open the demo song")}
+          </button>
+        )}
       </header>
 
       <div className="empty-song-main">
@@ -68,7 +73,7 @@ export function EmptySong({ presets, onImport, onOpen, onOpenRecent, onTemplate,
           <div className="empty-song-templates">
             <h3>{t("Or start from a template")}</h3>
             <div className="empty-song-chips">
-              {templates.map((template) => (
+              {templates.filter((x) => x.id !== "demo").map((template) => (
                 <button key={template.id} type="button" className="chip" title={(template.builtIn ? t(template.description) : template.description) || undefined} onClick={() => onTemplate(template.id)}>
                   {template.builtIn ? t(template.name) : template.name}
                 </button>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { requestMissingFiles } from "../missing/missingFiles";
 import { t } from "../i18n/i18n";
 import type { AudioClipState, FadeCurve, StretchQuality } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
@@ -169,6 +170,7 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
       checked: clip.followTempo,
       onSelect: () => void send({ type: "clip.setFollowTempo", id: clip.id, on: !clip.followTempo }).then(report),
     },
+    ...(clip.missing ? [{ label: t("Find Missing Audio…"), onSelect: requestMissingFiles }] : []),
     { label: t("Clip Tempo…"), onSelect: () => setAskingTempo(true) },
     {
       label: t("Remove Warp Markers"),

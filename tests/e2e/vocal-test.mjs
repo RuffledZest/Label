@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 // written by run-all.mjs with LabelTests --make-test-voice)
 import fs from "node:fs";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scratch = path.join(here, ".work");
@@ -59,6 +59,27 @@ const chosen = await app.send({ type: "vocal.setVoice", trackId: track.id, path:
 check("choosing the test voicebank works", chosen.ok && chosen.name === "Label Test Voice", JSON.stringify(chosen));
 await sleep(300);
 check("the header shows the voice's name", (await text(".track-voice-name")) === "Label Test Voice");
+
+// Pressing the name lists the voices used before, so its folder is looked for once.
+const known = (await app.send({ type: "vocal.voices" })).voices;
+check("the voice is on the list of voices, first", known[0]?.path === voice && known[0].kind === "utau", JSON.stringify(known.slice(0, 2)));
+const nameBox = await rect(".track-voice-name");
+await click(nameBox.left + 10, nameBox.top + nameBox.height / 2);
+await sleep(400);
+const offered = JSON.parse(await app.evaluate(`JSON.stringify([...document.querySelectorAll('.menu-list .menu-item')].map((b) => [b.textContent, b.getAttribute('aria-checked')]))`));
+check("pressing it lists the voices, this one ticked, and a way to another folder",
+  offered[0]?.[1] === "true" && offered[0][0].startsWith("Label Test Voice") && offered.some(([l]) => l === "Choose voice folder…") && offered.some(([l]) => l === "Terms of Label Test Voice…"), JSON.stringify(offered));
+await shot(app, "voices");
+await app.evaluate(`document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+check("Escape closes it", (await app.evaluate(`document.querySelector('.menu-list')`)) === null);
+const copy = path.join(scratch, "Borrowed Voice");
+fs.rmSync(copy, { recursive: true, force: true });
+fs.cpSync(voice, copy, { recursive: true });
+await app.send({ type: "vocal.setVoice", trackId: track.id, path: copy });
+await app.send({ type: "vocal.setVoice", trackId: track.id, path: voice });
+fs.rmSync(copy, { recursive: true, force: true });
+const gone = await app.send({ type: "vocal.setVoice", trackId: track.id, path: copy });
+check("a voice whose folder is gone says so, and leaves the list", !gone.ok && gone.error.includes("any more") && !(await app.send({ type: "vocal.voices" })).voices.some((v) => v.path === copy), gone.error);
 
 // ---- A clip, notes, and the piano roll's vocal mode -----------------------------------------
 const lane = await rect(".lane");

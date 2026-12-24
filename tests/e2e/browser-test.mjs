@@ -88,6 +88,18 @@ try {
   await clickOn(rowJs("Samples うた"));
   check("a click opens it: its folder first, then the files Label can use", await waitFor(async () => q(await names()) === q(["Loops", "Chord.wav", "Drums.wav"])), (await names()).join(", "));
   check("…and the search box says which folder it is", (await app.evaluate(`document.querySelector(".browser-search").placeholder`)) === "Search Samples うた");
+  // By their own headers: the data's bytes over the bytes a second.
+  const trueLength = (file) => {
+    const b = fs.readFileSync(path.join(root, file));
+    let at = 12;
+    while (b.toString("latin1", at, at + 4) !== "data") at += 8 + b.readUInt32LE(at + 4);
+    return b.readUInt32LE(at + 4) / b.readUInt32LE(28);
+  };
+  const shown = (name) => app.evaluate(`${rowJs(name)}?.querySelector(".browser-detail")?.textContent ?? ""`);
+  for (const file of ["Chord.wav", "Drums.wav"])
+    check(`${file} says how long it is`, await waitFor(async () => (await shown(file)) === `${trueLength(file).toFixed(1)} s`), `${await shown(file)} ${trueLength(file)}`);
+  const lengths = await app.send({ type: "browser.lengths", paths: [path.join(root, "gone.wav"), path.join(root, "Drums.wav")] });
+  check("…and one that can't be read is 0", lengths.ok && lengths.seconds[0] === 0 && Math.abs(lengths.seconds[1] - trueLength("Drums.wav")) < 0.001, q(lengths));
   await shot(app, "files");
   await clickOn(rowJs("Loops"));
   check("a folder in it opens too", await waitFor(async () => q(await names()) === q(["Inner loop.wav"])), (await names()).join(", "));

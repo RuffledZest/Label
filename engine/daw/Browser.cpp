@@ -1,8 +1,13 @@
 #include "daw/Browser.h"
 
+#include "daw/Recording.h"
 #include "vocal/core/ScoreImport.h"
 
 #include <algorithm>
+
+#if JUCE_WINDOWS
+ #include <windows.h>
+#endif
 
 namespace label::browser
 {
@@ -61,6 +66,31 @@ Listing list (const juce::File& folder, const std::function<bool (const juce::Fi
     std::sort (listing.folders.begin(), listing.folders.end(), byName);
     std::sort (listing.files.begin(), listing.files.end(), byName);
     return listing;
+}
+
+namespace
+{
+    /** Whether a file is only a name here and its contents are fetched when read (OneDrive's
+        "online-only"). */
+    bool onlyInCloud ([[maybe_unused]] const juce::File& file)
+    {
+       #if JUCE_WINDOWS
+        const auto found = GetFileAttributesW (file.getFullPathName().toWideCharPointer());
+        constexpr DWORD recallOnOpen = 0x00040000, recallOnRead = 0x00400000; // in newer Windows headers only
+        return found != INVALID_FILE_ATTRIBUTES && (found & (FILE_ATTRIBUTE_OFFLINE | recallOnOpen | recallOnRead)) != 0;
+       #else
+        return false;
+       #endif
+    }
+}
+
+double lengthOf (const juce::File& file, juce::AudioFormatManager& formats)
+{
+    if (! file.existsAsFile() || onlyInCloud (file) || recording::isCutOff (file)) // JUCE's reader can crash on one cut off
+        return 0;
+
+    const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    return reader != nullptr && reader->sampleRate > 0 && reader->lengthInSamples > 0 ? (double) reader->lengthInSamples / reader->sampleRate : 0;
 }
 
 std::vector<Place> places (const juce::StringArray& added)

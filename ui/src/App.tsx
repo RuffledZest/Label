@@ -45,7 +45,10 @@ import { MidiControlProvider, MidiLearnStatus } from "./mixer/midiControl";
 import { useCurrentTrack } from "./state/useCurrentTrack";
 import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal/VoiceTerms";
 import { TempoOffer } from "./arrange/TempoOffer";
+import { MissingFilesDialog } from "./missing/MissingFilesDialog";
+import { missingAudio, onMissingFilesRequest } from "./missing/missingFiles";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
+import { ReportDialog } from "./report/ReportDialog";
 import { SongNotesDialog } from "./songnotes/SongNotesDialog";
 import { GuideDialog } from "./help/GuideDialog";
 import { VersionsDialog } from "./history/VersionsDialog";
@@ -103,13 +106,12 @@ export function App() {
   const [songNotesOpen, setSongNotesOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const openCredits = useCallback(() => setCreditsOpen(true), []);
   const openNotes = useCallback(() => setSongNotesOpen(true), []);
   const openVersions = useCallback(() => setVersionsOpen(true), []);
   const openGuide = useCallback(() => setGuideOpen(true), []);
-  const reportProblem = () => {
-    if (identity?.repository) void send({ type: "app.openLink", url: `${identity.repository}/issues/new` }).then(report);
-  };
+  const reportProblem = useCallback(() => setReportOpen(true), []);
   /** Musical typing (Ctrl+K): the computer's keys play the current (or armed) instrument tracks. */
   const [musicalTyping, setMusicalTyping] = useState(false);
   const toggleMusicalTyping = useCallback(() => setMusicalTyping((m) => !m), []);
@@ -118,6 +120,8 @@ export function App() {
   const onlyLive = livePlayers.length === 1 ? livePlayers[0].id : null;
   useEffect(() => setLivePlay({ track: onlyLive }), [onlyLive]);
   useEffect(() => onVoiceTermsRequest(setTermsPath), []);
+  const [missingOpen, setMissingOpen] = useState(false);
+  useEffect(() => onMissingFilesRequest(() => setMissingOpen(true)), []);
   const toggleMixer = useCallback(() => {
     setEditorClipId(null);
     setEffectsOpen(false);
@@ -343,6 +347,11 @@ export function App() {
         <MidiActivity onOpen={openMidiSettings} />
         <EngineLoad onOpen={openAudioSettings} />
         <span className="status-spacer" />
+        {missingAudio(project) > 0 && (
+          <button type="button" className="status-shortcuts status-missing" onClick={() => setMissingOpen(true)}>
+            {t("Find Missing Audio…")}
+          </button>
+        )}
         <MidiLearnStatus onNotice={setNotice} />
         <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={livePlayers.length > 0} kit={livePlayers.length > 0 && livePlayers.every((t) => trackSound(t) === "drums")} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
@@ -443,6 +452,7 @@ export function App() {
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} range={project?.range ?? null} sections={project?.markers.length ?? 0} tracks={project?.tracks ?? []} />}
 
       {termsPath && <VoiceTermsDialog path={termsPath} onClose={closeTerms} onNotice={setNotice} />}
+      {reportOpen && identity?.repository && <ReportDialog repository={identity.repository} onClose={() => setReportOpen(false)} onNotice={setNotice} />}
       {guideOpen && <GuideDialog app={identity} onClose={() => setGuideOpen(false)} onNotice={setNotice} />}
       {versionsOpen && (
         <VersionsDialog
@@ -457,6 +467,7 @@ export function App() {
       {songNotesOpen && <SongNotesDialog notes={project.notes} onClose={() => setSongNotesOpen(false)} onError={setNotice} />}
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
 
+      {missingOpen && <MissingFilesDialog onClose={() => setMissingOpen(false)} onNotice={setNotice} />}
       <ContextMenuHost />
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>
