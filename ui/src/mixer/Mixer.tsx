@@ -15,6 +15,7 @@ import { EffectEditor } from "./EffectEditor";
 import { insertDropTarget, type InsertDrop, type StripBox } from "./insertDrop";
 import { PresetBar } from "./PresetBar";
 import { Dialog } from "../components/Dialog";
+import { busesFor } from "./outputs";
 import "./mixer.css";
 import { LoudnessReadout } from "./LoudnessReadout";
 import { clickName, movingWith } from "./faderGroup";
@@ -318,7 +319,10 @@ function TrackStrip({
       <Inserts slots={track.plugins} target={track.id} frozen={!!track.frozen} {...inserts} />
 
       {track.kind === "bus" ? (
-        <div className="sends sends-bus">{t("Bus")}</div>
+        <div className="sends sends-bus">
+          <span>{t("Bus")}</span>
+          <Output track={track} buses={buses} folder={folder} onNotice={inserts.onNotice} />
+        </div>
       ) : (
         <Sends track={track} buses={buses} folder={folder} onNotice={inserts.onNotice} />
       )}
@@ -543,8 +547,6 @@ function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNo
 function Sends({ track, buses, folder, onNotice }: { track: TrackState; buses: TrackState[]; folder?: string; onNotice: (m: string) => void }) {
   const fed = new Set(track.sends.map((s) => s.busId));
   const report = (r: { ok: boolean; error?: string }) => !r.ok && r.error && onNotice(r.error);
-  const output = buses.find((b) => b.id === track.outputId);
-  const playInto = (busId: string) => send({ type: "track.setOutput", id: track.id, busId }).then(report);
 
   return (
     <div className="sends">
@@ -565,30 +567,39 @@ function Sends({ track, buses, folder, onNotice }: { track: TrackState; buses: T
           { label: t("New Reverb Bus"), onSelect: () => send({ type: "send.add", trackId: track.id, newBus: true, effect: "reverb" }).then(report) },
         ]}
       />
-      {folder !== undefined ? (
-        <div className="strip-output" title={t("Plays into its folder, {name}", { name: folder })}>
-          <OutputArrow />
-          <span>{folder}</span>
-        </div>
-      ) : (
-        <Menu
-          label={t("Where {track} plays: {output}", { track: track.name, output: output?.name ?? t("Master") })}
-          buttonClassName="strip-output"
-          buttonContent={
-            <>
-              <OutputArrow />
-              <span>{output?.name ?? t("Master")}</span>
-            </>
-          }
-          items={[
-            { label: t("Master"), checked: !output, onSelect: () => playInto("") },
-            ...buses.map((b) => ({ label: b.name, checked: b === output, onSelect: () => playInto(b.id) })),
-            { separator: true as const },
-            { label: t("New Bus"), onSelect: () => send({ type: "track.setOutput", id: track.id, newBus: true }).then(report) },
-          ]}
-        />
-      )}
+      <Output track={track} buses={buses} folder={folder} onNotice={onNotice} />
     </div>
+  );
+}
+
+/** Where a track or bus plays: the master, its folder or a bus. */
+function Output({ track, buses, folder, onNotice }: { track: TrackState; buses: TrackState[]; folder?: string; onNotice: (m: string) => void }) {
+  const report = (r: { ok: boolean; error?: string }) => !r.ok && r.error && onNotice(r.error);
+  const output = buses.find((b) => b.id === track.outputId);
+  const playInto = (busId: string) => send({ type: "track.setOutput", id: track.id, busId }).then(report);
+
+  return folder !== undefined ? (
+    <div className="strip-output" title={t("Plays into its folder, {name}", { name: folder })}>
+      <OutputArrow />
+      <span>{folder}</span>
+    </div>
+  ) : (
+    <Menu
+      label={t("Where {track} plays: {output}", { track: track.name, output: output?.name ?? t("Master") })}
+      buttonClassName="strip-output"
+      buttonContent={
+        <>
+          <OutputArrow />
+          <span>{output?.name ?? t("Master")}</span>
+        </>
+      }
+      items={[
+        { label: t("Master"), checked: !output, onSelect: () => playInto("") },
+        ...busesFor(track, buses).map((b) => ({ label: b.name, checked: b === output, onSelect: () => playInto(b.id) })),
+        { separator: true as const },
+        { label: t("New Bus"), onSelect: () => send({ type: "track.setOutput", id: track.id, newBus: true }).then(report) },
+      ]}
+    />
   );
 }
 

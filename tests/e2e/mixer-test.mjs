@@ -379,6 +379,23 @@ const intoBus = s.tracks.find((x) => x.kind === "bus" && x.id === s.tracks[0].ou
 check("New Bus makes one, and the track plays into it", !!intoBus && s.undoName === "Change Track Output", JSON.stringify([s.tracks[0].outputId, s.undoName]));
 check("…the strip says so", (await outputText()) === intoBus?.name, await outputText());
 await shot(app, "mixer-output");
+// The bus's own strip says where it plays; the menu doesn't offer the bus itself.
+const busStrip = `[...document.querySelectorAll(".strip")].find((e) => e.querySelector(".sends-bus .strip-output"))`;
+check("the bus's strip has one too", (await app.evaluate(`${busStrip}?.querySelector(".strip-output").textContent`)) === "Master");
+await click(await box(`${busStrip}.querySelector(".strip-output")`));
+await sleep(200);
+const busMenu = await app.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].map((e) => e.textContent)`);
+check("a bus isn't offered itself", busMenu.some((m) => m.includes("Master")) && !busMenu.some((m) => m.includes(intoBus.name)), JSON.stringify(busMenu));
+await app.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].find((e) => e.textContent.includes("New Bus")).click()`);
+await sleep(500);
+s = await state();
+const outer = s.tracks.find((x) => x.id === intoBus.id)?.outputId;
+check("a bus can play into a new bus", !!outer && outer !== intoBus.id, outer);
+const circle = await app.send({ type: "track.setOutput", id: outer, busId: intoBus.id });
+check("…which can't play back into it", !circle.ok && circle.error.includes("already plays into"), circle.error);
+await shot(app, "mixer-nested");
+await app.send({ type: "edit.undo" });
+await sleep(300);
 await app.send({ type: "edit.undo" });
 await sleep(400);
 s = await state();

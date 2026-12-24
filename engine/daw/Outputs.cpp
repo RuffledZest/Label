@@ -36,21 +36,32 @@ void setSavedBus (te::AudioTrack& track, int busNumber, juce::UndoManager* um)
 te::AudioTrack* busOf (te::AudioTrack& track)
 {
     const auto number = savedBusOf (track);
-    if (number < 0 || sends::isBus (track))
+    if (number < 0)
         return nullptr;
     if (auto* folder = folders::folderOf (track); folder != nullptr && ! folders::isVca (*folder))
         return nullptr;
-    return sends::findBus (track.edit, number);
+    auto* bus = sends::findBus (track.edit, number);
+    return bus != &track ? bus : nullptr;
+}
+
+juce::Array<te::AudioTrack*> busesAfter (te::AudioTrack& track)
+{
+    juce::Array<te::AudioTrack*> buses;
+    for (auto* bus = busOf (track); bus != nullptr && ! buses.contains (bus); bus = busOf (*bus))
+        buses.add (bus);
+    return buses;
 }
 
 juce::String check (te::AudioTrack& track, te::AudioTrack& bus)
 {
     if (! sends::isBus (bus))
         return "A track can only play into a bus.";
-    if (sends::isBus (track))
-        return "Buses play into the master.";
+    if (&track == &bus)
+        return "A bus can't play into itself.";
     if (auto* folder = folders::folderOf (track); folder != nullptr && ! folders::isVca (*folder))
         return "A track in a folder plays into the folder: take it out first.";
+    if (busesAfter (bus).contains (&track))
+        return bus.getName() + " already plays into " + track.getName() + ".";
     if (sidechain::reaches (bus, track))
         return track.getName() + " can't play into " + bus.getName() + ": " + bus.getName() + "'s sound already reaches it through a sidechain key.";
     return {};
@@ -64,17 +75,21 @@ void set (te::AudioTrack& track, te::AudioTrack* bus)
 
 void sync (te::Edit& edit)
 {
-    for (auto* track : te::getAudioTracks (edit))
+    const auto tracks = te::getAudioTracks (edit);
+
+    // What plays into the wrong place leaves it first: Tracktion refuses a destination that still
+    // plays into the track, so turning two buses round would leave one of them silent.
+    for (auto* track : tracks)
+        if (auto* now = track->getOutput().getDestinationTrack(); now != nullptr && now != busOf (*track))
+            tell (*track, te::DeviceManager::getDefaultAudioOutDeviceName (false));
+
+    for (auto* track : tracks)
     {
         auto* wanted = busOf (*track);
         auto* now = track->getOutput().getDestinationTrack();
 
         if (wanted == nullptr)
-        {
-            if (now != nullptr)
-                tell (*track, te::DeviceManager::getDefaultAudioOutDeviceName (false));
             continue;
-        }
 
         const auto name = "track " + juce::String (wanted->getAudioTrackNumber());
         const auto device = track->state.getChildWithName (te::IDs::OUTPUTDEVICES).getChildWithName (te::IDs::DEVICE);

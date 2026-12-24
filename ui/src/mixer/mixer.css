@@ -445,6 +445,7 @@ button.strip-output {
 }
 
 .sends-bus {
+  align-content: start;
   font-size: 0.6875rem;
   color: var(--text-faint);
   text-align: center;

@@ -155,7 +155,7 @@ TEST_CASE ("outputs: what is refused, and folders")
     Song s;
     auto* other = s.addBus ("Other");
     CHECK (outputs::check (*s.low, *s.high).isNotEmpty());
-    CHECK (outputs::check (*other, *s.bus).isNotEmpty());
+    CHECK (outputs::check (*s.bus, *s.bus).isNotEmpty());
 
     // The bus's sound drives a compressor on the track: playing into the bus would be a loop.
     auto plugin = effects::create (s.edit, "compressor");
@@ -228,10 +228,80 @@ TEST_CASE ("outputs: stems add up to the mix, and a bounce is heard")
     CHECK (playsInto (*bounced) == s.bus);
 }
 
+TEST_CASE ("outputs: a bus into a bus: both faders count, no circles, and they can be turned round")
+{
+    Song s;
+    auto* all = s.addBus ("All");
+    outputs::set (*s.low, s.bus);
+    outputs::set (*s.high, all);
+    REQUIRE (outputs::check (*s.bus, *all).isEmpty());
+    outputs::set (*s.bus, all);
+    CHECK (playsInto (*s.bus) == all);
+    CHECK (outputs::busesAfter (*s.low) == juce::Array<te::AudioTrack*> ({ s.bus, all }));
+    CHECK (outputs::check (*all, *s.bus).isNotEmpty());
+
+    s.high->setMute (true);
+    s.bus->getVolumePlugin()->setVolumeDb (-6.0f);
+    all->getVolumePlugin()->setVolumeDb (-6.0f);
+    CHECK (s.mix() == doctest::Approx (0.25f * juce::Decibels::decibelsToGain (-12.0f)).epsilon (0.03));
+    all->setMute (true);
+    CHECK (s.mix() < 0.001f);
+    CHECK (Exporter::stemTracks (s.edit).isEmpty()); // silent in the mix, so no stem
+    all->setMute (false);
+    s.low->setSolo (true);
+    CHECK (s.mix() == doctest::Approx (0.25f * juce::Decibels::decibelsToGain (-12.0f)).epsilon (0.03));
+    s.low->setSolo (false);
+    s.high->setMute (false);
+
+    // Stems still add up, with a sender into the inner bus.
+    REQUIRE (sends::addSend (*s.high, sends::busNumberOf (*s.bus), -6.0f) != nullptr);
+    const auto mix = s.render ({}).front();
+    Exporter::Settings settings;
+    settings.stems = true;
+    const auto stems = s.render (settings);
+    REQUIRE (stems.size() == 3);
+    auto worst = 0.0f;
+    for (int i = 0; i < mix.getNumSamples(); ++i)
+    {
+        auto sum = 0.0f;
+        for (const auto& stem : stems)
+            sum += i < stem.getNumSamples() ? stem.getSample (0, i) : 0.0f;
+        worst = juce::jmax (worst, std::abs (sum - mix.getSample (0, i)));
+    }
+    CHECK (worst < 0.001f);
+
+    // The other way round, in one go (an undo does this).
+    outputs::setSavedBus (*s.bus, -1, nullptr);
+    outputs::setSavedBus (*all, sends::busNumberOf (*s.bus), nullptr);
+    outputs::sync (s.edit);
+    CHECK (playsInto (*all) == s.bus);
+    CHECK (playsInto (*s.bus) == nullptr);
+}
+
+TEST_CASE ("outputs: a song file that sends buses round in a circle opens without one")
+{
+    Song s;
+    auto* all = s.addBus ("All");
+    outputs::setSavedBus (*s.bus, sends::busNumberOf (*all), nullptr);
+    outputs::setSavedBus (*all, sends::busNumberOf (*s.bus), nullptr);
+    CHECK (outputs::busesAfter (*s.bus).size() == 2); // it ends
+    const auto saved = format::write (s.edit, s.temp.dir);
+
+    auto opened = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (saved, opened->getEdit(), s.temp.dir, warnings).wasOk());
+    CHECK (warnings.size() == 1);
+    int into = 0;
+    for (auto* t : te::getAudioTracks (opened->getEdit()))
+        into += playsInto (*t) != nullptr ? 1 : 0;
+    CHECK (into == 1);
+}
+
 TEST_CASE ("outputs: saved with the song, and carried by DAWproject files")
 {
     Song s;
     outputs::set (*s.low, s.bus);
+    outputs::set (*s.bus, s.addBus ("All"));
     trackorder::move (s.edit, *s.bus, s.low, nullptr); // the bus comes first in the file
     const auto saved = format::write (s.edit, s.temp.dir);
 
@@ -248,6 +318,7 @@ TEST_CASE ("outputs: saved with the song, and carried by DAWproject files")
     };
     CHECK (into (opened->getEdit(), "Low") == "Drums");
     CHECK (into (opened->getEdit(), "High") == "");
+    CHECK (into (opened->getEdit(), "Drums") == "All");
 
     juce::String error;
     auto& formats = engine().getAudioFileFormatManager().readFormatManager;
@@ -261,4 +332,5 @@ TEST_CASE ("outputs: saved with the song, and carried by DAWproject files")
     CHECK (placed.warnings.isEmpty());
     CHECK (into (imported->getEdit(), "Low") == "Drums");
     CHECK (into (imported->getEdit(), "High") == "");
+    CHECK (into (imported->getEdit(), "Drums") == "All");
 }

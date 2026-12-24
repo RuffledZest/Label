@@ -685,8 +685,6 @@ namespace
 
                 if (role == "effect" && ! hasNotes && ! hasAudio)
                 {
-                    if (elsewhere)
-                        leave ("routing");
                     const auto number = sends::nextFreeBus (edit);
                     if (number < 0)
                         leave ("buses");
@@ -700,6 +698,7 @@ namespace
                             buses[channelId] = bus;
                         }
                         takeChannel (c, *bus);
+                        playInto (*bus);
                     }
                     continue;
                 }

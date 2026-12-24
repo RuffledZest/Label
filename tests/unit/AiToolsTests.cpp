@@ -412,6 +412,13 @@ TEST_CASE ("AI tools: mixing, effects, sends and playback become Label's command
     CHECK ((bool) session.last()["newBus"]);
     CHECK (runner.made().contains (send["bus_id"].toString()));   // the new bus is the AI's own
 
+    CHECK ((bool) runner.run ("set_output", json (R"({ "track_id": "t2" })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "track.setOutput");
+    CHECK ((bool) session.last()["newBus"]);
+    CHECK ((bool) runner.run ("set_output", json (R"({ "track_id": "t2", "bus_id": "master" })"))["ok"]);
+    CHECK_FALSE (session.last().hasProperty ("newBus"));
+    CHECK (session.last()["busId"].toString().isEmpty());
+
     CHECK ((bool) runner.run ("play", json (R"({ "from_beat": 8 })"))["ok"]);
     CHECK (session.sent[session.sent.size() - 2]["type"].toString() == "transport.seek");
     CHECK ((double) session.sent[session.sent.size() - 2]["time"] == doctest::Approx (4.0));

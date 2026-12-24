@@ -1072,6 +1072,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         std::map<int, te::FolderTrack*> foldersRead; // by index in "tracks"
         std::map<int, te::AudioTrack*> tracksRead;   // likewise
         std::vector<std::pair<te::Plugin*, int>> keysToSet; // an effect and its key's index
+        std::vector<std::pair<te::AudioTrack*, int>> outputsRead; // a track and the bus it plays into, by number
 
         for (int index = 0; index < tracks->size(); ++index)
         {
@@ -1258,8 +1259,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 vp->setPan ((float) number (t, "pan", 0.0));
             }
 
-            if (t.hasProperty ("output") && kind != "bus")
-                outputs::setSavedBus (*track, (int) number (t, "output", -1.0), nullptr);
+            if (t.hasProperty ("output"))
+                outputsRead.push_back ({ track.get(), (int) number (t, "output", -1.0) });
 
             if (auto* trackSends = t["sends"].getArray(); trackSends != nullptr && kind != "bus")
             {
@@ -1500,6 +1501,13 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                     warnings.add (t["name"].toString() + " was frozen, but its freeze file is missing: it plays live.");
             }
         }
+
+        // Once every bus is there. A file that sends buses round in a circle would never stop playing.
+        for (const auto& [track, busNumber] : outputsRead)
+            if (auto* bus = sends::findBus (edit, busNumber); bus != nullptr && bus != track && ! outputs::busesAfter (*bus).contains (track))
+                outputs::setSavedBus (*track, busNumber, nullptr);
+            else
+                warnings.add (track->getName() + " plays into the master: the bus it played into can't be used.");
 
         for (const auto& [plugin, keyIndex] : keysToSet)
         {
