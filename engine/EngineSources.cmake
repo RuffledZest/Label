@@ -108,3 +108,7 @@ set(LABEL_ENGINE_SOURCES
     vocal/utau/Voicebank.cpp
     voicehost/VoiceHost.cpp
 )
+
+if(APPLE)
+    list(APPEND LABEL_ENGINE_SOURCES clap/ClapHostView.mm)
+endif()

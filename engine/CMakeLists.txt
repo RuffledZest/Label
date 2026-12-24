@@ -8,6 +8,9 @@ juce_add_gui_app(LabelPluginHost
     PLIST_TO_MERGE "<plist><dict><key>LSUIElement</key><true/></dict></plist>")
 
 target_sources(LabelPluginHost PRIVATE isolation/HostMain.cpp isolation/SharedMemory.cpp clap/ClapFormat.cpp)
+if(APPLE)
+    target_sources(LabelPluginHost PRIVATE clap/ClapHostView.mm)
+endif()
 target_include_directories(LabelPluginHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(LabelPluginHost PRIVATE
     JUCE_APPLICATION_NAME_STRING="LabelPluginHost"
