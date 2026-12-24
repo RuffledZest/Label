@@ -7,7 +7,7 @@ const STALE_MS = 120;
 const toPosition = (db: number) => Math.min(1, Math.max(0, (db - FLOOR_DB) / -FLOOR_DB));
 
 /**
- * Vertical stereo peak meter for one channel strip. `read` picks this channel's
+ * Vertical stereo peak meter for one channel strip or track header. `read` picks this channel's
  * levels out of the transport store; animation runs outside React.
  */
 export function ChannelMeter({ read }: { read: (t: TransportSnapshot) => [number, number] | undefined }) {
@@ -42,8 +42,9 @@ export function ChannelMeter({ read }: { read: (t: TransportSnapshot) => [number
       if (resting) lastFrame = 0;
     };
 
+    // At rest and silent, there's nothing to draw (a big song has hundreds of these).
     const off = transport.subscribe(() => {
-      if (!frame) frame = requestAnimationFrame(draw);
+      if (!frame && readRef.current(transport.get())?.some((db) => db > FLOOR_DB)) frame = requestAnimationFrame(draw);
     });
     return () => {
       off();

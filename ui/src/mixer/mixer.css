@@ -98,11 +98,28 @@
   font: inherit;
   font-size: 0.75rem;
   font-weight: 600;
+  line-height: 1.125rem;
   text-align: inherit;
+  cursor: default;
+}
+
+button.strip-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.strip-name,
+.strip-name > span {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: default;
+}
+
+.strip-name > .kind-icon {
+  width: 13px;
+  height: 13px;
 }
 
 /* A selected name (its fader moves with the other selected ones) is tinted like a selection. */

@@ -10,6 +10,7 @@ import { Knob } from "../components/Knob";
 import { Menu } from "../components/Menu";
 import { Range } from "../components/Range";
 import { ChannelMeter } from "./ChannelMeter";
+import { KindIcon } from "../components/KindIcon";
 import { EffectEditor } from "./EffectEditor";
 import { insertDropTarget, type InsertDrop, type StripBox } from "./insertDrop";
 import { PresetBar } from "./PresetBar";
@@ -256,7 +257,8 @@ function TrackStrip({
         title={t("{name} (Ctrl+click to select faders that move together)", { name: track.name })}
         onClick={(e) => onNameClick?.(e.ctrlKey || e.metaKey)}
       >
-        {track.name}
+        <KindIcon track={track} />
+        <span>{track.name}</span>
       </button>
 
       {isFolder ? (
