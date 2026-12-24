@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Band, bandDb, compressedDb, EQ, eqFreq, eqGain, eqPath, eqX, eqY, levelPath } from "../../ui/src/effects/panels/curves.ts";
+import { type Band, bandDb, compressedDb, EQ, eqFreq, eqGain, eqPath, eqX, eqY, filterDb, levelPath } from "../../ui/src/effects/panels/curves.ts";
 import { KNOBS } from "../../ui/src/effects/panels/knobs.ts";
 import { db, gainDb, hz, ms, plain, ratio, ratios, reversed, signedShare } from "../../ui/src/effects/panels/scales.ts";
 
@@ -36,6 +36,18 @@ test("the compressor leaves levels under its threshold alone and turns those abo
   assert.ok(compressedDb(0, threshold, 0.5, 0) < -3);
   near(compressedDb(0, threshold, 0, 0), -12, 1e-9); // infinity to one
   assert.ok(!levelPath(1, 0, 24).includes("NaN"));
+});
+
+test("the filter's drawing is what its kinds and slopes do", () => {
+  const at = (f: number, kind: number, steep: boolean, resonance = 0) => filterDb(f, { kind, cutoff: 1000, resonance, steep }, 48000);
+  near(at(1000, 0, false), -3.01);
+  near(at(1000, 0, true), -3.01);
+  near(at(4000, 0, false), -24.6, 0.6); // two octaves: 24 dB, a little more near the top
+  near(at(250, 1, true), -48.2, 0.4);
+  near(at(1000, 2, true, 1), 0);
+  assert.ok(at(1000, 3, false) < -80);
+  near(at(1000, 0, false, 1), 21, 0.2); // resonance adds up to 24 dB at the cutoff
+  near(at(30, 0, true, 1), 0, 0.1);
 });
 
 test("a knob's place and its value are each other's inverse, and the ends are the limits", () => {

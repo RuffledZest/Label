@@ -182,6 +182,9 @@
 - **Effect presets and A/B compare**: a bar at the top of an effect's editor saves and loads
   presets for any effect, built-in or VST3/CLAP, and A/B switches between two versions of its
   settings. For a plugin with its own window, the ⋯ menu opens the bar.
+- **A delay that keeps time with the song**: from 1/32 to a whole note, dotted and triplet, or a time
+  you set. Ping-pong, and cuts that make each echo softer. **The filter** is now low-pass, high-pass,
+  band-pass or notch, 12 or 24 dB, with resonance. Songs with the old ones sound as before.
 - **Label's own effects have proper controls**: knobs in place of rows of sliders. The EQ shows its
   curve: drag a band's point to move it, scroll over it to make it wider or narrower. The compressor
   shows what it does to each level.

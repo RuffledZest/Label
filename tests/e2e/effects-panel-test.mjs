@@ -151,6 +151,21 @@ check("...as one undo step", await waitFor(async () => Math.abs((await param("am
 await click(one('.synth-effect[data-effect="Reverb"] .synth-switch'));
 check("its reverb turns on with a level that can be heard", await waitFor(async () => (await synth()).synth.reverb && (await param("reverbMix")) > 0.1), `${await param("reverbMix")}`);
 
+// ---- The delay and the filter ----------------------------------------------------------------------
+const added = async (effect) => (await app.send({ type: "plugin.add", target: (await state()).tracks[0].id, effect })).id;
+const echo = await added("delay"), sweep = await added("filter");
+await waitFor(async () => (await box(card("Filter")))?.width > 200);
+check("a new delay keeps to a note, and its time knob waits", await app.evaluate(`${card("Delay", ' .own-choices [aria-checked="true"]')}.textContent === "Note" && ${card("Delay", ' .own-knob[data-param="time"]')}.dataset.off === "true"`));
+await click(card("Delay", " .own-choices button:last-child"));
+check("…until it is set to a time", await waitFor(async () => (await paramOf("Delay", "sync")) === 0 && (await app.evaluate(`!${card("Delay", " .own-row select")}`))));
+await dragBy(card("Filter", " .own-point .own-point-dot"), -50, -40);
+check("dragging the filter's point down in frequency and up sets both", await waitFor(async () => (await paramOf("Filter", "cutoff")) < 1500 && (await paramOf("Filter", "resonance")) > 0.2), `${await paramOf("Filter", "cutoff")} ${await paramOf("Filter", "resonance")}`);
+await click(card("Filter", " .own-choices button:nth-child(2)"));
+check("its kind can be chosen", await waitFor(async () => (await paramOf("Filter", "kind")) === 1));
+await shot(app, "delay-filter");
+for (const id of [echo, sweep]) await app.send({ type: "plugin.remove", id });
+await waitFor(async () => (await cards()) === `${instrument},Compressor`);
+
 // ---- An arpeggiator goes before the synth and stays there ------------------------------------------
 await app.evaluate(`${card(instrument, " .effect-card-name")}.click(); true`);
 await click(one(".effects-add .insert-add"));

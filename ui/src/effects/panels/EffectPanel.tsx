@@ -4,8 +4,8 @@ import type { Gesture, PluginParam, PluginState } from "../../bridge/protocol";
 import { Knob } from "../../components/Knob";
 import { t } from "../../i18n/i18n";
 import { useMidiControl } from "../../mixer/midiControl";
-import { compressedDb, EQ, eqFreq, eqGain, eqPath, eqX, eqY, LEVELS, levelPath, levelX, levelY } from "./curves";
-import { EQ_BANDS, type KnobSpec, KNOBS } from "./knobs";
+import { compressedDb, EQ, eqFreq, eqGain, eqPath, eqX, eqY, FILTER, filterPath, filterY, LEVELS, levelPath, levelX, levelY } from "./curves";
+import { DELAY_NOTES, EQ_BANDS, FILTER_KINDS, type KnobSpec, KNOBS } from "./knobs";
 import { db, hz, plain, ratios, toDb } from "./scales";
 import "./panels.css";
 
@@ -35,13 +35,33 @@ export function EffectPanel({ plugin }: { plugin: PluginState }) {
 
   if (plugin.type === "4bandEq") return <EqPanel plugin={plugin} params={params} onSet={set} />;
 
+  const choose = (param: string, value: number) => void send({ type: "plugin.setParam", id: plugin.id, param, value });
+  const isOn = (param: string) => (params.get(param)?.value ?? 0) >= 0.5;
+  const synced = plugin.type === "labelDelay" && isOn("sync");
   const freeze = plugin.type === "reverb" ? params.get("mode") : undefined;
   return (
     <div className="own-effect" data-bypassed={!plugin.enabled} data-effect-type={plugin.type}>
       {plugin.type === "compressor" && <Levels params={params} onSet={set} />}
+      {plugin.type === "labelFilter" && <FilterCurve params={params} onSet={set} onChoose={choose} />}
+      {plugin.type === "labelDelay" && (
+        <div className="own-row">
+          <div className="own-choices" role="radiogroup" aria-label={t("Time")}>
+            <button type="button" role="radio" aria-checked={synced} title={t("The echoes keep to a note length, whatever the tempo")} onClick={() => choose("sync", 1)}>{t("Note")}</button>
+            <button type="button" role="radio" aria-checked={!synced} title={t("The echoes are a set time apart")} onClick={() => choose("sync", 0)}>{t("Time")}</button>
+          </div>
+          {synced && (
+            <select aria-label={t("Note")} value={Math.round(params.get("note")!.value)} onChange={(e) => choose("note", Number(e.target.value))}>
+              {DELAY_NOTES.map((name, i) => <option key={name} value={i}>{t(name)}</option>)}
+            </select>
+          )}
+          <button type="button" className="own-switch" aria-pressed={isOn("pingPong")} title={t("The echoes go left and right in turn")} onClick={() => choose("pingPong", isOn("pingPong") ? 0 : 1)}>
+            {t("Ping-pong")}
+          </button>
+        </div>
+      )}
       <div className="own-knobs">
         {KNOBS[plugin.type].map((spec) => (
-          <ParamKnob key={spec.id} plugin={plugin} spec={spec} param={params.get(spec.id)} off={spec.id === "input gain" && !plugin.key} onSet={set} />
+          <ParamKnob key={spec.id} plugin={plugin} spec={spec} param={params.get(spec.id)} off={(spec.id === "input gain" && !plugin.key) || (spec.id === "time" && synced)} onSet={set} />
         ))}
         {freeze && (
           <button type="button" className="own-switch" aria-pressed={freeze.value >= 0.5} title={t("The sound in the room goes on for ever, and nothing new comes in")}
@@ -170,6 +190,70 @@ function EqPanel({ plugin, params, onSet }: { plugin: PluginState; params: Param
           <ParamKnob plugin={plugin} spec={{ id: band.params[2], name: "Q", format: (v) => v.toFixed(2), normal: band.normal[2], scale: ratios }} param={band.own.q} onSet={onSet} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The filter: its kind and slope, and its curve, whose point is dragged for cutoff and resonance. */
+function FilterCurve({ params, onSet, onChoose }: { params: Params; onSet: SetValues; onChoose: (param: string, value: number) => void }) {
+  const drag = useRef<{ pointer: number; x: number; y: number; from: { x: number; resonance: number }; values: Values } | null>(null);
+  const cutoff = params.get("cutoff")!, resonance = params.get("resonance")!, kind = Math.round(params.get("kind")!.value), steep = params.get("slope")!.value >= 0.5;
+  const path = filterPath({ kind, cutoff: cutoff.value, resonance: resonance.value, steep }, SAMPLE_RATE);
+  const HIGHEST = EQ.height - 14, REACH = EQ.height - 28; // resonance: from the bottom to the top of the drawing
+  const x = Math.min(EQ.width - 8, Math.max(8, eqX(cutoff.value))), y = HIGHEST - REACH * resonance.value;
+
+  const finish = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (d?.pointer !== e.pointerId) return;
+    drag.current = null;
+    onSet(d.values, "end");
+  };
+
+  return (
+    <div className="filter">
+      <div className="own-row">
+        <div className="own-choices" role="radiogroup" aria-label={t("Filter")}>
+          {FILTER_KINDS.map((name, i) => <button key={name} type="button" role="radio" aria-checked={i === kind} onClick={() => onChoose("kind", i)}>{t(name)}</button>)}
+        </div>
+        <select aria-label={t("Slope")} value={steep ? 1 : 0} onChange={(e) => onChoose("slope", Number(e.target.value))}>
+          <option value={0}>12 dB</option>
+          <option value={1}>24 dB</option>
+        </select>
+      </div>
+      <svg className="own-curve" viewBox={`0 0 ${EQ.width} ${EQ.height}`} role="img" aria-label={t("What the filter does to each frequency")}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (d?.pointer !== e.pointerId) return;
+          const scale = EQ.width / e.currentTarget.getBoundingClientRect().width;
+          d.values = [
+            { param: "cutoff", value: Math.min(cutoff.max, Math.max(cutoff.min, eqFreq(d.from.x + (e.clientX - d.x) * scale))) },
+            { param: "resonance", value: Math.min(1, Math.max(0, d.from.resonance - ((e.clientY - d.y) * scale) / REACH)) },
+          ];
+          onSet(d.values, "update");
+        }}
+        onPointerUp={finish} onPointerCancel={finish}>
+        <g className="own-grid">
+          {[100, 1000, 10000].map((f) => <line key={f} x1={eqX(f)} x2={eqX(f)} y1="0" y2={EQ.height} />)}
+          {[-24].map((g) => <line key={g} x1="0" x2={EQ.width} y1={filterY(g)} y2={filterY(g)} />)}
+          <line className="own-zero" x1="0" x2={EQ.width} y1={filterY(0)} y2={filterY(0)} />
+          {[[100, "100"], [1000, "1k"], [10000, "10k"]].map(([f, text]) => <text key={text} x={eqX(Number(f)) + 3} y={EQ.height - 4}>{text}</text>)}
+        </g>
+        <path className="own-fill" d={`${path}L${EQ.width} ${filterY(FILTER.bottom)}L0 ${filterY(FILTER.bottom)}Z`} />
+        <path className="own-line" d={path} />
+        <g className="own-point"
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.currentTarget.ownerSVGElement!.setPointerCapture(e.pointerId);
+            const values = [{ param: "cutoff", value: cutoff.value }, { param: "resonance", value: resonance.value }];
+            drag.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, from: { x: eqX(cutoff.value), resonance: resonance.value }, values };
+            onSet(values, "start");
+          }}>
+          <title>{t("Drag sideways for the cutoff, up for resonance")}</title>
+          <circle className="own-point-area" cx={x} cy={y} r="13" />
+          <circle className="own-point-dot" cx={x} cy={y} r="6" />
+        </g>
+      </svg>
     </div>
   );
 }

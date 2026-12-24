@@ -45,6 +45,28 @@ export function eqPath(bands: Band[], sampleRate: number): string {
   return `M${points.join("L")}`;
 }
 
+/** What the filter does to a frequency, in dB (engine/dsp/Filter): one stage, or two for 24 dB. */
+export function filterDb(f: number, { kind, cutoff, resonance, steep }: { kind: number; cutoff: number; resonance: number; steep: boolean }, sampleRate: number): number {
+  const warped = (hz: number) => Math.tan((Math.PI * Math.min(hz, sampleRate * 0.49)) / sampleRate);
+  const w = warped(f) / warped(cutoff);
+  const stage = (k: number) => {
+    const through = [1, w * w, k * w, Math.abs(1 - w * w)][kind];
+    return toDb(through / Math.hypot(1 - w * w, k * w));
+  };
+  const sharper = 16 ** -resonance;
+  return steep ? stage(0.76536686 * sharper) + stage(1.84775907) : stage(Math.SQRT2 * sharper);
+}
+
+/** The filter's drawing has more room below: it mostly takes away. */
+export const FILTER = { top: 26, bottom: -50 };
+export const filterY = (db: number) => (EQ.height * (FILTER.top - Math.max(FILTER.bottom - 5, db))) / (FILTER.top - FILTER.bottom);
+
+export function filterPath(filter: Parameters<typeof filterDb>[1], sampleRate: number): string {
+  const points: string[] = [];
+  for (let x = 0; x <= EQ.width; x += 2) points.push(`${x} ${filterY(filterDb(eqFreq(x), filter, sampleRate)).toFixed(1)}`);
+  return `M${points.join("L")}`;
+}
+
 /** The compressor's drawing: the level that goes in across, what comes out up, both in dB. */
 export const LEVELS = { size: 132, min: -48 };
 
