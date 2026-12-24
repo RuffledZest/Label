@@ -28,32 +28,36 @@ namespace
             crc = table[(crc ^ data[i]) & 0xff] ^ (crc >> 8);
         return ~crc;
     }
+
+    const juce::String& ascii()
+    {
+        static const auto all = [] { juce::String s; for (char c = 32; c < 127; ++c) s += c; return s; }();
+        return all;
+    }
 }
 
 void StoredZip::writeFields (const Entry& e)
 {
     out.writeShort (10);                // version needed: 1.0
-    out.writeShort (0);                 // no flags
+    out.writeShort (e.name.containsOnly (ascii()) ? 0 : 1 << 11); // the name is in UTF-8
     out.writeShort (0);                 // stored
     out.writeShort (0);                 // midnight,
     out.writeShort ((1 << 5) | 1);      // 1 Jan 1980 (no date)
     out.writeInt ((int) e.crc);
     out.writeInt ((int) e.size);
     out.writeInt ((int) e.size);
-    out.writeShort ((short) e.name.length());
+    out.writeShort ((short) e.name.getNumBytesAsUTF8());
     out.writeShort (0);                 // no extra field
 }
 
 bool StoredZip::add (juce::InputStream& in, const juce::String& name, const std::function<bool()>& stop)
 {
-    jassert (name.containsOnly ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ._-/()"));
-
     Entry entry { name, 0, 0, (juce::uint32) out.getPosition() };
     const auto header = [&]
     {
         out.writeInt (0x04034b50);
         writeFields (entry);
-        return out.write (name.toRawUTF8(), (size_t) name.length());
+        return out.write (name.toRawUTF8(), name.getNumBytesAsUTF8());
     };
     if (out.getPosition() + in.getNumBytesRemaining() > mostBytes || ! header())
         return false;
@@ -97,7 +101,7 @@ bool StoredZip::finish()
         out.writeShort (0);             // attributes
         out.writeInt (0);
         out.writeInt ((int) e.at);
-        out.write (e.name.toRawUTF8(), (size_t) e.name.length());
+        out.write (e.name.toRawUTF8(), e.name.getNumBytesAsUTF8());
     }
     const auto end = out.getPosition();
     if (end > mostBytes)

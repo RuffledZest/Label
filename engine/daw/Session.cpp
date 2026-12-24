@@ -10,6 +10,7 @@
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
 #include "daw/Slices.h"
+#include "daw/SongPackage.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
 #include "daw/SynthSound.h"
@@ -1720,7 +1721,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
-            return reply (openSong (juce::File (c["path"].toString())));
+        {
+            const juce::File path (c["path"].toString());
+            return songpackage::isPackage (path) ? openZip (path, (bool) c["discardChanges"], reply) : reply (openSong (path));
+        }
+        if ((bool) c["zip"])
+            return chooseZipToOpen ((bool) c["discardChanges"], reply);
 
         return chooseAndOpen (std::move (reply));
     }
@@ -2477,6 +2483,27 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (project == nullptr)
                 return reply (fail ("The song was closed."));
             exportDawProject (target, reply);
+        });
+        return;
+    }
+
+    // The whole song in one ZIP, to send to somebody.
+    if (type == "project.exportZip")
+    {
+        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
+            return exportZip (juce::File (c["path"].toString()), reply);
+
+        const auto folder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
+        chooser = std::make_unique<juce::FileChooser> ("Export Song as ZIP", folder.getChildFile (project->getName() + ".zip"), "*.zip");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, reply] (const juce::FileChooser& fc)
+        {
+            const auto target = fc.getResult();
+            if (target == juce::File())
+                return reply (ok ({ { "cancelled", true } }));
+            if (project == nullptr)
+                return reply (fail ("The song was closed."));
+            exportZip (target.withFileExtension ("zip"), reply);
         });
         return;
     }
@@ -5508,8 +5535,125 @@ juce::var Session::openSong (const juce::File& path)
     return ok ({ { "warnings", warnings } });
 }
 
+bool Session::isSong (const juce::File& f)
+{
+    return songBundleFor (f) != juce::File() || songpackage::isPackage (f);
+}
+
+void Session::exportZip (const juce::File& file, Reply reply)
+{
+    if (dawProjectThread.getNumJobs() > 0)
+        return reply (fail ("Another file is still being written. Try again once it's done."));
+    if (! pitchCopiesReady())
+        return reply (fail ("Pitch corrections are still being made. Try again in a moment."));
+
+    auto& edit = project->getEdit();
+    songpackage::Package package { project->getName(), juce::JSON::toString (project->toJson()), {}, {}, songpackage::filesOf (project->getBundle()) };
+
+    const auto addVoice = [&] (const juce::String& path)
+    {
+        if (path.isNotEmpty())
+            package.voices.addIfNotAlreadyThere (path.replaceCharacter ('\\', '/').trimCharactersAtEnd ("/").fromLastOccurrenceOf ("/", false, false));
+    };
+    for (auto* track : te::getAudioTracks (edit))
+        if (auto* vocal = vocals::pluginOf (*track))
+        {
+            addVoice (vocal->getVoicePath());
+            for (auto* clip : track->getClips())
+                if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+                    addVoice (vocals::voicePathOf (*midi));
+        }
+    for (auto* plugin : te::getAllPlugins (edit, true))
+        if (auto* external = dynamic_cast<te::ExternalPlugin*> (plugin))
+            package.plugins.addIfNotAlreadyThere (external->desc.name + (external->desc.manufacturerName.isNotEmpty() ? " (" + external->desc.manufacturerName + ")" : juce::String()));
+
+    juce::int64 bytes = 0;
+    for (const auto& f : package.files)
+        bytes += f.first.getSize();
+    if (bytes > 100 * 1024 * 1024)
+        emit ("app.notice", object ({ { "message", "Writing " + file.getFileName() + "..." } }));
+
+    // Its own copy of the path for the thread (JUCE writes into a shared path's memory).
+    const auto path = file.getFullPathName();
+    dawProjectThread.addJob ([alive = alive, stop = stopDetecting, package = std::move (package), reply, path, target = juce::File (juce::String::fromUTF8 (path.toRawUTF8()))]
+    {
+        const auto result = songpackage::write (package, target, [stop] { return stop->load(); });
+        juce::MessageManager::callAsync ([alive, reply, path, result, voices = package.voices.size(), plugins = package.plugins.size()]
+        {
+            if (*alive)
+                reply (result.wasOk() ? ok ({ { "path", path }, { "voices", voices }, { "plugins", plugins } }) : fail (result.getErrorMessage()));
+        });
+    });
+}
+
+void Session::openZip (const juce::File& zip, bool discardChanges, Reply reply)
+{
+    if (dawProjectThread.getNumJobs() > 0)
+        return reply (fail ("Another file is still being written. Try again once it's done."));
+
+    // Beside the ZIP, but not in the system's temporary folder (a mail program opens files from there):
+    // what's in it gets deleted.
+    auto parent = zip.getParentDirectory();
+    if (zip.isAChildOf (juce::File::getSpecialLocation (juce::File::tempDirectory)) || ! parent.hasWriteAccess())
+        parent = lastFolder();
+    if (zip.getSize() > 100 * 1024 * 1024)
+        emit ("app.notice", object ({ { "message", "Unpacking " + zip.getFileName() + "..." } }));
+
+    const auto own = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
+    dawProjectThread.addJob ([this, alive = alive, stop = stopDetecting, zip = own (zip), parent = own (parent), discardChanges, reply]
+    {
+        juce::File bundle;
+        const auto result = songpackage::unpack (zip, parent, bundle, [stop] { return stop->load(); });
+        const auto path = bundle.getFullPathName();
+
+        juce::MessageManager::callAsync ([this, alive, result, discardChanges, reply, path = juce::String::fromUTF8 (path.toRawUTF8())]
+        {
+            if (! *alive)
+                return;
+            if (result.failed())
+                return reply (fail (result.getErrorMessage()));
+
+            // Changed while the ZIP was unpacked: ask, as for any song.
+            const juce::File bundleHere (path);
+            if (hasUnsavedChanges() && ! discardChanges)
+            {
+                bundleHere.deleteRecursively();
+                return reply (fail ("The current song has unsaved changes.", "unsaved"));
+            }
+
+            const auto opened = openSong (bundleHere);
+            if (! (bool) opened["ok"])
+                return reply (opened);
+            juce::Array<juce::var> warnings { "Opened from the ZIP. The song is now in " + path + "." };
+            if (auto* more = opened["warnings"].getArray())
+                warnings.addArray (*more);
+            reply (ok ({ { "warnings", warnings } }));
+        });
+    });
+}
+
+void Session::chooseZipToOpen (bool discardChanges, Reply reply)
+{
+    chooser = std::make_unique<juce::FileChooser> ("Open Song from ZIP", juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Downloads"), "*.zip");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, discardChanges, reply] (const juce::FileChooser& fc)
+    {
+        const auto file = fc.getResult();
+        if (file == juce::File())
+            return reply (ok ({ { "cancelled", true } }));
+        if (! songpackage::isPackage (file))
+            return reply (fail (file.getFileName() + " has no " LABEL_PRODUCT_NAME " song in it."));
+        openZip (file, discardChanges, reply);
+    });
+}
+
 void Session::requestOpen (const juce::File& path)
 {
+    if (! hasUnsavedChanges() && songpackage::isPackage (path))
+        return openZip (path, false, [this] (const juce::var& result)
+        {
+            emit ("app.notice", object ({ { "message", (bool) result["ok"] ? result["warnings"][0] : result["error"] } }));
+        });
+
     if (! hasUnsavedChanges())
     {
         if (const auto result = openSong (path); ! (bool) result["ok"])
@@ -6689,7 +6833,7 @@ void Session::handleDrop (const juce::var& payload)
     // A dropped song opens instead of importing.
     for (const auto& f : files)
     {
-        if (songBundleFor (f) != juce::File())
+        if (isSong (f))
             return requestOpen (f);
     }
 

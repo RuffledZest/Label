@@ -1,5 +1,6 @@
 import { useMemo, useRef } from "react";
 import { send } from "../bridge/client";
+import { t } from "../i18n/i18n";
 import type { Command, ProjectState } from "../bridge/protocol";
 import { transport } from "./transport";
 import { dawProjectNotice } from "./dawProject";
@@ -62,6 +63,7 @@ export function useActions(deps: Deps) {
       startFromTemplate: (id: string) => d().switchSong({ type: "project.new", template: id }),
       saveAsTemplate: () => d().openSaveTemplate(),
       open: () => d().switchSong({ type: "project.open" }),
+      openZip: () => d().switchSong({ type: "project.open", zip: true }),
       openRecent: (path: string) => d().switchSong({ type: "project.open", path }),
       /** Sets the tempo at the playhead (as the tempo box does) from taps in time with the music. */
       tapTempo: () => {
@@ -98,6 +100,12 @@ export function useActions(deps: Deps) {
         const reply = await send({ type: "project.exportMidi" });
         if (reply.ok && reply.path) d().report({ ok: true, warnings: [`Saved ${reply.path}`] });
         else d().report(reply);
+      },
+      exportZip: async () => {
+        const reply = await send({ type: "project.exportZip" });
+        if (!reply.ok || !reply.path) return d().report(reply);
+        const needs = (reply.voices ?? 0) + (reply.plugins ?? 0) > 0;
+        d().report({ ok: true, warnings: [t(needs ? "Saved {path}. Its voices and plugins aren't in it: a note inside lists them." : "Saved {path}.", { path: reply.path })] });
       },
       exportDawProject: async () => {
         const reply = await send({ type: "project.exportDawProject" });
