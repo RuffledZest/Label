@@ -42,6 +42,7 @@ import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal
 import { TempoOffer } from "./arrange/TempoOffer";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { SongNotesDialog } from "./songnotes/SongNotesDialog";
+import { VersionsDialog } from "./history/VersionsDialog";
 import { songVoices } from "./vocal/voices";
 import { visibleTracks } from "./arrange/trackOrder";
 import { onePerPlugin } from "./settings/pluginName";
@@ -93,8 +94,10 @@ export function App() {
   const closeTerms = useCallback(() => setTermsPath(null), []);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [songNotesOpen, setSongNotesOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const openCredits = useCallback(() => setCreditsOpen(true), []);
   const openNotes = useCallback(() => setSongNotesOpen(true), []);
+  const openVersions = useCallback(() => setVersionsOpen(true), []);
   /** Musical typing (Ctrl+K): the computer's keys play the current (or armed) instrument tracks. */
   const [musicalTyping, setMusicalTyping] = useState(false);
   const toggleMusicalTyping = useCallback(() => setMusicalTyping((m) => !m), []);
@@ -136,7 +139,7 @@ export function App() {
     setSettingsTab("midi");
     setSettingsOpen(true);
   }, []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openFinder, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, openNotes, toggleMusicalTyping });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openFinder, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, openNotes, openVersions, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -415,6 +418,16 @@ export function App() {
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} range={project?.range ?? null} sections={project?.markers.length ?? 0} tracks={project?.tracks ?? []} />}
 
       {termsPath && <VoiceTermsDialog path={termsPath} onClose={closeTerms} onNotice={setNotice} />}
+      {versionsOpen && (
+        <VersionsDialog
+          untitled={project.untitled}
+          onClose={() => setVersionsOpen(false)}
+          onOpen={(id) => {
+            setVersionsOpen(false);
+            void switchSong({ type: "project.openVersion", id });
+          }}
+        />
+      )}
       {songNotesOpen && <SongNotesDialog notes={project.notes} onClose={() => setSongNotesOpen(false)} onError={setNotice} />}
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
 

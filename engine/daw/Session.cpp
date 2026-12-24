@@ -15,6 +15,7 @@
 #include "daw/Bounce.h"
 #include "daw/Browser.h"
 #include "daw/SongNotes.h"
+#include "daw/SongVersions.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
 #include "daw/ClipJoin.h"
@@ -1607,7 +1608,16 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "project.recent")     return reply (ok ({ { "songs", recentsongs::list (daw.getSettings()) } }));
     if (type == "project.recover")    return reply (recover ((bool) c["restore"]));
 
-    if (type == "project.new" || type == "project.open")
+    if (type == "project.versions")
+    {
+        juce::Array<juce::var> versions;
+        if (! project->isUntitled())
+            for (const auto& v : songversions::list (project->getBundle()))
+                versions.add (object ({ { "id", v.id }, { "savedAt", v.savedAt.toISO8601 (true) } }));
+        return reply (ok ({ { "versions", versions } }));
+    }
+
+    if (type == "project.new" || type == "project.open" || type == "project.openVersion")
     {
         // A bounce renders this song in the background, and its new track goes into it.
         if (bouncing)
@@ -1615,6 +1625,25 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (hasUnsavedChanges() && ! (bool) c["discardChanges"])
             return reply (fail ("The current song has unsaved changes.", "unsaved"));
+
+        // An earlier version of this song (daw/SongVersions), as unsaved work: the saved song stays
+        // as it is until the user saves.
+        if (type == "project.openVersion")
+        {
+            juce::var json;
+            if (const auto result = songversions::read (project->getBundle(), c["id"].toString(), json); result.failed())
+                return reply (fail (result.getErrorMessage()));
+
+            juce::String error;
+            juce::StringArray warnings;
+            auto opened = Project::open (daw.getEngine(), project->getBundle(), error, warnings, &json);
+            if (opened == nullptr)
+                return reply (fail (error));
+
+            recovery::clear();
+            openProject (std::move (opened));
+            return reply (ok ({ { "warnings", juce::var (warnings) } }));
+        }
 
         if (type == "project.new" && c["template"].isString())
             return reply (newFromTemplate (c["template"].toString()));
