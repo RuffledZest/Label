@@ -7,6 +7,7 @@ export const MENU_COMMANDS = [
   { action: "saveAsTemplate", label: "Save as Template…" },
   { action: "exportMidi", label: "Export MIDI…" },
   { action: "exportDawProject", label: "Export DAWproject…" },
+  { action: "versions", label: "Earlier Versions…" },
   { action: "songNotes", label: "Song Notes…" },
   { action: "credits", label: "Song Credits…" },
   { action: "plugins", label: "Plugins…" },

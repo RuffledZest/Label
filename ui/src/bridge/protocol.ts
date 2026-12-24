@@ -42,6 +42,10 @@ export type Command =
   /** Deletes one of the user's templates (built-in ones can't be). */
   | { type: "template.delete"; id: string }
   | { type: "project.open"; path?: string; discardChanges?: boolean }
+  /** The song as earlier saves left it (engine/daw/SongVersions), and opening one of those: as unsaved
+      work, so the saved song stays as it is until the next save. */
+  | { type: "project.versions" }
+  | { type: "project.openVersion"; id: string; discardChanges?: boolean }
   /** The songs last opened or saved, newest first (they may have been moved since). */
   | { type: "project.recent" }
   | { type: "project.save" }
@@ -1215,6 +1219,9 @@ export type Replies = {
   "project.resend": {};
   "project.recent": { songs: string[] };
   "project.open": { warnings?: string[]; cancelled?: boolean };
+  /** Newest first; savedAt is an ISO time. */
+  "project.versions": { versions: { id: string; savedAt: string }[] };
+  "project.openVersion": { warnings?: string[] };
   "project.save": { cancelled?: boolean };
   "project.saveAs": { cancelled?: boolean };
   "project.saveVersion": { cancelled?: boolean };

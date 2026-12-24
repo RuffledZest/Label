@@ -127,6 +127,23 @@ await fileMenu();
 check("...and leaves the list", await waitFor(async () => (await menu()).length > 0 && !(await menu()).some((i) => i.text === "Rain")), (await menu()).map((i) => i.text).join(" | "));
 await key("Escape", "Escape", 27);
 
+// Earlier versions: a save keeps the one before it, and opening that leaves the saved song alone.
+await save("Ebb");
+await app.send({ type: "track.add", kind: "audio" });
+await app.send({ type: "project.save" });
+const savedText = () => fs.readFileSync(path.join(folder, "Ebb.label", "project.json"), "utf8");
+const twoSaves = savedText();
+await fileMenu();
+await choose("Earlier Versions…");
+check("Earlier Versions lists the save before", await waitFor(() => app.evaluate(`document.querySelectorAll(".history-dialog[open] section .history-step").length === 1`)));
+await shot(app, "earlier-versions");
+await app.evaluate(`document.querySelector(".history-dialog[open] section .history-step").click()`);
+check("...and opens it, as unsaved work", await waitFor(async () => (await state()).tracks.length === 0 && (await state()).dirty && (await state()).name === "Ebb"), JSON.stringify([(await state()).tracks.length, (await state()).dirty]));
+check("...with the saved song as it was", savedText() === twoSaves);
+const refused = await app.send({ type: "project.openVersion", id: "gone.json", discardChanges: true });
+check("...and one that isn't there says so", !refused.ok && /no longer/.test(refused.error), refused.error);
+await app.send({ type: "project.save" });
+
 // A new version: the next number, with the one before as it was saved.
 await save("Tide");
 await app.send({ type: "track.add", kind: "audio" });

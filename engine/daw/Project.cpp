@@ -4,6 +4,7 @@
 #include "daw/PitchEdits.h"
 #include "daw/TrackOrder.h"
 #include "daw/ProjectFormat.h"
+#include "daw/SongVersions.h"
 #include "daw/Takes.h"
 #include "daw/AppFolders.h"
 #include "daw/Log.h"
@@ -227,6 +228,9 @@ juce::Result Project::writeProjectFile (const juce::File& bundleDir, const juce:
 
     if (! temp.getFile().replaceWithText (juce::JSON::toString (json, false) + "\n"))
         return juce::Result::fail ("Couldn't write " + target.getFullPathName());
+
+    // What this save replaces can be opened again (File → Earlier Versions…).
+    songversions::keepCurrent (bundleDir, temp.getFile());
 
     if (! temp.overwriteTargetFileWithTemporary())
         return juce::Result::fail ("Couldn't replace " + target.getFullPathName());

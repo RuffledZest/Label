@@ -9,7 +9,7 @@ import { addMarkerAtPlayhead } from "../arrange/MarkerLane";
 import { markerFrom } from "../arrange/markers";
 import { canRepeat, repeatLength } from "../arrange/repeats";
 
-export type SwitchCommand = Extract<Command, { type: "project.new" | "project.open" }>;
+export type SwitchCommand = Extract<Command, { type: "project.new" | "project.open" | "project.openVersion" }>;
 
 type Deps = {
   project: ProjectState | null;
@@ -34,6 +34,7 @@ type Deps = {
   openAbout: () => void;
   openCredits: () => void;
   openNotes: () => void;
+  openVersions: () => void;
   toggleMusicalTyping: () => void;
 };
 
@@ -88,6 +89,7 @@ export function useActions(deps: Deps) {
       about: () => d().openAbout(),
       credits: () => d().openCredits(),
       songNotes: () => d().openNotes(),
+      versions: () => d().openVersions(),
       exportMidi: async () => {
         const reply = await send({ type: "project.exportMidi" });
         if (reply.ok && reply.path) d().report({ ok: true, warnings: [`Saved ${reply.path}`] });

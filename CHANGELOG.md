@@ -142,6 +142,8 @@
   Clip Tempo… (in an audio clip's menu) shows what the file sounds like, with a button to use it.
   A detector often hears half, double or two thirds of the real tempo: ÷2, ×2, ×2/3 and ×3/2
   buttons next to a detected tempo change it before it's used.
+- **Earlier versions of a song** (File → Earlier Versions…): each save keeps the one before it. Open one
+  to look or go back; the saved song stays as it is until you save.
 - **Stretch and pitch audio clips**: Ctrl+drag an audio clip's edge to stretch it (it plays
   faster or slower at the same pitch, 25% to 400%). The clip's menu has Pitch and Speed…:
   semitones and cents (up to 24 semitones either way, at the same length), speed, and quality
