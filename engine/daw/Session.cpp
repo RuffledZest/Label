@@ -15,6 +15,7 @@
 #include "daw/MidiControl.h"
 #include "daw/Bounce.h"
 #include "daw/Browser.h"
+#include "daw/SongNotes.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
 #include "daw/ClipJoin.h"
@@ -2655,6 +2656,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         beginEdit (key.has_value() ? "Set Key" : "Clear Key");
         songkey::setKey (edit, key, &undo());
         return reply (ok ({ { "key", songkey::describe (edit) } }));
+    }
+
+    // The song's notes (daw/SongNotes), sent while the user types: one undo step from "start" on.
+    if (type == "song.setNotes")
+    {
+        if (c["text"].toString() != songnotes::textOf (edit))
+        {
+            beginGesture ("notes", c["gesture"].toString(), "Edit Song Notes");
+            songnotes::setText (edit, c["text"].toString(), &undo());
+        }
+        return reply (ok());
     }
 
     // ---- Markers -----------------------------------------------------------
@@ -7073,6 +7085,7 @@ juce::var Session::snapshot (std::optional<bool> dirty, const std::map<juce::Str
                      { "timeSignatures", tempo::describeMeters (edit) },
                      { "markers", markers::describe (edit) },
                      { "key", songkey::describe (edit) },
+                     { "notes", songnotes::textOf (edit) },
                      { "midiControls", midicontrol::describe (edit) },
                      { "midiLearn", learningKey },
                      { "length", edit.getLength().inSeconds() },

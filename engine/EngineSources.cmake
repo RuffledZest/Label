@@ -56,6 +56,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Slices.cpp
     daw/SongEnd.cpp
     daw/SongKey.cpp
+    daw/SongNotes.cpp
     daw/MidiControl.cpp
     daw/Takes.cpp
     daw/Templates.cpp

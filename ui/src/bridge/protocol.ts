@@ -192,6 +192,8 @@ export type Command =
   /** The song's key (what the pitch view tunes to): a root (0 = C … 11 = B) and a scale;
       scale "Chromatic" for none. One undo step (daw/SongKey). */
   | { type: "song.setKey"; root?: number; scale: string }
+  /** The user's own text about the song, saved with it. Sent while they type: one undo step from "start". */
+  | { type: "song.setNotes"; text: string; gesture?: Gesture }
   // Tracks
   /** kind "instrument" creates the track with a built-in sound (preset id from app.info) or a
       plugin; kind "bus" creates a bus (effects only, fed by sends), optionally with a built-in effect. */
@@ -1070,6 +1072,8 @@ export type ProjectState = {
   markers: Marker[];
   /** The song's key, or null for none (Chromatic): daw/SongKey. */
   key: { root: number; scale: string } | null;
+  /** The user's own text about the song ("": none). */
+  notes: string;
   /** What a MIDI keyboard's knobs and faders move, and the parameter waiting for one ("" none). */
   midiControls: MidiControl[];
   midiLearn: string;
