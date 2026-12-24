@@ -2,6 +2,9 @@
 
 Short, task-first pages on using Label. Each covers one area of the app.
 
+New to Label? Press **Open the demo song** on the start screen (or **File → New from Template…**), then
+Space. It's a minute of music made with Label's own sounds, to look into and change.
+
 - [Time and pitch](time-and-pitch.md): make audio clips follow the song's tempo, stretch them,
   change their pitch, find a file's tempo, and pin moments with warp markers.
 - [Mixing](mixing.md): trim, phase and sends, moving effects and their presets, sidechain

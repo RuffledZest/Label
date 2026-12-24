@@ -6,10 +6,10 @@ never bundles or downloads any.
 
 ## Start a vocal
 
-- Add a vocal track with **+ Track → Vocal Track**, or **Vocal track** under "Write a vocal" in an
-  empty song.
+- Add a vocal track with **+ Track → Vocal Track**, or **Vocal** on the start screen.
 - Click **Choose voice…** on the track's header and pick the voice's folder: a UTAU voicebank
-  (with `oto.ini`) or a DiffSinger voice (with `dsconfig.yaml`).
+  (with `oto.ini`) or a DiffSinger voice (with `dsconfig.yaml`). Label remembers it: next time, the same
+  button (and the voice's name, to change it) lists the voices you've used, the last one first.
 - Double-click empty space on the track to add a one-bar clip, then double-click the clip to open
   it in the Vocal Editor. **Esc** selects nothing, then closes the editor; the expand button beside
   its close button gives the editor the whole window.

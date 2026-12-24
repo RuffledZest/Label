@@ -174,4 +174,4 @@ To keep a version under its own name and go on in a new one, choose **File → S
 A song keeps its audio in its own folder. If a file there was moved, renamed or deleted, its clips say
 so and the status bar shows **Find Missing Audio…**. **Look in a Folder…** searches a folder, and those in
 it, for all of them by name; **Choose…** takes one file, which may have another name now. What's found
-is copied back into the song.
+is copied back into the song. The sounds of drum pads and samplers are looked for too.
