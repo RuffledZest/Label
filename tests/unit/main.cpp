@@ -12,6 +12,7 @@
 #include "daw/Exporter.h"
 #include "daw/Instruments.h"
 #include "daw/Recording.h"
+#include "voicehost/Protocol.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -189,6 +190,15 @@ int main (int argc, char** argv)
    #endif
 
     juce::ScopedJuceInitialiser_GUI juce;
+
+    // Run as a voice helper that starts but never answers (VoiceHostTests, "closing while a helper starts").
+    if (argc > 1 && juce::String (argv[1]).startsWith (juce::String ("--") + label::voicehost::commandLineId))
+    {
+        struct Silent final : juce::ChildProcessWorker {} helper;
+        helper.initialiseFromCommandLine (argv[1], label::voicehost::commandLineId, label::voicehost::silenceTimeoutMs);
+        juce::Thread::sleep (12000);
+        return 0;
+    }
 
     // "LabelTests --make-test-voice <folder>": writes the synthetic test voicebank for the
     // end-to-end tests (so both test suites sing with the same voice) and exits.

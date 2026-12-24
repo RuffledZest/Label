@@ -19,6 +19,8 @@
 - **Play a drum kit by hand**: with musical typing (Ctrl+K) on a Drums track, A is the kick, S the
   snare, and the pads show their keys. Pads pressed on screen are recorded and captured as well, louder
   near the top.
+- **AI singing voices on a busy computer**: their helper gets 30 seconds to start and to answer, not 10, so
+  a slow start isn't taken for a crash. Closing Label no longer waits for a voice that is still starting.
 - Fixed: with an arpeggiator before it, a drum kit lost its computer keys (a held key made no sound).
   Key to sound can be measured on a kit, and says that Bluetooth headphones add a delay of their own.
 - **You hear what you export, on Windows**: Label's output skips the computer's own sound effects (Dolby

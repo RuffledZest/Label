@@ -74,8 +74,9 @@ public:
     /** How many times a helper crashed or had to be ended since Label started. */
     int failures() const noexcept    { return failureCount.load(); }
 
-    /** How long Label waits for a helper to start and say hello. */
-    static constexpr int startTimeoutMs = 10000;
+    /** How long Label waits for a helper to start and say hello. Long: on a busy PC, or the first
+        time after a restart (a virus scanner reads all of it), a start that is fine takes a while. */
+    static constexpr int startTimeoutMs = 30000;
 
 private:
     class Process;
@@ -96,7 +97,7 @@ private:
     std::deque<std::uint64_t> turns;
     std::uint64_t nextTicket = 0;
     bool turnTaken = false;
-    std::atomic<bool> turnsClosed { false };
+    std::atomic<bool> turnsClosed { false }; // shutdown() was called: no more waiting, for a turn or a start
 };
 
 } // namespace label::voicehost
