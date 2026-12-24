@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 // Usage: node song-end-test.mjs   (expects the app already running with the DevTools port)
 import fs from "node:fs";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
 const app = await connect();
@@ -44,13 +44,24 @@ check("an empty song shows the start panel", await app.evaluate("!!document.quer
 let s = await state();
 check("an empty song ends after four bars (automatic)", Math.abs(s.end - 8) < 1e-6 && s.endAuto, `end ${s.end}`);
 check("new songs loop, metronome off", s.loop === true && s.metronome === false);
-const chip = await app.evaluate(`(() => { const b = [...document.querySelectorAll('.empty-song .chip')][0]; const r = b.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, text: b.textContent }); })()`).then(JSON.parse);
+const chip = await app.evaluate(`(() => { const b = [...document.querySelectorAll('.empty-song .start-tile[data-kind=instrument]')][0]; const r = b.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, text: b.textContent }); })()`).then(JSON.parse);
 await mouse("mousePressed", chip.x, chip.y, 1);
 await mouse("mouseReleased", chip.x, chip.y, 0);
 await waitFor(async () => (await state()).tracks.length === 1);
 s = await state();
-check("an instrument chip adds that instrument track", s.tracks.length === 1 && s.tracks[0].kind === "instrument", chip.text);
+check("an instrument's tile adds that instrument track", s.tracks.length === 1 && s.tracks[0].kind === "instrument", chip.text);
 check("the start panel goes away once there is a track", !(await app.evaluate("!!document.querySelector('.empty-song')")));
+
+// ---- ...and the songs to carry on with ------------------------------------------------
+const kept = path.join(scratch, "Start screen song.label");
+fs.rmSync(kept, { recursive: true, force: true });
+await app.send({ type: "project.saveAs", path: kept });
+await app.send({ type: "project.new", discardChanges: true });
+const recentSong = `[...document.querySelectorAll(".recent-song")].find((b) => b.querySelector(".recent-song-name").textContent === "Start screen song")`;
+check("a saved song is on the start screen", await waitFor(() => app.evaluate(`!!${recentSong}`)));
+await shot(app, "start-screen");
+await app.evaluate(`${recentSong}.click(); true`);
+check("a click opens it", await waitFor(async () => (await state()).tracks.length === 1));
 
 // ---- The automatic end follows the song ----------------------------------------
 await app.send({ type: "project.import", paths: [path.join(scratch, "media", "Drums.wav")], start: 0 });

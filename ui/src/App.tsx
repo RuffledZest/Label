@@ -228,6 +228,7 @@ export function App() {
         instrumentPlugins={knownPlugins.filter((p) => p.instrument)}
         onImport={actions.importAudio}
         onOpenSong={actions.open}
+        onOpenRecent={actions.openRecent}
         onDropItem={(item, at) => void addItem(item, at)}
         onStartFromTemplate={actions.startFromTemplate}
         actions={actions}
