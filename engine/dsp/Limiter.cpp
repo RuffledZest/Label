@@ -64,6 +64,8 @@ void LimiterPlugin::applyToBuffer (const te::PluginRenderContext& fc)
     const auto numChannels = std::min (buffer.getNumChannels(), maxChannels);
     const auto ceiling = juce::Decibels::decibelsToGain (ceilingParam->getCurrentValue());
 
+    auto lowest = 1.0f;
+
     // Release: back to unity within the release time (to about -60 dB of the reduction).
     releaseCoefficient = (float) std::exp (-6.9 / (releaseParam->getCurrentValue() * 0.001 * sampleRate));
 
@@ -88,6 +90,8 @@ void LimiterPlugin::applyToBuffer (const te::PluginRenderContext& fc)
         else
             gain = target + (gain - target) * releaseCoefficient;
 
+        lowest = std::min (lowest, gain);
+
         // 3. Swap the incoming sample into the delay line and output the delayed one.
         for (int ch = 0; ch < numChannels; ++ch)
         {
@@ -99,6 +103,8 @@ void LimiterPlugin::applyToBuffer (const te::PluginRenderContext& fc)
 
         writePos = (writePos + 1) % lookahead;
     }
+
+    noteGain (lowest);
 }
 
 } // namespace label

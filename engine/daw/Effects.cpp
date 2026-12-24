@@ -3,6 +3,7 @@
 #include "daw/SynthSound.h"
 #include "dsp/Arpeggiator.h"
 #include "dsp/ChannelInput.h"
+#include "dsp/Compressor.h"
 #include "dsp/Delay.h"
 #include "dsp/Filter.h"
 #include "dsp/Limiter.h"
@@ -30,7 +31,8 @@ namespace
     {
         static const std::vector<Definition> list {
             { { "eq", "EQ" }, te::EqualiserPlugin::xmlTypeName, {} },
-            { { "compressor", "Compressor" }, te::CompressorPlugin::xmlTypeName, {} },
+            // Label's own (dsp/Compressor): a ratio in decibels, a knee, and its reduction shown.
+            { { "compressor", "Compressor" }, CompressorEffect::xmlTypeName, {} },
             // Label's own look-ahead peak limiter (Tracktion's compressor reacts to average level, so peaks pass).
             { { "limiter", "Limiter" }, LimiterPlugin::xmlTypeName, {} },
             { { "reverb", "Reverb" }, te::ReverbPlugin::xmlTypeName, {} },
@@ -66,6 +68,7 @@ void registerBuiltIns (te::Engine& engine)
     engine.getPluginManager().createBuiltInType<ChorusEffect>();
     engine.getPluginManager().createBuiltInType<PhaserEffect>();
     engine.getPluginManager().createBuiltInType<GateEffect>();
+    engine.getPluginManager().createBuiltInType<CompressorEffect>();
     engine.getPluginManager().createBuiltInType<DelayEffect>();
     engine.getPluginManager().createBuiltInType<FilterEffect>();
     engine.getPluginManager().createBuiltInType<DeEsserEffect>();
@@ -225,6 +228,27 @@ juce::var describe (te::Plugin& plugin)
                      { "sound", sound }, // absent but for the sampler
                      { "synth", synth::describe (plugin) }, // absent but for the synth
                      { "params", params } });
+}
+
+juce::var reductions (te::Edit& edit)
+{
+    juce::DynamicObject::Ptr found;
+    const auto look = [&] (te::PluginList& list)
+    {
+        for (auto* p : list)
+            if (auto* reduces = dynamic_cast<GainReduction*> (p))
+                if (const auto db = reduces->takeReductionDb(); db < -0.05f)
+                {
+                    if (found == nullptr)
+                        found = new juce::DynamicObject();
+                    found->setProperty (p->itemID.toString(), std::round (db * 10.0f) / 10.0f);
+                }
+    };
+
+    for (auto* track : te::getAudioTracks (edit))
+        look (track->pluginList);
+    look (edit.getMasterPluginList());
+    return found != nullptr ? juce::var (found.get()) : juce::var();
 }
 
 bool setParameter (te::Plugin& plugin, const juce::String& paramId, float value)

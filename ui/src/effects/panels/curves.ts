@@ -77,12 +77,22 @@ export function compressedDb(level: number, threshold: number, slope: number, ou
   return toDb(x > threshold ? threshold + (x - threshold) * slope : x) + outputDb;
 }
 
+/** Label's own compressor (engine/dsp/Compressor): in decibels, with a knee, and Mix letting some of
+    the untouched sound through. */
+export type Compression = { threshold: number; ratio: number; knee: number; output: number; mix: number };
+
+export function ownCompressedDb(level: number, { threshold, ratio, knee, output, mix }: Compression): number {
+  const over = level - threshold, slope = 1 / ratio - 1;
+  const down = 2 * over <= -knee ? 0 : 2 * over < knee ? (slope * (over + knee / 2) ** 2) / (2 * knee) : slope * over;
+  return level + toDb(1 + mix * (10 ** ((down + output) / 20) - 1));
+}
+
 const place = (db: number) => (LEVELS.size * (db - LEVELS.min)) / -LEVELS.min;
 export const levelX = place;
 export const levelY = (db: number) => LEVELS.size - place(db);
 
-export function levelPath(threshold: number, slope: number, outputDb: number): string {
+export function levelPath(out: (level: number) => number): string {
   const points: string[] = [];
-  for (let level = LEVELS.min; level <= 0; level += 1) points.push(`${levelX(level).toFixed(1)} ${levelY(compressedDb(level, threshold, slope, outputDb)).toFixed(1)}`);
+  for (let level = LEVELS.min; level <= 0; level += 1) points.push(`${levelX(level).toFixed(1)} ${levelY(out(level)).toFixed(1)}`);
   return `M${points.join("L")}`;
 }

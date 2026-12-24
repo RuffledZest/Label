@@ -84,6 +84,7 @@ void GateEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
     // With a key, its sound opens the gate; the track's own is only turned up and down.
     const float* key[] = { keyChannel (0), keyChannel (1) };
     const bool keyed = listensToKey.get() && key[0] != nullptr && key[1] != nullptr;
+    auto lowest = 1.0f;
 
     for (int i = 0; i < samples; ++i)
     {
@@ -113,9 +114,13 @@ void GateEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
         const auto target = open ? 1.0f : shut;
         gain = target + (gain - target) * (target > gain ? attack : release);
 
+        lowest = juce::jmin (lowest, gain);
+
         for (size_t ch = 0; ch < channels; ++ch)
             block.setSample ((int) ch, i, block.getSample ((int) ch, i) * gain);
     }
+
+    noteGain (lowest);
 }
 
 //==============================================================================
@@ -180,6 +185,7 @@ void DeEsserEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
     const auto attack = coefficient (1.0f, sampleRate);
     const auto release = coefficient (60.0f, sampleRate);
     std::array<float, 2> inBand {};
+    auto lowest = 1.0f;
 
     for (int i = 0; i < samples; ++i)
     {
@@ -197,11 +203,15 @@ void DeEsserEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
         const auto levelDb = juce::Decibels::gainToDecibels (envelope, -100.0f);
         const auto gain = levelDb > threshold ? juce::Decibels::decibelsToGain (juce::jmax (range, threshold - levelDb)) : 1.0f;
 
+        lowest = juce::jmin (lowest, gain);
+
         // The sound minus part of the band: at the centre the band is turned down by exactly
         // the gain; far from it, nothing changes; with the gain at 1, nothing at all.
         for (size_t ch = 0; ch < channels; ++ch)
             block.setSample ((int) ch, i, block.getSample ((int) ch, i) - (1.0f - gain) * inBand[ch]);
     }
+
+    noteGain (lowest);
 }
 
 //==============================================================================

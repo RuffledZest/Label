@@ -182,6 +182,9 @@
 - **Effect presets and A/B compare**: a bar at the top of an effect's editor saves and loads
   presets for any effect, built-in or VST3/CLAP, and A/B switches between two versions of its
   settings. For a plugin with its own window, the ⋯ menu opens the bar.
+- **A new compressor** that works in decibels, with a knee, parallel mix and a low cut for what it
+  listens to. It, the limiter, the gate and the de-esser show how far they turn the sound down as
+  the song plays. Songs with the old compressor sound as before.
 - **A delay that keeps time with the song**: from 1/32 to a whole note, dotted and triplet, or a time
   you set. Ping-pong, and cuts that make each echo softer. **The filter** is now low-pass, high-pass,
   band-pass or notch, 12 or 24 dB, with resonance. Songs with the old ones sound as before.

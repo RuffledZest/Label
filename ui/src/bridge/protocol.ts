@@ -1281,7 +1281,7 @@ export type Events = {
   /** Any other change: the song's own fields and the tracks that changed (state/projectPatch.ts). */
   "project.patch": ProjectPatch;
   /** ~30×/s while playing or while there is signal. */
-  "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]>; loudness?: Loudness };
+  "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]>; /** How far each effect that turns the sound down did, in dB, by its id. */ reduction?: Record<Id, number>; loudness?: Loudness };
   /** The output device changed (system default switched, device unplugged, settings changed). */
   "audio.device": AudioDeviceInfo | null;
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */

@@ -7,8 +7,19 @@ export type KnobSpec = { id: string; name: string; format: (value: number) => st
 const knob = (id: string, name: string, format: (value: number) => string, normal: number, scale: Scale = plain): KnobSpec => ({ id, name, format, normal, scale });
 
 export const KNOBS: Record<string, KnobSpec[]> = {
-  compressor: [
-    knob("threshold", "Threshold", gainDb, 10 ** (-6 / 20), ratios),
+  labelCompressor: [
+    knob("threshold", "Threshold", db, -18),
+    knob("ratio", "Ratio", (v) => `${v.toFixed(v < 9.95 ? 1 : 0)} : 1`, 4),
+    knob("knee", "Knee", (v) => `${v.toFixed(1)} dB`, 6),
+    knob("attack", "Attack", ms, 10),
+    knob("release", "Release", ms, 120),
+    knob("output", "Output", db, 0),
+    knob("lowCut", "Low cut", (v) => (v < 20.5 ? "—" : hz(v)), 20),
+    knob("mix", "Mix", share, 1),
+    knob("keyGain", "Key gain", db, 0),
+  ],
+  // Tracktion's, which songs from before Label's own compressor have.
+  compressor: [    knob("threshold", "Threshold", gainDb, 10 ** (-6 / 20), ratios),
     knob("ratio", "Ratio", ratio, 0.5, reversed),
     knob("attack", "Attack", ms, 100, ratios),
     knob("release", "Release", ms, 100, ratios),
@@ -66,6 +77,9 @@ export const DELAY_NOTES = ["1/32", "1/16 triplet", "1/16", "1/8 triplet", "1/16
 
 /** The filter's kinds, by the engine's numbers (engine/dsp/Filter). */
 export const FILTER_KINDS = ["Low-pass", "High-pass", "Band-pass", "Notch"];
+
+/** Those that turn the sound down, and show how far. */
+export const REDUCES = new Set(["labelCompressor", "labelLimiter", "labelGate", "labelDeEsser"]);
 
 /** The EQ's bands: what each does to the sound, and its parameters. */
 export const EQ_BANDS = [

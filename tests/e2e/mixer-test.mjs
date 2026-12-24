@@ -145,6 +145,21 @@ for (const [effect, name] of [["compressor", "Compressor"], ["gate", "Gate"]]) {
   await key("Escape", "Escape", 27);
   await app.send({ type: "edit.undo" });
   check(`…which undo takes away the ${name}'s key`, (await fxState()).key === "", JSON.stringify((await fxState()).key));
+  if (effect === "compressor") {
+    // The card shows how far it turns the sound down as the song plays, and 0 after.
+    await app.send({ type: "plugin.setParam", id: fx.id, param: "threshold", value: -50 });
+    await click(await box(slot));
+    const reduction = () => app.evaluate(`document.querySelector("dialog[open] .reduction-number")?.textContent`);
+    check("the Compressor's reduction is 0 while nothing plays", (await reduction()) === "0.0", String(await reduction()));
+    await app.send({ type: "transport.play" });
+    let shown = "0.0";
+    for (let i = 0; i < 50 && !/^−([3-9]|\d\d)/.test(shown); i++) { await sleep(60); shown = await reduction(); }
+    check("…and shows how far it turns the song down", /^−([3-9]|\d\d)/.test(shown), shown);
+    await app.send({ type: "transport.stop" });
+    for (let i = 0; i < 50 && (await reduction()) !== "0.0"; i++) await sleep(100);
+    check("…going back to 0 after", (await reduction()) === "0.0", String(await reduction()));
+    await key("Escape", "Escape", 27);
+  }
   await app.send({ type: "plugin.remove", id: fx.id });
 }
 await app.send({ type: "track.delete", id: keyTrack.id });

@@ -40,6 +40,10 @@ void letGoOfNotes (te::AudioTrack&);
 /** The name the user sees (describe's "name", without describing everything else). */
 juce::String nameOf (te::Plugin&);
 
+/** How far each compressor, limiter, gate and de-esser turned the sound down since the last call:
+    { plugin id: dB }, without those that did nothing (void when none did). */
+juce::var reductions (te::Edit&);
+
 /** Sets a parameter by its id; false if the plugin has no such parameter. */
 bool setParameter (te::Plugin&, const juce::String& paramId, float value);
 
