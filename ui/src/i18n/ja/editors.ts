@@ -27,6 +27,7 @@ export const editors: Readonly<Record<string, string>> = {
   "One note": "単音",
   "What a click writes: one note, or a whole chord": "クリックで書くもの: 単音、またはコード全体",
   "Join Notes": "音符を結合",
+  "Lyrics One Note Earlier": "歌詞を1音符前へ", "Lyrics One Note Later": "歌詞を1音符後ろへ",
   "Legato: Reach the Next Note": "レガート: 次の音符まで伸ばす",
   "Chop to {grid}": "{grid}に刻む",
   "Reverse Order": "順番を逆にする",

@@ -122,6 +122,28 @@ check("fewer syllables: the notes left over hold", await waitFor(async () => (aw
 check("held notes show as ー", await waitFor(async () => (await sheetLines())[0][1] === "さーー"), JSON.stringify(await sheetLines()));
 await undo();
 
+// ---- Words one note later: right-click the note that should hold the one before -------------
+await waitFor(async () => (await lyricsOf(a)) === "さ く ら は な");
+const noteMenuItem = (label) => `[...document.querySelectorAll('[role^=menuitem]')].find((b) => b.textContent === ${JSON.stringify(label)})`;
+const shiftFrom = async (i, label) => {
+  const n = await app.evaluate(`JSON.stringify(document.querySelectorAll('.pr-note')[${i}].getBoundingClientRect())`).then(JSON.parse);
+  const at = { x: n.left + n.width / 2, y: n.top + n.height / 2, button: "right", clickCount: 1 };
+  await app.call("Input.dispatchMouseEvent", { type: "mousePressed", ...at, buttons: 2 });
+  await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, buttons: 0 });
+  await waitFor(() => app.evaluate(`!!${noteMenuItem(label)}`), 3000);
+  await sleep(200);
+  await app.evaluate(`${noteMenuItem(label)}.click()`);
+};
+await shiftFrom(1, "Lyrics One Note Later");
+check("Lyrics One Note Later: the note holds, the phrase's words move on, the last one gets half a note",
+  await waitFor(async () => (await lyricsOf(a)) === "さ + く ら は な"), await lyricsOf(a));
+check("the sheet follows", await waitFor(async () => (await sheetTexts()) === "さーくら / はな / かぜ"), await sheetTexts());
+await undo();
+check("one undo takes it back", await waitFor(async () => (await lyricsOf(a)) === "さ く ら は な"), await lyricsOf(a));
+await shiftFrom(0, "Lyrics One Note Earlier");
+check("Lyrics One Note Earlier: the word goes and the last note holds", await waitFor(async () => (await lyricsOf(a)) === "く ら + は な"), await lyricsOf(a));
+await undo();
+
 // ---- More syllables: the line's last note is split for them ------------------------------
 await waitFor(async () => (await lyricsOf(a)) === "さ く ら は な");
 await editLine(1);
