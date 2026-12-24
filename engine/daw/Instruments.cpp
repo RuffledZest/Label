@@ -138,7 +138,7 @@ namespace
         if (id == "marimba")
             return { { "waveShape1", sine }, { "waveShape2", sine }, { "tune2", 24.0 }, { "level2", -14.0 }, { "waveShape3", sine }, { "tune3", 36.0 }, { "fineTune3", -40.0 }, { "level3", -24.0 },
                      { "ampAttack", 0.001 }, { "ampDecay", 0.55 }, { "ampSustain", 0.0 }, { "ampRelease", 0.35 },
-                     { "reverbOn", true }, { "reverbSize", 0.35 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.12 }, { "masterLevel", -11.0 } };
+                     { "reverbOn", true }, { "reverbSize", 0.35 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.12 }, { "masterLevel", -14.0 } };
 
         if (id == "strings")
             return { { "waveShape1", saw }, { "voices1", 4 }, { "detune1", 0.16 }, { "spread1", 70.0 }, { "waveShape2", saw }, { "tune2", 12.0 }, { "level2", -13.0 },
