@@ -7,6 +7,8 @@
   paste, or add a clip or marker, right where you clicked. The ruler's plays from there, loops the
   bar or ends the song there; below the tracks, a right-click or double-click adds a track. The
   keyboard's menu key opens them too.
+- Fixed: a fader or slider moved quickly could jump back when let go: the level went back towards where
+  the drag began, and the strip stopped following undo and automation.
 - **Your keyboard's knobs and faders move Label's**: right-click a fader, pan, send or effect
   slider → Learn MIDI Control…, then move a knob. Saved with the song; the moves are undoable, and
   record as automation in Touch, Latch and Write.
@@ -16,8 +18,6 @@
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
 - Fixed a crash: opening another song, or closing Label, while a song was being exported.
-- Fixed: a fader or slider moved quickly could jump back when let go: the level went back towards where
-  the drag began, and the strip stopped following undo and automation.
 - **Play a drum kit by hand**: with musical typing (Ctrl+K) on a Drums track, A is the kick, S the
   snare, and the pads show their keys. Pads pressed on screen are recorded and captured as well, louder
   near the top.
