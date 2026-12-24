@@ -17,7 +17,7 @@ export const steps: Readonly<Record<string, string>> = {
   "Play as Recorded": "録音どおりに再生", "Normalize": "ノーマライズ", "Fade": "フェード", "Add Warp Marker": "ワープマーカーを追加", "Move Warp Marker": "ワープマーカーを移動", "Remove Warp Marker": "ワープマーカーを取り除く",
   "Remove Warp Markers": "ワープマーカーを取り除く", "Slice to Drum Pads": "ドラムパッドにスライス", "Edit Pitch": "ピッチを編集",
   // Notes, lyrics and voices
-  "Edit Notes": "ノートを編集", "Shift Lyrics": "歌詞をずらす", "Add Note": "ノートを追加", "Add Chord": "和音を追加", "Move Note": "ノートを移動", "Move Notes": "ノートを移動", "Resize Note": "ノートの長さを変更", "Delete Note": "ノートを削除", "Delete Notes": "ノートを削除",
+  "Edit Notes": "ノートを編集", "Shift Lyrics": "歌詞をずらす", "Add Breath": "息継ぎを追加", "Add Note": "ノートを追加", "Add Chord": "和音を追加", "Move Note": "ノートを移動", "Move Notes": "ノートを移動", "Resize Note": "ノートの長さを変更", "Delete Note": "ノートを削除", "Delete Notes": "ノートを削除",
   "Cut Note": "ノートを切り取り", "Cut Notes": "ノートを切り取り", "Change Velocity": "ベロシティを変更", "Add Step": "ステップを追加", "Add Steps": "ステップを追加", "Remove Step": "ステップを取り除く", "Remove Steps": "ステップを取り除く",
   "Edit Controller": "コントローラーを編集", "Draw Curve": "カーブを描く", "Edit Lyric": "歌詞を編集", "Edit Lyrics Line": "歌詞の行を編集", "Enter Lyrics": "歌詞を入力", "Sing in English": "英語で歌う", "Sing in Japanese": "日本語で歌う",
   "Choose Voice": "歌声を選択", "Choose Clip Voice": "クリップの歌声を選択", "Use Track's Voice": "トラックの歌声を使う",

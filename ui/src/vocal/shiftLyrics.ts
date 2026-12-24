@@ -1,5 +1,6 @@
 import type { Note } from "../bridge/protocol.ts";
 import { MIN_NOTE, type Edited } from "../pianoroll/noteEdits.ts";
+import { isBreath } from "./lyricLines.ts";
 
 /** Moving a line's words along its notes, for when one note should have held its syllable (or one
     syllable was too many) and every word after it is on the wrong note. No React here: tests/ui/shiftLyrics.test.ts. */
@@ -11,7 +12,7 @@ const PHRASE_GAP = 1;
 const wordOf = (n: Note) => n.lyric?.trim() ?? "";
 /** Holds the syllable before, or has nothing to sing yet. */
 const isSpare = (n: Note) => ["", "+", "-", "ー"].includes(wordOf(n));
-const isRest = (n: Note) => ["r", "rest"].includes(wordOf(n).toLowerCase());
+const isRest = (n: Note) => ["r", "rest"].includes(wordOf(n).toLowerCase()) || isBreath(wordOf(n));
 
 /** The notes whose words move: several selected notes, or from one note to the end of its phrase. */
 function line(notes: Note[], selected: Iterable<number>): number[] {

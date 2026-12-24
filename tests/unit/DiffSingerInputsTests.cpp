@@ -218,6 +218,18 @@ TEST_CASE ("DiffSinger phonemes: lyrics the voice can't sing are reported and su
     }
 }
 
+TEST_CASE ("DiffSinger phonemes: a breath is AP under any of its names")
+{
+    auto dict = englishVoice();
+    dict.lyricsLanguage = "en"; // "br" isn't spelled as an English word
+    for (const auto* lyric : { "br", "AP", "息" })
+    {
+        const auto p = phonemize ({ note (0, 0.4, 60, lyric), note (0.4, 1, 60, "a") }, dict);
+        CHECK (symbolsOf (p) == std::vector<std::string> { "SP", "AP", "ah" });
+        CHECK (p.unrecognised.empty());
+    }
+}
+
 TEST_CASE ("DiffSinger phonemes: a multi-language voice's phonemes carry the language")
 {
     Dictionary d;
