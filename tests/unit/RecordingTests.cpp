@@ -167,7 +167,7 @@ TEST_CASE ("a WAV with a wrong length in its header is imported as a repaired co
         CHECK (lengthOf (items[0].source) == audio.getNumSamples());
 
         // On a pad or in the sampler, the same.
-        const auto sound = drumfiles::readable (file, bundle);
+        const auto sound = drumfiles::readable (file, bundle, engine().getAudioFileFormatManager().readFormatManager);
         CHECK (sound.isAChildOf (folder));
         CHECK (lengthOf (sound) == audio.getNumSamples());
 
@@ -175,7 +175,7 @@ TEST_CASE ("a WAV with a wrong length in its header is imported as a repaired co
         CHECK (before == after);
     }
 
-    CHECK (drumfiles::readable (finished, bundle) == finished);
+    CHECK (drumfiles::readable (finished, bundle, engine().getAudioFileFormatManager().readFormatManager) == finished);
 
     // Nothing in it but a header: refused, and no copy is left behind.
     const auto files = folder.getNumberOfChildFiles (juce::File::findFiles);

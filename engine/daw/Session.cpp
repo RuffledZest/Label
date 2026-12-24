@@ -6195,7 +6195,7 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
 
         for (const auto& file : copies)
         {
-            const auto from = drumfiles::readable (file, bundle);
+            const auto from = drumfiles::readable (file, bundle, formats);
             const auto sample = drums::readSample (formats, from, rate);
             const auto path = sample != nullptr ? drumfiles::bringIn (from, bundle) : juce::String();
 
@@ -6319,7 +6319,7 @@ void Session::loadSound (Sampler& sampler, const juce::Array<juce::File>& files,
     importThread.addJob ([this, alive = alive, file = privateCopy (files[0]), more = files.size() > 1, rate = sampler.soundRate(),
                           bundle = privateCopy (project->getBundle()), &formats, id = sampler.itemID.toString(), edit, reply]
     {
-        const auto from = drumfiles::readable (file, bundle);
+        const auto from = drumfiles::readable (file, bundle, formats);
         const auto sample = drums::readSample (formats, from, rate);
         auto sound = sampler::settingsFor (formats, from);
         sound.file = sample != nullptr ? drumfiles::bringIn (from, bundle) : juce::String();
