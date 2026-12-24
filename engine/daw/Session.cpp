@@ -224,6 +224,7 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     midiinput::prepare (d.getEngine());
     applyMidiRecordingMode();
     midiinput::setQuantise (d.getEngine(), midiQuantise());
+    midiinput::setTouch (midiTouch());
     vocal::LiveTone::setLiveSources (midiinput::liveSources (d.getEngine()));
     d.getEngine().getDeviceManager().addChangeListener (this);
 
@@ -2296,8 +2297,26 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             midiinput::setQuantise (daw.getEngine(), name);
         }
 
+        if (type == "midi.set" && (c.hasProperty ("touch") || c.hasProperty ("fixedVelocity")))
+        {
+            auto touch = midiTouch();
+            if (c.hasProperty ("touch"))
+                touch.curve = c["touch"].toString();
+            if (c.hasProperty ("fixedVelocity"))
+                touch.fixed = (int) number (c["fixedVelocity"], 0.0);
+
+            if (const auto use = midiinput::checked (touch); use.curve != touch.curve || use.fixed != touch.fixed)
+                return reply (fail ("Key touch is as played, lighter, heavier, or one velocity from 1 to 127."));
+
+            daw.getSettings().setValue ("midiTouch", touch.curve);
+            daw.getSettings().setValue ("midiFixedVelocity", touch.fixed);
+            daw.getSettings().saveIfNeeded();
+            midiinput::setTouch (touch);
+        }
+
         return reply (ok ({ { "followSelection", midiFollowsSelection() }, { "recording", midiRecordingMode() },
-                            { "loopTakes", midiLoopTakes() }, { "quantise", midiQuantise() } }));
+                            { "loopTakes", midiLoopTakes() }, { "quantise", midiQuantise() },
+                            { "touch", midiTouch().curve }, { "fixedVelocity", midiTouch().fixed } }));
     }
 
     if (type == "midi.devices")
@@ -8326,6 +8345,11 @@ void Session::syncClipEdits()
             if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
                 if (takes::folderIdOf (*wave).isEmpty()) // a comp's joins have fades of their own
                     clipedits::sync (*wave, behaviour);
+}
+
+midiinput::Touch Session::midiTouch() const
+{
+    return midiinput::checked ({ daw.getSettings().getValue ("midiTouch", "played"), daw.getSettings().getIntValue ("midiFixedVelocity", 100) });
 }
 
 juce::String Session::midiQuantise() const

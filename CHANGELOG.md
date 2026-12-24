@@ -21,6 +21,8 @@
   near the top.
 - Fixed: with an arpeggiator before it, a drum kit lost its computer keys (a held key made no sound).
   Key to sound can be measured on a kit, and says that Bluetooth headphones add a delay of their own.
+- **Key touch**: if your MIDI keyboard sounds too quiet or too loud, Settings → MIDI makes its keys
+  lighter or heavier, or plays every note equally loud.
 - **You hear what you export, on Windows**: Label's output skips the computer's own sound effects (Dolby
   and the like), which boosted and squashed songs until loud parts broke up, and added delay.
   Settings → Audio → Sound effects turns them back on.

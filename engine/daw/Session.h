@@ -1,6 +1,7 @@
 #pragma once
 
 #include "daw/MidiCapture.h"
+#include "daw/MidiInput.h"
 #include "daw/AudioPitch.h"
 #include "daw/PitchEdits.h"
 #include "daw/Automation.h"
@@ -473,6 +474,7 @@ private:
     void sungClipsPlayOnce();
     /** Quantize on input: a grid name from midiinput::grids() ("off" by default). */
     juce::String midiQuantise() const;
+    midiinput::Touch midiTouch() const;
     /** Connects the MIDI inputs to exactly the armed tracks and the current one (if it follows). */
     void syncMidiInput (bool evenWhileRecording = false);
     /** What was played on the MIDI inputs, recording or not (daw/MidiCapture.h). */

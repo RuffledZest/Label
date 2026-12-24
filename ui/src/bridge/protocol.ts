@@ -129,8 +129,9 @@ export type Command =
   /** followSelection: the current instrument track plays MIDI (on by default, as in Logic).
       recording: recording over a MIDI clip merges the new notes into it (the default) or replaces
       the recorded stretch. loopTakes: loop-recording MIDI keeps each pass as a take of one clip
-      (on by default); off, passes merge or replace as `recording` says. */
-  | { type: "midi.set"; followSelection?: boolean; recording?: MidiRecordingMode; loopTakes?: boolean; quantise?: MidiGrid }
+      (on by default); off, passes merge or replace as `recording` says. touch: how a keyboard's keys
+      answer; `fixedVelocity` (1..127) is every note's with "fixed". */
+  | { type: "midi.set"; followSelection?: boolean; recording?: MidiRecordingMode; loopTakes?: boolean; quantise?: MidiGrid; touch?: MidiTouch; fixedVelocity?: number }
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
@@ -1167,7 +1168,9 @@ export type MidiRecordingMode = "merge" | "replace";
 /** Quantize on input: recorded and captured notes snap to this grid ("off": as played). */
 export type MidiGrid = "off" | "1/4" | "1/8" | "1/8t" | "1/16" | "1/32";
 
-export type MidiSettings = { followSelection: boolean; recording: MidiRecordingMode; loopTakes: boolean; quantise: MidiGrid };
+export type MidiSettings = { followSelection: boolean; recording: MidiRecordingMode; loopTakes: boolean; quantise: MidiGrid; touch: MidiTouch; fixedVelocity: number };
+/** As played, loud with less force, soft for longer, or every note alike. */
+export type MidiTouch = "played" | "light" | "heavy" | "fixed";
 
 /** devices: the names of the keyboards that are on; keyboards: every keyboard or controller
     connected, on or off. */

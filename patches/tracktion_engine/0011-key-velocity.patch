@@ -1,0 +1,23 @@
+diff --git a/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp b/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp
+index 281ed12fff4..f36d5fbbd7a 100644
+--- a/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp
++++ b/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp
+@@ -396,8 +396,17 @@ bool PhysicalMidiInputDevice::tryToSendTimecode (const juce::MidiMessage& messag
+     return false;
+ }
+ 
+-void PhysicalMidiInputDevice::handleIncomingMidiMessage (const juce::MidiMessage& m, MPESourceID sourceID)
++/** Label: how hard a key was played (0..1) as the app wants it heard, or null for as it came. Called
++    on the MIDI thread for each note on, before anything else sees it. */
++std::atomic<float (*) (float)> physicalKeyVelocity { nullptr };
++
++void PhysicalMidiInputDevice::handleIncomingMidiMessage (const juce::MidiMessage& original, MPESourceID sourceID)
+ {
++    auto m = original;
++
++    if (auto velocity = physicalKeyVelocity.load(); velocity != nullptr && m.isNoteOn())
++        m.setVelocity (velocity (m.getFloatVelocity()));
++
+     if (minimumLengthMs > 0)
+     {
+         if (m.isNoteOn())

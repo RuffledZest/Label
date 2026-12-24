@@ -3,6 +3,7 @@
 // engineText.test.ts checks that every plain message in engine/daw is here.
 export const engine: Readonly<Record<string, string>> = {
   // ---- Songs, files and folders ----------------------------------------------------------------------
+  "Key touch is as played, lighter, heavier, or one velocity from 1 to 127.": "鍵盤のタッチは「弾いたまま」「軽め」「重め」、または1から127の固定ベロシティです。",
   "The current song has unsaved changes.": "今の曲には保存していない変更があります。",
   "This project has no location yet; use Save As.": "この曲はまだ保存先がありません。名前を付けて保存してください。",
   "This project was saved by a newer version of Label. Update the app to open it.": "この曲は新しいバージョンのLabelで保存されています。開くにはLabelを更新してください。",
