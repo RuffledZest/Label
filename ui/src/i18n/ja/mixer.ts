@@ -143,7 +143,7 @@ export const mixer: Readonly<Record<string, string>> = {
   "Loop end": "ループの終わり",
 
   // ---- Loudness
-  "Loudness isn't measured while 32 or more outputs are open. Choose an output pair in Audio settings.": "32以上の出力を開いている間、ラウドネスは測定されません。オーディオ設定で出力の組を選んでください。",
+  "Loudness isn't measured while 32 or more outputs are open. Choose an output pair in Settings.": "32以上の出力を開いている間、ラウドネスは測定されません。設定で出力の組を選んでください。",
   "Loudness of everything Label plays out (EBU R128), the click and monitored inputs included. Integrated: since playback started at the top; M: the last 0.4 s; S: the last 3 s; TP: true peak. Click to start again.":
     "Labelが出すすべての音のラウドネス (EBU R128) です。クリックとモニター中の入力も含みます。Integrated: 先頭から再生を始めてからの全体、M: 直近0.4秒、S: 直近3秒、TP: トゥルーピーク。クリックで測り直します。",
   "Loudness: integrated {integrated} LUFS, momentary {momentary}, short-term {shortTerm}, true peak {truePeak} dBTP. Reset":

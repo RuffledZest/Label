@@ -71,7 +71,7 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
   const asio = options?.driver === "ASIO";
 
   return (
-    <Dialog title={text("Audio Settings")} onCancel={onClose} actions={[{ label: text("Done"), kind: "primary", onClick: onClose }]}>
+    <Dialog title={text("Settings")} onCancel={onClose} actions={[{ label: text("Done"), kind: "primary", onClick: onClose }]}>
       {!options ? (
         <p className="settings-loading">{text("Reading audio devices…")}</p>
       ) : (

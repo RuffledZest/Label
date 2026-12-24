@@ -105,7 +105,11 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& id)
 juce::String nameOf (te::Plugin& plugin)
 {
     const auto labelName = plugin.state.getProperty ("labelName").toString();
-    return labelName.isNotEmpty() ? labelName : plugin.getName();
+    if (labelName.isNotEmpty())
+        return labelName;
+
+    // Tracktion calls it 4OSC, which says nothing to someone looking for the track's sound.
+    return dynamic_cast<te::FourOscPlugin*> (&plugin) != nullptr ? juce::String ("Synth") : plugin.getName();
 }
 
 juce::var describe (te::Plugin& plugin)

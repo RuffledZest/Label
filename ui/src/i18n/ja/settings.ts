@@ -1,6 +1,5 @@
 /** Settings (Audio, MIDI, Editing; the Shortcuts tab's texts are in shortcuts.ts). */
 export const settings: Readonly<Record<string, string>> = {
-  "Audio Settings": "オーディオ設定",
   "Settings": "設定",
   "Done": "完了",
   "None": "なし",

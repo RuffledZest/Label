@@ -1,4 +1,5 @@
 #include "daw/Automation.h"
+#include "daw/Effects.h"
 
 #include "daw/Channel.h"
 #include "daw/Folders.h"
@@ -109,8 +110,7 @@ namespace
             return "Send to " + (bus != nullptr ? bus->getName() : juce::String ("Bus " + juce::String (send->getBusNumber() + 1)));
         }
 
-        const auto labelName = plugin->state.getProperty ("labelName").toString();
-        return (labelName.isNotEmpty() ? labelName : plugin->getName()) + " " + juce::String::fromUTF8 ("\xc2\xb7") + " " + param.getParameterName();
+        return effects::nameOf (*plugin) + " " + juce::String::fromUTF8 ("\xc2\xb7") + " " + param.getParameterName();
     }
 }
 

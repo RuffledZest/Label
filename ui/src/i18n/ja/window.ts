@@ -18,7 +18,7 @@ export const window: Readonly<Record<string, string>> = {
   "Your changes will be lost if you don't save them.": "保存しないと、変更は失われます。",
 
   // ---- Status bar
-  "Audio Settings (Ctrl+,)": "オーディオ設定 (Ctrl+,)",
+  "Settings (Ctrl+,)": "設定 (Ctrl+,)",
   "No audio output": "オーディオ出力なし",
   "{device} · {rate} · {samples} samples · {ms} ms latency": "{device} · {rate} · {samples}サンプル · レイテンシー {ms} ms",
   "Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move":
@@ -54,7 +54,7 @@ export const window: Readonly<Record<string, string>> = {
   "Export…": "書き出し…",
   "Export MIDI…": "MIDIを書き出し…",
   "Song Credits…": "ソングのクレジット…",
-  "Audio Settings…": "オーディオ設定…",
+  "Settings…": "設定…",
   "Plugins…": "プラグイン…",
   "Keyboard Shortcuts…": "キーボードショートカット…",
   "About Label": "Labelについて",
