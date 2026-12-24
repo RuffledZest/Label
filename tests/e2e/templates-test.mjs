@@ -52,6 +52,22 @@ await shot(app, "demo");
 const levels = JSON.parse(await app.evaluate(`JSON.stringify([...document.querySelectorAll(".track-header")].length)`));
 await app.send({ type: "transport.stop" });
 check("…and its tracks are on the timeline", levels === 7, String(levels));
+
+// A new song opens at its start, wherever the last one was scrolled to: its first track's button shows.
+const place = (js) => app.evaluate(`(() => { const el = document.querySelector(".arrange"); ${js} })()`);
+// (Playing from bar 13, so the view follows the playhead there, and still playing when New is chosen.)
+await app.send({ type: "transport.seek", time: 32 });
+await app.send({ type: "transport.play" });
+await sleep(1000);
+const along = await place(`return el.scrollLeft;`);
+check("playing further on scrolls the demo song along", along > 500, String(along));
+await app.send({ type: "project.new", discardChanges: true });
+await sleep(800);
+check("a new song starts at bar 1", (await place(`return el.scrollLeft;`)) === 0);
+await app.send({ type: "track.add", kind: "instrument", preset: "drums" });
+await sleep(800);
+await shot(app, "after-demo");
+check("…and its first track shows Add a MIDI clip", await app.evaluate(`(() => { const r = document.querySelector(".lane-placeholder")?.getBoundingClientRect(); return !!r && r.left > 0 && r.left < innerWidth; })()`));
 await app.send({ type: "project.new", template: "instrumental", discardChanges: true });
 s = await state();
 

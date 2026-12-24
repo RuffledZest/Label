@@ -26,6 +26,8 @@
   pads and in the sampler too; the file itself isn't changed.
 - **Presets for every effect**: the Presets menu of Label's own effects starts with some for common
   jobs: an even vocal, punchy drums, a hall on a bus, dub echoes, a phone line, notes that repeat.
+- Fixed: a new or opened song kept the last one's scroll position, so its first clips could be out of
+  sight.
 - **Controls of Label's own**: the mixer has rotary knobs for trim and pan and proper faders with a
   dB scale, sliders fill in the track's colour (from the middle for pan and tuning), and lists open
   in the same style as the menus.
