@@ -316,6 +316,10 @@ TEST_CASE ("plugin crash isolation: a plugin runs in its own helper, and a crash
         CHECK (audio.getMagnitude (0, (int) (0.01 * rate)) > 0.1f); // starts on time, not a block late
     }
 
+    // The helper says how much of a block's time the plugin takes (the status bar's list).
+    CHECK (isolated->load() > 0.0f);
+    CHECK (isolated->load() < 1.0f);
+
     SUBCASE ("the crash is reported, the plugin goes silent, and Label carries on")
     {
         isolation::IsolatedPlugin* crashed = nullptr;
@@ -324,6 +328,7 @@ TEST_CASE ("plugin crash isolation: a plugin runs in its own helper, and a crash
         REQUIRE (waitFor ([&] { return crashed != nullptr; }, 15000));
         CHECK (crashed == isolated);
         CHECK (isolated->hasCrashed());
+        CHECK (isolated->load() == 0.0f);
 
         // The helper left a note saying why, in the tests' own folder (LABEL_CRASH_FOLDER), not
         // the user's.

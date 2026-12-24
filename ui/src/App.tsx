@@ -346,7 +346,7 @@ export function App() {
           {describeAudio(audio)}
         </button>
         <MidiActivity onOpen={openMidiSettings} />
-        <EngineLoad onOpen={openAudioSettings} />
+        <EngineLoad onSettings={openAudioSettings} onTrack={chooseTrack} />
         <span className="status-spacer" />
         {missingAudio(project) > 0 && (
           <button type="button" className="status-shortcuts status-missing" onClick={() => setMissingOpen(true)}>

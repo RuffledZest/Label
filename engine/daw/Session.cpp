@@ -2594,6 +2594,38 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                             { "lateHelpers", lateHelpers } }));
     }
 
+    // What each instrument and effect that is on costs (the status bar's audio load, opened): its
+    // share of the time a block has, as Tracktion measures it, and the delay it adds.
+    if (type == "audio.plugins")
+    {
+        juce::Array<juce::var> list;
+        for (auto* p : te::getAllPlugins (edit, false))
+        {
+            // Not Label's own workings: faders, meters, sends, a folder's level, a vocal track's voice.
+            if (! p->isEnabled() || ! p->shouldMeasureCpuUsage() || p->isFrozen()
+                || dynamic_cast<te::AuxSendPlugin*> (p) != nullptr || dynamic_cast<te::AuxReturnPlugin*> (p) != nullptr
+                || dynamic_cast<te::VCAPlugin*> (p) != nullptr)
+                continue;
+
+            auto* track = p->getOwnerTrack();
+            if (auto* audio = dynamic_cast<te::AudioTrack*> (track); audio != nullptr && vocals::pluginOf (*audio) == p)
+                continue;
+
+            // One in a helper: Tracktion sees only the hand-over, so the helper's own figure too.
+            auto load = p->getCpuUsage();
+            if (auto* external = dynamic_cast<te::ExternalPlugin*> (p))
+                if (auto* isolated = dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()))
+                    load += isolated->load();
+
+            list.add (object ({ { "id", p->itemID.toString() }, { "name", effects::nameOf (*p) },
+                                { "trackId", track != nullptr ? juce::var (track->itemID.toString()) : juce::var() },
+                                { "track", track != nullptr ? track->getName() : juce::String() },
+                                { "load", load },
+                                { "latencyMs", p->getLatencySeconds() * 1000.0 } }));
+        }
+        return reply (ok ({ { "plugins", list } }));
+    }
+
     if (type == "transport.toggle")
     {
         if (transport.isPlaying())

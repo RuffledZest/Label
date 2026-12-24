@@ -598,6 +598,12 @@ void IsolatedPlugin::adopt (const juce::ValueTree& info)
     };
 }
 
+float IsolatedPlugin::load() const noexcept
+{
+    auto* h = forAudio.load();
+    return h == nullptr || h->hasDied() ? 0.0f : h->sharedBlock().load.load (std::memory_order_relaxed);
+}
+
 bool IsolatedPlugin::hasCrashed() const noexcept
 {
     auto* h = forAudio.load();

@@ -27,7 +27,7 @@ namespace label::isolation
 {
 
 constexpr juce::uint32 magic = 0x4c61624c;  // "LabL"
-constexpr int version = 5;  // 2: MIDI out; 3: setOffline; 4: parameter changes per block; 5: settings changed
+constexpr int version = 6;  // 2: MIDI out; 3: setOffline; 4: parameter changes per block; 5: settings changed; 6: load
 
 constexpr int maxChannels = 16;
 constexpr int ringSamples = 1 << 15;         // per channel; far more than one block behind needs
@@ -143,6 +143,7 @@ struct Shared
     std::atomic<std::uint32_t> displayChanges { 0 };            // plugin said its programs/names changed
     std::atomic<std::uint32_t> settingsChanges { 0 };           // plugin said settings that aren't parameters changed
     std::atomic<std::int64_t> midiOutWritten { 0 };             // events in midiOut so far (before `processed` moves)
+    std::atomic<float> load { 0 };                              // the plugin's time per block over how long a block lasts, smoothed
 
     Block blocks[blockRing];
     MidiEvent midi[midiRing];

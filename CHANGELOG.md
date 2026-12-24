@@ -13,6 +13,8 @@
 - **Editors that fit a small window**: with the browser and the assistant open, the piano roll's,
   Vocal Editor's and mixer's buttons no longer run off the window. What doesn't fit moves into a
   **More** menu (…), the master strip stays in sight, and the mixer shows its faders at any size.
+- **See what slows a song down**: click the audio load in the status bar for each instrument's and effect's
+  share of the time, and the latency it adds. Click one to select its track.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
 - Fixed a crash: opening another song, or closing Label, while a song was being exported.

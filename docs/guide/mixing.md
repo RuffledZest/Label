@@ -111,8 +111,10 @@ clears the selection. While recording automation, only the fader you drag moves.
 ## When the sound breaks up
 
 The percentage in the status bar is how much of its time Label needs to make the sound. Near 100% the
-sound breaks up, and the gaps since you pressed play are counted beside it. Click it for a larger
-buffer size, or freeze a track (below).
+sound breaks up, and the gaps since you pressed play are counted beside it. Click it to see which
+instruments and effects use the most, and the latency each adds; click one to select its track. Then
+freeze that track (below), or choose a larger buffer size with **Audio Settings…** there. A plugin in its own process works
+beside Label, so the rows can add up to more than the percentage in the status bar.
 
 ## Open the song in another program
 
