@@ -1,4 +1,4 @@
-/* The arpeggiator's controls (ArpPanel), with the synth panel's knobs and choices. */
+/* The arpeggiator's controls (ArpPanel; Chords shares them), with the synth panel's knobs and choices. */
 .arp {
   display: grid;
   gap: 0.75rem;

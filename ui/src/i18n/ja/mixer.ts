@@ -238,6 +238,24 @@ export const mixer: Readonly<Record<string, string>> = {
   "1/16 triplet": "16分3連",
   "1/32": "32分",
 
+  // ---- The Chords effect
+  "Shape": "形",
+  "Root at the bottom": "ルートを一番下に",
+  "First inversion": "第1転回形",
+  "Second inversion": "第2転回形",
+  "Close together": "近い音でつなぐ",
+  "Close together keeps the notes near each other from one chord to the next": "「近い音でつなぐ」は、次のコードへ移るときの音の動きを小さくします",
+  "Song's key": "曲のキー",
+  "The song's key: its chords follow it": "曲のキー: コードはこのキーに合わせます",
+  "The song has no key yet, so these are C major's chords.": "曲のキーがまだないため、Cメジャーのコードになります。",
+  "Strum": "ストラム",
+  "Bass note": "ベース音",
+  "Plays the note you press an octave lower as well": "弾いた音の1オクターブ下も鳴らします",
+  "One finger, with a bass note": "指1本で、ベース音つき",
+  "Soft sevenths": "柔らかい7th",
+  "Strummed": "ストラム風",
+  "Power chords": "パワーコード",
+
   // ---- Label's own effects
   "Threshold": "スレッショルド",
   "Ratio": "レシオ",

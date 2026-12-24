@@ -178,6 +178,21 @@ await click(one('.arp-orders button[aria-label="Up and down"]'));
 check("its order can be chosen", await waitFor(async () => (await arpParam("order")) === 2), `${await arpParam("order")}`);
 const refused = await app.send({ type: "plugin.add", target: "master", effect: "arpeggiator" });
 check("the master has no notes for one", !refused.ok && refused.error.includes("instrument track"), refused.error);
+// Chords go before it: one finger, then its notes in turn.
+await click(one(".effects-add .insert-add"));
+await waitFor(() => app.evaluate(`!!${one("[role=menuitem]")}`));
+await click(`[...document.querySelectorAll("[role=menuitem]")].find((e) => e.textContent === "Chords")`);
+check("+ Effect puts Chords before the arpeggiator", await waitFor(async () => (await cards()) === `Chords,Arpeggiator,${instrument},Compressor`), await cards());
+check("a song without a key says which chords these are", (await app.evaluate(`${one(".chords-key p")}?.textContent`))?.includes("C major"));
+await app.send({ type: "song.setKey", root: 9, scale: "Minor" });
+check("…and with one shows it", await waitFor(() => app.evaluate(`${one(".chords-key select")}.value === "9" && !${one(".chords-key p")}`)));
+await app.evaluate(`(() => { const s = ${one(".chords > label select")}; s.value = "1"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+const chordsPlugin = async () => (await state()).tracks.flatMap((x) => x.plugins).find((p) => p.type === "labelChords");
+check("its chord can be chosen", await waitFor(async () => (await chordsPlugin()).params.find((p) => p.id === "chord").text === "Seventh in key"));
+await shot(app, "chords");
+await app.send({ type: "song.setKey", scale: "Chromatic" });
+await app.send({ type: "plugin.remove", id: (await chordsPlugin()).id });
+await waitFor(async () => (await cards()) === `Arpeggiator,${instrument},Compressor`);
 await app.send({ type: "plugin.remove", id: (await synth()).id });
 await waitFor(async () => (await cards()) === `${instrument},Compressor`);
 

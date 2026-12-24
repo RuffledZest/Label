@@ -29,6 +29,7 @@ import { Menu, type MenuItem } from "../components/Menu";
 import { useFit } from "../components/useFit";
 import { MoreMenu } from "../components/MoreMenu";
 import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quantizeNotes, splitNotes, type Edited, type NoteClip } from "./noteEdits";
+import { chordName } from "./chordNames";
 import { CHORDS, chop, chordPitches, humanize, legato, makeChords, reverse, strum, type Chord } from "./noteTools";
 import { cellAt, cellOf, cellStart, changeLoudness, clearSteps, fillRow, fillSteps, hitsIn, repeatSteps, shiftRow, STEP_SIZES, stepBeats, type StepSize } from "./steps";
 import { ghostNotes, ghostPath } from "./ghosts";
@@ -147,22 +148,6 @@ let othersChoice = false;
 /** The chord a click writes (null: one note), kept while Label runs. */
 let chordChoice: string | null = null;
 
-const chordName = (id: string) =>
-  ({
-    key: t("Triad in key"),
-    key7: t("Seventh in key"),
-    major: t("Major"),
-    minor: t("Minor"),
-    major7: t("Major 7th"),
-    minor7: t("Minor 7th"),
-    dominant7: t("Dominant 7th"),
-    sus2: t("Suspended 2nd"),
-    sus4: t("Suspended 4th"),
-    diminished: t("Diminished"),
-    augmented: t("Augmented"),
-    fifth: t("Fifth"),
-    octave: t("Octave"),
-  })[id] ?? id;
 const STRENGTHS = [1, 0.75, 0.5, 0.25];
 const SWINGS = [0, 0.25, 0.5, 0.75, 1];
 const percent = (x: number) => `${Math.round(x * 100)}%`;

@@ -13,7 +13,8 @@ Space. It's a minute of music made with Label's own sounds, to look into and cha
   sounds, and bring in UST, USTX and MIDI files.
 - [Recording and takes](recording.md): record audio and MIDI, loop and punch, and build the best
   version from your takes.
-- [The synth and the arpeggiator](synth.md): build a sound, and play chords as arpeggios.
+- [The synth, chords and the arpeggiator](synth.md): build a sound, play chords with one finger, and
+  turn them into arpeggios.
 - [Drums](drums.md): add a drum kit, and which note plays which drum.
 - [The sampler](sampler.md): play any recording from the keyboard.
 - [Arranging](arranging.md): markers and sections, track order and folders, templates, and

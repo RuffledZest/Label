@@ -99,7 +99,7 @@ const map = [
   [/engine\/daw\/Recording|ui\/src\/arrange\/LiveTake/, ["record-test", "takes-test"]],
   [/engine\/daw\/Automation|ui\/src\/automation/, ["automation-test", "folders-test"]],
   [/ui\/src\/effects\/panels|engine\/dsp\/(Compressor|Delay|Filter|GainReduction)/, ["effects-panel-test", "mixer-test"]],
-  [/engine\/dsp\/Arpeggiator|ui\/src\/arp/, ["effects-panel-test"]],
+  [/engine\/dsp\/(Arpeggiator|Chords)|ui\/src\/(arp|chords)/, ["effects-panel-test"]],
   [/engine\/daw\/SynthSound|ui\/src\/synth/, ["effects-panel-test", "sounds-test"]],
   [/engine\/daw\/(Sends|Effects|Sidechain)|engine\/dsp\/(Dynamics|Modulation)|ui\/src\/(mixer|effects)/, ["mixer-test", "sends-test", "effects-panel-test"]],
   [/engine\/daw\/Instruments|engine\/dsp/, ["sounds-test", "m2-beat-test"]],
