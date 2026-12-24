@@ -7,6 +7,7 @@ import { allTexts, textsIn } from "./i18nTexts.ts";
 
 const { pieces, setLanguage, t } = await import("../../ui/src/i18n/i18n.ts");
 const { ja } = await import("../../ui/src/i18n/ja/index.ts");
+const { dawProjectLeftOut } = await import("../../ui/src/state/dawProject.ts");
 const { isComposing } = await import("../../ui/src/i18n/composing.ts");
 const { window: windowTexts } = await import("../../ui/src/i18n/ja/window.ts");
 const { editors } = await import("../../ui/src/i18n/ja/editors.ts");
@@ -46,6 +47,7 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   // The engine's own templates (engine/daw/Templates.cpp) and the automation modes.
   "Song", "A vocal with keys, bass and a pad", "Vocal only", "One vocal track", "Instrumental", "Keys, bass, lead and pad",
   "Read", "Touch", "Latch", "Write", "Plays the curves", "Writes while you hold a control during playback", "Writes from the first touch until playback stops", "Writes from the start of playback (then Latch)",
+  ...Object.values(dawProjectLeftOut),
   "Linear", "Convex (fast)", "Concave (slow)", "S-curve",
   "Quieter", "Louder", "Younger", "Deeper", "Soft", "Pressed", "Clean", "Breathy",
   ...MAIN_LANES.map((l) => l.name), ...Object.values(NAMED),

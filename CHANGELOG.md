@@ -329,6 +329,10 @@
 - **File → Export MIDI…**: the song's instrument and vocal notes as a MIDI file, with the tempo
   changes, the time signature, track names and the vocal lyrics, for other DAWs, notation programs
   and singing tools.
+- **File → Export DAWproject…**: the song as a .dawproject file, the open format Bitwig Studio, Cubase
+  and Studio One read: tracks, folders, buses and sends, notes, audio clips, automation, markers and
+  tempo. Instruments and effects don't go along, and vocal tracks go as notes; Label says so when a
+  song has any.
 - **File → Song Credits**: every voice the song sings with, from the voices' own credits files, to
   copy or save next to a release.
 

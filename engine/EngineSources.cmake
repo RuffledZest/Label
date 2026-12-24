@@ -27,6 +27,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Exporter.cpp
     daw/FilePreview.cpp
     daw/FlacTags.cpp
+    daw/DawProject.cpp
     daw/Folders.cpp
     daw/Freeze.cpp
     daw/Instruments.cpp
@@ -43,6 +44,7 @@ set(LABEL_ENGINE_SOURCES
     daw/PluginLibrary.cpp
     daw/Presets.cpp
     daw/Project.cpp
+    daw/StoredZip.cpp
     daw/ProjectFormat.cpp
     daw/Recording.cpp
     daw/Recovery.cpp

@@ -30,6 +30,7 @@
 #include "daw/TrackOrder.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
+#include "daw/DawProject.h"
 #include "daw/DrumFiles.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
@@ -320,6 +321,7 @@ Session::~Session()
     tempoThread.removeAllJobs (true, -1);
     transientThread.removeAllJobs (true, -1);
     pitchThread.removeAllJobs (true, -1);
+    dawProjectThread.removeAllJobs (true, -1);
     ++*listGeneration;                         // a listing stops at its next entry
     browserThread.removeAllJobs (true, -1);
     stopTimer();
@@ -2393,6 +2395,30 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return reply (fail ("The song was closed."));
             const auto result = midiexport::write (project->getEdit(), target);
             reply (result.wasOk() ? ok ({ { "path", target.getFullPathName() } }) : fail (result.getErrorMessage()));
+        });
+        return;
+    }
+
+    // The song for another DAW (daw/DawProject.h), the same way.
+    if (type == "project.exportDawProject")
+    {
+        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
+            return exportDawProject (juce::File (c["path"].toString()), reply);
+
+        const auto folder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
+        chooser = std::make_unique<juce::FileChooser> ("Export DAWproject", folder.getChildFile (project->getName() + ".dawproject"), "*.dawproject");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, reply] (const juce::FileChooser& fc)
+        {
+            auto target = fc.getResult();
+            if (target == juce::File())
+                return reply (ok ({ { "cancelled", true } }));
+            if (! target.hasFileExtension ("dawproject"))
+                target = target.withFileExtension ("dawproject");
+            if (project == nullptr)
+                return reply (fail ("The song was closed."));
+            exportDawProject (target, reply);
         });
         return;
     }
@@ -7826,6 +7852,44 @@ Session::PitchCopy Session::pitchState (const te::WaveAudioClip& clip) const
         return PitchCopy::playing;
     const auto copy = pitchedits::copyFor (pitchedits::originalOf (clip), pitchedits::editsOf (clip), project->getBundle());
     return failedPitchCopies.count (copy.getFullPathName()) > 0 ? PitchCopy::failed : PitchCopy::making;
+}
+
+void Session::exportDawProject (const juce::File& file, Reply reply)
+{
+    if (dawProjectThread.getNumJobs() > 0)
+        return reply (fail ("A DAWproject file is still being written. Try again once it's done."));
+    if (! pitchCopiesReady())
+        return reply (fail ("Pitch corrections are still being made. Try again in a moment."));
+
+    juce::String why;
+    auto song = dawproject::read (project->getEdit(), why);
+    if (! song.has_value())
+        return reply (fail (why));
+
+    juce::int64 bytes = 0;
+    for (const auto& media : song->media)
+        bytes += media.source.getSize();
+    if (bytes > 100 * 1024 * 1024)
+        emit ("app.notice", object ({ { "message", "Writing " + file.getFileName() + "..." } }));
+
+    // Its own copy of the path for the thread (JUCE writes into a shared path's memory).
+    const auto path = file.getFullPathName();
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+    dawProjectThread.addJob ([alive = alive, stop = stopDetecting, song = std::move (*song), reply, path, &formats,
+                              target = juce::File (juce::String::fromUTF8 (path.toRawUTF8()))]
+    {
+        const auto result = dawproject::write (song, target, formats, [stop] { return stop->load(); });
+
+        juce::MessageManager::callAsync ([alive, reply, path, result, leftOut = song.leftOut]
+        {
+            if (! *alive)
+                return;
+            juce::Array<juce::var> left;
+            for (const auto& what : leftOut)
+                left.add (what);
+            reply (result.wasOk() ? ok ({ { "path", path }, { "leftOut", left } }) : fail (result.getErrorMessage()));
+        });
+    });
 }
 
 bool Session::pitchCopiesReady()

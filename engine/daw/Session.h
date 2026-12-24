@@ -159,6 +159,10 @@ private:
         (slower: a few seconds a minute of audio); `done` gets null when the file couldn't be read
         or the song changed first. */
     void findPitch (const juce::File&, std::function<void (const audiopitch::Analysis*)> done);
+    /** Writes the song as a DAWproject file (daw/DawProject) on a thread of its own: it copies the
+        song's audio. Quitting stops it (nothing is left half-written). */
+    void exportDawProject (const juce::File& target, Reply);
+    juce::ThreadPool dawProjectThread { juce::ThreadPoolOptions().withThreadName ("Label DAWproject").withNumberOfThreads (1) };
     juce::ThreadPool pitchThread { juce::ThreadPoolOptions().withThreadName ("Label pitch").withNumberOfThreads (1) };
     std::map<juce::String, audiopitch::Analysis> foundPitches;
     std::map<juce::String, std::vector<std::function<void (const audiopitch::Analysis*)>>> findingPitches;

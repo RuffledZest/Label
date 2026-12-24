@@ -2,6 +2,7 @@ import { useMemo, useRef } from "react";
 import { send } from "../bridge/client";
 import type { Command, ProjectState } from "../bridge/protocol";
 import { transport } from "./transport";
+import { dawProjectNotice } from "./dawProject";
 import { tapTempo } from "./tapTempo";
 import { tempoSegments } from "../arrange/time";
 import { addMarkerAtPlayhead } from "../arrange/MarkerLane";
@@ -86,6 +87,11 @@ export function useActions(deps: Deps) {
       exportMidi: async () => {
         const reply = await send({ type: "project.exportMidi" });
         if (reply.ok && reply.path) d().report({ ok: true, warnings: [`Saved ${reply.path}`] });
+        else d().report(reply);
+      },
+      exportDawProject: async () => {
+        const reply = await send({ type: "project.exportDawProject" });
+        if (reply.ok && reply.path) d().report({ ok: true, warnings: dawProjectNotice(reply.path, reply.leftOut ?? []) });
         else d().report(reply);
       },
       musicalTyping: () => d().toggleMusicalTyping(),
