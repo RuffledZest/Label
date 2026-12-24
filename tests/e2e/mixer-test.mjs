@@ -39,16 +39,17 @@ let s = await state();
 check("+ Effect adds an EQ to the track", s.tracks[0].plugins.some((p) => p.name === "EQ"), s.tracks[0].plugins.map((p) => p.name).join(","));
 const eq = s.tracks[0].plugins.find((p) => p.name === "EQ");
 
-// Edit it: click the insert, drag the first slider (start/update/end), then undo once.
+// Edit it: click the insert, turn the first knob (start/update/end), then undo once.
 await click(await box(`[...document.querySelectorAll(".insert-name")].find(e => e.textContent === "EQ")`));
 check("clicking an effect opens its editor", (await app.evaluate(`document.querySelector("dialog[open] h2")?.textContent`)) === "EQ");
 const before = eq.params[0].value;
-const slider = await box(`document.querySelector("dialog[open] .effect-param input")`);
-const y = slider.top + slider.height / 2;
-await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x: slider.left + 4, y, button: "left", buttons: 1, clickCount: 1 });
+await click(await box(`document.querySelector("dialog[open] .eq-bands button")`)); // the low shelf: its frequency is the EQ's first parameter
+const eqDial = await box(`document.querySelector("dialog[open] .own-knob .knob-dial")`);
+const x = eqDial.left + eqDial.width / 2, y = eqDial.top + eqDial.height / 2;
+await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
 for (let i = 1; i <= 5; i++)
-  await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: slider.left + 4 + (slider.width * 0.8 * i) / 5, y, button: "left", buttons: 1 });
-await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: slider.left + slider.width * 0.8, y, button: "left", buttons: 0, clickCount: 1 });
+  await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: y - 10 * i, button: "left", buttons: 1 });
+await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y: y - 50, button: "left", buttons: 0, clickCount: 1 });
 await sleep(400);
 s = await state();
 const after = s.tracks[0].plugins.find((p) => p.id === eq.id).params[0].value;

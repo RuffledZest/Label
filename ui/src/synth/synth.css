@@ -323,7 +323,7 @@
   max-width: none;
 }
 
-/* As tall as its envelopes and knobs need (styles.css has the other cards' height). */
-.shell[data-effects="true"]:has(.effects-panel .synth) {
+/* As tall as its envelopes and knobs need, or an effect's drawing (styles.css has the other cards' height). */
+.shell[data-effects="true"]:has(.effects-panel :is(.synth, .own-curve)) {
   grid-template-rows: auto minmax(120px, 1fr) minmax(200px, var(--effects-size, clamp(260px, 46vh, 346px))) auto;
 }

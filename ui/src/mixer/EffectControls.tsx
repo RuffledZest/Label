@@ -5,6 +5,7 @@ import { t } from "../i18n/i18n";
 import type { Gesture, PluginState, TrackState } from "../bridge/protocol";
 import { DrumPads } from "../drums/DrumPads";
 import { useMidiControl } from "./midiControl";
+import { EffectPanel, hasPanel } from "../effects/panels/EffectPanel";
 import { ArpPanel } from "../arp/ArpPanel";
 import { SynthPanel } from "../synth/SynthPanel";
 import { SamplerPanel } from "../sampler/SamplerPanel";
@@ -12,7 +13,7 @@ import { fromSlider, toSlider } from "./skew";
 
 /**
  * Any effect's controls: its sidechain key, if it has one, and one slider per parameter, so
- * built-in effects work without panels of their own. A drag is one undo step.
+ * an instrument or effect works without a panel of its own. A drag is one undo step.
  */
 export function EffectControls({ plugin, tracks, onNotice }: {
   plugin: PluginState;
@@ -58,7 +59,8 @@ export function EffectControls({ plugin, tracks, onNotice }: {
         </label>
       )}
       {plugin.pads && <h3 className="drum-kit-title">{t("Whole kit")}</h3>}
-      <div className="effect-params" data-bypassed={!plugin.enabled}>
+      {hasPanel(plugin) && <EffectPanel plugin={plugin} />}
+      {!hasPanel(plugin) && <div className="effect-params" data-bypassed={!plugin.enabled}>
         {plugin.params.map((p) => {
           const value = local[p.id] ?? p.value;
           return (
@@ -81,7 +83,7 @@ export function EffectControls({ plugin, tracks, onNotice }: {
             </label>
           );
         })}
-      </div>
+      </div>}
     </>
   );
 }

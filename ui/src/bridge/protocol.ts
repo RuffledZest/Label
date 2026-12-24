@@ -359,6 +359,8 @@ export type Command =
   /** A/B compare: the first switch makes B a copy of A, then each swaps them (one undo step each). */
   | { type: "plugin.compare"; id: Id }
   | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
+  /** Several parameters as one undo step: a point of the EQ's curve is a frequency and a gain. */
+  | { type: "plugin.setParams"; id: Id; values: { param: string; value: number }[]; gesture?: Gesture }
   /** The sounds of the pads that have none of their own: a kit's id, "" for the standard one. */
   | { type: "plugin.setKit"; id: Id; kit: string }
   /** Changes how one of the drum sampler's pads plays (what is named; the rest stays), or its name. */

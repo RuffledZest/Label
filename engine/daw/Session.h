@@ -286,6 +286,9 @@ private:
     te::AutomatableParameter* faderFor (const juce::var& id) const;
     /** mixer.moveFaders: the dragged fader goes where it's dragged, the others by as many dB. */
     juce::var moveFaders (const juce::var& command);
+    /** { values: [{ param, value }], gesture }: several of a plugin's parameters as one undo step
+        (a point of the EQ's curve has two). */
+    juce::var setParameters (te::Plugin&, const juce::var& command, const juce::String& undoName);
 
     /** An effect's whole settings changed in one undoable step: a preset loaded, or A/B switched. */
     struct SettingsChange;

@@ -1,0 +1,61 @@
+// The knobs of Label's own effects: which parameters, what they are called here, how they read and
+// where a double-click takes them. An effect that isn't here has one slider for each parameter.
+import { db, gainDb, hz, ms, plain, ratio, ratios, reversed, type Scale, semitones, share, signedShare, slowHz } from "./scales.ts";
+
+export type KnobSpec = { id: string; name: string; format: (value: number) => string; normal: number; scale: Scale };
+
+const knob = (id: string, name: string, format: (value: number) => string, normal: number, scale: Scale = plain): KnobSpec => ({ id, name, format, normal, scale });
+
+export const KNOBS: Record<string, KnobSpec[]> = {
+  compressor: [
+    knob("threshold", "Threshold", gainDb, 10 ** (-6 / 20), ratios),
+    knob("ratio", "Ratio", ratio, 0.5, reversed),
+    knob("attack", "Attack", ms, 100, ratios),
+    knob("release", "Release", ms, 100, ratios),
+    knob("output gain", "Output", db, 0),
+    knob("input gain", "Key gain", db, 0),
+  ],
+  labelLimiter: [knob("ceiling", "Ceiling", db, -1), knob("release", "Release", ms, 120, ratios)],
+  labelGate: [
+    knob("threshold", "Threshold", db, -40),
+    knob("range", "Range", db, -80),
+    knob("attack", "Attack", ms, 1),
+    knob("hold", "Hold", ms, 50),
+    knob("release", "Release", ms, 100),
+  ],
+  labelDeEsser: [knob("frequency", "Frequency", hz, 6000), knob("threshold", "Threshold", db, -24), knob("range", "Range", db, -12)],
+  labelSaturation: [knob("drive", "Drive", db, 6), knob("output", "Output", db, 0)],
+  labelChorus: [
+    knob("rate", "Rate", slowHz, 0.8),
+    knob("depth", "Depth", share, 0.3),
+    knob("delay", "Delay", ms, 7),
+    knob("feedback", "Feedback", signedShare, 0),
+    knob("mix", "Mix", share, 0.5),
+  ],
+  labelPhaser: [
+    knob("rate", "Rate", slowHz, 0.5),
+    knob("depth", "Depth", share, 0.6),
+    knob("centre", "Centre", hz, 1000),
+    knob("feedback", "Feedback", signedShare, 0.4),
+    knob("mix", "Mix", share, 0.5),
+  ],
+  reverb: [
+    knob("room size", "Size", share, 0.3),
+    knob("damping", "Damping", share, 0.5),
+    knob("width", "Width", share, 1),
+    // Its levels are three times and twice these numbers (Tracktion's reverb).
+    knob("wet level", "Wet", (v) => gainDb(v * 3), 1 / 3),
+    knob("dry level", "Dry", (v) => gainDb(v * 2), 0.5),
+  ],
+  delay: [knob("feedback", "Feedback", (v) => (v <= -29.9 ? "−∞" : db(v)), -6), knob("mix proportion", "Mix", share, 0.3)],
+  lowpass: [knob("frequency", "Cutoff", hz, 4000, ratios)],
+  pitchShifter: [knob("semitones up", "Pitch", semitones, 0)],
+};
+
+/** The EQ's bands: what each does to the sound, and its parameters. */
+export const EQ_BANDS = [
+  { id: "low", name: "Low shelf", kind: "low", params: ["Low-pass freq", "Low-pass gain", "Low-pass Q"], normal: [80, 0, 0.5] },
+  { id: "mid1", name: "Band 1", kind: "peak", params: ["Mid freq 1", "Mid gain 1", "Mid Q 1"], normal: [3000, 0, 0.5] },
+  { id: "mid2", name: "Band 2", kind: "peak", params: ["Mid freq 2", "Mid gain 2", "Mid Q 2"], normal: [5000, 0, 0.5] },
+  { id: "high", name: "High shelf", kind: "high", params: ["High-pass freq", "High-pass gain", "High-pass Q"], normal: [17000, 0, 0.5] },
+] as const;

@@ -1,0 +1,59 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { type Band, bandDb, compressedDb, EQ, eqFreq, eqGain, eqPath, eqX, eqY, levelPath } from "../../ui/src/effects/panels/curves.ts";
+import { KNOBS } from "../../ui/src/effects/panels/knobs.ts";
+import { db, gainDb, hz, ms, plain, ratio, ratios, reversed, signedShare } from "../../ui/src/effects/panels/scales.ts";
+
+const near = (a: number, b: number, by = 0.05) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
+const band = (kind: Band["kind"], freq: number, gain: number, q = 0.7): Band => ({ kind, freq, gain, q });
+
+test("an EQ band does to each frequency what its filter does", () => {
+  near(bandDb(band("peak", 1000, 6), 1000, 48000), 6);
+  near(bandDb(band("peak", 1000, -12, 4), 1000, 48000), -12);
+  near(bandDb(band("peak", 1000, 6, 4), 60, 48000), 0, 0.1);
+  // A shelf: all of its gain on its side, half at its frequency, none on the other side.
+  near(bandDb(band("low", 200, 8), 20, 48000), 8, 0.1);
+  near(bandDb(band("low", 200, 8), 200, 48000), 4, 0.1);
+  near(bandDb(band("low", 200, 8), 10000, 48000), 0, 0.1);
+  near(bandDb(band("high", 5000, -10), 20000, 48000), -10, 0.3);
+  near(bandDb(band("high", 5000, -10), 5000, 48000), -5, 0.1);
+  near(bandDb(band("high", 5000, -10), 50, 48000), 0, 0.1);
+  assert.equal(bandDb(band("peak", 1000, 0), 1000, 48000), 0);
+});
+
+test("the EQ's drawing: places and values are each other's inverse, and every curve can be drawn", () => {
+  for (const f of [20, 440, 20000]) near(eqFreq(eqX(f)), f, 0.01);
+  for (const g of [-20, 0, 7.5, 20]) near(eqGain(eqY(g)), g, 1e-9);
+  near(eqX(20000), EQ.width, 1e-9);
+  const path = eqPath([band("low", 20, 20, 0.1), band("high", 20000, 20, 4), band("peak", 20000, -20, 4)], 44100);
+  assert.ok(!/NaN|Infinity/.test(path));
+});
+
+test("the compressor leaves levels under its threshold alone and turns those above down", () => {
+  const threshold = 10 ** (-12 / 20);
+  near(compressedDb(-30, threshold, 0.5, 0), -30, 1e-9);
+  near(compressedDb(-30, threshold, 0.5, 6), -24, 1e-9);
+  assert.ok(compressedDb(0, threshold, 0.5, 0) < -3);
+  near(compressedDb(0, threshold, 0, 0), -12, 1e-9); // infinity to one
+  assert.ok(!levelPath(1, 0, 24).includes("NaN"));
+});
+
+test("a knob's place and its value are each other's inverse, and the ends are the limits", () => {
+  const range = (min: number, max: number, skew?: number) => ({ id: "", name: "", text: "", value: min, min, max, skew });
+  for (const [scale, p] of [[plain, range(-10, 24)], [plain, range(0.1, 50, 0.5)], [ratios, range(20, 20000)], [reversed, range(0, 0.95)]] as const) {
+    for (const at of [0, 0.3, 1]) near(scale.at(p, scale.value(p, at)), at, 1e-9);
+    for (const v of [scale.value(p, 0), scale.value(p, 1)]) assert.ok(v >= p.min && v <= p.max);
+  }
+  near(ratios.value(range(20, 20000), 1 / 3), 200, 1e-6); // a decade for each third of the turn
+  assert.ok(reversed.value(range(0, 0.95), 1) < reversed.value(range(0, 0.95), 0)); // up is more compression
+});
+
+test("values read in their units", () => {
+  assert.deepEqual([0, -6, 3.25].map(db), ["0.0 dB", "−6.0 dB", "+3.3 dB"]);
+  assert.deepEqual([db(-0.02), gainDb(1), gainDb(0)], ["0.0 dB", "0.0 dB", "−∞"]);
+  assert.deepEqual([80, 1500, 17000].map(hz), ["80 Hz", "1.50 kHz", "17.0 kHz"]);
+  assert.deepEqual([0.5, 120, 1000].map(ms), ["0.5 ms", "120 ms", "1.00 s"]);
+  assert.deepEqual([0.5, 0.05, 0].map(ratio), ["2.0 : 1", "20 : 1", "∞ : 1"]);
+  assert.deepEqual([0, 0.4, -0.95].map(signedShare), ["0%", "+40%", "−95%".replace("−", "-")]);
+  for (const knobs of Object.values(KNOBS)) for (const k of knobs) assert.ok(k.format(k.normal).length <= 9, `${k.id}: ${k.format(k.normal)}`);
+});

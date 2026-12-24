@@ -23,6 +23,7 @@ const { DRIVERS, systemWords } = await import("../../ui/src/settings/system.ts")
 const { dialogs } = await import("../../ui/src/i18n/ja/dialogs.ts");
 const { TARGETS } = await import("../../ui/src/settings/loudness.ts");
 const synth = await import("../../ui/src/synth/choices.ts");
+const { KNOBS, EQ_BANDS } = await import("../../ui/src/effects/panels/knobs.ts");
 const arp = await import("../../ui/src/arp/choices.ts");
 const { TRACK_COLOURS } = await import("../../ui/src/arrange/trackOrder.ts");
 
@@ -38,6 +39,7 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...(["windows", "mac", "linux"] as const).flatMap((d) => Object.values(systemWords(d))),
   ...SCALE_KINDS.map((k) => k.name), ...TEMPO_MULTIPLES.map((m) => m.name),
   ...TARGETS.flatMap((x) => [x.label, x.where]),
+  ...Object.values(KNOBS).flatMap((k) => k.map((s) => s.name)), ...EQ_BANDS.map((b) => b.name), "Frequency", "Gain", "Q",
   ...arp.ORDERS.map((o) => o.name), ...arp.RATES,
   ...synth.WAVES.map((w) => w.name), ...synth.FILTERS, ...synth.DELAYS.map((d) => d.name), ...synth.MODES.flatMap((m) => [m.name, m.what]),
   ...instrumentGroups,
