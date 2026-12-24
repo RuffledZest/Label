@@ -48,6 +48,7 @@ target_sources(LabelTests PRIVATE
     unit/PresetsTests.cpp
     unit/SynthSoundTests.cpp
     unit/ArpeggiatorTests.cpp
+    unit/DelayFilterTests.cpp
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
     unit/SongEndTests.cpp

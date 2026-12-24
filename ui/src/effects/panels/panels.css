@@ -65,6 +65,7 @@
 }
 
 .own-switch,
+.own-choices > button,
 .eq-bands > button {
   display: inline-flex;
   align-items: center;
@@ -98,6 +99,7 @@
 }
 
 .own-switch:focus-visible,
+.own-choices > button:focus-visible,
 .eq-bands > button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
@@ -214,6 +216,57 @@
   }
 }
 
+/* ── The delay and the filter ────────────────────────── */
+
+.own-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+
+  select {
+    height: 24px;
+    font-size: 0.6875rem;
+  }
+
+  > :last-child {
+    margin-left: auto;
+  }
+}
+
+.own-choices {
+  display: flex;
+  gap: 2px;
+
+  > button[aria-checked="true"] {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+}
+
+.filter {
+  display: grid;
+  flex: 1;
+  gap: 0.5rem;
+  min-width: 0;
+
+  > .own-curve {
+    width: 100%;
+  }
+}
+
+/* Its knobs stand beside the curve: under it they wouldn't fit in the effects panel. */
+[data-effect-type="labelFilter"] {
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+
+  .own-knobs {
+    flex: none;
+    align-self: end;
+    width: 3.75rem;
+  }
+}
+
 /* ── The compressor ──────────────────────────────────── */
 
 .levels-curve {
@@ -242,6 +295,10 @@
 
 .effect-card.effect-card:has(.levels-curve) {
   width: 22.75rem;
+}
+
+.effect-card.effect-card:has(.filter) {
+  width: 25.5rem;
 }
 
 .effect-card[data-folded="true"].effect-card:has(.own-effect) {

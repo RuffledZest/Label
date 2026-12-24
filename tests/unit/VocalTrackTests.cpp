@@ -154,7 +154,7 @@ TEST_CASE ("a vocal track mixes like any track: fader, mute, effects and sends")
         instruments::appendUserPlugin (*s.track, filter);
         CHECK (instruments::userPlugins (*s.track).size() == 1);
         CHECK (vocals::pluginOf (*s.track) == s.vocal); // the voice stays the track's source
-        filter->getAutomatableParameterByID ("frequency")->setParameter (200.0f, juce::sendNotificationSync);
+        filter->getAutomatableParameterByID ("cutoff")->setParameter (200.0f, juce::sendNotificationSync);
         CHECK (peakBetween (render(), rate, 1.1, 2.4) < sung * 0.7f); // a voice through a 200 Hz low-pass
     }
 

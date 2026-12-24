@@ -3,6 +3,8 @@
 #include "daw/SynthSound.h"
 #include "dsp/Arpeggiator.h"
 #include "dsp/ChannelInput.h"
+#include "dsp/Delay.h"
+#include "dsp/Filter.h"
 #include "dsp/Limiter.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/DrumSounds.h"
@@ -32,7 +34,9 @@ namespace
             // Label's own look-ahead peak limiter (Tracktion's compressor reacts to average level, so peaks pass).
             { { "limiter", "Limiter" }, LimiterPlugin::xmlTypeName, {} },
             { { "reverb", "Reverb" }, te::ReverbPlugin::xmlTypeName, {} },
-            { { "delay", "Delay" }, te::DelayPlugin::xmlTypeName, {} },
+            // Label's own (dsp/Delay, dsp/Filter): Tracktion's delay has no time to set, and its filter only
+            // cuts highs. Songs that have those keep them.
+            { { "delay", "Delay" }, DelayEffect::xmlTypeName, {} },
             // Label's own (dsp/Modulation): Tracktion's keep their settings outside automatable parameters.
             { { "chorus", "Chorus" }, ChorusEffect::xmlTypeName, {} },
             { { "phaser", "Phaser" }, PhaserEffect::xmlTypeName, {} },
@@ -40,7 +44,7 @@ namespace
             { { "gate", "Gate" }, GateEffect::xmlTypeName, {} },
             { { "deesser", "De-esser" }, DeEsserEffect::xmlTypeName, {} },
             { { "saturation", "Saturation" }, SaturationEffect::xmlTypeName, {} },
-            { { "filter", "Filter" }, te::LowPassPlugin::xmlTypeName, {} },
+            { { "filter", "Filter" }, FilterEffect::xmlTypeName, {} },
             { { "pitch", "Pitch Shift" }, te::PitchShiftPlugin::xmlTypeName, {} },
             { { "arpeggiator", "Arpeggiator", true }, ArpeggiatorPlugin::xmlTypeName, {} },
         };
@@ -62,6 +66,8 @@ void registerBuiltIns (te::Engine& engine)
     engine.getPluginManager().createBuiltInType<ChorusEffect>();
     engine.getPluginManager().createBuiltInType<PhaserEffect>();
     engine.getPluginManager().createBuiltInType<GateEffect>();
+    engine.getPluginManager().createBuiltInType<DelayEffect>();
+    engine.getPluginManager().createBuiltInType<FilterEffect>();
     engine.getPluginManager().createBuiltInType<DeEsserEffect>();
     engine.getPluginManager().createBuiltInType<SaturationEffect>();
     engine.getPluginManager().createBuiltInType<ArpeggiatorPlugin>();  // on notes, before an instrument (isMidi)

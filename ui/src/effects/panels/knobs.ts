@@ -47,10 +47,25 @@ export const KNOBS: Record<string, KnobSpec[]> = {
     knob("wet level", "Wet", (v) => gainDb(v * 3), 1 / 3),
     knob("dry level", "Dry", (v) => gainDb(v * 2), 0.5),
   ],
+  labelDelay: [
+    knob("time", "Time", ms, 350),
+    knob("feedback", "Feedback", share, 0.4),
+    knob("lowCut", "Low cut", (v) => (v < 20.5 ? "—" : hz(v)), 150),
+    knob("highCut", "High cut", (v) => (v > 19950 ? "—" : hz(v)), 6000),
+    knob("mix", "Mix", share, 0.25),
+  ],
+  labelFilter: [knob("cutoff", "Cutoff", hz, 2000, ratios), knob("resonance", "Resonance", share, 0)],
+  // Tracktion's, which songs from before Label's own delay and filter have.
   delay: [knob("feedback", "Feedback", (v) => (v <= -29.9 ? "−∞" : db(v)), -6), knob("mix proportion", "Mix", share, 0.3)],
   lowpass: [knob("frequency", "Cutoff", hz, 4000, ratios)],
   pitchShifter: [knob("semitones up", "Pitch", semitones, 0)],
 };
+
+/** The delay's note lengths, by the engine's numbers (engine/dsp/Delay). */
+export const DELAY_NOTES = ["1/32", "1/16 triplet", "1/16", "1/8 triplet", "1/16 dotted", "1/8", "1/4 triplet", "1/8 dotted", "1/4", "1/4 dotted", "1/2", "1/2 dotted", "1/1"];
+
+/** The filter's kinds, by the engine's numbers (engine/dsp/Filter). */
+export const FILTER_KINDS = ["Low-pass", "High-pass", "Band-pass", "Notch"];
 
 /** The EQ's bands: what each does to the sound, and its parameters. */
 export const EQ_BANDS = [
