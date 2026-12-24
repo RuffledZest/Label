@@ -13,7 +13,7 @@ const GRIDS: { value: MidiGrid; label: string }[] = [
   { value: "1/32", label: "1/32 notes" },
 ];
 
-/** Audio Settings' MIDI tab: keyboards, the selected track playing MIDI, recording over a clip,
+/** Settings' MIDI tab: keyboards, the selected track playing MIDI, recording over a clip,
     quantize on input, and key to sound. Each setting is kept by the engine (Label's settings). */
 export function MidiSettings({ onError }: { onError: (message: string) => void }) {
   /** MIDI: the selected instrument track plays the keyboards without being armed (Logic's way). */

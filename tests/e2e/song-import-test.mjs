@@ -165,7 +165,18 @@ check("and imports again the same: tracks, 6/8, notes and lyrics",
   r.ok && s.tracks.map((t) => `${t.name}/${t.kind}`).join() === "Lead/vocal,Bass/instrument,Drums/instrument" && kits() === "false,false,true" && JSON.stringify(s.timeSignature) === "[6,8]"
   && JSON.stringify(again?.clips[0]?.notes.map((n) => [n.start, n.pitch, n.lyric])) === JSON.stringify([[0, 64, "sa"], [2, 66, "ku"]]),
   JSON.stringify({ tracks: s.tracks.map((t) => [t.name, t.kind, t.clips[0]?.notes.map((n) => [n.start, n.pitch, n.lyric])]), sig: s.timeSignature }));
+
+// ---- And to another DAW: File → Export DAWproject -------------------------------------------------
+const forDaw = path.join(folder, "For a DAW ド.dawproject");
+r = await app.send({ type: "project.exportDawProject", path: forDaw });
+check("the song exports as a DAWproject file", r.ok && r.path === forDaw && fs.existsSync(forDaw), JSON.stringify(r));
+check("and says what doesn't go along", JSON.stringify([...(r.leftOut ?? [])].sort()) === '["plugins","voices"]', JSON.stringify(r.leftOut));
+const zipped = fs.readFileSync(forDaw).toString("utf8"); // stored, not compressed: the XML can be read
+check("its XML has the tracks and the time signature",
+  zipped.startsWith("PK") && ["Lead", "Bass", "Drums"].every((n) => zipped.includes(`name="${n}"`)) && /<TimeSignature [^>]*numerator="6" denominator="8"/.test(zipped),
+  zipped.slice(0, 1500));
 await app.send({ type: "project.new", discardChanges: true });
+check("an empty song says so for DAWproject too", !(await app.send({ type: "project.exportDawProject", path: forDaw })).ok);
 check("a song without notes says so", !(await app.send({ type: "project.exportMidi", path: exported })).ok);
 
 // ---- Not a song file ---------------------------------------------------------------------------

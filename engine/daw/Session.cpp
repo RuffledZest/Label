@@ -11,9 +11,11 @@
 #include "daw/Slices.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
+#include "daw/SynthSound.h"
 #include "daw/MidiControl.h"
 #include "daw/Bounce.h"
 #include "daw/Browser.h"
+#include "daw/SongNotes.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
 #include "daw/ClipJoin.h"
@@ -29,6 +31,7 @@
 #include "daw/TrackOrder.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
+#include "daw/DawProject.h"
 #include "daw/DrumFiles.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
@@ -319,6 +322,7 @@ Session::~Session()
     tempoThread.removeAllJobs (true, -1);
     transientThread.removeAllJobs (true, -1);
     pitchThread.removeAllJobs (true, -1);
+    dawProjectThread.removeAllJobs (true, -1);
     ++*listGeneration;                         // a listing stops at its next entry
     browserThread.removeAllJobs (true, -1);
     stopTimer();
@@ -620,8 +624,8 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "clip.delete", "clip.duplicate", "clip.setMuted", "clip.slice", "clip.join", "clip.loop", "clip.unloop",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
-        "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam",
-        "plugin.setKit", "plugin.setPad", "plugin.loadPads", "plugin.resetPad", "plugin.setSound", "plugin.loadSound",
+        "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam", "plugin.setParams",
+        "plugin.setKit", "plugin.setPad", "plugin.loadPads", "plugin.resetPad", "plugin.setSound", "plugin.loadSound", "plugin.setSynth",
     };
 
     const auto frozen = [this] (te::AudioTrack* t)
@@ -1491,6 +1495,60 @@ te::AutomatableParameter* Session::faderFor (const juce::var& id) const
     return nullptr;
 }
 
+juce::var Session::setParameters (te::Plugin& plugin, const juce::var& c, const juce::String& undoName)
+{
+    auto* values = c["values"].getArray();
+    const auto gesture = c["gesture"].toString();
+    std::vector<std::pair<te::AutomatableParameter::Ptr, float>> wanted;
+
+    for (const auto& v : values != nullptr ? *values : juce::Array<juce::var>())
+    {
+        auto param = plugin.getAutomatableParameterByID (v["param"].toString());
+
+        if (param == nullptr)
+            return fail ("Unknown parameter: " + v["param"].toString());
+
+        const auto range = param->getValueRange();
+        wanted.push_back ({ param, juce::jlimit (range.getStart(), range.getEnd(), (float) number (v["value"], 0.0)) });
+    }
+
+    if (wanted.empty())
+        return ok();
+
+    // Playing, on a track that writes automation: each goes into its own curve (Tracktion records
+    // one held control at a time, so these are written as single changes).
+    auto* track = dynamic_cast<te::AudioTrack*> (plugin.getOwnerTrack());
+    if (track != nullptr && project->getEdit().getTransport().isPlaying() && automation::modeOf (*track) != te::AutomationMode::read)
+    {
+        for (auto& [param, value] : wanted)
+            setParameter (*param, value, plugin.itemID.toString() + "/" + param->paramID, {}, undoName);
+        return ok();
+    }
+
+    // A change for each in one undo step; a drag's updates move their end points.
+    beginGesture (plugin.itemID.toString() + "/several", gesture, undoName);
+
+    for (auto& [param, value] : wanted)
+    {
+        const auto* p = param.get();
+        auto open = std::find_if (groupFaders.begin(), groupFaders.end(), [p] (const GroupFader& f) { return f.param.get() == p; });
+
+        if (open == groupFaders.end())
+        {
+            auto* change = new ParameterChange (project->getEdit(), *param, param->getCurrentValue(), value);
+            undo().perform (change);
+            groupFaders.push_back ({ param, 0.0f, change });
+            continue;
+        }
+
+        open->change->after = value;
+        param->setParameter (value, juce::sendNotificationSync);
+    }
+
+    triggerAsyncUpdate();
+    return ok();
+}
+
 juce::var Session::moveFaders (const juce::var& c)
 {
     auto* ids = c["ids"].getArray();
@@ -1706,6 +1764,22 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // ---- The browser panel (daw/Browser, daw/FilePreview) ----------------------
     // What the panel remembers (open, tab, folder) is the UI's: kept here as it sends it.
+    if (type == "ui.getPanels")
+        return reply (ok ({ { "sizes", forgetsPanels() ? juce::var() : juce::JSON::parse (daw.getSettings().getValue ("panelSizes")) } }));
+
+    if (type == "ui.setPanels")
+    {
+        if (! c["sizes"].isObject())
+            return reply (fail ("The panels' sizes are an object."));
+
+        if (! forgetsPanels())
+        {
+            daw.getSettings().setValue ("panelSizes", juce::JSON::toString (c["sizes"], true));
+            daw.getSettings().saveIfNeeded();
+        }
+        return reply (ok());
+    }
+
     if (type == "browser.get")
     {
         // The e2e tests set LABEL_FORGET_PANELS: they start with the panel closed, and leave how
@@ -2187,7 +2261,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "midi.setDeviceEnabled")
     {
-        // A keyboard turned off in Audio Settings is closed: it plays nothing until turned on.
+        // A keyboard turned off in Settings is closed: it plays nothing until turned on.
         // Tracktion keeps the choice with its device settings.
         for (auto& d : daw.getEngine().getDeviceManager().getMidiInDevices())
         {
@@ -2326,6 +2400,30 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return reply (fail ("The song was closed."));
             const auto result = midiexport::write (project->getEdit(), target);
             reply (result.wasOk() ? ok ({ { "path", target.getFullPathName() } }) : fail (result.getErrorMessage()));
+        });
+        return;
+    }
+
+    // The song for another DAW (daw/DawProject.h), the same way.
+    if (type == "project.exportDawProject")
+    {
+        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
+            return exportDawProject (juce::File (c["path"].toString()), reply);
+
+        const auto folder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
+        chooser = std::make_unique<juce::FileChooser> ("Export DAWproject", folder.getChildFile (project->getName() + ".dawproject"), "*.dawproject");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, reply] (const juce::FileChooser& fc)
+        {
+            auto target = fc.getResult();
+            if (target == juce::File())
+                return reply (ok ({ { "cancelled", true } }));
+            if (! target.hasFileExtension ("dawproject"))
+                target = target.withFileExtension ("dawproject");
+            if (project == nullptr)
+                return reply (fail ("The song was closed."));
+            exportDawProject (target, reply);
         });
         return;
     }
@@ -2562,6 +2660,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         beginEdit (key.has_value() ? "Set Key" : "Clear Key");
         songkey::setKey (edit, key, &undo());
         return reply (ok ({ { "key", songkey::describe (edit) } }));
+    }
+
+    // The song's notes (daw/SongNotes), sent while the user types: one undo step from "start" on.
+    if (type == "song.setNotes")
+    {
+        if (c["text"].toString() != songnotes::textOf (edit))
+        {
+            beginGesture ("notes", c["gesture"].toString(), "Edit Song Notes");
+            songnotes::setText (edit, c["text"].toString(), &undo());
+        }
+        return reply (ok());
     }
 
     // ---- Markers -----------------------------------------------------------
@@ -3259,6 +3368,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return reply (fail ("Unknown effect: " + c["effect"].toString()));
         }
 
+        if (effects::isMidi (*plugin))
+        {
+            auto* track = c["target"].toString() == "master" ? nullptr : findTrack (c["target"]);
+            const auto has = track != nullptr ? instruments::userPlugins (*track) : juce::Array<te::Plugin*>();
+            if (std::none_of (has.begin(), has.end(), [] (te::Plugin* p) { return p->isSynth(); }))
+                return reply (fail (effects::nameOf (*plugin) + " works on an instrument's notes. Add it to an instrument track."));
+        }
+
         beginEdit ("Add " + effects::nameOf (*plugin));
 
         if (c["target"].toString() == "master")
@@ -3269,6 +3386,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         else if (auto* track = findTrack (c["target"]))
         {
             instruments::appendUserPlugin (*track, plugin);
+            if (effects::isMidi (*plugin))
+                effects::letGoOfNotes (*track);
         }
         else
         {
@@ -3353,7 +3472,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (type == "plugin.remove")
         {
             beginEdit ("Remove " + name);
+            auto* owner = effects::isMidi (*plugin) ? dynamic_cast<te::AudioTrack*> (plugin->getOwnerTrack()) : nullptr;
             plugin->deleteFromParent();
+            if (owner != nullptr)
+                effects::letGoOfNotes (*owner);
             return reply (ok());
         }
 
@@ -3455,6 +3577,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             beginEdit ((bool) c["on"] ? "Turn On " + name : "Bypass " + name);
             plugin->setEnabled ((bool) c["on"]);
+            if (auto* owner = dynamic_cast<te::AudioTrack*> (plugin->getOwnerTrack()); owner != nullptr && effects::isMidi (*plugin))
+                effects::letGoOfNotes (*owner);
+            return reply (ok());
+        }
+
+        if (type == "plugin.setSynth")
+        {
+            // { id, key, value }: a choice of the built-in synth's (daw/SynthSound).
+            beginEdit ("Change " + name);
+            if (const auto problem = synth::set (*plugin, c["key"].toString(), c["value"]); problem.isNotEmpty())
+                return reply (fail (problem));
+
+            triggerAsyncUpdate();
             return reply (ok());
         }
 
@@ -3470,6 +3605,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                           c["gesture"].toString(), "Change " + name);
             return reply (ok());
         }
+
+        if (type == "plugin.setParams")
+            return reply (setParameters (*plugin, c, "Change " + name));
     }
 
     if (type == "master.setVolume")
@@ -3799,7 +3937,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             beginEdit ("Choose Input");
 
             if (! recording::setInput (*track, c["input"].toString()))
-                return reply (fail ("That input isn't available. Check Audio Settings."));
+                return reply (fail ("That input isn't available. Check Settings."));
 
             return reply (ok());
         }
@@ -5100,8 +5238,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             const auto reversed = c.hasProperty ("reversed") ? (bool) c["reversed"] : ! wave->getIsReversed();
             if (reversed && warp::isOn (*wave))
                 return reply (fail ("A clip with warp markers can't be reversed. Remove its warp markers first."));
-            if (reversed != wave->getIsReversed() && cliptempo::follows (*wave) && cliptempo::bpmOf (*wave) < cliptempo::minBpmToReverse)
-                return reply (fail ("A clip that follows the tempo below " + juce::String (cliptempo::minBpmToReverse, 0)
+            if (reversed != wave->getIsReversed() && cliptempo::follows (*wave) && cliptempo::bpmOf (*wave) < cliptempo::minBpmToReverse (edit))
+                return reply (fail ("A clip that follows the tempo below " + juce::String (cliptempo::minBpmToReverse (edit), 0)
                                     + " BPM can't be reversed. Set its tempo higher (Clip Tempo…), or turn Follow Tempo off first."));
             beginEdit ("Reverse Clip");
             wave->setIsReversed (reversed);
@@ -6953,6 +7091,7 @@ juce::var Session::snapshot (std::optional<bool> dirty, const std::map<juce::Str
                      { "timeSignatures", tempo::describeMeters (edit) },
                      { "markers", markers::describe (edit) },
                      { "key", songkey::describe (edit) },
+                     { "notes", songnotes::textOf (edit) },
                      { "midiControls", midicontrol::describe (edit) },
                      { "midiLearn", learningKey },
                      { "length", edit.getLength().inSeconds() },
@@ -7734,6 +7873,44 @@ Session::PitchCopy Session::pitchState (const te::WaveAudioClip& clip) const
     return failedPitchCopies.count (copy.getFullPathName()) > 0 ? PitchCopy::failed : PitchCopy::making;
 }
 
+void Session::exportDawProject (const juce::File& file, Reply reply)
+{
+    if (dawProjectThread.getNumJobs() > 0)
+        return reply (fail ("A DAWproject file is still being written. Try again once it's done."));
+    if (! pitchCopiesReady())
+        return reply (fail ("Pitch corrections are still being made. Try again in a moment."));
+
+    juce::String why;
+    auto song = dawproject::read (project->getEdit(), why);
+    if (! song.has_value())
+        return reply (fail (why));
+
+    juce::int64 bytes = 0;
+    for (const auto& media : song->media)
+        bytes += media.source.getSize();
+    if (bytes > 100 * 1024 * 1024)
+        emit ("app.notice", object ({ { "message", "Writing " + file.getFileName() + "..." } }));
+
+    // Its own copy of the path for the thread (JUCE writes into a shared path's memory).
+    const auto path = file.getFullPathName();
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+    dawProjectThread.addJob ([alive = alive, stop = stopDetecting, song = std::move (*song), reply, path, &formats,
+                              target = juce::File (juce::String::fromUTF8 (path.toRawUTF8()))]
+    {
+        const auto result = dawproject::write (song, target, formats, [stop] { return stop->load(); });
+
+        juce::MessageManager::callAsync ([alive, reply, path, result, leftOut = song.leftOut]
+        {
+            if (! *alive)
+                return;
+            juce::Array<juce::var> left;
+            for (const auto& what : leftOut)
+                left.add (what);
+            reply (result.wasOk() ? ok ({ { "path", path }, { "leftOut", left } }) : fail (result.getErrorMessage()));
+        });
+    });
+}
+
 bool Session::pitchCopiesReady()
 {
     if (std::exchange (pitchEditsChanged, false))
@@ -7890,7 +8067,9 @@ juce::var Session::captureMidi()
     if (transport.isRecording())
         return fail ("You're recording: what you play is in the recording already.");
 
-    const auto notes = midicapture::latestTake (midiCapture.events(), transport.getPosition().inSeconds(), midicapture::Recorder::now());
+    const auto played = midiCapture.events();
+    const auto playhead = transport.getPosition().inSeconds(), now = midicapture::Recorder::now();
+    const auto notes = midicapture::latestTake (played, playhead, now);
     if (notes.empty())
         return fail ("Nothing to capture yet: play something on a MIDI keyboard or with musical typing (Ctrl+K), then Capture MIDI.", "nothingPlayed");
 
@@ -7908,43 +8087,24 @@ juce::var Session::captureMidi()
     const auto beatsAt = [&] (double t) { return tempo.toBeats (tracktion::TimePosition::fromSeconds (juce::jmax (0.0, t))).inBeats(); };
     const auto grid = midiinput::gridFor (midiQuantise());
 
-    struct Placed { int pitch; double start, length; int velocity; };
-    std::vector<Placed> placed;
+    midicapture::Phrase phrase;
     for (const auto& n : notes)
     {
-        const auto played = beatsAt (n.start);
-        placed.push_back ({ n.pitch, juce::jmax (0.0, midiinput::snap (played, grid)), juce::jmax (0.01, beatsAt (n.start + n.length) - played), n.velocity });
+        const auto start = beatsAt (n.start);
+        phrase.notes.push_back ({ n.pitch, juce::jmax (0.0, midiinput::snap (start, grid)), juce::jmax (0.01, beatsAt (n.start + n.length) - start), n.velocity });
     }
-
-    // The clip runs from the beat at or before the first note to the beat after the last one ends.
-    auto first = placed.front().start, last = 0.0;
-    for (const auto& p : placed)
-    {
-        first = juce::jmin (first, p.start);
-        last = juce::jmax (last, p.start + p.length);
-    }
-
-    const auto startBeat = std::floor (first + 1.0e-6);
-    const auto endBeat = juce::jmax (startBeat + 1.0, std::ceil (last - 1.0e-6));
-    const tracktion::TimeRange range { tempo.toTime (tracktion::BeatPosition::fromBeats (startBeat)),
-                                       tempo.toTime (tracktion::BeatPosition::fromBeats (endBeat)) };
+    for (const auto& control : midicapture::latestControls (played, playhead, now))
+        phrase.controls.push_back ({ control.type, beatsAt (control.time), control.value });
 
     beginEdit ("Capture MIDI");
-    auto& um = undo();
     juce::Array<juce::var> ids;
-
     for (auto* track : targets)
     {
-        // Named after its track, as a recorded clip is.
-        auto clip = track->insertMIDIClip (track->getName(), range, nullptr);
-        if (clip == nullptr)
-            continue;
-
-        auto& sequence = clip->getSequence();
-        for (const auto& p : placed)
-            sequence.addNote (p.pitch, tracktion::BeatPosition::fromBeats (juce::jmax (0.0, p.start - startBeat)),
-                              tracktion::BeatDuration::fromBeats (p.length), p.velocity, 0, &um);
-        ids.add (idOf (*clip));
+        auto forTrack = phrase;
+        if (vocals::isVocal (*track))
+            forTrack.controls.clear(); // a voice has no pedal
+        if (auto* clip = midicapture::putOn (*track, forTrack, midiRecordingMode() == "replace", undo()))
+            ids.add (idOf (*clip));
     }
 
     if (ids.isEmpty())
@@ -8032,7 +8192,7 @@ juce::var Session::armTrack (te::AudioTrack& track, bool on)
         recording::setArmed (track, false);
 
         // The microphone Label opened for arming closes again once nothing is armed (Windows
-        // shows it as in use while open). One chosen in Audio Settings stays open.
+        // shows it as in use while open). One chosen in Settings stays open.
         bool anyArmed = false;
         for (auto* other : te::getAudioTracks (project->getEdit()))
             anyArmed = anyArmed || recording::isArmed (*other);
@@ -8060,7 +8220,7 @@ juce::var Session::armTrack (te::AudioTrack& track, bool on)
     {
         if (! daw.openDefaultInput() || ! recording::hasOpenInput (daw.getEngine()))
             return fail ("Label couldn't open a microphone or audio input. Check that one is connected and "
-                         "that Windows allows apps to use the microphone, then choose it in Audio Settings.", "noInput");
+                         "that Windows allows apps to use the microphone, then choose it in Settings.", "noInput");
 
         openedInputForArming = true;
 
@@ -8099,7 +8259,7 @@ juce::var Session::armTrack (te::AudioTrack& track, bool on)
         beginEdit ("Choose Input");
 
         if (! recording::setInput (track, chosen))
-            return fail ("That input isn't available. Check Audio Settings.", "noInput");
+            return fail ("That input isn't available. Check Settings.", "noInput");
     }
 
     recording::setArmed (track, true);
@@ -8350,6 +8510,7 @@ juce::var Session::tick()
                      { "recording", transport.isRecording() },
                      { "takes", liveTakes() },
                      { "levels", trackLevels() },
+                     { "reduction", effects::reductions (project->getEdit()) },
                      { "position", position },
                      { "midiIn", midiIn },
                      { "peakDb", juce::Array<juce::var> { juce::jmax (meterFloorDb, left), juce::jmax (meterFloorDb, right) } } });

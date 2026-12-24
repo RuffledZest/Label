@@ -1,6 +1,7 @@
 #include "daw/Sidechain.h"
 
 #include "daw/Sends.h"
+#include "dsp/Compressor.h"
 #include "dsp/Dynamics.h"
 
 namespace label::sidechain
@@ -44,7 +45,8 @@ namespace
 
 bool hasKey (te::Plugin& plugin)
 {
-    return (dynamic_cast<te::CompressorPlugin*> (&plugin) != nullptr || dynamic_cast<GateEffect*> (&plugin) != nullptr)
+    return (dynamic_cast<CompressorEffect*> (&plugin) != nullptr || dynamic_cast<te::CompressorPlugin*> (&plugin) != nullptr
+            || dynamic_cast<GateEffect*> (&plugin) != nullptr)
            && ownerOf (plugin) != nullptr;
 }
 

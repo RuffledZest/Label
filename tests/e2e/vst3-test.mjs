@@ -26,6 +26,8 @@ await app.send({ type: "project.new", discardChanges: true });
 const scan = await app.send({ type: "plugins.scan", folders: [fixtures] });
 const gain = scan.plugins?.find((p) => p.name === "Label Test Gain");
 const synth = scan.plugins?.find((p) => p.name === "Label Test Synth");
+const names = scan.plugins?.map((p) => p.name) ?? [];
+check("the list is in order of name, whatever the scan found first", names.join() === [...names].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })).join(), names.join(", "));
 check("scanning finds the test VST3s", scan.ok && gain && synth, scan.error ?? scan.plugins?.map((p) => p.name).join(", "));
 
 // CLAP: the test .clap in the same folder holds three plugins.
@@ -80,6 +82,7 @@ const click2 = async (b) => {
 // Waits up to 5 s for an element to exist (the reloaded page fetches the plugin list after start).
 const waitBox = async (js) => {
   for (let i = 0; i < 50; i++) {
+    await app2.evaluate(`(${js})?.scrollIntoView({ block: "nearest" })`); // a menu taller than its room scrolls
     const b = await box2(js);
     if (b) return b;
     await sleep(100);

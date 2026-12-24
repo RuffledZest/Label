@@ -69,6 +69,11 @@ test("volume and pan: missing values, and pan just off centre", () => {
   assert.equal(describeTool("set_pan", { pan: 1 }), "Panned a track 100% right");
 });
 
+test("sounds in words", () => {
+  assert.equal(describeTool("add_track", { kind: "instrument", preset: "electric-piano" }), "Added an electric piano track");
+  assert.equal(describeTool("set_sound", { track_id: "2", sound: "kit-boom" }), "Changed a track's sound to boom kit");
+});
+
 test("mute and solo, on and off", () => {
   assert.equal(describeTool("set_mute", { on: true }), "Muted a track");
   assert.equal(describeTool("set_mute", { on: false }), "Unmuted a track");
@@ -79,7 +84,8 @@ test("mute and solo, on and off", () => {
 test("effects by their names in Label, and sends to a bus", () => {
   assert.equal(describeTool("add_effect", { track_id: "2", effect: "eq" }), "Added EQ");
   assert.equal(describeTool("add_effect", { track_id: "2", effect: "pitch" }), "Added Pitch Shift");
-  assert.equal(describeTool("add_effect", { track_id: "2", effect: "chorus" }), "Added an effect");
+  assert.equal(describeTool("add_effect", { track_id: "2", effect: "chorus" }), "Added Chorus");
+  assert.equal(describeTool("add_effect", { track_id: "2", effect: "something new" }), "Added an effect");
   assert.equal(describeTool("set_effect_param", { param: "mix", value: 0.3 }), "Adjusted an effect");
   assert.equal(describeTool("remove_effect", {}), "Removed an effect");
   assert.equal(describeTool("add_send", { track_id: "2", bus_id: "9" }), "Sent a track to a bus");

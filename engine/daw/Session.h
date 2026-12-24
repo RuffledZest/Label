@@ -159,6 +159,10 @@ private:
         (slower: a few seconds a minute of audio); `done` gets null when the file couldn't be read
         or the song changed first. */
     void findPitch (const juce::File&, std::function<void (const audiopitch::Analysis*)> done);
+    /** Writes the song as a DAWproject file (daw/DawProject) on a thread of its own: it copies the
+        song's audio. Quitting stops it (nothing is left half-written). */
+    void exportDawProject (const juce::File& target, Reply);
+    juce::ThreadPool dawProjectThread { juce::ThreadPoolOptions().withThreadName ("Label DAWproject").withNumberOfThreads (1) };
     juce::ThreadPool pitchThread { juce::ThreadPoolOptions().withThreadName ("Label pitch").withNumberOfThreads (1) };
     std::map<juce::String, audiopitch::Analysis> foundPitches;
     std::map<juce::String, std::vector<std::function<void (const audiopitch::Analysis*)>>> findingPitches;
@@ -286,6 +290,9 @@ private:
     te::AutomatableParameter* faderFor (const juce::var& id) const;
     /** mixer.moveFaders: the dragged fader goes where it's dragged, the others by as many dB. */
     juce::var moveFaders (const juce::var& command);
+    /** { values: [{ param, value }], gesture }: several of a plugin's parameters as one undo step
+        (a point of the EQ's curve has two). */
+    juce::var setParameters (te::Plugin&, const juce::var& command, const juce::String& undoName);
 
     /** An effect's whole settings changed in one undoable step: a preset loaded, or A/B switched. */
     struct SettingsChange;
@@ -429,7 +436,7 @@ private:
     juce::Array<te::EditItemID> midiArmed;
     te::EditItemID midiCurrent;
     bool midiFollowsSelection() const;
-    /** The MIDI inputs for Audio Settings (a reply): keyboards (physical inputs) with whether each is on. */
+    /** The MIDI inputs for Settings (a reply): keyboards (physical inputs) with whether each is on. */
     juce::var describeMidiDevices();
     /** Recording over a MIDI clip: "merge" (the default) or "replace" (daw/MidiInput.h). */
     juce::String midiRecordingMode() const;

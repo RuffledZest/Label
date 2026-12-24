@@ -1,4 +1,5 @@
 #include "daw/Instruments.h"
+#include "daw/Effects.h"
 #include "daw/Automation.h"
 #include "daw/Sidechain.h"
 #include "vocal/core/VocalPlugin.h"
@@ -138,7 +139,7 @@ namespace
         if (id == "marimba")
             return { { "waveShape1", sine }, { "waveShape2", sine }, { "tune2", 24.0 }, { "level2", -14.0 }, { "waveShape3", sine }, { "tune3", 36.0 }, { "fineTune3", -40.0 }, { "level3", -24.0 },
                      { "ampAttack", 0.001 }, { "ampDecay", 0.55 }, { "ampSustain", 0.0 }, { "ampRelease", 0.35 },
-                     { "reverbOn", true }, { "reverbSize", 0.35 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.12 }, { "masterLevel", -11.0 } };
+                     { "reverbOn", true }, { "reverbSize", 0.35 }, { "reverbWidth", 1.0 }, { "reverbMix", 0.12 }, { "masterLevel", -14.0 } };
 
         if (id == "strings")
             return { { "waveShape1", saw }, { "voices1", 4 }, { "detune1", 0.16 }, { "spread1", 70.0 }, { "waveShape2", saw }, { "tune2", 12.0 }, { "level2", -13.0 },
@@ -281,12 +282,23 @@ namespace
 
 void appendUserPlugin (te::AudioTrack& track, const te::Plugin::Ptr& plugin)
 {
-    track.pluginList.insertPlugin (plugin, endOfInserts (track), nullptr);
+    auto place = endOfInserts (track);
+
+    // One that works on notes goes right before the instrument (after others like it).
+    if (effects::isMidi (*plugin))
+        for (auto* p : userPlugins (track))
+            if (p->isSynth())
+            {
+                place = track.pluginList.indexOf (p);
+                break;
+            }
+
+    track.pluginList.insertPlugin (plugin, place, nullptr);
 }
 
 void replace (te::AudioTrack& track, const te::Plugin::Ptr& plugin, const juce::String& name)
 {
-    int place = -1; // no instrument (removed): first, as an instrument is
+    int place = -1; // no instrument (removed): first, as an instrument is, but for MIDI effects
     juce::StringArray oldNames;
 
     for (auto* old : userPlugins (track))
@@ -302,8 +314,13 @@ void replace (te::AudioTrack& track, const te::Plugin::Ptr& plugin, const juce::
 
     if (place < 0)
     {
-        const auto others = userPlugins (track);
-        place = others.isEmpty() ? endOfInserts (track) : track.pluginList.indexOf (others.getFirst());
+        place = endOfInserts (track);
+        for (auto* other : userPlugins (track))
+            if (! effects::isMidi (*other))
+            {
+                place = track.pluginList.indexOf (other);
+                break;
+            }
     }
 
     track.pluginList.insertPlugin (plugin, place, nullptr);
@@ -314,10 +331,16 @@ void replace (te::AudioTrack& track, const te::Plugin::Ptr& plugin, const juce::
         track.setName (name);
 }
 
+/** The instrument and the MIDI effects before it: they keep their places. */
+static bool isPinned (te::Plugin& plugin)
+{
+    return plugin.isSynth() || effects::isMidi (plugin);
+}
+
 bool isMovableEffect (te::Plugin& plugin)
 {
     auto* owner = dynamic_cast<te::AudioTrack*> (plugin.getOwnerTrack()); // null on the master
-    return owner != nullptr && ! plugin.isSynth() && userPlugins (*owner).contains (&plugin);
+    return owner != nullptr && ! isPinned (plugin) && userPlugins (*owner).contains (&plugin);
 }
 
 te::Plugin* placeUserPlugin (te::Plugin& plugin, te::AudioTrack& dest, int index, bool copy)
@@ -334,7 +357,9 @@ te::Plugin* placeUserPlugin (te::Plugin& plugin, te::AudioTrack& dest, int index
     // The places it can go: between the other user plugins, after the instrument.
     auto others = userPlugins (dest);
     others.removeFirstMatchingValue (&plugin);
-    const auto first = ! others.isEmpty() && others.getFirst()->isSynth() ? 1 : 0;
+    int first = 0;
+    while (first < others.size() && isPinned (*others[first]))
+        ++first;
     index = juce::jlimit (first, others.size(), index);
 
     // The plugin it goes before (nullptr: at the end of the inserts).

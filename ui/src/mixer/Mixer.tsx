@@ -6,8 +6,11 @@ import type { AutomationMode, EffectType, Gesture, KnownPlugin, PluginState, Pro
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
 import { AutomationToggle, masterOwner } from "../automation/AutomationLane";
+import { Knob } from "../components/Knob";
 import { Menu } from "../components/Menu";
+import { Range } from "../components/Range";
 import { ChannelMeter } from "./ChannelMeter";
+import { KindIcon } from "../components/KindIcon";
 import { EffectEditor } from "./EffectEditor";
 import { insertDropTarget, type InsertDrop, type StripBox } from "./insertDrop";
 import { PresetBar } from "./PresetBar";
@@ -254,7 +257,8 @@ function TrackStrip({
         title={t("{name} (Ctrl+click to select faders that move together)", { name: track.name })}
         onClick={(e) => onNameClick?.(e.ctrlKey || e.metaKey)}
       >
-        {track.name}
+        <KindIcon track={track} />
+        <span>{track.name}</span>
       </button>
 
       {isFolder ? (
@@ -294,7 +298,7 @@ function TrackStrip({
           data-frozen={!!track.frozen}
           title={track.frozen ? frozenTitle() : t("Input trim: the level going into the effects (double-click for 0 dB)")}
         >
-          <Knob
+          <LinkedKnob
             label={t("Input trim for {name}", { name: track.name })}
             midiKey={track.automation.trim}
             value={liveTrim ?? track.trimDb ?? 0}
@@ -322,7 +326,7 @@ function TrackStrip({
           {t("No pan")}
         </div>
       ) : (
-      <Knob
+      <LinkedKnob
         label={t("Pan for {name}", { name: track.name })}
         midiKey={track.automation.pan}
         value={livePan ?? track.pan}
@@ -425,7 +429,7 @@ const frozenTitle = () => t("Frozen: it plays a rendered file of its sound. Unfr
 function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNotice, onDragStart, justDragged, onPresets }: { slots: PluginState[]; target: string; frozen?: boolean } & InsertProps) {
   // Effects move by dragging their slot, within a track or bus or onto another one; the
   // instrument stays first, and the master's chain isn't a track's.
-  const movable = (p: PluginState) => target !== "master" && !p.instrument;
+  const movable = (p: PluginState) => target !== "master" && !p.instrument && !p.midi;
   // After Alt+Up/Down the moved effect keeps the keyboard: the browser drops focus from an element
   // whose node moves (as in the track headers), so focus it again once the new order is here.
   const list = useRef<HTMLDivElement>(null);
@@ -444,7 +448,7 @@ function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNo
           key={p.id}
           className="insert"
           data-plugin={p.id}
-          data-instrument={!!p.instrument}
+          data-instrument={!!p.instrument || !!p.midi}
           data-movable={movable(p) || undefined}
           data-bypassed={!p.enabled}
           data-crashed={!!p.crashed}
@@ -518,7 +522,7 @@ function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNo
         buttonClassName="insert-add"
         buttonContent={t("+ Effect")}
         items={[
-          ...effects.map((e) => ({ label: e.name, onSelect: () => send({ type: "plugin.add", target, effect: e.id }) })),
+          ...effects.filter((e) => !e.midi || plugins.some((p) => p.instrument)).map((e) => ({ label: e.name, onSelect: () => send({ type: "plugin.add", target, effect: e.id }) })),
           ...(plugins.length ? [{ separator: true as const }] : []),
           ...onePerPlugin(plugins).map((p, _, listed) => ({
             label: pluginMenuName(p, listed),
@@ -574,7 +578,6 @@ function SendRow({ send: s, track, busName, trackName }: { send: SendState; trac
         <span className="send-name" title={busName}>
           {busName}
         </span>
-        <span className="send-value">{formatDb(shown)}</span>
         <button
           type="button"
           className="send-pre"
@@ -589,33 +592,43 @@ function SendRow({ send: s, track, busName, trackName }: { send: SendState; trac
           ×
         </button>
       </div>
-      <input
-        type="range"
-        className="send-level"
-        {...midi}
-        aria-label={label}
-        min={MIN_DB}
-        max={MAX_DB}
-        step={0.1}
-        value={shown}
-        onPointerDown={() => {
-          setDragging(shown);
-          set(shown, "start");
-        }}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          setDragging(v);
-          set(v, "update");
-        }}
-        onPointerUp={(e) => {
-          set(Number((e.target as HTMLInputElement).value), "end");
-          setDragging(null);
-        }}
-        onDoubleClick={() => set(SEND_DEFAULT_DB, "start")}
-      />
+      <div className="send-amount">
+        <Range
+          className="send-level"
+          {...midi}
+          aria-label={label}
+          min={MIN_DB}
+          max={MAX_DB}
+          step={0.1}
+          value={shown}
+          onPointerDown={() => {
+            setDragging(shown);
+            set(shown, "start");
+          }}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            setDragging(v);
+            set(v, "update");
+          }}
+          onPointerUp={(e) => {
+            set(Number((e.target as HTMLInputElement).value), "end");
+            setDragging(null);
+          }}
+          onDoubleClick={() => set(SEND_DEFAULT_DB, "start")}
+        />
+        <span className="send-value">{formatDb(shown)}</span>
+      </div>
     </div>
   );
 }
+
+/** A knob a MIDI keyboard's control can move (midiKey: its automation key). */
+function LinkedKnob({ midiKey, ...knob }: { midiKey?: string } & Omit<React.ComponentProps<typeof Knob>, "input">) {
+  return <Knob {...knob} input={useMidiControl(midiKey, knob.label)} />;
+}
+
+/** The levels marked beside a fader, in dB. */
+const FADER_MARKS = [6, 0, -6, -12, -24, -48];
 
 /** Vertical fader (dB) beside a stereo meter. Local value while dragging. */
 function FaderWithMeter(props: {
@@ -635,8 +648,14 @@ function FaderWithMeter(props: {
     <div className="fader-area">
       <div className="fader-value">{formatDb(shown)}</div>
       <div className="fader-row">
-        <input
-          type="range"
+        <div className="fader-scale" aria-hidden="true">
+          {FADER_MARKS.map((db) => (
+            <span key={db} className={Math.abs(db) === 6 ? "fader-mark-close" : undefined} data-zero={db === 0 || undefined} style={{ "--at": (db - MIN_DB) / (MAX_DB - MIN_DB) } as React.CSSProperties}>
+              {Math.abs(db)}
+            </span>
+          ))}
+        </div>
+        <Range
           className="fader"
           {...midi}
           aria-label={props.label}
@@ -662,51 +681,5 @@ function FaderWithMeter(props: {
         <ChannelMeter read={props.read} />
       </div>
     </div>
-  );
-}
-
-/** A horizontal "knob" (slider) for pan-like controls; double-click resets. */
-function Knob(props: {
-  label: string;
-  /** Its automation key, for a MIDI keyboard's control. */
-  midiKey?: string;
-  value: number;
-  min: number;
-  max: number;
-  reset: number;
-  format: (v: number) => string;
-  onChange: (v: number, gesture: Gesture) => void;
-}) {
-  const [dragging, setDragging] = useState<number | null>(null);
-  const midi = useMidiControl(props.midiKey, props.label);
-  const shown = dragging ?? props.value;
-
-  return (
-    <label className="knob">
-      <input
-        type="range"
-        {...midi}
-        aria-label={props.label}
-        min={props.min}
-        max={props.max}
-        step={(props.max - props.min) / 200}
-        value={shown}
-        onPointerDown={() => {
-          setDragging(shown);
-          props.onChange(shown, "start");
-        }}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          setDragging(v);
-          props.onChange(v, "update");
-        }}
-        onPointerUp={(e) => {
-          props.onChange(Number((e.target as HTMLInputElement).value), "end");
-          setDragging(null);
-        }}
-        onDoubleClick={() => props.onChange(props.reset, "start")}
-      />
-      <span className="knob-value">{props.format(shown)}</span>
-    </label>
   );
 }

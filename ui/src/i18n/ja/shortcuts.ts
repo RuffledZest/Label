@@ -3,6 +3,14 @@
 export const shortcuts: Readonly<Record<string, string>> = {
   "Effects of the current track": "選択中のトラックのエフェクト",
   "Keyboard shortcuts": "キーボードショートカット",
+  "Find a command": "コマンドを検索",
+  "Find a Command…": "コマンドを検索…",
+  "Type what you want to do": "したいことを入力",
+  "Commands": "コマンド",
+  "No command has that in its name.": "その名前のコマンドはありません。",
+  "Go to {name}": "{name}へ移動",
+  "Add {name} to {track}": "{track}に{name}を追加",
+  "Add a track: {name}": "トラックを追加: {name}",
   "Change Shortcuts…": "ショートカットを変更…",
   "Close": "閉じる",
   " or ": " または ",
@@ -71,6 +79,8 @@ export const shortcuts: Readonly<Record<string, string>> = {
   "Double-click a track": "トラックをダブルクリック",
   "Add a clip (instrument and vocal tracks)": "クリップを追加 (インストゥルメントとボーカルのトラック)",
   "Ctrl+scroll": "Ctrl+スクロール",
+  "Ctrl+Shift+scroll": "Ctrl+Shift+スクロール",
+  "Taller or lower rows": "行の高さを変える",
 
   // ---- Windows and panels
   "Windows and panels": "ウィンドウとパネル",

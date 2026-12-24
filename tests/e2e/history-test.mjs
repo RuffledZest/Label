@@ -65,4 +65,31 @@ s = await state();
 check("a new edit after going back replaces the undone steps", s.history.undo.length === 3 && s.history.redo.length === 0, JSON.stringify(s.history));
 
 await app.send({ type: "project.new", discardChanges: true });
+// Song notes (File → Song Notes…): what's typed is kept however the window closes, as one step.
+const steps = (await state()).history.undo.length;
+const openNotes = async () => {
+  const at = JSON.parse(await app.evaluate(`JSON.stringify([...document.querySelectorAll(".menus button")].find((b) => b.textContent === "File").getBoundingClientRect())`));
+  await mouse("mousePressed", at.x + at.width / 2, at.y + at.height / 2, 1);
+  await mouse("mouseReleased", at.x + at.width / 2, at.y + at.height / 2, 0);
+  await waitFor(() => app.evaluate(`!!document.querySelector("[role=menuitem]")`));
+  await app.evaluate(`[...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent.startsWith("Song Notes")).click()`);
+  return waitFor(() => app.evaluate(`document.activeElement === document.querySelector(".song-notes[open] textarea")`));
+};
+check("File → Song Notes… opens with the text ready to type in", await openNotes());
+await app.call("Input.insertText", { text: "Verse: Am F" });
+check("what's typed is kept after a pause", await waitFor(async () => (await state()).notes === "Verse: Am F"));
+await app.call("Input.insertText", { text: " C G" });
+await shot(app, "history-song-notes");
+await key("Escape", "Escape", 27);
+check("…and when the window is closed at once", await waitFor(async () => (await state()).notes === "Verse: Am F C G"), JSON.stringify((await state()).notes));
+s = await state();
+check("it's one undo step", s.history.undo.length === steps + 1 && s.undoName === "Edit Song Notes", JSON.stringify(s.history.undo));
+await openNotes();
+check("opened again, the text is there", (await app.evaluate(`document.querySelector(".song-notes[open] textarea").value`)) === "Verse: Am F C G");
+await key("Escape", "Escape", 27);
+await sleep(300);
+check("closed without a change, there's no new step", (await state()).history.undo.length === steps + 1);
+await app.send({ type: "edit.undo" });
+check("Undo takes it back", (await state()).notes === "");
+
 app.close();

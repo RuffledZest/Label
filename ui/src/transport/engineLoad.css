@@ -1,0 +1,30 @@
+.status-load-bar {
+  width: 28px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.status-load-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--text-muted);
+  transform-origin: left;
+}
+
+/* Wide enough for 100%: what's after it stays put as the number changes. */
+.status-load-text {
+  min-width: 2.1rem;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-load:not([data-state="ok"]) .status-load-bar > span {
+  background: var(--signal-warn);
+}
+
+.status-load-gaps {
+  color: var(--signal-warn);
+  white-space: nowrap;
+}

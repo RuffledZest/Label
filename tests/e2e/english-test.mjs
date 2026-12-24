@@ -45,7 +45,7 @@ check("as one undo step", s.undoName === "Sing in English", s.undoName);
 
 // One note, then a line pasted onto it: a note per word, a "+" note per further syllable.
 const grid = await rect(".pr-grid");
-await click(grid.left + 3, grid.top + (127 - 60) * 14 + 7);
+await click(grid.left + 3, grid.top + (127 - 60) * 20 /* a vocal clip's row */ + 10);
 const lyricsButton = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.piano-roll-bar button')].find(b => b.textContent === 'Lyrics…').getBoundingClientRect())`).then(JSON.parse);
 await click(lyricsButton.left + 10, lyricsButton.top + 8);
 check("the Lyrics box asks for English words", (await app.evaluate(`document.querySelector('.pr-lyrics-text').placeholder`)).includes("English"));

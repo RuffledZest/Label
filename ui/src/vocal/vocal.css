@@ -96,10 +96,15 @@
   top: 100%;
   left: 0;
   width: var(--lead);
-  height: 12px;
+  height: calc(var(--row, 14px) - 2px);
   border-radius: 3px 0 0 3px;
   background: color-mix(in oklab, var(--track-colour) 18%, transparent);
   box-shadow: inset 2px 0 0 color-mix(in oklab, var(--track-colour) 60%, transparent);
+}
+
+/* The same as the lyric on the note: only the consonant's bar says something. */
+.pr-phoneme[data-same] {
+  color: transparent;
 }
 
 .pr-phoneme[data-missing="true"] {
@@ -116,6 +121,9 @@
   padding: 0 8px 0 68px;
   border-top: 1px solid var(--border);
   background: var(--surface-1);
+  /* More lanes than fit: the row scrolls (Shift+wheel). */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .pr-lane-tabs button {
@@ -522,6 +530,13 @@
   background: var(--surface-1);
 }
 
+/* With both side panels open in a small window, the notes need the room more. */
+@container piano-roll (max-width: 540px) {
+  .pr-inspector {
+    display: none;
+  }
+}
+
 .pr-inspector section {
   display: grid;
   gap: 10px;
@@ -579,13 +594,12 @@
 
 .pr-slider input[type="range"] {
   grid-column: 1 / -1;
+  --slider-colour: var(--track-colour);
   width: 100%;
-  margin: 0;
-  accent-color: var(--track-colour);
 }
 
 .pr-slider[data-auto="true"] input[type="range"] {
-  accent-color: var(--text-faint);
+  --slider-colour: var(--text-faint);
 }
 
 .pr-slider-reset {

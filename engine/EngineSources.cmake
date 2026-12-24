@@ -27,6 +27,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Exporter.cpp
     daw/FilePreview.cpp
     daw/FlacTags.cpp
+    daw/DawProject.cpp
     daw/Folders.cpp
     daw/Freeze.cpp
     daw/Instruments.cpp
@@ -43,6 +44,7 @@ set(LABEL_ENGINE_SOURCES
     daw/PluginLibrary.cpp
     daw/Presets.cpp
     daw/Project.cpp
+    daw/StoredZip.cpp
     daw/ProjectFormat.cpp
     daw/Recording.cpp
     daw/Recovery.cpp
@@ -50,9 +52,11 @@ set(LABEL_ENGINE_SOURCES
     daw/Sections.cpp
     daw/Sends.cpp
     daw/Sidechain.cpp
+    daw/SynthSound.cpp
     daw/Slices.cpp
     daw/SongEnd.cpp
     daw/SongKey.cpp
+    daw/SongNotes.cpp
     daw/MidiControl.cpp
     daw/Takes.cpp
     daw/Templates.cpp
@@ -63,12 +67,16 @@ set(LABEL_ENGINE_SOURCES
     daw/TrackOrder.cpp
     daw/Vocals.cpp
     daw/WarpMarkers.cpp
+    dsp/Arpeggiator.cpp
     dsp/ChannelInput.cpp
+    dsp/Compressor.cpp
+    dsp/Delay.cpp
     dsp/DrumPads.cpp
     dsp/DrumPlayer.cpp
     dsp/DrumSampler.cpp
     dsp/DrumSounds.cpp
     dsp/Dynamics.cpp
+    dsp/Filter.cpp
     dsp/Limiter.cpp
     dsp/Modulation.cpp
     dsp/Loudness.cpp

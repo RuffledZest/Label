@@ -6,6 +6,8 @@
 #include "ai/Tools.h"
 #include "ai/Harness.h"
 #include "ai/SongTime.h"
+#include "daw/Effects.h"
+#include "daw/Instruments.h"
 
 #include <set>
 
@@ -103,6 +105,46 @@ TEST_CASE ("AI tools: every tool has a name, a description and an object schema 
     REQUIRE (described.isArray());
     CHECK (described.size() == (int) ai::tools().size());
     CHECK (described[0]["input_schema"]["type"].toString() == "object");
+}
+
+TEST_CASE ("AI tools: every sound and effect Label has is offered")
+{
+    const auto offered = [] (const char* toolName, const char* argument)
+    {
+        juce::StringArray ids;
+        for (const auto& tool : ai::tools())
+            if (tool.name == toolName)
+                for (const auto& id : *tool.input["properties"][argument]["enum"].getArray())
+                    ids.add (id.toString());
+        ids.sort (false);
+        return ids.joinIntoString (" ");
+    };
+
+    juce::StringArray sounds, effects;
+    for (const auto& p : instruments::presets())
+        if (juce::String (p.id) != "sampler") // silent until the user gives it a file
+            sounds.add (p.id);
+    for (const auto& e : effects::list())
+        effects.add (e.id);
+    sounds.sort (false);
+    effects.sort (false);
+
+    CHECK (offered ("add_track", "preset") == sounds.joinIntoString (" "));
+    CHECK (offered ("set_sound", "sound") == sounds.joinIntoString (" "));
+    CHECK (offered ("add_effect", "effect") == effects.joinIntoString (" "));
+}
+
+TEST_CASE ("AI tools: set_sound changes a track's sound")
+{
+    FakeSession session;
+    ai::ToolRunner runner (session);
+    CHECK ((bool) runner.run ("set_sound", json (R"({ "track_id": "t1", "sound": "harp" })"))["ok"]);
+    REQUIRE (session.sent.size() == 1);
+    CHECK (session.last()["type"].toString() == "track.setInstrument");
+    CHECK (session.last()["id"].toString() == "t1");
+    CHECK (session.last()["preset"].toString() == "harp");
+    CHECK_FALSE ((bool) runner.run ("set_sound", json (R"({ "track_id": "gone", "sound": "harp" })"))["ok"]);
+    CHECK (session.sent.size() == 1);
 }
 
 TEST_CASE ("AI tools: get_song gives positions in beats, effects, voices and lyrics")

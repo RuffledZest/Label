@@ -90,22 +90,22 @@ dd {
 
 /* With the piano roll open, it takes the lower part of the window. */
 .shell[data-editor="true"] {
-  grid-template-rows: auto minmax(120px, 1fr) minmax(220px, 46vh) auto;
+  grid-template-rows: auto minmax(120px, 1fr) minmax(220px, var(--editor-size, 46vh)) auto;
 }
 
 /* The mixer needs height for its faders more than the arrangement does while mixing. */
 .shell[data-mixer="true"] {
-  grid-template-rows: auto minmax(120px, 1fr) minmax(300px, 60vh) auto;
+  grid-template-rows: auto minmax(min(120px, 16vh), 1fr) minmax(200px, var(--mixer-size, max(min(27rem, 84vh - 74px), 60vh))) auto;
 }
 
 /* The effects panel is as tall as its cards need, so the song keeps the rest. */
 .shell[data-effects="true"] {
-  grid-template-rows: auto minmax(120px, 1fr) clamp(200px, 34vh, 300px) auto;
+  grid-template-rows: auto minmax(120px, 1fr) minmax(200px, var(--effects-size, clamp(200px, 34vh, 300px))) auto;
 }
 
 /* A drum kit's pads need all four rows in sight. */
 .shell[data-effects="true"]:has(.effects-panel .drum-kit) {
-  grid-template-rows: auto minmax(120px, 1fr) clamp(260px, 46vh, 372px) auto;
+  grid-template-rows: auto minmax(120px, 1fr) minmax(200px, var(--effects-size, clamp(260px, 46vh, 372px))) auto;
 }
 
 /* Expanded: the editor takes the arrangement's space too (the arrangement stays mounted, hidden). */
@@ -121,11 +121,12 @@ dd {
 /* The panels take a column at each side, between the transport bar and the status bar; the rest
    of the song's window stays in the middle one. */
 .shell[data-browser="true"] {
-  --browser-width: clamp(14rem, 20vw, 18rem);
+  /* Dragged to a size (PanelEdge.tsx): never more than leaves the song room. */
+  --browser-width: min(var(--browser-size, clamp(14rem, 20vw, 18rem)), 36vw);
 }
 
 .shell[data-assistant="true"] {
-  --assistant-width: clamp(18rem, 26vw, 24rem);
+  --assistant-width: min(var(--assistant-size, clamp(18rem, 26vw, 24rem)), 40vw);
 }
 
 .shell > * {
@@ -135,6 +136,19 @@ dd {
 .shell > .transport-bar,
 .shell > .status-bar {
   grid-column: 1 / -1;
+}
+
+/* Placed, not flowed: a panel's edge (PanelEdge.tsx) shares its row with it. */
+.shell > .arrange {
+  grid-row: 2;
+}
+
+.shell > :is(.piano-roll, .mixer, .effects-panel) {
+  grid-row: 3;
+}
+
+.shell > .status-bar {
+  grid-row: -2;
 }
 
 .shell > .browser,

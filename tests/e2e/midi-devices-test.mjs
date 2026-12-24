@@ -1,4 +1,4 @@
-// MIDI keyboards in Audio Settings (Audio Settings → MIDI tab → Keyboards): every MIDI keyboard or
+// MIDI keyboards in Settings (Settings → MIDI tab → Keyboards): every MIDI keyboard or
 // controller connected, each on or off, and "Look again" for one just plugged in. This PC may have
 // none, so the list part checks what's there; turning a keyboard off and on runs only when one is
 // connected, and puts it back as found (it's the user's real setting).
@@ -18,11 +18,11 @@ check("the engine lists the keyboards (maybe none)", listed.ok && Array.isArray(
 const wrong = await app.send({ type: "midi.setDeviceEnabled", id: "no-such-keyboard", enabled: false });
 check("a keyboard that isn't there can't be turned off, and it says so", !wrong.ok && /isn't connected/.test(wrong.error ?? ""), JSON.stringify(wrong));
 
-// ---- In Audio Settings -------------------------------------------------------------------------
+// ---- In Settings -------------------------------------------------------------------------
 await app.evaluate("document.activeElement?.blur()");
 await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: ",", code: "Comma", windowsVirtualKeyCode: 188, modifiers: 2 });
 await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: ",", code: "Comma", windowsVirtualKeyCode: 188, modifiers: 2 });
-check("Audio Settings opens", await waitFor(async () => (await app.evaluate("document.querySelector('dialog[open] h2')?.textContent ?? null")) === "Audio Settings"));
+check("Settings opens", await waitFor(async () => (await app.evaluate("document.querySelector('dialog[open] h2')?.textContent ?? null")) === "Settings"));
 check("it opens on the Audio tab", await waitFor(async () => (await app.evaluate(`document.querySelector('dialog[open] [role=tab][aria-selected=true]')?.textContent ?? null`)) === "Audio"));
 check("the Audio tab has no MIDI rows", (await app.evaluate(`!!document.querySelector('dialog[open] .settings-keyboards')`)) === false);
 await app.evaluate(`[...document.querySelectorAll('dialog[open] [role=tab]')].find((t) => t.textContent === 'MIDI').click()`);

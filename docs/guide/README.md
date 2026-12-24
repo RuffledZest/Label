@@ -18,6 +18,6 @@ Short, task-first pages on using Label. Each covers one area of the app.
   add them to the song.
 
 To make everything in the window larger or smaller, press Ctrl+= or Ctrl+- (Ctrl+0 puts it back), or
-pick a size in **Audio Settings… → Display**, where the language is too.
+pick a size in **Settings… → Display**, where the language is too.
 
 What changed in each version is in [CHANGELOG.md](../../CHANGELOG.md).

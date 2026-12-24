@@ -147,4 +147,43 @@ check("…with nothing left saved", JSON.stringify((await app.send({ type: "keys
 await app.send({ type: "keys.set", bindings: user.bindings ?? {} });
 await clickText(".dialog-actions button", "Done");
 await app.send({ type: "project.new", discardChanges: true });
+await sleep(300);
+
+// ---- Find a command by its name (Ctrl+Shift+P) -----------------------------------------------------
+await app.evaluate("document.activeElement?.blur()");
+const finder = () => app.evaluate(`!!document.querySelector(".command-finder[open]")`);
+const rows = () => app.evaluate(`[...document.querySelectorAll(".command-row .command-label")].map(e => e.textContent)`);
+const openFinder = async () => {
+  await key("P", "KeyP", 80, 2 + 8);
+  return waitFor(finder);
+};
+await app.send({ type: "track.add", kind: "instrument", preset: "bass" });
+await waitFor(async () => (await state()).tracks.length === 1);
+await sleep(300);
+check("Ctrl+Shift+P opens the command finder", await openFinder());
+check("…with everything Label can do in it", (await rows()).length > 60, String((await rows()).length));
+check("…but not what needs selected clips, with none selected", !(await rows()).includes("Duplicate the selected clips"));
+await shot(app, "keys-finder");
+await app.call("Input.insertText", { text: "comp" });
+await sleep(150);
+check("typing finds an effect for the current track", (await rows())[0]?.startsWith("Add Compressor to "), JSON.stringify((await rows()).slice(0, 4)));
+await shot(app, "keys-finder-typed");
+await key("Enter", "Enter", 13);
+check("Enter adds it, and closes the finder", (await waitFor(async () => (await state()).tracks[0].plugins.length === 2)) && !(await finder()), JSON.stringify((await state()).tracks[0].plugins.map((p) => p.type)));
+await openFinder();
+check("what was used last is first next time", (await rows())[0]?.startsWith("Add Compressor to "), (await rows())[0]);
+await app.call("Input.insertText", { text: "undo hist" });
+await sleep(150);
+await key("Enter", "Enter", 13);
+check("a command that opens a window does", await waitFor(async () => app.evaluate(`!!document.querySelector("dialog[open]:not(.command-finder)")`)));
+await key("Escape", "Escape", 27);
+await sleep(200);
+await openFinder();
+await app.call("Input.insertText", { text: "qqqq" });
+await sleep(150);
+check("it says so when nothing fits", (await rows()).length === 0 && (await app.evaluate(`document.querySelector(".command-none")?.textContent ?? ""`)).length > 0);
+await key("Escape", "Escape", 27);
+await sleep(200);
+check("Escape closes it", !(await finder()));
+await app.send({ type: "project.new", discardChanges: true });
 app.close();

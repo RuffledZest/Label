@@ -1,15 +1,19 @@
+import { Range } from "../components/Range";
 import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
 import type { Gesture, PluginState, TrackState } from "../bridge/protocol";
 import { DrumPads } from "../drums/DrumPads";
 import { useMidiControl } from "./midiControl";
+import { EffectPanel, hasPanel } from "../effects/panels/EffectPanel";
+import { ArpPanel } from "../arp/ArpPanel";
+import { SynthPanel } from "../synth/SynthPanel";
 import { SamplerPanel } from "../sampler/SamplerPanel";
 import { fromSlider, toSlider } from "./skew";
 
 /**
  * Any effect's controls: its sidechain key, if it has one, and one slider per parameter, so
- * built-in effects work without panels of their own. A drag is one undo step.
+ * an instrument or effect works without a panel of its own. A drag is one undo step.
  */
 export function EffectControls({ plugin, tracks, onNotice }: {
   plugin: PluginState;
@@ -29,9 +33,12 @@ export function EffectControls({ plugin, tracks, onNotice }: {
   const trackId = tracks.find((track) => track.plugins.some((p) => p.id === plugin.id))?.id;
   const nameOf = (id: string) => tracks.find((track) => track.id === id)?.name ?? t("Track");
 
+  if (plugin.type === "labelArpeggiator") return <ArpPanel plugin={plugin} />;
+  if (plugin.synth) return <SynthPanel plugin={plugin} synth={plugin.synth} onNotice={onNotice} />;
+
   return (
     <>
-      {plugin.pads && <DrumPads plugin={plugin} pads={plugin.pads} trackId={trackId} onNotice={onNotice} />}
+      {plugin.pads && <DrumPads plugin={plugin} pads={plugin.pads} trackId={trackId} onNotice={onNotice}><EffectPanel plugin={plugin} /></DrumPads>}
       {plugin.sound && <SamplerPanel plugin={plugin} sound={plugin.sound} trackId={trackId} onNotice={onNotice} />}
       {plugin.key != null && (
         <label className="effect-key">
@@ -51,8 +58,8 @@ export function EffectControls({ plugin, tracks, onNotice }: {
           </select>
         </label>
       )}
-      {plugin.pads && <h3 className="drum-kit-title">{t("Whole kit")}</h3>}
-      <div className="effect-params" data-bypassed={!plugin.enabled}>
+      {hasPanel(plugin) && !plugin.pads && <EffectPanel plugin={plugin} />}
+      {!hasPanel(plugin) && <div className="effect-params" data-bypassed={!plugin.enabled}>
         {plugin.params.map((p) => {
           const value = local[p.id] ?? p.value;
           return (
@@ -65,6 +72,7 @@ export function EffectControls({ plugin, tracks, onNotice }: {
                 max={1}
                 step={0.001}
                 value={toSlider(p, value)}
+                origin={p.min < 0 && p.max > 0 ? toSlider(p, 0) : 0}
                 aria-valuetext={local[p.id] === undefined ? p.text : formatNumber(value)}
                 onPointerDown={() => setParam(p.id, value, "start")}
                 onChange={(e) => setParam(p.id, fromSlider(p, Number(e.target.value)), "update")}
@@ -74,14 +82,14 @@ export function EffectControls({ plugin, tracks, onNotice }: {
             </label>
           );
         })}
-      </div>
+      </div>}
     </>
   );
 }
 
 /** A parameter's slider, which a MIDI keyboard's control can move. */
-function ParamSlider({ midiKey, name, ...input }: { midiKey: string; name: string } & React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input type="range" {...useMidiControl(midiKey, name)} {...input} />;
+function ParamSlider({ midiKey, name, ...input }: { midiKey: string; name: string } & React.ComponentProps<typeof Range>) {
+  return <Range {...useMidiControl(midiKey, name)} {...input} />;
 }
 
 function formatNumber(v: number) {

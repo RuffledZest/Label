@@ -39,16 +39,17 @@ let s = await state();
 check("+ Effect adds an EQ to the track", s.tracks[0].plugins.some((p) => p.name === "EQ"), s.tracks[0].plugins.map((p) => p.name).join(","));
 const eq = s.tracks[0].plugins.find((p) => p.name === "EQ");
 
-// Edit it: click the insert, drag the first slider (start/update/end), then undo once.
+// Edit it: click the insert, turn the first knob (start/update/end), then undo once.
 await click(await box(`[...document.querySelectorAll(".insert-name")].find(e => e.textContent === "EQ")`));
 check("clicking an effect opens its editor", (await app.evaluate(`document.querySelector("dialog[open] h2")?.textContent`)) === "EQ");
 const before = eq.params[0].value;
-const slider = await box(`document.querySelector("dialog[open] .effect-param input")`);
-const y = slider.top + slider.height / 2;
-await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x: slider.left + 4, y, button: "left", buttons: 1, clickCount: 1 });
+await click(await box(`document.querySelector("dialog[open] .eq-bands button")`)); // the low shelf: its frequency is the EQ's first parameter
+const eqDial = await box(`document.querySelector("dialog[open] .own-knob .knob-dial")`);
+const x = eqDial.left + eqDial.width / 2, y = eqDial.top + eqDial.height / 2;
+await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
 for (let i = 1; i <= 5; i++)
-  await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: slider.left + 4 + (slider.width * 0.8 * i) / 5, y, button: "left", buttons: 1 });
-await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: slider.left + slider.width * 0.8, y, button: "left", buttons: 0, clickCount: 1 });
+  await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: y - 10 * i, button: "left", buttons: 1 });
+await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y: y - 50, button: "left", buttons: 0, clickCount: 1 });
 await sleep(400);
 s = await state();
 const after = s.tracks[0].plugins.find((p) => p.id === eq.id).params[0].value;
@@ -144,6 +145,21 @@ for (const [effect, name] of [["compressor", "Compressor"], ["gate", "Gate"]]) {
   await key("Escape", "Escape", 27);
   await app.send({ type: "edit.undo" });
   check(`…which undo takes away the ${name}'s key`, (await fxState()).key === "", JSON.stringify((await fxState()).key));
+  if (effect === "compressor") {
+    // The card shows how far it turns the sound down as the song plays, and 0 after.
+    await app.send({ type: "plugin.setParam", id: fx.id, param: "threshold", value: -50 });
+    await click(await box(slot));
+    const reduction = () => app.evaluate(`document.querySelector("dialog[open] .reduction-number")?.textContent`);
+    check("the Compressor's reduction is 0 while nothing plays", (await reduction()) === "0.0", String(await reduction()));
+    await app.send({ type: "transport.play" });
+    let shown = "0.0";
+    for (let i = 0; i < 50 && !/^−([3-9]|\d\d)/.test(shown); i++) { await sleep(60); shown = await reduction(); }
+    check("…and shows how far it turns the song down", /^−([3-9]|\d\d)/.test(shown), shown);
+    await app.send({ type: "transport.stop" });
+    for (let i = 0; i < 50 && (await reduction()) !== "0.0"; i++) await sleep(100);
+    check("…going back to 0 after", (await reduction()) === "0.0", String(await reduction()));
+    await key("Escape", "Escape", 27);
+  }
   await app.send({ type: "plugin.remove", id: fx.id });
 }
 await app.send({ type: "track.delete", id: keyTrack.id });
@@ -231,10 +247,14 @@ await app.send({ type: "transport.play" });
 await sleep(1000);
 // Momentary loudness needs 0.4 s of sound, and a first run after a build can start playing late.
 for (let i = 0; i < 30 && !(await app.evaluate("window.__ticks.some((tk) => tk.loudness?.momentary != null)")); i++) await sleep(100);
+// The track's own meter in the track list: how far its cover is drawn back (1 = silent).
+const headerCover = () => app.evaluate(`(() => { const c = document.querySelector('.track-rows[data-track="${t.id}"] .channel-meter-cover'); return c ? new DOMMatrix(getComputedStyle(c).transform).d : null; })()`);
+const coverPlaying = await headerCover();
 await app.send({ type: "transport.stop" });
 const ticks = await app.evaluate("window.__ticks");
 const trackPeak = Math.max(-100, ...ticks.map((tk) => Math.max(...(tk.levels?.[t.id] ?? [-100]))));
 const lastTick = ticks.filter((tk) => tk.playing).slice(-1).map((tk) => JSON.stringify({ position: tk.position, master: tk.peakDb, levels: tk.levels }))[0] ?? "no playing tick";
+check("the track list's meter shows the level while playing", coverPlaying !== null && coverPlaying < 0.6, String(coverPlaying));
 check("per-track levels arrive while playing", trackPeak > -30, `${trackPeak.toFixed(1)} dB` + (trackPeak > -30 ? "" : `; last tick ${lastTick}`));
 // Loudness (mixing step 5): the ticks carry it and the master strip shows it.
 const loudTicks = ticks.filter((tk) => tk.loudness && tk.loudness.momentary !== null);
@@ -293,6 +313,21 @@ s = await state();
 check("…and redo brings it back at -4.5 dB", Math.abs(s.tracks[0].trimDb + 4.5) < 0.01, `${s.tracks[0].trimDb}`);
 await app.send({ type: "edit.undo" });
 check("a click on the trim at 0 dB changes nothing", (await app.send({ type: "track.setTrim", id: t.id, db: 0, gesture: "start" })).ok && (await state()).tracks[0].automation.trim === "");
+// The knob itself: dragged up it turns up (160 px is its whole 48 dB), as one undo step.
+const dial = await box(`${strip}.querySelector(".strip-trim .knob-dial")`);
+const dx = dial.left + dial.width / 2, dy = dial.top + dial.height / 2;
+await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x: dx, y: dy, button: "left", buttons: 1, clickCount: 1 });
+for (const up of [10, 20, 30, 40]) await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: dx, y: dy - up, button: "left", buttons: 1 });
+await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: dx, y: dy - 40, button: "left", buttons: 0, clickCount: 1 });
+await sleep(300);
+s = await state();
+check("dragging the trim knob up 40 px turns it up 12 dB", Math.abs(s.tracks[0].trimDb - 12) < 0.05, `${s.tracks[0].trimDb}`);
+await app.evaluate(`${strip}.querySelector(".strip-trim input").focus()`);
+for (const type of ["keyDown", "keyUp"]) await app.call("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+await sleep(300);
+check("...and an arrow key turns it a little", (await state()).tracks[0].trimDb > 12.1, `${(await state()).tracks[0].trimDb}`);
+for (let i = 0; i < 5 && Math.abs((await state()).tracks[0].trimDb ?? 0) > 0.01; i++) await app.send({ type: "edit.undo" });
+check("...undone, it is back at 0 dB", Math.abs((await state()).tracks[0].trimDb ?? 0) < 0.01);
 const trimLane = await app.send({ type: "automation.show", trackId: t.id, key: `${t.id}/trim`, on: true });
 s = await state();
 check("the Trim lane opens on a track never trimmed", trimLane.ok && s.tracks[0].automation.lanes.some((l) => l.name === "Trim" && l.shown), JSON.stringify(s.tracks[0].automation.lanes.map((l) => l.name)));

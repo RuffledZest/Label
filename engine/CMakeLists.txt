@@ -186,8 +186,10 @@ juce_add_gui_app(LabelApp
     VERSION "${LABEL_PRODUCT_version}"
     COMPANY_NAME "${LABEL_PRODUCT_company}"
     BUNDLE_ID "${LABEL_PRODUCT_bundleId}"
-    # Placeholder until Label has a real icon (also the AppImage's and the installer's).
+    # Drawn from tools/package/linux/icon.svg (the installer's is windows/label.ico); the small one
+    # is bolder, with less margin, to stay clear on the taskbar.
     ICON_BIG "${CMAKE_SOURCE_DIR}/tools/package/icon-256.png"
+    ICON_SMALL "${CMAKE_SOURCE_DIR}/tools/package/icon-32.png"
     NEEDS_WEB_BROWSER TRUE
     NEEDS_WEBVIEW2 TRUE
     # macOS: without a reason in Info.plist (NSMicrophoneUsageDescription) the system never asks

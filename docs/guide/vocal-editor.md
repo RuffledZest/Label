@@ -27,6 +27,8 @@ The editor has two tools in its bar: **Notes** (**N**) and the **Pitch** pen (**
   selected notes, or all of them, to the grid; the **▾** beside it sets strength and swing.
 - **Double-click a note** to type its lyric. Enter keeps it; **Tab** and **Shift+Tab** keep it and
   move to the next or previous note.
+- **Ctrl+Shift+scroll** makes the rows taller or lower, and the words with them; **Ctrl+scroll**
+  zooms in time.
 - **Lyrics…** fills a whole line at once: type or paste it, and it fills the selected notes (or
   all of them) in time order, one syllable per note. With **Add notes for extra syllables** on,
   syllables beyond the last note get new notes after it.

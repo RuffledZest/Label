@@ -50,7 +50,7 @@ namespace
             compressor = effects::create (edit, "compressor");
             REQUIRE (compressor != nullptr);
             instruments::appendUserPlugin (*bass, compressor);
-            for (auto [id, value] : std::initializer_list<std::pair<const char*, float>> { { "threshold", 0.01f }, { "ratio", 0.05f }, { "attack", 0.3f }, { "release", 10.0f } })
+            for (auto [id, value] : std::initializer_list<std::pair<const char*, float>> { { "threshold", -40.0f }, { "ratio", 20.0f }, { "attack", 0.3f }, { "release", 10.0f } })
                 compressor->getAutomatableParameterByID (id)->setParameter (value, juce::sendNotificationSync);
 
             juce::MessageManager::getInstance()->runDispatchLoopUntil (500); // let Tracktion settle

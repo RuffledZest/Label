@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/GainReduction.h"
 #include "dsp/Modulation.h"
 
 #include <array>
@@ -19,7 +20,8 @@ namespace label
     the threshold rather than at it, so a sound hovering there doesn't chatter.
     With a key (daw/Sidechain), the key track's sound opens and closes it instead of its own: a
     gate on a pad that opens with each kick, or on a bass that plays only with the kick. */
-class GateEffect final : public ModulationPlugin
+class GateEffect final : public ModulationPlugin,
+                         public GainReduction
 {
 public:
     static const char* xmlTypeName;
@@ -53,7 +55,8 @@ private:
     band, so with nothing to turn down the sound is exactly as it was, and nothing is ever boosted.
     (A split into "above" and "below" with a simple high-pass doesn't add back up: the "below"
     part keeps most of the treble, so it barely turned the s down.) */
-class DeEsserEffect final : public ModulationPlugin
+class DeEsserEffect final : public ModulationPlugin,
+                            public GainReduction
 {
 public:
     static const char* xmlTypeName;

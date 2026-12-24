@@ -238,11 +238,11 @@ DawEngine::DawEngine()
         startupNotice = stuck + " didn't play any sound when Label started"
                         + ((bool) result["ok"] ? ", so Label is using the " + devices::systemDefaultName() + " output. "
                                                : juce::String (". "))
-                        + "Another program may be using it, or its driver needs a restart (Audio Settings, Ctrl+,).";
+                        + "Another program may be using it, or its driver needs a restart (Settings, Ctrl+,).";
     }
 
     // Tracktion remembers the whole device setup, inputs included. Only an input the user chose
-    // in Audio Settings opens at launch; one opened for arming a track doesn't (Windows shows
+    // in Settings opens at launch; one opened for arming a track doesn't (Windows shows
     // the microphone as in use while it is open).
     if (const auto setup = getDeviceManager().getAudioDeviceSetup();
         setup.inputDeviceName.isNotEmpty() && setup.inputDeviceName != settings->getValue ("chosenInput"))
@@ -283,7 +283,7 @@ bool DawEngine::fitToSoundServer (juce::AudioDeviceManager::AudioDeviceSetup& se
     }
 
     // Sound servers run at 48 kHz unless set otherwise; at 44.1 every block is resampled on the
-    // way out. Until the user picks a rate in Audio Settings (owner's decision, 5 Dec 2026).
+    // way out. Until the user picks a rate in Settings (owner's decision, 5 Dec 2026).
     if (settings->getDoubleValue ("chosenSampleRate", 0.0) <= 0.0 && setup.sampleRate != 48000.0)
     {
         setup.sampleRate = 48000.0;

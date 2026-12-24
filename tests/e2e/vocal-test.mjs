@@ -74,7 +74,7 @@ check("the piano roll has a Lyrics button", await app.evaluate(`[...document.que
 
 const grid = await rect(".pr-grid");
 const pxPerBeat = await app.evaluate(`parseFloat(getComputedStyle(document.querySelector('.pr-grid')).getPropertyValue('--beat'))`);
-const yOf = (pitch) => grid.top + (127 - pitch) * 14 + 7;
+const yOf = (pitch) => grid.top + (127 - pitch) * 20 /* a vocal clip's row */ + 10;
 const xOf = (beat) => grid.left + beat * pxPerBeat;
 // Around middle C: the piano roll opens centred there.
 for (const [beat, pitch] of [[0, 60], [1, 62], [2, 64], [3, 62]]) await click(xOf(beat) + 3, yOf(pitch));

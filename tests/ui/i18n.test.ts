@@ -1,5 +1,6 @@
 // The interface's languages (ui/src/i18n). Run: node --test tests/ui
 import "./hooks/ts-resolve.ts";
+import { MENU_COMMANDS } from "../../ui/src/keys/menuCommands.ts";
 import { afterEach, test } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -7,6 +8,7 @@ import { allTexts, textsIn } from "./i18nTexts.ts";
 
 const { pieces, setLanguage, t } = await import("../../ui/src/i18n/i18n.ts");
 const { ja } = await import("../../ui/src/i18n/ja/index.ts");
+const { dawProjectLeftOut } = await import("../../ui/src/state/dawProject.ts");
 const { isComposing } = await import("../../ui/src/i18n/composing.ts");
 const { window: windowTexts } = await import("../../ui/src/i18n/ja/window.ts");
 const { editors } = await import("../../ui/src/i18n/ja/editors.ts");
@@ -22,6 +24,9 @@ const { MAIN_LANES, NAMED } = await import("../../ui/src/pianoroll/controllers.t
 const { DRIVERS, systemWords } = await import("../../ui/src/settings/system.ts");
 const { dialogs } = await import("../../ui/src/i18n/ja/dialogs.ts");
 const { TARGETS } = await import("../../ui/src/settings/loudness.ts");
+const synth = await import("../../ui/src/synth/choices.ts");
+const { KNOBS, EQ_BANDS, DELAY_NOTES, FILTER_KINDS } = await import("../../ui/src/effects/panels/knobs.ts");
+const arp = await import("../../ui/src/arp/choices.ts");
 const { TRACK_COLOURS } = await import("../../ui/src/arrange/trackOrder.ts");
 
 const lists = { ja };
@@ -34,17 +39,22 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...placeShortcuts.flatMap((g) => [g.title, ...g.items.flatMap((s) => (isGesture(s.keys) ? [s.keys, s.what] : [s.what]))]),
   ...Object.values(DRIVERS).flatMap((d) => [d.label, d.note]),
   ...(["windows", "mac", "linux"] as const).flatMap((d) => Object.values(systemWords(d))),
-  ...SCALE_KINDS.map((k) => k.name), ...TEMPO_MULTIPLES.map((m) => m.name),
+  ...MENU_COMMANDS.map((c) => c.label), ...SCALE_KINDS.map((k) => k.name), ...TEMPO_MULTIPLES.map((m) => m.name),
   ...TARGETS.flatMap((x) => [x.label, x.where]),
+  ...Object.values(KNOBS).flatMap((k) => k.map((s) => s.name)), ...EQ_BANDS.map((b) => b.name), ...DELAY_NOTES, ...FILTER_KINDS, "Frequency", "Gain", "Q",
+  ...arp.ORDERS.map((o) => o.name), ...arp.RATES,
+  ...synth.WAVES.map((w) => w.name), ...synth.FILTERS, ...synth.DELAYS.map((d) => d.name), ...synth.MODES.flatMap((m) => [m.name, m.what]),
   ...instrumentGroups,
   // The engine's own templates (engine/daw/Templates.cpp) and the automation modes.
   "Song", "A vocal with keys, bass and a pad", "Vocal only", "One vocal track", "Instrumental", "Keys, bass, lead and pad",
   "Read", "Touch", "Latch", "Write", "Plays the curves", "Writes while you hold a control during playback", "Writes from the first touch until playback stops", "Writes from the start of playback (then Latch)",
+  ...Object.values(dawProjectLeftOut),
   "Linear", "Convex (fast)", "Concave (slow)", "S-curve",
   "Quieter", "Louder", "Younger", "Deeper", "Soft", "Pressed", "Clean", "Breathy",
   ...MAIN_LANES.map((l) => l.name), ...Object.values(NAMED),
   "Volume", "Gender", "Tension", "Breath", "Vibrato depth", "Vibrato rate", "Vibrato delay", "Glide in",
   "has terms of use: read them before you share music made with it.", "has no terms file of its own.", "Its vocoder's licence limits commercial use.",
+  "Track: audio", "Track: instrument", "Track: drums", "Track: vocal", "Track: bus",
   "Off (as played)", "1/4 notes", "1/8 notes", "1/8 triplets", "1/16 notes", "1/32 notes",
   "Files", "Instruments", "Effects", "Other", "Audio", "MIDI", "Editing", "Shortcuts", "Display"]);
 const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort();

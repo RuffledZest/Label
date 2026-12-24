@@ -4,7 +4,7 @@ How to record audio and MIDI, try a part several times, and build the best versi
 
 ## Record audio
 
-1. Pick the input tracks record from in **Audio Settings… → Input**. With an audio interface on
+1. Pick the input tracks record from in **Settings… → Input**. With an audio interface on
    ASIO, all its inputs open; each audio track then picks one (or a stereo pair) under its name.
 2. Click the round arm button on an audio track. Arming is never saved, so a song never opens
    ready to record over something.
@@ -27,7 +27,7 @@ words.
 
 - **Capture MIDI** (**Shift+R**): played something good without recording? It turns what you just
   played into a MIDI clip.
-- In **Audio Settings… → MIDI**:
+- In **Settings… → MIDI**:
   - **Over a clip**: recording over a MIDI clip merges the new notes in (the default), or replaces
     what was there.
   - **Quantize** moves the start of each note you record or capture to the nearest grid step as it
@@ -65,7 +65,7 @@ newest first.
 
 ## MIDI takes
 
-With **Each pass is a take** on (**Audio Settings… → MIDI → Loop recording**, on by default),
+With **Each pass is a take** on (**Settings… → MIDI → Loop recording**, on by default),
 recording MIDI with looping on keeps every pass as a take of one clip. What was there before is the
 first take. The clip's **Take** badge (for example "Take 2/3") picks the take that plays, and has
 **Delete Take** (for example "Delete Take 2") and **Keep Only This Take**. With the setting off, each pass is merged into the last
