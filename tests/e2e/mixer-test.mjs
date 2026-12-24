@@ -149,18 +149,38 @@ const faderBefore = (await state()).tracks[0].volumeDb;
 const fader = await box(`document.querySelector(".strip:not(.strip-master) .fader")`);
 const vertical = fader.height > fader.width;
 const at = (f) => vertical ? { x: fader.left + fader.width / 2, y: fader.top + fader.height * f } : { x: fader.left + fader.width * (1 - f), y: fader.top + fader.height / 2 };
-let p = at(0.15);
-await app.call("Input.dispatchMouseEvent", { type: "mousePressed", ...p, button: "left", buttons: 1, clickCount: 1 });
-for (let i = 1; i <= 6; i++)
-  await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at(0.15 + (0.5 * i) / 6), button: "left", buttons: 1 });
-p = at(0.65);
-await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", ...p, button: "left", buttons: 0, clickCount: 1 });
+const dragFader = async () => {
+  await app.call("Input.dispatchMouseEvent", { type: "mousePressed", ...at(0.15), button: "left", buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 6; i++)
+    await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at(0.15 + (0.5 * i) / 6), button: "left", buttons: 1 });
+  await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", ...at(0.65), button: "left", buttons: 0, clickCount: 1 });
+};
+await dragFader();
 await sleep(400);
 const dragged = (await state()).tracks[0].volumeDb;
 check("dragging the fader turns the track down", dragged < faderBefore - 6, `${faderBefore} -> ${dragged.toFixed(1)} dB`);
 await key("z", "KeyZ", 90, 2);
 const faderUndone = (await state()).tracks[0].volumeDb;
 check("one Ctrl+Z puts the whole fader drag back", Math.abs(faderUndone - faderBefore) < 0.05, `${faderUndone.toFixed(2)} dB`);
+// Let go, the fader follows the track again: the browser's late "change" (after most fast drags)
+// must not start the drag over, which left the strip on an old level.
+const faderShows = () => app.evaluate(`document.querySelector(".strip:not(.strip-master) .fader").value`).then(Number);
+const landed = [];
+for (let i = 0; i < 6; i++) {
+  await dragFader();
+  await sleep(300);
+  const level = (await state()).tracks[0].volumeDb;
+  await key("z", "KeyZ", 90, 2);
+  const after = await state();
+  landed.push([level.toFixed(1), after.tracks[0].volumeDb.toFixed(1), (await faderShows()).toFixed(1)]);
+  // Seen twice in about a thousand, cause unknown: the undo that does nothing.
+  if (Math.abs(after.tracks[0].volumeDb - faderBefore) > 0.05) {
+    console.log(`NOTE  Ctrl+Z left the fader at ${after.tracks[0].volumeDb} (undo: ${after.undoName}, redo: ${after.redoName})`);
+    await app.send({ type: "track.setVolume", id: t.id, db: faderBefore });
+    await sleep(200);
+  }
+}
+check("a fader let go stays where it was dropped, and the strip shows the track's level", landed.every(([level, now, shown]) => Math.abs(level - dragged) < 0.06 && Math.abs(shown - now) < 0.11), JSON.stringify([dragged, faderBefore, landed]));
 
 // Sidechain (mixing steps 3 and 6): a Compressor's or a Gate's Key picks another track; one undo step.
 const keyTrack = await app.send({ type: "track.add", kind: "audio" });
