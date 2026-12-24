@@ -10,6 +10,7 @@
 #include "daw/PlainAudio.h"
 #include "daw/Project.h"
 #include "daw/Slices.h"
+#include "daw/Tempo.h"
 #include "daw/Transients.h"
 #include "dsp/DrumSampler.h"
 
@@ -235,6 +236,13 @@ TEST_CASE ("slices: trimmed, repeated, stretched and tempo-following clips")
     {
         LoopSong s (0.0, 2.0);
         REQUIRE (cliptempo::setFollows (*s.clip, true, 60.0).isEmpty()); // the song is at 120
+        CHECK (notesOf (*s.slice()) == "36@0 37@0.25 38@0.5 39@0.75");
+    }
+    SUBCASE ("following the tempo in 6/8: on the song's beats, which are eighths")
+    {
+        LoopSong s (0.0, 2.0);
+        tempo::setMeters (s.clip->edit, { { 0, 6 } }, 8);
+        REQUIRE (cliptempo::setFollows (*s.clip, true, 60.0).isEmpty());
         CHECK (notesOf (*s.slice()) == "36@0 37@0.25 38@0.5 39@0.75");
     }
     SUBCASE ("reversed: refused")

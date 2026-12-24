@@ -5,6 +5,7 @@
 #include "daw/ClipTempo.h"
 #include "daw/Instruments.h"
 #include "daw/Takes.h"
+#include "daw/Tempo.h"
 #include "daw/WarpMarkers.h"
 #include "dsp/DrumSampler.h"
 
@@ -26,7 +27,7 @@ namespace
     struct Content
     {
         explicit Content (const te::WaveAudioClip& c)
-            : clip (c), beats (cliploop::inBeats (c)), perSecond (beats ? cliptempo::bpmOf (c) / 60.0 : 1.0 / clipstretch::speedOf (c))
+            : clip (c), beats (cliploop::inBeats (c)), perSecond (beats ? cliptempo::bpmOf (c) / 60.0 * tempo::denominatorOf (c.edit) / 4.0 : 1.0 / clipstretch::speedOf (c))
         {
             const auto position = clip.getPosition();
             const auto& tempo = clip.edit.tempoSequence;

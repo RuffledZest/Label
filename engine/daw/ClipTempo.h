@@ -34,9 +34,10 @@ std::optional<double> fileBpm (const te::WaveAudioClip&);
 /** The range a clip's own tempo can be set to (Tracktion takes 30 to 1000). */
 constexpr double minBpm = 30.0, maxBpm = 400.0;
 
-/** Tracktion reverses a clip that follows the tempo as if its own tempo were at least 60 BPM:
-    below that, reversing it would play another stretch of its file, so it's refused. */
-constexpr double minBpmToReverse = 60.0;
+/** Tracktion reverses a clip that follows the tempo as if its own tempo were at least 60 of the
+    song's beats a minute (60 BPM in 4/4, 30 in 6/8): below that, reversing it would play another
+    stretch of its file, so it's refused. */
+double minBpmToReverse (const te::Edit&);
 
 /** Makes the clip follow the tempo, or not. On: its own tempo is `bpm`, else the one it had, else
     its file's, else the song's where the clip starts (then nothing changes until the tempo does).
