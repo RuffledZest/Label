@@ -3,6 +3,8 @@
 An open-source DAW where **Vocal** is a track type. Write, sing, mix and export whole songs in one
 app. Vocal tracks sing with UTAU voicebanks and DiffSinger voices that you bring yourself.
 
+![A song in Label: tracks with drums, bass, keys, strings, a sung vocal and a recording on the timeline](docs/images/arrange.png)
+
 > **Early release (0.9).** Label is under active development. Windows is the main platform, Linux
 > runs, and macOS builds but is untried (help welcome: [docs/mac-guide.md](docs/mac-guide.md)).
 > Expect rough edges, and keep backups of songs you care about.
@@ -12,6 +14,8 @@ app. Vocal tracks sing with UTAU voicebanks and DiffSinger voices that you bring
 - **A full DAW:** audio, instrument and vocal tracks on a timeline; MIDI clips and a piano roll;
   a mixer with built-in effects, buses and sends; automation lanes (read, touch, latch, write);
   recording with loop and punch, take folders and comping; tempo, time signature, loop and metronome.
+- **Sounds to start with:** a synth with presets, a drum sampler with kits and your own sounds on its
+  pads, a sampler that plays any recording across the keyboard, and drum loops made for Label.
 - **Plugins:** VST3 and CLAP. Each plugin runs in its own helper process, so a crashing plugin
   can't take your song down (Reload brings it back).
 - **Singing:** a vocal track's piano roll is the **Vocal Editor**. Type lyrics (Japanese kana or
@@ -27,10 +31,17 @@ app. Vocal tracks sing with UTAU voicebanks and DiffSinger voices that you bring
   other DAWs. It is tested in REAPER.
 - **Export** to WAV, FLAC or MP3: a range or the whole song, stems, loudness targets and a loudness
   report.
-- **No lost work:** autosave and crash recovery (also for a recording cut off by a crash).
+- **No lost work:** autosave and crash recovery (also for a recording cut off by a crash), and
+  earlier versions of each song to go back to.
+- **Help inside the app:** the user guide (Help menu, also in [docs/guide](docs/guide/README.md)), a
+  search for any command (Ctrl+Shift+P), and the whole window in English or Japanese.
 - **AI assistant (optional, bring your own key):** a chat panel that edits the song for you (as one
   undo step), and **LabelMCP** so outside agents such as Claude Code can work on an open song. It is
   off until you add a key or allow agents.
+
+| The Vocal Editor | The mixer |
+| --- | --- |
+| ![The Vocal Editor: sung notes with their lyrics and pitch line](docs/images/vocal-editor.png) | ![The mixer: a strip for each track with its effects, sends, meters and fader](docs/images/mixer.png) |
 
 **Voices:** Label never bundles or downloads voices. Get them from their creators and check each
 voice's terms: some don't allow AI use, modification or commercial use.
@@ -129,8 +140,8 @@ over a typed message bridge. [docs/architecture.md](docs/architecture.md) has th
 | `engine/ai`, `engine/mcp` | The AI assistant and LabelMCP |
 | `ui/` | React UI; `src/bridge/protocol.ts` is the message contract |
 | `tests/` | Unit, UI, end-to-end and AI-eval tests |
-| `tools/` | Demo songs, packaging, WSL runner, vocal-stress (AddressSanitizer) |
-| `docs/` | Planning, decisions, plans per milestone, the Mac guide |
+| `tools/` | Demo songs, this page's pictures, packaging, WSL runner, vocal-stress (AddressSanitizer) |
+| `docs/` | The user guide, planning, decisions, plans per milestone, the Mac guide |
 
 ## Contributing
 
