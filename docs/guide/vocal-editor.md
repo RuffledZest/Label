@@ -90,8 +90,7 @@ shows its voice's name after the clip's name. Each change is one undo step.
 
 ## Import songs
 
-**File → Import…** (Ctrl+I), dropping a file, or **Import UST, USTX or MIDI…** in an empty song
-takes UTAU (UST), OpenUtau (USTX) and MIDI files. Each part becomes a track with its notes and
+**File → Import…** (Ctrl+I), or dropping a file on the window, takes UTAU (UST), OpenUtau (USTX) and MIDI files. Each part becomes a track with its notes and
 lyrics, in one undo step; a MIDI track without lyrics comes in as an instrument track. A song with
 no clips yet takes the file's tempo changes and time signature; a song with clips keeps its own,
 and a warning says when the file's tempo was different. The voice the file names is used when it's on this PC; otherwise a warning

@@ -26,9 +26,10 @@ notes as you play; the voice then sings the recorded notes on its default lyric 
 words.
 
 - **Capture MIDI** (**Shift+R**): played something good without recording? It turns what you just
-  played into a MIDI clip.
+  played into a MIDI clip, with the pedal and the wheels. **Over a clip** (below) says what happens
+  where there's a clip already.
 - In **Audio Settings… → MIDI**:
-  - **Over a clip**: recording over a MIDI clip merges the new notes in (the default), or replaces
+  - **Over a clip**: recording or capturing over a MIDI clip merges the new notes in (the default), or replaces
     what was there.
   - **Quantize** moves the start of each note you record or capture to the nearest grid step as it
     comes in (off by default).

@@ -29,6 +29,7 @@ Add an effect with **+ Effect** on a strip, and click an effect to open its edit
 - **Presets**: the bar at the top of an effect's editor has **Presets ▾** to load one and
   **Save Preset…** to save the current settings under a name. This works for every effect,
   built-in or VST3/CLAP. A preset holds the settings only, not the effect's bypass or automation.
+  **Delete a Preset…**, at the end of the list, deletes one for good.
 - **A/B**: the first switch makes B a copy of A; after that each switch swaps them. Your edits
   change the side that's playing.
 - For a VST3/CLAP plugin, whose window is its own, the same bar is under **Presets and A/B…** in
@@ -39,6 +40,15 @@ Loading a preset, switching A/B, moving and copying are each one undo step.
 The built-in effects in **+ Effect** are EQ, Compressor, Limiter, Reverb, Delay, Chorus, Phaser,
 Gate, De-esser, Saturation, Filter and Pitch Shift.
 
+- **EQ**: drag a band's point on the curve to move it, scroll over it to make it wider or narrower,
+  double-click it for 0 dB.
+- **Compressor**: turns down what is louder than **Threshold**, by **Ratio**. **Knee** makes that
+  gradual, **Low cut** keeps the bass from setting it off, and **Mix** blends in the plain sound. It,
+  the Limiter, the Gate and the De-esser show how far they turn the sound down as the song plays.
+- **Delay**: set **Note** to keep the echoes in time with the song, or a **Time** of your own.
+  **Ping-pong** sends them left and right in turn; **Low cut** and **High cut** make each echo softer.
+- **Filter**: low-pass, high-pass, band-pass or notch, 12 or 24 dB. Drag on its picture for the cutoff
+  and the resonance.
 - **Chorus** and **Phaser**: Rate, Depth, Feedback and Mix, plus Delay (Chorus) or Centre
   (Phaser). The Chorus moves both channels together, so it thickens a sound but doesn't widen it.
 - **Gate**: Threshold, Attack, Hold, Release and Range. Both channels open and close together.
@@ -87,6 +97,13 @@ To move several faders at once, **Ctrl+click** strip names in the mixer (Cmd+cli
 select them, then drag one of their faders: the others move by as many dB, so their levels stay
 the same relative to each other. A fader at the bottom stays there. A plain click on a name
 clears the selection. While recording automation, only the fader you drag moves.
+
+## Open the song in another program
+
+**File → Export DAWproject…** saves the song as a .dawproject file, which Bitwig Studio, Cubase and
+Studio One read. Tracks, folders, buses, sends, notes, audio clips, automation, markers and the tempo
+go along. Instruments and effects don't, and a vocal track goes as its notes: export stems too
+(Ctrl+E) for how those sound.
 
 ## Export sections, or some of the tracks
 

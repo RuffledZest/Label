@@ -10,6 +10,7 @@ Short, task-first pages on using Label. Each covers one area of the app.
   sounds, and bring in UST, USTX and MIDI files.
 - [Recording and takes](recording.md): record audio and MIDI, loop and punch, and build the best
   version from your takes.
+- [The synth and the arpeggiator](synth.md): build a sound, and play chords as arpeggios.
 - [Drums](drums.md): add a drum kit, and which note plays which drum.
 - [The sampler](sampler.md): play any recording from the keyboard.
 - [Arranging](arranging.md): markers and sections, track order and folders, templates, and

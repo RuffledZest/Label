@@ -73,7 +73,7 @@ and choose it; the arrow keys move between them.
 - **The part that plays**: a pad with a file shows its waveform. Drag the two ends, or move them with
   the arrow keys (Shift: finer), to skip a slow start or fix a slice that was cut late.
 - **Level**, **Pan** and **Tune** are the pad's own, on top of the kit's. **Decay** shortens the
-  sound; all the way right it plays as recorded. Double-click a slider to put it back.
+  sound; all the way right it plays as recorded. Double-click a knob to put it back.
 - **Stops with**: pads in the same group stop each other, as the hi-hats do.
 - **Stop when the note ends**: for loops and long sounds; off, a hit rings to its end.
 - Click the pad's name to change it. **Reset** brings back the kit's own sound and settings.
