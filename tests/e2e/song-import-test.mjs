@@ -175,6 +175,26 @@ const zipped = fs.readFileSync(forDaw).toString("utf8"); // stored, not compress
 check("its XML has the tracks and the time signature",
   zipped.startsWith("PK") && ["Lead", "Bass", "Drums"].every((n) => zipped.includes(`name="${n}"`)) && /<TimeSignature [^>]*numerator="6" denominator="8"/.test(zipped),
   zipped.slice(0, 1500));
+
+// ---- And in again: File → Import… takes DAWproject files ------------------------------------------
+await app.send({ type: "project.new", discardChanges: true });
+r = await app.send({ type: "project.import", paths: [forDaw] });
+s = await state();
+const returned = s.tracks.find((t) => t.name === "Lead");
+check("a DAWproject file imports: its tracks, 6/8 and notes",
+  r.ok && s.tracks.map((t) => `${t.name}/${t.kind}`).join() === "Lead/instrument,Bass/instrument,Drums/instrument" && kits() === "false,false,true"
+  && JSON.stringify(s.timeSignature) === "[6,8]" && JSON.stringify(returned?.clips[0]?.notes.map((n) => [n.start, n.pitch])) === "[[0,64],[2,66]]",
+  JSON.stringify({ r, tracks: s.tracks.map((t) => [t.name, t.kind, t.clips[0]?.notes.map((n) => [n.start, n.pitch])]), sig: s.timeSignature }));
+check("and says what plays the notes now", r.warnings?.length === 1 && /built-in instrument/.test(r.warnings[0]), JSON.stringify(r.warnings));
+await app.send({ type: "edit.undo" });
+check("one undo takes all of it out", (await state()).tracks.length === 0, JSON.stringify((await state()).tracks.map((t) => t.name)));
+const midiToo = path.join(folder, "Not one.dawproject");
+fs.writeFileSync(midiToo, "hello");
+r = await app.send({ type: "project.import", paths: [midiToo] });
+check("a file that isn't one is refused by name", !r.ok && r.error === "Not one.dawproject isn't a DAWproject file that can be read.", JSON.stringify(r));
+r = await app.send({ type: "project.import", paths: [midiToo, exported, forDaw] });
+check("several at once: the good ones come in, the bad one is named", r.ok && r.trackIds?.length === 6 && r.warnings?.some((w) => w.startsWith("Not one")), JSON.stringify(r));
+
 await app.send({ type: "project.new", discardChanges: true });
 check("an empty song says so for DAWproject too", !(await app.send({ type: "project.exportDawProject", path: forDaw })).ok);
 check("a song without notes says so", !(await app.send({ type: "project.exportMidi", path: exported })).ok);

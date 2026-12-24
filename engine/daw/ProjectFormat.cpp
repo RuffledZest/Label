@@ -644,6 +644,8 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
         auto change = object();
         set (change, "beat", c.beat);
         set (change, "bpm", c.bpm);
+        if (c.ramp)
+            set (change, "ramp", true); // since 18
         changes.add (change);
     }
 
@@ -918,6 +920,11 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 16)
         set (project, "version", 17);
 
+    // v17 -> v18: a tempo change may glide to the next one's tempo ("ramp"; absent = a jump, as
+    // before).
+    if ((int) project["version"] == 17)
+        set (project, "version", 18);
+
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
         return juce::Result::fail ("No migration from project format version " + project["version"].toString()
@@ -947,7 +954,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
     if (auto* list = tempo["changes"].getArray())
         for (const auto& c : *list)
-            changes.push_back ({ number (c, "beat", 0.0), juce::jlimit (label::tempo::minBpm, label::tempo::maxBpm, number (c, "bpm", 120.0)) });
+            changes.push_back ({ number (c, "beat", 0.0), juce::jlimit (label::tempo::minBpm, label::tempo::maxBpm, number (c, "bpm", 120.0)), (bool) c["ramp"] });
 
     if (changes.empty())
         changes.push_back ({ 0.0, 120.0 });

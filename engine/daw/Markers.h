@@ -35,6 +35,10 @@ constexpr double minGapBeats = 1.0 / 64.0;
 
 /** The colours a marker can have (the UI draws each one; "" is the default). */
 const juce::StringArray& colours();
+/** A colour's own shade, as the UI draws it (arrange.css), and the colour nearest to a shade (""
+    for a grey): for files that write colours as numbers. */
+juce::Colour shadeOf (const juce::String& colour);
+juce::String nearestTo (juce::Colour);
 
 /** The song's markers, sorted by beat. */
 std::vector<Marker> listOf (const te::Edit&);

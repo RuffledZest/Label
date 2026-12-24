@@ -15,7 +15,7 @@ Label's settings, not in the song.
 ## Files
 
 Files starts with your Music, Documents, Desktop and Downloads folders. Click a folder to open it
-and see what Label can use in it: audio, MIDI, UST and USTX files, and Label songs. Each file shows
+and see what Label can use in it: audio, MIDI, UST, USTX and DAWproject files, and Label songs. Each file shows
 its size; a song says **Song**.
 
 - **Add Folder…**, below the list of folders, puts another folder on it. Its **×** button, or
@@ -56,7 +56,7 @@ Drag a row onto the timeline:
 
 - An audio file lands at the time and on the track under the pointer, on the grid. Hold **Alt**
   as you drop to place it exactly. Dropped below the last track, it makes a new track.
-- A MIDI, UST or USTX file becomes new tracks, as with **File → Import…** (Ctrl+I).
+- A MIDI, UST, USTX or DAWproject file becomes new tracks, as with **File → Import…** (Ctrl+I).
 - An effect goes on the track you drop it on; dropped below the last track, it isn't added.
 - An instrument makes a new instrument track, wherever you drop it.
 - A Label song opens.
@@ -65,7 +65,7 @@ Or choose a row and press **Enter**, or double-click it:
 
 - An audio file goes in at the playhead: on the current track if that is an audio track,
   otherwise on a new track.
-- A MIDI, UST or USTX file becomes new tracks.
+- A MIDI, UST, USTX or DAWproject file becomes new tracks.
 - An effect goes on the current track (select a track first).
 - An instrument makes a new instrument track.
 - A Label song opens.

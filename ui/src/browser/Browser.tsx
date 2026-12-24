@@ -262,7 +262,7 @@ function emptyMessage({ tab, path, search, loading, error }: { tab: BrowserTab; 
   if (tab === "files" && error) return error;
   if (loading) return t("Reading the folder…");
   if (search) return t("Nothing here matches “{search}”.", { search });
-  if (tab === "files" && path) return t("No audio, MIDI, UST, USTX or songs in this folder.");
+  if (tab === "files" && path) return t("No audio, MIDI, UST, USTX, DAWproject files or songs in this folder.");
   return t("Nothing here yet.");
 }
 

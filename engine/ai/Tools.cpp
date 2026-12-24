@@ -85,9 +85,10 @@ namespace
               "Reads a MIDI or vocal clip's notes (pitch, start and length in beats from the clip's start, velocity, lyric).",
               arguments ({ { "clip_id", text (clipId) } }, { "clip_id" }) },
             { "set_tempo",
-              "Sets the tempo: the song's starting tempo, or with from_bar a tempo change at the start of that bar (it lasts until the next change). Clips and notes keep their bars and beats. get_song lists the changes as tempo_changes.",
+              "Sets the tempo: the song's starting tempo, or with from_bar a tempo change at the start of that bar (it lasts until the next change). For a gradual speeding up or slowing down, set the tempo it ends at first, then the one it starts from with glide_to_next. Clips and notes keep their bars and beats. get_song lists the changes as tempo_changes.",
               arguments ({ { "bpm", number ("Beats per minute, 20-400.") },
-                           { "from_bar", integer ("Optional: the bar the tempo starts at (bars count from 1; 1 or none = the song's starting tempo).") } },
+                           { "from_bar", integer ("Optional: the bar the tempo starts at (bars count from 1; 1 or none = the song's starting tempo).") },
+                           { "glide_to_next", flag ("Optional: true to glide gradually to the next tempo change, false to hold this tempo until it.") } },
                          { "bpm" }) },
             { "remove_tempo_change", "Removes the tempo change at the start of a bar: the tempo before it carries on.",
               arguments ({ { "at_bar", integer ("The bar the change starts at (2 or later).") } }, { "at_bar" }) },
@@ -438,9 +439,14 @@ namespace
         juce::Array<juce::var> tempoChanges;
         if (time.hasChanges())
             for (const auto& c : time.changes())
-                if (c.beat > 0)
-                    tempoChanges.add (object ({ { "bar", time.barAt (c.beat + 1.0e-6) },
-                                                { "beat", round3 (c.beat) }, { "bpm", round3 (c.bpm) } }));
+                if (c.beat > 0 || c.ramp)
+                {
+                    auto change = object ({ { "bar", time.barAt (c.beat + 1.0e-6) },
+                                            { "beat", round3 (c.beat) }, { "bpm", round3 (c.bpm) } });
+                    if (c.ramp)
+                        change.getDynamicObject()->setProperty ("glides_to_next", true);
+                    tempoChanges.add (change);
+                }
 
         const auto& sig = song["timeSignature"];
         auto summary = object ({ { "bpm", round3 (time.startBpm()) }, { "time_signature", sig },
@@ -663,6 +669,13 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         const auto bpm = inRange (needNumber (args, "bpm"), 20, 400, "bpm");
         const auto bar = args.hasProperty ("from_bar") ? (int) inRange (needNumber (args, "from_bar"), 1, 10000, "from_bar") : 1;
 
+        // (glide_to_next left out: as it was.)
+        const auto glide = [&] (int index)
+        {
+            if (args["glide_to_next"].isBool())
+                call (object ({ { "type", "tempo.ramp" }, { "index", index }, { "ramp", (bool) args["glide_to_next"] } }));
+        };
+
         if (bar > 1)
         {
             // A change at that bar: the one already there, or a new one.
@@ -674,14 +687,17 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                 if (std::abs (changes[i].beat - beat) < 1.0e-6)
                 {
                     call (object ({ { "type", "tempo.set" }, { "index", (int) i }, { "bpm", bpm } }));
+                    glide ((int) i);
                     return ok ({ { "bar", bar } });
                 }
 
             call (object ({ { "type", "tempo.add" }, { "beat", beat }, { "bpm", bpm } }));
+            glide ((int) std::count_if (changes.begin(), changes.end(), [&] (const auto& c) { return c.beat < beat; }));
             return ok ({ { "bar", bar } });
         }
 
         call (object ({ { "type", "tempo.set" }, { "index", 0 }, { "bpm", bpm } }));
+        glide (0);
         return ok();
     }
 

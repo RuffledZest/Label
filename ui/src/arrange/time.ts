@@ -5,10 +5,12 @@
 // A beat is the time signature's denominator note (Tracktion's "length of one beat depends on
 // the time signature"), and a tempo is in quarter notes per minute, so one beat lasts
 // (60 / bpm) * (4 / denominator) seconds. The song starts at its first tempo; each change is a
-// jump to a new tempo at a beat (no ramps), as engine/daw/Tempo.h keeps them.
+// jump to a new tempo at a beat, or glides from there to the next one's. The engine plays a glide as
+// short steps of one tempo each and sends them, so a glide is just more segments here
+// (engine/daw/Tempo.h).
 
 /** A tempo change as the engine sends it (`ProjectState.tempos`). */
-export type TempoChange = { beat: number; bpm: number; time?: number };
+export type TempoChange = { beat: number; bpm: number; time?: number; ramp?: boolean; steps?: { beat: number; bpm: number }[] };
 
 /** A time-signature change as the engine sends it (`ProjectState.timeSignatures`). */
 export type MeterChange = { beat: number; numerator: number; bar?: number };
@@ -70,8 +72,9 @@ export function beatOfBar(g: Grid, bar: number): number {
 /** True when the song's time signature changes along it. */
 export const hasMeterChanges = (g: Grid) => meterSegments(g).length > 1;
 
-/** A stretch of the song at one tempo: from `beat` (at `time` seconds) to the next one. */
-export type TempoSegment = { beat: number; time: number; bpm: number; secondsPerBeat: number };
+/** A stretch of the song at one tempo: from `beat` (at `time` seconds) to the next one. `change`
+    is the tempo change it belongs to (its index in `Grid.tempos`; a glide has many segments). */
+export type TempoSegment = { beat: number; time: number; bpm: number; secondsPerBeat: number; change: number };
 
 const secondsPerBeatAt = (bpm: number, denominator: number) => (60 / bpm) * (4 / denominator);
 
@@ -84,19 +87,21 @@ const cache = new WeakMap<TempoChange[], { denominator: number; segments: TempoS
 export function tempoSegments(g: Grid): TempoSegment[] {
   const denominator = g.timeSignature[1];
   const list = g.tempos;
-  if (!list || list.length === 0) return [{ beat: 0, time: 0, bpm: g.bpm, secondsPerBeat: secondsPerBeatAt(g.bpm, denominator) }];
+  if (!list || list.length === 0) return [{ beat: 0, time: 0, bpm: g.bpm, secondsPerBeat: secondsPerBeatAt(g.bpm, denominator), change: 0 }];
   const known = cache.get(list);
   if (known && known.denominator === denominator) return known.segments;
 
-  const valid = list.filter((c) => Number.isFinite(c.beat) && Number.isFinite(c.bpm) && c.bpm > 0 && c.beat >= 0);
+  const all = list.flatMap((c, change) => [{ beat: c.beat, bpm: c.bpm, change }, ...(c.ramp ? (c.steps ?? []) : []).map((s) => ({ beat: s.beat, bpm: s.bpm, change }))]);
+  const valid = all.filter((c) => Number.isFinite(c.beat) && Number.isFinite(c.bpm) && c.bpm > 0 && c.beat >= 0);
   valid.sort((a, b) => a.beat - b.beat);
   const firstBpm = valid[0]?.bpm ?? g.bpm;
-  const segments: TempoSegment[] = [{ beat: 0, time: 0, bpm: firstBpm, secondsPerBeat: secondsPerBeatAt(firstBpm, denominator) }];
+  const segments: TempoSegment[] = [{ beat: 0, time: 0, bpm: firstBpm, secondsPerBeat: secondsPerBeatAt(firstBpm, denominator), change: valid[0]?.change ?? 0 }];
   for (const c of valid) {
     const last = segments[segments.length - 1];
     if (c.beat <= last.beat) {
       // The first entry (beat 0), or a duplicate: the later one wins, as in the engine.
       last.bpm = c.bpm;
+      last.change = c.change;
       last.secondsPerBeat = secondsPerBeatAt(c.bpm, denominator);
       continue;
     }
@@ -105,10 +110,28 @@ export function tempoSegments(g: Grid): TempoSegment[] {
       time: last.time + (c.beat - last.beat) * last.secondsPerBeat,
       bpm: c.bpm,
       secondsPerBeat: secondsPerBeatAt(c.bpm, denominator),
+      change: c.change,
     });
   }
   cache.set(list, { denominator, segments });
   return segments;
+}
+
+/** A tempo change on the lane: where it is, and whether it glides to the next one. */
+export type TempoPoint = TempoSegment & { ramp: boolean };
+
+/** The song's tempo changes, first at beat 0: the segments without a glide's steps. */
+export function tempoPoints(g: Grid): TempoPoint[] {
+  const segments = tempoSegments(g);
+  const points = segments.filter((s, i) => i === 0 || s.change !== segments[i - 1].change);
+  return points.map((s, i) => ({ ...s, ramp: i + 1 < points.length && !!g.tempos?.[s.change]?.ramp }));
+}
+
+/** How long a beat lasts, on average, on the way from one tempo to the next `beats` later: gliding
+    evenly in tempo, that average doesn't depend on how many beats it takes. */
+export function averageBeatSeconds(from: TempoSegment, toBpm: number): number {
+  const ratio = toBpm / from.bpm;
+  return Math.abs(ratio - 1) < 1e-6 ? from.secondsPerBeat : (from.secondsPerBeat * Math.log(ratio)) / (ratio - 1);
 }
 
 function segmentAtBeat(s: TempoSegment[], beat: number) {
@@ -277,6 +300,8 @@ export function gridMask(g: Grid, pxPerSecond: number, width: number): { image: 
       [beatPx * perBar, (nextBar - beat) * beatPx, 1],
       [beatPx, (Math.ceil(beat - 1e-9) - beat) * beatPx, 0.4],
     ] as const) {
+      // No line in this piece (a step of a glide is a quarter of a beat).
+      if (phase > x1 - x0 - 1e-6) continue;
       const line = `rgb(0 0 0 / ${alpha})`;
       // Stops from (phase - period) to phase: one period, so the lines repeat at phase + k * period.
       images.push(`repeating-linear-gradient(to right, ${line} ${px(phase - period)}, ${line} ${px(phase - period + 1)}, transparent ${px(phase - period + 1)}, transparent ${px(phase)})`);

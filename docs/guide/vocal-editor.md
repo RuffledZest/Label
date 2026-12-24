@@ -99,6 +99,9 @@ and a warning says when the file's tempo was different. The voice the file names
 names it. A UST's pitch bends come in as the pitch line, with the track's Auto pitch set to 0% so
 they sing as drawn (turn it back up in the Track panel).
 
+DAWproject files from other DAWs come in the same way: see
+[Bring in a song from another program](mixing.md#bring-in-a-song-from-another-program).
+
 ## A voice's terms of use
 
 When a song sings with a voice whose terms you haven't read on this PC, the status bar offers its

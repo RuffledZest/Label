@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { ProjectState } from "../bridge/protocol";
-import { formatBars, formatClock, tempoSegments, type Grid } from "../arrange/time";
+import { formatBars, formatClock, tempoPoints, tempoSegments, type Grid } from "../arrange/time";
 import { Menu } from "../components/Menu";
 import { stepText } from "../i18n/engineText";
 import { t } from "../i18n/i18n";
@@ -263,7 +263,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
           </svg>
           <span className="bar-label">{t("Assistant")}</span>
         </button>
-        <button type="button" className="text-button collapses in-menu" onClick={actions.importAudio} title={t("Import audio, MIDI, or a UTAU / OpenUtau song (UST, USTX) ({key})", { key: key("importAudio") })}>
+        <button type="button" className="text-button collapses in-menu" onClick={actions.importAudio} title={t("Import audio, MIDI, or a song from UTAU, OpenUtau or another DAW (UST, USTX, DAWproject) ({key})", { key: key("importAudio") })}>
           <svg className="bar-icon" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M8 2v8M5 7l3 3 3-3M2.5 11v2.5h11V11" />
           </svg>
@@ -401,12 +401,15 @@ function useSegmentAtPlayhead(grid: Grid): number {
     any change). */
 function Tempo({ grid, onTap, tapKey }: { grid: Grid; onTap: () => void; tapKey: string }) {
   const index = useSegmentAtPlayhead(grid);
-  const segments = tempoSegments(grid);
-  const bpm = segments[index].bpm;
+  const segment = tempoSegments(grid)[index];
+  const points = tempoPoints(grid);
+  const at = Math.max(0, points.findIndex((p) => p.change === segment.change));
+  // While the tempo glides the box follows it; what is edited is the tempo the glide starts from.
+  const bpm = points[at].bpm;
   const [draft, setDraft] = useState<string | null>(null);
   const tapped = useTappedBpm();
-  const shown = draft ?? (tapped ?? Math.round(bpm * 100) / 100).toString();
-  const set = (value: number) => send({ type: "tempo.set", bpm: value, index });
+  const shown = draft ?? (tapped ?? Math.round(segment.bpm * (points[at].ramp ? 10 : 100)) / (points[at].ramp ? 10 : 100)).toString();
+  const set = (value: number) => send({ type: "tempo.set", bpm: value, index: at });
 
   const commit = () => {
     if (draft === null) return;
@@ -415,14 +418,15 @@ function Tempo({ grid, onTap, tapKey }: { grid: Grid; onTap: () => void; tapKey:
     if (Number.isFinite(value) && value >= 20 && value <= 999 && value !== bpm) set(value);
   };
 
-  const which = segments.length > 1 ? (index === 0 ? " · the song's first tempo" : ` · tempo change ${index} of ${segments.length - 1}`) : "";
+  const which = points.length > 1 ? (at === 0 ? " · the song's first tempo" : ` · tempo change ${at} of ${points.length - 1}`) : "";
   return (
-    <div className="tempo" title={`Tempo at the playhead (20–999 BPM)${which}`} data-changes={segments.length > 1}>
+    <div className="tempo" title={`Tempo at the playhead (20–999 BPM)${which}`} data-changes={points.length > 1}>
       <input
         inputMode="decimal"
         value={shown}
         aria-label={t("Tempo in BPM")}
         onChange={(e) => setDraft(e.target.value)}
+        onFocus={() => points[at].ramp && setDraft((Math.round(bpm * 100) / 100).toString())}
         onBlur={commit}
         onKeyDown={(e) => {
           e.stopPropagation();
@@ -434,6 +438,7 @@ function Tempo({ grid, onTap, tapKey }: { grid: Grid; onTap: () => void; tapKey:
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {
             e.preventDefault();
             const next = Math.min(999, Math.max(20, Math.round(bpm) + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1)));
+            if (draft !== null) setDraft(String(next));
             set(next);
           }
         }}

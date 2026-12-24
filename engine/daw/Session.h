@@ -119,6 +119,7 @@ private:
     /** A MIDI, UST or USTX file as new tracks (vocal/core/ScoreImport.h), one undo step. A song
         with no clips yet takes the file's tempo map and time signature. */
     juce::var importSongFile (const juce::File&);
+    void importDawProject (const juce::File&, juce::Array<juce::File> others, te::AudioTrack*, tracktion::TimePosition, Reply);
 
     /** The voice folder a song file names (UST VoiceDir, USTX singer), if it's on this PC. */
     juce::File findImportedVoice (const juce::String& named, const juce::File& songFile);
