@@ -116,6 +116,9 @@
   padding: 0 8px 0 68px;
   border-top: 1px solid var(--border);
   background: var(--surface-1);
+  /* More lanes than fit: the row scrolls (Shift+wheel). */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .pr-lane-tabs button {
@@ -520,6 +523,13 @@
   overflow-y: auto;
   border-left: 1px solid var(--border);
   background: var(--surface-1);
+}
+
+/* With both side panels open in a small window, the notes need the room more. */
+@container piano-roll (max-width: 540px) {
+  .pr-inspector {
+    display: none;
+  }
 }
 
 .pr-inspector section {

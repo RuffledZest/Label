@@ -8,6 +8,7 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+  container: piano-roll / inline-size;
   border-top: 1px solid var(--border-strong);
   background: var(--surface-0);
   /* Slides up from the bottom edge it lives on; occasional, so a short ease-out. */
@@ -31,6 +32,49 @@
   padding: 0 0.5rem 0 0.75rem;
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);
+}
+
+/* Too narrow for everything (the browser and the assistant open, a small window): the bar gives
+   things up in steps, and Expand and Close always stay (useFit sets data-fit to the first step at
+   which it all fits). First closer together without the hint, then the toggles go into the More
+   menu, then lyrics and Quantize, then the voice, and the tools are icons. */
+.piano-roll-bar:not([data-fit="0"]) {
+  gap: 0.5rem;
+
+  .piano-roll-hint {
+    display: none;
+  }
+
+  /* What's left pushes the last buttons to the right, where they were. */
+  .piano-roll-title {
+    flex: 1 1 4rem;
+  }
+}
+
+.piano-roll-bar:is([data-fit="2"], [data-fit="3"], [data-fit="4"]) .bar-late,
+.piano-roll-bar:is([data-fit="3"], [data-fit="4"]) :is(.bar-later, .menu:has(> .pr-quantize-options)),
+.piano-roll-bar:is([data-fit="0"], [data-fit="1"]) .bar-more {
+  display: none;
+}
+
+.piano-roll-bar[data-fit="4"] {
+  gap: 0.375rem;
+
+  :is(.pr-tool-name, .piano-roll-grid) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .pitch-select {
+    max-width: 5rem;
+  }
+
+  .menu:has(> .pr-clip-voice) {
+    display: none;
+  }
 }
 
 .piano-roll-swatch {
@@ -120,6 +164,7 @@
 
 .pr-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto auto;
   min-width: 0;
   min-height: 0;

@@ -4,6 +4,8 @@ import { t } from "../i18n/i18n";
 import type { AudioClipState, ProjectState } from "../bridge/protocol";
 import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import "../pianoroll/pianoroll.css";
+import { MoreMenu } from "../components/MoreMenu";
+import { useFit } from "../components/useFit";
 import { KeyPicker } from "./KeyPicker";
 import { curveRuns, scaleOfKey, draggedShift, driftsOf, editsFor, fittingZoom, inScale, KEY_NAMES, noteBars, pitchName, pitchRange, shiftsOf, tunedShift, ZOOMS, type FoundPitch, type PitchEdit } from "./pitch";
 import "./pitch.css";
@@ -68,6 +70,8 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
   const [amount, setAmountState] = useState(amountChoice);
   const setAmount = (next: number) => setAmountState((amountChoice = next));
   const scroller = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  const fit = useFit(bar, 4);
 
   // Opens with the whole clip in view.
   useLayoutEffect(() => {
@@ -197,7 +201,7 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
 
   return (
     <section className="piano-roll pitch-view" aria-label={t("Pitch: {clip} on {track}", { clip: clip.name, track: trackName })} style={{ "--track-colour": colour } as React.CSSProperties}>
-      <header className="piano-roll-bar">
+      <header className="piano-roll-bar" ref={bar}>
         <span className="piano-roll-swatch" aria-hidden="true" />
         <span className="piano-roll-title">
           {clip.name}
@@ -235,7 +239,7 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
         </button>
         <button
           type="button"
-          className="text-button"
+          className="text-button bar-late"
           aria-pressed={clip.pitchComparing}
           disabled={edits.length === 0 && !clip.pitchComparing}
           title={t("Play the recording as it was sung, to compare (your edits are kept)")}
@@ -243,15 +247,26 @@ function PitchView({ clip, trackName, colour, songKey, onClose, onNotice, expand
         >
           {t("Compare")}
         </button>
-        <button type="button" className="text-button" disabled={edits.length === 0} title={t("Put every note back as recorded (pitch and drift)")} onClick={() => void save([], [])}>
+        <button type="button" className="text-button bar-late" disabled={edits.length === 0} title={t("Put every note back as recorded (pitch and drift)")} onClick={() => void save([], [])}>
           {t("Reset")}
         </button>
-        <button type="button" className="icon-button" aria-label={t("Zoom out")} title={t("Zoom out")} disabled={zoom === 0} onClick={() => zoomBy(-1)}>
+        <button type="button" className="icon-button bar-later" aria-label={t("Zoom out")} title={t("Zoom out")} disabled={zoom === 0} onClick={() => zoomBy(-1)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
         </button>
-        <button type="button" className="icon-button" aria-label={t("Zoom in")} title={t("Zoom in")} disabled={zoom === ZOOMS.length - 1} onClick={() => zoomBy(1)}>
+        <button type="button" className="icon-button bar-later" aria-label={t("Zoom in")} title={t("Zoom in")} disabled={zoom === ZOOMS.length - 1} onClick={() => zoomBy(1)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10" /></svg>
         </button>
+        <MoreMenu
+          items={[
+            { label: t("Compare"), checked: clip.pitchComparing, disabled: edits.length === 0 && !clip.pitchComparing, onSelect: toggleCompare },
+            { label: t("Reset"), disabled: edits.length === 0, onSelect: () => void save([], []) },
+            ...(fit >= 3 ? [
+              { separator: true as const },
+              { label: t("Zoom in"), disabled: zoom === ZOOMS.length - 1, onSelect: () => zoomBy(1) },
+              { label: t("Zoom out"), disabled: zoom === 0, onSelect: () => zoomBy(-1) },
+            ] : []),
+          ]}
+        />
         <button
           type="button"
           className="icon-button"

@@ -11,7 +11,7 @@ import { withoutSoundEdits } from "../vocal/sounds";
 import { VocalInspector } from "../vocal/VocalInspector";
 import { VocalLayer } from "../vocal/VocalLayer";
 import { LyricSheet, lyricSheetOpen, rememberLyricSheet } from "../vocal/LyricSheet";
-import { ClipVoiceMenu } from "../vocal/ClipVoiceMenu";
+import { ClipVoiceMenu, clipVoiceItems } from "../vocal/ClipVoiceMenu";
 import { songVoices } from "../vocal/voices";
 import type { LyricLine } from "../vocal/lyricLines";
 import { useVocalView } from "../vocal/view";
@@ -24,6 +24,8 @@ import { ControllerLane } from "./ControllerLane";
 import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
 import { openContextMenu } from "../components/ContextMenu";
 import { Menu, type MenuItem } from "../components/Menu";
+import { useFit } from "../components/useFit";
+import { MoreMenu } from "../components/MoreMenu";
 import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quantizeNotes, splitNotes, type Edited, type NoteClip } from "./noteEdits";
 import { CHORDS, chop, chordPitches, humanize, legato, makeChords, reverse, strum, type Chord } from "./noteTools";
 import { cellAt, cellOf, cellStart, changeLoudness, clearSteps, fillRow, fillSteps, hitsIn, repeatSteps, shiftRow, STEP_SIZES, stepBeats, type StepSize } from "./steps";
@@ -226,6 +228,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   // Vocal clips: notes carry lyrics, typed into a note (double-click) or as a whole line.
   const vocal = track.kind === "vocal";
   const [editingLyric, setEditingLyric] = useState<number | null>(null);
+  const bar = useRef<HTMLElement>(null);
+  const fit = useFit(bar, 4);
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(lyricSheetOpen);
   const toggleSheet = (value: boolean) => {
@@ -1003,9 +1007,29 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   let numberEvery = 1;
   while (shortestBar * numberEvery * pxPerBeat < 28 && numberEvery < 64) numberEvery *= 2;
 
+  const keepInKeyShown = !!songTracks && !pads && hasKey(scale);
+  // What the bar has no room for, in the order it goes (pianoroll.css: .bar-late).
+  const more: MenuItem[] = [
+    ...(fit >= 2 && keepInKeyShown ? [{ label: t("Keep in key"), checked: keepInKey, onSelect: () => setKeepInKey(!keepInKey) }] : []),
+    ...(fit >= 2 && songTracks && !pads ? [{ label: t("Other notes"), checked: othersShown, onSelect: () => setOthersShown(!othersShown) }] : []),
+    ...(fit >= 3 && vocal ? [
+      { label: t("Lyrics…"), onSelect: () => setLyricsOpen(true) },
+      { label: t("Lyric sheet"), checked: sheetOpen, onSelect: () => toggleSheet(!sheetOpen) },
+    ] : []),
+    ...(fit >= 3 ? [
+      { separator: true as const },
+      { label: t("Quantize"), shortcut: keysFor("notesQuantize", currentKeyOverrides())[0], disabled: !notes.length, onSelect: quantize },
+      ...quantizeMenu,
+    ] : []),
+    ...(fit >= 4 && vocal && voices ? [
+      { separator: true as const },
+      ...clipVoiceItems({ clip, trackVoice: track.vocal?.voice ?? null, voices, onNotice }),
+    ] : []),
+  ];
+
   return (
     <section className="piano-roll" aria-label={t("Piano roll: {clip} on {track}", { clip: clip.name, track: track.name })} style={{ "--track-colour": track.colour, "--keys-width": `${keysWidth}px` } as React.CSSProperties}>
-      <header className="piano-roll-bar">
+      <header className="piano-roll-bar" ref={bar}>
         {!plugin && (
           <>
             <span className="piano-roll-swatch" aria-hidden="true" />
@@ -1024,14 +1048,14 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 <rect x="6.25" y="5.5" width="3.5" height="5" rx="1" opacity="0.4" />
                 <rect x="11" y="5.5" width="3.5" height="5" rx="1" />
               </svg>
-              {t("Steps")}
+              <span className="pr-tool-name">{t("Steps")}</span>
             </button>
             <button type="button" role="radio" aria-checked={!steps} onClick={() => setStepping({ on: false })} title={t("Notes: add, move and resize notes")}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <rect x="2" y="5" width="8" height="3.5" rx="1" />
                 <rect x="7" y="9.5" width="7" height="3.5" rx="1" />
               </svg>
-              {t("Notes")}
+              <span className="pr-tool-name">{t("Notes")}</span>
             </button>
           </div>
         )}
@@ -1042,13 +1066,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 <rect x="2" y="5" width="8" height="3.5" rx="1" />
                 <rect x="7" y="9.5" width="7" height="3.5" rx="1" />
               </svg>
-              {t("Notes")}
+              <span className="pr-tool-name">{t("Notes")}</span>
             </button>
             <button type="button" role="radio" aria-checked={tool === "pitch"} onClick={() => setTool("pitch")} title={t("Pitch pen: draw the pitch line") + keyHint("toolPitch")}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M1.5 11c2-5 3.5-5 5-1.5S10 13 14.5 5" />
               </svg>
-              {t("Pitch")}
+              <span className="pr-tool-name">{t("Pitch")}</span>
             </button>
           </div>
         )}
@@ -1080,12 +1104,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           <>
             <KeyPicker scale={scale} keyTitle={t("The song's key")} scaleTitle={t("The song's scale: rows outside it are dark")} onNotice={onNotice} />
             {hasKey(scale) && (
-              <button type="button" className="text-button" aria-pressed={keepInKey} onClick={() => setKeepInKey(!keepInKey)}
+              <button type="button" className="text-button bar-late" aria-pressed={keepInKey} onClick={() => setKeepInKey(!keepInKey)}
                 title={t("New notes land in the key, and moving notes takes them along it")}>
                 {t("Keep in key")}
               </button>
             )}
-            <button type="button" className="text-button" aria-pressed={othersShown} onClick={() => setOthersShown(!othersShown)}
+            <button type="button" className="text-button bar-late" aria-pressed={othersShown} onClick={() => setOthersShown(!othersShown)}
               title={t("Show the notes other clips play at the same time, behind this one's")}>
               {t("Other notes")}
             </button>
@@ -1095,20 +1119,20 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           <ClipVoiceMenu clip={clip} trackVoice={track.vocal?.voice ?? null} voices={voices} onNotice={onNotice} />
         )}
         {vocal && (
-          <button type="button" className="text-button" aria-expanded={lyricsOpen} onClick={() => setLyricsOpen((o) => !o)}
+          <button type="button" className="text-button bar-later" aria-expanded={lyricsOpen} onClick={() => setLyricsOpen((o) => !o)}
             title={t("Type a lyric line: one syllable per note")}>
             {t("Lyrics…")}
           </button>
         )}
         {vocal && (
-          <button type="button" className="text-button" aria-pressed={sheetOpen} onClick={() => toggleSheet(!sheetOpen)}
+          <button type="button" className="text-button bar-later" aria-pressed={sheetOpen} onClick={() => toggleSheet(!sheetOpen)}
             title={t("The song's words, one line per phrase: edit a line to change its notes")}>
             {t("Lyric sheet")}
           </button>
         )}
         <button
           type="button"
-          className="text-button"
+          className="text-button bar-later"
           disabled={!notes.length}
           onClick={quantize}
           title={(selected.size ? t("Snap the selected notes to the grid") : t("Snap all notes to the grid")) + keyHint("notesQuantize")}
@@ -1117,6 +1141,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         </button>
         <Menu label={t("Quantize strength and swing")} items={quantizeMenu} buttonClassName="text-button pr-quantize-options"
           buttonContent={<span aria-hidden="true">▾</span>} />
+        <MoreMenu items={more} />
         {!plugin && (<>
         <button
           type="button"

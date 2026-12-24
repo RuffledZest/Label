@@ -10,6 +10,9 @@
 - **Your keyboard's knobs and faders move Label's**: right-click a fader, pan, send or effect
   slider → Learn MIDI Control…, then move a knob. Saved with the song; the moves are undoable, and
   record as automation in Touch, Latch and Write.
+- **Editors that fit a small window**: with the browser and the assistant open, the piano roll's,
+  Vocal Editor's and mixer's buttons no longer run off the window. What doesn't fit moves into a
+  **More** menu (…), the master strip stays in sight, and the mixer shows its faders at any size.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.

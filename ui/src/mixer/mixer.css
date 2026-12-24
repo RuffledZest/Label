@@ -3,6 +3,9 @@
 .mixer {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  /* Never wider than its place: the strips scroll, and Close stays in sight. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   min-height: 0;
   border-top: 1px solid var(--border-strong);
   background: var(--surface-0);
@@ -49,9 +52,9 @@
   grid-template-columns: repeat(var(--strip-count, 0), 104px) minmax(0, 1fr) 104px;
   /* name, automation mode, inserts, sends, pan, fader (fills), mute/solo: shared by every
      strip (subgrid), so the faders line up even when one strip has more inserts or sends. */
-  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
-  overflow-x: auto;
-  overflow-y: hidden;
+  grid-template-rows: auto auto auto auto auto minmax(100px, 1fr) auto;
+  /* A short window scrolls down to the faders rather than cutting them off. */
+  overflow: auto;
   background: var(--surface-0);
 }
 
@@ -83,12 +86,18 @@
   padding-top: 8px;
 }
 
+/* The master stays in sight while the tracks scroll. */
 .strip-master {
+  position: sticky;
+  right: 0;
+  z-index: 1;
   border-left: 1px solid var(--border-strong);
   background: var(--surface-2);
 }
 
 .strip-name {
+  /* Its overflow would let a short window squeeze the name away. */
+  min-height: 1.75rem;
   margin: 0 -6px;
   padding: 6px 8px 5px;
   border: 0;
