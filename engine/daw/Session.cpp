@@ -2197,15 +2197,20 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Stop the song first: the measurement needs quiet."));
 
         juce::String trackName;
+        int pitch = 72; // C5: quick to speak on most instruments
         for (auto* track : te::getAudioTracks (project->getEdit()))
             if (trackName.isEmpty() && midiinput::takesMidi (*track) && midiinput::isArmed (*track))
+            {
                 trackName = track->getName();
+                if (track->pluginList.findFirstPluginOfType<DrumSampler>() != nullptr)
+                    pitch = 36; // a kit has pads from C2 to D#3 only: its kick
+            }
 
         if (trackName.isEmpty())
             return reply (fail ("Select or arm an instrument track to measure through.", "noTrack"));
 
         const auto outputMs = (double) daw.describeOutputDevice()["outputLatencyMs"];
-        latency::measure (daw.getEngine(), [this] { return meteredLevels.get(); }, outputMs, 5, alive,
+        latency::measure (daw.getEngine(), [this] { return meteredLevels.get(); }, outputMs, pitch, 5, alive,
                           [this, reply, trackName] (latency::Result r)
         {
             // Its notes went through the MIDI input like a player's: not a take to capture.

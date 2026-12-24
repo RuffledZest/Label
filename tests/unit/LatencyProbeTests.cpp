@@ -21,7 +21,7 @@ TEST_CASE ("Latency probe: no audio output, no measurement (and it says why)")
 {
     auto alive = std::make_shared<bool> (true);
     juce::String error = "not called";
-    latency::measure (test::engine(), [] { return (tracktion::engine::LevelMeasurer*) nullptr; }, 10.0, 3, alive,
+    latency::measure (test::engine(), [] { return (tracktion::engine::LevelMeasurer*) nullptr; }, 10.0, 72, 3, alive,
                       [&] (latency::Result r) { error = r.error; });
     CHECK (error == "No audio output is open.");
 }

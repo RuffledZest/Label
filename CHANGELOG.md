@@ -19,6 +19,8 @@
 - **Play a drum kit by hand**: with musical typing (Ctrl+K) on a Drums track, A is the kick, S the
   snare, and the pads show their keys. Pads pressed on screen are recorded and captured as well, louder
   near the top.
+- Fixed: with an arpeggiator before it, a drum kit lost its computer keys (a held key made no sound).
+  Key to sound can be measured on a kit, and says that Bluetooth headphones add a delay of their own.
 - **Damaged WAV files import**: a recording cut off by a crash in another program could crash Label,
   and one with a wrong length in it became a clip hours long. The song now gets a repaired copy, on
   pads and in the sampler too; the file itself isn't changed.

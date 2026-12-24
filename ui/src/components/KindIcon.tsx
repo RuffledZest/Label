@@ -19,7 +19,8 @@ export const TRACK_SOUND_NAMES: Record<Sound, string> = { folder: "Folder", audi
 
 export const trackSound = (track: Pick<TrackState, "kind" | "plugins">): Sound => {
   if (track.kind !== "instrument") return track.kind;
-  return track.plugins[0]?.type === "labelDrums" ? "drums" : "keys";
+  // The instrument: an arpeggiator may come before it.
+  return track.plugins.find((p) => !p.midi)?.type === "labelDrums" ? "drums" : "keys";
 };
 
 export function KindIcon({ track }: { track: TrackState }) {
