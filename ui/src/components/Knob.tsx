@@ -8,7 +8,7 @@ import "./controls.css";
  * double-click for its normal value. Underneath is a range input, for the arrow keys and screen
  * readers; `input` goes onto it (a MIDI control's link).
  */
-export function Knob({ label, value, min, max, reset, origin = reset, format, onChange, input }: {
+export function Knob({ label, value, min, max, reset, origin = reset, step, format, onChange, input }: {
   label: string;
   value: number;
   min: number;
@@ -17,12 +17,15 @@ export function Knob({ label, value, min, max, reset, origin = reset, format, on
   reset: number;
   /** Where its arc starts, if not at its normal value. */
   origin?: number;
+  /** It goes in steps of this (else smoothly). */
+  step?: number;
   format: (value: number) => string;
   onChange: (value: number, gesture: Gesture) => void;
   input?: React.InputHTMLAttributes<HTMLInputElement>;
 }) {
   const [dragging, setDragging] = useState<number | null>(null);
   const drag = useRef<{ pointer: number; x: number; y: number; value: number } | null>(null);
+  const stepped = (v: number) => (step ? Math.round(v / step) * step : v);
   const shown = dragging ?? value;
   const [from, to] = fillOf(shown, min, max, origin);
   const [, place] = fillOf(shown, min, max);
@@ -32,7 +35,7 @@ export function Knob({ label, value, min, max, reset, origin = reset, format, on
     if (d?.pointer !== e.pointerId) return;
     drag.current = null;
     setDragging(null);
-    onChange(d.value, "end");
+    onChange(stepped(d.value), "end");
   };
 
   return (
@@ -54,8 +57,8 @@ export function Knob({ label, value, min, max, reset, origin = reset, format, on
           d.value = turned(d.value, pixels, min, max, e.shiftKey);
           d.x = e.clientX;
           d.y = e.clientY;
-          setDragging(d.value);
-          onChange(d.value, "update");
+          setDragging(stepped(d.value));
+          onChange(stepped(d.value), "update");
         }}
         onPointerUp={finish}
         onPointerCancel={finish}
@@ -74,7 +77,7 @@ export function Knob({ label, value, min, max, reset, origin = reset, format, on
           aria-valuetext={format(shown)}
           min={min}
           max={max}
-          step={(max - min) / 200}
+          step={step ?? (max - min) / 200}
           value={shown}
           // A press turns the knob (above); it doesn't jump to where the pointer is, as a slider's does.
           onMouseDown={(e) => {

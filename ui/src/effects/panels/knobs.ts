@@ -1,10 +1,14 @@
 // The knobs of Label's own effects: which parameters, what they are called here, how they read and
 // where a double-click takes them. An effect that isn't here has one slider for each parameter.
 import { db, gainDb, hz, ms, plain, ratio, ratios, reversed, type Scale, semitones, share, signedShare, slowHz } from "./scales.ts";
+import { percent, seconds } from "../../synth/format.ts";
 
 export type KnobSpec = { id: string; name: string; format: (value: number) => string; normal: number; scale: Scale };
 
 const knob = (id: string, name: string, format: (value: number) => string, normal: number, scale: Scale = plain): KnobSpec => ({ id, name, format, normal, scale });
+
+/** Silent at -60 dB. */
+const quietDb = (v: number) => (v <= -59.95 ? "−∞" : db(v));
 
 export const KNOBS: Record<string, KnobSpec[]> = {
   labelCompressor: [
@@ -19,7 +23,8 @@ export const KNOBS: Record<string, KnobSpec[]> = {
     knob("keyGain", "Key gain", db, 0),
   ],
   // Tracktion's, which songs from before Label's own compressor have.
-  compressor: [    knob("threshold", "Threshold", gainDb, 10 ** (-6 / 20), ratios),
+  compressor: [
+    knob("threshold", "Threshold", gainDb, 10 ** (-6 / 20), ratios),
     knob("ratio", "Ratio", ratio, 0.5, reversed),
     knob("attack", "Attack", ms, 100, ratios),
     knob("release", "Release", ms, 100, ratios),
@@ -70,6 +75,16 @@ export const KNOBS: Record<string, KnobSpec[]> = {
   delay: [knob("feedback", "Feedback", (v) => (v <= -29.9 ? "−∞" : db(v)), -6), knob("mix proportion", "Mix", share, 0.3)],
   lowpass: [knob("frequency", "Cutoff", hz, 4000, ratios)],
   pitchShifter: [knob("semitones up", "Pitch", semitones, 0)],
+  // The instruments' (the drum pads' whole kit, the sampler), under what else their panels have.
+  labelDrums: [knob("level", "Level", quietDb, 0), knob("tune", "Tune", semitones, 0)],
+  labelSampler: [
+    knob("level", "Level", quietDb, 0),
+    knob("tune", "Tune", semitones, 0),
+    knob("attack", "Attack", seconds, 0),
+    knob("decay", "Decay", seconds, 1),
+    knob("sustain", "Sustain", percent, 100),
+    knob("release", "Release", seconds, 0.1),
+  ],
 };
 
 /** The delay's note lengths, by the engine's numbers (engine/dsp/Delay). */

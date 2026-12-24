@@ -137,6 +137,24 @@ await app.send({ type: "clip.setNotes", id: clip.id, notes: [{ pitch: 60, start:
 out = await exported("looped.wav");
 check("a held note goes round past the sound's end", out.peak(3, 3.9) > 0.1, `${out.peak(3, 3.9)}`);
 
+// ---- Its envelope and knobs ----------------------------------------------------------------------------
+const setting = async (id) => (await state()).tracks[0].plugins[0].params.find((p) => p.id === id).value;
+const pull = async (js, dx, dy) => {
+  const b = await box(js), x = b.left + b.width / 2, y = b.top + b.height / 2;
+  await mouse("mousePressed", x, y);
+  for (const part of [0.5, 1]) await mouse("mouseMoved", x + dx * part, y + dy * part);
+  await mouse("mouseReleased", x + dx, y + dy);
+};
+await pull(one('.effect-card .synth-handle[data-stage="sustain"] .synth-handle-dot'), 0, 27);
+check("Sustain is dragged down on the envelope", await waitFor(async () => near(await setting("sustain"), 50, 5)), String(await setting("sustain")));
+await app.send({ type: "edit.undo" });
+check("…as one undo step", await waitFor(async () => (await setting("sustain")) === 100), String(await setting("sustain")));
+await pull(one('.effect-card [data-param="attack"] .knob-dial'), 0, -40);
+// A quarter of a turn on a range whose middle is 8% of 5 s: 5 * 0.25 ** (log 0.08 / log 0.5) = 0.032 s.
+check("turning Attack up makes the sound start slower", await waitFor(async () => near(await setting("attack"), 0.032, 0.002)), String(await setting("attack")));
+await app.send({ type: "edit.undo" });
+check("its card shows everything without scrolling", await app.evaluate(`(() => { const b = ${one(".effect-card-body")}; return b.scrollHeight <= b.clientHeight && b.scrollWidth <= b.clientWidth; })()`));
+
 // ---- Commands, and what can't be used ------------------------------------------------------------------
 check("another root note", (await app.send({ type: "plugin.setSound", id, root: 72 })).ok && (await sound()).root === 72);
 await app.send({ type: "plugin.setSound", id, start: 1.5, end: 1 });

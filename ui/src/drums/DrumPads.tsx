@@ -12,12 +12,14 @@ const chosen = new Map<string, number>();
 
 /** The drum sampler's sixteen pads: press one to hear and choose it, drop sounds on them, and
     set how the chosen one plays. */
-export function DrumPads({ plugin, pads, trackId, onNotice }: {
+export function DrumPads({ plugin, pads, trackId, onNotice, children }: {
   plugin: PluginState;
   pads: DrumPad[];
   /** The track the kit is on (to play its pads). */
   trackId: string | undefined;
   onNotice: (m: string) => void;
+  /** The whole kit's knobs. */
+  children: React.ReactNode;
 }) {
   const [note, setNote] = useState(chosen.get(plugin.id) ?? pads[0].note);
   const [over, setOver] = useState<number | null>(null); // the pad under a drag
@@ -81,15 +83,17 @@ export function DrumPads({ plugin, pads, trackId, onNotice }: {
 
   return (
     <div className="drum-kit" ref={root}>
-      {plugin.kit && (
-        <label className="drum-kit-choice" title={t("Which drums the pads play. Pads with a sound of yours keep it.")}>
-          <span>{t("Kit")}</span>
-          <select value={plugin.kit.id} onChange={(e) => send({ type: "plugin.setKit", id: plugin.id, kit: e.target.value }).then((r) => !r.ok && onNotice(r.error))}>
-            {plugin.kit.all.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
-          </select>
-        </label>
-      )}
       <div className="drum-kit-columns">
+        <div className="drum-kit-all" role="group" aria-label={t("Whole kit")}>
+          <h3 aria-hidden="true">{t("Whole kit")}</h3>
+          {plugin.kit && (
+            <select aria-label={t("Kit")} title={t("Which drums the pads play. Pads with a sound of yours keep it.")} value={plugin.kit.id}
+              onChange={(e) => send({ type: "plugin.setKit", id: plugin.id, kit: e.target.value }).then((r) => !r.ok && onNotice(r.error))}>
+              {plugin.kit.all.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+            </select>
+          )}
+          {children}
+        </div>
         <div className="drum-pads" ref={grid} role="group" aria-label={t("Drum pads")} onKeyDown={onKeyDown}>
           {padRows(pads).map((p) => (
             <button key={p.note} type="button" className="drum-pad" data-note={p.note} data-own={p.own} data-missing={p.missing}

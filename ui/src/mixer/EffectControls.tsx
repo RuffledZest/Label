@@ -38,7 +38,7 @@ export function EffectControls({ plugin, tracks, onNotice }: {
 
   return (
     <>
-      {plugin.pads && <DrumPads plugin={plugin} pads={plugin.pads} trackId={trackId} onNotice={onNotice} />}
+      {plugin.pads && <DrumPads plugin={plugin} pads={plugin.pads} trackId={trackId} onNotice={onNotice}><EffectPanel plugin={plugin} /></DrumPads>}
       {plugin.sound && <SamplerPanel plugin={plugin} sound={plugin.sound} trackId={trackId} onNotice={onNotice} />}
       {plugin.key != null && (
         <label className="effect-key">
@@ -58,8 +58,7 @@ export function EffectControls({ plugin, tracks, onNotice }: {
           </select>
         </label>
       )}
-      {plugin.pads && <h3 className="drum-kit-title">{t("Whole kit")}</h3>}
-      {hasPanel(plugin) && <EffectPanel plugin={plugin} />}
+      {hasPanel(plugin) && !plugin.pads && <EffectPanel plugin={plugin} />}
       {!hasPanel(plugin) && <div className="effect-params" data-bypassed={!plugin.enabled}>
         {plugin.params.map((p) => {
           const value = local[p.id] ?? p.value;
