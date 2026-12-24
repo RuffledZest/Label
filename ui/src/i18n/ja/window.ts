@@ -306,6 +306,7 @@ export const window: Readonly<Record<string, string>> = {
   "Choose voice…": "歌声を選択…",
   "Choose a voice folder: a UTAU voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml)":
     "歌声のフォルダーを選択: UTAU音源 (oto.iniがあるもの) またはDiffSingerの歌声 (dsconfig.yamlがあるもの)",
+  "Click to show the notes": "クリックでそのノートを表示",
   "Click to choose another voice": "クリックで別の歌声を選択",
   "{name} (not found)": "{name} (見つかりません)",
   "{name} (can't load)": "{name} (読み込めません)",

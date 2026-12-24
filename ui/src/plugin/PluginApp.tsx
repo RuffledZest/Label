@@ -123,7 +123,7 @@ export function PluginApp() {
       <header className="lv-bar">
         <span className="lv-name">Label Vocal</span>
         <div className="lv-voice">
-          <VoiceRow track={track} onNotice={setNotice} />
+          <VoiceRow track={track} onNotice={setNotice} find={{ clips: [clip], onOpenClip: () => {} }} />
         </div>
         <span className="lv-spacer" />
         <button
