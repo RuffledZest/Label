@@ -182,6 +182,9 @@
 - **Effect presets and A/B compare**: a bar at the top of an effect's editor saves and loads
   presets for any effect, built-in or VST3/CLAP, and A/B switches between two versions of its
   settings. For a plugin with its own window, the ⋯ menu opens the bar.
+- **Label's own effects have proper controls**: knobs in place of rows of sliders. The EQ shows its
+  curve: drag a band's point to move it, scroll over it to make it wider or narrower. The compressor
+  shows what it does to each level.
 - **A panel for the built-in synth** (D, or click it in the mixer): choose each oscillator's wave and
   voices and the filter's kind, shape both envelopes by dragging them, and turn its drive, chorus,
   delay and reverb on. It was a list of sliders, and the waves could only come from a preset.

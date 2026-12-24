@@ -619,7 +619,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "clip.delete", "clip.duplicate", "clip.setMuted", "clip.slice", "clip.join", "clip.loop", "clip.unloop",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
-        "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam",
+        "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam", "plugin.setParams",
         "plugin.setKit", "plugin.setPad", "plugin.loadPads", "plugin.resetPad", "plugin.setSound", "plugin.loadSound", "plugin.setSynth",
     };
 
@@ -1488,6 +1488,60 @@ te::AutomatableParameter* Session::faderFor (const juce::var& id) const
             return vp->volParam.get();
 
     return nullptr;
+}
+
+juce::var Session::setParameters (te::Plugin& plugin, const juce::var& c, const juce::String& undoName)
+{
+    auto* values = c["values"].getArray();
+    const auto gesture = c["gesture"].toString();
+    std::vector<std::pair<te::AutomatableParameter::Ptr, float>> wanted;
+
+    for (const auto& v : values != nullptr ? *values : juce::Array<juce::var>())
+    {
+        auto param = plugin.getAutomatableParameterByID (v["param"].toString());
+
+        if (param == nullptr)
+            return fail ("Unknown parameter: " + v["param"].toString());
+
+        const auto range = param->getValueRange();
+        wanted.push_back ({ param, juce::jlimit (range.getStart(), range.getEnd(), (float) number (v["value"], 0.0)) });
+    }
+
+    if (wanted.empty())
+        return ok();
+
+    // Playing, on a track that writes automation: each goes into its own curve (Tracktion records
+    // one held control at a time, so these are written as single changes).
+    auto* track = dynamic_cast<te::AudioTrack*> (plugin.getOwnerTrack());
+    if (track != nullptr && project->getEdit().getTransport().isPlaying() && automation::modeOf (*track) != te::AutomationMode::read)
+    {
+        for (auto& [param, value] : wanted)
+            setParameter (*param, value, plugin.itemID.toString() + "/" + param->paramID, {}, undoName);
+        return ok();
+    }
+
+    // A change for each in one undo step; a drag's updates move their end points.
+    beginGesture (plugin.itemID.toString() + "/several", gesture, undoName);
+
+    for (auto& [param, value] : wanted)
+    {
+        const auto* p = param.get();
+        auto open = std::find_if (groupFaders.begin(), groupFaders.end(), [p] (const GroupFader& f) { return f.param.get() == p; });
+
+        if (open == groupFaders.end())
+        {
+            auto* change = new ParameterChange (project->getEdit(), *param, param->getCurrentValue(), value);
+            undo().perform (change);
+            groupFaders.push_back ({ param, 0.0f, change });
+            continue;
+        }
+
+        open->change->after = value;
+        param->setParameter (value, juce::sendNotificationSync);
+    }
+
+    triggerAsyncUpdate();
+    return ok();
 }
 
 juce::var Session::moveFaders (const juce::var& c)
@@ -3493,6 +3547,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                           c["gesture"].toString(), "Change " + name);
             return reply (ok());
         }
+
+        if (type == "plugin.setParams")
+            return reply (setParameters (*plugin, c, "Change " + name));
     }
 
     if (type == "master.setVolume")

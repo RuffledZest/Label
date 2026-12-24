@@ -54,17 +54,35 @@ await shot(app, "effects-panel");
 await app.evaluate(`${card(instrument, " .effect-card-name")}.click(); true`); // folded, so the other cards are in sight
 await waitFor(async () => (await box(card(instrument))).width < 60);
 
-// One slider drag is one undo step.
-const eqValue = async () => (await state()).tracks[0].plugins.find((p) => p.name === "EQ").params[0].value;
-const before = await eqValue();
-const slider = await box(card("EQ", " .effect-param input"));
-const y = slider.top + slider.height / 2;
-await mouse("mousePressed", slider.left + slider.width * 0.2, y);
-for (let i = 1; i <= 4; i++) await mouse("mouseMoved", slider.left + slider.width * (0.2 + 0.15 * i), y);
-await mouse("mouseReleased", slider.left + slider.width * 0.8, y);
-check("a slider on the card changes the effect", await waitFor(async () => Math.abs((await eqValue()) - before) > 1e-6), `${before} -> ${await eqValue()}`);
+// Dragging a point of the EQ's curve changes its frequency and gain together, as one undo step.
+const paramOf = async (effect, id) => (await state()).tracks[0].plugins.find((p) => p.name === effect).params.find((p) => p.id === id).value;
+const eqPoint = async () => [await paramOf("EQ", "Mid freq 1"), await paramOf("EQ", "Mid gain 1")];
+const before = await eqPoint();
+const dragBy = async (selector, dx, dy) => {
+  const at = await box(selector), x = at.left + at.width / 2, y = at.top + at.height / 2;
+  await mouse("mousePressed", x, y);
+  for (let i = 1; i <= 4; i++) await mouse("mouseMoved", x + (dx * i) / 4, y + (dy * i) / 4);
+  await mouse("mouseReleased", x + dx, y + dy);
+};
+await dragBy(card("EQ", ' .own-point[data-band="1"] .own-point-dot'), -60, -30);
+check("dragging a point of the EQ's curve lowers its frequency and raises its gain", await waitFor(async () => {
+  const [freq, gain] = await eqPoint();
+  return freq < before[0] / 2 && gain > 6 && gain < 14;
+}), `${before} -> ${await eqPoint()}`);
+check("…and chooses its band's knobs", await app.evaluate(`${card("EQ", ' .eq-bands [aria-checked="true"]')}.textContent === "Band 1"`));
+await shot(app, "eq-point");
 await app.send({ type: "edit.undo" });
-check("…and one undo takes the whole drag back", await waitFor(async () => Math.abs((await eqValue()) - before) < 1e-6), String(await eqValue()));
+check("…and one undo takes both back", await waitFor(async () => (await eqPoint()).every((v, i) => Math.abs(v - before[i]) < 1e-3)), String(await eqPoint()));
+const point = await box(card("EQ", ' .own-point[data-band="1"] .own-point-dot'));
+await app.call("Input.dispatchMouseEvent", { type: "mouseWheel", x: point.left + point.width / 2, y: point.top + point.height / 2, deltaX: 0, deltaY: -100 });
+check("scrolling over a point makes its band narrower", await waitFor(async () => (await paramOf("EQ", "Mid Q 1")) > 0.55), String(await paramOf("EQ", "Mid Q 1")));
+
+const threshold = await paramOf("Compressor", "threshold");
+await dragBy(card("Compressor", " .levels-point .own-point-dot"), -30, 0);
+check("the compressor's threshold is dragged on its curve", await waitFor(async () => (await paramOf("Compressor", "threshold")) < threshold * 0.6), `${threshold} -> ${await paramOf("Compressor", "threshold")}`);
+await dragBy(card("Compressor", ' .own-knob[data-param="ratio"] .knob-dial'), 0, -40);
+check("turning Ratio up compresses more", await waitFor(async () => (await paramOf("Compressor", "ratio")) < 0.4), String(await paramOf("Compressor", "ratio")));
+await shot(app, "effect-knobs");
 
 await click(card("EQ", " .insert-power"));
 check("the dot bypasses an effect", await waitFor(async () => (await state()).tracks[0].plugins.find((p) => p.name === "EQ").enabled === false));
