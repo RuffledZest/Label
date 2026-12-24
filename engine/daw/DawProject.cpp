@@ -561,7 +561,7 @@ namespace
                     auto* p = xml->createNewChildElement ("RealPoint");
                     p->setAttribute ("time", number (change.beat * quarters));
                     p->setAttribute ("value", number (change.bpm));
-                    p->setAttribute ("interpolation", "hold");
+                    p->setAttribute ("interpolation", change.ramp ? "linear" : "hold");
                 }
             }
             if (meters.size() > 1)

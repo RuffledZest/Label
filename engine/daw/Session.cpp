@@ -2825,7 +2825,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // Tempo map (Vocal Pro step 6): the song's first tempo ("index" 0, the default) and changes
     // along it, by beat. Each edit keeps the song's clips and automation on their beats.
-    if (type == "tempo.set" || type == "tempo.add" || type == "tempo.move" || type == "tempo.remove")
+    if (type == "tempo.set" || type == "tempo.add" || type == "tempo.move" || type == "tempo.remove" || type == "tempo.ramp")
     {
         const auto index = (int) number (c["index"], 0.0);
         const auto bpm = number (c["bpm"], 0.0);
@@ -2842,12 +2842,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("That tempo change no longer exists."));
 
         beginEdit (type == "tempo.set" ? "Change Tempo" : type == "tempo.add" ? "Add Tempo Change"
-                   : type == "tempo.move" ? "Move Tempo Change" : "Remove Tempo Change");
+                   : type == "tempo.move" ? "Move Tempo Change" : type == "tempo.remove" ? "Remove Tempo Change"
+                   : (bool) c["ramp"] ? "Glide Between Tempos" : "Stop Tempo Glide");
 
         const auto problem = type == "tempo.set"  ? tempo::setBpm (edit, index, bpm)
                            : type == "tempo.add"  ? tempo::add (edit, beat, c.hasProperty ("bpm") ? bpm
-                                                        : edit.tempoSequence.getTempoAt (tracktion::BeatPosition::fromBeats (juce::jmax (0.0, beat))).getBpm())
+                                                        : tempo::bpmAt (changes, juce::jmax (0.0, beat)))
                            : type == "tempo.move" ? tempo::move (edit, index, beat)
+                           : type == "tempo.ramp" ? tempo::setRamp (edit, index, (bool) c["ramp"])
                                                   : tempo::remove (edit, index);
 
         if (problem.isNotEmpty())

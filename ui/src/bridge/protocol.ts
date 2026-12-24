@@ -156,6 +156,8 @@ export type Command =
   | { type: "tempo.add"; beat: number; bpm?: number }
   | { type: "tempo.move"; index: number; beat: number }
   | { type: "tempo.remove"; index: number }
+  /** Makes a change glide to the next one's tempo (ramp), or hold its own until it. */
+  | { type: "tempo.ramp"; index: number; ramp: boolean }
   /** Beats per bar (1..16) and the beat's note value (2, 4, 8 or 16). */
   /** The song's own time signature (index 0, the default; the denominator changes the beat for
       the whole song), or a change's top number (index > 0; its denominator must be the song's). */
@@ -1089,9 +1091,10 @@ export type ProjectState = {
   song: number;
   /** The song's first tempo (tempos[0].bpm). */
   bpm: number;
-  /** The tempo map: the first tempo at beat 0, then each change (a jump, no ramp) at its beat,
-      with the time it falls at (seconds). */
-  tempos: { beat: number; bpm: number; time: number }[];
+  /** The tempo map: the first tempo at beat 0, then each change at its beat, with the time it falls
+      at (seconds). One with `ramp` glides to the next one's tempo; `steps` are the short stretches
+      of one tempo it is played as, after the first. */
+  tempos: { beat: number; bpm: number; time: number; ramp?: boolean; steps?: { beat: number; bpm: number; time: number }[] }[];
   timeSignature: [number, number];
   /** Time-signature changes, first the song's own at beat 0 (bar 1). */
   timeSignatures: TimeSignatureChange[];
@@ -1226,6 +1229,7 @@ export type Replies = {
   "tempo.add": { tempos: ProjectState["tempos"] };
   "tempo.move": { tempos: ProjectState["tempos"] };
   "tempo.remove": { tempos: ProjectState["tempos"] };
+  "tempo.ramp": { tempos: ProjectState["tempos"] };
   /** note: the device took the settings but not exactly (a buffer size its driver rounded). */
   "audio.set": { note?: string };
   "app.problemDetails": { system: string; crash: { time: string; text: string } | null };

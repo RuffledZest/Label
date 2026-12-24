@@ -189,3 +189,28 @@ test("a numerator of 0 counts as 4; tempo changes that are all invalid leave the
   assert.deepEqual(tempoSegments(broken).map((s) => [s.beat, s.bpm]), [[0, 90]]);
   near(secondsAt(broken, 3), 2);
 });
+
+// ---- Gliding tempos ------------------------------------------------------------------------------
+import { averageBeatSeconds, tempoPoints } from "../../ui/src/arrange/time.ts";
+
+test("a tempo that glides: its steps are timed, its change is still one", () => {
+  // 120 to 60 over two beats, in the engine's steps of a quarter beat.
+  const steps = Array.from({ length: 7 }, (_, i) => ({ beat: (i + 1) / 4, bpm: 120 - (i + 1) * 7.5 }));
+  const g: Grid = { bpm: 120, timeSignature: [4, 4], tempos: [{ beat: 0, bpm: 120, ramp: true, steps }, { beat: 2, bpm: 60 }, { beat: 6, bpm: 90, ramp: true }] };
+  assert.equal(tempoSegments(g).length, 10);
+  const points = tempoPoints(g);
+  assert.deepEqual(points.map((p) => [p.beat, p.bpm, p.change, p.ramp]), [[0, 120, 0, true], [2, 60, 1, false], [6, 90, 2, false]]); // nothing after the last
+  const sum = [120, ...steps.map((s) => s.bpm)].reduce((t, bpm) => t + 15 / bpm, 0);
+  near(points[1].time, sum);
+  near(beatAt(g, secondsAt(g, 1.3)), 1.3);
+  assert.equal(bpmAtTime(g, secondsAt(g, 1) + 1e-6), 90);
+  // The average length of a beat on the way, however long the glide: 2 s of beats at 120 to 60.
+  near(averageBeatSeconds(points[0], 60), Math.log(2));
+  near(averageBeatSeconds(points[0], 120), 0.5);
+});
+
+test("a glide's lane mask has a layer per beat and bar, not per step", () => {
+  const steps = Array.from({ length: 31 }, (_, i) => ({ beat: (i + 1) / 4, bpm: 120 - (i + 1) }));
+  const g: Grid = { bpm: 120, timeSignature: [4, 4], tempos: [{ beat: 0, bpm: 120, ramp: true, steps }, { beat: 8, bpm: 88 }] };
+  assert.equal(gridMask(g, 50, 1000).image.split("repeating-linear-gradient").length - 1, 8 + 2 + 2);
+});

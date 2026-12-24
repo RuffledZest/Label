@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 // Usage: node tempo-test.mjs   (expects the app already running with the DevTools port)
 import fs from "node:fs";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 import { readWav } from "./audio-check.mjs";
 
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
@@ -125,7 +125,8 @@ fs.rmSync(out, { force: true });
 const exported = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: out });
 check("the song exports", exported.ok, exported.error);
 if (exported.ok) {
-  // Onsets: where the level jumps after a quiet moment (5 ms frames).
+  // Onsets: where the sound starts after a quiet moment (5 ms frames; how loud a note's first frame
+  // is varies, as the bass starts anywhere in its wave).
   const { samples, rate } = readWav(out);
   const frame = Math.round(rate * 0.005);
   const levels = [];
@@ -140,7 +141,7 @@ if (exported.ok) {
   levels.forEach((l, i) => {
     if (l < loud * 0.05) quiet++;
     else {
-      if (quiet >= 6 && l > loud * 0.2) onsets.push((i * frame) / rate);
+      if (quiet >= 6) onsets.push((i * frame) / rate);
       quiet = 0;
     }
   });
@@ -191,6 +192,43 @@ await click(plus.left + plus.width / 2, plus.top + plus.height / 2);
 s = await state();
 check("+ adds a change at the playhead (beat 4), at the tempo playing there", JSON.stringify(tempos(s)) === JSON.stringify([[0, 120], [4, 120], [12, 61]]), JSON.stringify(tempos(s)));
 
+// ---- A tempo that glides to the next, from its flag's menu --------------------------------------
+const menuOn = async (index) => {
+  const f = (await flags())[index];
+  await app.call("Input.dispatchMouseEvent", { type: "mousePressed", x: f.x + 12, y: f.y, button: "right", buttons: 2, clickCount: 1 });
+  await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: f.x + 12, y: f.y, button: "right", buttons: 0, clickCount: 1 });
+  await sleep(300);
+};
+const item = (label) => app.evaluate(`(() => { const b = [...document.querySelectorAll('.menu-item')].find((x) => x.textContent.startsWith(${JSON.stringify(label)})); if (!b) return "none"; const was = b.disabled ? "off" : b.getAttribute("aria-checked"); if (!b.disabled) b.click(); return was; })()`);
+await menuOn(2);
+check("the last tempo has nothing to glide to", (await item("Glide to the Next Tempo")) === "off");
+await key("Escape", "Escape", 27);
+const jumpTime = (await state()).tempos[2].time; // 120 to beat 12: 6 s
+await menuOn(1);
+check("its menu makes a tempo glide to the next one", (await item("Glide to the Next Tempo")) === "false");
+await sleep(500);
+s = await state();
+// 120 to 61 evenly over 8 beats: 8 * (60 / 59) * ln (120 / 61) = 5.50 s after beat 4 (2 s).
+check("the song slows down evenly to it", s.tempos[1].ramp === true && Math.abs(jumpTime - 6) < 1e-3 && Math.abs(s.tempos[2].time - 7.5) < 0.1, `${s.tempos[2].time}`);
+const wedge = await rectOf(".tempo-glide");
+const ends = await flags();
+check("a wedge joins the two flags", wedge && Math.abs(wedge.left - ends[1].x) < 1.5 && Math.abs(wedge.right - ends[2].x) < 1.5 && ends.length === 3, JSON.stringify({ wedge, ends }));
+await seek(4.5);
+const midway = Number(await readout());
+check("the tempo box follows it at the playhead", midway > 62 && midway < 119 && midway !== 120, `${midway}`);
+await shot(app, "tempo-glide");
+await drag(ends[2].x + 1, ends[2].y, ends[2].x + 1 - 2 * pps, ends[2].y);
+s = await state();
+const dropped = await flags();
+check("dragging the tempo it glides to: the flag stays where it was put", s.tempos[1].ramp && s.tempos[2].beat < 12 && Math.abs(dropped[2].x - (ends[2].x - 2 * pps)) < pps * 0.5, JSON.stringify([tempos(s), dropped[2], ends[2]]));
+await app.send({ type: "edit.undo" });
+const names = [(await state()).undoName];
+await app.send({ type: "edit.undo" });
+s = await state();
+check("…each one undo step", names[0] === "Glide Between Tempos" && !s.tempos[1].ramp && Math.abs(s.tempos[2].time - 6) < 1e-3, `${names} ${JSON.stringify(tempos(s))}`);
+await app.send({ type: "tempo.ramp", index: 1, ramp: true });
+s = await state();
+
 // ---- Save and reopen --------------------------------------------------------------------------
 const bundle = path.join(scratch, "tempo-test.label");
 fs.rmSync(bundle, { recursive: true, force: true });
@@ -199,7 +237,7 @@ check("saved", (await app.send({ type: "project.saveAs", path: bundle })).ok);
 await app.send({ type: "project.new", discardChanges: true });
 check("opened again", (await app.send({ type: "project.open", path: bundle })).ok);
 s = await state();
-check("the tempo map comes back as saved", JSON.stringify(tempos(s)) === JSON.stringify(before.tempos), JSON.stringify(tempos(s)));
+check("the tempo map comes back as saved, gliding", s.tempos[1].ramp === true && JSON.stringify(tempos(s)) === JSON.stringify(before.tempos), JSON.stringify(tempos(s)));
 const c2 = s.tracks[0].clips[0];
 check("…and the clip with it", Math.abs(c2.start - before.clip.start) < 1e-6 && Math.abs(c2.length - before.clip.length) < 1e-3 && c2.notes.length === beats,
       `${c2.start} + ${c2.length} vs ${before.clip.start} + ${before.clip.length}`);

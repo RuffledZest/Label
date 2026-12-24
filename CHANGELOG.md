@@ -374,6 +374,8 @@
   song has any.
 - **File → Song Credits**: every voice the song sings with, from the voices' own credits files, to
   copy or save next to a release.
+- **Speed up or slow down gradually**: right-click a tempo on the tempo lane → Glide to the Next Tempo.
+  Clips, notes and automation keep their beats; exports, the assistant and sections know about it.
 
 ## 0.9.0: first early release (December 2026)
 

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { openContextMenu } from "../components/ContextMenu";
 import { t } from "../i18n/i18n";
 import { transport } from "../state/transport";
-import { beatAt, formatBars, secondsAt, tempoSegments, type Grid, type Step } from "./time";
+import { averageBeatSeconds, beatAt, bpmAtTime, formatBars, secondsAt, tempoPoints, type Grid, type Step } from "./time";
 
 type Props = {
   grid: Grid;
@@ -26,10 +27,11 @@ type Drag = { index: number; pointerId: number; x0: number; time: number; moved:
  * start. Double-click the lane to add a change there (type its tempo, Enter); drag a flag to move
  * it (snaps to the grid, Alt for free); double-click a flag or press Enter on it to change its
  * tempo; arrow keys nudge it (Up/Down: 1 BPM, Shift 10; Left/Right: a grid step); Delete removes
- * it. Each change is one undo step, and clips and automation after it keep their beats.
+ * it. A flag's right-click menu makes its tempo glide to the next one: a wedge between the two, rising
+ * or falling. Each change is one undo step, and clips and automation after it keep their beats.
  */
 export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
-  const segments = tempoSegments(grid);
+  const segments = tempoPoints(grid);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -50,16 +52,20 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
 
   /** The beat a dragged change would land on: between its neighbours, on the tempo before it
       (moving a change doesn't move what comes before it). */
+  const beatLength = (index: number) => {
+    const before = segments[index - 1];
+    return before.ramp ? averageBeatSeconds(before, segments[index].bpm) : before.secondsPerBeat;
+  };
   const beatForMove = (index: number, time: number, free: boolean) => {
     const before = segments[index - 1];
-    let beat = before.beat + (time - before.time) / before.secondsPerBeat;
+    let beat = before.beat + (time - before.time) / beatLength(index);
     if (!free) beat = Math.round(beat / step.beats) * step.beats;
     const after = segments[index + 1]?.beat ?? Infinity;
     return Math.min(after - MIN_GAP, Math.max(before.beat + MIN_GAP, beat));
   };
   const timeOfBeat = (index: number, beat: number) => {
     const before = segments[index - 1];
-    return before.time + (beat - before.beat) * before.secondsPerBeat;
+    return before.time + (beat - before.beat) * beatLength(index);
   };
 
   const move = (index: number, beat: number) => {
@@ -73,6 +79,10 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
   const remove = (index: number) => {
     refocus.current = index - 1;
     send({ type: "tempo.remove", index }).then(reply);
+  };
+  const setRamp = (index: number, ramp: boolean) => {
+    refocus.current = index;
+    send({ type: "tempo.ramp", index, ramp }).then(reply);
   };
   const add = (beat: number, bpm: number) => {
     send({ type: "tempo.add", beat, bpm }).then((r) => {
@@ -98,12 +108,14 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
   };
 
   const fieldAt = editing && ("index" in editing ? segments[editing.index]?.time : editing.time);
-  const fieldBpm = editing && ("index" in editing ? segments[editing.index]?.bpm : bpmAtBeat(editing.beat));
-  function bpmAtBeat(beat: number) {
-    let i = 0;
-    while (i + 1 < segments.length && segments[i + 1].beat <= beat) i++;
-    return segments[i].bpm;
-  }
+  const fieldBpm = editing && ("index" in editing ? segments[editing.index]?.bpm : bpmAtTime(grid, editing.time + 1e-6));
+  /** Opens the field for a new change where the lane was pointed at. */
+  const addAt = (clientX: number, free: boolean) => {
+    const grain = free ? 1 / 16 : step.beats;
+    const beat = Math.round(beatAt(grid, timeAt(clientX)) / grain) * grain;
+    if (beat < MIN_GAP) return onNotice(t("The song's first tempo is at the start: change it there, or add a change later in the song."));
+    setEditing({ beat, time: secondsAt(grid, beat) });
+  };
 
   return (
     <div
@@ -113,12 +125,28 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
       aria-label={t("Tempo changes. Double-click to add one.")}
       onDoubleClick={(e) => {
         if (e.target !== e.currentTarget) return;
-        const time = timeAt(e.clientX);
-        const beat = Math.round(beatAt(grid, time) / (e.altKey ? 1 / 16 : step.beats)) * (e.altKey ? 1 / 16 : step.beats);
-        if (beat < MIN_GAP) return onNotice(t("The song's first tempo is at the start: change it there, or add a change later in the song."));
-        setEditing({ beat, time: secondsAt(grid, beat) });
+        addAt(e.clientX, e.altKey);
+      }}
+      onContextMenu={(e) => {
+        if (e.target !== e.currentTarget) return;
+        const { clientX, altKey } = e;
+        openContextMenu(e, t("Tempo"), [{ label: t("Add Tempo Change…"), onSelect: () => addAt(clientX, altKey) }]);
       }}
     >
+      {segments.map((s, i) => {
+        if (!s.ramp) return null;
+        // While a flag beside it is dragged the wedge follows it.
+        const at = (index: number) => (drag?.moved && drag.index === index ? drag.time : segments[index].time) * pxPerSecond;
+        const to = segments[i + 1].bpm;
+        return (
+          <div
+            key={`glide${i}`}
+            className="tempo-glide"
+            data-to={to > s.bpm ? "faster" : to < s.bpm ? "slower" : "same"}
+            style={{ transform: `translateX(${at(i)}px)`, width: Math.max(0, at(i + 1) - at(i)) }}
+          />
+        );
+      })}
       {segments.map((s, i) => {
         const dragged = drag?.index === i && drag.moved ? drag.time : null;
         const time = dragged ?? s.time;
@@ -133,7 +161,10 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
             data-first={i === 0}
             data-dragging={dragged !== null}
             style={{ transform: `translateX(${time * pxPerSecond}px)` }}
-            aria-label={t(i === 0 ? "Song tempo {bpm} BPM at {position}" : "Tempo change {bpm} BPM at {position}", { bpm: shownBpm(s.bpm), position: formatBars(time, grid) })}
+            aria-label={
+              t(i === 0 ? "Song tempo {bpm} BPM at {position}" : "Tempo change {bpm} BPM at {position}", { bpm: shownBpm(s.bpm), position: formatBars(time, grid) }) +
+              (s.ramp ? t(", gliding to {bpm} BPM", { bpm: shownBpm(segments[i + 1].bpm) }) : "")
+            }
             title={
               i === 0
                 ? t("The song's tempo from the start · double-click or Enter to change it")
@@ -163,6 +194,14 @@ export function TempoLane({ grid, pxPerSecond, step, onNotice }: Props) {
               e.stopPropagation();
               setEditing({ index: i });
             }}
+            onContextMenu={(e) =>
+              openContextMenu(e, t("Tempo"), [
+                { label: t("Change Tempo…"), shortcut: "Enter", onSelect: () => setEditing({ index: i }) },
+                { label: t("Glide to the Next Tempo"), checked: s.ramp, disabled: i + 1 >= segments.length, onSelect: () => setRamp(i, !s.ramp) },
+                { separator: true },
+                { label: t("Delete Tempo Change"), shortcut: "Delete", disabled: i === 0, onSelect: () => remove(i) },
+              ])
+            }
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
