@@ -95,8 +95,15 @@ VocalEngine::~VocalEngine()
     // TrackRenderer has cancelled its renders before the engine closes (each holds the
     // engine), and a cancelled render stops between sounds (renderPhrase), auditions are a
     // single note, and DiffSinger renders stopped waiting on the helper above.
+    queue.close();
     auditionPool.removeAllJobs (true, -1);
     pool.removeAllJobs (true, -1);
+}
+
+void VocalEngine::renderWhenDue (RenderQueue::Phrase phrase)
+{
+    queue.add (std::move (phrase));
+    pool.addJob ([this] { queue.work(); });
 }
 
 std::shared_ptr<const Voicebank> VocalEngine::getVoicebank (const juce::File& folder, juce::String& error)
@@ -434,7 +441,12 @@ void TrackRenderer::setScore (std::vector<Part> parts, const Expression& express
             core->pending.emplace (w.key, cancel);
 
             // The engine waits for its jobs before it goes away, so its analysis cache outlives them.
-            engine->getPool().addJob ([shared = core, key = w.key, phrase = w.phrase, expression = w.expression, singer = w.singer, cancel,
+            RenderQueue::Phrase job;
+            job.start = phraseRenderStart (w.phrase);
+            job.end = phraseRenderEnd (w.phrase);
+            job.slow = ! w.singer->singsQuickly();
+            job.cancelled = cancel;
+            job.render = [shared = core, key = w.key, phrase = w.phrase, expression = w.expression, singer = w.singer, cancel,
                                        quality = w.quality]
             {
                 if (cancel->load())
@@ -479,7 +491,8 @@ void TrackRenderer::setScore (std::vector<Part> parts, const Expression& express
                     if (shared->owner != nullptr)
                         shared->owner->triggerAsyncUpdate();
                 }
-            });
+            };
+            engine->renderWhenDue (std::move (job));
         }
     }
 

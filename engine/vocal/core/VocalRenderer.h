@@ -2,6 +2,7 @@
 
 #include "vocal/utau/Synthesizer.h"
 #include "vocal/core/PhraseSinger.h"
+#include "vocal/core/RenderQueue.h"
 #include "vocal/diffsinger/Voice.h"
 #include "voicehost/VoiceHost.h"
 #include <juce_events/juce_events.h>
@@ -19,7 +20,10 @@ public:
     VocalEngine();
     ~VocalEngine();
 
-    juce::ThreadPool& getPool()                 { return pool; }
+    /** Renders this phrase on a worker thread when its turn comes (see RenderQueue). Any thread. */
+    void renderWhenDue (RenderQueue::Phrase);
+    /** Any thread. Phrases from here on are rendered first. */
+    void setPlayhead (double seconds) noexcept  { queue.setPlayhead (seconds); }
     /** One thread for auditions, so a note sung while dragging never waits behind phrase renders. */
     juce::ThreadPool& getAuditionPool()         { return auditionPool; }
     AnalysisCache& getAnalysis()                { return analysis; }
@@ -67,6 +71,7 @@ public:
     static constexpr size_t maxKeptAuditions = 128;
 
 private:
+    RenderQueue queue;
     juce::ThreadPool pool;
     juce::ThreadPool auditionPool;
     AnalysisCache analysis;

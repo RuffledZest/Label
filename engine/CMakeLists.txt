@@ -315,6 +315,7 @@ if(LABEL_BUILD_PLUGIN)
         plugin/PluginBridge.cpp
         bridge/EmbeddedUI.cpp
         vocal/core/PhraseSinger.cpp
+        vocal/core/RenderQueue.cpp
         vocal/core/VocalNotes.cpp
         vocal/core/VocalRenderer.cpp
         vocal/core/VocalScore.cpp
