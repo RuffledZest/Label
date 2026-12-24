@@ -109,11 +109,11 @@ namespace
             if (count <= 0)
                 return true;
 
-            // Decoding goes forward: going back, or far ahead, starts again from a little earlier
-            // (an AAC decoder needs a few blocks before its sound is right).
-            const auto blockEnd = blockStart + framesIn (block);
-            if (start < blockStart || start > blockEnd + (juce::int64) sampleRate)
-                seek (juce::jmax ((juce::int64) 0, start - (juce::int64) (0.1 * sampleRate)));
+            // Decoding goes forward, and going back starts again from the beginning: after a jump into
+            // the middle, some versions of Windows give times that are off by a block or more. Songs
+            // play a WAV copy, so only listening in the browser ever goes back.
+            if (start < blockStart)
+                restart();
 
             while (count > 0)
             {
@@ -174,15 +174,15 @@ namespace
                 && SUCCEEDED (reader->SetCurrentMediaType (audioStream, nullptr, type.Get()));
         }
 
-        void seek (juce::int64 frame)
+        void restart()
         {
             PROPVARIANT to;
             PropVariantInit (&to);
             to.vt = VT_I8;
-            to.hVal.QuadPart = (LONGLONG) ((double) frame * ticksPerSecond / sampleRate);
+            to.hVal.QuadPart = 0;
             reader->SetCurrentPosition (GUID_NULL, to);
             block.clear();
-            blockStart = frame;
+            blockStart = 0;
             follows = false;
         }
 
