@@ -218,7 +218,9 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
-  height: min(45vh, 20rem);
+  field-sizing: content; /* as tall as the credits, within reason */
+  min-height: 7rem;
+  max-height: min(45vh, 20rem);
   margin-top: 0.75rem;
   padding: 0.75rem;
   resize: vertical;
