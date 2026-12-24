@@ -23,6 +23,7 @@ set(LABEL_ENGINE_SOURCES
     daw/ClipStretch.cpp
     daw/ClipTempo.cpp
     daw/DrumFiles.cpp
+    daw/DemoSong.cpp
     daw/Effects.cpp
     daw/Exporter.cpp
     daw/FilePreview.cpp

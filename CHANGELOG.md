@@ -20,6 +20,8 @@
   dB scale, sliders fill in the track's colour (from the middle for pan and tuning), and lists open
   in the same style as the menus.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
+- **A demo song** to open from the start screen (or File → New from Template): a minute of music made
+  with Label's own sounds, to play, look into and change.
 - Fixed: in a song in 6/8 (or any time signature that doesn't count quarter notes), audio that
   follows the tempo played at the wrong speed.
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
