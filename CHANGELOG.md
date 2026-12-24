@@ -256,6 +256,9 @@
   snapping, bar numbers, MIDI import and export and the AI assistant all count bars on them.
   A change keeps the song's beat note (the bottom number), so nothing moves in time; only the
   bar lines do.
+- **Capture MIDI keeps the pedal and the wheels**: the sustain, sostenuto and soft pedals, the
+  modulation wheel, breath, expression and pitch bend you played are in the captured clip. Played
+  over a clip, a capture goes into it or replaces it, as "Over a clip" in the MIDI settings says.
 - **Loops no longer play silent**: audio files with a tempo in their name ("Kick 120bpm.wav") or
   loop data from a loop library (an ACID chunk) played nothing, and exporting a song with them
   could hang or crash. They now play as recorded, at their own speed.
