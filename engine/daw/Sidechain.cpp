@@ -22,7 +22,9 @@ namespace
             if (auto* bus = sends::findBus (track.edit, send->getBusNumber()))
                 to.addIfNotAlreadyThere (bus);
 
-        if (auto* bus = outputs::busOf (track))
+        // The bus it is set to play into counts in a folder too, where it plays into the folder: a key
+        // allowed there would make a loop once the track is taken out.
+        if (auto* bus = sends::findBus (track.edit, outputs::savedBusOf (track)); bus != nullptr && bus != &track)
             to.addIfNotAlreadyThere (bus);
 
         for (auto* other : te::getAudioTracks (track.edit))

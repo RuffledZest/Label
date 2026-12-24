@@ -178,6 +178,7 @@ TEST_CASE ("outputs: what is refused, and folders")
     trackorder::move (s.edit, *s.low, nullptr, folder);
     outputs::sync (s.edit);
     CHECK (outputs::busOf (*s.low) == nullptr);
+    CHECK_FALSE (sidechain::keySources (*plugin).contains (s.bus)); // it would loop once taken out
     CHECK (outputs::check (*s.low, *other).isNotEmpty());
     CHECK (s.mix() == doctest::Approx (0.25).epsilon (0.03));
     folders::setVca (*folder, true, nullptr);
