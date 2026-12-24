@@ -2608,6 +2608,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 continue;
 
             auto* track = p->getOwnerTrack();
+            if (track != nullptr && track->isMasterTrack())
+                track = nullptr; // no track the window could select
             if (auto* audio = dynamic_cast<te::AudioTrack*> (track); audio != nullptr && vocals::pluginOf (*audio) == p)
                 continue;
 
