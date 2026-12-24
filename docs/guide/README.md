@@ -2,6 +2,9 @@
 
 Short, task-first pages on using Label. Each covers one area of the app.
 
+New to Label? Press **Open the demo song** on the start screen (or **File → New from Template…**), then
+Space. It's a minute of music made with Label's own sounds, to look into and change.
+
 - [Time and pitch](time-and-pitch.md): make audio clips follow the song's tempo, stretch them,
   change their pitch, find a file's tempo, and pin moments with warp markers.
 - [Mixing](mixing.md): trim, phase and sends, moving effects and their presets, sidechain
@@ -10,12 +13,19 @@ Short, task-first pages on using Label. Each covers one area of the app.
   sounds, and bring in UST, USTX and MIDI files.
 - [Recording and takes](recording.md): record audio and MIDI, loop and punch, and build the best
   version from your takes.
+- [The synth and the arpeggiator](synth.md): build a sound, and play chords as arpeggios.
 - [Drums](drums.md): add a drum kit, and which note plays which drum.
 - [The sampler](sampler.md): play any recording from the keyboard.
 - [Arranging](arranging.md): markers and sections, track order and folders, templates, and
   editing clips on the timeline.
 - [The browser](browser.md): find files, instruments and effects, listen to audio files, and
   add them to the song.
+
+Can't find something? Press **Ctrl+Shift+P** (**Help → Find a Command…**) and type part of its name: a
+command, an effect or instrument to add, or a marker to go to.
+
+Something not working? **Help → Report a Problem…** asks what happened, adds your version, computer and
+audio device, and shows you all of it before it opens the page to send it from.
 
 To make everything in the window larger or smaller, press Ctrl+= or Ctrl+- (Ctrl+0 puts it back), or
 pick a size in **Settings… → Display**, where the language is too.

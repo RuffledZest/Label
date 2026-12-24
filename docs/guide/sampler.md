@@ -24,6 +24,7 @@ How to play any recording from the keyboard: a note of a piano, a voice, a door.
 
 ## Shape it
 
+- Drag the points on the envelope's picture, or turn the knobs.
 - **Attack** is how long a note takes to come in, **Release** how long it takes to go after the note
   ends. **Decay** is how long it takes to fall to the **Sustain** level while the note is held.
 - **Tune** moves everything by up to 24 semitones, and **Level** sets the loudness.

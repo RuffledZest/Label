@@ -6,10 +6,10 @@ never bundles or downloads any.
 
 ## Start a vocal
 
-- Add a vocal track with **+ Track → Vocal Track**, or **Vocal track** under "Write a vocal" in an
-  empty song.
+- Add a vocal track with **+ Track → Vocal Track**, or **Vocal** on the start screen.
 - Click **Choose voice…** on the track's header and pick the voice's folder: a UTAU voicebank
-  (with `oto.ini`) or a DiffSinger voice (with `dsconfig.yaml`).
+  (with `oto.ini`) or a DiffSinger voice (with `dsconfig.yaml`). Label remembers it: next time, the same
+  button (and the voice's name, to change it) lists the voices you've used, the last one first.
 - Double-click empty space on the track to add a one-bar clip, then double-click the clip to open
   it in the Vocal Editor. **Esc** selects nothing, then closes the editor; the expand button beside
   its close button gives the editor the whole window.
@@ -92,8 +92,7 @@ shows its voice's name after the clip's name. Each change is one undo step.
 
 ## Import songs
 
-**File → Import…** (Ctrl+I), dropping a file, or **Import UST, USTX or MIDI…** in an empty song
-takes UTAU (UST), OpenUtau (USTX) and MIDI files. Each part becomes a track with its notes and
+**File → Import…** (Ctrl+I), or dropping a file on the window, takes UTAU (UST), OpenUtau (USTX) and MIDI files. Each part becomes a track with its notes and
 lyrics, in one undo step; a MIDI track without lyrics comes in as an instrument track. A song with
 no clips yet takes the file's tempo changes and time signature; a song with clips keeps its own,
 and a warning says when the file's tempo was different. The voice the file names is used when it's on this PC; otherwise a warning
