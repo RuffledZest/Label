@@ -75,6 +75,8 @@ export const mixer: Readonly<Record<string, string>> = {
 
   // ---- Sends
   "+ Send": "+ センド",
+  "Where {track} plays: {output}": "{track}の出力先: {output}",
+  "Plays into its folder, {name}": "フォルダー「{name}」に出力します",
   "Add a send from {name}": "{name}からのセンドを追加",
   "New Bus": "新規バス",
   "New Reverb Bus": "新規リバーブバス",

@@ -1,0 +1,13 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -2266,7 +2266,8 @@ std::unique_ptr<tracktion::graph::Node> createNodeForEdit (Edit& edit, const Cre
+         // Skip submix children (they're built by their parent) and tracks with no TrackOutput
+         if (auto output = getTrackOutput (*t))
+         {
+-            if (output->getDestinationTrack() != nullptr)
++            if (auto dest = output->getDestinationTrack();
++                dest != nullptr && (params.allowedTracks == nullptr || params.allowedTracks->contains (dest)))
+                 continue;
+         }
+         else

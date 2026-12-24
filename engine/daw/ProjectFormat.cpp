@@ -18,6 +18,7 @@
 #include "daw/Instruments.h"
 #include "daw/PitchEdits.h"
 #include "daw/PlainAudio.h"
+#include "daw/Outputs.h"
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
 #include "daw/Takes.h"
@@ -522,6 +523,10 @@ namespace
 
         if (sends::isBus (track))
             set (t, "bus", sends::busNumberOf (track));
+
+        // The bus it plays into (optional; absent = the master or its folder).
+        if (const auto output = outputs::savedBusOf (track); output >= 0)
+            set (t, "output", output);
 
         if (auto* vocal = vocals::pluginOf (track))
         {
@@ -1253,6 +1258,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 vp->setPan ((float) number (t, "pan", 0.0));
             }
 
+            if (t.hasProperty ("output") && kind != "bus")
+                outputs::setSavedBus (*track, (int) number (t, "output", -1.0), nullptr);
+
             if (auto* trackSends = t["sends"].getArray(); trackSends != nullptr && kind != "bus")
             {
                 for (const auto& s : *trackSends)
@@ -1502,6 +1510,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         }
     }
 
+    outputs::sync (edit); // every bus is there now
     return juce::Result::ok();
 }
 

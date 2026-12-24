@@ -55,6 +55,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Ripple.cpp
     daw/Sections.cpp
     daw/Sends.cpp
+    daw/Outputs.cpp
     daw/Sidechain.cpp
     daw/SynthSound.cpp
     daw/Slices.cpp

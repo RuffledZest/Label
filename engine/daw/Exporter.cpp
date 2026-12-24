@@ -3,6 +3,7 @@
 #include "daw/FlacTags.h"
 #include "daw/Folders.h"
 #include "daw/Markers.h"
+#include "daw/Outputs.h"
 #include "daw/Sends.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
@@ -253,11 +254,12 @@ juce::Array<te::AudioTrack*> Exporter::stemTracks (te::Edit& edit)
     juce::Array<te::AudioTrack*> tracks;
     std::set<int> fedBuses;
 
-    // Muted by the user, or in a folder the user muted (silent in the mix either way).
+    // Muted by the user, or in a folder or into a bus the user muted (silent in the mix either way).
     const auto muted = [] (te::AudioTrack& t)
     {
         auto* folder = folders::folderOf (t);
-        return t.isMuted (false) || (folder != nullptr && folder->isMuted (false));
+        auto* bus = outputs::busOf (t);
+        return t.isMuted (false) || (bus != nullptr && bus->isMuted (false)) || (folder != nullptr && folder->isMuted (false));
     };
 
     for (auto* t : te::getAudioTracks (edit))
@@ -327,6 +329,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
 
     edit = &e;
     destination = dest;
+    outputs::sync (e);
     progressCallback = std::move (onProgress);
     doneCallback = std::move (onDone);
     written.clear();
@@ -478,6 +481,22 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
                 for (auto* other : folders::tracksIn (*folder))
                     if (other != track)
                         spec.mutedTracks.addIfNotAlreadyThere (other->itemID);
+            }
+
+            else if (auto* bus = outputs::busOf (*track))
+            {
+                // Into a bus: through its effects, fader and pan, without the bus's other tracks. What
+                // is sent to the bus is in the bus's own stem, so this one listens only to what
+                // drives the track's own effects.
+                spec.tracks = { bus->itemID, track->itemID };
+                spec.includeSourceTracks = false;
+                for (const auto& id : te::findStemSourceTracks (e, { track->itemID }))
+                    spec.mutedTracks.addIfNotAlreadyThere (id);
+            }
+            else if (sends::isBus (*track))
+            {
+                for (auto* into : outputs::tracksInto (*track)) // they have stems of their own
+                    spec.mutedTracks.addIfNotAlreadyThere (into->itemID);
             }
 
             auto name = juce::File::createLegalFileName (stemName).trim();

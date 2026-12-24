@@ -365,6 +365,25 @@ const trimLane = await app.send({ type: "automation.show", trackId: t.id, key: `
 s = await state();
 check("the Trim lane opens on a track never trimmed", trimLane.ok && s.tracks[0].automation.lanes.some((l) => l.name === "Trim" && l.shown), JSON.stringify(s.tracks[0].automation.lanes.map((l) => l.name)));
 await app.send({ type: "automation.show", trackId: t.id, key: s.tracks[0].automation.trim, on: false });
+// Where the track plays: the arrow at the bottom of its strip.
+const outputText = () => app.evaluate(`${strip}.querySelector(".strip-output")?.textContent`);
+check("a track plays into the master at first", (await outputText()) === "Master", await outputText());
+await click(await box(`${strip}.querySelector(".strip-output")`));
+await sleep(200);
+const outputMenu = await app.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].map((e) => e.textContent)`);
+check("its menu has the master and a new bus", outputMenu.some((m) => m.includes("Master")) && outputMenu.some((m) => m.includes("New Bus")), JSON.stringify(outputMenu));
+await app.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].find((e) => e.textContent.includes("New Bus")).click()`);
+await sleep(500);
+s = await state();
+const intoBus = s.tracks.find((x) => x.kind === "bus" && x.id === s.tracks[0].outputId);
+check("New Bus makes one, and the track plays into it", !!intoBus && s.undoName === "Change Track Output", JSON.stringify([s.tracks[0].outputId, s.undoName]));
+check("…the strip says so", (await outputText()) === intoBus?.name, await outputText());
+await shot(app, "mixer-output");
+await app.send({ type: "edit.undo" });
+await sleep(400);
+s = await state();
+check("one undo takes both back", !s.tracks[0].outputId && !s.tracks.some((x) => x.kind === "bus" && x.id === intoBus?.id) && (await outputText()) === "Master", await outputText());
+
 const sendTo = await app.send({ type: "send.add", trackId: t.id, newBus: true });
 await waitForSend();
 async function waitForSend() {

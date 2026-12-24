@@ -114,6 +114,17 @@ The percentage in the status bar is how much of its time Label needs to make the
 sound breaks up, and the gaps since you pressed play are counted beside it. Click it for a larger
 buffer size, or freeze a track (below).
 
+## Mix several tracks as one
+
+At the bottom of each strip in the mixer, below its sends, an arrow says where the track plays: **Master**
+at first. Click it and choose a bus, or **New Bus**. Do the same for the other tracks of the group (all
+the drums, all the harmonies), and put a Compressor on the bus: it hears them together, and the
+bus's fader, pan, mute and solo act on all of them.
+
+- A send gives a bus a copy, for a shared reverb. An output moves the whole track there.
+- A track in a folder plays into the folder. One in a VCA folder can still choose a bus.
+- Exported as stems, each of these tracks goes through its bus's effects on its own.
+
 ## Open the song in another program
 
 **File → Export DAWproject…** saves the song as a .dawproject file, which Bitwig Studio, Cubase and

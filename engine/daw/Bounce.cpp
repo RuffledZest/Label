@@ -4,6 +4,7 @@
 #include "daw/Instruments.h"
 #include "daw/PlainAudio.h"
 #include "daw/Sends.h"
+#include "daw/Outputs.h"
 #include "daw/TrackOrder.h"
 
 namespace label::bounce
@@ -71,6 +72,9 @@ te::AudioTrack* addTrack (te::AudioTrack& from, const juce::File& audio, double 
             }
         }
     }
+
+    outputs::setSavedBus (*track, outputs::savedBusOf (from), um); // plays where it does
+    outputs::sync (edit);
 
     // Its sends: the same buses, levels, pre/post and curves.
     for (auto* send : sends::sendsOf (from))
