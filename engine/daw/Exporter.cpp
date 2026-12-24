@@ -265,7 +265,8 @@ juce::Array<te::AudioTrack*> Exporter::stemTracks (te::Edit& edit)
     for (auto* t : te::getAudioTracks (edit))
         if (! muted (*t))
             for (auto* send : sends::sendsOf (*t))
-                fedBuses.insert (send->getBusNumber());
+                if (auto* bus = sends::findBus (edit, send->getBusNumber()); bus != nullptr && ! (outputs::busOf (*t) == bus))
+                    fedBuses.insert (send->getBusNumber()); // (one it plays into: the send is in its own stem)
 
     for (auto* t : te::getAudioTracks (edit))
     {
@@ -495,8 +496,12 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
             }
             else if (sends::isBus (*track))
             {
-                for (auto* into : outputs::tracksInto (*track)) // they have stems of their own
-                    spec.mutedTracks.addIfNotAlreadyThere (into->itemID);
+                // What is sent to it, unheard. The tracks that play into it have stems of their own, any
+                // send of theirs to it included.
+                spec.includeSourceTracks = false;
+                for (const auto& id : te::findStemSourceTracks (e, { track->itemID }))
+                    if (auto* source = dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, id)); source == nullptr || ! (outputs::busOf (*source) == track))
+                        spec.mutedTracks.addIfNotAlreadyThere (id);
             }
 
             auto name = juce::File::createLegalFileName (stemName).trim();

@@ -191,15 +191,21 @@ TEST_CASE ("outputs: stems add up to the mix, and a bounce is heard")
 {
     Song s;
     outputs::set (*s.low, s.bus);
+    outputs::set (*s.high, s.bus); // both in it: each stem has its own track only
     s.bus->getVolumePlugin()->setVolumeDb (-6.0f);
-    REQUIRE (sends::addSend (*s.high, 0, -6.0f) != nullptr); // the bus has a sender too
+    REQUIRE (sends::addSend (*s.high, 0, -6.0f) != nullptr); // to the bus it plays into: part of its own stem
+    juce::StringArray errors;
+    REQUIRE (s.project->importAudio ({ writeSine (s.temp.dir.getChildFile ("Out.wav"), 1.0, 440.0, 0.1f) }, nullptr, {}, errors).size() == 1);
+    auto* outside = te::getAudioTracks (s.edit).getLast();
+    REQUIRE (sends::addSend (*outside, 0, -6.0f) != nullptr); // the bus's own stem
 
     const auto mix = s.render ({}).front();
     Exporter::Settings settings;
     settings.stems = true;
     const auto stems = s.render (settings);
-    REQUIRE (stems.size() == 3); // each track, and the bus with what's sent to it
+    REQUIRE (stems.size() == 4); // each track, and the bus with what's sent to it
     CHECK (Song::levelOf (stems[0]) == doctest::Approx (0.25f * juce::Decibels::decibelsToGain (-6.0f)).epsilon (0.03));
+
 
     auto sum = stems[0];
     for (size_t i = 1; i < stems.size(); ++i)
