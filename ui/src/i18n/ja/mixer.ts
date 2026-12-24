@@ -211,4 +211,22 @@ export const mixer: Readonly<Record<string, string>> = {
   "1/8": "8分",
   "1/4": "4分",
   "1/2": "2分",
+
+  // ---- The arpeggiator
+  "Order": "順番",
+  "Up": "上昇",
+  "Down": "下降",
+  "Up and down": "上昇と下降",
+  "As played": "弾いた順",
+  "Random": "ランダム",
+  "Rate": "レート",
+  "Octaves": "オクターブ",
+  "Length": "長さ",
+  "Swing": "スウィング",
+  "Hold": "ホールド",
+  "The chord goes on after its keys are let go, until you play another": "鍵盤を離しても、次の和音を弾くまで鳴り続けます",
+  "1/4 triplet": "4分3連",
+  "1/8 triplet": "8分3連",
+  "1/16 triplet": "16分3連",
+  "1/32": "32分",
 };

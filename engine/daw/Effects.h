@@ -12,6 +12,7 @@ struct EffectType
 {
     const char* id;     // Label's id, used by the UI ("eq", "limiter", ...)
     const char* name;   // shown in menus and on the insert slot
+    bool midi = false;  // changes an instrument's notes, before it (isMidi)
 };
 
 const std::vector<EffectType>& list();
@@ -27,6 +28,14 @@ te::Plugin::Ptr create (te::Edit&, const juce::String& id);
     { id, type, name, enabled, params: [{ id, name, value, min, max, text }] }.
     Works for any plugin, built-in or VST3, so the UI needs no per-effect code. */
 juce::var describe (te::Plugin&);
+
+/** An effect on notes, not sound (the arpeggiator): it stays before its track's instrument, and
+    only an instrument track can have one. */
+bool isMidi (te::Plugin&);
+
+/** Ends the notes a track's instruments hold and what its MIDI effects have in hand: after one was
+    added, removed or bypassed, the ends of its notes may never come. */
+void letGoOfNotes (te::AudioTrack&);
 
 /** The name the user sees (describe's "name", without describing everything else). */
 juce::String nameOf (te::Plugin&);

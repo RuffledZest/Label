@@ -427,7 +427,7 @@ const frozenTitle = () => t("Frozen: it plays a rendered file of its sound. Unfr
 function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNotice, onDragStart, justDragged, onPresets }: { slots: PluginState[]; target: string; frozen?: boolean } & InsertProps) {
   // Effects move by dragging their slot, within a track or bus or onto another one; the
   // instrument stays first, and the master's chain isn't a track's.
-  const movable = (p: PluginState) => target !== "master" && !p.instrument;
+  const movable = (p: PluginState) => target !== "master" && !p.instrument && !p.midi;
   // After Alt+Up/Down the moved effect keeps the keyboard: the browser drops focus from an element
   // whose node moves (as in the track headers), so focus it again once the new order is here.
   const list = useRef<HTMLDivElement>(null);
@@ -446,7 +446,7 @@ function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNo
           key={p.id}
           className="insert"
           data-plugin={p.id}
-          data-instrument={!!p.instrument}
+          data-instrument={!!p.instrument || !!p.midi}
           data-movable={movable(p) || undefined}
           data-bypassed={!p.enabled}
           data-crashed={!!p.crashed}
@@ -520,7 +520,7 @@ function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNo
         buttonClassName="insert-add"
         buttonContent={t("+ Effect")}
         items={[
-          ...effects.map((e) => ({ label: e.name, onSelect: () => send({ type: "plugin.add", target, effect: e.id }) })),
+          ...effects.filter((e) => !e.midi || plugins.some((p) => p.instrument)).map((e) => ({ label: e.name, onSelect: () => send({ type: "plugin.add", target, effect: e.id }) })),
           ...(plugins.length ? [{ separator: true as const }] : []),
           ...onePerPlugin(plugins).map((p, _, listed) => ({
             label: pluginMenuName(p, listed),

@@ -10,7 +10,7 @@ import { DELAYS, FILTERS, MODES, POLY, SQUARE, WAVES } from "./choices";
 import { cents, decibels, hertz, milliseconds, noteHertz, panned, percent, seconds, semitones, share, signedShare } from "./format";
 import "./synth.css";
 
-type Set = (param: PluginParam, value: number, gesture: Gesture) => void;
+export type Set = (param: PluginParam, value: number, gesture: Gesture) => void;
 
 /** The built-in synth: its oscillators, filter, envelopes and effects, each with its own knobs. */
 export function SynthPanel({ plugin, synth, onNotice }: { plugin: PluginState; synth: SynthSound; onNotice: (m: string) => void }) {
@@ -169,7 +169,7 @@ const Wave = ({ id }: { id: number }) => (
 );
 
 /** One of its parameters as a knob with its name above. `off`: turning it changes nothing now. */
-function SynthKnob({ plugin, param, name, format, normal, off, onSet }: { plugin: PluginState; param: PluginParam; name: string; format: (v: number) => string; normal: number; off: boolean; onSet: Set }) {
+export function SynthKnob({ plugin, param, name, format, normal, off, onSet }: { plugin: PluginState; param: PluginParam; name: string; format: (v: number) => string; normal: number; off: boolean; onSet: Set }) {
   const midi = useMidiControl(`${plugin.id}/${param.id}`, `${plugin.name}: ${param.name}`);
   return (
     <div className="synth-knob" data-param={param.id} data-off={off || undefined}>

@@ -3256,6 +3256,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return reply (fail ("Unknown effect: " + c["effect"].toString()));
         }
 
+        if (effects::isMidi (*plugin))
+        {
+            auto* track = c["target"].toString() == "master" ? nullptr : findTrack (c["target"]);
+            const auto has = track != nullptr ? instruments::userPlugins (*track) : juce::Array<te::Plugin*>();
+            if (std::none_of (has.begin(), has.end(), [] (te::Plugin* p) { return p->isSynth(); }))
+                return reply (fail (effects::nameOf (*plugin) + " works on an instrument's notes. Add it to an instrument track."));
+        }
+
         beginEdit ("Add " + effects::nameOf (*plugin));
 
         if (c["target"].toString() == "master")
@@ -3266,6 +3274,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         else if (auto* track = findTrack (c["target"]))
         {
             instruments::appendUserPlugin (*track, plugin);
+            if (effects::isMidi (*plugin))
+                effects::letGoOfNotes (*track);
         }
         else
         {
@@ -3350,7 +3360,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (type == "plugin.remove")
         {
             beginEdit ("Remove " + name);
+            auto* owner = effects::isMidi (*plugin) ? dynamic_cast<te::AudioTrack*> (plugin->getOwnerTrack()) : nullptr;
             plugin->deleteFromParent();
+            if (owner != nullptr)
+                effects::letGoOfNotes (*owner);
             return reply (ok());
         }
 
@@ -3452,6 +3465,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             beginEdit ((bool) c["on"] ? "Turn On " + name : "Bypass " + name);
             plugin->setEnabled ((bool) c["on"]);
+            if (auto* owner = dynamic_cast<te::AudioTrack*> (plugin->getOwnerTrack()); owner != nullptr && effects::isMidi (*plugin))
+                effects::letGoOfNotes (*owner);
             return reply (ok());
         }
 

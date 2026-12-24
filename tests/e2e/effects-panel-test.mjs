@@ -133,6 +133,21 @@ check("...as one undo step", await waitFor(async () => Math.abs((await param("am
 await click(one('.synth-effect[data-effect="Reverb"] .synth-switch'));
 check("its reverb turns on with a level that can be heard", await waitFor(async () => (await synth()).synth.reverb && (await param("reverbMix")) > 0.1), `${await param("reverbMix")}`);
 
+// ---- An arpeggiator goes before the synth and stays there ------------------------------------------
+await app.evaluate(`${card(instrument, " .effect-card-name")}.click(); true`);
+await click(one(".effects-add .insert-add"));
+await waitFor(() => app.evaluate(`!!${one("[role=menuitem]")}`));
+await click(`[...document.querySelectorAll("[role=menuitem]")].find((e) => e.textContent === "Arpeggiator")`);
+check("+ Effect puts an arpeggiator before the instrument", await waitFor(async () => (await cards()) === `Arpeggiator,${instrument},Compressor`), await cards());
+await shot(app, "arpeggiator");
+const arpParam = async (id) => (await synth()).params.find((p) => p.id === id).value;
+await click(one('.arp-orders button[aria-label="Up and down"]'));
+check("its order can be chosen", await waitFor(async () => (await arpParam("order")) === 2), `${await arpParam("order")}`);
+const refused = await app.send({ type: "plugin.add", target: "master", effect: "arpeggiator" });
+check("the master has no notes for one", !refused.ok && refused.error.includes("instrument track"), refused.error);
+await app.send({ type: "plugin.remove", id: (await synth()).id });
+await waitFor(async () => (await cards()) === `${instrument},Compressor`);
+
 // The mixer and the panel share the place under the song.
 await key("x", "KeyX", 88);
 check("the mixer takes the panel's place", await waitFor(() => app.evaluate(`!!${one(".mixer")} && !${one(".effects-panel")}`)));
