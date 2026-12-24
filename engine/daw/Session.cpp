@@ -11,6 +11,7 @@
 #include "daw/Slices.h"
 #include "daw/SongEnd.h"
 #include "daw/SongKey.h"
+#include "daw/SynthSound.h"
 #include "daw/MidiControl.h"
 #include "daw/Bounce.h"
 #include "daw/Browser.h"
@@ -619,7 +620,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
         "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam",
-        "plugin.setKit", "plugin.setPad", "plugin.loadPads", "plugin.resetPad", "plugin.setSound", "plugin.loadSound",
+        "plugin.setKit", "plugin.setPad", "plugin.loadPads", "plugin.resetPad", "plugin.setSound", "plugin.loadSound", "plugin.setSynth",
     };
 
     const auto frozen = [this] (te::AudioTrack* t)
@@ -3467,6 +3468,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         {
             beginEdit ((bool) c["on"] ? "Turn On " + name : "Bypass " + name);
             plugin->setEnabled ((bool) c["on"]);
+            return reply (ok());
+        }
+
+        if (type == "plugin.setSynth")
+        {
+            // { id, key, value }: a choice of the built-in synth's (daw/SynthSound).
+            beginEdit ("Change " + name);
+            if (const auto problem = synth::set (*plugin, c["key"].toString(), c["value"]); problem.isNotEmpty())
+                return reply (fail (problem));
+
+            triggerAsyncUpdate();
             return reply (ok());
         }
 

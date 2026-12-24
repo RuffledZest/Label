@@ -5,6 +5,7 @@ import { t } from "../i18n/i18n";
 import type { Gesture, PluginState, TrackState } from "../bridge/protocol";
 import { DrumPads } from "../drums/DrumPads";
 import { useMidiControl } from "./midiControl";
+import { SynthPanel } from "../synth/SynthPanel";
 import { SamplerPanel } from "../sampler/SamplerPanel";
 import { fromSlider, toSlider } from "./skew";
 
@@ -29,6 +30,8 @@ export function EffectControls({ plugin, tracks, onNotice }: {
   };
   const trackId = tracks.find((track) => track.plugins.some((p) => p.id === plugin.id))?.id;
   const nameOf = (id: string) => tracks.find((track) => track.id === id)?.name ?? t("Track");
+
+  if (plugin.synth) return <SynthPanel plugin={plugin} synth={plugin.synth} onNotice={onNotice} />;
 
   return (
     <>

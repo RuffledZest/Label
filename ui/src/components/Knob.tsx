@@ -8,13 +8,15 @@ import "./controls.css";
  * double-click for its normal value. Underneath is a range input, for the arrow keys and screen
  * readers; `input` goes onto it (a MIDI control's link).
  */
-export function Knob({ label, value, min, max, reset, format, onChange, input }: {
+export function Knob({ label, value, min, max, reset, origin = reset, format, onChange, input }: {
   label: string;
   value: number;
   min: number;
   max: number;
-  /** Its normal value: what a double-click sets, and where its arc starts. */
+  /** Its normal value: what a double-click sets. */
   reset: number;
+  /** Where its arc starts, if not at its normal value. */
+  origin?: number;
   format: (value: number) => string;
   onChange: (value: number, gesture: Gesture) => void;
   input?: React.InputHTMLAttributes<HTMLInputElement>;
@@ -22,7 +24,7 @@ export function Knob({ label, value, min, max, reset, format, onChange, input }:
   const [dragging, setDragging] = useState<number | null>(null);
   const drag = useRef<{ pointer: number; x: number; y: number; value: number } | null>(null);
   const shown = dragging ?? value;
-  const [from, to] = fillOf(shown, min, max, reset);
+  const [from, to] = fillOf(shown, min, max, origin);
   const [, place] = fillOf(shown, min, max);
 
   const finish = (e: React.PointerEvent) => {

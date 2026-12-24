@@ -50,6 +50,17 @@ export function EffectsPanel({ project, track, effects, plugins, onDropItem, onC
     chain.current?.querySelector<HTMLElement>(`[data-plugin="${id}"] .effect-card-name`)?.focus();
   }, [order]);
 
+  // One added is shown: with a wide instrument first, it would land out of sight.
+  const seen = useRef({ track: track?.id, order });
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { track: track?.id, order };
+    if (before.track !== track?.id) return;
+    const had = new Set(before.order.split(","));
+    const added = order.split(",").filter((id) => id && !had.has(id));
+    if (added.length === 1) chain.current?.querySelector(`[data-plugin="${added[0]}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [track?.id, order]);
+
   const startDrag = (e: React.PointerEvent, p: PluginState) => {
     if (e.button !== 0 || p.instrument || !track) return;
     const { pointerId, clientX: startX, clientY: startY } = e;

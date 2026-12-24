@@ -1,5 +1,6 @@
 #include "daw/Effects.h"
 #include "daw/Sidechain.h"
+#include "daw/SynthSound.h"
 #include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
 #include "dsp/DrumSampler.h"
@@ -204,6 +205,7 @@ juce::var describe (te::Plugin& plugin)
                      { "pads", pads }, // absent but for the drum sampler
                      { "kit", kit },   // the same
                      { "sound", sound }, // absent but for the sampler
+                     { "synth", synth::describe (plugin) }, // absent but for the synth
                      { "params", params } });
 }
 
