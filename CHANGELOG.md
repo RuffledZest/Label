@@ -139,6 +139,8 @@
   with clips that follow the tempo need this version of Label to open.
 - **Pitch Shift works**: the effect passed sound through unchanged. It now shifts the pitch, in
   new songs and in songs saved with it.
+- **The assistant knows every sound and effect**: it could only add five of the instrument sounds. It can
+  use all of them now, change a track's sound, and add the arpeggiator.
 - **Faster edits in big songs**: in a 200-track song an edit took over a second to show; it now
   shows in under half a second. The window gets only the tracks an edit changed, and "Edited" in
   a big song can appear a moment after the edit.

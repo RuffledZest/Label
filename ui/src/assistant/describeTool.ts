@@ -17,7 +17,11 @@ export function barOf(beat: number, beatsPerBar = 4) {
 
 const effectNames: Record<string, string> = {
   eq: "EQ", compressor: "Compressor", limiter: "Limiter", reverb: "Reverb", delay: "Delay", filter: "Filter", pitch: "Pitch Shift",
+  chorus: "Chorus", phaser: "Phaser", gate: "Gate", deesser: "De-esser", saturation: "Saturation", arpeggiator: "Arpeggiator",
 };
+
+/** A sound's id as words: "electric-piano" → "electric piano", "kit-lofi" → "lofi kit". */
+const soundName = (id: string) => (id.startsWith("kit-") ? `${id.slice(4)} kit` : id.replace(/-/g, " "));
 
 export function describeTool(name: string, args: Args, beatsPerBar = 4): string {
   switch (name) {
@@ -27,10 +31,11 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
     case "set_tempo": return num(args.bpm) !== null ? `Set the tempo to ${num(args.bpm)} BPM` : "Set the tempo";
     case "set_time_signature": return `Set the time signature to ${num(args.numerator) ?? "?"}/${num(args.denominator) ?? "?"}`;
     case "add_track": {
-      const kind = str(args.kind) === "vocal" ? "vocal track" : str(args.kind) === "bus" ? "bus" : `${str(args.preset) || "instrument"} track`;
+      const kind = str(args.kind) === "vocal" ? "vocal track" : str(args.kind) === "bus" ? "bus" : `${soundName(str(args.preset)) || "instrument"} track`;
       const article = /^[aeiou]/i.test(kind) ? "an" : "a";
       return `Added ${article} ${kind}${quoted(args.name) ? " " + quoted(args.name) : ""}`;
     }
+    case "set_sound": return `Changed a track's sound to ${soundName(str(args.sound))}`;
     case "rename_track": return `Renamed a track to ${quoted(args.name)}`;
     case "delete_track": return "Deleted a track";
     case "add_folder": {

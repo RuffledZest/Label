@@ -39,6 +39,8 @@ results.push(await call("set_notes", { clip_id: vocalClip.clip_id, notes: [
   { pitch: 69, start: 0, length: 1, lyric: "ra" }, { pitch: 71, start: 1, length: 1, lyric: "ra" }, { pitch: 72, start: 2, length: 2, lyric: "ra" } ] }));
 results.push(await call("set_lane", { clip_id: bassClip.clip_id, lane: "cc1", points: [[0, 0], [2, 64], [4, 127]] }));
 results.push(await call("set_volume", { track_id: bass.track_id, db: -6 }));
+results.push(await call("set_sound", { track_id: bass.track_id, sound: "acid-bass" }));
+results.push(await call("add_effect", { track_id: bass.track_id, effect: "arpeggiator" }));
 const reverb = await call("add_effect", { track_id: vocal.track_id, effect: "reverb" });
 results.push(reverb);
 const failed = results.filter((r) => !r?.ok);
@@ -52,6 +54,7 @@ const secondsPerBeat = 60 / 90;
 check("the tempo is set", Math.abs(s.bpm - 90) < 1e-6, String(s.bpm));
 const b = byName("AI Bass"), v = byName("AI Vocal");
 check("the tracks are there, named", !!b && !!v && b.kind === "instrument" && v.kind === "vocal", s.tracks.map((t) => `${t.name}/${t.kind}`).join(", "));
+check("the bass has its new sound, with the arpeggiator before it", b?.plugins.map((p) => p.type ?? p.name).join().includes("rpeggiator") && b.plugins.length === 2, JSON.stringify(b?.plugins.map((p) => [p.type, p.name])));
 const bc = b?.clips[0];
 check("the clip starts on beat 4 and holds its notes (it grew to fit them)",
   bc && Math.abs(bc.start - 4 * secondsPerBeat) < 1e-3 && bc.notes.length === 4 && Math.abs(bc.length - 10 * secondsPerBeat) < 1e-3,
