@@ -51,6 +51,19 @@ try {
   check("buffer size changes from the panel (or the panel says what the driver chose)", now.current?.bufferSize === target || rounded,
     `wanted ${target}, got ${now.current?.bufferSize}${bufferNote ? `; "${bufferNote}"` : ""}`);
 
+  // Windows' own sound effects (Dolby and the like): skipped, and the choice reopens the output.
+  if (process.platform === "win32" && typeof now.rawOutput === "boolean") {
+    const box = `[...document.querySelectorAll('dialog[open] .settings-row')].find((r) => r.querySelector('span')?.textContent === 'Sound effects')?.querySelector('input')`;
+    check("the box shows whether they're skipped", (await app.evaluate(`${box}.checked`)) === now.rawOutput);
+    const was = now.rawOutput;
+    await app.evaluate(`${box}.click(); true`);
+    await sleep(1500);
+    now = await options();
+    check("it can be changed, and the output still plays", now.rawOutput === !was && !!now.current && now.current.bufferSize > 0, JSON.stringify([now.rawOutput, now.current?.device]));
+    check("...and back", (await app.send({ type: "audio.set", rawOutput: was })).ok && (await options()).rawOutput === was);
+    now = await options();
+  }
+
   // Pick a specific output: Label stops following Windows.
   const specific = original.outputs.find((o) => o !== original.systemDefault) ?? original.outputs[0];
   check("choose a specific output", (await app.send({ type: "audio.set", followSystem: false, device: specific })).ok);

@@ -21,6 +21,9 @@
   near the top.
 - Fixed: with an arpeggiator before it, a drum kit lost its computer keys (a held key made no sound).
   Key to sound can be measured on a kit, and says that Bluetooth headphones add a delay of their own.
+- **You hear what you export, on Windows**: Label's output skips the computer's own sound effects (Dolby
+  and the like), which boosted and squashed songs until loud parts broke up, and added delay.
+  Settings → Audio → Sound effects turns them back on.
 - **Damaged WAV files import**: a recording cut off by a crash in another program could crash Label,
   and one with a wrong length in it became a clip hours long. The song now gets a repaired copy, on
   pads and in the sampler too; the file itself isn't changed.

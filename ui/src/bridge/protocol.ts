@@ -19,7 +19,7 @@ export type Command =
   | { type: "audio.options" }
   /** input: the device to record from ("" closes it; opening one may ask for microphone access). */
   /** outputPair: the pair of outputs the master plays through (0 = 1-2, 1 = 3-4, ...). */
-  | { type: "audio.set"; driver?: string; followSystem?: boolean; device?: string; input?: string; sampleRate?: number; bufferSize?: number; outputPair?: number }
+  | { type: "audio.set"; driver?: string; followSystem?: boolean; device?: string; input?: string; sampleRate?: number; bufferSize?: number; outputPair?: number; rawOutput?: boolean }
   /** Opens the driver's own settings window (ASIO drivers have one). */
   | { type: "audio.showPanel" }
   /** Sent once the first render is committed; the window then reveals the WebView. */
@@ -574,6 +574,9 @@ export type AudioOptions = {
   /** Input devices (microphones, interfaces) and the system's default one. */
   inputs: string[];
   systemDefaultInput: string;
+  /** The output skips the computer's own audio effects (Dolby and the like); null where there's nothing
+      to choose. */
+  rawOutput: boolean | null;
   sampleRates: number[];
   bufferSizes: number[];
   current: AudioDeviceInfo | null;

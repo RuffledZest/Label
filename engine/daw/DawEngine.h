@@ -44,7 +44,7 @@ public:
     /** Everything the device settings panel shows: drivers, outputs, rates, buffer sizes. */
     juce::var describeDeviceOptions();
 
-    /** Applies a settings change from the panel: { driver?, followSystem?, device?, input?, sampleRate?, bufferSize? }.
+    /** Applies a settings change from the panel: { driver?, followSystem?, device?, input?, sampleRate?, bufferSize?, rawOutput? }.
         An input set with { automatic: true } (arming a track) isn't remembered for the next launch.
         Returns { ok } or { ok: false, error }. Settings persist across launches. */
     juce::var applyDeviceSettings (const juce::var& change);
