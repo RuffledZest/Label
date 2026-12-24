@@ -17,12 +17,12 @@ namespace te = tracktion::engine;
 struct Missing
 {
     juce::File file;
-    juce::StringArray clips;    // the names of the clips and takes that play it
+    juce::StringArray clips;    // the names of the clips and takes that play it, and of tracks whose pads or sampler do
     double seconds = 0;         // how much of it they need, from its start
 };
 
-/** The song's missing audio, each file once, in track order. */
-std::vector<Missing> find (te::Edit&);
+/** The song's missing audio, each file once, in track order. `bundle`: the song's folder. */
+std::vector<Missing> find (te::Edit&, const juce::File& bundle);
 
 /** Looks through a folder and those inside it for files with the names of the missing ones, long
     enough for what plays them. Safe on a worker thread (it touches no song); ends early when `stop`

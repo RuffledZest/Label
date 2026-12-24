@@ -5697,7 +5697,7 @@ void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrac
 juce::var Session::describeMissing()
 {
     juce::Array<juce::var> files;
-    for (const auto& m : missingfiles::find (project->getEdit()))
+    for (const auto& m : missingfiles::find (project->getEdit(), project->getBundle()))
         files.add (object ({ { "path", m.file.getFullPathName() }, { "name", m.file.getFileName() }, { "clips", juce::var (m.clips) } }));
     return files;
 }
@@ -5738,7 +5738,7 @@ bool Session::missingFilesCommand (const juce::String& type, const juce::var& c,
         {
             if (project == nullptr)
                 return reply (fail ("The song was closed."));
-            for (const auto& m : missingfiles::find (project->getEdit()))
+            for (const auto& m : missingfiles::find (project->getEdit(), project->getBundle()))
                 if (m.file.getFullPathName() == path)
                 {
                     auto result = missingfiles::canReplace (m, file, daw.getEngine().getAudioFileFormatManager().readFormatManager);
@@ -5780,7 +5780,7 @@ void Session::lookForMissing (const juce::File& folder, Reply reply)
     // characters writes into it.
     const auto privateCopy = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
 
-    auto wanted = missingfiles::find (project->getEdit());
+    auto wanted = missingfiles::find (project->getEdit(), project->getBundle());
     for (auto& m : wanted)
     {
         m.file = privateCopy (m.file);
@@ -7584,9 +7584,21 @@ void Session::noticeFilesComingAndGoing()
     if (project == nullptr || sentTracks.empty())
         return;
 
-    // Missing or not, as the window was last told: clips by id, takes by folder and take.
+    // Missing or not, as the window was last told: clips by id, takes by folder and take, drum pads by
+    // plugin and note, samplers by plugin.
     std::map<juce::String, bool> sentMissing;
     for (const auto& sent : sentTracks)
+    {
+        if (const auto* plugins = sent.description["plugins"].getArray())
+            for (const auto& plugin : *plugins)
+            {
+                if (const auto* pads = plugin["pads"].getArray())
+                    for (const auto& pad : *pads)
+                        if ((bool) pad["own"])
+                            sentMissing[plugin["id"].toString() + "/" + pad["note"].toString()] = (bool) pad["missing"];
+                if ((bool) plugin["sound"]["loaded"])
+                    sentMissing[plugin["id"].toString()] = (bool) plugin["sound"]["missing"];
+            }
         if (const auto* clips = sent.description["clips"].getArray())
             for (const auto& clip : *clips)
             {
@@ -7596,6 +7608,7 @@ void Session::noticeFilesComingAndGoing()
                     for (const auto& take : *takes)
                         sentMissing[clip["id"].toString() + "/" + take["id"].toString()] = (bool) take["missing"];
             }
+    }
 
     const auto changed = [&] (const juce::String& key, const juce::File& file)
     {
@@ -7613,6 +7626,26 @@ void Session::noticeFilesComingAndGoing()
         for (const auto& folder : takes::foldersOf (*track))
             for (const auto& take : folder.takes)
                 differs = differs || changed (folder.id + "/" + juce::String (take.id), take.file);
+
+        // An instrument reads its sounds when it's changed, so it's told when one is there again.
+        for (auto* plugin : track->pluginList)
+        {
+            if (auto* drums = dynamic_cast<DrumSampler*> (plugin))
+            {
+                bool some = false;
+                for (const auto& pad : drums->pads())
+                    some = some || (pad.file.isNotEmpty() && changed (idOf (*plugin) + "/" + juce::String (pad.note), drums::fileOf (pad, project->getBundle())));
+                if (some)
+                    drums->readFilesAgain();
+                differs = differs || some;
+            }
+            if (auto* sampler = dynamic_cast<Sampler*> (plugin))
+                if (const auto sound = sampler->sound(); sound.file.isNotEmpty() && changed (idOf (*plugin), sampler::fileOf (sound, project->getBundle())))
+                {
+                    sampler->readFilesAgain();
+                    differs = true;
+                }
+        }
 
         if (differs)
             refreshTrack (track->itemID);

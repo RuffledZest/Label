@@ -2,7 +2,10 @@
 // stand in for one, and putting it back where the song expects it.
 #include "TestHelpers.h"
 #include "daw/MissingFiles.h"
+#include "daw/Instruments.h"
 #include "daw/Project.h"
+#include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 
 using namespace label;
 using namespace label::test;
@@ -36,10 +39,10 @@ namespace
 TEST_CASE ("Missing files: listed once each, with the clips that play them and how much they need")
 {
     Song s;
-    CHECK (missingfiles::find (s.edit).empty());
+    CHECK (missingfiles::find (s.edit, s.song->getBundle()).empty());
 
     REQUIRE (s.file.deleteFile());
-    const auto missing = missingfiles::find (s.edit);
+    const auto missing = missingfiles::find (s.edit, s.song->getBundle());
     REQUIRE (missing.size() == 1);
     CHECK (missing[0].file == s.file);
     CHECK (missing[0].clips.joinIntoString (",") == "Riff,Riff again");
@@ -58,7 +61,7 @@ TEST_CASE ("Missing files: found by name in a folder's folders, long enough, and
     const auto moved = away.getChildFile (s.file.getFileName());
     REQUIRE (s.file.moveFileTo (moved));
 
-    const auto missing = missingfiles::find (s.edit);
+    const auto missing = missingfiles::find (s.edit, s.song->getBundle());
     REQUIRE (missing.size() == 1);
     const auto found = missingfiles::lookIn (s.temp.dir, missing, s.formats, goOn);
     REQUIRE (found.size() == 1);
@@ -70,7 +73,7 @@ TEST_CASE ("Missing files: found by name in a folder's folders, long enough, and
     CHECK (missingfiles::putBack (missing[0], moved, s.song->getBundle()).wasOk());
     CHECK (s.file.existsAsFile());
     CHECK (s.file.hasIdenticalContentTo (moved)); // copied: the one found stays where it was
-    CHECK (missingfiles::find (s.edit).empty());
+    CHECK (missingfiles::find (s.edit, s.song->getBundle()).empty());
 }
 
 TEST_CASE ("Missing files: what can't stand in for one is refused, and nothing is written over or outside the song")
@@ -82,7 +85,7 @@ TEST_CASE ("Missing files: what can't stand in for one is refused, and nothing i
     REQUIRE (text.replaceWithText ("not audio"));
     const auto kept = s.temp.dir.getChildFile ("kept.wav");
     REQUIRE (s.file.moveFileTo (kept));
-    const auto missing = missingfiles::find (s.edit).front();
+    const auto missing = missingfiles::find (s.edit, s.song->getBundle()).front();
 
     CHECK (missingfiles::canReplace (missing, other, s.formats).wasOk()); // another name is fine
     CHECK (missingfiles::canReplace (missing, text, s.formats).failed());
@@ -96,4 +99,35 @@ TEST_CASE ("Missing files: what can't stand in for one is refused, and nothing i
     REQUIRE (s.file.deleteFile());
     CHECK (missingfiles::putBack (missing, other, s.temp.dir).failed()); // the song is elsewhere
     CHECK_FALSE (s.file.existsAsFile());
+}
+
+TEST_CASE ("Missing files: sounds on drum pads and in the sampler, by their track")
+{
+    Song s;
+    auto track = s.edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (s.edit), nullptr);
+    track->setName ("Vox");
+    const auto plugin = instruments::create (s.edit, "sampler");
+    instruments::appendUserPlugin (*track, plugin);
+    auto* sampler = dynamic_cast<Sampler*> (plugin.get());
+    REQUIRE (sampler != nullptr);
+    auto sound = sampler->sound();
+    sound.file = "audio/Ah.wav";
+    sampler->setSound (sound, nullptr);
+
+    auto kitTrack = s.edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (s.edit), nullptr);
+    kitTrack->setName ("Kit");
+    const auto kit = instruments::create (s.edit, "drums");
+    instruments::appendUserPlugin (*kitTrack, kit);
+    auto* drums = dynamic_cast<DrumSampler*> (kit.get());
+    REQUIRE (drums != nullptr);
+    auto pads = drums->pads();
+    pads.front().file = "audio/Boom.wav";
+    pads.front().name = "Boom";
+    drums->setPads (pads, nullptr);
+
+    const auto missing = missingfiles::find (s.edit, s.song->getBundle());
+    REQUIRE (missing.size() == 2);
+    CHECK (missing[0].file == s.song->getAudioFolder().getChildFile ("Ah.wav"));
+    CHECK (missing[0].clips.joinIntoString (",") == "Vox");
+    CHECK (missing[1].clips.joinIntoString (",") == "Kit: Boom");
 }

@@ -159,6 +159,22 @@ check("the song opens again", (await app.send({ type: "project.open", path: song
 const again = await sound();
 check("with its sound as it was, kept in the song", !again.missing && again.name === "My Tone" && again.root === 72 && again.loop && again.start === before.start && again.loopStart === before.loopStart, JSON.stringify(again));
 
+// ---- Its file gone, and back (daw/MissingFiles) ---------------------------------------------------------
+const kept = path.join(song, "audio", fs.readdirSync(path.join(song, "audio")).find((f) => f.endsWith(".wav")));
+const elsewhere = path.join(scratch, "elsewhere");
+fs.mkdirSync(elsewhere);
+await app.send({ type: "project.new", discardChanges: true });
+fs.renameSync(kept, path.join(elsewhere, path.basename(kept)));
+await app.send({ type: "project.open", path: song });
+check("without its file it says so, and the status bar offers to find it", (await sound()).missing && (await waitFor(() => app.evaluate(`!!${one(".status-missing")}`))));
+await app.send({ type: "clip.setNotes", id: (await state()).tracks[0].clips[0].id, notes: [{ pitch: 72, start: 0, length: 2, velocity: 127 }] });
+out = await exported("silent.wav");
+check("…and it's silent", out.peak(0, 1) === 0, `${out.peak(0, 1)}`);
+const found = await app.send({ type: "project.findMissingFiles", folder: elsewhere });
+check("found in a folder, it's there again", found.ok && found.found === 1 && (await waitFor(async () => !(await sound()).missing)) && (await waitFor(() => app.evaluate(`!${one(".status-missing")}`))), JSON.stringify(found));
+out = await exported("found.wav");
+check("…and plays, with nothing else changed", out.peak(0, 1) > 0.1, `${out.peak(0, 1)}`);
+
 // Everything as it was found (as pads-test does).
 for (let i = 0; i < 20 && (await app.evaluate(`!!${one("[aria-label='Up one folder']")}`)); i++) {
   await click(one("[aria-label='Up one folder']"));

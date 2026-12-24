@@ -5,11 +5,13 @@
 #include "daw/ClipTempo.h"
 #include "daw/PitchEdits.h"
 #include "daw/Takes.h"
+#include "dsp/DrumSampler.h"
+#include "dsp/Sampler.h"
 
 namespace label::missingfiles
 {
 
-std::vector<Missing> find (te::Edit& edit)
+std::vector<Missing> find (te::Edit& edit, const juce::File& bundle)
 {
     std::vector<Missing> all;
     const auto add = [&] (const juce::File& file, const juce::String& clip, double seconds)
@@ -39,6 +41,17 @@ std::vector<Missing> find (te::Edit& edit)
         for (const auto& folder : takes::foldersOf (*track))
             for (const auto& take : folder.takes)
                 add (take.file, folder.name.isNotEmpty() ? folder.name : take.name, 0.0);
+
+        for (auto* plugin : track->pluginList)
+        {
+            if (auto* drums = dynamic_cast<DrumSampler*> (plugin))
+                for (const auto& pad : drums->pads())
+                    if (pad.file.isNotEmpty())
+                        add (drums::fileOf (pad, bundle), track->getName() + ": " + pad.name, 0.0);
+            if (auto* sampler = dynamic_cast<Sampler*> (plugin))
+                if (const auto sound = sampler->sound(); sound.file.isNotEmpty())
+                    add (sampler::fileOf (sound, bundle), track->getName(), 0.0);
+        }
     }
 
     return all;

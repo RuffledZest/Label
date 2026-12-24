@@ -38,7 +38,7 @@ import { useCurrentTrack } from "./state/useCurrentTrack";
 import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal/VoiceTerms";
 import { TempoOffer } from "./arrange/TempoOffer";
 import { MissingFilesDialog } from "./missing/MissingFilesDialog";
-import { clipsMissingAudio, onMissingFilesRequest } from "./missing/missingFiles";
+import { missingAudio, onMissingFilesRequest } from "./missing/missingFiles";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { songVoices } from "./vocal/voices";
 import { visibleTracks } from "./arrange/trackOrder";
@@ -284,7 +284,7 @@ export function App() {
         </button>
         <MidiActivity onOpen={openMidiSettings} />
         <span className="status-spacer" />
-        {clipsMissingAudio(project) > 0 && (
+        {missingAudio(project) > 0 && (
           <button type="button" className="status-shortcuts status-missing" onClick={() => setMissingOpen(true)}>
             {t("Find Missing Audio…")}
           </button>
