@@ -27,6 +27,7 @@ type Deps = {
   toggleEffects: () => void;
   openPlugins: () => void;
   openShortcuts: () => void;
+  openFinder: () => void;
   openHistory: () => void;
   openTemplates: () => void;
   openSaveTemplate: () => void;
@@ -81,6 +82,7 @@ export function useActions(deps: Deps) {
       toggleEffects: () => d().toggleEffects(),
       plugins: () => d().openPlugins(),
       shortcuts: () => d().openShortcuts(),
+      findCommand: () => d().openFinder(),
       history: () => d().openHistory(),
       about: () => d().openAbout(),
       credits: () => d().openCredits(),

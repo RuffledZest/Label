@@ -21,7 +21,10 @@ import { EffectsPanel } from "./effects/EffectsPanel";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { requestZoom } from "./arrange/zoom";
 import { ContextMenuHost } from "./components/ContextMenu";
-import { chordOf, commandById, keysFor, resolve, type AppCommandId, type KeyOverrides } from "./keys/keymap";
+import { chordOf, commandById, keyCommands, keysFor, resolve, type AppCommandId, type KeyCommand, type KeyOverrides } from "./keys/keymap";
+import { CommandFinder } from "./keys/CommandFinder";
+import type { Findable } from "./keys/commandSearch";
+import { MENU_COMMANDS } from "./keys/menuCommands";
 import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
 import { SaveTemplateDialog, TemplatesDialog } from "./templates/TemplatesDialog";
@@ -73,6 +76,8 @@ export function App() {
   const openPlugins = useCallback(() => setPluginsOpen(true), []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  const [finderOpen, setFinderOpen] = useState(false);
+  const openFinder = useCallback(() => setFinderOpen(true), []);
   const [historyOpen, setHistoryOpen] = useState(false);
   const openHistory = useCallback(() => setHistoryOpen(true), []);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -128,7 +133,7 @@ export function App() {
     setSettingsTab("midi");
     setSettingsOpen(true);
   }, []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, toggleMusicalTyping });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openFinder, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -198,6 +203,33 @@ export function App() {
     if (item.kind === "song") return switchSong({ type: "project.open", path: item.path });
     const trackId = at ? at.trackId : current?.kind === "audio" ? current.id : undefined;
     report(await send({ type: "project.import", paths: [item.path], trackId, start: at?.time }));
+  };
+
+  /** What the command finder lists: the commands that can act now, the menus' others, the song's
+      markers, and what can be added. */
+  const findable = (): Findable[] => {
+    const run = commandRuns(actions, () => setSelection([]));
+    const track = project.tracks.find((x) => x.id === currentTrack);
+    const song = t("Song");
+    return [
+      ...keyCommands.flatMap((c: KeyCommand) =>
+        c.scope === "pianoRoll" || c.id === "findCommand" || (c.needsSelection && selection.length === 0) || (c.editsClips && notesOpen())
+          ? []
+          : [{ id: c.id, label: t(c.label), also: c.label, group: t(c.group), keys: keysFor(c.id, keyBindings.overrides)[0], run: run[c.id as AppCommandId] }],
+      ),
+      ...MENU_COMMANDS.map((c) => ({ id: c.action, label: t(c.label), also: c.label, group: song, run: () => void actions[c.action]() })),
+      ...project.markers.map((m) => ({ id: `marker:${m.id}`, label: t("Go to {name}", { name: m.name }), also: "Go to", group: t("Markers"), run: () => void send({ type: "transport.seek", time: m.time }) })),
+      ...(track
+        ? [
+            ...effectTypes.map((e) => ({ id: `effect:${e.id}`, name: t(e.name), also: e.name, effect: e.id })),
+            ...onePerPlugin(knownPlugins).filter((p) => !p.instrument).map((p) => ({ id: `plugin:${p.id}`, name: p.name, also: p.vendor, plugin: p.id })),
+          ].map(({ id, name, also, ...what }) => ({ id, label: t("Add {name} to {track}", { name, track: track.name }), also: `Add ${also}`, group: t("Effects"), run: () => void addItem({ type: "effect", name, ...what }) }))
+        : []),
+      ...[
+        ...presets.map((p) => ({ id: `preset:${p.id}`, name: t(p.name), also: p.name, preset: p.id })),
+        ...onePerPlugin(knownPlugins).filter((p) => p.instrument).map((p) => ({ id: `plugin:${p.id}`, name: p.name, also: p.vendor, plugin: p.id })),
+      ].map(({ id, name, also, ...what }) => ({ id, label: t("Add a track: {name}", { name }), also: `Add ${also}`, group: t("Instruments"), run: () => void addItem({ type: "instrument", name, ...what }) })),
+    ];
   };
 
   const resolvePending = async (choice: "save" | "discard" | "cancel") => {
@@ -353,6 +385,7 @@ export function App() {
           }}
         />
       )}
+      {finderOpen && <CommandFinder commands={findable()} onClose={() => setFinderOpen(false)} />}
       {templatesOpen && (
         <TemplatesDialog
           onChoose={(id) => {
@@ -400,18 +433,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
   ref.current = { selection, setSelection, keys };
 
   useEffect(() => {
-    // What each keyboard command does (the keys are in keys/keymap.ts, the user's changes on top).
-    const run: Record<AppCommandId, () => void> = {
-      togglePlay: actions.togglePlay, goToStart: actions.goToStart, record: actions.record, captureMidi: actions.captureMidi,
-      toggleLoop: actions.toggleLoop, toggleMetronome: actions.toggleMetronome, musicalTyping: actions.musicalTyping, tapTempo: actions.tapTempo,
-      newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, saveVersion: actions.saveVersion, importAudio: actions.importAudio,
-      exportSong: actions.exportSong, undo: actions.undo, redo: actions.redo, history: actions.history, audioSettings: actions.audioSettings,
-      selectAll: actions.selectAll, deselect: () => ref.current.setSelection([]), split: actions.split, cut: actions.cut, copy: actions.copy,
-      paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, repeatClips: actions.repeatClips, zoomToFit: () => requestZoom("fit"),
-      addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
-      toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts,
-      uiLarger: () => void stepUiSize(1), uiSmaller: () => void stepUiSize(-1), uiNormal: () => void setUiSize(100),
-    };
+    const run = commandRuns(actions, () => ref.current.setSelection([]));
 
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented && !onlyKeptFromBrowser(e)) return;
@@ -431,7 +453,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       // paste several copies onto one spot.
       if (e.repeat && !command.repeats) return e.preventDefault();
       if (command.needsSelection && ref.current.selection.length === 0) return;
-      if (command.editsClips && document.querySelector(".piano-roll:not(.takes-editor):not(.pitch-view)")) return;
+      if (command.editsClips && notesOpen()) return;
       e.preventDefault();
       run[id as AppCommandId](); // resolve() in the app's scope gives only these
     };
@@ -439,4 +461,22 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [actions]);
+}
+
+/** Whether a piano roll or Vocal Editor is open, whose keys act on its notes. */
+const notesOpen = () => document.querySelector(".piano-roll:not(.takes-editor):not(.pitch-view)") !== null;
+
+/** What each keyboard command does (the keys are in keys/keymap.ts, the user's changes on top). */
+function commandRuns(actions: Actions, deselect: () => void): Record<AppCommandId, () => void> {
+  return {
+    togglePlay: actions.togglePlay, goToStart: actions.goToStart, record: actions.record, captureMidi: actions.captureMidi,
+    toggleLoop: actions.toggleLoop, toggleMetronome: actions.toggleMetronome, musicalTyping: actions.musicalTyping, tapTempo: actions.tapTempo,
+    newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, saveVersion: actions.saveVersion, importAudio: actions.importAudio,
+    exportSong: actions.exportSong, undo: actions.undo, redo: actions.redo, history: actions.history, audioSettings: actions.audioSettings,
+    selectAll: actions.selectAll, deselect, split: actions.split, cut: actions.cut, copy: actions.copy,
+    paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, repeatClips: actions.repeatClips, zoomToFit: () => requestZoom("fit"),
+    addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
+    toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts, findCommand: actions.findCommand,
+    uiLarger: () => void stepUiSize(1), uiSmaller: () => void stepUiSize(-1), uiNormal: () => void setUiSize(100),
+  };
 }

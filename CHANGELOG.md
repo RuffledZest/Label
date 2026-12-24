@@ -83,6 +83,8 @@
   plugins, are listed by maker with a search; drag an effect onto a track to add it there.
 - **Split without selecting**: S with no clip selected splits every clip under the playhead. Splitting
   several clips is one undo step now.
+- **Find a command** (Ctrl+Shift+P): type part of a name to do anything in the menus, add an effect
+  or an instrument, or go to a marker. Each one shows its key.
 - **Tracks named after what's on them**: an audio track still called Audio 1 takes the name of the
   first file put on it. A track you named keeps its name.
 - **The toolbars fit the window**: at its first size the window cut off the Save button, and
