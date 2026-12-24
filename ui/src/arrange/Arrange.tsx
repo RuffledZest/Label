@@ -176,6 +176,14 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   // A new song state means the engine has applied (or rejected) the drag; drop the preview.
   useEffect(() => setPreviews({}), [project]);
 
+  // Another song starts at its beginning and first track, not where the last one was scrolled to
+  // (its first clip's button would be off to the left). It opens stopped: said here, before the
+  // engine's next tick, or the last song's playhead would scroll the view along once more.
+  useLayoutEffect(() => {
+    transport.setLocal({ playing: false, position: 0 });
+    scroller.current?.scrollTo(0, 0);
+  }, [project.song]);
+
   // Track the visible range, so only on-screen waveforms and ruler marks are drawn.
   useEffect(() => {
     const el = scroller.current!;
