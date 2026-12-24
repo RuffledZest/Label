@@ -3,10 +3,10 @@
 #if defined (_WIN32)
  #include <crtdbg.h>
 #endif
-#include "vocal/core/VocalRenderer.h"
 #include "TestHelpers.h"
 #include "isolation/IsolatedPlugin.h"
 #include "TestVoice.h"
+#include "vocal/core/VocalRenderer.h" // after doctest: macOS headers have a struct called label
 #include "daw/AppFolders.h"
 #include "daw/PropertyStorage.h"
 #include "daw/Effects.h"
