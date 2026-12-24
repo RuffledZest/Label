@@ -79,6 +79,33 @@ check("Capture MIDI after playing along makes a clip", rolling.ok && rolling.not
 notes = notesOf((await state()).tracks[0]?.clips[0]);
 check("the note where the song was when it was played (~1.5 s)", near(notes[0]?.at ?? -1, playedAt, 0.3), `${JSON.stringify(notes)} played at ${playedAt}`);
 
+// ---- Over a clip, with the pedal ---------------------------------------------------------------
+const overAClip = (await app.send({ type: "midi.settings" })).recording;
+await app.send({ type: "midi.set", recording: "merge" });
+const before = (await state()).tracks[0].clips[0];
+await app.send({ type: "transport.seek", time: before.start });
+await sleep(300);
+await app.send({ type: "midi.controller", controller: 64, value: 127 });
+await note(72, 200);
+await app.send({ type: "midi.controller", controller: 64, value: 0 });
+await sleep(200);
+const into = await app.send({ type: "midi.capture" });
+let clips = (await state()).tracks[0].clips;
+check("captured over a clip, the notes go into it", into.ok && clips.length === 1 && clips[0].id === before.id && clips[0].notes.length === before.notes.length + 1, JSON.stringify({ into, clips: clips.length, notes: clips[0]?.notes.length }));
+const pedal = clips[0]?.controllers?.cc64 ?? [];
+check("the sustain pedal came along: down, then up", pedal.length === 4 && pedal[1] === 127 && pedal[3] === 0, JSON.stringify(clips[0]?.controllers));
+
+await app.send({ type: "midi.set", recording: "replace" });
+await app.send({ type: "transport.seek", time: before.start });
+await sleep(300);
+await note(76, 200);
+await sleep(200);
+const instead = await app.send({ type: "midi.capture" });
+clips = (await state()).tracks[0].clips;
+check("with Over a clip on Replace, it takes the place of what was there", instead.ok && clips.some((c) => c.id === instead.ids[0] && c.notes.length === 1 && c.notes[0].pitch === 76)
+  && !clips.some((c) => c.id !== instead.ids[0] && c.start < before.start + 0.4 && c.start + c.length > before.start + 0.05), JSON.stringify(clips.map((c) => [c.start, c.length, c.notes.length])));
+await app.send({ type: "midi.set", recording: overAClip });
+
 // ---- Recording clears what came before ---------------------------------------------------------
 await app.send({ type: "edit.undo" });
 await note(72, 200);

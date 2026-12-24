@@ -7884,7 +7884,9 @@ juce::var Session::captureMidi()
     if (transport.isRecording())
         return fail ("You're recording: what you play is in the recording already.");
 
-    const auto notes = midicapture::latestTake (midiCapture.events(), transport.getPosition().inSeconds(), midicapture::Recorder::now());
+    const auto played = midiCapture.events();
+    const auto playhead = transport.getPosition().inSeconds(), now = midicapture::Recorder::now();
+    const auto notes = midicapture::latestTake (played, playhead, now);
     if (notes.empty())
         return fail ("Nothing to capture yet: play something on a MIDI keyboard or with musical typing (Ctrl+K), then Capture MIDI.", "nothingPlayed");
 
@@ -7902,43 +7904,24 @@ juce::var Session::captureMidi()
     const auto beatsAt = [&] (double t) { return tempo.toBeats (tracktion::TimePosition::fromSeconds (juce::jmax (0.0, t))).inBeats(); };
     const auto grid = midiinput::gridFor (midiQuantise());
 
-    struct Placed { int pitch; double start, length; int velocity; };
-    std::vector<Placed> placed;
+    midicapture::Phrase phrase;
     for (const auto& n : notes)
     {
-        const auto played = beatsAt (n.start);
-        placed.push_back ({ n.pitch, juce::jmax (0.0, midiinput::snap (played, grid)), juce::jmax (0.01, beatsAt (n.start + n.length) - played), n.velocity });
+        const auto start = beatsAt (n.start);
+        phrase.notes.push_back ({ n.pitch, juce::jmax (0.0, midiinput::snap (start, grid)), juce::jmax (0.01, beatsAt (n.start + n.length) - start), n.velocity });
     }
-
-    // The clip runs from the beat at or before the first note to the beat after the last one ends.
-    auto first = placed.front().start, last = 0.0;
-    for (const auto& p : placed)
-    {
-        first = juce::jmin (first, p.start);
-        last = juce::jmax (last, p.start + p.length);
-    }
-
-    const auto startBeat = std::floor (first + 1.0e-6);
-    const auto endBeat = juce::jmax (startBeat + 1.0, std::ceil (last - 1.0e-6));
-    const tracktion::TimeRange range { tempo.toTime (tracktion::BeatPosition::fromBeats (startBeat)),
-                                       tempo.toTime (tracktion::BeatPosition::fromBeats (endBeat)) };
+    for (const auto& control : midicapture::latestControls (played, playhead, now))
+        phrase.controls.push_back ({ control.type, beatsAt (control.time), control.value });
 
     beginEdit ("Capture MIDI");
-    auto& um = undo();
     juce::Array<juce::var> ids;
-
     for (auto* track : targets)
     {
-        // Named after its track, as a recorded clip is.
-        auto clip = track->insertMIDIClip (track->getName(), range, nullptr);
-        if (clip == nullptr)
-            continue;
-
-        auto& sequence = clip->getSequence();
-        for (const auto& p : placed)
-            sequence.addNote (p.pitch, tracktion::BeatPosition::fromBeats (juce::jmax (0.0, p.start - startBeat)),
-                              tracktion::BeatDuration::fromBeats (p.length), p.velocity, 0, &um);
-        ids.add (idOf (*clip));
+        auto forTrack = phrase;
+        if (vocals::isVocal (*track))
+            forTrack.controls.clear(); // a voice has no pedal
+        if (auto* clip = midicapture::putOn (*track, forTrack, midiRecordingMode() == "replace", undo()))
+            ids.add (idOf (*clip));
     }
 
     if (ids.isEmpty())
