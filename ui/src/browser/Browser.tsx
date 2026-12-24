@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { on, send } from "../bridge/client";
 import { t } from "../i18n/i18n";
 import type { BrowserListing, BrowserPlace, BrowserState, BrowserTab, EffectType, InstrumentPreset, KnownPlugin } from "../bridge/protocol";
-import { BROWSER_DRAG, effectRows, fileRows, instrumentRows, matches, nextRow, parentOf, rowKey, setDragged, type BrowserItem, type Row } from "./items";
+import { BROWSER_DRAG, effectRows, fileRows, formatLength, instrumentRows, matches, nextRow, parentOf, rowKey, setDragged, type BrowserItem, type Row } from "./items";
+import { useLengths } from "./useLengths";
 import "./browser.css";
 
 const ROW_HEIGHT = 26;
@@ -297,6 +298,8 @@ function RowList({ ref, id, rows, at, label, playing, empty, onKeyDown, onChoose
   const first = Math.max(0, Math.floor(view.top / ROW_HEIGHT) - 8);
   const last = Math.min(rows.length, Math.ceil((view.top + view.height) / ROW_HEIGHT) + 8);
 
+  const lengthOf = useLengths(rows, first, last);
+
   return (
     <div ref={ref} id={id} className="browser-list" role="listbox" aria-label={label} tabIndex={0} aria-activedescendant={at >= first && at < last ? `${id}-${at}` : undefined}
       onKeyDown={onKeyDown} onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}>
@@ -309,8 +312,12 @@ function RowList({ ref, id, rows, at, label, playing, empty, onKeyDown, onChoose
           const item = row.row === "item" ? row.item : null;
           const name = row.row === "place" ? row.place.name : row.row === "folder" ? row.folder.name : row.item.name;
           const full = row.row === "place" ? row.place.path : row.row === "folder" ? row.folder.path : item?.type === "file" ? item.path : name;
+          const audio = item?.type === "file" && item.kind === "audio";
+          const seconds = audio ? lengthOf(item.path) : undefined;
+          // Nothing until it is known: a size that turns into a length would only flicker.
+          const detail = row.row !== "item" ? "" : !audio ? row.detail : seconds === undefined ? "" : seconds > 0 ? formatLength(seconds) : row.detail;
           return (
-            <div key={i} id={`${id}-${i}`} className="browser-row" role="option" aria-selected={i === at} style={place} title={full}
+            <div key={i} id={`${id}-${i}`} className="browser-row" role="option" aria-selected={i === at} style={place} title={audio && row.row === "item" ? `${full}\n${row.detail}` : full}
               data-kind={item ? (item.type === "file" ? item.kind : item.type) : "folder"} data-playing={item?.type === "file" && item.path === playing}
               draggable={!!item}
               onDragStart={(e) => {
@@ -329,7 +336,7 @@ function RowList({ ref, id, rows, at, label, playing, empty, onKeyDown, onChoose
               onDoubleClick={() => item && pressed.current === rowKey(row) && onOpen(row)}>
               <RowIcon row={row} />
               <span className="browser-name">{name}</span>
-              {row.row === "item" && row.detail && <span className="browser-detail">{row.detail}</span>}
+              {detail && <span className="browser-detail">{detail}</span>}
               {row.row === "place" && row.place.added && (
                 <button type="button" className="browser-remove" tabIndex={-1} aria-label={t("Take {name} off this list (the folder stays)", { name })} title={t("Take off this list (Delete; the folder stays)")}
                   onClick={(e) => {

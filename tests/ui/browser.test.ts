@@ -1,7 +1,7 @@
 // The browser panel's lists (ui/src/browser/items.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { effectRows, fileRows, formatSize, instrumentRows, matches, nextRow, parentOf, rowKey, type Row } from "../../ui/src/browser/items.ts";
+import { effectRows, fileRows, formatLength, formatSize, instrumentRows, matches, nextRow, parentOf, rowKey, type Row } from "../../ui/src/browser/items.ts";
 
 const plugin = (name: string, vendor: string, instrument = false) => ({ id: `${vendor}/${name}`, name, vendor, instrument, format: "VST3" });
 const text = (rows: Row[]) =>
@@ -28,6 +28,10 @@ test("a folder's rows: folders, then files, each with its size or what it is", (
 
 test("sizes read as Explorer says them", () => {
   assert.deepEqual([0, 900, 2048, 1048576, 47185920, 3221225472].map(formatSize), ["0 B", "900 B", "2 KB", "1.0 MB", "45 MB", "3.0 GB"]);
+});
+
+test("lengths: a hit in hundredths, a loop in tenths, a song in minutes", () => {
+  assert.deepEqual([0.001, 0.35, 0.996, 4.24, 59.9, 59.97, 84.2, 3599.6, 3750].map(formatLength), ["0.01 s", "0.35 s", "1.0 s", "4.2 s", "59.9 s", "1:00", "1:24", "1:00:00", "1:02:30"]);
 });
 
 test("instruments and effects: Label's own first, then plugins by maker, both in order", () => {

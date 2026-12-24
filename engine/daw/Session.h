@@ -132,7 +132,9 @@ private:
     void setAddedFolders (const juce::StringArray&);
     juce::StringArray testFolders; // the e2e tests' own, in place of the user's (LABEL_FORGET_PANELS)
     void listFolder (const juce::String& path, Reply);
+    void readLengths (const juce::StringArray& paths, Reply);
     std::shared_ptr<std::atomic<int>> listGeneration = std::make_shared<std::atomic<int>> (0);
+    std::shared_ptr<std::atomic<int>> lengthGeneration = std::make_shared<std::atomic<int>> (0);
     juce::ThreadPool browserThread { juce::ThreadPoolOptions().withThreadName ("Label browser").withNumberOfThreads (2) };
     /** Plays a file from the browser before it's in the song. */
     FilePreview preview;

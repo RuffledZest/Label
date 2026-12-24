@@ -111,6 +111,35 @@ TEST_CASE ("Browser: added folders follow the user's own, each once, and stay wh
     CHECK (places[before.size() + 1].name == "unplugged");
 }
 
+TEST_CASE ("Browser: how long a file is; 0 when it isn't audio, isn't there or was cut off")
+{
+    TempFolder temp;
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const auto lengthOf = [&] (const juce::File& f) { return browser::lengthOf (f, formats); };
+
+    const auto tone = writeTone (temp.dir.getChildFile (juce::String::fromUTF8 ("\xe3\x81\x86\xe3\x81\x9f.wav")), 1.5, 44100.0, 2);
+    CHECK (lengthOf (tone) == doctest::Approx (1.5));
+
+    const auto text = temp.dir.getChildFile ("notes.wav");
+    text.replaceWithText ("not a WAV file");
+    CHECK (lengthOf (text) == 0.0);
+    CHECK (lengthOf (temp.dir.getChildFile ("gone.wav")) == 0.0);
+    CHECK (lengthOf (temp.dir) == 0.0);
+
+    // As a crash leaves a take (the preview's test below has the details).
+    juce::MemoryBlock bytes;
+    REQUIRE (tone.loadFileAsData (bytes));
+    auto* data = static_cast<char*> (bytes.getData());
+    int at = 12;
+    while (std::memcmp (data + at, "data", 4) != 0)
+        at += 8 + (int) juce::ByteOrder::littleEndianInt (data + at + 4);
+    std::memset (data + at + 4, 0, 4);
+    const auto cut = temp.dir.getChildFile ("cut.wav");
+    REQUIRE (cut.replaceWithData (bytes.getData(), bytes.getSize()));
+    CHECK (lengthOf (cut) == 0.0);
+}
+
 TEST_CASE ("Preview: a file is read at the device's rate, a mono one onto both sides")
 {
     TempFolder temp;

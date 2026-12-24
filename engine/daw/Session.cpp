@@ -1838,6 +1838,16 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "browser.list")
         return listFolder (c["path"].toString(), std::move (reply));
 
+    if (type == "browser.lengths")
+    {
+        juce::StringArray paths;
+        if (const auto* asked = c["paths"].getArray())
+            for (const auto& p : *asked)
+                if (juce::File::isAbsolutePath (p.toString()) && paths.size() < 200)
+                    paths.add (p.toString());
+        return readLengths (paths, std::move (reply));
+    }
+
     if (type == "browser.addFolder")
     {
         if (const auto path = c["path"].toString(); path.isNotEmpty())
@@ -5715,6 +5725,31 @@ void Session::listFolder (const juce::String& path, Reply reply)
 
             reply (ok ({ { "path", path }, { "parent", parentPath }, { "folders", folders }, { "files", files }, { "truncated", listing.truncated } }));
         });
+    });
+}
+
+void Session::readLengths (const juce::StringArray& paths, Reply reply)
+{
+    // The thread's own copies of the texts (CLAUDE.md, "Threads and JUCE").
+    juce::StringArray own;
+    for (const auto& p : paths)
+        own.add (juce::String::fromUTF8 (p.toRawUTF8()));
+
+    const auto mine = ++*lengthGeneration;
+
+    browserThread.addJob ([alive = alive, reply, own, lengths = lengthGeneration, mine, lists = listGeneration, list = listGeneration->load(),
+                           &formats = daw.getEngine().getAudioFileFormatManager().readFormatManager]
+    {
+        juce::Array<juce::var> seconds;
+        for (const auto& path : own)
+        {
+            // Other files are in sight now, or another folder: what was read so far is the answer.
+            if (lengths->load() != mine || lists->load() != list)
+                break;
+            seconds.add (browser::lengthOf (juce::File (path), formats));
+        }
+
+        juce::MessageManager::callAsync ([alive, reply, seconds] { if (*alive) reply (ok ({ { "seconds", seconds } })); });
     });
 }
 
