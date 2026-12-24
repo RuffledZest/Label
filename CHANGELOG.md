@@ -262,6 +262,8 @@
 - **Loudness on the master strip**: integrated loudness (LUFS) while you play, with momentary,
   short-term and true peak. True peak turns red above -1 dBTP. Starting from the top, or clicking
   the readout, starts it again.
+- **Find the lyrics a voice can't sing**: click "1 lyric missing" on a vocal track to open the clip with
+  those notes selected.
 - **Input trim, phase invert and pre-fader sends**: each strip has a trim knob (±24 dB, before the
   effects, with its own automation lane) and a Ø button that flips the track's polarity, and each
   send has a Pre switch so the fader doesn't change what it sends.

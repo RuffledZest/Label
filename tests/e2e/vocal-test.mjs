@@ -151,6 +151,19 @@ await waitFor(async () => vocalTrack(await state()).vocal.missing.length === 1);
 s = await state();
 check("a lyric with no sound in the bank is listed as missing", JSON.stringify(vocalTrack(s).vocal.missing) === JSON.stringify(["ぱ"]), JSON.stringify(vocalTrack(s).vocal));
 check("the header says so", /1 lyric missing/.test((await text(".track-voice-status")) ?? ""), await text(".track-voice-status"));
+await key("Escape", "Escape", 27);
+await key("Escape", "Escape", 27);
+await waitFor(async () => !(await app.evaluate(`!!document.querySelector('.piano-roll')`)));
+
+// A click on that opens the clip with the note selected.
+const selectedLyrics = () => app.evaluate(`[...document.querySelectorAll('.pr-lyric[data-selected="true"]')].map((n) => n.textContent.trim()).join(' ')`);
+await app.evaluate(`document.querySelector('.track-header button.track-voice-status').click()`);
+check("a click on it shows the note", await waitFor(async () => (await selectedLyrics()) === "ぱ"), await selectedLyrics());
+await shot(app, "vocal-missing-lyric");
+await key("Escape", "Escape", 27);
+check("Escape lets go of it", await waitFor(async () => (await selectedLyrics()) === ""), await selectedLyrics());
+await app.evaluate(`document.querySelector('.pr-voice button.track-voice-status').click()`);
+check("the same in the editor's side panel", await waitFor(async () => (await selectedLyrics()) === "ぱ"), await selectedLyrics());
 await key("z", "KeyZ", 90, 2);
 await key("Escape", "Escape", 27);
 await key("Escape", "Escape", 27);

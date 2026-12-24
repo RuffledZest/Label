@@ -5,6 +5,7 @@ import { t } from "../i18n/i18n";
 import type { Note } from "../bridge/protocol";
 import type { EditorTrack } from "../pianoroll/PianoRoll";
 import { VoiceRow } from "../arrange/TrackHeader";
+import type { FindNotes } from "./MissingLyrics";
 
 type Props = {
   track: EditorTrack;
@@ -16,7 +17,7 @@ type Props = {
   onPreview: (notes: Note[]) => void;
   onCommit: (notes: Note[], action: string) => void;
   /** Shows the voice and lets it be changed here too (Label; the plugin has it in its bar). */
-  voice?: { onNotice: (message: string) => void };
+  voice?: { onNotice: (message: string) => void; find?: FindNotes };
 };
 
 type Field = "vibratoDepth" | "vibratoRate" | "vibratoDelay" | "glide";
@@ -80,7 +81,7 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
         {voice && track.vocal && (
           <div className="pr-voice">
             <span className="pr-slider-label">{t("Voice")}</span>
-            <VoiceRow track={track} onNotice={voice.onNotice} />
+            <VoiceRow track={track} onNotice={voice.onNotice} find={voice.find} />
           </div>
         )}
         <div className="pr-language">

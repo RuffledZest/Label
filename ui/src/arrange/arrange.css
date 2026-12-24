@@ -708,6 +708,26 @@
   color: var(--signal-warn);
 }
 
+/* "2 lyrics missing": a click shows their notes. */
+button.track-voice-status {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+button.track-voice-status[data-warning="true"] {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.track-voice-status:hover {
+    background: var(--surface-3);
+  }
+}
+
 /* "DiffSinger": which kind of voice this is (UTAU voices show no tag). */
 .track-voice-kind {
   flex: none;

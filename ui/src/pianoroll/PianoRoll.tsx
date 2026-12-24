@@ -12,6 +12,7 @@ import { VocalInspector } from "../vocal/VocalInspector";
 import { rowHeights } from "./rowHeight";
 import { VocalLayer } from "../vocal/VocalLayer";
 import { LyricSheet, lyricSheetOpen, rememberLyricSheet } from "../vocal/LyricSheet";
+import { missingNotes, onShowMissing } from "../vocal/findMissing";
 import { ClipVoiceMenu, clipVoiceItems } from "../vocal/ClipVoiceMenu";
 import { useKnownVoices } from "../vocal/knownVoices";
 import { songVoices } from "../vocal/voices";
@@ -446,6 +447,15 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const jumpToLine = (line: LyricLine, clicked: boolean) => {
     const indices = line.notes.filter((n) => n.clipId === clip.id && n.index < notes.length).map((n) => n.index);
     if (!indices.length) return;
+    showNotes(indices);
+    if (clicked && !plugin) {
+      transport.setLocal({ position: line.start });
+      send({ type: "transport.seek", time: line.start });
+    }
+  };
+
+  /** Selects notes and brings them into view. */
+  const showNotes = (indices: number[]) => {
     setSelected(new Set(indices));
     const el = scroller.current!;
     const first = Math.min(...indices.map((i) => notes[i].start));
@@ -457,11 +467,15 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const top = (127 - Math.max(...pitches)) * row, bottom = (128 - Math.min(...pitches)) * row;
     if (top < el.scrollTop || bottom > el.scrollTop + el.clientHeight - RULER_HEIGHT)
       el.scrollTop = (127 - (Math.min(...pitches) + Math.max(...pitches)) / 2) * row - el.clientHeight / 2;
-    if (clicked && !plugin) {
-      transport.setLocal({ position: line.start });
-      send({ type: "transport.seek", time: line.start });
-    }
   };
+
+  // "2 lyrics missing" was clicked: opening this clip, or with it open.
+  const showMissingLyrics = useRef((_: readonly string[]) => {});
+  showMissingLyrics.current = (missing) => {
+    const indices = missingNotes(notes, missing);
+    if (indices.length) showNotes(indices);
+  };
+  useLayoutEffect(() => onShowMissing(clip.id, (missing) => showMissingLyrics.current(missing)), [clip.id]);
 
   const commit = async (next: Note[], action: string) => {
     setNotes(next);
@@ -1547,7 +1561,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           secondsPerBeat={secondsPerBeat}
           onPreview={setNotes}
           onCommit={(next, action) => commit(next, action)}
-          voice={host?.kind === "plugin" ? undefined : { onNotice }}
+          voice={host?.kind === "plugin" ? undefined : { onNotice, find: songClips && onOpenClip && { clips: songClips, onOpenClip } }}
         />
       )}
       </div>
