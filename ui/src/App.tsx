@@ -54,6 +54,7 @@ import { SongNotesDialog } from "./songnotes/SongNotesDialog";
 import { GuideDialog } from "./help/GuideDialog";
 import { VersionsDialog } from "./history/VersionsDialog";
 import { songVoices } from "./vocal/voices";
+import { trackActions } from "./arrange/trackActions";
 import { visibleTracks } from "./arrange/trackOrder";
 import { onePerPlugin } from "./settings/pluginName";
 
@@ -246,6 +247,11 @@ export function App() {
       ),
       ...MENU_COMMANDS.map((c) => ({ id: c.action, label: t(c.label), also: c.label, group: song, run: () => void actions[c.action]() })),
       ...project.markers.map((m) => ({ id: `marker:${m.id}`, label: t("Go to {name}", { name: m.name }), also: "Go to", group: t("Markers"), run: () => void send({ type: "transport.seek", time: m.time }) })),
+      ...(track
+        ? trackActions(track, setNotice, chooseTrack)
+            .filter((a) => !a.disabled)
+            .map((a) => ({ id: `track:${a.id}`, label: `${a.label}: ${track.name}`, also: a.id, group: t("Track"), run: a.onSelect }))
+        : []),
       ...(track
         ? [
             ...effectTypes.map((e) => ({ id: `effect:${e.id}`, name: t(e.name), also: e.name, effect: e.id })),
