@@ -257,6 +257,11 @@ const std::array<ArpeggiatorPlugin::Rate, 8>& ArpeggiatorPlugin::rates()
     return list;
 }
 
+double ArpeggiatorPlugin::stepBeats (int rate, int denominator)
+{
+    return rates()[(size_t) juce::jlimit (0, (int) rates().size() - 1, rate)].quarters * denominator / 4.0;
+}
+
 ArpeggiatorPlugin::ArpeggiatorPlugin (te::PluginCreationInfo info)
     : te::Plugin (info)
 {
@@ -316,10 +321,11 @@ void ArpeggiatorPlugin::applyToBuffer (const te::PluginRenderContext& fc)
     const auto from = fc.editTime.getStart();
     position->set (from);
     const auto beat = position->getBeats().inBeats();
+    const auto denominator = position->getTimeSignature().denominator;
     position->set (from + tracktion::TimeDuration::fromSeconds (seconds));
 
     Arpeggiator::Settings s;
-    s.step = rates()[(size_t) juce::jlimit (0, (int) rates().size() - 1, juce::roundToInt (rateParam->getCurrentValue()))].beats;
+    s.step = stepBeats (juce::roundToInt (rateParam->getCurrentValue()), denominator);
     s.order = juce::roundToInt (orderParam->getCurrentValue());
     s.octaves = juce::roundToInt (octavesParam->getCurrentValue());
     s.gate = gateParam->getCurrentValue();

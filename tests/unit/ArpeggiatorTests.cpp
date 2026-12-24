@@ -186,6 +186,13 @@ TEST_CASE ("an arpeggiator stays before the instrument, which every way of addin
     CHECK (order().startsWith ("labelArpeggiator,labelDrums,")); // not before either
 }
 
+TEST_CASE ("a sixteenth is a sixteenth in 6/8 too, where the song's beats are eighths")
+{
+    CHECK (ArpeggiatorPlugin::stepBeats (5, 4) == doctest::Approx (0.25));
+    CHECK (ArpeggiatorPlugin::stepBeats (5, 8) == doctest::Approx (0.5));
+    CHECK (ArpeggiatorPlugin::stepBeats (3, 2) == doctest::Approx (0.25));
+}
+
 TEST_CASE ("a track with an arpeggiator renders its chord as separate notes, and saves it")
 {
     auto song = Project::createUntitled (engine());

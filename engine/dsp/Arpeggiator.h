@@ -106,9 +106,12 @@ public:
     void applyToBuffer (const te::PluginRenderContext&) override;
     void restorePluginStateFromValueTree (const juce::ValueTree&) override;
 
-    /** The steps there are, slowest first: a length in beats and its name. */
-    struct Rate { double beats; const char* name; };
+    /** The steps there are, slowest first: a length in quarter notes and its name. */
+    struct Rate { double quarters; const char* name; };
     static const std::array<Rate, 8>& rates();
+
+    /** A rate's step in the song's beats, which are eighths in 6/8. */
+    static double stepBeats (int rate, int denominator);
 
 private:
     te::AutomatableParameter::Ptr add (juce::CachedValue<float>&, const char* id, const char* name, juce::NormalisableRange<float>, float byDefault,
