@@ -782,10 +782,6 @@
   flex: 1 1 0; /* a range input's built-in width would otherwise push the readout out */
   width: 0;
   min-width: 0;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--text-muted);
-  cursor: pointer;
 }
 
 .track-volume-value {

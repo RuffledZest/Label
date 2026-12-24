@@ -75,6 +75,12 @@ undo step.
 - Keys work on Label's Compressor and Gate on a track or bus, not on the master or on VST3/CLAP
   plugins.
 
+## Knobs and sliders
+
+- Drag a knob (trim, pan) up or right to turn it up; hold Shift for finer steps.
+- Double-click a knob, fader or send for its normal value.
+- The arrow keys move the one you clicked last. Right-click links it to a knob on your keyboard.
+
 ## VCA folders, and faders that move together
 
 A folder can be a **VCA**: press the **VCA** button on its strip, or choose **VCA Fader** in the

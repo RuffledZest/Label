@@ -1,3 +1,4 @@
+import { Range } from "../components/Range";
 import { useLayoutEffect, useRef, useState } from "react";
 import { SaveTemplateDialog } from "../templates/TemplatesDialog";
 import { send } from "../bridge/client";
@@ -263,8 +264,7 @@ export function TrackHeader({
 
         <label className="track-volume">
           <span className="sr-only">{t("Volume for {name}", { name: track.name })}</span>
-          <input
-            type="range"
+          <Range
             {...midi}
             min={MIN_DB}
             max={MAX_DB}

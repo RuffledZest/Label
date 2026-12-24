@@ -58,7 +58,7 @@
 
 .pitch-select {
   height: 24px;
-  padding: 0 6px;
+  padding: 0 0 0 6px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-s);
   background: var(--surface-1);
