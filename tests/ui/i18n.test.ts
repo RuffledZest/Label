@@ -1,5 +1,6 @@
 // The interface's languages (ui/src/i18n). Run: node --test tests/ui
 import "./hooks/ts-resolve.ts";
+import { MENU_COMMANDS } from "../../ui/src/keys/menuCommands.ts";
 import { afterEach, test } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -38,7 +39,7 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...placeShortcuts.flatMap((g) => [g.title, ...g.items.flatMap((s) => (isGesture(s.keys) ? [s.keys, s.what] : [s.what]))]),
   ...Object.values(DRIVERS).flatMap((d) => [d.label, d.note]),
   ...(["windows", "mac", "linux"] as const).flatMap((d) => Object.values(systemWords(d))),
-  ...SCALE_KINDS.map((k) => k.name), ...TEMPO_MULTIPLES.map((m) => m.name),
+  ...MENU_COMMANDS.map((c) => c.label), ...SCALE_KINDS.map((k) => k.name), ...TEMPO_MULTIPLES.map((m) => m.name),
   ...TARGETS.flatMap((x) => [x.label, x.where]),
   ...Object.values(KNOBS).flatMap((k) => k.map((s) => s.name)), ...EQ_BANDS.map((b) => b.name), ...DELAY_NOTES, ...FILTER_KINDS, "Frequency", "Gain", "Q",
   ...arp.ORDERS.map((o) => o.name), ...arp.RATES,

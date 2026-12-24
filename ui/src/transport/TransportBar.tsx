@@ -84,6 +84,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
             { label: t("Settings…"), shortcut: key("audioSettings"), onSelect: actions.audioSettings },
             { label: t("Plugins…"), onSelect: actions.plugins },
             { separator: true },
+            { label: t("Find a Command…"), shortcut: key("findCommand"), onSelect: actions.findCommand },
             { label: t("Keyboard Shortcuts…"), shortcut: key("shortcuts"), onSelect: actions.shortcuts },
             { label: t("About Label"), onSelect: actions.about },
           ]}

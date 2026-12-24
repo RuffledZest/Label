@@ -52,6 +52,7 @@ export const keyCommands = [
   { id: "toggleEffects", group: "Windows and panels", label: "Effects of the current track", keys: ["D"] },
   { id: "toggleBrowser", group: "Windows and panels", label: "Browser (files, instruments, effects)", keys: ["B"] },
   { id: "toggleAutomation", group: "Windows and panels", label: "Show or hide automation lanes", keys: ["A"] },
+  { id: "findCommand", group: "Windows and panels", label: "Find a command", keys: ["Ctrl+Shift+P"] },
   { id: "shortcuts", group: "Windows and panels", label: "Keyboard shortcuts", keys: ["?", "F1"] },
   { id: "uiLarger", group: "Windows and panels", label: "Make everything larger", keys: ["Ctrl+=", "Ctrl++"] },
   { id: "uiSmaller", group: "Windows and panels", label: "Make everything smaller", keys: ["Ctrl+-"] },
