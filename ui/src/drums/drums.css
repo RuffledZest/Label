@@ -59,6 +59,7 @@
 }
 
 .drum-pad {
+  position: relative;
   display: grid;
   align-content: space-between;
   min-width: 0;
@@ -78,7 +79,8 @@
 }
 
 /* The hit shows at once and fades, like the sound. */
-.drum-pad:active {
+.drum-pad:active,
+.drum-pad[data-held] {
   background: var(--accent);
   transition-duration: 0ms;
 }
@@ -115,6 +117,20 @@
 .drum-pad-missing {
   color: var(--signal-warn);
   font-size: 0.625rem;
+}
+
+/* The computer key that plays it, while musical typing is on. */
+.drum-pad-key {
+  position: absolute;
+  right: 5px;
+  bottom: 4px;
+  color: var(--text-muted);
+  font: 600 0.625rem/1 var(--font-ui, inherit);
+}
+
+.drum-pad:active .drum-pad-key,
+.drum-pad[data-held] .drum-pad-key {
+  color: inherit;
 }
 
 /* A sound of the user's own. */

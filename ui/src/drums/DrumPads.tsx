@@ -3,6 +3,8 @@ import { send, sendDroppedFiles } from "../bridge/client";
 import type { DrumPad, Gesture, PluginState } from "../bridge/protocol";
 import { BROWSER_DRAG, draggedItem } from "../browser/items";
 import { t } from "../i18n/i18n";
+import { useLivePlay } from "../transport/livePlay";
+import { keyFor, padVelocity } from "../transport/typingKeys";
 import { PadControls } from "./PadControls";
 import { nextPad, padRows } from "./pads";
 import "./drums.css";
@@ -38,7 +40,24 @@ export function DrumPads({ plugin, pads, trackId, onNotice, children }: {
     chosen.set(plugin.id, next);
     setNote(next);
   };
-  const play = (n: number) => trackId && send({ type: "track.audition", id: trackId, pitch: n, durationMs: 400 }).then((r) => !r.ok && onNotice(r.error));
+
+  // While the MIDI input plays this track (selected or armed), a pad is a key on it, held as long as
+  // it's pressed, so it's recorded and captured too. Otherwise it's only heard.
+  const live = useLivePlay();
+  const pressed = useRef<number | null>(null);
+  const letGo = () => {
+    if (pressed.current !== null) send({ type: "midi.note", note: pressed.current, velocity: 0 });
+    pressed.current = null;
+  };
+  useEffect(() => () => letGo(), []);
+  const audition = (n: number, velocity: number) =>
+    trackId && send({ type: "track.audition", id: trackId, pitch: n, velocity: Math.round(velocity * 127), durationMs: 400 }).then((r) => !r.ok && onNotice(r.error));
+  const press = (n: number, velocity: number) => {
+    letGo();
+    if (!trackId || live.track !== trackId) return audition(n, velocity);
+    pressed.current = n;
+    send({ type: "midi.note", note: n, velocity }).then((r) => !r.ok && onNotice(r.error));
+  };
 
   const change = (values: Partial<DrumPad>, gesture?: Gesture) => {
     if (gesture) setLocal((l) => ({ ...l, ...values }));
@@ -97,18 +116,22 @@ export function DrumPads({ plugin, pads, trackId, onNotice, children }: {
         <div className="drum-pads" ref={grid} role="group" aria-label={t("Drum pads")} onKeyDown={onKeyDown}>
           {padRows(pads).map((p) => (
             <button key={p.note} type="button" className="drum-pad" data-note={p.note} data-own={p.own} data-missing={p.missing}
+              data-held={(live.track === trackId && live.held.includes(p.note)) || undefined}
               data-over={over === p.note || undefined} aria-pressed={p.note === pad.note} aria-busy={loading === p.note}
               tabIndex={p.note === pad.note ? 0 : -1}
-              title={p.missing ? t("{name}: its file is missing, so it's silent. Load a sound or reset the pad.", { name: p.name }) : t("{name} (note {note}) · drop a sound here to use it", { name: p.name, note: p.note })}
+              title={p.missing ? t("{name}: its file is missing, so it's silent. Load a sound or reset the pad.", { name: p.name }) : t("{name} (note {note}) · louder near the top · drop a sound here to use it", { name: p.name, note: p.note })}
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                const { top, height } = e.currentTarget.getBoundingClientRect();
                 choose(p.note);
-                play(p.note);
+                press(p.note, padVelocity(1 - (e.clientY - top) / height));
               }}
+              onLostPointerCapture={letGo}
               onClick={(e) => {
                 if (e.detail !== 0) return; // the pointer already played it, when pressed
                 choose(p.note);
-                play(p.note);
+                audition(p.note, 0.8);
               }}
               onDragOver={(e) => {
                 if (!dragged(e)) return;
@@ -121,6 +144,7 @@ export function DrumPads({ plugin, pads, trackId, onNotice, children }: {
               onDrop={(e) => drop(e, p.note)}>
               <span className="drum-pad-name">{p.name}</span>
               {p.missing && <span className="drum-pad-missing">{t("Missing")}</span>}
+              {live.typing && live.track === trackId && <kbd className="drum-pad-key" aria-hidden="true">{keyFor(p.note, live.typing)}</kbd>}
             </button>
           ))}
         </div>

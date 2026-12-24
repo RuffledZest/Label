@@ -16,6 +16,9 @@
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
 - Fixed a crash: opening another song, or closing Label, while a song was being exported.
+- **Play a drum kit by hand**: with musical typing (Ctrl+K) on a Drums track, A is the kick, S the
+  snare, and the pads show their keys. Pads pressed on screen are recorded and captured as well, louder
+  near the top.
 - **Controls of Label's own**: the mixer has rotary knobs for trim and pan and proper faders with a
   dB scale, sliders fill in the track's colour (from the middle for pan and tuning), and lists open
   in the same style as the menus.

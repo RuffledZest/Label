@@ -36,6 +36,8 @@ import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
 import { system } from "./settings/system";
 import { setUiSize, stepUiSize } from "./settings/uiSize";
+import { trackSound } from "./components/KindIcon";
+import { setLivePlay } from "./transport/livePlay";
 import { MusicalTyping } from "./transport/MusicalTyping";
 import { MidiActivity } from "./transport/MidiActivity";
 import { EngineLoad } from "./transport/EngineLoad";
@@ -111,6 +113,10 @@ export function App() {
   /** Musical typing (Ctrl+K): the computer's keys play the current (or armed) instrument tracks. */
   const [musicalTyping, setMusicalTyping] = useState(false);
   const toggleMusicalTyping = useCallback(() => setMusicalTyping((m) => !m), []);
+  /** The tracks the MIDI input plays now. The drum pads on screen join it when it plays only theirs. */
+  const livePlayers = project?.tracks.filter((t) => (t.kind === "instrument" || t.kind === "vocal") && t.live) ?? [];
+  const onlyLive = livePlayers.length === 1 ? livePlayers[0].id : null;
+  useEffect(() => setLivePlay({ track: onlyLive }), [onlyLive]);
   useEffect(() => onVoiceTermsRequest(setTermsPath), []);
   const toggleMixer = useCallback(() => {
     setEditorClipId(null);
@@ -338,7 +344,7 @@ export function App() {
         <EngineLoad onOpen={openAudioSettings} />
         <span className="status-spacer" />
         <MidiLearnStatus onNotice={setNotice} />
-        <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={project.tracks.some((t) => (t.kind === "instrument" || t.kind === "vocal") && t.live)} />
+        <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={livePlayers.length > 0} kit={livePlayers.length > 0 && livePlayers.every((t) => trackSound(t) === "drums")} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
         <TempoOffer song={project.song} songBpm={project.bpm} clipIds={new Set(project.tracks.flatMap((t) => t.clips.map((c) => String(c.id))))} onNotice={setNotice} />
         <span className="status-hint">{t("Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move")}</span>
