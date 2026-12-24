@@ -59,8 +59,9 @@ int moveByScaleSteps (int pitch, int steps, const Key&);
 
 /** The start moved toward the nearest grid line: strength 1 lands on it, 0.5 halfway. With
     swing (0..1), every second grid line is later by up to a third of a step (1: triplet feel,
-    2:1), as the piano roll's Quantize (ui/src/pianoroll/noteEdits.ts swungGridLine). */
-double quantize (double start, double grid, double strength, double swing = 0);
+    2:1), as the piano roll's Quantize (ui/src/pianoroll/noteEdits.ts swungGridLine). The lines are
+    counted from `barStart` (the start of the note's bar), so no bar's first note is late. */
+double quantize (double start, double grid, double strength, double swing = 0, double barStart = 0);
 
 /** The chord the notes sounding in [from, to) beats most look like: "Am", "F", "G7", "Cmaj7",
     "Bdim", "Esus4"; "" when nothing sounds. Weighted by how long each pitch class sounds. */

@@ -12,6 +12,7 @@ import {
   splitNotes,
   swungGridLine,
 } from "../../ui/src/pianoroll/noteEdits.ts";
+import { barStartAt } from "../../ui/src/pianoroll/bars.ts";
 import type { Note } from "../../ui/src/bridge/protocol.ts";
 
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
@@ -105,11 +106,26 @@ test("swing moves every second grid line later, by up to a third of a step", () 
   close(swungGridLine(0.26, 0.25, 0.5), 0.25 + 0.25 / 6);
   close(swungGridLine(0.49, 0.25, 1), 0.5); // even lines stay
   close(swungGridLine(0.49, 0, 1), 0.49); // no grid
-  // A clip whose content starts on an odd song line: its own line 0 is a song off-beat, so it
-  // swings, and its line 1 (a song on-beat) doesn't. The same notes as the AI's (song grid).
-  close(swungGridLine(0, 1, 1, 1), 1 / 3);
-  close(swungGridLine(1, 1, 1, 1), 1);
-  close(swungGridLine(0, 1, 1, 2), 0);
+  // A clip whose content starts one step into a bar: its own line 0 is an off-beat, so it swings, and
+  // its line 1 (an on-beat) doesn't. The same notes as the AI's (song grid).
+  close(swungGridLine(0, 1, 1, () => -1), 1 / 3);
+  close(swungGridLine(1, 1, 1, () => -1), 1);
+  close(swungGridLine(0, 1, 1, () => -2), 0);
+});
+
+test("swing counts steps from each bar: in 7/8 and 3/4 no bar starts late", () => {
+  const grid = (numerator: number, denominator: number) => ({ bpm: 120, timeSignature: [numerator, denominator] as [number, number] });
+  const sevenEight = grid(7, 8); // a beat is an eighth
+  const starts = Array.from({ length: 14 }, (_, i) => swungGridLine(i, 1, 1, (b) => barStartAt(sevenEight, 0, b)) - i);
+  assert.deepEqual(starts.map((late) => late > 0.1), [0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0].map(Boolean));
+  close(swungGridLine(3, 1, 1, (b) => barStartAt(grid(3, 4), 0, b)), 3); // bar 2
+  // The same with a clip that starts on beat 5 of 7/8: its beat 2 is bar 2.
+  close(swungGridLine(2, 1, 1, (b) => barStartAt(sevenEight, 5, b)), 2);
+  close(swungGridLine(3, 1, 1, (b) => barStartAt(sevenEight, 5, b)), 3 + 1 / 3);
+  // A change of time signature: 4/4, then 3/4 from bar 2.
+  const mixed = { ...grid(4, 4), meters: [{ beat: 0, numerator: 4 }, { beat: 4, numerator: 3 }] };
+  assert.deepEqual([4, 7, 10].map((b) => barStartAt(mixed, 0, b)), [4, 7, 10]);
+  assert.deepEqual([3.9, 6.9, 7.1].map((b) => barStartAt(mixed, 0, b)), [0, 4, 7]);
 });
 
 test("quantize at full strength, no swing: as the Q key always did (on the grid, at least a step long)", () => {
