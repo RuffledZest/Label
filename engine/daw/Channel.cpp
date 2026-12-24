@@ -1,4 +1,5 @@
 #include "daw/Channel.h"
+#include "daw/Effects.h"
 
 namespace label::channel
 {
@@ -10,9 +11,10 @@ ChannelInputPlugin* inputOf (te::AudioTrack& track)
 
 int inputIndex (te::AudioTrack& track)
 {
-    if (track.pluginList.size() > 0)
-        if (auto* first = track.pluginList[0]; first->isSynth() || dynamic_cast<te::AuxReturnPlugin*> (first) != nullptr)
-            return 1;
+    // After the instrument (which has any MIDI effects before it), or a bus's return.
+    for (int i = track.pluginList.size(); --i >= 0;)
+        if (auto* p = track.pluginList[i]; p->isSynth() || effects::isMidi (*p) || dynamic_cast<te::AuxReturnPlugin*> (p) != nullptr)
+            return i + 1;
 
     return 0;
 }

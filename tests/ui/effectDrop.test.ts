@@ -21,6 +21,12 @@ test("nothing goes before the instrument", () => {
   assert.equal(effectDropTarget(cards, 5, "delay").index, 1);
 });
 
+test("nor before an effect on its notes, which stays before it", () => {
+  const withArp = [{ id: "arp", left: -100, right: 0, instrument: true }, ...cards];
+  assert.equal(effectDropTarget(withArp, -90, "delay").index, 2);
+  assert.equal(effectDropTarget(withArp, 900, "eq").index, 3);
+});
+
 test("dropped where it was, nothing changes", () => {
   assert.equal(effectDropTarget(cards, 150, "eq").unchanged, true);
   assert.equal(effectDropTarget(cards, 280, "delay").unchanged, true);

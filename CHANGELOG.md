@@ -171,6 +171,9 @@
 - **Exports without a click at the start**: an export, stem or bounce with an effect that adds
   latency (the Limiter, many plugins) started late and jumped with a click about 10 ms in. It now
   starts in time.
+- **An arpeggiator** (+ Effect on an instrument track): it plays the notes of a chord one after
+  another in time with the song. Choose the rate, the order, one to four octaves, how long the notes
+  are, swing, and Hold to keep a chord going. It works on clips and on what you play.
 - **Gate, De-esser and Saturation**: three new effects in + Effect, with automation, presets and
   A/B like the others.
 - **Export in mono**, and choose how long the file goes on after the last clip (from nothing to 20

@@ -1,6 +1,7 @@
 #include "daw/Effects.h"
 #include "daw/Sidechain.h"
 #include "daw/SynthSound.h"
+#include "dsp/Arpeggiator.h"
 #include "dsp/ChannelInput.h"
 #include "dsp/Limiter.h"
 #include "dsp/DrumSampler.h"
@@ -41,6 +42,7 @@ namespace
             { { "saturation", "Saturation" }, SaturationEffect::xmlTypeName, {} },
             { { "filter", "Filter" }, te::LowPassPlugin::xmlTypeName, {} },
             { { "pitch", "Pitch Shift" }, te::PitchShiftPlugin::xmlTypeName, {} },
+            { { "arpeggiator", "Arpeggiator", true }, ArpeggiatorPlugin::xmlTypeName, {} },
         };
         return list;
     }
@@ -62,6 +64,7 @@ void registerBuiltIns (te::Engine& engine)
     engine.getPluginManager().createBuiltInType<GateEffect>();
     engine.getPluginManager().createBuiltInType<DeEsserEffect>();
     engine.getPluginManager().createBuiltInType<SaturationEffect>();
+    engine.getPluginManager().createBuiltInType<ArpeggiatorPlugin>();  // on notes, before an instrument (isMidi)
     engine.getPluginManager().createBuiltInType<DrumSampler>();        // an instrument (daw/Instruments)
     engine.getPluginManager().createBuiltInType<Sampler>();            // another
     engine.getPluginManager().createBuiltInType<ChannelInputPlugin>(); // trim and phase invert (daw/Channel)
@@ -101,6 +104,18 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& id)
     }
 
     return {};
+}
+
+bool isMidi (te::Plugin& plugin)
+{
+    return dynamic_cast<ArpeggiatorPlugin*> (&plugin) != nullptr;
+}
+
+void letGoOfNotes (te::AudioTrack& track)
+{
+    for (auto* p : track.pluginList)
+        if (p->isSynth() || isMidi (*p))
+            p->midiPanic();
 }
 
 juce::String nameOf (te::Plugin& plugin)
@@ -195,6 +210,7 @@ juce::var describe (te::Plugin& plugin)
                            return sidechain::hasKey (plugin) ? juce::var (ids) : juce::var();
                        }() },
                      { "instrument", plugin.isSynth() }, // the track's sound: it stays first
+                     { "midi", isMidi (plugin) },        // an effect on its notes, before it
                      { "external", external },
                      // Third-party plugins run in a helper (crash protection) unless switched to
                      // run inside Label; a crashed one is silent until reloaded.

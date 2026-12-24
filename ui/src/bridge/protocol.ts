@@ -756,6 +756,8 @@ export type PluginState = {
   keySources?: Id[];
   /** The track's instrument (its sound): listed first, and it stays there. */
   instrument?: boolean;
+  /** An effect on its notes (the arpeggiator): before it, and stays there. */
+  midi?: boolean;
   /** Which side of an A/B compare plays, once one was started. */
   compare?: "A" | "B";
   external: boolean;
@@ -861,7 +863,8 @@ export type BrowserTab = "files" | "instruments" | "effects";
 /** path: the folder open in Files (null: the places). */
 export type BrowserState = { open: boolean; tab: BrowserTab; path: string | null; autoPreview: boolean };
 
-export type EffectType = { id: string; name: string };
+/** midi: works on an instrument's notes, before it; only an instrument track can have one. */
+export type EffectType = { id: string; name: string; midi?: boolean };
 
 /** group: what it is listed under in the browser; "" for the first few, which every menu has. */
 export type InstrumentPreset = { id: string; name: string; group: string };

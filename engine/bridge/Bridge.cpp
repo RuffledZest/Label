@@ -102,7 +102,7 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
 
         juce::Array<juce::var> effectTypes;
         for (const auto& e : effects::list())
-            effectTypes.add (makeObject ({ { "id", e.id }, { "name", e.name } }));
+            effectTypes.add (makeObject ({ { "id", e.id }, { "name", e.name }, { "midi", e.midi } }));
 
         return reply (makeObject ({ { "ok", true },
                                     { "effects", effectTypes },
