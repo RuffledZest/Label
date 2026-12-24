@@ -319,6 +319,8 @@
 - **Musical typing** (Ctrl+K, or Edit → Musical Typing): the computer's keys play the selected (or
   armed) instrument tracks, A to K the white keys and W E T Y U O P the black ones; Z/X change the octave, C/V the
   velocity. The status bar shows it's on; letter shortcuts wait until it's off.
+- Fixed: on short notes with a long glide, the sung pitch could jump where one glide ran into the
+  next. It now moves smoothly through both.
 - **File → Export MIDI…**: the song's instrument and vocal notes as a MIDI file, with the tempo
   changes, the time signature, track names and the vocal lyrics, for other DAWs, notation programs
   and singing tools.
