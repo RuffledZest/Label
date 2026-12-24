@@ -46,6 +46,7 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...synth.WAVES.map((w) => w.name), ...synth.FILTERS, ...synth.DELAYS.map((d) => d.name), ...synth.MODES.flatMap((m) => [m.name, m.what]),
   ...instrumentGroups,
   // The engine's own templates (engine/daw/Templates.cpp) and the automation modes.
+  "Demo song", "A short finished piece made with Label's own sounds, to play and take apart",
   "Song", "A vocal with keys, bass and a pad", "Vocal only", "One vocal track", "Instrumental", "Keys, bass, lead and pad",
   "Read", "Touch", "Latch", "Write", "Plays the curves", "Writes while you hold a control during playback", "Writes from the first touch until playback stops", "Writes from the start of playback (then Latch)",
   ...Object.values(dawProjectLeftOut),

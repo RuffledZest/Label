@@ -2,6 +2,8 @@
 #include "daw/Recovery.h"
 #include "daw/PlainAudio.h"
 
+#include <optional>
+
 namespace label::recording
 {
 
@@ -221,28 +223,56 @@ void clearJournal()
 }
 
 //==============================================================================
+namespace
+{
+    /** The length a WAV file's header gives its audio, and how much is really there; {} for other files. */
+    std::optional<std::pair<juce::int64, juce::int64>> dataBytes (const juce::File& file)
+    {
+        const auto fileSize = file.getSize();
+        juce::FileInputStream in (file);
+        juce::uint8 head[12];
+
+        if (! in.openedOk() || in.read (head, 12) != 12 || std::memcmp (head, "RIFF", 4) != 0 || std::memcmp (head + 8, "WAVE", 4) != 0)
+            return {};
+
+        juce::uint8 chunk[8];
+
+        for (juce::int64 position = 12; position + 8 <= fileSize && in.setPosition (position) && in.read (chunk, 8) == 8;)
+        {
+            const auto size = (juce::int64) readU32 (chunk + 4);
+
+            if (std::memcmp (chunk, "data", 4) == 0)
+                return std::pair { size, fileSize - position - 8 };
+
+            position += 8 + size + (size & 1);
+        }
+
+        return {};
+    }
+}
+
 bool isCutOff (const juce::File& file)
 {
-    const auto fileSize = file.getSize();
-    juce::FileInputStream in (file);
-    juce::uint8 head[12];
+    const auto bytes = dataBytes (file);
+    return bytes.has_value() && bytes->first == 0 && bytes->second > 0;
+}
 
-    if (! in.openedOk() || in.read (head, 12) != 12 || std::memcmp (head, "RIFF", 4) != 0 || std::memcmp (head + 8, "WAVE", 4) != 0)
-        return false;
+bool hasWrongLength (const juce::File& file)
+{
+    const auto bytes = dataBytes (file);
+    return bytes.has_value() && ((bytes->first == 0 && bytes->second > 0) || bytes->first > bytes->second);
+}
 
-    juce::uint8 chunk[8];
+juce::File mendedCopy (const juce::File& file, const juce::File& folder)
+{
+    const auto copy = folder.getNonexistentChildFile (file.getFileNameWithoutExtension(), file.getFileExtension(), false);
+    juce::int64 frames = 0;
 
-    for (juce::int64 position = 12; position + 8 <= fileSize && in.setPosition (position) && in.read (chunk, 8) == 8;)
-    {
-        const auto size = (juce::int64) readU32 (chunk + 4);
+    if (folder.createDirectory() && file.copyFileTo (copy) && repairWav (copy, frames).wasOk() && frames > 0)
+        return copy;
 
-        if (std::memcmp (chunk, "data", 4) == 0)
-            return size == 0 && fileSize > position + 8;
-
-        position += 8 + size + (size & 1);
-    }
-
-    return false;
+    copy.deleteFile();
+    return {};
 }
 
 juce::Result repairWav (const juce::File& file, juce::int64& framesOut)
@@ -292,10 +322,11 @@ juce::Result repairWav (const juce::File& file, juce::int64& framesOut)
             const auto dataStart = position + 8;
             const auto onDisk = ((fileSize - dataStart) / blockAlign) * blockAlign;
             const auto declaredEnd = dataStart + size;
+            const bool claimsTooMuch = size > fileSize - dataStart;
             framesOut = size / blockAlign;
 
             // The header already covers the audio (a finished file; a pad byte or later chunks may follow).
-            if (size >= onDisk)
+            if (size >= onDisk && ! claimsTooMuch)
                 return juce::Result::ok();
 
             // Something valid follows the declared data: a finished file with trailing chunks, leave it.

@@ -16,6 +16,7 @@
 #include "daw/Bounce.h"
 #include "daw/Browser.h"
 #include "daw/SongNotes.h"
+#include "daw/SongVersions.h"
 #include "daw/Channel.h"
 #include "daw/ClipEdits.h"
 #include "daw/ClipJoin.h"
@@ -29,6 +30,7 @@
 #include "daw/Markers.h"
 #include "daw/TrackCopy.h"
 #include "daw/TrackOrder.h"
+#include "daw/DemoSong.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
 #include "daw/DawProject.h"
@@ -47,10 +49,12 @@
 #include "daw/MidiInput.h"
 #include "daw/Templates.h"
 #include "daw/MidiTakes.h"
+#include "daw/MissingFiles.h"
 #include "daw/LatencyProbe.h"
 #include "vocal/core/LiveTone.h"
 #include "daw/MidiExport.h"
 #include "daw/WarpMarkers.h"
+#include "daw/YourVoices.h"
 #include "daw/RecentSongs.h"
 #include "daw/UiLanguage.h"
 #include "daw/UiSize.h"
@@ -317,6 +321,8 @@ Session::~Session()
     daw.getEngine().getDeviceManager().removeChangeListener (this);
     if (auto* meter = midiActivityMeter.get())
         meter->removeClient (midiActivity);
+    stopLooking->store (true);                 // a search for files stops at the next one
+    lookThread.removeAllJobs (true, -1);
     importThread.removeAllJobs (false, 30000); // let a copy in progress finish (no half-copied files)
     stopDetecting->store (true);               // a tempo detection or search for hits stops at its next block
     tempoThread.removeAllJobs (true, -1);
@@ -328,6 +334,7 @@ Session::~Session()
     stopTimer();
     cancelPendingUpdate();
 
+    exporter.stop(); // an export, bounce or freeze reads the song from a thread of its own
     if (project != nullptr)
     {
         writingParameter = nullptr; // before its song goes
@@ -350,6 +357,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     endAutomationGesture(); // a control held in the previous song
     endAiTurn();            // an AI turn belongs to the song it started in
     passKeeper.reset();
+    exporter.stop(); // (the commands refuse while one runs)
 
     if (project != nullptr)
     {
@@ -1662,14 +1670,44 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "project.recent")     return reply (ok ({ { "songs", recentsongs::list (daw.getSettings()) } }));
     if (type == "project.recover")    return reply (recover ((bool) c["restore"]));
 
-    if (type == "project.new" || type == "project.open")
+    if (type == "project.versions")
+    {
+        juce::Array<juce::var> versions;
+        if (! project->isUntitled())
+            for (const auto& v : songversions::list (project->getBundle()))
+                versions.add (object ({ { "id", v.id }, { "savedAt", v.savedAt.toISO8601 (true) } }));
+        return reply (ok ({ { "versions", versions } }));
+    }
+
+    if (type == "project.new" || type == "project.open" || type == "project.openVersion")
     {
         // A bounce renders this song in the background, and its new track goes into it.
         if (bouncing)
             return reply (fail ("A bounce is still running: wait for it to finish."));
+        if (exporter.isBusy())
+            return reply (fail ("The song is still being exported: wait for it to finish, or cancel it."));
 
         if (hasUnsavedChanges() && ! (bool) c["discardChanges"])
             return reply (fail ("The current song has unsaved changes.", "unsaved"));
+
+        // An earlier version of this song (daw/SongVersions), as unsaved work: the saved song stays
+        // as it is until the user saves.
+        if (type == "project.openVersion")
+        {
+            juce::var json;
+            if (const auto result = songversions::read (project->getBundle(), c["id"].toString(), json); result.failed())
+                return reply (fail (result.getErrorMessage()));
+
+            juce::String error;
+            juce::StringArray warnings;
+            auto opened = Project::open (daw.getEngine(), project->getBundle(), error, warnings, &json);
+            if (opened == nullptr)
+                return reply (fail (error));
+
+            recovery::clear();
+            openProject (std::move (opened));
+            return reply (ok ({ { "warnings", juce::var (warnings) } }));
+        }
 
         if (type == "project.new" && c["template"].isString())
             return reply (newFromTemplate (c["template"].toString()));
@@ -1803,6 +1841,16 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "browser.list")
         return listFolder (c["path"].toString(), std::move (reply));
+
+    if (type == "browser.lengths")
+    {
+        juce::StringArray paths;
+        if (const auto* asked = c["paths"].getArray())
+            for (const auto& p : *asked)
+                if (juce::File::isAbsolutePath (p.toString()) && paths.size() < 200)
+                    paths.add (p.toString());
+        return readLengths (paths, std::move (reply));
+    }
 
     if (type == "browser.addFolder")
     {
@@ -2368,6 +2416,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // The song's notes as a MIDI file (daw/MidiExport.h), where the user picks; `path` skips the
     // dialog (tests).
+    if (type.startsWith ("project.") && missingFilesCommand (type, c, reply))
+        return;
+
     if (type == "project.exportMidi")
     {
         juce::String why;
@@ -3097,6 +3148,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "vocal.vocodersFolder")
         return reply (ok ({ { "folder", daw.getSettings().getValue ("vocodersFolder") } }));
+
+    if (type == "vocal.voices")
+        return reply (ok ({ { "voices", listVoices() } }));
 
     if (type == "vocal.setVoice")
     {
@@ -5401,6 +5455,8 @@ juce::var Session::openSong (const juce::File& path)
 {
     if (bouncing) // also when the system asks Label to open a song (requestOpen)
         return fail ("A bounce is still running: wait for it to finish.");
+    if (exporter.isBusy())
+        return fail ("The song is still being exported: wait for it to finish, or cancel it.");
 
     const auto bundle = songBundleFor (path);
 
@@ -5679,6 +5735,31 @@ void Session::listFolder (const juce::String& path, Reply reply)
     });
 }
 
+void Session::readLengths (const juce::StringArray& paths, Reply reply)
+{
+    // The thread's own copies of the texts (CLAUDE.md, "Threads and JUCE").
+    juce::StringArray own;
+    for (const auto& p : paths)
+        own.add (juce::String::fromUTF8 (p.toRawUTF8()));
+
+    const auto mine = ++*lengthGeneration;
+
+    browserThread.addJob ([alive = alive, reply, own, lengths = lengthGeneration, mine, lists = listGeneration, list = listGeneration->load(),
+                           &formats = daw.getEngine().getAudioFileFormatManager().readFormatManager]
+    {
+        juce::Array<juce::var> seconds;
+        for (const auto& path : own)
+        {
+            // Other files are in sight now, or another folder: what was read so far is the answer.
+            if (lengths->load() != mine || lists->load() != list)
+                break;
+            seconds.add (browser::lengthOf (juce::File (path), formats));
+        }
+
+        juce::MessageManager::callAsync ([alive, reply, seconds] { if (*alive) reply (ok ({ { "seconds", seconds } })); });
+    });
+}
+
 void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
 {
     // Audio, and songs from other tools: MIDI files, UTAU's UST and OpenUtau's USTX.
@@ -5822,6 +5903,127 @@ void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrac
 
             if (wasEmpty)
                 offerTempoOf (clips.getFirst());
+        });
+    });
+}
+
+juce::var Session::describeMissing()
+{
+    juce::Array<juce::var> files;
+    for (const auto& m : missingfiles::find (project->getEdit(), project->getBundle()))
+        files.add (object ({ { "path", m.file.getFullPathName() }, { "name", m.file.getFileName() }, { "clips", juce::var (m.clips) } }));
+    return files;
+}
+
+bool Session::missingFilesCommand (const juce::String& type, const juce::var& c, Reply reply)
+{
+    if (type == "project.missingFiles")
+    {
+        reply (ok ({ { "files", describeMissing() } }));
+        return true;
+    }
+
+    // Looks in a folder (asked for without one) for all of them by name.
+    if (type == "project.findMissingFiles")
+    {
+        if (juce::File::isAbsolutePath (c["folder"].toString()))
+        {
+            lookForMissing (juce::File (c["folder"].toString()), std::move (reply));
+            return true;
+        }
+
+        chooser = std::make_unique<juce::FileChooser> ("Choose a folder to look in for the missing files", lastFolder());
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                              [this, reply] (const juce::FileChooser& fc)
+        {
+            const auto folder = fc.getResult();
+            if (folder == juce::File() || project == nullptr)
+                return reply (ok ({ { "cancelled", true } }));
+            lookForMissing (folder, reply);
+        });
+        return true;
+    }
+
+    // One of them, from a file the user points to (it may have another name now).
+    if (type == "project.replaceMissingFile")
+    {
+        const auto put = [this, path = c["path"].toString(), reply] (const juce::File& file)
+        {
+            if (project == nullptr)
+                return reply (fail ("The song was closed."));
+            for (const auto& m : missingfiles::find (project->getEdit(), project->getBundle()))
+                if (m.file.getFullPathName() == path)
+                {
+                    auto result = missingfiles::canReplace (m, file, daw.getEngine().getAudioFileFormatManager().readFormatManager);
+                    if (result.wasOk())
+                        result = missingfiles::putBack (m, file, project->getBundle());
+                    if (result.failed())
+                        return reply (fail (result.getErrorMessage()));
+                    noticeFilesComingAndGoing();
+                    return reply (ok ({ { "files", describeMissing() } }));
+                }
+            noticeFilesComingAndGoing();
+            reply (ok ({ { "files", describeMissing() } })); // it's back already
+        };
+
+        if (juce::File::isAbsolutePath (c["file"].toString()))
+        {
+            put (juce::File (c["file"].toString()));
+            return true;
+        }
+
+        const auto name = juce::File (c["path"].toString()).getFileName();
+        chooser = std::make_unique<juce::FileChooser> ("Where is " + name + "?", lastFolder(), "*" + juce::File (c["path"].toString()).getFileExtension());
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [put, reply] (const juce::FileChooser& fc)
+        {
+            if (fc.getResult() == juce::File())
+                return reply (ok ({ { "cancelled", true } }));
+            put (fc.getResult());
+        });
+        return true;
+    }
+
+    return false;
+}
+
+void Session::lookForMissing (const juce::File& folder, Reply reply)
+{
+    // Private copies: juce::File paths share their text between copies, and reading one as wide
+    // characters writes into it.
+    const auto privateCopy = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
+
+    auto wanted = missingfiles::find (project->getEdit(), project->getBundle());
+    for (auto& m : wanted)
+    {
+        m.file = privateCopy (m.file);
+        m.clips.clear();
+    }
+
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+    lookThread.addJob ([this, alive = alive, stop = stopLooking, folder = privateCopy (folder), bundle = privateCopy (project->getBundle()),
+                        wanted = std::move (wanted), &formats, reply, edit = &project->getEdit()]
+    {
+        const auto files = missingfiles::lookIn (folder, wanted, formats, *stop);
+        int found = 0;
+        juce::StringArray errors;
+        for (size_t i = 0; i < files.size() && ! *stop; ++i)
+            if (files[i] != juce::File())
+            {
+                if (const auto result = missingfiles::putBack (wanted[i], files[i], bundle); result.wasOk())
+                    ++found;
+                else
+                    errors.add (result.getErrorMessage());
+            }
+
+        juce::MessageManager::callAsync ([this, alive, found, errors, reply, edit]
+        {
+            if (! *alive)
+                return;
+            if (project == nullptr || &project->getEdit() != edit)
+                return reply (fail ("The song was closed."));
+            noticeFilesComingAndGoing();
+            reply (ok ({ { "found", found }, { "files", describeMissing() }, { "warnings", errors } }));
         });
     });
 }
@@ -5973,8 +6175,9 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
 
         for (const auto& file : copies)
         {
-            const auto sample = drums::readSample (formats, file, rate);
-            const auto path = sample != nullptr ? drumfiles::bringIn (file, bundle) : juce::String();
+            const auto from = drumfiles::readable (file, bundle);
+            const auto sample = drums::readSample (formats, from, rate);
+            const auto path = sample != nullptr ? drumfiles::bringIn (from, bundle) : juce::String();
 
             if (path.isNotEmpty())
             {
@@ -6096,9 +6299,10 @@ void Session::loadSound (Sampler& sampler, const juce::Array<juce::File>& files,
     importThread.addJob ([this, alive = alive, file = privateCopy (files[0]), more = files.size() > 1, rate = sampler.soundRate(),
                           bundle = privateCopy (project->getBundle()), &formats, id = sampler.itemID.toString(), edit, reply]
     {
-        const auto sample = drums::readSample (formats, file, rate);
-        auto sound = sampler::settingsFor (formats, file);
-        sound.file = sample != nullptr ? drumfiles::bringIn (file, bundle) : juce::String();
+        const auto from = drumfiles::readable (file, bundle);
+        const auto sample = drums::readSample (formats, from, rate);
+        auto sound = sampler::settingsFor (formats, from);
+        sound.file = sample != nullptr ? drumfiles::bringIn (from, bundle) : juce::String();
         const auto error = sample == nullptr ? file.getFileName() + " isn't an audio file " LABEL_PRODUCT_NAME " can read."
                          : sound.file.isEmpty() ? "Couldn't copy " + file.getFileName() + " into the song." : juce::String();
 
@@ -6615,6 +6819,14 @@ juce::var Session::checkVoice (const juce::File& folder, const juce::String& lan
 {
     juce::String error;
 
+    if (! folder.isDirectory())
+    {
+        // Out of the list of voices, unless its drive is only unplugged.
+        if (folder.getParentDirectory().isDirectory())
+            yourvoices::forget (daw.getSettings(), folder);
+        return fail ("There's no voice at " + folder.getFullPathName() + " any more.");
+    }
+
     // A DiffSinger voice: a folder of models (dsconfig.yaml) rather than recordings (oto.ini).
     if (vocalEngine->isDiffSinger (folder))
     {
@@ -6637,6 +6849,33 @@ juce::var Session::checkVoice (const juce::File& folder, const juce::String& lan
     return ok ({ { "name", bank->getName() }, { "kind", "utau" } });
 }
 
+juce::var Session::listVoices()
+{
+    auto voices = yourvoices::list (daw.getSettings());
+
+    // One in a song from another computer, or from before Label kept this list.
+    const auto add = [&] (const juce::File& folder, const juce::String& language)
+    {
+        const auto path = folder.getFullPathName();
+        if (folder == juce::File() || std::any_of (voices.begin(), voices.end(), [&] (const auto& v) { return yourvoices::samePath (v.path, path); }))
+            return;
+        if (const auto voice = describeVoice (folder, language, {}, {}); voice["error"].isVoid())
+            voices.push_back ({ path, voice["name"].toString(), voice["kind"].toString() });
+    };
+
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+        if (auto* vocal = vocals::pluginOf (*track))
+        {
+            add (vocal->getVoiceFolder(), vocal->getLanguage());
+            for (auto* clip : track->getClips())
+                if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+                    if (const auto path = vocals::voicePathOf (*midi); path.isNotEmpty())
+                        add (vocals::folderOfVoicePath (path), vocal->getLanguage());
+        }
+
+    return yourvoices::toVar (voices);
+}
+
 juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bool rememberAsLast)
 {
     auto* vocal = vocals::pluginOf (track);
@@ -6652,6 +6891,7 @@ juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bo
 
     beginEdit ("Choose Voice");
     vocal->setVoiceFolder (voiceFolder, &undo());
+    yourvoices::add (daw.getSettings(), { voiceFolder.getFullPathName(), result["name"].toString(), result["kind"].toString() });
 
     // New vocal tracks start with the voice the user last picked in the folder chooser.
     if (rememberAsLast)
@@ -6676,6 +6916,7 @@ juce::var Session::setClipVoice (te::MidiClip& clip, const juce::File& folder, b
 
     beginEdit ("Choose Clip Voice");
     vocals::setVoicePath (clip, voiceFolder.getFullPathName(), &undo());
+    yourvoices::add (daw.getSettings(), { voiceFolder.getFullPathName(), result["name"].toString(), result["kind"].toString() });
 
     if (rememberAsLast)
         daw.getSettings().setValue ("lastVoicebank", voiceFolder.getFullPathName());
@@ -7130,6 +7371,9 @@ juce::var Session::newFromTemplate (const juce::String& id)
         // Its tracks, made as the + Track menu makes them (a vocal track takes the last voice used).
         for (const auto& track : builtIn->tracks)
             handle ("track.add", object ({ { "type", "track.add" }, { "kind", track.kind }, { "preset", track.preset } }), [] (juce::var) {});
+
+        if (id == "demo")
+            demosong::build (*project);
 
         // A new song: nothing to undo yet. Cleared once the song has settled (handleAsyncUpdate):
         // what settling writes (the song's end, new plugins) would otherwise be a step of its own.
@@ -7596,9 +7840,21 @@ void Session::noticeFilesComingAndGoing()
     if (project == nullptr || sentTracks.empty())
         return;
 
-    // Missing or not, as the window was last told: clips by id, takes by folder and take.
+    // Missing or not, as the window was last told: clips by id, takes by folder and take, drum pads by
+    // plugin and note, samplers by plugin.
     std::map<juce::String, bool> sentMissing;
     for (const auto& sent : sentTracks)
+    {
+        if (const auto* plugins = sent.description["plugins"].getArray())
+            for (const auto& plugin : *plugins)
+            {
+                if (const auto* pads = plugin["pads"].getArray())
+                    for (const auto& pad : *pads)
+                        if ((bool) pad["own"])
+                            sentMissing[plugin["id"].toString() + "/" + pad["note"].toString()] = (bool) pad["missing"];
+                if ((bool) plugin["sound"]["loaded"])
+                    sentMissing[plugin["id"].toString()] = (bool) plugin["sound"]["missing"];
+            }
         if (const auto* clips = sent.description["clips"].getArray())
             for (const auto& clip : *clips)
             {
@@ -7608,6 +7864,7 @@ void Session::noticeFilesComingAndGoing()
                     for (const auto& take : *takes)
                         sentMissing[clip["id"].toString() + "/" + take["id"].toString()] = (bool) take["missing"];
             }
+    }
 
     const auto changed = [&] (const juce::String& key, const juce::File& file)
     {
@@ -7625,6 +7882,26 @@ void Session::noticeFilesComingAndGoing()
         for (const auto& folder : takes::foldersOf (*track))
             for (const auto& take : folder.takes)
                 differs = differs || changed (folder.id + "/" + juce::String (take.id), take.file);
+
+        // An instrument reads its sounds when it's changed, so it's told when one is there again.
+        for (auto* plugin : track->pluginList)
+        {
+            if (auto* drums = dynamic_cast<DrumSampler*> (plugin))
+            {
+                bool some = false;
+                for (const auto& pad : drums->pads())
+                    some = some || (pad.file.isNotEmpty() && changed (idOf (*plugin) + "/" + juce::String (pad.note), drums::fileOf (pad, project->getBundle())));
+                if (some)
+                    drums->readFilesAgain();
+                differs = differs || some;
+            }
+            if (auto* sampler = dynamic_cast<Sampler*> (plugin))
+                if (const auto sound = sampler->sound(); sound.file.isNotEmpty() && changed (idOf (*plugin), sampler::fileOf (sound, project->getBundle())))
+                {
+                    sampler->readFilesAgain();
+                    differs = true;
+                }
+        }
 
         if (differs)
             refreshTrack (track->itemID);

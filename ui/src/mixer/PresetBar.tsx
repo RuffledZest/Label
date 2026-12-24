@@ -10,9 +10,11 @@ import { Menu } from "../components/Menu";
 export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice: (m: string) => void }) {
   const [names, setNames] = useState<string[]>([]);
   const [saving, setSaving] = useState<string | null>(null); // the name being typed, or null
+  const [deleting, setDeleting] = useState<string | null>(null); // the preset chosen to delete, or null
   const [replace, setReplace] = useState(false); // that name exists: ask before replacing it
   const bar = useRef<HTMLDivElement>(null);
   const wasSaving = useRef(false);
+  const wasDeleting = useRef(false);
 
   const refresh = () => send({ type: "plugin.presets", id: plugin.id }).then((r) => r.ok && setNames(r.presets));
   useEffect(() => {
@@ -24,6 +26,21 @@ export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice:
     if (saving === null && wasSaving.current) bar.current?.querySelector<HTMLElement>(".preset-save")?.focus();
     wasSaving.current = saving !== null;
   }, [saving]);
+
+  // The same for Delete a Preset…, which is in the Presets menu.
+  useEffect(() => {
+    if (deleting === null && wasDeleting.current) bar.current?.querySelector<HTMLElement>(".preset-pick")?.focus();
+    wasDeleting.current = deleting !== null;
+  }, [deleting]);
+
+  const remove = () => {
+    if (deleting === null) return;
+    send({ type: "plugin.deletePreset", id: plugin.id, name: deleting }).then((r) => {
+      if (!r.ok) onNotice(r.error);
+      setDeleting(null);
+      refresh();
+    });
+  };
 
   const closeName = () => {
     setSaving(null);
@@ -46,7 +63,36 @@ export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice:
 
   return (
     <div className="preset-bar" ref={bar}>
-      {saving === null ? (
+      {deleting !== null ? (
+        <form
+          className="preset-name preset-delete"
+          onSubmit={(e) => {
+            e.preventDefault();
+            remove();
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            // Only this closes, not the dialog around it (as with the name field).
+            e.preventDefault();
+            e.stopPropagation();
+            setDeleting(null);
+          }}
+        >
+          <select autoFocus aria-label={t("Preset to delete")} value={deleting} onChange={(e) => setDeleting(e.target.value)}>
+            {names.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <button type="submit" title={t("Deletes the preset for every song. This can't be undone.")}>
+            {t("Delete")}
+          </button>
+          <button type="button" onClick={() => setDeleting(null)}>
+            {t("Cancel")}
+          </button>
+        </form>
+      ) : saving === null ? (
         <>
           {/* A menu, not a list box: arrow keys move through it without loading anything. */}
           <Menu
@@ -55,10 +101,14 @@ export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice:
             buttonContent={t("Presets ▾")}
             items={
               names.length
-                ? names.map((n) => ({
-                    label: n,
-                    onSelect: () => send({ type: "plugin.loadPreset", id: plugin.id, name: n }).then((r) => !r.ok && onNotice(r.error)),
-                  }))
+                ? [
+                    ...names.map((n) => ({
+                      label: n,
+                      onSelect: () => void send({ type: "plugin.loadPreset", id: plugin.id, name: n }).then((r) => !r.ok && onNotice(r.error)),
+                    })),
+                    { separator: true as const },
+                    { label: t("Delete a Preset…"), onSelect: () => setDeleting(names[0]) },
+                  ]
                 : [{ label: t("No presets yet"), disabled: true, onSelect: () => {} }]
             }
           />

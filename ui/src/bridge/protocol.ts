@@ -13,6 +13,8 @@ export type Gesture = "start" | "update" | "end";
 /** Commands the UI sends. Each one gets exactly one reply. */
 export type Command =
   | { type: "app.info" }
+  /** What a problem report adds (engine/bridge/ProblemReport.h): the computer, its sound, the last crash. */
+  | { type: "app.problemDetails" }
   // Audio device settings. Changes apply immediately and persist.
   | { type: "audio.options" }
   /** input: the device to record from ("" closes it; opening one may ask for microphone access). */
@@ -42,6 +44,10 @@ export type Command =
   /** Deletes one of the user's templates (built-in ones can't be). */
   | { type: "template.delete"; id: string }
   | { type: "project.open"; path?: string; discardChanges?: boolean }
+  /** The song as earlier saves left it (engine/daw/SongVersions), and opening one of those: as unsaved
+      work, so the saved song stays as it is until the next save. */
+  | { type: "project.versions" }
+  | { type: "project.openVersion"; id: string; discardChanges?: boolean }
   /** The songs last opened or saved, newest first (they may have been moved since). */
   | { type: "project.recent" }
   | { type: "project.save" }
@@ -134,6 +140,13 @@ export type Command =
   /** How hard the audio works since the last reset (mixing step 9; tools/perf). With reset: the
       figures up to it, then they start again. */
   | { type: "audio.stats"; reset?: boolean }
+  /** The song's audio files that aren't there (daw/MissingFiles). */
+  | { type: "project.missingFiles" }
+  /** Looks for them by name in a folder and those in it (asks for one without `folder`), and copies
+      what it finds back into the song. Replies how many, and those still missing. */
+  | { type: "project.findMissingFiles"; folder?: string }
+  /** One of them, by its path, from a file the user points to (asked for without `file`). */
+  | { type: "project.replaceMissingFile"; path: string; file?: string }
   | { type: "transport.toggle" }
   | { type: "transport.seek"; time: number }
   /** The tempo at a change of the tempo map ("index" 0, the default, is the song's first tempo). */
@@ -217,6 +230,8 @@ export type Command =
   /** A vocal track's voice: the folder at path, or (without path) one the user picks. A UTAU
       voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml). */
   | { type: "vocal.setVoice"; trackId: Id; path?: string }
+  /** The voices to offer: those chosen before on this computer (the last first), then others in the song. */
+  | { type: "vocal.voices" }
   /** A vocal clip's own voice (a duet on one track): the folder at path, or (without path) one the
       user picks; trackVoice: back to the track's voice. */
   | { type: "clip.setVoice"; id: Id; path?: string; trackVoice?: boolean }
@@ -326,6 +341,9 @@ export type Command =
   /** One folder's contents: its folders and the files Label can use. Code "missing" when it can't be opened,
       "stale" when a later listing was asked for first. */
   | { type: "browser.list"; path: string }
+  /** How long audio files are, in their order: 0 when that can't be told. Fewer than asked when a later
+      request, or another folder, came first. */
+  | { type: "browser.lengths"; paths: string[] }
   /** Adds a folder to the places: path, or (without) one the user picks. */
   | { type: "browser.addFolder"; path?: string }
   /** Takes an added folder off the places (the folder and its files stay). */
@@ -854,6 +872,9 @@ export type DrumPad = {
 
 export type KnownPlugin = { id: string; name: string; vendor: string; instrument: boolean; format: string };
 
+/** An audio file the song plays that isn't there, and the clips that play it. */
+export type MissingFile = { path: string; name: string; clips: string[] };
+
 /** A plugin file a scan gave up on (it crashed or hung while being checked, in a helper). reason
     is empty when it was skipped in an earlier run of Label. */
 export type SkippedPlugin = { file: string; name: string; reason: string };
@@ -975,6 +996,9 @@ export type InputState = { id: Id; name: string; channels: number };
 /** A take while it records: where it starts, how long it is so far, and its waveform points
     (20 a second, 0..1) from index `from`; earlier points came in earlier ticks. */
 export type LiveTake = { track: Id; start: number; length: number; from: number; peaks: number[] };
+
+/** A voice the menus offer: its folder may be gone by now. */
+export type KnownVoice = { path: string; name: string; kind: "utau" | "diffsinger" };
 
 /** A UTAU voicebank: recordings Label cuts and joins. */
 export type UtauVoice = { kind: "utau"; path: string; name: string; error: string | null };
@@ -1201,6 +1225,7 @@ export type Replies = {
   "tempo.remove": { tempos: ProjectState["tempos"] };
   /** note: the device took the settings but not exactly (a buffer size its driver rounded). */
   "audio.set": { note?: string };
+  "app.problemDetails": { system: string; crash: { time: string; text: string } | null };
   "app.info": { name: string; version: string; repository: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[]; effects: EffectType[] };
   "audio.options": { options: AudioOptions };
   /** Since the last reset: blocks played, time per block (mean, longest) against how long a block
@@ -1214,7 +1239,13 @@ export type Replies = {
   "project.state": { state: ProjectState };
   "project.resend": {};
   "project.recent": { songs: string[] };
+  "project.missingFiles": { files: MissingFile[] };
+  "project.findMissingFiles": { found?: number; files?: MissingFile[]; warnings?: string[]; cancelled?: boolean };
+  "project.replaceMissingFile": { files?: MissingFile[]; cancelled?: boolean };
   "project.open": { warnings?: string[]; cancelled?: boolean };
+  /** Newest first; savedAt is an ISO time. */
+  "project.versions": { versions: { id: string; savedAt: string }[] };
+  "project.openVersion": { warnings?: string[] };
   "project.save": { cancelled?: boolean };
   "project.saveAs": { cancelled?: boolean };
   "project.saveVersion": { cancelled?: boolean };
@@ -1240,6 +1271,7 @@ export type Replies = {
   "ui.getPanels": { sizes: unknown };
   "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
   "browser.list": BrowserListing;
+  "browser.lengths": { seconds: number[] };
   "browser.addFolder": { places?: BrowserPlace[]; path?: string; cancelled?: boolean };
   "browser.removeFolder": { places: BrowserPlace[] };
   "browser.preview": { seconds: number };
@@ -1254,6 +1286,7 @@ export type Replies = {
   "clip.paste": { id: Id; ids: Id[] };
   "clip.setLyrics": { assigned: number; unused: number; created: number };
   "track.setLyricLine": { assigned: number; held: number; created: number };
+  "vocal.voices": { voices: KnownVoice[] };
   "vocal.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean };
   "clip.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean };
   "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };

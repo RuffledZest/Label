@@ -1,7 +1,7 @@
 // The voices a vocal clip can sing with (ui/src/vocal/voices.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { songVoices, voiceChoices } from "../../ui/src/vocal/voices.ts";
+import { knownChoices, songVoices, voiceChoices } from "../../ui/src/vocal/voices.ts";
 
 const utau = (name: string, error: string | null = null) => ({ kind: "utau" as const, path: `C:/Voices/${name}`, name, error });
 const ds = (name: string) => ({
@@ -42,4 +42,11 @@ test("a track with no voice yet still offers the song's voices", () => {
   const choices = voiceChoices({}, null, [utau("Teto")]);
   assert.equal(choices.trackVoice.label, "Track's voice");
   assert.equal(choices.others.length, 1);
+});
+
+test("voices used before: the one sung now ticked, those listed already left out, twins told apart", () => {
+  const known = (path: string, name: string, kind: "utau" | "diffsinger" = "utau") => ({ path, name, kind });
+  const list = [known("C:\\Voices\\Teto", "Teto"), known("D:\\Old\\Teto", "Teto"), known("/home/me/Rei", "Rei", "diffsinger"), known("C:\\Voices\\Miko", "Miko")];
+  assert.deepEqual(knownChoices(list, "C:\\Voices\\Teto").map((c) => [c.label, c.checked]), [["Teto (Voices)", true], ["Teto (Old)", false], ["Rei (DiffSinger)", false], ["Miko", false]]);
+  assert.deepEqual(knownChoices(list, undefined, ["D:\\Old\\Teto", "/home/me/Rei"]).map((c) => c.label), ["Teto", "Miko"]);
 });

@@ -104,12 +104,25 @@ check("so does the status bar's All shortcuts", (await dialogTitle()) === "Keybo
 await key("Escape", "Escape", 27);
 await waitFor(async () => (await dialogTitle()) === null);
 
-// ---- About (File menu): the version, and only the project's own pages open -------------------------
+// ---- About (Help menu): the version, and only the project's own pages open -------------------------
 const info = await app.send({ type: "app.info" });
-await click(await rect(`[...document.querySelectorAll(".menus button")].find((b) => b.textContent === "File")`));
+await click(await rect(`[...document.querySelectorAll(".menus button")].find((b) => b.textContent === "Help")`));
 await click(await rect(`[...document.querySelectorAll("[role^=menuitem]")].find((e) => e.textContent.startsWith("About"))`));
-check("File → About shows the name and version", (await dialogTitle()) === `${info.name} ${info.version}`, `${await dialogTitle()}`);
+check("Help → About shows the name and version", (await dialogTitle()) === `${info.name} ${info.version}`, `${await dialogTitle()}`);
 check("…with links to the project's pages", (await app.evaluate(`document.querySelectorAll("dialog[open] .about-link").length`)) === 4);
+await key("Escape", "Escape", 27);
+await waitFor(async () => (await dialogTitle()) === null);
+
+// Help → Report a Problem…: what would be sent is shown (its page isn't opened here).
+await click(await rect(`[...document.querySelectorAll(".menus button")].find((b) => b.textContent === "Help")`));
+await click(await rect(`[...document.querySelectorAll("[role^=menuitem]")].find((e) => e.textContent.startsWith("Report a Problem"))`));
+check("Help → Report a Problem… asks what happened", (await dialogTitle()) === "Report a Problem" && (await waitFor(() => app.evaluate(`document.activeElement?.matches(".report-happened textarea")`))));
+await waitFor(() => app.evaluate(`!!document.querySelector(".report-details")`));
+const added = await app.evaluate(`document.querySelector(".report-details")?.textContent ?? ""`);
+check("…and shows what it adds: the version, the system, the audio device", added.startsWith(`${info.name} ${info.version}, `) && added.includes("Audio: "), added);
+await app.call("Input.insertText", { text: "The bass stopped after I froze it." });
+await sleep(300);
+await shot(app, "report");
 await key("Escape", "Escape", 27);
 await waitFor(async () => (await dialogTitle()) === null);
 const refused = await app.send({ type: "app.openLink", url: "https://example.com/" });

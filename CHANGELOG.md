@@ -15,10 +15,16 @@
   **More** menu (…), the master strip stays in sight, and the mixer shows its faders at any size.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
+- Fixed a crash: opening another song, or closing Label, while a song was being exported.
+- **Damaged WAV files import**: a recording cut off by a crash in another program could crash Label,
+  and one with a wrong length in it became a clip hours long. The song now gets a repaired copy, on
+  pads and in the sampler too; the file itself isn't changed.
 - **Controls of Label's own**: the mixer has rotary knobs for trim and pan and proper faders with a
   dB scale, sliders fill in the track's colour (from the middle for pan and tuning), and lists open
   in the same style as the menus.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
+- **A demo song** to open from the start screen (or File → New from Template): a minute of music made
+  with Label's own sounds, to play, look into and change.
 - Fixed: in a song in 6/8 (or any time signature that doesn't count quarter notes), audio that
   follows the tempo played at the wrong speed.
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
@@ -28,12 +34,16 @@
 - **Rename a clip**: right-click it → Rename.
 - **In Japanese, messages too**: why something couldn't be done now reads in the window's language
   instead of English.
+- **Your voices, one press away**: a vocal track's voice name lists the voices you've used before, the
+  last one first, and so does a clip's Voice menu. Choose voice folder… finds a new one.
 - **Panels you can resize**: drag the top edge of the piano roll, mixer or effects panel, or the
   inner edge of the browser and the assistant. Label remembers each size; double-click an edge for
   the usual one.
 - **Repeat a clip**: drag the top of its end to the right and it plays again and again; or Ctrl+L to
   repeat up to the next clip. Edit the notes once and every repeat changes. Separate Repeats makes
   each a clip of its own. Songs with such a clip need this version of Label to open.
+- **Help → Report a Problem…** asks what happened and fills in the version, the computer, its audio device
+  and the last crash. It shows all of it before you continue to GitHub.
 - **A drum kit**: + Track → Instrument: Drums (or Instruments in the browser) adds a track whose
   notes play sixteen drums: kick on C2 (note 36), snare on D2, hi-hats on F♯2, G♯2 and A♯2, then
   claps, toms and cymbals up to note 51, as on most drum machines and keyboards. Hits ring to their
@@ -86,6 +96,7 @@
   the hits yourself, or change the tempo without stretching them.
 - **Choose the part of a file a drum pad plays**: its waveform is on the kit's card (D), with a handle
   at either end to drag. Handy after slicing a loop.
+- **How long each sound is**, in the browser, in place of its size (which is in its tooltip).
 - **Three more drum kits**: Boom, Dance and Lo-Fi, under Kit on the Drums card (D) or in the browser.
   They have the same drums on the same notes, so a beat you have can change kits. Older versions of
   Label play the standard kit instead.
@@ -120,6 +131,8 @@
 - **Taller or lower rows** in the piano roll and Vocal Editor: Ctrl+Shift+scroll.
 - **Zooming the piano roll stays where you point**: Ctrl+scroll keeps the beat under the pointer in
   place. Recording from the top now restarts the loudness reading, as playing from the top does.
+- **The user guide inside Label** (Help → User Guide), with a search. The new Help menu also has the
+  shortcuts, Find a Command and a way to report a problem.
 - **Correct the pitch of a recording**: Edit Pitch… in an audio clip's menu finds the notes sung
   or played in it and shows them over a keyboard, with the pitch line. Drag a note to move it to
   another semitone (Alt: freely), double-click it to tune it, or Tune All to a key's scale by
@@ -144,6 +157,8 @@
   Clip Tempo… (in an audio clip's menu) shows what the file sounds like, with a button to use it.
   A detector often hears half, double or two thirds of the real tempo: ÷2, ×2, ×2/3 and ×3/2
   buttons next to a detected tempo change it before it's used.
+- **Earlier versions of a song** (File → Earlier Versions…): each save keeps the one before it. Open one
+  to look or go back; the saved song stays as it is until you save.
 - **Stretch and pitch audio clips**: Ctrl+drag an audio clip's edge to stretch it (it plays
   faster or slower at the same pitch, 25% to 400%). The clip's menu has Pitch and Speed…:
   semitones and cents (up to 24 semitones either way, at the same length), speed, and quality
@@ -203,6 +218,8 @@
 - **Songs keep the automation of plugins you don't have**: saving a song on a computer without one
   of its plugins used to drop that plugin's automation (its settings were kept). Now everything is
   there when the plugin is back. Opening such a song says what is missing, and so does the mixer.
+- **Delete a preset** you no longer want: the Presets menu on an effect or instrument has Delete a
+  Preset….
 - **Chorus and Phaser**: two new effects in + Effect, with automation, presets and A/B.
 - **Effect presets and A/B compare**: a bar at the top of an effect's editor saves and loads
   presets for any effect, built-in or VST3/CLAP, and A/B switches between two versions of its
@@ -235,6 +252,8 @@
   tracks stay put), all in one undo step; it's saved with the song. The arrow keys nudge the
   selected clips a grid step (Alt+arrow: 10 ms). Ctrl+Alt+drag a clip to slide its content inside
   it without moving the clip.
+- **Find missing audio**: when a song's audio files were moved or renamed, Label says so in the status
+  bar. Choose a folder and it looks for them by name, or point to a file yourself; it copies them back.
 - **Folder tracks**: + Track > Folder, or "New Folder With This Track" on a track's colour bar.
   A folder holds tracks and plays them through its own fader, pan, mute and solo (it has a strip
   in the mixer too). Put tracks in by dragging them onto it, with Alt+Up/Down (they step into and
@@ -274,6 +293,7 @@
 - **Tempo changes along the song**: a tempo lane under the ruler (add, drag, delete changes); the
   ruler, grid, clips, the piano roll and the Lyric sheet follow it, and the BPM box shows the tempo
   at the playhead. Vocals, MIDI and automation stay on their beats.
+- **Small grey text is easier to read**: hints, units and lane names were too dim on the dark panels.
 - **Fades, clip gain, Normalize and Reverse on audio clips**: drag the handles at a clip's top
   corners to fade it in or out, and pick each fade's curve (linear, convex, concave, S) in the
   clip's ▾ menu. The clip's gain badge drags up or down (double-click to type a value), and the

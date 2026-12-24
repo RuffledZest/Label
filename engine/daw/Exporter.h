@@ -107,6 +107,9 @@ public:
                 std::function<void (juce::Result, juce::File)> onDone);
 
     void cancel();
+    /** Before the song goes: ends a render or measurement at once and waits for it, so nothing uses
+        the song any more. The unfinished file is deleted; onDone isn't called. */
+    void stop();
     bool isBusy() const noexcept    { return queue != nullptr || analysing; }
 
     /** The files the last export wrote, with their loudness. */

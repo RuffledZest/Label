@@ -163,7 +163,13 @@ namespace
 
 Exporter::~Exporter()
 {
-    *alive = false;
+    stop();
+}
+
+void Exporter::stop()
+{
+    *alive = false; // what the message loop still has in hand for this export does nothing
+    alive = std::make_shared<bool> (true);
     stopTimer();
     abortAnalysis = true;
 
@@ -173,6 +179,12 @@ Exporter::~Exporter()
     queue.reset(); // cancels and joins a render in progress, and restores muted tracks
     setTracksMutedForStems ({});
     restoreBypassed();
+    mutesBefore.clear();
+    cuts.clear();
+    analysing = false;
+    progressCallback = nullptr;
+    doneCallback = nullptr;
+    edit = nullptr;
 }
 
 void Exporter::restoreBypassed()

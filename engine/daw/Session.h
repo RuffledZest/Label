@@ -122,6 +122,14 @@ private:
 
     /** The voice folder a song file names (UST VoiceDir, USTX singer), if it's on this PC. */
     juce::File findImportedVoice (const juce::String& named, const juce::File& songFile);
+    /** Audio files the song plays that aren't there (daw/MissingFiles.h): lists them, and puts back
+        those it's shown. Looking through a folder happens on its own thread. */
+    bool missingFilesCommand (const juce::String& type, const juce::var&, Reply);
+    void lookForMissing (const juce::File& folder, Reply);
+    juce::var describeMissing();
+    std::shared_ptr<std::atomic<bool>> stopLooking = std::make_shared<std::atomic<bool>> (false);
+    juce::ThreadPool lookThread { juce::ThreadPoolOptions().withThreadName ("Label look for files").withNumberOfThreads (1) };
+
     juce::ThreadPool importThread { juce::ThreadPoolOptions().withThreadName ("Label import").withNumberOfThreads (1) };
 
     /** The browser panel (daw/Browser): the folders it starts from, those the user added among
@@ -132,7 +140,9 @@ private:
     void setAddedFolders (const juce::StringArray&);
     juce::StringArray testFolders; // the e2e tests' own, in place of the user's (LABEL_FORGET_PANELS)
     void listFolder (const juce::String& path, Reply);
+    void readLengths (const juce::StringArray& paths, Reply);
     std::shared_ptr<std::atomic<int>> listGeneration = std::make_shared<std::atomic<int>> (0);
+    std::shared_ptr<std::atomic<int>> lengthGeneration = std::make_shared<std::atomic<int>> (0);
     juce::ThreadPool browserThread { juce::ThreadPoolOptions().withThreadName ("Label browser").withNumberOfThreads (2) };
     /** Plays a file from the browser before it's in the song. */
     FilePreview preview;
@@ -231,6 +241,8 @@ private:
     juce::var setClipVoice (te::MidiClip&, const juce::File& folder, bool rememberAsLast);
     /** Asks the user for a voice folder, then `apply`s it (unless cancelled) and replies with its result. */
     void chooseVoice (std::function<juce::var (const juce::File&)> apply, Reply);
+    /** The voices to offer: those chosen before, and any others the open song sings with. */
+    juce::var listVoices();
     juce::var describeVocoder (const vocal::diffsinger::Voice&);
     static juce::var lanesOf (const vocal::diffsinger::Voice&);
     void chooseVocodersFolder (Reply);

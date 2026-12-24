@@ -19,6 +19,7 @@ const std::vector<BuiltIn>& builtIns()
         { "song", "Song", "A vocal with keys, bass and a pad", { { "vocal", "" }, { "instrument", "keys" }, { "instrument", "bass" }, { "instrument", "pad" } } },
         { "vocal", "Vocal only", "One vocal track", { { "vocal", "" } } },
         { "instrumental", "Instrumental", "Keys, bass, lead and pad", { { "instrument", "keys" }, { "instrument", "bass" }, { "instrument", "lead" }, { "instrument", "pad" } } },
+        { "demo", "Demo song", "A short finished piece made with Label's own sounds, to play and take apart", {} }, // daw/DemoSong
     };
     return list;
 }

@@ -52,7 +52,10 @@ const openMenu = async () => {
   const box = await rect(".pr-clip-voice");
   await click(box.left + 10, box.top + box.height / 2);
   await waitFor(async () => (await rect(".menu-list")) !== null, 3000);
-  return app.evaluate(`JSON.stringify([...document.querySelectorAll('.menu-list .menu-item')].map(b => [b.textContent, b.getAttribute('aria-checked')]))`).then(JSON.parse);
+  const entries = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.menu-list .menu-item')].map(b => [b.textContent, b.getAttribute('aria-checked')]))`).then(JSON.parse);
+  // Without the voices other suites used before (the menu lists those too).
+  const before = (await app.send({ type: "vocal.voices" })).voices.filter((v) => ![voice, second].includes(v.path));
+  return entries.filter(([label]) => !before.some((v) => label.startsWith(v.name) && !label.startsWith("Label Test Voice") && !label.startsWith("Second Voice")));
 };
 const pick = async (text) => {
   const box = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.menu-list .menu-item')].find(b => b.textContent === ${JSON.stringify(text)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
