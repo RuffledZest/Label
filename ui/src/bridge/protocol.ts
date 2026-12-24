@@ -13,6 +13,8 @@ export type Gesture = "start" | "update" | "end";
 /** Commands the UI sends. Each one gets exactly one reply. */
 export type Command =
   | { type: "app.info" }
+  /** What a problem report adds (engine/bridge/ProblemReport.h): the computer, its sound, the last crash. */
+  | { type: "app.problemDetails" }
   // Audio device settings. Changes apply immediately and persist.
   | { type: "audio.options" }
   /** input: the device to record from ("" closes it; opening one may ask for microphone access). */
@@ -1205,6 +1207,7 @@ export type Replies = {
   "tempo.remove": { tempos: ProjectState["tempos"] };
   /** note: the device took the settings but not exactly (a buffer size its driver rounded). */
   "audio.set": { note?: string };
+  "app.problemDetails": { system: string; crash: { time: string; text: string } | null };
   "app.info": { name: string; version: string; repository: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[]; effects: EffectType[] };
   "audio.options": { options: AudioOptions };
   /** Since the last reset: blocks played, time per block (mean, longest) against how long a block
