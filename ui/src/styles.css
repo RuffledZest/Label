@@ -8,8 +8,8 @@
   --border-strong: rgb(255 255 255 / 0.14);
 
   --text: #ececef;
-  --text-muted: #9b9ba4;
-  --text-faint: #6c6c75;
+  --text-muted: #a5a5ae;
+  --text-faint: #85858f;
 
   /* Interaction accent: selection, drop targets, solo */
   --accent: #4f8ff7;

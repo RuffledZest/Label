@@ -272,6 +272,7 @@
 - **Tempo changes along the song**: a tempo lane under the ruler (add, drag, delete changes); the
   ruler, grid, clips, the piano roll and the Lyric sheet follow it, and the BPM box shows the tempo
   at the playhead. Vocals, MIDI and automation stay on their beats.
+- **Small grey text is easier to read**: hints, units and lane names were too dim on the dark panels.
 - **Fades, clip gain, Normalize and Reverse on audio clips**: drag the handles at a clip's top
   corners to fade it in or out, and pick each fade's curve (linear, convex, concave, S) in the
   clip's ▾ menu. The clip's gain badge drags up or down (double-click to type a value), and the
