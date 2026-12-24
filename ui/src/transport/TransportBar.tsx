@@ -9,7 +9,8 @@ import type { Actions } from "../state/actions";
 import { keysFor, type CommandId, type KeyOverrides } from "../keys/keymap";
 import { transport, useIsPlaying } from "../state/transport";
 import { recentEntries } from "../state/recentSongs";
-import { cancelTaps, useTappedBpm } from "../state/tapTempo";
+import { cancelTaps } from "../state/tapTempo";
+import { useTappedBpm } from "../state/useTappedBpm";
 import { MasterMeter } from "./MasterMeter";
 import "./transport.css";
 
