@@ -6008,8 +6008,9 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
 
         for (const auto& file : copies)
         {
-            const auto sample = drums::readSample (formats, file, rate);
-            const auto path = sample != nullptr ? drumfiles::bringIn (file, bundle) : juce::String();
+            const auto from = drumfiles::readable (file, bundle);
+            const auto sample = drums::readSample (formats, from, rate);
+            const auto path = sample != nullptr ? drumfiles::bringIn (from, bundle) : juce::String();
 
             if (path.isNotEmpty())
             {
@@ -6131,9 +6132,10 @@ void Session::loadSound (Sampler& sampler, const juce::Array<juce::File>& files,
     importThread.addJob ([this, alive = alive, file = privateCopy (files[0]), more = files.size() > 1, rate = sampler.soundRate(),
                           bundle = privateCopy (project->getBundle()), &formats, id = sampler.itemID.toString(), edit, reply]
     {
-        const auto sample = drums::readSample (formats, file, rate);
-        auto sound = sampler::settingsFor (formats, file);
-        sound.file = sample != nullptr ? drumfiles::bringIn (file, bundle) : juce::String();
+        const auto from = drumfiles::readable (file, bundle);
+        const auto sample = drums::readSample (formats, from, rate);
+        auto sound = sampler::settingsFor (formats, from);
+        sound.file = sample != nullptr ? drumfiles::bringIn (from, bundle) : juce::String();
         const auto error = sample == nullptr ? file.getFileName() + " isn't an audio file " LABEL_PRODUCT_NAME " can read."
                          : sound.file.isEmpty() ? "Couldn't copy " + file.getFileName() + " into the song." : juce::String();
 
