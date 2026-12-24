@@ -135,9 +135,37 @@ std::unique_ptr<Project> Project::open (te::Engine& engine, const juce::File& bu
     return project;
 }
 
+namespace
+{
+    /** A track's clips by time, ahead of its plugins: the order Tracktion puts them in by itself soon
+        after a change (ClipList::sortClips), which would be a new undo step. */
+    void sortClips (te::AudioTrack& track)
+    {
+        struct Sorter
+        {
+            static int place (const juce::ValueTree& v)
+            {
+                return v.hasType (te::IDs::AUTOMATIONTRACK) ? 0 : te::Clip::isClipState (v) ? 1 : v.hasType (te::IDs::PLUGIN) ? 2
+                     : v.hasType (te::IDs::OUTPUTDEVICES) ? 3 : v.hasType (te::IDs::LFOS) ? 4 : -1;
+            }
+
+            int compareElements (const juce::ValueTree& a, const juce::ValueTree& b) const
+            {
+                if (const auto by = place (a) - place (b); by != 0 || place (a) != 1)
+                    return by;
+                const double x = a[te::IDs::start], y = b[te::IDs::start];
+                return x < y ? -1 : y < x ? 1 : 0;
+            }
+        } sorter;
+        track.state.sort (sorter, nullptr, true);
+    }
+}
+
 juce::var Project::forgetHistory()
 {
     te::TrackList::sortTracksByType (edit->state, nullptr);
+    for (auto* track : te::getAudioTracks (*edit))
+        sortClips (*track);
     auto json = toJson(); // plugins write their parameters into their state the first time
     auto& um = edit->getUndoManager();
     um.beginNewTransaction(); // no step name left pending for a later write to take

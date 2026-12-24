@@ -31,6 +31,7 @@ target_sources(LabelTests PRIVATE
     unit/InstrumentTests.cpp
     unit/LabelVocalPluginTests.cpp
     unit/ExportTests.cpp
+    unit/DemoSongTests.cpp
     unit/DrumSamplerTests.cpp
     unit/SamplerTests.cpp
     unit/EffectsTests.cpp

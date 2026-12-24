@@ -29,6 +29,7 @@
 #include "daw/Markers.h"
 #include "daw/TrackCopy.h"
 #include "daw/TrackOrder.h"
+#include "daw/DemoSong.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
 #include "daw/DawProject.h"
@@ -7130,6 +7131,9 @@ juce::var Session::newFromTemplate (const juce::String& id)
         // Its tracks, made as the + Track menu makes them (a vocal track takes the last voice used).
         for (const auto& track : builtIn->tracks)
             handle ("track.add", object ({ { "type", "track.add" }, { "kind", track.kind }, { "preset", track.preset } }), [] (juce::var) {});
+
+        if (id == "demo")
+            demosong::build (*project);
 
         // A new song: nothing to undo yet. Cleared once the song has settled (handleAsyncUpdate):
         // what settling writes (the song's end, new plugins) would otherwise be a step of its own.

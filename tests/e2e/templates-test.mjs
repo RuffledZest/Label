@@ -18,7 +18,7 @@ for (const name of (await app.send({ type: "trackTemplate.list" })).templates ??
   if (name.startsWith("E2E Track ")) await app.send({ type: "trackTemplate.delete", name });
 
 let list = await app.send({ type: "template.list" });
-check("the built-in templates are listed first", list.ok && list.templates.slice(0, 3).map((t) => t.id).join() === "song,vocal,instrumental",
+check("the built-in templates are listed first", list.ok && list.templates.slice(0, 4).map((t) => t.id).join() === "song,vocal,instrumental,demo",
   JSON.stringify(list.templates?.map((t) => t.id)));
 
 await app.send({ type: "project.new", discardChanges: true });
@@ -34,6 +34,26 @@ check("Vocal only: one vocal track", r.ok && s.tracks.length === 1 && s.tracks[0
 r = await app.send({ type: "project.new", template: "instrumental", discardChanges: true });
 s = await state();
 check("Instrumental: four instrument tracks", r.ok && s.tracks.length === 4 && s.tracks.every((t) => t.kind === "instrument"), kinds(s));
+
+// The demo song: opened from the start screen, it plays, and there is nothing to undo.
+await app.send({ type: "project.new", discardChanges: true });
+await sleep(800);
+await shot(app, "start");
+const demo = JSON.parse(await app.evaluate(`JSON.stringify(document.querySelector(".empty-song-demo")?.getBoundingClientRect() ?? null)`));
+check("an empty song offers the demo song", demo !== null);
+for (const type of ["mousePressed", "mouseReleased"]) await app.call("Input.dispatchMouseEvent", { type, x: demo.x + demo.width / 2, y: demo.y + demo.height / 2, button: "left", clickCount: 1 });
+await sleep(1500);
+s = await state();
+check("it opens: seven tracks, four markers, its tempo and key", s.tracks.length === 7 && s.markers.length === 4 && s.bpm === 92 && s.key?.scale === "Minor", kinds(s));
+check("…with nothing to undo", !s.canUndo);
+await app.send({ type: "transport.play" });
+await sleep(1500);
+await shot(app, "demo");
+const levels = JSON.parse(await app.evaluate(`JSON.stringify([...document.querySelectorAll(".track-header")].length)`));
+await app.send({ type: "transport.stop" });
+check("…and its tracks are on the timeline", levels === 7, String(levels));
+await app.send({ type: "project.new", template: "instrumental", discardChanges: true });
+s = await state();
 
 // The user's own: tempo, a renamed track and a MIDI clip come back in a new song.
 await app.send({ type: "tempo.set", index: 0, bpm: 96 });
