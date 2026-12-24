@@ -221,6 +221,7 @@
   delay and reverb on. It was a list of sliders, and the waves could only come from a preset.
 - **Move effects in the mixer**: drag an effect's slot to another place, or onto another track or
   bus (hold Alt on release to copy it). Alt+Up/Down moves a focused effect. One undo step each.
+- Fixed: each scan for plugins turned the order of the plugin menus around. They're in order of name.
 - **Loudness on the master strip**: integrated loudness (LUFS) while you play, with momentary,
   short-term and true peak. True peak turns red above -1 dBTP. Starting from the top, or clicking
   the readout, starts it again.

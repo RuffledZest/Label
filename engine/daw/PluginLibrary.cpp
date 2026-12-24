@@ -224,7 +224,15 @@ juce::var PluginLibrary::describeAll() const
 {
     juce::Array<juce::var> list;
 
-    for (const auto& d : engine.getPluginManager().knownPluginList.getTypes())
+    // By name: a scan puts what it finds in front, so each one turned the menus' order around.
+    auto types = engine.getPluginManager().knownPluginList.getTypes();
+    std::stable_sort (types.begin(), types.end(), [] (const juce::PluginDescription& a, const juce::PluginDescription& b)
+    {
+        const auto byName = a.name.compareNatural (b.name);
+        return byName != 0 ? byName < 0 : a.fileOrIdentifier < b.fileOrIdentifier;
+    });
+
+    for (const auto& d : types)
         list.add (object ({ { "id", d.createIdentifierString() },
                             { "name", d.name },
                             { "vendor", d.manufacturerName },
