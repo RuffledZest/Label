@@ -1702,6 +1702,22 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // ---- The browser panel (daw/Browser, daw/FilePreview) ----------------------
     // What the panel remembers (open, tab, folder) is the UI's: kept here as it sends it.
+    if (type == "ui.getPanels")
+        return reply (ok ({ { "sizes", forgetsPanels() ? juce::var() : juce::JSON::parse (daw.getSettings().getValue ("panelSizes")) } }));
+
+    if (type == "ui.setPanels")
+    {
+        if (! c["sizes"].isObject())
+            return reply (fail ("The panels' sizes are an object."));
+
+        if (! forgetsPanels())
+        {
+            daw.getSettings().setValue ("panelSizes", juce::JSON::toString (c["sizes"], true));
+            daw.getSettings().saveIfNeeded();
+        }
+        return reply (ok());
+    }
+
     if (type == "browser.get")
     {
         // The e2e tests set LABEL_FORGET_PANELS: they start with the panel closed, and leave how

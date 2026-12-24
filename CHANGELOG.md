@@ -24,6 +24,9 @@
 - **An icon and a new start screen**: an empty song offers its first track in one click (Vocal, an
   instrument, or audio to record), your recent songs, the templates, and files to bring in.
 - **Rename a clip**: right-click it → Rename.
+- **Panels you can resize**: drag the top edge of the piano roll, mixer or effects panel, or the
+  inner edge of the browser and the assistant. Label remembers each size; double-click an edge for
+  the usual one.
 - **Repeat a clip**: drag the top of its end to the right and it plays again and again; or Ctrl+L to
   repeat up to the next clip. Edit the notes once and every repeat changes. Separate Repeats makes
   each a clip of its own. Songs with such a clip need this version of Label to open.
