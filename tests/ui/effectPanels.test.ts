@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Band, bandDb, compressedDb, EQ, eqFreq, eqGain, eqPath, eqX, eqY, filterDb, levelPath } from "../../ui/src/effects/panels/curves.ts";
+import { type Band, bandDb, compressedDb, EQ, eqFreq, eqGain, eqPath, eqX, eqY, filterDb, levelPath, ownCompressedDb } from "../../ui/src/effects/panels/curves.ts";
 import { KNOBS } from "../../ui/src/effects/panels/knobs.ts";
 import { db, gainDb, hz, ms, plain, ratio, ratios, reversed, signedShare } from "../../ui/src/effects/panels/scales.ts";
 
@@ -35,7 +35,17 @@ test("the compressor leaves levels under its threshold alone and turns those abo
   near(compressedDb(-30, threshold, 0.5, 6), -24, 1e-9);
   assert.ok(compressedDb(0, threshold, 0.5, 0) < -3);
   near(compressedDb(0, threshold, 0, 0), -12, 1e-9); // infinity to one
-  assert.ok(!levelPath(1, 0, 24).includes("NaN"));
+  assert.ok(!levelPath((level) => compressedDb(level, 1, 0, 24)).includes("NaN"));
+});
+
+test("Label's compressor works in decibels, with a knee and a mix", () => {
+  const c = { threshold: -20, ratio: 4, knee: 0, output: 0, mix: 1 };
+  near(ownCompressedDb(-30, c), -30, 1e-9);
+  near(ownCompressedDb(0, c), -15, 1e-9); // 20 over becomes 5
+  near(ownCompressedDb(-20, { ...c, knee: 12 }), -21.125, 1e-9); // a quarter of the knee's width off at the threshold
+  near(ownCompressedDb(-26, { ...c, knee: 12 }), -26, 1e-9);
+  near(ownCompressedDb(-10, { ...c, output: 6 }), -11.5, 1e-9);
+  near(ownCompressedDb(-10, { ...c, mix: 0, output: 12 }), -10, 1e-9);
 });
 
 test("the filter's drawing is what its kinds and slopes do", () => {

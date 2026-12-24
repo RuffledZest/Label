@@ -262,4 +262,7 @@ export const mixer: Readonly<Record<string, string>> = {
   "The echoes go left and right in turn": "左右交互に繰り返します",
   "What the filter does to each frequency": "フィルターが各周波数に与える変化",
   "Drag sideways for the cutoff, up for resonance": "左右にドラッグでカットオフ、上にドラッグでレゾナンス",
+  "Knee": "ニー",
+  "Gain reduction: how far it turns the sound down now": "ゲインリダクション：いま音量をどれだけ下げているか",
+  "Gain reduction in dB": "ゲインリダクション（dB）",
 };

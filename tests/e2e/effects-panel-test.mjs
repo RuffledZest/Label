@@ -79,9 +79,9 @@ check("scrolling over a point makes its band narrower", await waitFor(async () =
 
 const threshold = await paramOf("Compressor", "threshold");
 await dragBy(card("Compressor", " .levels-point .own-point-dot"), -30, 0);
-check("the compressor's threshold is dragged on its curve", await waitFor(async () => (await paramOf("Compressor", "threshold")) < threshold * 0.6), `${threshold} -> ${await paramOf("Compressor", "threshold")}`);
+check("the compressor's threshold is dragged on its curve", await waitFor(async () => (await paramOf("Compressor", "threshold")) < threshold - 5), `${threshold} -> ${await paramOf("Compressor", "threshold")}`);
 await dragBy(card("Compressor", ' .own-knob[data-param="ratio"] .knob-dial'), 0, -40);
-check("turning Ratio up compresses more", await waitFor(async () => (await paramOf("Compressor", "ratio")) < 0.4), String(await paramOf("Compressor", "ratio")));
+check("turning Ratio up compresses more", await waitFor(async () => (await paramOf("Compressor", "ratio")) > 5), String(await paramOf("Compressor", "ratio")));
 await shot(app, "effect-knobs");
 
 await click(card("EQ", " .insert-power"));

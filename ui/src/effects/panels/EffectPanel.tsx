@@ -4,9 +4,10 @@ import type { Gesture, PluginParam, PluginState } from "../../bridge/protocol";
 import { Knob } from "../../components/Knob";
 import { t } from "../../i18n/i18n";
 import { useMidiControl } from "../../mixer/midiControl";
-import { compressedDb, EQ, eqFreq, eqGain, eqPath, eqX, eqY, FILTER, filterPath, filterY, LEVELS, levelPath, levelX, levelY } from "./curves";
-import { DELAY_NOTES, EQ_BANDS, FILTER_KINDS, type KnobSpec, KNOBS } from "./knobs";
+import { compressedDb, type Compression, EQ, eqFreq, eqGain, eqPath, eqX, eqY, FILTER, filterPath, filterY, LEVELS, levelPath, levelX, levelY, ownCompressedDb } from "./curves";
+import { DELAY_NOTES, EQ_BANDS, FILTER_KINDS, type KnobSpec, KNOBS, REDUCES } from "./knobs";
 import { db, hz, plain, ratios, toDb } from "./scales";
+import { ReductionMeter } from "./ReductionMeter";
 import "./panels.css";
 
 type Values = { param: string; value: number }[];
@@ -41,7 +42,7 @@ export function EffectPanel({ plugin }: { plugin: PluginState }) {
   const freeze = plugin.type === "reverb" ? params.get("mode") : undefined;
   return (
     <div className="own-effect" data-bypassed={!plugin.enabled} data-effect-type={plugin.type}>
-      {plugin.type === "compressor" && <Levels params={params} onSet={set} />}
+      {(plugin.type === "compressor" || plugin.type === "labelCompressor") && <Levels params={params} own={plugin.type === "labelCompressor"} onSet={set} />}
       {plugin.type === "labelFilter" && <FilterCurve params={params} onSet={set} onChoose={choose} />}
       {plugin.type === "labelDelay" && (
         <div className="own-row">
@@ -61,7 +62,7 @@ export function EffectPanel({ plugin }: { plugin: PluginState }) {
       )}
       <div className="own-knobs">
         {KNOBS[plugin.type].map((spec) => (
-          <ParamKnob key={spec.id} plugin={plugin} spec={spec} param={params.get(spec.id)} off={(spec.id === "input gain" && !plugin.key) || (spec.id === "time" && synced)} onSet={set} />
+          <ParamKnob key={spec.id} plugin={plugin} spec={spec} param={params.get(spec.id)} off={((spec.id === "input gain" || spec.id === "keyGain") && !plugin.key) || (spec.id === "time" && synced)} onSet={set} />
         ))}
         {freeze && (
           <button type="button" className="own-switch" aria-pressed={freeze.value >= 0.5} title={t("The sound in the room goes on for ever, and nothing new comes in")}
@@ -70,6 +71,7 @@ export function EffectPanel({ plugin }: { plugin: PluginState }) {
           </button>
         )}
       </div>
+      {REDUCES.has(plugin.type) && <ReductionMeter id={plugin.id} />}
     </div>
   );
 }
@@ -259,12 +261,16 @@ function FilterCurve({ params, onSet, onChoose }: { params: Params; onSet: SetVa
 }
 
 /** What the compressor makes of each level: its threshold is taken hold of on the line. */
-function Levels({ params, onSet }: { params: Params; onSet: SetValues }) {
+function Levels({ params, own, onSet }: { params: Params; own: boolean; onSet: SetValues }) {
   const drag = useRef<{ pointer: number; x: number; from: number; value: number } | null>(null);
-  const threshold = params.get("threshold")!, output = params.get("output gain")!.value;
-  const path = levelPath(threshold.value, params.get("ratio")!.value, output);
-  const at = toDb(threshold.value);
-  const x = levelX(at), y = levelY(compressedDb(at, threshold.value, 1, output));
+  const threshold = params.get("threshold")!;
+  const value = (id: string) => params.get(id)?.value ?? 0;
+  // Label's own keeps its threshold in dB; Tracktion's, in older songs, as a gain.
+  const at = own ? threshold.value : toDb(threshold.value);
+  const settings: Compression = { threshold: at, ratio: value("ratio"), knee: value("knee"), output: value("output"), mix: value("mix") };
+  const out = (level: number) => (own ? ownCompressedDb(level, settings) : compressedDb(level, threshold.value, value("ratio"), value("output gain")));
+  const path = levelPath(out);
+  const x = levelX(Math.max(LEVELS.min, at)), y = levelY(out(at));
 
   const finish = (e: React.PointerEvent) => {
     const d = drag.current;
@@ -279,7 +285,7 @@ function Levels({ params, onSet }: { params: Params; onSet: SetValues }) {
         const d = drag.current;
         if (d?.pointer !== e.pointerId) return;
         const moved = ((e.clientX - d.x) * -LEVELS.min) / e.currentTarget.getBoundingClientRect().width;
-        d.value = Math.min(threshold.max, Math.max(threshold.min, 10 ** ((d.from + moved) / 20)));
+        d.value = Math.min(threshold.max, Math.max(threshold.min, own ? d.from + moved : 10 ** ((d.from + moved) / 20)));
         onSet([{ param: "threshold", value: d.value }], "update");
       }}
       onPointerUp={finish} onPointerCancel={finish}>

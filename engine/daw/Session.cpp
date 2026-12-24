@@ -8444,6 +8444,7 @@ juce::var Session::tick()
                      { "recording", transport.isRecording() },
                      { "takes", liveTakes() },
                      { "levels", trackLevels() },
+                     { "reduction", effects::reductions (project->getEdit()) },
                      { "position", position },
                      { "midiIn", midiIn },
                      { "peakDb", juce::Array<juce::var> { juce::jmax (meterFloorDb, left), juce::jmax (meterFloorDb, right) } } });

@@ -66,6 +66,7 @@ set(LABEL_ENGINE_SOURCES
     daw/WarpMarkers.cpp
     dsp/Arpeggiator.cpp
     dsp/ChannelInput.cpp
+    dsp/Compressor.cpp
     dsp/Delay.cpp
     dsp/DrumPads.cpp
     dsp/DrumPlayer.cpp
