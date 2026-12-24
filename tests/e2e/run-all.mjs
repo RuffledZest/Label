@@ -85,6 +85,7 @@ const shared = [
   "sounds-test.mjs",
   "lyrics-sheet-test.mjs",
   "clip-voice-test.mjs",
+  "voice-zip-test.mjs",
   "moved-voices-test.mjs",
   "voice-terms-test.mjs",
   "song-import-test.mjs",

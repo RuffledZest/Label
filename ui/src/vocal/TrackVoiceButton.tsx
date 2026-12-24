@@ -7,8 +7,8 @@ import { loadKnownVoices } from "./knownVoices";
 import { requestVoiceTerms } from "./terms";
 import { knownChoices, voiceNotice, type Voice } from "./voices";
 
-/** A vocal track's voice: a press lists the voices used before, the last one first. With none to
-    list (the first voice, or the Label Vocal plugin) it asks for a folder at once. */
+/** A vocal track's voice: a press lists the voices used before, the last one first, and the ways to
+    bring another. In the Label Vocal plugin, which keeps no list, it asks for a folder at once. */
 export function TrackVoiceButton({ trackId, voice, className, title, onNotice, children }: {
   trackId: string;
   voice: Voice | null;
@@ -19,8 +19,8 @@ export function TrackVoiceButton({ trackId, voice, className, title, onNotice, c
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const [voices, setVoices] = useState<KnownVoice[] | null>(null);
-  const choose = (path?: string) =>
-    send({ type: "vocal.setVoice", trackId, path }).then((r) => {
+  const choose = (how: { path?: string; zip?: boolean } = {}) =>
+    send({ type: "vocal.setVoice", trackId, ...how }).then((r) => {
       const notice = voiceNotice(r);
       if (notice) onNotice(notice);
     });
@@ -28,8 +28,8 @@ export function TrackVoiceButton({ trackId, voice, className, title, onNotice, c
   const open = async () => {
     if (voices) return setVoices(null);
     const known = await loadKnownVoices();
-    if (known.length === 0) void choose();
-    else setVoices(known);
+    if (known) setVoices(known);
+    else void choose();
   };
 
   return (
@@ -41,9 +41,10 @@ export function TrackVoiceButton({ trackId, voice, className, title, onNotice, c
         <MenuList
           label={t("Voice")}
           items={[
-            ...knownChoices(voices, voice?.path).map((c) => ({ label: c.label, checked: c.checked, onSelect: () => void (c.checked || choose(c.voice.path)) })),
-            { separator: true as const },
+            ...knownChoices(voices, voice?.path).map((c) => ({ label: c.label, checked: c.checked, onSelect: () => void (c.checked || choose({ path: c.voice.path })) })),
+            ...(voices.length ? [{ separator: true as const }] : []),
             { label: t("Choose voice folder…"), onSelect: () => void choose() },
+            { label: t("Install voice from ZIP…"), onSelect: () => void choose({ zip: true }) },
             ...(voice && !voice.error ? [{ label: t("Terms of {name}…", { name: voice.name }), onSelect: () => requestVoiceTerms(voice.path) }] : []),
           ]}
           anchorOf={() => button.current?.getBoundingClientRect() ?? null}

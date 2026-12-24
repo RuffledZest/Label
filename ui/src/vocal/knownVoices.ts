@@ -11,11 +11,12 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-export async function loadKnownVoices(): Promise<KnownVoice[]> {
+/** Null in the Label Vocal plugin. */
+export async function loadKnownVoices(): Promise<KnownVoice[] | null> {
   const r = await send({ type: "vocal.voices" });
   known = r.ok ? r.voices : [];
   listeners.forEach((listener) => listener());
-  return known;
+  return r.ok ? known : null;
 }
 
 /** The list, looked up again when `change` does (a voice was chosen, a song opened). */

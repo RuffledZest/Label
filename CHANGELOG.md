@@ -2,6 +2,8 @@
 
 ## Next release (not yet released)
 
+- **Voices straight from their ZIP**: Install voice from ZIP… in a vocal track's voice list, or a drop on the
+  window, unpacks a voice with its Japanese file names right and gives it to the track.
 - **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has
   cut, copy, duplicate, split, rename and delete, and an audio clip's tools too; empty space can
   paste, or add a clip or marker, right where you clicked. The ruler's plays from there, loops the

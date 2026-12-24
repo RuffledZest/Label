@@ -233,12 +233,14 @@ export type Command =
   | { type: "folder.setVca"; id: Id; on: boolean }
   /** A vocal track's voice: the folder at path, or (without path) one the user picks. A UTAU
       voicebank (with oto.ini) or a DiffSinger voice (with dsconfig.yaml). */
-  | { type: "vocal.setVoice"; trackId: Id; path?: string }
+  /** `path`: a voice's folder, or a ZIP to install (into `folder`, else "Label Voices" in Documents). Without
+      it the user picks a folder, or with `zip` a ZIP. */
+  | { type: "vocal.setVoice"; trackId: Id; path?: string; zip?: boolean; folder?: string }
   /** The voices to offer: those chosen before on this computer (the last first), then others in the song. */
   | { type: "vocal.voices" }
   /** A vocal clip's own voice (a duet on one track): the folder at path, or (without path) one the
       user picks; trackVoice: back to the track's voice. */
-  | { type: "clip.setVoice"; id: Id; path?: string; trackVoice?: boolean }
+  | { type: "clip.setVoice"; id: Id; path?: string; zip?: boolean; trackVoice?: boolean }
   /** The folder DiffSinger voices find their vocoders in: path, or (without) one the user picks. */
   | { type: "vocal.setVocodersFolder"; path?: string }
   | { type: "vocal.vocodersFolder" }
@@ -1299,8 +1301,8 @@ export type Replies = {
   "vocal.voices": { voices: KnownVoice[] };
   /** `also`: the voice was missing, and this many more tracks and clips were pointed at it or at
    *  voices found beside it. */
-  "vocal.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean; also?: number };
-  "clip.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean; also?: number };
+  "vocal.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean; installed?: string; also?: number };
+  "clip.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean; installed?: string; also?: number };
   "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };

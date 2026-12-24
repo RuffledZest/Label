@@ -18,10 +18,10 @@ type Props = {
 /**
  * Which voice a vocal clip sings with: its track's (the default), or its own, so one track can
  * hold a duet. Lists the voices already in the song first, then the others used before;
- * "Choose voice folder…" finds a new one.
+ * "Choose voice folder…" and "Install voice from ZIP…" bring a new one.
  */
 export function clipVoiceItems({ clip, trackVoice, voices, known, onNotice }: Props): MenuItem[] {
-  const choose = (command: { path?: string; trackVoice?: boolean }) =>
+  const choose = (command: { path?: string; zip?: boolean; trackVoice?: boolean }) =>
     send({ type: "clip.setVoice", id: clip.id, ...command }).then((r) => {
       const notice = voiceNotice(r);
       if (notice) onNotice(notice);
@@ -36,6 +36,7 @@ export function clipVoiceItems({ clip, trackVoice, voices, known, onNotice }: Pr
     ...before.map((c) => ({ label: c.label, checked: c.checked, onSelect: () => choose({ path: c.voice.path }) })),
     { separator: true as const },
     { label: t("Choose voice folder…"), onSelect: () => choose({}) },
+    { label: t("Install voice from ZIP…"), onSelect: () => choose({ zip: true }) },
   ];
 
   const sung = clip.voice ?? trackVoice;
