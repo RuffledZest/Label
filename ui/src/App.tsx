@@ -11,6 +11,7 @@ import { sizeStyle } from "./state/panelSizes";
 import type { BrowserItem } from "./browser/items";
 import { Assistant } from "./assistant/Assistant";
 import { Dialog, Notice } from "./components/Dialog";
+import { engineText } from "./i18n/engineText";
 import { AudioSettings, type Tab as SettingsTab } from "./settings/AudioSettings";
 import { useKeyBindings } from "./keys/useKeyBindings";
 import { ExportDialog } from "./settings/ExportDialog";
@@ -170,7 +171,7 @@ export function App() {
     send({ type: "plugins.list" }).then((reply) => reply.ok && setKnownPlugins(reply.plugins));
     const offs = [
       on("audio.device", setAudio),
-      on("app.notice", ({ message }) => setNotice(message)),
+      on("app.notice", ({ message }) => setNotice(engineText(message))),
       on("app.quitRequested", () => setPending({ kind: "quit" })),
       on("app.openRequested", ({ path }) => switchSong({ type: "project.open", path })),
     ];

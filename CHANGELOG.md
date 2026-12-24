@@ -32,6 +32,8 @@
 - **An icon and a new start screen**: an empty song offers its first track in one click (Vocal, an
   instrument, or audio to record), your recent songs, the templates, and files to bring in.
 - **Rename a clip**: right-click it → Rename.
+- **In Japanese, messages too**: why something couldn't be done now reads in the window's language
+  instead of English.
 - **Your voices, one press away**: a vocal track's voice name lists the voices you've used before, the
   last one first, and so does a clip's Voice menu. Choose voice folder… finds a new one.
 - **Panels you can resize**: drag the top edge of the piano roll, mixer or effects panel, or the

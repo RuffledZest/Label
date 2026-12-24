@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { send } from "../bridge/client";
 import type { UndoHistory } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
+import { stepText } from "../i18n/engineText";
 import { t } from "../i18n/i18n";
 import { historyRows } from "./history";
 import "./history.css";
@@ -40,7 +41,7 @@ export function HistoryDialog({ history, onClose, onError }: { history: UndoHist
               aria-current={row.state === "current" ? "step" : undefined}
               onClick={() => void jump(row)}
             >
-              <span className="history-name">{i === 0 ? t("Song opened") : row.name}</span>
+              <span className="history-name">{i === 0 ? t("Song opened") : stepText(row.name)}</span>
               {row.state === "current" && <span className="history-now">{t("Now")}</span>}
             </button>
             {i === 0 && history.earlier > 0 && (

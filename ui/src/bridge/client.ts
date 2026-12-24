@@ -4,6 +4,7 @@
 // emitting "__juce__invoke" and waiting for a matching "__juce__complete".
 // Same protocol as JUCE's own javascript/index.js, with types on top.
 
+import { withEngineText } from "../i18n/engineText.ts";
 import type { Command, Events, Reply } from "./protocol";
 
 type ListenerToken = [string, number];
@@ -78,7 +79,7 @@ export async function send<C extends Command>(command: C): Promise<Reply<C["type
   }
 
   await uiReady;
-  return invoke(b, command);
+  return withEngineText(await invoke(b, command));
 }
 
 type WebView2 = { postMessageWithAdditionalObjects?: (message: string, objects: unknown) => void };
@@ -100,6 +101,6 @@ export function on<E extends keyof Events>(event: E, fn: (payload: Events[E]) =>
   const b = backend();
   if (!b) return () => {};
 
-  const token = b.addEventListener(event, (payload) => fn(payload as Events[E]));
+  const token = b.addEventListener(event, (payload) => fn(withEngineText(payload as Events[E])));
   return () => b.removeEventListener(token);
 }
