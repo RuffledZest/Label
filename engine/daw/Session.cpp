@@ -5096,8 +5096,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             const auto reversed = c.hasProperty ("reversed") ? (bool) c["reversed"] : ! wave->getIsReversed();
             if (reversed && warp::isOn (*wave))
                 return reply (fail ("A clip with warp markers can't be reversed. Remove its warp markers first."));
-            if (reversed != wave->getIsReversed() && cliptempo::follows (*wave) && cliptempo::bpmOf (*wave) < cliptempo::minBpmToReverse)
-                return reply (fail ("A clip that follows the tempo below " + juce::String (cliptempo::minBpmToReverse, 0)
+            if (reversed != wave->getIsReversed() && cliptempo::follows (*wave) && cliptempo::bpmOf (*wave) < cliptempo::minBpmToReverse (edit))
+                return reply (fail ("A clip that follows the tempo below " + juce::String (cliptempo::minBpmToReverse (edit), 0)
                                     + " BPM can't be reversed. Set its tempo higher (Clip Tempo…), or turn Follow Tempo off first."));
             beginEdit ("Reverse Clip");
             wave->setIsReversed (reversed);

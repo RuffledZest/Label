@@ -271,3 +271,28 @@ TEST_CASE ("follow tempo: a long clip stays on the beat to its end (no drift fro
     MESSAGE ("worst click off its beat: " << worst * 1000.0 << " ms");
     CHECK (worst < 0.003);
 }
+
+TEST_CASE ("follow tempo: in 6/8 (beats of an eighth) a loop still plays at the song's tempo")
+{
+    ClickSong s (120.0, 2.0, 0.5);
+    tempo::setMeters (s.song->getEdit(), { { 0, 6 } }, 8);
+    REQUIRE (cliptempo::setFollows (*s.clip, true, 120.0).isEmpty());
+    CHECK (s.length() == doctest::Approx (2.0));
+    CHECK (s.render ({ 0.000, 0.500, 1.000, 1.500 }) == "0.000 0.500 1.000 1.500"); // its own tempo: as recorded
+
+    REQUIRE (tempo::setBpm (s.song->getEdit(), 0, 100.0).isEmpty());
+    CHECK (s.length() == doctest::Approx (2.4));
+    CHECK (s.render ({ 0.000, 0.600, 1.200, 1.800 }) == "0.000 0.600 1.200 1.800");
+
+    // Saved and opened again, its tempo is the same.
+    const auto json = format::write (s.song->getEdit(), s.temp.dir);
+    CHECK ((double) json["tracks"][0]["clips"][0]["bpm"] == doctest::Approx (120.0));
+    auto reopened = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (json, reopened->getEdit(), s.temp.dir, warnings).wasOk());
+    auto* clip = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (reopened->getEdit())[0]->getClips()[0]);
+    REQUIRE (clip != nullptr);
+    CHECK (cliptempo::bpmOf (*clip) == doctest::Approx (120.0));
+    CHECK (clip->getLoopInfo().getNumBeats() == doctest::Approx (8.0)); // eighths
+    CHECK (clip->getPosition().getLength().inSeconds() == doctest::Approx (2.4));
+}

@@ -13,6 +13,8 @@
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
+- Fixed: in a song in 6/8 (or any time signature that doesn't count quarter notes), audio that
+  follows the tempo played at the wrong speed.
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
   were split. A held note the split had cut in two is whole again.
 - **Rename a clip**: right-click it → Rename.
