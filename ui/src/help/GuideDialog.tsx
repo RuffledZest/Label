@@ -3,21 +3,22 @@ import { send } from "../bridge/client";
 import { Dialog } from "../components/Dialog";
 import { currentLanguage, t } from "../i18n/i18n";
 import type { AppIdentity } from "./AboutDialog";
-import { guidePages, searchGuide, type Block, type Inline } from "./guide";
+import { searchGuide, type Block, type Inline } from "./guide";
+import { pages } from "./pages";
 import "./guide.css";
-
-// Built into the app with the rest of the UI, so it's there without a connection and matches this version.
-const pages = guidePages(import.meta.glob<string>("../../../docs/guide/*.md", { query: "?raw", import: "default", eager: true }));
 
 // Where the reader was: the window is closed to try something, and opened again to read on.
 let lastPage = pages[0]?.id ?? "";
 let lastScroll = 0;
 
-/** Help → User Guide: docs/guide's pages, with a search. */
-export function GuideDialog({ app, onClose, onNotice }: { app: AppIdentity | null; onClose: () => void; onNotice: (message: string) => void }) {
-  const [pageId, setPageId] = useState(lastPage);
+/** A section of the guide: a page and its heading ("" for its top). */
+export type GuidePlace = { page: string; slug: string };
+
+/** Help → User Guide: docs/guide's pages, with a search. Opens at `place`, or where the reader was. */
+export function GuideDialog({ app, place, onClose, onNotice }: { app: AppIdentity | null; place?: GuidePlace; onClose: () => void; onNotice: (message: string) => void }) {
+  const [pageId, setPageId] = useState(place?.page ?? lastPage);
   const [typed, setTyped] = useState("");
-  const [goTo, setGoTo] = useState<{ slug: string } | null>(null);
+  const [goTo, setGoTo] = useState<{ slug: string } | null>(place ?? null);
   const scroller = useRef<HTMLDivElement>(null);
   const page = pages.find((p) => p.id === pageId) ?? pages[0];
   const hits = useMemo(() => searchGuide(pages, typed), [typed]);

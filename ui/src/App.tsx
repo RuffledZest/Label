@@ -51,7 +51,7 @@ import { missingAudio, onMissingFilesRequest } from "./missing/missingFiles";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { ReportDialog } from "./report/ReportDialog";
 import { SongNotesDialog } from "./songnotes/SongNotesDialog";
-import { GuideDialog } from "./help/GuideDialog";
+import { GuideDialog, type GuidePlace } from "./help/GuideDialog";
 import { VersionsDialog } from "./history/VersionsDialog";
 import { songVoices } from "./vocal/voices";
 import { visibleTracks } from "./arrange/trackOrder";
@@ -106,7 +106,8 @@ export function App() {
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [songNotesOpen, setSongNotesOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
+  /** The guide, open where the reader was or at a section. */
+  const [guideOpen, setGuideOpen] = useState<boolean | GuidePlace>(false);
   const [reportOpen, setReportOpen] = useState(false);
   const openCredits = useCallback(() => setCreditsOpen(true), []);
   const openNotes = useCallback(() => setSongNotesOpen(true), []);
@@ -426,7 +427,7 @@ export function App() {
           }}
         />
       )}
-      {finderOpen && <CommandFinder commands={findable()} onClose={() => setFinderOpen(false)} />}
+      {finderOpen && <CommandFinder commands={findable()} onGuide={setGuideOpen} onClose={() => setFinderOpen(false)} />}
       {templatesOpen && (
         <TemplatesDialog
           onChoose={(id) => {
@@ -454,7 +455,7 @@ export function App() {
 
       {termsPath && <VoiceTermsDialog path={termsPath} onClose={closeTerms} onNotice={setNotice} />}
       {reportOpen && identity?.repository && <ReportDialog repository={identity.repository} onClose={() => setReportOpen(false)} onNotice={setNotice} />}
-      {guideOpen && <GuideDialog app={identity} onClose={() => setGuideOpen(false)} onNotice={setNotice} />}
+      {guideOpen && <GuideDialog app={identity} place={guideOpen === true ? undefined : guideOpen} onClose={() => setGuideOpen(false)} onNotice={setNotice} />}
       {versionsOpen && (
         <VersionsDialog
           untitled={project.untitled}

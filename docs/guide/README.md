@@ -22,7 +22,8 @@ Space. It's a minute of music made with Label's own sounds, to look into and cha
   add them to the song.
 
 Can't find something? Press **Ctrl+Shift+P** (**Help → Find a Command…**) and type part of its name: a
-command, an effect or instrument to add, or a marker to go to.
+command, an effect or instrument to add, or a marker to go to. Sections of this guide about it are listed
+below the commands.
 
 Something not working? **Help → Report a Problem…** asks what happened, adds your version, computer and
 audio device, and shows you all of it before it opens the page to send it from.
