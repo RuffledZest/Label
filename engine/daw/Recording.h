@@ -79,6 +79,15 @@ namespace recording
         open the file with it before repairWav. Only reads. */
     bool isCutOff (const juce::File&);
 
+    /** Whether a WAV file's header is wrong about how much audio follows: cut off (above), or claiming
+        more than the file holds (one streamed by another program, or half copied), which would play as
+        hours of silence. Only reads. */
+    bool hasWrongLength (const juce::File&);
+
+    /** Copies such a file into `folder` and repairs the copy: the file itself is someone else's and stays
+        as it is. Returns the copy, or no file if it couldn't be made or holds no audio. */
+    juce::File mendedCopy (const juce::File&, const juce::File& folder);
+
     /** Puts a take back on its track after a crash: repairs the file and adds it as a clip where
         it was recorded (its start time is stored in the file). Returns the clip, or nullptr. */
     te::WaveAudioClip* restoreTake (te::Edit&, const Take&, juce::String& error);

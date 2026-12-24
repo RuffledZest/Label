@@ -9,6 +9,7 @@
 #include "daw/AppFolders.h"
 #include "daw/Log.h"
 #include "daw/PlainAudio.h"
+#include "daw/Recording.h"
 #include "daw/ClipTempo.h"
 #include "daw/Instruments.h"
 
@@ -437,11 +438,21 @@ std::vector<Project::PreparedImport> Project::prepareImport (const juce::Array<j
     for (const auto& file : files)
     {
         PreparedImport item { file, file, 0.0, {} };
-        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+
+        // Cut off by a crash, or written with a wrong length: the song gets a repaired copy (nothing may
+        // read such a file before that: see recording::isCutOff).
+        const bool mended = recording::hasWrongLength (file);
+        if (mended)
+            item.source = recording::mendedCopy (file, audioFolder);
+
+        std::unique_ptr<juce::AudioFormatReader> reader (item.source == juce::File() ? nullptr : formats.createReaderFor (item.source));
 
         if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0)
         {
             item.error = file.getFileName() + " isn't an audio file " LABEL_PRODUCT_NAME " can read.";
+            reader.reset();
+            if (mended)
+                item.source.deleteFile();
             prepared.push_back (item);
             continue;
         }
@@ -450,7 +461,7 @@ std::vector<Project::PreparedImport> Project::prepareImport (const juce::Array<j
         reader.reset();
 
         // Copy into the bundle so the song never depends on files elsewhere on disk.
-        if (! file.isAChildOf (bundle))
+        if (! mended && ! file.isAChildOf (bundle))
         {
             item.source = audioFolder.getNonexistentChildFile (file.getFileNameWithoutExtension(), file.getFileExtension(), false);
 
