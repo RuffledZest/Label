@@ -37,8 +37,9 @@ TEST_CASE ("earlier versions: a save keeps what it replaces, and one opens again
     CHECK (earlier->hasUnsavedChanges());
     CHECK (bundle.getChildFile ("project.json").loadFileAsString().contains ("second")); // left as it was
 
-    // Saved, it is the song, and the one it replaced can be had back in turn.
-    juce::Thread::sleep (5); // their names are the times of saving, in milliseconds
+    // Saved, it is the song, and the one it replaced can be had back in turn, even when both were
+    // written at the same time as far as the disk knows (Linux: in the same second).
+    bundle.getChildFile ("project.json").setLastModificationTime (versions[0].savedAt);
     REQUIRE (earlier->save().wasOk());
     REQUIRE (songversions::list (bundle).size() == 2);
     REQUIRE (songversions::read (bundle, songversions::list (bundle)[0].id, json).wasOk());
