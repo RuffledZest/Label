@@ -65,6 +65,19 @@ juce::String sungVoicePathOf (const te::MidiClip&, const VocalPlugin&);
     another system (a song made on Windows, opened on a Mac). */
 juce::File folderOfVoicePath (const juce::String&);
 
+/** Voices whose folders aren't where the song looks for them any more (moved, or a song from another
+    computer): where each is now, by its path as written. */
+using MovedVoices = std::vector<std::pair<juce::String, juce::File>>;
+
+/** What finding one of them tells about the song's others: `missing` is at `found` now. The same
+    voice is there wherever the song uses it, and those that were beside it may be beside it still.
+    Nothing if `missing` isn't missing, or `found` has another name (then it's another voice). */
+MovedVoices movedWith (te::Edit&, const juce::String& missing, const juce::File& found);
+
+/** Points the tracks and clips that sing with those voices at their folders now. Frozen tracks keep
+    theirs. Returns how many changed. */
+int follow (te::Edit&, const MovedVoices&, juce::UndoManager*);
+
 /** Every note of the track's MIDI clips on the timeline, as the renderer wants them:
     seconds, cut to each clip's visible range. Each note's `source` counts the track's
     notes clip by clip (in the track's clip order), note by note (see sourceOf). */

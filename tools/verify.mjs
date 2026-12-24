@@ -88,6 +88,7 @@ const map = [
   [/ui\/src\/arrange\/(Range|Arrange|TrackHeader|layout|zoom|time)/, ["range-test", "selection-test", "ux-test"]],
   [/engine\/daw\/(TrackOrder|Folders)|ui\/src\/arrange\/(TrackHeader|trackOrder|Arrange)|ui\/src\/components\/Menu/, ["tracks-test", "folders-test"]],
   [/engine\/daw\/ClipJoin/, ["clip-join-test", "edit-test"]],
+  [/engine\/daw\/(Vocals|YourVoices)|ui\/src\/vocal\/(TrackVoiceButton|ClipVoiceMenu|voices)/, ["moved-voices-test"]],
   [/engine\/daw\/TrackCopy|ui\/src\/components\/(Menu|ContextMenu)|ui\/src\/arrange\/(RenameField|TrackHeader|Clip|ClipAudioTools|Arrange)\./, ["menus-test"]],
   [/ui\/src\/mixer/, ["folders-test"]],
   [/engine\/daw\/(Browser|FilePreview)|ui\/src\/browser/, ["browser-test"]],

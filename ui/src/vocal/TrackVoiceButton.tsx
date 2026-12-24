@@ -5,7 +5,7 @@ import { MenuList } from "../components/Menu";
 import { t } from "../i18n/i18n";
 import { loadKnownVoices } from "./knownVoices";
 import { requestVoiceTerms } from "./terms";
-import { knownChoices, type Voice } from "./voices";
+import { knownChoices, voiceNotice, type Voice } from "./voices";
 
 /** A vocal track's voice: a press lists the voices used before, the last one first. With none to
     list (the first voice, or the Label Vocal plugin) it asks for a folder at once. */
@@ -21,7 +21,8 @@ export function TrackVoiceButton({ trackId, voice, className, title, onNotice, c
   const [voices, setVoices] = useState<KnownVoice[] | null>(null);
   const choose = (path?: string) =>
     send({ type: "vocal.setVoice", trackId, path }).then((r) => {
-      if (!r.ok) onNotice(r.error);
+      const notice = voiceNotice(r);
+      if (notice) onNotice(notice);
     });
 
   const open = async () => {
