@@ -157,3 +157,10 @@ In the piano roll's bar (double-click a MIDI clip):
 - **Reverse Order**, **Join Notes**, **Louder** and **Quieter** do what they say.
 
 Each is one undo step. A choice that would change nothing is greyed out.
+
+## When an audio file is missing
+
+A song keeps its audio in its own folder. If a file there was moved, renamed or deleted, its clips say
+so and the status bar shows **Find Missing Audio…**. **Look in a Folder…** searches a folder, and those in
+it, for all of them by name; **Choose…** takes one file, which may have another name now. What's found
+is copied back into the song.

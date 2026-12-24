@@ -98,6 +98,12 @@ select them, then drag one of their faders: the others move by as many dB, so th
 the same relative to each other. A fader at the bottom stays there. A plain click on a name
 clears the selection. While recording automation, only the fader you drag moves.
 
+## When the sound breaks up
+
+The percentage in the status bar is how much of its time Label needs to make the sound. Near 100% the
+sound breaks up, and the gaps since you pressed play are counted beside it. Click it for a larger
+buffer size, or freeze a track (below).
+
 ## Open the song in another program
 
 **File → Export DAWproject…** saves the song as a .dawproject file, which Bitwig Studio, Cubase and
