@@ -197,7 +197,7 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
       </div>
       <p className="settings-note settings-latency" role="status">
         {latency ??
-          t("How long a key takes to sound through the selected track. A plugin protected in a helper adds one buffer; a smaller buffer, or Run inside Label, is faster.")}
+          t("How long a key takes to sound through the selected track. A plugin protected in a helper adds one buffer; a smaller buffer, or Run inside Label, is faster. Bluetooth headphones are later still, often by 100 to 200 ms the computer can't see: use wired ones to play live.")}
       </p>
     </>
   );

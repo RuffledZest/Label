@@ -103,6 +103,25 @@ const of = (pitch) => played.find((n) => n.pitch === pitch && n.velocity !== 127
 check("Capture has the pads and the key", captured.ok && !!of(36) && !!of(45) && !!of(38), JSON.stringify({ captured, played }));
 check("louder near a pad's top", of(36)?.velocity > 110 && of(45)?.velocity < 70, JSON.stringify([of(36), of(45)]));
 await app.send({ type: "edit.undo" });
+
+// Behind an arpeggiator it is still a drum kit: the same keys play it, and a held one repeats.
+const arp = await app.send({ type: "plugin.add", target: (await state()).tracks[0].id, effect: "arpeggiator" });
+const rolled = await app.send({ type: "plugin.loadPreset", id: arp.id, name: "Repeat the notes, 1/16", builtIn: true });
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 });
+await sleep(500);
+check("with an arpeggiator before it, the pads keep their keys", rolled.ok && (await app.evaluate(`${pad(42)}.querySelector("kbd")?.textContent === "T"`)), JSON.stringify(rolled));
+const latency = await app.send({ type: "midi.measureLatency" });
+check("key to sound can be measured on a kit", latency.ok && latency.engineMs < 200, JSON.stringify(latency));
+await app.evaluate(`window.__loud = []; window.__JUCE__.backend.addEventListener("transport.tick", (t) => { if (Math.max(...t.peakDb) > -40) window.__loud.push(performance.now()); }); true`);
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "t", code: "KeyT", windowsVirtualKeyCode: 84 });
+await sleep(1500);
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "t", code: "KeyT", windowsVirtualKeyCode: 84 });
+const loudFor = await app.evaluate(`window.__loud.length ? window.__loud.at(-1) - window.__loud[0] : 0`);
+check("a held key keeps sounding (one closed hi-hat is over in a moment)", loudFor > 1000, `${Math.round(loudFor)} ms`);
+await app.send({ type: "plugin.remove", id: arp.id });
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 });
 await app.send({ type: "midi.set", followSelection: followed });
 
 // ---- A sound from the browser ----------------------------------------------------------------------

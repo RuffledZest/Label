@@ -91,8 +91,8 @@ export const settings: Readonly<Record<string, string>> = {
   "Key to sound": "鍵盤から音まで",
   "Measure": "測定",
   "Measuring…": "測定中…",
-  "How long a key takes to sound through the selected track. A plugin protected in a helper adds one buffer; a smaller buffer, or Run inside Label, is faster.":
-    "鍵盤を押してから、選択中のトラックの音が出るまでの時間です。別プロセスで保護されたプラグインは、バッファー1つ分遅くなります。バッファーを小さくするか、プラグインをLabel内で動かすと速くなります。",
+  "How long a key takes to sound through the selected track. A plugin protected in a helper adds one buffer; a smaller buffer, or Run inside Label, is faster. Bluetooth headphones are later still, often by 100 to 200 ms the computer can't see: use wired ones to play live.":
+    "鍵盤を押してから、選択中のトラックの音が出るまでの時間です。別プロセスで保護されたプラグインは、バッファー1つ分遅くなります。バッファーを小さくするか、プラグインをLabel内で動かすと速くなります。Bluetoothヘッドホンではさらに遅れ、多くは100～200 msですが、コンピューターからは分かりません。演奏するときは有線のものを使ってください。",
   "About {total} ms on {track}: {engine} ms in Label (at most {worst}), {output} ms in the audio device.": "{track}で約{total} ms: Label内で{engine} ms (最大{worst})、オーディオデバイスで{output} ms。",
 
   // ---- Editing

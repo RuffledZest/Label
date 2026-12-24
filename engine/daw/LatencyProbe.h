@@ -32,10 +32,10 @@ struct Result
     double worst() const;
 };
 
-/** Measures `notes` notes on its own thread; `done` runs on the message thread (unless `alive` is
+/** Measures `notes` notes of one pitch (one the instrument has a sound for) on its own thread; `done` runs on the message thread (unless `alive` is
     false by then). `master` gives the song's master meter now (it goes with the playback
     context, which can be rebuilt meanwhile): asked at the start and again at the end. */
-void measure (te::Engine&, std::function<te::LevelMeasurer*()> master, double outputMs, int notes,
+void measure (te::Engine&, std::function<te::LevelMeasurer*()> master, double outputMs, int pitch, int notes,
               std::shared_ptr<bool> alive, std::function<void (Result)> done);
 
 } // namespace label::latency

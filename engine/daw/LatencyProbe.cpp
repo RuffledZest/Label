@@ -10,7 +10,6 @@ namespace
     constexpr float heardDb = -50.0f;      // a note's first block is well above this
     constexpr float quietDb = -70.0f;      // and the song is quieter than this before one
     constexpr double giveUpMs = 2000.0;
-    constexpr int pitch = 72;              // C5: quick to speak on most instruments
 
     double now() { return juce::Time::getMillisecondCounterHiRes(); }
 
@@ -53,7 +52,7 @@ double Result::worst() const
     return engineMs.empty() ? 0 : *std::max_element (engineMs.begin(), engineMs.end());
 }
 
-void measure (te::Engine& engine, std::function<te::LevelMeasurer*()> master, double outputMs, int notes,
+void measure (te::Engine& engine, std::function<te::LevelMeasurer*()> master, double outputMs, int pitch, int notes,
               std::shared_ptr<bool> alive, std::function<void (Result)> done)
 {
     auto* meter = master();
@@ -70,7 +69,7 @@ void measure (te::Engine& engine, std::function<te::LevelMeasurer*()> master, do
     auto client = std::make_shared<te::LevelMeasurer::Client>();
     meter->addClient (*client);
 
-    juce::Thread::launch ([&engine, master, meter, client, outputMs, notes, alive, done]
+    juce::Thread::launch ([&engine, master, meter, client, outputMs, pitch, notes, alive, done]
     {
         Result result;
         result.outputMs = outputMs;
