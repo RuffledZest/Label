@@ -105,7 +105,7 @@ export const mixer: Readonly<Record<string, string>> = {
   "Whole kit": "キット全体",
   "Drag and drop works in the app window. Use Load Sound instead.": "ドラッグ&ドロップはアプリのウィンドウで使えます。代わりに「音を読み込む」を使ってください。",
   "{name}: its file is missing, so it's silent. Load a sound or reset the pad.": "{name}: ファイルが見つからないため鳴りません。音を読み込むか、パッドをリセットしてください。",
-  "{name} (note {note}) · drop a sound here to use it": "{name} (ノート {note}) · 音声ファイルをドロップして使えます",
+  "{name} (note {note}) · louder near the top · drop a sound here to use it": "{name} (ノート {note}) · 上のほうを押すほど強く · 音声ファイルをドロップして使えます",
   "Missing": "見つかりません",
   "Settings of {name}": "{name}の設定",
   "Pad name": "パッド名",

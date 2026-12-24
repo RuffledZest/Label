@@ -6,8 +6,17 @@ How to add a drum kit, put in a beat, which note plays which drum, and how the h
 
 - **+ Track → Instrument: Drums**, or drag **Drums** from the browser (B, Instruments) onto the
   song.
-- Double-click the track's lane to make a clip, and open it to put in a beat (below). A MIDI
-  keyboard or musical typing plays the drums too.
+- Double-click the track's lane to make a clip, and open it to put in a beat (below).
+
+## Play it
+
+Select the track, then use whichever is at hand. **R** records what you play, and **Capture MIDI**
+keeps what you played without recording.
+
+- **The computer's keys**: press Ctrl+K. A is the kick, S the snare, T the closed hi-hat and U the open
+  one; the pads show their key while it's on.
+- **The pads** on the instrument's card (D): press nearer the top for a louder hit.
+- **A MIDI keyboard or pads**: they start at C2 (below).
 
 ## Choose a kit
 

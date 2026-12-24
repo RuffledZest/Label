@@ -70,6 +70,41 @@ check("pressing a pad chooses it", await waitFor(() => app.evaluate(`${pad(38)}.
 await key("ArrowRight", "ArrowRight", 39);
 check("an arrow key goes to the next pad", await waitFor(() => app.evaluate(`document.activeElement === ${pad(39)}`)));
 
+// ---- Played live: a pad and a computer key are notes on the MIDI input, so they can be captured -------
+const followed = (await app.send({ type: "midi.settings" })).followSelection;
+await app.send({ type: "midi.set", followSelection: true });
+check("the chosen kit plays live", await waitFor(async () => (await state()).tracks[0].live === true));
+const hit = async (note, up) => {
+  const b = await box(pad(note));
+  const at = [b.left + b.width / 2, b.bottom - b.height * up];
+  await mouse("mousePressed", ...at);
+  await sleep(250);
+  await mouse("mouseReleased", ...at);
+  await sleep(250);
+};
+await hit(36, 0.9);
+await hit(45, 0.1);
+await app.evaluate(`document.activeElement?.blur()`);
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 });
+check("with musical typing on, each pad names its key", await waitFor(() => app.evaluate(`${pad(36)}.querySelector("kbd")?.textContent === "A" && ${pad(51)}.querySelector("kbd")?.textContent === "P"`)));
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "s", code: "KeyS", windowsVirtualKeyCode: 83 });
+check("a held key lights its pad", await waitFor(() => app.evaluate(`${pad(38)}.hasAttribute("data-held")`)));
+await shot(app, "pads-typing");
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "s", code: "KeyS", windowsVirtualKeyCode: 83 });
+check("…until it's let go", await waitFor(() => app.evaluate(`!${pad(38)}.hasAttribute("data-held")`)));
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 });
+check("the keys go when it's off", await waitFor(() => app.evaluate(`!${one(".drum-pad kbd")}`)));
+await sleep(300);
+const captured = await app.send({ type: "midi.capture" });
+const played = (await state()).tracks[0].clips.filter((c) => c.id !== clip.id || captured.ids?.includes(c.id)).flatMap((c) => c.notes);
+const of = (pitch) => played.find((n) => n.pitch === pitch && n.velocity !== 127);
+check("Capture has the pads and the key", captured.ok && !!of(36) && !!of(45) && !!of(38), JSON.stringify({ captured, played }));
+check("louder near a pad's top", of(36)?.velocity > 110 && of(45)?.velocity < 70, JSON.stringify([of(36), of(45)]));
+await app.send({ type: "edit.undo" });
+await app.send({ type: "midi.set", followSelection: followed });
+
 // ---- A sound from the browser ----------------------------------------------------------------------
 const browserWas = (await app.send({ type: "browser.get" })).state;
 await app.send({ type: "browser.addFolder", path: scratch });

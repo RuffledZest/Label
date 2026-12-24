@@ -2,7 +2,7 @@
 // velocity keys, and which keys the mode leaves alone. Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyControl, DEFAULT_TYPING, noteFor, octaveName, SUSTAIN_KEY, takesKey } from "../../ui/src/transport/typingKeys.ts";
+import { applyControl, DEFAULT_TYPING, keyFor, KIT_TYPING, noteFor, padVelocity, octaveName, SUSTAIN_KEY, takesKey } from "../../ui/src/transport/typingKeys.ts";
 
 test("the home row is the white keys from C, the row above the black ones", () => {
   assert.equal(noteFor("KeyA", DEFAULT_TYPING), 60);   // middle C
@@ -51,4 +51,20 @@ test("the octave runs from -1 (A plays MIDI 0) to 8; other keys leave the state 
   assert.equal(noteFor("Quote", { octave: 8, velocity: 100 }), 125); // the top key still plays
   const state = { octave: 4, velocity: 100 };
   assert.equal(applyControl("KeyA", state), state);
+});
+
+test("on a drum kit the keys reach all sixteen pads, the kick under A, and each names its key", () => {
+  assert.equal(noteFor("KeyA", KIT_TYPING), 36);
+  const keys = Array.from({ length: 16 }, (_, i) => keyFor(36 + i, KIT_TYPING));
+  assert.deepEqual(keys, ["A", "W", "S", "E", "D", "F", "T", "G", "Y", "H", "U", "J", "K", "O", "L", "P"]);
+  assert.equal(keyFor(52, KIT_TYPING), ";");
+  assert.equal(keyFor(35, KIT_TYPING), null);
+});
+
+test("a pad is louder near its top, never silent or past full", () => {
+  assert.equal(padVelocity(1), 1);
+  assert.equal(padVelocity(0), 0.4);
+  assert.ok(padVelocity(0.5) > 0.69 && padVelocity(0.5) < 0.71);
+  assert.equal(padVelocity(-1), 0.4);
+  assert.equal(padVelocity(2), 1);
 });

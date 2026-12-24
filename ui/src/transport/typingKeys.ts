@@ -19,6 +19,21 @@ export type TypingState = { octave: number; velocity: number };
 /** C4 (middle C, MIDI 60) under A, at velocity 100. */
 export const DEFAULT_TYPING: TypingState = { octave: 4, velocity: 100 };
 
+/** On a drum kit: its first pad, the kick (C2, MIDI 36), under A, so the keys reach every pad. */
+export const KIT_TYPING: TypingState = { octave: 2, velocity: 100 };
+
+/** The key that plays a note, as printed on a QWERTY keyboard ("A"), or null if none does. */
+export function keyFor(note: number, state: TypingState): string | null {
+  const code = Object.keys(NOTE_KEYS).find((k) => noteFor(k, state) === note);
+  if (code === undefined) return null;
+  return code === "Semicolon" ? ";" : code === "Quote" ? "'" : code.slice(3);
+}
+
+/** How hard a pad is hit by where it's pressed: `up` is 0 at its bottom edge and 1 at its top. */
+export function padVelocity(up: number): number {
+  return Math.min(1, Math.max(0, up)) * 0.6 + 0.4;
+}
+
 /** The MIDI note a key plays, or null for a key that isn't a note (or out of range). */
 export function noteFor(code: string, state: TypingState): number | null {
   const step = NOTE_KEYS[code];

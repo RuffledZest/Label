@@ -16,6 +16,9 @@
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
 - Fixed a crash: opening another song, or closing Label, while a song was being exported.
+- **Play a drum kit by hand**: with musical typing (Ctrl+K) on a Drums track, A is the kick, S the
+  snare, and the pads show their keys. Pads pressed on screen are recorded and captured as well, louder
+  near the top.
 - **Damaged WAV files import**: a recording cut off by a crash in another program could crash Label,
   and one with a wrong length in it became a clip hours long. The song now gets a repaired copy, on
   pads and in the sampler too; the file itself isn't changed.
