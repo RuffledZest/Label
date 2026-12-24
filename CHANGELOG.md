@@ -157,6 +157,8 @@
   starts in time.
 - **Gate, De-esser and Saturation**: three new effects in + Effect, with automation, presets and
   A/B like the others.
+- **Audio load** in the status bar: how much of its time Label needs to make the sound, and how many
+  gaps there were since you pressed play. Click it for the buffer size.
 - **Export in mono**, and choose how long the file goes on after the last clip (from nothing to 20
   seconds). The Export window starts with the choices of your last export.
 - **Title, artist and album in exported files** (WAV, FLAC and MP3), for music players to show.

@@ -42,5 +42,15 @@ check("the device button still opens it on the Audio tab",
   (await app.evaluate(`document.querySelector('dialog[open] [role=tab][aria-selected=true]')?.textContent ?? null`)) === "Audio");
 await app.evaluate(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Done')?.click()`);
 
+// Beside it, the audio load (transport/EngineLoad): a share of the engine's time, once a second.
+await sleep(1500);
+const load = await app.evaluate(`(() => { const b = document.querySelector('.status-load'); return b && { text: b.querySelector('.status-load-text').textContent, state: b.dataset.state, wide: b.scrollWidth <= b.clientWidth }; })()`);
+check("the audio load shows a percentage", /^\d{1,3}%$/.test(load?.text ?? "") && load.wide, JSON.stringify(load));
+await app.evaluate(`document.querySelector('.status-load').click()`);
+await sleep(800);
+check("clicking it opens Settings on the Audio tab",
+  (await app.evaluate(`document.querySelector('dialog[open] [role=tab][aria-selected=true]')?.textContent ?? null`)) === "Audio");
+await app.evaluate(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Done')?.click()`);
+
 await app.send({ type: "project.new", discardChanges: true });
 app.close();
