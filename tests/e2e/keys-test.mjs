@@ -231,7 +231,7 @@ for (let i = 0; i < sectionAt; i++) await key("ArrowDown", "ArrowDown", 40);
 await key("Enter", "Enter", 13);
 await waitFor(() => app.evaluate(`!!document.querySelector(".guide-dialog[open]")`));
 await sleep(300);
-const section = await app.evaluate(`(() => { const text = document.querySelector(".guide-text"), h = document.getElementById("guide-freeze-a-track"); return h && Math.round(h.getBoundingClientRect().top - text.getBoundingClientRect().top); })()`);
+const section = await app.evaluate(`(() => { const text = document.querySelector(".guide-text"), h = document.getElementById("guide-freeze-a-track"); return h && Math.round(h.getBoundingClientRect().top - text.getBoundingClientRect().top) + 0; })()`); // + 0: a -0 would come back as nothing
 check("Enter opens the guide at that section", section !== null && section >= 0 && section < 120, String(section));
 await shot(app, "keys-finder-guide-open");
 await key("Escape", "Escape", 27);
