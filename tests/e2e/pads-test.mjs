@@ -28,7 +28,7 @@ const key = async (k, code, vk) => {
 };
 const one = (s) => `document.querySelector(${JSON.stringify(s)})`;
 const pad = (note) => one(`.drum-pad[data-note="${note}"]`);
-const slider = (name) => `[...document.querySelectorAll(".pad-row")].find((r) => r.firstElementChild.textContent === ${JSON.stringify(name)})?.querySelector("input")`;
+const dial = (setting) => one(`.pad-knobs [data-setting="${setting}"] .knob-dial`);
 
 fs.rmSync(scratch, { recursive: true, force: true });
 fs.mkdirSync(scratch, { recursive: true });
@@ -64,6 +64,7 @@ check("every pad is in sight, and the card has no sideways scroll", await app.ev
   const body = ${pad(36)}.closest(".effect-card-body"), r = body.getBoundingClientRect();
   return body.scrollWidth <= body.clientWidth && [...body.querySelectorAll(".drum-pad")].every((p) => p.getBoundingClientRect().bottom <= r.bottom);
 })()`));
+check("…nor anything below its edge", await app.evaluate(`(() => { const b = ${pad(36)}.closest(".effect-card-body"); return b.scrollHeight <= b.clientHeight; })()`));
 await click(pad(38));
 check("pressing a pad chooses it", await waitFor(() => app.evaluate(`${pad(38)}.getAttribute("aria-pressed") === "true" && ${one(".pad-name")}.value === "Snare"`)));
 await key("ArrowRight", "ArrowRight", 39);
@@ -94,7 +95,7 @@ check("dropped, it is the pad's, by its name", await waitFor(async () => (await 
 await shot(app, "drum-pads");
 
 // ---- Another kit ------------------------------------------------------------------------------------
-const kitList = one(".drum-kit-choice select"), before = await padOf(38);
+const kitList = one(".drum-kit-all select"), before = await padOf(38);
 check("the card names the kit", await waitFor(() => app.evaluate(`${kitList}?.selectedOptions[0].textContent === "Standard Kit"`)));
 await app.evaluate(`(() => { const s = ${kitList}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "boom"); s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
 check("choosing Boom Kit changes it", await waitFor(async () => (await kit()).kit.id === "boom"), JSON.stringify((await kit()).kit));
@@ -106,14 +107,26 @@ check("…in one undo step", (await kit()).kit.id === "" && JSON.stringify(await
 check("a kit that isn't there is refused", !(await app.send({ type: "plugin.setKit", id: (await kit()).id, kit: "nothing" })).ok);
 
 // ---- Its settings ----------------------------------------------------------------------------------
-const level = await box(slider("Level"));
-const y = level.top + level.height / 2;
-await mouse("mousePressed", level.left + level.width * 0.8, y);
-for (const at of [0.7, 0.6, 0.5]) await mouse("mouseMoved", level.left + level.width * at, y);
-await mouse("mouseReleased", level.left + level.width * 0.5, y);
-check("the Level slider turns the pad down", await waitFor(async () => (await padOf(38)).gain < -10), `${(await padOf(38)).gain}`);
+const turn = async (js, up) => {
+  const b = await box(js), x = b.left + b.width / 2, y = b.top + b.height / 2;
+  await mouse("mousePressed", x, y);
+  for (const part of [0.3, 0.6, 1]) await mouse("mouseMoved", x, y - up * part);
+  await mouse("mouseReleased", x, y - up);
+};
+await turn(dial("level"), -40);
+check("the Level knob turns the pad down", await waitFor(async () => (await padOf(38)).gain < -10), `${(await padOf(38)).gain}`);
 await app.send({ type: "edit.undo" });
 check("…in one undo step", await waitFor(async () => (await padOf(38)).gain === 0 && (await padOf(38)).own), JSON.stringify(await padOf(38)));
+await turn(dial("tune"), 24); // 160 pixels are its whole range, 48 semitones
+check("the Tune knob goes in whole semitones", await waitFor(async () => (await padOf(38)).tune === 7), `${(await padOf(38)).tune}`);
+await app.evaluate(`${dial("tune")}.querySelector("input").focus()`);
+await key("ArrowUp", "ArrowUp", 38);
+check("…one at a time with the arrow keys", await waitFor(async () => (await padOf(38)).tune === 8), `${(await padOf(38)).tune}`);
+await app.send({ type: "plugin.setPad", id, note: 38, tune: 0 });
+await turn(one('.drum-kit-all [data-param="level"] .knob-dial'), -20);
+const wholeLevel = async () => (await kit()).params.find((p) => p.id === "level").value;
+check("the whole kit has a Level of its own", await waitFor(async () => (await wholeLevel()) < -5), `${await wholeLevel()}`);
+await app.send({ type: "edit.undo" });
 
 // A drag of Level, then the arrow keys on Pan: two undo steps.
 await app.send({ type: "plugin.setPad", id, note: 38, gain: -10, gesture: "start" });

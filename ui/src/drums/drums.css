@@ -1,24 +1,16 @@
-/* The drum sampler's pads and the chosen one's controls: side by side where there's room. */
+/* The drum sampler: the whole kit's settings, its pads and the chosen pad's, side by side where
+   there's room. */
 
 .drum-kit {
   container-type: inline-size;
-  margin-bottom: 0.75rem;
 }
 
-.drum-kit-choice {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-  color: var(--text-muted);
-  font-size: 0.75rem;
+.effect-card:not([data-folded="true"]):has(.drum-kit) {
+  width: 46.5rem;
 }
 
-.drum-kit-title {
-  margin: 0 0 0.25rem;
-  color: var(--text-muted);
-  font-size: 0.6875rem;
-  font-weight: 600;
+.dialog:has(.drum-kit) {
+  width: min(48rem, calc(100vw - 2rem));
 }
 
 .drum-kit-columns {
@@ -26,12 +18,38 @@
   gap: 0.75rem;
 }
 
-.effect-card:not([data-folded="true"]):has(.drum-kit) {
-  width: 38rem;
-}
+.drum-kit-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--text);
+  font-size: 0.75rem;
 
-.dialog:has(.drum-kit) {
-  width: min(40rem, calc(100vw - 2rem));
+  > h3 {
+    margin: 0;
+    color: var(--text-muted);
+    font: inherit;
+    font-weight: 600;
+    line-height: 24px;
+  }
+
+  > select {
+    min-width: 0;
+  }
+
+  > .own-effect {
+    margin: 0;
+  }
+
+  .own-knobs {
+    flex-wrap: nowrap;
+  }
+
+  .own-knob {
+    width: 3.5rem;
+  }
 }
 
 .drum-pads {
@@ -120,7 +138,7 @@
 }
 
 .pad-head button,
-.drum-kit-choice select,
+.drum-kit-all select,
 .pad-row select {
   height: 24px;
   padding: 0 0.5rem;
@@ -168,7 +186,7 @@
 }
 
 .pad-head button:focus-visible,
-.drum-kit-choice select:focus-visible,
+.drum-kit-all select:focus-visible,
 .pad-row select:focus-visible,
 .pad-name:focus-visible {
   outline: 2px solid var(--accent);
@@ -177,22 +195,10 @@
 
 .pad-row {
   display: grid;
-  grid-template-columns: 5rem minmax(0, 1fr) 3.5rem;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.5rem;
   min-height: 20px;
-}
-
-.pad-row input {
-  --slider-colour: var(--accent);
-  width: 100%;
-}
-
-.pad-value {
-  color: var(--text-muted);
-  font-size: 0.6875rem;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .pad-held {
@@ -206,9 +212,32 @@
   accent-color: var(--accent);
 }
 
-@container (min-width: 30rem) {
+.pad-knobs {
+  display: flex;
+  gap: 2px;
+}
+
+:is(.pad-knobs, .drum-kit-all) .knob-dial {
+  width: 32px;
+  height: 32px;
+}
+
+/* Side by side: the whole kit's settings are a column before the pads. */
+@container (min-width: 42rem) {
   .drum-kit-columns {
-    grid-template-columns: minmax(0, 11fr) minmax(0, 10fr);
+    grid-template-columns: 8rem minmax(0, 1fr) 17.25rem;
     align-items: start;
+  }
+
+  .drum-kit-all {
+    align-content: start;
+    height: 100%;
+    padding-right: 0.75rem;
+    border-right: 1px solid var(--border);
+  }
+
+  .drum-kit-all h3,
+  .drum-kit-all select {
+    flex: 1 0 100%;
   }
 }

@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
-import type { Gesture, PluginParam, PluginState, SynthSound } from "../bridge/protocol";
+import type { PluginParam, PluginState, SynthSound } from "../bridge/protocol";
 import { Knob } from "../components/Knob";
 import { t } from "../i18n/i18n";
 import { useMidiControl } from "../mixer/midiControl";
 import { fromSlider, toSlider } from "../mixer/skew";
-import { dragged, envelopePath, type EnvelopeParams, handles, HEIGHT, type Stage, WIDTH } from "./envelope";
+import { Envelope, type Set } from "./EnvelopeShape";
+import type { EnvelopeParams } from "./envelope";
 import { DELAYS, FILTERS, MODES, POLY, SQUARE, WAVES } from "./choices";
 import { cents, decibels, hertz, milliseconds, noteHertz, panned, percent, seconds, semitones, share, signedShare } from "./format";
 import "./synth.css";
-
-export type Set = (param: PluginParam, value: number, gesture: Gesture) => void;
 
 /** The built-in synth: its oscillators, filter, envelopes and effects, each with its own knobs. */
 export function SynthPanel({ plugin, synth, onNotice }: { plugin: PluginState; synth: SynthSound; onNotice: (m: string) => void }) {
@@ -189,49 +188,5 @@ function Effect({ id, name, on, onToggle, extra, children }: { id: string; name:
       </div>
       <div className="synth-knobs">{children}</div>
     </div>
-  );
-}
-
-/** An envelope's shape, with a handle on each stage: attack, decay and release sideways, sustain up
-    and down. Its knobs have the same values, for the keyboard and exact numbers. */
-function Envelope({ label, params, off, onSet }: { label: string; params: EnvelopeParams; off?: boolean; onSet: Set }) {
-  const drag = useRef<{ stage: Stage; pointer: number; x: number; y: number; from: number; value: number } | null>(null);
-  const path = envelopePath(params);
-
-  const move = (e: React.PointerEvent<SVGSVGElement>) => {
-    const d = drag.current;
-    if (d?.pointer !== e.pointerId) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    d.value = dragged(params[d.stage], d.stage, d.from, ((e.clientX - d.x) * WIDTH) / box.width, ((e.clientY - d.y) * HEIGHT) / box.height);
-    onSet(params[d.stage], d.value, "update");
-  };
-  const finish = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (d?.pointer !== e.pointerId) return;
-    drag.current = null;
-    onSet(params[d.stage], d.value, "end");
-  };
-
-  return (
-    <svg className="synth-envelope" data-off={off || undefined} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={label}
-      onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}>
-      <path className="synth-envelope-fill" d={`${path}L0 ${HEIGHT - 5}Z`} />
-      <path className="synth-envelope-line" d={path} />
-      {handles(params).map(({ stage, at }) => (
-        <g key={stage} className="synth-handle" data-stage={stage}
-          onPointerDown={(e) => {
-            if (e.button !== 0) return;
-            e.preventDefault();
-            e.currentTarget.ownerSVGElement!.setPointerCapture(e.pointerId);
-            const from = params[stage].value;
-            drag.current = { stage, pointer: e.pointerId, x: e.clientX, y: e.clientY, from, value: from };
-            onSet(params[stage], from, "start");
-          }}>
-          <title>{t({ attack: "Attack", decay: "Decay", sustain: "Sustain", release: "Release" }[stage])}</title>
-          <circle className="synth-handle-area" cx={at.x} cy={at.y} r="9" />
-          <circle className="synth-handle-dot" cx={at.x} cy={at.y} r="3" />
-        </g>
-      ))}
-    </svg>
   );
 }

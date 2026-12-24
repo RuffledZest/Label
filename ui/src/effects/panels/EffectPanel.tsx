@@ -7,6 +7,7 @@ import { useMidiControl } from "../../mixer/midiControl";
 import { compressedDb, type Compression, EQ, eqFreq, eqGain, eqPath, eqX, eqY, FILTER, filterPath, filterY, LEVELS, levelPath, levelX, levelY, ownCompressedDb } from "./curves";
 import { DELAY_NOTES, EQ_BANDS, FILTER_KINDS, type KnobSpec, KNOBS, REDUCES } from "./knobs";
 import { db, hz, plain, ratios, toDb } from "./scales";
+import { Envelope } from "../../synth/EnvelopeShape";
 import { ReductionMeter } from "./ReductionMeter";
 import "./panels.css";
 
@@ -43,6 +44,10 @@ export function EffectPanel({ plugin }: { plugin: PluginState }) {
   return (
     <div className="own-effect" data-bypassed={!plugin.enabled} data-effect-type={plugin.type}>
       {(plugin.type === "compressor" || plugin.type === "labelCompressor") && <Levels params={params} own={plugin.type === "labelCompressor"} onSet={set} />}
+      {plugin.type === "labelSampler" && (
+        <Envelope label={t("Volume envelope")} width={372} onSet={(param, value, gesture) => set([{ param: param.id, value }], gesture)}
+          params={{ attack: params.get("attack")!, decay: params.get("decay")!, sustain: params.get("sustain")!, release: params.get("release")! }} />
+      )}
       {plugin.type === "labelFilter" && <FilterCurve params={params} onSet={set} onChoose={choose} />}
       {plugin.type === "labelDelay" && (
         <div className="own-row">

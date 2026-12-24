@@ -182,6 +182,8 @@
 - **Effect presets and A/B compare**: a bar at the top of an effect's editor saves and loads
   presets for any effect, built-in or VST3/CLAP, and A/B switches between two versions of its
   settings. For a plugin with its own window, the ⋯ menu opens the bar.
+- **Knobs for the drum pads and the sampler**, with an envelope to drag on the sampler; the whole kit's
+  settings are in sight beside its pads.
 - **A new compressor** that works in decibels, with a knee, parallel mix and a low cut for what it
   listens to. It, the limiter, the gate and the de-esser show how far they turn the sound down as
   the song plays. Songs with the old compressor sound as before.

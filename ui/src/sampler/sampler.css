@@ -9,12 +9,12 @@
 
 /* In the effects panel, which is wide and low: the envelope beside the waveform, all in sight. */
 .effect-card:not([data-folded="true"]):has(.sampler) {
-  width: 46rem;
+  width: 48rem;
 }
 
 .effect-card-body:has(.sampler) {
   display: grid;
-  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  grid-template-columns: minmax(0, 1fr) 23.5rem;
   align-content: start;
   align-items: start;
   column-gap: 1.25rem;

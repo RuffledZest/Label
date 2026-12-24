@@ -1,7 +1,12 @@
 /* Label's own effects (EffectPanel): knobs, and a drawing of what the EQ and the compressor do.
    In the track's colour where there is one. */
-.own-effect {
+.own-effect,
+.pad-knobs {
   --own-colour: var(--track-colour, var(--accent));
+  --synth-colour: var(--own-colour);
+}
+
+.own-effect {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -267,6 +272,13 @@
   }
 }
 
+/* ── The sampler ─────────────────────────────────────── */
+
+.own-effect .synth-envelope {
+  background: var(--surface-0);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
 /* ── The compressor ──────────────────────────────────── */
 
 .levels-curve {
@@ -334,7 +346,7 @@
 
 /* ── Where it is ─────────────────────────────────────── */
 
-.effect-card.effect-card:has(.own-effect) {
+.effect-card.effect-card:has(.own-effect):not(:has(.drum-kit, .sampler)) {
   width: 21rem;
 }
 
@@ -354,11 +366,11 @@
   width: 25.5rem;
 }
 
-.effect-card[data-folded="true"].effect-card:has(.own-effect) {
+.effect-card[data-folded="true"].effect-card.effect-card:has(.own-effect) {
   width: 28px;
 }
 
-.dialog.dialog:has(.own-effect) {
+.dialog.dialog:has(.own-effect):not(:has(.drum-kit)) {
   width: min(27rem, calc(100vw - 2rem));
 }
 
