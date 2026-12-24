@@ -87,6 +87,7 @@ target_sources(LabelTests PRIVATE
     unit/UndoHistoryTests.cpp
     unit/VoiceTermsTests.cpp
     unit/ScoreImportTests.cpp
+    unit/DawProjectTests.cpp
     unit/MidiInputTests.cpp
     unit/MidiCaptureTests.cpp
     unit/LiveToneTests.cpp

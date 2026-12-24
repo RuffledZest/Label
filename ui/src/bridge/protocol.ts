@@ -93,6 +93,8 @@ export type Command =
   /** The song's notes (instrument and vocal tracks, lyrics, tempo map) as a MIDI file; `path`
       skips the save dialog (tests). */
   | { type: "project.exportMidi"; path?: string }
+  /** The song as a DAWproject file for other DAWs; `path` skips the save dialog (tests). */
+  | { type: "project.exportDawProject"; path?: string }
   /** A note on Label's MIDI input (musical typing): velocity 0..1, 0 lets go. Armed instrument
       tracks play it and record it, as from a MIDI keyboard. */
   | { type: "midi.note"; note: number; velocity: number }
@@ -1120,6 +1122,8 @@ export type Replies = {
   "midi.devices": MidiDevices;
   "midi.setDeviceEnabled": MidiDevices;
   "project.exportMidi": { path?: string; cancelled?: boolean };
+  /** `leftOut`: what the song has that the file can't carry. */
+  "project.exportDawProject": { path?: string; cancelled?: boolean; leftOut?: DawProjectLeftOut[] };
   "midi.settings": MidiSettings;
   "editing.settings": EditingSettings;
   "editing.set": EditingSettings;
@@ -1301,3 +1305,6 @@ export type AiToolResult = { ok: boolean; error?: string; needsConfirmation?: bo
 /** Live loudness of what Label plays. measured: false while the device has too many outputs open
     to measure them (32 or more: choosing an output pair in Audio settings opens two). */
 export type Loudness = { measured?: boolean; momentary: number | null; shortTerm: number | null; integrated: number | null; truePeak: number | null };
+
+/** What a DAWproject file can't carry (engine/daw/DawProject.h). */
+export type DawProjectLeftOut = "plugins" | "voices" | "pitch" | "trim" | "missing";
