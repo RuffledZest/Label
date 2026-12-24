@@ -26,6 +26,8 @@ export const timeline: Readonly<Record<string, string>> = {
   "Slice to Drum Pads": "ドラムパッドにスライス",
   "Melody to Instrument Track": "メロディを音源トラックに変換",
   "Melody to Vocal Track": "メロディをボーカルトラックに変換",
+  "Beat to Drum Track": "ビートをドラムトラックに変換",
+  "Listening for the drums in {name}…": "{name}のドラムを聴き取っています…",
   "Listening for the melody in {name}…": "{name}のメロディを聴き取っています…",
   "1 note from {name} is on a new track. The clip is muted.": "{name}のノート1個を新しいトラックに置きました。クリップはミュートされています。",
   "{count} notes from {name} are on a new track. The clip is muted.": "{name}のノート{count}個を新しいトラックに置きました。クリップはミュートされています。",

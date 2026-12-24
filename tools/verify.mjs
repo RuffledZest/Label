@@ -104,7 +104,7 @@ const map = [
   [/engine\/daw\/(Sends|Effects|Sidechain)|engine\/dsp\/(Dynamics|Modulation)|ui\/src\/(mixer|effects)/, ["mixer-test", "sends-test", "effects-panel-test"]],
   [/engine\/daw\/Instruments|engine\/dsp/, ["sounds-test", "m2-beat-test"]],
   [/engine\/daw\/Instruments|engine\/daw\/DrumFiles|engine\/dsp\/Drum|ui\/src\/drums/, ["drums-test", "pads-test", "steps-test"]],
-  [/engine\/daw\/(Melody|ClipContent|AudioPitch)/, ["melody-test", "slice-test"]],
+  [/engine\/daw\/(Melody|DrumHits|ClipContent|AudioPitch)/, ["melody-test", "slice-test"]],
   [/engine\/daw\/(Slices|Transients)|engine\/dsp\/DrumPads|ui\/src\/arrange\/ClipAudioTools/, ["slice-test", "pads-test"]],
   [/ui\/src\/(components\/(useFit|MoreMenu)|styles\.css|mixer\/mixer\.css|pianoroll\/pianoroll\.css)/, ["layout-test", "ux-test"]],
   [/ui\/src\/drums\/PadPart/, ["slice-test", "pads-test", "sampler-test"]],

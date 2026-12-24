@@ -127,6 +127,8 @@ export const engine: Readonly<Record<string, string>> = {
   "The clip was removed before its notes were found.": "ノートが見つかる前にクリップが取り除かれました。",
   "Couldn't add the track.": "トラックを追加できませんでした。",
   "The clip was removed before it was sliced.": "スライスする前にクリップが取り除かれました。",
+  "Label heard no hits in {name}.": "{name}からドラムのヒットを聴き取れませんでした。",
+  "The clip changed while Label listened to it. Try again.": "聴き取り中にクリップが変更されました。もう一度お試しください。",
   "Label heard no melody in {name}. It hears one note at a time: a voice, a flute or a bass, not chords or drums.": "{name}からメロディを聴き取れませんでした。聴き取れるのは歌声、フルート、ベースなどの単音で、和音やドラムは対象外です。",
   "{name} can't be turned into notes: its file is missing or can't be read.": "{name}をノートに変換できません。ファイルが見つからないか、読み込めません。",
   "{name} has no hits to slice it at.": "{name}にはスライスできるアタックがありません。",
