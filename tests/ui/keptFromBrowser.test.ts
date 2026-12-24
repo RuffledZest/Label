@@ -103,3 +103,51 @@ test("a command the user puts on any of these keys gets it", () => {
     assert.equal(resolve(chord, keys), "save", `${name(key, mods)} (${chord}) doesn't run Save`);
   }
 });
+
+// The rest of what the window switches off: page zoom by Ctrl+wheel, the browser's context menu
+// outside text fields, and a file dropped outside a drop zone opening in place of the app.
+const fire = (type: string, extra: Record<string, unknown> = {}, alreadyPrevented = false) => {
+  const e = { defaultPrevented: alreadyPrevented, preventDefault() { this.defaultPrevented = true; }, ...extra };
+  (listeners.get(type) ?? []).forEach((fn) => fn(e));
+  return e;
+};
+const target = (inTextField: boolean) => ({ closest: (sel: string) => (inTextField && sel === "input, textarea" ? {} : null) });
+
+test("Ctrl+wheel doesn't zoom the page; a plain wheel scrolls", () => {
+  assert.equal(fire("wheel", { ctrlKey: true }).defaultPrevented, true);
+  assert.equal(fire("wheel", { ctrlKey: false }).defaultPrevented, false);
+});
+
+test("the browser's context menu shows only in text fields", () => {
+  assert.equal(fire("contextmenu", { target: target(false) }).defaultPrevented, true);
+  assert.equal(fire("contextmenu", { target: target(true) }).defaultPrevented, false);
+});
+
+test("a file dragged or dropped outside a drop zone is refused", () => {
+  for (const type of ["dragover", "drop"]) {
+    const dataTransfer = { dropEffect: "copy" };
+    const e = fire(type, { dataTransfer });
+    assert.equal(e.defaultPrevented, true, type);
+    assert.equal(dataTransfer.dropEffect, "none", type);
+    assert.equal(fire(type).defaultPrevented, true, `${type} with no dataTransfer`);
+  }
+});
+
+test("a drop zone that handled the drag keeps its drop effect", () => {
+  for (const type of ["dragover", "drop"]) {
+    const dataTransfer = { dropEffect: "copy" };
+    fire(type, { dataTransfer }, true);
+    assert.equal(dataTransfer.dropEffect, "copy", type);
+  }
+});
+
+test("its cleanup removes every listener it added", () => {
+  // Mount a second time (React runs the cleanup when the app unmounts), then unmount that one.
+  const types = ["keydown", "wheel", "contextmenu", "dragover", "drop"];
+  const count = () => types.map((t) => listeners.get(t)?.length ?? 0);
+  const before = count();
+  useDesktopBehaviour();
+  assert.deepEqual(count(), before.map((n) => n + 1));
+  cleanups.pop()!();
+  assert.deepEqual(count(), before);
+});
