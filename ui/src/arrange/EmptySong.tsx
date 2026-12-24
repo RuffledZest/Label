@@ -85,7 +85,7 @@ export function EmptySong({ presets, onImport, onOpen, onOpenRecent, onTemplate,
         <div>
           <h3>{t("Or bring something in")}</h3>
           <div className="empty-song-chips">
-            <button type="button" className="chip" onClick={onImport} title={t("Audio files, MIDI files, UTAU songs (UST) or OpenUtau songs (USTX). Or drop them on the timeline.")}>
+            <button type="button" className="chip" onClick={onImport} title={t("Audio files, MIDI files, UTAU songs (UST), OpenUtau songs (USTX) or songs from other DAWs (DAWproject). Or drop them on the timeline.")}>
               {t("Import a file…")} <kbd>Ctrl+I</kbd>
             </button>
             <button type="button" className="chip" onClick={onOpen}>
