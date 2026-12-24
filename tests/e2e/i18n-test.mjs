@@ -109,7 +109,7 @@ try {
     return press(found("[role=menu] [role^=menuitem]", item));
   };
   for (const [menu, item, title, name] of [["ファイル", "書き出し…", "書き出し", "export"], ["ファイル", "プラグイン…", "プラグイン", "plugins"], ["ファイル", "テンプレートから", "テンプレートから新規作成", "templates"],
-    ["ファイル", "テンプレートとして", "テンプレートとして保存", "save-template"], ["編集", "操作の履歴…", "操作の履歴", "history"], ["ファイル", "Labelについて", "Label", "about"]]) {
+    ["ファイル", "テンプレートとして", "テンプレートとして保存", "save-template"], ["編集", "操作の履歴…", "操作の履歴", "history"], ["ヘルプ", "Labelについて", "Label", "about"]]) {
     await fromMenu(menu, item);
     const opened = await waitFor(async () => (await heading())?.startsWith(title));
     await sleep(200);

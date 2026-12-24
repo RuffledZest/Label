@@ -85,10 +85,6 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
             { separator: true },
             { label: t("Audio Settings…"), shortcut: key("audioSettings"), onSelect: actions.audioSettings },
             { label: t("Plugins…"), onSelect: actions.plugins },
-            { separator: true },
-            { label: t("Find a Command…"), shortcut: key("findCommand"), onSelect: actions.findCommand },
-            { label: t("Keyboard Shortcuts…"), shortcut: key("shortcuts"), onSelect: actions.shortcuts },
-            { label: t("About Label"), onSelect: actions.about },
           ]}
         />
         <Menu
@@ -114,6 +110,19 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
             { label: t("Musical Typing"), shortcut: key("musicalTyping"), onSelect: actions.musicalTyping },
             { label: t("Capture MIDI"), shortcut: key("captureMidi"), onSelect: actions.captureMidi },
             { label: t("MIDI Panic (All Notes Off)"), onSelect: actions.midiPanic },
+          ]}
+        />
+        <Menu
+          label={t("Help")}
+          buttonClassName="menu-button help-button"
+          buttonContent={<span className="bar-label">{t("Help")}</span>}
+          items={[
+            { label: t("User Guide"), onSelect: actions.guide },
+            { label: t("Find a Command…"), shortcut: key("findCommand"), onSelect: actions.findCommand },
+            { label: t("Keyboard Shortcuts…"), shortcut: key("shortcuts"), onSelect: actions.shortcuts },
+            { separator: true },
+            { label: t("Report a Problem…"), onSelect: actions.reportProblem },
+            { label: t("About Label"), onSelect: actions.about },
           ]}
         />
       </nav>

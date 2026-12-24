@@ -102,6 +102,8 @@
   louder and quieter. On a drum's row: fill every 2, 4 or 8 steps, move the row a step, or clear it.
 - **Zooming the piano roll stays where you point**: Ctrl+scroll keeps the beat under the pointer in
   place. Recording from the top now restarts the loudness reading, as playing from the top does.
+- **The user guide inside Label** (Help → User Guide), with a search. The new Help menu also has the
+  shortcuts, Find a Command and a way to report a problem.
 - **Correct the pitch of a recording**: Edit Pitch… in an audio clip's menu finds the notes sung
   or played in it and shows them over a keyboard, with the pitch line. Drag a note to move it to
   another semitone (Alt: freely), double-click it to tune it, or Tune All to a key's scale by

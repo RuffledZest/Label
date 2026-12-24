@@ -9,7 +9,8 @@ find_program(LABEL_NPM NAMES npm.cmd npm REQUIRED)
 
 file(GLOB_RECURSE label_ui_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*"
-    "${CMAKE_CURRENT_SOURCE_DIR}/public/*")
+    "${CMAKE_CURRENT_SOURCE_DIR}/public/*"
+    "${CMAKE_SOURCE_DIR}/docs/guide/*.md") # the guide in the Help menu
 
 set(label_ui_zip "${CMAKE_CURRENT_BINARY_DIR}/ui.zip")
 set(label_ui_dist "${CMAKE_CURRENT_BINARY_DIR}/dist")

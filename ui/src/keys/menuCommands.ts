@@ -1,6 +1,6 @@
 import type { Actions } from "../state/actions";
 
-/** What the File and Edit menus have that isn't a keyboard command: the command finder lists these too
+/** What the File, Edit and Help menus have that isn't a keyboard command: the command finder lists these too
     (tests/ui/commandSearch.test.ts checks that no menu entry is missing from it). */
 export const MENU_COMMANDS = [
   { action: "newFromTemplate", label: "New from Template…" },
@@ -12,5 +12,7 @@ export const MENU_COMMANDS = [
   { action: "credits", label: "Song Credits…" },
   { action: "plugins", label: "Plugins…" },
   { action: "midiPanic", label: "MIDI Panic (All Notes Off)" },
+  { action: "guide", label: "User Guide" },
+  { action: "reportProblem", label: "Report a Problem…" },
   { action: "about", label: "About Label" },
 ] as const satisfies readonly { action: keyof Actions; label: string }[];

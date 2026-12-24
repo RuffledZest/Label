@@ -5,7 +5,7 @@ import "./help.css";
 
 export type AppIdentity = { name: string; version: string; repository: string };
 
-/** File → About: the version, the licence, what Label sends where (nothing, by itself), and links to
+/** Help → About: the version, the licence, what Label sends where (nothing, by itself), and links to
     the project's pages. The engine opens only the project's own pages (engine/bridge/Links.h). */
 export function AboutDialog({ app, onClose, onNotice }: { app: AppIdentity | null; onClose: () => void; onNotice: (message: string) => void }) {
   const open = (path: string) => {
