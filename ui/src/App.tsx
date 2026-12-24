@@ -45,6 +45,7 @@ import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal
 import { TempoOffer } from "./arrange/TempoOffer";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { SongNotesDialog } from "./songnotes/SongNotesDialog";
+import { GuideDialog } from "./help/GuideDialog";
 import { VersionsDialog } from "./history/VersionsDialog";
 import { songVoices } from "./vocal/voices";
 import { visibleTracks } from "./arrange/trackOrder";
@@ -99,9 +100,14 @@ export function App() {
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [songNotesOpen, setSongNotesOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const openCredits = useCallback(() => setCreditsOpen(true), []);
   const openNotes = useCallback(() => setSongNotesOpen(true), []);
   const openVersions = useCallback(() => setVersionsOpen(true), []);
+  const openGuide = useCallback(() => setGuideOpen(true), []);
+  const reportProblem = () => {
+    if (identity?.repository) void send({ type: "app.openLink", url: `${identity.repository}/issues/new` }).then(report);
+  };
   /** Musical typing (Ctrl+K): the computer's keys play the current (or armed) instrument tracks. */
   const [musicalTyping, setMusicalTyping] = useState(false);
   const toggleMusicalTyping = useCallback(() => setMusicalTyping((m) => !m), []);
@@ -143,7 +149,7 @@ export function App() {
     setSettingsTab("midi");
     setSettingsOpen(true);
   }, []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openFinder, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, openNotes, openVersions, toggleMusicalTyping });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openFinder, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, openNotes, openVersions, openGuide, reportProblem, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -431,6 +437,7 @@ export function App() {
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} range={project?.range ?? null} sections={project?.markers.length ?? 0} tracks={project?.tracks ?? []} />}
 
       {termsPath && <VoiceTermsDialog path={termsPath} onClose={closeTerms} onNotice={setNotice} />}
+      {guideOpen && <GuideDialog app={identity} onClose={() => setGuideOpen(false)} onNotice={setNotice} />}
       {versionsOpen && (
         <VersionsDialog
           untitled={project.untitled}

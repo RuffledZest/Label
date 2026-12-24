@@ -35,6 +35,8 @@ type Deps = {
   openCredits: () => void;
   openNotes: () => void;
   openVersions: () => void;
+  openGuide: () => void;
+  reportProblem: () => void;
   toggleMusicalTyping: () => void;
 };
 
@@ -90,6 +92,8 @@ export function useActions(deps: Deps) {
       credits: () => d().openCredits(),
       songNotes: () => d().openNotes(),
       versions: () => d().openVersions(),
+      guide: () => d().openGuide(),
+      reportProblem: () => d().reportProblem(),
       exportMidi: async () => {
         const reply = await send({ type: "project.exportMidi" });
         if (reply.ok && reply.path) d().report({ ok: true, warnings: [`Saved ${reply.path}`] });

@@ -10,7 +10,7 @@
 
 /* When the window is too narrow for everything, the bar gives things up in steps, never the
    edge of a button (useFit sets data-fit to the first step at which it all fits): closer
-   together, then Import and Save as icons, then Mixer and Assistant too, then without what the
+   together, then Import and Save as icons and Help as a question mark, then Mixer and Assistant too, then without what the
    menus and the mixer also have (undo, redo, Import, the master meter). */
 .transport-bar:not([data-fit="0"]) {
   gap: 0.5rem;
@@ -25,6 +25,26 @@
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.transport-bar:is([data-fit="2"], [data-fit="3"], [data-fit="4"]) .menus .menu-button {
+  padding: 0 0.5rem;
+}
+
+.transport-bar:is([data-fit="2"], [data-fit="3"], [data-fit="4"]) .help-button {
+  position: relative;
+
+  &::before {
+    content: "?" / "";
+  }
+
+  .bar-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .transport-bar:is([data-fit="2"], [data-fit="3"], [data-fit="4"]) .collapses,
@@ -51,6 +71,14 @@
 
 .transport-bar[data-fit="4"] :is(.in-menu, .master-meter, .tempo-tap) {
   display: none;
+}
+
+.transport-bar[data-fit="4"] {
+  gap: 0.375rem;
+
+  .menus .menu-button {
+    padding: 0 0.375rem;
+  }
 }
 
 .transport-bar[data-fit="4"] .position {

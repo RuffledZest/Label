@@ -104,11 +104,11 @@ check("so does the status bar's All shortcuts", (await dialogTitle()) === "Keybo
 await key("Escape", "Escape", 27);
 await waitFor(async () => (await dialogTitle()) === null);
 
-// ---- About (File menu): the version, and only the project's own pages open -------------------------
+// ---- About (Help menu): the version, and only the project's own pages open -------------------------
 const info = await app.send({ type: "app.info" });
-await click(await rect(`[...document.querySelectorAll(".menus button")].find((b) => b.textContent === "File")`));
+await click(await rect(`[...document.querySelectorAll(".menus button")].find((b) => b.textContent === "Help")`));
 await click(await rect(`[...document.querySelectorAll("[role^=menuitem]")].find((e) => e.textContent.startsWith("About"))`));
-check("File → About shows the name and version", (await dialogTitle()) === `${info.name} ${info.version}`, `${await dialogTitle()}`);
+check("Help → About shows the name and version", (await dialogTitle()) === `${info.name} ${info.version}`, `${await dialogTitle()}`);
 check("…with links to the project's pages", (await app.evaluate(`document.querySelectorAll("dialog[open] .about-link").length`)) === 4);
 await key("Escape", "Escape", 27);
 await waitFor(async () => (await dialogTitle()) === null);
