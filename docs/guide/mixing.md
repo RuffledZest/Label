@@ -36,6 +36,10 @@ Add an effect with **+ Effect** on a strip, and click an effect to open its edit
 
 Loading a preset, switching A/B, moving and copying are each one undo step.
 
+Label's own effects come with presets for common jobs, below yours in the menu: an even vocal, punchy
+drums, a hall on a bus (only the reverb, for a send), dub echoes. The arpeggiator's **Repeat the notes**
+plays a held drum pad or chord again and again in time.
+
 The built-in effects in **+ Effect** are EQ, Compressor, Limiter, Reverb, Delay, Chorus, Phaser,
 Gate, De-esser, Saturation, Filter and Pitch Shift.
 

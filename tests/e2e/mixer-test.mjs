@@ -107,6 +107,21 @@ try {
   await app.send({ type: "plugin.compare", id: eq.id });
   check("…and A is still there to switch to", (await side()) === "A" && Math.abs((await eqValue()) - a) < 1e-4, `${await side()} ${await eqValue()} vs ${a}`);
 
+  // One that comes with Label: listed after the user's own, one undo step, and the rest at its default.
+  await setEq(range.min + (range.max - range.min) * 0.2);
+  await click(await box(`document.querySelector("dialog[open] .preset-pick")`));
+  await shot(app, "mixer-presets");
+  await click(await box(`[...document.querySelectorAll("[role=menuitem]")].find((e) => e.textContent === "Telephone")`));
+  const eqNow = async () => Object.fromEntries((await state()).tracks.flatMap((t) => t.plugins).find((p) => p.id === eq.id).params.map((p) => [p.id, p.value]));
+  for (let i = 0; i < 20 && Math.abs((await eqNow())["Mid gain 1"] - 6) > 0.01; i++) await sleep(100);
+  const phone = await eqNow();
+  check("a built-in preset sets its values, and the rest go to their defaults", Math.abs(phone["Mid gain 1"] - 6) < 0.01 && Math.abs(phone["Low-pass gain"] + 20) < 0.01 && phone["Mid gain 2"] === 0, JSON.stringify(phone));
+  check("…in one undo step", (await state()).undoName === "Load Preset Telephone", (await state()).undoName);
+  await app.send({ type: "edit.undo" });
+  check("…which puts the settings back", Math.abs((await eqNow())["Mid gain 1"] - 6) > 0.01);
+  const wrong = await app.send({ type: "plugin.loadPreset", id: eq.id, name: "Punchy drums", builtIn: true });
+  check("another effect's preset is refused", wrong.ok === false, JSON.stringify(wrong));
+
   // Deleting it, from the same menu: chosen and confirmed, and Escape on the way closes only that.
   const presetsNow = async () => (await app.send({ type: "plugin.presets", id: eq.id })).presets;
   const openDelete = async () => {

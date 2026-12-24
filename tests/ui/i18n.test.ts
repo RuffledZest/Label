@@ -33,6 +33,9 @@ const lists = { ja };
 /** The headings of Label's instrument library: { "id", "Name", "Group" } in the engine's list. */
 const instrumentGroups = [...readFileSync(new URL("../../engine/daw/Instruments.cpp", import.meta.url), "utf8").matchAll(/\{ "[\w-]+", "[^"]+", "([^"]+)" \}/g)].map((m) => m[1]);
 assert.ok(instrumentGroups.includes("Keys") && instrumentGroups.length >= 20, "the engine's list of instruments wasn't found");
+/** The presets that come with Label's effects: { "Name", { { parameter, value }… } }. */
+const builtInPresets = [...readFileSync(new URL("../../engine/daw/BuiltInPresets.cpp", import.meta.url), "utf8").matchAll(/^ {16}\{ "([^"]+)", \{ \{/gm)].map((m) => m[1]);
+assert.ok(builtInPresets.includes("Punchy drums") && builtInPresets.length >= 50, "the engine's list of presets wasn't found");
 /** Texts that reach t() from a list or a variable, so the source has no t("…") to find them by. */
 const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...keyCommands.flatMap((c) => [c.group, c.label]), "No key",
@@ -44,7 +47,7 @@ const fromLists = new Set([...TRACK_COLOURS.map((c) => c.name),
   ...Object.values(KNOBS).flatMap((k) => k.map((s) => s.name)), ...EQ_BANDS.map((b) => b.name), ...DELAY_NOTES, ...FILTER_KINDS, "Frequency", "Gain", "Q",
   ...arp.ORDERS.map((o) => o.name), ...arp.RATES,
   ...synth.WAVES.map((w) => w.name), ...synth.FILTERS, ...synth.DELAYS.map((d) => d.name), ...synth.MODES.flatMap((m) => [m.name, m.what]),
-  ...instrumentGroups,
+  ...instrumentGroups, ...builtInPresets,
   // The engine's own templates (engine/daw/Templates.cpp) and the automation modes.
   "Demo song", "A short finished piece made with Label's own sounds, to play and take apart",
   "Song", "A vocal with keys, bass and a pad", "Vocal only", "One vocal track", "Instrumental", "Keys, bass, lead and pad",

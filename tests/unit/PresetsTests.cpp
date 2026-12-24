@@ -1,6 +1,7 @@
 // Effect presets (mixing step 2b, daw/Presets): save, list, load and apply an effect's settings;
 // what a preset leaves out (this copy's id, bypass, window, automation); defaults for the rest.
 #include "TestHelpers.h"
+#include "daw/BuiltInPresets.h"
 #include "daw/Effects.h"
 #include "daw/Instruments.h"
 #include "daw/Presets.h"
@@ -128,5 +129,108 @@ TEST_CASE ("presets: settings from one synth sound make another the same, plain 
                 if (const auto byDefault = param->getDefaultValue(); byDefault && (float) got[property] == doctest::Approx (*byDefault))
                     isParameterAtDefault = true;
             CHECK (isParameterAtDefault);
+        }
+}
+
+TEST_CASE ("built-in presets: every effect has some, each naming real parameters with values in range")
+{
+    auto song = Project::createUntitled (engine());
+
+    for (const auto& type : effects::list())
+    {
+        CAPTURE (type.id);
+        auto plugin = effects::create (song->getEdit(), type.id);
+        REQUIRE (plugin != nullptr);
+        const auto& list = presets::builtInsFor (*plugin);
+
+        if (juce::String (type.id) == "pitch") // one knob
+        {
+            CHECK (list.empty());
+            continue;
+        }
+
+        CHECK (list.size() >= 3);
+        juce::StringArray names;
+
+        for (const auto& preset : list)
+        {
+            CAPTURE (preset.name);
+            CHECK (names.addIfNotAlreadyThere (preset.name));
+
+            for (const auto& [id, value] : preset.values)
+            {
+                CAPTURE (id);
+                auto param = plugin->getAutomatableParameterByID (id);
+                REQUIRE (param != nullptr);
+                CHECK (value >= param->getValueRange().getStart());
+                CHECK (value <= param->getValueRange().getEnd());
+            }
+
+            // Every parameter has a value, given or its default, so nothing of the last sound is left.
+            CHECK ((int) presets::builtInValues (*plugin, preset.name).size() == plugin->getAutomatableParameters().size());
+        }
+
+        CHECK (presets::builtInValues (*plugin, "No such preset").empty());
+    }
+
+    auto synth = instruments::create (song->getEdit(), "keys");
+    CHECK (presets::builtInsFor (*synth).empty());
+}
+
+TEST_CASE ("built-in presets: picking one doesn't make a sound jump in level")
+{
+    // Noise with a slow swell, as loud as a normal track, through each preset meant for a whole sound.
+    TempFolder temp;
+    juce::AudioBuffer<float> sound (2, 48000 * 4);
+    juce::Random random (7);
+    float smooth = 0;
+    for (int i = 0; i < sound.getNumSamples(); ++i)
+    {
+        smooth += 0.15f * (random.nextFloat() * 2.0f - 1.0f - smooth);
+        const auto x = smooth * (0.7f + 0.3f * std::sin ((float) i * 0.0004f));
+        sound.setSample (0, i, x);
+        sound.setSample (1, i, x);
+    }
+    const auto file = temp.dir.getChildFile ("Noise.wav");
+    {
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream (file.createOutputStream());
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (24));
+        REQUIRE (writer != nullptr);
+        REQUIRE (writer->writeFromAudioSampleBuffer (sound, 0, sound.getNumSamples()));
+    }
+
+    int renders = 0;
+    const auto levelWith = [&] (const juce::String& effect, const juce::String& preset)
+    {
+        auto song = Project::createUntitled (engine());
+        juce::StringArray errors;
+        REQUIRE (song->importAudio ({ file }, nullptr, {}, errors).size() == 1);
+        auto* track = te::getAudioTracks (song->getEdit())[0];
+        if (effect.isNotEmpty())
+        {
+            auto plugin = effects::create (song->getEdit(), effect);
+            for (const auto& [id, value] : presets::builtInValues (*plugin, preset))
+                CHECK (effects::setParameter (*plugin, id, value));
+            instruments::appendUserPlugin (*track, plugin);
+        }
+        const auto out = temp.dir.getChildFile ("out " + juce::String (++renders) + ".wav");
+        REQUIRE (te::Renderer::renderToFile (song->getEdit(), out, false));
+        const auto audio = readAudio (out);
+        return juce::Decibels::gainToDecibels (audio.getRMSLevel (0, 24000, 48000 * 3));
+    };
+
+    const auto dry = levelWith ({}, {});
+    auto song = Project::createUntitled (engine());
+
+    for (const juce::String effect : { "eq", "compressor", "limiter", "reverb", "delay", "chorus", "phaser", "gate", "deesser", "saturation" })
+        for (const auto& name : presets::builtInNames (*effects::create (song->getEdit(), effect)))
+        {
+            const auto change = levelWith (effect, name) - dry;
+            CAPTURE (effect);
+            CAPTURE (name);
+
+            if (name != "Duck under its key") // quiet until it has a key
+                CHECK (std::abs (change) < 4.0f);
         }
 }

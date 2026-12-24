@@ -5,6 +5,7 @@
 #include "ai/Tools.h"
 #include "isolation/IsolatedPlugin.h"
 #include "daw/Instruments.h"
+#include "daw/BuiltInPresets.h"
 #include "daw/Presets.h"
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
@@ -3575,9 +3576,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
 
         // Presets (mixing step 2b): { id } lists them; savePreset { id, name, overwrite? };
-        // loadPreset { id, name } (one undo step); deletePreset { id, name }.
+        // loadPreset { id, name, builtIn? } (one undo step; builtIn: Label's own, daw/BuiltInPresets);
+        // deletePreset { id, name }.
         if (type == "plugin.presets")
-            return reply (ok ({ { "presets", juce::var (presets::list (*plugin)) } }));
+            return reply (ok ({ { "presets", juce::var (presets::list (*plugin)) }, { "builtIn", juce::var (presets::builtInNames (*plugin)) } }));
 
         if (type == "plugin.savePreset")
         {
@@ -3593,6 +3595,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "plugin.loadPreset")
         {
+            // One that comes with Label: its values, set as several knobs turned at once.
+            if ((bool) c["builtIn"])
+            {
+                juce::Array<juce::var> values;
+                for (const auto& [param, value] : presets::builtInValues (*plugin, c["name"].toString()))
+                    values.add (object ({ { "param", param }, { "value", value } }));
+
+                if (values.isEmpty())
+                    return reply (fail ("There's no preset named " + c["name"].toString() + " for " + name + "."));
+
+                return reply (setParameters (*plugin, object ({ { "values", values } }), "Load Preset " + c["name"].toString()));
+            }
+
             const auto settings = presets::load (*plugin, c["name"].toString());
 
             if (! settings.isValid())

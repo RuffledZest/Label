@@ -9,6 +9,7 @@ import { Menu } from "../components/Menu";
     switching are one undo step each. */
 export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice: (m: string) => void }) {
   const [names, setNames] = useState<string[]>([]);
+  const [builtIn, setBuiltIn] = useState<string[]>([]);
   const [saving, setSaving] = useState<string | null>(null); // the name being typed, or null
   const [deleting, setDeleting] = useState<string | null>(null); // the preset chosen to delete, or null
   const [replace, setReplace] = useState(false); // that name exists: ask before replacing it
@@ -16,7 +17,12 @@ export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice:
   const wasSaving = useRef(false);
   const wasDeleting = useRef(false);
 
-  const refresh = () => send({ type: "plugin.presets", id: plugin.id }).then((r) => r.ok && setNames(r.presets));
+  const refresh = () => send({ type: "plugin.presets", id: plugin.id }).then((r) => {
+    if (!r.ok) return;
+    setNames(r.presets);
+    setBuiltIn(r.builtIn);
+  });
+  const load = (name: string, own: boolean) => void send({ type: "plugin.loadPreset", id: plugin.id, name, builtIn: own || undefined }).then((r) => !r.ok && onNotice(r.error));
   useEffect(() => {
     refresh();
   }, [plugin.id]);
@@ -100,14 +106,13 @@ export function PresetBar({ plugin, onNotice }: { plugin: PluginState; onNotice:
             buttonClassName="preset-pick"
             buttonContent={t("Presets ▾")}
             items={
-              names.length
+              names.length + builtIn.length
                 ? [
-                    ...names.map((n) => ({
-                      label: n,
-                      onSelect: () => void send({ type: "plugin.loadPreset", id: plugin.id, name: n }).then((r) => !r.ok && onNotice(r.error)),
-                    })),
-                    { separator: true as const },
-                    { label: t("Delete a Preset…"), onSelect: () => setDeleting(names[0]) },
+                    // The user's own first: they're the ones looked for by name.
+                    ...names.map((n) => ({ label: n, onSelect: () => load(n, false) })),
+                    ...(names.length && builtIn.length ? [{ separator: true as const }] : []),
+                    ...builtIn.map((n) => ({ label: t(n), onSelect: () => load(n, true) })),
+                    ...(names.length ? [{ separator: true as const }, { label: t("Delete a Preset…"), onSelect: () => setDeleting(names[0]) }] : []),
                   ]
                 : [{ label: t("No presets yet"), disabled: true, onSelect: () => {} }]
             }
