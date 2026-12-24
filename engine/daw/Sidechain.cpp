@@ -1,5 +1,6 @@
 #include "daw/Sidechain.h"
 
+#include "daw/Folders.h"
 #include "daw/Outputs.h"
 #include "daw/Sends.h"
 #include "dsp/Compressor.h"
@@ -26,6 +27,9 @@ namespace
         // allowed there would make a loop once the track is taken out.
         if (auto* bus = sends::findBus (track.edit, outputs::savedBusOf (track)); bus != nullptr && bus != &track)
             to.addIfNotAlreadyThere (bus);
+        if (auto* folder = folders::folderOf (track))
+            if (auto* bus = sends::findBus (track.edit, outputs::savedBusOf (*folder)))
+                to.addIfNotAlreadyThere (bus);
 
         for (auto* other : te::getAudioTracks (track.edit))
             for (auto* p : other->pluginList)

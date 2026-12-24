@@ -35,8 +35,8 @@
   dB scale, sliders fill in the track's colour (from the middle for pan and tuning), and lists open
   in the same style as the menus.
 - **Play tracks into a bus**: the arrow at the bottom of a mixer strip sends the whole track to a bus
-  instead of the master, so all the drums can go through one compressor and one fader. A bus can
-  play into another. The assistant can set it too, and DAWproject files carry it both ways.
+  instead of the master, so all the drums can go through one compressor and one fader. A folder or
+  another bus can play into one too. The assistant can set it, and DAWproject files carry it both ways.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
 - **A demo song** to open from the start screen (or File → New from Template): a minute of music made
   with Label's own sounds, to play, look into and change.

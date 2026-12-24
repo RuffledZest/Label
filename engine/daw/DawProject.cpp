@@ -471,6 +471,8 @@ namespace
                     if (! folder->getColour().isTransparent())
                         xml->setAttribute ("color", colourOf (folder->getColour()));
                     auto* channel = newChannel (*xml, idOf ("channel", *folder), vca ? "vca" : "submix", vca ? juce::String() : destination);
+                    if (auto* into = outputs::busOf (*folder))
+                        channel->setAttribute ("destination", idOf ("channel", *into));
                     if (folder->isSolo (false))
                         channel->setAttribute ("solo", "true");
                     addMute (*channel, idOf ("mute", *folder), folder->isMuted (false));

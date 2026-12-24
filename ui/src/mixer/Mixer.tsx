@@ -278,7 +278,10 @@ function TrackStrip({
                 : t("The tracks in this folder play through its pan, fader, mute and solo")
             }
           >
-            {track.vca ? "VCA" : t("Folder")} · {folderSize === 1 ? t("1 track") : t("{count} tracks", { count: folderSize })}
+            <span>
+              {track.vca ? "VCA" : t("Folder")} · {folderSize === 1 ? t("1 track") : t("{count} tracks", { count: folderSize })}
+            </span>
+            {!track.vca && <Output track={track} buses={buses} onNotice={inserts.onNotice} />}
           </div>
         </>
       ) : (
@@ -572,7 +575,7 @@ function Sends({ track, buses, folder, onNotice }: { track: TrackState; buses: T
   );
 }
 
-/** Where a track or bus plays: the master, its folder or a bus. */
+/** Where a track, folder or bus plays: the master, its folder or a bus. */
 function Output({ track, buses, folder, onNotice }: { track: TrackState; buses: TrackState[]; folder?: string; onNotice: (m: string) => void }) {
   const report = (r: { ok: boolean; error?: string }) => !r.ok && r.error && onNotice(r.error);
   const output = buses.find((b) => b.id === track.outputId);

@@ -178,7 +178,7 @@ namespace
               arguments ({ { "track_id", text (trackId) }, { "bus_id", text ("An existing bus track's id (optional).") },
                            { "db", number ("The send level in dB, default -6.") } },
                          { "track_id" }) },
-            { "set_output", "Makes a track or bus play into a bus instead of the master, so several tracks can share the bus's effects and fader. Leave bus_id out for a new bus, or give \"master\" to go back. Returns the bus's id.",
+            { "set_output", "Makes a track, folder or bus play into a bus instead of the master, so several tracks can share the bus's effects and fader. Leave bus_id out for a new bus, or give \"master\" to go back. Returns the bus's id.",
               arguments ({ { "track_id", text (trackId) }, { "bus_id", text ("An existing bus track's id, or \"master\" (optional).") } }, { "track_id" }) },
             { "edit_notes",
               "Changes some notes of a clip without resending the rest: add new notes, change notes by their index (from get_notes: only the fields you give change; everything else about the note, its lyric and how it's sung included, stays), remove notes by index. Indexes are the clip's order before this call: read the clip again before another edit.",

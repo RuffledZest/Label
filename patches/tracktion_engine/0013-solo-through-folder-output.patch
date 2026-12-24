@@ -1,0 +1,56 @@
+diff --git a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+--- a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+@@ -455,6 +455,13 @@ bool AudioTrack::isSolo (bool includeIndirectSolo) const
+             if (p->isSolo (false))
+                 return true;
+ 
++        // The outermost submix folder can play into another track
++        for (auto p = getParentFolderTrack(); p != nullptr; p = p->getParentFolderTrack())
++            if (p->isSubmixFolder() && ! p->isPartOfSubmix())
++                if (auto submixOutput = p->getOutput())
++                    if (auto dest = submixOutput->getDestinationTrack(); dest != nullptr && dest->isSolo (true))
++                        return true;
++
+         if (! isPartOfSubmix())
+             if (auto dest = output->getDestinationTrack())
+                 return dest->isSolo (true);
+@@ -475,6 +482,13 @@ bool AudioTrack::isSoloIsolate (bool includeIndirectSolo) const
+             if (p->isSoloIsolate (false))
+                 return true;
+ 
++        // The outermost submix folder can play into another track
++        for (auto p = getParentFolderTrack(); p != nullptr; p = p->getParentFolderTrack())
++            if (p->isSubmixFolder() && ! p->isPartOfSubmix())
++                if (auto submixOutput = p->getOutput())
++                    if (auto dest = submixOutput->getDestinationTrack(); dest != nullptr && dest->isSoloIsolate (true))
++                        return true;
++
+         if (! isPartOfSubmix())
+             if (auto dest = output->getDestinationTrack())
+                 return dest->isSoloIsolate (true);
+diff --git a/modules/tracktion_engine/model/tracks/tracktion_FolderTrack.cpp b/modules/tracktion_engine/model/tracks/tracktion_FolderTrack.cpp
+--- a/modules/tracktion_engine/model/tracks/tracktion_FolderTrack.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_FolderTrack.cpp
+@@ -152,8 +152,8 @@ bool FolderTrack::isSolo (bool includeIndirectSolo) const
+ 
+         if (! isPartOfSubmix())
+             if (auto output = getOutput())
+-                if (auto dest = output->getDestinationTrack())
+-                    return dest->isSolo (true);
++                if (auto dest = output->getDestinationTrack(); dest != nullptr && dest->isSolo (true))
++                    return true;
+ 
+         // If any sub-tracks are soloed, this needs to be indirectly soloed
+         bool anySubTracksSolo = false;
+@@ -190,8 +190,8 @@ bool FolderTrack::isSoloIsolate (bool includeIndirectSolo) const
+ 
+         if (! isPartOfSubmix())
+             if (auto output = getOutput())
+-                if (auto dest = output->getDestinationTrack())
+-                    return dest->isSoloIsolate (true);
++                if (auto dest = output->getDestinationTrack(); dest != nullptr && dest->isSoloIsolate (true))
++                    return true;
+ 
+         // If any sub-tracks are solo isoloate, this needs to be indirectly solo isolate
+         bool anySubTracksSolo = false;
