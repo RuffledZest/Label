@@ -25,12 +25,11 @@ Arm more tracks to play and record them together. On a vocal track you hear a so
 notes as you play; the voice then sings the recorded notes on its default lyric until you add the
 words.
 
-- **Capture MIDI** (**Shift+R**): played something good without recording? It turns what you just
-  played into a MIDI clip, with the pedal and the wheels. **Over a clip** (below) says what happens
-  where there's a clip already.
+- **Capture MIDI** (**Shift+R**): played something good without recording? It turns the notes, pedal and wheels you just
+  played into a MIDI clip.
 - In **Audio Settings… → MIDI**:
-  - **Over a clip**: recording or capturing over a MIDI clip merges the new notes in (the default), or replaces
-    what was there.
+  - **Over a clip**: recording over a MIDI clip merges the new notes in (the default), or replaces
+    what was there. Capture MIDI does the same.
   - **Quantize** moves the start of each note you record or capture to the nearest grid step as it
     comes in (off by default).
   - **Selected track: Plays MIDI without arming** can be turned off, so that only armed tracks play
