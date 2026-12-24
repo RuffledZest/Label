@@ -237,6 +237,9 @@ private:
     juce::var checkVoice (const juce::File& folder, const juce::String& language, juce::File& voiceFolder);
     /** Loads a voicebank for a vocal track (one undo step). Replies { name } or the reason it isn't one. */
     juce::var setVoice (te::AudioTrack&, const juce::File& folder, bool rememberAsLast);
+    /** After a voice that was missing (its path as written) was chosen again at `folder`: finds the
+        song's others from that, in the same undo step, and adds how many to the reply ("also"). */
+    void followMovedVoices (const juce::String& missing, const juce::File& folder, const juce::String& language, juce::var& reply);
     /** A clip's own voice (one undo step), as setVoice. */
     juce::var setClipVoice (te::MidiClip&, const juce::File& folder, bool rememberAsLast);
     /** Asks the user for a voice folder, then `apply`s it (unless cancelled) and replies with its result. */

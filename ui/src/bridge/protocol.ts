@@ -1291,8 +1291,10 @@ export type Replies = {
   "clip.setLyrics": { assigned: number; unused: number; created: number };
   "track.setLyricLine": { assigned: number; held: number; created: number };
   "vocal.voices": { voices: KnownVoice[] };
-  "vocal.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean };
-  "clip.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean };
+  /** `also`: the voice was missing, and this many more tracks and clips were pointed at it or at
+   *  voices found beside it. */
+  "vocal.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean; also?: number };
+  "clip.setVoice": { name?: string; kind?: "utau" | "diffsinger"; cancelled?: boolean; also?: number };
   "vocal.setVocodersFolder": { folder?: string; cancelled?: boolean };
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };

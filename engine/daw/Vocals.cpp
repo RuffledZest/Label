@@ -1,5 +1,6 @@
 #include "daw/Vocals.h"
 #include "vocal/core/VocalScore.h"
+#include "daw/Freeze.h"
 #include "daw/Instruments.h"
 #include "vocal/english/Arpasing.h"
 #include "vocal/english/English.h"
@@ -231,6 +232,64 @@ juce::String sungVoicePathOf (const te::MidiClip& clip, const VocalPlugin& plugi
 juce::File folderOfVoicePath (const juce::String& path)
 {
     return juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
+}
+
+namespace
+{
+    // Paths as written, perhaps on another system: juce::File only knows this one's.
+    juce::String lastPart (const juce::String& path)   { return path.trimCharactersAtEnd ("/\\").fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false); }
+    juce::String restOf (const juce::String& path)     { return path.trimCharactersAtEnd ("/\\").dropLastCharacters (lastPart (path).length()); }
+
+    /** Every voice path of the song's vocal tracks and their clips, and how to change it. */
+    template <typename Visit>
+    void forEachVoicePath (te::Edit& edit, Visit&& visit)
+    {
+        for (auto* track : te::getAudioTracks (edit))
+            if (auto* plugin = pluginOf (*track); plugin != nullptr && ! freeze::isFrozen (*track))
+            {
+                visit (plugin->getVoicePath(), [plugin] (const juce::String& path, juce::UndoManager* um) { plugin->setVoicePath (path, um); });
+                for (auto* clip : midiClipsOf (*track))
+                    visit (voicePathOf (*clip), [clip] (const juce::String& path, juce::UndoManager* um) { setVoicePath (*clip, path, um); });
+            }
+    }
+
+    bool isMissing (const juce::String& path)
+    {
+        return path.isNotEmpty() && ! folderOfVoicePath (path).isDirectory();
+    }
+}
+
+MovedVoices movedWith (te::Edit& edit, const juce::String& missing, const juce::File& found)
+{
+    if (! isMissing (missing) || ! lastPart (missing).equalsIgnoreCase (found.getFileName()))
+        return {};
+
+    MovedVoices moved { { missing, found } };
+    forEachVoicePath (edit, [&] (const juce::String& path, const auto&)
+    {
+        const auto known = std::any_of (moved.begin(), moved.end(), [&] (const auto& m) { return m.first == path; });
+        if (known || ! isMissing (path) || restOf (path) != restOf (missing))
+            return;
+        if (const auto beside = found.getSiblingFile (lastPart (path)); beside.isDirectory())
+            moved.emplace_back (path, beside);
+    });
+    return moved;
+}
+
+int follow (te::Edit& edit, const MovedVoices& moved, juce::UndoManager* um)
+{
+    int changed = 0;
+    forEachVoicePath (edit, [&] (const juce::String& path, const auto& change)
+    {
+        for (const auto& [was, now] : moved)
+            if (path == was)
+            {
+                change (now.getFullPathName(), um);
+                ++changed;
+                break;
+            }
+    });
+    return changed;
 }
 
 NoteRef sourceOf (te::AudioTrack& track, int source)

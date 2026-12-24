@@ -102,6 +102,47 @@ namespace
     }
 }
 
+TEST_CASE ("voices that moved are found from one of them, and only when they are missing")
+{
+    TempFolder temp;
+    const auto old = temp.dir.getChildFile ("Old"), now = temp.dir.getChildFile ("New");
+    for (const auto* name : { "Teto", "Ritsu" })
+        REQUIRE (now.getChildFile (name).createDirectory());
+    const auto was = [&] (const juce::String& name) { return old.getChildFile (name).getFullPathName(); };
+
+    auto d = makeDuet (4.0);
+    auto& edit = d.song->getEdit();
+    d.vocal->setVoicePath (was ("Teto"), nullptr);
+    vocals::setVoicePath (*d.first, was ("Ritsu"), nullptr);
+    vocals::setVoicePath (*d.second, was ("Defoko"), nullptr); // not in the new folder
+
+    const auto moved = vocals::movedWith (edit, was ("Teto"), now.getChildFile ("Teto"));
+    REQUIRE (moved.size() == 2);
+    CHECK (moved[1].first == was ("Ritsu"));
+    CHECK (moved[1].second == now.getChildFile ("Ritsu"));
+
+    auto& um = edit.getUndoManager();
+    um.beginNewTransaction();
+    CHECK (vocals::follow (edit, moved, &um) == 2);
+    CHECK (d.vocal->getVoicePath() == now.getChildFile ("Teto").getFullPathName());
+    CHECK (vocals::voicePathOf (*d.first) == now.getChildFile ("Ritsu").getFullPathName());
+    CHECK (vocals::voicePathOf (*d.second) == was ("Defoko"));
+    um.undo();
+    CHECK (d.vocal->getVoicePath() == was ("Teto"));
+
+    // Another voice in its place is a choice for that track alone; so is changing one that's there.
+    CHECK (vocals::movedWith (edit, was ("Teto"), now.getChildFile ("Ritsu")).empty());
+    CHECK (vocals::movedWith (edit, now.getChildFile ("Teto").getFullPathName(), temp.dir.getChildFile ("Teto")).empty());
+    CHECK (vocals::movedWith (edit, {}, now.getChildFile ("Teto")).empty());
+
+    // A song from another system: its paths mean nothing here, but their ends do.
+    d.vocal->setVoicePath ("Q:\\Voices\\Teto", nullptr);
+    vocals::setVoicePath (*d.first, "Q:\\Voices\\Ritsu", nullptr);
+    vocals::setVoicePath (*d.second, "/home/me/voices/Ritsu", nullptr); // from elsewhere
+    CHECK (vocals::follow (edit, vocals::movedWith (edit, "Q:\\Voices\\Teto", now.getChildFile ("Teto")), nullptr) == 2);
+    CHECK (vocals::voicePathOf (*d.second) == "/home/me/voices/Ritsu");
+}
+
 TEST_CASE ("a clip with its own voice sings with it; the track's other clips keep the track's voice")
 {
     TempFolder temp;
