@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addTap, tapsPerMinute } from "../../ui/src/state/tapTempo.ts";
+import { addTap, tapsPerMinute } from "../../ui/src/state/taps.ts";
 import { recentEntries } from "../../ui/src/state/recentSongs.ts";
 
 const tapAll = (times: number[]) => times.reduce<number[]>(addTap, []);
