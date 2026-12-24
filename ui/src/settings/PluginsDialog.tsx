@@ -100,7 +100,9 @@ export function PluginsDialog({ plugins, onPluginsChanged, onClose }: {
               {skipped.map((p) => (
                 <li key={p.file} title={p.file}>
                   <span>{p.name}</span>
-                  {p.reason && <span className="plugins-vendor">{p.reason.startsWith(p.name) ? p.reason.slice(p.name.length).trim() : p.reason}</span>}
+                  <span className="plugins-vendor">
+                    {[p.reason.startsWith(p.name) ? p.reason.slice(p.name.length).trim() : p.reason, skippedFormat(p.file)].filter(Boolean).join(" · ")}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -120,6 +122,9 @@ export function PluginsDialog({ plugins, onPluginsChanged, onClose }: {
     </Dialog>
   );
 }
+
+/** A skipped plugin was never loaded: its file says which format it is (one plugin often comes in two). */
+const skippedFormat = (file: string) => (/\.vst3$/i.test(file) ? "VST3" : /\.clap$/i.test(file) ? "CLAP" : "");
 
 function PluginGroup({ title, plugins }: { title: string; plugins: KnownPlugin[] }) {
   if (plugins.length === 0) return null;

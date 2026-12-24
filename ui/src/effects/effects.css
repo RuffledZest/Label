@@ -245,3 +245,18 @@
     }
   }
 }
+
+/* In a narrow panel the hint would cover the cards it stands beside. */
+.effects-panel {
+  container: effects / inline-size;
+}
+
+@container effects (max-width: 52rem) {
+  .effects-add:has(> p) {
+    width: 7rem;
+  }
+
+  .effects-add > p {
+    display: none;
+  }
+}
