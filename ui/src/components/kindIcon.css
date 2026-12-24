@@ -1,0 +1,18 @@
+/* The kind of a track, by its name (track headers, mixer): in the track's colour, lightened so
+   it reads on the dark panel whatever that colour is. */
+.kind-icon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: color-mix(in oklab, var(--track-colour, var(--text-muted)) 75%, var(--text));
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Beside an icon, the name's focus outline stays off it. */
+.track-header .kind-icon + :is(.track-name, .track-rename) {
+  margin-left: -2px;
+  outline-offset: -1px;
+}

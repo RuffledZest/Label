@@ -247,10 +247,14 @@ await app.send({ type: "transport.play" });
 await sleep(1000);
 // Momentary loudness needs 0.4 s of sound, and a first run after a build can start playing late.
 for (let i = 0; i < 30 && !(await app.evaluate("window.__ticks.some((tk) => tk.loudness?.momentary != null)")); i++) await sleep(100);
+// The track's own meter in the track list: how far its cover is drawn back (1 = silent).
+const headerCover = () => app.evaluate(`(() => { const c = document.querySelector('.track-rows[data-track="${t.id}"] .channel-meter-cover'); return c ? new DOMMatrix(getComputedStyle(c).transform).d : null; })()`);
+const coverPlaying = await headerCover();
 await app.send({ type: "transport.stop" });
 const ticks = await app.evaluate("window.__ticks");
 const trackPeak = Math.max(-100, ...ticks.map((tk) => Math.max(...(tk.levels?.[t.id] ?? [-100]))));
 const lastTick = ticks.filter((tk) => tk.playing).slice(-1).map((tk) => JSON.stringify({ position: tk.position, master: tk.peakDb, levels: tk.levels }))[0] ?? "no playing tick";
+check("the track list's meter shows the level while playing", coverPlaying !== null && coverPlaying < 0.6, String(coverPlaying));
 check("per-track levels arrive while playing", trackPeak > -30, `${trackPeak.toFixed(1)} dB` + (trackPeak > -30 ? "" : `; last tick ${lastTick}`));
 // Loudness (mixing step 5): the ticks carry it and the master strip shows it.
 const loudTicks = ticks.filter((tk) => tk.loudness && tk.loudness.momentary !== null);

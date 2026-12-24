@@ -422,7 +422,7 @@
   align-content: center;
   gap: 6px;
   height: var(--track-height);
-  padding: 0 0.625rem 0 1rem;
+  padding: 0 1rem 0 1rem;
   border-bottom: 1px solid var(--border);
 }
 
@@ -502,6 +502,26 @@
 .arrange-headers[data-reordering="true"],
 .arrange-headers[data-reordering="true"] * {
   cursor: grabbing;
+}
+
+/* The track's level, down the header's right edge. */
+.track-header > .channel-meter {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  right: 4px;
+  gap: 1px;
+  height: auto;
+  min-height: 0;
+}
+
+.track-header .channel-meter-bar {
+  width: 3px;
+}
+
+/* Many are on screen at once, each tiny: a layer of its own costs more than it saves. */
+.track-header .channel-meter-cover {
+  will-change: auto;
 }
 
 .track-title {

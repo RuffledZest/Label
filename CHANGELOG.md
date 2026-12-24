@@ -298,6 +298,9 @@
   the notes land where you played them; played while stopped, they start at the playhead.
 - **Sustain pedal in musical typing**: hold Tab, as in Logic. **Edit → MIDI Panic** stops every
   note on every track at once (a note stuck after a plugin or keyboard went away).
+- **Levels in the track list**: every track, bus and folder has a meter beside its name, so it's plain
+  which ones make sound with the mixer closed. An icon says what each track is: audio, instrument,
+  drums, vocal or bus.
 - **A MIDI light** in the status bar blinks when a note comes in from a MIDI keyboard or musical
   typing, so it's plain whether Label hears your keyboard. Click it for the MIDI settings.
 - **Key to sound**: Audio Settings → MIDI → Measure times how long a key takes to sound through
