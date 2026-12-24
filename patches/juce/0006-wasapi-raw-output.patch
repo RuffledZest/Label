@@ -1,0 +1,74 @@
+diff --git a/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp b/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp
+index ff02aeff11..b2bd67f901 100644
+--- a/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp
++++ b/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp
+@@ -224,6 +224,7 @@ struct AudioClientProperties
+     UINT32                  cbSize;
+     BOOL                    bIsOffload;
+     AUDIO_STREAM_CATEGORY   eCategory;
++    int                     options; // AUDCLNT_STREAMOPTIONS (Windows 8.1 on)
+ };
+ 
+ JUCE_IUNKNOWNCLASS (IAudioClient, "1CB9AD4C-DBFA-4c32-B178-C2F568A703B2")
+@@ -422,6 +423,10 @@ struct WASAPIDeviceBaseDelegate
+     virtual void deviceSessionBecameActive (IMMDevice*) = 0;
+ };
+ 
++/** Ask Windows for a raw output stream in the shared modes: one that the computer's own audio
++    effects (Dolby, loudness, equalisers) don't process. Read when a device opens. */
++std::atomic<bool> wasapiRawOutput { false };
++
+ class WASAPIDeviceBase
+ {
+ public:
+@@ -479,7 +484,17 @@ public:
+         client = createClient();
+ 
+         if (client == nullptr || ! tryInitialisingWithBufferSize (bufferSizeSamples))
+-            return false;
++        {
++            if (! rawStream)
++                return false;
++
++            // A device without raw streams: open it the usual way.
++            rawStream = false;
++            client = createClient();
++
++            if (client == nullptr || ! tryInitialisingWithBufferSize (bufferSizeSamples))
++                return false;
++        }
+ 
+         delegate.deviceOpened (device);
+ 
+@@ -562,6 +577,7 @@ public:
+     Array<int> channelMaps;
+     UINT32 actualBufferSize = 0;
+     int bytesPerSample = 0, bytesPerFrame = 0;
++    bool rawStream = false;
+ 
+     virtual void updateFormat (bool isFloat) = 0;
+ 
+@@ -641,6 +657,15 @@ private:
+             logFailure (device->Activate (__uuidof (IAudioClient), CLSCTX_INPROC_SERVER,
+                                           nullptr, (void**) newClient.resetAndGetPointerAddress()));
+ 
++        if (rawStream && newClient != nullptr)
++        {
++            if (auto client2 = newClient.getInterface<IAudioClient2>())
++            {
++                const AudioClientProperties properties { sizeof (AudioClientProperties), FALSE, AudioCategory_Other, 1 /*AUDCLNT_STREAMOPTIONS_RAW*/ };
++                (void) check (client2->SetClientProperties (&properties));
++            }
++        }
++
+         return newClient;
+     }
+ 
+@@ -1086,6 +1111,7 @@ public:
+ 
+     bool open (double newSampleRate, const BigInteger& newChannels, int bufferSizeSamples)
+     {
++        rawStream = wasapiRawOutput && ! isExclusiveMode (deviceMode);
+         return openClient (newSampleRate, newChannels, bufferSizeSamples)
+                 && (numChannels == 0 || check (client->GetService (__uuidof (IAudioRenderClient),
+                                                                    (void**) renderClient.resetAndGetPointerAddress())));

@@ -1,4 +1,6 @@
 #include "daw/DawEngine.h"
+
+#include <atomic>
 #include "daw/AppFolders.h"
 #include "daw/AudioDevices.h"
 #include "daw/Effects.h"
@@ -8,6 +10,13 @@
 #include "daw/PropertyStorage.h"
 #include "daw/Recording.h"
 #include "isolation/IsolatedPlugin.h"
+
+#if JUCE_WINDOWS
+namespace juce::WasapiClasses
+{
+    extern std::atomic<bool> wasapiRawOutput; // patches/juce/0006
+}
+#endif
 
 namespace label
 {
@@ -84,6 +93,18 @@ namespace
         juce::ignoreUnused (typeName);
         return true;
        #endif
+    }
+
+    /** Whether the driver's output skips the computer's own audio effects; void where there's nothing to
+        choose (ASIO and Exclusive Mode always do; macOS and Linux have none in the way). */
+    juce::var rawOutputOf (const juce::String& driver)
+    {
+       #if JUCE_WINDOWS
+        if (driver.startsWith ("Windows Audio") && ! driver.contains ("Exclusive"))
+            return juce::WasapiClasses::wasapiRawOutput.load();
+       #endif
+        juce::ignoreUnused (driver);
+        return {};
     }
 
     /** ASIO and other drivers where one device is both input and output, and there is no
@@ -201,8 +222,18 @@ bool DawEngine::deviceIsRunning()
     return true;
 }
 
+/** Whether Label's output skips the computer's own audio effects, now and for the devices opened from
+    here on. Before the engine is made: it opens the output. */
+static std::unique_ptr<juce::PropertiesFile> withRawOutput (std::unique_ptr<juce::PropertiesFile> settings)
+{
+   #if JUCE_WINDOWS
+    juce::WasapiClasses::wasapiRawOutput = settings->getBoolValue ("rawOutput", true);
+   #endif
+    return settings;
+}
+
 DawEngine::DawEngine()
-    : settings (openSettings()),
+    : settings (withRawOutput (openSettings())),
       engine (std::make_unique<PropertyStorage>(), nullptr, std::make_unique<LabelEngineBehaviour>()),
       counter (std::make_unique<CallbackCounter>())
 {
@@ -546,6 +577,7 @@ juce::var DawEngine::describeDeviceOptions()
                          { "systemDefault", systemDefault },
                          { "inputs", inputs },
                          { "systemDefaultInput", systemDefaultInput },
+                         { "rawOutput", rawOutputOf (dm.getCurrentAudioDeviceType()) },
                          { "sampleRates", rates },
                          { "bufferSizes", buffers },
                          { "current", describeOutputDevice() } });
@@ -618,10 +650,22 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
     auto& dm = getDeviceManager();
     const auto previousDriver = dm.getCurrentAudioDeviceType();
     const auto previousSetup = dm.getAudioDeviceSetup();
+   #if JUCE_WINDOWS
+    const bool previousRaw = juce::WasapiClasses::wasapiRawOutput;
+   #endif
 
     // If a change leaves no working output, go back to what played before: never leave the user silent.
     const auto revert = [&] (const juce::String& message)
     {
+       #if JUCE_WINDOWS
+        if (juce::WasapiClasses::wasapiRawOutput != previousRaw)
+        {
+            juce::WasapiClasses::wasapiRawOutput = previousRaw;
+            settings->setValue ("rawOutput", previousRaw);
+            dm.closeAudioDevice();
+        }
+       #endif
+
         if (dm.getCurrentAudioDeviceType() != previousDriver)
             dm.setCurrentAudioDeviceType (previousDriver, true);
 
@@ -716,6 +760,15 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
     }
 
     fitToSoundServer (setup, dm.getCurrentAudioDeviceType());
+
+   #if JUCE_WINDOWS
+    if (change["rawOutput"].isBool() && (bool) change["rawOutput"] != previousRaw)
+    {
+        juce::WasapiClasses::wasapiRawOutput = ! previousRaw;
+        settings->setValue ("rawOutput", ! previousRaw);
+        dm.closeAudioDevice(); // the same setup again wouldn't open it anew
+    }
+   #endif
 
     if (const auto error = dm.setAudioDeviceSetup (setup, true); error.isNotEmpty() || dm.getCurrentAudioDevice() == nullptr)
         return revert (error.isNotEmpty() ? error : juce::String ("That output couldn't be opened, so Label kept the previous one."));

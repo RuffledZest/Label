@@ -121,4 +121,8 @@ export const settings: Readonly<Record<string, string>> = {
   "Size of everything": "表示サイズ",
   "The window is too small for {chosen}%: it's at {shown}% now, and grows with the window.":
     "ウィンドウが小さいため{chosen}%では表示できません。現在は{shown}%で、ウィンドウを広げると大きくなります。",
+  "Sound effects": "音響効果",
+  "Skip this computer's own (Dolby, loudness, equalisers)": "このコンピューターの効果を通さない（Dolby、ラウドネス、イコライザーなど）",
+  "You hear the song as it will export, a little sooner. It may sound quieter than other apps.": "書き出される音のまま、少し早く聞こえます。ほかのアプリより小さく聞こえることがあります。",
+  "The computer may boost and squash the song, so it can break up in loud parts and differ from its export.": "コンピューターが音を持ち上げて押しつぶすことがあり、大きな部分で音が割れたり、書き出した音と違って聞こえたりします。",
 };

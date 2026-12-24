@@ -164,6 +164,23 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
                     : text("Stays on this device even if {system} switches.", { system: text(system.owner) })}
               </p>
 
+              {typeof options.rawOutput === "boolean" && (
+                <>
+                  <label className="settings-row settings-check">
+                    <span>{text("Sound effects")}</span>
+                    <span>
+                      <input type="checkbox" checked={options.rawOutput} disabled={busy} onChange={(e) => apply({ rawOutput: e.target.checked })} />
+                      {text("Skip this computer's own (Dolby, loudness, equalisers)")}
+                    </span>
+                  </label>
+                  <p className="settings-note">
+                    {options.rawOutput
+                      ? text("You hear the song as it will export, a little sooner. It may sound quieter than other apps.")
+                      : text("The computer may boost and squash the song, so it can break up in loud parts and differ from its export.")}
+                  </p>
+                </>
+              )}
+
               {current && current.outputPairs.length > 1 && (
                 <>
                   <label className="settings-row">
