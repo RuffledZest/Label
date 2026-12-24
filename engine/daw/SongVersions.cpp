@@ -60,7 +60,16 @@ void keepCurrent (const juce::File& bundle, const juce::File& next)
         return;
 
     const auto folder = folderIn (bundle);
-    const auto target = folder.getChildFile (nameFor (current.getLastModificationTime()) + ".json");
+    // Some disks, and JUCE on Linux, know only the second a file was written in: the next saved in
+    // the same one goes just after it.
+    auto written = current.getLastModificationTime();
+    auto target = folder.getChildFile (nameFor (written) + ".json");
+    while (target.existsAsFile() && ! target.hasIdenticalContentTo (current))
+    {
+        written += juce::RelativeTime::milliseconds (1);
+        target = folder.getChildFile (nameFor (written) + ".json");
+    }
+
     if (! folder.createDirectory() || (! target.existsAsFile() && ! current.copyFileTo (target)))
     {
         logLine ("couldn't keep the version before this save in " + folder.getFullPathName());
