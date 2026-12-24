@@ -44,6 +44,7 @@ set(LABEL_ENGINE_SOURCES
     daw/PitchEdits.cpp
     daw/PitchRender.cpp
     daw/PluginLibrary.cpp
+    daw/BuiltInPresets.cpp
     daw/Presets.cpp
     daw/Project.cpp
     daw/StoredZip.cpp

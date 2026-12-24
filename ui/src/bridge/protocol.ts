@@ -376,7 +376,7 @@ export type Command =
   /** Presets (mixing step 2b): an effect's settings by name, in Label's own folder. */
   | { type: "plugin.presets"; id: Id }
   | { type: "plugin.savePreset"; id: Id; name: string; overwrite?: boolean }
-  | { type: "plugin.loadPreset"; id: Id; name: string }
+  | { type: "plugin.loadPreset"; id: Id; name: string; /** One that comes with Label. */ builtIn?: boolean }
   | { type: "plugin.deletePreset"; id: Id; name: string }
   /** A/B compare: the first switch makes B a copy of A, then each swaps them (one undo step each). */
   | { type: "plugin.compare"; id: Id }
@@ -1262,7 +1262,8 @@ export type Replies = {
   "send.add": { id: Id; busId: Id };
   "plugin.add": { id: Id };
   "plugin.move": { id: Id };
-  "plugin.presets": { presets: string[] };
+  /** builtIn: the ones that come with Label for its own effects, by their English names. */
+  "plugin.presets": { presets: string[]; builtIn: string[] };
   "plugin.loadPads": { cancelled?: boolean; warnings?: string[] };
   "plugin.loadSound": { cancelled?: boolean; warnings?: string[] };
   "plugin.compare": { compare: "A" | "B" };
