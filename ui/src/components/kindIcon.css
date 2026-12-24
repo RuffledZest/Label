@@ -10,3 +10,9 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* Beside an icon, the name's focus outline stays off it. */
+.track-header .kind-icon + :is(.track-name, .track-rename) {
+  margin-left: -2px;
+  outline-offset: -1px;
+}
