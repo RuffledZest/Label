@@ -172,6 +172,8 @@
 - **Songs keep the automation of plugins you don't have**: saving a song on a computer without one
   of its plugins used to drop that plugin's automation (its settings were kept). Now everything is
   there when the plugin is back. Opening such a song says what is missing, and so does the mixer.
+- **Delete a preset** you no longer want: the Presets menu on an effect or instrument has Delete a
+  Preset….
 - **Chorus and Phaser**: two new effects in + Effect, with automation, presets and A/B.
 - **Effect presets and A/B compare**: a bar at the top of an effect's editor saves and loads
   presets for any effect, built-in or VST3/CLAP, and A/B switches between two versions of its

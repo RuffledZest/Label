@@ -226,7 +226,7 @@
   gap: 6px;
 }
 
-.preset-name input {
+.preset-name :is(input, select) {
   flex: 1;
   min-width: 8rem;
 }
@@ -679,7 +679,7 @@
 /* The preset bar's and the sidechain key's controls look the same in the editor's dialog and on a
    card in the effects panel. */
 .preset-bar button:not([role]),
-.preset-bar input,
+.preset-bar :is(input, select),
 .effect-key select,
 .effect-card-own button {
   height: 24px;

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 // on export, per-track meters. Usage: node mixer-test.mjs (app running with the DevTools port)
 import fs from "node:fs";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
 const app = await connect();
@@ -105,6 +105,24 @@ try {
   check("undo of a switch puts B back, and says so", (await side()) === "B" && Math.abs((await eqValue()) - b) < 1e-4, `${await side()} ${await eqValue()}`);
   await app.send({ type: "plugin.compare", id: eq.id });
   check("…and A is still there to switch to", (await side()) === "A" && Math.abs((await eqValue()) - a) < 1e-4, `${await side()} ${await eqValue()} vs ${a}`);
+
+  // Deleting it, from the same menu: chosen and confirmed, and Escape on the way closes only that.
+  const presetsNow = async () => (await app.send({ type: "plugin.presets", id: eq.id })).presets;
+  const openDelete = async () => {
+    await click(await box(`document.querySelector("dialog[open] .preset-pick")`));
+    await click(await box(`[...document.querySelectorAll("[role=menuitem]")].find((e) => e.textContent === "Delete a Preset…")`));
+  };
+  await openDelete();
+  await key("Escape", "Escape", 27);
+  check("Escape in Delete a Preset keeps the preset and the editor", (await presetsNow()).includes(presetName) && (await app.evaluate(`document.activeElement?.className ?? ""`)).includes("preset-pick"), await app.evaluate(`document.activeElement?.className ?? ""`));
+  const others = (await presetsNow()).filter((n) => n !== presetName);
+  await openDelete();
+  await app.evaluate(`(() => { const s = document.querySelector("dialog[open] .preset-delete select");
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(presetName)}); s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await shot(app, "mixer-preset-delete");
+  await click(await box(`document.querySelector("dialog[open] .preset-delete button[type=submit]")`));
+  for (let i = 0; i < 20 && (await presetsNow()).includes(presetName); i++) await sleep(100);
+  check("Delete a Preset… deletes the one chosen, and no other", JSON.stringify(await presetsNow()) === JSON.stringify(others), JSON.stringify(await presetsNow()));
   await key("Escape", "Escape", 27);
 } finally {
   await app.send({ type: "plugin.deletePreset", id: eq.id, name: presetName });
