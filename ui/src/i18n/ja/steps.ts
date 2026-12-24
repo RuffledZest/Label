@@ -15,7 +15,7 @@ export const steps: Readonly<Record<string, string>> = {
   "Repeat Clip": "クリップを繰り返す", "Repeat Clips": "クリップを繰り返す", "Stop Repeating": "繰り返しをやめる", "Separate Repeats": "繰り返しを分ける", "Slip Clip": "クリップの中身を動かす", "Reverse Clip": "クリップを逆再生",
   "Stretch Clip": "クリップを伸縮", "Stretch Quality": "伸縮の音質", "Clip Gain": "クリップのゲイン", "Clip Pitch": "クリップのピッチ", "Clip Speed": "クリップの速度", "Clip Tempo": "クリップのテンポ", "Follow Tempo": "テンポに合わせる",
   "Play as Recorded": "録音どおりに再生", "Normalize": "ノーマライズ", "Fade": "フェード", "Add Warp Marker": "ワープマーカーを追加", "Move Warp Marker": "ワープマーカーを移動", "Remove Warp Marker": "ワープマーカーを取り除く",
-  "Remove Warp Markers": "ワープマーカーを取り除く", "Slice to Drum Pads": "ドラムパッドにスライス", "Edit Pitch": "ピッチを編集",
+  "Remove Warp Markers": "ワープマーカーを取り除く", "Slice to Drum Pads": "ドラムパッドにスライス", "Turn into Notes": "ノートに変換", "Edit Pitch": "ピッチを編集",
   // Notes, lyrics and voices
   "Edit Notes": "ノートを編集", "Add Note": "ノートを追加", "Add Chord": "和音を追加", "Move Note": "ノートを移動", "Move Notes": "ノートを移動", "Resize Note": "ノートの長さを変更", "Delete Note": "ノートを削除", "Delete Notes": "ノートを削除",
   "Cut Note": "ノートを切り取り", "Cut Notes": "ノートを切り取り", "Change Velocity": "ベロシティを変更", "Add Step": "ステップを追加", "Add Steps": "ステップを追加", "Remove Step": "ステップを取り除く", "Remove Steps": "ステップを取り除く",

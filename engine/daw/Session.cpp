@@ -29,6 +29,7 @@
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
+#include "daw/Melody.h"
 #include "daw/TrackCopy.h"
 #include "daw/TrackOrder.h"
 #include "daw/DemoSong.h"
@@ -628,7 +629,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
         "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.paste", "clip.cut",
-        "clip.delete", "clip.duplicate", "clip.setMuted", "clip.slice", "clip.join", "clip.loop", "clip.unloop",
+        "clip.delete", "clip.duplicate", "clip.setMuted", "clip.slice", "clip.toNotes", "clip.join", "clip.loop", "clip.unloop",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
         "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam", "plugin.setParams",
@@ -2990,26 +2991,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "track.add" && c["kind"].toString() == "vocal")
     {
         beginEdit ("Add Vocal Track");
-        const auto colour = project->nextTrackColour();
-        auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
-        auto plugin = vocals::create (edit);
-
-        if (track == nullptr || plugin == nullptr)
+        auto* track = newVocalTrack (te::TrackInsertPoint::getEndOfTracks (edit));
+        if (track == nullptr)
             return reply (fail ("Couldn't add a vocal track."));
-
-        int vocalTracks = 0;
-        for (auto* t : te::getAudioTracks (edit))
-            vocalTracks += vocals::isVocal (*t) ? 1 : 0;
-
-        instruments::setKind (*track, "vocal");
-        track->pluginList.insertPlugin (plugin, 0, nullptr);
-        track->setColour (colour);
-        track->setName ("Vocal " + juce::String (vocalTracks + 1));
-
-        // Start with the voicebank used last, if it's still there.
-        if (const juce::File last (daw.getSettings().getValue ("lastVoicebank")); juce::File::isAbsolutePath (last.getFullPathName()) && last.isDirectory())
-            if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()))
-                vocal->setVoiceFolder (last, &undo());
 
         return reply (ok ({ { "id", idOf (*track) } }));
     }
@@ -5034,7 +5018,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
             || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.detectTempo" || type == "clip.warp"
-            || type == "clip.transients" || type == "clip.slice" || type == "clip.pitch" || type == "clip.setPitchEdits" || type == "clip.pitchCompare")
+            || type == "clip.transients" || type == "clip.slice" || type == "clip.toNotes" || type == "clip.pitch" || type == "clip.setPitchEdits" || type == "clip.pitchCompare")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
@@ -5172,6 +5156,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
             if (type == "clip.slice")
                 return sliceToPads (*wave, reply);
+
+            if (type == "clip.toNotes")
+                return melodyToTrack (*wave, (bool) c["vocal"], reply);
 
             if (type == "clip.detectTempo")
             {
@@ -8051,6 +8038,83 @@ void Session::detectTempo (const juce::File& fileIn, std::function<void (std::op
             for (auto& callback : callbacks)
                 callback (bpm);
         });
+    });
+}
+
+te::AudioTrack* Session::newVocalTrack (te::TrackInsertPoint where)
+{
+    auto& edit = project->getEdit();
+    const auto colour = project->nextTrackColour();
+    auto track = edit.insertNewAudioTrack (where, nullptr);
+    auto plugin = vocals::create (edit);
+
+    if (track == nullptr || plugin == nullptr)
+        return nullptr;
+
+    int vocalTracks = 0;
+    for (auto* t : te::getAudioTracks (edit))
+        vocalTracks += vocals::isVocal (*t) ? 1 : 0;
+
+    instruments::setKind (*track, "vocal");
+    track->pluginList.insertPlugin (plugin, 0, nullptr);
+    track->setColour (colour);
+    track->setName ("Vocal " + juce::String (vocalTracks + 1));
+
+    // Start with the voicebank used last, if it's still there.
+    if (const juce::File last (daw.getSettings().getValue ("lastVoicebank")); juce::File::isAbsolutePath (last.getFullPathName()) && last.isDirectory())
+        if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()))
+            vocal->setVoiceFolder (last, &undo());
+
+    return track.get();
+}
+
+void Session::melodyToTrack (te::WaveAudioClip& clip, bool vocal, Reply reply)
+{
+    if (const auto problem = melody::problemWith (clip); problem.isNotEmpty())
+        return reply (fail (problem));
+
+    findPitch (pitchedits::originalOf (clip), [this, reply, vocal, song = songSerial, id = idOf (clip)] (const audiopitch::Analysis* found)
+    {
+        auto* wave = project != nullptr && songSerial == song ? dynamic_cast<te::WaveAudioClip*> (findClip (id)) : nullptr;
+        if (wave == nullptr)
+            return reply (fail ("The clip was removed before its notes were found."));
+        if (found == nullptr)
+            return reply (fail ("The clip's file can't be read."));
+
+        // The song may have changed while Label listened.
+        if (const auto problem = melody::problemWith (*wave); problem.isNotEmpty())
+            return reply (fail (problem));
+        if (auto* track = frozenTargetOf ("clip.toNotes", object ({ { "id", id } })))
+            return reply (fail (freeze::lockedMessage (*track)));
+        auto* from = wave->getTrack();
+        const auto notes = melody::onKeys (melody::heardIn (*wave, found->notes));
+        if (notes.empty() || from == nullptr)
+            return reply (fail ("Label heard no melody in " + wave->getName() + ". It hears one note at a time: a voice, a flute or a bass, not chords or drums."));
+
+        auto& edit = project->getEdit();
+        beginEdit ("Turn into Notes");
+        const te::TrackInsertPoint where (*from, false); // below the clip's track, in its folder
+        te::AudioTrack* track = nullptr;
+        if (vocal)
+            track = newVocalTrack (where);
+        else if (auto made = edit.insertNewAudioTrack (where, nullptr))
+        {
+            made->setColour (project->nextTrackColour());
+            made->setName (wave->getName());
+            instruments::setKind (*made, "instrument");
+            if (auto plugin = instruments::create (edit, "keys"))
+                instruments::appendUserPlugin (*made, plugin);
+            track = made.get();
+        }
+
+        auto* midi = track != nullptr ? melody::write (*wave, notes, *track) : nullptr;
+        if (midi == nullptr)
+        {
+            if (track != nullptr)
+                edit.deleteTrack (track);
+            return reply (fail ("Couldn't add the track."));
+        }
+        reply (ok ({ { "id", idOf (*midi) }, { "trackId", idOf (*track) }, { "notes", (int) notes.size() } }));
     });
 }
 

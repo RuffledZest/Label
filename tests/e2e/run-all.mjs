@@ -77,6 +77,7 @@ const shared = [
   "drums-test.mjs",
   "pads-test.mjs",
   "slice-test.mjs",
+  "melody-test.mjs",
   "steps-test.mjs",
   "sampler-test.mjs",
   "m3-song-test.mjs",
