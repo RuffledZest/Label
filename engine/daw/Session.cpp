@@ -44,6 +44,7 @@
 #include "daw/MidiInput.h"
 #include "daw/Templates.h"
 #include "daw/MidiTakes.h"
+#include "daw/MissingFiles.h"
 #include "daw/LatencyProbe.h"
 #include "vocal/core/LiveTone.h"
 #include "daw/MidiExport.h"
@@ -314,6 +315,8 @@ Session::~Session()
     daw.getEngine().getDeviceManager().removeChangeListener (this);
     if (auto* meter = midiActivityMeter.get())
         meter->removeClient (midiActivity);
+    stopLooking->store (true);                 // a search for files stops at the next one
+    lookThread.removeAllJobs (true, -1);
     importThread.removeAllJobs (false, 30000); // let a copy in progress finish (no half-copied files)
     stopDetecting->store (true);               // a tempo detection or search for hits stops at its next block
     tempoThread.removeAllJobs (true, -1);
@@ -2294,6 +2297,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // The song's notes as a MIDI file (daw/MidiExport.h), where the user picks; `path` skips the
     // dialog (tests).
+    if (type.startsWith ("project.") && missingFilesCommand (type, c, reply))
+        return;
+
     if (type == "project.exportMidi")
     {
         juce::String why;
@@ -5684,6 +5690,127 @@ void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrac
 
             if (wasEmpty)
                 offerTempoOf (clips.getFirst());
+        });
+    });
+}
+
+juce::var Session::describeMissing()
+{
+    juce::Array<juce::var> files;
+    for (const auto& m : missingfiles::find (project->getEdit()))
+        files.add (object ({ { "path", m.file.getFullPathName() }, { "name", m.file.getFileName() }, { "clips", juce::var (m.clips) } }));
+    return files;
+}
+
+bool Session::missingFilesCommand (const juce::String& type, const juce::var& c, Reply reply)
+{
+    if (type == "project.missingFiles")
+    {
+        reply (ok ({ { "files", describeMissing() } }));
+        return true;
+    }
+
+    // Looks in a folder (asked for without one) for all of them by name.
+    if (type == "project.findMissingFiles")
+    {
+        if (juce::File::isAbsolutePath (c["folder"].toString()))
+        {
+            lookForMissing (juce::File (c["folder"].toString()), std::move (reply));
+            return true;
+        }
+
+        chooser = std::make_unique<juce::FileChooser> ("Choose a folder to look in for the missing files", lastFolder());
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                              [this, reply] (const juce::FileChooser& fc)
+        {
+            const auto folder = fc.getResult();
+            if (folder == juce::File() || project == nullptr)
+                return reply (ok ({ { "cancelled", true } }));
+            lookForMissing (folder, reply);
+        });
+        return true;
+    }
+
+    // One of them, from a file the user points to (it may have another name now).
+    if (type == "project.replaceMissingFile")
+    {
+        const auto put = [this, path = c["path"].toString(), reply] (const juce::File& file)
+        {
+            if (project == nullptr)
+                return reply (fail ("The song was closed."));
+            for (const auto& m : missingfiles::find (project->getEdit()))
+                if (m.file.getFullPathName() == path)
+                {
+                    auto result = missingfiles::canReplace (m, file, daw.getEngine().getAudioFileFormatManager().readFormatManager);
+                    if (result.wasOk())
+                        result = missingfiles::putBack (m, file, project->getBundle());
+                    if (result.failed())
+                        return reply (fail (result.getErrorMessage()));
+                    noticeFilesComingAndGoing();
+                    return reply (ok ({ { "files", describeMissing() } }));
+                }
+            noticeFilesComingAndGoing();
+            reply (ok ({ { "files", describeMissing() } })); // it's back already
+        };
+
+        if (juce::File::isAbsolutePath (c["file"].toString()))
+        {
+            put (juce::File (c["file"].toString()));
+            return true;
+        }
+
+        const auto name = juce::File (c["path"].toString()).getFileName();
+        chooser = std::make_unique<juce::FileChooser> ("Where is " + name + "?", lastFolder(), "*" + juce::File (c["path"].toString()).getFileExtension());
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [put, reply] (const juce::FileChooser& fc)
+        {
+            if (fc.getResult() == juce::File())
+                return reply (ok ({ { "cancelled", true } }));
+            put (fc.getResult());
+        });
+        return true;
+    }
+
+    return false;
+}
+
+void Session::lookForMissing (const juce::File& folder, Reply reply)
+{
+    // Private copies: juce::File paths share their text between copies, and reading one as wide
+    // characters writes into it.
+    const auto privateCopy = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
+
+    auto wanted = missingfiles::find (project->getEdit());
+    for (auto& m : wanted)
+    {
+        m.file = privateCopy (m.file);
+        m.clips.clear();
+    }
+
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+    lookThread.addJob ([this, alive = alive, stop = stopLooking, folder = privateCopy (folder), bundle = privateCopy (project->getBundle()),
+                        wanted = std::move (wanted), &formats, reply, edit = &project->getEdit()]
+    {
+        const auto files = missingfiles::lookIn (folder, wanted, formats, *stop);
+        int found = 0;
+        juce::StringArray errors;
+        for (size_t i = 0; i < files.size() && ! *stop; ++i)
+            if (files[i] != juce::File())
+            {
+                if (const auto result = missingfiles::putBack (wanted[i], files[i], bundle); result.wasOk())
+                    ++found;
+                else
+                    errors.add (result.getErrorMessage());
+            }
+
+        juce::MessageManager::callAsync ([this, alive, found, errors, reply, edit]
+        {
+            if (! *alive)
+                return;
+            if (project == nullptr || &project->getEdit() != edit)
+                return reply (fail ("The song was closed."));
+            noticeFilesComingAndGoing();
+            reply (ok ({ { "found", found }, { "files", describeMissing() }, { "warnings", errors } }));
         });
     });
 }

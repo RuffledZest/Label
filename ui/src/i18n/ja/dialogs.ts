@@ -195,4 +195,15 @@ export const dialogs: Readonly<Record<string, string>> = {
   "Writes while you hold a control during playback": "再生中、つまみを動かしている間だけ書き込みます",
   "Writes from the first touch until playback stops": "最初に触れてから再生が止まるまで書き込みます",
   "Writes from the start of playback (then Latch)": "再生の始めから書き込みます (そのあとはLatch)",
+
+  // ---- Missing audio files
+  "Find Missing Audio…": "見つからないオーディオを探す…",
+  "Missing audio files": "見つからないオーディオファイル",
+  "These files were moved, renamed or deleted, so their clips are silent. Choose a folder and Label looks for them in it, and copies them back into the song.": "ファイルが移動、名前の変更、または削除されたため、クリップの音が出ません。フォルダーを選ぶと、Labelがその中を探してソングにコピーし直します。",
+  "Look in a Folder…": "フォルダーの中を探す…",
+  "Choose a file for {name}": "{name}の代わりのファイルを選ぶ",
+  "Choose…": "選択…",
+  "Found: {n}. Still missing: {left}.": "見つかったファイル: {n}、残り: {left}",
+  "None of them were in that folder.": "そのフォルダーにはありませんでした。",
+  "The song has all its audio files again.": "ソングのオーディオファイルがすべて揃いました。",
 };

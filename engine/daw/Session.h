@@ -122,6 +122,14 @@ private:
 
     /** The voice folder a song file names (UST VoiceDir, USTX singer), if it's on this PC. */
     juce::File findImportedVoice (const juce::String& named, const juce::File& songFile);
+    /** Audio files the song plays that aren't there (daw/MissingFiles.h): lists them, and puts back
+        those it's shown. Looking through a folder happens on its own thread. */
+    bool missingFilesCommand (const juce::String& type, const juce::var&, Reply);
+    void lookForMissing (const juce::File& folder, Reply);
+    juce::var describeMissing();
+    std::shared_ptr<std::atomic<bool>> stopLooking = std::make_shared<std::atomic<bool>> (false);
+    juce::ThreadPool lookThread { juce::ThreadPoolOptions().withThreadName ("Label look for files").withNumberOfThreads (1) };
+
     juce::ThreadPool importThread { juce::ThreadPoolOptions().withThreadName ("Label import").withNumberOfThreads (1) };
 
     /** The browser panel (daw/Browser): the folders it starts from, those the user added among

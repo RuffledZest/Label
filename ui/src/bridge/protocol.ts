@@ -132,6 +132,13 @@ export type Command =
   /** How hard the audio works since the last reset (mixing step 9; tools/perf). With reset: the
       figures up to it, then they start again. */
   | { type: "audio.stats"; reset?: boolean }
+  /** The song's audio files that aren't there (daw/MissingFiles). */
+  | { type: "project.missingFiles" }
+  /** Looks for them by name in a folder and those in it (asks for one without `folder`), and copies
+      what it finds back into the song. Replies how many, and those still missing. */
+  | { type: "project.findMissingFiles"; folder?: string }
+  /** One of them, by its path, from a file the user points to (asked for without `file`). */
+  | { type: "project.replaceMissingFile"; path: string; file?: string }
   | { type: "transport.toggle" }
   | { type: "transport.seek"; time: number }
   /** The tempo at a change of the tempo map ("index" 0, the default, is the song's first tempo). */
@@ -821,6 +828,9 @@ export type DrumPad = {
 
 export type KnownPlugin = { id: string; name: string; vendor: string; instrument: boolean; format: string };
 
+/** An audio file the song plays that isn't there, and the clips that play it. */
+export type MissingFile = { path: string; name: string; clips: string[] };
+
 /** A plugin file a scan gave up on (it crashed or hung while being checked, in a helper). reason
     is empty when it was skipped in an earlier run of Label. */
 export type SkippedPlugin = { file: string; name: string; reason: string };
@@ -1176,6 +1186,9 @@ export type Replies = {
   "project.state": { state: ProjectState };
   "project.resend": {};
   "project.recent": { songs: string[] };
+  "project.missingFiles": { files: MissingFile[] };
+  "project.findMissingFiles": { found?: number; files?: MissingFile[]; warnings?: string[]; cancelled?: boolean };
+  "project.replaceMissingFile": { files?: MissingFile[]; cancelled?: boolean };
   "project.open": { warnings?: string[]; cancelled?: boolean };
   "project.save": { cancelled?: boolean };
   "project.saveAs": { cancelled?: boolean };

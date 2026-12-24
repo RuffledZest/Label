@@ -54,6 +54,7 @@ target_sources(LabelTests PRIVATE
     unit/ChannelTests.cpp
     unit/ClipEditsTests.cpp
     unit/ClipJoinTests.cpp
+    unit/MissingFilesTests.cpp
     unit/ClipLoopTests.cpp
     unit/ClipMoveTests.cpp
     unit/RenderJobTests.cpp
