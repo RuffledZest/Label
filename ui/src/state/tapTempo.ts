@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react";
-
 /** A gap this long starts a new count (slower than 27 taps a minute). */
 const PAUSE_MS = 2200;
 
@@ -59,12 +57,12 @@ export function cancelTaps() {
   if (shown !== null) show(null);
 }
 
-/** The tempo tapped so far, while tapping. */
-export const useTappedBpm = () =>
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => shown,
-  );
+/** The tempo tapped so far, while tapping (state/useTappedBpm draws it; no React here, so the
+    maths can be tested without it). */
+export const tappedBpm = () => shown;
+
+/** Calls back when that changes. Returns a function that stops it. */
+export function onTapped(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
