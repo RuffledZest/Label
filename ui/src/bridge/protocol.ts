@@ -319,6 +319,9 @@ export type Command =
   /** One folder's contents: its folders and the files Label can use. Code "missing" when it can't be opened,
       "stale" when a later listing was asked for first. */
   | { type: "browser.list"; path: string }
+  /** How long audio files are, in their order: 0 when that can't be told. Fewer than asked when a later
+      request, or another folder, came first. */
+  | { type: "browser.lengths"; paths: string[] }
   /** Adds a folder to the places: path, or (without) one the user picks. */
   | { type: "browser.addFolder"; path?: string }
   /** Takes an added folder off the places (the folder and its files stay). */
@@ -1201,6 +1204,7 @@ export type Replies = {
   "ui.getSize": { percent: number; shown: number };
   "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
   "browser.list": BrowserListing;
+  "browser.lengths": { seconds: number[] };
   "browser.addFolder": { places?: BrowserPlace[]; path?: string; cancelled?: boolean };
   "browser.removeFolder": { places: BrowserPlace[] };
   "browser.preview": { seconds: number };

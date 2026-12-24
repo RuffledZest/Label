@@ -71,6 +71,7 @@
   the hits yourself, or change the tempo without stretching them.
 - **Choose the part of a file a drum pad plays**: its waveform is on the kit's card (D), with a handle
   at either end to drag. Handy after slicing a loop.
+- **How long each sound is**, in the browser, in place of its size (which is in its tooltip).
 - **Three more drum kits**: Boom, Dance and Lo-Fi, under Kit on the Drums card (D) or in the browser.
   They have the same drums on the same notes, so a beat you have can change kits. Older versions of
   Label play the standard kit instead.

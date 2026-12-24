@@ -1,5 +1,6 @@
 #pragma once
 
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
 
 #include <functional>
@@ -39,6 +40,11 @@ constexpr int most = 5000;
     are left out. `stop`, asked between entries, ends it early. Any thread; `folder` must not be
     shared with another one (a private copy: CLAUDE.md, "Threads and JUCE"). */
 Listing list (const juce::File& folder, const std::function<bool (const juce::File&)>& isAudio, const std::function<bool()>& stop = {});
+
+/** How long an audio file is, in seconds; 0 when that can't be told: not audio, a take a crash cut
+    off, or a file kept only in the cloud (reading its header would download it). Reads the header
+    only, but that can wait for a disk: not on the message thread. */
+double lengthOf (const juce::File&, juce::AudioFormatManager&);
 
 struct Place
 {
