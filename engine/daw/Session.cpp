@@ -329,6 +329,7 @@ Session::~Session()
     stopTimer();
     cancelPendingUpdate();
 
+    exporter.stop(); // an export, bounce or freeze reads the song from a thread of its own
     if (project != nullptr)
     {
         writingParameter = nullptr; // before its song goes
@@ -351,6 +352,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     endAutomationGesture(); // a control held in the previous song
     endAiTurn();            // an AI turn belongs to the song it started in
     passKeeper.reset();
+    exporter.stop(); // (the commands refuse while one runs)
 
     if (project != nullptr)
     {
@@ -1677,6 +1679,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         // A bounce renders this song in the background, and its new track goes into it.
         if (bouncing)
             return reply (fail ("A bounce is still running: wait for it to finish."));
+        if (exporter.isBusy())
+            return reply (fail ("The song is still being exported: wait for it to finish, or cancel it."));
 
         if (hasUnsavedChanges() && ! (bool) c["discardChanges"])
             return reply (fail ("The current song has unsaved changes.", "unsaved"));
@@ -5430,6 +5434,8 @@ juce::var Session::openSong (const juce::File& path)
 {
     if (bouncing) // also when the system asks Label to open a song (requestOpen)
         return fail ("A bounce is still running: wait for it to finish.");
+    if (exporter.isBusy())
+        return fail ("The song is still being exported: wait for it to finish, or cancel it.");
 
     const auto bundle = songBundleFor (path);
 
