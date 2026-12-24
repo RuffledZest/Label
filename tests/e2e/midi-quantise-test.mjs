@@ -1,4 +1,4 @@
-// Quantize on input (daw/MidiInput::setQuantise, Audio Settings → MIDI → Quantize): with a grid
+// Quantize on input (daw/MidiInput::setQuantise, Settings → MIDI → Quantize): with a grid
 // chosen, recorded notes and captured notes start on it; "off" (the default) keeps the timing as
 // played. Notes are played through midi.note, the path musical typing takes, at times that aren't
 // on any grid. The user's settings are put back as found.

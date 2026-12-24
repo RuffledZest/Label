@@ -1,3 +1,6 @@
+import { Range } from "../components/Range";
+import { KindIcon } from "../components/KindIcon";
+import { ChannelMeter } from "../mixer/ChannelMeter";
 import { useLayoutEffect, useRef, useState } from "react";
 import { SaveTemplateDialog } from "../templates/TemplatesDialog";
 import { send } from "../bridge/client";
@@ -141,6 +144,7 @@ export function TrackHeader({
             </svg>
           </button>
         )}
+        {!isFolder && <KindIcon track={track} />}
         {renaming ? (
           <RenameField
             initial={track.name}
@@ -263,8 +267,7 @@ export function TrackHeader({
 
         <label className="track-volume">
           <span className="sr-only">{t("Volume for {name}", { name: track.name })}</span>
-          <input
-            type="range"
+          <Range
             {...midi}
             min={MIN_DB}
             max={MAX_DB}
@@ -279,6 +282,9 @@ export function TrackHeader({
           <output className="track-volume-value">{formatDb(shownVolume)}</output>
         </label>
       </div>
+
+      {/* Its level after the fader, as in the mixer. A VCA has none: no sound goes through it. */}
+      {!track.vca && <ChannelMeter read={(live) => live.levels[track.id]} />}
 
       {track.kind === "vocal" && track.vocal && <VoiceRow track={track} onNotice={onNotice} />}
       {track.kind === "audio" && (track.armed || !!track.input) && <InputRow track={track} inputs={inputs} onNotice={onNotice} />}

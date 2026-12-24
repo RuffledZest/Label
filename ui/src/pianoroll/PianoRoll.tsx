@@ -9,9 +9,10 @@ import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
 import { SoundLane } from "../vocal/SoundLane";
 import { withoutSoundEdits } from "../vocal/sounds";
 import { VocalInspector } from "../vocal/VocalInspector";
+import { rowHeights } from "./rowHeight";
 import { VocalLayer } from "../vocal/VocalLayer";
 import { LyricSheet, lyricSheetOpen, rememberLyricSheet } from "../vocal/LyricSheet";
-import { ClipVoiceMenu } from "../vocal/ClipVoiceMenu";
+import { ClipVoiceMenu, clipVoiceItems } from "../vocal/ClipVoiceMenu";
 import { songVoices } from "../vocal/voices";
 import type { LyricLine } from "../vocal/lyricLines";
 import { useVocalView } from "../vocal/view";
@@ -24,6 +25,8 @@ import { ControllerLane } from "./ControllerLane";
 import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
 import { openContextMenu } from "../components/ContextMenu";
 import { Menu, type MenuItem } from "../components/Menu";
+import { useFit } from "../components/useFit";
+import { MoreMenu } from "../components/MoreMenu";
 import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quantizeNotes, splitNotes, type Edited, type NoteClip } from "./noteEdits";
 import { CHORDS, chop, chordPitches, humanize, legato, makeChords, reverse, strum, type Chord } from "./noteTools";
 import { cellAt, cellOf, cellStart, changeLoudness, clearSteps, fillRow, fillSteps, hitsIn, repeatSteps, shiftRow, STEP_SIZES, stepBeats, type StepSize } from "./steps";
@@ -89,7 +92,6 @@ export type PartEditorProps = {
   voices?: (UtauVoice | DiffSingerVoice)[];
 };
 
-const ROW = 14;            // px per semitone row
 const KEYS_WIDTH = 64;     // keyboard column
 const DRUMS_WIDTH = 104;   // …with drum names
 const RULER_HEIGHT = 22;
@@ -206,6 +208,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [pxPerBeat, setPxPerBeat] = useState(64);
   const zoomAnchor = useRef<{ beat: number; screenX: number } | null>(null);
+  const rowAnchor = useRef<{ rows: number; screenY: number } | null>(null);
   const drag = useRef<Drag | null>(null);
   // A drum kit's rows are its pads, by name.
   const pads = track.plugins?.[0]?.pads ?? null;
@@ -225,7 +228,10 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const [endPreview, setEndPreview] = useState<number | null>(null);
   // Vocal clips: notes carry lyrics, typed into a note (double-click) or as a whole line.
   const vocal = track.kind === "vocal";
+  const [row, setRow] = useState(() => rowHeights.get(vocal));
   const [editingLyric, setEditingLyric] = useState<number | null>(null);
+  const bar = useRef<HTMLElement>(null);
+  const fit = useFit(bar, 4);
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(lyricSheetOpen);
   const toggleSheet = (value: boolean) => {
@@ -309,11 +315,11 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const el = scroller.current!;
     const pitches = clip.notes.map((n) => n.pitch);
     const centre = pitches.length ? (Math.min(...pitches) + Math.max(...pitches)) / 2 : 60;
-    el.scrollTop = (127 - centre) * ROW - el.clientHeight / 2;
+    el.scrollTop = (127 - centre) * row - el.clientHeight / 2;
     if (pads) {
       // A drum kit opens on its pads: all of them where there's room, else the kick's end.
-      const spare = el.clientHeight - RULER_HEIGHT - (pads[pads.length - 1].note - pads[0].note + 1) * ROW;
-      el.scrollTop = RULER_HEIGHT + (128 - pads[0].note) * ROW - el.clientHeight + Math.max(0, spare) / 2;
+      const spare = el.clientHeight - RULER_HEIGHT - (pads[pads.length - 1].note - pads[0].note + 1) * row;
+      el.scrollTop = RULER_HEIGHT + (128 - pads[0].note) * row - el.clientHeight + Math.max(0, spare) / 2;
     }
     el.scrollLeft = Math.max(0, regionStart * pxPerBeat - 24);
     // Only when opening this clip.
@@ -444,9 +450,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const left = el.scrollLeft, right = left + el.clientWidth - keysWidth;
     if (first * pxPerBeat < left || last * pxPerBeat > right) el.scrollLeft = Math.max(0, first * pxPerBeat - 24);
     const pitches = indices.map((i) => notes[i].pitch);
-    const top = (127 - Math.max(...pitches)) * ROW, bottom = (128 - Math.min(...pitches)) * ROW;
+    const top = (127 - Math.max(...pitches)) * row, bottom = (128 - Math.min(...pitches)) * row;
     if (top < el.scrollTop || bottom > el.scrollTop + el.clientHeight - RULER_HEIGHT)
-      el.scrollTop = (127 - (Math.min(...pitches) + Math.max(...pitches)) / 2) * ROW - el.clientHeight / 2;
+      el.scrollTop = (127 - (Math.min(...pitches) + Math.max(...pitches)) / 2) * row - el.clientHeight / 2;
     if (clicked && !plugin) {
       transport.setLocal({ position: line.start });
       send({ type: "transport.seek", time: line.start });
@@ -653,7 +659,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const rect = scroller.current!.getBoundingClientRect();
     const x = e.clientX - rect.left + scroller.current!.scrollLeft - keysWidth;
     const y = e.clientY - rect.top + scroller.current!.scrollTop - RULER_HEIGHT;
-    return { beat: x / pxPerBeat, pitch: Math.max(0, Math.min(127, 127 - Math.floor(y / ROW))) };
+    return { beat: x / pxPerBeat, pitch: Math.max(0, Math.min(127, 127 - Math.floor(y / row))) };
   };
 
   // ---- Keyboard: handled before the arrange view's shortcuts --------------
@@ -828,7 +834,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const free = e.altKey;
 
     if (d.kind === "move") {
-      const dPitch = -Math.round((e.clientY - d.y0) / ROW);
+      const dPitch = -Math.round((e.clientY - d.y0) / row);
       const lead = d.origin[d.indices[0]];
       const shift = snapBeat(lead.start + dBeats, free) - lead.start;
       // Along the key, each by as many of its notes: a chord stays one of the key's.
@@ -974,6 +980,16 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
+      if (e.shiftKey) {
+        // Taller or lower rows; the note under the pointer stays under it.
+        const screenY = Math.max(0, e.clientY - el.getBoundingClientRect().top - RULER_HEIGHT);
+        const next = rowHeights.zoom(vocal, e.deltaY || e.deltaX); // Shift turns the wheel sideways
+        setRow((from) => {
+          if (next !== from) rowAnchor.current ??= { rows: (el.scrollTop + screenY) / from, screenY };
+          return next;
+        });
+        return;
+      }
       // The beat under the pointer stays under it (over the keyboard: the first one in view).
       const screenX = Math.max(0, e.clientX - el.getBoundingClientRect().left - keysWidth);
       setPxPerBeat((p) => {
@@ -992,8 +1008,14 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     if (anchor) scroller.current!.scrollLeft = Math.max(0, anchor.beat * pxPerBeat - anchor.screenX);
   }, [pxPerBeat]);
 
+  useLayoutEffect(() => {
+    const anchor = rowAnchor.current;
+    rowAnchor.current = null;
+    if (anchor) scroller.current!.scrollTop = Math.max(0, anchor.rows * row - anchor.screenY);
+  }, [row]);
+
   const width = contentBeats * pxPerBeat;
-  const height = 128 * ROW;
+  const height = 128 * row;
   const bars = plugin
     ? Array.from({ length: Math.ceil(contentBeats / beatsPerBar) }, (_, i) => ({ beat: i * beatsPerBar, bar: i + 1 }))
     : editorBars(song, firstBeat, contentBeats);
@@ -1003,9 +1025,29 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   let numberEvery = 1;
   while (shortestBar * numberEvery * pxPerBeat < 28 && numberEvery < 64) numberEvery *= 2;
 
+  const keepInKeyShown = !!songTracks && !pads && hasKey(scale);
+  // What the bar has no room for, in the order it goes (pianoroll.css: .bar-late).
+  const more: MenuItem[] = [
+    ...(fit >= 2 && keepInKeyShown ? [{ label: t("Keep in key"), checked: keepInKey, onSelect: () => setKeepInKey(!keepInKey) }] : []),
+    ...(fit >= 2 && songTracks && !pads ? [{ label: t("Other notes"), checked: othersShown, onSelect: () => setOthersShown(!othersShown) }] : []),
+    ...(fit >= 3 && vocal ? [
+      { label: t("Lyrics…"), onSelect: () => setLyricsOpen(true) },
+      { label: t("Lyric sheet"), checked: sheetOpen, onSelect: () => toggleSheet(!sheetOpen) },
+    ] : []),
+    ...(fit >= 3 ? [
+      { separator: true as const },
+      { label: t("Quantize"), shortcut: keysFor("notesQuantize", currentKeyOverrides())[0], disabled: !notes.length, onSelect: quantize },
+      ...quantizeMenu,
+    ] : []),
+    ...(fit >= 4 && vocal && voices ? [
+      { separator: true as const },
+      ...clipVoiceItems({ clip, trackVoice: track.vocal?.voice ?? null, voices, onNotice }),
+    ] : []),
+  ];
+
   return (
-    <section className="piano-roll" aria-label={t("Piano roll: {clip} on {track}", { clip: clip.name, track: track.name })} style={{ "--track-colour": track.colour, "--keys-width": `${keysWidth}px` } as React.CSSProperties}>
-      <header className="piano-roll-bar">
+    <section className="piano-roll" aria-label={t("Piano roll: {clip} on {track}", { clip: clip.name, track: track.name })} style={{ "--track-colour": track.colour, "--keys-width": `${keysWidth}px`, "--row": `${row}px` } as React.CSSProperties}>
+      <header className="piano-roll-bar" ref={bar}>
         {!plugin && (
           <>
             <span className="piano-roll-swatch" aria-hidden="true" />
@@ -1024,14 +1066,14 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 <rect x="6.25" y="5.5" width="3.5" height="5" rx="1" opacity="0.4" />
                 <rect x="11" y="5.5" width="3.5" height="5" rx="1" />
               </svg>
-              {t("Steps")}
+              <span className="pr-tool-name">{t("Steps")}</span>
             </button>
             <button type="button" role="radio" aria-checked={!steps} onClick={() => setStepping({ on: false })} title={t("Notes: add, move and resize notes")}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <rect x="2" y="5" width="8" height="3.5" rx="1" />
                 <rect x="7" y="9.5" width="7" height="3.5" rx="1" />
               </svg>
-              {t("Notes")}
+              <span className="pr-tool-name">{t("Notes")}</span>
             </button>
           </div>
         )}
@@ -1042,13 +1084,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 <rect x="2" y="5" width="8" height="3.5" rx="1" />
                 <rect x="7" y="9.5" width="7" height="3.5" rx="1" />
               </svg>
-              {t("Notes")}
+              <span className="pr-tool-name">{t("Notes")}</span>
             </button>
             <button type="button" role="radio" aria-checked={tool === "pitch"} onClick={() => setTool("pitch")} title={t("Pitch pen: draw the pitch line") + keyHint("toolPitch")}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M1.5 11c2-5 3.5-5 5-1.5S10 13 14.5 5" />
               </svg>
-              {t("Pitch")}
+              <span className="pr-tool-name">{t("Pitch")}</span>
             </button>
           </div>
         )}
@@ -1080,12 +1122,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           <>
             <KeyPicker scale={scale} keyTitle={t("The song's key")} scaleTitle={t("The song's scale: rows outside it are dark")} onNotice={onNotice} />
             {hasKey(scale) && (
-              <button type="button" className="text-button" aria-pressed={keepInKey} onClick={() => setKeepInKey(!keepInKey)}
+              <button type="button" className="text-button bar-late" aria-pressed={keepInKey} onClick={() => setKeepInKey(!keepInKey)}
                 title={t("New notes land in the key, and moving notes takes them along it")}>
                 {t("Keep in key")}
               </button>
             )}
-            <button type="button" className="text-button" aria-pressed={othersShown} onClick={() => setOthersShown(!othersShown)}
+            <button type="button" className="text-button bar-late" aria-pressed={othersShown} onClick={() => setOthersShown(!othersShown)}
               title={t("Show the notes other clips play at the same time, behind this one's")}>
               {t("Other notes")}
             </button>
@@ -1095,20 +1137,20 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           <ClipVoiceMenu clip={clip} trackVoice={track.vocal?.voice ?? null} voices={voices} onNotice={onNotice} />
         )}
         {vocal && (
-          <button type="button" className="text-button" aria-expanded={lyricsOpen} onClick={() => setLyricsOpen((o) => !o)}
+          <button type="button" className="text-button bar-later" aria-expanded={lyricsOpen} onClick={() => setLyricsOpen((o) => !o)}
             title={t("Type a lyric line: one syllable per note")}>
             {t("Lyrics…")}
           </button>
         )}
         {vocal && (
-          <button type="button" className="text-button" aria-pressed={sheetOpen} onClick={() => toggleSheet(!sheetOpen)}
+          <button type="button" className="text-button bar-later" aria-pressed={sheetOpen} onClick={() => toggleSheet(!sheetOpen)}
             title={t("The song's words, one line per phrase: edit a line to change its notes")}>
             {t("Lyric sheet")}
           </button>
         )}
         <button
           type="button"
-          className="text-button"
+          className="text-button bar-later"
           disabled={!notes.length}
           onClick={quantize}
           title={(selected.size ? t("Snap the selected notes to the grid") : t("Snap all notes to the grid")) + keyHint("notesQuantize")}
@@ -1117,6 +1159,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         </button>
         <Menu label={t("Quantize strength and swing")} items={quantizeMenu} buttonClassName="text-button pr-quantize-options"
           buttonContent={<span aria-hidden="true">▾</span>} />
+        <MoreMenu items={more} />
         {!plugin && (<>
         <button
           type="button"
@@ -1193,7 +1236,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 className="pr-key"
                 data-black={isBlack(pitch)}
                 data-pad={padName(pitch) !== undefined || undefined}
-                style={{ top: (127 - pitch) * ROW }}
+                style={{ top: (127 - pitch) * row }}
                 onPointerDown={(e) => e.button === 0 && audition(pitch)}
                 onContextMenu={(e) => (steps && padName(pitch) !== undefined ? openContextMenu(e, nameOf(pitch), rowMenu(pitch)) : e.preventDefault())}
                 aria-label={nameOf(pitch)}
@@ -1217,7 +1260,6 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 "--beat": `${pxPerBeat}px`,
                 // Zoomed far out, a line per step would be a grey wash.
                 "--step": `${pxPerBeat * (step * pxPerBeat >= 4 ? step : gridStep(pxPerBeat))}px`,
-                "--row": `${ROW}px`,
                 "--from": `${-firstBeat * pxPerBeat}px`,
               } as React.CSSProperties
             }
@@ -1239,9 +1281,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           >
             {/* With a key, the rows outside it are the dark ones, and its root's are tinted. */}
             {(hasKey(scale) ? ROWS.filter((p) => !inScale(scale, p)) : BLACK_ROWS).map((pitch) => (
-              <div key={pitch} className="pr-black-row" style={{ top: (127 - pitch) * ROW }} />
+              <div key={pitch} className="pr-black-row" style={{ top: (127 - pitch) * row }} />
             ))}
-            {hasKey(scale) && ROWS.filter((p) => p % 12 === scale.root).map((pitch) => <div key={pitch} className="pr-root-row" style={{ top: (127 - pitch) * ROW }} />)}
+            {hasKey(scale) && ROWS.filter((p) => p % 12 === scale.root).map((pitch) => <div key={pitch} className="pr-root-row" style={{ top: (127 - pitch) * row }} />)}
             {bars.map((b) => (
               <div key={b.bar} className="pr-bar-line" style={{ transform: `translateX(${b.beat * pxPerBeat}px)` }} />
             ))}
@@ -1250,7 +1292,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
             {!plugin && <div className="pr-end-line" style={{ transform: `translateX(${regionEnd * pxPerBeat}px)` }} />}
             {ghosts.length > 0 && (
               <svg className="pr-ghosts" width={width} height={height} aria-hidden="true">
-                {ghosts.map((g) => <path key={g.colour} d={ghostPath(g.notes, pxPerBeat, ROW)} fill={g.colour} />)}
+                {ghosts.map((g) => <path key={g.colour} d={ghostPath(g.notes, pxPerBeat, row)} fill={g.colour} />)}
               </svg>
             )}
             {box && (
@@ -1259,8 +1301,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 style={{
                   left: Math.min(box.beat0, box.beat1) * pxPerBeat,
                   width: Math.abs(box.beat1 - box.beat0) * pxPerBeat,
-                  top: (127 - Math.max(box.pitch0, box.pitch1)) * ROW,
-                  height: (Math.abs(box.pitch1 - box.pitch0) + 1) * ROW,
+                  top: (127 - Math.max(box.pitch0, box.pitch1)) * row,
+                  height: (Math.abs(box.pitch1 - box.pitch0) + 1) * row,
                 }}
               />
             )}
@@ -1271,7 +1313,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 toBeat={toBeat}
                 toSeconds={toSeconds}
                 pxPerBeat={pxPerBeat}
-                row={ROW}
+                row={row}
                 width={width}
                 height={height}
                 scroller={scroller}
@@ -1292,18 +1334,18 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 className="pr-note"
                 data-selected={selected.has(i)}
                 style={{
-                  transform: `translate(${place.start * pxPerBeat}px, ${(127 - n.pitch) * ROW}px)`,
+                  transform: `translate(${place.start * pxPerBeat}px, ${(127 - n.pitch) * row}px)`,
                   width: Math.max(3, place.length * pxPerBeat - 1),
                   opacity: 0.45 + 0.55 * (n.velocity / 127),
                 }}
                 title={vocal ? t("{lyric} · {note} · double-click to edit the lyric", { lyric: n.lyric ?? "", note: noteName(n.pitch) }) : t("{note} · velocity {velocity}", { note: nameOf(n.pitch), velocity: n.velocity })}
               >
-                {vocal && <span className="pr-lyric">{n.lyric}</span>}
                 {phonemes?.[i] && (
                   // The sound this note starts: its consonant begins `lead` seconds before the note.
                   <span
                     className="pr-phoneme"
                     data-missing={phonemes[i]!.alias === ""}
+                    data-same={phonemes[i]!.alias === n.lyric || undefined}
                     style={{ "--lead": `${(phonemes[i]!.lead / secondsPerBeat) * pxPerBeat}px` } as React.CSSProperties}
                   >
                     {phonemes[i]!.alias || "?"}
@@ -1319,7 +1361,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 toBeat={toBeat}
                 toSeconds={toSeconds}
                 pxPerBeat={pxPerBeat}
-                row={ROW}
+                row={row}
                 width={width}
                 height={height}
                 scroller={scroller}
@@ -1331,11 +1373,19 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 onCommitPitch={(points, action) => commitCurve("pitch", points, action)}
               />
             )}
+            {vocal && notes.map((n, i) => (
+              // Over the pitch line, which would otherwise run through the words.
+              <span key={i} className="pr-lyric" data-selected={selected.has(i)} data-back={tool === "pitch" || undefined}
+                style={{ transform: `translate(${n.start * pxPerBeat}px, ${(127 - n.pitch) * row}px)`, maxWidth: Math.max(3, n.length * pxPerBeat - 1), "--loud": `${45 + 55 * (n.velocity / 127)}%` } as React.CSSProperties}>
+                {n.lyric}
+              </span>
+            ))}
             {vocal && editingLyric !== null && notes[editingLyric] && (
               <LyricField
                 key={editingLyric}
                 note={notes[editingLyric]}
                 pxPerBeat={pxPerBeat}
+                row={row}
                 onDone={(text, move) => {
                   const index = editingLyric;
                   if (text !== null) commitLyric(index, text);
@@ -1503,7 +1553,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
 
 /** Types one note's lyric in place. Enter keeps it, Tab / Shift+Tab keep it and move to the next /
     previous note, Escape cancels. */
-function LyricField({ note, pxPerBeat, onDone }: { note: Note; pxPerBeat: number; onDone: (text: string | null, move: number) => void }) {
+function LyricField({ note, pxPerBeat, row, onDone }: { note: Note; pxPerBeat: number; row: number; onDone: (text: string | null, move: number) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
 
@@ -1527,7 +1577,7 @@ function LyricField({ note, pxPerBeat, onDone }: { note: Note; pxPerBeat: number
       spellCheck={false}
       autoComplete="off"
       style={{
-        transform: `translate(${note.start * pxPerBeat}px, ${(127 - note.pitch) * ROW - 3}px)`,
+        transform: `translate(${note.start * pxPerBeat}px, ${(127 - note.pitch + 0.5) * row - 13}px)`,
         width: Math.max(56, note.length * pxPerBeat),
       }}
       onPointerDown={(e) => e.stopPropagation()}

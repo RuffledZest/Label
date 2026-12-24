@@ -50,8 +50,19 @@ export function EffectsPanel({ project, track, effects, plugins, onDropItem, onC
     chain.current?.querySelector<HTMLElement>(`[data-plugin="${id}"] .effect-card-name`)?.focus();
   }, [order]);
 
+  // One added is shown: with a wide instrument first, it would land out of sight.
+  const seen = useRef({ track: track?.id, order });
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { track: track?.id, order };
+    if (before.track !== track?.id) return;
+    const had = new Set(before.order.split(","));
+    const added = order.split(",").filter((id) => id && !had.has(id));
+    if (added.length === 1) chain.current?.querySelector(`[data-plugin="${added[0]}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [track?.id, order]);
+
   const startDrag = (e: React.PointerEvent, p: PluginState) => {
-    if (e.button !== 0 || p.instrument || !track) return;
+    if (e.button !== 0 || p.instrument || p.midi || !track) return;
     const { pointerId, clientX: startX, clientY: startY } = e;
     let target: EffectDrop | null = null;
     let active = false;
@@ -102,7 +113,7 @@ export function EffectsPanel({ project, track, effects, plugins, onDropItem, onC
 
   const moveBy = (p: PluginState, step: number) => {
     const index = slots.indexOf(p) + step;
-    if (!track || p.instrument || index < 0 || index >= slots.length) return;
+    if (!track || p.instrument || p.midi || index < 0 || index >= slots.length) return;
     refocus.current = { id: p.id, order };
     send({ type: "plugin.move", id: p.id, target: track.id, index }).then((r) => {
       if (!r.ok) refocus.current = null;
@@ -158,9 +169,9 @@ export function EffectsPanel({ project, track, effects, plugins, onDropItem, onC
           {slots.map((p) => {
             const folded = foldedCards.has(p.id);
             return (
-              <article key={p.id} className="effect-card" aria-label={p.name} data-plugin={p.id} data-instrument={!!p.instrument}
+              <article key={p.id} className="effect-card" aria-label={p.name} data-plugin={p.id} data-instrument={!!p.instrument || !!p.midi}
                 data-folded={folded} data-bypassed={!p.enabled} data-crashed={!!p.crashed}>
-                <div className="effect-card-bar" data-movable={!p.instrument || undefined}
+                <div className="effect-card-bar" data-movable={(!p.instrument && !p.midi) || undefined}
                   onPointerDown={(e) => !(e.target as HTMLElement).closest(".insert-power, .insert-more") && startDrag(e, p)}>
                   <button type="button" className="insert-power" aria-pressed={p.enabled}
                     aria-label={p.enabled ? t("Bypass {name}", { name: p.name }) : t("Turn on {name}", { name: p.name })}
@@ -215,14 +226,14 @@ export function EffectsPanel({ project, track, effects, plugins, onDropItem, onC
           <div className="effects-add">
             <Menu label={t("Add effect")} buttonClassName="insert-add" buttonContent={t("+ Effect")}
               items={[
-                ...effects.map((e) => ({ label: e.name, onSelect: () => void send({ type: "plugin.add", target: track.id, effect: e.id }).then(report) })),
+                ...effects.filter((e) => !e.midi || track.kind === "instrument").map((e) => ({ label: e.name, onSelect: () => void send({ type: "plugin.add", target: track.id, effect: e.id }).then(report) })),
                 ...(plugins.length ? [{ separator: true as const }] : []),
                 ...onePerPlugin(plugins).map((p, _, listed) => ({
                   label: pluginMenuName(p, listed),
                   onSelect: () => void send({ type: "plugin.add", target: track.id, plugin: p.id }).then(report),
                 })),
               ]} />
-            {slots.every((p) => p.instrument) && <p>{t("No effects yet. Add one here, or drag one in from the browser (B).")}</p>}
+            {slots.every((p) => p.instrument || p.midi) && <p>{t("No effects yet. Add one here, or drag one in from the browser (B).")}</p>}
           </div>
           {drop && !(drop.unchanged && !drop.copy) && <div className="effects-drop-line" data-copy={drop.copy || undefined} style={{ left: drop.lineX }} />}
         </div>

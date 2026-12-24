@@ -60,6 +60,7 @@ type Props = {
   onOpenEditor: (clipId: string) => void;
   onImport: () => void;
   onOpenSong: () => void;
+  onOpenRecent: (path: string) => void;
   /** Something dragged from the browser panel was dropped here (no track: below the last one). */
   onDropItem: (item: BrowserItem, at: { trackId?: string; time: number }) => void;
   /** Starts a new song from a template (the empty song's template chips). */
@@ -76,7 +77,7 @@ type Marquee = { x0: number; y0: number; x1: number; y1: number; base: string[];
 
 const MAGNET_PX = 10; // a dragged edge this close to another clip's edge sticks to it
 
-export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong, onDropItem, onStartFromTemplate, actions, keyOf }: Props) {
+export function Arrange({ project, selection, onSelect, currentTrack, onChooseTrack, onNotice, instrumentPresets, instrumentPlugins, onOpenEditor, onImport, onOpenSong, onOpenRecent, onDropItem, onStartFromTemplate, actions, keyOf }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const trackTemplates = useTrackTemplates();
   const [trackTemplatesOpen, setTrackTemplatesOpen] = useState(false);
@@ -919,7 +920,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
         <div className="arrange-footer" data-drop={drop?.trackIndex === tracks.length} onContextMenu={footerMenu} onDoubleClick={tracks.length ? footerMenu : undefined}>
           {tracks.length === 0 ? (
             <div className="empty-song-place" style={{ left: Math.max(0, view.left), width: view.width > 0 ? view.width : undefined }}>
-              <EmptySong presets={instrumentPresets} onImport={onImport} onOpen={onOpenSong} onTemplate={onStartFromTemplate} onNotice={onNotice} />
+              <EmptySong presets={instrumentPresets} onImport={onImport} onOpen={onOpenSong} onOpenRecent={onOpenRecent} onTemplate={onStartFromTemplate} onNotice={onNotice} />
             </div>
           ) : (
             <p className="drop-hint" style={{ left: Math.max(0, view.left) + 16 }}>

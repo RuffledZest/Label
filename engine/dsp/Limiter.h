@@ -2,6 +2,8 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "dsp/GainReduction.h"
+
 namespace label
 {
 
@@ -21,7 +23,8 @@ namespace te = tracktion::engine;
     Audio-thread rules: buffers are allocated in initialise(); applyToBuffer()
     never allocates, locks or does I/O.
 */
-class LimiterPlugin final : public te::Plugin
+class LimiterPlugin final : public te::Plugin,
+                            public GainReduction
 {
 public:
     static const char* xmlTypeName;

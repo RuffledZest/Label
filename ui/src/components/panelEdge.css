@@ -1,0 +1,62 @@
+/* An open panel's edge, over the border it shares with the song (PanelEdge.tsx). A 9 px target
+   around a 1 px line; the line lights up once the pointer has rested on it. */
+.shell > .panel-edge {
+  position: relative;
+  z-index: 5;
+  touch-action: none;
+}
+
+.panel-edge[data-side="false"] {
+  grid-row: -3;
+  align-self: start;
+  height: 9px;
+  margin-top: -4px;
+  cursor: ns-resize;
+}
+
+.panel-edge[data-side="true"] {
+  grid-row: 2 / -2;
+  width: 9px;
+  cursor: ew-resize;
+}
+
+.shell > .panel-edge[data-panel="browser"] {
+  grid-column: 1;
+  justify-self: end;
+  margin-right: -4px;
+}
+
+.shell > .panel-edge[data-panel="assistant"] {
+  grid-column: 3;
+  justify-self: start;
+  margin-left: -4px;
+}
+
+.panel-edge::after {
+  content: "";
+  position: absolute;
+  inset: 3px 0;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out);
+}
+
+.panel-edge[data-side="true"]::after {
+  inset: 0 3px;
+}
+
+@media (hover: hover) {
+  .panel-edge:hover::after {
+    opacity: 1;
+    transition-delay: 150ms;
+  }
+}
+
+.panel-edge:is([data-dragging], :focus-visible)::after {
+  opacity: 1;
+  transition-delay: 0ms;
+}
+
+.panel-edge:focus-visible {
+  outline: none;
+}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <deque>
 #include <functional>
 #include <tracktion_engine/tracktion_engine.h>
 #include <vector>
@@ -22,7 +23,7 @@ namespace label::midicapture
 
 namespace te = tracktion::engine;
 
-/** One note on or off as it was played. */
+/** One note on or off, or a pedal or wheel that moved, as it was played. */
 struct Event
 {
     int note = 0;
@@ -31,7 +32,13 @@ struct Event
     double songTime = 0;   // where the song was then (meaningful only while rolling)
     bool rolling = false;  // the song was playing
     int pass = 0;          // increases each time the song starts or stops
+    int controller = -1;   // -1 for a note; else the pedal or wheel (its type as Tracktion has it),
+    int value = 0;         // and where it is now (0..16383, as Tracktion keeps it)
 };
+
+/** Whether playing this controller is part of a performance: the pedals (sustain, sostenuto, soft),
+    the modulation wheel, breath, expression and pitch bend. Other knobs aren't captured. */
+bool isPlayed (int controllerType);
 
 /** A captured note, in song seconds. */
 struct Note
@@ -45,6 +52,33 @@ struct Note
 /** The notes of the latest take (see above), in the order played. A note still held ends at
     nowWall. Plain function, so tests can drive it without devices. */
 std::vector<Note> latestTake (const std::vector<Event>&, double playhead, double nowWall);
+
+/** A pedal or wheel of the take, in song seconds. */
+struct Control
+{
+    int type = 0;
+    double time = 0;
+    int value = 0;         // 0..16383
+};
+
+/** What the pedals and wheels did during that take: where each stood at its first note, and its
+    moves up to the last note's end. A pedal still down then comes up when it did, or there. */
+std::vector<Control> latestControls (const std::vector<Event>&, double playhead, double nowWall);
+
+/** A take ready to go on a track: in the song's beats. */
+struct Phrase
+{
+    struct Note { int pitch = 0; double start = 0, length = 0; int velocity = 100; };
+    struct Control { int type = 0; double beat = 0; int value = 0; };
+    std::vector<Note> notes;
+    std::vector<Control> controls;
+};
+
+/** Puts it on the track, as a recording there would go ("Over a clip" in the MIDI settings): into
+    the MIDI clip it was played over (made longer if need be), or with `replace` in place of what was
+    there. Over nothing, a muted clip or one that repeats, it's a clip of its own, from the beat it
+    starts in to the end of the beat it ends in. Returns the clip it's in. */
+te::MidiClip* putOn (te::AudioTrack&, const Phrase&, bool replace, juce::UndoManager&);
 
 /** Listens to the open song's merged MIDI input. Message thread for everything but the input's
     own callback (the MIDI thread, or the message thread for musical typing). */
@@ -88,7 +122,7 @@ private:
     te::InputDeviceInstance* instance = nullptr;
 
     mutable juce::CriticalSection lock;
-    std::vector<Event> kept;
+    std::deque<Event> kept;
     std::vector<Controller> moved;
     int pass = 0;
     bool lastRolling = false;

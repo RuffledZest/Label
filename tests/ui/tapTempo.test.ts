@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addTap, tapsPerMinute } from "../../ui/src/state/tapTempo.ts";
-import { recentEntries } from "../../ui/src/state/recentSongs.ts";
+import { recentEntries, recentPlaces } from "../../ui/src/state/recentSongs.ts";
 
 const tapAll = (times: number[]) => times.reduce<number[]>(addTap, []);
 
@@ -27,4 +27,5 @@ test("recent songs: the open one is left out, same names say their folder", () =
   const paths = ["C:\\Songs\\Dawn.label", "C:\\Songs\\Open.label", "D:\\Old\\Dawn.label", "/home/a/Rain.label"];
   assert.deepEqual(recentEntries(paths, "C:\\Songs\\Open.label").map((e) => e.label), ["Dawn (Songs)", "Dawn (Old)", "Rain"]);
   assert.equal(recentEntries(paths, null, 2).length, 2);
+  assert.deepEqual(recentPlaces(paths, 1), [{ path: paths[0], name: "Dawn", folder: "Songs" }]);
 });

@@ -1,6 +1,11 @@
 #include "daw/Effects.h"
 #include "daw/Sidechain.h"
+#include "daw/SynthSound.h"
+#include "dsp/Arpeggiator.h"
 #include "dsp/ChannelInput.h"
+#include "dsp/Compressor.h"
+#include "dsp/Delay.h"
+#include "dsp/Filter.h"
 #include "dsp/Limiter.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/DrumSounds.h"
@@ -26,11 +31,14 @@ namespace
     {
         static const std::vector<Definition> list {
             { { "eq", "EQ" }, te::EqualiserPlugin::xmlTypeName, {} },
-            { { "compressor", "Compressor" }, te::CompressorPlugin::xmlTypeName, {} },
+            // Label's own (dsp/Compressor): a ratio in decibels, a knee, and its reduction shown.
+            { { "compressor", "Compressor" }, CompressorEffect::xmlTypeName, {} },
             // Label's own look-ahead peak limiter (Tracktion's compressor reacts to average level, so peaks pass).
             { { "limiter", "Limiter" }, LimiterPlugin::xmlTypeName, {} },
             { { "reverb", "Reverb" }, te::ReverbPlugin::xmlTypeName, {} },
-            { { "delay", "Delay" }, te::DelayPlugin::xmlTypeName, {} },
+            // Label's own (dsp/Delay, dsp/Filter): Tracktion's delay has no time to set, and its filter only
+            // cuts highs. Songs that have those keep them.
+            { { "delay", "Delay" }, DelayEffect::xmlTypeName, {} },
             // Label's own (dsp/Modulation): Tracktion's keep their settings outside automatable parameters.
             { { "chorus", "Chorus" }, ChorusEffect::xmlTypeName, {} },
             { { "phaser", "Phaser" }, PhaserEffect::xmlTypeName, {} },
@@ -38,8 +46,9 @@ namespace
             { { "gate", "Gate" }, GateEffect::xmlTypeName, {} },
             { { "deesser", "De-esser" }, DeEsserEffect::xmlTypeName, {} },
             { { "saturation", "Saturation" }, SaturationEffect::xmlTypeName, {} },
-            { { "filter", "Filter" }, te::LowPassPlugin::xmlTypeName, {} },
+            { { "filter", "Filter" }, FilterEffect::xmlTypeName, {} },
             { { "pitch", "Pitch Shift" }, te::PitchShiftPlugin::xmlTypeName, {} },
+            { { "arpeggiator", "Arpeggiator", true }, ArpeggiatorPlugin::xmlTypeName, {} },
         };
         return list;
     }
@@ -59,8 +68,12 @@ void registerBuiltIns (te::Engine& engine)
     engine.getPluginManager().createBuiltInType<ChorusEffect>();
     engine.getPluginManager().createBuiltInType<PhaserEffect>();
     engine.getPluginManager().createBuiltInType<GateEffect>();
+    engine.getPluginManager().createBuiltInType<CompressorEffect>();
+    engine.getPluginManager().createBuiltInType<DelayEffect>();
+    engine.getPluginManager().createBuiltInType<FilterEffect>();
     engine.getPluginManager().createBuiltInType<DeEsserEffect>();
     engine.getPluginManager().createBuiltInType<SaturationEffect>();
+    engine.getPluginManager().createBuiltInType<ArpeggiatorPlugin>();  // on notes, before an instrument (isMidi)
     engine.getPluginManager().createBuiltInType<DrumSampler>();        // an instrument (daw/Instruments)
     engine.getPluginManager().createBuiltInType<Sampler>();            // another
     engine.getPluginManager().createBuiltInType<ChannelInputPlugin>(); // trim and phase invert (daw/Channel)
@@ -102,10 +115,26 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& id)
     return {};
 }
 
+bool isMidi (te::Plugin& plugin)
+{
+    return dynamic_cast<ArpeggiatorPlugin*> (&plugin) != nullptr;
+}
+
+void letGoOfNotes (te::AudioTrack& track)
+{
+    for (auto* p : track.pluginList)
+        if (p->isSynth() || isMidi (*p))
+            p->midiPanic();
+}
+
 juce::String nameOf (te::Plugin& plugin)
 {
     const auto labelName = plugin.state.getProperty ("labelName").toString();
-    return labelName.isNotEmpty() ? labelName : plugin.getName();
+    if (labelName.isNotEmpty())
+        return labelName;
+
+    // Tracktion calls it 4OSC, which says nothing to someone looking for the track's sound.
+    return dynamic_cast<te::FourOscPlugin*> (&plugin) != nullptr ? juce::String ("Synth") : plugin.getName();
 }
 
 juce::var describe (te::Plugin& plugin)
@@ -190,6 +219,7 @@ juce::var describe (te::Plugin& plugin)
                            return sidechain::hasKey (plugin) ? juce::var (ids) : juce::var();
                        }() },
                      { "instrument", plugin.isSynth() }, // the track's sound: it stays first
+                     { "midi", isMidi (plugin) },        // an effect on its notes, before it
                      { "external", external },
                      // Third-party plugins run in a helper (crash protection) unless switched to
                      // run inside Label; a crashed one is silent until reloaded.
@@ -200,7 +230,29 @@ juce::var describe (te::Plugin& plugin)
                      { "pads", pads }, // absent but for the drum sampler
                      { "kit", kit },   // the same
                      { "sound", sound }, // absent but for the sampler
+                     { "synth", synth::describe (plugin) }, // absent but for the synth
                      { "params", params } });
+}
+
+juce::var reductions (te::Edit& edit)
+{
+    juce::DynamicObject::Ptr found;
+    const auto look = [&] (te::PluginList& list)
+    {
+        for (auto* p : list)
+            if (auto* reduces = dynamic_cast<GainReduction*> (p))
+                if (const auto db = reduces->takeReductionDb(); db < -0.05f)
+                {
+                    if (found == nullptr)
+                        found = new juce::DynamicObject();
+                    found->setProperty (p->itemID.toString(), std::round (db * 10.0f) / 10.0f);
+                }
+    };
+
+    for (auto* track : te::getAudioTracks (edit))
+        look (track->pluginList);
+    look (edit.getMasterPluginList());
+    return found != nullptr ? juce::var (found.get()) : juce::var();
 }
 
 bool setParameter (te::Plugin& plugin, const juce::String& paramId, float value)

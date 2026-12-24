@@ -53,6 +53,16 @@ namespace
     const auto trackId = "The track's id, from get_song.";
     const auto clipId = "The clip's id, from get_song.";
 
+    // Label's own sounds and effects, by the ids instruments::presets() and effects::list() have.
+    // Written out here because LabelMCP has these tools without the audio engine; AiToolsTests checks
+    // that nothing is missing. (The sampler is left out: it is silent until the user gives it a file.)
+    juce::var sound (const char* description)
+    {
+        return oneOf (description, { "keys", "bass", "lead", "pad", "drums", "electric-piano", "organ", "clav", "sub-bass", "acid-bass", "wide-bass",
+                                     "square-lead", "soft-lead", "supersaw", "warm-pad", "glass-pad", "air-pad", "pluck", "harp", "marimba",
+                                     "strings", "brass", "flute", "bell", "music-box", "kit-boom", "kit-dance", "kit-lofi" });
+    }
+
     juce::var noteSchema()
     {
         return object ({ { "type", "object" },
@@ -97,9 +107,11 @@ namespace
             { "add_track",
               "Adds a track. An instrument track plays MIDI clips with a built-in sound; a vocal track sings MIDI clips with lyrics in the voice the user last chose; a bus takes sends from other tracks. Returns its id.",
               arguments ({ { "kind", oneOf ("What the track is.", { "instrument", "vocal", "bus" }) },
-                           { "preset", oneOf ("Instrument tracks: the sound. drums is a drum kit, one drum per note.", { "keys", "bass", "lead", "pad", "drums" }) },
+                           { "preset", sound ("Instrument tracks: the sound. drums and the kit- ones are drum kits, one drum per note.") },
                            { "name", text ("A name for the track.") } },
                          { "kind" }) },
+            { "set_sound", "Gives an instrument track another built-in sound, in place of the one it has. Its clips, effects and mix stay.",
+              arguments ({ { "track_id", text (trackId) }, { "sound", sound ("The sound. drums and the kit- ones are drum kits, one drum per note.") } }, { "track_id", "sound" }) },
             { "rename_track", "Renames a track.",
               arguments ({ { "track_id", text (trackId) }, { "name", text ("The new name.") } }, { "track_id", "name" }) },
             { "delete_track", "Deletes a track and its clips. Deleting a track the user made asks the user first.",
@@ -149,9 +161,9 @@ namespace
               arguments ({ { "track_id", text (trackId) }, { "on", flag ("true mutes.") } }, { "track_id", "on" }) },
             { "set_solo", "Solos or unsolos a track.",
               arguments ({ { "track_id", text (trackId) }, { "on", flag ("true solos.") } }, { "track_id", "on" }) },
-            { "add_effect", "Adds one of Label's built-in effects to a track (or \"master\"). Returns its id.",
+            { "add_effect", "Adds one of Label's built-in effects to a track (or \"master\"). arpeggiator plays held chords one note at a time, on instrument tracks only. Returns its id.",
               arguments ({ { "track_id", text ("A track's id, or \"master\".") },
-                           { "effect", oneOf ("The effect.", { "eq", "compressor", "limiter", "reverb", "delay", "filter", "pitch", "chorus", "phaser", "gate", "deesser", "saturation" }) } },
+                           { "effect", oneOf ("The effect.", { "eq", "compressor", "limiter", "reverb", "delay", "filter", "pitch", "chorus", "phaser", "gate", "deesser", "saturation", "arpeggiator" }) } },
                          { "track_id", "effect" }) },
             { "get_effect", "Reads an effect's parameters (id, name, value, range, the value as shown).",
               arguments ({ { "effect_id", text ("The effect's id, from get_song.") } }, { "effect_id" }) },
@@ -526,7 +538,8 @@ juce::String guidance()
         "- Positions and lengths are in beats from the start of the song (beat 0 is the first beat); "
         "beats_per_bar comes from the time signature. Notes are in beats from their clip's start; pitch is "
         "the MIDI note number (60 = middle C).\n"
-        "- Instrument tracks play a built-in sound: keys, bass, lead, pad or drums. On a drums track each "
+        "- Instrument tracks play a built-in sound: keys, bass, lead, pad, drums and the more particular ones "
+        "add_track lists; set_sound changes it. On a drums track (or a kit- sound) each "
         "pitch is one drum: 36 kick, 37 rim, 38 snare, 39 clap, 40 tight snare, 42 closed hi-hat, 44 pedal "
         "hi-hat, 46 open hi-hat (the other two stop it), 41, 43, 45, 47, 48 and 50 toms from low to high, 49 "
         "crash, 51 ride; no other pitch sounds. Drum hits play to their end whatever the note's length, so "
@@ -764,6 +777,13 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
             call (object ({ { "type", "track.rename" }, { "id", id }, { "name", args["name"].toString().trim() } }));
 
         return ok ({ { "track_id", id } });
+    }
+
+    if (tool == "set_sound")
+    {
+        const auto id = findTrack (state(), needText (args, "track_id"))["id"];
+        call (object ({ { "type", "track.setInstrument" }, { "id", id }, { "preset", needText (args, "sound") } }));
+        return ok();
     }
 
     if (tool == "rename_track")

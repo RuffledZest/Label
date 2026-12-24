@@ -51,9 +51,9 @@
   color: color-mix(in oklab, var(--text) 70%, transparent);
 }
 
-.history-earlier,
-.history-hint {
-  margin: 0.25rem 0.5rem;
+.history-dialog .history-earlier,
+.history-dialog .history-hint {
+  margin: 0.625rem 0.5rem 0;
   font-size: 0.75rem;
   color: color-mix(in oklab, var(--text) 60%, transparent);
 }

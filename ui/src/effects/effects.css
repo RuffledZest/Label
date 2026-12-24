@@ -182,13 +182,19 @@
   }
 }
 
+/* It stays at the panel's end while the cards scroll under it. */
 .effects-add {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--surface-0);
+  box-shadow: 0 0 0 0.5rem var(--surface-0);
   display: grid;
   flex: none;
   align-content: center;
   justify-items: center;
   gap: 0.5rem;
-  width: 11rem;
+  width: 7rem;
   padding: 0.5rem;
   border: 1px dashed var(--border-strong);
   border-radius: 6px;
@@ -199,6 +205,10 @@
   > p {
     margin: 0;
   }
+}
+
+.effects-add:has(> p) {
+  width: 11rem;
 }
 
 /* Where a dragged effect will go; with Alt held, a copy goes there. */
@@ -233,5 +243,20 @@
     .effects-panel {
       transform: none;
     }
+  }
+}
+
+/* In a narrow panel the hint would cover the cards it stands beside. */
+.effects-panel {
+  container: effects / inline-size;
+}
+
+@container effects (max-width: 52rem) {
+  .effects-add:has(> p) {
+    width: 7rem;
+  }
+
+  .effects-add > p {
+    display: none;
   }
 }

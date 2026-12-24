@@ -42,6 +42,10 @@ export type Command =
   /** Deletes one of the user's templates (built-in ones can't be). */
   | { type: "template.delete"; id: string }
   | { type: "project.open"; path?: string; discardChanges?: boolean }
+  /** The song as earlier saves left it (engine/daw/SongVersions), and opening one of those: as unsaved
+      work, so the saved song stays as it is until the next save. */
+  | { type: "project.versions" }
+  | { type: "project.openVersion"; id: string; discardChanges?: boolean }
   /** The songs last opened or saved, newest first (they may have been moved since). */
   | { type: "project.recent" }
   | { type: "project.save" }
@@ -93,6 +97,8 @@ export type Command =
   /** The song's notes (instrument and vocal tracks, lyrics, tempo map) as a MIDI file; `path`
       skips the save dialog (tests). */
   | { type: "project.exportMidi"; path?: string }
+  /** The song as a DAWproject file for other DAWs; `path` skips the save dialog (tests). */
+  | { type: "project.exportDawProject"; path?: string }
   /** A note on Label's MIDI input (musical typing): velocity 0..1, 0 lets go. Armed instrument
       tracks play it and record it, as from a MIDI keyboard. */
   | { type: "midi.note"; note: number; velocity: number }
@@ -190,6 +196,8 @@ export type Command =
   /** The song's key (what the pitch view tunes to): a root (0 = C … 11 = B) and a scale;
       scale "Chromatic" for none. One undo step (daw/SongKey). */
   | { type: "song.setKey"; root?: number; scale: string }
+  /** The user's own text about the song, saved with it. Sent while they type: one undo step from "start". */
+  | { type: "song.setNotes"; text: string; gesture?: Gesture }
   // Tracks
   /** kind "instrument" creates the track with a built-in sound (preset id from app.info) or a
       plugin; kind "bus" creates a bus (effects only, fed by sends), optionally with a built-in effect. */
@@ -311,6 +319,9 @@ export type Command =
       with it and with what is shown now: less in a window too small for it. */
   | { type: "ui.setSize"; percent: number }
   | { type: "ui.getSize" }
+  /** How large the panels were dragged (state/panelSizes.ts), kept with the app's settings. */
+  | { type: "ui.setPanels"; sizes: Record<string, number> }
+  | { type: "ui.getPanels" }
   // The browser panel: files to listen to and add (instruments and effects come from app.info and plugins.list)
   /** The folders it starts from, and the panel as it was left. */
   | { type: "browser.get" }
@@ -356,6 +367,8 @@ export type Command =
   /** A/B compare: the first switch makes B a copy of A, then each swaps them (one undo step each). */
   | { type: "plugin.compare"; id: Id }
   | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
+  /** Several parameters as one undo step: a point of the EQ's curve is a frequency and a gain. */
+  | { type: "plugin.setParams"; id: Id; values: { param: string; value: number }[]; gesture?: Gesture }
   /** The sounds of the pads that have none of their own: a kit's id, "" for the standard one. */
   | { type: "plugin.setKit"; id: Id; kit: string }
   /** Changes how one of the drum sampler's pads plays (what is named; the rest stays), or its name. */
@@ -370,6 +383,8 @@ export type Command =
   /** Gives the sampler an audio file (copied into the song): the first of paths, or (without) one
       the user picks. */
   | { type: "plugin.loadSound"; id: Id; paths?: string[] }
+  /** Changes one of the synth's choices: a key of SynthSound, or wave1-4 and voices1-4. */
+  | { type: "plugin.setSynth"; id: Id; key: string; value: number | boolean }
   | { type: "master.setVolume"; db: number; gesture?: Gesture }
   // Clips
   | { type: "clip.move"; id: Id; start: number; trackId?: Id }
@@ -751,6 +766,8 @@ export type PluginState = {
   keySources?: Id[];
   /** The track's instrument (its sound): listed first, and it stays there. */
   instrument?: boolean;
+  /** An effect on its notes (the arpeggiator): before it, and stays there. */
+  midi?: boolean;
   /** Which side of an A/B compare plays, once one was started. */
   compare?: "A" | "B";
   external: boolean;
@@ -765,11 +782,31 @@ export type PluginState = {
   kit?: { id: string; all: { id: string; name: string }[] } | null;
   /** The sampler's recording; null for anything else. */
   sound?: SamplerSound | null;
+  /** The built-in synth's choices; null for anything else. Its knobs are in params. */
+  synth?: SynthSound | null;
   /** A third-party plugin in a helper (mixing step 7): the parameters its automation lanes can
       be offered for (it may have hundreds): those with automation, and the one last moved in its
       own window (`touched`), and those with an open lane. Absent for built-in plugins and for
       those run inside Label that have no curves. */
   laneParams?: (PluginParam & { touched?: boolean })[];
+};
+
+/** The built-in synth's choices that aren't parameters (engine/daw/SynthSound). */
+export type SynthSound = {
+  /** Each oscillator's wave: 0 off, 1 sine, 2 square, 3 saw, 4 triangle, 5 noise. */
+  waves: number[];
+  /** How many copies of its wave each oscillator plays, 1 to 8. */
+  voices: number[];
+  /** 0 off, 1 low-pass, 2 high-pass, 3 band-pass, 4 notch; its slope in dB an octave (12 or 24). */
+  filter: number;
+  slope: number;
+  /** 0 mono, 1 legato, 2 poly. */
+  mode: number;
+  delayBeats: number;
+  distortion: boolean;
+  chorus: boolean;
+  delay: boolean;
+  reverb: boolean;
 };
 
 /** The sampler's recording and how it plays (engine/dsp/Sampler). Times are seconds of the file. */
@@ -836,7 +873,8 @@ export type BrowserTab = "files" | "instruments" | "effects";
 /** path: the folder open in Files (null: the places). */
 export type BrowserState = { open: boolean; tab: BrowserTab; path: string | null; autoPreview: boolean };
 
-export type EffectType = { id: string; name: string };
+/** midi: works on an instrument's notes, before it; only an instrument track can have one. */
+export type EffectType = { id: string; name: string; midi?: boolean };
 
 /** group: what it is listed under in the browser; "" for the first few, which every menu has. */
 export type InstrumentPreset = { id: string; name: string; group: string };
@@ -1038,6 +1076,8 @@ export type ProjectState = {
   markers: Marker[];
   /** The song's key, or null for none (Chromatic): daw/SongKey. */
   key: { root: number; scale: string } | null;
+  /** The user's own text about the song ("": none). */
+  notes: string;
   /** What a MIDI keyboard's knobs and faders move, and the parameter waiting for one ("" none). */
   midiControls: MidiControl[];
   midiLearn: string;
@@ -1120,6 +1160,8 @@ export type Replies = {
   "midi.devices": MidiDevices;
   "midi.setDeviceEnabled": MidiDevices;
   "project.exportMidi": { path?: string; cancelled?: boolean };
+  /** `leftOut`: what the song has that the file can't carry. */
+  "project.exportDawProject": { path?: string; cancelled?: boolean; leftOut?: DawProjectLeftOut[] };
   "midi.settings": MidiSettings;
   "editing.settings": EditingSettings;
   "editing.set": EditingSettings;
@@ -1177,6 +1219,9 @@ export type Replies = {
   "project.resend": {};
   "project.recent": { songs: string[] };
   "project.open": { warnings?: string[]; cancelled?: boolean };
+  /** Newest first; savedAt is an ISO time. */
+  "project.versions": { versions: { id: string; savedAt: string }[] };
+  "project.openVersion": { warnings?: string[] };
   "project.save": { cancelled?: boolean };
   "project.saveAs": { cancelled?: boolean };
   "project.saveVersion": { cancelled?: boolean };
@@ -1199,6 +1244,7 @@ export type Replies = {
   "plugin.compare": { compare: "A" | "B" };
   "ui.setSize": { percent: number; shown: number };
   "ui.getSize": { percent: number; shown: number };
+  "ui.getPanels": { sizes: unknown };
   "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
   "browser.list": BrowserListing;
   "browser.addFolder": { places?: BrowserPlace[]; path?: string; cancelled?: boolean };
@@ -1254,7 +1300,7 @@ export type Events = {
   /** Any other change: the song's own fields and the tracks that changed (state/projectPatch.ts). */
   "project.patch": ProjectPatch;
   /** ~30×/s while playing or while there is signal. */
-  "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]>; loudness?: Loudness };
+  "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]>; /** How far each effect that turns the sound down did, in dB, by its id. */ reduction?: Record<Id, number>; loudness?: Loudness };
   /** The output device changed (system default switched, device unplugged, settings changed). */
   "audio.device": AudioDeviceInfo | null;
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */
@@ -1299,5 +1345,8 @@ export type AiToolResult = { ok: boolean; error?: string; needsConfirmation?: bo
 
 /** Live loudness of what Label plays (EBU R128): LUFS, true peak in dBTP; null while silent. */
 /** Live loudness of what Label plays. measured: false while the device has too many outputs open
-    to measure them (32 or more: choosing an output pair in Audio settings opens two). */
+    to measure them (32 or more: choosing an output pair in Settings opens two). */
 export type Loudness = { measured?: boolean; momentary: number | null; shortTerm: number | null; integrated: number | null; truePeak: number | null };
+
+/** What a DAWproject file can't carry (engine/daw/DawProject.h). */
+export type DawProjectLeftOut = "plugins" | "voices" | "pitch" | "trim" | "missing";

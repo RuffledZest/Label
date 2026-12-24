@@ -3,7 +3,7 @@
 // keyboard on that input; recording while typing writes the notes into a MIDI clip named after
 // the track, one undo step. The letter shortcuts wait while typing is on and work again after.
 // The selected (current) instrument track plays MIDI without arming, as in Logic: a new track at
-// once, another one when its header is clicked, and R records into it; Audio Settings' "Selected
+// once, another one when its header is clicked, and R records into it; Settings' "Selected
 // track plays MIDI" turns that off (put back as found). No microphone is opened: only MIDI is armed.
 // Usage: node midi-input-test.mjs   (app running with the DevTools port)
 import { connect, sleep } from "./cdp.mjs";

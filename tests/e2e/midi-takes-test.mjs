@@ -1,7 +1,7 @@
 // MIDI takes (arranging step 6c, daw/MidiTakes): loop-recording MIDI keeps each pass as a take of
 // one clip, and MIDI already under the loop becomes the first take. The clip's take menu plays
 // another take, deletes one or keeps only one, each one undo step. With "Each pass is a take" off
-// (Audio Settings → MIDI), passes merge as before. Notes are played through midi.note, the path
+// (Settings → MIDI), passes merge as before. Notes are played through midi.note, the path
 // musical typing takes (no MIDI device needed). The user's settings are put back as found.
 // Usage: node midi-takes-test.mjs   (app running with the DevTools port)
 import { connect, sleep, shot } from "./cdp.mjs";

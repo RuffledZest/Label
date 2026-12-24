@@ -70,7 +70,7 @@ its pitch change, such as "+3 st" or "+3 st 50 c". Point at the badge for a desc
   it: in the status-bar offer they change what Set Song sets (the song is untouched until you
   press it), and in Clip Tempo… they step the tempo in the field. A step that would leave the
   allowed range is off.
-- **To stop the offers:** open **Audio Settings…** (Ctrl+,), go to **Editing**, and turn off
+- **To stop the offers:** open **Settings…** (Ctrl+,), go to **Editing**, and turn off
   **Offer an imported file's tempo**.
 
 ## Pin moments with warp markers

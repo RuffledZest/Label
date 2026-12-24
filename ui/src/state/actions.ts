@@ -2,13 +2,14 @@ import { useMemo, useRef } from "react";
 import { send } from "../bridge/client";
 import type { Command, ProjectState } from "../bridge/protocol";
 import { transport } from "./transport";
+import { dawProjectNotice } from "./dawProject";
 import { tapTempo } from "./tapTempo";
 import { tempoSegments } from "../arrange/time";
 import { addMarkerAtPlayhead } from "../arrange/MarkerLane";
 import { markerFrom } from "../arrange/markers";
 import { canRepeat, repeatLength } from "../arrange/repeats";
 
-export type SwitchCommand = Extract<Command, { type: "project.new" | "project.open" }>;
+export type SwitchCommand = Extract<Command, { type: "project.new" | "project.open" | "project.openVersion" }>;
 
 type Deps = {
   project: ProjectState | null;
@@ -26,11 +27,16 @@ type Deps = {
   toggleEffects: () => void;
   openPlugins: () => void;
   openShortcuts: () => void;
+  openFinder: () => void;
   openHistory: () => void;
   openTemplates: () => void;
   openSaveTemplate: () => void;
   openAbout: () => void;
   openCredits: () => void;
+  openNotes: () => void;
+  openVersions: () => void;
+  openGuide: () => void;
+  reportProblem: () => void;
   toggleMusicalTyping: () => void;
 };
 
@@ -80,12 +86,22 @@ export function useActions(deps: Deps) {
       toggleEffects: () => d().toggleEffects(),
       plugins: () => d().openPlugins(),
       shortcuts: () => d().openShortcuts(),
+      findCommand: () => d().openFinder(),
       history: () => d().openHistory(),
       about: () => d().openAbout(),
       credits: () => d().openCredits(),
+      songNotes: () => d().openNotes(),
+      versions: () => d().openVersions(),
+      guide: () => d().openGuide(),
+      reportProblem: () => d().reportProblem(),
       exportMidi: async () => {
         const reply = await send({ type: "project.exportMidi" });
         if (reply.ok && reply.path) d().report({ ok: true, warnings: [`Saved ${reply.path}`] });
+        else d().report(reply);
+      },
+      exportDawProject: async () => {
+        const reply = await send({ type: "project.exportDawProject" });
+        if (reply.ok && reply.path) d().report({ ok: true, warnings: dawProjectNotice(reply.path, reply.leftOut ?? []) });
         else d().report(reply);
       },
       musicalTyping: () => d().toggleMusicalTyping(),

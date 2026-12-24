@@ -10,12 +10,26 @@
 - **Your keyboard's knobs and faders move Label's**: right-click a fader, pan, send or effect
   slider → Learn MIDI Control…, then move a knob. Saved with the song; the moves are undoable, and
   record as automation in Touch, Latch and Write.
+- **Editors that fit a small window**: with the browser and the assistant open, the piano roll's,
+  Vocal Editor's and mixer's buttons no longer run off the window. What doesn't fit moves into a
+  **More** menu (…), the master strip stays in sight, and the mixer shows its faders at any size.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
+- Fixed a crash: opening another song, or closing Label, while a song was being exported.
+- **Controls of Label's own**: the mixer has rotary knobs for trim and pan and proper faders with a
+  dB scale, sliders fill in the track's colour (from the middle for pan and tuning), and lists open
+  in the same style as the menus.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
+- Fixed: in a song in 6/8 (or any time signature that doesn't count quarter notes), audio that
+  follows the tempo played at the wrong speed.
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
   were split. A held note the split had cut in two is whole again.
+- **An icon and a new start screen**: an empty song offers its first track in one click (Vocal, an
+  instrument, or audio to record), your recent songs, the templates, and files to bring in.
 - **Rename a clip**: right-click it → Rename.
+- **Panels you can resize**: drag the top edge of the piano roll, mixer or effects panel, or the
+  inner edge of the browser and the assistant. Label remembers each size; double-click an edge for
+  the usual one.
 - **Repeat a clip**: drag the top of its end to the right and it plays again and again; or Ctrl+L to
   repeat up to the next clip. Edit the notes once and every repeat changes. Separate Repeats makes
   each a clip of its own. Songs with such a clip need this version of Label to open.
@@ -83,6 +97,8 @@
   plugins, are listed by maker with a search; drag an effect onto a track to add it there.
 - **Split without selecting**: S with no clip selected splits every clip under the playhead. Splitting
   several clips is one undo step now.
+- **Find a command** (Ctrl+Shift+P): type part of a name to do anything in the menus, add an effect
+  or an instrument, or go to a marker. Each one shows its key.
 - **Tracks named after what's on them**: an audio track still called Audio 1 takes the name of the
   first file put on it. A track you named keeps its name.
 - **The toolbars fit the window**: at its first size the window cut off the Save button, and
@@ -98,8 +114,13 @@
   key, and each click writes all its notes.
 - **Right-click notes in the piano roll**: join, legato, chop, reverse, make chords, strum, humanize,
   louder and quieter. On a drum's row: fill every 2, 4 or 8 steps, move the row a step, or clear it.
+- **Lyrics you can read in the Vocal Editor**: taller notes with larger words, in front of the pitch
+  line. The sound a note starts is written above it only when it differs from the lyric.
+- **Taller or lower rows** in the piano roll and Vocal Editor: Ctrl+Shift+scroll.
 - **Zooming the piano roll stays where you point**: Ctrl+scroll keeps the beat under the pointer in
   place. Recording from the top now restarts the loudness reading, as playing from the top does.
+- **The user guide inside Label** (Help → User Guide), with a search. The new Help menu also has the
+  shortcuts, Find a Command and a way to report a problem.
 - **Correct the pitch of a recording**: Edit Pitch… in an audio clip's menu finds the notes sung
   or played in it and shows them over a keyboard, with the pitch line. Drag a note to move it to
   another semitone (Alt: freely), double-click it to tune it, or Tune All to a key's scale by
@@ -111,6 +132,8 @@
   of notes moved, pasted or duplicated into a slower part lost its last notes, and one trimmed at
   its start played different ones. Its length and notes now stay the same in beats, as does the
   space between clips moved together. Audio that doesn't follow the tempo lasts as long as before.
+- **Song notes** (File → Song Notes…): a page for ideas, chords or what's left to mix, saved with the
+  song.
 - **Warp markers**: on an audio clip that follows the song's tempo, double-click the waveform to
   pin that moment of the file, then drag the marker's handle to move where it plays: the audio on
   either side stretches to meet it, at the same pitch. A selected clip shows the hits found in its
@@ -122,6 +145,8 @@
   Clip Tempo… (in an audio clip's menu) shows what the file sounds like, with a button to use it.
   A detector often hears half, double or two thirds of the real tempo: ÷2, ×2, ×2/3 and ×3/2
   buttons next to a detected tempo change it before it's used.
+- **Earlier versions of a song** (File → Earlier Versions…): each save keeps the one before it. Open one
+  to look or go back; the saved song stays as it is until you save.
 - **Stretch and pitch audio clips**: Ctrl+drag an audio clip's edge to stretch it (it plays
   faster or slower at the same pitch, 25% to 400%). The clip's menu has Pitch and Speed…:
   semitones and cents (up to 24 semitones either way, at the same length), speed, and quality
@@ -136,6 +161,8 @@
   with clips that follow the tempo need this version of Label to open.
 - **Pitch Shift works**: the effect passed sound through unchanged. It now shifts the pitch, in
   new songs and in songs saved with it.
+- **The assistant knows every sound and effect**: it could only add five of the instrument sounds. It can
+  use all of them now, change a track's sound, and add the arpeggiator.
 - **Faster edits in big songs**: in a 200-track song an edit took over a second to show; it now
   shows in under half a second. The window gets only the tracks an edit changed, and "Edited" in
   a big song can appear a moment after the edit.
@@ -144,6 +171,8 @@
   first; touch, latch and write record those moves, and the curves play on time.
 - **Save New Version** (Ctrl+Alt+S): keeps the song as it was last saved and goes on in the next
   number, "My Song 2".
+- **Clearer names**: the window with every setting is called Settings (it was Audio Settings), the
+  built-in synth is Synth in the mixer, and a send has room for its bus's name.
 - **Freeze a track** (Freeze Track in the track menu): Label renders the track's clips through its
   instrument or voice and effects in the background, then plays that file, so its plugins stop
   using the CPU. Its fader, pan, sends, mute and solo still work. A snowflake by the track's name
@@ -155,8 +184,13 @@
 - **Exports without a click at the start**: an export, stem or bounce with an effect that adds
   latency (the Limiter, many plugins) started late and jumped with a click about 10 ms in. It now
   starts in time.
+- **An arpeggiator** (+ Effect on an instrument track): it plays the notes of a chord one after
+  another in time with the song. Choose the rate, the order, one to four octaves, how long the notes
+  are, swing, and Hold to keep a chord going. It works on clips and on what you play.
 - **Gate, De-esser and Saturation**: three new effects in + Effect, with automation, presets and
   A/B like the others.
+- **Audio load** in the status bar: how much of its time Label needs to make the sound, and how many
+  gaps there were since you pressed play. Click it for the buffer size.
 - **Export in mono**, and choose how long the file goes on after the last clip (from nothing to 20
   seconds). The Export window starts with the choices of your last export.
 - **Title, artist and album in exported files** (WAV, FLAC and MP3), for music players to show.
@@ -172,12 +206,29 @@
 - **Songs keep the automation of plugins you don't have**: saving a song on a computer without one
   of its plugins used to drop that plugin's automation (its settings were kept). Now everything is
   there when the plugin is back. Opening such a song says what is missing, and so does the mixer.
+- **Delete a preset** you no longer want: the Presets menu on an effect or instrument has Delete a
+  Preset….
 - **Chorus and Phaser**: two new effects in + Effect, with automation, presets and A/B.
 - **Effect presets and A/B compare**: a bar at the top of an effect's editor saves and loads
   presets for any effect, built-in or VST3/CLAP, and A/B switches between two versions of its
   settings. For a plugin with its own window, the ⋯ menu opens the bar.
+- **Knobs for the drum pads and the sampler**, with an envelope to drag on the sampler; the whole kit's
+  settings are in sight beside its pads.
+- **A new compressor** that works in decibels, with a knee, parallel mix and a low cut for what it
+  listens to. It, the limiter, the gate and the de-esser show how far they turn the sound down as
+  the song plays. Songs with the old compressor sound as before.
+- **A delay that keeps time with the song**: from 1/32 to a whole note, dotted and triplet, or a time
+  you set. Ping-pong, and cuts that make each echo softer. **The filter** is now low-pass, high-pass,
+  band-pass or notch, 12 or 24 dB, with resonance. Songs with the old ones sound as before.
+- **Label's own effects have proper controls**: knobs in place of rows of sliders. The EQ shows its
+  curve: drag a band's point to move it, scroll over it to make it wider or narrower. The compressor
+  shows what it does to each level.
+- **A panel for the built-in synth** (D, or click it in the mixer): choose each oscillator's wave and
+  voices and the filter's kind, shape both envelopes by dragging them, and turn its drive, chorus,
+  delay and reverb on. It was a list of sliders, and the waves could only come from a preset.
 - **Move effects in the mixer**: drag an effect's slot to another place, or onto another track or
   bus (hold Alt on release to copy it). Alt+Up/Down moves a focused effect. One undo step each.
+- Fixed: each scan for plugins turned the order of the plugin menus around. They're in order of name.
 - **Loudness on the master strip**: integrated loudness (LUFS) while you play, with momentary,
   short-term and true peak. True peak turns red above -1 dBTP. Starting from the top, or clicking
   the readout, starts it again.
@@ -219,12 +270,16 @@
   snapping, bar numbers, MIDI import and export and the AI assistant all count bars on them.
   A change keeps the song's beat note (the bottom number), so nothing moves in time; only the
   bar lines do.
+- **Capture MIDI keeps the pedal and the wheels**: the sustain, sostenuto and soft pedals, the
+  modulation wheel, breath, expression and pitch bend you played are in the captured clip. Played
+  over a clip, a capture goes into it or replaces it, as "Over a clip" in the MIDI settings says.
 - **Loops no longer play silent**: audio files with a tempo in their name ("Kick 120bpm.wav") or
   loop data from a loop library (an ACID chunk) played nothing, and exporting a song with them
   could hang or crash. They now play as recorded, at their own speed.
 - **Tempo changes along the song**: a tempo lane under the ruler (add, drag, delete changes); the
   ruler, grid, clips, the piano roll and the Lyric sheet follow it, and the BPM box shows the tempo
   at the playhead. Vocals, MIDI and automation stay on their beats.
+- **Small grey text is easier to read**: hints, units and lane names were too dim on the dark panels.
 - **Fades, clip gain, Normalize and Reverse on audio clips**: drag the handles at a clip's top
   corners to fade it in or out, and pick each fade's curve (linear, convex, concave, S) in the
   clip's ▾ menu. The clip's gain badge drags up or down (double-click to type a value), and the
@@ -265,6 +320,9 @@
   the notes land where you played them; played while stopped, they start at the playhead.
 - **Sustain pedal in musical typing**: hold Tab, as in Logic. **Edit → MIDI Panic** stops every
   note on every track at once (a note stuck after a plugin or keyboard went away).
+- **Levels in the track list**: every track, bus and folder has a meter beside its name, so it's plain
+  which ones make sound with the mixer closed. An icon says what each track is: audio, instrument,
+  drums, vocal or bus.
 - **A MIDI light** in the status bar blinks when a note comes in from a MIDI keyboard or musical
   typing, so it's plain whether Label hears your keyboard. Click it for the MIDI settings.
 - **Key to sound**: Audio Settings → MIDI → Measure times how long a key takes to sound through
@@ -279,9 +337,15 @@
 - **Musical typing** (Ctrl+K, or Edit → Musical Typing): the computer's keys play the selected (or
   armed) instrument tracks, A to K the white keys and W E T Y U O P the black ones; Z/X change the octave, C/V the
   velocity. The status bar shows it's on; letter shortcuts wait until it's off.
+- Fixed: on short notes with a long glide, the sung pitch could jump where one glide ran into the
+  next. It now moves smoothly through both.
 - **File → Export MIDI…**: the song's instrument and vocal notes as a MIDI file, with the tempo
   changes, the time signature, track names and the vocal lyrics, for other DAWs, notation programs
   and singing tools.
+- **File → Export DAWproject…**: the song as a .dawproject file, the open format Bitwig Studio, Cubase
+  and Studio One read: tracks, folders, buses and sends, notes, audio clips, automation, markers and
+  tempo. Instruments and effects don't go along, and vocal tracks go as notes; Label says so when a
+  song has any.
 - **File → Song Credits**: every voice the song sings with, from the voices' own credits files, to
   copy or save next to a release.
 

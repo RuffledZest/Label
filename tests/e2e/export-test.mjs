@@ -295,6 +295,22 @@ check("…and its clip can move again", (await app.send({ type: "clip.move", id:
 const folderFreeze = await app.send({ type: "track.freeze", id: folderTrack.id });
 check("a folder isn't frozen", !folderFreeze.ok, folderFreeze.error);
 
+// Another song can't be opened over one that is still being rendered (it crashed Label).
+await app.send({ type: "clip.addMidi", trackId: chordId, start: 0, length: 1200 }); // twenty minutes to render
+const long = path.join(scratch, "long.wav");
+fs.rmSync(long, { force: true });
+let ended = null;
+void app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: long }).then((r) => (ended = r));
+await sleep(400);
+check("a long export is running", ended === null, JSON.stringify(ended));
+for (const command of [{ type: "project.new", discardChanges: true }, { type: "project.new", template: "instrumental", discardChanges: true }]) {
+  const refused = await app.send(command);
+  check(`…and ${command.template ? "a template" : "a new song"} waits for it`, !refused.ok && /still being exported/.test(refused.error), JSON.stringify(refused));
+}
+await app.send({ type: "project.cancelExport" });
+for (let i = 0; i < 100 && ended === null; i++) await sleep(100);
+check("…until it's cancelled", ended !== null && !ended.ok, JSON.stringify(ended));
+
 // Nothing to export in an empty song.
 await app.send({ type: "project.new", discardChanges: true });
 const empty = await app.send({ type: "project.export", format: "wav", bitDepth: 24, sampleRate: 48000, path: path.join(scratch, "empty.wav") });

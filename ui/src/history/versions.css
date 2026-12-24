@@ -1,0 +1,21 @@
+.versions-day {
+  margin: 0.75rem 0.5rem 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+section:first-child > .versions-day {
+  margin-top: 0;
+}
+
+.versions-open {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  opacity: 0;
+}
+
+.history-step:hover .versions-open,
+.history-step:focus-visible .versions-open {
+  opacity: 1;
+}

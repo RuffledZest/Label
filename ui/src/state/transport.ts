@@ -14,6 +14,8 @@ export type TransportSnapshot = {
   peakDb: [number, number];
   /** Per-track peaks in dB, by track id. */
   levels: Record<string, [number, number]>;
+  /** How far each compressor, limiter, gate and de-esser turned the sound down, in dB, by its id. */
+  reduction?: Record<string, number>;
   /** While playing: automated parameters' values, by automation key. */
   automation: Record<string, number>;
   /** A note came in on the MIDI input since the last tick (the status bar's MIDI light). */

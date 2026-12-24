@@ -147,4 +147,72 @@ check("…with nothing left saved", JSON.stringify((await app.send({ type: "keys
 await app.send({ type: "keys.set", bindings: user.bindings ?? {} });
 await clickText(".dialog-actions button", "Done");
 await app.send({ type: "project.new", discardChanges: true });
+await sleep(300);
+
+// ---- Find a command by its name (Ctrl+Shift+P) -----------------------------------------------------
+await app.evaluate("document.activeElement?.blur()");
+const finder = () => app.evaluate(`!!document.querySelector(".command-finder[open]")`);
+const rows = () => app.evaluate(`[...document.querySelectorAll(".command-row .command-label")].map(e => e.textContent)`);
+const openFinder = async () => {
+  await key("P", "KeyP", 80, 2 + 8);
+  return waitFor(finder);
+};
+await app.send({ type: "track.add", kind: "instrument", preset: "bass" });
+await waitFor(async () => (await state()).tracks.length === 1);
+await sleep(300);
+check("Ctrl+Shift+P opens the command finder", await openFinder());
+check("…with everything Label can do in it", (await rows()).length > 60, String((await rows()).length));
+check("…but not what needs selected clips, with none selected", !(await rows()).includes("Duplicate the selected clips"));
+await shot(app, "keys-finder");
+await app.call("Input.insertText", { text: "comp" });
+await sleep(150);
+check("typing finds an effect for the current track", (await rows())[0]?.startsWith("Add Compressor to "), JSON.stringify((await rows()).slice(0, 4)));
+await shot(app, "keys-finder-typed");
+await key("Enter", "Enter", 13);
+check("Enter adds it, and closes the finder", (await waitFor(async () => (await state()).tracks[0].plugins.length === 2)) && !(await finder()), JSON.stringify((await state()).tracks[0].plugins.map((p) => p.type)));
+await openFinder();
+check("what was used last is first next time", (await rows())[0]?.startsWith("Add Compressor to "), (await rows())[0]);
+await app.call("Input.insertText", { text: "undo hist" });
+await sleep(150);
+await key("Enter", "Enter", 13);
+check("a command that opens a window does", await waitFor(async () => app.evaluate(`!!document.querySelector("dialog[open]:not(.command-finder)")`)));
+await key("Escape", "Escape", 27);
+await sleep(200);
+await openFinder();
+await app.call("Input.insertText", { text: "qqqq" });
+await sleep(150);
+check("it says so when nothing fits", (await rows()).length === 0 && (await app.evaluate(`document.querySelector(".command-none")?.textContent ?? ""`)).length > 0);
+await key("Escape", "Escape", 27);
+await sleep(200);
+check("Escape closes it", !(await finder()));
+
+// The user guide (Help → User Guide): its pages, a link between them, a search, and where it was left.
+const openGuide = async () => {
+  await openFinder();
+  await app.call("Input.insertText", { text: "user guide" });
+  await sleep(150);
+  await key("Enter", "Enter", 13);
+  return waitFor(() => app.evaluate(`!!document.querySelector(".guide-dialog[open]")`));
+};
+const guideTitle = () => app.evaluate(`document.querySelector(".guide-text h3")?.textContent ?? ""`);
+check("the guide opens on its first page", (await openGuide()) && (await guideTitle()) === "Label user guide", await guideTitle());
+await shot(app, "keys-guide");
+await app.evaluate(`[...document.querySelectorAll(".guide-text .guide-link")].find((b) => b.textContent === "Drums").click()`);
+check("a link goes to its page", await waitFor(async () => (await guideTitle()) === "Drums"), await guideTitle());
+await shot(app, "keys-guide-page");
+await app.evaluate(`document.querySelector(".guide-search").focus()`);
+await app.call("Input.insertText", { text: "freeze track" });
+check("a search lists sections, headings first", await waitFor(async () => (await app.evaluate(`document.querySelector(".guide-hit-title")?.textContent ?? ""`)) === "Freeze a track"));
+await shot(app, "keys-guide-search");
+await app.evaluate(`document.querySelector(".guide-hit").click()`);
+const atHeading = () => app.evaluate(`(() => { const h = document.getElementById("guide-freeze-a-track"), t = document.querySelector(".guide-text"); return !!h && Math.abs(h.getBoundingClientRect().top - t.getBoundingClientRect().top) < 60; })()`);
+check("one opens at its section", await waitFor(atHeading));
+await key("Escape", "Escape", 27);
+await waitFor(() => app.evaluate(`!document.querySelector(".guide-dialog[open]")`));
+await openGuide();
+check("opened again, it's where it was left", (await guideTitle()) === "Mixing" && (await atHeading()), await guideTitle());
+await key("Escape", "Escape", 27);
+await sleep(200);
+
+await app.send({ type: "project.new", discardChanges: true });
 app.close();

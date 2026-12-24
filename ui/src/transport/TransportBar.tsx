@@ -73,18 +73,18 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
             { label: t("Save"), shortcut: key("save"), onSelect: actions.save },
             { label: t("Save As…"), shortcut: key("saveAs"), onSelect: actions.saveAs },
             { label: t("Save New Version"), shortcut: key("saveVersion"), onSelect: actions.saveVersion },
+            { label: t("Earlier Versions…"), onSelect: actions.versions },
             { label: t("Save as Template…"), onSelect: actions.saveAsTemplate },
             { separator: true },
             { label: t("Import…"), shortcut: key("importAudio"), onSelect: actions.importAudio },
             { label: t("Export…"), shortcut: key("exportSong"), onSelect: actions.exportSong },
             { label: t("Export MIDI…"), onSelect: actions.exportMidi },
+            { label: t("Export DAWproject…"), onSelect: actions.exportDawProject },
+            { label: t("Song Notes…"), onSelect: actions.songNotes },
             { label: t("Song Credits…"), onSelect: actions.credits },
             { separator: true },
-            { label: t("Audio Settings…"), shortcut: key("audioSettings"), onSelect: actions.audioSettings },
+            { label: t("Settings…"), shortcut: key("audioSettings"), onSelect: actions.audioSettings },
             { label: t("Plugins…"), onSelect: actions.plugins },
-            { separator: true },
-            { label: t("Keyboard Shortcuts…"), shortcut: key("shortcuts"), onSelect: actions.shortcuts },
-            { label: t("About Label"), onSelect: actions.about },
           ]}
         />
         <Menu
@@ -110,6 +110,19 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
             { label: t("Musical Typing"), shortcut: key("musicalTyping"), onSelect: actions.musicalTyping },
             { label: t("Capture MIDI"), shortcut: key("captureMidi"), onSelect: actions.captureMidi },
             { label: t("MIDI Panic (All Notes Off)"), onSelect: actions.midiPanic },
+          ]}
+        />
+        <Menu
+          label={t("Help")}
+          buttonClassName="menu-button help-button"
+          buttonContent={<span className="bar-label">{t("Help")}</span>}
+          items={[
+            { label: t("User Guide"), onSelect: actions.guide },
+            { label: t("Find a Command…"), shortcut: key("findCommand"), onSelect: actions.findCommand },
+            { label: t("Keyboard Shortcuts…"), shortcut: key("shortcuts"), onSelect: actions.shortcuts },
+            { separator: true },
+            { label: t("Report a Problem…"), onSelect: actions.reportProblem },
+            { label: t("About Label"), onSelect: actions.about },
           ]}
         />
       </nav>

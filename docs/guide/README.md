@@ -25,6 +25,6 @@ Can't find something? Press **Ctrl+Shift+P** (**Help → Find a Command…**) an
 command, an effect or instrument to add, or a marker to go to.
 
 To make everything in the window larger or smaller, press Ctrl+= or Ctrl+- (Ctrl+0 puts it back), or
-pick a size in **Audio Settings… → Display**, where the language is too.
+pick a size in **Settings… → Display**, where the language is too.
 
 What changed in each version is in [CHANGELOG.md](../../CHANGELOG.md).

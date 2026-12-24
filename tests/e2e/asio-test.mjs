@@ -1,4 +1,4 @@
-// ASIO (needs an ASIO driver; skipped without one): Audio Settings offers ASIO; switching to it
+// ASIO (needs an ASIO driver; skipped without one): Settings offers ASIO; switching to it
 // opens the interface (no "Windows default" to follow), playback runs and the meters move, arming
 // a track opens the interface's inputs and recording through it makes a take; the driver's own
 // settings window is offered when it has one. A driver that opens but sends no audio is refused
@@ -41,7 +41,7 @@ try {
   }
 
   const asio = await options();
-  check("Audio Settings switches to ASIO", set.ok && asio.current?.driver === "ASIO", set.error ?? JSON.stringify(asio.current));
+  check("Settings switches to ASIO", set.ok && asio.current?.driver === "ASIO", set.error ?? JSON.stringify(asio.current));
   check("…the interface is input and output, with no Windows default to follow",
     asio.outputs.length > 0 && asio.current.followsSystem === false && asio.current.outputPairs.length >= 1, JSON.stringify(asio.current));
   check("…its buffer sizes and rates come from the driver", asio.bufferSizes.length > 0 && asio.sampleRates.length > 0);

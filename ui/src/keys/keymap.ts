@@ -30,7 +30,7 @@ export const keyCommands = [
   { id: "undo", group: "Song", label: "Undo", keys: ["Ctrl+Z"], repeats: true },
   { id: "redo", group: "Song", label: "Redo", keys: ["Ctrl+Shift+Z", "Ctrl+Y"], repeats: true },
   { id: "history", group: "Song", label: "Undo history", keys: ["Ctrl+Alt+Z"] },
-  { id: "audioSettings", group: "Song", label: "Audio Settings", keys: ["Ctrl+,"] },
+  { id: "audioSettings", group: "Song", label: "Settings", keys: ["Ctrl+,"] },
   // Timeline
   { id: "selectAll", group: "Timeline", label: "Select all clips", keys: ["Ctrl+A"], editsClips: true },
   { id: "deselect", group: "Timeline", label: "Select nothing", keys: ["Escape"] },
@@ -52,6 +52,7 @@ export const keyCommands = [
   { id: "toggleEffects", group: "Windows and panels", label: "Effects of the current track", keys: ["D"] },
   { id: "toggleBrowser", group: "Windows and panels", label: "Browser (files, instruments, effects)", keys: ["B"] },
   { id: "toggleAutomation", group: "Windows and panels", label: "Show or hide automation lanes", keys: ["A"] },
+  { id: "findCommand", group: "Windows and panels", label: "Find a command", keys: ["Ctrl+Shift+P"] },
   { id: "shortcuts", group: "Windows and panels", label: "Keyboard shortcuts", keys: ["?", "F1"] },
   { id: "uiLarger", group: "Windows and panels", label: "Make everything larger", keys: ["Ctrl+=", "Ctrl++"] },
   { id: "uiSmaller", group: "Windows and panels", label: "Make everything smaller", keys: ["Ctrl+-"] },

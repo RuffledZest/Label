@@ -85,6 +85,12 @@ undo step.
 - Keys work on Label's Compressor and Gate on a track or bus, not on the master or on VST3/CLAP
   plugins.
 
+## Knobs and sliders
+
+- Drag a knob (trim, pan) up or right to turn it up; hold Shift for finer steps.
+- Double-click a knob, fader or send for its normal value.
+- The arrow keys move the one you clicked last. Right-click links it to a knob on your keyboard.
+
 ## VCA folders, and faders that move together
 
 A folder can be a **VCA**: press the **VCA** button on its strip, or choose **VCA Fader** in the
@@ -144,7 +150,7 @@ turns red above -1 dBTP, the headroom streaming services ask for.
 - It measures everything Label plays out, the click and monitored inputs included.
 - Silence shows dashes. After you stop, M and S clear once the sound has left their windows.
 - With 32 or more outputs open, loudness isn't measured: choose an output pair in
-  **Audio Settings…** (Ctrl+,).
+  **Settings…** (Ctrl+,).
 
 To measure the whole song at once, press **Measure Loudness** in the Export window (Ctrl+E). It
 renders the song, or the range, without saving a file, and says how loud it is, how high its peaks

@@ -1,4 +1,5 @@
 #include "daw/ClipTempo.h"
+#include "daw/Tempo.h"
 
 namespace label::cliptempo
 {
@@ -16,6 +17,11 @@ namespace
     }
 }
 
+double minBpmToReverse (const te::Edit& edit)
+{
+    return 60.0 * 4.0 / tempo::denominatorOf (edit);
+}
+
 bool follows (const te::WaveAudioClip& clip)
 {
     return clip.getAutoTempo();
@@ -23,10 +29,17 @@ bool follows (const te::WaveAudioClip& clip)
 
 namespace
 {
+    /** Quarter notes in one of the song's beats. A tempo counts quarter notes, but Tracktion plays a
+        clip's beats on the song's, which are eighths in 6/8. */
+    double quartersPerBeat (const te::WaveAudioClip& clip)
+    {
+        return 4.0 / tempo::denominatorOf (clip.edit);
+    }
+
     double loopBpm (const te::WaveAudioClip& clip)
     {
         auto& c = const_cast<te::WaveAudioClip&> (clip);
-        return c.getLoopInfo().getBpm (c.getAudioFile().getInfo());
+        return c.getLoopInfo().getBpm (c.getAudioFile().getInfo()) * quartersPerBeat (clip);
     }
 }
 
@@ -80,10 +93,10 @@ juce::String setFollows (te::WaveAudioClip& clip, bool on, std::optional<double>
         if (! inRange (own))
             return "A clip's tempo is between " + juce::String (minBpm, 0) + " and " + juce::String (maxBpm, 0) + " BPM.";
 
-        // Its file's length in beats at that tempo (LoopInfo::setBpm refuses some tempos and rounds
+        // Its file's length in the song's beats at that tempo (LoopInfo::setBpm refuses some tempos and rounds
         // a short file up to a beat, which would leave the clip's length and its stretch apart).
         const auto before = clip.getLoopInfo().getNumBeats();
-        clip.getLoopInfo().setNumBeats (own * (double) info.lengthInSamples / info.sampleRate / 60.0);
+        clip.getLoopInfo().setNumBeats (own / quartersPerBeat (clip) * (double) info.lengthInSamples / info.sampleRate / 60.0);
         if (std::abs (loopBpm (clip) - own) > 0.01)
         {
             clip.getLoopInfo().setNumBeats (before);

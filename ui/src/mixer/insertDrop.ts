@@ -1,7 +1,7 @@
 /** Where an insert dragged in the mixer lands (mixing step 2a). Pure, so it's tested without a page. */
 
 /** One slot as laid out on screen. */
-export type SlotBox = { id: string; top: number; bottom: number; instrument?: boolean };
+export type SlotBox = { id: string; top: number; bottom: number; /** The instrument or a MIDI effect: it keeps its place. */ instrument?: boolean };
 
 /** One strip's inserts section as laid out on screen. Master isn't one: its chain isn't a track's. */
 export type StripBox = { target: string; left: number; right: number; top: number; bottom: number; slots: SlotBox[] };
@@ -18,8 +18,8 @@ export function insertDropTarget(strips: StripBox[], x: number, y: number, dragg
   if (!strip) return null;
 
   const others = strip.slots.filter((s) => s.id !== draggedId);
-  // The instrument is the track's sound: nothing goes above it.
-  const first = others[0]?.instrument ? 1 : 0;
+  // The instrument is the track's sound: nothing goes above it but effects on its notes, which stay there.
+  const first = others.filter((s) => s.instrument).length;
 
   let index = others.length;
   for (let i = 0; i < others.length; i++) {

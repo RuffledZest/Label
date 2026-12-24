@@ -1,4 +1,4 @@
-// Key-to-sound latency (daw/LatencyProbe, Audio Settings → MIDI → Key to sound): notes played on the
+// Key-to-sound latency (daw/LatencyProbe, Settings → MIDI → Key to sound): notes played on the
 // MIDI input, timed to the master output, through a built-in instrument, the test VST3 synth
 // protected in a helper, and the same synth inside Label. Prints the figures; checks they're
 // plausible and that a protected plugin costs about one buffer more. The plugin's "inside" switch

@@ -7,6 +7,7 @@ import { guardComposition } from "./i18n/composing";
 import { isLanguage, setLanguage } from "./i18n/i18n";
 import { startWithUiSize } from "./settings/uiSize";
 import "./styles.css";
+import "./components/controls.css";
 
 // Does nothing unless a debug build was started by the end-to-end tests.
 startTestDriver();

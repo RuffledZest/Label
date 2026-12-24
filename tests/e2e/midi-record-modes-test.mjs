@@ -1,4 +1,4 @@
-// Recording MIDI over a MIDI clip (daw/MidiInput::setRecordingMode, Audio Settings → MIDI → "Over
+// Recording MIDI over a MIDI clip (daw/MidiInput::setRecordingMode, Settings → MIDI → "Over
 // a clip"): "merge" (the default) adds what's played to the clip's notes, "replace" clears the
 // recorded stretch first. Notes are played through midi.note, the path musical typing takes (no
 // MIDI device needed). The user's settings are put back as found.

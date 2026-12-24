@@ -9,13 +9,13 @@ export type ShortcutGroup = { title: string; items: Shortcut[] };
 
 /** Whether a shortcut's keys are a mouse action or words ("Double-click a note", "No key"), shown as
     text and translated, rather than keys drawn as keys. */
-export const isGesture = (keys: string) => /[a-z]{3,}/.test(keys.replace(/Ctrl|Shift|Alt|Space|Home|Enter|Escape|Delete/g, ""));
+export const isGesture = (keys: string) => /[a-z]{3,}/.test(keys.replace(/Ctrl|Shift|Alt|Space|Home|Enter|Escape|Delete|Backspace|Tab/g, ""));
 
 /** Keys and gestures that act in one place, by the group they're shown in. */
 export const placeShortcuts: ShortcutGroup[] = [
   {
     title: "Playing and recording",
-    items: [{ keys: "Z / X, C / V, Tab", what: "While musical typing is on: octave, velocity, sustain (A–K play notes)" }],
+    items: [{ keys: "Z / X / C / V / Tab", what: "While musical typing is on: octave, velocity, sustain (A–K play notes)" }],
   },
   {
     title: "Timeline",
@@ -45,6 +45,7 @@ export const placeShortcuts: ShortcutGroup[] = [
       { keys: "Click / drag", what: "Add a note / move notes" },
       { keys: "Drag an edge", what: "Change a note's length" },
       { keys: "↑ / ↓", what: "Move the selected notes a semitone (Shift: an octave)" },
+      { keys: "Ctrl+Shift+scroll", what: "Taller or lower rows" },
       { keys: "▾ beside Quantize", what: "Quantize strength and swing" },
       { keys: "Escape", what: "Select nothing, then close the editor" },
       { keys: "Double-click a note", what: "Type its lyric (Tab / Shift+Tab: next / previous note)" },

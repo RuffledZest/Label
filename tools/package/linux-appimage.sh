@@ -56,7 +56,6 @@ Categories=AudioVideo;Audio;Music;
 Terminal=false
 EOF
 
-# Placeholder icon until Label has a real one (tools/package/linux/icon.svg).
 icon="$out/$id.svg"
 cp "$repo/tools/package/linux/icon.svg" "$icon"
 

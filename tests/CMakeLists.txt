@@ -46,10 +46,16 @@ target_sources(LabelTests PRIVATE
     unit/ModulationTests.cpp
     unit/SidechainTests.cpp
     unit/PresetsTests.cpp
+    unit/SynthSoundTests.cpp
+    unit/ArpeggiatorTests.cpp
+    unit/CompressorTests.cpp
+    unit/DelayFilterTests.cpp
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
     unit/SongEndTests.cpp
     unit/SongKeyTests.cpp
+    unit/SongNotesTests.cpp
+    unit/SongVersionsTests.cpp
     unit/MidiControlTests.cpp
     unit/ChannelTests.cpp
     unit/ClipEditsTests.cpp
@@ -87,6 +93,7 @@ target_sources(LabelTests PRIVATE
     unit/UndoHistoryTests.cpp
     unit/VoiceTermsTests.cpp
     unit/ScoreImportTests.cpp
+    unit/DawProjectTests.cpp
     unit/MidiInputTests.cpp
     unit/MidiCaptureTests.cpp
     unit/LiveToneTests.cpp
