@@ -373,7 +373,7 @@ export function TrackHeader({
             },
           ]
         : []),
-      ...actions("duplicate"),
+      ...actions("duplicate", "harmony"),
       { label: t("Move Up"), shortcut: "Alt+↑", disabled: neighbourMove(all, track.id, -1) === null, onSelect: () => move(-1) },
       { label: t("Move Down"), shortcut: "Alt+↓", disabled: neighbourMove(all, track.id, 1) === null, onSelect: () => move(1) },
       ...(() => {

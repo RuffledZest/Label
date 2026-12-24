@@ -83,6 +83,21 @@ block. Sounds you've changed have an accent border.
 - Double-click a block, or press Delete, to make it automatic again. Typing a new lyric into a
   note starts it from automatic.
 
+## Harmonies and doubles
+
+Right-click a vocal track → **Add Harmony…** and tick the parts you want: a third above or below, a
+fifth above, a sixth below, an octave either way, or a double. Each becomes a track of its own
+below, singing the same words.
+
+- The parts stay in the song's key, chosen in the same window. With no key chosen Label goes by the
+  song's notes, and says which key it took.
+- They are ordinary notes. Where a part clashes with a chord, open it and move that note.
+- A part starts 6 dB quieter than the lead and to one side: set its fader and pan to taste. For a
+  harmony in the chorus only, delete its other clips.
+- A **double** sings the same notes with slightly different timing and pitch, which thickens a voice
+  where an exact copy would only make it louder.
+- Change the lead's melody afterwards and the parts stay as they are: delete them and add them again.
+
 ## A voice per clip (duets)
 
 The **Voice** menu in the editor's bar shows which voice the open clip sings with. Pick another

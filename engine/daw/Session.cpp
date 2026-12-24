@@ -34,6 +34,7 @@
 #include "daw/DemoSong.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
+#include "daw/Harmony.h"
 #include "daw/DawProject.h"
 #include "daw/DrumFiles.h"
 #include "dsp/DrumSampler.h"
@@ -3924,6 +3925,46 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             auto* copy = trackcopy::duplicate (*track, error);
             pitchEditsChanged = true; // its clips with pitch edits play their corrected copies (one being compared had its recording)
             return reply (copy != nullptr ? ok ({ { "id", idOf (*copy) } }) : fail (error));
+        }
+
+        // { parts: [id, ...] }: backing parts of a vocal track, each on a new track below it (daw/Harmony).
+        if (type == "track.addHarmony")
+        {
+            if (! vocals::isVocal (*track))
+                return reply (fail (track->getName() + " isn't a vocal track."));
+
+            std::vector<harmony::Part> wanted;
+            if (const auto* ids = c["parts"].getArray())
+                for (const auto& part : harmony::parts()) // in the order they're offered, each once
+                    if (ids->contains (juce::var (part.id)))
+                        wanted.push_back (part);
+            if (wanted.empty())
+                return reply (fail ("Choose at least one part to add."));
+
+            const auto hasNotes = [&]
+            {
+                for (auto* clip : track->getClips())
+                    if (auto* midi = dynamic_cast<te::MidiClip*> (clip); midi != nullptr && ! midi->getSequence().getNotes().isEmpty())
+                        return true;
+                return false;
+            };
+            const auto key = harmony::keyFor (edit);
+            if (! hasNotes() || ! key.has_value())
+                return reply (fail (track->getName() + " has no notes to harmonise."));
+
+            beginEdit ("Add Harmony");
+            juce::Array<juce::var> added;
+            for (auto part = wanted.rbegin(); part != wanted.rend(); ++part) // each goes right below the lead
+            {
+                juce::String error;
+                auto* copy = harmony::add (*track, *part, key->key, error);
+                if (copy == nullptr)
+                    return reply (fail (error));
+                added.insert (0, idOf (*copy));
+            }
+            const auto usesKey = std::any_of (wanted.begin(), wanted.end(), harmony::needsKey);
+            return reply (ok ({ { "ids", added }, { "root", key->key.tonic }, { "scale", key->key.kind == "harmonic minor" ? "Harmonic minor" : key->key.minor ? "Minor" : "Major" },
+                                { "guessed", key->guessed }, { "usesKey", usesKey } }));
         }
 
         if (type == "track.rename")      { beginEdit ("Rename Track"); track->setName (c["name"].toString().trim().substring (0, 100)); return reply (ok()); }

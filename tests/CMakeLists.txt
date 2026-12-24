@@ -25,6 +25,7 @@ target_sources(LabelTests PRIVATE
     unit/YourVoicesTests.cpp
     unit/ProjectTests.cpp
     unit/TrackCopyTests.cpp
+    unit/HarmonyTests.cpp
     unit/RecordingTests.cpp
     unit/TakesTests.cpp
     unit/RecoveryAndPeaksTests.cpp
