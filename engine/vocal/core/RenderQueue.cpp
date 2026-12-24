@@ -3,8 +3,32 @@
 #include <algorithm>
 #include <utility>
 
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+#endif
+
 namespace label::vocal
 {
+
+namespace
+{
+    /** Gives a thread its fair share of a busy PC. Windows hardly runs one of a low priority while
+        others want every core. (JUCE lets only the thread itself change it, and it isn't running.
+        Elsewhere low-priority threads only run slower.) */
+    void hurry ([[maybe_unused]] const juce::Thread& thread)
+    {
+       #if JUCE_WINDOWS
+        if (const auto handle = OpenThread (THREAD_SET_LIMITED_INFORMATION, FALSE, (DWORD) (juce::pointer_sized_uint) thread.getThreadId()))
+        {
+            SetThreadPriority (handle, THREAD_PRIORITY_NORMAL);
+            CloseHandle (handle);
+        }
+       #endif
+    }
+}
 
 void RenderQueue::add (Phrase phrase)
 {
@@ -59,6 +83,56 @@ void RenderQueue::close()
     const std::scoped_lock sl (lock);
     closed = true;
     dropped.swap (waiting);
+}
+
+struct RenderThreads::Worker final : juce::Thread
+{
+    explicit Worker (RenderQueue& q) : Thread ("Vocal render"), queue (q) {}
+
+    void run() override
+    {
+        // A wake-up while it works isn't lost: the wait after it returns at once.
+        while (! threadShouldExit())
+        {
+            queue.work();
+            wait (-1);
+        }
+    }
+
+    RenderQueue& queue;
+};
+
+RenderThreads::RenderThreads (RenderQueue& q, int count, juce::Thread::Priority priority) : queue (q)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        workers.push_back (std::make_unique<Worker> (queue));
+        workers.back()->startThread (priority);
+    }
+}
+
+RenderThreads::~RenderThreads()
+{
+    queue.close();
+
+    // Someone waits for this (Label is quitting, or a host closes the plugin): what's left of a
+    // cancelled phrase is short, but at a low priority it could take minutes on a busy PC.
+    for (auto& w : workers)
+    {
+        w->signalThreadShouldExit();
+        if (w->isThreadRunning())
+            hurry (*w);
+    }
+    wake();
+
+    for (auto& w : workers)
+        w->stopThread (-1);
+}
+
+void RenderThreads::wake()
+{
+    for (auto& w : workers)
+        w->notify();
 }
 
 } // namespace label::vocal

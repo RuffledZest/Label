@@ -10,6 +10,7 @@
 using namespace label;
 using namespace label::test;
 using vocal::RenderQueue;
+using vocal::RenderThreads;
 
 namespace
 {
@@ -144,6 +145,52 @@ TEST_CASE ("render queue: slow phrases leave two at a time, the others pass them
     CHECK (order.contains ("20"));
     CHECK (order.contains ("30"));
     CHECK (order.indexOf ("40") < order.indexOf ("30"));
+}
+
+TEST_CASE ("render threads: every phrase is rendered once, and closing waits for the ones being rendered")
+{
+    Rendered done;
+    std::atomic<int> finished { 0 };
+    Gate gate;
+
+    {
+        RenderQueue queue;
+        RenderThreads threads (queue, 4, juce::Thread::Priority::normal);
+
+        // Added from several threads while the workers come and go: no wake-up is lost.
+        std::vector<std::thread> adding;
+        for (int t = 0; t < 4; ++t)
+            adding.emplace_back ([&, t]
+            {
+                for (int i = 0; i < 100; ++i)
+                {
+                    queue.add (done.phrase (t * 100 + i, false, [&finished] { ++finished; }));
+                    threads.wake();
+                    if (i % 10 == 0)
+                        juce::Thread::sleep (1);
+                }
+            });
+        for (auto& t : adding)
+            t.join();
+        const auto all = waitFor ([&] { return finished == 400; }, 30000);
+        CHECK (all);
+        CHECK (juce::StringArray::fromTokens (done.said(), " ", {}).size() == 400);
+
+        // One that takes longer than JUCE's pool would wait before killing its thread, and one
+        // that's still waiting for its turn when it closes.
+        finished = 0;
+        for (int i = 0; i < 4; ++i)
+            queue.add (done.phrase (1000 + i, false, [&] { gate.wait(); juce::Thread::sleep (800); ++finished; }));
+        threads.wake();
+        const auto busy = waitFor ([&] { return gate.waiting == 4; }, 30000);
+        CHECK (busy);
+        queue.add (done.phrase (2000, false, [&finished] { finished += 100; }));
+        threads.wake();
+        gate.release();
+        // (Closing drops the last one unless a thread got to it first, which takes 800 ms.)
+    }
+
+    CHECK (finished == 4);
 }
 
 TEST_CASE ("render queue: a track's phrases after the playhead are ready first")

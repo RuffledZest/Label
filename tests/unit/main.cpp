@@ -3,6 +3,7 @@
 #if defined (_WIN32)
  #include <crtdbg.h>
 #endif
+#include "vocal/core/VocalRenderer.h"
 #include "TestHelpers.h"
 #include "isolation/IsolatedPlugin.h"
 #include "TestVoice.h"
@@ -226,6 +227,8 @@ int main (int argc, char** argv)
    #else
     setenv ("LABEL_CRASH_FOLDER", crashNotes.toRawUTF8(), 1);
    #endif
+
+    label::vocal::VocalEngine::renderPriority = juce::Thread::Priority::normal; // see there
 
     doctest::Context context (argc, argv);
     const auto result = context.run();

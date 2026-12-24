@@ -71,10 +71,7 @@ namespace
 }
 
 VocalEngine::VocalEngine()
-    : pool (juce::ThreadPoolOptions{}
-                .withThreadName ("Vocal render")
-                .withNumberOfThreads (juce::jmax (1, juce::SystemStats::getNumCpus() - 1))
-                .withDesiredThreadPriority (juce::Thread::Priority::low)),
+    : threads (std::make_unique<RenderThreads> (queue, juce::jmax (1, juce::SystemStats::getNumCpus() - 1), renderPriority)),
       auditionPool (juce::ThreadPoolOptions{}
                         .withThreadName ("Vocal audition")
                         .withNumberOfThreads (1))
@@ -88,22 +85,20 @@ VocalEngine::~VocalEngine()
     voiceHost.shutdown();
 
     // Then wait for every render to end, however long that takes, before anything is freed.
-    // Render jobs use the analysis cache below (and JUCE kills a pool's threads by force if
-    // they are still running when it closes). A time limit here freed the cache under renders
+    // Renders use the analysis cache below. A time limit here freed the cache under renders
     // still analysing sounds when the PC was busy: they crashed in AnalysisCache::get
     // (7 Dec 2026; reproduced by tools/vocal-stress teardown). The wait is short: every
     // TrackRenderer has cancelled its renders before the engine closes (each holds the
     // engine), and a cancelled render stops between sounds (renderPhrase), auditions are a
     // single note, and DiffSinger renders stopped waiting on the helper above.
-    queue.close();
+    threads.reset();
     auditionPool.removeAllJobs (true, -1);
-    pool.removeAllJobs (true, -1);
 }
 
 void VocalEngine::renderWhenDue (RenderQueue::Phrase phrase)
 {
     queue.add (std::move (phrase));
-    pool.addJob ([this] { queue.work(); });
+    threads->wake();
 }
 
 std::shared_ptr<const Voicebank> VocalEngine::getVoicebank (const juce::File& folder, juce::String& error)
