@@ -126,6 +126,38 @@ TEST_CASE ("exporting writes the song in the chosen format, with a tail")
     }
 }
 
+TEST_CASE ("a song can close while it's being exported: the render ends first, and its file goes")
+{
+    TempFolder temp;
+    Exporter exporter;
+    const auto file = temp.dir.getChildFile ("cut short.wav");
+    bool done = false;
+
+    for (int i = 0; i < 3; ++i)
+    {
+        auto song = Project::createUntitled (engine());
+        juce::StringArray errors;
+        REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Long.wav"), 60.0, 220.0, 0.5f) }, nullptr, {}, errors).size() == 1);
+
+        exporter.start (song->getEdit(), {}, file, [] (float) {}, [&] (juce::Result, juce::File) { done = true; });
+        CHECK (exporter.isBusy());
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (20 * i);
+
+        exporter.stop();
+        CHECK_FALSE (exporter.isBusy());
+        song.reset();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (50); // what was still on its way does nothing
+        CHECK_FALSE (done);
+        CHECK_FALSE (file.existsAsFile());
+    }
+
+    // And it can export again.
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Short.wav"), 1.0, 220.0, 0.5f) }, nullptr, {}, errors).size() == 1);
+    CHECK (exportAndWait (exporter, song->getEdit(), {}, file).existsAsFile());
+}
+
 TEST_CASE ("exporting to MP3 (LAME): the song at the chosen bit rate, measured afterwards")
 {
     TempFolder temp;

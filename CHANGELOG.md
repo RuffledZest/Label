@@ -12,6 +12,7 @@
   record as automation in Touch, Latch and Write.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
+- Fixed a crash: opening another song, or closing Label, while a song was being exported.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
   were split. A held note the split had cut in two is whole again.
