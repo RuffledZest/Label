@@ -231,6 +231,8 @@ private:
     juce::var setClipVoice (te::MidiClip&, const juce::File& folder, bool rememberAsLast);
     /** Asks the user for a voice folder, then `apply`s it (unless cancelled) and replies with its result. */
     void chooseVoice (std::function<juce::var (const juce::File&)> apply, Reply);
+    /** The voices to offer: those chosen before, and any others the open song sings with. */
+    juce::var listVoices();
     juce::var describeVocoder (const vocal::diffsinger::Voice&);
     static juce::var lanesOf (const vocal::diffsinger::Voice&);
     void chooseVocodersFolder (Reply);

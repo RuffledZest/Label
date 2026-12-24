@@ -51,6 +51,7 @@
 #include "vocal/core/LiveTone.h"
 #include "daw/MidiExport.h"
 #include "daw/WarpMarkers.h"
+#include "daw/YourVoices.h"
 #include "daw/RecentSongs.h"
 #include "daw/UiLanguage.h"
 #include "daw/UiSize.h"
@@ -3097,6 +3098,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "vocal.vocodersFolder")
         return reply (ok ({ { "folder", daw.getSettings().getValue ("vocodersFolder") } }));
+
+    if (type == "vocal.voices")
+        return reply (ok ({ { "voices", listVoices() } }));
 
     if (type == "vocal.setVoice")
     {
@@ -6615,6 +6619,14 @@ juce::var Session::checkVoice (const juce::File& folder, const juce::String& lan
 {
     juce::String error;
 
+    if (! folder.isDirectory())
+    {
+        // Out of the list of voices, unless its drive is only unplugged.
+        if (folder.getParentDirectory().isDirectory())
+            yourvoices::forget (daw.getSettings(), folder);
+        return fail ("There's no voice at " + folder.getFullPathName() + " any more.");
+    }
+
     // A DiffSinger voice: a folder of models (dsconfig.yaml) rather than recordings (oto.ini).
     if (vocalEngine->isDiffSinger (folder))
     {
@@ -6637,6 +6649,33 @@ juce::var Session::checkVoice (const juce::File& folder, const juce::String& lan
     return ok ({ { "name", bank->getName() }, { "kind", "utau" } });
 }
 
+juce::var Session::listVoices()
+{
+    auto voices = yourvoices::list (daw.getSettings());
+
+    // One in a song from another computer, or from before Label kept this list.
+    const auto add = [&] (const juce::File& folder, const juce::String& language)
+    {
+        const auto path = folder.getFullPathName();
+        if (folder == juce::File() || std::any_of (voices.begin(), voices.end(), [&] (const auto& v) { return yourvoices::samePath (v.path, path); }))
+            return;
+        if (const auto voice = describeVoice (folder, language, {}, {}); voice["error"].isVoid())
+            voices.push_back ({ path, voice["name"].toString(), voice["kind"].toString() });
+    };
+
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+        if (auto* vocal = vocals::pluginOf (*track))
+        {
+            add (vocal->getVoiceFolder(), vocal->getLanguage());
+            for (auto* clip : track->getClips())
+                if (auto* midi = dynamic_cast<te::MidiClip*> (clip))
+                    if (const auto path = vocals::voicePathOf (*midi); path.isNotEmpty())
+                        add (vocals::folderOfVoicePath (path), vocal->getLanguage());
+        }
+
+    return yourvoices::toVar (voices);
+}
+
 juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bool rememberAsLast)
 {
     auto* vocal = vocals::pluginOf (track);
@@ -6652,6 +6691,7 @@ juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bo
 
     beginEdit ("Choose Voice");
     vocal->setVoiceFolder (voiceFolder, &undo());
+    yourvoices::add (daw.getSettings(), { voiceFolder.getFullPathName(), result["name"].toString(), result["kind"].toString() });
 
     // New vocal tracks start with the voice the user last picked in the folder chooser.
     if (rememberAsLast)
@@ -6676,6 +6716,7 @@ juce::var Session::setClipVoice (te::MidiClip& clip, const juce::File& folder, b
 
     beginEdit ("Choose Clip Voice");
     vocals::setVoicePath (clip, voiceFolder.getFullPathName(), &undo());
+    yourvoices::add (daw.getSettings(), { voiceFolder.getFullPathName(), result["name"].toString(), result["kind"].toString() });
 
     if (rememberAsLast)
         daw.getSettings().setValue ("lastVoicebank", voiceFolder.getFullPathName());

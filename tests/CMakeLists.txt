@@ -22,6 +22,7 @@ target_sources(LabelTests PRIVATE
     unit/FreezeTests.cpp
     unit/ProjectFormatTests.cpp
     unit/RecentSongsTests.cpp
+    unit/YourVoicesTests.cpp
     unit/ProjectTests.cpp
     unit/TrackCopyTests.cpp
     unit/RecordingTests.cpp
