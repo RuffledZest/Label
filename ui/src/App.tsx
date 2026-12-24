@@ -43,6 +43,8 @@ import { MidiControlProvider, MidiLearnStatus } from "./mixer/midiControl";
 import { useCurrentTrack } from "./state/useCurrentTrack";
 import { SongCreditsDialog, VoiceTermsDialog, VoiceTermsReminder } from "./vocal/VoiceTerms";
 import { TempoOffer } from "./arrange/TempoOffer";
+import { MissingFilesDialog } from "./missing/MissingFilesDialog";
+import { missingAudio, onMissingFilesRequest } from "./missing/missingFiles";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { SongNotesDialog } from "./songnotes/SongNotesDialog";
 import { GuideDialog } from "./help/GuideDialog";
@@ -112,6 +114,8 @@ export function App() {
   const [musicalTyping, setMusicalTyping] = useState(false);
   const toggleMusicalTyping = useCallback(() => setMusicalTyping((m) => !m), []);
   useEffect(() => onVoiceTermsRequest(setTermsPath), []);
+  const [missingOpen, setMissingOpen] = useState(false);
+  useEffect(() => onMissingFilesRequest(() => setMissingOpen(true)), []);
   const toggleMixer = useCallback(() => {
     setEditorClipId(null);
     setEffectsOpen(false);
@@ -337,6 +341,11 @@ export function App() {
         <MidiActivity onOpen={openMidiSettings} />
         <EngineLoad onOpen={openAudioSettings} />
         <span className="status-spacer" />
+        {missingAudio(project) > 0 && (
+          <button type="button" className="status-shortcuts status-missing" onClick={() => setMissingOpen(true)}>
+            {t("Find Missing Audio…")}
+          </button>
+        )}
         <MidiLearnStatus onNotice={setNotice} />
         <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={project.tracks.some((t) => (t.kind === "instrument" || t.kind === "vocal") && t.live)} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
@@ -451,6 +460,7 @@ export function App() {
       {songNotesOpen && <SongNotesDialog notes={project.notes} onClose={() => setSongNotesOpen(false)} onError={setNotice} />}
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
 
+      {missingOpen && <MissingFilesDialog onClose={() => setMissingOpen(false)} onNotice={setNotice} />}
       <ContextMenuHost />
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>

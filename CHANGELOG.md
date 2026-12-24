@@ -243,6 +243,8 @@
   tracks stay put), all in one undo step; it's saved with the song. The arrow keys nudge the
   selected clips a grid step (Alt+arrow: 10 ms). Ctrl+Alt+drag a clip to slide its content inside
   it without moving the clip.
+- **Find missing audio**: when a song's audio files were moved or renamed, Label says so in the status
+  bar. Choose a folder and it looks for them by name, or point to a file yourself; it copies them back.
 - **Folder tracks**: + Track > Folder, or "New Folder With This Track" on a track's colour bar.
   A folder holds tracks and plays them through its own fader, pan, mute and solo (it has a strip
   in the mixer too). Put tracks in by dragging them onto it, with Alt+Up/Down (they step into and

@@ -80,6 +80,8 @@ public:
     sampler::Settings sound() const                             { return sampler::settingsFrom (state[soundProperty].toString()); }
     /** Changes the sound in the song; what is heard follows on the message loop's next turn. */
     void setSound (const sampler::Settings&, juce::UndoManager*);
+    /** Looks again for its file, if it was missing (it is back). */
+    void readFilesAgain()                                       { triggerAsyncUpdate(); }
     /** The file's sound, read (at `rate`) on another thread, for setSound() to find. */
     void offer (const juce::String& file, std::shared_ptr<const drums::Sample>, double rate);
     /** The rate its sound is kept at. */
