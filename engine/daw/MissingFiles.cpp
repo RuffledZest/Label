@@ -4,6 +4,7 @@
 
 #include "daw/ClipTempo.h"
 #include "daw/PitchEdits.h"
+#include "daw/Recording.h"
 #include "daw/Takes.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
@@ -62,6 +63,9 @@ juce::Result canReplace (const Missing& missing, const juce::File& candidate, ju
     // The song knows it by its name, ending included, and the ending says how to read it.
     if (! candidate.hasFileExtension (missing.file.getFileExtension()))
         return juce::Result::fail ("Choose a " + missing.file.getFileExtension() + " file, as " + missing.file.getFileName() + " was.");
+
+    if (recording::isCutOff (candidate)) // JUCE's reader can crash on one
+        return juce::Result::fail (candidate.getFileName() + " was cut off while it was being recorded.");
 
     const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (candidate));
     if (reader == nullptr || reader->sampleRate <= 0 || reader->lengthInSamples <= 0)

@@ -89,6 +89,18 @@ TEST_CASE ("Missing files: what can't stand in for one is refused, and nothing i
 
     CHECK (missingfiles::canReplace (missing, other, s.formats).wasOk()); // another name is fine
     CHECK (missingfiles::canReplace (missing, text, s.formats).failed());
+
+    // Cut off by a crash: refused by its header, before anything reads it as audio.
+    juce::MemoryBlock bytes;
+    REQUIRE (other.loadFileAsData (bytes));
+    auto* data = static_cast<char*> (bytes.getData());
+    size_t at = 12;
+    while (std::memcmp (data + at, "data", 4) != 0)
+        at += 8 + juce::ByteOrder::littleEndianInt (data + at + 4);
+    std::memset (data + at + 4, 0, 4);
+    const auto cut = s.temp.dir.getChildFile ("cut.wav");
+    REQUIRE (cut.replaceWithData (bytes.getData(), bytes.getSize()));
+    CHECK (missingfiles::canReplace (missing, cut, s.formats).getErrorMessage().contains ("cut off"));
     CHECK (missingfiles::canReplace (missing, other.withFileExtension ("flac"), s.formats).getErrorMessage().contains (".wav"));
 
     // There again by the time it's put back: left as it is.
