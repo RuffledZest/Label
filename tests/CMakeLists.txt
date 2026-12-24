@@ -93,6 +93,7 @@ target_sources(LabelTests PRIVATE
     unit/EventScriptTests.cpp
     unit/JsonTextTests.cpp
     unit/LinksTests.cpp
+    unit/ProblemReportTests.cpp
     unit/UndoHistoryTests.cpp
     unit/VoiceTermsTests.cpp
     unit/ScoreImportTests.cpp

@@ -11,6 +11,9 @@ update checks. The parts below that can send data are Microsoft's (on Windows) o
 - **Crash reports**, if Label or one of its helpers crashes: `%LOCALAPPDATA%\Label\Crashes`
   (`%APPDATA%\Label\Crashes` for a plugin helper) on Windows, `~/.config/Label/Crashes` on Linux.
   They stay there; nothing uploads them. Attach one to a bug report yourself if you like.
+- **Help → Report a Problem…** opens GitHub's page for a new issue with your words, the version, your
+  computer's system, processor and memory, its audio device and where Label last crashed filled in.
+  Label shows all of it first, and GitHub gets it only when you continue there.
 - **Settings**: audio device, plugin list, voices you used, AI provider settings.
 - **AI assistant chats**, one per song, in the same app-data folder (never inside the song).
 

@@ -1,10 +1,12 @@
 #include "bridge/Bridge.h"
 #include "bridge/EventScript.h"
 #include "bridge/Links.h"
+#include "bridge/ProblemReport.h"
 
 #ifndef LABEL_PRODUCT_REPOSITORY
  #define LABEL_PRODUCT_REPOSITORY ""
 #endif
+#include "daw/AppFolders.h"
 #include "daw/DawEngine.h"
 #include "daw/Effects.h"
 #include "daw/Instruments.h"
@@ -111,6 +113,14 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
                                     { "repository", LABEL_PRODUCT_REPOSITORY },
                                     { "audio", daw.describeOutputDevice() },
                                     { "instrumentPresets", presets } }));
+    }
+
+    if (type == "app.problemDetails")
+    {
+        const auto crash = problemreport::lastCrash (localDataFolder().getChildFile ("Crashes"), juce::Time::getCurrentTime());
+        return reply (makeObject ({ { "ok", true },
+                                    { "system", problemreport::system (daw.describeOutputDevice()) },
+                                    { "crash", crash.text.isEmpty() ? juce::var() : makeObject ({ { "time", crash.time.toISO8601 (true) }, { "text", crash.text } }) } }));
     }
 
     // About's links (the project, its privacy and licence pages) in the user's browser. Only the
