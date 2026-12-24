@@ -141,11 +141,23 @@ public:
         into channels [0, numChannels), samples [startSample, startSample + numSamples). */
     void render (double startSeconds, double sampleRate, juce::AudioBuffer<float>&, int startSample, int numSamples) noexcept;
 
+    /** A phrase with nothing to play: still to be rendered, or one the voice couldn't sing. */
+    struct Silence
+    {
+        double start = 0, end = 0;      // its notes, timeline seconds
+        bool failed = false;
+        bool operator== (const Silence&) const = default;
+    };
+
+    /** A list of them as the UI gets it: flat [start, end, failed (0 or 1), ...]. */
+    static juce::Array<juce::var> toVar (const std::vector<Silence>&);
+
     struct Status
     {
         int phrases = 0, rendered = 0;
         juce::StringArray missing;     // lyrics the voicebank has no sound for
         juce::String problem;          // why a phrase couldn't be sung (it stays silent; retried after a while)
+        std::vector<Silence> silent;   // in song order; a phrase whose draft plays isn't one
         int generation = 0;            // changes whenever the rendered audio does (see getView)
         bool isReady() const           { return rendered >= phrases; }
     };

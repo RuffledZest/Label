@@ -10,6 +10,8 @@
 - **Your keyboard's knobs and faders move Label's**: right-click a fader, pan, send or effect
   slider → Learn MIDI Control…, then move a knob. Saved with the song; the moves are undoable, and
   record as automation in Touch, Latch and Write.
+- **See what isn't sung yet**: phrases of a vocal track still being rendered are hatched on the clip and
+  in the Vocal Editor, and in red if the voice couldn't sing them.
 - **Vocals render from where you are**: the phrases after the playhead are ready first, on every
   track, not the song's first ones. It helps most with AI singing voices, which take their time.
 - **Editors that fit a small window**: with the browser and the assistant open, the piano roll's,

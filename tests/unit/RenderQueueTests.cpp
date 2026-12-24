@@ -192,3 +192,56 @@ TEST_CASE ("render queue: a track's phrases after the playhead are ready first")
         early += singer->sung[i] < 60.0 ? 1 : 0;
     CHECK (early <= 2);
 }
+
+TEST_CASE ("vocal renderer: says which phrases are silent, and whether they're waiting or failed")
+{
+    /** Holds every phrase until it's let go; can't sing the lyric "x". */
+    struct Singer final : vocal::PhraseSinger
+    {
+        juce::String identity() const override    { return "silence test"; }
+
+        vocal::RenderedPhrase sing (const vocal::Phrase& phrase, const vocal::Expression&, vocal::RenderQuality,
+                                    juce::StringArray&, juce::String& error, const std::atomic<bool>*) const override
+        {
+            gate.wait();
+            vocal::RenderedPhrase out;
+            out.start = phrase.front().start;
+
+            if (phrase.front().lyric == "x")
+            {
+                error = "It can't sing that.";
+                return out;
+            }
+
+            out.audio.setSize (1, 4410);
+            out.audio.clear();
+            return out;
+        }
+
+        mutable Gate gate;
+    };
+
+    using Silence = vocal::TrackRenderer::Silence;
+    auto singer = std::make_shared<Singer>();
+    vocal::TrackRenderer renderer;
+    int told = 0;
+    renderer.onStatusChanged = [&told] { ++told; };
+    renderer.setScore (singer, { { 1.0, 1.5, 60, "a" }, { 1.5, 2.0, 62, "a" }, { 5.0, 6.0, 60, "x" } }, {}, vocal::RenderQuality::full);
+
+    // Nothing sung yet: each phrase from its first note to its last.
+    const auto waiting = renderer.getStatus().silent;
+    const auto before = told;
+    singer->gate.release();
+    CHECK (waiting == std::vector<Silence> { { 1.0, 2.0, false }, { 5.0, 6.0, false } });
+
+    REQUIRE (waitFor ([&] { return renderer.getStatus().isReady(); }, 30000));
+    const auto after = renderer.getStatus().silent;
+    CHECK (after == std::vector<Silence> { { 5.0, 6.0, true } });
+    CHECK (told > before);
+
+    const auto flat = vocal::TrackRenderer::toVar (after);
+    REQUIRE (flat.size() == 3);
+    CHECK ((double) flat[0] == 5.0);
+    CHECK ((double) flat[1] == 6.0);
+    CHECK ((int) flat[2] == 1);
+}

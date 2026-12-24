@@ -1,0 +1,24 @@
+.silent-phrase {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  --hatch: rgb(255 255 255 / 0.13);
+  background: repeating-linear-gradient(-45deg, var(--hatch) 0 2px, transparent 2px 8px);
+  /* Only what takes a while: most phrases of a UTAU voice are ready before this. */
+  animation: silent-phrase-in 200ms var(--ease-out) 500ms both;
+}
+
+.silent-phrase[data-failed] {
+  --hatch: color-mix(in oklab, var(--signal-clip) 36%, transparent);
+}
+
+.clip > .silent-phrase {
+  top: 18px;
+}
+
+@keyframes silent-phrase-in {
+  from {
+    opacity: 0;
+  }
+}
