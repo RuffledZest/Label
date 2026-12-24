@@ -698,6 +698,37 @@ TEST_CASE ("auto-pitch strength: 0 sings flat steps, 1 is the default, 2 exagger
     CHECK (widest2 == doctest::Approx (0.44).epsilon (0.05));
 }
 
+TEST_CASE ("glides that run into each other: the pitch never jumps, and still gets to every note")
+{
+    // Three quick notes, each glided into for longer than it lasts.
+    Phrase phrase { note (0.0, 0.1, 60, "a"), note (0.1, 0.2, 64, "a"), note (0.2, 0.6, 67, "a") };
+    phrase[1].expression.glide = phrase[2].expression.glide = 0.3f;
+
+    double fastest = 0, last = basePitchAt (phrase, 0.0), highest = last;
+    for (double t = 0.001; t < 0.6; t += 0.001)
+    {
+        const auto pitch = basePitchAt (phrase, t);
+        fastest = std::max (fastest, std::abs (pitch - last));
+        highest = std::max (highest, pitch);
+        last = pitch;
+    }
+    CHECK (fastest < 0.1);      // semitones in a millisecond (it was 2)
+    CHECK (highest == doctest::Approx (67.0));
+    CHECK (last == doctest::Approx (67.0));
+
+    // The automatic glides at twice their size overlap too.
+    phrase[1].expression = phrase[2].expression = {};
+    last = basePitchAt (phrase, 0.0, 2.0f);
+    fastest = 0;
+    for (double t = 0.001; t < 0.6; t += 0.001)
+    {
+        const auto pitch = basePitchAt (phrase, t, 2.0f);
+        fastest = std::max (fastest, std::abs (pitch - last));
+        last = pitch;
+    }
+    CHECK (fastest < 0.15);
+}
+
 TEST_CASE ("note expression sets vibrato depth, rate and delay, and the glide into a note")
 {
     auto shortNote = note (0.5, 0.8, 64, "a");    // too short for automatic vibrato

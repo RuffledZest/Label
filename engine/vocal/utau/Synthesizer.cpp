@@ -459,7 +459,10 @@ double basePitchAt (const Phrase& phrase, double t, float strength)
     if (phrase.empty())
         return 60.0;
 
-    auto pitch = (double) phrase[noteAt (phrase, t)].pitch;
+    // Each change of note adds its own step, from none of it to all of it, so where one note's glide
+    // is still settling as the next one's begins (short notes, long glides) the pitch moves smoothly
+    // through both.
+    auto pitch = (double) phrase.front().pitch;
 
     // Glide into a new note: starts a little before it (the singer anticipates) and settles after.
     for (size_t j = 1; j < phrase.size(); ++j)
@@ -486,8 +489,8 @@ double basePitchAt (const Phrase& phrase, double t, float strength)
 
         const auto from = note.start - lead, to = note.start + settle;
 
-        if (to > from && t >= from && t < to)
-            pitch = before.pitch + (note.pitch - before.pitch) * smoothstep ((t - from) / (to - from));
+        const auto done = to > from ? smoothstep ((t - from) / (to - from)) : t >= note.start ? 1.0 : 0.0;
+        pitch += (note.pitch - before.pitch) * done;
     }
 
     return pitch;
