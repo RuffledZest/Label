@@ -162,6 +162,7 @@ export const engine: Readonly<Record<string, string>> = {
   "Tempo must be between 20 and 999 BPM.": "テンポは20～999 BPMで指定してください。",
   "That tempo change no longer exists.": "そのテンポ変更はもうありません。",
   "There's already a tempo change there.": "そこにはすでにテンポ変更があります。",
+  "There's no tempo change after this one to glide to. Add one first.": "この後にテンポ変更がないため、なめらかに変化させられません。先に追加してください。",
   "The tempo change couldn't be added.": "テンポ変更を追加できませんでした。",
   "A tempo change goes after the start of the song (the first tempo is the song's own).": "テンポ変更は曲の先頭より後に置きます (最初のテンポは曲のテンポです)。",
   "A tempo change stays between the ones before and after it.": "テンポ変更は、前後のテンポ変更の間でだけ動かせます。",

@@ -11,6 +11,15 @@ pointer). The tempo box shows what you are tapping from the second tap on, and t
 playhead is set once you stop: one undo step. A pause of two seconds, or taps at another speed, start
 a new count.
 
+## Change tempo along the song
+
+Double-click the **Tempo** lane under the ruler, type a tempo and press Enter: the song plays at it
+from there. Drag the flag to move it, and press Delete to remove it.
+
+To speed up or slow down gradually, right-click the flag the change starts from and choose **Glide to
+the Next Tempo**. A wedge joins the two flags and the tempo box follows it as the song plays. Choose it
+again to go back to a sudden change. MIDI and DAWproject exports carry the glide too.
+
 ## Make a clip follow the song's tempo
 
 1. Open the clip's menu and choose **Follow Tempo**.

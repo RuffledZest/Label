@@ -24,7 +24,7 @@ export const steps: Readonly<Record<string, string>> = {
   // Recording and takes
   "Record": "録音", "Recover Recording": "録音を復元", "Capture MIDI": "演奏を取り込む", "Choose Take": "テイクを選択", "Comp Takes": "テイクをまとめる", "Keep Take": "テイクを残す", "Delete Take": "テイクを削除", "Flatten Takes": "テイクを1つのクリップにする",
   // Tempo, markers, sections and the song
-  "Change Tempo": "テンポを変更", "Add Tempo Change": "テンポ変更を追加", "Move Tempo Change": "テンポ変更を移動", "Remove Tempo Change": "テンポ変更を取り除く", "Set Key": "キーを指定",
+  "Change Tempo": "テンポを変更", "Add Tempo Change": "テンポ変更を追加", "Move Tempo Change": "テンポ変更を移動", "Remove Tempo Change": "テンポ変更を取り除く", "Glide Between Tempos": "テンポをなめらかに変化", "Stop Tempo Glide": "テンポのなめらかな変化を解除", "Set Key": "キーを指定",
   "Change Time Signature": "拍子を変更", "Add Time Signature Change": "拍子変更を追加", "Move Time Signature Change": "拍子変更を移動", "Remove Time Signature Change": "拍子変更を取り除く",
   "Add Marker": "マーカーを追加", "Move Marker": "マーカーを移動", "Change Marker": "マーカーを変更", "Rename Marker": "マーカーの名前を変更", "Delete Marker": "マーカーを削除", "Change Marker Colour": "マーカーの色を変更",
   "Move Section": "セクションを移動", "Duplicate Section": "セクションを複製", "Delete Section": "セクションを削除", "Set Range": "範囲を指定", "Change Range": "範囲を変更", "Remove Range": "範囲を取り除く",

@@ -334,3 +334,109 @@ TEST_CASE ("time signatures: saved and opened; older songs and bad files")
     REQUIRE (format::read (juce::var (v9.get()), old->getEdit(), temp.dir, warnings).wasOk());
     CHECK (tempo::metersOf (old->getEdit()) == std::vector<tempo::Meter> { { 0.0, 3 } });
 }
+
+TEST_CASE ("tempo map: a change glides to the next one's tempo")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    REQUIRE (tempo::add (edit, 12.0, 60.0).isEmpty());
+    CHECK (timeOfBeat (edit, 12.0) == doctest::Approx (6.0));
+
+    // Something at beat 12, which stays there.
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    auto clip = track->insertMIDIClip ("After", { tracktion::TimePosition::fromSeconds (6.0), tracktion::TimePosition::fromSeconds (8.0) }, nullptr);
+    REQUIRE (clip != nullptr);
+
+    CHECK (tempo::setRamp (edit, 1, true).isNotEmpty());    // nothing after it
+    CHECK (tempo::setRamp (edit, 2, true).isNotEmpty());
+    edit.getUndoManager().beginNewTransaction();
+    CHECK (tempo::setRamp (edit, 0, true).isEmpty());
+
+    const auto glide = std::vector<tempo::Change> { { 0.0, 120.0, true }, { 12.0, 60.0 } };
+    CHECK (tempo::changesOf (edit) == glide);
+
+    // 120 to 60 evenly over 12 beats takes 12 ln 2 = 8.32 s (the steps come within a hundredth).
+    const auto end = timeOfBeat (edit, 12.0);
+    CHECK (end == doctest::Approx (12.0 * std::log (2.0)).epsilon (0.01));
+    CHECK (clip->getPosition().getStart().inSeconds() == doctest::Approx (end));
+    CHECK (tempo::bpmAt (glide, 6.0) == doctest::Approx (90.0));
+    CHECK (tempo::bpmAt (glide, 20.0) == doctest::Approx (60.0));
+
+    SUBCASE ("its steps are the ones played, in what the UI is sent too")
+    {
+        const auto steps = tempo::stepsOf (edit);
+        REQUIRE (steps.size() == 49); // four a beat, then 60
+        CHECK (steps.back().bpm == doctest::Approx (60.0));
+
+        double time = 0;
+        for (size_t i = 0; i < steps.size(); ++i)
+        {
+            CHECK (steps[i].time == doctest::Approx (time));
+            CHECK (steps[i].beat == doctest::Approx (0.25 * (double) i));
+            if (i + 1 < steps.size())
+                time += (steps[i + 1].beat - steps[i].beat) * 60.0 / steps[i].bpm;
+        }
+
+        const auto described = tempo::describe (edit);
+        REQUIRE (described.size() == 2);
+        CHECK ((bool) described[0]["ramp"]);
+        CHECK (described[0]["steps"].size() == 47);
+        CHECK ((double) described[1]["time"] == doctest::Approx (end));
+        CHECK_FALSE (described[1].hasProperty ("ramp"));
+    }
+
+    SUBCASE ("a change added part way carries it on, one with its own tempo bends it")
+    {
+        CHECK (tempo::add (edit, 6.0, 90.0).isEmpty());
+        CHECK (tempo::changesOf (edit) == std::vector<tempo::Change> { { 0.0, 120.0, true }, { 6.0, 90.0, true }, { 12.0, 60.0 } });
+        CHECK (timeOfBeat (edit, 12.0) == doctest::Approx (end).epsilon (0.001));
+        CHECK (clip->getPosition().getStart().inSeconds() == doctest::Approx (timeOfBeat (edit, 12.0)));
+    }
+
+    SUBCASE ("with a time signature change inside it")
+    {
+        CHECK (tempo::addMeter (edit, 2, 3).isEmpty());
+        const auto steps = tempo::stepsOf (edit);
+        for (size_t i = 0; i < steps.size(); ++i)
+        {
+            const auto time = timeOfBeat (edit, steps[i].beat);
+            CHECK (steps[i].time == doctest::Approx (time));
+        }
+        CHECK (steps.back().beat == doctest::Approx (12.0));
+    }
+
+    SUBCASE ("the change it leads to removed: the tempo holds, now and when another is added")
+    {
+        CHECK (tempo::remove (edit, 1).isEmpty());
+        CHECK (tempo::changesOf (edit) == std::vector<tempo::Change> { { 0.0, 120.0 } });
+        CHECK (clip->getPosition().getStart().inSeconds() == doctest::Approx (6.0));
+        CHECK (tempo::add (edit, 8.0, 60.0).isEmpty());
+        CHECK (timeOfBeat (edit, 8.0) == doctest::Approx (4.0));
+    }
+
+    SUBCASE ("stopped, and undone")
+    {
+        edit.getUndoManager().undo();
+        CHECK (timeOfBeat (edit, 12.0) == doctest::Approx (6.0));
+        CHECK (clip->getPosition().getStart().inSeconds() == doctest::Approx (6.0));
+        edit.getUndoManager().redo();
+        CHECK (clip->getPosition().getStart().inSeconds() == doctest::Approx (end));
+        CHECK (tempo::setRamp (edit, 0, false).isEmpty());
+        CHECK (clip->getPosition().getStart().inSeconds() == doctest::Approx (6.0));
+    }
+
+    SUBCASE ("saved and opened")
+    {
+        TempFolder temp;
+        const auto json = format::write (edit, temp.dir);
+        CHECK ((bool) json["tempo"]["changes"][0]["ramp"]);
+        CHECK_FALSE (json["tempo"]["changes"][1].hasProperty ("ramp"));
+
+        auto reopened = Project::createUntitled (engine());
+        juce::StringArray warnings;
+        REQUIRE (format::read (json, reopened->getEdit(), temp.dir, warnings).wasOk());
+        CHECK (tempo::changesOf (reopened->getEdit()) == glide);
+        CHECK (timeOfBeat (reopened->getEdit(), 12.0) == doctest::Approx (end));
+    }
+}
