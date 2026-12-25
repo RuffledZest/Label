@@ -68,6 +68,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Takes.cpp
     daw/Templates.cpp
     daw/TrackCopy.cpp
+    daw/Harmony.cpp
     daw/Tempo.cpp
     daw/TempoDetection.cpp
     daw/Transients.cpp

@@ -8,6 +8,8 @@ import type { ExportOptions } from "../settings/exportOptions";
 type Id = string;
 
 /** Continuous controls: "start" begins one undo step, "update"s join it, "end" closes it. */
+export type HarmonyPart = "thirdAbove" | "thirdBelow" | "fifthAbove" | "sixthBelow" | "octaveAbove" | "octaveBelow" | "double";
+
 export type Gesture = "start" | "update" | "end";
 
 /** Commands the UI sends. Each one gets exactly one reply. */
@@ -283,6 +285,9 @@ export type Command =
   | { type: "track.setInstrument"; id: Id; preset?: string; plugin?: string }
   /** A copy right below it: clips, takes, sounds, mix, sends and automation. One undo step. */
   | { type: "track.duplicate"; id: Id }
+  /** Backing parts of a vocal track, each a copy below it with its notes moved in the song's key
+      (guessed from the notes when it has none). One undo step (daw/Harmony). */
+  | { type: "track.addHarmony"; id: Id; parts: HarmonyPart[] }
   | { type: "track.setMute"; id: Id; on: boolean }
   | { type: "track.setSolo"; id: Id; on: boolean }
   // Recording (audio tracks)
@@ -1320,6 +1325,8 @@ export type Replies = {
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };
   "track.duplicate": { id: Id };
+  /** The key they're in; `usesKey` is off when octaves and doubles are all that was added. */
+  "track.addHarmony": { ids: Id[]; root: number; scale: string; guessed: boolean; usesKey: boolean };
   "clip.join": { id: Id };
   "clip.unloop": { ids: Id[] };
   "plugin.state": { state: LabelVocalState };

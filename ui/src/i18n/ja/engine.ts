@@ -74,6 +74,8 @@ export const engine: Readonly<Record<string, string>> = {
   // ---- Tracks, folders, buses and sends ----------------------------------------------------------------
   "Couldn't add a track.": "トラックを追加できませんでした。",
   "Couldn't create a track.": "トラックを作成できませんでした。",
+  "Choose at least one part to add.": "追加するパートを1つ以上選んでください。",
+  "{name} has no notes to harmonise.": "{name}にはハーモニーにするノートがありません。",
   "Couldn't add a vocal track.": "ボーカルトラックを追加できませんでした。",
   "Couldn't add a folder.": "フォルダーを追加できませんでした。",
   "Couldn't create a folder.": "フォルダーを作成できませんでした。",

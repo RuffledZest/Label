@@ -66,6 +66,7 @@ const shared = [
   "clip-join-test.mjs",
   "repeat-test.mjs",
   "vocal-test.mjs",
+  "harmony-test.mjs",
   "pianoroll-test.mjs",
   "export-test.mjs",
   "mixer-test.mjs",

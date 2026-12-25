@@ -1,10 +1,11 @@
 import { send } from "../bridge/client";
 import type { TrackState } from "../bridge/protocol";
 import { t } from "../i18n/i18n";
+import { askForHarmony } from "../vocal/harmony";
 
 export type TrackAction = {
   /** Also what finds it in the command finder, in any language. */
-  id: "duplicate" | "bounce" | "freeze" | "unfreeze" | "delete";
+  id: "duplicate" | "harmony" | "bounce" | "freeze" | "unfreeze" | "delete";
   label: string;
   disabled?: boolean;
   onSelect: () => void;
@@ -28,6 +29,7 @@ export function trackActions(track: TrackState, onNotice: (message: string) => v
         if (r.ok) onChoose?.(r.id);
         else onNotice(r.error);
       })),
+    ...(track.kind === "vocal" ? [make("harmony", t("Add Harmony…"), () => askForHarmony(track.id), track.clips.length === 0)] : []),
     // Its sound on a new audio track below it (mixing step 8); this one is muted and kept.
     make("bounce", t("Bounce in Place"), () => {
       onNotice(t("Bouncing {name}…", { name }));
