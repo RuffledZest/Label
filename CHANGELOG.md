@@ -44,6 +44,8 @@
 - **You hear what you export, on Windows**: Label's output skips the computer's own sound effects (Dolby
   and the like), which boosted and squashed songs until loud parts broke up, and added delay.
   Settings → Audio → Sound effects turns them back on.
+- **Move a line's words along its notes**: right-click a note in the Vocal Editor → Lyrics One Note
+  Later, or Earlier, to hold a syllable you forgot or take out one too many, in the whole phrase.
 - **Damaged WAV files import**: a recording cut off by a crash in another program could crash Label,
   and one with a wrong length in it became a clip hours long. The song now gets a repaired copy, on
   pads and in the sampler too; the file itself isn't changed.

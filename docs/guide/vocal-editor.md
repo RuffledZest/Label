@@ -36,6 +36,10 @@ The editor has two tools in its bar: **Notes** (**N**) and the **Pitch** pen (**
 - **Lyrics…** fills a whole line at once: type or paste it, and it fills the selected notes (or
   all of them) in time order, one syllable per note. With **Add notes for extra syllables** on,
   syllables beyond the last note get new notes after it.
+- **Words one note off?** Right-click the note that should have held the word before it → **Lyrics One
+  Note Later**: it holds (`+`), and every word from there to the end of the phrase moves to the next
+  note. **Lyrics One Note Earlier** takes a word too many out and closes the gap. With several notes
+  selected, only their words move.
 - Japanese lyrics can be kana (さくら) or romaji (sakura). `+` holds the note before.
 - For English, choose **English** under Lyrics in the editor's Track panel. Type one word per
   note, and give each further syllable its own `+` note ("amazing" is 3 notes). An English UTAU
