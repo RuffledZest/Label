@@ -12,6 +12,7 @@ import { AutomationToggle } from "../automation/AutomationLane";
 import { openContextMenu } from "../components/ContextMenu";
 import { Menu, type MenuItem } from "../components/Menu";
 import { RenameField } from "./RenameField";
+import { trackActions, type TrackAction } from "./trackActions";
 import { useMidiControl } from "../mixer/midiControl";
 import { TrackVoiceButton } from "../vocal/TrackVoiceButton";
 import { TRACK_COLOURS, neighbourMove, type Move } from "./trackOrder";
@@ -90,10 +91,7 @@ export function TrackHeader({
           { separator: true },
           ...colourItems(),
           { separator: true },
-          {
-            label: isFolder ? t("Delete Folder and Its Tracks") : t("Delete Track"),
-            onSelect: () => void send({ type: "track.delete", id: track.id }).then((r) => !r.ok && onNotice(r.error)),
-          },
+          ...actions("delete"),
         ]);
       }}
       onKeyDown={(e) => {
@@ -172,7 +170,7 @@ export function TrackHeader({
                 ? t("Freezing: its sound is being rendered")
                 : t("Frozen: it plays a rendered file of its sound, and its clips and effects are locked. Click to unfreeze.")
             }
-            onClick={() => unfreeze()}
+            onClick={() => trackActions(track, onNotice).find((a) => a.id === "unfreeze")?.onSelect()}
           >
             <svg viewBox="0 0 12 12" aria-hidden="true">
               <path d="M6 1v10M1.7 3.5l8.6 5M1.7 8.5l8.6-5M4.5 1.8L6 3l1.5-1.2M4.5 10.2L6 9l1.5 1.2" />
@@ -357,6 +355,11 @@ export function TrackHeader({
     }));
   }
 
+  /** The ones of these that this track has. */
+  function actions(...ids: TrackAction["id"][]): MenuItem[] {
+    return trackActions(track, onNotice, onChoose).filter((a) => ids.includes(a.id));
+  }
+
   function trackItems(): MenuItem[] {
     return [
       ...(track.kind === "instrument"
@@ -370,19 +373,7 @@ export function TrackHeader({
             },
           ]
         : []),
-      // A folder has no copy of its own yet, and each bus has its own number in the song.
-      ...(isFolder || track.kind === "bus"
-        ? []
-        : [
-            {
-              label: t("Duplicate Track"),
-              onSelect: () =>
-                void send({ type: "track.duplicate", id: track.id }).then((r) => {
-                  if (r.ok) onChoose?.(r.id);
-                  else onNotice(r.error);
-                }),
-            },
-          ]),
+      ...actions("duplicate"),
       { label: t("Move Up"), shortcut: "Alt+↑", disabled: neighbourMove(all, track.id, -1) === null, onSelect: () => move(-1) },
       { label: t("Move Down"), shortcut: "Alt+↓", disabled: neighbourMove(all, track.id, 1) === null, onSelect: () => move(1) },
       ...(() => {
@@ -395,34 +386,9 @@ export function TrackHeader({
         : [
             { separator: true as const },
             { label: t("Save as Track Template…"), onSelect: () => setSavingTemplate(true) },
-            // Its sound on a new audio track below it (mixing step 8); this one is muted and kept.
-            {
-              label: t("Bounce in Place"),
-              disabled: track.clips.length === 0,
-              onSelect: () => {
-                onNotice(t("Bouncing {name}…", { name: track.name }));
-                send({ type: "track.bounce", id: track.id }).then((r) => onNotice(r.ok ? t("{name} bounced to a new track (the original is muted).", { name: track.name }) : r.error));
-              },
-            },
-            // Plays a rendered file of its sound in place of its instrument and effects (mixing step 8).
-            track.frozen
-              ? { label: t("Unfreeze Track"), onSelect: () => unfreeze() }
-              : {
-                  label: t("Freeze Track"),
-                  disabled: track.clips.length === 0 || !!track.freezing,
-                  onSelect: () => {
-                    onNotice(t("Freezing {name}…", { name: track.name }));
-                    send({ type: "track.freeze", id: track.id }).then((r) =>
-                      onNotice(r.ok ? t("{name} is frozen: it plays its rendered sound, and its clips and effects are locked.", { name: track.name }) : r.error),
-                    );
-                  },
-                },
+            ...actions("bounce", "freeze", "unfreeze"),
           ]),
     ];
-  }
-
-  function unfreeze() {
-    send({ type: "track.unfreeze", id: track.id }).then((r) => onNotice(r.ok ? t("{name} plays live again.", { name: track.name }) : r.error));
   }
 
   function commitVolume() {
