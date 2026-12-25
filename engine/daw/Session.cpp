@@ -35,6 +35,7 @@
 #include "daw/Melody.h"
 #include "daw/TrackCopy.h"
 #include "daw/TrackOrder.h"
+#include "daw/VoiceZip.h"
 #include "daw/DemoSong.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
@@ -3263,14 +3264,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (track == nullptr || vocals::pluginOf (*track) == nullptr)
             return reply (fail ("That vocal track no longer exists."));
 
-        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
-            return reply (setVoice (*track, juce::File (c["path"].toString()), false)); // scripted (tests): not the user's pick
-
         // The track may have been deleted while the dialog was open.
-        return chooseVoice ([this, trackId = c["trackId"]] (const juce::File& folder)
+        return voiceFor (c, [this, trackId = c["trackId"]] (const juce::File& folder, bool picked)
         {
             auto* t = findTrack (trackId);
-            return t != nullptr && vocals::pluginOf (*t) != nullptr ? setVoice (*t, folder, true)
+            return t != nullptr && vocals::pluginOf (*t) != nullptr ? setVoice (*t, folder, picked)
                                                                     : fail ("That vocal track no longer exists.");
         }, std::move (reply));
     }
@@ -3301,13 +3299,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (ok());
         }
 
-        if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
-            return reply (setClipVoice (*clip, juce::File (c["path"].toString()), false)); // a voice already in the song, or scripted
-
-        return chooseVoice ([this, findVocalClip, id = c["id"]] (const juce::File& folder)
+        return voiceFor (c, [this, findVocalClip, id = c["id"]] (const juce::File& folder, bool picked)
         {
             auto* midi = findVocalClip (id);
-            return midi != nullptr ? setClipVoice (*midi, folder, true) : fail ("That vocal clip no longer exists.");
+            return midi != nullptr ? setClipVoice (*midi, folder, picked) : fail ("That vocal clip no longer exists.");
         }, std::move (reply));
     }
 
@@ -7047,6 +7042,8 @@ void Session::handleDrop (const juce::var& payload)
     {
         if (isSong (f))
             return requestOpen (f);
+        if (voicezip::isVoice (f) || voicezip::isVoiceFolder (f))
+            return dropVoice (f, payload["trackId"]);
     }
 
     files.removeIf ([] (const juce::File& f) { return f.isDirectory(); });
@@ -7390,6 +7387,86 @@ juce::var Session::setVocodersFolder (const juce::File& folder)
     vocalEngine->setVocodersFolder (folder);
     triggerAsyncUpdate(); // every DiffSinger track's vocoder status may change
     return ok ({ { "folder", folder.getFullPathName() } });
+}
+
+void Session::voiceFor (const juce::var& c, std::function<juce::var (const juce::File&, bool)> apply, Reply reply)
+{
+    const auto picked = [apply] (const juce::File& folder) { return apply (folder, true); };
+
+    if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))
+    {
+        const juce::File path (c["path"].toString());
+        const auto listed = [apply] (const juce::File& folder) { return apply (folder, false); }; // used before, or scripted
+        if (path.hasFileExtension ("zip"))
+            return installVoice (path, c["folder"].isString() ? juce::File (c["folder"].toString()) : voicezip::defaultFolder(), listed, reply);
+        return reply (listed (path));
+    }
+
+    if (! (bool) c["zip"])
+        return chooseVoice (picked, std::move (reply));
+
+    chooser = std::make_unique<juce::FileChooser> ("Install Voice from ZIP", juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Downloads"), "*.zip");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, picked, reply] (const juce::FileChooser& fc)
+    {
+        const auto file = fc.getResult();
+        if (file == juce::File())
+            return reply (ok ({ { "cancelled", true } }));
+        installVoice (file, voicezip::defaultFolder(), picked, reply);
+    });
+}
+
+void Session::installVoice (const juce::File& zip, const juce::File& parent, std::function<juce::var (const juce::File&)> apply, Reply reply)
+{
+    if (dawProjectThread.getNumJobs() > 0)
+        return reply (fail ("Another file is still being written. Try again once it's done."));
+    if (zip.getSize() > 50 * 1024 * 1024)
+        emit ("app.notice", object ({ { "message", "Unpacking " + zip.getFileName() + "..." } }));
+
+    const auto own = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
+    dawProjectThread.addJob ([alive = alive, stop = stopDetecting, zip = own (zip), parent = own (parent), apply = std::move (apply), reply]
+    {
+        juce::File voice;
+        const auto result = voicezip::install (zip, parent, voice, [stop] { return stop->load(); });
+        juce::MessageManager::callAsync ([alive, result, apply, reply, path = juce::String::fromUTF8 (voice.getFullPathName().toRawUTF8())]
+        {
+            if (! *alive)
+                return;
+            if (result.failed())
+                return reply (fail (result.getErrorMessage()));
+            auto applied = apply (juce::File (path));
+            if (auto* o = applied.getDynamicObject(); o != nullptr && (bool) applied["ok"])
+                o->setProperty ("installed", path);
+            reply (applied);
+        });
+    });
+}
+
+void Session::dropVoice (const juce::File& file, const juce::var& onTrack)
+{
+    const auto apply = [this, onTrack] (const juce::File& folder)
+    {
+        auto* track = findTrack (onTrack);
+        if (track == nullptr || vocals::pluginOf (*track) == nullptr)
+        {
+            juce::File voiceFolder;
+            if (auto checked = checkVoice (folder, {}, voiceFolder); ! (bool) checked["ok"])
+                return checked;
+            handle ("track.add", object ({ { "type", "track.add" }, { "kind", "vocal" } }), [this, &track] (juce::var added) { track = findTrack (added["id"]); });
+        }
+        return track != nullptr ? setVoice (*track, folder, true) : fail ("That vocal track no longer exists.");
+    };
+    const auto tell = [this] (const juce::var& result)
+    {
+        if (! (bool) result["ok"])
+            emit ("app.notice", object ({ { "message", result["error"] } }));
+        else if (result["installed"].isString())
+            emit ("app.notice", object ({ { "message", result["name"].toString() + " was installed in " + result["installed"].toString() + "." } }));
+    };
+
+    if (file.isDirectory())
+        tell (apply (file));
+    else
+        installVoice (file, voicezip::defaultFolder(), apply, tell);
 }
 
 void Session::chooseVoice (std::function<juce::var (const juce::File&)> apply, Reply reply)

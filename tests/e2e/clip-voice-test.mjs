@@ -111,7 +111,7 @@ check("the editor fits inside the window", fits.right <= fits.width, `${fits.rig
 // Without "Second Voice": an earlier run of this suite used it, so it's listed as a voice used before.
 let entries = (await openMenu()).filter(([label]) => label !== "Second Voice");
 check("the menu ticks the track's voice and offers another folder",
-  JSON.stringify(entries) === JSON.stringify([["Track's voice: Label Test Voice", "true"], ["Choose voice folder…", null], ["Terms of Label Test Voice…", null]]), JSON.stringify(entries));
+  JSON.stringify(entries) === JSON.stringify([["Track's voice: Label Test Voice", "true"], ["Choose voice folder…", null], ["Install voice from ZIP…", null], ["Terms of Label Test Voice…", null]]), JSON.stringify(entries));
 await key("Escape", "Escape", 27);
 
 // ---- The second clip gets its own voice (as the folder chooser would give it) -----------------------
@@ -138,7 +138,7 @@ check("a note auditions in the clip's voice", (await app.send({ type: "track.aud
 // ---- The menu: back to the track's voice, undo, and the song's voices listed --------------------------
 entries = await openMenu();
 check("the menu ticks the clip's voice",
-  JSON.stringify(entries) === JSON.stringify([["Track's voice: Label Test Voice", "false"], ["Second Voice", "true"], ["Choose voice folder…", null], ["Terms of Second Voice…", null]]),
+  JSON.stringify(entries) === JSON.stringify([["Track's voice: Label Test Voice", "false"], ["Second Voice", "true"], ["Choose voice folder…", null], ["Install voice from ZIP…", null], ["Terms of Second Voice…", null]]),
   JSON.stringify(entries));
 await pick("Track's voice: Label Test Voice");
 check("choosing the track's voice takes the clip's own away", await waitFor(async () => !(await clipOf(him)).voice));

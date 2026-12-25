@@ -77,6 +77,7 @@ const map = [
   [/engine\/daw\/Tempo|ui\/src\/arrange\/(TempoLane|MeterLane|Ruler)/, ["tempo-test", "meters-test", "markers-test"]],
   [/engine\/daw\/SongEnd|ui\/src\/arrange\/SongEnd/, ["song-end-test"]],
   [/engine\/daw\/(SongPackage|StoredZip)/, ["song-zip-test"]],
+  [/engine\/daw\/(VoiceZip|Unzip)/, ["voice-zip-test", "song-zip-test"]],
   [/engine\/daw\/ClipLoop|ui\/src\/arrange\/(repeats|Clip|notes)/, ["repeat-test", "pianoroll-test"]],
   [/engine\/daw\/ClipEdits|ui\/src\/arrange\/(Clip|ClipAudioTools|fades|peaks)/, ["edit-test", "fades-test", "selection-test", "arrange-done-test", "follow-tempo-test", "stretch-test", "warp-test"]],
   [/engine\/daw\/ClipMove/, ["tempo-test", "ripple-test", "edit-test", "repeat-test"]],

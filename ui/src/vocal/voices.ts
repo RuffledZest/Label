@@ -18,9 +18,10 @@ export function songVoices(tracks: Pick<TrackState, "vocal" | "clips">[]): Voice
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** What to say after a voice was chosen: why not, or that the song's others were found with it. */
-export function voiceNotice(r: { ok: false; error: string } | { ok: true; also?: number }): string | null {
+/** What to say after a voice was chosen: why not, where it was installed, or that the song's others were found with it. */
+export function voiceNotice(r: { ok: false; error: string } | { ok: true; also?: number; name?: string; installed?: string }): string | null {
   if (!r.ok) return r.error;
+  if (r.installed && !r.also) return t("{name} is installed in {folder}.", { name: r.name ?? "", folder: r.installed });
   if (!r.also) return null;
   return r.also === 1 ? t("Label found this song's moved voices: 1 more track or clip sings again.") : t("Label found this song's moved voices: {count} more tracks and clips sing again.", { count: r.also });
 }

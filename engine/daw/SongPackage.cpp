@@ -1,6 +1,7 @@
 #include "daw/SongPackage.h"
 
 #include "daw/StoredZip.h"
+#include "daw/Unzip.h"
 
 namespace label::songpackage
 {
@@ -43,35 +44,14 @@ namespace
         return {};
     }
 
-    /** Whether a file can have this name on every system. */
-    bool isPlainName (const juce::String& name)
-    {
-        for (auto c : name)
-            if (c < 32 || juce::String ("<>:\"|?*\\/").containsChar (c))
-                return false;
-        return name.isNotEmpty() && ! name.endsWithChar ('.') && ! name.endsWithChar (' '); // "." and ".." too
-    }
-
-    /** A name for the song's folder, without what a file's can't have. */
-    juce::String folderNameFor (const juce::String& name)
-    {
-        const auto plain = name.removeCharacters ("<>:\"|?*\\/").trimCharactersAtEnd (". ").trim();
-        return isPlainName (plain) ? plain : juce::String ("Song");
-    }
-
     /** One of the files a song has, by its path in the song's folder. */
     bool belongs (const juce::String& path)
     {
         if (path == projectFile)
             return true;
 
-        const auto parts = juce::StringArray::fromTokens (path, "/", {});
-        if (parts.size() < 2 || std::none_of (std::begin (folders), std::end (folders), [&] (const char* f) { return parts[0] == f; }))
-            return false;
-        for (const auto& part : parts)
-            if (! isPlainName (part))
-                return false;
-        return true;
+        return unzip::isPlainPath (path)
+            && std::any_of (std::begin (folders), std::end (folders), [&] (const char* f) { return path.startsWith (juce::String (f) + "/"); });
     }
 }
 
@@ -102,7 +82,7 @@ juce::Result write (const Package& package, const juce::File& target, const std:
         };
 
         StoredZip zip (out);
-        const auto root = folderNameFor (package.name) + "." LABEL_PROJECT_EXTENSION "/";
+        const auto root = unzip::folderNameFor (package.name, "Song") + "." LABEL_PROJECT_EXTENSION "/";
         for (const auto& [name, text] : { std::pair { juce::String ("About this song.txt"), noteFor (package) }, std::pair { root + projectFile, package.json } })
         {
             juce::MemoryInputStream in (text.toRawUTF8(), text.getNumBytesAsUTF8(), false);
@@ -139,64 +119,21 @@ juce::Result unpack (const juce::File& file, const juce::File& parent, juce::Fil
     if (! root.has_value())
         return juce::Result::fail (file.getFileName() + " has no " LABEL_PRODUCT_NAME " song in it.");
 
-    juce::int64 bytes = 0;
-    for (int i = 0; i < zip.getNumEntries(); ++i)
-        bytes += juce::jmax ((juce::int64) 0, zip.getEntry (i)->uncompressedSize);
-    if (bytes > parent.getBytesFreeOnVolume())
-        return juce::Result::fail ("There isn't room for the song in " + parent.getFullPathName() + ".");
-
     auto name = root->isEmpty() ? file.getFileNameWithoutExtension() : root->dropLastCharacters (1);
     if (name.endsWithIgnoreCase ("." LABEL_PROJECT_EXTENSION))
         name = name.dropLastCharacters ((int) std::strlen ("." LABEL_PROJECT_EXTENSION));
 
-    const auto target = parent.getNonexistentChildFile (folderNameFor (name), "." LABEL_PROJECT_EXTENSION, true);
-    if (! target.createDirectory())
-        return juce::Result::fail ("Couldn't create " + target.getFullPathName() + ".");
-
-    // Its files are closed by the time this returns: Windows can't delete an open one.
-    const auto write = [&]
+    const auto target = parent.getNonexistentChildFile (unzip::folderNameFor (name, "Song"), "." LABEL_PROJECT_EXTENSION, true);
+    std::vector<unzip::Item> items;
+    for (int i = 0; i < zip.getNumEntries(); ++i)
     {
-        const auto damaged = juce::Result::fail (file.getFileName() + " can't be unpacked. It may be damaged: ask for it again.");
-        juce::HeapBlock<char> block (1 << 16);
-        for (int i = 0; i < zip.getNumEntries(); ++i)
-        {
-            const auto whole = zip.getEntry (i)->filename.replaceCharacter ('\\', '/');
-            const auto path = whole.substring (root->length());
-            if (! whole.startsWith (*root) || ! belongs (path))
-                continue;
-
-            const auto to = target.getChildFile (path);
-            const std::unique_ptr<juce::InputStream> in (zip.createStreamForEntry (i));
-            if (in == nullptr || ! to.isAChildOf (target) || ! to.getParentDirectory().createDirectory())
-                return damaged;
-
-            juce::FileOutputStream out (to);
-            const auto couldnt = juce::Result::fail ("Couldn't write " + to.getFullPathName() + ". Is the disk full?");
-            if (out.failedToOpen())
-                return couldnt;
-            for (juce::int64 left = zip.getEntry (i)->uncompressedSize; left > 0;)
-            {
-                if (stop != nullptr && stop())
-                    return juce::Result::fail ("Stopped.");
-                const auto got = in->read (block, (int) juce::jmin (left, (juce::int64) (1 << 16)));
-                if (got <= 0)
-                    return damaged;
-                if (! out.write (block, (size_t) got))
-                    return couldnt;
-                left -= got;
-            }
-            out.flush();
-            if (out.getStatus().failed())
-                return couldnt;
-        }
-        return juce::Result::ok();
-    };
-
-    if (const auto result = write(); result.failed())
-    {
-        target.deleteRecursively();
-        return result;
+        const auto path = zip.getEntry (i)->filename.replaceCharacter ('\\', '/');
+        if (path.startsWith (*root) && belongs (path.substring (root->length())))
+            items.push_back ({ i, path.substring (root->length()) });
     }
+
+    if (const auto result = unzip::into (zip, items, target, file.getFileName(), stop); result.failed())
+        return result;
 
     bundle = target;
     return juce::Result::ok();

@@ -18,6 +18,12 @@ namespace label::vocal
 */
 juce::String decodeVoicebankText (const void* data, size_t size);
 
+/** Shift-JIS (code page 932) text. */
+juce::String decodeShiftJis (const char* bytes, size_t size);
+
+/** Kana whose voicing mark is a character of its own (か and ゛, as a Mac writes file names) as one: が. */
+juce::String joinKanaMarks (const juce::String&);
+
 /** Reads and decodes a whole voicebank text file; empty if it can't be read. */
 juce::String readVoicebankText (const juce::File&);
 

@@ -258,6 +258,13 @@ private:
     juce::var setClipVoice (te::MidiClip&, const juce::File& folder, bool rememberAsLast);
     /** Asks the user for a voice folder, then `apply`s it (unless cancelled) and replies with its result. */
     void chooseVoice (std::function<juce::var (const juce::File&)> apply, Reply);
+    /** Gives a voice to `apply` (which also gets whether the user picked it): the command's `path` (a
+        folder, or a ZIP to install), or one the user picks: a ZIP with `zip`, else a folder. */
+    void voiceFor (const juce::var& command, std::function<juce::var (const juce::File&, bool)> apply, Reply);
+    /** Unpacks a voice's ZIP into `parent` (daw/VoiceZip), then does the same. */
+    void installVoice (const juce::File& zip, const juce::File& parent, std::function<juce::var (const juce::File&)> apply, Reply);
+    /** A voice dropped on the window: for the vocal track it was dropped on, else a new one. */
+    void dropVoice (const juce::File&, const juce::var& trackId);
     /** The voices to offer: those chosen before, and any others the open song sings with. */
     juce::var listVoices();
     juce::var describeVocoder (const vocal::diffsinger::Voice&);
