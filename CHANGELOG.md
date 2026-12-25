@@ -18,6 +18,8 @@
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
 - Fixed a crash: opening another song, or closing Label, while a song was being exported.
+- Fixed: Quantize with swing pushed the first note of every second bar late in 7/8, 3/4 and other odd
+  time signatures. It now counts from each bar.
 - **Play a drum kit by hand**: with musical typing (Ctrl+K) on a Drums track, A is the kick, S the
   snare, and the pads show their keys. Pads pressed on screen are recorded and captured as well, louder
   near the top.

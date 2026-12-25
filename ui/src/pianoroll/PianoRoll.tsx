@@ -21,7 +21,7 @@ import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
 import { chordOf, keysFor, resolve, type CommandId } from "../keys/keymap";
 import { currentKeyOverrides } from "../keys/useKeyBindings";
-import { barEndAfter, editorBars } from "./bars";
+import { barEndAfter, barStartAt, editorBars } from "./bars";
 import { ControllerLane } from "./ControllerLane";
 import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
 import { openContextMenu } from "../components/ContextMenu";
@@ -489,11 +489,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const quantize = () => {
     const targets = selected.size ? selected : new Set(notes.map((_, i) => i));
     if (!targets.size) return;
-    // Swing follows the song's off-beats wherever the clip starts (the plugin's part starts on its beat 0).
+    // Swing follows the song's bars wherever the clip starts (the plugin's part starts on its beat 0).
     const origin = plugin ? 0 : beatAt(song, clip.start - clip.offset);
     // (The step grid is on the song's beats, so there it snaps to those.)
     const by = steps ? firstBeat : 0;
-    const { notes: moved, changed } = quantizeNotes(by ? notes.map((n) => ({ ...n, start: n.start + by })) : notes, targets, { grid: step, ...quantizeOptions, origin: origin - by });
+    const barStart = (beat: number) => (plugin ? Math.floor(beat / beatsPerBar + 1e-6) * beatsPerBar : barStartAt(song, origin - by, beat));
+    const { notes: moved, changed } = quantizeNotes(by ? notes.map((n) => ({ ...n, start: n.start + by })) : notes, targets, { grid: step, ...quantizeOptions, barStart });
     const next = by ? moved.map((n) => ({ ...n, start: Math.max(0, n.start - by) })) : moved;
     if (!changed) return onNotice(t(selected.size ? "The selected notes are already on the {grid} grid. Zoom in for a finer grid." : "The notes are already on the {grid} grid. Zoom in for a finer grid.", { grid: stepName }));
     commit(next, "Quantize");

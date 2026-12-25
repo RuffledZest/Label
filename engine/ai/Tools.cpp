@@ -1516,7 +1516,11 @@ juce::var ToolRunner::transform (const juce::var& args)
 
             auto start = (double) n["start"] + shift;
             if (grid > 0)
-                start = music::quantize (clipStart + start, grid, strength, swing) - clipStart; // on the song's grid
+            {
+                // On the song's grid. Swing counts steps from the start of the bar the note lands in.
+                const auto line = std::round ((clipStart + start) / grid) * grid;
+                start = music::quantize (clipStart + start, grid, strength, swing, time.beatOfBar (time.barAt (line + 1.0e-6))) - clipStart;
+            }
             if (start < 0)
             {
                 start = 0;
