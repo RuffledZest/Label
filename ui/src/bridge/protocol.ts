@@ -890,7 +890,7 @@ export type SkippedPlugin = { file: string; name: string; reason: string };
 /** A folder the browser starts from; added: by the user (so it can be taken off). */
 export type BrowserPlace = { name: string; path: string; added: boolean };
 export type BrowserFolder = { name: string; path: string };
-/** audio: becomes a clip. score: a MIDI, UST or USTX file, becomes tracks. song: a Label song, opens. */
+/** audio: becomes a clip. score: a MIDI, UST, USTX or DAWproject file, becomes tracks. song: a Label song, opens. */
 export type BrowserFile = { name: string; path: string; kind: "audio" | "score" | "song"; bytes: number };
 /** truncated: the folder has more entries than are listed. parent is "" at the top of a drive. */
 export type BrowserListing = { path: string; parent: string; folders: BrowserFolder[]; files: BrowserFile[]; truncated: boolean };

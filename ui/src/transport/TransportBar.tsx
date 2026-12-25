@@ -263,7 +263,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
           </svg>
           <span className="bar-label">{t("Assistant")}</span>
         </button>
-        <button type="button" className="text-button collapses in-menu" onClick={actions.importAudio} title={t("Import audio, MIDI, or a UTAU / OpenUtau song (UST, USTX) ({key})", { key: key("importAudio") })}>
+        <button type="button" className="text-button collapses in-menu" onClick={actions.importAudio} title={t("Import audio, MIDI, or a song from UTAU, OpenUtau or another DAW (UST, USTX, DAWproject) ({key})", { key: key("importAudio") })}>
           <svg className="bar-icon" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M8 2v8M5 7l3 3 3-3M2.5 11v2.5h11V11" />
           </svg>

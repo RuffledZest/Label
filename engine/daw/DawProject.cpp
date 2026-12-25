@@ -548,8 +548,8 @@ namespace
                     auto* m = xml->createNewChildElement ("Marker");
                     m->setAttribute ("time", number (marker.beat * quarters));
                     m->setAttribute ("name", marker.name);
-                    if (marker.colour.startsWith ("#"))
-                        m->setAttribute ("color", marker.colour);
+                    if (marker.colour.isNotEmpty())
+                        m->setAttribute ("color", colourOf (markers::shadeOf (marker.colour)));
                 }
             }
             if (changes.size() > 1)

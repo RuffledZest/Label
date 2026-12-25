@@ -149,7 +149,7 @@ export const window: Readonly<Record<string, string>> = {
   "Assistant": "アシスタント",
   "Assistant: ask your AI to compose, arrange and mix": "アシスタント: 作曲、アレンジ、ミックスをAIに頼めます",
   "Import": "読み込み",
-  "Import audio, MIDI, or a UTAU / OpenUtau song (UST, USTX) ({key})": "オーディオ、MIDI、UTAU / OpenUtauのソング (UST、USTX) を読み込む ({key})",
+  "Import audio, MIDI, or a song from UTAU, OpenUtau or another DAW (UST, USTX, DAWproject) ({key})": "オーディオ、MIDI、UTAU・OpenUtau・ほかのDAWのソング (UST、USTX、DAWproject) を読み込む ({key})",
   "Save ({key})": "保存 ({key})",
 
   // ---- An empty song
@@ -164,7 +164,7 @@ export const window: Readonly<Record<string, string>> = {
   "Vocal": "ボーカル",
   "Record a microphone or an instrument": "マイクや楽器を録音します",
   "Or bring something in": "ファイルから始める",
-  "Audio files, MIDI files, UTAU songs (UST) or OpenUtau songs (USTX). Or drop them on the timeline.": "オーディオファイル、MIDIファイル、UTAUのソング (UST)、OpenUtauのソング (USTX)。タイムラインにドロップしても使えます。",
+  "Audio files, MIDI files, UTAU songs (UST), OpenUtau songs (USTX) or songs from other DAWs (DAWproject). Or drop them on the timeline.": "オーディオファイル、MIDIファイル、UTAUのソング (UST)、OpenUtauのソング (USTX)、ほかのDAWのソング (DAWproject)。タイムラインにドロップしても使えます。",
   "Import a file…": "ファイルを読み込む…",
   "Recent songs": "最近のソング",
   "A track of notes you draw in the piano roll.": "ピアノロールに音符を描いて鳴らすトラックです。",
@@ -335,7 +335,7 @@ export const window: Readonly<Record<string, string>> = {
   "Search {folder}": "{folder}を検索",
   "Reading the folder…": "フォルダーを読み込んでいます…",
   "Nothing here matches “{search}”.": "「{search}」に一致するものはありません。",
-  "No audio, MIDI, UST, USTX or songs in this folder.": "このフォルダーには、オーディオ、MIDI、UST、USTX、ソングがありません。",
+  "No audio, MIDI, UST, USTX, DAWproject files or songs in this folder.": "このフォルダーには、オーディオ、MIDI、UST、USTX、DAWproject、ソングがありません。",
   "Nothing here yet.": "まだ何もありません。",
   "This folder has more files than fit here: only the first 5,000 were read.": "ファイルが多すぎるため、最初の5,000件だけを表示しています。",
   "Add Folder…": "フォルダーを追加…",

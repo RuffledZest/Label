@@ -29,6 +29,7 @@ set(LABEL_ENGINE_SOURCES
     daw/FilePreview.cpp
     daw/FlacTags.cpp
     daw/DawProject.cpp
+    daw/DawProjectImport.cpp
     daw/Folders.cpp
     daw/Freeze.cpp
     daw/Instruments.cpp

@@ -35,6 +35,7 @@
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
 #include "daw/DawProject.h"
+#include "daw/DawProjectImport.h"
 #include "daw/DrumFiles.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
@@ -5837,8 +5838,8 @@ void Session::readLengths (const juce::StringArray& paths, Reply reply)
 
 void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
 {
-    // Audio, and songs from other tools: MIDI files, UTAU's UST and OpenUtau's USTX.
-    const auto patterns = daw.getEngine().getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats() + ";*.mid;*.midi;*.ust;*.ustx";
+    // Audio, and songs from other tools: MIDI files, UTAU's UST, OpenUtau's USTX, DAWproject files.
+    const auto patterns = daw.getEngine().getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats() + ";*.mid;*.midi;*.ust;*.ustx;*.dawproject";
     chooser = std::make_unique<juce::FileChooser> ("Import", juce::File::getSpecialLocation (juce::File::userMusicDirectory), patterns);
 
     const auto trackId = track != nullptr ? juce::var (idOf (*track)) : juce::var();
@@ -5862,6 +5863,15 @@ void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrac
     // Not onto a frozen track (daw/Freeze): its clips are locked.
     if (track != nullptr && freeze::isFrozen (*track))
         return reply (fail (freeze::lockedMessage (*track)));
+
+    // A song from another DAW (its audio takes a while to unpack), then the rest.
+    for (const auto& f : filesIn)
+        if (dawproject::isFile (f))
+        {
+            auto others = filesIn;
+            others.removeFirstMatchingValue (f);
+            return importDawProject (f, others, track, start, std::move (reply));
+        }
 
     // Song files (MIDI, UST, USTX) become tracks at once; audio files go on below.
     auto files = filesIn;
@@ -6526,6 +6536,87 @@ juce::File Session::findImportedVoice (const juce::String& named, const juce::Fi
         }
 
     return {};
+}
+
+void Session::importDawProject (const juce::File& file, juce::Array<juce::File> others, te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
+{
+    const auto privateCopy = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
+    const auto name = file.getFileName();
+    if (file.getSize() > 100 * 1024 * 1024)
+        emit ("app.notice", object ({ { "message", "Copying " + name + " into the song..." } }));
+
+    auto* edit = &project->getEdit();
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+    const auto trackId = track != nullptr ? juce::var (idOf (*track)) : juce::var();
+
+    importThread.addJob ([this, alive = alive, stop = stopDetecting, file = privateCopy (file), audioFolder = privateCopy (project->getAudioFolder()),
+                          bundle = privateCopy (project->getBundle()), &formats, name, others, trackId, start, edit, reply]
+    {
+        juce::String why;
+        auto package = dawproject::open (file, audioFolder, bundle, formats, why, [stop] { return stop->load(); });
+
+        juce::MessageManager::callAsync ([this, alive, package = std::move (package), why, name, others, trackId, start, edit, reply]() mutable
+        {
+            if (! *alive)
+                return;
+
+            const auto closed = project == nullptr || &project->getEdit() != edit;
+            juce::StringArray warnings;
+            juce::Array<juce::var> ids;
+            if (closed || inTurn)
+            {
+                package.discard();
+                return reply (fail (closed ? juce::String ("The song was closed before the import finished.")
+                                           : "Wait until the assistant has finished, then import " + name + "."));
+            }
+
+            if (package.project != nullptr)
+            {
+                beginEdit ("Import " + name);
+                auto placed = dawproject::place (*project, package);
+                warnings = placed.warnings;
+                for (auto* t : placed.tracks)
+                    ids.add (idOf (*t));
+                if (ids.isEmpty())
+                {
+                    package.discard();
+                    why = "There's nothing to import in " + name + ".";
+                }
+            }
+            if (ids.isEmpty() && others.isEmpty())
+                return reply (fail (why));
+            if (ids.isEmpty())
+                warnings.add (why);
+
+            const auto answer = [reply, ids, warnings] (juce::var result)
+            {
+                auto all = ids;
+                auto said = warnings;
+                if (auto* more = result["trackIds"].getArray())
+                    all.addArray (*more);
+                if (auto* w = result["warnings"].getArray())
+                    for (const auto& x : *w)
+                        said.add (x.toString());
+                if (! (bool) result["ok"])
+                {
+                    said.add (result["error"].toString());
+                    if (ids.isEmpty())
+                        return reply (fail (said.joinIntoString ("\n")));
+                }
+                juce::Array<juce::var> list;
+                for (const auto& w : said)
+                    list.add (w);
+                auto made = object ({ { "trackIds", all }, { "warnings", list } });
+                if (result["clipIds"].isArray())
+                    made.getDynamicObject()->setProperty ("clipIds", result["clipIds"]);
+                made.getDynamicObject()->setProperty ("ok", true);
+                reply (made);
+            };
+            if (others.isEmpty())
+                return answer (ok());
+            importFiles (others, findClipTrack (trackId), start, answer);
+        });
+    });
 }
 
 juce::var Session::importSongFile (const juce::File& file)

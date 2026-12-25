@@ -123,6 +123,20 @@ Studio One read. Tracks, folders, buses, sends, notes, audio clips, automation, 
 go along. Instruments and effects don't, and a vocal track goes as its notes: export stems too
 (Ctrl+E) for how those sound.
 
+## Bring in a song from another program
+
+**File → Import…** (Ctrl+I), or dropping the file on the timeline, takes a .dawproject file: in the
+other program, look for an export with that name. Its tracks come in after yours, in one undo step:
+folders, effect tracks as buses, sends, volume, pan, mute and solo with their automation, notes and
+controllers, and audio clips with their fades and stretching. The audio is copied into the song.
+
+- A song without clips takes the file's tempo, time signatures, markers and master volume as well. One
+  with clips keeps its own.
+- Plugins don't come along. Tracks with notes play Label's Keys, or its Drums if they are drums, until
+  you choose another sound.
+- A clip that repeats comes in with its repeats written out.
+- Label says what it had to leave out.
+
 ## Export sections, or some of the tracks
 
 In the Export window (Ctrl+E):
