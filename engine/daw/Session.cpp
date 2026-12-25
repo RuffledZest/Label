@@ -30,6 +30,7 @@
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
+#include "daw/DrumHits.h"
 #include "daw/Melody.h"
 #include "daw/TrackCopy.h"
 #include "daw/TrackOrder.h"
@@ -5292,7 +5293,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 return sliceToPads (*wave, reply);
 
             if (type == "clip.toNotes")
-                return melodyToTrack (*wave, (bool) c["vocal"], reply);
+                return (bool) c["drums"] ? beatToTrack (*wave, reply) : melodyToTrack (*wave, (bool) c["vocal"], reply);
 
             if (type == "clip.detectTempo")
             {
@@ -8304,6 +8305,65 @@ te::AudioTrack* Session::newVocalTrack (te::TrackInsertPoint where)
             vocal->setVoiceFolder (last, &undo());
 
     return track.get();
+}
+
+void Session::beatToTrack (te::WaveAudioClip& clip, Reply reply)
+{
+    if (const auto problem = melody::problemWith (clip); problem.isNotEmpty())
+        return reply (fail (problem));
+
+    // Private copy for the other thread: JUCE converts a File's text in place.
+    const juce::File file (juce::String::fromUTF8 (pitchedits::originalOf (clip).getFullPathName().toRawUTF8()));
+    const auto part = slices::playedPart (clip);
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+
+    transientThread.addJob ([this, alive = alive, reply, file, part, &formats, song = songSerial, id = idOf (clip)]
+    {
+        auto heard = drumhits::hearFile (file, formats, part);
+
+        juce::MessageManager::callAsync ([this, alive, reply, part, song, id, heard = std::move (heard)]
+        {
+            if (! *alive)
+                return;
+
+            auto* wave = project != nullptr && songSerial == song ? dynamic_cast<te::WaveAudioClip*> (findClip (id)) : nullptr;
+            if (wave == nullptr)
+                return reply (fail ("The clip was removed before its notes were found."));
+            if (! heard.has_value())
+                return reply (fail ("The clip's file can't be read."));
+
+            // The song may have changed while Label listened.
+            if (const auto problem = melody::problemWith (*wave); problem.isNotEmpty())
+                return reply (fail (problem));
+            const auto now = slices::playedPart (*wave);
+            if (std::abs (now.getStart() - part.getStart()) + std::abs (now.getEnd() - part.getEnd()) > 1.0e-3)
+                return reply (fail ("The clip changed while Label listened to it. Try again."));
+            if (auto* track = frozenTargetOf ("clip.toNotes", object ({ { "id", id } })))
+                return reply (fail (freeze::lockedMessage (*track)));
+            auto* from = wave->getTrack();
+            if (heard->empty() || from == nullptr)
+                return reply (fail ("Label heard no hits in " + wave->getName() + "."));
+
+            auto& edit = project->getEdit();
+            beginEdit ("Turn into Notes");
+            auto track = edit.insertNewAudioTrack (te::TrackInsertPoint (*from, false), nullptr); // below, in its folder
+            if (track == nullptr)
+                return reply (fail ("Couldn't add the track."));
+            track->setColour (project->nextTrackColour());
+            track->setName (wave->getName());
+            instruments::setKind (*track, "instrument");
+            if (auto plugin = instruments::create (edit, "drums"))
+                instruments::appendUserPlugin (*track, plugin);
+
+            auto* midi = drumhits::write (*wave, *heard, *track);
+            if (midi == nullptr)
+            {
+                edit.deleteTrack (track.get());
+                return reply (fail ("Couldn't add the track."));
+            }
+            reply (ok ({ { "id", idOf (*midi) }, { "trackId", idOf (*track) }, { "notes", midi->getSequence().getNumNotes() } }));
+        });
+    });
 }
 
 void Session::melodyToTrack (te::WaveAudioClip& clip, bool vocal, Reply reply)

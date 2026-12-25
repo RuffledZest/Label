@@ -102,6 +102,17 @@ them from the keyboard, or change the song's tempo without stretching the sound.
 - The drum track starts with a plain fader and no effects; the clip's gain and pitch go along.
 - A take folder is flattened first, and a reversed clip has **Reverse** turned off first.
 
+## Turn a beat into notes
+
+Beatbox a beat, tap it on a table, or use a drum loop: right-click the audio clip → **Beat to Drum
+Track**. Label writes a kick, snare or hi-hat for each hit on a new Drums track below, so you can
+change the kit and edit the beat. The recording is muted, not removed.
+
+- The harder a hit, the harder its note.
+- It writes one drum per hit: a hi-hat played together with a kick is left out. Toms and cymbals
+  become the nearest of the three. A hit that got the wrong drum can be dragged to the right row.
+- The notes keep your timing. **Quantize** in the piano roll moves them onto the grid.
+
 ## How it plays
 
 - A hit rings to its end, however short its note is. Velocity sets how loud it is.

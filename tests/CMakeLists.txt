@@ -43,6 +43,7 @@ target_sources(LabelTests PRIVATE
     unit/PitchEditsTests.cpp
     unit/PitchRenderTests.cpp
     unit/TempoDetectionTests.cpp
+    unit/DrumHitTests.cpp
     unit/MelodyTests.cpp
     unit/SliceTests.cpp
     unit/TransientTests.cpp

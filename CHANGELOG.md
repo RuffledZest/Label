@@ -137,6 +137,8 @@
   the hits yourself, or change the tempo without stretching them.
 - **Hum a tune, get the notes**: right-click a recording → Melody to Instrument Track, or Melody to Vocal
   Track for a voice to sing it. Label writes the melody it hears on a new track.
+- **Beatbox a beat, get the drums**: right-click a recording or a drum loop → Beat to Drum Track.
+  Label writes its kicks, snares and hi-hats on a new Drums track.
 - **Choose the part of a file a drum pad plays**: its waveform is on the kit's card (D), with a handle
   at either end to drag. Handy after slicing a loop.
 - **How long each sound is**, in the browser, in place of its size (which is in its tooltip).

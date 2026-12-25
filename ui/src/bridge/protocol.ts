@@ -447,8 +447,9 @@ export type Command =
   /** Each hit onto a pad of a new drum track, with a MIDI clip that plays them as the clip did
    *  (the clip is muted). One undo step; the reply waits for the hits to be found. */
   | { type: "clip.slice"; id: Id }
-  /** The tune in an audio clip as notes on a new instrument track (or a vocal one); mutes the clip. */
-  | { type: "clip.toNotes"; id: Id; vocal?: boolean }
+  /** The tune in an audio clip as notes on a new instrument track (or a vocal one); with `drums`, its
+   *  hits as kicks, snares and hi-hats on a new drum track. Mutes the clip. */
+  | { type: "clip.toNotes"; id: Id; vocal?: boolean; drums?: boolean }
   /** The pitch and notes in the clip's file (found in the background; the reply waits for them). */
   | { type: "clip.pitch"; id: Id }
   /** All of the clip's pitch edits ([start, end, semitones] in seconds of its recording; [] removes

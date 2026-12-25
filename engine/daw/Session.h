@@ -166,6 +166,7 @@ private:
     void sliceToPads (te::WaveAudioClip&, Reply);
     /** The tune in an audio clip as notes on a new instrument or vocal track (daw/Melody). */
     void melodyToTrack (te::WaveAudioClip&, bool vocal, Reply);
+    void beatToTrack (te::WaveAudioClip&, Reply);
     /** A new vocal track with the voice used last, or null. Part of the open undo step. */
     te::AudioTrack* newVocalTrack (te::TrackInsertPoint);
     juce::ThreadPool transientThread { juce::ThreadPoolOptions().withThreadName ("Label hits").withNumberOfThreads (1) };

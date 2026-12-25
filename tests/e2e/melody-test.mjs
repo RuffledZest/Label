@@ -61,8 +61,8 @@ const imported = await app.send({ type: "project.import", paths: [writeSung(path
 const id = imported.clipIds[0];
 await waitFor(() => app.evaluate(`!!document.querySelector('[data-clip-id="${id}"]')`));
 
-const choose = async (name) => {
-  const c = await box(`document.querySelector('[data-clip-id="${id}"]')`);
+const choose = async (name, clip = id) => {
+  const c = await box(`document.querySelector('[data-clip-id="${clip}"]')`);
   await press(c.left + 30, c.top + c.height / 2, "right");
   const item = `[...document.querySelectorAll("[role^=menuitem]")].find((b) => b.textContent.trim() === "${name}")`;
   const there = await waitFor(() => app.evaluate(`!!${item}`), 4000);
@@ -93,6 +93,44 @@ check("it adds one", await waitFor(async () => (await state()).tracks.length ===
 s = await state();
 check("a vocal track with the same notes", s.tracks[1].kind === "vocal" && line(s.tracks[1]).startsWith("57@0.0"), line(s.tracks[1]));
 await app.send({ type: "edit.undo" });
+
+// ---- A beat becomes drums ------------------------------------------------------------------
+// At 120 BPM: a kick, a hi-hat, a snare and a softer hi-hat, a beat apart. Made from a falling low
+// sine, bright noise, and a tone with noise.
+{
+  const rate = 48000, total = rate * 2.2, out = new Float64Array(total);
+  let seed = 1, last = 0;
+  const noise = () => ((seed = (seed * 48271) % 2147483647) / 2147483647) * 2 - 1;
+  const add = (at, seconds, sound) => { for (let i = 0; i < seconds * rate; i++) out[Math.round(at * rate) + i] += sound(i / rate); };
+  const hiss = (s, tau) => { const x = noise(), v = x - last; last = x; return v * Math.exp(-s / tau); };
+  const hat = (level) => (s) => level * hiss(s, 0.03);
+  let phase = 0;
+  add(0, 0.4, (s) => 0.8 * Math.sin((phase += (2 * Math.PI * (50 + 60 * Math.exp(-s / 0.02))) / rate)) * Math.exp(-s / 0.12));
+  add(0.5, 0.2, hat(0.2));
+  add(1, 0.3, (s) => 0.4 * Math.sin(2 * Math.PI * 190 * s) * Math.exp(-s / 0.07) + 0.25 * noise() * Math.exp(-s / 0.1));
+  add(1.5, 0.2, hat(0.05));
+  const file = path.join(scratch, "Beatbox.wav"), b = Buffer.alloc(44 + total * 2);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + total * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(total * 2, 40);
+  out.forEach((v, i) => b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), 44 + i * 2));
+  fs.writeFileSync(file, b);
+  const beat = await app.send({ type: "project.import", paths: [file], start: 4 });
+  await waitFor(() => app.evaluate(`!!document.querySelector('[data-clip-id="${beat.clipIds[0]}"]')`));
+  const before = (await state()).tracks.length;
+  check("an audio clip's menu offers a drum track", await choose("Beat to Drum Track", beat.clipIds[0]));
+  check("it adds one", await waitFor(async () => (await state()).tracks.length === before + 1));
+  s = await state();
+  const drums = s.tracks.find((t) => t.kind === "instrument");
+  const hits = drums?.clips[0]?.notes ?? [];
+  check("a kick, a hi-hat, a snare and a hi-hat, on their beats", hits.map((n) => `${n.pitch}@${n.start.toFixed(1)}`).join(" ") === "36@0.0 42@1.0 38@2.0 42@3.0", line(drums));
+  check("the softer one is a softer note", hits[1]?.velocity === 127 && Math.abs(hits[3]?.velocity - 64) < 8, JSON.stringify(hits.map((n) => n.velocity)));
+  check("the drum sampler plays them", drums?.plugins.length === 1 && /drum/i.test(JSON.stringify(drums.plugins[0])), drums?.plugins[0]?.name);
+  await sleep(300);
+  await shot(app, "beat-notes");
+  await app.send({ type: "edit.undo" });
+  check("one undo takes it back", (await state()).tracks.length === before);
+  await app.send({ type: "edit.undo" });
+}
 
 // Noise has no tune: nothing is added.
 const noise = path.join(scratch, "Noise.wav"), n = 48000, b = Buffer.alloc(44 + n * 2);
