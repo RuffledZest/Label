@@ -44,6 +44,8 @@
 - **You hear what you export, on Windows**: Label's output skips the computer's own sound effects (Dolby
   and the like), which boosted and squashed songs until loud parts broke up, and added delay.
   Settings → Audio → Sound effects turns them back on.
+- **Breaths for vocals**: right-click notes in the Vocal Editor → Breathe Before This Note, or Breathe
+  Between Phrases. The lyric `br` is a breath in every voice that has one.
 - **Move a line's words along its notes**: right-click a note in the Vocal Editor → Lyrics One Note
   Later, or Earlier, to hold a syllable you forgot or take out one too many, in the whole phrase.
 - **Damaged WAV files import**: a recording cut off by a crash in another program could crash Label,

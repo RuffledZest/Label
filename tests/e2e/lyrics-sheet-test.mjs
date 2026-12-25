@@ -144,6 +144,15 @@ await shiftFrom(0, "Lyrics One Note Earlier");
 check("Lyrics One Note Earlier: the word goes and the last note holds", await waitFor(async () => (await lyricsOf(a)) === "く ら + は な"), await lyricsOf(a));
 await undo();
 
+// ---- A breath before a phrase ------------------------------------------------------------
+await waitFor(async () => (await lyricsOf(a)) === "さ く ら は な");
+await shiftFrom(3, "Breathe Before This Note");
+check("Breathe Before This Note adds one in the rest before it", await waitFor(async () => (await lyricsOf(a)) === "さ く ら br は な"), await lyricsOf(a));
+const breath = clipNamed(await state(), a).notes.find((n) => n.lyric === "br");
+check("…0.4 s long, ending where the note starts", Math.abs(breath.start + breath.length - 4) < 0.01 && Math.abs(breath.length - 0.8) < 0.01, JSON.stringify(breath));
+check("the sheet shows the words only", (await sheetTexts()) === "さくら / はな / かぜ", await sheetTexts());
+await undo();
+
 // ---- More syllables: the line's last note is split for them ------------------------------
 await waitFor(async () => (await lyricsOf(a)) === "さ く ら は な");
 await editLine(1);

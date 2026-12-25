@@ -39,6 +39,7 @@ import { inScale, nearestInScale, scaleOfKey } from "../pitch/pitch";
 import { KeyPicker } from "../pitch/KeyPicker";
 import { editorPass } from "../arrange/repeats";
 import { shiftLyrics } from "../vocal/shiftLyrics";
+import { addBreaths } from "../vocal/breaths";
 import "./pianoroll.css";
 import "../vocal/vocal.css";
 
@@ -566,6 +567,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
             { separator: true } as const,
             edit(t("Lyrics One Note Earlier"), shiftLyrics(notes, sel, -1), "Shift Lyrics"),
             edit(t("Lyrics One Note Later"), shiftLyrics(notes, sel, 1), "Shift Lyrics"),
+            edit(sel.length > 1 ? t("Breathe Between Phrases") : t("Breathe Before This Note"), addBreaths(notes, sel, secondsPerBeat, regionStart), "Add Breath"),
           ]
         : [
             ...(steps ? [] : [edit(t("Chop to {grid}", { grid: stepName }), chop(notes, sel, step), "Chop Notes")]),
