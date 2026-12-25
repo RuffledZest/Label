@@ -9,7 +9,7 @@ namespace label
 
 /** Writes a ZIP file whose entries are stored as they are (audio hardly gets smaller), copying
     straight from disk to disk. (JUCE's own ZIP writer holds each file in memory first, too much
-    for an hour's recording.) Names must be ASCII. Up to 4 GB, the plain ZIP format's limit. */
+    for an hour's recording.) Up to 4 GB, the plain ZIP format's limit. */
 class StoredZip
 {
 public:

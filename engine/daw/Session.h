@@ -71,6 +71,8 @@ public:
 
     /** The .label folder for a path that is one, or is its project.json; otherwise {}. */
     static juce::File songBundleFor (const juce::File&);
+    /** Whether openSong or requestOpen can open it: a song's folder, or a ZIP with one. */
+    static bool isSong (const juce::File&);
 
     /** Called ~30 times a second: playhead + master meter, or null var when idle. */
     juce::var tick();
@@ -179,6 +181,11 @@ private:
     /** Writes the song as a DAWproject file (daw/DawProject) on a thread of its own: it copies the
         song's audio. Quitting stops it (nothing is left half-written). */
     void exportDawProject (const juce::File& target, Reply);
+    /** The song in one ZIP (daw/SongPackage). */
+    void exportZip (const juce::File& target, Reply);
+    /** Unpacks a song's ZIP beside it, then opens it. */
+    void openZip (const juce::File& zip, bool discardChanges, Reply);
+    void chooseZipToOpen (bool discardChanges, Reply);
     juce::ThreadPool dawProjectThread { juce::ThreadPoolOptions().withThreadName ("Label DAWproject").withNumberOfThreads (1) };
     juce::ThreadPool pitchThread { juce::ThreadPoolOptions().withThreadName ("Label pitch").withNumberOfThreads (1) };
     std::map<juce::String, audiopitch::Analysis> foundPitches;

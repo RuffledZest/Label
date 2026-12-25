@@ -4,7 +4,9 @@ import type { Actions } from "../state/actions";
     (tests/ui/commandSearch.test.ts checks that no menu entry is missing from it). */
 export const MENU_COMMANDS = [
   { action: "newFromTemplate", label: "New from Template…" },
+  { action: "openZip", label: "Open Song from ZIP…" },
   { action: "saveAsTemplate", label: "Save as Template…" },
+  { action: "exportZip", label: "Export Song as ZIP…" },
   { action: "exportMidi", label: "Export MIDI…" },
   { action: "exportDawProject", label: "Export DAWproject…" },
   { action: "versions", label: "Earlier Versions…" },

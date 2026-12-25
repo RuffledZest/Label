@@ -68,6 +68,8 @@
   instead of the master, so all the drums can go through one compressor and one fader. A folder or
   another bus can play into one too. The assistant can set it, and DAWproject files carry it both ways.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
+- **Send a song as one file**: File → Export Song as ZIP… has the song and all its audio, and File → Open
+  Song from ZIP… (or a drop on the window) opens one.
 - **A demo song** to open from the start screen (or File → New from Template): a minute of music made
   with Label's own sounds, to play, look into and change.
 - Fixed: in a song in 6/8 (or any time signature that doesn't count quarter notes), audio that

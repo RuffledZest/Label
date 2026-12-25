@@ -45,7 +45,9 @@ export type Command =
   | { type: "template.save"; name: string; overwrite?: boolean }
   /** Deletes one of the user's templates (built-in ones can't be). */
   | { type: "template.delete"; id: string }
-  | { type: "project.open"; path?: string; discardChanges?: boolean }
+  /** A song's folder, or a ZIP with one (unpacked beside it first). Without `path` the user picks the
+   *  folder, or with `zip` the ZIP. */
+  | { type: "project.open"; path?: string; zip?: boolean; discardChanges?: boolean }
   /** The song as earlier saves left it (engine/daw/SongVersions), and opening one of those: as unsaved
       work, so the saved song stays as it is until the next save. */
   | { type: "project.versions" }
@@ -103,6 +105,8 @@ export type Command =
   | { type: "project.exportMidi"; path?: string }
   /** The song as a DAWproject file for other DAWs; `path` skips the save dialog (tests). */
   | { type: "project.exportDawProject"; path?: string }
+  /** The song's folder in one ZIP, to send to somebody. */
+  | { type: "project.exportZip"; path?: string }
   /** A note on Label's MIDI input (musical typing): velocity 0..1, 0 lets go. Armed instrument
       tracks play it and record it, as from a MIDI keyboard. */
   | { type: "midi.note"; note: number; velocity: number }
@@ -1211,6 +1215,8 @@ export type Replies = {
   "midi.devices": MidiDevices;
   "midi.setDeviceEnabled": MidiDevices;
   "project.exportMidi": { path?: string; cancelled?: boolean };
+  /** How many voices and plugins the song needs, which can't go in the file. */
+  "project.exportZip": { path?: string; cancelled?: boolean; voices?: number; plugins?: number };
   /** `leftOut`: what the song has that the file can't carry. */
   "project.exportDawProject": { path?: string; cancelled?: boolean; leftOut?: DawProjectLeftOut[] };
   "midi.settings": MidiSettings;

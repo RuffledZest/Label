@@ -70,6 +70,13 @@ export const engine: Readonly<Record<string, string>> = {
   "Couldn't copy the song's audio into the template.": "曲のオーディオをテンプレートにコピーできませんでした。",
   "Couldn't copy the song's freeze files into the template.": "曲のフリーズしたファイルをテンプレートにコピーできませんでした。",
   "Couldn't write the MIDI file.": "MIDIファイルを書き込めませんでした。",
+  "Another file is still being written. Try again once it's done.": "ほかのファイルを書き込み中です。終わってからもう一度お試しください。",
+  "{file} has no Label song in it.": "{file}にLabelの曲は入っていません。",
+  "{file} can't be unpacked. It may be damaged: ask for it again.": "{file}を展開できません。壊れている可能性があります。もう一度送ってもらってください。",
+  "There isn't room for the song in {folder}.": "{folder}に曲を置く空き容量がありません。",
+  "Opened from the ZIP. The song is now in {folder}.": "ZIPから開きました。曲は{folder}にあります。",
+  "Writing {file}...": "{file}を書き込んでいます…",
+  "Unpacking {file}...": "{file}を展開しています…",
   "A DAWproject file is still being written. Try again once it's done.": "DAWprojectファイルを書き込み中です。終わってからもう一度お試しください。",
 
   // ---- Tracks, folders, buses and sends ----------------------------------------------------------------

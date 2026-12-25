@@ -156,7 +156,7 @@ void MainComponent::openFromCommandLine (const juce::String& commandLine)
     {
         arg = arg.unquoted().trim();
 
-        if (juce::File::isAbsolutePath (arg) && Session::songBundleFor (juce::File (arg)) != juce::File())
+        if (juce::File::isAbsolutePath (arg) && Session::isSong (juce::File (arg)))
             return session.requestOpen (juce::File (arg));
     }
 }

@@ -117,7 +117,7 @@ await choose("Dawn");
 check("choosing it opens it", await waitFor(async () => (await state()).name === "Dawn"), (await state()).name);
 await sleep(300);
 items = await fileMenu();
-check("...and the other one is on top now", items[items.indexOf("Open Song…") + 1] === "Rain", items.join(" | "));
+check("...and the other one is on top now", items[items.indexOf("Open Song from ZIP…") + 1] === "Rain", items.join(" | "));
 await key("Escape", "Escape", 27);
 fs.renameSync(path.join(folder, "Rain.label"), path.join(folder, "Moved.label"));
 await fileMenu();
