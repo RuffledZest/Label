@@ -6,7 +6,8 @@ export type MenuItem =
   /** checked: one of a set of choices (a ✓ marks the current one). */
   /** swatch: a colour dot in front of the label (a track's colour choices); picture: a small one (a voice's). */
   | { label: string; shortcut?: string; disabled?: boolean; checked?: boolean; swatch?: string; picture?: ReactNode; onSelect: () => void }
-  | { separator: true };
+  /** pin: what follows stays in sight at the bottom while a long list above it scrolls. */
+  | { separator: true; pin?: boolean };
 
 /** What a menu's list opens beside: its button, or the point that was right-clicked. */
 export type MenuAnchor = { left: number; right: number; top: number; bottom: number };
@@ -83,6 +84,40 @@ export function MenuList({ id, label, items, anchorOf, gap = 4, host, isTrigger,
     };
   }, []);
 
+  const pinned = items.findIndex((item) => "separator" in item && item.pin);
+  const row = (item: MenuItem, i: number) =>
+    "separator" in item ? (
+      <div key={`sep-${i}`} className="menu-separator" role="separator" />
+    ) : (
+      <button
+        key={`${i}:${item.label}`}
+        type="button"
+        role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+        aria-checked={item.checked}
+        className="menu-item"
+        disabled={item.disabled}
+        onClick={(e) => {
+          // Chosen with the keyboard: focus goes back to the button, to carry on from
+          // there. With the mouse it goes nowhere, so Space plays the song again instead
+          // of reopening the menu (the button would take Space for itself).
+          onClose(e.detail === 0);
+          item.onSelect();
+        }}
+      >
+        <span className="menu-label">
+          {item.swatch && <span className="menu-swatch" style={{ background: item.swatch }} aria-hidden="true" />}
+          {item.picture}
+          {item.label}
+        </span>
+        {item.shortcut && <kbd>{item.shortcut}</kbd>}
+        {item.checked && (
+          <svg className="menu-check" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2.5 6.5l2.5 2.5 4.5-5.5" />
+          </svg>
+        )}
+      </button>
+    );
+
   return createPortal(
     <div
       ref={listRef}
@@ -106,38 +141,11 @@ export function MenuList({ id, label, items, anchorOf, gap = 4, host, isTrigger,
         else if (e.key === "Tab") onClose(false);
       }}
     >
-      {items.map((item, i) =>
-        "separator" in item ? (
-          <div key={`sep-${i}`} className="menu-separator" role="separator" />
-        ) : (
-          <button
-            key={`${i}:${item.label}`}
-            type="button"
-            role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-            aria-checked={item.checked}
-            className="menu-item"
-            disabled={item.disabled}
-            onClick={(e) => {
-              // Chosen with the keyboard: focus goes back to the button, to carry on from
-              // there. With the mouse it goes nowhere, so Space plays the song again instead
-              // of reopening the menu (the button would take Space for itself).
-              onClose(e.detail === 0);
-              item.onSelect();
-            }}
-          >
-            <span className="menu-label">
-              {item.swatch && <span className="menu-swatch" style={{ background: item.swatch }} aria-hidden="true" />}
-              {item.picture}
-              {item.label}
-            </span>
-            {item.shortcut && <kbd>{item.shortcut}</kbd>}
-            {item.checked && (
-              <svg className="menu-check" viewBox="0 0 12 12" aria-hidden="true">
-                <path d="M2.5 6.5l2.5 2.5 4.5-5.5" />
-              </svg>
-            )}
-          </button>
-        ),
+      {(pinned < 0 ? items : items.slice(0, pinned)).map(row)}
+      {pinned >= 0 && (
+        <div className="menu-pinned" role="none">
+          {items.slice(pinned).map((item, i) => row(item, pinned + i))}
+        </div>
       )}
     </div>,
     host ?? document.body,
