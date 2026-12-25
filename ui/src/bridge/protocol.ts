@@ -141,6 +141,8 @@ export type Command =
   /** How hard the audio works since the last reset (mixing step 9; tools/perf). With reset: the
       figures up to it, then they start again. */
   | { type: "audio.stats"; reset?: boolean }
+  /** What each instrument and effect that is on costs now. */
+  | { type: "audio.plugins" }
   /** The song's audio files that aren't there (daw/MissingFiles). */
   | { type: "project.missingFiles" }
   /** Looks for them by name in a folder and those in it (asks for one without `folder`), and copies
@@ -1179,6 +1181,10 @@ export type MidiTouch = "played" | "light" | "heavy" | "fixed";
     connected, on or off. */
 export type MidiDevices = { devices: string[]; keyboards: { id: string; name: string; enabled: boolean }[] };
 
+/** `load`: its share of the time a block of sound has (0..1). `latencyMs`: the delay it adds, which the
+    other tracks wait for. On the master, `trackId` is null. */
+export type PluginLoad = { id: Id; name: string; trackId: Id | null; track: string; load: number; latencyMs: number };
+
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
   "template.list": { templates: SongTemplate[] };
@@ -1246,6 +1252,7 @@ export type Replies = {
     cpu: number; slowBlocks: number; driverDropouts: number | null; tracks: number; helpers: number;
     helperLateBlocks: number; lateHelpers: { track: string; plugin: string; lateBlocks: number }[];
   };
+  "audio.plugins": { plugins: PluginLoad[] };
   "project.state": { state: ProjectState };
   "project.resend": {};
   "project.recent": { songs: string[] };

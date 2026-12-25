@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
 import { useIsPlaying } from "../state/transport";
+import { LoadPanel } from "./LoadPanel";
 import { type LoadView, readLoad, startCount } from "./loadFigures";
 import "./engineLoad.css";
 
@@ -9,8 +10,10 @@ import "./engineLoad.css";
 const EVERY_MS = 1000;
 
 /** The status bar's audio load: how much of its time the engine uses, and the gaps in the sound since
-    playback started. Clicking it opens Settings, where a larger buffer gives the engine more time. */
-export function EngineLoad({ onOpen }: { onOpen: () => void }) {
+    playback started. Clicking it lists what uses the most (LoadPanel). */
+export function EngineLoad({ onSettings, onTrack }: { onSettings: () => void; onTrack: (id: string) => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [left, setLeft] = useState<number | null>(null); // open: where
   const playing = useIsPlaying();
   const count = useRef(startCount());
   const [view, setView] = useState<LoadView>({ percent: 0, dropouts: 0, state: "ok" });
@@ -42,12 +45,38 @@ export function EngineLoad({ onOpen }: { onOpen: () => void }) {
     : t("Audio load: how much of its time Label needs to make the sound. At 100% the sound breaks up.");
 
   return (
-    <button type="button" className="status-midi status-load" data-state={view.state} onClick={onOpen} title={what} aria-label={`${t("Audio load")}: ${view.percent}%. ${view.dropouts > 0 ? what : ""}`}>
-      <span className="status-load-bar" aria-hidden="true">
-        <span style={{ transform: `scaleX(${view.percent / 100})` }} />
-      </span>
-      <span className="status-load-text">{view.percent}%</span>
-      {view.dropouts > 0 && <span className="status-load-gaps">{t("Gaps: {n}", { n: view.dropouts })}</span>}
-    </button>
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="status-midi status-load"
+        data-state={view.state}
+        aria-haspopup="dialog"
+        aria-expanded={left !== null}
+        onClick={() => setLeft(left === null ? button.current!.getBoundingClientRect().left : null)}
+        title={left === null ? what : undefined}
+        aria-label={`${t("Audio load")}: ${view.percent}%. ${view.dropouts > 0 ? what : ""}`}
+      >
+        <span className="status-load-bar" aria-hidden="true">
+          <span style={{ transform: `scaleX(${view.percent / 100})` }} />
+        </span>
+        <span className="status-load-text">{view.percent}%</span>
+        {view.dropouts > 0 && <span className="status-load-gaps">{t("Gaps: {n}", { n: view.dropouts })}</span>}
+      </button>
+      {left !== null && (
+        <LoadPanel
+          left={left}
+          onTrack={onTrack}
+          onSettings={() => {
+            setLeft(null);
+            onSettings();
+          }}
+          onClose={(refocus) => {
+            setLeft(null);
+            if (refocus) button.current?.focus();
+          }}
+        />
+      )}
+    </>
   );
 }
