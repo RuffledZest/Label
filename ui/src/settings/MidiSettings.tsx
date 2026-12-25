@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
-import type { MidiDevices, MidiGrid, MidiRecordingMode } from "../bridge/protocol";
+import type { MidiDevices, MidiGrid, MidiRecordingMode, MidiTouch } from "../bridge/protocol";
 
 /** Quantize on input, as the select lists it. */
 const GRIDS: { value: MidiGrid; label: string }[] = [
@@ -13,7 +13,15 @@ const GRIDS: { value: MidiGrid; label: string }[] = [
   { value: "1/32", label: "1/32 notes" },
 ];
 
-/** Settings' MIDI tab: keyboards, the selected track playing MIDI, recording over a clip,
+/** Key touch, as the select lists it, each with what it does. */
+const touches = (): { value: MidiTouch; label: string; note: string }[] => [
+  { value: "played", label: t("As you play"), note: t("Your keyboard's notes are as loud as you play them.") },
+  { value: "light", label: t("Lighter"), note: t("Less force plays louder: for a keyboard that sounds too quiet.") },
+  { value: "heavy", label: t("Heavier"), note: t("It takes more force to play loud: for a keyboard that sounds too loud.") },
+  { value: "fixed", label: t("Always the same"), note: t("Every note is equally loud, however hard you press.") },
+];
+
+/** Settings' MIDI tab: keyboards, their touch, the selected track playing MIDI, recording over a clip,
     quantize on input, and key to sound. Each setting is kept by the engine (Label's settings). */
 export function MidiSettings({ onError }: { onError: (message: string) => void }) {
   /** MIDI: the selected instrument track plays the keyboards without being armed (Logic's way). */
@@ -22,6 +30,8 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
   const [recordingMode, setRecordingMode] = useState<MidiRecordingMode>("merge");
   const [loopTakes, setLoopTakes] = useState(true);
   const [quantise, setQuantise] = useState<MidiGrid>("off");
+  const [touch, setTouch] = useState<MidiTouch>("played");
+  const [fixed, setFixed] = useState("100"); // as typed
 
   /** Key to sound: the last measurement, or why it couldn't measure. */
   const [latency, setLatency] = useState<string | null>(null);
@@ -77,6 +87,8 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
       setRecordingMode(r.recording);
       setLoopTakes(r.loopTakes);
       setQuantise(r.quantise);
+      setTouch(r.touch);
+      setFixed(String(r.fixedVelocity));
     });
   }, []);
 
@@ -85,17 +97,22 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
     recording?: MidiRecordingMode;
     loopTakes?: boolean;
     quantise?: MidiGrid;
+    touch?: MidiTouch;
+    fixedVelocity?: number;
   }) => {
     if (change.followSelection !== undefined) setFollowSelection(change.followSelection);
     if (change.recording) setRecordingMode(change.recording);
     if (change.loopTakes !== undefined) setLoopTakes(change.loopTakes);
     if (change.quantise) setQuantise(change.quantise);
+    if (change.touch) setTouch(change.touch);
     const reply = await send({ type: "midi.set", ...change });
     if (reply.ok) {
       setFollowSelection(reply.followSelection);
       setRecordingMode(reply.recording);
       setLoopTakes(reply.loopTakes);
       setQuantise(reply.quantise);
+      setTouch(reply.touch);
+      setFixed(String(reply.fixedVelocity));
     } else onError(reply.error);
   };
 
@@ -131,6 +148,36 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
         </div>
       </div>
       <p className="settings-note">{t("Every keyboard that's on plays the selected (or armed) tracks. Plugged one in? Look again.")}</p>
+
+      <div className="settings-row">
+        <label htmlFor="midi-touch">{t("Key touch")}</label>
+        <span className="settings-touch">
+          <select id="midi-touch" value={touch} onChange={(e) => changeMidi({ touch: e.target.value as MidiTouch })}>
+            {touches().map((x) => (
+              <option key={x.value} value={x.value}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+          {touch === "fixed" && (
+            <input
+              type="number"
+              min={1}
+              max={127}
+              value={fixed}
+              aria-label={t("Velocity of every note, 1 to 127")}
+              title={t("Velocity of every note, 1 to 127")}
+              onChange={(e) => setFixed(e.target.value)}
+              onBlur={() => {
+                const v = Math.round(Number(fixed));
+                changeMidi({ fixedVelocity: fixed.trim() && Number.isFinite(v) ? Math.min(127, Math.max(1, v)) : 100 });
+              }}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            />
+          )}
+        </span>
+      </div>
+      <p className="settings-note">{touches().find((x) => x.value === touch)!.note}</p>
 
       <label className="settings-row settings-check">
         <span>{t("Selected track")}</span>
