@@ -102,7 +102,7 @@ const marks = await app.evaluate(`JSON.stringify([...document.querySelectorAll("
 const ruler = await rectOf(".ruler");
 const bar4 = marks.find(([t]) => t === "4");
 check("the ruler's bar 4 is where beat 12 falls (7 s)", bar4 && Math.abs((bar4[1] - ruler.left) / pps - at80(12)) < 0.03, JSON.stringify(bar4));
-const layers = await app.evaluate(`getComputedStyle(document.querySelector(".arrange-grid")).getPropertyValue("--grid-mask").split("repeating-linear-gradient").length - 1`);
+const layers = await app.evaluate(`getComputedStyle(document.querySelector(".lane"), "::before").maskImage.split("repeating-linear-gradient").length - 1`);
 check("the lanes' grid has bar and beat lines per tempo", layers === 4, `${layers} layers`);
 await seek(5);
 check("the transport shows the tempo at the playhead (80 after the change)", (await readout()) === "80", await readout());
