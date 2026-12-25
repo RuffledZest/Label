@@ -209,7 +209,7 @@ export function EffectsPanel({ project, track, effects, plugins, onDropItem, onC
                     ) : (
                       <>
                         <PresetBar plugin={p} onNotice={onNotice} />
-                        <EffectControls plugin={p} tracks={project.tracks} onNotice={onNotice} />
+                        <EffectControls plugin={p} tracks={project.tracks} songKey={project.key} onNotice={onNotice} />
                         {p.external && (
                           <div className="effect-card-own">
                             <p>{t("Its controls are in its own window.")}</p>

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "daw/MidiCapture.h"
+#include "daw/MidiInput.h"
 #include "daw/AudioPitch.h"
 #include "daw/PitchEdits.h"
 #include "daw/Automation.h"
@@ -121,6 +122,7 @@ private:
     /** A MIDI, UST or USTX file as new tracks (vocal/core/ScoreImport.h), one undo step. A song
         with no clips yet takes the file's tempo map and time signature. */
     juce::var importSongFile (const juce::File&);
+    void importDawProject (const juce::File&, juce::Array<juce::File> others, te::AudioTrack*, tracktion::TimePosition, Reply);
 
     /** The voice folder a song file names (UST VoiceDir, USTX singer), if it's on this PC. */
     juce::File findImportedVoice (const juce::String& named, const juce::File& songFile);
@@ -164,6 +166,11 @@ private:
     void findTransients (const juce::File&, std::function<void (const std::vector<double>*)> done);
     /** An audio clip's hits onto the pads of a new drum track (daw/Slices). */
     void sliceToPads (te::WaveAudioClip&, Reply);
+    /** The tune in an audio clip as notes on a new instrument or vocal track (daw/Melody). */
+    void melodyToTrack (te::WaveAudioClip&, bool vocal, Reply);
+    void beatToTrack (te::WaveAudioClip&, Reply);
+    /** A new vocal track with the voice used last, or null. Part of the open undo step. */
+    te::AudioTrack* newVocalTrack (te::TrackInsertPoint);
     juce::ThreadPool transientThread { juce::ThreadPoolOptions().withThreadName ("Label hits").withNumberOfThreads (1) };
     std::map<juce::String, std::vector<double>> foundTransients;
     std::map<juce::String, std::vector<std::function<void (const std::vector<double>*)>>> findingTransients;
@@ -493,6 +500,7 @@ private:
     void sungClipsPlayOnce();
     /** Quantize on input: a grid name from midiinput::grids() ("off" by default). */
     juce::String midiQuantise() const;
+    midiinput::Touch midiTouch() const;
     /** Connects the MIDI inputs to exactly the armed tracks and the current one (if it follows). */
     void syncMidiInput (bool evenWhileRecording = false);
     /** What was played on the MIDI inputs, recording or not (daw/MidiCapture.h). */

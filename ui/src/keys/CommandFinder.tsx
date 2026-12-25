@@ -1,19 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/i18n";
 import { isComposing } from "../i18n/composing";
+import { searchGuide } from "../help/guide";
+import type { GuidePlace } from "../help/GuideDialog";
+import { pages } from "../help/pages";
 import { findCommands, withUsed, type Findable } from "./commandSearch";
 import "./commandFinder.css";
 
 /** The commands used last, while the app runs. */
 let recent: string[] = [];
 
-/** Find a command by typing part of its name (Ctrl+Shift+P): ↑↓ choose, Enter does it, Escape closes. */
-export function CommandFinder({ commands, onClose }: { commands: Findable[]; onClose: () => void }) {
+/** The most sections of the guide it lists, after the commands. */
+const GUIDE_MOST = 5;
+
+/** Find a command by typing part of its name (Ctrl+Shift+P): ↑↓ choose, Enter does it, Escape closes.
+    Sections of the user guide about what was typed come after the commands. */
+export function CommandFinder({ commands, onGuide, onClose }: { commands: Findable[]; onGuide: (place: GuidePlace) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [typed, setTyped] = useState("");
   const [at, setAt] = useState(0);
-  const found = useMemo(() => findCommands(commands, typed, recent), [commands, typed]);
+  const found = useMemo(() => {
+    // One or two letters are in nearly every section.
+    const sections = typed.trim().length < 3 ? [] : searchGuide(pages, typed).slice(0, GUIDE_MOST);
+    return [
+      ...findCommands(commands, typed, recent),
+      ...sections.map((s): Findable => ({ id: `guide:${s.page}#${s.slug}`, label: s.heading, group: t("User Guide"), run: () => onGuide(s) })),
+    ];
+  }, [commands, typed, onGuide]);
   const chosen = Math.min(at, found.length - 1);
 
   useEffect(() => {
@@ -28,7 +42,7 @@ export function CommandFinder({ commands, onClose }: { commands: Findable[]; onC
 
   const run = (command: Findable | undefined) => {
     if (!command) return;
-    recent = withUsed(recent, command.id);
+    if (!command.id.startsWith("guide:")) recent = withUsed(recent, command.id);
     onClose();
     // Once this has closed and given the keyboard back: some commands open a window of their own.
     setTimeout(command.run);

@@ -1,4 +1,5 @@
 #include "daw/Folders.h"
+#include "daw/Outputs.h"
 #include "daw/Automation.h"
 
 namespace label::folders
@@ -158,9 +159,15 @@ void setCollapsed (te::FolderTrack& folder, bool collapsed)
 
 void unpack (te::Edit& edit, te::FolderTrack& folder)
 {
-    // Each in turn goes in front of the folder, so they keep their order and its place.
+    // Each in turn goes in front of the folder, so they keep their order and its place. Without a bus
+    // of its own a track goes on playing into the folder's.
+    const auto bus = isVca (folder) ? -1 : outputs::savedBusOf (folder);
     for (auto* t : tracksIn (folder))
+    {
+        if (bus >= 0 && outputs::savedBusOf (*t) < 0)
+            outputs::setSavedBus (*t, bus, &edit.getUndoManager());
         edit.moveTrack (t, te::TrackInsertPoint (folder, true));
+    }
 
     edit.deleteTrack (&folder);
 }

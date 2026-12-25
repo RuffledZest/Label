@@ -149,18 +149,38 @@ const faderBefore = (await state()).tracks[0].volumeDb;
 const fader = await box(`document.querySelector(".strip:not(.strip-master) .fader")`);
 const vertical = fader.height > fader.width;
 const at = (f) => vertical ? { x: fader.left + fader.width / 2, y: fader.top + fader.height * f } : { x: fader.left + fader.width * (1 - f), y: fader.top + fader.height / 2 };
-let p = at(0.15);
-await app.call("Input.dispatchMouseEvent", { type: "mousePressed", ...p, button: "left", buttons: 1, clickCount: 1 });
-for (let i = 1; i <= 6; i++)
-  await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at(0.15 + (0.5 * i) / 6), button: "left", buttons: 1 });
-p = at(0.65);
-await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", ...p, button: "left", buttons: 0, clickCount: 1 });
+const dragFader = async () => {
+  await app.call("Input.dispatchMouseEvent", { type: "mousePressed", ...at(0.15), button: "left", buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 6; i++)
+    await app.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at(0.15 + (0.5 * i) / 6), button: "left", buttons: 1 });
+  await app.call("Input.dispatchMouseEvent", { type: "mouseReleased", ...at(0.65), button: "left", buttons: 0, clickCount: 1 });
+};
+await dragFader();
 await sleep(400);
 const dragged = (await state()).tracks[0].volumeDb;
 check("dragging the fader turns the track down", dragged < faderBefore - 6, `${faderBefore} -> ${dragged.toFixed(1)} dB`);
 await key("z", "KeyZ", 90, 2);
 const faderUndone = (await state()).tracks[0].volumeDb;
 check("one Ctrl+Z puts the whole fader drag back", Math.abs(faderUndone - faderBefore) < 0.05, `${faderUndone.toFixed(2)} dB`);
+// Let go, the fader follows the track again: the browser's late "change" (after most fast drags)
+// must not start the drag over, which left the strip on an old level.
+const faderShows = () => app.evaluate(`document.querySelector(".strip:not(.strip-master) .fader").value`).then(Number);
+const landed = [];
+for (let i = 0; i < 6; i++) {
+  await dragFader();
+  await sleep(300);
+  const level = (await state()).tracks[0].volumeDb;
+  await key("z", "KeyZ", 90, 2);
+  const after = await state();
+  landed.push([level.toFixed(1), after.tracks[0].volumeDb.toFixed(1), (await faderShows()).toFixed(1)]);
+  // Seen twice in about a thousand, cause unknown: the undo that does nothing.
+  if (Math.abs(after.tracks[0].volumeDb - faderBefore) > 0.05) {
+    console.log(`NOTE  Ctrl+Z left the fader at ${after.tracks[0].volumeDb} (undo: ${after.undoName}, redo: ${after.redoName})`);
+    await app.send({ type: "track.setVolume", id: t.id, db: faderBefore });
+    await sleep(200);
+  }
+}
+check("a fader let go stays where it was dropped, and the strip shows the track's level", landed.every(([level, now, shown]) => Math.abs(level - dragged) < 0.06 && Math.abs(shown - now) < 0.11), JSON.stringify([dragged, faderBefore, landed]));
 
 // Sidechain (mixing steps 3 and 6): a Compressor's or a Gate's Key picks another track; one undo step.
 const keyTrack = await app.send({ type: "track.add", kind: "audio" });
@@ -365,6 +385,63 @@ const trimLane = await app.send({ type: "automation.show", trackId: t.id, key: `
 s = await state();
 check("the Trim lane opens on a track never trimmed", trimLane.ok && s.tracks[0].automation.lanes.some((l) => l.name === "Trim" && l.shown), JSON.stringify(s.tracks[0].automation.lanes.map((l) => l.name)));
 await app.send({ type: "automation.show", trackId: t.id, key: s.tracks[0].automation.trim, on: false });
+// Where the track plays: the arrow at the bottom of its strip.
+const outputText = () => app.evaluate(`${strip}.querySelector(".strip-output")?.textContent`);
+check("a track plays into the master at first", (await outputText()) === "Master", await outputText());
+await click(await box(`${strip}.querySelector(".strip-output")`));
+await sleep(200);
+const outputMenu = await app.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].map((e) => e.textContent)`);
+check("its menu has the master and a new bus", outputMenu.some((m) => m.includes("Master")) && outputMenu.some((m) => m.includes("New Bus")), JSON.stringify(outputMenu));
+await app.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].find((e) => e.textContent.includes("New Bus")).click()`);
+await sleep(500);
+s = await state();
+const intoBus = s.tracks.find((x) => x.kind === "bus" && x.id === s.tracks[0].outputId);
+check("New Bus makes one, and the track plays into it", !!intoBus && s.undoName === "Change Track Output", JSON.stringify([s.tracks[0].outputId, s.undoName]));
+check("…the strip says so", (await outputText()) === intoBus?.name, await outputText());
+await shot(app, "mixer-output");
+// The bus's own strip says where it plays; the menu doesn't offer the bus itself.
+const busStrip = `[...document.querySelectorAll(".strip")].find((e) => e.querySelector(".sends-bus .strip-output"))`;
+check("the bus's strip has one too", (await app.evaluate(`${busStrip}?.querySelector(".strip-output").textContent`)) === "Master");
+await click(await box(`${busStrip}.querySelector(".strip-output")`));
+await sleep(200);
+const busMenu = await app.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].map((e) => e.textContent)`);
+check("a bus isn't offered itself", busMenu.some((m) => m.includes("Master")) && !busMenu.some((m) => m.includes(intoBus.name)), JSON.stringify(busMenu));
+await app.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].find((e) => e.textContent.includes("New Bus")).click()`);
+await sleep(500);
+s = await state();
+const outer = s.tracks.find((x) => x.id === intoBus.id)?.outputId;
+check("a bus can play into a new bus", !!outer && outer !== intoBus.id, outer);
+const circle = await app.send({ type: "track.setOutput", id: outer, busId: intoBus.id });
+check("…which can't play back into it", !circle.ok && circle.error.includes("already plays into"), circle.error);
+await shot(app, "mixer-nested");
+await app.send({ type: "edit.undo" });
+await sleep(300);
+await app.send({ type: "edit.undo" });
+await sleep(400);
+s = await state();
+check("one undo takes both back", !s.tracks[0].outputId && !s.tracks.some((x) => x.kind === "bus" && x.id === intoBus?.id) && (await outputText()) === "Master", await outputText());
+// A folder plays into a bus from its own strip; the track in it still says its folder.
+await app.send({ type: "track.add", kind: "folder", tracks: [s.tracks[0].id] });
+await sleep(400);
+const folderStrip = `document.querySelector('.strip[data-kind="folder"]')`;
+check("a folder's strip says where it plays", (await app.evaluate(`${folderStrip}?.querySelector(".strip-output")?.textContent`)) === "Master");
+await click(await box(`${folderStrip}.querySelector(".strip-output")`));
+await sleep(200);
+await app.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].find((e) => e.textContent.includes("New Bus")).click()`);
+await sleep(500);
+s = await state();
+const folderTrack = s.tracks.find((x) => x.kind === "folder");
+const folderBus = s.tracks.find((x) => x.kind === "bus" && x.id === folderTrack.outputId);
+check("New Bus makes one, and the folder plays into it", !!folderBus && (await app.evaluate(`${folderStrip}.querySelector(".strip-output").textContent`)) === folderBus.name, folderTrack.outputId);
+await shot(app, "mixer-folder-output");
+await app.send({ type: "folder.setVca", id: folderTrack.id, on: true });
+await sleep(400);
+check("a VCA has no output of its own", await app.evaluate(`!${folderStrip}.querySelector(".strip-output")`));
+for (let i = 0; i < 3; i++) await app.send({ type: "edit.undo" });
+await sleep(400);
+s = await state();
+check("undo takes the folder and its bus back", !s.tracks.some((x) => x.kind === "folder" || x.id === folderBus?.id));
+
 const sendTo = await app.send({ type: "send.add", trackId: t.id, newBus: true });
 await waitForSend();
 async function waitForSend() {

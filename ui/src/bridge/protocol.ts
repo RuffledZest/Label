@@ -8,6 +8,8 @@ import type { ExportOptions } from "../settings/exportOptions";
 type Id = string;
 
 /** Continuous controls: "start" begins one undo step, "update"s join it, "end" closes it. */
+export type HarmonyPart = "thirdAbove" | "thirdBelow" | "fifthAbove" | "sixthBelow" | "octaveAbove" | "octaveBelow" | "double";
+
 export type Gesture = "start" | "update" | "end";
 
 /** Commands the UI sends. Each one gets exactly one reply. */
@@ -139,8 +141,9 @@ export type Command =
   /** followSelection: the current instrument track plays MIDI (on by default, as in Logic).
       recording: recording over a MIDI clip merges the new notes into it (the default) or replaces
       the recorded stretch. loopTakes: loop-recording MIDI keeps each pass as a take of one clip
-      (on by default); off, passes merge or replace as `recording` says. */
-  | { type: "midi.set"; followSelection?: boolean; recording?: MidiRecordingMode; loopTakes?: boolean; quantise?: MidiGrid }
+      (on by default); off, passes merge or replace as `recording` says. touch: how a keyboard's keys
+      answer; `fixedVelocity` (1..127) is every note's with "fixed". */
+  | { type: "midi.set"; followSelection?: boolean; recording?: MidiRecordingMode; loopTakes?: boolean; quantise?: MidiGrid; touch?: MidiTouch; fixedVelocity?: number }
   // Transport (times in seconds)
   | { type: "transport.play" }
   | { type: "transport.stop" }
@@ -150,6 +153,8 @@ export type Command =
   /** How hard the audio works since the last reset (mixing step 9; tools/perf). With reset: the
       figures up to it, then they start again. */
   | { type: "audio.stats"; reset?: boolean }
+  /** What each instrument and effect that is on costs now. */
+  | { type: "audio.plugins" }
   /** The song's audio files that aren't there (daw/MissingFiles). */
   | { type: "project.missingFiles" }
   /** Looks for them by name in a folder and those in it (asks for one without `folder`), and copies
@@ -166,6 +171,8 @@ export type Command =
   | { type: "tempo.add"; beat: number; bpm?: number }
   | { type: "tempo.move"; index: number; beat: number }
   | { type: "tempo.remove"; index: number }
+  /** Makes a change glide to the next one's tempo (ramp), or hold its own until it. */
+  | { type: "tempo.ramp"; index: number; ramp: boolean }
   /** Beats per bar (1..16) and the beat's note value (2, 4, 8 or 16). */
   /** The song's own time signature (index 0, the default; the denominator changes the beat for
       the whole song), or a change's top number (index > 0; its denominator must be the song's). */
@@ -290,6 +297,9 @@ export type Command =
   | { type: "track.setInstrument"; id: Id; preset?: string; plugin?: string }
   /** A copy right below it: clips, takes, sounds, mix, sends and automation. One undo step. */
   | { type: "track.duplicate"; id: Id }
+  /** Backing parts of a vocal track, each a copy below it with its notes moved in the song's key
+      (guessed from the notes when it has none). One undo step (daw/Harmony). */
+  | { type: "track.addHarmony"; id: Id; parts: HarmonyPart[] }
   | { type: "track.setMute"; id: Id; on: boolean }
   | { type: "track.setSolo"; id: Id; on: boolean }
   // Recording (audio tracks)
@@ -323,6 +333,8 @@ export type Command =
   // Sends (post-fader) from a track to a bus
   /** To an existing bus (busId), or to a new one (newBus, optionally starting with a built-in effect). */
   | { type: "send.add"; trackId: Id; busId?: Id; newBus?: boolean; effect?: string; db?: number }
+  /** The bus the track or folder plays into instead of the master ("" or none: the master again); newBus makes one. */
+  | { type: "track.setOutput"; id: Id; busId?: Id | ""; newBus?: boolean }
   | { type: "send.setLevel"; id: Id; db: number; gesture?: Gesture }
   /** A send taps before the fader (true) or after it (false, the default). One undo step. */
   | { type: "send.setPre"; id: Id; on: boolean }
@@ -447,6 +459,9 @@ export type Command =
   /** Each hit onto a pad of a new drum track, with a MIDI clip that plays them as the clip did
    *  (the clip is muted). One undo step; the reply waits for the hits to be found. */
   | { type: "clip.slice"; id: Id }
+  /** The tune in an audio clip as notes on a new instrument track (or a vocal one); with `drums`, its
+   *  hits as kicks, snares and hi-hats on a new drum track. Mutes the clip. */
+  | { type: "clip.toNotes"; id: Id; vocal?: boolean; drums?: boolean }
   /** The pitch and notes in the clip's file (found in the background; the reply waits for them). */
   | { type: "clip.pitch"; id: Id }
   /** All of the clip's pitch edits ([start, end, semitones] in seconds of its recording; [] removes
@@ -897,7 +912,7 @@ export type SkippedPlugin = { file: string; name: string; reason: string };
 /** A folder the browser starts from; added: by the user (so it can be taken off). */
 export type BrowserPlace = { name: string; path: string; added: boolean };
 export type BrowserFolder = { name: string; path: string };
-/** audio: becomes a clip. score: a MIDI, UST or USTX file, becomes tracks. song: a Label song, opens. */
+/** audio: becomes a clip. score: a MIDI, UST, USTX or DAWproject file, becomes tracks. song: a Label song, opens. */
 export type BrowserFile = { name: string; path: string; kind: "audio" | "score" | "song"; bytes: number };
 /** truncated: the folder has more entries than are listed. parent is "" at the top of a drive. */
 export type BrowserListing = { path: string; parent: string; folders: BrowserFolder[]; files: BrowserFile[]; truncated: boolean };
@@ -945,6 +960,9 @@ export type TrackState = {
   plugins: PluginState[];
   /** Sends to buses, post-fader unless `pre` (always empty on a bus). */
   sends: SendState[];
+  /** The bus it plays into (that bus's fader, effects, mute and solo act on it); absent: the
+      master, or the summing folder it's in. */
+  outputId?: Id;
   name: string;
   colour: string;
   mute: boolean;
@@ -1039,6 +1057,9 @@ export type VocalState = {
       silent for a phrase until it is. */
   phrases: number;
   rendered: number;
+  /** The phrases with nothing to play yet: flat [start, end (timeline seconds), 1 if the voice
+      couldn't sing it, else 0 (it's being rendered), ...]. */
+  silent: number[];
   /** Lyrics the voicebank has no sound for (sung on their vowel instead). */
   missing: string[];
   /** Auto-pitch strength, 0..2 (1 = default). */
@@ -1108,9 +1129,10 @@ export type ProjectState = {
   song: number;
   /** The song's first tempo (tempos[0].bpm). */
   bpm: number;
-  /** The tempo map: the first tempo at beat 0, then each change (a jump, no ramp) at its beat,
-      with the time it falls at (seconds). */
-  tempos: { beat: number; bpm: number; time: number }[];
+  /** The tempo map: the first tempo at beat 0, then each change at its beat, with the time it falls
+      at (seconds). One with `ramp` glides to the next one's tempo; `steps` are the short stretches
+      of one tempo it is played as, after the first. */
+  tempos: { beat: number; bpm: number; time: number; ramp?: boolean; steps?: { beat: number; bpm: number; time: number }[] }[];
   timeSignature: [number, number];
   /** Time-signature changes, first the song's own at beat 0 (bar 1). */
   timeSignatures: TimeSignatureChange[];
@@ -1186,11 +1208,17 @@ export type MidiRecordingMode = "merge" | "replace";
 /** Quantize on input: recorded and captured notes snap to this grid ("off": as played). */
 export type MidiGrid = "off" | "1/4" | "1/8" | "1/8t" | "1/16" | "1/32";
 
-export type MidiSettings = { followSelection: boolean; recording: MidiRecordingMode; loopTakes: boolean; quantise: MidiGrid };
+export type MidiSettings = { followSelection: boolean; recording: MidiRecordingMode; loopTakes: boolean; quantise: MidiGrid; touch: MidiTouch; fixedVelocity: number };
+/** As played, loud with less force, soft for longer, or every note alike. */
+export type MidiTouch = "played" | "light" | "heavy" | "fixed";
 
 /** devices: the names of the keyboards that are on; keyboards: every keyboard or controller
     connected, on or off. */
 export type MidiDevices = { devices: string[]; keyboards: { id: string; name: string; enabled: boolean }[] };
+
+/** `load`: its share of the time a block of sound has (0..1). `latencyMs`: the delay it adds, which the
+    other tracks wait for. On the master, `trackId` is null. */
+export type PluginLoad = { id: Id; name: string; trackId: Id | null; track: string; load: number; latencyMs: number };
 
 /** Successful reply payload for each command type (beyond { ok: true }). */
 export type Replies = {
@@ -1222,6 +1250,7 @@ export type Replies = {
   /** Seconds in the clip's file, in order. */
   "clip.transients": { times: number[] };
   /** The new MIDI clip and its track; with more `hits` than pads, `slices` holds the loudest. */
+  "clip.toNotes": { id: Id; trackId: Id; notes: number };
   "clip.slice": { id: Id; trackId: Id; slices: number; hits: number };
   /** `hz`: the pitch every `framePeriod` seconds of the clip's file (0 where not voiced). Notes:
    *  seconds in the file; `pitch` as a MIDI note number with a fraction (69 = A 440 Hz). */
@@ -1248,6 +1277,7 @@ export type Replies = {
   "tempo.add": { tempos: ProjectState["tempos"] };
   "tempo.move": { tempos: ProjectState["tempos"] };
   "tempo.remove": { tempos: ProjectState["tempos"] };
+  "tempo.ramp": { tempos: ProjectState["tempos"] };
   /** note: the device took the settings but not exactly (a buffer size its driver rounded). */
   "audio.set": { note?: string };
   "app.problemDetails": { system: string; crash: { time: string; text: string } | null };
@@ -1261,6 +1291,7 @@ export type Replies = {
     cpu: number; slowBlocks: number; driverDropouts: number | null; tracks: number; helpers: number;
     helperLateBlocks: number; lateHelpers: { track: string; plugin: string; lateBlocks: number }[];
   };
+  "audio.plugins": { plugins: PluginLoad[] };
   "project.state": { state: ProjectState };
   "project.resend": {};
   "project.recent": { songs: string[] };
@@ -1288,6 +1319,7 @@ export type Replies = {
   "transport.record": { recording: boolean };
   "track.add": { id: Id };
   "send.add": { id: Id; busId: Id };
+  "track.setOutput": { busId?: Id | null };
   "plugin.add": { id: Id };
   "plugin.move": { id: Id };
   /** builtIn: the ones that come with Label for its own effects, by their English names. */
@@ -1324,6 +1356,8 @@ export type Replies = {
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };
   "track.duplicate": { id: Id };
+  /** The key they're in; `usesKey` is off when octaves and doubles are all that was added. */
+  "track.addHarmony": { ids: Id[]; root: number; scale: string; guessed: boolean; usesKey: boolean };
   "clip.join": { id: Id };
   "clip.unloop": { ids: Id[] };
   "plugin.state": { state: LabelVocalState };

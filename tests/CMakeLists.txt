@@ -25,7 +25,9 @@ target_sources(LabelTests PRIVATE
     unit/YourVoicesTests.cpp
     unit/ProjectTests.cpp
     unit/TrackCopyTests.cpp
+    unit/HarmonyTests.cpp
     unit/RecordingTests.cpp
+    unit/SystemAudioTests.cpp
     unit/TakesTests.cpp
     unit/RecoveryAndPeaksTests.cpp
     unit/RenderTests.cpp
@@ -42,6 +44,8 @@ target_sources(LabelTests PRIVATE
     unit/PitchEditsTests.cpp
     unit/PitchRenderTests.cpp
     unit/TempoDetectionTests.cpp
+    unit/DrumHitTests.cpp
+    unit/MelodyTests.cpp
     unit/SliceTests.cpp
     unit/TransientTests.cpp
     unit/WarpMarkerTests.cpp
@@ -50,10 +54,12 @@ target_sources(LabelTests PRIVATE
     unit/PresetsTests.cpp
     unit/SynthSoundTests.cpp
     unit/ArpeggiatorTests.cpp
+    unit/ChordsTests.cpp
     unit/CompressorTests.cpp
     unit/DelayFilterTests.cpp
     unit/PluginHostTests.cpp
     unit/SendsTests.cpp
+    unit/OutputsTests.cpp
     unit/SongEndTests.cpp
     unit/SongKeyTests.cpp
     unit/SongNotesTests.cpp
@@ -88,6 +94,7 @@ target_sources(LabelTests PRIVATE
     unit/RippleTests.cpp
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
+    unit/RenderQueueTests.cpp
     unit/VocalTrackTests.cpp
     unit/SoundEditTests.cpp
     unit/ClipVoiceTests.cpp
@@ -102,6 +109,7 @@ target_sources(LabelTests PRIVATE
     unit/VoiceTermsTests.cpp
     unit/ScoreImportTests.cpp
     unit/DawProjectTests.cpp
+    unit/DawProjectImportTests.cpp
     unit/MidiInputTests.cpp
     unit/MidiCaptureTests.cpp
     unit/LiveToneTests.cpp
@@ -136,6 +144,7 @@ target_compile_definitions(LabelTests PRIVATE
     LABEL_TEST_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/fixtures"
     LABEL_MISBEHAVING_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/misbehaving-plugins"
     LABEL_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
+    LABEL_AUDIO_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/audio"
     # Let JUCE's crash handler print a stack trace instead of doctest swallowing the crash.
     DOCTEST_CONFIG_NO_WINDOWS_SEH
     DOCTEST_CONFIG_NO_POSIX_SIGNALS)

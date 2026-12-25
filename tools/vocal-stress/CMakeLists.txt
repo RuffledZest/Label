@@ -77,6 +77,7 @@ juce_add_console_app(VocalStress PRODUCT_NAME "VocalStress")
 target_sources(VocalStress PRIVATE
     VocalStress.cpp
     "${label_root}/engine/vocal/core/PhraseSinger.cpp"
+    "${label_root}/engine/vocal/core/RenderQueue.cpp"
     "${label_root}/engine/vocal/core/VocalNotes.cpp"
     "${label_root}/engine/vocal/core/VocalRenderer.cpp"
     "${label_root}/engine/vocal/diffsinger/Inputs.cpp"

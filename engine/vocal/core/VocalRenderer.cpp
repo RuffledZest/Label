@@ -71,10 +71,7 @@ namespace
 }
 
 VocalEngine::VocalEngine()
-    : pool (juce::ThreadPoolOptions{}
-                .withThreadName ("Vocal render")
-                .withNumberOfThreads (juce::jmax (1, juce::SystemStats::getNumCpus() - 1))
-                .withDesiredThreadPriority (juce::Thread::Priority::low)),
+    : threads (std::make_unique<RenderThreads> (queue, juce::jmax (1, juce::SystemStats::getNumCpus() - 1), renderPriority)),
       auditionPool (juce::ThreadPoolOptions{}
                         .withThreadName ("Vocal audition")
                         .withNumberOfThreads (1))
@@ -88,15 +85,20 @@ VocalEngine::~VocalEngine()
     voiceHost.shutdown();
 
     // Then wait for every render to end, however long that takes, before anything is freed.
-    // Render jobs use the analysis cache below (and JUCE kills a pool's threads by force if
-    // they are still running when it closes). A time limit here freed the cache under renders
+    // Renders use the analysis cache below. A time limit here freed the cache under renders
     // still analysing sounds when the PC was busy: they crashed in AnalysisCache::get
     // (7 Dec 2026; reproduced by tools/vocal-stress teardown). The wait is short: every
     // TrackRenderer has cancelled its renders before the engine closes (each holds the
     // engine), and a cancelled render stops between sounds (renderPhrase), auditions are a
     // single note, and DiffSinger renders stopped waiting on the helper above.
+    threads.reset();
     auditionPool.removeAllJobs (true, -1);
-    pool.removeAllJobs (true, -1);
+}
+
+void VocalEngine::renderWhenDue (RenderQueue::Phrase phrase)
+{
+    queue.add (std::move (phrase));
+    threads->wake();
 }
 
 std::shared_ptr<const Voicebank> VocalEngine::getVoicebank (const juce::File& folder, juce::String& error)
@@ -434,7 +436,12 @@ void TrackRenderer::setScore (std::vector<Part> parts, const Expression& express
             core->pending.emplace (w.key, cancel);
 
             // The engine waits for its jobs before it goes away, so its analysis cache outlives them.
-            engine->getPool().addJob ([shared = core, key = w.key, phrase = w.phrase, expression = w.expression, singer = w.singer, cancel,
+            RenderQueue::Phrase job;
+            job.start = phraseRenderStart (w.phrase);
+            job.end = phraseRenderEnd (w.phrase);
+            job.slow = ! w.singer->singsQuickly();
+            job.cancelled = cancel;
+            job.render = [shared = core, key = w.key, phrase = w.phrase, expression = w.expression, singer = w.singer, cancel,
                                        quality = w.quality]
             {
                 if (cancel->load())
@@ -479,7 +486,8 @@ void TrackRenderer::setScore (std::vector<Part> parts, const Expression& express
                     if (shared->owner != nullptr)
                         shared->owner->triggerAsyncUpdate();
                 }
-            });
+            };
+            engine->renderWhenDue (std::move (job));
         }
     }
 
@@ -504,7 +512,17 @@ void TrackRenderer::publish()
 
         for (const auto& w : wanted)
         {
-            if (auto it = core->done.find (w.key); it != core->done.end())
+            const auto it = core->done.find (w.key);
+
+            if (it == core->done.end() || it->second->error.isNotEmpty())
+            {
+                auto end = w.start;
+                for (const auto& n : w.phrase)
+                    end = std::max (end, n.end);
+                next.silent.push_back ({ w.start, end, it != core->done.end() });
+            }
+
+            if (it != core->done.end())
             {
                 const auto& audio = it->second;
 
@@ -534,6 +552,7 @@ void TrackRenderer::publish()
         }
     }
 
+    std::stable_sort (next.silent.begin(), next.silent.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
     std::sort (playlist->segments.begin(), playlist->segments.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
 
     // The editor redraws only when what is heard changed.
@@ -557,7 +576,7 @@ void TrackRenderer::publish()
     {
         const std::scoped_lock sl (statusLock);
         changed = next.phrases != status.phrases || next.rendered != status.rendered || next.missing != status.missing
-               || next.problem != status.problem
+               || next.problem != status.problem || next.silent != status.silent
                || next.generation != status.generation;
         status = std::move (next);
     }
@@ -576,6 +595,14 @@ void TrackRenderer::retireOldPlaylists()
     playlists.erase (std::remove_if (playlists.begin(), playlists.end(),
                                      [&] (const auto& p) { return p.get() != live && p.get() != reading; }),
                      playlists.end());
+}
+
+juce::Array<juce::var> TrackRenderer::toVar (const std::vector<Silence>& silent)
+{
+    juce::Array<juce::var> flat;
+    for (const auto& s : silent)
+        flat.addArray (juce::Array<juce::var> { s.start, s.end, s.failed ? 1 : 0 });
+    return flat;
 }
 
 TrackRenderer::Status TrackRenderer::getStatus() const

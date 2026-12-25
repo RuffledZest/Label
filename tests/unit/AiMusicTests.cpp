@@ -114,6 +114,8 @@ TEST_CASE ("AI music: swing moves every second grid line late, as the piano roll
     CHECK (quantize (0.26, 0.25, 1.0, 1.0) == doctest::Approx (0.25 + 0.25 / 3));
     CHECK (quantize (0.26, 0.25, 1.0, 0.5) == doctest::Approx (0.25 + 0.25 / 6));
     CHECK (quantize (0.49, 0.25, 1.0, 1.0) == doctest::Approx (0.5));       // even lines stay
+    CHECK (quantize (7.0, 1.0, 1.0, 1.0, 7.0) == doctest::Approx (7.0));             // 7/8: bar 2's first note stays
+    CHECK (quantize (8.0, 1.0, 1.0, 1.0, 7.0) == doctest::Approx (8.0 + 1.0 / 3));   // ...and its second swings
     CHECK (quantize (0.3, 0.25, 0.5, 1.0) == doctest::Approx (0.3 + (0.25 + 0.25 / 3 - 0.3) / 2)); // half strength
 }
 

@@ -399,7 +399,53 @@ button.strip-name {
   border-top: 1px solid var(--border);
 }
 
+/* Where the track plays: the master, its folder or a bus. */
+.strip-output {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.6875rem;
+}
+
+button.strip-output {
+  background: var(--surface-0);
+  box-shadow: inset 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+
+.strip-output svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.strip-output span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  button.strip-output:hover {
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+}
+
 .sends-bus {
+  align-content: start;
   font-size: 0.6875rem;
   color: var(--text-faint);
   text-align: center;

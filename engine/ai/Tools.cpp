@@ -85,9 +85,10 @@ namespace
               "Reads a MIDI or vocal clip's notes (pitch, start and length in beats from the clip's start, velocity, lyric).",
               arguments ({ { "clip_id", text (clipId) } }, { "clip_id" }) },
             { "set_tempo",
-              "Sets the tempo: the song's starting tempo, or with from_bar a tempo change at the start of that bar (it lasts until the next change). Clips and notes keep their bars and beats. get_song lists the changes as tempo_changes.",
+              "Sets the tempo: the song's starting tempo, or with from_bar a tempo change at the start of that bar (it lasts until the next change). For a gradual speeding up or slowing down, set the tempo it ends at first, then the one it starts from with glide_to_next. Clips and notes keep their bars and beats. get_song lists the changes as tempo_changes.",
               arguments ({ { "bpm", number ("Beats per minute, 20-400.") },
-                           { "from_bar", integer ("Optional: the bar the tempo starts at (bars count from 1; 1 or none = the song's starting tempo).") } },
+                           { "from_bar", integer ("Optional: the bar the tempo starts at (bars count from 1; 1 or none = the song's starting tempo).") },
+                           { "glide_to_next", flag ("Optional: true to glide gradually to the next tempo change, false to hold this tempo until it.") } },
                          { "bpm" }) },
             { "remove_tempo_change", "Removes the tempo change at the start of a bar: the tempo before it carries on.",
               arguments ({ { "at_bar", integer ("The bar the change starts at (2 or later).") } }, { "at_bar" }) },
@@ -161,9 +162,9 @@ namespace
               arguments ({ { "track_id", text (trackId) }, { "on", flag ("true mutes.") } }, { "track_id", "on" }) },
             { "set_solo", "Solos or unsolos a track.",
               arguments ({ { "track_id", text (trackId) }, { "on", flag ("true solos.") } }, { "track_id", "on" }) },
-            { "add_effect", "Adds one of Label's built-in effects to a track (or \"master\"). arpeggiator plays held chords one note at a time, on instrument tracks only. Returns its id.",
+            { "add_effect", "Adds one of Label's built-in effects to a track (or \"master\"). arpeggiator plays held chords one note at a time, and chords plays a whole chord of the song's key for each note; both on instrument tracks only. Returns its id.",
               arguments ({ { "track_id", text ("A track's id, or \"master\".") },
-                           { "effect", oneOf ("The effect.", { "eq", "compressor", "limiter", "reverb", "delay", "filter", "pitch", "chorus", "phaser", "gate", "deesser", "saturation", "arpeggiator" }) } },
+                           { "effect", oneOf ("The effect.", { "eq", "compressor", "limiter", "reverb", "delay", "filter", "pitch", "chorus", "phaser", "gate", "deesser", "saturation", "arpeggiator", "chords" }) } },
                          { "track_id", "effect" }) },
             { "get_effect", "Reads an effect's parameters (id, name, value, range, the value as shown).",
               arguments ({ { "effect_id", text ("The effect's id, from get_song.") } }, { "effect_id" }) },
@@ -177,6 +178,8 @@ namespace
               arguments ({ { "track_id", text (trackId) }, { "bus_id", text ("An existing bus track's id (optional).") },
                            { "db", number ("The send level in dB, default -6.") } },
                          { "track_id" }) },
+            { "set_output", "Makes a track, folder or bus play into a bus instead of the master, so several tracks can share the bus's effects and fader. Leave bus_id out for a new bus, or give \"master\" to go back. Returns the bus's id.",
+              arguments ({ { "track_id", text (trackId) }, { "bus_id", text ("An existing bus track's id, or \"master\" (optional).") } }, { "track_id" }) },
             { "edit_notes",
               "Changes some notes of a clip without resending the rest: add new notes, change notes by their index (from get_notes: only the fields you give change; everything else about the note, its lyric and how it's sung included, stays), remove notes by index. Indexes are the clip's order before this call: read the clip again before another edit.",
               arguments ({ { "clip_id", text (clipId) },
@@ -414,6 +417,9 @@ namespace
                                        { "mute", t["mute"] }, { "solo", t["solo"] }, { "colour", t["colour"] },
                                        { "plugins", summarisePlugins (t["plugins"]) }, { "sends", sends }, { "clips", clips } });
 
+                if (t.hasProperty ("outputId"))
+                    track.getDynamicObject()->setProperty ("plays_into", t["outputId"]); // else the master, or its folder
+
                 if (const auto& vocal = t["vocal"]; vocal.isObject())
                 {
                     auto* o = track.getDynamicObject();
@@ -438,9 +444,14 @@ namespace
         juce::Array<juce::var> tempoChanges;
         if (time.hasChanges())
             for (const auto& c : time.changes())
-                if (c.beat > 0)
-                    tempoChanges.add (object ({ { "bar", time.barAt (c.beat + 1.0e-6) },
-                                                { "beat", round3 (c.beat) }, { "bpm", round3 (c.bpm) } }));
+                if (c.beat > 0 || c.ramp)
+                {
+                    auto change = object ({ { "bar", time.barAt (c.beat + 1.0e-6) },
+                                            { "beat", round3 (c.beat) }, { "bpm", round3 (c.bpm) } });
+                    if (c.ramp)
+                        change.getDynamicObject()->setProperty ("glides_to_next", true);
+                    tempoChanges.add (change);
+                }
 
         const auto& sig = song["timeSignature"];
         auto summary = object ({ { "bpm", round3 (time.startBpm()) }, { "time_signature", sig },
@@ -663,6 +674,13 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         const auto bpm = inRange (needNumber (args, "bpm"), 20, 400, "bpm");
         const auto bar = args.hasProperty ("from_bar") ? (int) inRange (needNumber (args, "from_bar"), 1, 10000, "from_bar") : 1;
 
+        // (glide_to_next left out: as it was.)
+        const auto glide = [&] (int index)
+        {
+            if (args["glide_to_next"].isBool())
+                call (object ({ { "type", "tempo.ramp" }, { "index", index }, { "ramp", (bool) args["glide_to_next"] } }));
+        };
+
         if (bar > 1)
         {
             // A change at that bar: the one already there, or a new one.
@@ -674,14 +692,17 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
                 if (std::abs (changes[i].beat - beat) < 1.0e-6)
                 {
                     call (object ({ { "type", "tempo.set" }, { "index", (int) i }, { "bpm", bpm } }));
+                    glide ((int) i);
                     return ok ({ { "bar", bar } });
                 }
 
             call (object ({ { "type", "tempo.add" }, { "beat", beat }, { "bpm", bpm } }));
+            glide ((int) std::count_if (changes.begin(), changes.end(), [&] (const auto& c) { return c.beat < beat; }));
             return ok ({ { "bar", bar } });
         }
 
         call (object ({ { "type", "tempo.set" }, { "index", 0 }, { "bpm", bpm } }));
+        glide (0);
         return ok();
     }
 
@@ -1116,6 +1137,23 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         return ok();
     }
 
+    if (tool == "set_output")
+    {
+        const auto song = state();
+        auto command = object ({ { "type", "track.setOutput" }, { "id", findTrack (song, needText (args, "track_id"))["id"] } });
+        const auto bus = args["bus_id"].toString();
+
+        if (bus.isEmpty())
+            command.getDynamicObject()->setProperty ("newBus", true);
+        else if (bus != "master")
+            command.getDynamicObject()->setProperty ("busId", findTrack (song, bus)["id"]);
+
+        const auto reply = call (command);
+        if (bus.isEmpty())
+            madeIds.add (reply["busId"].toString());
+        return bus == "master" ? ok() : ok ({ { "bus_id", reply["busId"] } });
+    }
+
     if (tool == "add_send")
     {
         const auto song = state();
@@ -1500,7 +1538,11 @@ juce::var ToolRunner::transform (const juce::var& args)
 
             auto start = (double) n["start"] + shift;
             if (grid > 0)
-                start = music::quantize (clipStart + start, grid, strength, swing) - clipStart; // on the song's grid
+            {
+                // On the song's grid. Swing counts steps from the start of the bar the note lands in.
+                const auto line = std::round ((clipStart + start) / grid) * grid;
+                start = music::quantize (clipStart + start, grid, strength, swing, time.beatOfBar (time.barAt (line + 1.0e-6))) - clipStart;
+            }
             if (start < 0)
             {
                 start = 0;

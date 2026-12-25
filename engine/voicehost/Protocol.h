@@ -21,6 +21,12 @@ constexpr int version = 1;
 /** The id the helper's command line carries (juce::ChildProcessWorker). */
 inline const char* commandLineId = "label-voice-host";
 
+/** How long either side may hear nothing from the other before it takes it for dead. Long, as for
+    plugins' helpers (isolation/Protocol.h): singing keeps every core busy, and the low-priority
+    thread that says "still here" can wait many seconds for its turn. Label notices a crash by
+    asking the system whether the process has ended, not by this. */
+constexpr int silenceTimeoutMs = 30000;
+
 inline juce::MemoryBlock encode (const juce::ValueTree& message)
 {
     juce::MemoryOutputStream out;

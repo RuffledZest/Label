@@ -130,6 +130,30 @@
   color: var(--text-faint);
 }
 
+.settings-touch {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.settings-touch select { flex: 1; }
+
+.settings-touch input {
+  width: 4.5rem;
+  height: 30px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-touch input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
 .settings-button {
   justify-self: start;
   height: 30px;

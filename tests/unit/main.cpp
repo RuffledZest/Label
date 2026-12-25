@@ -6,12 +6,15 @@
 #include "TestHelpers.h"
 #include "isolation/IsolatedPlugin.h"
 #include "TestVoice.h"
+#include "vocal/core/VocalRenderer.h" // after doctest: macOS headers have a struct called label
 #include "daw/AppFolders.h"
 #include "daw/PropertyStorage.h"
 #include "daw/Effects.h"
+#include "daw/SystemAudio.h"
 #include "daw/Exporter.h"
 #include "daw/Instruments.h"
 #include "daw/Recording.h"
+#include "voicehost/Protocol.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -46,6 +49,7 @@ te::Engine& engine()
     {
         sharedEngine = std::make_unique<te::Engine> (std::make_unique<PropertyStorage>(), nullptr, std::make_unique<HeadlessBehaviour>()); // as the app
         effects::registerBuiltIns (*sharedEngine);
+        systemaudio::addTo (sharedEngine->getAudioFileFormatManager().readFormatManager);
         // As the app: third-party plugins in helpers, unless a test sets the switch.
         isolation::install (*sharedEngine, [] (const juce::PluginDescription& d) { return runsInside != nullptr && runsInside (d); });
     }
@@ -190,6 +194,15 @@ int main (int argc, char** argv)
 
     juce::ScopedJuceInitialiser_GUI juce;
 
+    // Run as a voice helper that starts but never answers (VoiceHostTests, "closing while a helper starts").
+    if (argc > 1 && juce::String (argv[1]).startsWith (juce::String ("--") + label::voicehost::commandLineId))
+    {
+        struct Silent final : juce::ChildProcessWorker {} helper;
+        helper.initialiseFromCommandLine (argv[1], label::voicehost::commandLineId, label::voicehost::silenceTimeoutMs);
+        juce::Thread::sleep (12000);
+        return 0;
+    }
+
     // "LabelTests --make-test-voice <folder>": writes the synthetic test voicebank for the
     // end-to-end tests (so both test suites sing with the same voice) and exits.
     if (argc == 3 && juce::String (argv[1]) == "--make-test-voice")
@@ -226,6 +239,8 @@ int main (int argc, char** argv)
    #else
     setenv ("LABEL_CRASH_FOLDER", crashNotes.toRawUTF8(), 1);
    #endif
+
+    label::vocal::VocalEngine::renderPriority = juce::Thread::Priority::normal; // see there
 
     doctest::Context context (argc, argv);
     const auto result = context.run();

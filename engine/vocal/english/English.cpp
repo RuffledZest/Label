@@ -244,7 +244,7 @@ namespace
 
 bool isWord (const juce::String& lyric)
 {
-    if (kana::isRest (lyric) || kana::isExtension (lyric))
+    if (kana::isRest (lyric) || kana::isExtension (lyric) || kana::isBreath (lyric))
         return false;
 
     bool letter = false;
@@ -274,7 +274,7 @@ juce::StringArray splitLyrics (const juce::String& text)
         if (token.isEmpty())
             continue;
 
-        if (kana::isExtension (token) || kana::isRest (token))
+        if (kana::isExtension (token) || kana::isRest (token) || kana::isBreath (token))
         {
             out.add (token);
             continue;

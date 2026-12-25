@@ -1,0 +1,18 @@
+/* The Chords effect (ChordsPanel): the arpeggiator's look, with a list per line. */
+.chords > :is(label, .chords-key) {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+}
+
+.chords > .chords-key {
+  grid-template-columns: 4.5rem auto minmax(0, 1fr);
+
+  > p {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+}

@@ -17,12 +17,13 @@ import { ClipVoiceMenu, clipVoiceItems } from "../vocal/ClipVoiceMenu";
 import { useKnownVoices } from "../vocal/knownVoices";
 import { songVoices } from "../vocal/voices";
 import type { LyricLine } from "../vocal/lyricLines";
+import { SilentPhrases } from "../vocal/SilentPhrases";
 import { useVocalView } from "../vocal/view";
 import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
 import { chordOf, keysFor, resolve, type CommandId } from "../keys/keymap";
 import { currentKeyOverrides } from "../keys/useKeyBindings";
-import { barEndAfter, editorBars } from "./bars";
+import { barEndAfter, barStartAt, editorBars } from "./bars";
 import { ControllerLane } from "./ControllerLane";
 import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
 import { openContextMenu } from "../components/ContextMenu";
@@ -30,6 +31,7 @@ import { Menu, type MenuItem } from "../components/Menu";
 import { useFit } from "../components/useFit";
 import { MoreMenu } from "../components/MoreMenu";
 import { copyNotes, duplicateNotes, joinNotes, pasteNotes, pastePosition, quantizeNotes, splitNotes, type Edited, type NoteClip } from "./noteEdits";
+import { chordName } from "./chordNames";
 import { CHORDS, chop, chordPitches, humanize, legato, makeChords, reverse, strum, type Chord } from "./noteTools";
 import { cellAt, cellOf, cellStart, changeLoudness, clearSteps, fillRow, fillSteps, hitsIn, repeatSteps, shiftRow, STEP_SIZES, stepBeats, type StepSize } from "./steps";
 import { ghostNotes, ghostPath } from "./ghosts";
@@ -37,6 +39,8 @@ import { hasKey, stepInKey, stepsOfDrag } from "./songKey";
 import { inScale, nearestInScale, scaleOfKey } from "../pitch/pitch";
 import { KeyPicker } from "../pitch/KeyPicker";
 import { editorPass } from "../arrange/repeats";
+import { shiftLyrics } from "../vocal/shiftLyrics";
+import { addBreaths } from "../vocal/breaths";
 import "./pianoroll.css";
 import "../vocal/vocal.css";
 
@@ -148,22 +152,6 @@ let othersChoice = false;
 /** The chord a click writes (null: one note), kept while Label runs. */
 let chordChoice: string | null = null;
 
-const chordName = (id: string) =>
-  ({
-    key: t("Triad in key"),
-    key7: t("Seventh in key"),
-    major: t("Major"),
-    minor: t("Minor"),
-    major7: t("Major 7th"),
-    minor7: t("Minor 7th"),
-    dominant7: t("Dominant 7th"),
-    sus2: t("Suspended 2nd"),
-    sus4: t("Suspended 4th"),
-    diminished: t("Diminished"),
-    augmented: t("Augmented"),
-    fifth: t("Fifth"),
-    octave: t("Octave"),
-  })[id] ?? id;
 const STRENGTHS = [1, 0.75, 0.5, 0.25];
 const SWINGS = [0, 0.25, 0.5, 0.75, 1];
 const percent = (x: number) => `${Math.round(x * 100)}%`;
@@ -503,11 +491,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const quantize = () => {
     const targets = selected.size ? selected : new Set(notes.map((_, i) => i));
     if (!targets.size) return;
-    // Swing follows the song's off-beats wherever the clip starts (the plugin's part starts on its beat 0).
+    // Swing follows the song's bars wherever the clip starts (the plugin's part starts on its beat 0).
     const origin = plugin ? 0 : beatAt(song, clip.start - clip.offset);
     // (The step grid is on the song's beats, so there it snaps to those.)
     const by = steps ? firstBeat : 0;
-    const { notes: moved, changed } = quantizeNotes(by ? notes.map((n) => ({ ...n, start: n.start + by })) : notes, targets, { grid: step, ...quantizeOptions, origin: origin - by });
+    const barStart = (beat: number) => (plugin ? Math.floor(beat / beatsPerBar + 1e-6) * beatsPerBar : barStartAt(song, origin - by, beat));
+    const { notes: moved, changed } = quantizeNotes(by ? notes.map((n) => ({ ...n, start: n.start + by })) : notes, targets, { grid: step, ...quantizeOptions, barStart });
     const next = by ? moved.map((n) => ({ ...n, start: Math.max(0, n.start - by) })) : moved;
     if (!changed) return onNotice(t(selected.size ? "The selected notes are already on the {grid} grid. Zoom in for a finer grid." : "The notes are already on the {grid} grid. Zoom in for a finer grid.", { grid: stepName }));
     commit(next, "Quantize");
@@ -588,7 +577,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       ...(steps ? [] : [edit(t("Legato: Reach the Next Note"), legato(notes, sel), "Legato")]),
       // A voice sings one note at a time, and has its own timing and loudness.
       ...(vocal
-        ? []
+        ? [
+            { separator: true } as const,
+            edit(t("Lyrics One Note Earlier"), shiftLyrics(notes, sel, -1), "Shift Lyrics"),
+            edit(t("Lyrics One Note Later"), shiftLyrics(notes, sel, 1), "Shift Lyrics"),
+            edit(sel.length > 1 ? t("Breathe Between Phrases") : t("Breathe Before This Note"), addBreaths(notes, sel, secondsPerBeat, regionStart), "Add Breath"),
+          ]
         : [
             ...(steps ? [] : [edit(t("Chop to {grid}", { grid: stepName }), chop(notes, sel, step), "Chop Notes")]),
             edit(t("Reverse Order"), reverse(notes, sel), "Reverse Notes"),
@@ -1308,6 +1302,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
             <div className="pr-outside" style={{ width: regionStart * pxPerBeat }} />
             {!plugin && <div className="pr-outside" style={{ left: regionEnd * pxPerBeat, right: 0 }} />}
             {!plugin && <div className="pr-end-line" style={{ transform: `translateX(${regionEnd * pxPerBeat}px)` }} />}
+            {vocal && track.vocal && (
+              <SilentPhrases silent={track.vocal.silent} from={toSeconds(regionStart)} to={toSeconds(regionEnd)} toX={(s) => toBeat(s) * pxPerBeat} />
+            )}
             {ghosts.length > 0 && (
               <svg className="pr-ghosts" width={width} height={height} aria-hidden="true">
                 {ghosts.map((g) => <path key={g.colour} d={ghostPath(g.notes, pxPerBeat, row)} fill={g.colour} />)}

@@ -2,6 +2,7 @@
 #include "daw/Sidechain.h"
 #include "daw/SynthSound.h"
 #include "dsp/Arpeggiator.h"
+#include "dsp/Chords.h"
 #include "dsp/ChannelInput.h"
 #include "dsp/Compressor.h"
 #include "dsp/Delay.h"
@@ -48,6 +49,7 @@ namespace
             { { "saturation", "Saturation" }, SaturationEffect::xmlTypeName, {} },
             { { "filter", "Filter" }, FilterEffect::xmlTypeName, {} },
             { { "pitch", "Pitch Shift" }, te::PitchShiftPlugin::xmlTypeName, {} },
+            { { "chords", "Chords", true }, ChordsPlugin::xmlTypeName, {} },
             { { "arpeggiator", "Arpeggiator", true }, ArpeggiatorPlugin::xmlTypeName, {} },
         };
         return list;
@@ -73,6 +75,7 @@ void registerBuiltIns (te::Engine& engine)
     engine.getPluginManager().createBuiltInType<FilterEffect>();
     engine.getPluginManager().createBuiltInType<DeEsserEffect>();
     engine.getPluginManager().createBuiltInType<SaturationEffect>();
+    engine.getPluginManager().createBuiltInType<ChordsPlugin>();
     engine.getPluginManager().createBuiltInType<ArpeggiatorPlugin>();  // on notes, before an instrument (isMidi)
     engine.getPluginManager().createBuiltInType<DrumSampler>();        // an instrument (daw/Instruments)
     engine.getPluginManager().createBuiltInType<Sampler>();            // another
@@ -117,7 +120,7 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& id)
 
 bool isMidi (te::Plugin& plugin)
 {
-    return dynamic_cast<ArpeggiatorPlugin*> (&plugin) != nullptr;
+    return dynamic_cast<ArpeggiatorPlugin*> (&plugin) != nullptr || dynamic_cast<ChordsPlugin*> (&plugin) != nullptr;
 }
 
 void letGoOfNotes (te::AudioTrack& track)
