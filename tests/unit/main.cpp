@@ -6,6 +6,7 @@
 #include "TestHelpers.h"
 #include "isolation/IsolatedPlugin.h"
 #include "TestVoice.h"
+#include "vocal/core/VocalRenderer.h" // after doctest: macOS headers have a struct called label
 #include "daw/AppFolders.h"
 #include "daw/PropertyStorage.h"
 #include "daw/Effects.h"
@@ -236,6 +237,8 @@ int main (int argc, char** argv)
    #else
     setenv ("LABEL_CRASH_FOLDER", crashNotes.toRawUTF8(), 1);
    #endif
+
+    label::vocal::VocalEngine::renderPriority = juce::Thread::Priority::normal; // see there
 
     doctest::Context context (argc, argv);
     const auto result = context.run();

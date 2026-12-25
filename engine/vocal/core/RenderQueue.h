@@ -14,9 +14,9 @@ namespace label::vocal
 /** The phrases waiting to be rendered, of every vocal track: the next one is the one you'd hear
     first from the playhead, not the first of the song.
 
-    Plain terms: a thread pool runs its jobs in the order they came. So the pool isn't given
-    phrases, only workers, and a worker asks here for a phrase whenever it is free. Moving the
-    playhead therefore counts at once for everything that hasn't started. */
+    Plain terms: a thread pool runs its jobs in the order they came. Here the threads
+    (RenderThreads) ask for a phrase whenever they're free, so moving the playhead counts at once
+    for everything that hasn't started. */
 class RenderQueue
 {
 public:
@@ -32,10 +32,10 @@ public:
         The rest could only wait in line behind them, in an order the playhead no longer changes. */
     static constexpr int maxSlow = 2;
 
-    /** Any thread. Follow it with a pool job that calls work(). */
+    /** Any thread. Follow it with RenderThreads::wake(). */
     void add (Phrase);
 
-    /** Pool threads. Renders the most urgent phrase, and the next, until none can be started. */
+    /** Render threads. Renders the most urgent phrase, and the next, until none can be started. */
     void work();
 
     /** Any thread. Where the song is, or will play from (seconds). */
@@ -52,6 +52,32 @@ private:
     int slowNow = 0;
     bool closed = false;
     std::atomic<double> playhead { 0.0 };
+};
+
+/** The threads that render a queue's phrases.
+
+    Not a juce::ThreadPool: when one closes, it gives each thread half a second to end and then
+    kills it, idle or not. These have a low priority (the audio and the window go first), so on a
+    PC whose every core is busy they can take longer than that, and Windows never recovers from a
+    thread killed on its way out: every other thread that ends, and every DLL that loads, waits
+    for ever (25 Dec 2026: seen as a program that didn't quit). These are waited for. */
+class RenderThreads
+{
+public:
+    RenderThreads (RenderQueue&, int count, juce::Thread::Priority);
+    /** Closes the queue and waits for the threads, however long the phrases being rendered take:
+        cancel those first. They get a normal priority for it. */
+    ~RenderThreads();
+
+    /** Any thread. There's a phrase in the queue. */
+    void wake();
+
+private:
+    struct Worker;
+    RenderQueue& queue;
+    std::vector<std::unique_ptr<Worker>> workers;
+
+    JUCE_DECLARE_NON_COPYABLE (RenderThreads)
 };
 
 } // namespace label::vocal

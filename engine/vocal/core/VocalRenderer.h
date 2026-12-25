@@ -70,9 +70,15 @@ public:
     void keepAudition (const std::string& key, std::shared_ptr<const juce::AudioBuffer<float>>);
     static constexpr size_t maxKeptAuditions = 128;
 
+    /** The render threads' priority, read when the engine is made: low, so audio, the window and a
+        busy host go first. The unit tests raise it: with every core taken (CI runs four test
+        programs at once), Windows hardly runs low-priority threads, and tests that wait for a
+        render ran out of time by luck. */
+    static inline juce::Thread::Priority renderPriority = juce::Thread::Priority::low;
+
 private:
     RenderQueue queue;
-    juce::ThreadPool pool;
+    std::unique_ptr<RenderThreads> threads;
     juce::ThreadPool auditionPool;
     AnalysisCache analysis;
 
