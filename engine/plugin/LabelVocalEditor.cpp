@@ -14,7 +14,11 @@ namespace
     Options webViewOptions()
     {
         return Options{}
+           #if JUCE_WINDOWS
+            // Only here: elsewhere JUCE has one web view (WKWebView, WebKitGTK), and
+            // areOptionsSupported refuses any other by name.
             .withBackend (Options::Backend::webview2)
+           #endif
             .withWinWebView2Options (Options::WinWebView2{}
                                          // Its own folder: WebView2 shares a folder only between
                                          // programs that open it with the same settings, and Label may
