@@ -587,7 +587,7 @@ namespace
         std::map<juce::String, te::AudioTrack*> buses;      ///< by the file's channel
         struct SendFound { te::AudioTrack* from; const juce::XmlElement* xml; };
         std::vector<SendFound> sendsFound;
-        std::vector<std::pair<te::AudioTrack*, juce::String>> outputsFound;     ///< tracks, and the channel they play into
+        std::vector<std::pair<te::Track*, juce::String>> outputsFound;     ///< tracks and folders, and the channel they play into
 
         void placeOutputs()
         {
@@ -643,8 +643,6 @@ namespace
                 const auto name = xml->getStringAttribute ("name").trim();
                 if (isFolder)
                 {
-                    if (elsewhere)
-                        leave ("routing");
                     const auto next = project.nextTrackColour();
                     const auto where = in != nullptr ? te::TrackInsertPoint (in, before) : te::TrackInsertPoint::getEndOfTracks (edit);
                     auto* folder = folders::create (edit, name.isNotEmpty() ? name : folders::nextName (edit), colourIn (*xml).value_or (next), where);
@@ -654,6 +652,10 @@ namespace
                     placed.tracks.add (folder);
                     const auto vca = role == "vca";
                     folders::setVca (*folder, vca, &edit.getUndoManager());
+                    if (elsewhere && vca)
+                        leave ("routing");
+                    else if (elsewhere)
+                        outputsFound.push_back ({ folder, to });
                     if (! vca)
                         if (auto* fader = folders::volumeOf (*folder))
                             takeControl (c, "Pan", fader->panParam.get());

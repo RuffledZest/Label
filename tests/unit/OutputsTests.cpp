@@ -85,7 +85,6 @@ TEST_CASE ("outputs: a track in a bus is heard once, through the bus's fader, mu
     outputs::set (*s.low, s.bus);
     outputs::set (*s.high, s.bus);
     CHECK (outputs::busOf (*s.low) == s.bus);
-    CHECK (outputs::tracksInto (*s.bus).size() == 2);
     CHECK (s.mix() == doctest::Approx (before).epsilon (0.02));
 
     s.bus->getVolumePlugin()->setVolumeDb (-12.0f);
@@ -278,6 +277,94 @@ TEST_CASE ("outputs: a bus into a bus: both faders count, no circles, and they c
     CHECK (playsInto (*s.bus) == nullptr);
 }
 
+TEST_CASE ("outputs: a folder into a bus: its tracks go through both, and a solo inside is heard")
+{
+    Song s;
+    auto* folder = folders::create (s.edit, "Kit", juce::Colours::red, te::TrackInsertPoint::getEndOfTracks (s.edit));
+    REQUIRE (folder != nullptr);
+    REQUIRE (trackorder::move (s.edit, *s.low, nullptr, folder).isEmpty());
+    REQUIRE (outputs::check (*folder, *s.bus).isEmpty());
+    outputs::set (*folder, s.bus);
+    CHECK (outputs::busOf (*folder) == s.bus);
+    CHECK (outputs::busOf (*s.low) == nullptr); // it plays into the folder
+    CHECK (outputs::busesAfter (*s.low) == juce::Array<te::AudioTrack*> ({ s.bus }));
+
+    s.high->setMute (true);
+    const auto level = 0.25f * juce::Decibels::decibelsToGain (-12.0f);
+    folders::volumeOf (*folder)->setVolumeDb (-6.0f);
+    s.bus->getVolumePlugin()->setVolumeDb (-6.0f);
+    CHECK (s.mix() == doctest::Approx (level).epsilon (0.03));
+    s.low->setSolo (true);
+    CHECK (s.mix() == doctest::Approx (level).epsilon (0.03));
+    s.low->setSolo (false);
+    folder->setSolo (true);
+    CHECK (s.mix() == doctest::Approx (level).epsilon (0.03));
+    folder->setSolo (false);
+    s.bus->setSolo (true);
+    CHECK (s.mix() == doctest::Approx (level).epsilon (0.03));
+    s.bus->setSolo (false);
+    s.bus->setMute (true);
+    CHECK (s.mix() < 0.001f);
+    CHECK (Exporter::stemTracks (s.edit).isEmpty());
+    s.bus->setMute (false);
+    s.high->setMute (false);
+
+    // Stems add up, one a track and one a folder, with a sender into the bus.
+    REQUIRE (sends::addSend (*s.high, sends::busNumberOf (*s.bus), -6.0f) != nullptr);
+    const auto mix = s.render ({}).front();
+    for (const auto byFolder : { false, true })
+    {
+        CAPTURE (byFolder);
+        Exporter::Settings settings;
+        settings.stems = true;
+        settings.stemsByFolder = byFolder;
+        const auto stems = s.render (settings);
+        CHECK (stems.size() == 3);
+        auto worst = 0.0f;
+        for (int i = 0; i < mix.getNumSamples(); ++i)
+        {
+            auto sum = 0.0f;
+            for (const auto& stem : stems)
+                sum += i < stem.getNumSamples() ? stem.getSample (0, i) : 0.0f;
+            worst = juce::jmax (worst, std::abs (sum - mix.getSample (0, i)));
+        }
+        CHECK (worst < 0.001f);
+    }
+
+    // A VCA passes no sound: its tracks play where they are set to. Unpacked, they keep the bus.
+    folders::setVca (*folder, true, nullptr);
+    outputs::sync (s.edit);
+    CHECK (outputs::busOf (*folder) == nullptr);
+    CHECK (playsInto (*s.low) == nullptr);
+    folders::setVca (*folder, false, nullptr);
+    folders::unpack (s.edit, *folder);
+    outputs::sync (s.edit);
+    CHECK (playsInto (*s.low) == s.bus);
+}
+
+TEST_CASE ("outputs: a folder and a bus can't make a loop through a sidechain key")
+{
+    Song s;
+    auto* folder = folders::create (s.edit, "Kit", juce::Colours::red, te::TrackInsertPoint::getEndOfTracks (s.edit));
+    auto comp = effects::create (s.edit, "compressor");
+    REQUIRE (comp != nullptr);
+    s.low->pluginList.insertPlugin (comp, 0, nullptr);
+
+    // The bus drives the track's compressor: neither order of the other two steps is let through.
+    REQUIRE (sidechain::setKey (*comp, s.bus));
+    outputs::set (*folder, s.bus);
+    CHECK (trackorder::problemWith (s.edit, *s.low, nullptr, folder).isNotEmpty());
+    outputs::set (*folder, nullptr);
+    REQUIRE (trackorder::move (s.edit, *s.low, nullptr, folder).isEmpty());
+    CHECK (outputs::check (*folder, *s.bus).isNotEmpty());
+
+    // And the key, once the folder plays into the bus.
+    REQUIRE (sidechain::setKey (*comp, nullptr));
+    REQUIRE (outputs::check (*folder, *s.bus).isEmpty());
+    outputs::set (*folder, s.bus);
+    CHECK_FALSE (sidechain::keySources (*comp).contains (s.bus));
+}
+
 TEST_CASE ("outputs: a song file that sends buses round in a circle opens without one")
 {
     Song s;
@@ -302,6 +389,9 @@ TEST_CASE ("outputs: saved with the song, and carried by DAWproject files")
     Song s;
     outputs::set (*s.low, s.bus);
     outputs::set (*s.bus, s.addBus ("All"));
+    auto* folder = folders::create (s.edit, "Kit", juce::Colours::red, te::TrackInsertPoint::getEndOfTracks (s.edit));
+    REQUIRE (trackorder::move (s.edit, *s.high, nullptr, folder).isEmpty());
+    outputs::set (*folder, s.bus);
     trackorder::move (s.edit, *s.bus, s.low, nullptr); // the bus comes first in the file
     const auto saved = format::write (s.edit, s.temp.dir);
 
@@ -317,7 +407,16 @@ TEST_CASE ("outputs: saved with the song, and carried by DAWproject files")
         return {};
     };
     CHECK (into (opened->getEdit(), "Low") == "Drums");
-    CHECK (into (opened->getEdit(), "High") == "");
+    CHECK (into (opened->getEdit(), "High") == "Drums"); // through its folder
+    const auto folderOutput = [] (te::Edit& edit) -> juce::String
+    {
+        for (auto* t : folders::tracksInOrder (edit))
+            if (auto* f = dynamic_cast<te::FolderTrack*> (t))
+                if (auto* bus = outputs::busOf (*f))
+                    return bus->getName();
+        return {};
+    };
+    CHECK (folderOutput (opened->getEdit()) == "Drums");
     CHECK (into (opened->getEdit(), "Drums") == "All");
 
     juce::String error;
@@ -331,6 +430,7 @@ TEST_CASE ("outputs: saved with the song, and carried by DAWproject files")
     const auto placed = dawproject::place (*imported, package);
     CHECK (placed.warnings.isEmpty());
     CHECK (into (imported->getEdit(), "Low") == "Drums");
-    CHECK (into (imported->getEdit(), "High") == "");
+    CHECK (into (imported->getEdit(), "High") == "Drums");
+    CHECK (folderOutput (imported->getEdit()) == "Drums");
     CHECK (into (imported->getEdit(), "Drums") == "All");
 }

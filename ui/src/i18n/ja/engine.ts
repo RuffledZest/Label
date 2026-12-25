@@ -31,6 +31,8 @@ export const engine: Readonly<Record<string, string>> = {
   "Only volume, pan and send automation came along.": "読み込まれたオートメーションは、音量、パン、センドだけです。",
   "Some tracks played into a track that isn't a bus here: they play into their folder or the master.": "バスではないトラックに出力していたトラックは、フォルダーまたはマスターに出力します。",
   "A track can only play into a bus.": "トラックの出力先に選べるのはバスだけです。",
+  "A VCA folder's tracks play where they are set to: no sound goes through it.": "VCAフォルダーのトラックは、それぞれの出力先に出力します。フォルダーに音は通りません。",
+  "{track} can't go into {folder}: the folder plays into {bus}, whose sound already reaches the track through a sidechain key.": "{track}を{folder}に入れることはできません。フォルダーの出力先{bus}の音が、サイドチェインのキーを通してすでにトラックに届いています。",
   "A bus can't play into itself.": "バスを自分自身に出力することはできません。",
   "{bus} already plays into {track}.": "{bus}はすでに{track}に出力しています。",
   "{track} plays into the master: the bus it played into can't be used.": "{track}はマスターに出力します。出力先だったバスは使えません。",

@@ -484,19 +484,23 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
                         spec.mutedTracks.addIfNotAlreadyThere (other->itemID);
             }
 
-            else if (const auto buses = outputs::busesAfter (*track); ! buses.isEmpty())
+            // Into a bus: through its effects, fader and pan (and those of the bus it plays into),
+            // without the bus's other tracks. What is sent to the bus is in the bus's own stem, so
+            // this one listens only to what drives the track's own effects.
+            juce::Array<te::EditItemID> buses;
+            for (const auto& id : spec.tracks)
+                if (auto* audio = dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, id)))
+                    for (auto* bus : outputs::busesAfter (*audio))
+                        buses.addIfNotAlreadyThere (bus->itemID);
+            if (! buses.isEmpty())
             {
-                // Into a bus: through its effects, fader and pan (and those of the bus it plays into),
-                // without the bus's other tracks. What is sent to the bus is in the bus's own stem, so
-                // this one listens only to what drives the track's own effects.
-                for (auto* bus : buses)
-                    spec.tracks.add (bus->itemID);
                 if (! sends::isBus (*track))
                 {
                     spec.includeSourceTracks = false;
-                    for (const auto& id : te::findStemSourceTracks (e, { track->itemID }))
+                    for (const auto& id : te::findStemSourceTracks (e, spec.tracks))
                         spec.mutedTracks.addIfNotAlreadyThere (id);
                 }
+                spec.tracks.addArray (buses);
             }
 
             if (sends::isBus (*track) && folders::folderOf (*track) == nullptr)

@@ -400,6 +400,27 @@ await app.send({ type: "edit.undo" });
 await sleep(400);
 s = await state();
 check("one undo takes both back", !s.tracks[0].outputId && !s.tracks.some((x) => x.kind === "bus" && x.id === intoBus?.id) && (await outputText()) === "Master", await outputText());
+// A folder plays into a bus from its own strip; the track in it still says its folder.
+await app.send({ type: "track.add", kind: "folder", tracks: [s.tracks[0].id] });
+await sleep(400);
+const folderStrip = `document.querySelector('.strip[data-kind="folder"]')`;
+check("a folder's strip says where it plays", (await app.evaluate(`${folderStrip}?.querySelector(".strip-output")?.textContent`)) === "Master");
+await click(await box(`${folderStrip}.querySelector(".strip-output")`));
+await sleep(200);
+await app.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].find((e) => e.textContent.includes("New Bus")).click()`);
+await sleep(500);
+s = await state();
+const folderTrack = s.tracks.find((x) => x.kind === "folder");
+const folderBus = s.tracks.find((x) => x.kind === "bus" && x.id === folderTrack.outputId);
+check("New Bus makes one, and the folder plays into it", !!folderBus && (await app.evaluate(`${folderStrip}.querySelector(".strip-output").textContent`)) === folderBus.name, folderTrack.outputId);
+await shot(app, "mixer-folder-output");
+await app.send({ type: "folder.setVca", id: folderTrack.id, on: true });
+await sleep(400);
+check("a VCA has no output of its own", await app.evaluate(`!${folderStrip}.querySelector(".strip-output")`));
+for (let i = 0; i < 3; i++) await app.send({ type: "edit.undo" });
+await sleep(400);
+s = await state();
+check("undo takes the folder and its bus back", !s.tracks.some((x) => x.kind === "folder" || x.id === folderBus?.id));
 
 const sendTo = await app.send({ type: "send.add", trackId: t.id, newBus: true });
 await waitForSend();

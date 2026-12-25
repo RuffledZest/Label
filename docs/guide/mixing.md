@@ -125,6 +125,7 @@ bus's fader, pan, mute and solo act on all of them.
 
 - A bus can play into another bus: the drums and the percussion into one rhythm bus, say.
 - A send gives a bus a copy, for a shared reverb. An output moves the whole track there.
+- A folder can play into a bus too, from its own strip. (Not a VCA: no sound goes through it.)
 - A track in a folder plays into the folder. One in a VCA folder can still choose a bus.
 - Exported as stems, each of these tracks goes through its bus's effects on its own.
 

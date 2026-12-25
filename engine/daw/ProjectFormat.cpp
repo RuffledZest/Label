@@ -484,6 +484,10 @@ namespace
         if (folders::isVca (folder))
             set (t, "vca", true);
 
+        // The bus it plays into (optional; absent = the master).
+        if (const auto output = outputs::savedBusOf (folder); output >= 0)
+            set (t, "output", output);
+
         if (folders::isCollapsed (folder))
             set (t, "collapsed", true);
 
@@ -1072,7 +1076,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         std::map<int, te::FolderTrack*> foldersRead; // by index in "tracks"
         std::map<int, te::AudioTrack*> tracksRead;   // likewise
         std::vector<std::pair<te::Plugin*, int>> keysToSet; // an effect and its key's index
-        std::vector<std::pair<te::AudioTrack*, int>> outputsRead; // a track and the bus it plays into, by number
+        std::vector<std::pair<te::Track*, int>> outputsRead; // a track or folder and the bus it plays into, by number
 
         for (int index = 0; index < tracks->size(); ++index)
         {
@@ -1127,6 +1131,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         }
                     }
                 }
+
+                if (t.hasProperty ("output"))
+                    outputsRead.push_back ({ folder, (int) number (t, "output", -1.0) });
 
                 foldersRead[index] = folder;
                 continue;
@@ -1504,10 +1511,10 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
         // Once every bus is there. A file that sends buses round in a circle would never stop playing.
         for (const auto& [track, busNumber] : outputsRead)
-            if (auto* bus = sends::findBus (edit, busNumber); bus != nullptr && bus != track && ! outputs::busesAfter (*bus).contains (track))
+            if (auto* bus = sends::findBus (edit, busNumber); bus != nullptr && bus != track && ! outputs::busesAfter (*bus).contains (dynamic_cast<te::AudioTrack*> (track)))
                 outputs::setSavedBus (*track, busNumber, nullptr);
             else
-                warnings.add (track->getName() + " plays into the master: the bus it played into can't be used.");
+                warnings.add ((dynamic_cast<te::FolderTrack*> (track) != nullptr ? folders::nameOf (*dynamic_cast<te::FolderTrack*> (track)) : track->getName()) + " plays into the master: the bus it played into can't be used.");
 
         for (const auto& [plugin, keyIndex] : keysToSet)
         {

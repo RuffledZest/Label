@@ -316,7 +316,7 @@ export type Command =
   // Sends (post-fader) from a track to a bus
   /** To an existing bus (busId), or to a new one (newBus, optionally starting with a built-in effect). */
   | { type: "send.add"; trackId: Id; busId?: Id; newBus?: boolean; effect?: string; db?: number }
-  /** The bus the track plays into instead of the master ("" or none: the master again); newBus makes one. */
+  /** The bus the track or folder plays into instead of the master ("" or none: the master again); newBus makes one. */
   | { type: "track.setOutput"; id: Id; busId?: Id | ""; newBus?: boolean }
   | { type: "send.setLevel"; id: Id; db: number; gesture?: Gesture }
   /** A send taps before the fader (true) or after it (false, the default). One undo step. */

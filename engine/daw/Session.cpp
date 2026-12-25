@@ -503,7 +503,7 @@ std::optional<juce::var> Session::folderCommand (const juce::String& type, const
 {
     auto* folder = findFolder (c["id"]);
 
-    if (folder == nullptr)
+    if (folder == nullptr || type == "track.setOutput") // the same for a track
         return std::nullopt;
 
     auto& edit = project->getEdit();
@@ -3019,9 +3019,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     // Where the track plays: a bus (a new one with newBus), or the master again without one.
     if (type == "track.setOutput")
     {
-        auto* track = findTrack (c["id"]);
+        te::Track* track = findFolder (c["id"]);
+        if (track == nullptr)
+            track = findTrack (c["id"]);
         if (track == nullptr)
             return reply (fail ("That track no longer exists."));
+        if (auto* folder = findFolder (c["id"]); folder != nullptr && folders::isVca (*folder))
+            return reply (fail ("A VCA folder's tracks play where they are set to: no sound goes through it."));
 
         auto* bus = c["busId"].toString().isNotEmpty() ? findTrack (c["busId"]) : nullptr;
         if (c["busId"].toString().isNotEmpty() && (bus == nullptr || ! sends::isBus (*bus)))
@@ -3324,6 +3328,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (folder == nullptr)
             return reply (fail ("Couldn't add a folder."));
+
+        // Tracks that all play into one bus go on doing so, now through the folder.
+        if (! into.isEmpty())
+            if (const auto bus = outputs::savedBusOf (*into.getFirst()); std::all_of (into.begin(), into.end(), [&] (te::AudioTrack* t) { return outputs::busOf (*t) != nullptr && outputs::savedBusOf (*t) == bus; }))
+                outputs::setSavedBus (*folder, bus, &edit.getUndoManager());
 
         for (auto* track : into)
             trackorder::move (edit, *track, nullptr, folder);
@@ -7209,6 +7218,7 @@ juce::var Session::describeTrack (te::Track& listed)
     if (auto* folder = dynamic_cast<te::FolderTrack*> (&listed))
     {
         auto* vp = folders::volumeOf (*folder);
+        auto* bus = outputs::busOf (*folder);
         return object ({ { "id", idOf (*folder) },
                        { "kind", "folder" },
                        { "parent", juce::var() },
@@ -7222,6 +7232,7 @@ juce::var Session::describeTrack (te::Track& listed)
                        { "volumeDb", folders::volumeDbOf (*folder) },
                        { "pan", vp != nullptr ? vp->getPan() : 0.0f },
                        { "vca", folders::isVca (*folder) },
+                       { "outputId", bus != nullptr ? juce::var (idOf (*bus)) : juce::var() },
                        { "clips", juce::Array<juce::var>() },
                        { "automation", automation::describeFolder (*folder) } });
     }
