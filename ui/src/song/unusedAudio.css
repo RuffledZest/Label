@@ -1,0 +1,51 @@
+.unused-audio {
+  width: min(28rem, calc(100vw - 2rem));
+}
+
+.unused-audio-list {
+  max-height: min(14rem, 40vh);
+  margin: 0.75rem 0;
+  padding: 0.25rem 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+}
+
+.unused-audio-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.2rem 0.625rem;
+  font-size: 0.75rem;
+}
+
+.unused-audio-list li > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unused-audio-list li > :last-child {
+  flex: none;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.unused-audio-versions {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.unused-audio-versions small {
+  display: block;
+  color: var(--text-muted);
+}
+
+.unused-audio-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}

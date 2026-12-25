@@ -6,6 +6,7 @@ import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin } from 
 import { Arrange } from "./arrange/Arrange";
 import { Browser } from "./browser/Browser";
 import { useBrowser } from "./browser/useBrowser";
+import { UnusedAudioDialog } from "./song/UnusedAudioDialog";
 import { PanelEdge, usePanelSizes } from "./components/PanelEdge";
 import { sizeStyle } from "./state/panelSizes";
 import type { BrowserItem } from "./browser/items";
@@ -469,6 +470,7 @@ export function App() {
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
 
       {missingOpen && <MissingFilesDialog onClose={() => setMissingOpen(false)} onNotice={setNotice} />}
+      <UnusedAudioDialog onNotice={setNotice} />
       <ContextMenuHost />
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>

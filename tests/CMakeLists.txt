@@ -60,6 +60,7 @@ target_sources(LabelTests PRIVATE
     unit/SongPackageTests.cpp
     unit/SongVersionsTests.cpp
     unit/VoiceZipTests.cpp
+    unit/UnusedAudioTests.cpp
     unit/MidiControlTests.cpp
     unit/ChannelTests.cpp
     unit/ClipEditsTests.cpp

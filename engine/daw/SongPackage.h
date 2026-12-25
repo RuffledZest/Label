@@ -18,8 +18,8 @@ struct Package
 };
 
 /** The files of a song's folder that go along: its audio, and what frozen tracks and pitch corrections
-    play. Not its cache or earlier versions. Paths are private copies, for another thread. */
-std::vector<std::pair<juce::File, juce::String>> filesOf (const juce::File& bundle);
+    play, as far as `project` (its project.json) uses it. Not its cache or earlier versions. Paths are private copies, for another thread. */
+std::vector<std::pair<juce::File, juce::String>> filesOf (const juce::File& bundle, const juce::var& project);
 
 /** Writes the ZIP (beside the target first: a failed one leaves an old file alone). */
 juce::Result write (const Package&, const juce::File& target, const std::function<bool()>& stop);

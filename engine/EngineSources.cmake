@@ -64,6 +64,7 @@ set(LABEL_ENGINE_SOURCES
     daw/SongVersions.cpp
     daw/Unzip.cpp
     daw/VoiceZip.cpp
+    daw/UnusedAudio.cpp
     daw/MidiControl.cpp
     daw/Takes.cpp
     daw/Templates.cpp
