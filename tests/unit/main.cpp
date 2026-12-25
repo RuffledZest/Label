@@ -10,6 +10,7 @@
 #include "daw/AppFolders.h"
 #include "daw/PropertyStorage.h"
 #include "daw/Effects.h"
+#include "daw/SystemAudio.h"
 #include "daw/Exporter.h"
 #include "daw/Instruments.h"
 #include "daw/Recording.h"
@@ -48,6 +49,7 @@ te::Engine& engine()
     {
         sharedEngine = std::make_unique<te::Engine> (std::make_unique<PropertyStorage>(), nullptr, std::make_unique<HeadlessBehaviour>()); // as the app
         effects::registerBuiltIns (*sharedEngine);
+        systemaudio::addTo (sharedEngine->getAudioFileFormatManager().readFormatManager);
         // As the app: third-party plugins in helpers, unless a test sets the switch.
         isolation::install (*sharedEngine, [] (const juce::PluginDescription& d) { return runsInside != nullptr && runsInside (d); });
     }

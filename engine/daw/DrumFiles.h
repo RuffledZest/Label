@@ -11,8 +11,9 @@ namespace label::drumfiles
 namespace te = tracktion::engine;
 
 /** The file to read a sound from: `file` itself, or a repaired copy in the song's audio folder when its
-    header is wrong about its length (recording::hasWrongLength). No file if that can't be made. */
-juce::File readable (const juce::File& file, const juce::File& bundle);
+    header is wrong about its length (recording::hasWrongLength), or a WAV of a phone's recording or a
+    video (daw/SystemAudio). No file if that can't be made. */
+juce::File readable (const juce::File& file, const juce::File& bundle, juce::AudioFormatManager&);
 
 /** Copies a file into a song's audio folder and gives the path a pad keeps ("audio/x.wav"). A file
     already there (or one there with the same name and content) is used as it is. Empty if it can't

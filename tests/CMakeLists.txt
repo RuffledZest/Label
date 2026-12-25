@@ -27,6 +27,7 @@ target_sources(LabelTests PRIVATE
     unit/TrackCopyTests.cpp
     unit/HarmonyTests.cpp
     unit/RecordingTests.cpp
+    unit/SystemAudioTests.cpp
     unit/TakesTests.cpp
     unit/RecoveryAndPeaksTests.cpp
     unit/RenderTests.cpp
@@ -139,6 +140,7 @@ target_compile_definitions(LabelTests PRIVATE
     LABEL_TEST_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/fixtures"
     LABEL_MISBEHAVING_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/misbehaving-plugins"
     LABEL_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
+    LABEL_AUDIO_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/audio"
     # Let JUCE's crash handler print a stack trace instead of doctest swallowing the crash.
     DOCTEST_CONFIG_NO_WINDOWS_SEH
     DOCTEST_CONFIG_NO_POSIX_SIGNALS)

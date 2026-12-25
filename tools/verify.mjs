@@ -91,6 +91,7 @@ const map = [
   [/engine\/daw\/TrackCopy|ui\/src\/components\/(Menu|ContextMenu)|ui\/src\/arrange\/(RenameField|TrackHeader|Clip|ClipAudioTools|Arrange)\./, ["menus-test"]],
   [/ui\/src\/mixer/, ["folders-test"]],
   [/engine\/daw\/(Browser|FilePreview)|ui\/src\/browser/, ["browser-test"]],
+  [/engine\/daw\/(SystemAudio|DrumFiles|Project)\./, ["phone-audio-test"]],
   [/engine\/daw\/UiSize|ui\/src\/settings\/(uiSize|SizeSettings)/, ["ui-size-test", "settings-test"]],
   [/engine\/daw\/UiLanguage|ui\/src\/(i18n|main\.tsx)|ui\/src\/settings\/LanguageSettings/, ["i18n-test", "ux-test"]],
   [/engine\/daw\/Ripple|ui\/src\/arrange\/(Clip|nudge|Arrange)|ui\/src\/transport\/TransportBar/, ["ripple-test"]],

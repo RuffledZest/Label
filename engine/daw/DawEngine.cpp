@@ -9,6 +9,7 @@
 #include "daw/Log.h"
 #include "daw/PropertyStorage.h"
 #include "daw/Recording.h"
+#include "daw/SystemAudio.h"
 #include "isolation/IsolatedPlugin.h"
 
 #if JUCE_WINDOWS
@@ -239,6 +240,7 @@ DawEngine::DawEngine()
 {
     followSystemOutput = settings->getBoolValue ("followSystemOutput", true);
     effects::registerBuiltIns (engine);
+    systemaudio::addTo (engine.getAudioFileFormatManager().readFormatManager);
 
     // Third-party plugins run in helper programs, so one that crashes can't take Label down,
     // unless the user switched a plugin to run inside Label (faster, no crash protection).

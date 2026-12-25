@@ -21,6 +21,7 @@ export const engine: Readonly<Record<string, string>> = {
   "Couldn't replace {path}": "{path}を置き換えられませんでした",
   "Couldn't copy the project's audio to {path}": "曲のオーディオを{path}にコピーできませんでした",
   "Couldn't copy {file} into the song.": "{file}を曲にコピーできませんでした。",
+  "{file} couldn't be opened. Convert it to WAV or MP3 and try again.": "{file}を開けませんでした。WAVまたはMP3に変換して、もう一度お試しください。",
   "{file} isn't an audio file Label can read.": "{file}はLabelで読めるオーディオファイルではありません。",
   "Couldn't add {file} to the timeline.": "{file}をタイムラインに追加できませんでした。",
   "{file} isn't a DAWproject file that can be read.": "{file}は読み込めるDAWprojectファイルではありません。",

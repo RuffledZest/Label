@@ -1,5 +1,6 @@
 #include "daw/DrumFiles.h"
 #include "daw/Recording.h"
+#include "daw/SystemAudio.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
 
@@ -59,8 +60,10 @@ namespace
     }
 }
 
-juce::File readable (const juce::File& file, const juce::File& bundle)
+juce::File readable (const juce::File& file, const juce::File& bundle, juce::AudioFormatManager& formats)
 {
+    if (systemaudio::isKeptAsWav (file))
+        return systemaudio::wavCopy (file, bundle.getChildFile ("audio"), formats);
     if (! recording::hasWrongLength (file))
         return file;
 

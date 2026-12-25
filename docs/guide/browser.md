@@ -33,6 +33,10 @@ chosen** to only play a file when you press the play button at the bottom (**Lis
 file**); press it again to stop. A preview plays at most the file's first minute, and stops when
 recording starts.
 
+Besides WAV, AIFF, FLAC, MP3 and OGG, that includes a phone's recordings (M4A, AAC, 3GP) and the sound
+of videos (MP4, MOV). A song keeps a WAV of those, so it plays on every computer. Linux can't open them:
+convert them to WAV or MP3 first.
+
 ## Instruments and effects
 
 **Instruments** and **Effects** list Label's own first, then your installed plugins, grouped by

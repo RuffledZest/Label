@@ -59,6 +59,8 @@
   arpeggiator's card cut off its longer names and the Hold button.
 - Fixed: a new or opened song kept the last one's scroll position, so its first clips could be out of
   sight.
+- **Phone recordings and videos**: M4A, AAC and 3GP recordings, and the sound of MP4 and MOV videos, can be
+  imported, previewed and put on drum pads (Windows and macOS).
 - **Controls of Label's own**: the mixer has rotary knobs for trim and pan and proper faders with a
   dB scale, sliders fill in the track's colour (from the middle for pan and tuning), and lists open
   in the same style as the menus.

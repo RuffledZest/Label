@@ -81,6 +81,7 @@ const shared = [
   "melody-test.mjs",
   "steps-test.mjs",
   "sampler-test.mjs",
+  "phone-audio-test.mjs",
   "m3-song-test.mjs",
   "m4-editor-test.mjs",
   "sounds-test.mjs",
