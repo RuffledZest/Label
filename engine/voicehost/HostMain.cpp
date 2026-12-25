@@ -391,7 +391,7 @@ int main (int argc, char* argv[])
 
     label::voicehost::Host host;
 
-    if (! host.initialiseFromCommandLine (args.joinIntoString (" "), label::voicehost::commandLineId, 10000))
+    if (! host.initialiseFromCommandLine (args.joinIntoString (" "), label::voicehost::commandLineId, label::voicehost::silenceTimeoutMs))
         return 1; // started by hand, not by Label
 
    #if ! JUCE_WINDOWS
