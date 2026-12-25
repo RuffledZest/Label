@@ -100,15 +100,14 @@ Each item is a good PR on its own. Write what you tried and what you saw in the 
    clip plays; WAV, FLAC and MP3 export.
 5. ~~**Recording**~~ Done (#90): Label declares the microphone (`NSMicrophoneUsageDescription`),
    so macOS asks the first time an input is armed, and a take records.
-6. **Plugins:** done but for one window. Audio Units load in the helper like VST3 and CLAP (#91).
+6. ~~**Plugins**~~ Done. Audio Units load in the helper like VST3 and CLAP (#91).
    Checked by hand (15 and 23 Dec, #66): the scan, an AU instrument and effect playing, an AU's
    own window, a killed helper (Label keeps playing, Reload brings it back), Run inside Label,
-   paired gestures from an AU's window (#147) and no zombie helpers (#148). **Open:** Label
-   Vocal's CLAP window comes up blank on the Mac, then asks for WebView2; fixes were found
-   locally (#66) and are not merged yet.
-7. **Vocals:** a vocal track with a UTAU voicebank you own (Shift-JIS `oto.ini`, so `iconv` is
+   paired gestures from an AU's window (#147) and no zombie helpers (#148). Label
+   Vocal's CLAP window, blank at first, shows its editor (#298).
+7. **Vocals** (open, #331): a vocal track with a UTAU voicebank you own (Shift-JIS `oto.ini`, so `iconv` is
    linked on Mac); on Apple Silicon, a DiffSinger voice. The Vocal Editor's pitch line and lanes.
-8. **The plugin as AU:** add `AU` to the plugin's `FORMATS`, then try Label Vocal in Logic,
+8. **The plugin as AU** (open, #331): add `AU` to the plugin's `FORMATS`, then try Label Vocal in Logic,
    GarageBand or REAPER for Mac: it sings, saves with the host's project, reopens, bounces.
    Started (#66): it builds as an Audio Unit and passes `auval` locally; not yet tried in a host
    or merged.
@@ -120,12 +119,12 @@ Each item is a good PR on its own. Write what you tried and what you saw in the 
     `xdotool`. A Mac input layer next to `linux-input.mjs` (and Mac paths in `platform.mjs`) would
     let the whole suite run on a Mac. Bigger job; only if you enjoy it.
 
-Also seen on a Mac and still open (#66):
+Also seen on a Mac (#66):
 - **Sound stops for about 2 seconds:** the log shows `stopped playing for 1000 ms`, then Label
   reopens the device. On 15 Dec it happened twice while the Mac was awake; on 23 Dec, idle on
   headphones, three times as the lid closed and once after another app's audio ended. Label
   reopens the device on its own, so nothing more is planned for the lid-close case. If it happens
-  at other times, the log lines around it and what else was playing help.
+  at other times, please open an issue with the log lines around it and what else was playing.
 
 Fixed since the first runs: the window's page loading twice at start (#241), and the unit tests'
 crash notes landing in the real `Crashes` folder (#149).
@@ -136,7 +135,7 @@ crash notes landing in the real `Crashes` folder (#149).
 - JUCE reads non-ASCII `char*` literals as Latin-1: use `juce::String::fromUTF8` or ASCII.
 - A plugin window needs its own native child window on Windows (`HWNDComponent`). On Mac a CLAP
   plugin's view went blank when its window was made resizable (JUCE makes a new native window);
-  a host view of its own (`NSViewComponent`) fixed it locally (#66).
+  a host view of its own (`NSViewComponent`) fixed it (#298).
 - Release a plugin before preparing it again; never reset counts shared with a helper.
 - `juce::ChildProcess`'s destructor doesn't kill the process; a hung helper must end itself.
 - On macOS a JUCE helper never sees its pipe close (the read end is opened read-write) and hears
