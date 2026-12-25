@@ -284,3 +284,20 @@ TEST_CASE ("MIDI export: an event right at a trimmed clip's start wins over the 
 
     CHECK (order.joinIntoString (" ") == "cc1=127 on");
 }
+
+TEST_CASE ("MIDI export: a gliding tempo as the steps Label plays it in")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    tempo::setBpm (edit, 0, 120.0);
+    REQUIRE (tempo::add (edit, 4.0, 60.0).isEmpty());
+    REQUIRE (tempo::setRamp (edit, 0, true).isEmpty());
+    auto& keys = addTrack (edit, "instrument", "Keys");
+    addNote (addClip (keys, 0, 8), 60, 0, 1);
+
+    const auto read = roundTrip (edit);
+    REQUIRE (read.tempos.size() == 17); // four a beat, then 60
+    CHECK (read.tempos[8].first == doctest::Approx (2.0));
+    CHECK (read.tempos[8].second == doctest::Approx (90.0).epsilon (0.001));
+    CHECK (read.tempos[16].second == doctest::Approx (60.0));
+}

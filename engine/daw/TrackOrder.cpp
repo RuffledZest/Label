@@ -1,5 +1,6 @@
 #include "daw/TrackOrder.h"
 #include "daw/Folders.h"
+#include "daw/Outputs.h"
 #include "daw/Sends.h"
 
 namespace label::trackorder
@@ -29,6 +30,10 @@ juce::String problemWith (const te::Edit& edit, te::Track& track, te::Track* bef
 
         if (auto* audio = dynamic_cast<te::AudioTrack*> (&track); audio != nullptr && sends::isBus (*audio))
             return "Buses stay outside folders (a bus already gathers what's sent to it).";
+
+        // The folder's bus would hear the track, whose sound the bus drives already: a loop.
+        if (auto* bus = sends::findBus (track.edit, outputs::savedBusOf (*parent)); bus != nullptr && outputs::reachedFrom (*bus, track))
+            return track.getName() + " can't go into " + folders::nameOf (*parent) + ": the folder plays into " + bus->getName() + ", whose sound already reaches the track through a sidechain key.";
     }
 
     return {};

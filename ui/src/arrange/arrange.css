@@ -708,6 +708,26 @@
   color: var(--signal-warn);
 }
 
+/* "2 lyrics missing": a click shows their notes. */
+button.track-voice-status {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+button.track-voice-status[data-warning="true"] {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.track-voice-status:hover {
+    background: var(--surface-3);
+  }
+}
+
 /* "DiffSinger": which kind of voice this is (UTAU voices show no tag). */
 .track-voice-kind {
   flex: none;
@@ -1653,6 +1673,20 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* A tempo gliding to the next: a wedge behind the flags that opens as the song speeds up and
+   closes as it slows down. */
+.tempo-glide {
+  position: absolute;
+  top: 3px;
+  bottom: 2px;
+  left: 0;
+  background: color-mix(in oklab, var(--accent) 38%, transparent);
+  pointer-events: none;
+}
+.tempo-glide[data-to="faster"] { clip-path: polygon(0 calc(100% - 2px), 100% 0, 100% 100%, 0 100%); }
+.tempo-glide[data-to="slower"] { clip-path: polygon(0 0, 100% calc(100% - 2px), 100% 100%, 0 100%); }
+.tempo-glide[data-to="same"] { clip-path: inset(calc(100% - 2px) 0 0 0); }
 
 /* A flag per tempo: a line at its beat and the tempo beside it. */
 .tempo-flag {

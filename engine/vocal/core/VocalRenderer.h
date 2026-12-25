@@ -2,6 +2,7 @@
 
 #include "vocal/utau/Synthesizer.h"
 #include "vocal/core/PhraseSinger.h"
+#include "vocal/core/RenderQueue.h"
 #include "vocal/diffsinger/Voice.h"
 #include "voicehost/VoiceHost.h"
 #include <juce_events/juce_events.h>
@@ -19,7 +20,10 @@ public:
     VocalEngine();
     ~VocalEngine();
 
-    juce::ThreadPool& getPool()                 { return pool; }
+    /** Renders this phrase on a worker thread when its turn comes (see RenderQueue). Any thread. */
+    void renderWhenDue (RenderQueue::Phrase);
+    /** Any thread. Phrases from here on are rendered first. */
+    void setPlayhead (double seconds) noexcept  { queue.setPlayhead (seconds); }
     /** One thread for auditions, so a note sung while dragging never waits behind phrase renders. */
     juce::ThreadPool& getAuditionPool()         { return auditionPool; }
     AnalysisCache& getAnalysis()                { return analysis; }
@@ -66,8 +70,15 @@ public:
     void keepAudition (const std::string& key, std::shared_ptr<const juce::AudioBuffer<float>>);
     static constexpr size_t maxKeptAuditions = 128;
 
+    /** The render threads' priority, read when the engine is made: low, so audio, the window and a
+        busy host go first. The unit tests raise it: with every core taken (CI runs four test
+        programs at once), Windows hardly runs low-priority threads, and tests that wait for a
+        render ran out of time by luck. */
+    static inline juce::Thread::Priority renderPriority = juce::Thread::Priority::low;
+
 private:
-    juce::ThreadPool pool;
+    RenderQueue queue;
+    std::unique_ptr<RenderThreads> threads;
     juce::ThreadPool auditionPool;
     AnalysisCache analysis;
 
@@ -136,11 +147,23 @@ public:
         into channels [0, numChannels), samples [startSample, startSample + numSamples). */
     void render (double startSeconds, double sampleRate, juce::AudioBuffer<float>&, int startSample, int numSamples) noexcept;
 
+    /** A phrase with nothing to play: still to be rendered, or one the voice couldn't sing. */
+    struct Silence
+    {
+        double start = 0, end = 0;      // its notes, timeline seconds
+        bool failed = false;
+        bool operator== (const Silence&) const = default;
+    };
+
+    /** A list of them as the UI gets it: flat [start, end, failed (0 or 1), ...]. */
+    static juce::Array<juce::var> toVar (const std::vector<Silence>&);
+
     struct Status
     {
         int phrases = 0, rendered = 0;
         juce::StringArray missing;     // lyrics the voicebank has no sound for
         juce::String problem;          // why a phrase couldn't be sung (it stays silent; retried after a while)
+        std::vector<Silence> silent;   // in song order; a phrase whose draft plays isn't one
         int generation = 0;            // changes whenever the rendered audio does (see getView)
         bool isReady() const           { return rendered >= phrases; }
     };

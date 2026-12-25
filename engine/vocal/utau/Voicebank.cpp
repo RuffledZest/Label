@@ -75,6 +75,39 @@ int Voicebank::noteNumberFromName (const juce::String& noteName)
     return note >= 0 && note < 128 ? note : -1;
 }
 
+namespace
+{
+    /** "息", "吸1", "- 息_C4", "br", "breath 2", "ブレス": a breath's name, and nothing sung before it. */
+    bool namesBreath (const juce::String& alias)
+    {
+        const auto name = (alias.startsWith ("- ") ? alias.substring (2) : alias).trim().toLowerCase();
+
+        for (const auto* start : { "息", "吸", "ブレス", "ぶれす" })
+            if (name.startsWith (juce::String::fromUTF8 (start)))
+                return true;
+
+        // Not a sound that only starts with those letters ("bra", "br ae", "breathy").
+        for (const juce::String start : { "breath", "inhale", "br" })
+            if (name.startsWith (start))
+                return ! juce::CharacterFunctions::isLetter (name.substring (start.length()).trimStart()[0]);
+
+        return false;
+    }
+}
+
+const OtoEntry* Voicebank::breathFor (int midiNote) const
+{
+    // The one recorded for this pitch, else the first.
+    const auto& affix = affixFor (midiNote);
+
+    if (affix.prefix.isNotEmpty() || affix.suffix.isNotEmpty())
+        for (const auto i : breaths)
+            if (entries[i].alias.startsWith (affix.prefix) && entries[i].alias.endsWith (affix.suffix))
+                return &entries[i];
+
+    return breaths.empty() ? nullptr : &entries[breaths.front()];
+}
+
 void Voicebank::add (std::vector<OtoEntry> more)
 {
     for (auto& entry : more)
@@ -83,6 +116,9 @@ void Voicebank::add (std::vector<OtoEntry> more)
 
         if (byAlias.find (key) == byAlias.end())
             byAlias.emplace (key, entries.size());
+
+        if (namesBreath (entry.alias))
+            breaths.push_back (entries.size());
 
         entries.push_back (std::move (entry));
     }

@@ -18,6 +18,7 @@
 #include "daw/Instruments.h"
 #include "daw/PitchEdits.h"
 #include "daw/PlainAudio.h"
+#include "daw/Outputs.h"
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
 #include "daw/Takes.h"
@@ -483,6 +484,10 @@ namespace
         if (folders::isVca (folder))
             set (t, "vca", true);
 
+        // The bus it plays into (optional; absent = the master).
+        if (const auto output = outputs::savedBusOf (folder); output >= 0)
+            set (t, "output", output);
+
         if (folders::isCollapsed (folder))
             set (t, "collapsed", true);
 
@@ -522,6 +527,10 @@ namespace
 
         if (sends::isBus (track))
             set (t, "bus", sends::busNumberOf (track));
+
+        // The bus it plays into (optional; absent = the master or its folder).
+        if (const auto output = outputs::savedBusOf (track); output >= 0)
+            set (t, "output", output);
 
         if (auto* vocal = vocals::pluginOf (track))
         {
@@ -644,6 +653,8 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
         auto change = object();
         set (change, "beat", c.beat);
         set (change, "bpm", c.bpm);
+        if (c.ramp)
+            set (change, "ramp", true); // since 18
         changes.add (change);
     }
 
@@ -918,6 +929,11 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 16)
         set (project, "version", 17);
 
+    // v17 -> v18: a tempo change may glide to the next one's tempo ("ramp"; absent = a jump, as
+    // before).
+    if ((int) project["version"] == 17)
+        set (project, "version", 18);
+
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
         return juce::Result::fail ("No migration from project format version " + project["version"].toString()
@@ -947,7 +963,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
     if (auto* list = tempo["changes"].getArray())
         for (const auto& c : *list)
-            changes.push_back ({ number (c, "beat", 0.0), juce::jlimit (label::tempo::minBpm, label::tempo::maxBpm, number (c, "bpm", 120.0)) });
+            changes.push_back ({ number (c, "beat", 0.0), juce::jlimit (label::tempo::minBpm, label::tempo::maxBpm, number (c, "bpm", 120.0)), (bool) c["ramp"] });
 
     if (changes.empty())
         changes.push_back ({ 0.0, 120.0 });
@@ -1060,6 +1076,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         std::map<int, te::FolderTrack*> foldersRead; // by index in "tracks"
         std::map<int, te::AudioTrack*> tracksRead;   // likewise
         std::vector<std::pair<te::Plugin*, int>> keysToSet; // an effect and its key's index
+        std::vector<std::pair<te::Track*, int>> outputsRead; // a track or folder and the bus it plays into, by number
 
         for (int index = 0; index < tracks->size(); ++index)
         {
@@ -1114,6 +1131,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         }
                     }
                 }
+
+                if (t.hasProperty ("output"))
+                    outputsRead.push_back ({ folder, (int) number (t, "output", -1.0) });
 
                 foldersRead[index] = folder;
                 continue;
@@ -1245,6 +1265,9 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 vp->setVolumeDb ((float) number (t, "volumeDb", 0.0));
                 vp->setPan ((float) number (t, "pan", 0.0));
             }
+
+            if (t.hasProperty ("output"))
+                outputsRead.push_back ({ track.get(), (int) number (t, "output", -1.0) });
 
             if (auto* trackSends = t["sends"].getArray(); trackSends != nullptr && kind != "bus")
             {
@@ -1486,6 +1509,13 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
             }
         }
 
+        // Once every bus is there. A file that sends buses round in a circle would never stop playing.
+        for (const auto& [track, busNumber] : outputsRead)
+            if (auto* bus = sends::findBus (edit, busNumber); bus != nullptr && bus != track && ! outputs::busesAfter (*bus).contains (dynamic_cast<te::AudioTrack*> (track)))
+                outputs::setSavedBus (*track, busNumber, nullptr);
+            else
+                warnings.add ((dynamic_cast<te::FolderTrack*> (track) != nullptr ? folders::nameOf (*dynamic_cast<te::FolderTrack*> (track)) : track->getName()) + " plays into the master: the bus it played into can't be used.");
+
         for (const auto& [plugin, keyIndex] : keysToSet)
         {
             const auto found = tracksRead.find (keyIndex);
@@ -1495,6 +1525,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         }
     }
 
+    outputs::sync (edit); // every bus is there now
     return juce::Result::ok();
 }
 

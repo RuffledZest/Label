@@ -103,6 +103,36 @@ namespace
     const juce::String tooClose = "There's already a marker there.";
 }
 
+namespace
+{
+    constexpr juce::uint32 shades[] { 0xffe5484d, 0xfff0783c, 0xffe8b931, 0xff46a758, 0xff12a594, 0xff3e8ef0, 0xff9a5cd0, 0xffd6409f };
+}
+
+juce::Colour shadeOf (const juce::String& colour)
+{
+    const auto index = colours().indexOf (colour);
+    return juce::Colour (index >= 0 ? shades[index] : 0xff8b8b95u);
+}
+
+juce::String nearestTo (juce::Colour wanted)
+{
+    if (wanted.getSaturation() < 0.15f)
+        return {};
+    juce::String nearest;
+    auto least = 1.0e9;
+    for (int i = 0; i < colours().size(); ++i)
+    {
+        const juce::Colour shade (shades[i]);
+        const auto r = (double) shade.getRed() - wanted.getRed(), g = (double) shade.getGreen() - wanted.getGreen(), b = (double) shade.getBlue() - wanted.getBlue();
+        if (const auto distance = r * r + g * g + b * b; distance < least)
+        {
+            least = distance;
+            nearest = colours()[i];
+        }
+    }
+    return nearest;
+}
+
 const juce::StringArray& colours()
 {
     static const juce::StringArray list { "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink" };

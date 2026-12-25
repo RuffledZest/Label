@@ -439,6 +439,79 @@ TEST_CASE ("a rendered phrase sings each note at its pitch, on time")
     CHECK (rms (r, 1.46, 1.48) < rms (r, 1.6, 1.8));
 }
 
+TEST_CASE ("breaths: one lyric for every bank, whatever it calls its own")
+{
+    for (const auto* lyric : { "br", "BR", " br ", "AP", "息", "吸", "ブレス" })
+        CHECK (kana::isBreath (u8 (lyric)));
+    for (const auto* lyric : { "", "bra", "ap", "breath", "ぶ", "R", "+" })
+        CHECK_FALSE (kana::isBreath (u8 (lyric)));
+
+    const auto folder = juce::File::getCurrentWorkingDirectory();
+    const auto sung = [&folder] (const char* oto, const char* lyric, juce::StringArray& missing, int pitch = 60, const char* map = "")
+    {
+        const auto bank = Voicebank::fromOto (u8 (oto), folder, map);
+        // Between two sounds: the one after starts fresh, not from the vowel before the breath.
+        const auto units = phonemize (*bank, { note (0, 1, pitch, "あ"), note (1, 1.4, pitch, lyric), note (1.4, 2, pitch, "か") }, missing);
+        REQUIRE (units.size() == 3);
+        CHECK (units[2].alias.endsWith (u8 ("か")));
+        CHECK_FALSE (units[2].alias.startsWith ("a "));
+        return units[1].alias;
+    };
+
+    juce::StringArray missing;
+    CHECK (sung ("1.wav=- あ,0,0,0,0,0\n2.wav=a か,0,0,0,0,0\n3.wav=- か,0,0,0,0,0\n4.wav=息1,0,0,0,0,0\n", "br", missing) == u8 ("息1"));
+    CHECK (sung ("1.wav=あ,0,0,0,0,0\n3.wav=か,0,0,0,0,0\n4.wav=breath 2,0,0,0,0,0\n", "AP", missing) == "breath 2");
+    CHECK (sung ("1.wav=あ,0,0,0,0,0\n3.wav=か,0,0,0,0,0\n4.wav=- br,0,0,0,0,0\n", "息", missing) == "- br");
+    // The one typed, if the bank has it; the one for the note's pitch.
+    CHECK (sung ("1.wav=あ,0,0,0,0,0\n3.wav=か,0,0,0,0,0\n4.wav=息,0,0,0,0,0\n5.wav=吸,0,0,0,0,0\n", "吸", missing) == u8 ("吸"));
+    CHECK (sung ("1.wav=あ,0,0,0,0,0\n3.wav=か,0,0,0,0,0\n4.wav=息,0,0,0,0,0\n5.wav=息_H,0,0,0,0,0\n", "br", missing, 72, "C5\t\t_H\n") == u8 ("息_H"));
+    CHECK (missing.isEmpty());
+
+    // None: silent and reported, not the lyric's vowel; a sound that ends a vowel in a breath, or
+    // only starts with those letters, isn't one.
+    CHECK (sung ("1.wav=あ,0,0,0,0,0\n3.wav=か,0,0,0,0,0\n4.wav=a息 R,0,0,0,0,0\n5.wav=bra,0,0,0,0,0\n6.wav=br ae,0,0,0,0,0\n7.wav=breathy,0,0,0,0,0\n", "br", missing).isEmpty());
+    CHECK (missing == juce::StringArray { "br" });
+}
+
+TEST_CASE ("breaths: heard as recorded before the phrase, without a pitch")
+{
+    // The test voice with a breath of its own: half a second of quiet noise.
+    TempFolder temp;
+    REQUIRE (testVoiceFolder().copyDirectoryTo (temp.dir));
+    {
+        juce::AudioBuffer<float> audio (1, (int) (0.5 * voiceSampleRate));
+        juce::Random random (3);
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            audio.setSample (0, i, 0.03f * (2.0f * random.nextFloat() - 1.0f));
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (temp.dir.getChildFile ("breath.wav"));
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (voiceSampleRate).withNumChannels (1).withBitsPerSample (24));
+        REQUIRE (writer != nullptr);
+        REQUIRE (writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()));
+    }
+    const auto oto = temp.dir.getChildFile ("oto.ini");
+    juce::MemoryBlock lines;
+    REQUIRE (oto.loadFileAsData (lines));
+    const juce::String line ("\r\nbreath.wav=br,0,50,0,0,0\r\n");
+    lines.append (line.toRawUTF8(), line.getNumBytesAsUTF8());
+    REQUIRE (oto.replaceWithData (lines.getData(), lines.getSize()));
+
+    juce::String error;
+    const auto bank = Voicebank::load (temp.dir, error);
+    REQUIRE_MESSAGE (bank != nullptr, error);
+
+    AnalysisCache cache;
+    juce::StringArray missing;
+    const auto r = renderPhrase (*bank, { note (1.0, 1.4, 60, "br"), note (1.4, 2.0, 60, "a") }, cache, missing);
+    CHECK (missing.isEmpty());
+    const auto breath = rms (r, 1.1, 1.3), vowel = rms (r, 1.6, 1.9);
+    CHECK (breath > 0.004);
+    CHECK (breath < 0.04);          // 0.017 as recorded: not levelled up to the singing
+    CHECK (vowel > 3.0 * breath);
+    CHECK (measuredPitch (r, 1.05, 1.3) == 0);
+    CHECK (std::abs (cents (measuredPitch (r, 1.6, 1.9), 60)) < 25);
+}
+
 TEST_CASE ("after a very short note, a sound's vowel still starts on its note")
 {
     // さ's preutterance (130 ms: the "s" before the vowel) doesn't fit after a 100 ms note, so

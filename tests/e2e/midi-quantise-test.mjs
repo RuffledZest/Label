@@ -3,7 +3,7 @@
 // played. Notes are played through midi.note, the path musical typing takes, at times that aren't
 // on any grid. The user's settings are put back as found.
 // Usage: node midi-quantise-test.mjs   (app running with the DevTools port)
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const app = await connect();
 const check = (label, cond, extra = "") => console.log(`${cond ? "PASS" : "FAIL"}  ${label}${extra ? "  " + extra : ""}`);
@@ -76,6 +76,16 @@ await sleep(200);
 const captured = await app.send({ type: "midi.capture" });
 starts = startsOf(await state());
 check("1/4: a capture starts its notes on beats too", captured.ok && starts.length === 2 && onGrid(starts, 1), JSON.stringify(starts.map((b) => b.toFixed(3))));
+
+// ---- Key touch: how hard a keyboard's keys must be played (Settings, MIDI) --------------------------
+const touch = await app.send({ type: "midi.set", touch: "fixed", fixedVelocity: 90 });
+check("key touch can be one velocity for every note", touch.ok && touch.touch === "fixed" && touch.fixedVelocity === 90, JSON.stringify(touch));
+check("a wrong touch or velocity is refused", !(await app.send({ type: "midi.set", touch: "feather" })).ok && !(await app.send({ type: "midi.set", fixedVelocity: 200 })).ok);
+await app.evaluate(`document.querySelector('.status-midi').click()`); // opens Settings on MIDI
+check("Settings shows it with its velocity", await waitFor(async () => (await app.evaluate(`JSON.stringify([document.querySelector("#midi-touch")?.value, document.querySelector(".settings-touch input")?.value])`)) === '["fixed","90"]'));
+await shot(app, "key-touch");
+await app.evaluate(`document.querySelector("dialog[open]")?.close()`);
+await app.send({ type: "midi.set", touch: user.touch, fixedVelocity: user.fixedVelocity });
 
 await app.send({ type: "midi.set", followSelection: user.followSelection, recording: user.recording, quantise: user.quantise });
 await app.send({ type: "project.new", discardChanges: true });

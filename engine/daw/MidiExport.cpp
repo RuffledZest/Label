@@ -39,7 +39,7 @@ std::optional<juce::MidiFile> songToMidi (te::Edit& edit, juce::String& error)
         if (meter.beat > 0)
             conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (meter.numerator, denominator),
                                 std::round (meter.beat * quarters * ticksPerQuarterNote));
-    for (const auto& change : tempo::changesOf (edit))
+    for (const auto& change : tempo::stepsOf (edit)) // (a MIDI file has no ramps: their steps)
         conductor.addEvent (juce::MidiMessage::tempoMetaEvent ((int) std::round (60000000.0 / change.bpm)),
                             std::round (change.beat * quarters * ticksPerQuarterNote));
     for (const auto& marker : markers::listOf (edit)) // marker meta events (arranging step 3)

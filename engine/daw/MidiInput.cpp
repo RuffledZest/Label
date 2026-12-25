@@ -2,11 +2,28 @@
 #include "daw/Instruments.h"
 #include "daw/Sends.h"
 
+// Asked for each key on the MIDI thread (patches/tracktion_engine/0011).
+namespace tracktion { inline namespace engine { extern std::atomic<float (*) (float)> physicalKeyVelocity; } }
+
 namespace label::midiinput
 {
 
 namespace
 {
+    // The touch in use, as the MIDI thread reads it: the power its velocities are raised to, or
+    // (above 0) the one velocity every note has.
+    std::atomic<float> touchPower { 1.0f }, touchFixed { 0.0f };
+
+    float shape (float velocity, float power, float fixed)
+    {
+        if (velocity <= 0)
+            return velocity; // a note off
+        return juce::jlimit (1.0f / 127.0f, 1.0f, fixed > 0 ? fixed : std::pow (velocity, power));
+    }
+
+    float powerOf (const Touch& t)    { return t.curve == "light" ? 0.6f : t.curve == "heavy" ? 1.6f : 1.0f; }
+    float fixedOf (const Touch& t)    { return t.curve == "fixed" ? (float) t.fixed / 127.0f : 0.0f; }
+
     constexpr const char* mergedId = "all_midi_in"; // Tracktion's "All MIDI Ins"
 
     te::MidiInputDevice* merged (te::Engine& engine)
@@ -173,6 +190,32 @@ void setRecordingMode (te::Engine& engine, const juce::String& mode)
         device->replaceExistingClips = mode == "replace";
         device->mergeRecordings = mode != "replace" && mode != "takes";
     }
+}
+
+Touch checked (Touch t)
+{
+    if (t.curve != "light" && t.curve != "heavy" && t.curve != "fixed")
+        t.curve = "played";
+    t.fixed = juce::jlimit (1, 127, t.fixed);
+    return t;
+}
+
+float touched (float velocity, const Touch& t)
+{
+    const auto use = checked (t);
+    return shape (velocity, powerOf (use), fixedOf (use));
+}
+
+void setTouch (const Touch& t)
+{
+    const auto use = checked (t);
+    touchPower = powerOf (use);
+    touchFixed = fixedOf (use);
+
+    if (use.curve == "played")
+        te::physicalKeyVelocity = nullptr;
+    else
+        te::physicalKeyVelocity = +[] (float v) { return shape (v, touchPower.load(), touchFixed.load()); };
 }
 
 const std::vector<Grid>& grids()

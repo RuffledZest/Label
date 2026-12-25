@@ -12,8 +12,10 @@ import { AutomationToggle } from "../automation/AutomationLane";
 import { openContextMenu } from "../components/ContextMenu";
 import { Menu, type MenuItem } from "../components/Menu";
 import { RenameField } from "./RenameField";
+import { trackActions, type TrackAction } from "./trackActions";
 import { useMidiControl } from "../mixer/midiControl";
 import { TrackVoiceButton } from "../vocal/TrackVoiceButton";
+import { MissingLyrics, type FindNotes } from "../vocal/MissingLyrics";
 import { TRACK_COLOURS, neighbourMove, type Move } from "./trackOrder";
 
 const MIN_DB = -60;
@@ -26,6 +28,7 @@ export function TrackHeader({
   inputs,
   onNotice,
   onChangeSound,
+  onOpenClip,
   current = false,
   onChoose,
   all = [],
@@ -36,6 +39,8 @@ export function TrackHeader({
   onNotice: (message: string) => void;
   /** Shows the instruments to choose from. */
   onChangeSound?: () => void;
+  /** Opens a clip in its editor. */
+  onOpenClip?: (clipId: string) => void;
   /** The track the user is on (state/currentTrack.ts): highlighted; an instrument plays MIDI. */
   current?: boolean;
   onChoose?: (id: string) => void;
@@ -90,10 +95,7 @@ export function TrackHeader({
           { separator: true },
           ...colourItems(),
           { separator: true },
-          {
-            label: isFolder ? t("Delete Folder and Its Tracks") : t("Delete Track"),
-            onSelect: () => void send({ type: "track.delete", id: track.id }).then((r) => !r.ok && onNotice(r.error)),
-          },
+          ...actions("delete"),
         ]);
       }}
       onKeyDown={(e) => {
@@ -172,7 +174,7 @@ export function TrackHeader({
                 ? t("Freezing: its sound is being rendered")
                 : t("Frozen: it plays a rendered file of its sound, and its clips and effects are locked. Click to unfreeze.")
             }
-            onClick={() => unfreeze()}
+            onClick={() => trackActions(track, onNotice).find((a) => a.id === "unfreeze")?.onSelect()}
           >
             <svg viewBox="0 0 12 12" aria-hidden="true">
               <path d="M6 1v10M1.7 3.5l8.6 5M1.7 8.5l8.6-5M4.5 1.8L6 3l1.5-1.2M4.5 10.2L6 9l1.5 1.2" />
@@ -287,7 +289,9 @@ export function TrackHeader({
       {/* Its level after the fader, as in the mixer. A VCA has none: no sound goes through it. */}
       {!track.vca && <ChannelMeter read={(live) => live.levels[track.id]} />}
 
-      {track.kind === "vocal" && track.vocal && <VoiceRow track={track} onNotice={onNotice} />}
+      {track.kind === "vocal" && track.vocal && (
+        <VoiceRow track={track} onNotice={onNotice} find={onOpenClip && { clips: track.clips.flatMap((c) => (c.kind === "midi" ? [c] : [])), onOpenClip }} />
+      )}
       {track.kind === "audio" && (track.armed || !!track.input) && <InputRow track={track} inputs={inputs} onNotice={onNotice} />}
     </div>
   );
@@ -357,6 +361,11 @@ export function TrackHeader({
     }));
   }
 
+  /** The ones of these that this track has. */
+  function actions(...ids: TrackAction["id"][]): MenuItem[] {
+    return trackActions(track, onNotice, onChoose).filter((a) => ids.includes(a.id));
+  }
+
   function trackItems(): MenuItem[] {
     return [
       ...(track.kind === "instrument"
@@ -370,19 +379,7 @@ export function TrackHeader({
             },
           ]
         : []),
-      // A folder has no copy of its own yet, and each bus has its own number in the song.
-      ...(isFolder || track.kind === "bus"
-        ? []
-        : [
-            {
-              label: t("Duplicate Track"),
-              onSelect: () =>
-                void send({ type: "track.duplicate", id: track.id }).then((r) => {
-                  if (r.ok) onChoose?.(r.id);
-                  else onNotice(r.error);
-                }),
-            },
-          ]),
+      ...actions("duplicate", "harmony"),
       { label: t("Move Up"), shortcut: "Alt+↑", disabled: neighbourMove(all, track.id, -1) === null, onSelect: () => move(-1) },
       { label: t("Move Down"), shortcut: "Alt+↓", disabled: neighbourMove(all, track.id, 1) === null, onSelect: () => move(1) },
       ...(() => {
@@ -395,34 +392,9 @@ export function TrackHeader({
         : [
             { separator: true as const },
             { label: t("Save as Track Template…"), onSelect: () => setSavingTemplate(true) },
-            // Its sound on a new audio track below it (mixing step 8); this one is muted and kept.
-            {
-              label: t("Bounce in Place"),
-              disabled: track.clips.length === 0,
-              onSelect: () => {
-                onNotice(t("Bouncing {name}…", { name: track.name }));
-                send({ type: "track.bounce", id: track.id }).then((r) => onNotice(r.ok ? t("{name} bounced to a new track (the original is muted).", { name: track.name }) : r.error));
-              },
-            },
-            // Plays a rendered file of its sound in place of its instrument and effects (mixing step 8).
-            track.frozen
-              ? { label: t("Unfreeze Track"), onSelect: () => unfreeze() }
-              : {
-                  label: t("Freeze Track"),
-                  disabled: track.clips.length === 0 || !!track.freezing,
-                  onSelect: () => {
-                    onNotice(t("Freezing {name}…", { name: track.name }));
-                    send({ type: "track.freeze", id: track.id }).then((r) =>
-                      onNotice(r.ok ? t("{name} is frozen: it plays its rendered sound, and its clips and effects are locked.", { name: track.name }) : r.error),
-                    );
-                  },
-                },
+            ...actions("bounce", "freeze", "unfreeze"),
           ]),
     ];
-  }
-
-  function unfreeze() {
-    send({ type: "track.unfreeze", id: track.id }).then((r) => onNotice(r.ok ? t("{name} plays live again.", { name: track.name }) : r.error));
   }
 
   function commitVolume() {
@@ -471,7 +443,12 @@ function InputRow({ track, inputs, onNotice }: { track: TrackState; inputs: Inpu
 
 /** A vocal track's voicebank, and how its rendering is going. Also the Label Vocal plugin's voice
     (ui/src/plugin), which has a vocal part but no track. */
-export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "vocal">; onNotice: (message: string) => void }) {
+export function VoiceRow({ track, onNotice, find }: {
+  track: Pick<TrackState, "id" | "vocal">;
+  onNotice: (message: string) => void;
+  /** Lets "2 lyrics missing" show their notes. */
+  find?: FindNotes;
+}) {
   const vocal = track.vocal!;
 
   if (!vocal.voice) {
@@ -490,7 +467,7 @@ export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "
     );
   }
 
-  if (vocal.voice.kind === "diffsinger") return <DiffSingerVoiceRow vocal={vocal} voice={vocal.voice} trackId={track.id} onNotice={onNotice} />;
+  if (vocal.voice.kind === "diffsinger") return <DiffSingerVoiceRow vocal={vocal} voice={vocal.voice} trackId={track.id} onNotice={onNotice} find={find} />;
 
   const rendering = vocal.rendered < vocal.phrases;
   const missing = vocal.missing.length;
@@ -512,9 +489,7 @@ export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "
         </span>
       )}
       {!vocal.voice.error && !rendering && missing > 0 && (
-        <span className="track-voice-status" data-warning="true" title={t("No sound in this voicebank for: {lyrics}. Sung on its vowel instead.", { lyrics: vocal.missing.join(", ") })}>
-          {t(missing > 1 ? "{count} lyrics missing" : "1 lyric missing", { count: missing })}
-        </span>
+        <MissingLyrics missing={vocal.missing} find={find} why={t("No sound in this voicebank for: {lyrics}. Sung on its vowel instead.", { lyrics: vocal.missing.join(", ") })} />
       )}
     </div>
   );
@@ -527,11 +502,13 @@ function DiffSingerVoiceRow({
   voice,
   trackId,
   onNotice,
+  find,
 }: {
   vocal: VocalState;
   voice: DiffSingerVoice;
   trackId: string;
   onNotice: (message: string) => void;
+  find?: FindNotes;
 }) {
   const chooseVocoders = () =>
     send({ type: "vocal.setVocodersFolder" }).then((r) => {
@@ -579,9 +556,7 @@ function DiffSingerVoiceRow({
         </span>
       )}
       {missing > 0 && (
-        <span className="track-voice-status" data-warning="true" title={t("This voice's dictionary has no pronunciation for: {lyrics}. Sung as silence.", { lyrics: vocal.missing.join(", ") })}>
-          {t(missing > 1 ? "{count} lyrics missing" : "1 lyric missing", { count: missing })}
-        </span>
+        <MissingLyrics missing={vocal.missing} find={find} why={t("This voice's dictionary has no pronunciation for: {lyrics}. Sung as silence.", { lyrics: vocal.missing.join(", ") })} />
       )}
     </div>
   );

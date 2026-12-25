@@ -15,6 +15,11 @@ export type LyricLine = {
 
 /** A lyric that holds the syllable before ("+", "-", "ー") or is a rest. */
 const isHold = (lyric: string) => ["+", "-", "ー"].includes(lyric.trim());
+/** A breath, as the engine reads it (vocal/utau/Kana.h isBreath). */
+export const isBreath = (lyric: string) => {
+  const t = lyric.trim();
+  return t.toLowerCase() === "br" || ["AP", "息", "吸", "ブレス"].includes(t);
+};
 const isRest = (lyric: string) => {
   const t = lyric.trim().toLowerCase();
   return t === "r" || t === "rest";
@@ -22,7 +27,7 @@ const isRest = (lyric: string) => {
 
 /**
  * The song's words, one line per phrase, in time order across a track's clips. A line ends at a
- * rest note or a gap of at least `breakBeats`; only notes inside a clip's visible range count.
+ * rest note, a breath or a gap of at least `breakBeats`; only notes inside a clip's visible range count.
  * `timing` is the song's tempo map, or one tempo as seconds per beat.
  * Japanese lines join their syllables ("さくら", a held syllable as "ー"); English ones join words
  * with spaces and leave out the "+" of a word's further syllables (the line is split the same way
@@ -59,7 +64,7 @@ export function lyricLines(clips: LyricClip[], timing: Grid | number, language: 
   };
 
   for (const n of notes) {
-    if (isRest(n.lyric)) {
+    if (isRest(n.lyric) || isBreath(n.lyric)) {
       flush();
       continue;
     }

@@ -89,6 +89,9 @@ test("effects by their names in Label, and sends to a bus", () => {
   assert.equal(describeTool("set_effect_param", { param: "mix", value: 0.3 }), "Adjusted an effect");
   assert.equal(describeTool("remove_effect", {}), "Removed an effect");
   assert.equal(describeTool("add_send", { track_id: "2", bus_id: "9" }), "Sent a track to a bus");
+  assert.equal(describeTool("set_output", { track_id: "2", bus_id: "9" }), "Made a track play into a bus");
+  assert.equal(describeTool("set_output", { track_id: "2", bus_id: "master" }), "Made a track play into the master");
+  assert.equal(describeTool("set_output", { track_id: "2" }), "Made a track play into a new bus");
 });
 
 test("transport", () => {

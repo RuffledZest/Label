@@ -1,0 +1,24 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -1654,6 +1654,10 @@ std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at,
+     auto clipsMuteState = std::make_unique<TrackMuteState> (at, true, processMidiWhenMuted);
+     auto trackMuteState = std::make_unique<TrackMuteState> (at, false, processMidiWhenMuted);
+ 
++    // A render of some tracks only: the others that play into this one stay out
++    if (params.allowedTracks != nullptr)
++        inputTracks.removeIf ([&] (auto t) { return ! params.allowedTracks->contains (t); });
++
+     if (params.tracksToProcessWhileMuted.contains (at.itemID))
+     {
+         clipsMuteState->setKeepProcessingWhileMuted();
+@@ -2266,7 +2270,8 @@ std::unique_ptr<tracktion::graph::Node> createNodeForEdit (Edit& edit, const Cre
+         // Skip submix children (they're built by their parent) and tracks with no TrackOutput
+         if (auto output = getTrackOutput (*t))
+         {
+-            if (output->getDestinationTrack() != nullptr)
++            if (auto dest = output->getDestinationTrack();
++                dest != nullptr && (params.allowedTracks == nullptr || params.allowedTracks->contains (dest)))
+                 continue;
+         }
+         else

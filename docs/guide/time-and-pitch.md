@@ -11,6 +11,15 @@ pointer). The tempo box shows what you are tapping from the second tap on, and t
 playhead is set once you stop: one undo step. A pause of two seconds, or taps at another speed, start
 a new count.
 
+## Change tempo along the song
+
+Double-click the **Tempo** lane under the ruler, type a tempo and press Enter: the song plays at it
+from there. Drag the flag to move it, and press Delete to remove it.
+
+To speed up or slow down gradually, right-click the flag the change starts from and choose **Glide to
+the Next Tempo**. A wedge joins the two flags and the tempo box follows it as the song plays. Choose it
+again to go back to a sudden change. MIDI and DAWproject exports carry the glide too.
+
 ## Make a clip follow the song's tempo
 
 1. Open the clip's menu and choose **Follow Tempo**.
@@ -130,6 +139,18 @@ them over a keyboard, below the arrangement, as the Vocal Editor shows a vocal c
   the corrected audio…" shows meanwhile); its timing and length don't change, and a voice keeps its
   own character (its vowels aren't moved with the pitch).
 - **−** and **+** zoom; the view opens with the whole clip in it. **Esc** closes it.
+
+## Turn a melody into notes
+
+Hum, sing or whistle an idea into an audio track, then right-click the clip → **Melody to Instrument
+Track**. Label listens for the notes and writes them on a new track below, for a synth to play.
+**Melody to Vocal Track** does the same for a voice: every note starts as "a", so add your lyrics.
+
+- It hears one note at a time: a voice, a flute, a bass line. Chords and drums don't work.
+- The notes keep your timing. **Quantize** in the piano roll moves them onto the grid.
+- Humming a little sharp or flat throughout is fine: Label goes by how the notes sit to each other.
+- The clip's trim, repeats, speed, pitch and pitch edits all count. It's muted, not removed, and one
+  undo takes everything back.
 
 ## Opening songs in older versions
 

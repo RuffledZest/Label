@@ -151,9 +151,37 @@ await waitFor(async () => vocalTrack(await state()).vocal.missing.length === 1);
 s = await state();
 check("a lyric with no sound in the bank is listed as missing", JSON.stringify(vocalTrack(s).vocal.missing) === JSON.stringify(["ぱ"]), JSON.stringify(vocalTrack(s).vocal));
 check("the header says so", /1 lyric missing/.test((await text(".track-voice-status")) ?? ""), await text(".track-voice-status"));
+await key("Escape", "Escape", 27);
+await key("Escape", "Escape", 27);
+await waitFor(async () => !(await app.evaluate(`!!document.querySelector('.piano-roll')`)));
+
+// A click on that opens the clip with the note selected.
+const selectedLyrics = () => app.evaluate(`[...document.querySelectorAll('.pr-lyric[data-selected="true"]')].map((n) => n.textContent.trim()).join(' ')`);
+await app.evaluate(`document.querySelector('.track-header button.track-voice-status').click()`);
+check("a click on it shows the note", await waitFor(async () => (await selectedLyrics()) === "ぱ"), await selectedLyrics());
+await shot(app, "vocal-missing-lyric");
+await key("Escape", "Escape", 27);
+check("Escape lets go of it", await waitFor(async () => (await selectedLyrics()) === ""), await selectedLyrics());
+await app.evaluate(`document.querySelector('.pr-voice button.track-voice-status').click()`);
+check("the same in the editor's side panel", await waitFor(async () => (await selectedLyrics()) === "ぱ"), await selectedLyrics());
 await key("z", "KeyZ", 90, 2);
 await key("Escape", "Escape", 27);
 await key("Escape", "Escape", 27);
+
+// ---- What isn't sung yet is hatched ---------------------------------------------------------
+// Many phrases at once, all different, so some are still being sung when the clip first shows.
+const many = await app.send({ type: "clip.addMidi", trackId: vocalTrack(await state()).id, start: 60, length: 60 });
+const filled = await app.send({ type: "clip.setNotes", id: many.id, action: "Add Notes", notes: Array.from({ length: 24 }, (_, i) => ({ pitch: 52 + i, start: i * 5, length: 4, velocity: 100, lyric: "ら" })) });
+await waitFor(() => app.evaluate(`document.querySelectorAll('.clip .silent-phrase').length > 0`), 5000);
+const first = await app.evaluate(`document.querySelectorAll('.clip .silent-phrase').length`);
+const silentAtFirst = vocalTrack(await state()).vocal.silent;
+check("phrases still being sung are hatched on their clip", filled.ok && first > 0, JSON.stringify({ first, reply: filled.error }));
+check("…each with its time, none failed", silentAtFirst.length % 3 === 0 && silentAtFirst.every((v, i) => (i % 3 === 0 ? v >= 60 : i % 3 === 1 ? v > silentAtFirst[i - 1] : v === 0)), JSON.stringify(silentAtFirst.slice(0, 6)));
+await shot(app, "unrendered");
+check("the hatching goes as they finish", await waitFor(async () => vocalTrack(await state()).vocal.silent.length === 0
+  && (await app.evaluate(`document.querySelectorAll('.silent-phrase').length`)) === 0, 60000));
+await app.send({ type: "edit.undo" });
+await app.send({ type: "edit.undo" });
 
 // ---- Save, reopen ---------------------------------------------------------------------------
 const bundle = path.join(scratch, "Vocal Song.label");

@@ -55,7 +55,7 @@ const openMenu = async () => {
   const entries = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.menu-list .menu-item')].map(b => [b.textContent, b.getAttribute('aria-checked')]))`).then(JSON.parse);
   // Without the voices other suites used before (the menu lists those too).
   const before = (await app.send({ type: "vocal.voices" })).voices.filter((v) => ![voice, second].includes(v.path));
-  return entries.filter(([label]) => !before.some((v) => label.startsWith(v.name) && !label.startsWith("Label Test Voice") && !label.startsWith("Second Voice")));
+  return entries.filter(([label]) => !before.some((v) => (label === v.name || label.startsWith(`${v.name} (`)) && v.name !== "Second Voice"));
 };
 const pick = async (text) => {
   const box = await app.evaluate(`JSON.stringify([...document.querySelectorAll('.menu-list .menu-item')].find(b => b.textContent === ${JSON.stringify(text)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
@@ -108,7 +108,8 @@ check("the editor shows the clip sings with the track's voice", (await menuButto
 const fits = JSON.parse(await app.evaluate(`JSON.stringify({ width: innerWidth,
   right: Math.max(...[".piano-roll", ".pr-inspector"].map((s) => document.querySelector(s)?.getBoundingClientRect().right ?? 0)) })`));
 check("the editor fits inside the window", fits.right <= fits.width, `${fits.right} of ${fits.width}`);
-let entries = await openMenu();
+// Without "Second Voice": an earlier run of this suite used it, so it's listed as a voice used before.
+let entries = (await openMenu()).filter(([label]) => label !== "Second Voice");
 check("the menu ticks the track's voice and offers another folder",
   JSON.stringify(entries) === JSON.stringify([["Track's voice: Label Test Voice", "true"], ["Choose voice folder…", null], ["Install voice from ZIP…", null], ["Terms of Label Test Voice…", null]]), JSON.stringify(entries));
 await key("Escape", "Escape", 27);

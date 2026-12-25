@@ -66,7 +66,7 @@ namespace
         {
             juce::StringArray out;
             for (const auto& c : tempo::changesOf (edit()))
-                out.add (juce::String (c.beat, 3) + ":" + juce::String (c.bpm, 1));
+                out.add (juce::String (c.beat, 3) + ":" + juce::String (c.bpm, 1) + (c.ramp ? "~" : ""));
             return out.joinIntoString (" ");
         }
 
@@ -206,6 +206,34 @@ TEST_CASE ("sections: move puts it before another marker, or at the end")
         CHECK (sections::move (s.edit(), s.marker ("B"), s.marker ("C")).isEmpty());   // B already ends at C
         CHECK (s.clips() == before);
         CHECK (sections::insertCopy (s.edit(), { 8.0, 16.0 }, 12.0).isNotEmpty());
+    }
+}
+
+TEST_CASE ("sections: a gliding tempo keeps its shape on both sides of the edit")
+{
+    // 120 at the start gliding to 60 at beat 12: 80 where B starts.
+    auto s = makeSong();
+    CHECK (tempo::setRamp (s.edit(), 0, true).isEmpty());
+
+    SUBCASE ("B again after itself: the end of the glide again")
+    {
+        CHECK (sections::duplicate (s.edit(), s.marker ("B")).isEmpty());
+        CHECK (s.tempos() == "0.000:120.0~ 12.000:60.0 16.000:80.0~ 20.000:60.0");
+    }
+
+    SUBCASE ("without A: the rest of the glide")
+    {
+        CHECK (sections::remove (s.edit(), s.marker ("A")).isEmpty());
+        CHECK (s.tempos() == "0.000:80.0~ 4.000:60.0");
+    }
+
+    SUBCASE ("without B: A slows as far as it did, then C's tempo")
+    {
+        const auto before = timeOf (s.edit(), 7.5);
+        CHECK (sections::remove (s.edit(), s.marker ("B")).isEmpty());
+        CHECK (s.tempos() == "0.000:120.0~ 7.938:80.3 8.000:60.0");
+        CHECK (timeOf (s.edit(), 7.5) == doctest::Approx (before).epsilon (0.001));
+        CHECK (s.clips() == "0@0.000-4.000 6@6.000-8.000 16@8.000-12.000");
     }
 }
 

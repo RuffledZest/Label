@@ -742,6 +742,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                 inputs={project.inputs}
                 onNotice={onNotice}
                 onChangeSound={actions.browseInstruments}
+                onOpenClip={onOpenEditor}
                 current={track.id === currentTrack}
                 onChoose={onChooseTrack}
                 all={project.tracks}
@@ -859,6 +860,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                   grid={grid}
                   vocal={track.kind === "vocal"}
                   vocalView={track.vocal?.view}
+                  silent={track.vocal?.silent}
                   selected={selected.has(clip.id)}
                   preview={previews[clip.id] ?? null}
                   viewLeft={view.left}

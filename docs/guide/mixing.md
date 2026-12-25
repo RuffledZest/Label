@@ -111,8 +111,23 @@ clears the selection. While recording automation, only the fader you drag moves.
 ## When the sound breaks up
 
 The percentage in the status bar is how much of its time Label needs to make the sound. Near 100% the
-sound breaks up, and the gaps since you pressed play are counted beside it. Click it for a larger
-buffer size, or freeze a track (below).
+sound breaks up, and the gaps since you pressed play are counted beside it. Click it to see which
+instruments and effects use the most, and the latency each adds; click one to select its track. Then
+freeze that track (below), or choose a larger buffer size with **Audio Settings…** there. A plugin in its own process works
+beside Label, so the rows can add up to more than the percentage in the status bar.
+
+## Mix several tracks as one
+
+At the bottom of each strip in the mixer, below its sends, an arrow says where the track plays: **Master**
+at first. Click it and choose a bus, or **New Bus**. Do the same for the other tracks of the group (all
+the drums, all the harmonies), and put a Compressor on the bus: it hears them together, and the
+bus's fader, pan, mute and solo act on all of them.
+
+- A bus can play into another bus: the drums and the percussion into one rhythm bus, say.
+- A send gives a bus a copy, for a shared reverb. An output moves the whole track there.
+- A folder can play into a bus too, from its own strip. (Not a VCA: no sound goes through it.)
+- A track in a folder plays into the folder. One in a VCA folder can still choose a bus.
+- Exported as stems, each of these tracks goes through its bus's effects on its own.
 
 ## Open the song in another program
 
@@ -120,6 +135,20 @@ buffer size, or freeze a track (below).
 Studio One read. Tracks, folders, buses, sends, notes, audio clips, automation, markers and the tempo
 go along. Instruments and effects don't, and a vocal track goes as its notes: export stems too
 (Ctrl+E) for how those sound.
+
+## Bring in a song from another program
+
+**File → Import…** (Ctrl+I), or dropping the file on the timeline, takes a .dawproject file: in the
+other program, look for an export with that name. Its tracks come in after yours, in one undo step:
+folders, effect tracks as buses, sends, volume, pan, mute and solo with their automation, notes and
+controllers, and audio clips with their fades and stretching. The audio is copied into the song.
+
+- A song without clips takes the file's tempo, time signatures, markers and master volume as well. One
+  with clips keeps its own.
+- Plugins don't come along. Tracks with notes play Label's Keys, or its Drums if they are drums, until
+  you choose another sound.
+- A clip that repeats comes in with its repeats written out.
+- Label says what it had to leave out.
 
 ## Export sections, or some of the tracks
 

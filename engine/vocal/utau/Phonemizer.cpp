@@ -66,6 +66,21 @@ std::vector<Unit> phonemize (const Voicebank& bank, const Phrase& phrase, juce::
         }
 
         const auto typed = note.lyric.trim();
+
+        if (kana::isBreath (typed))
+        {
+            const auto* breath = ! note.sounds.empty() && note.sounds.front().sound.isNotEmpty() ? bank.find (note.sounds.front().sound) : nullptr;
+            if (breath == nullptr && (breath = bank.find (typed)) == nullptr)
+                breath = bank.breathFor (note.pitch);
+            if (breath == nullptr)
+                missing.addIfNotAlreadyThere (typed);
+
+            units.push_back ({ breath, breath != nullptr ? breath->alias : juce::String(), i, i, false, false });
+            previousVowel = {};
+            unsungVowel = {};
+            continue;
+        }
+
         juce::StringArray forms { typed };
         forms.addIfNotAlreadyThere (kana::toHiragana (typed));
 

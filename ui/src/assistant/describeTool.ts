@@ -17,7 +17,7 @@ export function barOf(beat: number, beatsPerBar = 4) {
 
 const effectNames: Record<string, string> = {
   eq: "EQ", compressor: "Compressor", limiter: "Limiter", reverb: "Reverb", delay: "Delay", filter: "Filter", pitch: "Pitch Shift",
-  chorus: "Chorus", phaser: "Phaser", gate: "Gate", deesser: "De-esser", saturation: "Saturation", arpeggiator: "Arpeggiator",
+  chorus: "Chorus", phaser: "Phaser", gate: "Gate", deesser: "De-esser", saturation: "Saturation", arpeggiator: "Arpeggiator", chords: "Chords",
 };
 
 /** A sound's id as words: "electric-piano" → "electric piano", "kit-lofi" → "lofi kit". */
@@ -87,6 +87,7 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
     case "add_effect": return `Added ${effectNames[str(args.effect)] ?? "an effect"}${str(args.track_id) === "master" ? " to the master" : ""}`;
     case "set_effect_param": return "Adjusted an effect";
     case "remove_effect": return "Removed an effect";
+    case "set_output": return str(args.bus_id) === "master" ? "Made a track play into the master" : str(args.bus_id) ? "Made a track play into a bus" : "Made a track play into a new bus";
     case "add_send": return str(args.bus_id) ? "Sent a track to a bus" : "Sent a track to a new bus";
     case "play": return "Started playback";
     case "stop": return "Stopped playback";
