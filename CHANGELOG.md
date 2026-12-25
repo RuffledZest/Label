@@ -51,6 +51,8 @@
 - **Damaged WAV files import**: a recording cut off by a crash in another program could crash Label,
   and one with a wrong length in it became a clip hours long. The song now gets a repaired copy, on
   pads and in the sampler too; the file itself isn't changed.
+- **Voices that moved**: choose a missing voice where it is now, once, and Label finds it for the whole song,
+  with the voices still beside it.
 - **Presets for every effect**: the Presets menu of Label's own effects starts with some for common
   jobs: an even vocal, punchy drums, a hall on a bus, dub echoes, a phone line, notes that repeat.
 - Fixed: a panel under the song could show a sliver of the one before it along its top edge, and the

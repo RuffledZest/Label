@@ -3,7 +3,7 @@ import { t } from "../i18n/i18n";
 import type { KnownVoice, MidiClipState } from "../bridge/protocol";
 import { Menu, type MenuItem } from "../components/Menu";
 import { requestVoiceTerms } from "./terms";
-import { knownChoices, voiceChoices, type Voice } from "./voices";
+import { knownChoices, voiceNotice, voiceChoices, type Voice } from "./voices";
 
 type Props = {
   clip: MidiClipState;
@@ -23,7 +23,8 @@ type Props = {
 export function clipVoiceItems({ clip, trackVoice, voices, known, onNotice }: Props): MenuItem[] {
   const choose = (command: { path?: string; trackVoice?: boolean }) =>
     send({ type: "clip.setVoice", id: clip.id, ...command }).then((r) => {
-      if (!r.ok) onNotice(r.error);
+      const notice = voiceNotice(r);
+      if (notice) onNotice(notice);
     });
 
   const choices = voiceChoices(clip, trackVoice, voices);

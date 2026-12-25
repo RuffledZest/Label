@@ -18,6 +18,13 @@ export function songVoices(tracks: Pick<TrackState, "vocal" | "clips">[]): Voice
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** What to say after a voice was chosen: why not, or that the song's others were found with it. */
+export function voiceNotice(r: { ok: false; error: string } | { ok: true; also?: number }): string | null {
+  if (!r.ok) return r.error;
+  if (!r.also) return null;
+  return r.also === 1 ? t("Label found this song's moved voices: 1 more track or clip sings again.") : t("Label found this song's moved voices: {count} more tracks and clips sing again.", { count: r.also });
+}
+
 /** The menu's choices: the track's voice, the song's other voices, and any other folder. */
 export function voiceChoices(clip: Pick<MidiClipState, "voice">, trackVoice: Voice | null, voices: Voice[]) {
   const others = voices.filter((v) => v.path !== trackVoice?.path);

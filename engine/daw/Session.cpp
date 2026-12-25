@@ -7126,7 +7126,9 @@ juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bo
         return result;
 
     beginEdit ("Choose Voice");
+    const auto was = vocal->getVoicePath();
     vocal->setVoiceFolder (voiceFolder, &undo());
+    followMovedVoices (was, voiceFolder, vocal->getLanguage(), result);
     yourvoices::add (daw.getSettings(), { voiceFolder.getFullPathName(), result["name"].toString(), result["kind"].toString() });
 
     // New vocal tracks start with the voice the user last picked in the folder chooser.
@@ -7134,6 +7136,26 @@ juce::var Session::setVoice (te::AudioTrack& track, const juce::File& folder, bo
         daw.getSettings().setValue ("lastVoicebank", voiceFolder.getFullPathName());
 
     return result;
+}
+
+void Session::followMovedVoices (const juce::String& missing, const juce::File& folder, const juce::String& language, juce::var& reply)
+{
+    auto moved = vocals::movedWith (project->getEdit(), missing, folder);
+    for (size_t i = 1; i < moved.size();) // the first is the one just checked
+    {
+        juce::File voiceFolder;
+        const auto checked = checkVoice (moved[i].second, language, voiceFolder);
+        if (! (bool) checked["ok"])
+        {
+            moved.erase (moved.begin() + (std::ptrdiff_t) i);
+            continue;
+        }
+        moved[i++].second = voiceFolder;
+        yourvoices::add (daw.getSettings(), { voiceFolder.getFullPathName(), checked["name"].toString(), checked["kind"].toString() });
+    }
+
+    if (const auto also = vocals::follow (project->getEdit(), moved, &undo()); also > 0)
+        reply.getDynamicObject()->setProperty ("also", also);
 }
 
 juce::var Session::setClipVoice (te::MidiClip& clip, const juce::File& folder, bool rememberAsLast)
@@ -7151,7 +7173,9 @@ juce::var Session::setClipVoice (te::MidiClip& clip, const juce::File& folder, b
         return result;
 
     beginEdit ("Choose Clip Voice");
+    const auto was = vocals::voicePathOf (clip);
     vocals::setVoicePath (clip, voiceFolder.getFullPathName(), &undo());
+    followMovedVoices (was, voiceFolder, vocal->getLanguage(), result);
     yourvoices::add (daw.getSettings(), { voiceFolder.getFullPathName(), result["name"].toString(), result["kind"].toString() });
 
     if (rememberAsLast)
