@@ -50,6 +50,7 @@ target_sources(LabelTests PRIVATE
     unit/PresetsTests.cpp
     unit/SynthSoundTests.cpp
     unit/ArpeggiatorTests.cpp
+    unit/ChordsTests.cpp
     unit/CompressorTests.cpp
     unit/DelayFilterTests.cpp
     unit/PluginHostTests.cpp

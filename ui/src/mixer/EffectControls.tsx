@@ -2,11 +2,12 @@ import { Range } from "../components/Range";
 import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
-import type { Gesture, PluginState, TrackState } from "../bridge/protocol";
+import type { Gesture, PluginState, ProjectState, TrackState } from "../bridge/protocol";
 import { DrumPads } from "../drums/DrumPads";
 import { useMidiControl } from "./midiControl";
 import { EffectPanel, hasPanel } from "../effects/panels/EffectPanel";
 import { ArpPanel } from "../arp/ArpPanel";
+import { ChordsPanel } from "../chords/ChordsPanel";
 import { SynthPanel } from "../synth/SynthPanel";
 import { SamplerPanel } from "../sampler/SamplerPanel";
 import { fromSlider, toSlider } from "./skew";
@@ -15,10 +16,11 @@ import { fromSlider, toSlider } from "./skew";
  * Any effect's controls: its sidechain key, if it has one, and one slider per parameter, so
  * an instrument or effect works without a panel of its own. A drag is one undo step.
  */
-export function EffectControls({ plugin, tracks, onNotice }: {
+export function EffectControls({ plugin, tracks, songKey, onNotice }: {
   plugin: PluginState;
   /** The song's tracks, for the sidechain key's names and the drum pads' track. */
   tracks: Pick<TrackState, "id" | "name" | "plugins">[];
+  songKey: ProjectState["key"];
   onNotice: (m: string) => void;
 }) {
   // Local values while dragging; the engine's state wins otherwise.
@@ -34,6 +36,7 @@ export function EffectControls({ plugin, tracks, onNotice }: {
   const nameOf = (id: string) => tracks.find((track) => track.id === id)?.name ?? t("Track");
 
   if (plugin.type === "labelArpeggiator") return <ArpPanel plugin={plugin} />;
+  if (plugin.type === "labelChords") return <ChordsPanel plugin={plugin} songKey={songKey} onNotice={onNotice} />;
   if (plugin.synth) return <SynthPanel plugin={plugin} synth={plugin.synth} onNotice={onNotice} />;
 
   return (

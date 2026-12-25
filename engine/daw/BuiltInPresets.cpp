@@ -1,5 +1,6 @@
 #include "daw/BuiltInPresets.h"
 #include "dsp/Arpeggiator.h"
+#include "dsp/Chords.h"
 #include "dsp/Compressor.h"
 #include "dsp/Delay.h"
 #include "dsp/Dynamics.h"
@@ -97,6 +98,13 @@ namespace
                 { "Next door", { { "kind", 0 }, { "cutoff", 600 } } },
                 { "Underwater", { { "kind", 0 }, { "cutoff", 350 }, { "resonance", 0.35f } } },
                 { "Old radio", { { "kind", 2 }, { "cutoff", 1500 }, { "slope", 0 } } },
+            } },
+            { ChordsPlugin::xmlTypeName, {
+                { "One finger, with a bass note", { { "chord", 0 }, { "shape", 3 }, { "bass", 1 } } },
+                { "Soft sevenths", { { "chord", 1 }, { "shape", 3 }, { "strum", 0.04f } } },
+                { "Strummed", { { "chord", 0 }, { "shape", 0 }, { "bass", 1 }, { "strum", 0.09f } } },
+                { "Power chords", { { "chord", 11 }, { "shape", 0 }, { "bass", 1 } } },
+                { "Octaves", { { "chord", 12 } } },
             } },
             { ArpeggiatorPlugin::xmlTypeName, {
                 { "Repeat the notes, 1/16", { { "order", 5 }, { "rate", 5 }, { "gate", 0.5f } } },

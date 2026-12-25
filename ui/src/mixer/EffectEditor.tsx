@@ -1,6 +1,6 @@
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
-import type { PluginState, TrackState } from "../bridge/protocol";
+import type { PluginState, ProjectState, TrackState } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { EffectControls } from "./EffectControls";
 import { PresetBar } from "./PresetBar";
@@ -9,12 +9,14 @@ import { PresetBar } from "./PresetBar";
 export function EffectEditor({
   plugin,
   tracks,
+  songKey,
   onClose,
   onNotice,
 }: {
   plugin: PluginState;
   /** The song's tracks, for the sidechain key's names and the drum pads' track. */
   tracks: Pick<TrackState, "id" | "name" | "plugins">[];
+  songKey: ProjectState["key"];
   onClose: () => void;
   onNotice: (m: string) => void;
 }) {
@@ -31,7 +33,7 @@ export function EffectEditor({
       ]}
     >
       <PresetBar plugin={plugin} onNotice={onNotice} />
-      <EffectControls plugin={plugin} tracks={tracks} onNotice={onNotice} />
+      <EffectControls plugin={plugin} tracks={tracks} songKey={songKey} onNotice={onNotice} />
     </Dialog>
   );
 }

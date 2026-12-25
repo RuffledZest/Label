@@ -17,7 +17,7 @@ export function barOf(beat: number, beatsPerBar = 4) {
 
 const effectNames: Record<string, string> = {
   eq: "EQ", compressor: "Compressor", limiter: "Limiter", reverb: "Reverb", delay: "Delay", filter: "Filter", pitch: "Pitch Shift",
-  chorus: "Chorus", phaser: "Phaser", gate: "Gate", deesser: "De-esser", saturation: "Saturation", arpeggiator: "Arpeggiator",
+  chorus: "Chorus", phaser: "Phaser", gate: "Gate", deesser: "De-esser", saturation: "Saturation", arpeggiator: "Arpeggiator", chords: "Chords",
 };
 
 /** A sound's id as words: "electric-piano" → "electric piano", "kit-lofi" → "lofi kit". */
