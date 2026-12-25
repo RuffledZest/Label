@@ -2,6 +2,8 @@
 
 ## Next release (not yet released)
 
+- Fixed: Label's window flashed white as it closed. While it starts it now shows Label's mark, not an empty
+  window.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom
   while the voices scroll.
 - **Voices show their picture**: the one a voice comes with is beside its name on the track and in the voice

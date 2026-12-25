@@ -1,4 +1,5 @@
 #include "app/MainComponent.h"
+#include "app/DarkWebView.h"
 #include "app/NativeWindow.h"
 #include "app/Theme.h"
 #include "daw/AppFolders.h"
@@ -107,7 +108,7 @@ MainComponent::MainComponent()
         options = options.withUserScript ("window.__LABEL_TEST_DRIVER__ = " + juce::JSON::toString (driver) + ";");
    #endif
 
-    webView = std::make_unique<juce::WebBrowserComponent> (bridge.addTo (options));
+    webView = std::make_unique<DarkWebView> (bridge.addTo (options));
     bridge.attach (*webView);
     bridge.onUiReady = [this]
     {
@@ -227,7 +228,19 @@ void MainComponent::StartupCover::paint (juce::Graphics& g)
         g.setFont (juce::FontOptions (16.0f));
         g.drawFittedText (problem, getLocalBounds().reduced (48).withSizeKeepingCentre (std::min (640, getWidth() - 96), 240),
                           juce::Justification::centredLeft, 12);
+        return;
     }
+
+    // Label's mark (ui/src/components/Mark.tsx), so a slow first start doesn't look like a dead window.
+    const auto unit = 56.0f / 144.0f;
+    const auto corner = getLocalBounds().toFloat().getCentre().translated (-62.0f * unit, -72.0f * unit);
+    const auto bar = [&] (float x, float y, float w, float h, juce::Colour colour)
+    {
+        g.setColour (colour);
+        g.fillRoundedRectangle (corner.x + x * unit, corner.y + y * unit, w * unit, h * unit, 13.0f * unit);
+    };
+    bar (0.0f, 0.0f, 42.0f, 144.0f, juce::Colour (0xfff3f0e9));
+    bar (52.0f, 102.0f, 72.0f, 42.0f, juce::Colour (0xffe8b04a));
 }
 
 } // namespace label
