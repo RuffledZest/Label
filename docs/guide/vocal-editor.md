@@ -14,7 +14,8 @@ never bundles or downloads any.
   it in the Vocal Editor. **Esc** selects nothing, then closes the editor; the expand button beside
   its close button gives the editor the whole window.
 
-The voice sings each phrase once it has been rendered, in the background. While you place or drag
+The voice sings each phrase once it has been rendered, in the background, starting with the ones
+after the playhead. While you place or drag
 a note you hear it: a DiffSinger voice sings it at a quick, lower quality, with a soft tone at the
 note's pitch until it's ready.
 

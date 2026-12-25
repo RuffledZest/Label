@@ -89,6 +89,7 @@ target_sources(LabelTests PRIVATE
     unit/RippleTests.cpp
     unit/EnglishTests.cpp
     unit/VocalTests.cpp
+    unit/RenderQueueTests.cpp
     unit/VocalTrackTests.cpp
     unit/SoundEditTests.cpp
     unit/ClipVoiceTests.cpp

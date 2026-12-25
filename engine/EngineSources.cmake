@@ -95,6 +95,7 @@ set(LABEL_ENGINE_SOURCES
     isolation/SharedMemory.cpp
     vocal/core/LiveTone.cpp
     vocal/core/PhraseSinger.cpp
+    vocal/core/RenderQueue.cpp
     vocal/core/ScoreImport.cpp
     vocal/core/VocalNotes.cpp
     vocal/core/VocalPlugin.cpp

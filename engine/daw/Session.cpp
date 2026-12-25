@@ -6936,6 +6936,9 @@ void Session::updateVocals()
     if (project == nullptr)
         return;
 
+    // Before a song that just opened asks for its phrases.
+    vocalEngine->setPlayhead (project->getEdit().getTransport().getPosition().inSeconds());
+
     for (auto* track : te::getAudioTracks (project->getEdit()))
     {
         auto* vocal = vocals::pluginOf (*track);
@@ -8068,6 +8071,9 @@ void Session::timerCallback()
         lastAutosavedChange = lastChangeTime;
         writeRecoveryIfNeeded();
     }
+
+    if (project != nullptr)
+        vocalEngine->setPlayhead (project->getEdit().getTransport().getPosition().inSeconds());
 
     if (++fileCheckTicks % 4 == 0)
         noticeFilesComingAndGoing();
