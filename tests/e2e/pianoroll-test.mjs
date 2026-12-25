@@ -109,6 +109,14 @@ const wheel = async (deltaY) => {
   await app.call("Input.dispatchMouseEvent", { type: "mouseWheel", ...pointer, deltaX: 0, deltaY, modifiers: 2 });
   await sleep(300);
 };
+// Every frame drawn meanwhile: how far the velocity bars are from under the grid.
+await app.evaluate(`(() => {
+  const gap = () => document.querySelector(".pr-velocity-inner").getBoundingClientRect().left - document.querySelector(".pr-grid").getBoundingClientRect().left;
+  const drawn = new MessageChannel(), seen = (window.__laneGaps = [gap()]);
+  drawn.port1.onmessage = () => document.querySelector(".pr-velocity-inner") && seen.push(gap());
+  const next = () => { if (!window.__laneGaps) return; drawn.port2.postMessage(0); requestAnimationFrame(next); };
+  requestAnimationFrame(next);
+})()`);
 const zoomViews = [await view()];
 for (const by of [-300, -300, 200]) {
   await wheel(by);
@@ -116,6 +124,10 @@ for (const by of [-300, -300, 200]) {
 }
 check("Ctrl+scroll in the piano roll zooms about the pointer", gridBox !== null && zoomViews[2].px > zoomViews[0].px * 1.5 && zoomViews.every((v) => Math.abs(v.beat - zoomViews[0].beat) < 0.05),
   zoomViews.map((v) => `${v.px.toFixed(0)} px: ${v.beat.toFixed(3)}`).join(", "));
+
+const gaps = JSON.parse(await app.evaluate(`(() => { const g = window.__laneGaps; window.__laneGaps = null; return JSON.stringify(g); })()`));
+const furthest = Math.max(...gaps.map((g) => Math.abs(g - gaps[0])));
+check("the velocity bars stay under their notes in every frame of a zoom", gaps.length > 20 && furthest < 1.5, `${gaps.length} frames, at most ${furthest.toFixed(1)} px off`);
 
 // Escape closes (first clears selection, then closes).
 await key("Escape", "Escape", 27);

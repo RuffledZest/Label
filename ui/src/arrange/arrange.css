@@ -134,6 +134,13 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* Not passed down to what's inside, which a zoom would otherwise restyle at every step. */
+@property --beat-px {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* Bar and beat lines, drawn by the browser instead of DOM nodes: a layer of the line colour,
    masked to the lines (time.ts gridMask: one repeating gradient per tempo, so the lines follow
    tempo changes). Clips and curves are positioned after it, so they cover it. */
@@ -145,13 +152,7 @@
   inset: 0;
   pointer-events: none;
   background-color: var(--grid-line, rgb(255 255 255 / 0.075));
-  -webkit-mask-image: var(--grid-mask);
-  -webkit-mask-size: var(--grid-mask-size);
-  -webkit-mask-position: var(--grid-mask-position);
-  -webkit-mask-repeat: no-repeat;
-  mask-image: var(--grid-mask);
-  mask-size: var(--grid-mask-size);
-  mask-position: var(--grid-mask-position);
+  /* mask-image, -size and -position: Arrange.tsx */
   mask-repeat: no-repeat;
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { send, sendDroppedFiles } from "../bridge/client";
 import type { ClipState, Command, InstrumentPreset, KnownPlugin, ProjectState } from "../bridge/protocol";
 import { Menu, type MenuItem } from "../components/Menu";
@@ -36,7 +37,7 @@ import { MarkerLane, addMarkerAtPlayhead } from "./MarkerLane";
 import { EndMarker, PastEnd } from "./SongEnd";
 import { barAt, beatAt, beatOfBar, beatSeconds, gridMask, secondsAt, snap, snapStep, type Grid } from "./time";
 import { LiveTake } from "./LiveTake";
-import { t } from "../i18n/i18n";
+import { currentLanguage, t } from "../i18n/i18n";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
 import { dropTarget, visibleTracks, type Move, type TrackRows } from "./trackOrder";
@@ -190,7 +191,9 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     let frame = 0;
     const measure = () => {
       frame = 0;
-      setView({ left: el.scrollLeft, width: el.clientWidth - HEADER_WIDTH });
+      const left = el.scrollLeft, width = el.clientWidth - HEADER_WIDTH;
+      // The scroll a zoom makes is already in `view` (zoomTo), to within the browser's rounding.
+      setView((v) => (v.width === width && Math.abs(v.left - left) < 1 ? v : { left, width }));
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);
@@ -227,41 +230,58 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Ctrl + wheel zooms around the pointer: the time under it stays under it.
+  const songSeconds = Math.max(project.length, project.end);
+  const zoomRef = useRef({ songSeconds, viewWidth: view.width, pxPerSecond });
+  zoomRef.current = { songSeconds, viewWidth: view.width, pxPerSecond };
+  /** Zooms so that `time` is at `screenX`. The view moves in the same step: left to the scroll event
+      that follows, everything would be drawn a second time. */
+  const zoomTo = (wanted: number, time: number, screenX: number) => {
+    const { songSeconds, viewWidth } = zoomRef.current;
+    const next = Math.min(MAX_PX_PER_SECOND, Math.max(MIN_PX_PER_SECOND, wanted));
+    if (next === zoomRef.current.pxPerSecond) return;
+    zoomAnchor.current = { time, screenX };
+    setPxPerSecond(next);
+    const furthest = Math.max(1, (songSeconds + 60) * next - viewWidth);
+    setView((v) => ({ ...v, left: Math.min(furthest, Math.max(0, time * next - screenX)) }));
+  };
+
+  // Ctrl + wheel zooms around the pointer: the time under it stays under it. A mouse or touchpad
+  // sends several steps per frame; they are added up and drawn once.
   useEffect(() => {
     const el = scroller.current!;
+    let frame = 0, delta = 0, clientX = 0;
+    const apply = () => {
+      const pps = zoomRef.current.pxPerSecond;
+      const screenX = clientX - el.getBoundingClientRect().left - HEADER_WIDTH;
+      const factor = Math.exp(-delta * 0.0015);
+      frame = delta = 0;
+      flushSync(() => zoomTo(pps * factor, (el.scrollLeft + screenX) / pps, screenX));
+    };
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      const screenX = e.clientX - el.getBoundingClientRect().left - HEADER_WIDTH;
-      setPxPerSecond((pps) => {
-        const next = Math.min(MAX_PX_PER_SECOND, Math.max(MIN_PX_PER_SECOND, pps * Math.exp(-e.deltaY * 0.0015)));
-        zoomAnchor.current = { time: (el.scrollLeft + screenX) / pps, screenX };
-        return next;
-      });
+      delta += e.deltaY;
+      clientX = e.clientX;
+      if (!frame) frame = requestAnimationFrame(apply);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
   // The zoom buttons and Z: in and out around the middle of the view, or the whole song.
-  const songSeconds = Math.max(project.length, project.end);
-  const zoomRef = useRef({ songSeconds, viewWidth: view.width });
-  zoomRef.current = { songSeconds, viewWidth: view.width };
   const zoom = (kind: ZoomRequest) => {
     const el = scroller.current;
     if (!el) return;
-    const { songSeconds, viewWidth } = zoomRef.current;
-    if (kind === "fit") el.scrollLeft = 0; // also when the zoom is already right
-    setPxPerSecond((pps) => {
-      if (kind === "fit") {
-        zoomAnchor.current = { time: 0, screenX: 0 };
-        return fitZoom(songSeconds, viewWidth, MIN_PX_PER_SECOND, MAX_PX_PER_SECOND);
-      }
-      const screenX = viewWidth / 2;
-      zoomAnchor.current = { time: (el.scrollLeft + screenX) / pps, screenX };
-      return Math.min(MAX_PX_PER_SECOND, Math.max(MIN_PX_PER_SECOND, kind === "in" ? pps * ZOOM_STEP : pps / ZOOM_STEP));
-    });
+    const { songSeconds, viewWidth, pxPerSecond: pps } = zoomRef.current;
+    if (kind === "fit") {
+      el.scrollLeft = 0; // also when the zoom is already right
+      return zoomTo(fitZoom(songSeconds, viewWidth, MIN_PX_PER_SECOND, MAX_PX_PER_SECOND), 0, 0);
+    }
+    const screenX = viewWidth / 2;
+    zoomTo(kind === "in" ? pps * ZOOM_STEP : pps / ZOOM_STEP, (el.scrollLeft + screenX) / pps, screenX);
   };
   useEffect(() => onZoomRequest(zoom), []);
 
@@ -584,6 +604,44 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   const master = masterOwner(project);
   const masterLanes = project.master.automation.lanes.filter((lane) => lane.shown);
   const lanesHeight = rows.total + masterLanes.length * AUTOMATION_HEIGHT;
+  // Zooming and scrolling don't change the headers (faders, meters, menus): don't draw them again.
+  const headers = useMemo(() => (
+    <div className="arrange-headers" ref={headersRef} data-reordering={reorder !== null}>
+      {tracks.map((track) => (
+        <div
+          key={track.id}
+          className="track-rows"
+          data-track={track.id}
+          data-dragging={reorder?.id === track.id || (!!reorder && track.parent === reorder.id)}
+        >
+          <TrackHeader
+            track={track}
+            inputs={project.inputs}
+            onNotice={onNotice}
+            onChangeSound={actions.browseInstruments}
+            onOpenClip={onOpenEditor}
+            current={track.id === currentTrack}
+            onChoose={onChooseTrack}
+            all={project.tracks}
+            onReorderStart={startReorder}
+          />
+          {track.automation.lanes
+            .filter((lane) => lane.shown)
+            .map((lane, i) => (
+              <AutomationHeader key={lane.key} track={track} lane={lane} busNames={busNames} first={i === 0} onNotice={onNotice} />
+            ))}
+        </div>
+      ))}
+      {reorder?.lineY != null && <div className="track-drop-line" style={{ top: reorder.lineY }} aria-hidden="true" />}
+      {masterLanes.length > 0 && (
+        <div className="track-rows master-rows">
+          {masterLanes.map((lane, i) => (
+            <AutomationHeader key={lane.key} track={master} lane={lane} busNames={busNames} first={i === 0} onNotice={onNotice} />
+          ))}
+        </div>
+      )}
+    </div>
+  ), [project, currentTrack, reorder, onNotice, onChooseTrack, onOpenEditor, actions.browseInstruments, currentLanguage()]);
 
   return (
     <div
@@ -622,9 +680,6 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
             gridTemplateRows: `${RULER_HEIGHT}px ${TEMPO_HEIGHT}px ${lanesHeight}px minmax(${TRACK_HEIGHT * 2}px, 1fr)`,
             // A beat's width at the song's first tempo (tests read it; the lines come from the mask).
             "--beat-px": `${beatSeconds(grid) * pxPerSecond}px`,
-            "--grid-mask": mask.image,
-            "--grid-mask-size": mask.size,
-            "--grid-mask-position": mask.position,
             "--track-height": `${TRACK_HEIGHT}px`,
             "--header-width": `${HEADER_WIDTH}px`,
             "--ruler-height": `${RULER_HEIGHT}px`,
@@ -634,6 +689,9 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
           } as React.CSSProperties
         }
       >
+        {/* The bar and beat lines, as a rule for the lanes alone: as variables on the grid, every step
+            of a zoom would restyle everything inside it (headers, clips, menus). */}
+        <style>{`.lane::before, .arrange-footer::before, .automation-lane::before { mask-image: ${mask.image}; mask-size: ${mask.size}; mask-position: ${mask.position}; }`}</style>
         {/* Opening + Track reads the track templates again (one may have been saved since). */}
         <div className="arrange-corner" onPointerDownCapture={() => void refreshTrackTemplates()}>
           <Menu
@@ -729,41 +787,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
           <MeterLane grid={grid} pxPerSecond={pxPerSecond} onNotice={onNotice} />
         </div>
 
-        <div className="arrange-headers" ref={headersRef} data-reordering={reorder !== null}>
-          {tracks.map((track) => (
-            <div
-              key={track.id}
-              className="track-rows"
-              data-track={track.id}
-              data-dragging={reorder?.id === track.id || (!!reorder && track.parent === reorder.id)}
-            >
-              <TrackHeader
-                track={track}
-                inputs={project.inputs}
-                onNotice={onNotice}
-                onChangeSound={actions.browseInstruments}
-                onOpenClip={onOpenEditor}
-                current={track.id === currentTrack}
-                onChoose={onChooseTrack}
-                all={project.tracks}
-                onReorderStart={startReorder}
-              />
-              {track.automation.lanes
-                .filter((lane) => lane.shown)
-                .map((lane, i) => (
-                  <AutomationHeader key={lane.key} track={track} lane={lane} busNames={busNames} first={i === 0} onNotice={onNotice} />
-                ))}
-            </div>
-          ))}
-          {reorder?.lineY != null && <div className="track-drop-line" style={{ top: reorder.lineY }} aria-hidden="true" />}
-          {masterLanes.length > 0 && (
-            <div className="track-rows master-rows">
-              {masterLanes.map((lane, i) => (
-                <AutomationHeader key={lane.key} track={master} lane={lane} busNames={busNames} first={i === 0} onNotice={onNotice} />
-              ))}
-            </div>
-          )}
-        </div>
+        {headers}
 
         <div
           className="arrange-lanes"

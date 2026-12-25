@@ -275,6 +275,25 @@
 
 /* ── Grid ────────────────────────────────────────────── */
 
+/* Only .pr-grid itself uses these. Passed down, they would restyle every note at each zoom step. */
+@property --beat {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --step {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --grid-from {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 .pr-grid {
   position: absolute;
   cursor: crosshair;
@@ -370,7 +389,7 @@
     100% var(--row),
     calc(2 * var(--beat)) 100%;
   /* On the song's beats, wherever the clip starts. */
-  background-position: var(--from) 0, var(--from) 0, 0 0, var(--from) 0;
+  background-position: var(--grid-from) 0, var(--grid-from) 0, 0 0, var(--grid-from) 0;
 }
 
 .pr-grid[data-steps] .pr-note {

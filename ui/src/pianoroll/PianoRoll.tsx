@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
 import type { CurveName, DiffSingerVoice, KnownVoice, MidiClipState, Note, ProjectState, TrackState, UtauVoice } from "../bridge/protocol";
@@ -989,6 +990,21 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   // ---- Zoom ------------------------------------------------------------------
   useEffect(() => {
     const el = scroller.current!;
+    // A mouse or touchpad sends several steps per frame; a sideways zoom adds them up and draws once.
+    let frame = 0, delta = 0, clientX = 0;
+    const apply = () => {
+      // The beat under the pointer stays under it (over the keyboard: the first one in view).
+      const screenX = Math.max(0, clientX - el.getBoundingClientRect().left - keysWidth);
+      const factor = Math.exp(-delta * 0.0015);
+      frame = delta = 0;
+      flushSync(() =>
+        setPxPerBeat((p) => {
+          const next = Math.min(400, Math.max(12, p * factor));
+          if (next !== p) zoomAnchor.current ??= { beat: (el.scrollLeft + screenX) / p, screenX };
+          return next;
+        }),
+      );
+    };
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
@@ -1002,22 +1018,25 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         });
         return;
       }
-      // The beat under the pointer stays under it (over the keyboard: the first one in view).
-      const screenX = Math.max(0, e.clientX - el.getBoundingClientRect().left - keysWidth);
-      setPxPerBeat((p) => {
-        const next = Math.min(400, Math.max(12, p * Math.exp(-e.deltaY * 0.0015)));
-        // Several wheel events can come before the view is drawn again: they all keep the first one's beat.
-        if (next !== p) zoomAnchor.current ??= { beat: (el.scrollLeft + screenX) / p, screenX };
-        return next;
-      });
+      delta += e.deltaY;
+      clientX = e.clientX;
+      if (!frame) frame = requestAnimationFrame(apply);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      cancelAnimationFrame(frame);
+    };
   }, []);
   useLayoutEffect(() => {
     const anchor = zoomAnchor.current;
     zoomAnchor.current = null;
-    if (anchor) scroller.current!.scrollLeft = Math.max(0, anchor.beat * pxPerBeat - anchor.screenX);
+    if (!anchor) return;
+    const el = scroller.current!;
+    el.scrollLeft = Math.max(0, anchor.beat * pxPerBeat - anchor.screenX);
+    // The lanes below follow the grid's scroll event, which the browser sends a frame later: tell
+    // them now, or they are drawn once with the new zoom at the old place.
+    el.dispatchEvent(new Event("scroll"));
   }, [pxPerBeat]);
 
   useLayoutEffect(() => {
@@ -1272,7 +1291,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 "--beat": `${pxPerBeat}px`,
                 // Zoomed far out, a line per step would be a grey wash.
                 "--step": `${pxPerBeat * (step * pxPerBeat >= 4 ? step : gridStep(pxPerBeat))}px`,
-                "--from": `${-firstBeat * pxPerBeat}px`,
+                "--grid-from": `${-firstBeat * pxPerBeat}px`,
               } as React.CSSProperties
             }
             onPointerDown={onGridPointerDown}
