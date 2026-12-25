@@ -13,8 +13,8 @@
     right after any change, undo and redo included.
 
     A track in a summing folder plays into the folder; its own choice counts again once it is out.
-    Buses play into the master only, so outputs can't make a loop; a loop through a sidechain key is
-    refused (sidechain::reaches follows outputs too). */
+    A bus can play into another bus (drums and percussion into one rhythm bus). A loop, of buses or
+    through a sidechain key, is refused (sidechain::reaches follows outputs too). */
 namespace label::outputs
 {
 
@@ -32,7 +32,10 @@ void set (te::AudioTrack&, te::AudioTrack* bus);
 /** Makes every track of the song play where it should. Quick when nothing changed. */
 void sync (te::Edit&);
 
-/** The tracks that play into this bus. */
+/** The buses the track's sound goes through on its way to the master, nearest first. */
+juce::Array<te::AudioTrack*> busesAfter (te::AudioTrack&);
+
+/** The tracks and buses that play straight into this bus. */
 juce::Array<te::AudioTrack*> tracksInto (te::AudioTrack& bus);
 
 /** Takes the output off every track that plays into this bus (it's being deleted): in the open

@@ -3029,8 +3029,6 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (bus != nullptr)
             if (const auto why = outputs::check (*track, *bus); why.isNotEmpty())
                 return reply (fail (why));
-        if (sends::isBus (*track))
-            return reply (fail ("Buses play into the master."));
         if ((bool) c["newBus"])
             if (auto* folder = folders::folderOf (*track); folder != nullptr && ! folders::isVca (*folder))
                 return reply (fail ("A track in a folder plays into the folder: take it out first."));

@@ -258,14 +258,14 @@ juce::Array<te::AudioTrack*> Exporter::stemTracks (te::Edit& edit)
     const auto muted = [] (te::AudioTrack& t)
     {
         auto* folder = folders::folderOf (t);
-        auto* bus = outputs::busOf (t);
-        return t.isMuted (false) || (bus != nullptr && bus->isMuted (false)) || (folder != nullptr && folder->isMuted (false));
+        const auto buses = outputs::busesAfter (t);
+        return t.isMuted (false) || std::any_of (buses.begin(), buses.end(), [] (te::AudioTrack* bus) { return bus->isMuted (false); }) || (folder != nullptr && folder->isMuted (false));
     };
 
     for (auto* t : te::getAudioTracks (edit))
         if (! muted (*t))
             for (auto* send : sends::sendsOf (*t))
-                if (auto* bus = sends::findBus (edit, send->getBusNumber()); bus != nullptr && ! (outputs::busOf (*t) == bus))
+                if (auto* bus = sends::findBus (edit, send->getBusNumber()); bus != nullptr && ! (outputs::busesAfter (*t).contains (bus)))
                     fedBuses.insert (send->getBusNumber()); // (one it plays into: the send is in its own stem)
 
     for (auto* t : te::getAudioTracks (edit))
@@ -484,23 +484,28 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
                         spec.mutedTracks.addIfNotAlreadyThere (other->itemID);
             }
 
-            else if (auto* bus = outputs::busOf (*track))
+            else if (const auto buses = outputs::busesAfter (*track); ! buses.isEmpty())
             {
-                // Into a bus: through its effects, fader and pan, without the bus's other tracks. What
-                // is sent to the bus is in the bus's own stem, so this one listens only to what
-                // drives the track's own effects.
-                spec.tracks = { bus->itemID, track->itemID };
-                spec.includeSourceTracks = false;
-                for (const auto& id : te::findStemSourceTracks (e, { track->itemID }))
-                    spec.mutedTracks.addIfNotAlreadyThere (id);
+                // Into a bus: through its effects, fader and pan (and those of the bus it plays into),
+                // without the bus's other tracks. What is sent to the bus is in the bus's own stem, so
+                // this one listens only to what drives the track's own effects.
+                for (auto* bus : buses)
+                    spec.tracks.add (bus->itemID);
+                if (! sends::isBus (*track))
+                {
+                    spec.includeSourceTracks = false;
+                    for (const auto& id : te::findStemSourceTracks (e, { track->itemID }))
+                        spec.mutedTracks.addIfNotAlreadyThere (id);
+                }
             }
-            else if (sends::isBus (*track))
+
+            if (sends::isBus (*track) && folders::folderOf (*track) == nullptr)
             {
                 // What is sent to it, unheard. The tracks that play into it have stems of their own, any
                 // send of theirs to it included.
                 spec.includeSourceTracks = false;
                 for (const auto& id : te::findStemSourceTracks (e, { track->itemID }))
-                    if (auto* source = dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, id)); source == nullptr || ! (outputs::busOf (*source) == track))
+                    if (auto* source = dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, id)); source == nullptr || ! (outputs::busesAfter (*source).contains (track)))
                         spec.mutedTracks.addIfNotAlreadyThere (id);
             }
 

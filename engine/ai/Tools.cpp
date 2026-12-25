@@ -178,6 +178,8 @@ namespace
               arguments ({ { "track_id", text (trackId) }, { "bus_id", text ("An existing bus track's id (optional).") },
                            { "db", number ("The send level in dB, default -6.") } },
                          { "track_id" }) },
+            { "set_output", "Makes a track or bus play into a bus instead of the master, so several tracks can share the bus's effects and fader. Leave bus_id out for a new bus, or give \"master\" to go back. Returns the bus's id.",
+              arguments ({ { "track_id", text (trackId) }, { "bus_id", text ("An existing bus track's id, or \"master\" (optional).") } }, { "track_id" }) },
             { "edit_notes",
               "Changes some notes of a clip without resending the rest: add new notes, change notes by their index (from get_notes: only the fields you give change; everything else about the note, its lyric and how it's sung included, stays), remove notes by index. Indexes are the clip's order before this call: read the clip again before another edit.",
               arguments ({ { "clip_id", text (clipId) },
@@ -414,6 +416,9 @@ namespace
                                        { "volume_db", round3 ((double) t["volumeDb"]) }, { "pan", round3 ((double) t["pan"]) },
                                        { "mute", t["mute"] }, { "solo", t["solo"] }, { "colour", t["colour"] },
                                        { "plugins", summarisePlugins (t["plugins"]) }, { "sends", sends }, { "clips", clips } });
+
+                if (t.hasProperty ("outputId"))
+                    track.getDynamicObject()->setProperty ("plays_into", t["outputId"]); // else the master, or its folder
 
                 if (const auto& vocal = t["vocal"]; vocal.isObject())
                 {
@@ -1130,6 +1135,23 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         const auto effect = findEffect (state(), needText (args, "effect_id"));
         call (object ({ { "type", "plugin.remove" }, { "id", effect["id"] } }));
         return ok();
+    }
+
+    if (tool == "set_output")
+    {
+        const auto song = state();
+        auto command = object ({ { "type", "track.setOutput" }, { "id", findTrack (song, needText (args, "track_id"))["id"] } });
+        const auto bus = args["bus_id"].toString();
+
+        if (bus.isEmpty())
+            command.getDynamicObject()->setProperty ("newBus", true);
+        else if (bus != "master")
+            command.getDynamicObject()->setProperty ("busId", findTrack (song, bus)["id"]);
+
+        const auto reply = call (command);
+        if (bus.isEmpty())
+            madeIds.add (reply["busId"].toString());
+        return bus == "master" ? ok() : ok ({ { "bus_id", reply["busId"] } });
     }
 
     if (tool == "add_send")
