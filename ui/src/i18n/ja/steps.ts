@@ -2,7 +2,7 @@
 // see engineText.ts. tests/ui/engineText.test.ts checks that every one in engine/daw is here.
 export const steps: Readonly<Record<string, string>> = {
   // Tracks, folders, buses and sends
-  "Add Track": "トラックを追加", "Add Instrument Track": "音源トラックを追加", "Add Vocal Track": "ボーカルトラックを追加", "Add Bus": "バスを追加", "Add Send": "センドを追加", "Remove Send": "センドを取り除く",
+  "Add Track": "トラックを追加", "Add Instrument Track": "音源トラックを追加", "Add Vocal Track": "ボーカルトラックを追加", "Add Bus": "バスを追加", "Add Send": "センドを追加", "Change Track Output": "トラックの出力先を変更", "Remove Send": "センドを取り除く",
   "Delete Track": "トラックを削除", "Duplicate Track": "トラックを複製", "Move Track": "トラックを移動", "Rename Track": "トラックの名前を変更", "Change Track Colour": "トラックの色を変更",
   "Add Folder": "フォルダーを追加", "Delete Folder": "フォルダーを削除", "Unpack Folder": "フォルダーを解除", "Move Folder": "フォルダーを移動", "Rename Folder": "フォルダーの名前を変更", "Change Folder Colour": "フォルダーの色を変更",
   "Make Folder a VCA": "フォルダーをVCAにする", "Make Folder Sum Its Tracks": "フォルダーで音をまとめる", "Change Volume": "音量を変更", "Change Pan": "パンを変更", "Mute": "ミュート", "Solo": "ソロ",

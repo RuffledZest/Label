@@ -316,6 +316,8 @@ export type Command =
   // Sends (post-fader) from a track to a bus
   /** To an existing bus (busId), or to a new one (newBus, optionally starting with a built-in effect). */
   | { type: "send.add"; trackId: Id; busId?: Id; newBus?: boolean; effect?: string; db?: number }
+  /** The bus the track plays into instead of the master ("" or none: the master again); newBus makes one. */
+  | { type: "track.setOutput"; id: Id; busId?: Id | ""; newBus?: boolean }
   | { type: "send.setLevel"; id: Id; db: number; gesture?: Gesture }
   /** A send taps before the fader (true) or after it (false, the default). One undo step. */
   | { type: "send.setPre"; id: Id; on: boolean }
@@ -938,6 +940,9 @@ export type TrackState = {
   plugins: PluginState[];
   /** Sends to buses, post-fader unless `pre` (always empty on a bus). */
   sends: SendState[];
+  /** The bus it plays into (that bus's fader, effects, mute and solo act on it); absent: the
+      master, or the summing folder it's in. */
+  outputId?: Id;
   name: string;
   colour: string;
   mute: boolean;
@@ -1277,6 +1282,7 @@ export type Replies = {
   "transport.record": { recording: boolean };
   "track.add": { id: Id };
   "send.add": { id: Id; busId: Id };
+  "track.setOutput": { busId?: Id | null };
   "plugin.add": { id: Id };
   "plugin.move": { id: Id };
   /** builtIn: the ones that come with Label for its own effects, by their English names. */

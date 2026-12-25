@@ -116,6 +116,17 @@ instruments and effects use the most, and the latency each adds; click one to se
 freeze that track (below), or choose a larger buffer size with **Audio Settings…** there. A plugin in its own process works
 beside Label, so the rows can add up to more than the percentage in the status bar.
 
+## Mix several tracks as one
+
+At the bottom of each strip in the mixer, below its sends, an arrow says where the track plays: **Master**
+at first. Click it and choose a bus, or **New Bus**. Do the same for the other tracks of the group (all
+the drums, all the harmonies), and put a Compressor on the bus: it hears them together, and the
+bus's fader, pan, mute and solo act on all of them.
+
+- A send gives a bus a copy, for a shared reverb. An output moves the whole track there.
+- A track in a folder plays into the folder. One in a VCA folder can still choose a bus.
+- Exported as stems, each of these tracks goes through its bus's effects on its own.
+
 ## Open the song in another program
 
 **File → Export DAWproject…** saves the song as a .dawproject file, which Bitwig Studio, Cubase and

@@ -1,5 +1,6 @@
 #include "daw/Sidechain.h"
 
+#include "daw/Outputs.h"
 #include "daw/Sends.h"
 #include "dsp/Compressor.h"
 #include "dsp/Dynamics.h"
@@ -11,7 +12,7 @@ namespace
 {
     te::AudioTrack* ownerOf (te::Plugin& plugin) { return dynamic_cast<te::AudioTrack*> (plugin.getOwnerTrack()); }
 
-    /** Where a track's sound goes besides the master: the buses it sends to, and the tracks
+    /** Where a track's sound goes besides the master: the buses it sends to or plays into, and the tracks
         whose effects it keys. */
     juce::Array<te::AudioTrack*> next (te::AudioTrack& track, const te::Plugin* ignoring)
     {
@@ -20,6 +21,11 @@ namespace
         for (auto* send : sends::sendsOf (track))
             if (auto* bus = sends::findBus (track.edit, send->getBusNumber()))
                 to.addIfNotAlreadyThere (bus);
+
+        // The bus it is set to play into counts in a folder too, where it plays into the folder: a key
+        // allowed there would make a loop once the track is taken out.
+        if (auto* bus = sends::findBus (track.edit, outputs::savedBusOf (track)); bus != nullptr && bus != &track)
+            to.addIfNotAlreadyThere (bus);
 
         for (auto* other : te::getAudioTracks (track.edit))
             for (auto* p : other->pluginList)

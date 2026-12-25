@@ -7,6 +7,7 @@
 #include "daw/Folders.h"
 #include "daw/Instruments.h"
 #include "daw/Markers.h"
+#include "daw/Outputs.h"
 #include "daw/PlainAudio.h"
 #include "daw/Sends.h"
 #include "daw/Tempo.h"
@@ -586,6 +587,19 @@ namespace
         std::map<juce::String, te::AudioTrack*> buses;      ///< by the file's channel
         struct SendFound { te::AudioTrack* from; const juce::XmlElement* xml; };
         std::vector<SendFound> sendsFound;
+        std::vector<std::pair<te::AudioTrack*, juce::String>> outputsFound;     ///< tracks, and the channel they play into
+
+        void placeOutputs()
+        {
+            for (const auto& [track, channel] : outputsFound)
+            {
+                const auto to = buses.find (channel);
+                if (to != buses.end() && outputs::check (*track, *to->second).isEmpty())
+                    outputs::set (*track, to->second);
+                else
+                    leave ("routing");
+            }
+        }
 
         te::AudioTrack* newTrack (te::FolderTrack* in, te::Track*& before, const juce::String& name, const char* kind, std::optional<juce::Colour> colour)
         {
@@ -623,12 +637,14 @@ namespace
                 }
                 if (auto* devices = c.getChildByName ("Devices"); devices != nullptr && devices->getNumChildElements() > 0)
                     leave ("plugins");
-                if (const auto to = c.getStringAttribute ("destination"); to.isNotEmpty() && destination.isNotEmpty() && to != destination)
-                    leave ("routing");
+                const auto to = c.getStringAttribute ("destination");
+                const auto elsewhere = to.isNotEmpty() && destination.isNotEmpty() && to != destination;
 
                 const auto name = xml->getStringAttribute ("name").trim();
                 if (isFolder)
                 {
+                    if (elsewhere)
+                        leave ("routing");
                     const auto next = project.nextTrackColour();
                     const auto where = in != nullptr ? te::TrackInsertPoint (in, before) : te::TrackInsertPoint::getEndOfTracks (edit);
                     auto* folder = folders::create (edit, name.isNotEmpty() ? name : folders::nextName (edit), colourIn (*xml).value_or (next), where);
@@ -661,8 +677,16 @@ namespace
                         hasDrums = hasDrums || n.channel == 9;
                 }
 
+                const auto playInto = [&] (te::AudioTrack& track)
+                {
+                    if (elsewhere)
+                        outputsFound.push_back ({ &track, to });
+                };
+
                 if (role == "effect" && ! hasNotes && ! hasAudio)
                 {
+                    if (elsewhere)
+                        leave ("routing");
                     const auto number = sends::nextFreeBus (edit);
                     if (number < 0)
                         leave ("buses");
@@ -692,6 +716,7 @@ namespace
                             instruments::appendUserPlugin (*track, plugin);
                         leave ("instruments");
                         takeChannel (c, *track);
+                        playInto (*track);
                         for (const auto& clip : clips)
                             if (clip.content.hasNotes)
                                 placeNotes (*track, clip);
@@ -700,6 +725,7 @@ namespace
                     if (auto* track = newTrack (in, before, name.isNotEmpty() ? name : juce::String ("Audio"), "audio", colourIn (*xml)))
                     {
                         takeChannel (c, *track);
+                        playInto (*track);
                         for (const auto& clip : clips)
                             for (const auto& piece : clip.content.audio)
                                 placeAudio (*track, piece, clip.on);
@@ -1016,6 +1042,7 @@ namespace
             });
             placeTracks (*structure, nullptr, master, 0);
             placeSends();
+            placeOutputs();
             for (const auto& [xml, pass] : curves)
                 placeCurve (*xml, pass);
             if (wasEmpty && ! markersFound.empty())
@@ -1038,7 +1065,7 @@ namespace
             add ("instruments", "Tracks with notes play a built-in instrument for now: choose their sounds again.");
             add ("plugins", "Plugins and their settings didn't come along: add the effects again.");
             add ("automation", "Only volume, pan and send automation came along.");
-            add ("routing", "Tracks that played into another track now play into their folder or the master.");
+            add ("routing", "Some tracks played into a track that isn't a bus here: they play into their folder or the master.");
             add ("sends", "Sends to anything but an effect track were left out.");
             add ("buses", "The song can't hold that many buses: some effect tracks came in as audio tracks.");
             add ("folderClips", "Clips on a folder itself were left out.");

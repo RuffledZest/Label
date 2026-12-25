@@ -8,6 +8,7 @@
 #include "daw/Folders.h"
 #include "daw/Instruments.h"
 #include "daw/Markers.h"
+#include "daw/Outputs.h"
 #include "daw/PitchEdits.h"
 #include "daw/Sends.h"
 #include "daw/StoredZip.h"
@@ -410,6 +411,8 @@ namespace
                 xml->setAttribute ("color", colourOf (track.getColour()));
 
             auto* channel = newChannel (*xml, idOf ("channel", track), bus ? "effect" : "regular", destination);
+            if (auto* into = outputs::busOf (track))
+                channel->setAttribute ("destination", idOf ("channel", *into));
             if (track.isSolo (false))
                 channel->setAttribute ("solo", "true");
 

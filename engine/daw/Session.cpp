@@ -7,6 +7,7 @@
 #include "daw/Instruments.h"
 #include "daw/BuiltInPresets.h"
 #include "daw/Presets.h"
+#include "daw/Outputs.h"
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
 #include "daw/Slices.h"
@@ -3015,6 +3016,32 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "id", send->itemID.toString() }, { "busId", idOf (*bus) } }));
     }
 
+    // Where the track plays: a bus (a new one with newBus), or the master again without one.
+    if (type == "track.setOutput")
+    {
+        auto* track = findTrack (c["id"]);
+        if (track == nullptr)
+            return reply (fail ("That track no longer exists."));
+
+        auto* bus = c["busId"].toString().isNotEmpty() ? findTrack (c["busId"]) : nullptr;
+        if (c["busId"].toString().isNotEmpty() && (bus == nullptr || ! sends::isBus (*bus)))
+            return reply (fail ("That bus no longer exists."));
+        if (bus != nullptr)
+            if (const auto why = outputs::check (*track, *bus); why.isNotEmpty())
+                return reply (fail (why));
+        if (sends::isBus (*track))
+            return reply (fail ("Buses play into the master."));
+        if ((bool) c["newBus"])
+            if (auto* folder = folders::folderOf (*track); folder != nullptr && ! folders::isVca (*folder))
+                return reply (fail ("A track in a folder plays into the folder: take it out first."));
+
+        beginEdit ("Change Track Output");
+        if ((bool) c["newBus"] && (bus = addBus ({})) == nullptr)
+            return reply (fail ("Label supports up to " + juce::String (sends::maxBuses) + " buses."));
+        outputs::set (*track, bus);
+        return reply (ok ({ { "busId", bus != nullptr ? juce::var (idOf (*bus)) : juce::var() } }));
+    }
+
     if (type == "send.setLevel" || type == "send.remove" || type == "send.setPre")
     {
         auto* send = dynamic_cast<te::AuxSendPlugin*> (findPlugin (c["id"]));
@@ -3962,7 +3989,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             // A deleted bus takes the sends feeding it along, and a deleted track the keys it
             // drives (one undo step brings them all back).
             if (const auto bus = sends::busNumberOf (*track); bus >= 0)
+            {
                 sends::removeSendsTo (edit, bus);
+                outputs::forgetBus (edit, bus); // its tracks play into the master again
+            }
 
             sidechain::forgetSource (*track);
             edit.deleteTrack (track);
@@ -7419,6 +7449,10 @@ juce::var Session::describeTrack (te::Track& listed)
                           { "invert", channel::isInverted (*track) },
                           { "clips", clips } });
 
+    // The bus it plays into; absent for the master (or its folder).
+    if (auto* bus = outputs::busOf (*track))
+        description.getDynamicObject()->setProperty ("outputId", idOf (*bus));
+
     // Frozen (daw/Freeze): its sound is locked; "freezing" while its freeze renders.
     if (freeze::isFrozen (*track))
         description.getDynamicObject()->setProperty ("frozen", true);
@@ -7842,6 +7876,7 @@ void Session::handleAsyncUpdate()
 
     // Only the tracks the edit's tree changed in are described again (the rest go as last sent),
     // unless something else asked for this refresh (takeRefreshScope).
+    outputs::sync (project->getEdit()); // tracks moved, a bus deleted, an undo
     const auto keep = takeRefreshScope();
     auto state = snapshot (dirtyForRefresh(), keep ? &*keep : nullptr);
     if (const auto* list = state["tracks"].getArray())
