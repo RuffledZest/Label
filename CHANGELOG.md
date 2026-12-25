@@ -123,6 +123,8 @@
 - **Slice a loop onto drum pads**: right-click an audio clip → Slice to Drum Pads. Each hit gets a
   pad on a new drum track, with a clip that plays them as the loop did: rearrange the beat, play
   the hits yourself, or change the tempo without stretching them.
+- **Hum a tune, get the notes**: right-click a recording → Melody to Instrument Track, or Melody to Vocal
+  Track for a voice to sing it. Label writes the melody it hears on a new track.
 - **Choose the part of a file a drum pad plays**: its waveform is on the kit's card (D), with a handle
   at either end to drag. Handy after slicing a loop.
 - **How long each sound is**, in the browser, in place of its size (which is in its tooltip).

@@ -164,6 +164,10 @@ private:
     void findTransients (const juce::File&, std::function<void (const std::vector<double>*)> done);
     /** An audio clip's hits onto the pads of a new drum track (daw/Slices). */
     void sliceToPads (te::WaveAudioClip&, Reply);
+    /** The tune in an audio clip as notes on a new instrument or vocal track (daw/Melody). */
+    void melodyToTrack (te::WaveAudioClip&, bool vocal, Reply);
+    /** A new vocal track with the voice used last, or null. Part of the open undo step. */
+    te::AudioTrack* newVocalTrack (te::TrackInsertPoint);
     juce::ThreadPool transientThread { juce::ThreadPoolOptions().withThreadName ("Label hits").withNumberOfThreads (1) };
     std::map<juce::String, std::vector<double>> foundTransients;
     std::map<juce::String, std::vector<std::function<void (const std::vector<double>*)>>> findingTransients;

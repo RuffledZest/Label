@@ -192,6 +192,21 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
           );
         }),
     },
+    ...([false, true] as const).map((vocal) => ({
+      label: vocal ? t("Melody to Vocal Track") : t("Melody to Instrument Track"),
+      disabled: clip.missing,
+      onSelect: () => {
+        onNotice?.(t("Listening for the melody in {name}…", { name: clip.name }));
+        void send({ type: "clip.toNotes", id: clip.id, vocal }).then((r) => {
+          if (!r.ok) return report(r);
+          onNotice?.(
+            r.notes === 1
+              ? t("1 note from {name} is on a new track. The clip is muted.", { name: clip.name })
+              : t("{count} notes from {name} are on a new track. The clip is muted.", { name: clip.name, count: r.notes }),
+          );
+        });
+      },
+    })),
     { label: t("Reset Gain to 0 dB"), disabled: clip.gainDb === 0, onSelect: () => void setGain(0) },
     {
       label: t("Remove Fades"),

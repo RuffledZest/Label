@@ -442,6 +442,8 @@ export type Command =
   /** Each hit onto a pad of a new drum track, with a MIDI clip that plays them as the clip did
    *  (the clip is muted). One undo step; the reply waits for the hits to be found. */
   | { type: "clip.slice"; id: Id }
+  /** The tune in an audio clip as notes on a new instrument track (or a vocal one); mutes the clip. */
+  | { type: "clip.toNotes"; id: Id; vocal?: boolean }
   /** The pitch and notes in the clip's file (found in the background; the reply waits for them). */
   | { type: "clip.pitch"; id: Id }
   /** All of the clip's pitch edits ([start, end, semitones] in seconds of its recording; [] removes
@@ -1217,6 +1219,7 @@ export type Replies = {
   /** Seconds in the clip's file, in order. */
   "clip.transients": { times: number[] };
   /** The new MIDI clip and its track; with more `hits` than pads, `slices` holds the loudest. */
+  "clip.toNotes": { id: Id; trackId: Id; notes: number };
   "clip.slice": { id: Id; trackId: Id; slices: number; hits: number };
   /** `hz`: the pitch every `framePeriod` seconds of the clip's file (0 where not voiced). Notes:
    *  seconds in the file; `pitch` as a MIDI note number with a fraction (69 = A 440 Hz). */

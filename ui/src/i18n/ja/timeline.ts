@@ -24,6 +24,11 @@ export const timeline: Readonly<Record<string, string>> = {
   "Normalized {name}: gain {gain} (its peak was {peak} dB).": "{name}をノーマライズしました: ゲイン {gain} (元のピーク {peak} dB)。",
   "Reverse": "逆再生",
   "Slice to Drum Pads": "ドラムパッドにスライス",
+  "Melody to Instrument Track": "メロディを音源トラックに変換",
+  "Melody to Vocal Track": "メロディをボーカルトラックに変換",
+  "Listening for the melody in {name}…": "{name}のメロディを聴き取っています…",
+  "1 note from {name} is on a new track. The clip is muted.": "{name}のノート1個を新しいトラックに置きました。クリップはミュートされています。",
+  "{count} notes from {name} are on a new track. The clip is muted.": "{name}のノート{count}個を新しいトラックに置きました。クリップはミュートされています。",
   "{name} is on {count} drum pads of a new track. The clip is muted.": "{name}を新しいトラックの{count}個のドラムパッドに分けました。クリップはミュートされています。",
   "{name} is on {count} drum pads of a new track, cut at the loudest of its {hits} hits. The clip is muted.":
     "{name}を新しいトラックの{count}個のドラムパッドに分けました ({hits}個のヒットのうち大きいもので分割)。クリップはミュートされています。",

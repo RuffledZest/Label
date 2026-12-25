@@ -140,6 +140,18 @@ them over a keyboard, below the arrangement, as the Vocal Editor shows a vocal c
   own character (its vowels aren't moved with the pitch).
 - **−** and **+** zoom; the view opens with the whole clip in it. **Esc** closes it.
 
+## Turn a melody into notes
+
+Hum, sing or whistle an idea into an audio track, then right-click the clip → **Melody to Instrument
+Track**. Label listens for the notes and writes them on a new track below, for a synth to play.
+**Melody to Vocal Track** does the same for a voice: every note starts as "a", so add your lyrics.
+
+- It hears one note at a time: a voice, a flute, a bass line. Chords and drums don't work.
+- The notes keep your timing. **Quantize** in the piano roll moves them onto the grid.
+- Humming a little sharp or flat throughout is fine: Label goes by how the notes sit to each other.
+- The clip's trim, repeats, speed, pitch and pitch edits all count. It's muted, not removed, and one
+  undo takes everything back.
+
 ## Opening songs in older versions
 
 Songs with clips that follow the tempo, stretched or pitched clips, warp markers or pitch
