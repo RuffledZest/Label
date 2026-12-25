@@ -136,6 +136,7 @@ const map = [
   [/diffsinger|engine\/vocal\/onnx/i, ["diffsinger-voice-test"]],
   [/engine\/ai|ui\/src\/assistant/, aiSuites],
   [/engine\/mcp/, ["mcp-test"]],
+  [/engine\/app\/(Main|MainComponent|DarkWebView|NativeWindow)\./, ["close-flash-test", "ui-test"]],
   [/engine\/daw\/(Project|ProjectFormat|Recovery|PeakCache)/, ["m3-song-test", "song-import-test", "crash-test", "dirty-test"]],
   [/engine\/(vocal\/core\/ScoreImport|daw\/(MidiExport|DawProject|StoredZip))/, ["song-import-test"]],
   // The session leans on everything: the smoke suites (below), and "Edited" in a big song.

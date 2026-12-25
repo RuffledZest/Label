@@ -47,6 +47,7 @@ Other suites (`song-end-test`, `edit-test`, `selection-test`, `vocal-test`, `pia
 Window-level checks (PowerShell, screen sampling):
 
 - `flash.ps1 -Exe <Label.exe>`: no white frames while launching.
-- `close.ps1 -Exe <Label.exe>`: no white frames while closing.
+- `close.ps1 -Exe <Label.exe> -How close|kill`: films the whole window over a black backdrop as it closes, or is
+  ended by force, and prints how white it got. `close-flash-test.mjs` runs both.
 
 `makewav.mjs` generates the test audio, so no audio files are committed. Everything temporary goes in `tests/e2e/.work/` (ignored by git).

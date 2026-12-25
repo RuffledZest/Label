@@ -1,6 +1,6 @@
 #include "plugin/LabelVocalEditor.h"
 #include "plugin/LabelVocalProcessor.h"
-#include "app/Theme.h"
+#include "app/DarkWebView.h"
 #include "daw/AppFolders.h"
 #include <cstdlib>
 
@@ -66,7 +66,7 @@ LabelVocalEditor::LabelVocalEditor (LabelVocalProcessor& p)
         return;
     }
 
-    webView = std::make_unique<juce::WebBrowserComponent> (options);
+    webView = std::make_unique<DarkWebView> (options);
     bridge.attach (*webView);
     bridge.onUiReady = [this] { reveal(); };
     addChildComponent (*webView); // hidden until the UI has drawn (no white flash); JUCE still loads it

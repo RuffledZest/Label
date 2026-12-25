@@ -143,7 +143,7 @@ const shared = [
   "ai-evals-test.mjs",
   "asio-test.mjs",
 ];
-const ownApp = ["crash-test.mjs", "dialog-test.mjs", "dirty-test.mjs", "settings-test.mjs", "ui-size-test.mjs", "i18n-test.mjs", "record-test.mjs", "takes-test.mjs"]
+const ownApp = ["close-flash-test.mjs", "crash-test.mjs", "dialog-test.mjs", "dirty-test.mjs", "settings-test.mjs", "ui-size-test.mjs", "i18n-test.mjs", "record-test.mjs", "takes-test.mjs"]
   .map((s) => [s, exe]);
 if (only) {
   const all = [...shared, ...ownApp].map((s) => (Array.isArray(s) ? s[0] : s));
