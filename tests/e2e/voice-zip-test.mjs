@@ -46,6 +46,18 @@ fs.rmSync(folder, { recursive: true, force: true });
 fs.mkdirSync(folder, { recursive: true });
 const files = fs.readdirSync(voice, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
   .map((f) => path.join(f.parentPath, f.name)).map((f) => ["歌声/" + path.relative(voice, f).replaceAll("\\", "/"), fs.readFileSync(f)]);
+// Its picture: a 32 x 32 PNG, two colours, named in character.txt.
+const chunk = (type, data) => {
+  const body = Buffer.concat([Buffer.from(type), data]), size = Buffer.alloc(4), crc = Buffer.alloc(4);
+  size.writeUInt32BE(data.length); crc.writeUInt32BE(zlib.crc32(body));
+  return Buffer.concat([size, body, crc]);
+};
+const rows = Buffer.concat(Array.from({ length: 32 }, (_, y) => Buffer.from([0, ...Array.from({ length: 32 }, (_, x) => ((x - 16) ** 2 + (y - 14) ** 2 < 90 ? [255, 224, 200] : [214, 84, 120])).flat()])));
+const icon = Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", Buffer.from([0, 0, 0, 32, 0, 0, 0, 32, 8, 2, 0, 0, 0])), chunk("IDAT", zlib.deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+const about = files.find(([name]) => name.endsWith("/character.txt"));
+if (about) about[1] = Buffer.concat([about[1], Buffer.from("\r\nimage=icon.png\r\n")]);
+else files.push(["歌声/character.txt", Buffer.from("name=Label Test Voice\r\nimage=icon.png\r\n")]);
+files.push(["歌声/icon.png", icon]);
 const zip = path.join(folder, "Voice.zip"), voices = path.join(folder, "Voices");
 fs.writeFileSync(zip, zipOf(files));
 
@@ -55,6 +67,9 @@ const r = await app.send({ type: "vocal.setVoice", trackId: id, path: zip, folde
 check("the voice is installed and chosen", r.ok && r.name === "Label Test Voice" && r.installed === path.join(voices, "歌声"), JSON.stringify(r));
 const there = fs.existsSync(path.join(voices, "歌声")) ? fs.readdirSync(path.join(voices, "歌声"), { recursive: true }).length : 0;
 check("with every file under its own name", files.every(([name]) => fs.existsSync(path.join(voices, name))), `${there} files`);
+
+const shown = (where) => app.evaluate(`document.querySelector('${where} img.voice-picture')?.naturalWidth ?? 0`);
+check("its picture is beside its name on the track", await waitFor(async () => (await shown(".track-voice-name")) === 32, 5000), `${await shown(".track-voice-name")}`);
 
 const clip = await app.send({ type: "clip.addMidi", trackId: id, start: 0, length: 2 });
 await app.send({ type: "clip.setNotes", id: clip.id, action: "Notes", notes: [{ pitch: 60, start: 0, length: 2, velocity: 100, lyric: "か" }] });
@@ -86,6 +101,8 @@ for (const type of ["mousePressed", "mouseReleased"]) await app.call("Input.disp
 const items = () => app.evaluate(`[...document.querySelectorAll('.menu-list .menu-label')].map((x) => x.textContent).join('|')`);
 await waitFor(async () => (await items()).length > 0, 5000);
 check("the track's voice list offers it", /Choose voice folder…\|Install voice from ZIP…/.test(await items()), await items());
+const pictures = JSON.parse(await app.evaluate(`JSON.stringify([...document.querySelectorAll('.menu-list [role=menuitemradio]')].map((x) => x.querySelector('.voice-picture')?.tagName ?? null))`));
+check("and in the list, where a voice without one has its first letter", pictures.length > 0 && pictures.includes("IMG") && !pictures.includes(null), pictures.join(","));
 await shot(app, "voice-list");
 await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
 await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });

@@ -47,6 +47,7 @@
 #include "daw/AppFolders.h"
 #include "vocal/core/VocalPlugin.h"
 #include "vocal/core/VocalScore.h"
+#include "vocal/core/VoicePicture.h"
 #include "vocal/core/VoiceTerms.h"
 #include "vocal/core/ScoreImport.h"
 #include "daw/MidiInput.h"
@@ -2341,6 +2342,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // A voice's own readme, terms, licence and credits files, and its vocoder's
     // (vocal/core/VoiceTerms.h). "read" says the user has seen this version of them on this PC.
+    if (type == "voice.picture")
+    {
+        const auto path = c["path"].toString();
+        const auto url = juce::File::isAbsolutePath (path) ? vocal::voicePictureUrl (juce::File (path)) : juce::String();
+        return reply (ok ({ { "picture", url.isNotEmpty() ? juce::var (url) : juce::var() } }));
+    }
+
     if (type == "voice.terms")
     {
         const auto path = c["path"].toString();

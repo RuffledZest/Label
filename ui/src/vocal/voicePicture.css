@@ -1,0 +1,44 @@
+/* A voice's own picture beside its name (VoicePicture.tsx). */
+.voice-picture {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  outline: 1px solid rgb(255 255 255 / 0.1);
+  outline-offset: -1px;
+  object-fit: cover;
+}
+
+.menu-item .voice-picture {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+}
+
+/* No picture: the name's first letter (drawn here, so it isn't part of the name's text). */
+span.voice-picture::before {
+  content: attr(data-letter);
+}
+
+span.voice-picture {
+  display: inline-grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* The voice's button in a track's header: the picture, then the name cut short with "…". */
+.track-voice-name:has(.voice-picture) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.track-voice-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
