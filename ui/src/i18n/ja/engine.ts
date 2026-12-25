@@ -48,7 +48,7 @@ export const engine: Readonly<Record<string, string>> = {
   "Another file is still being written. Try again once it's done.": "ほかのファイルを書き込み中です。終わってからもう一度お試しください。",
   "{file} has no Label song in it.": "{file}にLabelの曲は入っていません。",
   "{file} can't be unpacked. It may be damaged: get it again.": "{file}を展開できません。壊れている可能性があります。もう一度入手してください。",
-  "{name} is installed in {folder}.": "{name}を{folder}にインストールしました。",
+  "{name} was installed in {folder}.": "{name}を{folder}にインストールしました。",
   "There isn't room for it in {folder}.": "{folder}に十分な空き容量がありません。",
   "{file} has no voice in it: a UTAU voicebank has an oto.ini, a DiffSinger voice a dsconfig.yaml.": "{file}に歌声が入っていません。UTAU音源にはoto.ini、DiffSingerの歌声にはdsconfig.yamlがあります。",
   "{file} has a password. Unpack it yourself, then choose the voice's folder.": "{file}にはパスワードがかかっています。自分で展開してから、歌声のフォルダーを選んでください。",
