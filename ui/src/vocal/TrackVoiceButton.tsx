@@ -5,6 +5,7 @@ import { MenuList } from "../components/Menu";
 import { t } from "../i18n/i18n";
 import { loadKnownVoices } from "./knownVoices";
 import { requestVoiceTerms } from "./terms";
+import { VoicePicture } from "./VoicePicture";
 import { knownChoices, voiceNotice, type Voice } from "./voices";
 
 /** A vocal track's voice: a press lists the voices used before, the last one first, and the ways to
@@ -41,7 +42,7 @@ export function TrackVoiceButton({ trackId, voice, className, title, onNotice, c
         <MenuList
           label={t("Voice")}
           items={[
-            ...knownChoices(voices, voice?.path).map((c) => ({ label: c.label, checked: c.checked, onSelect: () => void (c.checked || choose({ path: c.voice.path })) })),
+            ...knownChoices(voices, voice?.path).map((c) => ({ label: c.label, checked: c.checked, picture: <VoicePicture path={c.voice.path} letter={c.voice.name} />, onSelect: () => void (c.checked || choose({ path: c.voice.path })) })),
             ...(voices.length ? [{ separator: true as const }] : []),
             { label: t("Choose voice folder…"), onSelect: () => void choose() },
             { label: t("Install voice from ZIP…"), onSelect: () => void choose({ zip: true }) },

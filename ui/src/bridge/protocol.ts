@@ -96,6 +96,8 @@ export type Command =
   | { type: "app.saveText"; text: string; name: string; path?: string }
   /** A voice's readme, terms, licence and credits files, and its vocoder's (brief: names only). */
   | { type: "voice.terms"; path: string; brief?: boolean }
+  /** A voice's own picture, as a data: URL. */
+  | { type: "voice.picture"; path: string }
   /** The user has read this version of a voice's terms (kept in Label's settings). */
   | { type: "voice.markTermsRead"; path: string }
   /** Credits for every voice the song sings with. */
@@ -1214,6 +1216,7 @@ export type Replies = {
   "keys.get": { bindings: Record<string, string[]> };
   "template.save": { id: string };
   "voice.terms": VoiceTerms;
+  "voice.picture": { picture: string | null };
   "midi.devices": MidiDevices;
   "midi.setDeviceEnabled": MidiDevices;
   "project.exportMidi": { path?: string; cancelled?: boolean };

@@ -3,6 +3,7 @@ import { t } from "../i18n/i18n";
 import type { KnownVoice, MidiClipState } from "../bridge/protocol";
 import { Menu, type MenuItem } from "../components/Menu";
 import { requestVoiceTerms } from "./terms";
+import { VoicePicture } from "./VoicePicture";
 import { knownChoices, voiceNotice, voiceChoices, type Voice } from "./voices";
 
 type Props = {
@@ -31,9 +32,9 @@ export function clipVoiceItems({ clip, trackVoice, voices, known, onNotice }: Pr
   const before = knownChoices(known, clip.voice?.path, [...(trackVoice ? [trackVoice.path] : []), ...voices.map((v) => v.path)]);
   const items: MenuItem[] = [
     { label: choices.trackVoice.label, checked: choices.trackVoice.checked, onSelect: () => choose({ trackVoice: true }) },
-    ...choices.others.map((c) => ({ label: c.label, checked: c.checked, onSelect: () => choose({ path: c.voice.path }) })),
+    ...choices.others.map((c) => ({ label: c.label, checked: c.checked, picture: <VoicePicture path={c.voice.path} letter={c.voice.name} />, onSelect: () => choose({ path: c.voice.path }) })),
     ...(before.length ? [{ separator: true as const }] : []),
-    ...before.map((c) => ({ label: c.label, checked: c.checked, onSelect: () => choose({ path: c.voice.path }) })),
+    ...before.map((c) => ({ label: c.label, checked: c.checked, picture: <VoicePicture path={c.voice.path} letter={c.voice.name} />, onSelect: () => choose({ path: c.voice.path }) })),
     { separator: true as const },
     { label: t("Choose voice folder…"), onSelect: () => choose({}) },
     { label: t("Install voice from ZIP…"), onSelect: () => choose({ zip: true }) },

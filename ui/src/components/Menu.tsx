@@ -1,11 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./menu.css";
 
 export type MenuItem =
   /** checked: one of a set of choices (a ✓ marks the current one). */
-  /** swatch: a colour dot in front of the label (a track's colour choices). */
-  | { label: string; shortcut?: string; disabled?: boolean; checked?: boolean; swatch?: string; onSelect: () => void }
+  /** swatch: a colour dot in front of the label (a track's colour choices); picture: a small one (a voice's). */
+  | { label: string; shortcut?: string; disabled?: boolean; checked?: boolean; swatch?: string; picture?: ReactNode; onSelect: () => void }
   | { separator: true };
 
 /** What a menu's list opens beside: its button, or the point that was right-clicked. */
@@ -127,6 +127,7 @@ export function MenuList({ id, label, items, anchorOf, gap = 4, host, isTrigger,
           >
             <span className="menu-label">
               {item.swatch && <span className="menu-swatch" style={{ background: item.swatch }} aria-hidden="true" />}
+              {item.picture}
               {item.label}
             </span>
             {item.shortcut && <kbd>{item.shortcut}</kbd>}

@@ -106,6 +106,7 @@ set(LABEL_ENGINE_SOURCES
     vocal/core/VocalPlugin.cpp
     vocal/core/VocalRenderer.cpp
     vocal/core/VocalScore.cpp
+    vocal/core/VoicePicture.cpp
     vocal/core/VoiceTerms.cpp
     vocal/diffsinger/Inputs.cpp
     vocal/diffsinger/Voice.cpp

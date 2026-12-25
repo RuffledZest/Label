@@ -104,6 +104,7 @@ target_sources(LabelTests PRIVATE
     unit/LinksTests.cpp
     unit/ProblemReportTests.cpp
     unit/UndoHistoryTests.cpp
+    unit/VoicePictureTests.cpp
     unit/VoiceTermsTests.cpp
     unit/ScoreImportTests.cpp
     unit/DawProjectTests.cpp

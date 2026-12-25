@@ -17,6 +17,7 @@ never bundles or downloads any.
   or drop the ZIP on a vocal track (elsewhere in the window it gets a new one). Label keeps the file names
   right, also Japanese ones, and puts the voice in **Label Voices** in your Documents folder. Programs in the
   ZIP are left out.
+- A voice that comes with a picture shows it beside its name.
 - Double-click empty space on the track to add a one-bar clip, then double-click the clip to open
   it in the Vocal Editor. **Esc** selects nothing, then closes the editor; the expand button beside
   its close button gives the editor the whole window.
