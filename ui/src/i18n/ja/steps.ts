@@ -2,7 +2,7 @@
 // see engineText.ts. tests/ui/engineText.test.ts checks that every one in engine/daw is here.
 export const steps: Readonly<Record<string, string>> = {
   // Tracks, folders, buses and sends
-  "Add Track": "トラックを追加", "Add Instrument Track": "音源トラックを追加", "Add Vocal Track": "ボーカルトラックを追加", "Add Bus": "バスを追加", "Add Send": "センドを追加", "Remove Send": "センドを取り除く",
+  "Add Track": "トラックを追加", "Add Instrument Track": "音源トラックを追加", "Add Vocal Track": "ボーカルトラックを追加", "Add Bus": "バスを追加", "Add Send": "センドを追加", "Change Track Output": "トラックの出力先を変更", "Remove Send": "センドを取り除く",
   "Delete Track": "トラックを削除", "Duplicate Track": "トラックを複製", "Move Track": "トラックを移動", "Rename Track": "トラックの名前を変更", "Change Track Colour": "トラックの色を変更",
   "Add Folder": "フォルダーを追加", "Delete Folder": "フォルダーを削除", "Unpack Folder": "フォルダーを解除", "Move Folder": "フォルダーを移動", "Rename Folder": "フォルダーの名前を変更", "Change Folder Colour": "フォルダーの色を変更",
   "Make Folder a VCA": "フォルダーをVCAにする", "Make Folder Sum Its Tracks": "フォルダーで音をまとめる", "Change Volume": "音量を変更", "Change Pan": "パンを変更", "Mute": "ミュート", "Solo": "ソロ",
@@ -15,16 +15,16 @@ export const steps: Readonly<Record<string, string>> = {
   "Repeat Clip": "クリップを繰り返す", "Repeat Clips": "クリップを繰り返す", "Stop Repeating": "繰り返しをやめる", "Separate Repeats": "繰り返しを分ける", "Slip Clip": "クリップの中身を動かす", "Reverse Clip": "クリップを逆再生",
   "Stretch Clip": "クリップを伸縮", "Stretch Quality": "伸縮の音質", "Clip Gain": "クリップのゲイン", "Clip Pitch": "クリップのピッチ", "Clip Speed": "クリップの速度", "Clip Tempo": "クリップのテンポ", "Follow Tempo": "テンポに合わせる",
   "Play as Recorded": "録音どおりに再生", "Normalize": "ノーマライズ", "Fade": "フェード", "Add Warp Marker": "ワープマーカーを追加", "Move Warp Marker": "ワープマーカーを移動", "Remove Warp Marker": "ワープマーカーを取り除く",
-  "Remove Warp Markers": "ワープマーカーを取り除く", "Slice to Drum Pads": "ドラムパッドにスライス", "Edit Pitch": "ピッチを編集",
+  "Remove Warp Markers": "ワープマーカーを取り除く", "Slice to Drum Pads": "ドラムパッドにスライス", "Turn into Notes": "ノートに変換", "Edit Pitch": "ピッチを編集",
   // Notes, lyrics and voices
-  "Edit Notes": "ノートを編集", "Add Note": "ノートを追加", "Add Chord": "和音を追加", "Move Note": "ノートを移動", "Move Notes": "ノートを移動", "Resize Note": "ノートの長さを変更", "Delete Note": "ノートを削除", "Delete Notes": "ノートを削除",
+  "Edit Notes": "ノートを編集", "Shift Lyrics": "歌詞をずらす", "Add Breath": "息継ぎを追加", "Add Note": "ノートを追加", "Add Chord": "和音を追加", "Move Note": "ノートを移動", "Move Notes": "ノートを移動", "Resize Note": "ノートの長さを変更", "Delete Note": "ノートを削除", "Delete Notes": "ノートを削除",
   "Cut Note": "ノートを切り取り", "Cut Notes": "ノートを切り取り", "Change Velocity": "ベロシティを変更", "Add Step": "ステップを追加", "Add Steps": "ステップを追加", "Remove Step": "ステップを取り除く", "Remove Steps": "ステップを取り除く",
   "Edit Controller": "コントローラーを編集", "Draw Curve": "カーブを描く", "Edit Lyric": "歌詞を編集", "Edit Lyrics Line": "歌詞の行を編集", "Enter Lyrics": "歌詞を入力", "Sing in English": "英語で歌う", "Sing in Japanese": "日本語で歌う",
-  "Choose Voice": "歌声を選択", "Choose Clip Voice": "クリップの歌声を選択", "Use Track's Voice": "トラックの歌声を使う",
+  "Choose Voice": "歌声を選択", "Add Harmony": "ハーモニーを追加", "Choose Clip Voice": "クリップの歌声を選択", "Use Track's Voice": "トラックの歌声を使う",
   // Recording and takes
   "Record": "録音", "Recover Recording": "録音を復元", "Capture MIDI": "演奏を取り込む", "Choose Take": "テイクを選択", "Comp Takes": "テイクをまとめる", "Keep Take": "テイクを残す", "Delete Take": "テイクを削除", "Flatten Takes": "テイクを1つのクリップにする",
   // Tempo, markers, sections and the song
-  "Change Tempo": "テンポを変更", "Add Tempo Change": "テンポ変更を追加", "Move Tempo Change": "テンポ変更を移動", "Remove Tempo Change": "テンポ変更を取り除く", "Set Key": "キーを指定",
+  "Change Tempo": "テンポを変更", "Add Tempo Change": "テンポ変更を追加", "Move Tempo Change": "テンポ変更を移動", "Remove Tempo Change": "テンポ変更を取り除く", "Glide Between Tempos": "テンポをなめらかに変化", "Stop Tempo Glide": "テンポのなめらかな変化を解除", "Set Key": "キーを指定",
   "Change Time Signature": "拍子を変更", "Add Time Signature Change": "拍子変更を追加", "Move Time Signature Change": "拍子変更を移動", "Remove Time Signature Change": "拍子変更を取り除く",
   "Add Marker": "マーカーを追加", "Move Marker": "マーカーを移動", "Change Marker": "マーカーを変更", "Rename Marker": "マーカーの名前を変更", "Delete Marker": "マーカーを削除", "Change Marker Colour": "マーカーの色を変更",
   "Move Section": "セクションを移動", "Duplicate Section": "セクションを複製", "Delete Section": "セクションを削除", "Set Range": "範囲を指定", "Change Range": "範囲を変更", "Remove Range": "範囲を取り除く",

@@ -51,6 +51,9 @@ public:
     int lateBlocks() const noexcept     { return late.load(); }
     void resetLateBlocks() noexcept     { late.store (0); }
 
+    /** How much of a block's time the plugin takes in its helper (1: all of it); 0 if it has died. */
+    float load() const noexcept;
+
     /** Tests only: makes the helper crash, as a buggy plugin would. */
     void crashForTesting();
 

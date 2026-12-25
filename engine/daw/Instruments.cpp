@@ -3,7 +3,9 @@
 #include "daw/Automation.h"
 #include "daw/Sidechain.h"
 #include "vocal/core/VocalPlugin.h"
+#include "dsp/Arpeggiator.h"
 #include "dsp/ChannelInput.h"
+#include "dsp/Chords.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
 
@@ -284,10 +286,12 @@ void appendUserPlugin (te::AudioTrack& track, const te::Plugin::Ptr& plugin)
 {
     auto place = endOfInserts (track);
 
-    // One that works on notes goes right before the instrument (after others like it).
+    // One that works on notes goes right before the instrument (after others like it, but chords go
+    // before an arpeggiator, which plays their notes in turn).
+    const auto makesChords = dynamic_cast<ChordsPlugin*> (plugin.get()) != nullptr;
     if (effects::isMidi (*plugin))
         for (auto* p : userPlugins (track))
-            if (p->isSynth())
+            if (p->isSynth() || (makesChords && dynamic_cast<ArpeggiatorPlugin*> (p) != nullptr))
             {
                 place = track.pluginList.indexOf (p);
                 break;

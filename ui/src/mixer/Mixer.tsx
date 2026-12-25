@@ -15,6 +15,7 @@ import { EffectEditor } from "./EffectEditor";
 import { insertDropTarget, type InsertDrop, type StripBox } from "./insertDrop";
 import { PresetBar } from "./PresetBar";
 import { Dialog } from "../components/Dialog";
+import { busesFor } from "./outputs";
 import "./mixer.css";
 import { LoudnessReadout } from "./LoudnessReadout";
 import { clickName, movingWith } from "./faderGroup";
@@ -183,6 +184,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
             key={track.id}
             track={track}
             buses={buses}
+            folder={project.tracks.find((other) => other.id === track.parent && !other.vca)?.name}
             inserts={insertProps}
             folderSize={track.kind === "folder" ? project.tracks.filter((other) => other.parent === track.id).length : 0}
             grouped={faderGroup.includes(track.id)}
@@ -207,7 +209,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
         />
       )}
 
-      {editingPlugin && <EffectEditor plugin={editingPlugin} tracks={project.tracks} onClose={() => setEditing(null)} onNotice={onNotice} />}
+      {editingPlugin && <EffectEditor plugin={editingPlugin} tracks={project.tracks} songKey={project.key} onClose={() => setEditing(null)} onNotice={onNotice} />}
       {presetsPlugin && (
         <Dialog title={t("{name}: presets", { name: presetsPlugin.name })} onCancel={() => setPresetsFor(null)} actions={[{ label: t("Done"), kind: "primary", onClick: () => setPresetsFor(null) }]}>
           <PresetBar plugin={presetsPlugin} onNotice={onNotice} />
@@ -220,6 +222,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
 function TrackStrip({
   track,
   buses,
+  folder,
   inserts,
   folderSize = 0,
   grouped = false,
@@ -228,6 +231,8 @@ function TrackStrip({
 }: {
   track: TrackState;
   buses: TrackState[];
+  /** The folder it plays into, by name (not a VCA: its tracks play past it). */
+  folder?: string;
   inserts: InsertProps;
   folderSize?: number;
   /** Selected to move with other faders (Ctrl+click on the name). */
@@ -273,7 +278,10 @@ function TrackStrip({
                 : t("The tracks in this folder play through its pan, fader, mute and solo")
             }
           >
-            {track.vca ? "VCA" : t("Folder")} · {folderSize === 1 ? t("1 track") : t("{count} tracks", { count: folderSize })}
+            <span>
+              {track.vca ? "VCA" : t("Folder")} · {folderSize === 1 ? t("1 track") : t("{count} tracks", { count: folderSize })}
+            </span>
+            {!track.vca && <Output track={track} buses={buses} onNotice={inserts.onNotice} />}
           </div>
         </>
       ) : (
@@ -314,9 +322,12 @@ function TrackStrip({
       <Inserts slots={track.plugins} target={track.id} frozen={!!track.frozen} {...inserts} />
 
       {track.kind === "bus" ? (
-        <div className="sends sends-bus">{t("Bus")}</div>
+        <div className="sends sends-bus">
+          <span>{t("Bus")}</span>
+          <Output track={track} buses={buses} folder={folder} onNotice={inserts.onNotice} />
+        </div>
       ) : (
-        <Sends track={track} buses={buses} onNotice={inserts.onNotice} />
+        <Sends track={track} buses={buses} folder={folder} onNotice={inserts.onNotice} />
       )}
         </>
       )}
@@ -534,8 +545,9 @@ function Inserts({ slots, target, frozen = false, effects, plugins, onEdit, onNo
   );
 }
 
-/** Sends: one row per bus this track feeds (post-fader unless switched to Pre), plus a menu to add more. */
-function Sends({ track, buses, onNotice }: { track: TrackState; buses: TrackState[]; onNotice: (m: string) => void }) {
+/** Sends: one row per bus this track feeds (post-fader unless switched to Pre), plus a menu to add more,
+    and where the track plays: the master, its folder or a bus. */
+function Sends({ track, buses, folder, onNotice }: { track: TrackState; buses: TrackState[]; folder?: string; onNotice: (m: string) => void }) {
   const fed = new Set(track.sends.map((s) => s.busId));
   const report = (r: { ok: boolean; error?: string }) => !r.ok && r.error && onNotice(r.error);
 
@@ -558,7 +570,47 @@ function Sends({ track, buses, onNotice }: { track: TrackState; buses: TrackStat
           { label: t("New Reverb Bus"), onSelect: () => send({ type: "send.add", trackId: track.id, newBus: true, effect: "reverb" }).then(report) },
         ]}
       />
+      <Output track={track} buses={buses} folder={folder} onNotice={onNotice} />
     </div>
+  );
+}
+
+/** Where a track, folder or bus plays: the master, its folder or a bus. */
+function Output({ track, buses, folder, onNotice }: { track: TrackState; buses: TrackState[]; folder?: string; onNotice: (m: string) => void }) {
+  const report = (r: { ok: boolean; error?: string }) => !r.ok && r.error && onNotice(r.error);
+  const output = buses.find((b) => b.id === track.outputId);
+  const playInto = (busId: string) => send({ type: "track.setOutput", id: track.id, busId }).then(report);
+
+  return folder !== undefined ? (
+    <div className="strip-output" title={t("Plays into its folder, {name}", { name: folder })}>
+      <OutputArrow />
+      <span>{folder}</span>
+    </div>
+  ) : (
+    <Menu
+      label={t("Where {track} plays: {output}", { track: track.name, output: output?.name ?? t("Master") })}
+      buttonClassName="strip-output"
+      buttonContent={
+        <>
+          <OutputArrow />
+          <span>{output?.name ?? t("Master")}</span>
+        </>
+      }
+      items={[
+        { label: t("Master"), checked: !output, onSelect: () => playInto("") },
+        ...busesFor(track, buses).map((b) => ({ label: b.name, checked: b === output, onSelect: () => playInto(b.id) })),
+        { separator: true as const },
+        { label: t("New Bus"), onSelect: () => send({ type: "track.setOutput", id: track.id, newBus: true }).then(report) },
+      ]}
+    />
+  );
+}
+
+function OutputArrow() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3 8h9M9 4.5 12.5 8 9 11.5" />
+    </svg>
   );
 }
 

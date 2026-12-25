@@ -1,4 +1,4 @@
-# The synth and the arpeggiator
+# The synth, chords and the arpeggiator
 
 Label's own **Synth** plays the keys, bass, lead and pad tracks. Select the track and press **D**, or
 click **Synth** on its strip in the mixer, for its panel. To start from a finished sound, pick one
@@ -21,6 +21,22 @@ under Instruments in the [browser](browser.md) (B).
 - **Drive**, **Chorus**, **Delay** and **Reverb** each have a switch.
 
 Save a sound with **Save Preset…** at the top. The knobs work as in [Mixing](mixing.md#knobs-and-sliders).
+
+## Play chords with one finger
+
+Add **Chords** with **+ Effect** on an instrument track. Each key you press, or each note in a clip,
+plays a whole chord.
+
+- **Chord**: **Triad in key** and **Seventh in key** use the notes of the **Song's key**, so every key fits,
+  and a black key outside it plays the note below. The others (Major, Minor 7th, Suspended 4th…) are the
+  same chord on every key.
+- **Shape**: **Close together** keeps the notes near each other from one chord to the next, as a pianist's hand
+  would. The others put the root at the bottom, or turn the chord over once or twice.
+- **Strum** plays the notes one after another, like a guitar. **Bass note** adds the key you press an octave
+  lower.
+
+It goes before the arpeggiator, so with both, one finger plays an arpeggio. Clips keep the notes you
+played: change the chord or the song's key afterwards and the whole part follows.
 
 ## Play a chord as an arpeggio
 

@@ -11,23 +11,47 @@
   paste, or add a clip or marker, right where you clicked. The ruler's plays from there, loops the
   bar or ends the song there; below the tracks, a right-click or double-click adds a track. The
   keyboard's menu key opens them too.
+- Fixed: a fader or slider moved quickly could jump back when let go: the level went back towards where
+  the drag began, and the strip stopped following undo and automation.
 - **Your keyboard's knobs and faders move Label's**: right-click a fader, pan, send or effect
   slider → Learn MIDI Control…, then move a knob. Saved with the song; the moves are undoable, and
   record as automation in Touch, Latch and Write.
+- **See what isn't sung yet**: phrases of a vocal track still being rendered are hatched on the clip and
+  in the Vocal Editor, and in red if the voice couldn't sing them.
+- **Vocals render from where you are**: the phrases after the playhead are ready first, on every
+  track, not the song's first ones. It helps most with AI singing voices, which take their time.
+- **Quitting on a very busy PC**: Label, or a music program with the Label Vocal plugin, could stay
+  open without a window after closing a song with vocals.
 - **Editors that fit a small window**: with the browser and the assistant open, the piano roll's,
   Vocal Editor's and mixer's buttons no longer run off the window. What doesn't fit moves into a
   **More** menu (…), the master strip stays in sight, and the mixer shows its faders at any size.
+- **See what slows a song down**: click the audio load in the status bar for each instrument's and effect's
+  share of the time, and the latency it adds. Click one to select its track.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
+- **Harmonies and doubles for vocal tracks**: right-click one → Add Harmony… and tick a third, a fifth,
+  a sixth, an octave or a double. Each part sings the words on its own track, in the song's key.
+- **Track commands by name**: Ctrl+Shift+P also duplicates, bounces, freezes or deletes the current
+  track.
 - Fixed a crash: opening another song, or closing Label, while a song was being exported.
+- Fixed: Quantize with swing pushed the first note of every second bar late in 7/8, 3/4 and other odd
+  time signatures. It now counts from each bar.
 - **Play a drum kit by hand**: with musical typing (Ctrl+K) on a Drums track, A is the kick, S the
   snare, and the pads show their keys. Pads pressed on screen are recorded and captured as well, louder
   near the top.
+- **AI singing voices on a busy computer**: their helper gets 30 seconds to start and to answer, not 10, so
+  a slow start isn't taken for a crash. Closing Label no longer waits for a voice that is still starting.
 - Fixed: with an arpeggiator before it, a drum kit lost its computer keys (a held key made no sound).
   Key to sound can be measured on a kit, and says that Bluetooth headphones add a delay of their own.
+- **Key touch**: if your MIDI keyboard sounds too quiet or too loud, Settings → MIDI makes its keys
+  lighter or heavier, or plays every note equally loud.
 - **You hear what you export, on Windows**: Label's output skips the computer's own sound effects (Dolby
   and the like), which boosted and squashed songs until loud parts broke up, and added delay.
   Settings → Audio → Sound effects turns them back on.
+- **Breaths for vocals**: right-click notes in the Vocal Editor → Breathe Before This Note, or Breathe
+  Between Phrases. The lyric `br` is a breath in every voice that has one.
+- **Move a line's words along its notes**: right-click a note in the Vocal Editor → Lyrics One Note
+  Later, or Earlier, to hold a syllable you forgot or take out one too many, in the whole phrase.
 - **Damaged WAV files import**: a recording cut off by a crash in another program could crash Label,
   and one with a wrong length in it became a clip hours long. The song now gets a repaired copy, on
   pads and in the sampler too; the file itself isn't changed.
@@ -35,11 +59,18 @@
   with the voices still beside it.
 - **Presets for every effect**: the Presets menu of Label's own effects starts with some for common
   jobs: an even vocal, punchy drums, a hall on a bus, dub echoes, a phone line, notes that repeat.
+- Fixed: a panel under the song could show a sliver of the one before it along its top edge, and the
+  arpeggiator's card cut off its longer names and the Hold button.
 - Fixed: a new or opened song kept the last one's scroll position, so its first clips could be out of
   sight.
+- **Phone recordings and videos**: M4A, AAC and 3GP recordings, and the sound of MP4 and MOV videos, can be
+  imported, previewed and put on drum pads (Windows and macOS).
 - **Controls of Label's own**: the mixer has rotary knobs for trim and pan and proper faders with a
   dB scale, sliders fill in the track's colour (from the middle for pan and tuning), and lists open
   in the same style as the menus.
+- **Play tracks into a bus**: the arrow at the bottom of a mixer strip sends the whole track to a bus
+  instead of the master, so all the drums can go through one compressor and one fader. A folder or
+  another bus can play into one too. The assistant can set it, and DAWproject files carry it both ways.
 - **Mute a clip** (0): it stays in the song and makes no sound; again to unmute.
 - **Send a song as one file**: File → Export Song as ZIP… has the song and all its audio, and File → Open
   Song from ZIP… (or a drop on the window) opens one.
@@ -114,6 +145,10 @@
 - **Slice a loop onto drum pads**: right-click an audio clip → Slice to Drum Pads. Each hit gets a
   pad on a new drum track, with a clip that plays them as the loop did: rearrange the beat, play
   the hits yourself, or change the tempo without stretching them.
+- **Hum a tune, get the notes**: right-click a recording → Melody to Instrument Track, or Melody to Vocal
+  Track for a voice to sing it. Label writes the melody it hears on a new track.
+- **Beatbox a beat, get the drums**: right-click a recording or a drum loop → Beat to Drum Track.
+  Label writes its kicks, snares and hi-hats on a new Drums track.
 - **Choose the part of a file a drum pad plays**: its waveform is on the kit's card (D), with a handle
   at either end to drag. Handy after slicing a loop.
 - **How long each sound is**, in the browser, in place of its size (which is in its tooltip).
@@ -130,7 +165,8 @@
 - **Split without selecting**: S with no clip selected splits every clip under the playhead. Splitting
   several clips is one undo step now.
 - **Find a command** (Ctrl+Shift+P): type part of a name to do anything in the menus, add an effect
-  or an instrument, or go to a marker. Each one shows its key.
+  or an instrument, or go to a marker. Each one shows its key. Sections of the user guide are
+  listed too, and open at the right place.
 - **Tracks named after what's on them**: an audio track still called Audio 1 takes the name of the
   first file put on it. A track you named keeps its name.
 - **The toolbars fit the window**: at its first size the window cut off the Save button, and
@@ -216,6 +252,9 @@
 - **Exports without a click at the start**: an export, stem or bounce with an effect that adds
   latency (the Limiter, many plugins) started late and jumped with a click about 10 ms in. It now
   starts in time.
+- **Chords with one finger** (+ Effect → Chords, on an instrument track): each key plays a whole chord
+  that fits the song's key. Choose the chord and its shape, strum it, add a bass note. Before an
+  arpeggiator, one key plays an arpeggio.
 - **An arpeggiator** (+ Effect on an instrument track): it plays the notes of a chord one after
   another in time with the song. Choose the rate, the order, one to four octaves, how long the notes
   are, swing, and Hold to keep a chord going. It works on clips and on what you play.
@@ -378,12 +417,17 @@
 - **File → Export MIDI…**: the song's instrument and vocal notes as a MIDI file, with the tempo
   changes, the time signature, track names and the vocal lyrics, for other DAWs, notation programs
   and singing tools.
+- **Open songs from other DAWs**: File → Import… (or a drop on the timeline) takes DAWproject files,
+  which several of them can export. Tracks, folders, buses, sends, notes, audio clips, automation,
+  tempo and markers come in; plugins don't, and Label says what else was left out.
 - **File → Export DAWproject…**: the song as a .dawproject file, the open format Bitwig Studio, Cubase
   and Studio One read: tracks, folders, buses and sends, notes, audio clips, automation, markers and
   tempo. Instruments and effects don't go along, and vocal tracks go as notes; Label says so when a
   song has any.
 - **File → Song Credits**: every voice the song sings with, from the voices' own credits files, to
   copy or save next to a release.
+- **Speed up or slow down gradually**: right-click a tempo on the tempo lane → Glide to the Next Tempo.
+  Clips, notes and automation keep their beats; exports, the assistant and sections know about it.
 
 ## 0.9.0: first early release (December 2026)
 

@@ -1,14 +1,10 @@
 #include "voicehost/VoiceHost.h"
 
+#include "isolation/HelperPid.h"
+
 #include <algorithm>
 #include <cstdlib>
 #include <map>
-
-#if ! JUCE_WINDOWS
- #include <cerrno>
- #include <signal.h>
- #include <sys/wait.h>
-#endif
 
 namespace label::voicehost
 {
@@ -45,7 +41,8 @@ juce::File helperExecutable()
 class VoiceHost::Process final : private juce::ChildProcessCoordinator
 {
 public:
-    static std::shared_ptr<Process> start (const juce::File& exe, juce::String& error, int& pid)
+    /** `closing`: set from another thread, it stops waiting for the helper to answer. */
+    static std::shared_ptr<Process> start (const juce::File& exe, juce::String& error, int& pid, const std::atomic<bool>& closing)
     {
         if (! exe.existsAsFile())
         {
@@ -63,7 +60,7 @@ public:
 
         std::shared_ptr<Process> p (new Process());
 
-        if (! p->launchWorkerProcess (exe, commandLineId, startTimeoutMs, 0))
+        if (! p->launchWorkerProcess (exe, commandLineId, silenceTimeoutMs, 0))
         {
             error = "The voice helper didn't start.";
             return {};
@@ -71,7 +68,7 @@ public:
 
         juce::ValueTree hello (ids::request);
         hello.setProperty (ids::type, ids::hello.toString(), nullptr);
-        const auto reply = p->ask (hello, startTimeoutMs);
+        const auto reply = p->ask (hello, startTimeoutMs, &closing);
 
         if (! reply.isValid() || (int) reply[ids::version] != version)
         {
@@ -81,7 +78,8 @@ public:
         }
 
         pid = (int) reply[ids::pid];
-        p->childPid = pid;
+        p->child.set (pid);
+        p->greeted = true;
         return p;
     }
 
@@ -89,33 +87,19 @@ public:
     {
         killWorkerProcess();
 
-       #if ! JUCE_WINDOWS
         // On macOS and Linux the helper never learns that the pipe closed: JUCE opens a pipe's
         // reading end for writing too (so it never reads end-of-file), and reports a lost
         // connection or the "kill" message on a message thread, which the helper doesn't run. So
-        // Label ends it here, and collects it (waitpid), or it lingers: still running after
-        // stop(), or as a zombie after a crash.
-        //
-        // Killed only while it is still our child and not yet collected (waitpid with WNOHANG says
-        // 0): until then its pid can't be given to another process. In a plugin host that collects
-        // children itself (Label Vocal in REAPER), waitpid says it isn't ours and nothing is killed.
-        if (childPid > 0)
-        {
-            pid_t state;
-            while ((state = ::waitpid (childPid, nullptr, WNOHANG)) == -1 && errno == EINTR) {}
-
-            if (state == 0)
-            {
-                ::kill (childPid, SIGKILL);
-                while (::waitpid (childPid, nullptr, 0) == -1 && errno == EINTR) {}
-            }
-        }
-       #endif
+        // Label ends it here, and collects it, or it lingers: still running after stop(), or as a
+        // zombie after a crash.
+        child.endAndCollect (0);
     }
 
     /** The reply, or an invalid tree if the helper died or didn't answer in time. */
-    juce::ValueTree ask (juce::ValueTree message, int timeoutMs)
+    juce::ValueTree ask (juce::ValueTree message, int timeoutMs, const std::atomic<bool>* giveUp = nullptr)
     {
+        noticeIfEnded(); // writing to one that has ended would wait for it to connect again
+
         if (died.load())
             return {};
 
@@ -137,7 +121,16 @@ public:
             const std::scoped_lock sl (sendLock);
             sent = sendMessageToWorker (data);
         }
-        const auto answered = sent && pending->done.wait (timeoutMs);
+        auto answered = false;
+
+        // In slices, so it also stops when the helper has ended.
+        if (sent)
+            for (auto left = timeoutMs; left > 0 && ! answered && ! (giveUp != nullptr && giveUp->load()); left -= 50)
+            {
+                answered = pending->done.wait (juce::jmin (50, left));
+                if (! answered)
+                    noticeIfEnded();
+            }
 
         const std::scoped_lock sl (pendingLock);
         waiting.erase (id);
@@ -145,6 +138,14 @@ public:
     }
 
     bool hasDied() const noexcept    { return died.load(); }
+
+    /** Asks the system whether the helper has ended: the pipe tells late or never (HelperProcess in
+        IsolatedPlugin.cpp says why). */
+    void noticeIfEnded()
+    {
+        if (! died.load() && greeted.load() && child.collectIfEnded())
+            handleConnectionLost();
+    }
 
     /** Gives up on the helper: every request waiting gets no answer now, as if it had crashed. (The
         process ends when the last request holding it lets go.) */
@@ -186,7 +187,8 @@ private:
     }
 
     std::atomic<bool> died { false };
-    int childPid = 0;
+    std::atomic<bool> greeted { false }; // it said hello, so its process id is known
+    isolation::HelperPid child;
     std::mutex sendLock;
     std::mutex pendingLock;
     std::map<int, std::shared_ptr<Pending>> waiting;
@@ -225,7 +227,7 @@ std::shared_ptr<VoiceHost::Process> VoiceHost::running (juce::String& error)
     }
 
     pid = 0;
-    process = Process::start (executable, error, pid);
+    process = Process::start (executable, error, pid, turnsClosed);
     return process;
 }
 
@@ -330,6 +332,7 @@ void VoiceHost::stop()
 
 void VoiceHost::shutdown()
 {
+    turnsClosed = true; // first: a thread starting a helper holds `lock` until this stops it
     std::shared_ptr<Process> doomed;
     {
         const std::scoped_lock sl (lock);
@@ -338,7 +341,6 @@ void VoiceHost::shutdown()
         pid = 0;
     }
 
-    turnsClosed = true;
     turnChanged.notify_all();
 
     if (doomed != nullptr)

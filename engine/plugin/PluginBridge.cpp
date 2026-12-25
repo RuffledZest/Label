@@ -256,6 +256,7 @@ juce::var PluginBridge::describe() const
     o->setProperty ("language", part.language);
     o->setProperty ("phrases", status.phrases);
     o->setProperty ("rendered", status.rendered);
+    o->setProperty ("silent", vocal::TrackRenderer::toVar (status.silent));
     o->setProperty ("missing", missing);
     o->setProperty ("view", juce::String (partId) + "/" + juce::String (status.generation));
     o->setProperty ("phonemes", phonemes);

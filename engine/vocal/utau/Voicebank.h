@@ -60,6 +60,11 @@ public:
         the first one wins (UTAU's behaviour). */
     const OtoEntry* find (const juce::String& alias) const;
 
+    /** The bank's breath for a note at this pitch: recorded under a name each bank picks for itself
+        ("息", "br", "breath1", ...). nullptr if it has none. One that ends a vowel ("a息 R") isn't
+        meant: it would sing the vowel first. */
+    const OtoEntry* breathFor (int midiNote) const;
+
     /** Every alias once, in oto.ini order (the Vocal Editor's sound picker). */
     juce::StringArray aliases() const;
 
@@ -80,6 +85,7 @@ private:
     std::vector<OtoEntry> entries;
     std::unordered_map<std::string, size_t> byAlias;
     std::array<Affix, 128> affixes;
+    std::vector<size_t> breaths;    // entries that are breaths, in oto.ini order
 };
 
 } // namespace label::vocal

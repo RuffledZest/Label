@@ -1,5 +1,6 @@
 #include "daw/Browser.h"
 
+#include "daw/DawProjectImport.h"
 #include "daw/Recording.h"
 #include "vocal/core/ScoreImport.h"
 
@@ -56,7 +57,7 @@ Listing list (const juce::File& folder, const std::function<bool (const juce::Fi
             else
                 listing.folders.push_back ({ file.getFileName(), file.getFullPathName(), Kind::audio, 0 });
         }
-        else if (vocal::isSongFile (file))
+        else if (vocal::isSongFile (file) || dawproject::isFile (file))
             listing.files.push_back ({ file.getFileName(), file.getFullPathName(), Kind::score, entry.getFileSize() });
         else if (isAudio (file))
             listing.files.push_back ({ file.getFileName(), file.getFullPathName(), Kind::audio, entry.getFileSize() });

@@ -10,6 +10,11 @@
 
 #include <thread>
 
+#if JUCE_MAC
+ #include <objc/message.h>
+ #include <objc/runtime.h>
+#endif
+
 using namespace label;
 using namespace label::test;
 
@@ -664,6 +669,69 @@ namespace
         return plugin;
     }
 }
+
+#if JUCE_MAC
+namespace
+{
+    /** How many native views whose class (or one it derives from) has a name starting with `name`
+        sit inside a native view, at any depth. (Objective-C's C functions, so this file stays
+        plain C++.) */
+    int viewsInside (id view, const juce::String& name)
+    {
+        const auto subviews = reinterpret_cast<id (*) (id, SEL)> (objc_msgSend) (view, sel_registerName ("subviews"));
+        const auto count = reinterpret_cast<unsigned long (*) (id, SEL)> (objc_msgSend) (subviews, sel_registerName ("count"));
+        int found = 0;
+
+        for (unsigned long i = 0; i < count; ++i)
+        {
+            const auto child = reinterpret_cast<id (*) (id, SEL, unsigned long)> (objc_msgSend) (subviews, sel_registerName ("objectAtIndex:"), i);
+
+            for (auto type = object_getClass (child); type != nullptr; type = class_getSuperclass (type))
+            {
+                if (juce::String (class_getName (type)).startsWith (name))
+                {
+                    ++found;
+                    break;
+                }
+            }
+
+            found += viewsInside (child, name);
+        }
+
+        return found;
+    }
+}
+
+TEST_CASE ("macOS: Label Vocal's CLAP window shows its editor, also after JUCE replaces the native window")
+{
+    const auto file = pluginFolder().getChildFile ("Label Vocal.clap");
+
+    if (! file.exists())
+    {
+        MESSAGE ("skipped: built without LABEL_BUILD_PLUGIN");
+        return;
+    }
+
+    label::clap::ClapPluginFormat format;
+    auto plugin = load (format, file);
+    REQUIRE (plugin->hasEditor());
+
+    {
+        // As the helper opens it (isolation/HostMain.cpp, EditorWindow): making the window resizable
+        // gives it a new native window, after the plugin was put into the first one.
+        juce::DocumentWindow window ("Label Vocal", juce::Colours::black, juce::DocumentWindow::closeButton);
+        window.setUsingNativeTitleBar (true);
+        window.setContentOwned (plugin->createEditorIfNeeded(), true);
+        window.setResizable (true, false);
+        window.setVisible (true);
+
+        REQUIRE (window.getPeer() != nullptr);
+        const auto native = static_cast<id> (window.getPeer()->getNativeHandle());
+        CHECK (viewsInside (native, "JUCEView") == 1);   // a plugin built with JUCE draws in one of its own
+        CHECK (viewsInside (native, "WKWebView") == 1);  // the editor itself, not "needs WebView2"
+    }
+}
+#endif
 
 TEST_CASE ("Label as a host tells a CLAP plugin it is bouncing (CLAP's render extension)")
 {

@@ -10,6 +10,7 @@
 #include "daw/Log.h"
 #include "daw/PlainAudio.h"
 #include "daw/Recording.h"
+#include "daw/SystemAudio.h"
 #include "daw/ClipTempo.h"
 #include "daw/Instruments.h"
 
@@ -445,13 +446,19 @@ std::vector<Project::PreparedImport> Project::prepareImport (const juce::Array<j
         if (mended)
             item.source = recording::mendedCopy (file, audioFolder);
 
+        // A phone's recording, or a video's sound: the song gets a WAV of it (daw/SystemAudio).
+        const bool converted = ! mended && systemaudio::isKeptAsWav (file);
+        if (converted)
+            item.source = systemaudio::wavCopy (file, audioFolder, formats);
+
         std::unique_ptr<juce::AudioFormatReader> reader (item.source == juce::File() ? nullptr : formats.createReaderFor (item.source));
 
         if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0)
         {
-            item.error = file.getFileName() + " isn't an audio file " LABEL_PRODUCT_NAME " can read.";
+            item.error = converted ? file.getFileName() + " couldn't be opened. Convert it to WAV or MP3 and try again."
+                                   : file.getFileName() + " isn't an audio file " LABEL_PRODUCT_NAME " can read.";
             reader.reset();
-            if (mended)
+            if (mended || converted)
                 item.source.deleteFile();
             prepared.push_back (item);
             continue;
@@ -461,7 +468,7 @@ std::vector<Project::PreparedImport> Project::prepareImport (const juce::Array<j
         reader.reset();
 
         // Copy into the bundle so the song never depends on files elsewhere on disk.
-        if (! mended && ! file.isAChildOf (bundle))
+        if (! mended && ! converted && ! file.isAChildOf (bundle))
         {
             item.source = audioFolder.getNonexistentChildFile (file.getFileNameWithoutExtension(), file.getFileExtension(), false);
 

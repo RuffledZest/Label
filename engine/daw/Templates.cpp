@@ -1,6 +1,7 @@
 #include "daw/Templates.h"
 #include "daw/TrackCopy.h"
 #include "daw/Freeze.h"
+#include "daw/Outputs.h"
 #include "daw/Sidechain.h"
 
 #include "daw/AppFolders.h"
@@ -178,6 +179,7 @@ juce::Result saveTrack (te::AudioTrack& track, const juce::String& name, bool ov
     automation::forgetLanes (copy);
 
     strip (copy);
+    outputs::stripFrom (copy);   // a bus of this song
     sidechain::stripKeys (copy); // they name tracks of this song
     freeze::stripFrom (copy);    // its file is this song's, and the template has no clips
 

@@ -8,6 +8,7 @@
 #include "daw/Folders.h"
 #include "daw/Instruments.h"
 #include "daw/Markers.h"
+#include "daw/Outputs.h"
 #include "daw/PitchEdits.h"
 #include "daw/Sends.h"
 #include "daw/StoredZip.h"
@@ -410,6 +411,8 @@ namespace
                 xml->setAttribute ("color", colourOf (track.getColour()));
 
             auto* channel = newChannel (*xml, idOf ("channel", track), bus ? "effect" : "regular", destination);
+            if (auto* into = outputs::busOf (track))
+                channel->setAttribute ("destination", idOf ("channel", *into));
             if (track.isSolo (false))
                 channel->setAttribute ("solo", "true");
 
@@ -468,6 +471,8 @@ namespace
                     if (! folder->getColour().isTransparent())
                         xml->setAttribute ("color", colourOf (folder->getColour()));
                     auto* channel = newChannel (*xml, idOf ("channel", *folder), vca ? "vca" : "submix", vca ? juce::String() : destination);
+                    if (auto* into = outputs::busOf (*folder))
+                        channel->setAttribute ("destination", idOf ("channel", *into));
                     if (folder->isSolo (false))
                         channel->setAttribute ("solo", "true");
                     addMute (*channel, idOf ("mute", *folder), folder->isMuted (false));
@@ -548,8 +553,8 @@ namespace
                     auto* m = xml->createNewChildElement ("Marker");
                     m->setAttribute ("time", number (marker.beat * quarters));
                     m->setAttribute ("name", marker.name);
-                    if (marker.colour.startsWith ("#"))
-                        m->setAttribute ("color", marker.colour);
+                    if (marker.colour.isNotEmpty())
+                        m->setAttribute ("color", colourOf (markers::shadeOf (marker.colour)));
                 }
             }
             if (changes.size() > 1)
@@ -561,7 +566,7 @@ namespace
                     auto* p = xml->createNewChildElement ("RealPoint");
                     p->setAttribute ("time", number (change.beat * quarters));
                     p->setAttribute ("value", number (change.bpm));
-                    p->setAttribute ("interpolation", "hold");
+                    p->setAttribute ("interpolation", change.ramp ? "linear" : "hold");
                 }
             }
             if (meters.size() > 1)

@@ -8,7 +8,11 @@ namespace label::tempo
 
 namespace
 {
-    constexpr float jump = 1.0f; // Tracktion's curve for a sudden change (no ramp)
+    constexpr float jump = 1.0f;     // Tracktion's curve for a sudden change
+    constexpr float straight = 0.0f; // ... and for a straight line to the next tempo
+
+    float curveOf (bool ramp)                   { return ramp ? straight : jump; }
+    bool isRamp (const te::TempoSetting& t)     { return std::abs (t.getCurve()) < 1.0f; }
 
     tracktion::BeatPosition beats (double b)    { return tracktion::BeatPosition::fromBeats (b); }
 
@@ -28,7 +32,7 @@ std::vector<Change> changesOf (const te::Edit& edit)
 
     for (int i = 0; i < sequence.getNumTempos(); ++i)
         if (auto* t = sequence.getTempo (i))
-            out.push_back ({ t->getStartBeat().inBeats(), t->getBpm() });
+            out.push_back ({ t->getStartBeat().inBeats(), t->getBpm(), i + 1 < sequence.getNumTempos() && isRamp (*t) });
 
     if (out.empty())
         out.push_back ({});
@@ -36,21 +40,78 @@ std::vector<Change> changesOf (const te::Edit& edit)
     return out;
 }
 
+double bpmAt (const std::vector<Change>& changes, double beat)
+{
+    if (changes.empty())
+        return 120.0;
+
+    size_t i = 0;
+    while (i + 1 < changes.size() && changes[i + 1].beat <= beat + 1.0e-6)
+        ++i;
+
+    const auto& c = changes[i];
+    if (! c.ramp || i + 1 >= changes.size())
+        return c.bpm;
+
+    const auto& next = changes[i + 1];
+    return c.bpm + (next.bpm - c.bpm) * juce::jlimit (0.0, 1.0, (beat - c.beat) / (next.beat - c.beat));
+}
+
+std::vector<Step> stepsOf (const te::Edit& edit)
+{
+    std::vector<Step> out;
+    const auto changes = changesOf (edit);
+    auto position = te::createPosition (edit.tempoSequence);
+
+    for (size_t i = 0; i < changes.size(); ++i)
+    {
+        const auto& c = changes[i];
+        out.push_back ({ c.beat, c.bpm, edit.tempoSequence.toTime (beats (c.beat)).inSeconds() });
+
+        if (! c.ramp)
+            continue;
+
+        const auto end = changes[i + 1].beat;
+        position.set (beats (c.beat + 1.0e-6)); // just inside the first step
+
+        while (position.next() && position.getBeats().inBeats() < end - 1.0e-6)
+            out.push_back ({ position.getBeats().inBeats(), position.getTempo(), position.getTime().inSeconds() });
+    }
+
+    return out;
+}
+
 juce::var describe (const te::Edit& edit)
 {
     juce::Array<juce::var> list;
-    auto& sequence = edit.tempoSequence;
+    const auto steps = stepsOf (edit);
+    size_t at = 0;
 
-    for (int i = 0; i < sequence.getNumTempos(); ++i)
+    const auto describeStep = [] (const Step& s)
     {
-        if (auto* t = sequence.getTempo (i))
+        juce::DynamicObject::Ptr o = new juce::DynamicObject();
+        o->setProperty ("beat", s.beat);
+        o->setProperty ("bpm", s.bpm);
+        o->setProperty ("time", s.time);
+        return o;
+    };
+
+    const auto changes = changesOf (edit);
+    for (size_t i = 0; i < changes.size(); ++i)
+    {
+        auto o = describeStep (steps[at++]);
+
+        if (changes[i].ramp)
         {
-            juce::DynamicObject::Ptr o = new juce::DynamicObject();
-            o->setProperty ("beat", t->getStartBeat().inBeats());
-            o->setProperty ("bpm", t->getBpm());
-            o->setProperty ("time", t->getStartTime().inSeconds());
-            list.add (juce::var (o.get()));
+            juce::Array<juce::var> rest;
+            while (at < steps.size() && steps[at].beat < changes[i + 1].beat - 1.0e-6)
+                rest.add (juce::var (describeStep (steps[at++]).get()));
+
+            o->setProperty ("ramp", true);
+            o->setProperty ("steps", rest);
         }
+
+        list.add (juce::var (o.get()));
     }
 
     return list;
@@ -65,22 +126,22 @@ void setChanges (te::Edit& edit, std::vector<Change> changes)
                    changes.end());
     std::stable_sort (changes.begin(), changes.end(), [] (const Change& a, const Change& b) { return a.beat < b.beat; });
 
+    std::vector<Change> kept { changes.empty() ? Change() : changes.front() };
+    kept.front().beat = 0;
+
+    for (size_t i = 1; i < changes.size(); ++i)
+        if (changes[i].beat >= kept.back().beat + minGapBeats)
+            kept.push_back (changes[i]);
+
+    kept.back().ramp = false; // nothing to glide to
+
     for (int i = sequence.getNumTempos(); --i > 0;)
         sequence.removeTempo (i, false);
 
-    const auto first = changes.empty() ? 120.0 : changes.front().bpm;
-    sequence.getTempo (0)->set (beats (0), first, jump, false);
+    sequence.getTempo (0)->set (beats (0), kept.front().bpm, curveOf (kept.front().ramp), false);
 
-    auto last = 0.0;
-
-    for (size_t i = 1; i < changes.size(); ++i)
-    {
-        if (changes[i].beat < last + minGapBeats)
-            continue;
-
-        sequence.insertTempo (beats (changes[i].beat), changes[i].bpm, jump);
-        last = changes[i].beat;
-    }
+    for (size_t i = 1; i < kept.size(); ++i)
+        sequence.insertTempo (beats (kept[i].beat), kept[i].bpm, curveOf (kept[i].ramp));
 }
 
 juce::String setBpm (te::Edit& edit, int index, double bpm)
@@ -105,20 +166,25 @@ juce::String add (te::Edit& edit, double beat, double bpm)
     if (! std::isfinite (beat) || beat < minGapBeats)
         return "A tempo change goes after the start of the song (the first tempo is the song's own).";
 
+    // Added inside a ramp, it carries the ramp on to the next change.
+    bool ramp = false;
+
     for (const auto& c : changesOf (edit))
+    {
         if (std::abs (c.beat - beat) < minGapBeats)
             return "There's already a tempo change there.";
 
-    // Inserted at the tempo already playing there (nothing moves), then changed with the
-    // song kept on its beats.
-    auto& sequence = edit.tempoSequence;
-    const auto playing = sequence.getTempoAt (beats (beat)).getBpm();
-    auto setting = sequence.insertTempo (beats (beat), playing, jump);
+        if (c.beat < beat)
+            ramp = c.ramp;
+    }
 
-    if (setting == nullptr)
+    te::EditTimecodeRemapperSnapshot snap; // the song is kept on its beats
+    snap.savePreChangeState (edit);
+
+    if (edit.tempoSequence.insertTempo (beats (beat), bpm, curveOf (ramp)) == nullptr)
         return "The tempo change couldn't be added.";
 
-    setting->set (beats (beat), bpm, jump, true);
+    snap.remapEdit (edit);
     return {};
 }
 
@@ -145,7 +211,31 @@ juce::String remove (te::Edit& edit, int index)
     if (index <= 0 || index >= edit.tempoSequence.getNumTempos())
         return index == 0 ? juce::String ("The song's first tempo can't be removed.") : juce::String ("That tempo change no longer exists.");
 
-    edit.tempoSequence.removeTempo (index, true);
+    te::EditTimecodeRemapperSnapshot snap;
+    snap.savePreChangeState (edit);
+
+    // The last one gone, a ramp to it has nothing to glide to: the tempo before it carries on.
+    if (index == edit.tempoSequence.getNumTempos() - 1)
+        if (auto* before = edit.tempoSequence.getTempo (index - 1))
+            before->set (before->getStartBeat(), before->getBpm(), jump, false);
+
+    edit.tempoSequence.removeTempo (index, false);
+    snap.remapEdit (edit);
+    return {};
+}
+
+juce::String setRamp (te::Edit& edit, int index, bool ramp)
+{
+    const auto count = edit.tempoSequence.getNumTempos();
+
+    if (index < 0 || index >= count)
+        return "That tempo change no longer exists.";
+
+    if (ramp && index == count - 1)
+        return "There's no tempo change after this one to glide to. Add one first.";
+
+    auto* t = edit.tempoSequence.getTempo (index);
+    t->set (t->getStartBeat(), t->getBpm(), curveOf (ramp), true);
     return {};
 }
 

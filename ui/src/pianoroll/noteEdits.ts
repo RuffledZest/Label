@@ -129,18 +129,18 @@ export type Quantize = {
   /** 0..1: how late every second grid line is played. 0 is straight; 1 moves it a third of a step
       later, so a pair of steps plays long-short as triplets (2:1). Same as the AI's quantize. */
   swing: number;
-  /** The song beat where the notes' beat 0 is (the clip's content start), so the lines that swing
-      are the song's off-beats, as for the AI, wherever the clip starts. Default 0. */
-  origin?: number;
+  /** Where the bar that `beat` is in starts, in the notes' beats: swing counts steps from there, so
+      a bar's first note is never late, whatever the time signature and wherever the clip starts.
+      Default: one bar, from beat 0. */
+  barStart?: (beat: number) => number;
 };
 
-/** The grid line nearest `beat`, with swing: every odd line of the song's grid (the second of each
-    pair) is later. `origin` is the song beat of `beat` 0. */
-export function swungGridLine(beat: number, grid: number, swing: number, origin = 0): number {
+/** The grid line nearest `beat`, with swing: every second line of its bar is later. */
+export function swungGridLine(beat: number, grid: number, swing: number, barStart: (beat: number) => number = () => 0): number {
   if (grid <= 0) return beat;
   const line = Math.round(beat / grid);
-  const songLine = line + Math.round(origin / grid);
-  const late = Math.abs(songLine % 2) === 1 ? (grid * clamp01(swing)) / 3 : 0;
+  const inBar = line - Math.round(barStart(line * grid) / grid);
+  const late = Math.abs(inBar % 2) === 1 ? (grid * clamp01(swing)) / 3 : 0;
   return line * grid + late;
 }
 
@@ -154,8 +154,8 @@ export function quantizeNotes(notes: Note[], indices: Iterable<number>, q: Quant
 
   const next = notes.map((n, i) => {
     if (!targets.has(i) || q.grid <= 0) return n;
-    const startLine = Math.max(0, swungGridLine(n.start, q.grid, q.swing, q.origin));
-    const endLine = Math.max(startLine + minimumAfter(startLine, q), swungGridLine(n.start + n.length, q.grid, q.swing, q.origin));
+    const startLine = Math.max(0, swungGridLine(n.start, q.grid, q.swing, q.barStart));
+    const endLine = Math.max(startLine + minimumAfter(startLine, q), swungGridLine(n.start + n.length, q.grid, q.swing, q.barStart));
     const start = Math.max(0, n.start + (startLine - n.start) * strength);
     const end = n.start + n.length + (endLine - (n.start + n.length)) * strength;
     const length = Math.max(MIN_NOTE, end - start);
@@ -168,7 +168,7 @@ export function quantizeNotes(notes: Note[], indices: Iterable<number>, q: Quant
 
 /** The next swung grid line after `line`, as a distance (a note on the grid is at least that long). */
 function minimumAfter(line: number, q: Quantize) {
-  return swungGridLine(line + q.grid, q.grid, q.swing, q.origin) - line;
+  return swungGridLine(line + q.grid, q.grid, q.swing, q.barStart) - line;
 }
 
 function clamp01(x: number) {

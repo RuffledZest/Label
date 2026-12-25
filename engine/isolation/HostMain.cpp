@@ -191,6 +191,7 @@ private:
         {
             stopAudio();
             const auto rate = (double) request[ids::sampleRate];
+            sampleRate = rate;
             blockSize = juce::jmax (1, (int) request[ids::blockSize]);
             // Plugins expect a release before they're prepared again: without one, a plugin
             // can keep buffers sized for the old block and write past their end when the new
@@ -520,6 +521,7 @@ private:
                         shared->out[ch][at & mask] = 0.0f;
 
             lastEnd = b.start + b.length;
+            const auto began = juce::Time::getHighResolutionTicks();
 
             // In pieces no longer than the plugin was prepared for.
             for (int offset = 0; offset < b.length; offset += blockSize)
@@ -583,6 +585,14 @@ private:
                 shared->processed.store (start + n, std::memory_order_release);
             }
 
+            // Its share of the time the block lasts: Label never waits for it, so only it can tell.
+            if (b.length > 0 && sampleRate > 0)
+            {
+                const auto took = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - began);
+                const auto before = shared->load.load (std::memory_order_relaxed);
+                shared->load.store (before + 0.2f * ((float) (took * sampleRate / b.length) - before), std::memory_order_relaxed);
+            }
+
             ++done;
             shared->blocksDone.store (done, std::memory_order_release);
         }
@@ -598,6 +608,7 @@ private:
     juce::AudioBuffer<float> buffer;
     juce::MidiBuffer midi;
     int blockSize = 512;
+    double sampleRate = 0;
     std::int64_t done = 0, lastEnd = 0;
     std::int64_t paramsApplied = 0;   // parameter changes taken from the ring so far (Label's count)
     std::array<GestureGate, maxParameters> gestures;  // gestures open per parameter (stray ends dropped)

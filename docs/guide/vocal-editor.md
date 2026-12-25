@@ -22,9 +22,13 @@ never bundles or downloads any.
   it in the Vocal Editor. **Esc** selects nothing, then closes the editor; the expand button beside
   its close button gives the editor the whole window.
 
-The voice sings each phrase once it has been rendered, in the background. While you place or drag
+The voice sings each phrase once it has been rendered, in the background, starting with the ones
+after the playhead. While you place or drag
 a note you hear it: a DiffSinger voice sings it at a quick, lower quality, with a soft tone at the
 note's pitch until it's ready.
+
+A **hatched** phrase, in the editor or on its clip, is silent because the voice is still singing it.
+Hatched in red, the voice couldn't sing it: the voice's row by the track's name says why.
 
 ## Notes and lyrics
 
@@ -42,6 +46,14 @@ The editor has two tools in its bar: **Notes** (**N**) and the **Pitch** pen (**
 - **Lyrics…** fills a whole line at once: type or paste it, and it fills the selected notes (or
   all of them) in time order, one syllable per note. With **Add notes for extra syllables** on,
   syllables beyond the last note get new notes after it.
+- **Words one note off?** Right-click the note that should have held the word before it → **Lyrics One
+  Note Later**: it holds (`+`), and every word from there to the end of the phrase moves to the next
+  note. **Lyrics One Note Earlier** takes a word too many out and closes the gap. With several notes
+  selected, only their words move.
+- **Breaths**: right-click a note → **Breathe Before This Note**, or select a whole line or clip →
+  **Breathe Between Phrases** for one in every gap. A breath is a note with the lyric `br`, to move,
+  shorten or make quieter like any other. Every AI voice has a breath. A UTAU voicebank has one only if
+  its maker recorded it: if not, the note is silent and counts under "lyrics missing".
 - Japanese lyrics can be kana (さくら) or romaji (sakura). `+` holds the note before.
 - For English, choose **English** under Lyrics in the editor's Track panel. Type one word per
   note, and give each further syllable its own `+` note ("amazing" is 3 notes). An English UTAU
@@ -93,6 +105,21 @@ block. Sounds you've changed have an accent border.
 - Double-click a block, or press Delete, to make it automatic again. Typing a new lyric into a
   note starts it from automatic.
 
+## Harmonies and doubles
+
+Right-click a vocal track → **Add Harmony…** and tick the parts you want: a third above or below, a
+fifth above, a sixth below, an octave either way, or a double. Each becomes a track of its own
+below, singing the same words.
+
+- The parts stay in the song's key, chosen in the same window. With no key chosen Label goes by the
+  song's notes, and says which key it took.
+- They are ordinary notes. Where a part clashes with a chord, open it and move that note.
+- A part starts 6 dB quieter than the lead and to one side: set its fader and pan to taste. For a
+  harmony in the chorus only, delete its other clips.
+- A **double** sings the same notes with slightly different timing and pitch, which thickens a voice
+  where an exact copy would only make it louder.
+- Change the lead's melody afterwards and the parts stay as they are: delete them and add them again.
+
 ## A voice per clip (duets)
 
 The **Voice** menu in the editor's bar shows which voice the open clip sings with. Pick another
@@ -108,6 +135,9 @@ no clips yet takes the file's tempo changes and time signature; a song with clip
 and a warning says when the file's tempo was different. The voice the file names is used when it's on this PC; otherwise a warning
 names it. A UST's pitch bends come in as the pitch line, with the track's Auto pitch set to 0% so
 they sing as drawn (turn it back up in the Track panel).
+
+DAWproject files from other DAWs come in the same way: see
+[Bring in a song from another program](mixing.md#bring-in-a-song-from-another-program).
 
 ## A voice's terms of use
 

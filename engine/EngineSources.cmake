@@ -29,6 +29,7 @@ set(LABEL_ENGINE_SOURCES
     daw/FilePreview.cpp
     daw/FlacTags.cpp
     daw/DawProject.cpp
+    daw/DawProjectImport.cpp
     daw/Folders.cpp
     daw/Freeze.cpp
     daw/Instruments.cpp
@@ -54,9 +55,12 @@ set(LABEL_ENGINE_SOURCES
     daw/Ripple.cpp
     daw/Sections.cpp
     daw/Sends.cpp
+    daw/Outputs.cpp
     daw/Sidechain.cpp
     daw/SynthSound.cpp
     daw/Slices.cpp
+    daw/DrumHits.cpp
+    daw/Melody.cpp
     daw/SongEnd.cpp
     daw/SongKey.cpp
     daw/SongNotes.cpp
@@ -65,9 +69,11 @@ set(LABEL_ENGINE_SOURCES
     daw/Unzip.cpp
     daw/VoiceZip.cpp
     daw/MidiControl.cpp
+    daw/SystemAudio.cpp
     daw/Takes.cpp
     daw/Templates.cpp
     daw/TrackCopy.cpp
+    daw/Harmony.cpp
     daw/Tempo.cpp
     daw/TempoDetection.cpp
     daw/Transients.cpp
@@ -75,6 +81,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Vocals.cpp
     daw/WarpMarkers.cpp
     dsp/Arpeggiator.cpp
+    dsp/Chords.cpp
     dsp/ChannelInput.cpp
     dsp/Compressor.cpp
     dsp/Delay.cpp
@@ -93,6 +100,7 @@ set(LABEL_ENGINE_SOURCES
     isolation/SharedMemory.cpp
     vocal/core/LiveTone.cpp
     vocal/core/PhraseSinger.cpp
+    vocal/core/RenderQueue.cpp
     vocal/core/ScoreImport.cpp
     vocal/core/VocalNotes.cpp
     vocal/core/VocalPlugin.cpp
@@ -112,3 +120,7 @@ set(LABEL_ENGINE_SOURCES
     vocal/utau/Voicebank.cpp
     voicehost/VoiceHost.cpp
 )
+
+if(APPLE)
+    list(APPEND LABEL_ENGINE_SOURCES clap/ClapHostView.mm)
+endif()

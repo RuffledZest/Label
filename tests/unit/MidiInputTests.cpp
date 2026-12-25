@@ -135,3 +135,56 @@ TEST_CASE ("MIDI input: setting a grid without a merged input does nothing (and 
     midiinput::setQuantise (engine(), "1/16");
     midiinput::setQuantise (engine(), "off");
 }
+
+TEST_CASE ("MIDI input: key touch shapes a keyboard's velocities before anything hears them")
+{
+    using midiinput::touched;
+
+    CHECK (touched (0.5f, {}) == doctest::Approx (0.5f));
+    CHECK (touched (0.5f, { "light", 100 }) > 0.6f);
+    CHECK (touched (0.5f, { "heavy", 100 }) < 0.4f);
+    CHECK (touched (0.02f, { "fixed", 90 }) == doctest::Approx (90.0f / 127.0f));
+
+    for (const auto* curve : { "played", "light", "heavy" })
+    {
+        CHECK (touched (1.0f, { curve, 100 }) == doctest::Approx (1.0f));
+        CHECK (touched (1.0f / 127.0f, { curve, 100 }) >= 1.0f / 127.0f); // the softest key still sounds
+        CHECK (touched (0.0f, { curve, 100 }) == 0.0f);                   // a note off stays one
+    }
+
+    CHECK (midiinput::checked ({ "wrong", 400 }).curve == "played");
+    CHECK (midiinput::checked ({ "fixed", 400 }).fixed == 127);
+
+    // Through a keyboard's own device, as its driver delivers notes (nothing is opened).
+    struct Heard final : te::PhysicalMidiInputDevice::Listener
+    {
+        void handleIncomingMidiMessage (const juce::MidiMessage& m) override    { velocities.push_back (m.isNoteOn() ? m.getVelocity() : 0); }
+        std::vector<int> velocities;
+    } heard;
+
+    te::PhysicalMidiInputDevice keyboard (engine(), { "Label test keyboard", "label-test-keyboard" });
+    keyboard.addListener (&heard);
+
+    const auto play = [&] (int velocity)
+    {
+        const auto source = keyboard.getMPESourceID();
+        keyboard.handleIncomingMidiMessage (juce::MidiMessage::noteOn (1, 60, (juce::uint8) velocity), source);
+        keyboard.handleIncomingMidiMessage (juce::MidiMessage::noteOff (1, 60), source);
+    };
+
+    play (40);
+    midiinput::setTouch ({ "fixed", 90 });
+    play (40);
+    midiinput::setTouch ({ "light", 90 });
+    play (40);
+    midiinput::setTouch ({});
+    play (40);
+    keyboard.removeListener (&heard);
+
+    REQUIRE (heard.velocities.size() == 8);
+    CHECK (heard.velocities[0] == 40);
+    CHECK (heard.velocities[2] == 90);
+    CHECK (heard.velocities[4] > 55);
+    CHECK (heard.velocities[6] == 40);
+    CHECK (heard.velocities[7] == 0);
+}

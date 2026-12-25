@@ -3,6 +3,7 @@
 #include "daw/FlacTags.h"
 #include "daw/Folders.h"
 #include "daw/Markers.h"
+#include "daw/Outputs.h"
 #include "daw/Sends.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
@@ -253,17 +254,19 @@ juce::Array<te::AudioTrack*> Exporter::stemTracks (te::Edit& edit)
     juce::Array<te::AudioTrack*> tracks;
     std::set<int> fedBuses;
 
-    // Muted by the user, or in a folder the user muted (silent in the mix either way).
+    // Muted by the user, or in a folder or into a bus the user muted (silent in the mix either way).
     const auto muted = [] (te::AudioTrack& t)
     {
         auto* folder = folders::folderOf (t);
-        return t.isMuted (false) || (folder != nullptr && folder->isMuted (false));
+        const auto buses = outputs::busesAfter (t);
+        return t.isMuted (false) || std::any_of (buses.begin(), buses.end(), [] (te::AudioTrack* bus) { return bus->isMuted (false); }) || (folder != nullptr && folder->isMuted (false));
     };
 
     for (auto* t : te::getAudioTracks (edit))
         if (! muted (*t))
             for (auto* send : sends::sendsOf (*t))
-                fedBuses.insert (send->getBusNumber());
+                if (auto* bus = sends::findBus (edit, send->getBusNumber()); bus != nullptr && ! (outputs::busesAfter (*t).contains (bus)))
+                    fedBuses.insert (send->getBusNumber()); // (one it plays into: the send is in its own stem)
 
     for (auto* t : te::getAudioTracks (edit))
     {
@@ -327,6 +330,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
 
     edit = &e;
     destination = dest;
+    outputs::sync (e);
     progressCallback = std::move (onProgress);
     doneCallback = std::move (onDone);
     written.clear();
@@ -478,6 +482,35 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
                 for (auto* other : folders::tracksIn (*folder))
                     if (other != track)
                         spec.mutedTracks.addIfNotAlreadyThere (other->itemID);
+            }
+
+            // Into a bus: through its effects, fader and pan (and those of the bus it plays into),
+            // without the bus's other tracks. What is sent to the bus is in the bus's own stem, so
+            // this one listens only to what drives the track's own effects.
+            juce::Array<te::EditItemID> buses;
+            for (const auto& id : spec.tracks)
+                if (auto* audio = dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, id)))
+                    for (auto* bus : outputs::busesAfter (*audio))
+                        buses.addIfNotAlreadyThere (bus->itemID);
+            if (! buses.isEmpty())
+            {
+                if (! sends::isBus (*track))
+                {
+                    spec.includeSourceTracks = false;
+                    for (const auto& id : te::findStemSourceTracks (e, spec.tracks))
+                        spec.mutedTracks.addIfNotAlreadyThere (id);
+                }
+                spec.tracks.addArray (buses);
+            }
+
+            if (sends::isBus (*track) && folders::folderOf (*track) == nullptr)
+            {
+                // What is sent to it, unheard. The tracks that play into it have stems of their own, any
+                // send of theirs to it included.
+                spec.includeSourceTracks = false;
+                for (const auto& id : te::findStemSourceTracks (e, { track->itemID }))
+                    if (auto* source = dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, id)); source == nullptr || ! (outputs::busesAfter (*source).contains (track)))
+                        spec.mutedTracks.addIfNotAlreadyThere (id);
             }
 
             auto name = juce::File::createLegalFileName (stemName).trim();

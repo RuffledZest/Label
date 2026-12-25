@@ -9,8 +9,11 @@
     Plain terms: Tracktion keeps tempos as settings at beat positions (its TempoSequence) and
     already plays, records, exports and places MIDI and vocal notes through them. This module is
     Label's way to read and edit them, shared by the song file, the commands and the state sent
-    to the UI. Every change is a jump to a new tempo (Tracktion's curve 1), not a ramp. Beats
-    are Tracktion's (quarter notes at the song's time signature; see the UI's time maths).
+    to the UI. A change is a jump to a new tempo (Tracktion's curve 1); one that ramps glides
+    in a straight line to the next change's tempo instead (curve 0). Tracktion plays a ramp as
+    short steps of one tempo each (four a beat, at most a hundred), and stepsOf gives those very
+    steps, so whoever does sums on the map (the UI, a MIDI file) agrees with what is played.
+    Beats are Tracktion's (quarter notes at the song's time signature; see the UI's time maths).
 
     Editing keeps the song in time with its bars: clips and automation after a change keep
     their beat positions (Tracktion remaps them), as tempo.set always did. */
@@ -23,6 +26,7 @@ struct Change
 {
     double beat = 0;
     double bpm = 120;
+    bool ramp = false;  // glides to the next change's tempo (never set on the last)
     bool operator== (const Change&) const = default;
 };
 
@@ -34,7 +38,20 @@ constexpr double minGapBeats = 1.0 / 16.0;
 /** The tempo map, first at beat 0. */
 std::vector<Change> changesOf (const te::Edit&);
 
-/** For the UI: [{ "beat", "bpm", "time" (seconds) }, ...], first at beat 0. */
+/** The tempo at a beat of a list of changes, along its ramps. */
+double bpmAt (const std::vector<Change>&, double beat);
+
+/** One tempo from a beat (at `time` seconds) to the next step. */
+struct Step
+{
+    double beat = 0, bpm = 120, time = 0;
+};
+
+/** The map as it is played: the changes, with each ramp as its steps. */
+std::vector<Step> stepsOf (const te::Edit&);
+
+/** For the UI: [{ "beat", "bpm", "time" (seconds) }, ...], first at beat 0. One that ramps also
+    has "ramp": true and "steps", the rest of its steps ([{ "beat", "bpm", "time" }, ...]). */
 juce::var describe (const te::Edit&);
 
 /** Replaces the whole map (opening a song): the first change's tempo from beat 0, the others
@@ -48,6 +65,8 @@ juce::String setBpm (te::Edit&, int index, double bpm);
 juce::String add (te::Edit&, double beat, double bpm);
 juce::String move (te::Edit&, int index, double beat);
 juce::String remove (te::Edit&, int index);
+/** Makes a change glide to the next one's tempo, or hold its own until it. */
+juce::String setRamp (te::Edit&, int index, bool ramp);
 
 //==============================================================================
 /** Time-signature changes along the song (arranging step 2).
