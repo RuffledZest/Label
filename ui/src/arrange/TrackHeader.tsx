@@ -15,6 +15,7 @@ import { RenameField } from "./RenameField";
 import { trackActions, type TrackAction } from "./trackActions";
 import { useMidiControl } from "../mixer/midiControl";
 import { TrackVoiceButton } from "../vocal/TrackVoiceButton";
+import { MissingLyrics, type FindNotes } from "../vocal/MissingLyrics";
 import { TRACK_COLOURS, neighbourMove, type Move } from "./trackOrder";
 
 const MIN_DB = -60;
@@ -27,6 +28,7 @@ export function TrackHeader({
   inputs,
   onNotice,
   onChangeSound,
+  onOpenClip,
   current = false,
   onChoose,
   all = [],
@@ -37,6 +39,8 @@ export function TrackHeader({
   onNotice: (message: string) => void;
   /** Shows the instruments to choose from. */
   onChangeSound?: () => void;
+  /** Opens a clip in its editor. */
+  onOpenClip?: (clipId: string) => void;
   /** The track the user is on (state/currentTrack.ts): highlighted; an instrument plays MIDI. */
   current?: boolean;
   onChoose?: (id: string) => void;
@@ -285,7 +289,9 @@ export function TrackHeader({
       {/* Its level after the fader, as in the mixer. A VCA has none: no sound goes through it. */}
       {!track.vca && <ChannelMeter read={(live) => live.levels[track.id]} />}
 
-      {track.kind === "vocal" && track.vocal && <VoiceRow track={track} onNotice={onNotice} />}
+      {track.kind === "vocal" && track.vocal && (
+        <VoiceRow track={track} onNotice={onNotice} find={onOpenClip && { clips: track.clips.flatMap((c) => (c.kind === "midi" ? [c] : [])), onOpenClip }} />
+      )}
       {track.kind === "audio" && (track.armed || !!track.input) && <InputRow track={track} inputs={inputs} onNotice={onNotice} />}
     </div>
   );
@@ -437,7 +443,12 @@ function InputRow({ track, inputs, onNotice }: { track: TrackState; inputs: Inpu
 
 /** A vocal track's voicebank, and how its rendering is going. Also the Label Vocal plugin's voice
     (ui/src/plugin), which has a vocal part but no track. */
-export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "vocal">; onNotice: (message: string) => void }) {
+export function VoiceRow({ track, onNotice, find }: {
+  track: Pick<TrackState, "id" | "vocal">;
+  onNotice: (message: string) => void;
+  /** Lets "2 lyrics missing" show their notes. */
+  find?: FindNotes;
+}) {
   const vocal = track.vocal!;
 
   if (!vocal.voice) {
@@ -456,7 +467,7 @@ export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "
     );
   }
 
-  if (vocal.voice.kind === "diffsinger") return <DiffSingerVoiceRow vocal={vocal} voice={vocal.voice} trackId={track.id} onNotice={onNotice} />;
+  if (vocal.voice.kind === "diffsinger") return <DiffSingerVoiceRow vocal={vocal} voice={vocal.voice} trackId={track.id} onNotice={onNotice} find={find} />;
 
   const rendering = vocal.rendered < vocal.phrases;
   const missing = vocal.missing.length;
@@ -478,9 +489,7 @@ export function VoiceRow({ track, onNotice }: { track: Pick<TrackState, "id" | "
         </span>
       )}
       {!vocal.voice.error && !rendering && missing > 0 && (
-        <span className="track-voice-status" data-warning="true" title={t("No sound in this voicebank for: {lyrics}. Sung on its vowel instead.", { lyrics: vocal.missing.join(", ") })}>
-          {t(missing > 1 ? "{count} lyrics missing" : "1 lyric missing", { count: missing })}
-        </span>
+        <MissingLyrics missing={vocal.missing} find={find} why={t("No sound in this voicebank for: {lyrics}. Sung on its vowel instead.", { lyrics: vocal.missing.join(", ") })} />
       )}
     </div>
   );
@@ -493,11 +502,13 @@ function DiffSingerVoiceRow({
   voice,
   trackId,
   onNotice,
+  find,
 }: {
   vocal: VocalState;
   voice: DiffSingerVoice;
   trackId: string;
   onNotice: (message: string) => void;
+  find?: FindNotes;
 }) {
   const chooseVocoders = () =>
     send({ type: "vocal.setVocodersFolder" }).then((r) => {
@@ -545,9 +556,7 @@ function DiffSingerVoiceRow({
         </span>
       )}
       {missing > 0 && (
-        <span className="track-voice-status" data-warning="true" title={t("This voice's dictionary has no pronunciation for: {lyrics}. Sung as silence.", { lyrics: vocal.missing.join(", ") })}>
-          {t(missing > 1 ? "{count} lyrics missing" : "1 lyric missing", { count: missing })}
-        </span>
+        <MissingLyrics missing={vocal.missing} find={find} why={t("This voice's dictionary has no pronunciation for: {lyrics}. Sung as silence.", { lyrics: vocal.missing.join(", ") })} />
       )}
     </div>
   );

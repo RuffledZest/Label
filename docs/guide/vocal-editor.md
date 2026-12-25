@@ -31,6 +31,8 @@ The editor has two tools in its bar: **Notes** (**N**) and the **Pitch** pen (**
   selected notes, or all of them, to the grid; the **▾** beside it sets strength and swing.
 - **Double-click a note** to type its lyric. Enter keeps it; **Tab** and **Shift+Tab** keep it and
   move to the next or previous note.
+- When the voice has no sound for a lyric, its track says **1 lyric missing**. Click that to open the
+  clip with those notes selected; click again for the next clip that has some.
 - **Ctrl+Shift+scroll** makes the rows taller or lower, and the words with them; **Ctrl+scroll**
   zooms in time.
 - **Lyrics…** fills a whole line at once: type or paste it, and it fills the selected notes (or
