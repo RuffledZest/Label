@@ -35,6 +35,22 @@ await waitFor(() => app.evaluate(`!!${one(".track-header")}`));
 
 await key("d", "KeyD", 68);
 check("D opens the effects panel", await waitFor(() => app.evaluate(`!!${one(".effects-panel")}`)));
+// Its top border is on screen: the drag edge over it once kept older pixels there (panelEdge.css).
+await sleep(1200); // it has slid in
+const top = (await rawBox(one(".effects-panel"))).top;
+const picture = (await app.call("Page.captureScreenshot", { format: "png", clip: { x: 700, y: Math.round(top) - 4, width: 1, height: 9, scale: 1 } }))?.result?.data;
+if (picture) {
+  const rows = JSON.parse(await app.evaluate(`(async () => {
+    const image = new Image();
+    image.src = "data:image/png;base64,${picture}";
+    await image.decode();
+    const c = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+    c.drawImage(image, 0, 0);
+    const d = c.getImageData(0, 0, 1, image.height).data;
+    return JSON.stringify(Array.from({ length: image.height }, (_, y) => d[y * 4]));
+  })()`));
+  check("its top border shows", Math.max(...rows) - Math.min(...rows) > 10, rows.join());
+}
 await click(one(".track-header .track-name"));
 check("it follows the current track", await waitFor(async () => (await cards()) === (await saved()) && (await cards()) !== ""), await cards());
 const instrument = await cards();
@@ -176,6 +192,8 @@ await shot(app, "arpeggiator");
 const arpParam = async (id) => (await synth()).params.find((p) => p.id === id).value;
 await click(one('.arp-orders button[aria-label="Up and down"]'));
 check("its order can be chosen", await waitFor(async () => (await arpParam("order")) === 2), `${await arpParam("order")}`);
+const wide = await waitFor(() => app.evaluate(`${one(".arp-order-name")}.textContent === "Up and down" && ${one(".arp-hold")}.getBoundingClientRect().right <= ${card("Arpeggiator")}.getBoundingClientRect().right`));
+check("a long name leaves the card its width", wide);
 const refused = await app.send({ type: "plugin.add", target: "master", effect: "arpeggiator" });
 check("the master has no notes for one", !refused.ok && refused.error.includes("instrument track"), refused.error);
 // Chords go before it: one finger, then its notes in turn.
