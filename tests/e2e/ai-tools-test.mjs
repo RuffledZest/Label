@@ -119,6 +119,10 @@ const listedClip = placed.results?.[1]?.tracks?.find((t) => t.name === "AI Keys"
 check("get_song gives it back in beats, with the change listed by bar",
   listedClip?.start_beat === 10 && listedClip?.length_beats === 2 && placed.results?.[1]?.tempo_changes?.[0]?.bar === 3,
   JSON.stringify({ listedClip, changes: placed.results?.[1]?.tempo_changes }));
+const eased = await app.send({ type: "ai.run", turn: "slow down gradually", calls: [{ name: "set_tempo", args: { bpm: 120, glide_to_next: true } }, { name: "get_song", args: {} }] });
+s = await state();
+check("set_tempo can glide to the next change", eased.results?.every((r) => r.ok) && s.tempos[0].ramp === true && eased.results[1].tempo_changes?.[0]?.glides_to_next === true && eased.results[1].tempo_changes.length === 2,
+  JSON.stringify(eased.results?.[1]?.tempo_changes));
 const removed = await app.send({ type: "ai.run", turn: "steady tempo", calls: [{ name: "remove_tempo_change", args: { at_bar: 3 } }] });
 s = await state();
 check("remove_tempo_change takes it away", removed.results?.[0]?.ok && s.tempos?.length === 1, JSON.stringify(s.tempos));

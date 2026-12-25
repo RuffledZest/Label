@@ -27,6 +27,13 @@ export function editorBars(g: Grid, firstBeat: number, toBeat: number): EditorBa
   return out;
 }
 
+/** The start of the song bar that clip beat `beat` falls in, in clip beats. Beats before the song count
+    from its start. */
+export function barStartAt(g: Grid, firstBeat: number, beat: number): number {
+  const song = firstBeat + beat;
+  return song < 1e-6 ? -firstBeat : beatOfBar(g, barAt(g, song + 1e-6).bar) - firstBeat;
+}
+
 /** The end of the song bar that clip beat `beat` falls in (a bar line, in clip beats); a beat on
     a bar line is its own end. For growing a clip to the end of a bar. */
 export function barEndAfter(g: Grid, firstBeat: number, beat: number): number {

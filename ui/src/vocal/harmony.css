@@ -1,0 +1,47 @@
+.harmony-dialog {
+  width: min(28rem, calc(100vw - 2rem));
+}
+
+.harmony-parts {
+  margin: 0.75rem -0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.harmony-part {
+  display: grid;
+  grid-template-columns: auto 7rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.harmony-part:hover {
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+}
+
+.harmony-name {
+  color: var(--text);
+}
+
+.harmony-hint,
+.harmony-note {
+  font-size: 0.8125rem;
+}
+
+.harmony-key {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.harmony-key > span {
+  margin-right: auto;
+  color: var(--text);
+}
+
+.dialog-body .harmony-note {
+  margin-top: 0.4rem;
+}

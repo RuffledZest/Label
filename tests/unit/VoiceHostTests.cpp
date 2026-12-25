@@ -250,6 +250,29 @@ TEST_CASE ("voice helper: shutdown stops waiting requests at once and starts no 
     CHECK (ends (first, 8000));
 }
 
+TEST_CASE ("voice helper: closing while a helper starts doesn't wait for it")
+{
+    // This program, run as a helper, sleeps and never says hello (main.cpp). Starting may take 30 s
+    // on a busy PC; closing Label (or the host removing the plugin) must not wait that long.
+    VoiceHost host (juce::File::getSpecialLocation (juce::File::currentExecutableFile));
+    VoiceHost::Result r;
+    std::atomic<juce::int64> returnedAt { 0 };
+    std::thread waiter ([&] {
+        r = host.request (echo (pattern (16, 0)), 60000);
+        returnedAt = juce::Time::currentTimeMillis();
+    });
+    juce::Thread::sleep (1500);
+    CHECK (returnedAt == 0); // still waiting for its hello
+
+    const auto shutAt = juce::Time::currentTimeMillis();
+    host.shutdown();
+    const auto shutTook = juce::Time::currentTimeMillis() - shutAt;
+    waiter.join();
+    CHECK (shutTook < 3000);
+    CHECK (returnedAt - shutAt < 3000);
+    CHECK_FALSE (r.ok());
+}
+
 TEST_CASE ("voice helper: requests in turn go one at a time, in order; a cancelled one is never sent")
 {
     VoiceHost host;

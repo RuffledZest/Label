@@ -5,6 +5,7 @@ import { drawNotes } from "./notes";
 import { canRepeat, passesIn, phaseIn, repeatedNotes } from "./repeats";
 import { clipBeats, type Grid } from "./time";
 import { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } from "./peaks";
+import { SilentPhrases } from "../vocal/SilentPhrases";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
 import { ClipAudioTools } from "./ClipAudioTools";
 import { ClipTakes } from "./ClipTakes";
@@ -42,6 +43,8 @@ type Props = {
   vocal?: boolean;
   /** Vocal clips: the track's rendered view (pitch lines and waveform), drawn behind the notes. */
   vocalView?: string;
+  /** …and its phrases with nothing to play yet (VocalState.silent). */
+  silent?: number[];
   selected: boolean;
   /** The in-progress drag for this clip, drawn instead of its saved position. */
   preview: ClipEdit | null;
@@ -477,6 +480,7 @@ export function Clip(props: Props) {
         )}
         {sourced?.missing && " (missing file)"}
       </div>
+      {props.silent && <SilentPhrases silent={props.silent} from={clip.start} to={clip.start + clip.length} toX={(s) => (s - clip.start) * pxPerSecond} />}
       {canvasWidth > 0 && props.vocalView && (
         <canvas ref={voiceCanvas} className="clip-wave clip-voice" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
       )}

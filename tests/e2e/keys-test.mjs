@@ -178,6 +178,21 @@ await key("Enter", "Enter", 13);
 check("a command that opens a window does", await waitFor(async () => app.evaluate(`!!document.querySelector("dialog[open]:not(.command-finder)")`)));
 await key("Escape", "Escape", 27);
 await sleep(200);
+// What can be done to the current track, as in its menu.
+await openFinder();
+await app.call("Input.insertText", { text: "track: bass" });
+await sleep(150);
+const trackRows = await rows();
+check("it lists what can be done to the current track, and not what can't be yet", JSON.stringify(trackRows.filter((r) => r.endsWith(" Track: Bass"))) === JSON.stringify(["Duplicate Track: Bass", "Delete Track: Bass"]), JSON.stringify(trackRows));
+await key("Escape", "Escape", 27);
+await sleep(200);
+await openFinder();
+await app.call("Input.insertText", { text: "duplicate track" });
+await sleep(150);
+await key("Enter", "Enter", 13);
+check("choosing one does it", await waitFor(async () => (await state()).tracks.length === 2), JSON.stringify((await state()).tracks.map((x) => x.name)));
+await app.send({ type: "edit.undo" });
+await waitFor(async () => (await state()).tracks.length === 1);
 await openFinder();
 await app.call("Input.insertText", { text: "qqqq" });
 await sleep(150);
@@ -213,6 +228,30 @@ await openGuide();
 check("opened again, it's where it was left", (await guideTitle()) === "Mixing" && (await atHeading()), await guideTitle());
 await key("Escape", "Escape", 27);
 await sleep(200);
+
+// Sections of the user guide are listed after the commands, and open the guide there (left on another page).
+await openGuide();
+await app.evaluate(`[...document.querySelectorAll(".guide-page")].find((b) => b.textContent === "Drums").click()`);
+await waitFor(async () => (await guideTitle()) === "Drums");
+await key("Escape", "Escape", 27);
+await sleep(200);
+await openFinder();
+await app.call("Input.insertText", { text: "freeze" });
+await sleep(150);
+const groups = await app.evaluate(`[...document.querySelectorAll(".command-row")].map(e => [e.querySelector(".command-label").textContent, e.querySelector(".command-group").textContent === "User Guide"])`);
+const sectionAt = groups.findIndex(([label, guide]) => guide && label === "Freeze a track");
+check("the finder lists sections of the guide, after the commands", sectionAt >= 0 && groups.findIndex(([, guide]) => guide) === groups.filter(([, guide]) => !guide).length, JSON.stringify(groups));
+await shot(app, "keys-finder-guide");
+for (let i = 0; i < sectionAt; i++) await key("ArrowDown", "ArrowDown", 40);
+await key("Enter", "Enter", 13);
+await waitFor(() => app.evaluate(`!!document.querySelector(".guide-dialog[open]")`));
+await sleep(300);
+const section = await app.evaluate(`(() => { const text = document.querySelector(".guide-text"), h = document.getElementById("guide-freeze-a-track"); return h && Math.round(h.getBoundingClientRect().top - text.getBoundingClientRect().top) + 0; })()`); // + 0: a -0 would come back as nothing
+check("Enter opens the guide at that section", section !== null && section >= 0 && section < 120, String(section));
+await shot(app, "keys-finder-guide-open");
+await key("Escape", "Escape", 27);
+await sleep(200);
+
 
 await app.send({ type: "project.new", discardChanges: true });
 app.close();

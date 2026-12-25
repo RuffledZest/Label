@@ -138,14 +138,48 @@ namespace
         double map (double b) const       { return to + (b - from.start); }
     };
 
-    double tempoAt (const std::vector<tempo::Change>& changes, double beat)
+    /** A tempo, and whether it glides to the next one. */
+    struct Tempo
     {
-        double bpm = changes.front().bpm;
+        double bpm = 120;
+        bool ramp = false;
+        bool operator== (const Tempo&) const = default;
+    };
+
+    /** The tempo that plays on from a beat (part way through a ramp: what is left of it). */
+    Tempo tempoAt (const std::vector<tempo::Change>& changes, double beat)
+    {
+        bool ramp = false;
         for (const auto& c : changes)
             if (c.beat <= beat + eps)
-                bpm = c.bpm;
-        return bpm;
+                ramp = c.ramp;
+        return { tempo::bpmAt (changes, beat), ramp };
     }
+
+    /** Where a ramp leads up to an edge: the tempo it has reached just before it, as a change
+        `tempo::minGapBeats` before the edge, so it isn't bent towards what comes next there. */
+    std::optional<std::pair<double, Tempo>> rampInto (const std::vector<tempo::Change>& changes, double edge, double newEdge, double nextBpm)
+    {
+        const auto before = edge - tempo::minGapBeats;
+        const auto* from = &changes.front();
+        for (const auto& c : changes)
+            if (c.beat < edge - eps)
+                from = &c;
+
+        if (! from->ramp || from->beat > before - tempo::minGapBeats)
+            return {};
+
+        // What the ramp comes to at the edge itself, whatever starts there.
+        const auto slope = (tempo::bpmAt (changes, before) - from->bpm) / (before - from->beat);
+        if (std::abs (from->bpm + slope * (edge - from->beat) - nextBpm) < 1.0e-6)
+            return {}; // it leads there anyway
+
+        return std::pair { newEdge - tempo::minGapBeats, Tempo { tempo::bpmAt (changes, before), false } };
+    }
+
+    /** A change that changes nothing: the same as the one before it. (At the end of a ramp it does.) */
+    bool repeats (const Tempo& a, const Tempo& b)   { return a == b && ! a.ramp; }
+    bool repeats (int a, int b)                     { return a == b; }
 
     int numeratorAt (const std::vector<tempo::Meter>& meters, double beat)
     {
@@ -161,7 +195,7 @@ namespace
         no two at one beat, none repeating the one before). */
     template <typename Value>
     std::vector<std::pair<double, Value>> rebuild (const std::vector<std::pair<double, Value>>& old, const Mapping& map, const Copy& copy,
-                                                   std::function<Value (double)> valueAt, std::optional<std::pair<double, Value>> extra)
+                                                   std::function<Value (double)> valueAt, const std::vector<std::pair<double, Value>>& extra)
     {
         std::vector<std::pair<double, Value>> out;
 
@@ -177,8 +211,7 @@ namespace
                     out.emplace_back (copy.map (beat), value);
         }
 
-        if (extra.has_value())
-            out.push_back (*extra);
+        out.insert (out.end(), extra.begin(), extra.end());
 
         // Later entries at a beat win (the copy's start over what was mapped there, the
         // resumed value over the copy's last).
@@ -194,7 +227,7 @@ namespace
 
         std::vector<std::pair<double, Value>> kept;
         for (const auto& e : tidy)
-            if (kept.empty() || ! (kept.back().second == e.second))
+            if (kept.empty() || ! repeats (kept.back().second, e.second))
                 kept.push_back (e);
 
         if (! kept.empty())
@@ -305,29 +338,37 @@ namespace
         const auto oldMeters = tempo::metersOf (edit);
         const auto denominator = tempo::denominatorOf (edit);
 
-        std::vector<std::pair<double, double>> tempoList;
+        std::vector<std::pair<double, Tempo>> tempoList;
         for (const auto& c : oldTempos)
-            tempoList.emplace_back (c.beat, c.bpm);
+            tempoList.emplace_back (c.beat, Tempo { c.bpm, c.ramp });
         std::vector<std::pair<double, int>> meterList;
         for (const auto& m : oldMeters)
             meterList.emplace_back (m.beat, m.numerator);
 
         // After a copy, what was playing at the gap resumes; after a removal, what played at its end.
-        std::optional<std::pair<double, double>> tempoAfter;
-        std::optional<std::pair<double, int>> meterAfter;
+        std::vector<std::pair<double, Tempo>> tempoAfter;
+        std::vector<std::pair<double, int>> meterAfter;
+        const auto holdRamp = [&] (double edge, double newEdge, double nextBpm)
+        {
+            if (const auto hold = rampInto (oldTempos, edge, newEdge, nextBpm))
+                tempoAfter.push_back (*hold);
+        };
         if (copy.active)
         {
             const auto end = copy.to + copy.from.length();
-            tempoAfter = { end, tempoAt (oldTempos, copy.to) };
-            meterAfter = { end, numeratorAt (oldMeters, copy.to) };
+            tempoAfter = { { end, tempoAt (oldTempos, copy.to) } };
+            meterAfter = { { end, numeratorAt (oldMeters, copy.to) } };
+            holdRamp (copy.to, copy.to, tempoAt (oldTempos, copy.from.start).bpm);
+            holdRamp (copy.from.end, end, tempoAt (oldTempos, copy.to).bpm);
         }
         if (removed.has_value())
         {
-            tempoAfter = { removed->start, tempoAt (oldTempos, removed->end) };
-            meterAfter = { removed->start, numeratorAt (oldMeters, removed->end) };
+            tempoAfter = { { removed->start, tempoAt (oldTempos, removed->end) } };
+            meterAfter = { { removed->start, numeratorAt (oldMeters, removed->end) } };
+            holdRamp (removed->start, removed->start, tempoAt (oldTempos, removed->end).bpm);
         }
 
-        const auto newTempos = rebuild<double> (tempoList, map, copy, [&] (double b) { return tempoAt (oldTempos, b); }, tempoAfter);
+        const auto newTempos = rebuild<Tempo> (tempoList, map, copy, [&] (double b) { return tempoAt (oldTempos, b); }, tempoAfter);
         const auto newMeters = rebuild<int> (meterList, map, copy, [&] (double b) { return numeratorAt (oldMeters, b); }, meterAfter);
 
         // Markers, end marker.
@@ -355,8 +396,8 @@ namespace
 
         {
             std::vector<tempo::Change> changes;
-            for (const auto& [beat, bpm] : newTempos)
-                changes.push_back ({ beat, bpm });
+            for (const auto& [beat, t] : newTempos)
+                changes.push_back ({ beat, t.bpm, t.ramp });
             tempo::setChanges (edit, std::move (changes));
 
             std::vector<tempo::Meter> meters;

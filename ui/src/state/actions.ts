@@ -5,7 +5,7 @@ import type { Command, ProjectState } from "../bridge/protocol";
 import { transport } from "./transport";
 import { dawProjectNotice } from "./dawProject";
 import { tapTempo } from "./tapTempo";
-import { tempoSegments } from "../arrange/time";
+import { tempoPoints } from "../arrange/time";
 import { addMarkerAtPlayhead } from "../arrange/MarkerLane";
 import { markerFrom } from "../arrange/markers";
 import { canRepeat, repeatLength } from "../arrange/repeats";
@@ -69,7 +69,7 @@ export function useActions(deps: Deps) {
       tapTempo: () => {
         const p = d().project;
         if (!p) return;
-        const segments = tempoSegments({ bpm: p.bpm, timeSignature: p.timeSignature, tempos: p.tempos, meters: p.timeSignatures });
+        const segments = tempoPoints({ bpm: p.bpm, timeSignature: p.timeSignature, tempos: p.tempos, meters: p.timeSignatures });
         const now = transport.positionNow();
         const index = Math.max(0, segments.filter((s) => s.time <= now + 1e-9).length - 1);
         const { bpm, secondsPerBeat } = segments[index];

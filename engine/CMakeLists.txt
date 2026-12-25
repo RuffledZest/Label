@@ -8,6 +8,9 @@ juce_add_gui_app(LabelPluginHost
     PLIST_TO_MERGE "<plist><dict><key>LSUIElement</key><true/></dict></plist>")
 
 target_sources(LabelPluginHost PRIVATE isolation/HostMain.cpp isolation/SharedMemory.cpp clap/ClapFormat.cpp)
+if(APPLE)
+    target_sources(LabelPluginHost PRIVATE clap/ClapHostView.mm)
+endif()
 target_include_directories(LabelPluginHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(LabelPluginHost PRIVATE
     JUCE_APPLICATION_NAME_STRING="LabelPluginHost"
@@ -78,7 +81,8 @@ juce_add_console_app(LabelVoiceHost
     COMPANY_NAME "${LABEL_PRODUCT_company}")
 
 target_sources(LabelVoiceHost PRIVATE voicehost/HostMain.cpp voicehost/Onnx.cpp voicehost/Singer.cpp vocal/core/VocalNotes.cpp vocal/diffsinger/Inputs.cpp vocal/diffsinger/Voice.cpp
-    vocal/english/Pronounce.cpp) # English words a voice's dictionary lacks: CMU (LabelEnglishData)
+    vocal/english/Pronounce.cpp # English words a voice's dictionary lacks: CMU (LabelEnglishData)
+    vocal/utau/Kana.cpp) # which lyrics are a breath
 target_include_directories(LabelVoiceHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(LabelVoiceHost PRIVATE
     JUCE_WEB_BROWSER=0
@@ -315,6 +319,7 @@ if(LABEL_BUILD_PLUGIN)
         plugin/PluginBridge.cpp
         bridge/EmbeddedUI.cpp
         vocal/core/PhraseSinger.cpp
+        vocal/core/RenderQueue.cpp
         vocal/core/VocalNotes.cpp
         vocal/core/VocalRenderer.cpp
         vocal/core/VocalScore.cpp

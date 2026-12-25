@@ -72,6 +72,7 @@ export function PluginApp() {
           voice: state.voice,
           phrases: state.phrases,
           rendered: state.rendered,
+          silent: state.silent,
           missing: state.missing,
           expression: state.expression,
           language: state.language,

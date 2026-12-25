@@ -7,6 +7,7 @@
 #include "daw/Instruments.h"
 #include "daw/BuiltInPresets.h"
 #include "daw/Presets.h"
+#include "daw/Outputs.h"
 #include "daw/Sends.h"
 #include "daw/Sidechain.h"
 #include "daw/Slices.h"
@@ -30,13 +31,17 @@
 #include "daw/Controllers.h"
 #include "daw/Tempo.h"
 #include "daw/Markers.h"
+#include "daw/DrumHits.h"
+#include "daw/Melody.h"
 #include "daw/TrackCopy.h"
 #include "daw/TrackOrder.h"
 #include "daw/VoiceZip.h"
 #include "daw/DemoSong.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
+#include "daw/Harmony.h"
 #include "daw/DawProject.h"
+#include "daw/DawProjectImport.h"
 #include "daw/DrumFiles.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
@@ -227,6 +232,7 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     midiinput::prepare (d.getEngine());
     applyMidiRecordingMode();
     midiinput::setQuantise (d.getEngine(), midiQuantise());
+    midiinput::setTouch (midiTouch());
     vocal::LiveTone::setLiveSources (midiinput::liveSources (d.getEngine()));
     d.getEngine().getDeviceManager().addChangeListener (this);
 
@@ -503,7 +509,7 @@ std::optional<juce::var> Session::folderCommand (const juce::String& type, const
 {
     auto* folder = findFolder (c["id"]);
 
-    if (folder == nullptr)
+    if (folder == nullptr || type == "track.setOutput") // the same for a track
         return std::nullopt;
 
     auto& edit = project->getEdit();
@@ -631,7 +637,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "clip.addMidi", "clip.setVoice", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
         "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.paste", "clip.cut",
-        "clip.delete", "clip.duplicate", "clip.setMuted", "clip.slice", "clip.join", "clip.loop", "clip.unloop",
+        "clip.delete", "clip.duplicate", "clip.setMuted", "clip.slice", "clip.toNotes", "clip.join", "clip.loop", "clip.unloop",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
         "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam", "plugin.setParams",
@@ -2304,8 +2310,26 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             midiinput::setQuantise (daw.getEngine(), name);
         }
 
+        if (type == "midi.set" && (c.hasProperty ("touch") || c.hasProperty ("fixedVelocity")))
+        {
+            auto touch = midiTouch();
+            if (c.hasProperty ("touch"))
+                touch.curve = c["touch"].toString();
+            if (c.hasProperty ("fixedVelocity"))
+                touch.fixed = (int) number (c["fixedVelocity"], 0.0);
+
+            if (const auto use = midiinput::checked (touch); use.curve != touch.curve || use.fixed != touch.fixed)
+                return reply (fail ("Key touch is as played, lighter, heavier, or one velocity from 1 to 127."));
+
+            daw.getSettings().setValue ("midiTouch", touch.curve);
+            daw.getSettings().setValue ("midiFixedVelocity", touch.fixed);
+            daw.getSettings().saveIfNeeded();
+            midiinput::setTouch (touch);
+        }
+
         return reply (ok ({ { "followSelection", midiFollowsSelection() }, { "recording", midiRecordingMode() },
-                            { "loopTakes", midiLoopTakes() }, { "quantise", midiQuantise() } }));
+                            { "loopTakes", midiLoopTakes() }, { "quantise", midiQuantise() },
+                            { "touch", midiTouch().curve }, { "fixedVelocity", midiTouch().fixed } }));
     }
 
     if (type == "midi.devices")
@@ -2630,6 +2654,40 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                             { "lateHelpers", lateHelpers } }));
     }
 
+    // What each instrument and effect that is on costs (the status bar's audio load, opened): its
+    // share of the time a block has, as Tracktion measures it, and the delay it adds.
+    if (type == "audio.plugins")
+    {
+        juce::Array<juce::var> list;
+        for (auto* p : te::getAllPlugins (edit, false))
+        {
+            // Not Label's own workings: faders, meters, sends, a folder's level, a vocal track's voice.
+            if (! p->isEnabled() || ! p->shouldMeasureCpuUsage() || p->isFrozen()
+                || dynamic_cast<te::AuxSendPlugin*> (p) != nullptr || dynamic_cast<te::AuxReturnPlugin*> (p) != nullptr
+                || dynamic_cast<te::VCAPlugin*> (p) != nullptr)
+                continue;
+
+            auto* track = p->getOwnerTrack();
+            if (track != nullptr && track->isMasterTrack())
+                track = nullptr; // no track the window could select
+            if (auto* audio = dynamic_cast<te::AudioTrack*> (track); audio != nullptr && vocals::pluginOf (*audio) == p)
+                continue;
+
+            // One in a helper: Tracktion sees only the hand-over, so the helper's own figure too.
+            auto load = p->getCpuUsage();
+            if (auto* external = dynamic_cast<te::ExternalPlugin*> (p))
+                if (auto* isolated = dynamic_cast<isolation::IsolatedPlugin*> (external->getAudioPluginInstance()))
+                    load += isolated->load();
+
+            list.add (object ({ { "id", p->itemID.toString() }, { "name", effects::nameOf (*p) },
+                                { "trackId", track != nullptr ? juce::var (track->itemID.toString()) : juce::var() },
+                                { "track", track != nullptr ? track->getName() : juce::String() },
+                                { "load", load },
+                                { "latencyMs", p->getLatencySeconds() * 1000.0 } }));
+        }
+        return reply (ok ({ { "plugins", list } }));
+    }
+
     if (type == "transport.toggle")
     {
         if (transport.isPlaying())
@@ -2861,7 +2919,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     // Tempo map (Vocal Pro step 6): the song's first tempo ("index" 0, the default) and changes
     // along it, by beat. Each edit keeps the song's clips and automation on their beats.
-    if (type == "tempo.set" || type == "tempo.add" || type == "tempo.move" || type == "tempo.remove")
+    if (type == "tempo.set" || type == "tempo.add" || type == "tempo.move" || type == "tempo.remove" || type == "tempo.ramp")
     {
         const auto index = (int) number (c["index"], 0.0);
         const auto bpm = number (c["bpm"], 0.0);
@@ -2878,12 +2936,14 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("That tempo change no longer exists."));
 
         beginEdit (type == "tempo.set" ? "Change Tempo" : type == "tempo.add" ? "Add Tempo Change"
-                   : type == "tempo.move" ? "Move Tempo Change" : "Remove Tempo Change");
+                   : type == "tempo.move" ? "Move Tempo Change" : type == "tempo.remove" ? "Remove Tempo Change"
+                   : (bool) c["ramp"] ? "Glide Between Tempos" : "Stop Tempo Glide");
 
         const auto problem = type == "tempo.set"  ? tempo::setBpm (edit, index, bpm)
                            : type == "tempo.add"  ? tempo::add (edit, beat, c.hasProperty ("bpm") ? bpm
-                                                        : edit.tempoSequence.getTempoAt (tracktion::BeatPosition::fromBeats (juce::jmax (0.0, beat))).getBpm())
+                                                        : tempo::bpmAt (changes, juce::jmax (0.0, beat)))
                            : type == "tempo.move" ? tempo::move (edit, index, beat)
+                           : type == "tempo.ramp" ? tempo::setRamp (edit, index, (bool) c["ramp"])
                                                   : tempo::remove (edit, index);
 
         if (problem.isNotEmpty())
@@ -2995,6 +3055,34 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "id", send->itemID.toString() }, { "busId", idOf (*bus) } }));
     }
 
+    // Where the track plays: a bus (a new one with newBus), or the master again without one.
+    if (type == "track.setOutput")
+    {
+        te::Track* track = findFolder (c["id"]);
+        if (track == nullptr)
+            track = findTrack (c["id"]);
+        if (track == nullptr)
+            return reply (fail ("That track no longer exists."));
+        if (auto* folder = findFolder (c["id"]); folder != nullptr && folders::isVca (*folder))
+            return reply (fail ("A VCA folder's tracks play where they are set to: no sound goes through it."));
+
+        auto* bus = c["busId"].toString().isNotEmpty() ? findTrack (c["busId"]) : nullptr;
+        if (c["busId"].toString().isNotEmpty() && (bus == nullptr || ! sends::isBus (*bus)))
+            return reply (fail ("That bus no longer exists."));
+        if (bus != nullptr)
+            if (const auto why = outputs::check (*track, *bus); why.isNotEmpty())
+                return reply (fail (why));
+        if ((bool) c["newBus"])
+            if (auto* folder = folders::folderOf (*track); folder != nullptr && ! folders::isVca (*folder))
+                return reply (fail ("A track in a folder plays into the folder: take it out first."));
+
+        beginEdit ("Change Track Output");
+        if ((bool) c["newBus"] && (bus = addBus ({})) == nullptr)
+            return reply (fail ("Label supports up to " + juce::String (sends::maxBuses) + " buses."));
+        outputs::set (*track, bus);
+        return reply (ok ({ { "busId", bus != nullptr ? juce::var (idOf (*bus)) : juce::var() } }));
+    }
+
     if (type == "send.setLevel" || type == "send.remove" || type == "send.setPre")
     {
         auto* send = dynamic_cast<te::AuxSendPlugin*> (findPlugin (c["id"]));
@@ -3026,26 +3114,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "track.add" && c["kind"].toString() == "vocal")
     {
         beginEdit ("Add Vocal Track");
-        const auto colour = project->nextTrackColour();
-        auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
-        auto plugin = vocals::create (edit);
-
-        if (track == nullptr || plugin == nullptr)
+        auto* track = newVocalTrack (te::TrackInsertPoint::getEndOfTracks (edit));
+        if (track == nullptr)
             return reply (fail ("Couldn't add a vocal track."));
-
-        int vocalTracks = 0;
-        for (auto* t : te::getAudioTracks (edit))
-            vocalTracks += vocals::isVocal (*t) ? 1 : 0;
-
-        instruments::setKind (*track, "vocal");
-        track->pluginList.insertPlugin (plugin, 0, nullptr);
-        track->setColour (colour);
-        track->setName ("Vocal " + juce::String (vocalTracks + 1));
-
-        // Start with the voicebank used last, if it's still there.
-        if (const juce::File last (daw.getSettings().getValue ("lastVoicebank")); juce::File::isAbsolutePath (last.getFullPathName()) && last.isDirectory())
-            if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()))
-                vocal->setVoiceFolder (last, &undo());
 
         return reply (ok ({ { "id", idOf (*track) } }));
     }
@@ -3273,6 +3344,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (folder == nullptr)
             return reply (fail ("Couldn't add a folder."));
+
+        // Tracks that all play into one bus go on doing so, now through the folder.
+        if (! into.isEmpty())
+            if (const auto bus = outputs::savedBusOf (*into.getFirst()); std::all_of (into.begin(), into.end(), [&] (te::AudioTrack* t) { return outputs::busOf (*t) != nullptr && outputs::savedBusOf (*t) == bus; }))
+                outputs::setSavedBus (*folder, bus, &edit.getUndoManager());
 
         for (auto* track : into)
             trackorder::move (edit, *track, nullptr, folder);
@@ -3936,7 +4012,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             // A deleted bus takes the sends feeding it along, and a deleted track the keys it
             // drives (one undo step brings them all back).
             if (const auto bus = sends::busNumberOf (*track); bus >= 0)
+            {
                 sends::removeSendsTo (edit, bus);
+                outputs::forgetBus (edit, bus); // its tracks play into the master again
+            }
 
             sidechain::forgetSource (*track);
             edit.deleteTrack (track);
@@ -3954,6 +4033,46 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             auto* copy = trackcopy::duplicate (*track, error);
             pitchEditsChanged = true; // its clips with pitch edits play their corrected copies (one being compared had its recording)
             return reply (copy != nullptr ? ok ({ { "id", idOf (*copy) } }) : fail (error));
+        }
+
+        // { parts: [id, ...] }: backing parts of a vocal track, each on a new track below it (daw/Harmony).
+        if (type == "track.addHarmony")
+        {
+            if (! vocals::isVocal (*track))
+                return reply (fail (track->getName() + " isn't a vocal track."));
+
+            std::vector<harmony::Part> wanted;
+            if (const auto* ids = c["parts"].getArray())
+                for (const auto& part : harmony::parts()) // in the order they're offered, each once
+                    if (ids->contains (juce::var (part.id)))
+                        wanted.push_back (part);
+            if (wanted.empty())
+                return reply (fail ("Choose at least one part to add."));
+
+            const auto hasNotes = [&]
+            {
+                for (auto* clip : track->getClips())
+                    if (auto* midi = dynamic_cast<te::MidiClip*> (clip); midi != nullptr && ! midi->getSequence().getNotes().isEmpty())
+                        return true;
+                return false;
+            };
+            const auto key = harmony::keyFor (edit);
+            if (! hasNotes() || ! key.has_value())
+                return reply (fail (track->getName() + " has no notes to harmonise."));
+
+            beginEdit ("Add Harmony");
+            juce::Array<juce::var> added;
+            for (auto part = wanted.rbegin(); part != wanted.rend(); ++part) // each goes right below the lead
+            {
+                juce::String error;
+                auto* copy = harmony::add (*track, *part, key->key, error);
+                if (copy == nullptr)
+                    return reply (fail (error));
+                added.insert (0, idOf (*copy));
+            }
+            const auto usesKey = std::any_of (wanted.begin(), wanted.end(), harmony::needsKey);
+            return reply (ok ({ { "ids", added }, { "root", key->key.tonic }, { "scale", key->key.kind == "harmonic minor" ? "Harmonic minor" : key->key.minor ? "Minor" : "Major" },
+                                { "guessed", key->guessed }, { "usesKey", usesKey } }));
         }
 
         if (type == "track.rename")      { beginEdit ("Rename Track"); track->setName (c["name"].toString().trim().substring (0, 100)); return reply (ok()); }
@@ -5064,7 +5183,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "clip.setFades" || type == "clip.setGain" || type == "clip.normalize" || type == "clip.reverse"
             || type == "clip.setFollowTempo" || type == "clip.setStretch" || type == "clip.detectTempo" || type == "clip.warp"
-            || type == "clip.transients" || type == "clip.slice" || type == "clip.pitch" || type == "clip.setPitchEdits" || type == "clip.pitchCompare")
+            || type == "clip.transients" || type == "clip.slice" || type == "clip.toNotes" || type == "clip.pitch" || type == "clip.setPitchEdits" || type == "clip.pitchCompare")
         {
             auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
 
@@ -5202,6 +5321,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
             if (type == "clip.slice")
                 return sliceToPads (*wave, reply);
+
+            if (type == "clip.toNotes")
+                return (bool) c["drums"] ? beatToTrack (*wave, reply) : melodyToTrack (*wave, (bool) c["vocal"], reply);
 
             if (type == "clip.detectTempo")
             {
@@ -5929,8 +6051,8 @@ void Session::readLengths (const juce::StringArray& paths, Reply reply)
 
 void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
 {
-    // Audio, and songs from other tools: MIDI files, UTAU's UST and OpenUtau's USTX.
-    const auto patterns = daw.getEngine().getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats() + ";*.mid;*.midi;*.ust;*.ustx";
+    // Audio, and songs from other tools: MIDI files, UTAU's UST, OpenUtau's USTX, DAWproject files.
+    const auto patterns = daw.getEngine().getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats() + ";*.mid;*.midi;*.ust;*.ustx;*.dawproject";
     chooser = std::make_unique<juce::FileChooser> ("Import", juce::File::getSpecialLocation (juce::File::userMusicDirectory), patterns);
 
     const auto trackId = track != nullptr ? juce::var (idOf (*track)) : juce::var();
@@ -5954,6 +6076,15 @@ void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrac
     // Not onto a frozen track (daw/Freeze): its clips are locked.
     if (track != nullptr && freeze::isFrozen (*track))
         return reply (fail (freeze::lockedMessage (*track)));
+
+    // A song from another DAW (its audio takes a while to unpack), then the rest.
+    for (const auto& f : filesIn)
+        if (dawproject::isFile (f))
+        {
+            auto others = filesIn;
+            others.removeFirstMatchingValue (f);
+            return importDawProject (f, others, track, start, std::move (reply));
+        }
 
     // Song files (MIDI, UST, USTX) become tracks at once; audio files go on below.
     auto files = filesIn;
@@ -6342,7 +6473,7 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
 
         for (const auto& file : copies)
         {
-            const auto from = drumfiles::readable (file, bundle);
+            const auto from = drumfiles::readable (file, bundle, formats);
             const auto sample = drums::readSample (formats, from, rate);
             const auto path = sample != nullptr ? drumfiles::bringIn (from, bundle) : juce::String();
 
@@ -6466,7 +6597,7 @@ void Session::loadSound (Sampler& sampler, const juce::Array<juce::File>& files,
     importThread.addJob ([this, alive = alive, file = privateCopy (files[0]), more = files.size() > 1, rate = sampler.soundRate(),
                           bundle = privateCopy (project->getBundle()), &formats, id = sampler.itemID.toString(), edit, reply]
     {
-        const auto from = drumfiles::readable (file, bundle);
+        const auto from = drumfiles::readable (file, bundle, formats);
         const auto sample = drums::readSample (formats, from, rate);
         auto sound = sampler::settingsFor (formats, from);
         sound.file = sample != nullptr ? drumfiles::bringIn (from, bundle) : juce::String();
@@ -6618,6 +6749,87 @@ juce::File Session::findImportedVoice (const juce::String& named, const juce::Fi
         }
 
     return {};
+}
+
+void Session::importDawProject (const juce::File& file, juce::Array<juce::File> others, te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
+{
+    const auto privateCopy = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
+    const auto name = file.getFileName();
+    if (file.getSize() > 100 * 1024 * 1024)
+        emit ("app.notice", object ({ { "message", "Copying " + name + " into the song..." } }));
+
+    auto* edit = &project->getEdit();
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+    const auto trackId = track != nullptr ? juce::var (idOf (*track)) : juce::var();
+
+    importThread.addJob ([this, alive = alive, stop = stopDetecting, file = privateCopy (file), audioFolder = privateCopy (project->getAudioFolder()),
+                          bundle = privateCopy (project->getBundle()), &formats, name, others, trackId, start, edit, reply]
+    {
+        juce::String why;
+        auto package = dawproject::open (file, audioFolder, bundle, formats, why, [stop] { return stop->load(); });
+
+        juce::MessageManager::callAsync ([this, alive, package = std::move (package), why, name, others, trackId, start, edit, reply]() mutable
+        {
+            if (! *alive)
+                return;
+
+            const auto closed = project == nullptr || &project->getEdit() != edit;
+            juce::StringArray warnings;
+            juce::Array<juce::var> ids;
+            if (closed || inTurn)
+            {
+                package.discard();
+                return reply (fail (closed ? juce::String ("The song was closed before the import finished.")
+                                           : "Wait until the assistant has finished, then import " + name + "."));
+            }
+
+            if (package.project != nullptr)
+            {
+                beginEdit ("Import " + name);
+                auto placed = dawproject::place (*project, package);
+                warnings = placed.warnings;
+                for (auto* t : placed.tracks)
+                    ids.add (idOf (*t));
+                if (ids.isEmpty())
+                {
+                    package.discard();
+                    why = "There's nothing to import in " + name + ".";
+                }
+            }
+            if (ids.isEmpty() && others.isEmpty())
+                return reply (fail (why));
+            if (ids.isEmpty())
+                warnings.add (why);
+
+            const auto answer = [reply, ids, warnings] (juce::var result)
+            {
+                auto all = ids;
+                auto said = warnings;
+                if (auto* more = result["trackIds"].getArray())
+                    all.addArray (*more);
+                if (auto* w = result["warnings"].getArray())
+                    for (const auto& x : *w)
+                        said.add (x.toString());
+                if (! (bool) result["ok"])
+                {
+                    said.add (result["error"].toString());
+                    if (ids.isEmpty())
+                        return reply (fail (said.joinIntoString ("\n")));
+                }
+                juce::Array<juce::var> list;
+                for (const auto& w : said)
+                    list.add (w);
+                auto made = object ({ { "trackIds", all }, { "warnings", list } });
+                if (result["clipIds"].isArray())
+                    made.getDynamicObject()->setProperty ("clipIds", result["clipIds"]);
+                made.getDynamicObject()->setProperty ("ok", true);
+                reply (made);
+            };
+            if (others.isEmpty())
+                return answer (ok());
+            importFiles (others, findClipTrack (trackId), start, answer);
+        });
+    });
 }
 
 juce::var Session::importSongFile (const juce::File& file)
@@ -6874,6 +7086,9 @@ void Session::updateVocals()
     if (project == nullptr)
         return;
 
+    // Before a song that just opened asks for its phrases.
+    vocalEngine->setPlayhead (project->getEdit().getTransport().getPosition().inSeconds());
+
     for (auto* track : te::getAudioTracks (project->getEdit()))
     {
         auto* vocal = vocals::pluginOf (*track);
@@ -6952,6 +7167,7 @@ juce::var Session::describeVocal (te::AudioTrack& track)
     return object ({ { "voice", voice },
                      { "phrases", status.phrases },
                      { "rendered", status.rendered },
+                     { "silent", vocal::TrackRenderer::toVar (status.silent) },
                      { "missing", missing },
                      { "expression", vocal->getExpressionStrength() },
                      { "language", vocal->getLanguage() },
@@ -7288,6 +7504,7 @@ juce::var Session::describeTrack (te::Track& listed)
     if (auto* folder = dynamic_cast<te::FolderTrack*> (&listed))
     {
         auto* vp = folders::volumeOf (*folder);
+        auto* bus = outputs::busOf (*folder);
         return object ({ { "id", idOf (*folder) },
                        { "kind", "folder" },
                        { "parent", juce::var() },
@@ -7301,6 +7518,7 @@ juce::var Session::describeTrack (te::Track& listed)
                        { "volumeDb", folders::volumeDbOf (*folder) },
                        { "pan", vp != nullptr ? vp->getPan() : 0.0f },
                        { "vca", folders::isVca (*folder) },
+                       { "outputId", bus != nullptr ? juce::var (idOf (*bus)) : juce::var() },
                        { "clips", juce::Array<juce::var>() },
                        { "automation", automation::describeFolder (*folder) } });
     }
@@ -7525,6 +7743,10 @@ juce::var Session::describeTrack (te::Track& listed)
                           { "trimDb", channel::trimDbOf (*track) },
                           { "invert", channel::isInverted (*track) },
                           { "clips", clips } });
+
+    // The bus it plays into; absent for the master (or its folder).
+    if (auto* bus = outputs::busOf (*track))
+        description.getDynamicObject()->setProperty ("outputId", idOf (*bus));
 
     // Frozen (daw/Freeze): its sound is locked; "freezing" while its freeze renders.
     if (freeze::isFrozen (*track))
@@ -7949,6 +8171,7 @@ void Session::handleAsyncUpdate()
 
     // Only the tracks the edit's tree changed in are described again (the rest go as last sent),
     // unless something else asked for this refresh (takeRefreshScope).
+    outputs::sync (project->getEdit()); // tracks moved, a bus deleted, an undo
     const auto keep = takeRefreshScope();
     auto state = snapshot (dirtyForRefresh(), keep ? &*keep : nullptr);
     if (const auto* list = state["tracks"].getArray())
@@ -8103,6 +8326,9 @@ void Session::timerCallback()
         lastAutosavedChange = lastChangeTime;
         writeRecoveryIfNeeded();
     }
+
+    if (project != nullptr)
+        vocalEngine->setPlayhead (project->getEdit().getTransport().getPosition().inSeconds());
 
     if (++fileCheckTicks % 4 == 0)
         noticeFilesComingAndGoing();
@@ -8304,6 +8530,142 @@ void Session::detectTempo (const juce::File& fileIn, std::function<void (std::op
             for (auto& callback : callbacks)
                 callback (bpm);
         });
+    });
+}
+
+te::AudioTrack* Session::newVocalTrack (te::TrackInsertPoint where)
+{
+    auto& edit = project->getEdit();
+    const auto colour = project->nextTrackColour();
+    auto track = edit.insertNewAudioTrack (where, nullptr);
+    auto plugin = vocals::create (edit);
+
+    if (track == nullptr || plugin == nullptr)
+        return nullptr;
+
+    int vocalTracks = 0;
+    for (auto* t : te::getAudioTracks (edit))
+        vocalTracks += vocals::isVocal (*t) ? 1 : 0;
+
+    instruments::setKind (*track, "vocal");
+    track->pluginList.insertPlugin (plugin, 0, nullptr);
+    track->setColour (colour);
+    track->setName ("Vocal " + juce::String (vocalTracks + 1));
+
+    // Start with the voicebank used last, if it's still there.
+    if (const juce::File last (daw.getSettings().getValue ("lastVoicebank")); juce::File::isAbsolutePath (last.getFullPathName()) && last.isDirectory())
+        if (auto* vocal = dynamic_cast<VocalPlugin*> (plugin.get()))
+            vocal->setVoiceFolder (last, &undo());
+
+    return track.get();
+}
+
+void Session::beatToTrack (te::WaveAudioClip& clip, Reply reply)
+{
+    if (const auto problem = melody::problemWith (clip); problem.isNotEmpty())
+        return reply (fail (problem));
+
+    // Private copy for the other thread: JUCE converts a File's text in place.
+    const juce::File file (juce::String::fromUTF8 (pitchedits::originalOf (clip).getFullPathName().toRawUTF8()));
+    const auto part = slices::playedPart (clip);
+    auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
+
+    transientThread.addJob ([this, alive = alive, reply, file, part, &formats, song = songSerial, id = idOf (clip)]
+    {
+        auto heard = drumhits::hearFile (file, formats, part);
+
+        juce::MessageManager::callAsync ([this, alive, reply, part, song, id, heard = std::move (heard)]
+        {
+            if (! *alive)
+                return;
+
+            auto* wave = project != nullptr && songSerial == song ? dynamic_cast<te::WaveAudioClip*> (findClip (id)) : nullptr;
+            if (wave == nullptr)
+                return reply (fail ("The clip was removed before its notes were found."));
+            if (! heard.has_value())
+                return reply (fail ("The clip's file can't be read."));
+
+            // The song may have changed while Label listened.
+            if (const auto problem = melody::problemWith (*wave); problem.isNotEmpty())
+                return reply (fail (problem));
+            const auto now = slices::playedPart (*wave);
+            if (std::abs (now.getStart() - part.getStart()) + std::abs (now.getEnd() - part.getEnd()) > 1.0e-3)
+                return reply (fail ("The clip changed while Label listened to it. Try again."));
+            if (auto* track = frozenTargetOf ("clip.toNotes", object ({ { "id", id } })))
+                return reply (fail (freeze::lockedMessage (*track)));
+            auto* from = wave->getTrack();
+            if (heard->empty() || from == nullptr)
+                return reply (fail ("Label heard no hits in " + wave->getName() + "."));
+
+            auto& edit = project->getEdit();
+            beginEdit ("Turn into Notes");
+            auto track = edit.insertNewAudioTrack (te::TrackInsertPoint (*from, false), nullptr); // below, in its folder
+            if (track == nullptr)
+                return reply (fail ("Couldn't add the track."));
+            track->setColour (project->nextTrackColour());
+            track->setName (wave->getName());
+            instruments::setKind (*track, "instrument");
+            if (auto plugin = instruments::create (edit, "drums"))
+                instruments::appendUserPlugin (*track, plugin);
+
+            auto* midi = drumhits::write (*wave, *heard, *track);
+            if (midi == nullptr)
+            {
+                edit.deleteTrack (track.get());
+                return reply (fail ("Couldn't add the track."));
+            }
+            reply (ok ({ { "id", idOf (*midi) }, { "trackId", idOf (*track) }, { "notes", midi->getSequence().getNumNotes() } }));
+        });
+    });
+}
+
+void Session::melodyToTrack (te::WaveAudioClip& clip, bool vocal, Reply reply)
+{
+    if (const auto problem = melody::problemWith (clip); problem.isNotEmpty())
+        return reply (fail (problem));
+
+    findPitch (pitchedits::originalOf (clip), [this, reply, vocal, song = songSerial, id = idOf (clip)] (const audiopitch::Analysis* found)
+    {
+        auto* wave = project != nullptr && songSerial == song ? dynamic_cast<te::WaveAudioClip*> (findClip (id)) : nullptr;
+        if (wave == nullptr)
+            return reply (fail ("The clip was removed before its notes were found."));
+        if (found == nullptr)
+            return reply (fail ("The clip's file can't be read."));
+
+        // The song may have changed while Label listened.
+        if (const auto problem = melody::problemWith (*wave); problem.isNotEmpty())
+            return reply (fail (problem));
+        if (auto* track = frozenTargetOf ("clip.toNotes", object ({ { "id", id } })))
+            return reply (fail (freeze::lockedMessage (*track)));
+        auto* from = wave->getTrack();
+        const auto notes = melody::onKeys (melody::heardIn (*wave, found->notes));
+        if (notes.empty() || from == nullptr)
+            return reply (fail ("Label heard no melody in " + wave->getName() + ". It hears one note at a time: a voice, a flute or a bass, not chords or drums."));
+
+        auto& edit = project->getEdit();
+        beginEdit ("Turn into Notes");
+        const te::TrackInsertPoint where (*from, false); // below the clip's track, in its folder
+        te::AudioTrack* track = nullptr;
+        if (vocal)
+            track = newVocalTrack (where);
+        else if (auto made = edit.insertNewAudioTrack (where, nullptr))
+        {
+            made->setColour (project->nextTrackColour());
+            made->setName (wave->getName());
+            instruments::setKind (*made, "instrument");
+            if (auto plugin = instruments::create (edit, "keys"))
+                instruments::appendUserPlugin (*made, plugin);
+            track = made.get();
+        }
+
+        auto* midi = track != nullptr ? melody::write (*wave, notes, *track) : nullptr;
+        if (midi == nullptr)
+        {
+            if (track != nullptr)
+                edit.deleteTrack (track);
+            return reply (fail ("Couldn't add the track."));
+        }
+        reply (ok ({ { "id", idOf (*midi) }, { "trackId", idOf (*track) }, { "notes", (int) notes.size() } }));
     });
 }
 
@@ -8579,6 +8941,11 @@ void Session::syncClipEdits()
             if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
                 if (takes::folderIdOf (*wave).isEmpty()) // a comp's joins have fades of their own
                     clipedits::sync (*wave, behaviour);
+}
+
+midiinput::Touch Session::midiTouch() const
+{
+    return midiinput::checked ({ daw.getSettings().getValue ("midiTouch", "played"), daw.getSettings().getIntValue ("midiFixedVelocity", 100) });
 }
 
 juce::String Session::midiQuantise() const

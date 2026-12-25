@@ -35,16 +35,23 @@ public:
         const auto firstBpm = (double) song["bpm"] > 0 ? (double) song["bpm"] : 120.0;
         segments.push_back ({ 0.0, 0.0, firstBpm, beatLength (firstBpm) });
 
-        std::vector<std::pair<double, double>> changes;   // beat, bpm
+        std::vector<Change> changes;   // and the steps of those that ramp
+        const auto addChange = [&changes] (const juce::var& c, bool step)
+        {
+            const auto beat = (double) c["beat"], bpm = (double) c["bpm"];
+            if (std::isfinite (beat) && std::isfinite (bpm) && beat >= 0 && bpm > 0)
+                changes.push_back ({ beat, bpm, (bool) c["ramp"], step });
+        };
         if (const auto* list = song["tempos"].getArray())
             for (const auto& c : *list)
             {
-                const auto beat = (double) c["beat"], bpm = (double) c["bpm"];
-                if (std::isfinite (beat) && std::isfinite (bpm) && beat >= 0 && bpm > 0)
-                    changes.emplace_back (beat, bpm);
+                addChange (c, false);
+                if (const auto* steps = c["steps"].getArray())
+                    for (const auto& s : *steps)
+                        addChange (s, true);
             }
 
-        std::stable_sort (changes.begin(), changes.end(), [] (auto& a, auto& b) { return a.first < b.first; });
+        std::stable_sort (changes.begin(), changes.end(), [] (auto& a, auto& b) { return a.beat < b.beat; });
 
         // Meters: the song's own from bar 1, then each change on a bar line of the one before.
         meters.push_back ({ 0.0, 1, perBar });
@@ -71,17 +78,18 @@ public:
             }
         }
 
-        for (const auto& [beat, bpm] : changes)
+        for (const auto& [beat, bpm, ramp, step] : changes)
         {
             auto& last = segments.back();
             if (beat <= last.beat + 1.0e-9)
             {
                 // The first entry (beat 0), or a duplicate: the later one wins, as in the engine.
                 last.bpm = bpm;
+                last.ramp = ramp;
                 last.secondsPerBeat = beatLength (bpm);
                 continue;
             }
-            segments.push_back ({ beat, last.time + (beat - last.beat) * last.secondsPerBeat, bpm, beatLength (bpm) });
+            segments.push_back ({ beat, last.time + (beat - last.beat) * last.secondsPerBeat, bpm, beatLength (bpm), ramp, step });
         }
     }
 
@@ -146,14 +154,17 @@ public:
     struct Change
     {
         double beat, bpm;
+        bool ramp = false;  // glides to the next change
+        bool step = false;  // part of a ramp, not a change of its own
     };
 
-    /** The map, first at beat 0. */
+    /** The map's changes, first at beat 0 (a ramp's steps aren't changes). */
     std::vector<Change> changes() const
     {
         std::vector<Change> out;
         for (const auto& s : segments)
-            out.push_back ({ s.beat, s.bpm });
+            if (! s.step)
+                out.push_back ({ s.beat, s.bpm, s.ramp });
         return out;
     }
 
@@ -161,6 +172,7 @@ private:
     struct Segment
     {
         double beat, time, bpm, secondsPerBeat;
+        bool ramp = false, step = false;
     };
 
     const Segment& atBeat (double beat) const

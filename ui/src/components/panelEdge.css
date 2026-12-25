@@ -3,6 +3,9 @@
 .shell > .panel-edge {
   position: relative;
   z-index: 5;
+  /* A layer of its own: sharing one, WebView2 kept what was painted under it before (the last
+     panel's bar numbers) over the panel's top border. */
+  will-change: transform;
   touch-action: none;
 }
 

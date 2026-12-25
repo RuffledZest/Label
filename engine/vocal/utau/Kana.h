@@ -32,4 +32,8 @@ bool isExtension (const juce::String& lyric);
 /** True for the lyrics that mean silence ("R", "r", "rest", or nothing). */
 bool isRest (const juce::String& lyric);
 
+/** True for a breath: "br", and the names voices themselves use for one ("AP", "息", "吸", "ブレス").
+    Every voice breathes for any of them, if it can. */
+bool isBreath (const juce::String& lyric);
+
 } // namespace label::vocal::kana

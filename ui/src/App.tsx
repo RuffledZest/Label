@@ -51,9 +51,11 @@ import { missingAudio, onMissingFilesRequest } from "./missing/missingFiles";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { ReportDialog } from "./report/ReportDialog";
 import { SongNotesDialog } from "./songnotes/SongNotesDialog";
-import { GuideDialog } from "./help/GuideDialog";
+import { GuideDialog, type GuidePlace } from "./help/GuideDialog";
 import { VersionsDialog } from "./history/VersionsDialog";
+import { HarmonyDialog } from "./vocal/HarmonyDialog";
 import { songVoices } from "./vocal/voices";
+import { trackActions } from "./arrange/trackActions";
 import { visibleTracks } from "./arrange/trackOrder";
 import { onePerPlugin } from "./settings/pluginName";
 
@@ -106,7 +108,8 @@ export function App() {
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [songNotesOpen, setSongNotesOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
+  /** The guide, open where the reader was or at a section. */
+  const [guideOpen, setGuideOpen] = useState<boolean | GuidePlace>(false);
   const [reportOpen, setReportOpen] = useState(false);
   const openCredits = useCallback(() => setCreditsOpen(true), []);
   const openNotes = useCallback(() => setSongNotesOpen(true), []);
@@ -247,6 +250,11 @@ export function App() {
       ...MENU_COMMANDS.map((c) => ({ id: c.action, label: t(c.label), also: c.label, group: song, run: () => void actions[c.action]() })),
       ...project.markers.map((m) => ({ id: `marker:${m.id}`, label: t("Go to {name}", { name: m.name }), also: "Go to", group: t("Markers"), run: () => void send({ type: "transport.seek", time: m.time }) })),
       ...(track
+        ? trackActions(track, setNotice, chooseTrack)
+            .filter((a) => !a.disabled)
+            .map((a) => ({ id: `track:${a.id}`, label: `${a.label}: ${track.name}`, also: a.id, group: t("Track"), run: a.onSelect }))
+        : []),
+      ...(track
         ? [
             ...effectTypes.map((e) => ({ id: `effect:${e.id}`, name: t(e.name), also: e.name, effect: e.id })),
             ...onePerPlugin(knownPlugins).filter((p) => !p.instrument).map((p) => ({ id: `plugin:${p.id}`, name: p.name, also: p.vendor, plugin: p.id })),
@@ -346,7 +354,7 @@ export function App() {
           {describeAudio(audio)}
         </button>
         <MidiActivity onOpen={openMidiSettings} />
-        <EngineLoad onOpen={openAudioSettings} />
+        <EngineLoad onSettings={openAudioSettings} onTrack={chooseTrack} />
         <span className="status-spacer" />
         {missingAudio(project) > 0 && (
           <button type="button" className="status-shortcuts status-missing" onClick={() => setMissingOpen(true)}>
@@ -426,7 +434,7 @@ export function App() {
           }}
         />
       )}
-      {finderOpen && <CommandFinder commands={findable()} onClose={() => setFinderOpen(false)} />}
+      {finderOpen && <CommandFinder commands={findable()} onGuide={setGuideOpen} onClose={() => setFinderOpen(false)} />}
       {templatesOpen && (
         <TemplatesDialog
           onChoose={(id) => {
@@ -454,7 +462,7 @@ export function App() {
 
       {termsPath && <VoiceTermsDialog path={termsPath} onClose={closeTerms} onNotice={setNotice} />}
       {reportOpen && identity?.repository && <ReportDialog repository={identity.repository} onClose={() => setReportOpen(false)} onNotice={setNotice} />}
-      {guideOpen && <GuideDialog app={identity} onClose={() => setGuideOpen(false)} onNotice={setNotice} />}
+      {guideOpen && <GuideDialog app={identity} place={guideOpen === true ? undefined : guideOpen} onClose={() => setGuideOpen(false)} onNotice={setNotice} />}
       {versionsOpen && (
         <VersionsDialog
           untitled={project.untitled}
@@ -465,6 +473,7 @@ export function App() {
           }}
         />
       )}
+      <HarmonyDialog project={project} onNotice={setNotice} />
       {songNotesOpen && <SongNotesDialog notes={project.notes} onClose={() => setSongNotesOpen(false)} onError={setNotice} />}
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
 

@@ -70,6 +70,24 @@ void panic (te::Engine&, te::Edit&);
 void setRecordingMode (te::Engine&, const juce::String& mode);
 juce::String recordingMode (te::Engine&);
 
+/** How a MIDI keyboard's keys answer: "played" (as they come, the default), "light" (loud with
+    less force), "heavy" (soft for longer) or "fixed" (every note at `fixed`, 1..127). */
+struct Touch
+{
+    juce::String curve { "played" };
+    int fixed = 100;
+};
+
+/** The touch with an unknown curve as "played" and `fixed` within 1..127. */
+Touch checked (Touch);
+
+/** A key's velocity (0..1, above 0 for a note on) with a touch. */
+float touched (float velocity, const Touch&);
+
+/** Sets the touch for every connected keyboard: what is heard, recorded and captured. Musical typing
+    and the on-screen pads keep the velocity they choose. */
+void setTouch (const Touch&);
+
 /** Quantize on input: recorded (and captured) notes snap to a grid as they come in. Label's names
     for the grids, as the settings keep them: "off" (as played, the default), "1/4", "1/8", "1/8t"
     (eighth-note triplets), "1/16", "1/32"; fractions of a quarter note. */

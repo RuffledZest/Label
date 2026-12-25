@@ -218,6 +218,13 @@ bool isRest (const juce::String& lyric)
     return t.isEmpty() || t == "R" || t == "r" || t.equalsIgnoreCase ("rest");
 }
 
+bool isBreath (const juce::String& lyric)
+{
+    const auto t = lyric.trim();
+    return t.equalsIgnoreCase ("br") || t == "AP" || t == juce::String::fromUTF8 ("息") || t == juce::String::fromUTF8 ("吸")
+        || t == juce::String::fromUTF8 ("ブレス");
+}
+
 juce::StringArray splitLyrics (const juce::String& text)
 {
     juce::StringArray syllables;

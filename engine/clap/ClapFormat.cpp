@@ -1,4 +1,5 @@
 #include "clap/ClapFormat.h"
+#include "clap/ClapHostView.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <clap/clap.h>
 #include <atomic>
@@ -1349,6 +1350,14 @@ public:
         addAndMakeVisible (host);
         host.setBounds (getLocalBounds());
         window.win32 = hwnd;
+       #elif JUCE_MAC
+        // A native view of its own, for another reason than on Windows: JUCE can replace the window
+        // while it opens (making it resizable does), and a plugin's view put straight into the first
+        // one went with it (a blank window). JUCE moves this view, and the plugin's in it, along.
+        addAndMakeVisible (host);
+        host.setBounds (getLocalBounds());
+        createHostView (host);
+        window.cocoa = host.getView();
        #else
         window.ptr = peer->getNativeHandle();
        #endif
@@ -1362,7 +1371,7 @@ public:
 
     void resized() override
     {
-       #if JUCE_WINDOWS
+       #if JUCE_WINDOWS || JUCE_MAC
         host.setBounds (getLocalBounds());
        #elif JUCE_LINUX || JUCE_BSD
         if (embed != nullptr)
@@ -1450,6 +1459,8 @@ private:
     bool created = false, attached = false, resizable = false, settingFromPlugin = false;
    #if JUCE_WINDOWS
     juce::HWNDComponent host;
+   #elif JUCE_MAC
+    juce::NSViewComponent host;
    #elif JUCE_LINUX || JUCE_BSD
     std::unique_ptr<juce::XEmbedComponent> embed;
     void* attachedWindow = nullptr;   // the X11 window attached to (a replaced peer can reuse its address)

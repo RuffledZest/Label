@@ -1,5 +1,6 @@
 #include "vocal/diffsinger/Inputs.h"
 #include "vocal/english/Pronounce.h"
+#include "vocal/utau/Kana.h"
 
 #include <algorithm>
 #include <cmath>
@@ -88,6 +89,10 @@ namespace
     std::pair<std::vector<std::string>, std::vector<std::string>> spellWord (const juce::String& lyric, const Dictionary& dictionary)
     {
         const auto text = lyric.trim();
+
+        if (kana::isBreath (text) && dictionary.spell (breath))
+            return { { breath }, {} };
+
         const auto* entry = [&]() -> const std::vector<std::string>*
         {
             for (const auto& key : { text.toStdString(), text.toLowerCase().toStdString() })

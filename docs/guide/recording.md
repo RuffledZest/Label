@@ -28,6 +28,8 @@ words.
 - **Capture MIDI** (**Shift+R**): played something good without recording? It turns the notes, pedal and wheels you just
   played into a MIDI clip.
 - In **Settings… → MIDI**:
+  - **Key touch**: if your keyboard sounds too quiet or too loud, make its keys **Lighter** or
+    **Heavier**, or play every note at one velocity with **Always the same**.
   - **Over a clip**: recording over a MIDI clip merges the new notes in (the default), or replaces
     what was there. Capture MIDI does the same.
   - **Quantize** moves the start of each note you record or capture to the nearest grid step as it
