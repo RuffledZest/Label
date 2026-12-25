@@ -186,6 +186,9 @@ private:
     /** Unpacks a song's ZIP beside it, then opens it. */
     void openZip (const juce::File& zip, bool discardChanges, Reply);
     void chooseZipToOpen (bool discardChanges, Reply);
+    /** Lists the audio the song doesn't use (daw/UnusedAudio), or moves it to the bin. */
+    void findUnusedAudio (bool remove, bool withVersions, Reply);
+    void moveToBin (std::vector<juce::File>, juce::int64 moved, int tries, std::function<void (juce::int64 bytes, int kept)> done);
     juce::ThreadPool dawProjectThread { juce::ThreadPoolOptions().withThreadName ("Label DAWproject").withNumberOfThreads (1) };
     juce::ThreadPool pitchThread { juce::ThreadPoolOptions().withThreadName ("Label pitch").withNumberOfThreads (1) };
     std::map<juce::String, audiopitch::Analysis> foundPitches;

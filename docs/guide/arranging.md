@@ -167,6 +167,9 @@ To keep a version under its own name and go on in a new one, choose **File → S
 
 ## Keep notes on the song
 
+Recordings you deleted and sounds you replaced stay in the song's folder. **File → Remove Unused Audio…** lists
+the ones nothing plays any more and moves them to your computer's bin.
+
 To send a song to somebody, choose **File → Export Song as ZIP…**: one file with the song and all its audio.
 They open it with **File → Open Song from ZIP…**, or drop it on Label's window, and the song is unpacked beside
 it. Voices and plugins can't be sent along; a note in the ZIP lists the ones the song needs.

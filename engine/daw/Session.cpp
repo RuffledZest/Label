@@ -36,6 +36,7 @@
 #include "daw/TrackCopy.h"
 #include "daw/TrackOrder.h"
 #include "daw/VoiceZip.h"
+#include "daw/UnusedAudio.h"
 #include "daw/DemoSong.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
@@ -1679,6 +1680,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     }
     if (type == "project.recent")     return reply (ok ({ { "songs", recentsongs::list (daw.getSettings()) } }));
     if (type == "project.recover")    return reply (recover ((bool) c["restore"]));
+
+    // Audio nothing in the song plays any more (daw/UnusedAudio): what there is, and to the bin with it.
+    if (type == "project.unusedAudio" || type == "project.removeUnusedAudio")
+    {
+        if (project->isUntitled())
+            return reply (fail ("Save the song first."));
+        if (edit.getTransport().isRecording())
+            return reply (fail ("Stop recording first."));
+        if (bouncing || exporter.isBusy() || dawProjectThread.getNumJobs() > 0)
+            return reply (fail ("Another file is still being written. Try again once it's done."));
+
+        return findUnusedAudio (type == "project.removeUnusedAudio", (bool) c["versions"], reply);
+    }
 
     if (type == "project.versions")
     {
@@ -5673,7 +5687,8 @@ void Session::exportZip (const juce::File& file, Reply reply)
         return reply (fail ("Pitch corrections are still being made. Try again in a moment."));
 
     auto& edit = project->getEdit();
-    songpackage::Package package { project->getName(), juce::JSON::toString (project->toJson()), {}, {}, songpackage::filesOf (project->getBundle()) };
+    const auto json = project->toJson();
+    songpackage::Package package { project->getName(), juce::JSON::toString (json), {}, {}, songpackage::filesOf (project->getBundle(), json) };
 
     const auto addVoice = [&] (const juce::String& path)
     {
@@ -5768,6 +5783,83 @@ void Session::chooseZipToOpen (bool discardChanges, Reply reply)
         if (! songpackage::isPackage (file))
             return reply (fail (file.getFileName() + " has no " LABEL_PRODUCT_NAME " song in it."));
         openZip (file, discardChanges, reply);
+    });
+}
+
+void Session::findUnusedAudio (bool remove, bool withVersions, Reply reply)
+{
+    // The thread's own copies, both of the path and of the song.
+    const auto path = project->getBundle().getFullPathName();
+    dawProjectThread.addJob ([this, alive = alive, remove, withVersions, reply, bundle = juce::String::fromUTF8 (path.toRawUTF8()), json = juce::JSON::toString (project->toJson())]
+    {
+        const auto found = unusedaudio::find (juce::File (bundle), juce::JSON::parse (json));
+        const auto describe = [] (const std::vector<juce::File>& files)
+        {
+            juce::Array<juce::var> list;
+            for (const auto& f : files)
+                list.add (object ({ { "name", juce::String::fromUTF8 (f.getFileName().toRawUTF8()) }, { "bytes", f.getSize() } }));
+            return list;
+        };
+        juce::MessageManager::callAsync ([this, alive, remove, withVersions, reply, bundle, found, files = describe (found.unused), versionFiles = describe (found.onlyInVersions)]
+        {
+            if (! *alive)
+                return;
+            if (! remove)
+                return reply (ok ({ { "files", files }, { "versionFiles", versionFiles }, { "versions", found.versions.size() } }));
+
+            // The song went on while the thread looked: what it uses now stays.
+            if (project == nullptr || project->getBundle().getFullPathName() != bundle)
+                return reply (fail ("The song was closed."));
+            const auto names = unusedaudio::namesIn (project->toJson());
+
+            auto files2 = found.unused;
+            if (withVersions)
+                files2.insert (files2.end(), found.onlyInVersions.begin(), found.onlyInVersions.end());
+
+            // An undo or a paste could bring a clip back without its audio. And they, and the playback
+            // graph (which stays as it was until the next play), keep deleted clips' files open, which
+            // Windows then can't move.
+            stopTransport();
+            clipboard.clear();
+            clipboardCutFrom.reset();
+            undo().beginNewTransaction();
+            undo().clearUndoHistory();
+            project->getEdit().getTransport().freePlaybackContext();
+
+            std::erase_if (files2, [&] (const juce::File& f) { return unusedaudio::isUsed (names, f); });
+            moveToBin (std::move (files2), 0, 12, [this, reply, bundle, versions = withVersions ? found.versions : juce::StringArray()] (juce::int64 bytes, int kept)
+            {
+                if (project != nullptr && project->getBundle().getFullPathName() == bundle)
+                    for (const auto& id : versions)
+                        songversions::folderIn (project->getBundle()).getChildFile (id).moveToTrash();
+                if (project != nullptr)
+                    project->getEdit().getTransport().ensureContextAllocated();
+                reply (ok ({ { "bytes", bytes }, { "kept", kept } }));
+            });
+        });
+    });
+}
+
+void Session::moveToBin (std::vector<juce::File> files, juce::int64 moved, int tries, std::function<void (juce::int64 bytes, int kept)> done)
+{
+    std::erase_if (files, [&] (const juce::File& file)
+    {
+        const auto size = file.getSize();
+        daw.getEngine().getAudioFileManager().releaseFile (te::AudioFile (daw.getEngine(), file));
+        if (! file.moveToTrash())
+            return false;
+        moved += size;
+        return true;
+    });
+
+    if (files.empty() || tries <= 1)
+        return done (moved, (int) files.size());
+
+    // Windows can't move a file a reader still has open, and the last ones close a moment later.
+    juce::Timer::callAfterDelay (250, [this, alive = alive, files = std::move (files), moved, tries, done = std::move (done)]
+    {
+        if (*alive)
+            moveToBin (files, moved, tries - 1, done);
     });
 }
 

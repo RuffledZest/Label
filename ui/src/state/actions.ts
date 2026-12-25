@@ -4,6 +4,7 @@ import { t } from "../i18n/i18n";
 import type { Command, ProjectState } from "../bridge/protocol";
 import { transport } from "./transport";
 import { dawProjectNotice } from "./dawProject";
+import { requestUnusedAudio } from "../song/unusedAudio";
 import { tapTempo } from "./tapTempo";
 import { tempoPoints } from "../arrange/time";
 import { addMarkerAtPlayhead } from "../arrange/MarkerLane";
@@ -94,6 +95,7 @@ export function useActions(deps: Deps) {
       credits: () => d().openCredits(),
       songNotes: () => d().openNotes(),
       versions: () => d().openVersions(),
+      unusedAudio: requestUnusedAudio,
       guide: () => d().openGuide(),
       reportProblem: () => d().reportProblem(),
       exportMidi: async () => {

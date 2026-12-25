@@ -2,6 +2,7 @@
 
 #include "daw/StoredZip.h"
 #include "daw/Unzip.h"
+#include "daw/UnusedAudio.h"
 
 namespace label::songpackage
 {
@@ -55,13 +56,15 @@ namespace
     }
 }
 
-std::vector<std::pair<juce::File, juce::String>> filesOf (const juce::File& bundleIn)
+std::vector<std::pair<juce::File, juce::String>> filesOf (const juce::File& bundleIn, const juce::var& project)
 {
     std::vector<std::pair<juce::File, juce::String>> files;
     const auto bundle = ownCopy (bundleIn);
+    const auto names = unusedaudio::namesIn (project);
     for (const auto* folder : folders)
         for (const auto& file : bundle.getChildFile (folder).findChildFiles (juce::File::findFiles, true, "*", juce::File::FollowSymlinks::no))
-            files.emplace_back (ownCopy (file), file.getRelativePathFrom (bundle).replaceCharacter ('\\', '/'));
+            if (unusedaudio::isUsed (names, file) || juce::String (folder) != "audio") // others are looked after by a save
+                files.emplace_back (ownCopy (file), file.getRelativePathFrom (bundle).replaceCharacter ('\\', '/'));
     std::sort (files.begin(), files.end(), [] (const auto& a, const auto& b) { return a.second < b.second; });
     return files;
 }

@@ -71,6 +71,8 @@ export const engine: Readonly<Record<string, string>> = {
   "Couldn't copy the song's freeze files into the template.": "曲のフリーズしたファイルをテンプレートにコピーできませんでした。",
   "Couldn't write the MIDI file.": "MIDIファイルを書き込めませんでした。",
   "Another file is still being written. Try again once it's done.": "ほかのファイルを書き込み中です。終わってからもう一度お試しください。",
+  "Save the song first.": "先に曲を保存してください。",
+  "Stop recording first.": "先に録音を止めてください。",
   "{file} has no Label song in it.": "{file}にLabelの曲は入っていません。",
   "{file} can't be unpacked. It may be damaged: get it again.": "{file}を展開できません。壊れている可能性があります。もう一度入手してください。",
   "{name} was installed in {folder}.": "{name}を{folder}にインストールしました。",

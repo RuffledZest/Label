@@ -75,6 +75,7 @@ const shared = [
   "automation-test.mjs",
   "tap-recent-test.mjs",
   "song-zip-test.mjs",
+  "unused-audio-test.mjs",
   "m2-beat-test.mjs",
   "drums-test.mjs",
   "pads-test.mjs",

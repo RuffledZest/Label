@@ -10,6 +10,7 @@ export const MENU_COMMANDS = [
   { action: "exportMidi", label: "Export MIDI…" },
   { action: "exportDawProject", label: "Export DAWproject…" },
   { action: "versions", label: "Earlier Versions…" },
+  { action: "unusedAudio", label: "Remove Unused Audio…" },
   { action: "songNotes", label: "Song Notes…" },
   { action: "credits", label: "Song Credits…" },
   { action: "plugins", label: "Plugins…" },

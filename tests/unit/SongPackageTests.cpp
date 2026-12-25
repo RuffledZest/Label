@@ -50,7 +50,7 @@ TEST_CASE ("song ZIP: a song goes in and comes out the same, its cache and versi
     }
 
     const auto zip = temp.dir.getChildFile ("Sent.zip");
-    REQUIRE (songpackage::write ({ utf8 ("曲 No. 1, demo"), "{\"a\": 1}", { "Teto" }, {}, songpackage::filesOf (song) }, zip, {}).wasOk());
+    REQUIRE (songpackage::write ({ utf8 ("曲 No. 1, demo"), "{\"a\": 1}", { "Teto" }, {}, songpackage::filesOf (song, juce::JSON::parse (juce::String::fromUTF8 (R"({ "clips": [ "audio/ボーカル #1.wav", "audio/takes/a.wav" ] })"))) }, zip, {}).wasOk());
     CHECK (songpackage::isPackage (zip));
 
     // Any ZIP program sees the same names and contents.

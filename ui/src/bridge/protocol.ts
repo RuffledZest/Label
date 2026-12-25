@@ -51,6 +51,10 @@ export type Command =
   /** The song as earlier saves left it (engine/daw/SongVersions), and opening one of those: as unsaved
       work, so the saved song stays as it is until the next save. */
   | { type: "project.versions" }
+  /** Audio in the song's folder that nothing plays any more; and moving it to the computer's bin, with
+   *  `versions` also what only earlier versions use, and those versions. */
+  | { type: "project.unusedAudio" }
+  | { type: "project.removeUnusedAudio"; versions?: boolean }
   | { type: "project.openVersion"; id: string; discardChanges?: boolean }
   /** The songs last opened or saved, newest first (they may have been moved since). */
   | { type: "project.recent" }
@@ -1100,6 +1104,13 @@ export type ProjectPatch = Omit<ProjectState, "tracks" | "seq"> & { seq: number;
 /** A warp marker on an audio clip: the file's moment `source` plays at `at` in the clip's own time. */
 export type WarpMarker = { source: number; at: number };
 
+export type UnusedAudio = {
+  files: { name: string; bytes: number }[];
+  /** Only earlier versions use these. */
+  versionFiles: { name: string; bytes: number }[];
+  versions: number;
+};
+
 export type ProjectState = {
   name: string;
   path: string | null;
@@ -1289,6 +1300,9 @@ export type Replies = {
   "project.replaceMissingFile": { files?: MissingFile[]; cancelled?: boolean };
   "project.open": { warnings?: string[]; cancelled?: boolean };
   /** Newest first; savedAt is an ISO time. */
+  "project.unusedAudio": UnusedAudio;
+  /** `kept`: files that couldn't be moved. */
+  "project.removeUnusedAudio": { bytes: number; kept: number };
   "project.versions": { versions: { id: string; savedAt: string }[] };
   "project.openVersion": { warnings?: string[] };
   "project.save": { cancelled?: boolean };
