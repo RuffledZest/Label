@@ -55,7 +55,9 @@ std::unique_ptr<te::Edit> Project::createEmptyEdit (te::Engine& engine, std::sha
         return asWritten.existsAsFile() || ! fromFolder.existsAsFile() ? asWritten : fromFolder;
     };
 
-    return te::Edit::createEdit (std::move (options));
+    auto edit = te::Edit::createEdit (std::move (options));
+    edit->editPanLaw = te::PanLaw3dBSides; // a song from before format 19 may ask for another (format::read)
+    return edit;
 }
 
 Project::Project (std::unique_ptr<te::Edit> e, std::shared_ptr<juce::File> location, bool u)

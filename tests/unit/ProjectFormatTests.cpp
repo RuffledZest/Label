@@ -96,6 +96,42 @@ TEST_CASE ("project.json content")
     }
 }
 
+TEST_CASE ("a song from before format 19 that pans keeps its loudness; others get the new pan law")
+{
+    const auto older = [] (const char* track)
+    {
+        return juce::JSON::parse (juce::String (R"({ "format": "label-project", "version": 18, "tempo": { "changes": [{ "beat": 0, "bpm": 120 }], "timeSignature": [4, 4] },
+            "tracks": [{ "id": "1", "name": "A", "kind": "audio", "clips": [], "plugins": [], "sends": [])") + track + "}] }");
+    };
+
+    const auto lawOf = [] (const juce::var& json, juce::var& savedAgain)
+    {
+        TempFolder temp;
+        auto song = Project::createUntitled (engine());
+        CHECK (song->getEdit().editPanLaw == te::PanLaw3dBSides); // a new song
+        juce::StringArray warnings;
+        REQUIRE (format::read (json, song->getEdit(), temp.dir, warnings).wasOk());
+        savedAgain = format::write (song->getEdit(), temp.dir);
+        return te::getAudioTracks (song->getEdit())[0]->getVolumePlugin()->getPanLaw();
+    };
+
+    juce::var saved;
+
+    for (const auto* pans : { R"(, "pan": -0.5)",
+                              R"(, "automation": { "mode": "read", "lanes": [{ "target": "pan", "points": [] }] })",
+                              R"(, "midiControls": [{ "target": "pan", "channel": 1, "controller": 10 }])" })
+    {
+        CAPTURE (pans);
+        CHECK (lawOf (older (pans), saved) == te::PanLawLinear);
+        CHECK (saved["panLaw"].toString() == "linear");
+        CHECK (lawOf (saved, saved) == te::PanLawLinear); // and after saving and opening again
+    }
+
+    CHECK (lawOf (older (R"(, "pan": 0.0)"), saved) == te::PanLaw3dBSides);
+    CHECK (saved["panLaw"].isVoid());
+    CHECK (lawOf (saved, saved) == te::PanLaw3dBSides);
+}
+
 TEST_CASE ("migrate() guards the format version")
 {
     auto make = [] (const juce::String& format, const juce::var& version)

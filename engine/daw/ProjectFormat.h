@@ -116,6 +116,10 @@
          audio that follows the tempo, else in seconds at the clip's speed (absent = plays once).
          Its "offset" is the phase in seconds. The bump keeps older builds, which would play the
          first pass and then silence, from opening newer songs.
+     18  A tempo change may glide to the next one's tempo ("ramp"; absent = a jump).
+     19  How panning changes loudness: "panLaw", absent = as loud in the centre and 3 dB louder on
+         a side (equal power). "linear" = 6 dB louder on a side, what every song before 19 has:
+         older songs that pan anything keep it, so they sound the same.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -126,7 +130,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 18;
+constexpr int currentVersion = 19;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */
