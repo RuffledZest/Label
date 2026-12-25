@@ -7244,7 +7244,7 @@ void Session::dropVoice (const juce::File& file, const juce::var& onTrack)
         if (! (bool) result["ok"])
             emit ("app.notice", object ({ { "message", result["error"] } }));
         else if (result["installed"].isString())
-            emit ("app.notice", object ({ { "message", result["name"].toString() + " is installed in " + result["installed"].toString() + "." } }));
+            emit ("app.notice", object ({ { "message", result["name"].toString() + " was installed in " + result["installed"].toString() + "." } }));
     };
 
     if (file.isDirectory())

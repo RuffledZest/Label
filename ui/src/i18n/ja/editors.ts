@@ -194,6 +194,7 @@ export const editors: Readonly<Record<string, string>> = {
   "Label found this song's moved voices: 1 more track or clip sings again.": "この曲の移動した歌声が見つかりました。ほかに1個のトラックまたはクリップがまた歌えます。",
   "Label found this song's moved voices: {count} more tracks and clips sing again.": "この曲の移動した歌声が見つかりました。ほかに{count}個のトラックとクリップがまた歌えます。",
   "Choose voice folder…": "歌声のフォルダーを選択…",
+  "{name} is installed in {folder}.": "{name}を{folder}にインストールしました。",
   "Install voice from ZIP…": "ZIPから歌声をインストール…",
   "Terms of {name}…": "{name}の利用規約…",
   "Lyrics language": "歌詞の言語",
