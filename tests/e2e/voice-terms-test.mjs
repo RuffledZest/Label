@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scratch = path.join(here, ".work");
@@ -106,6 +106,37 @@ check("the reminder is gone", (await rect(".terms-reminder")) === null);
 fs.writeFileSync(path.join(voice, "readme.txt"), "Thank you for using Terms Voice, version 2, with new terms.\r\n");
 check("a changed readme counts as unread", (await app.send({ type: "voice.terms", path: voice, brief: true })).read === false);
 await app.send({ type: "voice.markTermsRead", path: voice });
+
+// ---- A long voice list keeps its actions in sight --------------------------------------------------
+await app.call("Emulation.setDeviceMetricsOverride", { width: 1280, height: 380, deviceScaleFactor: 0, mobile: false });
+await sleep(400);
+await clickOn(".track-voice-name");
+await waitFor(async () => (await rect(".menu-pinned")) !== null);
+const inSight = JSON.parse(await evaluate(`JSON.stringify((() => {
+  const list = document.querySelector(".menu-list");
+  return { scrolls: list.scrollHeight > list.clientHeight + 1, hidden: [...list.querySelectorAll(".menu-pinned .menu-item")].filter((b) => {
+    const r = b.getBoundingClientRect();
+    return document.elementFromPoint(r.left + 20, r.top + r.height / 2)?.closest(".menu-item") !== b;
+  }).map((b) => b.textContent) };
+})())`));
+check("in a short window the voice list scrolls and its actions stay in sight", inSight.scrolls && inSight.hidden.length === 0, JSON.stringify(inSight));
+await shot(app, "terms-short-list");
+const covered = [];
+for (let i = 0; i < 40; i++) {
+  const at = JSON.parse(await evaluate(`JSON.stringify((() => {
+    const b = document.activeElement, p = document.querySelector(".menu-pinned");
+    return { pinned: p.contains(b), text: b.textContent, clear: b.getBoundingClientRect().bottom <= p.getBoundingClientRect().top + 1 };
+  })())`));
+  if (at.pinned) break;
+  if (!at.clear) covered.push(at.text);
+  await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
+}
+check("a voice reached with the arrow keys isn't behind them", covered.length === 0, covered.join());
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+await app.call("Emulation.clearDeviceMetricsOverride");
+await sleep(400);
 
 // ---- The clip's Voice menu opens them ------------------------------------------------------------
 const clipBox = await rect(`[data-clip-id="${clip}"]`);

@@ -35,7 +35,7 @@ export function clipVoiceItems({ clip, trackVoice, voices, known, onNotice }: Pr
     ...choices.others.map((c) => ({ label: c.label, checked: c.checked, picture: <VoicePicture path={c.voice.path} letter={c.voice.name} />, onSelect: () => choose({ path: c.voice.path }) })),
     ...(before.length ? [{ separator: true as const }] : []),
     ...before.map((c) => ({ label: c.label, checked: c.checked, picture: <VoicePicture path={c.voice.path} letter={c.voice.name} />, onSelect: () => choose({ path: c.voice.path }) })),
-    { separator: true as const },
+    { separator: true as const, pin: true },
     { label: t("Choose voice folder…"), onSelect: () => choose({}) },
     { label: t("Install voice from ZIP…"), onSelect: () => choose({ zip: true }) },
   ];

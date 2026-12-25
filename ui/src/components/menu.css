@@ -110,6 +110,20 @@
   color: var(--text-faint);
 }
 
+/* The actions under a long list of choices: the choices scroll behind them. */
+.menu-pinned {
+  position: sticky;
+  bottom: -4px; /* over the list's own padding */
+  margin-bottom: -4px;
+  padding-bottom: 4px;
+  background: var(--surface-2);
+}
+
+/* A choice reached with the arrow keys stops above them, not behind. */
+.menu-list:has(.menu-pinned) {
+  scroll-padding-bottom: 6.5rem;
+}
+
 .menu-separator {
   height: 1px;
   margin: 4px 6px;

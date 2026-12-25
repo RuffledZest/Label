@@ -43,7 +43,7 @@ export function TrackVoiceButton({ trackId, voice, className, title, onNotice, c
           label={t("Voice")}
           items={[
             ...knownChoices(voices, voice?.path).map((c) => ({ label: c.label, checked: c.checked, picture: <VoicePicture path={c.voice.path} letter={c.voice.name} />, onSelect: () => void (c.checked || choose({ path: c.voice.path })) })),
-            ...(voices.length ? [{ separator: true as const }] : []),
+            ...(voices.length ? [{ separator: true as const, pin: true }] : []),
             { label: t("Choose voice folder…"), onSelect: () => void choose() },
             { label: t("Install voice from ZIP…"), onSelect: () => void choose({ zip: true }) },
             ...(voice && !voice.error ? [{ label: t("Terms of {name}…", { name: voice.name }), onSelect: () => requestVoiceTerms(voice.path) }] : []),
