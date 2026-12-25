@@ -512,7 +512,17 @@ void TrackRenderer::publish()
 
         for (const auto& w : wanted)
         {
-            if (auto it = core->done.find (w.key); it != core->done.end())
+            const auto it = core->done.find (w.key);
+
+            if (it == core->done.end() || it->second->error.isNotEmpty())
+            {
+                auto end = w.start;
+                for (const auto& n : w.phrase)
+                    end = std::max (end, n.end);
+                next.silent.push_back ({ w.start, end, it != core->done.end() });
+            }
+
+            if (it != core->done.end())
             {
                 const auto& audio = it->second;
 
@@ -542,6 +552,7 @@ void TrackRenderer::publish()
         }
     }
 
+    std::stable_sort (next.silent.begin(), next.silent.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
     std::sort (playlist->segments.begin(), playlist->segments.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
 
     // The editor redraws only when what is heard changed.
@@ -565,7 +576,7 @@ void TrackRenderer::publish()
     {
         const std::scoped_lock sl (statusLock);
         changed = next.phrases != status.phrases || next.rendered != status.rendered || next.missing != status.missing
-               || next.problem != status.problem
+               || next.problem != status.problem || next.silent != status.silent
                || next.generation != status.generation;
         status = std::move (next);
     }
@@ -584,6 +595,14 @@ void TrackRenderer::retireOldPlaylists()
     playlists.erase (std::remove_if (playlists.begin(), playlists.end(),
                                      [&] (const auto& p) { return p.get() != live && p.get() != reading; }),
                      playlists.end());
+}
+
+juce::Array<juce::var> TrackRenderer::toVar (const std::vector<Silence>& silent)
+{
+    juce::Array<juce::var> flat;
+    for (const auto& s : silent)
+        flat.addArray (juce::Array<juce::var> { s.start, s.end, s.failed ? 1 : 0 });
+    return flat;
 }
 
 TrackRenderer::Status TrackRenderer::getStatus() const

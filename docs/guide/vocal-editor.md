@@ -19,6 +19,9 @@ after the playhead. While you place or drag
 a note you hear it: a DiffSinger voice sings it at a quick, lower quality, with a soft tone at the
 note's pitch until it's ready.
 
+A **hatched** phrase, in the editor or on its clip, is silent because the voice is still singing it.
+Hatched in red, the voice couldn't sing it: the voice's row by the track's name says why.
+
 ## Notes and lyrics
 
 The editor has two tools in its bar: **Notes** (**N**) and the **Pitch** pen (**P**).

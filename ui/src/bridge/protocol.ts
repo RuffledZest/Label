@@ -1044,6 +1044,9 @@ export type VocalState = {
       silent for a phrase until it is. */
   phrases: number;
   rendered: number;
+  /** The phrases with nothing to play yet: flat [start, end (timeline seconds), 1 if the voice
+      couldn't sing it, else 0 (it's being rendered), ...]. */
+  silent: number[];
   /** Lyrics the voicebank has no sound for (sung on their vowel instead). */
   missing: string[];
   /** Auto-pitch strength, 0..2 (1 = default). */

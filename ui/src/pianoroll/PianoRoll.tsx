@@ -16,6 +16,7 @@ import { ClipVoiceMenu, clipVoiceItems } from "../vocal/ClipVoiceMenu";
 import { useKnownVoices } from "../vocal/knownVoices";
 import { songVoices } from "../vocal/voices";
 import type { LyricLine } from "../vocal/lyricLines";
+import { SilentPhrases } from "../vocal/SilentPhrases";
 import { useVocalView } from "../vocal/view";
 import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
@@ -1280,6 +1281,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
             <div className="pr-outside" style={{ width: regionStart * pxPerBeat }} />
             {!plugin && <div className="pr-outside" style={{ left: regionEnd * pxPerBeat, right: 0 }} />}
             {!plugin && <div className="pr-end-line" style={{ transform: `translateX(${regionEnd * pxPerBeat}px)` }} />}
+            {vocal && track.vocal && (
+              <SilentPhrases silent={track.vocal.silent} from={toSeconds(regionStart)} to={toSeconds(regionEnd)} toX={(s) => toBeat(s) * pxPerBeat} />
+            )}
             {ghosts.length > 0 && (
               <svg className="pr-ghosts" width={width} height={height} aria-hidden="true">
                 {ghosts.map((g) => <path key={g.colour} d={ghostPath(g.notes, pxPerBeat, row)} fill={g.colour} />)}

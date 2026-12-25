@@ -8,7 +8,7 @@ const ds = (name: string) => ({
   kind: "diffsinger" as const, path: `C:/Voices/${name}`, name, error: null, notice: null, vocoder: null, lanes: null,
 });
 const vocalTrack = (voice: ReturnType<typeof utau> | ReturnType<typeof ds> | null, clipVoices: (ReturnType<typeof utau> | ReturnType<typeof ds> | undefined)[]) => ({
-  vocal: { voice, phrases: 0, rendered: 0, missing: [], expression: 1, language: "ja" as const, view: "", phonemes: {} },
+  vocal: { voice, phrases: 0, rendered: 0, silent: [], missing: [], expression: 1, language: "ja" as const, view: "", phonemes: {} },
   clips: clipVoices.map((voice, i) => ({
     id: `c${i}`, kind: "midi" as const, name: `Clip ${i}`, start: 0, length: 1, offset: 0, notes: [], ...(voice ? { voice } : {}),
   })),

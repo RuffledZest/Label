@@ -7017,6 +7017,7 @@ juce::var Session::describeVocal (te::AudioTrack& track)
     return object ({ { "voice", voice },
                      { "phrases", status.phrases },
                      { "rendered", status.rendered },
+                     { "silent", vocal::TrackRenderer::toVar (status.silent) },
                      { "missing", missing },
                      { "expression", vocal->getExpressionStrength() },
                      { "language", vocal->getLanguage() },
