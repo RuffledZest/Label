@@ -7,6 +7,8 @@
   paste, or add a clip or marker, right where you clicked. The ruler's plays from there, loops the
   bar or ends the song there; below the tracks, a right-click or double-click adds a track. The
   keyboard's menu key opens them too.
+- Fixed: a fader or slider moved quickly could jump back when let go: the level went back towards where
+  the drag began, and the strip stopped following undo and automation.
 - **Your keyboard's knobs and faders move Label's**: right-click a fader, pan, send or effect
   slider → Learn MIDI Control…, then move a knob. Saved with the song; the moves are undoable, and
   record as automation in Touch, Latch and Write.
