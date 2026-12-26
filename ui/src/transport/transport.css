@@ -434,6 +434,7 @@
   position: absolute;
   inset: 0;
   opacity: 0;
+  will-change: transform, opacity; /* without a layer of its own, each move sorts the whole window into layers anew */
 }
 
 .master-meter-hold::after {

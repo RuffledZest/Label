@@ -337,8 +337,13 @@ function Position({ grid }: { grid: Grid }) {
       barsRef.current!.textContent = formatBars(t, gridRef.current);
       clockRef.current!.textContent = formatClock(t);
     };
-    const loop = () => {
-      paint();
+    // The digits change some 30 times a second: nobody reads more, and each change is a layout.
+    let painted = 0;
+    const loop = (now: number) => {
+      if (now - painted >= 30) {
+        painted = now;
+        paint();
+      }
       frame = transport.get().playing ? requestAnimationFrame(loop) : 0;
     };
     paint();
