@@ -162,6 +162,8 @@ Tracktion Engine
   (a late start, then a click; patch 0004, upstream too as of Dec 2026).
 - Its relative paths for recorded files are one folder off (Project's filePathResolver handles both).
   With no input open it still lists placeholder inputs that record silence (recording::hasOpenInput).
+- It keeps a file it played mapped for up to ~4 s. Windows 11 deletes such a file at once; Windows 10 and
+  Server 2022 refuse the delete (but allow a rename): retry the delete itself, and test it on both.
 - Never let JUCE read a crash-cut WAV before recording::repairWav (its reader can crash on it).
 - Muted tracks feed no buses in Label except in stem renders (Exporter::sendsWhileMuted). The
   unit-test engine must mirror the app's EngineBehaviour, or tests miss what users hit.

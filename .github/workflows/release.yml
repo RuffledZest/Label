@@ -1,0 +1,173 @@
+# Builds what people download: the Windows installer and the Linux AppImage, each tried on the
+# machine that built it.
+#
+#   A pull request that touches packaging: builds and tries them, keeps them as the run's artifacts.
+#   By hand (gh workflow run Release): the same, for any branch.
+#   A pushed tag v<version>: also puts them in a draft release, which only the repository's owner
+#   sees until they press Publish. The tag must match product.json, and CHANGELOG.md must have a
+#   section for it with nothing left under "Next release" (tools/package/release-notes.mjs).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "tools/package/**", "product.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  notes:
+    name: Version and notes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag, product.json and CHANGELOG.md agree
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node tools/package/release-notes.mjs "$TAG" > notes.md
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: notes
+          path: notes.md
+
+  windows:
+    name: Windows installer
+    needs: notes
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: WebView2 SDK
+        shell: pwsh
+        run: |
+          $v = '1.0.3485.44'
+          $dst = "$env:USERPROFILE\AppData\Local\PackageManagement\NuGet\Packages\Microsoft.Web.WebView2.$v"
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$v" -OutFile webview2.zip
+          Expand-Archive webview2.zip $dst -Force
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+
+      - name: Configure
+        run: cmake --preset windows -DLABEL_BUILD_PLUGIN=ON
+
+      - name: Build
+        # Quoted: PowerShell splits -v:m in two.
+        run: cmake --build --preset windows-release -- '-m' '-v:m'
+
+      - name: Unit tests (Release)
+        run: ctest --test-dir build/windows -C Release -j 4 --output-on-failure
+
+      - name: Installer
+        shell: pwsh
+        run: ./tools/package/windows-installer.ps1 -SkipBuild
+
+      - name: Install it, start it, uninstall it
+        shell: pwsh
+        run: ./tools/package/try-installer.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            build/package/*-Windows-Setup.exe
+            build/package/*-Windows-Setup.exe.sha256
+          if-no-files-found: error
+
+      # To read crash notes from this very build (tools/package/crash-lookup.mjs).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maps
+          path: build/package/*-maps.zip
+          if-no-files-found: error
+
+  linux:
+    name: Linux AppImage
+    needs: notes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build \
+            libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libgtk-3-dev libwebkit2gtk-4.1-dev xvfb
+
+      - name: Configure
+        run: cmake --preset linux-release
+
+      - name: Build
+        run: cmake --build --preset linux-release --parallel
+
+      - name: AppImage
+        run: |
+          tools/package/linux-appimage.sh
+          cd build/package
+          for f in *.AppImage; do sha256sum "$f" > "$f.sha256"; done
+
+      - name: Start it
+        run: |
+          cd "$(mktemp -d)"
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout 60 xvfb-run -a "$GITHUB_WORKSPACE"/build/package/*.AppImage > started.log 2>&1 || true
+          cat started.log
+          grep -q "window loaded" started.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            build/package/*.AppImage
+            build/package/*.AppImage.sha256
+          if-no-files-found: error
+
+  draft:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: [notes, windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --draft --verify-tag --title "${{ github.event.repository.name }} ${TAG#v}" \
+            --notes-file files/notes/notes.md files/windows/* files/linux/* files/maps/*

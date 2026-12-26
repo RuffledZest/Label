@@ -369,7 +369,7 @@ TEST_CASE ("plugin crash isolation: a plugin runs in its own helper, and a crash
         CHECK (note.startsWith ("LabelPluginHost " LABEL_PRODUCT_VERSION " (build "));
         CHECK (note.contains ("access violation (0xc0000005), writing 0x0"));
         CHECK (note.contains ("\n0: LabelPluginHost.exe + 0x"));
-        CHECK (juce::StringArray::fromLines (note).size() > 10); // the steps that led there
+        CHECK (note.contains ("\n1: LabelPluginHost.exe + 0x")); // and what called it (an optimised build has fewer steps)
        #endif
 
         CHECK (renderPeak (song->getEdit(), temp.dir.getChildFile ("crashed.wav")) < 1.0e-6f);
