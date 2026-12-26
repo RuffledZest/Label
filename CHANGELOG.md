@@ -2,6 +2,9 @@
 
 ## Next release (not yet released)
 
+- Fixed: a track panned to one side played twice as strong there (+6 dB). Panning now keeps the loudness
+  even (3 dB louder at a side, the centre unchanged). Songs made before this that pan anything keep the
+  old way, so they sound as they did.
 - Fixed: Label's window flashed white as it closed. While it starts it now shows Label's mark, not an empty
   window.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom

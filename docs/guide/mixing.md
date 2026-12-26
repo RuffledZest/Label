@@ -92,6 +92,9 @@ undo step.
 ## Knobs and sliders
 
 - Drag a knob (trim, pan) up or right to turn it up; hold Shift for finer steps.
+- A track panned to a side keeps its loudness: what leaves one side makes the other up to 3 dB louder.
+  Songs from earlier versions of Label that pan anything keep the panning they were mixed with (up to
+  6 dB louder).
 - Double-click a knob, fader or send for its normal value.
 - The arrow keys move the one you clicked last. Right-click links it to a knob on your keyboard.
 

@@ -195,6 +195,43 @@ TEST_CASE ("exporting to MP3 (LAME): the song at the chosen bit rate, measured a
     CHECK (exporter.files()[0].integratedLufs.isDouble());
 }
 
+TEST_CASE ("a track panned to one side is 3 dB louder there, not twice as strong")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 1.0, 220.0, 0.25f) },
+                                nullptr, tracktion::TimePosition(), errors).size() == 1);
+    auto* track = te::getAudioTracks (song->getEdit())[0];
+    Exporter exporter;
+    Exporter::Settings s;
+    s.bitDepth = 32;
+    s.tailSeconds = 0.0;
+
+    // Left and right, in decibels against the same track in the centre.
+    const auto levels = [&] (float pan)
+    {
+        track->getVolumePlugin()->setPan (pan);
+        const auto audio = readAudio (exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("panned.wav")));
+        REQUIRE (audio.getNumChannels() == 2);
+        const auto db = [&] (int channel) { return juce::Decibels::gainToDecibels (audio.getMagnitude (channel, 0, audio.getNumSamples()) / 0.25f); };
+        return std::pair (db (0), db (1));
+    };
+
+    const auto [centreLeft, centreRight] = levels (0.0f);
+    CHECK (centreLeft == doctest::Approx (0.0).epsilon (0.05));
+    CHECK (centreRight == doctest::Approx (0.0).epsilon (0.05));
+
+    for (const auto side : { -1.0f, 1.0f })
+    {
+        CAPTURE (side);
+        const auto [left, right] = levels (side);
+        MESSAGE ("panned " << side << ": left " << left << " dB, right " << right << " dB");
+        CHECK (std::abs ((side < 0 ? left : right) - 3.01f) < 0.1f);
+        CHECK ((side < 0 ? right : left) < -60.0f);
+    }
+}
+
 TEST_CASE ("exporting in mono: one channel with both sides in it, whole song and sections")
 {
     TempFolder temp;

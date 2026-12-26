@@ -1,0 +1,84 @@
+diff --git a/modules/tracktion_engine/utilities/tracktion_AudioUtilities.h b/modules/tracktion_engine/utilities/tracktion_AudioUtilities.h
+--- a/modules/tracktion_engine/utilities/tracktion_AudioUtilities.h
++++ b/modules/tracktion_engine/utilities/tracktion_AudioUtilities.h
+@@ -88,7 +88,8 @@
+     PanLaw2point5dBCenter   = 1,   // NB: don't change these numbers, they're stored in the edit.
+     PanLaw3dBCenter         = 2,
+     PanLaw4point5dBCenter   = 3,
+-    PanLaw6dBCenter         = 4
++    PanLaw6dBCenter         = 4,
++    PanLaw3dBSides          = 5    // Label: equal power like 3dBCenter, raised by 3 dB: unity in the centre, +3 dB at a side
+ };
+ 
+ PanLaw getDefaultPanLaw() noexcept;
+diff --git a/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp b/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp
+--- a/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp
++++ b/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp
+@@ -240,6 +240,10 @@
+         leftGain  = gain - pv;
+         rightGain = gain + pv;
+     }
++    else if (panLaw == PanLaw3dBSides && juce::exactlyEqual (pan, 0.0f))
++    {
++        leftGain = rightGain = gain; // exactly, whatever sin() rounds to
++    }
+     else
+     {
+         const float halfPi = juce::MathConstants<float>::pi * 0.5f;
+@@ -257,6 +261,11 @@
+             case PanLaw2point5dBCenter: ratio = 2.5f / 3.0f;  break;
+             case PanLaw4point5dBCenter: ratio = 1.5f;         break;
+             case PanLaw6dBCenter:       ratio = 2.0f;         break;
++
++            case PanLaw3dBSides:
++                leftGain  *= juce::MathConstants<float>::sqrt2;
++                rightGain *= juce::MathConstants<float>::sqrt2;
++                break;
+ 
+             case PanLawDefault:
+             case PanLawLinear:
+@@ -297,6 +306,7 @@
+     s.add (TRANS("-3.0 dB Center"));
+     s.add (TRANS("-4.5 dB Center"));
+     s.add (TRANS("-6.0 dB Center"));
++    s.add (TRANS("+3.0 dB Sides"));
+ 
+     return s;
+ }
+diff --git a/modules/tracktion_engine/model/edit/tracktion_Edit.h b/modules/tracktion_engine/model/edit/tracktion_Edit.h
+--- a/modules/tracktion_engine/model/edit/tracktion_Edit.h
++++ b/modules/tracktion_engine/model/edit/tracktion_Edit.h
+@@ -597,6 +597,10 @@
+     /** Returns the master VolumeAndPanPlugin. */
+     VolumeAndPanPlugin::Ptr getMasterVolumePlugin() const               { return masterVolumePlugin; }
+ 
++    /** Label: the pan law of this Edit's plugins that have none of their own (PanLawDefault: the
++        app's). Read on the audio thread. Not saved in the Edit's state. */
++    std::atomic<PanLaw> editPanLaw { PanLawDefault };
++
+     /** Returns the master volume AutomatableParameter.
+         N.B. this is in slider position, not dB
+     */
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
+--- a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
++++ b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
+@@ -108,7 +108,7 @@
+     applyToMidi.referTo (state, IDs::applyToMidi, um);
+     ignoreVca.referTo (state, IDs::ignoreVca, um);
+     polarity.referTo (state, IDs::polarity, um);
+-    panLaw.referTo (state, IDs::panLaw, um);
++    panLaw.referTo (state, IDs::panLaw, um, PanLawDefault); // Label: absent means the default, not 0 (linear)
+ 
+     if (isMasterVolumeNode)
+     {
+@@ -319,6 +319,10 @@
+ PanLaw VolumeAndPanPlugin::getPanLaw() const noexcept
+ {
+     PanLaw p = (PanLaw) panLaw.get();
++
++    if (p == PanLawDefault)
++        p = edit.editPanLaw.load (std::memory_order_relaxed);
++
+     return p == PanLawDefault ? getDefaultPanLaw() : p;
+ }
+ 
