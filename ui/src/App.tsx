@@ -285,6 +285,7 @@ export function App() {
     }
 
     if (choice === "save") {
+      if (project?.recording) await send({ type: "transport.stop" }); // the take is part of what's saved
       const saved = await send({ type: "project.save" });
       if (!saved.ok || saved.cancelled) return report(saved);
     }
@@ -398,7 +399,9 @@ export function App() {
               kind: "primary",
               onClick: async () => {
                 setRecoveryHandled(true);
-                report(await send({ type: "project.recover", restore: true }));
+                const restored = await send({ type: "project.recover", restore: true });
+                report(restored);
+                if (!restored.ok) setRecoveryHandled(false); // the work is still there: ask again
               },
             },
           ]}

@@ -169,7 +169,7 @@ void MainComponent::prepareToQuitWithoutAsking()
 
 bool MainComponent::requestQuit()
 {
-    if (! session.hasUnsavedChanges())
+    if (! session.wouldLoseWork())
     {
         session.prepareToQuit (false);
         return true;

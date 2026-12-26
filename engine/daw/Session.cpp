@@ -442,14 +442,20 @@ juce::var Session::describeRecovery() const
                      { "savedAt", pendingRecovery->savedAt.toISO8601 (true) } });
 }
 
+void Session::clearRecovery()
+{
+    // Work from before a crash stays until the user restores or discards it, also when they close
+    // Label at the question, or Label was started by opening a song.
+    if (! pendingRecovery.has_value())
+        recovery::clear();
+}
+
 juce::var Session::recover (bool restore)
 {
     if (! pendingRecovery.has_value())
         return fail ("There's nothing to recover.");
 
-    auto snapshot = std::move (*pendingRecovery);
-    pendingRecovery.reset();
-
+    const auto snapshot = *pendingRecovery;
     const auto takes = recording::readJournal();
 
     for (const auto& take : takes)
@@ -460,7 +466,8 @@ juce::var Session::recover (bool restore)
 
     if (! restore)
     {
-        recovery::clear();
+        pendingRecovery.reset();
+        clearRecovery();
         recording::clearJournal();
 
         if (snapshot.untitled)
@@ -475,8 +482,9 @@ juce::var Session::recover (bool restore)
     auto recovered = Project::open (daw.getEngine(), snapshot.bundle, error, warnings, &snapshot.project);
 
     if (recovered == nullptr)
-        return fail ("Couldn't recover the project: " + error);
+        return fail ("Couldn't recover the project: " + error); // still there to try again
 
+    pendingRecovery.reset();
     openProject (std::move (recovered));
 
     // Takes that were still recording when Label stopped go back on their tracks.
@@ -1686,6 +1694,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     // Audio nothing in the song plays any more (daw/UnusedAudio): what there is, and to the bin with it.
     if (type == "project.unusedAudio" || type == "project.removeUnusedAudio")
     {
+        if (importThread.getNumJobs() > 0) // a copy no clip plays yet looks unused
+            return reply (fail (whyNotSaveAs()));
         if (project->isUntitled())
             return reply (fail ("Save the song first."));
         if (edit.getTransport().isRecording())
@@ -1713,7 +1723,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (isExporting())
             return reply (fail ("The song is still being exported: wait for it to finish, or cancel it."));
 
-        if (hasUnsavedChanges() && ! (bool) c["discardChanges"])
+        if (wouldLoseWork() && ! (bool) c["discardChanges"])
             return reply (fail ("The current song has unsaved changes.", "unsaved"));
 
         // An earlier version of this song (daw/SongVersions), as unsaved work: the saved song stays
@@ -1730,7 +1740,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (opened == nullptr)
                 return reply (fail (error));
 
-            recovery::clear();
+            clearRecovery();
             openProject (std::move (opened));
             return reply (ok ({ { "warnings", juce::var (warnings) } }));
         }
@@ -1740,7 +1750,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "project.new")
         {
-            recovery::clear();
+            clearRecovery();
             return reply (openProject (Project::createUntitled (daw.getEngine())));
         }
 
@@ -2000,7 +2010,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (auto result = project->save(); result.failed())
             return reply (fail (result.getErrorMessage()));
 
-        recovery::clear();
+        clearRecovery();
         lastRecoveryText.clear();
         triggerAsyncUpdate();
         return reply (ok());
@@ -2014,6 +2024,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (version ? project->isUntitled() : ! c["path"].isString() || ! juce::File::isAbsolutePath (c["path"].toString()))
             return chooseAndSaveAs (std::move (reply));
 
+        if (const auto why = whyNotSaveAs(); why.isNotEmpty())
+            return reply (fail (why));
+
         const auto before = project->getBundle();
         const auto wasUntitled = project->isUntitled();
         if (auto result = project->saveAs (version ? Project::nextVersionOf (before) : juce::File (c["path"].toString())); result.failed())
@@ -2021,7 +2034,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         chatFollowsSaveAs (before, wasUntitled);
         rememberFolder (project->getBundle());
-        recovery::clear();
+        clearRecovery();
         lastRecoveryText.clear();
         triggerAsyncUpdate();
         return reply (ok());
@@ -5640,6 +5653,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         if ((bool) c["save"])
         {
+            landRecording();
             auto quitAfterSave = [this] { if (onQuitConfirmed) onQuitConfirmed(); };
 
             if (project->isUntitled())
@@ -5715,7 +5729,7 @@ juce::var Session::openSong (const juce::File& path)
     if (opened == nullptr)
         return fail (error);
 
-    recovery::clear();
+    clearRecovery();
     openProject (std::move (opened));
 
     if (! project->isUntitled())
@@ -5805,7 +5819,7 @@ void Session::openZip (const juce::File& zip, bool discardChanges, Reply reply)
 
             // Changed while the ZIP was unpacked: ask, as for any song.
             const juce::File bundleHere (path);
-            if (hasUnsavedChanges() && ! discardChanges)
+            if (wouldLoseWork() && ! discardChanges)
             {
                 bundleHere.deleteRecursively();
                 return reply (fail ("The current song has unsaved changes.", "unsaved"));
@@ -5915,13 +5929,13 @@ void Session::moveToBin (std::vector<juce::File> files, juce::int64 moved, int t
 
 void Session::requestOpen (const juce::File& path)
 {
-    if (! hasUnsavedChanges() && songpackage::isPackage (path))
+    if (! wouldLoseWork() && songpackage::isPackage (path))
         return openZip (path, false, [this] (const juce::var& result)
         {
             emit ("app.notice", object ({ { "message", (bool) result["ok"] ? result["warnings"][0] : result["error"] } }));
         });
 
-    if (! hasUnsavedChanges())
+    if (! wouldLoseWork())
     {
         if (const auto result = openSong (path); ! (bool) result["ok"])
             emit ("app.notice", object ({ { "message", result["error"] } }));
@@ -5949,8 +5963,38 @@ void Session::chooseAndOpen (Reply reply)
     });
 }
 
+juce::String Session::whyNotSaveAs()
+{
+    // Save As copies the song's audio to its new home, and an untitled song's old one goes. What is still
+    // being written into it would be left out, and lost.
+    if (project->getEdit().getTransport().isRecording())
+        return "Stop recording first.";
+    if (importThread.getNumJobs() > 0)
+        return "Audio is still being copied into the song. Try again once it's there.";
+    if (bouncing)
+        return "A bounce is still running: wait for it to finish.";
+    return {};
+}
+
+void Session::landRecording()
+{
+    if (! project->getEdit().getTransport().isRecording())
+        return;
+
+    stopTransport();
+    handleUpdateNowIfNeeded(); // a loop's passes become its takes
+}
+
+bool Session::wouldLoseWork()
+{
+    return project->getEdit().getTransport().isRecording() || hasUnsavedChanges();
+}
+
 void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
 {
+    if (const auto why = whyNotSaveAs(); why.isNotEmpty())
+        return reply (fail (why));
+
     const auto startFolder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
 
     chooser = std::make_unique<juce::FileChooser> ("Save song as", startFolder.getChildFile ("My Song"), "*." LABEL_PROJECT_EXTENSION);
@@ -5963,6 +6007,8 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
 
         if (target == juce::File())
             return reply (ok ({ { "cancelled", true } }));
+        if (const auto why = whyNotSaveAs(); why.isNotEmpty())
+            return reply (fail (why)); // started while the window was open
 
         const auto before = project->getBundle();
         const auto wasUntitled = project->isUntitled();
@@ -5971,7 +6017,7 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
 
         chatFollowsSaveAs (before, wasUntitled);
         rememberFolder (project->getBundle());
-        recovery::clear();
+        clearRecovery();
         lastRecoveryText.clear();
         forgetSentState();
         triggerAsyncUpdate();
@@ -8039,7 +8085,7 @@ juce::var Session::newFromTemplate (const juce::String& id)
 {
     if (const auto* builtIn = templates::findBuiltIn (id))
     {
-        recovery::clear();
+        clearRecovery();
         auto result = openProject (Project::createUntitled (daw.getEngine()));
         if (! (bool) result["ok"])
             return result;
@@ -8068,7 +8114,7 @@ juce::var Session::newFromTemplate (const juce::String& id)
     if (made == nullptr)
         return fail (error);
 
-    recovery::clear();
+    clearRecovery();
     auto result = openProject (std::move (made));
     if ((bool) result["ok"] && ! warnings.isEmpty())
         result.getDynamicObject()->setProperty ("warnings", juce::var (warnings));
@@ -8102,7 +8148,7 @@ void Session::prepareToQuit (bool keepUnsavedChanges)
 
     logLine (hasUnsavedChanges() ? "quitting: unsaved changes discarded (Don't Save)" : "quitting: nothing unsaved");
 
-    recovery::clear();
+    clearRecovery();
 
     // An untitled song the user chose not to keep: delete it once the Edit has let go of its files.
     if (project != nullptr && project->isUntitled())
@@ -8591,6 +8637,10 @@ void Session::noticeFilesComingAndGoing()
 void Session::writeRecoveryIfNeeded (bool force)
 {
     if (project == nullptr || (! force && ! hasUnsavedChanges()))
+        return;
+
+    // Never over the work from before a crash, while the user hasn't said what to do with it.
+    if (pendingRecovery.has_value())
         return;
 
     // Not with a stem render's temporary mutes in it: recovery would bring them back.

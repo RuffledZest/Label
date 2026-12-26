@@ -325,17 +325,25 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
     if (! newBundle.createDirectory())
         return juce::Result::fail ("Couldn't create " + newBundle.getFullPathName());
 
+    // A copy that fails (a full disk, a file in use) takes the half-made song with it, so that Save As
+    // under the same name can be tried again.
+    const auto giveUp = [&newBundle] (const juce::String& why)
+    {
+        newBundle.deleteRecursively();
+        return juce::Result::fail (why);
+    };
+
     // Bring the audio along; the cache can be rebuilt.
     if (! getAudioFolder().copyDirectoryTo (newBundle.getChildFile ("audio")))
-        return juce::Result::fail ("Couldn't copy the project's audio to " + newBundle.getFullPathName());
+        return giveUp ("Couldn't copy the project's audio to " + newBundle.getFullPathName());
 
     // And the frozen tracks' files, so they stay frozen.
     if (const auto frozen = freeze::folderIn (bundle); frozen.isDirectory() && ! frozen.copyDirectoryTo (freeze::folderIn (newBundle)))
-        return juce::Result::fail ("Couldn't copy the project's freeze files to " + newBundle.getFullPathName());
+        return giveUp ("Couldn't copy the project's freeze files to " + newBundle.getFullPathName());
 
     // And the pitch-corrected copies the clips play (they could be made again, but not at once).
     if (const auto pitch = pitchedits::folderIn (bundle); pitch.isDirectory() && ! pitch.copyDirectoryTo (pitchedits::folderIn (newBundle)))
-        return juce::Result::fail ("Couldn't copy the project's pitch-corrected audio to " + newBundle.getFullPathName());
+        return giveUp ("Couldn't copy the project's pitch-corrected audio to " + newBundle.getFullPathName());
 
     const auto oldBundle = bundle;
     const auto wasUntitled = untitled;

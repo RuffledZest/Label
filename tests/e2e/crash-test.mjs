@@ -5,7 +5,7 @@ import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { connect, sleep, debugEnv } from "./cdp.mjs";
-import { kill, recoveryFolder } from "./platform.mjs";
+import { closeMainWindow, isRunning, kill, recoveryFolder } from "./platform.mjs";
 
 const exe = process.argv[2];
 const scratch = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
@@ -38,6 +38,28 @@ app = await connect();
 await sleep(1000);
 let s = (await app.send({ type: "project.state" })).state;
 check("relaunch offers recovery", s.recovery !== null && s.recovery !== undefined, JSON.stringify(s.recovery));
+
+// Closed without an answer: the work is still there, and offered again.
+app.close();
+closeMainWindow();
+for (let i = 0; i < 40 && isRunning(); i++) await sleep(250);
+check("Label closes at the question", !isRunning());
+check("the work isn't thrown away", fs.existsSync(recoveryFile));
+kill();
+await sleep(1000);
+proc = launch();
+await sleep(8000);
+app = await connect();
+await sleep(1000);
+s = (await app.send({ type: "project.state" })).state;
+check("the next start offers it again", !!s.recovery, JSON.stringify(s.recovery));
+
+// Opening a song (as a double-click on one does) leaves it alone too.
+const other = path.join(scratch, "recovery-other.label");
+fs.rmSync(other, { recursive: true, force: true });
+const saved = await app.send({ type: "project.saveAs", path: other });
+await app.send({ type: "project.open", path: other });
+check("...and keeps it when a song is saved or opened first", saved.ok && fs.existsSync(recoveryFile), saved.error ?? "");
 const r = await app.send({ type: "project.recover", restore: true });
 check("restore succeeds", r.ok, r.error ?? "");
 s = (await app.send({ type: "project.state" })).state;
