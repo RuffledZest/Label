@@ -33,6 +33,9 @@
   report for a message there, for anyone without a GitHub account.
 - **Vocals render from where you are**: the phrases after the playhead are ready first, on every
   track, not the song's first ones. It helps most with AI singing voices, which take their time.
+- **Exporting a song with vocals** now shows how many phrases are still to be sung, and Cancel works while
+  it waits for them (it used to export anyway). A long song on a slow PC no longer gives up after ten
+  minutes.
 - Fixed: two fingers on a touchscreen could enlarge the whole window like a web page.
 - **Quitting on a very busy PC**: Label, or a music program with the Label Vocal plugin, could stay
   open without a window after closing a song with vocals.

@@ -223,6 +223,30 @@ private:
         when the first clip's file sounds like another tempo than the song's (step 4). */
     void offerTempoOf (te::Clip* first);
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+    /** An export (or bounce, or freeze) that waits for the song's vocals and clip copies to finish
+        rendering before it starts: looked at every 100 ms, so the window stays usable. */
+    struct ExportWait
+    {
+        Exporter::Settings settings;
+        juce::File target;
+        Reply reply;
+        int song;                               // songSerial
+        std::pair<int, int> sung { -1, -1 };    // phrases sung, of how many
+        juce::uint32 movedAt = juce::Time::getMillisecondCounter();
+        bool cancelled = false;
+    };
+
+    std::unique_ptr<ExportWait> exportWait;
+    te::LambdaTimer exportWaitTimer { [this] { waitToExport(); } };
+    static constexpr juce::uint32 exportStallMs = 600000; // one phrase, at full quality, on a slow PC
+    void waitToExport();
+    bool vocalsReady();
+    std::pair<int, int> phrasesSung() const;
+    /** Edits from now on sing as drafts again (what was sung in full stays). */
+    void singDraftsAgain();
+    /** An export runs, or waits for the vocals. */
+    bool isExporting() const                          { return exportWait != nullptr || exporter.isBusy(); }
     juce::var recover (bool restore);
     juce::var openSong (const juce::File& path);
     juce::File lastFolder() const;

@@ -46,6 +46,7 @@ export const dialogs: Readonly<Record<string, string>> = {
     "{where}の音量に合わせて上げ下げします。ピークは−1 dBTPを超えないので、強弱の大きい曲は少し小さめになることがあります。",
   "Choose Folder…": "フォルダーを選択…",
   "Exporting…": "書き出しています…",
+  "Singing the vocals first: {sung} of {phrases} phrases.": "先にボーカルを合成しています: {phrases}フレーズ中{sung}フレーズ完了",
   "{percent}%. You can keep working while it renders.": "{percent}%。書き出し中も作業を続けられます。",
   "Measure Loudness": "ラウドネスを測定",
   "Renders it without saving a file, and says how loud it is and how high its peaks go": "ファイルを保存せずに書き出し、ラウドネスとピークの高さを表示します",

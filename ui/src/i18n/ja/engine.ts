@@ -304,8 +304,8 @@ export const engine: Readonly<Record<string, string>> = {
   "Choose a loudness between -40 and -5 LUFS.": "ラウドネスは-40～-5 LUFSで指定してください。",
   "Choose a peak ceiling between -12 and 0 dBTP.": "ピークの上限は-12～0 dBTPで指定してください。",
   "Measure the song or the range: stems and sections are measured as they are exported.": "測定できるのは曲全体か範囲です。ステムとセクションは書き出すときに測定します。",
-  "The vocals, or the copies of reversed or tempo-following clips, took too long to render, so the export was stopped.":
-    "ボーカル、または逆再生やテンポに合わせたクリップの処理に時間がかかりすぎたため、書き出しを中止しました。",
+  "The vocals, or the copies of reversed or tempo-following clips, stopped rendering, so the export was stopped.":
+    "ボーカル、または逆再生やテンポに合わせたクリップの処理が止まったため、書き出しを中止しました。",
   "The song was closed before its vocals finished rendering.": "ボーカルの処理が終わる前に曲が閉じられました。",
   "The song was closed before its tempo was found.": "テンポが見つかる前に曲が閉じられました。",
   "The song was closed before the bounce finished.": "バウンスが終わる前に曲が閉じられました。",

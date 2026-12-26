@@ -1689,7 +1689,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (fail ("Save the song first."));
         if (edit.getTransport().isRecording())
             return reply (fail ("Stop recording first."));
-        if (bouncing || exporter.isBusy() || dawProjectThread.getNumJobs() > 0)
+        if (bouncing || isExporting() || dawProjectThread.getNumJobs() > 0)
             return reply (fail ("Another file is still being written. Try again once it's done."));
 
         return findUnusedAudio (type == "project.removeUnusedAudio", (bool) c["versions"], reply);
@@ -1709,7 +1709,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         // A bounce renders this song in the background, and its new track goes into it.
         if (bouncing)
             return reply (fail ("A bounce is still running: wait for it to finish."));
-        if (exporter.isBusy())
+        if (isExporting())
             return reply (fail ("The song is still being exported: wait for it to finish, or cancel it."));
 
         if (hasUnsavedChanges() && ! (bool) c["discardChanges"])
@@ -2033,7 +2033,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "project.export")
     {
-        if (exporter.isBusy())
+        if (isExporting())
             return reply (fail ("An export is already running."));
 
         Exporter::Settings settings;
@@ -2175,6 +2175,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "project.cancelExport")
     {
+        if (exportWait != nullptr)
+            exportWait->cancelled = true; // still waiting for the vocals (waitToExport)
         exporter.cancel();
         return reply (ok());
     }
@@ -4253,7 +4255,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (track->isMuted (true) || (edit.areAnyTracksSolo() && ! track->shouldBePlayed()))
                 return reply (fail ("That track is muted, or another track is soloed: it would bounce silence."));
 
-            if (exporter.isBusy() || bouncing)
+            if (isExporting() || bouncing)
                 return reply (fail ("An export or a bounce is already running."));
 
             stopTransport();
@@ -4271,11 +4273,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             settings.range = range;
             settings.track = track->itemID;
 
-            return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart(), song = &edit] (juce::var result)
+            return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart(), song = songSerial] (juce::var result)
             {
                 bouncing = false;
 
-                if (project == nullptr || &project->getEdit() != song)
+                if (project == nullptr || songSerial != song)
                     return reply (fail ("The song was closed before the bounce finished."));
 
                 if (! (bool) result["ok"])
@@ -4314,7 +4316,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (track->isMuted (true) || (edit.areAnyTracksSolo() && ! track->shouldBePlayed()))
                 return reply (fail ("That track is muted, or another track is soloed: it would freeze silence."));
 
-            if (exporter.isBusy() || bouncing)
+            if (isExporting() || bouncing)
                 return reply (fail ("An export, bounce or freeze is already running."));
 
             stopTransport();
@@ -4335,13 +4337,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             settings.range = range;
             settings.track = track->itemID;
 
-            return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart(), song = &edit] (juce::var result)
+            return startExport (settings, target, [this, reply, id = idOf (*track), target, start = range.getStart(), song = songSerial] (juce::var result)
             {
                 bouncing = false;
                 if (freezing.has_value())
                     refreshTrack (*std::exchange (freezing, std::nullopt));
 
-                if (project == nullptr || &project->getEdit() != song)
+                if (project == nullptr || songSerial != song)
                     return reply (fail ("The song was closed before the freeze finished."));
 
                 if (! (bool) result["ok"])
@@ -5305,7 +5307,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 // corrected copy again. Not an edit (no undo step), not saved. Not while Label
                 // renders (an export, bounce or freeze ended it at its start): it would render
                 // the recording from there on.
-                if ((bool) c["on"] && (exporter.isBusy() || bouncing))
+                if ((bool) c["on"] && (isExporting() || bouncing))
                     return reply (fail ("Compare is off while Label exports, bounces or freezes."));
                 if ((bool) c["on"])
                     comparingPitch.insert (idOf (*wave));
@@ -5687,7 +5689,7 @@ juce::var Session::openSong (const juce::File& path)
 {
     if (bouncing) // also when the system asks Label to open a song (requestOpen)
         return fail ("A bounce is still running: wait for it to finish.");
-    if (exporter.isBusy())
+    if (isExporting())
         return fail ("The song is still being exported: wait for it to finish, or cancel it.");
 
     const auto bundle = songBundleFor (path);
@@ -5978,6 +5980,75 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
     });
 }
 
+void Session::singDraftsAgain()
+{
+    vocalEngine->setRenderQuality (vocal::RenderQuality::draft);
+    triggerAsyncUpdate();
+}
+
+std::pair<int, int> Session::phrasesSung() const
+{
+    std::pair<int, int> sung { 0, 0 };
+
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+        if (auto* vocal = vocals::pluginOf (*track))
+        {
+            const auto status = vocal->getRenderer().getStatus();
+            sung.first += juce::jmin (status.rendered, status.phrases);
+            sung.second += status.phrases;
+        }
+
+    return sung;
+}
+
+bool Session::vocalsReady()
+{
+    const auto [sung, phrases] = phrasesSung();
+
+    // A clip reversed just now plays a reversed copy of its file, and one that follows the
+    // tempo a stretched copy, made in the background; one with pitch edits, its corrected copy.
+    return sung >= phrases && clipedits::playbackCopiesReady (project->getEdit()) && pitchCopiesReady();
+}
+
+void Session::waitToExport()
+{
+    if (exportWait == nullptr)
+        return exportWaitTimer.stopTimer();
+
+    const auto stop = [this] (const juce::String& why)
+    {
+        exportWaitTimer.stopTimer();
+        const auto wait = std::exchange (exportWait, nullptr);
+        singDraftsAgain();
+        wait->reply (fail (why));
+    };
+
+    if (project == nullptr || songSerial != exportWait->song)
+        return stop ("The song was closed before its vocals finished rendering.");
+
+    if (exportWait->cancelled)
+        return stop ("The export was cancelled.");
+
+    if (vocalsReady())
+    {
+        exportWaitTimer.stopTimer();
+        const auto wait = std::exchange (exportWait, nullptr);
+        return startExport (wait->settings, wait->target, wait->reply);
+    }
+
+    // A slow PC is slow, not stuck: only no phrase finished for a long while ends the wait.
+    if (const auto sung = phrasesSung(); sung != exportWait->sung)
+    {
+        exportWait->sung = sung;
+        exportWait->movedAt = juce::Time::getMillisecondCounter();
+        emit ("export.progress", object ({ { "progress", 0.0 }, { "sung", sung.first }, { "phrases", sung.second } }));
+    }
+    else if (juce::Time::getMillisecondCounter() - exportWait->movedAt > exportStallMs)
+    {
+        stop ("The vocals, or the copies of reversed or tempo-following clips, stopped rendering, so the export was stopped.");
+    }
+}
+
 void Session::startExport (const Exporter::Settings& settings, const juce::File& target, Reply reply)
 {
     emit ("export.progress", object ({ { "progress", 0.0 } }));
@@ -5993,63 +6064,29 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
         triggerAsyncUpdate();
     }
 
-    // Vocals still rendering would export as silence: wait for them first (the UI stays
-    // responsive; checked every 100 ms). DiffSinger phrases sung as drafts while editing are
-    // sung again at full quality first; that can take a while on the CPU, so up to ten minutes.
+    // Vocals still rendering would export as silence: wait for them first (waitToExport). DiffSinger
+    // phrases sung as drafts while editing are sung again at full quality first.
     vocalEngine->setRenderQuality (vocal::RenderQuality::full);
-    const auto backToDrafts = [this] { vocalEngine->setRenderQuality (vocal::RenderQuality::draft); triggerAsyncUpdate(); };
     updateVocals();
-    auto vocalsReady = [this]
-    {
-        for (auto* track : te::getAudioTracks (project->getEdit()))
-            if (auto* vocal = vocals::pluginOf (*track); vocal != nullptr && ! vocal->getRenderer().getStatus().isReady())
-                return false;
-
-        // A clip reversed just now plays a reversed copy of its file, and one that follows the
-        // tempo a stretched copy, made in the background; one with pitch edits, its corrected copy.
-        return clipedits::playbackCopiesReady (project->getEdit()) && pitchCopiesReady();
-    };
 
     if (! vocalsReady())
     {
-        const auto started = juce::Time::getMillisecondCounter();
-        auto check = std::make_shared<std::function<void()>>();
-        *check = [this, settings, target, reply, vocalsReady, started, check, backToDrafts, edit = &project->getEdit()]
-        {
-            if (project == nullptr || &project->getEdit() != edit)
-            {
-                backToDrafts();
-                return reply (fail ("The song was closed before its vocals finished rendering."));
-            }
-
-            if (vocalsReady())
-                return startExport (settings, target, reply);
-
-            if (juce::Time::getMillisecondCounter() - started > 600000)
-            {
-                backToDrafts();
-                return reply (fail ("The vocals, or the copies of reversed or tempo-following clips, took too long to render, so the export was stopped."));
-            }
-
-            juce::Timer::callAfterDelay (100, [check] { (*check)(); });
-        };
-        juce::Timer::callAfterDelay (100, [check] { (*check)(); });
+        exportWait = std::make_unique<ExportWait> (ExportWait { settings, target, std::move (reply), songSerial });
+        exportWaitTimer.startTimer (100);
         return;
     }
 
     dirtyBeforeStems = hasUnsavedChanges();
     exporter.start (project->getEdit(), settings, target,
                     [this] (float progress) { emit ("export.progress", object ({ { "progress", progress } })); },
-                    [this, reply, backToDrafts] (juce::Result result, juce::File file)
+                    [this, reply] (juce::Result result, juce::File file)
                     {
                         // The background render freed the live playback graph without
                         // rebuilding it; bring playback (and the meters) back.
                         project->getEdit().getTransport().ensureContextAllocated();
 
                         // Edits from now on sing as drafts again (what was sung in full stays).
-                        backToDrafts();
-
-                        triggerAsyncUpdate(); // stems: the tracks they muted for a while play again
+                        singDraftsAgain(); // (and refresh: the tracks stems muted for a while play again)
 
                         if (result.failed())
                             return reply (fail (result.getErrorMessage()));
@@ -6295,22 +6332,22 @@ void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrac
 
     const auto name = files.size() == 1 ? "Import " + files.getFirst().getFileName() : juce::String ("Import Audio");
     const auto trackId = track != nullptr ? juce::var (idOf (*track)) : juce::var();
-    auto* edit = &project->getEdit();
+    const auto song = songSerial;
     const auto audioFolder = privateCopy (project->getAudioFolder());
     const auto bundle = privateCopy (project->getBundle());
     auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
 
-    importThread.addJob ([this, alive = alive, copies, audioFolder, bundle, &formats, name, trackId, start, edit, reply]
+    importThread.addJob ([this, alive = alive, copies, audioFolder, bundle, &formats, name, trackId, start, song, reply]
     {
         auto prepared = Project::prepareImport (copies, audioFolder, bundle, formats);
 
-        juce::MessageManager::callAsync ([this, alive, prepared = std::move (prepared), name, trackId, start, edit, reply]
+        juce::MessageManager::callAsync ([this, alive, prepared = std::move (prepared), name, trackId, start, song, reply]
         {
             if (! *alive)
                 return;
 
             // The song was closed meanwhile: the copies belong to nothing.
-            if (project == nullptr || &project->getEdit() != edit)
+            if (project == nullptr || songSerial != song)
             {
                 for (const auto& item : prepared)
                     if (item.source != item.original)
@@ -6321,7 +6358,7 @@ void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrac
 
             // Into an empty song: the first audio file's tempo may be offered as the song's.
             bool wasEmpty = true;
-            for (auto* t : te::getAudioTracks (*edit))
+            for (auto* t : te::getAudioTracks (project->getEdit()))
                 wasEmpty = wasEmpty && t->getClips().isEmpty() && takes::foldersOf (*t).empty();
 
             beginEdit (name);
@@ -6438,7 +6475,7 @@ void Session::lookForMissing (const juce::File& folder, Reply reply)
 
     auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
     lookThread.addJob ([this, alive = alive, stop = stopLooking, folder = privateCopy (folder), bundle = privateCopy (project->getBundle()),
-                        wanted = std::move (wanted), &formats, reply, edit = &project->getEdit()]
+                        wanted = std::move (wanted), &formats, reply, song = songSerial]
     {
         const auto files = missingfiles::lookIn (folder, wanted, formats, *stop);
         int found = 0;
@@ -6452,11 +6489,11 @@ void Session::lookForMissing (const juce::File& folder, Reply reply)
                     errors.add (result.getErrorMessage());
             }
 
-        juce::MessageManager::callAsync ([this, alive, found, errors, reply, edit]
+        juce::MessageManager::callAsync ([this, alive, found, errors, reply, song]
         {
             if (! *alive)
                 return;
-            if (project == nullptr || &project->getEdit() != edit)
+            if (project == nullptr || songSerial != song)
                 return reply (fail ("The song was closed."));
             noticeFilesComingAndGoing();
             reply (ok ({ { "found", found }, { "files", describeMissing() }, { "warnings", errors } }));
@@ -6601,10 +6638,10 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
     if (copies.isEmpty())
         return reply (fail ("There's no sound file to put on the pad."));
 
-    auto* edit = &project->getEdit();
+    const auto song = songSerial;
     auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
 
-    importThread.addJob ([this, alive = alive, copies, rate = drums.soundRate(), bundle = privateCopy (project->getBundle()), &formats, id = drums.itemID.toString(), note, left, edit, reply]
+    importThread.addJob ([this, alive = alive, copies, rate = drums.soundRate(), bundle = privateCopy (project->getBundle()), &formats, id = drums.itemID.toString(), note, left, song, reply]
     {
         juce::StringArray paths, errors;
         std::vector<std::shared_ptr<const drums::Sample>> samples; // read here, so the window doesn't wait
@@ -6628,12 +6665,12 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
         if (left > 0)
             errors.add ("The kit has no pads left for " + juce::String (left) + (left == 1 ? " more file." : " more files."));
 
-        juce::MessageManager::callAsync ([this, alive, id, note, edit, paths, errors, copies, samples, rate, reply]
+        juce::MessageManager::callAsync ([this, alive, id, note, song, paths, errors, copies, samples, rate, reply]
         {
             if (! *alive)
                 return;
 
-            auto* target = project != nullptr && &project->getEdit() == edit ? dynamic_cast<DrumSampler*> (findPlugin (id)) : nullptr;
+            auto* target = project != nullptr && songSerial == song ? dynamic_cast<DrumSampler*> (findPlugin (id)) : nullptr;
             if (target == nullptr)
                 return reply (fail ("The instrument was removed before the sounds were copied."));
             if (auto* track = frozenTargetOf ("plugin.loadPads", object ({ { "id", id } }))) // or being frozen
@@ -6655,7 +6692,7 @@ void Session::loadPads (DrumSampler& drums, int note, const juce::Array<juce::Fi
             }
 
             beginEdit (paths.size() == 1 ? "Load " + pads[(size_t) (note - drums::firstNote)].name : juce::String ("Load Pads"));
-            target->setPads (pads, &edit->getUndoManager());
+            target->setPads (pads, &undo());
             reply (ok ({ { "warnings", errors } }));
         });
     });
@@ -6729,11 +6766,11 @@ void Session::loadSound (Sampler& sampler, const juce::Array<juce::File>& files,
 
     // As loadPads: the import thread copies the file into the song and reads it.
     const auto privateCopy = [] (const juce::File& f) { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); };
-    auto* edit = &project->getEdit();
+    const auto song = songSerial;
     auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
 
     importThread.addJob ([this, alive = alive, file = privateCopy (files[0]), more = files.size() > 1, rate = sampler.soundRate(),
-                          bundle = privateCopy (project->getBundle()), &formats, id = sampler.itemID.toString(), edit, reply]
+                          bundle = privateCopy (project->getBundle()), &formats, id = sampler.itemID.toString(), song, reply]
     {
         const auto from = drumfiles::readable (file, bundle, formats);
         const auto sample = drums::readSample (formats, from, rate);
@@ -6742,12 +6779,12 @@ void Session::loadSound (Sampler& sampler, const juce::Array<juce::File>& files,
         const auto error = sample == nullptr ? file.getFileName() + " isn't an audio file " LABEL_PRODUCT_NAME " can read."
                          : sound.file.isEmpty() ? "Couldn't copy " + file.getFileName() + " into the song." : juce::String();
 
-        juce::MessageManager::callAsync ([this, alive, id, edit, sample, sound, error, more, rate, reply]
+        juce::MessageManager::callAsync ([this, alive, id, song, sample, sound, error, more, rate, reply]
         {
             if (! *alive)
                 return;
 
-            auto* target = project != nullptr && &project->getEdit() == edit ? dynamic_cast<Sampler*> (findPlugin (id)) : nullptr;
+            auto* target = project != nullptr && songSerial == song ? dynamic_cast<Sampler*> (findPlugin (id)) : nullptr;
             if (target == nullptr)
                 return reply (fail ("The instrument was removed before the sound was copied."));
             if (auto* track = frozenTargetOf ("plugin.loadSound", object ({ { "id", id } }))) // or being frozen
@@ -6762,7 +6799,7 @@ void Session::loadSound (Sampler& sampler, const juce::Array<juce::File>& files,
             next.oneShot = target->sound().oneShot;
             target->offer (next.file, sample, rate);
             beginEdit ("Load " + next.name);
-            target->setSound (next, &edit->getUndoManager());
+            target->setSound (next, &undo());
 
             juce::StringArray warnings;
             if (more)
@@ -6896,22 +6933,22 @@ void Session::importDawProject (const juce::File& file, juce::Array<juce::File> 
     if (file.getSize() > 100 * 1024 * 1024)
         emit ("app.notice", object ({ { "message", "Copying " + name + " into the song..." } }));
 
-    auto* edit = &project->getEdit();
+    const auto song = songSerial;
     auto& formats = daw.getEngine().getAudioFileFormatManager().readFormatManager;
     const auto trackId = track != nullptr ? juce::var (idOf (*track)) : juce::var();
 
     importThread.addJob ([this, alive = alive, stop = stopDetecting, file = privateCopy (file), audioFolder = privateCopy (project->getAudioFolder()),
-                          bundle = privateCopy (project->getBundle()), &formats, name, others, trackId, start, edit, reply]
+                          bundle = privateCopy (project->getBundle()), &formats, name, others, trackId, start, song, reply]
     {
         juce::String why;
         auto package = dawproject::open (file, audioFolder, bundle, formats, why, [stop] { return stop->load(); });
 
-        juce::MessageManager::callAsync ([this, alive, package = std::move (package), why, name, others, trackId, start, edit, reply]() mutable
+        juce::MessageManager::callAsync ([this, alive, package = std::move (package), why, name, others, trackId, start, song, reply]() mutable
         {
             if (! *alive)
                 return;
 
-            const auto closed = project == nullptr || &project->getEdit() != edit;
+            const auto closed = project == nullptr || songSerial != song;
             juce::StringArray warnings;
             juce::Array<juce::var> ids;
             if (closed || inTurn)

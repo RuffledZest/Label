@@ -12,7 +12,7 @@ type What = "song" | "range" | "sections" | "stems" | "folderStems";
 
 type Phase =
   | { kind: "settings" }
-  | { kind: "running"; progress: number; measuring: boolean }
+  | { kind: "running"; progress: number; measuring: boolean; singing?: { sung: number; phrases: number } }
   | { kind: "done"; path: string; files: ExportedFile[]; what: What }
   | { kind: "measured"; files: ExportedFile[]; range: boolean }
   | { kind: "error"; message: string };
@@ -55,7 +55,7 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
     // Once, when it opens: not again if the device changes meanwhile.
   }, []);
 
-  useEffect(() => on("export.progress", ({ progress }) => setPhase((p) => (p.kind === "running" ? { ...p, progress } : p))), []);
+  useEffect(() => on("export.progress", ({ progress, sung, phrases }) => setPhase((p) => (p.kind === "running" ? { ...p, progress, singing: phrases && sung !== undefined && sung < phrases ? { sung, phrases } : undefined } : p))), []);
 
   // FLAC has no 32-bit float.
   useEffect(() => {
@@ -105,12 +105,19 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
   };
 
   if (phase.kind === "running") {
+    // The vocals come first (at full quality), then the song.
+    const { singing } = phase;
+    const done = singing ? singing.sung / singing.phrases : phase.progress;
     return (
       <Dialog title={phase.measuring ? t("Measuring…") : t("Exporting…")} actions={[{ label: t("Cancel"), onClick: () => send({ type: "project.cancelExport" }) }]}>
-        <div className="export-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(phase.progress * 100)}>
-          <div className="export-progress-fill" style={{ transform: `scaleX(${phase.progress})` }} />
+        <div className="export-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}>
+          <div className="export-progress-fill" style={{ transform: `scaleX(${done})` }} />
         </div>
-        <p className="settings-note export-note">{t("{percent}%. You can keep working while it renders.", { percent: Math.round(phase.progress * 100) })}</p>
+        <p className="settings-note export-note">
+          {singing
+            ? t("Singing the vocals first: {sung} of {phrases} phrases.", { sung: singing.sung, phrases: singing.phrases })
+            : t("{percent}%. You can keep working while it renders.", { percent: Math.round(phase.progress * 100) })}
+        </p>
       </Dialog>
     );
   }
