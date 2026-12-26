@@ -1,5 +1,6 @@
 #include "daw/Recovery.h"
 #include "daw/AppFolders.h"
+#include "daw/SafeWrite.h"
 
 namespace label::recovery
 {
@@ -28,7 +29,7 @@ juce::Result write (const Snapshot& snapshot)
     // Temp file + swap: a crash during this write must not destroy the previous snapshot.
     juce::TemporaryFile temp (snapshotFile());
 
-    if (! temp.getFile().replaceWithText (juce::JSON::toString (juce::var (object), true)))
+    if (! safewrite::all (temp.getFile(), juce::JSON::toString (juce::var (object), true)))
         return juce::Result::fail ("Couldn't write the recovery file.");
 
     if (! temp.overwriteTargetFileWithTemporary())

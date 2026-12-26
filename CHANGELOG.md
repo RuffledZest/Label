@@ -47,6 +47,8 @@
 - **Editors that fit a small window**: with the browser and the assistant open, the piano roll's,
   Vocal Editor's and mixer's buttons no longer run off the window. What doesn't fit moves into a
   **More** menu (…), the master strip stays in sight, and the mixer shows its faders at any size.
+- Fixed: saving to a full disk could replace a good song file with half of one and say it was saved. The last
+  save now stays, and Label says it couldn't write the new one.
 - **See what slows a song down**: click the audio load in the status bar for each instrument's and effect's
   share of the time, and the latency it adds. Click one to select its track.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,

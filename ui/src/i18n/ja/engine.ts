@@ -17,6 +17,7 @@ export const engine: Readonly<Record<string, string>> = {
   "{name} already exists.": "{name}はすでにあります。",
   "A template named {name} already exists.": "{name}という名前のテンプレートはすでにあります。",
   "Couldn't create {path}": "{path}を作成できませんでした",
+  "Couldn't write {path}. Is the disk full?": "{path}に書き込めませんでした。ディスクの空き容量を確認してください。",
   "Couldn't write {path}": "{path}に書き込めませんでした",
   "Couldn't replace {path}": "{path}を置き換えられませんでした",
   "Couldn't copy the project's audio to {path}": "曲のオーディオを{path}にコピーできませんでした",

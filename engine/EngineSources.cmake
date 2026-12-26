@@ -36,6 +36,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Instruments.cpp
     daw/LatencyProbe.cpp
     daw/Markers.cpp
+    daw/SafeWrite.cpp
     daw/Controllers.cpp
     daw/MidiTakes.cpp
     daw/MidiCapture.cpp

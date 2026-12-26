@@ -1,3 +1,4 @@
+#include "daw/SafeWrite.h"
 #include "daw/Session.h"
 #include "bridge/JsonText.h"
 #include "ai/Chat.h"
@@ -2569,7 +2570,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (c["path"].isString() && juce::File::isAbsolutePath (c["path"].toString()))   // scripted (tests)
         {
             const juce::File target (c["path"].toString());
-            return reply (target.replaceWithText (text, false, false, "\r\n") ? ok ({ { "path", target.getFullPathName() } })
+            return reply (safewrite::text (target, text) ? ok ({ { "path", target.getFullPathName() } })
                                                                              : fail ("Couldn't write " + target.getFullPathName() + "."));
         }
 
@@ -2582,7 +2583,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             const auto target = fc.getResult();
             if (target == juce::File())
                 return reply (ok ({ { "cancelled", true } }));
-            return reply (target.replaceWithText (text, false, false, "\r\n") ? ok ({ { "path", target.getFullPathName() } })
+            return reply (safewrite::text (target, text) ? ok ({ { "path", target.getFullPathName() } })
                                                                              : fail ("Couldn't write " + target.getFullPathName() + "."));
         });
         return;
