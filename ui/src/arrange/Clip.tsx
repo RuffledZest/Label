@@ -6,6 +6,7 @@ import { canRepeat, passesIn, phaseIn, repeatedNotes } from "./repeats";
 import { clipBeats, type Grid } from "./time";
 import { drawPeaks, drawPeaksSpan, loadPeaks, prepareCanvas } from "./peaks";
 import { SilentPhrases } from "../vocal/SilentPhrases";
+import { sungName } from "../vocal/voices";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
 import { ClipAudioTools } from "./ClipAudioTools";
 import { ClipTakes } from "./ClipTakes";
@@ -476,7 +477,7 @@ export function Clip(props: Props) {
         {folder && <span className="clip-takes"> · {folder.takes.length} takes</span>}
         {/* A vocal clip sung by its own voice, not its track's. */}
         {clip.kind === "midi" && clip.voice && (
-          <span className="clip-singer" data-error={!!clip.voice.error}> · {clip.voice.name}</span>
+          <span className="clip-singer" data-error={!!clip.voice.error}> · {sungName(clip.voice)}</span>
         )}
         {sourced?.missing && " (missing file)"}
       </div>

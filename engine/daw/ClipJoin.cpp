@@ -265,7 +265,9 @@ juce::String problemWith (const juce::Array<te::Clip*>& given)
     {
         for (auto* clip : clips)
         {
-            if (vocals::voicePathOf (*dynamic_cast<te::MidiClip*> (clip)) != vocals::voicePathOf (*dynamic_cast<te::MidiClip*> (clips.getFirst())))
+            const auto& one = *dynamic_cast<te::MidiClip*> (clip);
+            const auto& first = *dynamic_cast<te::MidiClip*> (clips.getFirst());
+            if (vocals::voicePathOf (one) != vocals::voicePathOf (first) || vocals::speakerOf (one) != vocals::speakerOf (first))
                 return "These clips are sung by different voices, so they can't be one clip.";
             if (clip->isMuted() != clips.getFirst()->isMuted())
                 return "Some of these clips are muted. Unmute them, or leave them out.";

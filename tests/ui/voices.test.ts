@@ -1,7 +1,7 @@
 // The voices a vocal clip can sing with (ui/src/vocal/voices.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { knownChoices, songVoices, voiceChoices } from "../../ui/src/vocal/voices.ts";
+import { colourChoices, knownChoices, songVoices, sungName, voiceChoices } from "../../ui/src/vocal/voices.ts";
 
 const utau = (name: string, error: string | null = null) => ({ kind: "utau" as const, path: `C:/Voices/${name}`, name, error });
 const ds = (name: string) => ({
@@ -49,4 +49,17 @@ test("voices used before: the one sung now ticked, those listed already left out
   const list = [known("C:\\Voices\\Teto", "Teto"), known("D:\\Old\\Teto", "Teto"), known("/home/me/Rei", "Rei", "diffsinger"), known("C:\\Voices\\Miko", "Miko")];
   assert.deepEqual(knownChoices(list, "C:\\Voices\\Teto").map((c) => [c.label, c.checked]), [["Teto (Voices)", true], ["Teto (Old)", false], ["Rei (DiffSinger)", false], ["Miko", false]]);
   assert.deepEqual(knownChoices(list, undefined, ["D:\\Old\\Teto", "/home/me/Rei"]).map((c) => c.label), ["Teto", "Miko"]);
+});
+
+test("a voice with several colours lists them and shows the one it sings in", () => {
+  const rei = { ...ds("Rei DS"), colours: [{ speaker: "embeds/soft", name: "Soft" }, { speaker: "embeds/power", name: "Power" }], colour: "embeds/power" };
+  assert.deepEqual(colourChoices(rei), [
+    { speaker: "embeds/soft", label: "Colour: Soft", checked: false },
+    { speaker: "embeds/power", label: "Colour: Power", checked: true },
+  ]);
+  assert.equal(sungName(rei), "Rei DS (Power)");
+  for (const voice of [ds("Rei DS"), { ...ds("Rei DS"), colours: [], colour: null }, utau("Teto"), null]) {
+    assert.deepEqual(colourChoices(voice), []);
+    if (voice) assert.equal(sungName(voice), voice.name);
+  }
 });

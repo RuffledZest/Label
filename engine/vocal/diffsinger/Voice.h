@@ -87,6 +87,10 @@ struct ModelFolder
     juce::File model;                        // acoustic, dur, pitch or variance model
 };
 
+/** Which of a folder's speakers a voice colour is: the one of that name, else the one whose file has it
+    (each folder of a voice has its own list, and may keep its files elsewhere: "embeds/soft"), else the first. */
+size_t speakerNamed (const ModelFolder&, const std::string& name);
+
 /** character.yaml's subbanks: a voice colour picks a speaker by its suffix. */
 struct Subbank
 {
@@ -104,6 +108,17 @@ struct Voice
     /** The folder whose dictionary spells lyrics: the duration predictor's if there is one. */
     const ModelFolder& phonemizer() const    { return duration ? *duration : acoustic; }
 };
+
+/** One of the ways a voice with several speakers can sing ("soft", "power"). */
+struct Colour
+{
+    std::string speaker;    // the acoustic model's name for it: what songs keep
+    std::string name;       // for the user: character.yaml's, else the speaker's
+};
+
+/** A voice's colours, the first one (what it sings with unless told otherwise) first. Empty for a
+    voice with one speaker or none: there is nothing to choose. */
+std::vector<Colour> coloursOf (const Voice&);
 
 /** True for a folder holding a DiffSinger voice: character.yaml says "singer_type: diffsinger",
     or (older voices) there is a dsconfig.yaml. */

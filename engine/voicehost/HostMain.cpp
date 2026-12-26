@@ -323,7 +323,7 @@ private:
 
         auto& singer = singerFor (juce::File (request[ids::voice].toString()), request[ids::language].toString(),
                                   juce::File (request[ids::vocoders].toString()));
-        const auto sung = singer.sing (notes, expression, quality);
+        const auto sung = singer.sing (notes, expression, quality, request[ids::speaker].toString().toStdString());
 
         answer.setProperty (ids::audio, juce::MemoryBlock (sung.audio.data(), sung.audio.size() * sizeof (float)), nullptr);
         answer.setProperty (ids::sampleRate, sung.sampleRate, nullptr);

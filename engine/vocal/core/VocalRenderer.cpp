@@ -124,6 +124,43 @@ std::shared_ptr<const Voicebank> VocalEngine::getVoicebank (const juce::File& fo
     return bank;
 }
 
+ColourList describeColours (const diffsinger::Voice* voice, const juce::String& speaker)
+{
+    ColourList colours;
+
+    if (voice != nullptr)
+        for (const auto& one : diffsinger::coloursOf (*voice))
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("speaker", juce::String::fromUTF8 (one.speaker.c_str()));
+            o->setProperty ("name", juce::String::fromUTF8 (one.name.c_str()));
+            colours.list.add (juce::var (o));
+        }
+
+    if (! colours.list.isEmpty())
+        colours.sung = colours.list[(int) diffsinger::speakerNamed (voice->acoustic, speaker.toStdString())]["speaker"];
+
+    return colours;
+}
+
+juce::String VocalEngine::chooseColour (const juce::File& folder, const juce::String& language, const juce::String& asked, juce::String& speaker)
+{
+    juce::String error;
+    const auto voice = folder != juce::File() && isDiffSinger (folder) ? getDiffSingerVoice (folder, language, error) : nullptr;
+
+    if (voice == nullptr)
+        return error.isNotEmpty() ? error : juce::String ("This voice has no colours to choose from.");
+
+    const auto colours = diffsinger::coloursOf (*voice);
+    const auto found = std::find_if (colours.begin(), colours.end(), [&] (const auto& one) { return juce::String::fromUTF8 (one.speaker.c_str()) == asked; });
+
+    if (found == colours.end())
+        return "This voice has no colour called \"" + asked + "\".";
+
+    speaker = found == colours.begin() ? juce::String() : asked; // the first is what no colour means
+    return {};
+}
+
 juce::var VocalEngine::describeSounds (const juce::File& folder, const juce::String& language)
 {
     auto* o = new juce::DynamicObject();

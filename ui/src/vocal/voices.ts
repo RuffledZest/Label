@@ -4,6 +4,18 @@ import type { DiffSingerVoice, KnownVoice, MidiClipState, TrackState, UtauVoice 
 
 export type Voice = UtauVoice | DiffSingerVoice;
 
+/** A voice's name, with the colour it sings in if it has several: "Rei (Soft)". */
+export function sungName(voice: Voice): string {
+  const colour = voice.kind === "diffsinger" ? voice.colours?.find((c) => c.speaker === voice.colour) : undefined;
+  return colour ? `${voice.name} (${colour.name})` : voice.name;
+}
+
+/** The menu's list of a voice's colours, the one it sings in ticked; empty for a voice with one. */
+export function colourChoices(voice: Voice | null | undefined) {
+  if (!voice || voice.error || voice.kind !== "diffsinger" || !voice.colours || voice.colours.length < 2) return [];
+  return voice.colours.map((c) => ({ speaker: c.speaker, label: t("Colour: {name}", { name: c.name }), checked: c.speaker === voice.colour }));
+}
+
 /** Every voice the song already sings with (tracks' voices and clips' own), once each, by name;
     voices that can't load are left out. */
 export function songVoices(tracks: Pick<TrackState, "vocal" | "clips">[]): Voice[] {
@@ -30,7 +42,7 @@ export function voiceNotice(r: { ok: false; error: string } | { ok: true; also?:
 export function voiceChoices(clip: Pick<MidiClipState, "voice">, trackVoice: Voice | null, voices: Voice[]) {
   const others = voices.filter((v) => v.path !== trackVoice?.path);
   return {
-    trackVoice: { label: trackVoice ? t("Track's voice: {name}", { name: trackVoice.name }) : t("Track's voice"), checked: !clip.voice },
+    trackVoice: { label: trackVoice ? t("Track's voice: {name}", { name: sungName(trackVoice) }) : t("Track's voice"), checked: !clip.voice },
     others: others.map((v) => ({
       voice: v,
       label: v.kind === "diffsinger" ? `${v.name} (DiffSinger)` : v.name,

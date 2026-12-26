@@ -364,10 +364,10 @@ vocal::Score LabelVocalProcessor::testPhrase()
 void LabelVocalProcessor::updateScore()
 {
     JUCE_ASSERT_MESSAGE_THREAD
-    const auto [folder, language, score, tempo] = [this]
+    const auto [folder, language, speaker, score, tempo] = [this]
     {
         const juce::ScopedLock sl (stateLock);
-        return std::tuple (state.voice, state.language, state.score, state.tempo);
+        return std::tuple (state.voice, state.language, state.speaker, state.score, state.tempo);
     }();
 
     std::shared_ptr<const vocal::PhraseSinger> singer;
@@ -381,7 +381,7 @@ void LabelVocalProcessor::updateScore()
         if (! folder.isDirectory())
             error = "The voice's folder isn't there: " + folder.getFullPathName();
         else
-            singer = vocal::singerFor (*engine, folder, language, notes, error); // as a vocal track in Label does
+            singer = vocal::singerFor (*engine, folder, language, notes, error, speaker); // as a vocal track in Label does
 
         voiceProblem = error;
     }
@@ -412,7 +412,7 @@ void LabelVocalProcessor::changed()
 LabelVocalProcessor::Part LabelVocalProcessor::getPart() const
 {
     const juce::ScopedLock sl (stateLock);
-    return { state.voice, state.language, state.score };
+    return { state.voice, state.language, state.score, state.speaker };
 }
 
 void LabelVocalProcessor::applyPart (Part part)
@@ -423,6 +423,7 @@ void LabelVocalProcessor::applyPart (Part part)
         state.voice = std::move (part.voice);
         state.language = std::move (part.language);
         state.score = std::move (part.score);
+        state.speaker = std::move (part.speaker);
     }
 
     changed();
@@ -506,7 +507,7 @@ juce::String LabelVocalProcessor::audition (int pitch, const juce::String& lyric
     // in the voice helper, with a tone while it does (TrackRenderer::audition).
     auto notes = vocal::auditionPhrase (pitch, lyric.isNotEmpty() ? lyric : juce::String (vocal::defaultLyric), seconds);
     juce::String error;
-    auto singer = vocal::singerFor (*engine, folder, getLanguage(), notes, error);
+    auto singer = vocal::singerFor (*engine, folder, getLanguage(), notes, error, getPart().speaker);
 
     if (singer == nullptr)
         return error.isNotEmpty() ? error : juce::String ("This voice can't sing.");
@@ -644,6 +645,10 @@ void LabelVocalProcessor::getStateInformation (juce::MemoryBlock& destination)
     object->setProperty ("version", stateVersion);
     object->setProperty ("voice", state.voice.getFullPathName());
     object->setProperty ("language", state.language);
+    if (state.speaker.isNotEmpty())
+        object->setProperty ("speaker", state.speaker);
+    else
+        object->removeProperty ("speaker"); // one read earlier and put back to the first since
     object->setProperty ("tempo", tempoJson (state.tempo));
     if (state.window.x > 0 && state.window.y > 0)
         object->setProperty ("window", juce::Array<juce::var> { state.window.x, state.window.y });
@@ -673,6 +678,7 @@ std::optional<LabelVocalProcessor::State> LabelVocalProcessor::parseState (const
         s.version = (int) parsed["version"];
         s.voice = folderOf (parsed["voice"]);
         s.language = languageOf (parsed["language"]);
+        s.speaker = parsed["speaker"].toString();
         s.score = vocal::readJson (parsed);
         s.tempo = tempoFromJson (parsed["tempo"]);   // absent (step 2): 120 bpm until the host plays
         if (const auto* window = parsed["window"].getArray(); window != nullptr && window->size() == 2)

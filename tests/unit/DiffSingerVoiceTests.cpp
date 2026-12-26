@@ -5,6 +5,7 @@
 #include "TestVoice.h"
 #include "daw/Instruments.h"
 #include "daw/Project.h"
+#include "daw/ProjectFormat.h"
 #include "daw/Vocals.h"
 
 #include "vocal/core/VocalRenderer.h"
@@ -13,6 +14,7 @@
 
 #include <mutex>
 #include <thread>
+#include <tuple>
 
 using namespace label;
 using namespace label::test;
@@ -550,6 +552,149 @@ TEST_CASE ("a UTAU voice and a DiffSinger voice on one track: each clip goes to 
 
     CHECK (level (1.0, 1.6) > 0.05f);
     CHECK (level (3.8, 5.5) == 0.0f);
+
+    vocalEngine->setVocodersFolder (usersVocoders);
+}
+
+TEST_CASE ("DiffSinger voice colours: named by character.yaml, found in every folder of the voice")
+{
+    TempFolder temp;
+    const auto folder = makeVoice (temp.dir);
+    CHECK (coloursOf (loadVoice (folder)).empty()); // no speakers: nothing to choose
+
+    const auto settings = folder.getChildFile ("dsconfig.yaml");
+    const auto one = settings.loadFileAsString();
+    placeholder (folder.getChildFile ("embeds/soft.emb"), 1024);
+    placeholder (folder.getChildFile ("embeds/strong.emb"), 1024);
+    placeholder (folder.getChildFile ("embeds/plain.emb"), 1024);
+
+    write (settings, (one + "speakers:\n  - embeds/soft\n").toRawUTF8());
+    CHECK (coloursOf (loadVoice (folder)).empty()); // one speaker: the same
+
+    write (settings, (one + "speakers:\n  - embeds/plain\n  - embeds/strong\n  - embeds/soft\n").toRawUTF8());
+    write (folder.getChildFile ("character.yaml"), "name: Test Singer\nsinger_type: diffsinger\n"
+                                                   "subbanks:\n  - color: Whisper\n    suffix: soft\n  - color: \"\"\n    suffix: embeds/plain\n");
+    const auto voice = loadVoice (folder);
+    const auto colours = coloursOf (voice);
+    REQUIRE (colours.size() == 3);
+    CHECK (colours[0].speaker == "embeds/plain");
+    CHECK (colours[0].name == "plain");
+    CHECK (colours[1].name == "strong");
+    CHECK (colours[2].speaker == "embeds/soft");
+    CHECK (colours[2].name == "Whisper");
+
+    CHECK (speakerNamed (voice.acoustic, "embeds/strong") == 1);
+    CHECK (speakerNamed (voice.acoustic, "") == 0);
+    CHECK (speakerNamed (voice.acoustic, "gone") == 0);
+
+    // A predictor lists its own, in its own order and folder.
+    ModelFolder predictor;
+    predictor.speakers = { { "soft", {} }, { "strong", {} } };
+    CHECK (speakerNamed (predictor, "embeds/strong") == 1);
+    CHECK (speakerNamed (predictor, "embeds/plain") == 0);
+}
+
+TEST_CASE ("DiffSinger voice colours: the track sings in one, a clip in another, and the song keeps both")
+{
+    // Models that pass the speaker's numbers on to the audio (tools/onnx/make-test-model.py).
+    const auto besideTests = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+    TempFolder temp;
+    const auto folder = temp.dir.getChildFile ("Two Colours");
+    write (folder.getChildFile ("character.yaml"), "name: Two Colours\nsinger_type: diffsinger\n");
+    write (folder.getChildFile ("dsconfig.yaml"), "phonemes: phonemes.txt\nacoustic: acoustic.onnx\nvocoder: passes_on\nhidden_size: 512\n"
+                                                  "speakers: [soft, power]\nsample_rate: 44100\nhop_size: 512\n");
+    write (folder.getChildFile ("phonemes.txt"), "SP\nAP\na\ni\nk\nw\nl\n");
+    write (folder.getChildFile ("dsdict.yaml"), dictionary);
+    REQUIRE (besideTests.getSiblingFile ("speaker-mel.onnx").copyFileTo (folder.getChildFile ("acoustic.onnx")));
+
+    for (const auto [name, level] : { std::pair<const char*, float> { "soft.emb", 0.125f }, { "power.emb", 0.5f } })
+    {
+        const std::vector<float> numbers (512, level);
+        REQUIRE (folder.getChildFile (name).replaceWithData (numbers.data(), numbers.size() * sizeof (float)));
+    }
+
+    const auto vocoders = temp.dir.getChildFile ("Vocoders");
+    write (vocoders.getChildFile ("passes_on/vocoder.yaml"), "name: passes_on\nmodel: wave.onnx\nsample_rate: 44100\nhop_size: 512\n");
+    REQUIRE (besideTests.getSiblingFile ("mel-wave.onnx").copyFileTo (vocoders.getChildFile ("passes_on/wave.onnx")));
+
+    juce::SharedResourcePointer<vocal::VocalEngine> vocalEngine;
+    const auto usersVocoders = vocalEngine->getVocodersFolder();
+    vocalEngine->setVocodersFolder (vocoders);
+
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    instruments::setKind (*track, "vocal");
+    track->pluginList.insertPlugin (vocals::create (edit), 0, nullptr);
+    auto* vocal = vocals::pluginOf (*track);
+    REQUIRE (vocal != nullptr);
+    vocal->setVoiceFolder (folder, nullptr);
+    te::MidiClip::Ptr verse, chorus;
+
+    for (const auto from : { 1.0, 4.0 })
+    {
+        auto clip = track->insertMIDIClip (from < 2 ? "Verse" : "Chorus", { tracktion::TimePosition::fromSeconds (from), tracktion::TimePosition::fromSeconds (from + 1.0) }, nullptr);
+        REQUIRE (clip != nullptr);
+        auto* note = clip->getSequence().addNote (60, tracktion::BeatPosition::fromBeats (0), tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+        REQUIRE (note != nullptr);
+        vocals::setLyric (*note, "ka", nullptr);
+        (from < 2 ? verse : chorus) = clip;
+    }
+
+    const auto levels = [&]
+    {
+        CHECK (vocals::updateRenderer (*track).isEmpty());
+        auto& renderer = vocal->getRenderer();
+        REQUIRE (waitFor ([&] { const auto s = renderer.getStatus(); return s.phrases == 2 && s.isReady(); }, 60000));
+        CHECK (renderer.getStatus().problem == "");
+
+        const auto at = [&] (double from)
+        {
+            juce::AudioBuffer<float> out (1, 4410);
+            out.clear();
+            renderer.render (from, 44100.0, out, 0, out.getNumSamples());
+            return (double) out.getMagnitude (0, 0, out.getNumSamples());
+        };
+        return std::pair (at (1.2), at (4.2));
+    };
+
+    const auto near = [] (double a, double b) { return std::abs (a - b) < 0.01; };
+
+    auto [v, c] = levels(); // nothing chosen: both in the first
+    CHECK (near (v, 0.125));
+    CHECK (near (c, 0.125));
+
+    vocal->setSpeaker ("power", nullptr); // the track
+    std::tie (v, c) = levels();
+    CHECK (near (v, 0.5));
+    CHECK (near (c, 0.5));
+
+    vocals::setVoicePath (*verse, folder.getFullPathName(), nullptr); // a clip's own voice starts in its first
+    std::tie (v, c) = levels();
+    CHECK (near (v, 0.125));
+    CHECK (near (c, 0.5));
+
+    vocal->setSpeaker ({}, nullptr);
+    vocals::setSpeaker (*verse, "power", nullptr);
+    std::tie (v, c) = levels();
+    CHECK (near (v, 0.5));
+    CHECK (near (c, 0.125));
+
+    // Saved and opened again; and gone with the clip's voice.
+    vocal->setSpeaker ("power", nullptr);
+    const auto saved = format::write (edit, temp.dir);
+    auto again = Project::createUntitled (engine());
+    juce::StringArray warnings;
+    REQUIRE (format::read (saved, again->getEdit(), temp.dir, warnings).wasOk());
+    auto* readTrack = te::getAudioTracks (again->getEdit())[0];
+    CHECK (vocals::pluginOf (*readTrack)->getSpeaker() == "power");
+    CHECK (vocals::speakerOf (*dynamic_cast<te::MidiClip*> (readTrack->getClips()[0])) == "power");
+    CHECK (vocals::speakerOf (*dynamic_cast<te::MidiClip*> (readTrack->getClips()[1])).isEmpty());
+
+    vocals::setVoicePath (*verse, {}, nullptr);
+    CHECK (vocals::speakerOf (*verse).isEmpty());
+    CHECK (vocals::sungSpeakerOf (*verse, *vocal) == "power");
 
     vocalEngine->setVocodersFolder (usersVocoders);
 }

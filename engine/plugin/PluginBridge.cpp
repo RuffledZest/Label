@@ -176,13 +176,16 @@ juce::var PluginBridge::describeVoice() const
     {
         auto ds = engine.getDiffSingerVoice (folder, vocal.getLanguage(), error);
         const auto problem = vocal.getRenderStatus().problem;
+        const auto colours = vocal::describeColours (ds.get(), vocal.getPart().speaker);
         return object ({ { "path", folder.getFullPathName() },
                          { "kind", "diffsinger" },
                          { "name", ds != nullptr ? juce::String::fromUTF8 (ds->name.c_str()) : folder.getFileName() },
                          { "error", error.isNotEmpty() ? juce::var (error) : juce::var() },
                          { "notice", ds != nullptr && problem.isNotEmpty() ? juce::var (problem) : juce::var() },
                          { "vocoder", ds != nullptr ? describeVocoder (*ds, vocal.getVocodersFolder()) : juce::var() },
-                         { "lanes", ds != nullptr ? lanesOf (*ds) : juce::var() } });
+                         { "lanes", ds != nullptr ? lanesOf (*ds) : juce::var() },
+                         { "colours", colours.list },
+                         { "colour", colours.sung } });
     }
 
     auto bank = folder.isDirectory() ? engine.getVoicebank (folder, error) : nullptr;
@@ -405,6 +408,16 @@ void PluginBridge::handle (const juce::var& c, std::function<void (juce::var)> r
             return reply (setVoice (folder));   // scripted (tests)
 
         return chooseVoice (std::move (reply));
+    }
+
+    if (type == "vocal.setSpeaker")
+    {
+        auto part = vocal.getPart();
+        if (const auto why = vocal.getEngine().chooseColour (part.voice, part.language, c["speaker"].toString(), part.speaker); why.isNotEmpty())
+            return reply (fail (why));
+
+        vocal.edit ("Choose Voice Colour", std::move (part));
+        return reply (ok());
     }
 
     if (type == "vocal.setLanguage")

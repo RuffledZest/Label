@@ -13,6 +13,8 @@
   lists.
 - **Voices straight from their ZIP**: Install voice from ZIP… in a vocal track's voice list, or a drop on the
   window, unpacks a voice with its Japanese file names right and gives it to the track.
+- **Voice colours**: a DiffSinger voice with several (Soft, Power...) can sing in any of them, chosen in the
+  voice's list for the track or for one clip. Until now Label always used the first.
 - **Remove unused audio**: File → Remove Unused Audio… lists the recordings and sounds nothing in the song
   plays any more, with their size, and moves them to the computer's bin.
 - **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has

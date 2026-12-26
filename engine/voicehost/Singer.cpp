@@ -89,17 +89,18 @@ namespace
         return outputs.begin()->second;
     }
 
-    /** The speaker embedding (.emb: hidden_size floats) repeated `count` times: [1, count, hidden]. */
-    Tensor speaker (const ds::ModelFolder& folder, size_t count)
+    /** The speaker's embedding (.emb: hidden_size floats) repeated `count` times: [1, count, hidden]. */
+    Tensor embedding (const ds::ModelFolder& folder, const std::string& speaker, size_t count)
     {
         const auto hidden = (size_t) folder.config.hiddenSize;
         std::vector<float> one (hidden, 0.0f);
 
         if (! folder.speakers.empty())
         {
+            const auto& file = folder.speakers[ds::speakerNamed (folder, speaker)].embedding;
             juce::MemoryBlock data;
-            if (! folder.speakers.front().embedding.loadFileAsData (data) || data.getSize() != hidden * sizeof (float))
-                throw std::runtime_error ("The speaker file " + folder.speakers.front().embedding.getFullPathName().toStdString() + " can't be read.");
+            if (! file.loadFileAsData (data) || data.getSize() != hidden * sizeof (float))
+                throw std::runtime_error ("The speaker file " + file.getFullPathName().toStdString() + " can't be read.");
             std::memcpy (one.data(), data.getData(), data.getSize());
         }
 
@@ -162,7 +163,7 @@ Singer::Singer (std::shared_ptr<const ds::Voice> v, ds::Vocoder voc, onnx::Runti
         throw std::runtime_error (why);
 }
 
-Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expression, const Quality& quality)
+Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expression, const Quality& quality, const std::string& speaker)
 {
     if (notes.empty())
         throw std::runtime_error ("Nothing to sing.");
@@ -196,7 +197,7 @@ Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expressi
             { "word_dur", ints ("word_dur", in.wordDur, { 1, words }) },
             { "languages", ints ("languages", languagesOf (symbols, f), { 1, count }) },
             { "ph_midi", ints ("ph_midi", in.phMidi, { 1, count }) },
-            { "spk_embed", speaker (f, (size_t) count) },
+            { "spk_embed", embedding (f, speaker, (size_t) count) },
         };
 
         for (auto& [name, t] : call (runtime, f.linguistic, offered))
@@ -248,7 +249,7 @@ Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expressi
         // sing as the voice would, lower sings plainer.
         const auto expressiveness = juce::jlimit (0.0f, 1.0f, expression.strength);
         offered["expr"] = floats ("expr", std::vector<float> ((size_t) frames, expressiveness), { 1, frames });
-        offered["spk_embed"] = speaker (f, (size_t) frames);
+        offered["spk_embed"] = embedding (f, speaker, (size_t) frames);
         sampling (offered, f.config, quality.pitchSteps, 1.0f);
 
         out.basePitch = valuesOf<float> (first (call (runtime, f.model, offered), "pitch_pred"));
@@ -279,7 +280,7 @@ Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expressi
         { "durations", ints ("durations", grid.durations, { 1, tokensCount }) },
         { "f0", floats ("f0", f0, { 1, frames }) },
         { "languages", ints ("languages", languagesOf (grid.symbols, acoustic), { 1, tokensCount }) },
-        { "spk_embed", speaker (acoustic, (size_t) frames) },
+        { "spk_embed", embedding (acoustic, speaker, (size_t) frames) },
         { "gender", floats ("gender", ds::keyShift (grid, expression, config.keyShiftLow, config.keyShiftHigh), { 1, frames }) },
         { "velocity", floats ("velocity", std::vector<float> ((size_t) frames, 1.0f), { 1, frames }) },
     };
@@ -325,7 +326,7 @@ Sung Singer::sing (const vocal::Phrase& notes, const vocal::Expression& expressi
 
         in["pitch"] = floats ("pitch", line, { 1, frames });
         in["retake"] = bools ("retake", std::vector<bool> ((size_t) (frames * count), true), { 1, frames, count });
-        in["spk_embed"] = speaker (f, (size_t) frames);
+        in["spk_embed"] = embedding (f, speaker, (size_t) frames);
         sampling (in, f.config, quality.pitchSteps, 1.0f);
 
         const auto outputs = call (runtime, f.model, in);
