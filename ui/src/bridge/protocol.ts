@@ -1420,8 +1420,9 @@ export type Events = {
   "app.openRequested": { path: string };
   /** Plugin scan progress: the file being scanned and 0..1. */
   "plugins.scanProgress": { name: string; progress: number };
-  /** Export progress, 0..1, about 10 times a second while rendering. */
-  "export.progress": { progress: number };
+  /** Export progress, 0..1, about 10 times a second while rendering. Before that, while the song's
+      vocals are still being sung: how many of their phrases are. */
+  "export.progress": { progress: number; sung?: number; phrases?: number };
   /** The user tried to close the window with unsaved changes. */
   "app.quitRequested": Record<string, never>;
   /** Something worth telling the user that isn't a reply to a command (e.g. a drop that failed). */
