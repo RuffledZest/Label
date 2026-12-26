@@ -181,6 +181,15 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
                 </>
               )}
 
+              <label className="settings-row settings-check">
+                <span>{text("Safety")}</span>
+                <span>
+                  <input type="checkbox" checked={options.outputGuard} disabled={busy} onChange={(e) => apply({ outputGuard: e.target.checked })} />
+                  {text("Turn the sound off if it gets dangerously loud")}
+                </span>
+              </label>
+              <p className="settings-note">{text("For your ears and speakers, if an effect goes wrong. Exports aren't affected.")}</p>
+
               {current && current.outputPairs.length > 1 && (
                 <>
                   <label className="settings-row">

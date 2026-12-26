@@ -709,7 +709,11 @@ void IsolatedPlugin::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         for (int i = 0; i < n; ++i)
         {
             const auto at = from + i;
-            dest[i] = (ch < outputs && at >= 0 && at < ready && at >= oldest) ? s.out[ch][at & mask] : 0.0f;
+            const auto sample = (ch < outputs && at >= 0 && at < ready && at >= oldest) ? s.out[ch][at & mask] : 0.0f;
+
+            // One infinite sample would stay in the next effect's filters and echoes for good
+            // (Tracktion clears those that aren't numbers, not these).
+            dest[i] = std::isfinite (sample) ? sample : 0.0f;
         }
     }
 

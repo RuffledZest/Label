@@ -70,6 +70,7 @@ const shared = [
   "pianoroll-test.mjs",
   "export-test.mjs",
   "mixer-test.mjs",
+  "sound-off-test.mjs",
   "effects-panel-test.mjs",
   "sends-test.mjs",
   "automation-test.mjs",

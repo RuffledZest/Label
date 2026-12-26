@@ -130,6 +130,20 @@
   }
 }
 
+/* The sound is off (SoundOff.tsx): it stays, so another message goes below it. */
+.sound-off {
+  border-color: var(--signal-warn);
+  padding-right: 0.625rem;
+}
+
+.sound-off:has(+ .notice) {
+  bottom: 6rem;
+}
+
+.sound-off .dialog-button {
+  flex: none;
+}
+
 .notice-close {
   display: grid;
   place-items: center;

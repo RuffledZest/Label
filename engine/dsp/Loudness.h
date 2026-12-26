@@ -2,6 +2,8 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "dsp/OutputGuard.h"
+
 #include <atomic>
 #include <optional>
 
@@ -57,12 +59,13 @@ private:
 };
 
 /** What Tracktion runs on everything Label sends to the audio device (its global output
-    processor): measures it with a LoudnessMeter and passes the audio through unchanged. The
-    meter belongs to DawEngine and outlives the tap; one tap at a time uses it. */
+    processor): the OutputGuard turns it off if it is dangerously loud, then a LoudnessMeter
+    measures what is left. Both belong to DawEngine and outlive the tap; one tap at a time uses
+    them. */
 class LoudnessTap final : public juce::AudioProcessor
 {
 public:
-    explicit LoudnessTap (LoudnessMeter& m) : meter (m) {}
+    LoudnessTap (LoudnessMeter& m, OutputGuard& g) : meter (m), guard (g) {}
 
     /** Tracktion wraps the device's output channels in a juce::AudioBuffer for this processor,
         which allocates its channel list on every block from 32 channels up: Label installs the
@@ -70,12 +73,19 @@ public:
     static constexpr int maxOutputChannels = 31;
 
     LoudnessMeter& meter;
+    OutputGuard& guard;
 
     const juce::String getName() const override                    { return "Label loudness"; }
-    void prepareToPlay (double sampleRate, int blockSize) override  { meter.prepare (sampleRate, blockSize); }
+    void prepareToPlay (double sampleRate, int blockSize) override
+    {
+        guard.prepare (sampleRate);
+        meter.prepare (sampleRate, blockSize);
+    }
+
     void releaseResources() override                                {}
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
     {
+        guard.process (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
         meter.process (buffer.getArrayOfReadPointers(), buffer.getNumChannels(), buffer.getNumSamples());
     }
 

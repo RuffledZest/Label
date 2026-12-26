@@ -2608,6 +2608,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             transport.setPosition (tracktion::TimePosition());
 
         restartLoudnessAtTop (transport.getPosition().inSeconds());
+        daw.getOutputGuard().turnOn(); // playing again asks for sound; it goes off again if it must
 
         passKeeper->watch(); // write mode starts its pass as playback starts
         transport.play (false);
@@ -9454,6 +9455,7 @@ juce::var Session::record()
     if (! transport.isPlaying())
         restartLoudnessAtTop (transport.looping ? range->getStart() : transport.getPosition().inSeconds());
 
+    daw.getOutputGuard().turnOn(); // as Play does
     transport.record (false);
     return ok ({ { "recording", transport.isRecording() } });
 }

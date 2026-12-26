@@ -17,6 +17,11 @@ export const window: Readonly<Record<string, string>> = {
   "Save": "保存",
   "Your changes will be lost if you don't save them.": "保存しないと、変更は失われます。",
 
+  "Label turned the sound off: it was dangerously loud.": "音が危険なほど大きくなったため、Labelが音を止めました。",
+  "“{track}” is the loudest track. Turn it down first.": "一番大きいトラックは「{track}」です。先に音量を下げてください。",
+  "Check the effects and faders first.": "先にエフェクトとフェーダーを確認してください。",
+  "Turn Sound On": "音を出す",
+
   // ---- Status bar
   "Settings (Ctrl+,)": "設定 (Ctrl+,)",
   "No audio output": "オーディオ出力なし",

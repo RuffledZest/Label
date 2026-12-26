@@ -12,6 +12,7 @@ import { sizeStyle } from "./state/panelSizes";
 import type { BrowserItem } from "./browser/items";
 import { Assistant } from "./assistant/Assistant";
 import { Dialog, Notice } from "./components/Dialog";
+import { SoundOff } from "./components/SoundOff";
 import { engineText } from "./i18n/engineText";
 import { AudioSettings, type Tab as SettingsTab } from "./settings/AudioSettings";
 import { useKeyBindings } from "./keys/useKeyBindings";
@@ -487,6 +488,7 @@ export function App() {
       {missingOpen && <MissingFilesDialog onClose={() => setMissingOpen(false)} onNotice={setNotice} />}
       <UnusedAudioDialog onNotice={setNotice} />
       <ContextMenuHost />
+      {project && <SoundOff tracks={project.tracks} />}
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>
     </MidiControlProvider>

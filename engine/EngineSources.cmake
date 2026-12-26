@@ -96,6 +96,7 @@ set(LABEL_ENGINE_SOURCES
     dsp/Limiter.cpp
     dsp/Modulation.cpp
     dsp/Loudness.cpp
+    dsp/OutputGuard.cpp
     dsp/SamplePlayer.cpp
     dsp/Sampler.cpp
     isolation/IsolatedPlugin.cpp

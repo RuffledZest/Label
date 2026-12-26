@@ -20,8 +20,11 @@ export type Command =
   // Audio device settings. Changes apply immediately and persist.
   | { type: "audio.options" }
   /** input: the device to record from ("" closes it; opening one may ask for microphone access). */
-  /** outputPair: the pair of outputs the master plays through (0 = 1-2, 1 = 3-4, ...). */
-  | { type: "audio.set"; driver?: string; followSystem?: boolean; device?: string; input?: string; sampleRate?: number; bufferSize?: number; outputPair?: number; rawOutput?: boolean }
+  /** outputPair: the pair of outputs the master plays through (0 = 1-2, 1 = 3-4, ...).
+      outputGuard: turn the sound off when it is dangerously loud (engine/dsp/OutputGuard.h). */
+  | { type: "audio.set"; driver?: string; followSystem?: boolean; device?: string; input?: string; sampleRate?: number; bufferSize?: number; outputPair?: number; rawOutput?: boolean; outputGuard?: boolean }
+  /** The sound again, after the guard turned it off. */
+  | { type: "audio.turnOn" }
   /** Opens the driver's own settings window (ASIO drivers have one). */
   | { type: "audio.showPanel" }
   /** Sent once the first render is committed; the window then reveals the WebView. */
@@ -611,6 +614,8 @@ export type AudioOptions = {
   /** The output skips the computer's own audio effects (Dolby and the like); null where there's nothing
       to choose. */
   rawOutput: boolean | null;
+  /** Label turns the sound off when it is dangerously loud. */
+  outputGuard: boolean;
   sampleRates: number[];
   bufferSizes: number[];
   current: AudioDeviceInfo | null;
@@ -1409,6 +1414,8 @@ export type Events = {
   "transport.tick": { playing: boolean; midiIn?: boolean; recording?: boolean; automation?: Record<string, number>; takes?: LiveTake[]; position: number; peakDb: [number, number]; levels?: Record<Id, [number, number]>; /** How far each effect that turns the sound down did, in dB, by its id. */ reduction?: Record<Id, number>; loudness?: Loudness };
   /** The output device changed (system default switched, device unplugged, settings changed). */
   "audio.device": AudioDeviceInfo | null;
+  /** The sound got dangerously loud and Label turned it off, or it is on again. */
+  "audio.guard": { off: boolean };
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */
   "app.openRequested": { path: string };
   /** Plugin scan progress: the file being scanned and 0..1. */

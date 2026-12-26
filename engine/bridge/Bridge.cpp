@@ -41,11 +41,13 @@ Bridge::Bridge (DawEngine& d)
     : daw (d)
 {
     daw.onOutputDeviceChanged = [this] { emit ("audio.device", daw.describeOutputDevice()); };
+    daw.onOutputGuard = [this] (bool off) { emit ("audio.guard", makeObject ({ { "off", off } })); };
 }
 
 Bridge::~Bridge()
 {
     daw.onOutputDeviceChanged = nullptr;
+    daw.onOutputGuard = nullptr;
     stopTimer();
 }
 
@@ -142,6 +144,12 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
 
     if (type == "audio.set")
         return reply (daw.applyDeviceSettings (command));
+
+    if (type == "audio.turnOn")
+    {
+        daw.getOutputGuard().turnOn();
+        return reply (makeObject ({ { "ok", true } }));
+    }
 
     if (type == "audio.showPanel")
         return reply (daw.showControlPanel() ? makeObject ({ { "ok", true } })
