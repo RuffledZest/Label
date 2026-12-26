@@ -99,6 +99,21 @@ const bad = await app.send({ type: "ui.setSize", percent: 1000 });
 check("a size out of range is refused", !bad.ok, bad.error);
 
 await app.send({ type: "ui.setSize", percent: 100 });
+await sleep(400);
+// Two fingers on a touchscreen, over a part that takes no gestures of its own.
+await app.call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+// (Touch by touch: Input.synthesizePinchGesture does nothing in this window, with or without the fix.)
+const fingers = (apart) => [{ x: 300 - apart, y: 20, id: 0 }, { x: 300 + apart, y: 20, id: 1 }];
+await app.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(20) });
+for (let apart = 30; apart <= 150; apart += 10) {
+  await app.call("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(apart) });
+  await sleep(16);
+}
+await app.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+await sleep(300);
+const pinched = await app.evaluate("window.visualViewport.scale");
+check("a pinch doesn't enlarge the page", pinched === 1, String(pinched));
+await app.call("Emulation.setTouchEmulationEnabled", { enabled: false });
 await app.send({ type: "project.new", discardChanges: true });
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");
 app.close();
