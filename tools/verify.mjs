@@ -144,6 +144,7 @@ const map = [
   [/engine\/daw\/AudioDevices|ui\/src\/settings\/(AudioSettings|EditingSettings|system)/, ["settings-test"]],
   [/ui\/src\/components|ui\/src\/help/, ["dialog-test", "ux-test"]],
   [/ui\/src\/transport\/(TransportBar|MasterMeter)|ui\/src\/state\/transport/, ["engine-test", "ui-test", "ux-test"]],
+  [/ui\/src\/(state\/playheadMotion|arrange\/Playhead|pianoroll\/EditorPlayhead)/, ["repeat-test", "takes-test", "tempo-test"]],
   [/engine\/daw\/DawEngine|tools\/perf/, ["engine-test"]],
 ];
 // The suites run-all.mjs knows (a *-test.mjs it doesn't list, like reaper-test, can't be run by it).
