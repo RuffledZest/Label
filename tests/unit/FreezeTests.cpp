@@ -62,6 +62,14 @@ namespace
         return file;
     }
 
+    /** Deletes a file or folder as soon as Windows allows it. Tracktion keeps a file it played mapped
+        into memory for a few seconds; until then Windows 10 and Server 2022 refuse (Windows 11 doesn't).
+        False when something holds on to it for good. */
+    bool deleteOnceClosed (const juce::File& file)
+    {
+        return waitFor ([&] { return file.deleteRecursively(); }, 15000);
+    }
+
     /** The largest difference between two renders over the longer one (the shorter counts as
         silence past its end), and where it is. */
     std::pair<float, int> differenceOf (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
@@ -233,7 +241,9 @@ TEST_CASE ("freeze: saved with the song, kept through Save As; unused freeze fil
     const auto untitled = s.song->getBundle();
     REQUIRE (s.song->saveAs (s.temp.dir.getChildFile ("Frozen Song")).wasOk());
     const auto bundle = s.song->getBundle();
-    CHECK_FALSE (untitled.exists()); // an untitled song moves
+    // An untitled song moves: Save As deletes the old folder, but for files still open (Label clears those
+    // at its next start). Nothing in the song may go on using them.
+    CHECK (deleteOnceClosed (untitled));
     CHECK (freeze::fileOf (*s.track) == freeze::folderIn (bundle).getChildFile (second.getFileName()));
     CHECK (freeze::fileOf (*s.track).existsAsFile());
     checkSame (live, mixOf (edit, s.temp.dir.getChildFile ("saved.wav")), "frozen after Save As");
@@ -257,7 +267,8 @@ TEST_CASE ("freeze: saved with the song, kept through Save As; unused freeze fil
 
     // Without its file the song opens with the track live, and says so.
     reopened.reset();
-    REQUIRE (freeze::folderIn (bundle).getChildFile (second.getFileName()).deleteFile());
+    const auto played = freeze::folderIn (bundle).getChildFile (second.getFileName());
+    REQUIRE (deleteOnceClosed (played));
     warnings.clear();
     auto withoutFile = Project::open (engine(), bundle, error, warnings);
     REQUIRE (withoutFile != nullptr);
