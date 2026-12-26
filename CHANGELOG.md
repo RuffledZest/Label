@@ -2,6 +2,8 @@
 
 ## Next release (not yet released)
 
+- **Smoother in big songs**: while a song of 60 tracks plays, the window now draws nearly every frame on time
+  (it missed every other one), and the slowest steps of a zoom take under half as long.
 - Fixed: Label's window flashed white as it closed. While it starts it now shows Label's mark, not an empty
   window.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom

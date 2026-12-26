@@ -84,6 +84,27 @@ const playheadAt = async (time) => {
 };
 const inFirst = await playheadAt(0.5), inThird = await playheadAt(4.5);
 check("the playhead goes round in the one pass shown", near(inFirst, 1, 0.1) && near(inThird, 1, 0.1), `${inFirst} ${inThird}`);
+// Playing, across the end of a pass: both lines where the song is, as drawn on screen, frame by frame.
+await app.send({ type: "transport.seek", time: 3 });
+await app.evaluate(`window.__lines = []; window.__song = { at: 0, position: 0, playing: false };
+  window.__JUCE__.backend.addEventListener("transport.tick", (t) => { window.__song = { ...t, at: performance.now() }; });
+  (function look() {
+    const s = window.__song, x = (sel) => document.querySelector(sel).getBoundingClientRect().left;
+    if (s.playing) window.__lines.push([s.position + (performance.now() - s.at) / 1000, x(".pr-playhead") - x(".pr-grid"), x(".playhead") - x('[data-clip-id="${part.id}"]')]);
+    window.__look = requestAnimationFrame(look);
+  })(); true`);
+await app.send({ type: "transport.play" });
+await sleep(2500);
+await app.send({ type: "transport.stop" });
+const lines = (await app.evaluate("cancelAnimationFrame(window.__look), window.__lines")).slice(5);
+const beatWidth = await beatPx();
+const offBy = (got, want) => Math.abs(got - want);
+// A tick may be late by a few frames on a busy PC, so a few looks may be off; a line that slides or stops is off for many.
+const offInEditor = lines.filter(([time, x]) => offBy(x / beatWidth, (time * 2) % 4) > 0.2).length;
+const offInSong = lines.filter(([time, , x]) => offBy(x / pps, time) > 0.1).length;
+const passed = lines.some(([time]) => time < 3.9) && lines.some(([time]) => time > 4.3);
+check("while playing, both playheads are where the song is, into the next pass too", passed && offInEditor < lines.length * 0.08 && offInSong < lines.length * 0.05,
+  `${lines.length} looks, ${offInEditor} and ${offInSong} off`);
 check("its end isn't a handle there", (await rectOf(".pr-clip-end")) === null);
 await click(grid.left + 1.1 * (await beatPx()), grid.top + (127 - 62) * 14 + 7);
 s = await state();
