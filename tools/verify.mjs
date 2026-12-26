@@ -147,6 +147,7 @@ const map = [
   [/ui\/src\/transport\/(TransportBar|MasterMeter)|ui\/src\/state\/transport/, ["engine-test", "ui-test", "ux-test"]],
   [/ui\/src\/(state\/playheadMotion|arrange\/Playhead|pianoroll\/EditorPlayhead)/, ["repeat-test", "takes-test", "tempo-test"]],
   [/engine\/daw\/DawEngine|tools\/perf/, ["engine-test"]],
+  [/engine\/(daw\/DawEngine|dsp\/(OutputGuard|Loudness))|ui\/src\/(components\/SoundOff|state\/loudest)/, ["sound-off-test"]],
 ];
 // The suites run-all.mjs knows (a *-test.mjs it doesn't list, like reaper-test, can't be run by it).
 const runAll = fs.readFileSync(path.join(repo, "tests", "e2e", "run-all.mjs"), "utf8");

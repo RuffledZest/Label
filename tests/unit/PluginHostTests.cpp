@@ -320,6 +320,32 @@ TEST_CASE ("plugin crash isolation: a plugin runs in its own helper, and a crash
     CHECK (isolated->load() > 0.0f);
     CHECK (isolated->load() < 1.0f);
 
+    SUBCASE ("infinite samples it sends back are silence: they'd stay in the next effect's filters")
+    {
+        isolated->setNonRealtime (true); // waits for the helper, so each block comes back
+        isolated->prepareToPlay (48000.0, 256);
+        juce::AudioBuffer<float> buffer (2, 256);
+        juce::MidiBuffer midi;
+        auto heard = 0.0f;
+
+        for (int block = 0; block < 8; ++block)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 256; ++i)
+                    buffer.setSample (ch, i, i == 100 ? std::numeric_limits<float>::infinity() : 0.5f);
+
+            isolated->processBlock (buffer, midi);
+
+            for (int i = 0; i < 256; ++i)
+                REQUIRE (std::isfinite (buffer.getSample (0, i)));
+
+            heard = juce::jmax (heard, buffer.getMagnitude (0, 256));
+        }
+
+        CHECK (heard > 0.1f); // the rest of the sound came through
+        isolated->setNonRealtime (false);
+    }
+
     SUBCASE ("the crash is reported, the plugin goes silent, and Label carries on")
     {
         isolation::IsolatedPlugin* crashed = nullptr;

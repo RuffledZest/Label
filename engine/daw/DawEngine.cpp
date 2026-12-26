@@ -239,6 +239,7 @@ DawEngine::DawEngine()
       counter (std::make_unique<CallbackCounter>())
 {
     followSystemOutput = settings->getBoolValue ("followSystemOutput", true);
+    outputGuard.setEnabled (settings->getBoolValue ("outputGuard", true));
     effects::registerBuiltIns (engine);
     systemaudio::addTo (engine.getAudioFileFormatManager().readFormatManager);
 
@@ -294,6 +295,7 @@ DawEngine::DawEngine()
     updateLoudnessTap();
     logOutputDevice();
     stallTimer.startTimer (checkMs);
+    guardTimer.startTimer (100);
 }
 
 bool DawEngine::fitToSoundServer (juce::AudioDeviceManager::AudioDeviceSetup& setup, const juce::String& driver) const
@@ -346,6 +348,20 @@ void DawEngine::logOutputDevice()
         lastLoggedDevice = line;
         logLine (line);
     }
+}
+
+void DawEngine::checkOutputGuard()
+{
+    const auto off = outputGuard.isOff();
+
+    if (off == guardWasOff)
+        return;
+
+    guardWasOff = off;
+    logLine (off ? "The sound got dangerously loud and was turned off" : "The sound is on again");
+
+    if (onOutputGuard)
+        onOutputGuard (off);
 }
 
 void DawEngine::checkForStall()
@@ -580,6 +596,7 @@ juce::var DawEngine::describeDeviceOptions()
                          { "inputs", inputs },
                          { "systemDefaultInput", systemDefaultInput },
                          { "rawOutput", rawOutputOf (dm.getCurrentAudioDeviceType()) },
+                         { "outputGuard", outputGuard.isEnabled() },
                          { "sampleRates", rates },
                          { "bufferSizes", buffers },
                          { "current", describeOutputDevice() } });
@@ -641,6 +658,16 @@ bool DawEngine::openDefaultInput()
 
 juce::var DawEngine::applyDeviceSettings (const juce::var& change)
 {
+    if (change["outputGuard"].isBool())
+    {
+        settings->setValue ("outputGuard", (bool) change["outputGuard"]);
+        outputGuard.setEnabled ((bool) change["outputGuard"]);
+
+        // Sent on its own (with the command's type): nothing about the device, which plays on untouched.
+        if (const auto* o = change.getDynamicObject(); o != nullptr && o->getProperties().size() <= 2)
+            return ok();
+    }
+
     // Whatever happens below (a new device, or back to the old one), the song plays on.
     const struct Resume
     {
@@ -813,9 +840,12 @@ void DawEngine::updateLoudnessTap()
     // Only ever one tap: Tracktion prepares a new processor before it swaps it in, and two taps
     // would share the meter while the old one still plays.
     if (wanted)
-        engine.getDeviceManager().setGlobalOutputAudioProcessor (std::make_unique<LoudnessTap> (loudnessMeter));
+        engine.getDeviceManager().setGlobalOutputAudioProcessor (std::make_unique<LoudnessTap> (loudnessMeter, outputGuard));
     else
         engine.getDeviceManager().setGlobalOutputAudioProcessor (nullptr);
+
+    if (! wanted)
+        outputGuard.turnOn(); // nothing goes through it any more: the sound is on
 
     loudnessTapInstalled = wanted;
 }

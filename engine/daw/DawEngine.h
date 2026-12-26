@@ -38,13 +38,20 @@ public:
     LoudnessMeter& getLoudnessMeter() noexcept          { return loudnessMeter; }
     bool loudnessMeasured() const noexcept              { return loudnessTapInstalled; }
 
+    /** Turns the sound off if it is dangerously loud (dsp/OutputGuard); like the meter, only while
+        the device has fewer than 32 outputs open. */
+    OutputGuard& getOutputGuard() noexcept              { return outputGuard; }
+
+    /** Called on the message thread when the guard turned the sound off (true), and when it is on again. */
+    std::function<void (bool off)> onOutputGuard;
+
     /** Current output device as a bridge-ready object (null var if none). */
     juce::var describeOutputDevice();
 
     /** Everything the device settings panel shows: drivers, outputs, rates, buffer sizes. */
     juce::var describeDeviceOptions();
 
-    /** Applies a settings change from the panel: { driver?, followSystem?, device?, input?, sampleRate?, bufferSize?, rawOutput? }.
+    /** Applies a settings change from the panel: { driver?, followSystem?, device?, input?, sampleRate?, bufferSize?, rawOutput?, outputGuard? }.
         An input set with { automatic: true } (arming a track) isn't remembered for the next launch.
         Returns { ok } or { ok: false, error }. Settings persist across launches. */
     juce::var applyDeviceSettings (const juce::var& change);
@@ -118,6 +125,11 @@ private:
     void checkForStall();
     void restartStalledDevice();
     te::LambdaTimer stallTimer { [this] { checkForStall(); } };
+
+    /** Tells onOutputGuard when the guard turned the sound off or it came back. */
+    void checkOutputGuard();
+    te::LambdaTimer guardTimer { [this] { checkOutputGuard(); } };
+    bool guardWasOff = false;
     std::uint64_t lastBlocks = 0;
     int stalledMs = 0;
     bool restartedThisStall = false;
@@ -127,6 +139,7 @@ private:
 
     std::unique_ptr<juce::PropertiesFile> settings;
     LoudnessMeter loudnessMeter; // before the engine: the tap the engine owns uses it until it goes
+    OutputGuard outputGuard;     // likewise
     te::Engine engine;
     std::unique_ptr<CallbackCounter> counter;
     juce::String startupNotice;
