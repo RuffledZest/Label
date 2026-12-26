@@ -4,6 +4,7 @@
 #include "vocal/core/RenderQueue.h"
 #include "vocal/core/VocalRenderer.h"
 
+#include <algorithm>
 #include <condition_variable>
 #include <thread>
 
@@ -195,7 +196,7 @@ TEST_CASE ("render threads: every phrase is rendered once, and closing waits for
 
 TEST_CASE ("render queue: a track's phrases after the playhead are ready first")
 {
-    /** Notes what it sang, one phrase after another. */
+    /** Notes which phrases it was given, in order; holds them until it's let go. */
     struct Singer final : vocal::PhraseSinger
     {
         juce::String identity() const override    { return "queue test"; }
@@ -204,9 +205,11 @@ TEST_CASE ("render queue: a track's phrases after the playhead are ready first")
         vocal::RenderedPhrase sing (const vocal::Phrase& phrase, const vocal::Expression&, vocal::RenderQuality,
                                     juce::StringArray&, juce::String&, const std::atomic<bool>*) const override
         {
-            juce::Thread::sleep (20);
-            const std::scoped_lock sl (lock);
-            sung.push_back (phrase.front().start);
+            {
+                const std::scoped_lock sl (lock);
+                given.push_back (phrase.front().start);
+            }
+            gate.wait();
             vocal::RenderedPhrase out;
             out.start = phrase.front().start;
             out.audio.setSize (1, 4410);
@@ -214,8 +217,15 @@ TEST_CASE ("render queue: a track's phrases after the playhead are ready first")
             return out;
         }
 
+        std::vector<double> soFar() const
+        {
+            const std::scoped_lock sl (lock);
+            return given;
+        }
+
+        mutable Gate gate;
         mutable std::mutex lock;
-        mutable std::vector<double> sung;
+        mutable std::vector<double> given;
     };
 
     juce::SharedResourcePointer<vocal::VocalEngine> engineShared;
@@ -228,16 +238,20 @@ TEST_CASE ("render queue: a track's phrases after the playhead are ready first")
 
     vocal::TrackRenderer renderer;
     renderer.setScore (singer, notes, {}, vocal::RenderQuality::full);
+
+    // However slowly the phrases are handed over, the first ones taken are those from the playhead on,
+    // not the song's first. (By start: which of two threads writes its own down first is chance.)
+    const auto taken = waitFor ([&] { return singer->soFar().size() >= RenderQueue::maxSlow; }, 30000);
+    auto first = singer->soFar();
+    singer->gate.release();
     const auto ready = waitFor ([&] { return renderer.getStatus().isReady(); }, 30000);
     engineShared->setPlayhead (0.0);
-    REQUIRE (ready);
-    REQUIRE (singer->sung.size() == 12);
 
-    // Two workers can have taken the song's first phrases before the later ones were asked for.
-    int early = 0;
-    for (size_t i = 0; i < 8; ++i)
-        early += singer->sung[i] < 60.0 ? 1 : 0;
-    CHECK (early <= 2);
+    REQUIRE (taken);
+    REQUIRE (ready);
+    std::sort (first.begin(), first.end());
+    CHECK (first == std::vector<double> { 60.0, 70.0 });
+    CHECK (singer->soFar().size() == 12);
 }
 
 TEST_CASE ("vocal renderer: says which phrases are silent, and whether they're waiting or failed")

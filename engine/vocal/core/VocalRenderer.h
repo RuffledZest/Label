@@ -25,8 +25,8 @@ public:
     VocalEngine();
     ~VocalEngine();
 
-    /** Renders this phrase on a worker thread when its turn comes (see RenderQueue). Any thread. */
-    void renderWhenDue (RenderQueue::Phrase);
+    /** Renders these phrases on worker threads, each when its turn comes (see RenderQueue). Any thread. */
+    void renderWhenDue (std::vector<RenderQueue::Phrase>);
     /** Any thread. Phrases from here on are rendered first. */
     void setPlayhead (double seconds) noexcept  { queue.setPlayhead (seconds); }
     /** One thread for auditions, so a note sung while dragging never waits behind phrase renders. */
