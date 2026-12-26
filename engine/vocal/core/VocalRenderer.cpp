@@ -95,9 +95,12 @@ VocalEngine::~VocalEngine()
     auditionPool.removeAllJobs (true, -1);
 }
 
-void VocalEngine::renderWhenDue (RenderQueue::Phrase phrase)
+void VocalEngine::renderWhenDue (std::vector<RenderQueue::Phrase> phrases)
 {
-    queue.add (std::move (phrase));
+    if (phrases.empty())
+        return;
+
+    queue.add (std::move (phrases));
     threads->wake();
 }
 
@@ -431,6 +434,8 @@ void TrackRenderer::setScore (std::vector<Part> parts, const Expression& express
     for (const auto& w : wanted)
         keys.insert (w.key);
 
+    std::vector<RenderQueue::Phrase> jobs;
+
     {
         const std::scoped_lock sl (core->lock);
 
@@ -524,10 +529,11 @@ void TrackRenderer::setScore (std::vector<Part> parts, const Expression& express
                         shared->owner->triggerAsyncUpdate();
                 }
             };
-            engine->renderWhenDue (std::move (job));
+            jobs.push_back (std::move (job));
         }
     }
 
+    engine->renderWhenDue (std::move (jobs));
     publish();
 }
 

@@ -34,6 +34,9 @@ public:
 
     /** Any thread. Follow it with RenderThreads::wake(). */
     void add (Phrase);
+    /** All of them at once: no render thread sees only the first few and sings those before a more
+        urgent one that was still on its way. */
+    void add (std::vector<Phrase>);
 
     /** Render threads. Renders the most urgent phrase, and the next, until none can be started. */
     void work();

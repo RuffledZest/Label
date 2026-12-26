@@ -1,6 +1,7 @@
 #include "vocal/core/RenderQueue.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 #if JUCE_WINDOWS
@@ -35,6 +36,13 @@ void RenderQueue::add (Phrase phrase)
     const std::scoped_lock sl (lock);
     if (! closed)
         waiting.push_back (std::move (phrase));
+}
+
+void RenderQueue::add (std::vector<Phrase> phrases)
+{
+    const std::scoped_lock sl (lock);
+    if (! closed)
+        std::move (phrases.begin(), phrases.end(), std::back_inserter (waiting));
 }
 
 bool RenderQueue::take (Phrase& next)
