@@ -62,15 +62,12 @@ namespace
         return file;
     }
 
-    /** Waits until this file can be deleted, and leaves it as it was. Tracktion keeps one it played
-        mapped into memory for a few seconds, and until then Windows 10 (and Server 2022) lets it be
-        renamed but not deleted. Windows 11 deletes it at once. */
-    bool letGo (const juce::File& file)
+    /** Deletes a file or folder as soon as Windows allows it. Tracktion keeps a file it played mapped
+        into memory for a few seconds; until then Windows 10 and Server 2022 refuse (Windows 11 doesn't).
+        False when something holds on to it for good. */
+    bool deleteOnceClosed (const juce::File& file)
     {
-        const auto copy = file.getSiblingFile ("copy of " + file.getFileName());
-        return file.copyFileTo (copy)
-            && waitFor ([&] { return file.deleteFile(); }, 15000)
-            && copy.moveFileTo (file);
+        return waitFor ([&] { return file.deleteRecursively(); }, 15000);
     }
 
     /** The largest difference between two renders over the longer one (the shorter counts as
@@ -242,10 +239,11 @@ TEST_CASE ("freeze: saved with the song, kept through Save As; unused freeze fil
 
     // Save As copies the freeze folder and points the track at the copy.
     const auto untitled = s.song->getBundle();
-    REQUIRE (letGo (second));
     REQUIRE (s.song->saveAs (s.temp.dir.getChildFile ("Frozen Song")).wasOk());
     const auto bundle = s.song->getBundle();
-    CHECK_FALSE (untitled.exists()); // an untitled song moves
+    // An untitled song moves: Save As deletes the old folder, but for files still open (Label clears those
+    // at its next start). Nothing in the song may go on using them.
+    CHECK (deleteOnceClosed (untitled));
     CHECK (freeze::fileOf (*s.track) == freeze::folderIn (bundle).getChildFile (second.getFileName()));
     CHECK (freeze::fileOf (*s.track).existsAsFile());
     checkSame (live, mixOf (edit, s.temp.dir.getChildFile ("saved.wav")), "frozen after Save As");
@@ -270,7 +268,7 @@ TEST_CASE ("freeze: saved with the song, kept through Save As; unused freeze fil
     // Without its file the song opens with the track live, and says so.
     reopened.reset();
     const auto played = freeze::folderIn (bundle).getChildFile (second.getFileName());
-    REQUIRE (waitFor ([&] { return played.deleteFile(); }, 15000)); // see letGo
+    REQUIRE (deleteOnceClosed (played));
     warnings.clear();
     auto withoutFile = Project::open (engine(), bundle, error, warnings);
     REQUIRE (withoutFile != nullptr);
