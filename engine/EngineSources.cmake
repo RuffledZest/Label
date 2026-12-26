@@ -12,6 +12,7 @@ set(LABEL_ENGINE_SOURCES
     ai/Tools.cpp
     clap/ClapFormat.cpp
     daw/AudioPitch.cpp
+    daw/AudioQuantize.cpp
     daw/Automation.cpp
     daw/Bounce.cpp
     daw/Browser.cpp

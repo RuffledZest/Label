@@ -2115,6 +2115,18 @@ button.track-voice-status[data-warning="true"] {
   background: var(--surface-1);
 }
 
+/* A slider's track reaches from end to end: the box a number field has would stop it short. */
+.clip-tempo-field input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clip-stretch-grid + .clip-tempo-note {
+  margin-top: 0.875rem;
+}
+
 .clip-tempo-detected {
   margin: 0.75rem 0 0;
   font-size: 0.8125rem;

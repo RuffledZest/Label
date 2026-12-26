@@ -51,6 +51,7 @@
 #include "daw/Sections.h"
 #include "daw/Log.h"
 #include "daw/AppFolders.h"
+#include "daw/AudioQuantize.h"
 #include "vocal/core/VocalPlugin.h"
 #include "vocal/core/VocalScore.h"
 #include "vocal/core/VoicePicture.h"
@@ -637,7 +638,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "vocal.setVoice", "vocal.setSpeaker", "vocal.setLanguage", "vocal.setExpression",
         "clip.addMidi", "clip.setVoice", "clip.setSpeaker", "clip.setCurve", "clip.setLyrics", "clip.setNotes", "clip.setControllers",
         "clip.selectTake", "clip.deleteTake", "clip.keepTake", "clip.move", "clip.trim", "clip.split",
-        "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.paste", "clip.cut",
+        "clip.setFades", "clip.setGain", "clip.normalize", "clip.reverse", "clip.setFollowTempo", "clip.setStretch", "clip.warp", "clip.quantize", "clip.paste", "clip.cut",
         "clip.delete", "clip.duplicate", "clip.setMuted", "clip.slice", "clip.toNotes", "clip.join", "clip.loop", "clip.unloop",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
@@ -4943,6 +4944,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (joined != nullptr ? ok ({ { "id", idOf (*joined) } }) : fail ("Couldn't join the clips."));
     }
 
+    if (type == "clip.quantize")
+        return quantizeAudio (c, reply);
+
     if (type == "clip.rename")
     {
         const auto name = c["name"].toString().trim().substring (0, 100);
@@ -8805,6 +8809,82 @@ void Session::melodyToTrack (te::WaveAudioClip& clip, bool vocal, Reply reply)
         }
         reply (ok ({ { "id", idOf (*midi) }, { "trackId", idOf (*track) }, { "notes", (int) notes.size() } }));
     });
+}
+
+void Session::quantizeAudio (const juce::var& command, Reply reply)
+{
+    const auto step = number (command["step"], 0.0);
+    const auto strength = juce::jlimit (0.0, 1.0, number (command["strength"], 1.0));
+    if (step < 1.0 / 32.0 || step > 16.0)
+        return reply (fail ("Say the grid's step, in quarter notes."));
+    if (! foldersIn (command).isEmpty())
+        return reply (fail ("Take folders can't be quantized. Flatten them first (in the Takes editor)."));
+
+    const auto clips = clipsIn (command);
+    if (clips.isEmpty())
+        return reply (fail ("That clip no longer exists."));
+
+    // Every clip's hits are found first; the clips are looked up again then (the song can change meanwhile).
+    struct Search { std::vector<std::pair<juce::String, std::vector<double>>> found; int left = 0; bool unreadable = false; };
+    auto search = std::make_shared<Search>();
+    for (auto* clip : clips)
+    {
+        auto* wave = dynamic_cast<te::WaveAudioClip*> (clip);
+        if (wave == nullptr)
+            return reply (fail ("Only audio clips can be quantized this way."));
+        if (const auto problem = audioquantize::problemWith (*wave); problem.isNotEmpty())
+            return reply (fail (problem));
+        search->found.push_back ({ idOf (*wave), {} });
+    }
+
+    const auto finish = [this, reply, search, step, strength, song = songSerial]
+    {
+        std::vector<audioquantize::Source> sources;
+        juce::Array<juce::var> ids;
+        if (project != nullptr && songSerial == song)
+            for (const auto& [id, hits] : search->found)
+                if (auto* wave = dynamic_cast<te::WaveAudioClip*> (findClip (id)))
+                {
+                    if (const auto problem = audioquantize::problemWith (*wave); problem.isNotEmpty())
+                        return reply (fail (problem));
+                    sources.push_back ({ wave, hits });
+                    ids.add (id);
+                }
+
+        if (sources.size() != search->found.size())
+            return reply (fail ("The clips were removed before they were quantized."));
+        if (search->unreadable)
+            return reply (fail ("The clip's file can't be read."));
+        if (auto* track = frozenTargetOf ("clip.quantize", object ({ { "ids", ids } })))
+            return reply (fail (freeze::lockedMessage (*track)));
+
+        const auto moves = audioquantize::plan (sources, step, strength);
+        if (moves.empty())
+            return reply (fail ("No hits were found in the audio."));
+
+        const auto furthest = audioquantize::furthest (project->getEdit(), moves);
+        const auto changed = furthest >= 0.001;
+        if (changed)
+        {
+            beginEdit ("Quantize Audio");
+            for (const auto& source : sources)
+                if (const auto error = audioquantize::apply (*source.clip, moves); error.isNotEmpty())
+                    return reply (fail (error));
+        }
+        reply (ok ({ { "hits", (int) moves.size() }, { "furthest", furthest }, { "changed", changed } }));
+    };
+
+    search->left = clips.size();
+    for (int i = 0; i < clips.size(); ++i)
+        findTransients (pitchedits::originalOf (*dynamic_cast<te::WaveAudioClip*> (clips[i])), [search, i, finish] (const std::vector<double>* times)
+        {
+            if (times != nullptr)
+                search->found[(size_t) i].second = *times;
+            else
+                search->unreadable = true;
+            if (--search->left == 0)
+                finish();
+        });
 }
 
 void Session::sliceToPads (te::WaveAudioClip& clip, Reply reply)

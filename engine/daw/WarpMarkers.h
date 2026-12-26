@@ -47,12 +47,23 @@ std::vector<Marker> markersOf (const te::WaveAudioClip&);
 /** Where the moment `source` of the file plays in the clip's own time, warped or not. */
 double atOf (const te::WaveAudioClip&, double source);
 
+/** The moment of the file that plays at the clip's own time `at`, warped or not. */
+double sourceOf (const te::WaveAudioClip&, double at);
+
 /** Why `add` would refuse, or empty. */
 juce::String checkAdd (const te::WaveAudioClip&, double source);
 
 /** Adds a marker at the file's moment `source`, where it plays now (nothing sounds different
     until it is moved). The first one warps the clip. Returns its index, or an error message. */
 std::variant<int, juce::String> add (te::WaveAudioClip&, double source);
+
+/** Makes the clip ready for markers (as the first `add` does): it follows the tempo, at the tempo that
+    keeps its speed. Returns an error message, or empty. */
+juce::String begin (te::WaveAudioClip&);
+
+/** All of the clip's markers at once, in place of those it has (after `begin`): in order of `source`.
+    Those `restore` would leave out are left out; returns how many. */
+int replace (te::WaveAudioClip&, const std::vector<Marker>&);
 
 /** Moves marker `index` to `at`, kept between its neighbours so no stretch plays slower than
     minSpeed or faster than maxSpeed. Returns where it went. */

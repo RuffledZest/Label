@@ -164,6 +164,8 @@ private:
         (null: it couldn't be read, or the song changed first) on the message thread. A search
         still to run or running for an earlier song stops. */
     void findTransients (const juce::File&, std::function<void (const std::vector<double>*)> done);
+    /** Audio clips' hits pulled to the grid (daw/AudioQuantize), once every clip's are found. */
+    void quantizeAudio (const juce::var& command, Reply);
     /** An audio clip's hits onto the pads of a new drum track (daw/Slices). */
     void sliceToPads (te::WaveAudioClip&, Reply);
     /** The tune in an audio clip as notes on a new instrument or vocal track (daw/Melody). */
