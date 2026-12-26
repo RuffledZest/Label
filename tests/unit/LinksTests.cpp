@@ -2,6 +2,7 @@
 #include "TestHelpers.h"
 #include "bridge/Links.h"
 
+using label::links::isCommunityPage;
 using label::links::isProjectPage;
 
 TEST_CASE ("About opens the project's own pages and nothing else")
@@ -32,4 +33,16 @@ TEST_CASE ("About opens the project's own pages and nothing else")
     // No address configured (a build without one): nothing opens.
     CHECK_FALSE (isProjectPage (repo, ""));
     CHECK_FALSE (isProjectPage ("http://github.com/RuffledZest/Label", "http://github.com/RuffledZest/Label"));
+}
+
+TEST_CASE ("Help opens the project's Discord invite and no other one")
+{
+    const juce::String invite = "https://discord.gg/abc123";
+
+    CHECK (isCommunityPage (invite, invite));
+    CHECK_FALSE (isCommunityPage (invite + "4", invite));
+    CHECK_FALSE (isCommunityPage (invite + "/x", invite));
+    CHECK_FALSE (isCommunityPage ("https://discord.gg/", invite));
+    CHECK_FALSE (isCommunityPage ("", ""));
+    CHECK_FALSE (isCommunityPage ("http://discord.gg/abc123", "http://discord.gg/abc123"));
 }

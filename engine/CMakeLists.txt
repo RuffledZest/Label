@@ -216,10 +216,11 @@ target_sources(LabelApp PRIVATE
 
 target_include_directories(LabelApp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
-# The project's address, for About's links: on the one file that uses it, so changing it doesn't
-# recompile the whole app (JUCE and Tracktion compile inside this target).
+# The project's address and its Discord server, for the Help menu's links: on the one file that
+# uses them, so changing them doesn't recompile the whole app (JUCE and Tracktion compile inside
+# this target).
 set_source_files_properties(bridge/Bridge.cpp PROPERTIES
-    COMPILE_DEFINITIONS "LABEL_PRODUCT_REPOSITORY=\"${LABEL_PRODUCT_repository}\"")
+    COMPILE_DEFINITIONS "LABEL_PRODUCT_REPOSITORY=\"${LABEL_PRODUCT_repository}\";LABEL_PRODUCT_COMMUNITY=\"${LABEL_PRODUCT_community}\"")
 
 target_compile_definitions(LabelApp PRIVATE
     LABEL_PRODUCT_NAME="${LABEL_PRODUCT_name}"

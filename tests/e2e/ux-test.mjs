@@ -122,12 +122,14 @@ const added = await app.evaluate(`document.querySelector(".report-details")?.tex
 check("…and shows what it adds: the version, the system, the audio device", added.startsWith(`${info.name} ${info.version}, `) && added.includes("Audio: "), added);
 await app.call("Input.insertText", { text: "The bass stopped after I froze it." });
 await sleep(300);
+check("…and can go to GitHub or, copied, to Discord", await app.evaluate(`(() => { const labels = [...document.querySelectorAll("dialog[open] button")].map((b) => b.textContent); return labels.includes("Continue on GitHub") && labels.includes("Copy and Open Discord"); })()`));
 await shot(app, "report");
 await key("Escape", "Escape", 27);
 await waitFor(async () => (await dialogTitle()) === null);
 const refused = await app.send({ type: "app.openLink", url: "https://example.com/" });
 const lookalike = await app.send({ type: "app.openLink", url: `${info.repository}Evil` });
-check("Label won't open other addresses", refused.ok === false && lookalike.ok === false, JSON.stringify([refused, lookalike]));
+const otherInvite = await app.send({ type: "app.openLink", url: `${info.community}x` });
+check("Label won't open other addresses", refused.ok === false && lookalike.ok === false && otherInvite.ok === false, JSON.stringify([refused, lookalike, otherInvite]));
 
 // ---- Status bar: the figure is called latency --------------------------------------------------
 const status = await app.evaluate(`document.querySelector(".status-device")?.textContent ?? ""`);

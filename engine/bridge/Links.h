@@ -18,4 +18,10 @@ inline bool isProjectPage (const juce::String& url, const juce::String& reposito
     return url == repository || url.startsWith (repository + "/") || url.startsWith (repository + "#");
 }
 
+/** True for the project's Discord invite, exactly as product.json has it. */
+inline bool isCommunityPage (const juce::String& url, const juce::String& community)
+{
+    return community.startsWith ("https://") && ! community.containsAnyOf (" \t\r\n\"'<>\\") && url == community;
+}
+
 } // namespace label::links

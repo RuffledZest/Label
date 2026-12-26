@@ -6,7 +6,7 @@ focused pull requests help most.
 
 ## Reporting a bug
 
-Open an issue with:
+Open an issue (or post in the [Discord server](https://discord.gg/rwzRemBWDt)) with:
 
 - what you did, what you expected and what happened;
 - your OS and version, and your audio device and driver (WASAPI, ASIO, ALSA...);

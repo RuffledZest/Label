@@ -5,5 +5,6 @@
   "company": "RuffledZest",
   "bundleId": "com.ruffledzest.label",
   "projectExtension": "label",
-  "repository": "https://github.com/RuffledZest/Label"
+  "repository": "https://github.com/RuffledZest/Label",
+  "community": "https://discord.gg/rwzRemBWDt"
 }

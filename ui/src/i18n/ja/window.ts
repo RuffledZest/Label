@@ -103,8 +103,11 @@ export const window: Readonly<Record<string, string>> = {
   "What happened, and what did you do just before?": "何が起きましたか。その直前に何をしましたか。",
   "Added to the report": "報告に追加される内容",
   "With the crash of {when}": "{when}の異常終了の記録を含める",
-  "Continuing opens GitHub with this filled in. Anyone can read it once you submit it there.":
-    "続けると、この内容が入ったGitHubのページが開きます。そこで送信すると、誰でも読めるようになります。",
+  "GitHub opens with this filled in; on Discord, paste it into a message. Others can read it once you submit it there.":
+    "GitHubはこの内容が入った状態で開きます。Discordではメッセージに貼り付けてください。そこで送信すると、他の人も読めるようになります。",
+  "Join the Discord": "Discordに参加",
+  "Copy and Open Discord": "コピーしてDiscordを開く",
+  "The report is copied: paste it into a message on Discord (Ctrl+V).": "報告をコピーしました。Discordのメッセージに貼り付けてください (Ctrl+V)。",
   "Continue on GitHub": "GitHubで続ける",
   "The report is copied: paste it into the page that opened (Ctrl+V).": "報告をコピーしました。開いたページに貼り付けてください (Ctrl+V)。",
   "Couldn't copy to the clipboard.": "クリップボードにコピーできませんでした。",

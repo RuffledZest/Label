@@ -27,7 +27,9 @@ command, an effect or instrument to add, or a marker to go to. Sections of this 
 below the commands.
 
 Something not working? **Help → Report a Problem…** asks what happened, adds your version, computer and
-audio device, and shows you all of it before it opens the page to send it from.
+audio device, and shows you all of it before it opens the page to send it from. **Copy and Open Discord**
+copies it for a message on Label's Discord server instead (no GitHub account needed). **Help → Join the
+Discord** opens the server's invite, for questions and ideas too.
 
 To make everything in the window larger or smaller, press Ctrl+= or Ctrl+- (Ctrl+0 puts it back), or
 pick a size in **Settings… → Display**, where the language is too.

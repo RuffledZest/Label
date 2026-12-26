@@ -24,6 +24,8 @@
   record as automation in Touch, Latch and Write.
 - **See what isn't sung yet**: phrases of a vocal track still being rendered are hatched on the clip and
   in the Vocal Editor, and in red if the voice couldn't sing them.
+- **Label's Discord server**: Help → Join the Discord opens the invite, and Report a Problem can copy the
+  report for a message there, for anyone without a GitHub account.
 - **Vocals render from where you are**: the phrases after the playhead are ready first, on every
   track, not the song's first ones. It helps most with AI singing voices, which take their time.
 - **Quitting on a very busy PC**: Label, or a music program with the Label Vocal plugin, could stay
