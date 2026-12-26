@@ -520,11 +520,6 @@
   width: 3px;
 }
 
-/* Many are on screen at once, each tiny: a layer of its own costs more than it saves. */
-.track-header .channel-meter-cover {
-  will-change: auto;
-}
-
 .track-title {
   display: flex;
   align-items: center;

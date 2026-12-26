@@ -36,6 +36,8 @@
 - Fixed: two fingers on a touchscreen could enlarge the whole window like a web page.
 - **Quitting on a very busy PC**: Label, or a music program with the Label Vocal plugin, could stay
   open without a window after closing a song with vocals.
+- **Smoother in big songs**: while a song of 60 tracks plays, the window now draws nearly every frame on time
+  (it missed every other one), and the slowest steps of a zoom take under half as long.
 - **Editors that fit a small window**: with the browser and the assistant open, the piano roll's,
   Vocal Editor's and mixer's buttons no longer run off the window. What doesn't fit moves into a
   **More** menu (…), the master strip stays in sight, and the mixer shows its faders at any size.
