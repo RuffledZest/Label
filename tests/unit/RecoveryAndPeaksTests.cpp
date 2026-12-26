@@ -1,7 +1,14 @@
 #include "TestHelpers.h"
 #include "daw/AppFolders.h"
 #include "daw/PeakCache.h"
+#include "daw/Project.h"
 #include "daw/Recovery.h"
+
+#if JUCE_WINDOWS
+ #include <share.h>
+#else
+ #include <sys/stat.h>
+#endif
 
 using namespace label;
 using namespace label::test;
@@ -57,6 +64,42 @@ TEST_CASE ("a damaged recovery file is ignored, not trusted")
     recovery::folder().getChildFile ("recovery.json").replaceWithText ("{ \"bundle\": ");
     CHECK_FALSE (recovery::find().has_value());
     recovery::clear();
+}
+
+TEST_CASE ("a Save As that fails partway leaves nothing behind, so the same name works next time")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    REQUIRE (song != nullptr);
+    const auto from = song->getBundle();
+    song->getAudioFolder().createDirectory();
+    const auto take = song->getAudioFolder().getChildFile ("take.wav");
+    REQUIRE (take.replaceWithText ("not really a recording"));
+    const auto target = temp.dir.getChildFile ("My Song.label");
+
+    // A file that can't be read, as when another program holds it.
+   #if JUCE_WINDOWS
+    auto* held = _wfsopen (take.getFullPathName().toWideCharPointer(), L"rb", _SH_DENYRW);
+    REQUIRE (held != nullptr);
+   #else
+    REQUIRE (chmod (take.getFullPathName().toRawUTF8(), 0) == 0);
+   #endif
+
+    const auto failed = song->saveAs (target);
+
+   #if JUCE_WINDOWS
+    fclose (held);
+   #else
+    chmod (take.getFullPathName().toRawUTF8(), 0644);
+   #endif
+
+    REQUIRE (failed.failed());
+    CHECK_FALSE (target.exists());
+    CHECK (song->getBundle() == from);
+    CHECK (song->isUntitled());
+
+    REQUIRE (song->saveAs (target).wasOk());
+    CHECK (target.getChildFile ("audio").getChildFile ("take.wav").loadFileAsString() == "not really a recording");
 }
 
 TEST_CASE ("waveform peaks")

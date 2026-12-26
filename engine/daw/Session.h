@@ -224,6 +224,7 @@ private:
     void offerTempoOf (te::Clip* first);
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     juce::var recover (bool restore);
+    void clearRecovery(); // the autosaved work, unless it is from before a crash and not yet answered for
     juce::var openSong (const juce::File& path);
     juce::File lastFolder() const;
     void rememberFolder (const juce::File& song);

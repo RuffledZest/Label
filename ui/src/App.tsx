@@ -397,7 +397,9 @@ export function App() {
               kind: "primary",
               onClick: async () => {
                 setRecoveryHandled(true);
-                report(await send({ type: "project.recover", restore: true }));
+                const restored = await send({ type: "project.recover", restore: true });
+                report(restored);
+                if (!restored.ok) setRecoveryHandled(false); // the work is still there: ask again
               },
             },
           ]}

@@ -441,14 +441,20 @@ juce::var Session::describeRecovery() const
                      { "savedAt", pendingRecovery->savedAt.toISO8601 (true) } });
 }
 
+void Session::clearRecovery()
+{
+    // Work from before a crash stays until the user restores or discards it, also when they close
+    // Label at the question, or Label was started by opening a song.
+    if (! pendingRecovery.has_value())
+        recovery::clear();
+}
+
 juce::var Session::recover (bool restore)
 {
     if (! pendingRecovery.has_value())
         return fail ("There's nothing to recover.");
 
-    auto snapshot = std::move (*pendingRecovery);
-    pendingRecovery.reset();
-
+    const auto snapshot = *pendingRecovery;
     const auto takes = recording::readJournal();
 
     for (const auto& take : takes)
@@ -459,7 +465,8 @@ juce::var Session::recover (bool restore)
 
     if (! restore)
     {
-        recovery::clear();
+        pendingRecovery.reset();
+        clearRecovery();
         recording::clearJournal();
 
         if (snapshot.untitled)
@@ -474,8 +481,9 @@ juce::var Session::recover (bool restore)
     auto recovered = Project::open (daw.getEngine(), snapshot.bundle, error, warnings, &snapshot.project);
 
     if (recovered == nullptr)
-        return fail ("Couldn't recover the project: " + error);
+        return fail ("Couldn't recover the project: " + error); // still there to try again
 
+    pendingRecovery.reset();
     openProject (std::move (recovered));
 
     // Takes that were still recording when Label stopped go back on their tracks.
@@ -1729,7 +1737,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (opened == nullptr)
                 return reply (fail (error));
 
-            recovery::clear();
+            clearRecovery();
             openProject (std::move (opened));
             return reply (ok ({ { "warnings", juce::var (warnings) } }));
         }
@@ -1739,7 +1747,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "project.new")
         {
-            recovery::clear();
+            clearRecovery();
             return reply (openProject (Project::createUntitled (daw.getEngine())));
         }
 
@@ -1999,7 +2007,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (auto result = project->save(); result.failed())
             return reply (fail (result.getErrorMessage()));
 
-        recovery::clear();
+        clearRecovery();
         lastRecoveryText.clear();
         triggerAsyncUpdate();
         return reply (ok());
@@ -2020,7 +2028,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         chatFollowsSaveAs (before, wasUntitled);
         rememberFolder (project->getBundle());
-        recovery::clear();
+        clearRecovery();
         lastRecoveryText.clear();
         triggerAsyncUpdate();
         return reply (ok());
@@ -5711,7 +5719,7 @@ juce::var Session::openSong (const juce::File& path)
     if (opened == nullptr)
         return fail (error);
 
-    recovery::clear();
+    clearRecovery();
     openProject (std::move (opened));
 
     if (! project->isUntitled())
@@ -5967,7 +5975,7 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
 
         chatFollowsSaveAs (before, wasUntitled);
         rememberFolder (project->getBundle());
-        recovery::clear();
+        clearRecovery();
         lastRecoveryText.clear();
         forgetSentState();
         triggerAsyncUpdate();
@@ -8000,7 +8008,7 @@ juce::var Session::newFromTemplate (const juce::String& id)
 {
     if (const auto* builtIn = templates::findBuiltIn (id))
     {
-        recovery::clear();
+        clearRecovery();
         auto result = openProject (Project::createUntitled (daw.getEngine()));
         if (! (bool) result["ok"])
             return result;
@@ -8029,7 +8037,7 @@ juce::var Session::newFromTemplate (const juce::String& id)
     if (made == nullptr)
         return fail (error);
 
-    recovery::clear();
+    clearRecovery();
     auto result = openProject (std::move (made));
     if ((bool) result["ok"] && ! warnings.isEmpty())
         result.getDynamicObject()->setProperty ("warnings", juce::var (warnings));
@@ -8063,7 +8071,7 @@ void Session::prepareToQuit (bool keepUnsavedChanges)
 
     logLine (hasUnsavedChanges() ? "quitting: unsaved changes discarded (Don't Save)" : "quitting: nothing unsaved");
 
-    recovery::clear();
+    clearRecovery();
 
     // An untitled song the user chose not to keep: delete it once the Edit has let go of its files.
     if (project != nullptr && project->isUntitled())
@@ -8552,6 +8560,10 @@ void Session::noticeFilesComingAndGoing()
 void Session::writeRecoveryIfNeeded (bool force)
 {
     if (project == nullptr || (! force && ! hasUnsavedChanges()))
+        return;
+
+    // Never over the work from before a crash, while the user hasn't said what to do with it.
+    if (pendingRecovery.has_value())
         return;
 
     // Not with a stem render's temporary mutes in it: recovery would bring them back.
