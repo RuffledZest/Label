@@ -510,6 +510,8 @@ private:
     bool midiFollowsSelection() const;
     /** The MIDI inputs for Settings (a reply): keyboards (physical inputs) with whether each is on. */
     juce::var describeMidiDevices();
+    void noticeKeyboards();          // says when another program has a keyboard, and when it's free again
+    midiinput::PortWatch midiPorts;
     /** Recording over a MIDI clip: "merge" (the default) or "replace" (daw/MidiInput.h). */
     juce::String midiRecordingMode() const;
     /** project.new with a template: a built-in's tracks, or a copy of the user's template. */

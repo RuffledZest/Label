@@ -1232,7 +1232,8 @@ export type MidiTouch = "played" | "light" | "heavy" | "fixed";
 
 /** devices: the names of the keyboards that are on; keyboards: every keyboard or controller
     connected, on or off. */
-export type MidiDevices = { devices: string[]; keyboards: { id: string; name: string; enabled: boolean }[] };
+/** `waiting`: it is on, but another program has it (Label takes it once it can). */
+export type MidiDevices = { devices: string[]; keyboards: { id: string; name: string; enabled: boolean; waiting: boolean }[] };
 
 /** `load`: its share of the time a block of sound has (0..1). `latencyMs`: the delay it adds, which the
     other tracks wait for. On the master, `trackId` is null. */

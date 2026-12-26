@@ -1,0 +1,61 @@
+diff --git a/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.h b/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.h
+index e7ea80d..3966b48 100644
+--- a/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.h
++++ b/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.h
+@@ -64,6 +64,7 @@ public:
+     }
+ 
+     juce::String openDevice() override;
++    bool isOpen() const noexcept                    { return inputDevice != nullptr; } // Label
+     void closeDevice() override;
+ 
+ private:
+diff --git a/modules/tracktion_engine/playback/tracktion_DeviceManager.cpp b/modules/tracktion_engine/playback/tracktion_DeviceManager.cpp
+index 599ba31..0a4de34 100644
+--- a/modules/tracktion_engine/playback/tracktion_DeviceManager.cpp
++++ b/modules/tracktion_engine/playback/tracktion_DeviceManager.cpp
+@@ -397,6 +397,10 @@ void DeviceManager::timerCallback()
+     applyNewMidiDeviceList();
+ }
+ 
++/** Label: false to leave the MIDI output ports closed. Windows gives a port to one program at a time, so
++    an app that sends no MIDI would keep others from using them. */
++bool opensMidiOutputs = true;
++
+ void DeviceManager::applyNewMidiDeviceList()
+ {
+     CRASH_TRACER
+@@ -458,7 +462,7 @@ void DeviceManager::applyNewMidiDeviceList()
+ 
+     for (auto& d : newMidiOuts)
+     {
+-        if (d->isEnabled())
++        if (d->isEnabled() && opensMidiOutputs)
+         {
+             auto error = d->openDevice();
+ 
+@@ -470,19 +474,13 @@ void DeviceManager::applyNewMidiDeviceList()
+         }
+     }
+ 
++    // Label: one that can't be opened stays enabled. Another program has it for now (Windows gives a port
++    // to one at a time); turning it off here would be saved, and it would stay off for good. The app sees
++    // it with PhysicalMidiInputDevice::isOpen() and tries again with openDevice().
+     for (auto& d : newMidiIns)
+-    {
+         if (d->isEnabled())
+-        {
+-            auto error = d->openDevice();
+-
+-            if (! error.isEmpty())
+-            {
+-                d->setEnabled (false);
+-                engine.getUIBehaviour().showWarningMessage (error);
+-            }
+-        }
+-    }
++            if (const auto error = d->openDevice(); error.isNotEmpty())
++                TRACKTION_LOG (error + ": " + d->getName());
+ 
+     clearAllContextDevices();
+ 

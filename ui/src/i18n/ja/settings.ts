@@ -57,6 +57,7 @@ export const settings: Readonly<Record<string, string>> = {
   "Reading MIDI settings…": "MIDI設定を読み込んでいます…",
   "Keyboards": "キーボード",
   "MIDI keyboards": "MIDIキーボード",
+  "In use by another program": "ほかのアプリが使用中",
   "No MIDI keyboard connected.": "MIDIキーボードが接続されていません。",
   "Looking…": "検索中…",
   "Look again": "再検索",

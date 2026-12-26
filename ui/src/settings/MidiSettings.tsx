@@ -131,6 +131,7 @@ export function MidiSettings({ onError }: { onError: (message: string) => void }
                     <input type="checkbox" checked={k.enabled} onChange={(e) => enableKeyboard(k.id, e.target.checked)} />
                     {k.name}
                   </label>
+                  {k.waiting && <span className="settings-note settings-keyboard-waiting">{t("In use by another program")}</span>}
                 </li>
               ))}
             </ul>

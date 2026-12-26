@@ -188,3 +188,39 @@ TEST_CASE ("MIDI input: key touch shapes a keyboard's velocities before anything
     CHECK (heard.velocities[6] == 40);
     CHECK (heard.velocities[7] == 0);
 }
+
+TEST_CASE ("MIDI input: a keyboard that can't be opened stays on and waits; one turned off doesn't")
+{
+    te::PhysicalMidiInputDevice keyboard (engine(), { "Test Keyboard", "no such port" });
+    REQUIRE (keyboard.isEnabled());
+    CHECK (keyboard.openDevice().isNotEmpty());
+    CHECK_FALSE (keyboard.isOpen());
+    CHECK (keyboard.isEnabled());
+    CHECK (midiinput::isWaiting (keyboard));
+
+    keyboard.setEnabled (false);
+    CHECK_FALSE (midiinput::isWaiting (keyboard));
+    keyboard.setEnabled (true); // (kept with the device settings)
+}
+
+TEST_CASE ("MIDI input: a keyboard another program has is said once, and again when it's ready")
+{
+    midiinput::PortWatch watch;
+    CHECK (watch.update ({}, { "a" }).taken.isEmpty());
+
+    auto news = watch.update ({ { "a", "Keys" } }, {});
+    CHECK (news.taken == juce::StringArray { "Keys" });
+    CHECK (news.ready.isEmpty());
+
+    news = watch.update ({ { "a", "Keys" } }, {});
+    CHECK (news.taken.isEmpty()); // still waiting: no news
+
+    news = watch.update ({}, { "a" });
+    CHECK (news.taken.isEmpty());
+    CHECK (news.ready == juce::StringArray { "Keys" });
+    CHECK (watch.update ({}, { "a" }).ready.isEmpty());
+
+    // Unplugged, or turned off, while it waits: nothing became ready.
+    watch.update ({ { "b", "Pads" } }, { "a" });
+    CHECK (watch.update ({}, { "a" }).ready.isEmpty());
+}
