@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { AudioClipState, ClipLoop, ClipState } from "../bridge/protocol";
 import { MIN_CLIP_LENGTH, TRACK_HEIGHT, trackIndexAt } from "./layout";
 import { drawNotes } from "./notes";
@@ -9,6 +9,7 @@ import { SilentPhrases } from "../vocal/SilentPhrases";
 import { FRAME_SECONDS, useVocalView } from "../vocal/view";
 import { ClipAudioTools } from "./ClipAudioTools";
 import { ClipTakes } from "./ClipTakes";
+import { sameClip, visibleSlice } from "./clipView";
 import { sourceAtClipX, WarpMarkers, WarpOffers } from "./WarpMarkers";
 import { movedPoints, warpPoints, warpSpans } from "./warp";
 import { send } from "../bridge/client";
@@ -51,6 +52,8 @@ type Props = {
   /** Visible content range in pixels; only that part of the waveform is drawn. */
   viewLeft: number;
   viewWidth: number;
+  /** The language its texts are in: another one draws it again. */
+  language: string;
   /** Snaps a moved clip's start: to the grid, or to a neighbouring clip's edge when close. */
   snapMove: (clipId: string, start: number, length: number, trackIndex: number, free: boolean) => number;
   /** Snaps a trimmed edge the same way. */
@@ -92,7 +95,11 @@ type Drag = {
   stretchPress?: boolean;
 };
 
-export function Clip(props: Props) {
+/** Drawn again only when something it shows changed (sameClip): scrolling a big song or dragging one
+    clip leaves the others alone. Its handlers must not change what it draws (useSteady). */
+export const Clip = memo(ClipBody, sameClip);
+
+function ClipBody(props: Props) {
   const { clip, trackIndex, colour, pxPerSecond, selected, preview, viewLeft, viewWidth } = props;
   const label =
     clip.kind === "takes"
@@ -124,10 +131,7 @@ export function Clip(props: Props) {
   const repeats = canRepeat(clip, !!props.vocal) && !clip.loop;
   const loop = preview?.loop ?? clip.loop ?? null;
 
-  // Draw only the on-screen slice (plus a margin) of long clips: canvases have a size limit.
-  const margin = 200;
-  const visibleFrom = Math.max(0, viewLeft - margin - left);
-  const visibleTo = Math.min(width, viewLeft + viewWidth + margin - left);
+  const { from: visibleFrom, to: visibleTo } = visibleSlice(left, width, viewLeft, viewWidth);
   const canvasWidth = Math.max(0, visibleTo - visibleFrom);
 
   const warpKey = audio ? JSON.stringify(audio.warp) : "";

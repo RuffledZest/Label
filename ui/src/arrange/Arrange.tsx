@@ -40,6 +40,7 @@ import { LiveTake } from "./LiveTake";
 import { currentLanguage, t } from "../i18n/i18n";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
+import { useSteady } from "./useSteady";
 import { dropTarget, visibleTracks, type Move, type TrackRows } from "./trackOrder";
 import { nudgeDelta } from "./nudge";
 import { canRepeat } from "./repeats";
@@ -97,7 +98,10 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   useEffect(() => () => endReorder.current?.(), []);
   const zoomAnchor = useRef<{ time: number; screenX: number } | null>(null);
 
-  const grid: Grid = { bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures };
+  const grid: Grid = useMemo(
+    () => ({ bpm: project.bpm, timeSignature: project.timeSignature, tempos: project.tempos, meters: project.timeSignatures }),
+    [project.bpm, project.timeSignature, project.tempos, project.timeSignatures],
+  );
   /** Seconds of the first bars, from the song's start. */
   const firstBars = (bars: number) => secondsAt(grid, beatOfBar(grid, bars + 1));
   // The rows the arrange view shows: a collapsed folder's tracks are hidden (they still play).
@@ -170,7 +174,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     window.addEventListener("keydown", onKey, true);
   };
   // Rows: each track, then the automation lanes open under it.
-  const rows = trackRows(tracks);
+  const rows = useMemo(() => trackRows(tracks), [tracks]);
   const busNames = new Map(tracks.filter((t) => t.kind === "bus").map((t) => [t.id, t.name]));
   const contentWidth = Math.max(view.width + 1, (Math.max(project.length, project.end) + 60) * pxPerSecond);
 
@@ -600,6 +604,19 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   const fromBrowser = (e: React.DragEvent) => (e.dataTransfer.types.includes(BROWSER_DRAG) ? draggedItem() : null);
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
 
+  // The clips' handlers stay the same functions, so a clip is drawn again only when it changes.
+  const clipHandlers = useSteady({
+    snapMove,
+    snapEdge,
+    onPress: pressClip,
+    onClick: (id: string) => onSelect([id]),
+    onPreview: showPreview,
+    onCommit: commit,
+    onOpen: onOpenEditor,
+    menuItems: clipMenu,
+    onNotice,
+  });
+
   // The master's open lanes, under the tracks.
   const master = masterOwner(project);
   const masterLanes = project.master.automation.lanes.filter((lane) => lane.shown);
@@ -889,15 +906,8 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                   preview={previews[clip.id] ?? null}
                   viewLeft={view.left}
                   viewWidth={view.width}
-                  snapMove={snapMove}
-                  snapEdge={snapEdge}
-                  onPress={pressClip}
-                  onClick={(id) => onSelect([id])}
-                  onPreview={showPreview}
-                  onCommit={commit}
-                  onOpen={onOpenEditor}
-                  menuItems={clipMenu}
-                  onNotice={onNotice}
+                  language={currentLanguage()}
+                  {...clipHandlers}
                 />
               ))}
               {track.kind === "audio" && track.armed && (
