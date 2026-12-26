@@ -644,6 +644,9 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
     set (project, "version", currentVersion);
     set (project, "savedWith", juce::String (LABEL_PRODUCT_NAME) + " " + LABEL_PRODUCT_VERSION);
 
+    if (edit.editPanLaw == te::PanLawLinear)
+        set (project, "panLaw", "linear"); // since 19
+
     auto tempo = object();
     auto& tempoSequence = edit.tempoSequence;
     juce::Array<juce::var> changes;
@@ -803,6 +806,22 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
     return project;
 }
 
+/** A track panned off centre, or a pan that automation or a MIDI control moves. */
+static bool pansAnything (const juce::var& project)
+{
+    const auto movesPan = [] (const juce::var& list)
+    {
+        const auto* entries = list.getArray();
+        return entries != nullptr && std::any_of (entries->begin(), entries->end(), [] (const auto& e) { return e["target"].toString() == "pan"; });
+    };
+
+    const auto* tracks = project["tracks"].getArray();
+    return tracks != nullptr && std::any_of (tracks->begin(), tracks->end(), [&] (const auto& t)
+    {
+        return number (t, "pan", 0.0) != 0.0 || movesPan (t["automation"]["lanes"]) || movesPan (t["midiControls"]);
+    });
+}
+
 juce::Result migrate (juce::var& project)
 {
     if (project["format"].toString() != formatName)
@@ -934,6 +953,16 @@ juce::Result migrate (juce::var& project)
     if ((int) project["version"] == 17)
         set (project, "version", 18);
 
+    // v18 -> v19: panning no longer doubles the side it goes to ("panLaw"). A song that pans
+    // anything keeps the old way; in one that doesn't the two sound the same.
+    if ((int) project["version"] == 18)
+    {
+        if (pansAnything (project))
+            set (project, "panLaw", "linear");
+
+        set (project, "version", 19);
+    }
+
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
         return juce::Result::fail ("No migration from project format version " + project["version"].toString()
@@ -948,6 +977,8 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
 
     if (auto result = migrate (project); result.failed())
         return result;
+
+    edit.editPanLaw = project["panLaw"].toString() == "linear" ? te::PanLawLinear : te::PanLaw3dBSides;
 
     const auto& tempo = project["tempo"];
 
