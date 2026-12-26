@@ -70,6 +70,28 @@ namespace
                     out.push_back ({ (double) (*m)[0], (double) (*m)[1] });
         return out;
     }
+
+    /** The markers that can be: in order, inside the file, each stretch (the last one to the file's end
+        too) within the speeds a stretch can play at. */
+    std::vector<Marker> playable (const std::vector<Marker>& markers, double length)
+    {
+        const auto inRange = [] (const Marker& a, const Marker& b)
+        {
+            const auto speed = (b.source - a.source) / (b.at - a.at);
+            return b.at > a.at && speed >= minSpeed - 1.0e-9 && speed <= maxSpeed + 1.0e-9;
+        };
+        const Marker end { length, length };
+        std::vector<Marker> kept;
+        for (const auto& marker : markers)
+        {
+            const auto previous = kept.empty() ? Marker {} : kept.back();
+            if (marker.source > previous.source + minGap && marker.source < length - minGap && inRange (previous, marker))
+                kept.push_back (marker);
+        }
+        while (! kept.empty() && ! inRange (kept.back(), end))
+            kept.pop_back();
+        return kept;
+    }
 }
 
 bool isOn (const te::WaveAudioClip& clip)
@@ -97,6 +119,13 @@ double atOf (const te::WaveAudioClip& clip, double source)
     return source;
 }
 
+double sourceOf (const te::WaveAudioClip& clip, double own)
+{
+    if (auto* m = managerOf (clip))
+        return m->warpTimeToSourceTime (at (own)).inSeconds();
+    return own;
+}
+
 juce::String checkAdd (const te::WaveAudioClip& clip, double source)
 {
     if (clip.getIsReversed())
@@ -115,29 +144,49 @@ juce::String checkAdd (const te::WaveAudioClip& clip, double source)
     return {};
 }
 
+juce::String begin (te::WaveAudioClip& clip)
+{
+    if (clip.getWarpTime())
+        return {};
+
+    // Tracktion warps only clips that follow the tempo: at the own tempo that keeps the
+    // clip's speed, nothing changes.
+    if (! cliptempo::follows (clip))
+    {
+        const auto songBpm = clip.edit.tempoSequence.getBpmAt (clip.getPosition().getStart());
+        if (auto error = cliptempo::setFollows (clip, true, songBpm / cliptempo::speedOf (clip)); error.isNotEmpty())
+            return error;
+    }
+
+    managerFor (clip);
+    clip.setWarpTime (true);
+    return {};
+}
+
 std::variant<int, juce::String> add (te::WaveAudioClip& clip, double source)
 {
     if (auto error = checkAdd (clip, source); error.isNotEmpty())
         return error;
-
-    if (! clip.getWarpTime())
-    {
-        // Tracktion warps only clips that follow the tempo: at the own tempo that keeps the
-        // clip's speed, nothing changes.
-        if (! cliptempo::follows (clip))
-        {
-            const auto songBpm = clip.edit.tempoSequence.getBpmAt (clip.getPosition().getStart());
-            if (auto error = cliptempo::setFollows (clip, true, songBpm / cliptempo::speedOf (clip)); error.isNotEmpty())
-                return error;
-        }
-
-        managerFor (clip);
-        clip.setWarpTime (true);
-    }
+    if (auto error = begin (clip); error.isNotEmpty())
+        return error;
 
     auto& m = managerFor (clip);
     const auto where = m.sourceTimeToWarpTime (at (source));
     return m.insertMarker ({ at (source), where }) - 1;
+}
+
+int replace (te::WaveAudioClip& clip, const std::vector<Marker>& markers)
+{
+    const auto kept = playable (markers, fileLength (clip));
+    if (kept.empty())
+        clear (clip);
+    else if (auto* m = managerOf (clip))
+    {
+        m->removeAllMarkers();
+        for (const auto& marker : kept)
+            m->insertMarker ({ at (marker.source), at (marker.at) });
+    }
+    return (int) (markers.size() - kept.size());
 }
 
 double move (te::WaveAudioClip& clip, int index, double newAt)
@@ -208,24 +257,7 @@ int restore (te::WaveAudioClip& clip, const std::vector<Marker>& markers)
         return 0;
     }
 
-    // In order, inside the file, each stretch (the last one to the file's end too) within the
-    // speeds a stretch can play at.
-    const auto inRange = [] (const Marker& a, const Marker& b)
-    {
-        const auto speed = (b.source - a.source) / (b.at - a.at);
-        return b.at > a.at && speed >= minSpeed - 1.0e-9 && speed <= maxSpeed + 1.0e-9;
-    };
-    const Marker end { length, length };
-    std::vector<Marker> kept;
-    for (const auto& marker : markers)
-    {
-        const auto previous = kept.empty() ? Marker {} : kept.back();
-        if (marker.source > previous.source + minGap && marker.source < length - minGap && inRange (previous, marker))
-            kept.push_back (marker);
-    }
-    while (! kept.empty() && ! inRange (kept.back(), end))
-        kept.pop_back();
-
+    const auto kept = playable (markers, length);
     const auto leftOut = (int) (markers.size() - kept.size());
     if (kept.empty())
         return leftOut;

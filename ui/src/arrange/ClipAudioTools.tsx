@@ -8,6 +8,7 @@ import { Menu, type MenuItem } from "../components/Menu";
 import { clampGain, fadeGain, formatDb, MAX_GAIN, MIN_GAIN } from "./fades";
 import { formatDetected } from "./TempoOffer";
 import { TempoSteps } from "./TempoSteps";
+import { askToQuantize } from "./quantizeAudio";
 
 const CURVES: { value: FadeCurve; label: string }[] = [
   { value: "linear", label: "Linear" },
@@ -172,6 +173,7 @@ export function ClipAudioTools({ clip, width, height, pxPerSecond, onNotice, onE
     },
     ...(clip.missing ? [{ label: t("Find Missing Audio…"), onSelect: requestMissingFiles }] : []),
     { label: t("Clip Tempo…"), onSelect: () => setAskingTempo(true) },
+    { label: t("Quantize Audio…"), disabled: clip.missing || !!clip.loop || clip.reversed, onSelect: () => askToQuantize([clip.id]) },
     {
       label: t("Remove Warp Markers"),
       disabled: clip.warp.length === 0,

@@ -453,6 +453,9 @@ export type Command =
   /** Warp markers, one undo step each: add one at the file's moment `add` (seconds, where it plays
    *  now), move marker `move` to `at`, remove marker `remove`, or clear them all. */
   | { type: "clip.warp"; id: Id; add?: number; move?: number; at?: number; remove?: number; clear?: boolean }
+  /** Audio clips' hits pulled to the grid with warp markers, all by one set of moves (daw/AudioQuantize):
+   *  `step` in quarter notes (0.25: sixteenths), `strength` 0 to 1. One undo step. */
+  | ({ type: "clip.quantize"; step: number; strength: number } & ClipTargets)
   /** The hits (drum hits, note starts) in the clip's file, found in the background (the reply
    *  waits for them): offered as warp markers. */
   | { type: "clip.transients"; id: Id }
@@ -1245,6 +1248,8 @@ export type Replies = {
   "clip.setFollowTempo": { followTempo: boolean; bpm: number };
   "clip.setStretch": { speed: number; pitch: number; quality: StretchQuality; bpm: number };
   "clip.warp": { warp: WarpMarker[]; followTempo: boolean; bpm: number };
+  /** How many hits were lined up and how far the furthest went, in seconds; `changed` false: all were in place. */
+  "clip.quantize": { hits: number; furthest: number; changed: boolean };
   /** null: no steady beat found. */
   "clip.detectTempo": { bpm: number | null };
   /** Seconds in the clip's file, in order. */

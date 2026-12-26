@@ -54,6 +54,7 @@ import { ReportDialog } from "./report/ReportDialog";
 import { SongNotesDialog } from "./songnotes/SongNotesDialog";
 import { GuideDialog, type GuidePlace } from "./help/GuideDialog";
 import { VersionsDialog } from "./history/VersionsDialog";
+import { QuantizeAudioDialog } from "./arrange/QuantizeAudioDialog";
 import { HarmonyDialog } from "./vocal/HarmonyDialog";
 import { songVoices } from "./vocal/voices";
 import { trackActions } from "./arrange/trackActions";
@@ -475,6 +476,7 @@ export function App() {
         />
       )}
       <HarmonyDialog project={project} onNotice={setNotice} />
+      <QuantizeAudioDialog project={project} onNotice={setNotice} />
       {songNotesOpen && <SongNotesDialog notes={project.notes} onClose={() => setSongNotesOpen(false)} onError={setNotice} />}
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
 

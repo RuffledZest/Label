@@ -86,6 +86,7 @@ const map = [
   [/engine\/daw\/ClipTempo/, ["follow-tempo-test", "stretch-test", "fades-test", "tempo-test"]],
   [/engine\/daw\/ClipStretch/, ["stretch-test", "follow-tempo-test", "fades-test"]],
   [/engine\/daw\/(WarpMarkers|Transients)|ui\/src\/arrange\/(WarpMarkers|warp)|patches\/tracktion_engine\/000[67]/, ["warp-test", "stretch-test", "follow-tempo-test", "fades-test"]],
+  [/engine\/daw\/AudioQuantize|ui\/src\/arrange\/(quantizeAudio|QuantizeAudioDialog)/, ["audio-quantize-test", "warp-test"]],
   [/engine\/daw\/TempoDetection|ui\/src\/arrange\/TempoOffer|ui\/src\/settings\/EditingSettings/, ["tempo-detect-test", "follow-tempo-test"]],
   [/engine\/daw\/(AudioPitch|PitchEdits|PitchRender)|ui\/src\/pitch\//, ["audio-pitch-test"]],
   [/ui\/src\/arrange\/(Range|Arrange|TrackHeader|layout|zoom|time)/, ["range-test", "selection-test", "ux-test"]],

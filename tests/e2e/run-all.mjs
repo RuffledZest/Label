@@ -113,6 +113,7 @@ const shared = [
   "follow-tempo-test.mjs",
   "stretch-test.mjs",
   "warp-test.mjs",
+  "audio-quantize-test.mjs",
   "audio-pitch-test.mjs",
   "tempo-detect-test.mjs",
   "empty-track-test.mjs",

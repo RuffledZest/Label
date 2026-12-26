@@ -104,6 +104,25 @@ of each note): each shows as a faint line with a faint handle on the bottom edge
 make that hit a warp marker, exactly where it starts. The first time a file is looked at, the hits
 take a moment to appear.
 
+## Quantize a recording
+
+**Quantize Audio…** in an audio clip's menu puts a loose performance in time. Label finds the hits
+(drum hits, the start of each note) and pulls each one to the nearest line of the grid you choose,
+with a warp marker. The audio between two hits plays a little faster or slower to fit, at the same
+pitch; nothing is cut.
+
+- **Grid:** the note value to line up with. Choose the smallest one that is really played: on a grid
+  that is too fine, a late hit goes to the wrong line.
+- **Strength:** how far of the way each hit goes. Below 100% the playing keeps some of its feel.
+- **Drums recorded with several microphones:** select all their clips, right-click one and choose
+  Quantize Audio… there. All of them move by the same amounts, so the microphones stay in step.
+- When two hits are nearest the same line, the closer one goes to it and the other keeps its distance.
+- To adjust a hit afterwards, drag its marker. Ctrl+Z undoes the whole step.
+
+It works on sharp starts (drums, guitar, bass, piano). Clips that repeat, reversed clips and take
+folders can't be quantized until that is undone. Like any warp marker, it makes the clip follow the
+song's tempo.
+
 ## Correct the pitch of a recording
 
 Choose **Edit Pitch…** in an audio clip's menu to see what was sung or played in it: Label finds

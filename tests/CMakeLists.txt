@@ -70,6 +70,7 @@ target_sources(LabelTests PRIVATE
     unit/MidiControlTests.cpp
     unit/ChannelTests.cpp
     unit/ClipEditsTests.cpp
+    unit/AudioQuantizeTests.cpp
     unit/ClipJoinTests.cpp
     unit/MissingFilesTests.cpp
     unit/ClipLoopTests.cpp

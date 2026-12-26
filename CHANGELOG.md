@@ -84,6 +84,9 @@
   with Label's own sounds, to play, look into and change.
 - Fixed: in a song in 6/8 (or any time signature that doesn't count quarter notes), audio that
   follows the tempo played at the wrong speed.
+- **Quantize recordings**: Quantize Audio… in an audio clip's menu finds the hits and pulls them to the
+  grid, as much of the way as you choose, without cutting anything. With several clips selected they
+  all move together, so the microphones on a drum kit stay in step.
 - **Join clips** (Ctrl+J): MIDI and vocal clips on a track become one, and so do audio pieces that
   were split. A held note the split had cut in two is whole again.
 - **An icon and a new start screen**: an empty song offers its first track in one click (Vocal, an

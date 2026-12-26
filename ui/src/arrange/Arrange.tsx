@@ -43,6 +43,7 @@ import { TrackHeader } from "./TrackHeader";
 import { dropTarget, visibleTracks, type Move, type TrackRows } from "./trackOrder";
 import { nudgeDelta } from "./nudge";
 import { canRepeat } from "./repeats";
+import { askToQuantize } from "./quantizeAudio";
 import { fitZoom, onZoomRequest, ZOOM_STEP, type ZoomRequest } from "./zoom";
 import "./arrange.css";
 
@@ -453,6 +454,8 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
       { label: t("Split at Playhead"), shortcut: keyOf("split"), disabled: !under, onSelect: () => void actions.split() },
       // Several clips of one track; the engine says why when they can't be one.
       ...(!alone ? [{ label: t("Join Clips"), shortcut: keyOf("joinClips"), disabled: new Set(ids.map((i) => located.get(i)?.trackIndex)).size > 1, onSelect: () => void actions.joinClips() }] : []),
+      // Together: one set of moves for all of them (a drum kit's microphones).
+      ...(!alone && ids.every((i) => located.get(i)?.clip.kind === "audio") ? [{ label: t("Quantize Audio…"), onSelect: () => askToQuantize(ids) }] : []),
       { label: ids.every((i) => located.get(i)?.clip.muted) ? t("Unmute") : t("Mute"), shortcut: keyOf("muteClips"), disabled: ids.some((i) => located.get(i)?.clip.kind === "takes"), onSelect: actions.muteClips },
       { label: t("Delete"), shortcut: keyOf("deleteClip"), onSelect: actions.deleteClip },
       ...(alone && own.tools.length ? [{ separator: true as const }, ...own.tools] : []),
