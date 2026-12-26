@@ -62,12 +62,15 @@ namespace
         return file;
     }
 
-    /** Waits until nothing reads this file any more. Tracktion keeps one it played open for a few
-        seconds, and Windows can't delete or move it until then (a Release build gets there first). */
+    /** Waits until this file can be deleted, and leaves it as it was. Tracktion keeps one it played
+        mapped into memory for a few seconds, and until then Windows 10 (and Server 2022) lets it be
+        renamed but not deleted. Windows 11 deletes it at once. */
     bool letGo (const juce::File& file)
     {
-        const auto moved = file.getSiblingFile ("moved " + file.getFileName());
-        return waitFor ([&] { return (moved.existsAsFile() || file.moveFileTo (moved)) && moved.moveFileTo (file); }, 15000);
+        const auto copy = file.getSiblingFile ("copy of " + file.getFileName());
+        return file.copyFileTo (copy)
+            && waitFor ([&] { return file.deleteFile(); }, 15000)
+            && copy.moveFileTo (file);
     }
 
     /** The largest difference between two renders over the longer one (the shorter counts as
@@ -267,8 +270,7 @@ TEST_CASE ("freeze: saved with the song, kept through Save As; unused freeze fil
     // Without its file the song opens with the track live, and says so.
     reopened.reset();
     const auto played = freeze::folderIn (bundle).getChildFile (second.getFileName());
-    REQUIRE (letGo (played));
-    REQUIRE (played.deleteFile());
+    REQUIRE (waitFor ([&] { return played.deleteFile(); }, 15000)); // see letGo
     warnings.clear();
     auto withoutFile = Project::open (engine(), bundle, error, warnings);
     REQUIRE (withoutFile != nullptr);
