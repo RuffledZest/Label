@@ -27,7 +27,10 @@ export const labelVocalDir = path.join(buildDir, "engine", "LabelVocal_artefacts
 export const unitTestsFor = (app) => {
   const beside = path.join(path.dirname(app), "..", "..", "..", "tests", "LabelTests_artefacts", path.basename(path.dirname(app)), executable("LabelTests"));
   const built = ["Debug", "Release", ""].map((c) => path.join(buildDir, "tests", "LabelTests_artefacts", c, executable("LabelTests")));
-  return [beside, ...built].find((p) => fs.existsSync(p)) ?? beside;
+  // The newest: the one beside a Release app can be weeks older than the Debug one just built, and
+  // not know what the tests ask of it.
+  const time = (p) => fs.statSync(p, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  return [beside, ...built].sort((a, b) => time(b) - time(a)).find((p) => time(p) > 0) ?? beside;
 };
 
 /** Label's data folder (engine/daw/AppFolders.h). */

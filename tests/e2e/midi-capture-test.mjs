@@ -114,8 +114,9 @@ const rec = await app.send({ type: "transport.record" });
 check("recording starts (the selected track, nothing armed)", rec.ok && rec.recording, JSON.stringify(rec));
 await sleep(500);
 await app.send({ type: "transport.record" });
-await sleep(800);
-const afterRecording = await app.send({ type: "midi.capture" });
+// A take takes a moment to finish, longer on a busy PC: until then Label answers that it's recording.
+let afterRecording;
+await waitFor(async () => !/recording/i.test((afterRecording = await app.send({ type: "midi.capture" })).error ?? ""), 15000);
 check("after a recording, what was played before it isn't captured", !afterRecording.ok && afterRecording.code === "nothingPlayed", JSON.stringify(afterRecording));
 
 // ---- No track to capture into ------------------------------------------------------------------

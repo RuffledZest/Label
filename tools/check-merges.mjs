@@ -9,6 +9,10 @@
 //   --base <ref>     what they merge into (default origin/main, fetched first)
 //   --drafts         include draft PRs
 //
+// It also names a branch that shares more than one point with the base (built on two other branches
+// that were merged since): git merges it here, but GitHub, which starts from one of them, calls it a
+// conflict. Merging the base into the branch settles it.
+//
 // Nothing is checked out or written to the working tree: git merge-tree merges in memory.
 // Exit code: 0 all clean, 1 a conflict, 2 an error.
 import { spawnSync } from "node:child_process";
@@ -91,6 +95,11 @@ console.log("");
 
 const alone = new Map();
 for (const item of items) {
+  const shared = git("merge-base", "--all", base, item.commit).split("\n").filter(Boolean);
+  if (shared.length > 1) {
+    ++conflicts;
+    console.log(`GITHUB    ${item.name}\n          has ${shared.length} merge bases with ${baseRef}: GitHub may call it a conflict. Merge ${baseRef} into it.`);
+  }
   const result = merge(base, item.commit);
   alone.set(item, result);
   report(`${item.name} with ${baseRef}`, result);
@@ -121,5 +130,5 @@ if (conflicts === 0) {
   process.exit(0);
 }
 
-console.log(`\n${conflicts} conflict${conflicts > 1 ? "s" : ""}: merge one of each pair, then merge ${baseRef} into the other before calling it ready.`);
+console.log(`\n${conflicts} problem${conflicts > 1 ? "s" : ""}: for two that conflict, merge one, then merge ${baseRef} into the other before calling it ready.`);
 process.exit(1);
