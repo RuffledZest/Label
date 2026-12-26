@@ -49,7 +49,7 @@ try {
 
   await app.send({ type: "track.setMute", id: loud.id, on: false });
   check("the runaway sound is turned off, and Label says so", await until((b) => b?.includes("dangerously loud")), String(await banner()));
-  check("it names the loudest track", !!(await banner())?.includes("Runaway"), String(await banner()));
+  check("it names the loudest track", await until((b) => !!b?.includes("Runaway"), 1500), String(await banner()));
   await shot(app, "sound-off");
 
   await app.evaluate(`document.querySelector(".sound-off button").click(); true`);

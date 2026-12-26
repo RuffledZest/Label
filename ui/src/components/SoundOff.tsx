@@ -14,6 +14,16 @@ export function SoundOff({ tracks }: { tracks: TrackState[] }) {
 
   useEffect(() => on("audio.guard", (e) => setOff(e.off ? { track: loudestTrack(now.current, transport.get().levels) } : null)), []);
 
+  // The word that the sound is off can come before the meters' numbers for it: look again as they arrive.
+  const unnamed = off !== null && off.track === null;
+  useEffect(() => {
+    if (!unnamed) return;
+    return transport.subscribe(() => {
+      const track = loudestTrack(now.current, transport.get().levels);
+      if (track) setOff((was) => was && { track });
+    });
+  }, [unnamed]);
+
   if (!off) return null;
 
   return (
