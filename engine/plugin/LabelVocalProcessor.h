@@ -72,7 +72,7 @@ public:
 
         Version 2 (UTF-8 JSON):
             { "format": "Label Vocal", "version": 2, "voice": folder, "language": "ja" | "en",
-              "notes": [...], "curves": {...}, "expression": n }
+              "speaker": the voice's colour (absent: its first), "notes": [...], "curves": {...}, "expression": n }
         with notes, curves and expression as a vocal clip in project.json (vocal::writeJson).
         Properties it doesn't know (from a newer Label Vocal) are kept and written back.
 
@@ -86,13 +86,14 @@ public:
     //==============================================================================
     // Message thread.
 
-    /** What the user edits, and what an undo step brings back: the voice, the language and the
-        notes and curves (not the tempo, which is the host's). */
+    /** What the user edits, and what an undo step brings back: the voice and its colour, the
+        language and the notes and curves (not the tempo, which is the host's). */
     struct Part
     {
         juce::File voice;
         juce::String language { "ja" };
         vocal::Score score;
+        juce::String speaker;   // the colour a DiffSinger voice with several sings in (empty: the first)
 
         bool operator== (const Part&) const = default;
     };
@@ -189,6 +190,7 @@ private:
         juce::Point<int> window;    // the editor's size, if the user resized it
         juce::var kept;     // the object read, with properties a newer version wrote
         int version = stateVersion;
+        juce::String speaker;       // Part::speaker
     };
 
     /** The tempo the current notes were placed with, as the audio thread reads it: immutable,

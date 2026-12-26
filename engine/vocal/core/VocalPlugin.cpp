@@ -8,6 +8,7 @@ const char* VocalPlugin::xmlTypeName = "labelVocal";
 namespace
 {
     const juce::Identifier voiceProperty ("voice");
+    const juce::Identifier speakerProperty ("speaker");
     const juce::Identifier expressionProperty ("expression");
     const juce::Identifier languageProperty ("language");
 }
@@ -87,6 +88,19 @@ juce::String VocalPlugin::getVoicePath() const
 void VocalPlugin::setVoicePath (const juce::String& path, juce::UndoManager* um)
 {
     state.setProperty (voiceProperty, path, um);
+}
+
+juce::String VocalPlugin::getSpeaker() const
+{
+    return state.getProperty (speakerProperty).toString();
+}
+
+void VocalPlugin::setSpeaker (const juce::String& speaker, juce::UndoManager* um)
+{
+    if (speaker.isEmpty())
+        state.removeProperty (speakerProperty, um);
+    else
+        state.setProperty (speakerProperty, speaker, um);
 }
 
 juce::String VocalPlugin::getLanguage() const

@@ -420,6 +420,52 @@ Config readConfig (const std::string& yamlText)
     }
 }
 
+namespace
+{
+    std::string fileOf (const std::string& speaker)
+    {
+        const auto slash = speaker.find_last_of ("/\\");
+        return slash == std::string::npos ? speaker : speaker.substr (slash + 1);
+    }
+}
+
+size_t speakerNamed (const ModelFolder& folder, const std::string& name)
+{
+    for (size_t i = 0; i < folder.speakers.size(); ++i)
+        if (folder.speakers[i].name == name)
+            return i;
+
+    for (size_t i = 0; i < folder.speakers.size(); ++i)
+        if (! name.empty() && fileOf (folder.speakers[i].name) == fileOf (name))
+            return i;
+
+    return 0;
+}
+
+std::vector<Colour> coloursOf (const Voice& voice)
+{
+    std::vector<Colour> colours;
+
+    if (voice.acoustic.speakers.size() < 2)
+        return colours;
+
+    for (const auto& speaker : voice.acoustic.speakers)
+    {
+        Colour colour { speaker.name, fileOf (speaker.name) };
+
+        for (const auto& bank : voice.subbanks)
+            if (! bank.color.empty() && (bank.suffix == speaker.name || bank.suffix == fileOf (speaker.name)))
+            {
+                colour.name = bank.color;
+                break;
+            }
+
+        colours.push_back (std::move (colour));
+    }
+
+    return colours;
+}
+
 bool isDiffSingerVoice (const juce::File& folder)
 {
     if (! folder.isDirectory())

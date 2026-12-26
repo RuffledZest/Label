@@ -47,6 +47,7 @@ struct DiffSingerSettings
     juce::File voice;
     juce::String language = "ja";
     juce::File vocoders;            // the user's vocoders folder (a voice may bundle its own)
+    juce::String speaker;           // the voice colour, for a voice with several (empty: the first)
 };
 
 /** Diffusion steps (acoustic, pitch and variance models) for each quality. */
@@ -60,10 +61,10 @@ std::shared_ptr<const PhraseSinger> singDiffSinger (VocalEngine&, DiffSingerSett
 /** Who sings a voice folder's notes, the way a vocal track and the Label Vocal plugin both do it:
     a DiffSinger voice through the voice helper (lyrics as they are: it has a dictionary per
     language), a UTAU voicebank with its recordings (English lyrics in `notes` are turned into the
-    sounds that sing them first: an English bank's own, a Japanese bank's nearest). Null, and why
-    in `error`, if the voice can't sing. */
+    sounds that sing them first: an English bank's own, a Japanese bank's nearest). `speaker` is a
+    DiffSinger voice's colour. Null, and why in `error`, if the voice can't sing. */
 std::shared_ptr<const PhraseSinger> singerFor (VocalEngine&, const juce::File& folder, const juce::String& language,
-                                               std::vector<VocalNote>& notes, juce::String& error);
+                                               std::vector<VocalNote>& notes, juce::String& error, const juce::String& speaker = {});
 
 /** One note on its own, for an audition: at `pitch` for `seconds`, starting half a second in (room
     for its consonant before it). */

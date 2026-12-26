@@ -45,7 +45,8 @@
          "plugin": an index into the master's "plugins"; no mode: the master's lanes are drawn).
          Optional since 7: a vocal note's "sounds" and "soundsFor" (sound edits, vocal::writeSoundEdits),
          and a vocal MIDI clip's "voice": the voice folder that clip sings with instead of its
-         track's (kept as written, like the track's "voice").
+         track's (kept as written, like the track's "voice"). Beside either "voice", "speaker": the
+         colour a DiffSinger voice with several sings in (absent = its first).
       8  The tempo map: "tempo": { "changes": [{ beat, bpm }, ...], timeSignature }, the first
          change at beat 0 (the song's starting tempo), then jumps to a new tempo at later beats.
          It replaces "tempo": { "bpm" } (migrated to a one-entry list). The bump keeps older

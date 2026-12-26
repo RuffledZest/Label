@@ -254,6 +254,10 @@ export type Command =
   /** A vocal clip's own voice (a duet on one track): the folder at path, or (without path) one the
       user picks; trackVoice: back to the track's voice. */
   | { type: "clip.setVoice"; id: Id; path?: string; zip?: boolean; trackVoice?: boolean }
+  /** The colour a DiffSinger voice with several sings in (DiffSingerVoice.colours): the track's, or one
+      clip's (which then has a voice of its own, the same one). */
+  | { type: "vocal.setSpeaker"; trackId: Id; speaker: string }
+  | { type: "clip.setSpeaker"; id: Id; speaker: string }
   /** The folder DiffSinger voices find their vocoders in: path, or (without) one the user picks. */
   | { type: "vocal.setVocodersFolder"; path?: string }
   | { type: "vocal.vocodersFolder" }
@@ -1048,7 +1052,13 @@ export type DiffSingerVoice = {
   vocoder: { name: string; path?: string; error: string | null } | null;
   /** The Vocal Editor lanes this voice reacts to (others are hidden). Null if it didn't load. */
   lanes: CurveName[] | null;
+  /** The colours it can sing in, its first one first (absent or empty: only one), and the one it does. */
+  colours?: VoiceColour[];
+  colour?: string | null;
 };
+
+/** One of a DiffSinger voice's colours ("Soft", "Power"). */
+export type VoiceColour = { speaker: string; name: string };
 
 export type VocalState = {
   /** The chosen voice (null until one is chosen). error: why it couldn't be loaded. */

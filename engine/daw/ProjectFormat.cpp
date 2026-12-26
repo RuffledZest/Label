@@ -215,6 +215,8 @@ namespace
         // A vocal clip's own voice (absent: the track's), kept as written like the track's.
         if (const auto voice = vocals::voicePathOf (clip); voice.isNotEmpty())
             set (c, "voice", voice);
+        if (const auto speaker = vocals::speakerOf (clip); speaker.isNotEmpty())
+            set (c, "speaker", speaker);
 
         return c;
     }
@@ -535,6 +537,8 @@ namespace
         if (auto* vocal = vocals::pluginOf (track))
         {
             set (t, "voice", vocal->getVoicePath().isEmpty() ? juce::var() : juce::var (vocal->getVoicePath()));
+            if (vocal->getSpeaker().isNotEmpty())
+                set (t, "speaker", vocal->getSpeaker());
             set (t, "expression", vocal->getExpressionStrength());
             set (t, "language", vocal->getLanguage());
         }
@@ -1194,6 +1198,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         // which saving would then write over the real one.
                         const auto path = t["voice"].toString();
                         vocal->setVoicePath (path, nullptr);
+                        vocal->setSpeaker (t["speaker"].toString(), nullptr);
 
                         if (! vocal->getVoiceFolder().isDirectory())
                             warnings.addIfNotAlreadyThere ("The voicebank for " + t["name"].toString() + " isn't at " + path
@@ -1356,6 +1361,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                             {
                                 const auto path = c["voice"].toString();
                                 vocals::setVoicePath (*clip, path, nullptr);
+                                vocals::setSpeaker (*clip, c["speaker"].toString(), nullptr);
 
                                 if (! vocals::folderOfVoicePath (path).isDirectory())
                                     warnings.addIfNotAlreadyThere ("The voice for clip " + c["name"].toString() + " on " + t["name"].toString()

@@ -28,6 +28,8 @@ UTF-8 JSON:
 - `voice`: the voice's folder (UTAU voicebank or DiffSinger voice). Label never ships or downloads
   voices; a project opened on a machine without that folder says so and stays silent.
 - `language`: `"ja"` or `"en"`.
+- `speaker`: the colour a DiffSinger voice with several sings in (its speaker's name). Absent: the
+  voice's first. Optional since version 2; older versions keep it and sing in the first.
 - `notes`, `curves`, `expression`: exactly as a vocal clip in project.json (`vocal::writeJson`,
   engine/vocal/core/VocalScore.h). Beats from the song's start, so the part follows the host's
   tempo. A note's `vibratoDepth`, `vibratoRate`, `vibratoDelay` and `glide` are absent when

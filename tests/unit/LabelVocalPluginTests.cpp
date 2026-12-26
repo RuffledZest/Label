@@ -424,6 +424,19 @@ TEST_CASE ("Label Vocal: a newer version's state keeps what this one doesn't kno
     CHECK ((int) saved (*b.plugin)["future"] == 42);
 }
 
+TEST_CASE ("Label Vocal: the voice's colour is part of its state")
+{
+    Bouncer b;
+    if (b.plugin == nullptr)
+        return;
+
+    CHECK_FALSE (saved (*b.plugin).hasProperty ("speaker")); // none chosen
+    restore (*b.plugin, stateWith (sharedTestVoicebank(), juce::String::fromUTF8 (testNotes), 2, R"(, "speaker": "embeds/power")"));
+    CHECK (saved (*b.plugin)["speaker"].toString() == "embeds/power");
+    restore (*b.plugin, stateWith (sharedTestVoicebank())); // and back to the first
+    CHECK_FALSE (saved (*b.plugin).hasProperty ("speaker"));
+}
+
 TEST_CASE ("Label Vocal: saved and reopened, it renders exactly the same")
 {
     juce::MemoryBlock hosted;

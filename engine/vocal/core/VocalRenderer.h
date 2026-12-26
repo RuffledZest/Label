@@ -12,6 +12,11 @@
 namespace label::vocal
 {
 
+/** A voice's colours for the UI: { speaker, name } each, its first one first, and which it sings in when
+    `speaker` was chosen (one it doesn't have is its first). None and void for a voice with one or none. */
+struct ColourList { juce::Array<juce::var> list; juce::var sung; };
+ColourList describeColours (const diffsinger::Voice*, const juce::String& speaker);
+
 /** What all vocal tracks share: the render threads, the voice analysis cache and the
     loaded voicebanks. One per app, held through juce::SharedResourcePointer. */
 class VocalEngine
@@ -49,6 +54,10 @@ public:
         happens in the voice helper when a track first sings (M6 step 5). */
     std::shared_ptr<const diffsinger::Voice> getDiffSingerVoice (const juce::File& folder, const juce::String& language,
                                                                  juce::String& error);
+
+    /** The colour asked for as a song keeps it (empty for the voice's first), in `speaker`. Returns why
+        not, if the voice in this folder doesn't have it. */
+    juce::String chooseColour (const juce::File& folder, const juce::String& language, const juce::String& asked, juce::String& speaker);
 
     /** The voice helper that runs DiffSinger's models (M6 step 2). It starts only when a request
         needs it, so a song without DiffSinger voices never starts it. Worker threads only. */

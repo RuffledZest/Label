@@ -58,6 +58,13 @@ void setCurve (te::MidiClip&, vocal::Param, BeatCurve, juce::UndoManager*);
 juce::String voicePathOf (const te::MidiClip&);
 void setVoicePath (te::MidiClip&, const juce::String&, juce::UndoManager*);
 
+/** The colour a clip's own voice sings in (VocalPlugin::getSpeaker). Goes when the clip's own voice does. */
+juce::String speakerOf (const te::MidiClip&);
+void setSpeaker (te::MidiClip&, const juce::String&, juce::UndoManager*);
+
+/** The colour a clip sings in: with a voice of its own, that voice's; else its track's. */
+juce::String sungSpeakerOf (const te::MidiClip&, const VocalPlugin&);
+
 /** The voice a clip sings with, as written: its own, else its track's (empty: none chosen). */
 juce::String sungVoicePathOf (const te::MidiClip&, const VocalPlugin&);
 

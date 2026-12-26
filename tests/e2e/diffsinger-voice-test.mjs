@@ -6,7 +6,7 @@
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, shot, sleep } from "./cdp.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const work = path.join(here, ".work", "diffsinger");
@@ -77,6 +77,44 @@ try {
   check("the header then shows the kind, ready to sing", kind === "DiffSinger", String(kind));
   check("with nothing to report (no notes yet)", (await text(".track-voice-status")) === null);
   check("and the vocoders button is gone", (await app.evaluate(`document.querySelectorAll(${JSON.stringify(".track-voice .track-voice-choose")}).length`)) === 0);
+
+  // ---- A voice with several colours -----------------------------------------------------------------
+  check("a voice with one colour offers none", JSON.stringify(v?.colours) === "[]" && v?.colour === null, JSON.stringify([v?.colours, v?.colour]));
+  const two = path.join(work, "Voices", "Two Colours");
+  fs.cpSync(voice, two, { recursive: true });
+  write(path.join(two, "character.yaml"), "name: Two Colours\nsinger_type: diffsinger\nsubbanks:\n  - {color: Soft, suffix: soft}\n  - {color: Power, suffix: power}\n");
+  fs.appendFileSync(path.join(two, "dsconfig.yaml"), "speakers: [soft, power]\n");
+  for (const name of ["soft", "power"]) write(path.join(two, `${name}.emb`), Buffer.alloc(1024));
+  await app.send({ type: "vocal.setVoice", trackId, path: two });
+  v = await waitFor(row, (x) => x?.name === "Two Colours");
+  check("a voice with two sings in its first", v?.colour === "soft" && v.colours.map((c) => c.name).join() === "Soft,Power", JSON.stringify(v?.colours));
+
+  const press = async (sel, words) => {
+    const box = await app.evaluate(`JSON.stringify([...document.querySelectorAll(${JSON.stringify(sel)})].find((b) => b.textContent.includes(${JSON.stringify(words)}))?.getBoundingClientRect() ?? null)`).then(JSON.parse);
+    if (!box) return false;
+    for (const type of ["mousePressed", "mouseReleased"]) await app.call("Input.dispatchMouseEvent", { type, x: box.x + box.width / 2, y: box.y + box.height / 2, button: "left", clickCount: 1 });
+    return true;
+  };
+  await waitFor(() => text(".track-voice-name"), (t) => t === "Two Colours (Soft)");
+  await press(".track-voice-name", "Two Colours");
+  await waitFor(() => text(".menu-list"), (t) => (t ?? "").includes("Colour: Power"));
+  await shot(app, "voice-colours");
+  check("the voice's menu lists its colours", await press(".menu-list .menu-item", "Colour: Power"));
+  v = await waitFor(row, (x) => x?.colour === "power");
+  check("picking one changes the track's", v?.colour === "power", String(v?.colour));
+  const shown = await waitFor(() => text(".track-voice-name"), (t) => t === "Two Colours (Power)");
+  check("and the header says which", shown === "Two Colours (Power)", String(shown));
+
+  const { id: clipId } = await app.send({ type: "clip.addMidi", trackId, start: 0, length: 2 });
+  const clip = async () => (await state()).tracks.find((t) => t.id === trackId)?.clips.find((k) => k.id === clipId);
+  const perClip = await app.send({ type: "clip.setSpeaker", id: clipId, speaker: "soft" });
+  check("a clip can sing in another", perClip.ok && (await clip())?.voice?.colour === "soft" && (await row())?.colour === "power", JSON.stringify([perClip, (await clip())?.voice?.colour]));
+  await app.send({ type: "edit.undo" });
+  check("and undo gives it the track's again", (await clip())?.voice === undefined);
+  const unknown = await app.send({ type: "vocal.setSpeaker", trackId, speaker: "loud" });
+  check("a colour it doesn't have is refused", !unknown.ok && (await row())?.colour === "power", unknown.error ?? "");
+  await app.send({ type: "vocal.setVoice", trackId, path: voice });
+  await waitFor(row, (x) => x?.name === "Test DiffSinger");
 
   // A folder of the wrong kind is refused with a reason, and the track keeps its voice.
   const wrong = await app.send({ type: "vocal.setVoice", trackId, path: vocoders });

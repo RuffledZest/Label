@@ -53,7 +53,7 @@ namespace ids
     LABEL_VOICEHOST_ID (load)             // voice (folder), language -> name; the voice stays loaded
     LABEL_VOICEHOST_ID (unload)           // voice, language: frees it
     LABEL_VOICEHOST_ID (loaded)           // reply: a "voice" child per loaded voice (tests)
-    LABEL_VOICEHOST_ID (sing)             // voice, language, vocoders, acousticSteps, pitchSteps, depth; "note" and "curve"
+    LABEL_VOICEHOST_ID (sing)             // voice, language, speaker, vocoders, acousticSteps, pitchSteps, depth; "note" and "curve"
                                           // children -> audio, sampleRate, start, frameSeconds, pitch, basePitch,
                                           // "phone" and "unrecognised" children, seconds* (time per model)
     LABEL_VOICEHOST_ID (run)              // model (file), a "tensor" child per input -> a "tensor" child per output
@@ -67,6 +67,7 @@ namespace ids
     LABEL_VOICEHOST_ID (data)
     LABEL_VOICEHOST_ID (voice)
     LABEL_VOICEHOST_ID (language)
+    LABEL_VOICEHOST_ID (speaker)          // the voice colour, for a voice with several; absent: the first
     LABEL_VOICEHOST_ID (name)
     LABEL_VOICEHOST_ID (model)
     LABEL_VOICEHOST_ID (tensor)           // name, dtype ("float", "int64", "bool"), shape ("1,3"), data (raw, little-endian)

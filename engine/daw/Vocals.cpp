@@ -18,7 +18,7 @@ namespace
                            vibratoDelayProperty ("vibratoDelay"), glideProperty ("glide");
     const juce::Identifier soundsProperty ("sounds"), soundsForProperty ("soundsFor");
     // A clip's own voice. Not "voice": the name is Label's own, so it can't meet a Tracktion property.
-    const juce::Identifier clipVoiceProperty ("labelVoice");
+    const juce::Identifier clipVoiceProperty ("labelVoice"), clipSpeakerProperty ("labelSpeaker");
 
     float optional (const juce::ValueTree& state, const juce::Identifier& id)
     {
@@ -218,9 +218,30 @@ juce::String voicePathOf (const te::MidiClip& clip)
 void setVoicePath (te::MidiClip& clip, const juce::String& path, juce::UndoManager* um)
 {
     if (path.isEmpty())
+    {
         clip.state.removeProperty (clipVoiceProperty, um);
+        clip.state.removeProperty (clipSpeakerProperty, um);
+    }
     else if (voicePathOf (clip) != path)
         clip.state.setProperty (clipVoiceProperty, path, um);
+}
+
+juce::String speakerOf (const te::MidiClip& clip)
+{
+    return clip.state.getProperty (clipSpeakerProperty).toString();
+}
+
+void setSpeaker (te::MidiClip& clip, const juce::String& speaker, juce::UndoManager* um)
+{
+    if (speaker.isEmpty())
+        clip.state.removeProperty (clipSpeakerProperty, um);
+    else
+        clip.state.setProperty (clipSpeakerProperty, speaker, um);
+}
+
+juce::String sungSpeakerOf (const te::MidiClip& clip, const VocalPlugin& plugin)
+{
+    return voicePathOf (clip).isNotEmpty() ? speakerOf (clip) : plugin.getSpeaker();
 }
 
 juce::String sungVoicePathOf (const te::MidiClip& clip, const VocalPlugin& plugin)
@@ -371,7 +392,7 @@ namespace
         helper (its lyrics as they are: it has a dictionary per language), a UTAU voicebank with its
         recordings (English lyrics converted to its Japanese sounds first). Null and the reason in
         `error` if the voice can't sing. */
-    vocal::TrackRenderer::Part singerFor (const juce::String& path, const juce::String& language,
+    vocal::TrackRenderer::Part singerFor (const juce::String& path, const juce::String& speaker, const juce::String& language,
                                           std::vector<vocal::VocalNote> notes, juce::String& error)
     {
         vocal::TrackRenderer::Part part;
@@ -389,7 +410,7 @@ namespace
 
         // English lyrics on a UTAU bank become the sounds that sing them here, so the renderer
         // and its cache only ever see what is actually sung.
-        part.singer = vocal::singerFor (*engine, folder, language, notes, error);
+        part.singer = vocal::singerFor (*engine, folder, language, notes, error, speaker);
         part.notes = std::move (notes);
 
         // DiffSinger: drafts while editing, full quality while exporting (VocalEngine::getRenderQuality).
@@ -417,7 +438,9 @@ juce::String updateRenderer (te::AudioTrack& track, std::map<juce::String, juce:
         clipEnds.emplace_back (count += midi->getSequence().getNotes().size(), midi);
 
     // The track's voice always, so its error shows on the track even when every clip has its own.
-    std::map<juce::String, std::vector<vocal::VocalNote>> byVoice { { trackVoice, {} } };
+    std::map<std::pair<juce::String, juce::String>, std::vector<vocal::VocalNote>> byVoice; // by path and colour
+    const auto trackSpeaker = plugin->getSpeaker();
+    byVoice[{ trackVoice, trackSpeaker }] = {};
     std::map<juce::String, juce::String> clipNames; // a clip's own voice -> a clip that uses it
     auto clipEnd = clipEnds.begin();
 
@@ -427,20 +450,22 @@ juce::String updateRenderer (te::AudioTrack& track, std::map<juce::String, juce:
             ++clipEnd;
 
         auto path = clipEnd != clipEnds.end() ? sungVoicePathOf (*clipEnd->second, *plugin) : trackVoice;
+        auto speaker = clipEnd != clipEnds.end() ? sungSpeakerOf (*clipEnd->second, *plugin) : trackSpeaker;
 
         if (path != trackVoice && clipNames.count (path) == 0)
             clipNames[path] = clipEnd->second->getName();
 
-        byVoice[path].push_back (std::move (note));
+        byVoice[{ path, speaker }].push_back (std::move (note));
     }
 
     std::vector<vocal::TrackRenderer::Part> parts;
     juce::String trackError, clipError;
 
-    for (auto& [path, notes] : byVoice)
+    for (auto& [voice, notes] : byVoice)
     {
+        const auto& [path, speaker] = voice;
         juce::String error;
-        parts.push_back (singerFor (path, plugin->getLanguage(), std::move (notes), error));
+        parts.push_back (singerFor (path, speaker, plugin->getLanguage(), std::move (notes), error));
 
         if (error.isEmpty())
             continue;

@@ -17,6 +17,7 @@ import { useMidiControl } from "../mixer/midiControl";
 import { TrackVoiceButton } from "../vocal/TrackVoiceButton";
 import { MissingLyrics, type FindNotes } from "../vocal/MissingLyrics";
 import { VoicePicture } from "../vocal/VoicePicture";
+import { sungName } from "../vocal/voices";
 import { TRACK_COLOURS, neighbourMove, type Move } from "./trackOrder";
 
 const MIN_DB = -60;
@@ -533,7 +534,7 @@ function DiffSingerVoiceRow({
         onNotice={onNotice}
       >
         <VoicePicture path={voice.path} />
-        <span className="track-voice-name-text">{voice.error ? t("{name} (can't load)", { name: voice.name }) : voice.name}</span>
+        <span className="track-voice-name-text">{voice.error ? t("{name} (can't load)", { name: voice.name }) : sungName(voice)}</span>
       </TrackVoiceButton>
       {/* The kind, when nothing else needs the room (only DiffSinger voices need a vocoder anyway). */}
       {ready && !rendering && !problem && missing === 0 && <span className="track-voice-kind">DiffSinger</span>}

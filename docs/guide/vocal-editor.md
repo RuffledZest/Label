@@ -18,6 +18,8 @@ never bundles or downloads any.
   right, also Japanese ones, and puts the voice in **Label Voices** in your Documents folder. Programs in the
   ZIP are left out.
 - A voice that comes with a picture shows it beside its name.
+- A DiffSinger voice with several **colours** (Soft, Power...) lists them at the top of the same list.
+  The track sings in the one you pick; a clip can have another, from its **Voice** menu.
 - Double-click empty space on the track to add a one-bar clip, then double-click the clip to open
   it in the Vocal Editor. **Esc** selects nothing, then closes the editor; the expand button beside
   its close button gives the editor the whole window.

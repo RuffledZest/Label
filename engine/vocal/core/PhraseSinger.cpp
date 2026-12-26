@@ -36,7 +36,8 @@ namespace
 
         juce::String identity() const override
         {
-            return "diffsinger:" + settings.voice.getFullPathName() + "|" + settings.language + "|" + settings.vocoders.getFullPathName();
+            return "diffsinger:" + settings.voice.getFullPathName() + "|" + settings.language + "|" + settings.vocoders.getFullPathName()
+                 + (settings.speaker.isNotEmpty() ? "|" + settings.speaker : juce::String());
         }
 
         bool singsQuickly() const override    { return false; }
@@ -49,6 +50,8 @@ namespace
             request.setProperty (ids::type, ids::sing.toString(), nullptr);
             request.setProperty (ids::voice, settings.voice.getFullPathName(), nullptr);
             request.setProperty (ids::language, settings.language, nullptr);
+            if (settings.speaker.isNotEmpty())
+                request.setProperty (ids::speaker, settings.speaker, nullptr);
             request.setProperty (ids::vocoders, settings.vocoders.getFullPathName(), nullptr);
             request.setProperty (ids::acousticSteps, diffSingerSteps (quality, true), nullptr);
             request.setProperty (ids::pitchSteps, diffSingerSteps (quality, false), nullptr);
@@ -198,7 +201,7 @@ std::shared_ptr<const PhraseSinger> singDiffSinger (VocalEngine& engine, DiffSin
 }
 
 std::shared_ptr<const PhraseSinger> singerFor (VocalEngine& engine, const juce::File& folder, const juce::String& language,
-                                               std::vector<VocalNote>& notes, juce::String& error)
+                                               std::vector<VocalNote>& notes, juce::String& error, const juce::String& speaker)
 {
     if (engine.isDiffSinger (folder))
     {
@@ -218,7 +221,7 @@ std::shared_ptr<const PhraseSinger> singerFor (VocalEngine& engine, const juce::
                 return nullptr;
             }
 
-            return singDiffSinger (engine, { folder, language, vocoders });
+            return singDiffSinger (engine, { folder, language, vocoders, speaker });
         }
         catch (const std::exception& e)
         {

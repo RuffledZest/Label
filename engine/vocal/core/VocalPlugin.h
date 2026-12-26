@@ -17,7 +17,8 @@ namespace te = tracktion::engine;
     (Vocals.h), worker threads render phrases ahead of time, and applyToBuffer() only
     copies finished audio (see TrackRenderer for why that is safe on the audio thread).
 
-    Its state holds the voicebank folder ("voice"), the lyrics' language ("language") and the
+    Its state holds the voicebank folder ("voice"), its colour ("speaker"), the lyrics' language
+    ("language") and the
     auto-pitch strength ("expression"), so changing them is undoable. */
 class VocalPlugin final : public te::Plugin
 {
@@ -50,6 +51,11 @@ public:
         path opened on a Mac) keeps it, so saving it here doesn't lose the voice. */
     juce::String getVoicePath() const;
     void setVoicePath (const juce::String&, juce::UndoManager*);
+
+    /** The colour a DiffSinger voice with several sings in: its speaker's name (empty: the first).
+        One the voice doesn't have sings as the first. */
+    juce::String getSpeaker() const;
+    void setSpeaker (const juce::String&, juce::UndoManager*);
 
     /** The language its lyrics are in: "ja" (Japanese, the default) or "en" (English, sung
         with the voicebank's Japanese sounds, see vocal/english/English.h). */

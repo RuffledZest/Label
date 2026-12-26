@@ -248,7 +248,8 @@ private:
     juce::var describeVocal (te::AudioTrack&);
     /** A voice for the UI: { path, kind, name, error, ... } (void for none). `error`: why it
         can't sing, if already known; `notice`: a DiffSinger track's last render problem. */
-    juce::var describeVoice (const juce::File& folder, const juce::String& language, juce::String error, const juce::String& notice);
+    juce::var describeVoice (const juce::File& folder, const juce::String& language, juce::String error, const juce::String& notice,
+                             const juce::String& speaker = {});
     /** Checks a chosen voice folder: ok { name, kind } and the voice's own folder in `voiceFolder`
         (a voicebank may be found inside the chosen folder), or why it isn't a voice. */
     juce::var checkVoice (const juce::File& folder, const juce::String& language, juce::File& voiceFolder);

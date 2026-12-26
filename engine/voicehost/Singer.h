@@ -52,8 +52,9 @@ class Singer final
 public:
     Singer (std::shared_ptr<const vocal::diffsinger::Voice>, vocal::diffsinger::Vocoder, onnx::Runtime&);
 
-    /** Sings one phrase (notes sung without a break). Throws std::runtime_error with a message. */
-    Sung sing (const vocal::Phrase&, const vocal::Expression&, const Quality&);
+    /** Sings one phrase (notes sung without a break). `speaker`: the voice colour, for a voice with
+        several (ds::coloursOf; empty: the first). Throws std::runtime_error with a message. */
+    Sung sing (const vocal::Phrase&, const vocal::Expression&, const Quality&, const std::string& speaker = {});
 
     const vocal::diffsinger::Voice& voice() const noexcept    { return *voiceData; }
 

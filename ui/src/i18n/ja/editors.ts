@@ -191,6 +191,7 @@ export const editors: Readonly<Record<string, string>> = {
   "Voice for {name}": "{name}の歌声",
   "Track's voice": "トラックの歌声",
   "Track's voice: {name}": "トラックの歌声: {name}",
+  "Colour: {name}": "声色: {name}",
   "The track's voice": "トラックの歌声",
   "This clip's own voice": "このクリップだけの歌声",
   "Label found this song's moved voices: 1 more track or clip sings again.": "この曲の移動した歌声が見つかりました。ほかに1個のトラックまたはクリップがまた歌えます。",
