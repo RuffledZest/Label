@@ -77,6 +77,12 @@ from source. Windows first; the Linux AppImage rides along; macOS when the Mac w
   staged or Windows' own. The installer script now refuses a program that would take a DLL from
   Visual Studio's runtime in System32 instead of its own folder (the old check counted any
   System32 file as found; tried by removing a helper's runtime DLLs: all three named).
+- **26 Dec 2026: GitHub builds the release** (`.github/workflows/release.yml`). To release: put the version
+  in `product.json`, move the entries under "Next release" in `CHANGELOG.md` to a section for it, merge, then
+  push a tag `v<version>`. It builds the installer and the AppImage, runs the unit tests on the Release build,
+  installs, starts and uninstalls Label there (`tools/package/try-installer.ps1`), starts the AppImage, and
+  puts both in a draft release with the notes. Nothing is public until **Publish** is pressed on GitHub. The
+  draft also has the maps that `tools/package/crash-lookup.mjs` reads that release's crash notes with.
 - **Left:** a real second PC is still the last word (Windows 10, other locales, other GPUs), and publishing (a
   GitHub Release once the repo is public; CI turned on then, and it builds the release).
 
