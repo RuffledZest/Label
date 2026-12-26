@@ -31,15 +31,18 @@
   in the Vocal Editor, and in red if the voice couldn't sing them.
 - **Label's Discord server**: Help → Join the Discord opens the invite, and Report a Problem can copy the
   report for a message there, for anyone without a GitHub account.
-- Fixed: closing Label while it asked "Restore unsaved work?" threw that work away. It now asks again the next
-  time, until you restore or discard it, also when Label was started by opening a song.
-- Fixed: a Save As that failed partway (a full disk, a file in use) left a folder behind, and trying the same
-  name again said it already exists.
 - **Vocals render from where you are**: the phrases after the playhead are ready first, on every
   track, not the song's first ones. It helps most with AI singing voices, which take their time.
 - Fixed: two fingers on a touchscreen could enlarge the whole window like a web page.
 - **Quitting on a very busy PC**: Label, or a music program with the Label Vocal plugin, could stay
   open without a window after closing a song with vocals.
+- Fixed: closing Label while it asked "Restore unsaved work?" threw that work away. It now asks again the next
+  time, until you restore or discard it, also when Label was started by opening a song.
+- Fixed: closing Label, or opening another song, while recording into a saved song threw the take away without
+  asking. It now asks, and Save keeps the take.
+- Fixed: Save As while big files were still being copied into a song left them out of it. Label now says to wait.
+- Fixed: a Save As that failed partway (a full disk, a file in use) left a folder behind, and trying the same
+  name again said it already exists.
 - **Smoother in big songs**: while a song of 60 tracks plays, the window now draws nearly every frame on time
   (it missed every other one), and the slowest steps of a zoom take under half as long.
 - **Editors that fit a small window**: with the browser and the assistant open, the piano roll's,

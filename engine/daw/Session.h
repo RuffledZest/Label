@@ -84,6 +84,9 @@ public:
     /** True if quitting now would lose work (the UI then asks the user). */
     bool hasUnsavedChanges();
 
+    /** Whether closing the song now would lose something: unsaved changes, or a recording under way. */
+    bool wouldLoseWork();
+
     /** Clean shutdown: the user has decided about their work. */
     void prepareToQuit (bool keepUnsavedChanges);
 
@@ -113,6 +116,8 @@ private:
     juce::var openProject (std::unique_ptr<Project>);
     void chooseAndOpen (Reply);
     void chooseAndSaveAs (Reply, std::function<void()> afterSave = {});
+    juce::String whyNotSaveAs();   // empty: it can go ahead
+    void landRecording();          // ends a recording and puts it in the song, before a save that closes it
     void chooseAndImport (te::AudioTrack*, tracktion::TimePosition, Reply);
     void startExport (const Exporter::Settings&, const juce::File&, Reply);
     /** Copies the files into the song on the import thread, then places them (one undo step) and

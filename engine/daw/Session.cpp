@@ -1693,6 +1693,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     // Audio nothing in the song plays any more (daw/UnusedAudio): what there is, and to the bin with it.
     if (type == "project.unusedAudio" || type == "project.removeUnusedAudio")
     {
+        if (importThread.getNumJobs() > 0) // a copy no clip plays yet looks unused
+            return reply (fail (whyNotSaveAs()));
         if (project->isUntitled())
             return reply (fail ("Save the song first."));
         if (edit.getTransport().isRecording())
@@ -1720,7 +1722,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (exporter.isBusy())
             return reply (fail ("The song is still being exported: wait for it to finish, or cancel it."));
 
-        if (hasUnsavedChanges() && ! (bool) c["discardChanges"])
+        if (wouldLoseWork() && ! (bool) c["discardChanges"])
             return reply (fail ("The current song has unsaved changes.", "unsaved"));
 
         // An earlier version of this song (daw/SongVersions), as unsaved work: the saved song stays
@@ -2020,6 +2022,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         const auto version = type == "project.saveVersion";
         if (version ? project->isUntitled() : ! c["path"].isString() || ! juce::File::isAbsolutePath (c["path"].toString()))
             return chooseAndSaveAs (std::move (reply));
+
+        if (const auto why = whyNotSaveAs(); why.isNotEmpty())
+            return reply (fail (why));
 
         const auto before = project->getBundle();
         const auto wasUntitled = project->isUntitled();
@@ -5644,6 +5649,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         if ((bool) c["save"])
         {
+            landRecording();
             auto quitAfterSave = [this] { if (onQuitConfirmed) onQuitConfirmed(); };
 
             if (project->isUntitled())
@@ -5809,7 +5815,7 @@ void Session::openZip (const juce::File& zip, bool discardChanges, Reply reply)
 
             // Changed while the ZIP was unpacked: ask, as for any song.
             const juce::File bundleHere (path);
-            if (hasUnsavedChanges() && ! discardChanges)
+            if (wouldLoseWork() && ! discardChanges)
             {
                 bundleHere.deleteRecursively();
                 return reply (fail ("The current song has unsaved changes.", "unsaved"));
@@ -5919,13 +5925,13 @@ void Session::moveToBin (std::vector<juce::File> files, juce::int64 moved, int t
 
 void Session::requestOpen (const juce::File& path)
 {
-    if (! hasUnsavedChanges() && songpackage::isPackage (path))
+    if (! wouldLoseWork() && songpackage::isPackage (path))
         return openZip (path, false, [this] (const juce::var& result)
         {
             emit ("app.notice", object ({ { "message", (bool) result["ok"] ? result["warnings"][0] : result["error"] } }));
         });
 
-    if (! hasUnsavedChanges())
+    if (! wouldLoseWork())
     {
         if (const auto result = openSong (path); ! (bool) result["ok"])
             emit ("app.notice", object ({ { "message", result["error"] } }));
@@ -5953,8 +5959,38 @@ void Session::chooseAndOpen (Reply reply)
     });
 }
 
+juce::String Session::whyNotSaveAs()
+{
+    // Save As copies the song's audio to its new home, and an untitled song's old one goes. What is still
+    // being written into it would be left out, and lost.
+    if (project->getEdit().getTransport().isRecording())
+        return "Stop recording first.";
+    if (importThread.getNumJobs() > 0)
+        return "Audio is still being copied into the song. Try again once it's there.";
+    if (bouncing)
+        return "A bounce is still running: wait for it to finish.";
+    return {};
+}
+
+void Session::landRecording()
+{
+    if (! project->getEdit().getTransport().isRecording())
+        return;
+
+    stopTransport();
+    handleUpdateNowIfNeeded(); // a loop's passes become its takes
+}
+
+bool Session::wouldLoseWork()
+{
+    return project->getEdit().getTransport().isRecording() || hasUnsavedChanges();
+}
+
 void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
 {
+    if (const auto why = whyNotSaveAs(); why.isNotEmpty())
+        return reply (fail (why));
+
     const auto startFolder = project->isUntitled() ? lastFolder() : project->getBundle().getParentDirectory();
 
     chooser = std::make_unique<juce::FileChooser> ("Save song as", startFolder.getChildFile ("My Song"), "*." LABEL_PROJECT_EXTENSION);
@@ -5967,6 +6003,8 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
 
         if (target == juce::File())
             return reply (ok ({ { "cancelled", true } }));
+        if (const auto why = whyNotSaveAs(); why.isNotEmpty())
+            return reply (fail (why)); // started while the window was open
 
         const auto before = project->getBundle();
         const auto wasUntitled = project->isUntitled();
