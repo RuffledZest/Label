@@ -1,3 +1,14 @@
+# What a crash note says it comes from (crash/CrashNote.cpp, in Label and its helpers).
+set_source_files_properties(crash/CrashNote.cpp PROPERTIES COMPILE_DEFINITIONS "LABEL_CRASH_VERSION=\"${LABEL_PRODUCT_version}\"")
+
+# A Release build's list of its functions and where they are, next to the program: with it,
+# tools/package/crash-lookup.mjs reads the notes of an installed Label (which has no symbols).
+function(label_write_map target)
+    if(MSVC)
+        target_link_options(${target} PRIVATE "$<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:${target}>/$<TARGET_FILE_BASE_NAME:${target}>.map>")
+    endif()
+endfunction()
+
 # The plugin helper: runs one third-party plugin per process, so a crashing plugin can't take
 # Label down (engine/isolation, docs/design-plugin-isolation.md). Copied next to Label.
 juce_add_gui_app(LabelPluginHost
@@ -7,7 +18,8 @@ juce_add_gui_app(LabelPluginHost
     BUNDLE_ID "${LABEL_PRODUCT_bundleId}.pluginhost"
     PLIST_TO_MERGE "<plist><dict><key>LSUIElement</key><true/></dict></plist>")
 
-target_sources(LabelPluginHost PRIVATE isolation/HostMain.cpp isolation/SharedMemory.cpp clap/ClapFormat.cpp)
+target_sources(LabelPluginHost PRIVATE isolation/HostMain.cpp isolation/SharedMemory.cpp clap/ClapFormat.cpp crash/CrashNote.cpp)
+label_write_map(LabelPluginHost)
 if(APPLE)
     target_sources(LabelPluginHost PRIVATE clap/ClapHostView.mm)
 endif()
@@ -80,9 +92,10 @@ juce_add_console_app(LabelVoiceHost
     VERSION "${LABEL_PRODUCT_version}"
     COMPANY_NAME "${LABEL_PRODUCT_company}")
 
-target_sources(LabelVoiceHost PRIVATE voicehost/HostMain.cpp voicehost/Onnx.cpp voicehost/Singer.cpp vocal/core/VocalNotes.cpp vocal/diffsinger/Inputs.cpp vocal/diffsinger/Voice.cpp
+target_sources(LabelVoiceHost PRIVATE voicehost/HostMain.cpp crash/CrashNote.cpp voicehost/Onnx.cpp voicehost/Singer.cpp vocal/core/VocalNotes.cpp vocal/diffsinger/Inputs.cpp vocal/diffsinger/Voice.cpp
     vocal/english/Pronounce.cpp # English words a voice's dictionary lacks: CMU (LabelEnglishData)
     vocal/utau/Kana.cpp) # which lyrics are a breath
+label_write_map(LabelVoiceHost)
 target_include_directories(LabelVoiceHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(LabelVoiceHost PRIVATE
     JUCE_WEB_BROWSER=0
@@ -210,6 +223,7 @@ target_sources(LabelApp PRIVATE
     app/NativeWindow.cpp
     bridge/Bridge.cpp
     bridge/EmbeddedUI.cpp
+    crash/CrashNote.cpp
     daw/DawEngine.cpp
     daw/PluginWindows.cpp
     daw/Session.cpp)
@@ -288,6 +302,7 @@ if(MSVC)
 endif()
 
 label_ship_lame(LabelApp)
+label_write_map(LabelApp)
 
 label_ship_plugin_host(LabelApp)
 label_ship_voice_host(LabelApp)

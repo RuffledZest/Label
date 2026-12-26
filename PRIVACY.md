@@ -9,7 +9,7 @@ update checks. The parts below that can send data are Microsoft's (on Windows) o
 - **Autosave and crash recovery**, so a crash doesn't lose work: `%LOCALAPPDATA%\Label` on Windows,
   `~/.config/Label` on Linux.
 - **Crash reports**, if Label or one of its helpers crashes: `%LOCALAPPDATA%\Label\Crashes`
-  (`%APPDATA%\Label\Crashes` for a plugin helper) on Windows, `~/.config/Label/Crashes` on Linux.
+  on Windows, `~/.config/Label/Crashes` on Linux.
   They stay there; nothing uploads them. Attach one to a bug report yourself if you like.
 - **Help → Report a Problem…** opens GitHub's page for a new issue with your words, the version, your
   computer's system, processor and memory, its audio device and where Label last crashed filled in.

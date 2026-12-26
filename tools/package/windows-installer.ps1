@@ -54,7 +54,7 @@ foreach ($f in "$name.exe", "LabelPluginHost.exe", "LabelVoiceHost.exe", "LabelM
 Step "Staging files in $stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force "$stage\app", "$stage\redist" | Out-Null
-$skip = @("*.pdb", "*.lib", "*.exp", "*.ilk")
+$skip = @("*.pdb", "*.map", "*.lib", "*.exp", "*.ilk")
 
 # Label and its helpers, their libraries and licences.
 # (-Exclude only works on a path ending in \*: without it nothing was copied.)
@@ -133,5 +133,18 @@ if ($LASTEXITCODE) { throw "Inno Setup failed." }
 $setup = "$out\$name-$version-Windows-Setup.exe"
 $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
 "$hash  $(Split-Path $setup -Leaf)" | Set-Content "$setup.sha256" -Encoding ascii
+
+# The build's maps stay here, not in the installer: keep them with the release, to read its crash notes
+# (tools/package/crash-lookup.mjs).
+$maps = "$out\$name-$version-maps.zip"
+if (Test-Path $maps) { Remove-Item $maps }
+$mapFiles = "$name.map", "LabelPluginHost.map", "LabelVoiceHost.map" | ForEach-Object {
+    if (Test-Path "$appDir\$_") { "$appDir\$_" }
+    elseif ($f = Get-ChildItem "$build\engine" -Recurse -Filter $_ | Where-Object { $_.FullName -match "\\Release\\" } | Select-Object -First 1) { $f.FullName }
+    else { throw "$_ is missing: the Release build writes it beside the program." }
+}
+Compress-Archive $mapFiles $maps
+Write-Host "   keep $maps to read this release's crash notes"
+
 Step "Done: $setup ($([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB)"
 Write-Host "   SHA-256 $hash"

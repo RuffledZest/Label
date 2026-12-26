@@ -4,6 +4,7 @@
 #include "app/NativeWindow.h"
 #include "app/SingleInstance.h"
 #include "app/Theme.h"
+#include "crash/CrashNote.h"
 #include "daw/AppFolders.h"
 #include "daw/Log.h"
 
@@ -101,16 +102,9 @@ public:
         signalWatch.startTimer (200);
        #endif
 
-        // If Label ever crashes, leave a note saying where (Crashes\<time>.txt in Label's data
-        // folder), so the owner can send it in. Unsaved work is covered by crash recovery.
-        juce::SystemStats::setApplicationCrashHandler ([] (void*)
-        {
-            const auto folder = localDataFolder().getChildFile ("Crashes");
-            folder.createDirectory();
-            folder.getChildFile (juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S") + ".txt")
-                  .replaceWithText (juce::String (LABEL_PRODUCT_NAME " " LABEL_PRODUCT_VERSION " crashed.\n\n")
-                                    + juce::SystemStats::getStackBacktrace());
-        });
+        // If Label ever crashes, leave a note saying where, for the owner of this computer to send in
+        // (Help → Report a Problem… adds it). Unsaved work is covered by crash recovery.
+        crashnote::install (crashnote::folder (appFolderName()), LABEL_PRODUCT_NAME);
 
         mainWindow = std::make_unique<MainWindow> (getApplicationName());
 

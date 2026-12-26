@@ -4,8 +4,9 @@
 
 namespace label::problemreport
 {
-/*  What Help → Report a Problem… adds to a report: the computer and its sound, and where Label last
-    crashed. Nothing about the song, no file names or folders; the window shows all of it
+/*  What Help → Report a Problem… adds to a report: the computer and its sound, and where Label or a
+    helper last crashed (program names and places in them, a plugin's among them). Nothing about the
+    song, no folders; the window shows all of it
     first, and it goes to GitHub only when the user continues there. */
 
 /** "Label 0.9.0 · Windows 11 (64-bit)", the processor and memory, and the audio device, a line each.
@@ -29,7 +30,7 @@ struct Crash
     juce::String text; // the version, then where it was, innermost first
 };
 
-/** The last crash note (Main.cpp writes them) from the fortnight before `now`, without the lines
+/** The last crash note (crash/CrashNote writes them: Label's and its helpers') from the fortnight before `now`, without the lines
     every note begins with; an empty text when there is none. */
 inline Crash lastCrash (const juce::File& folder, juce::Time now, int maxLines = 14)
 {

@@ -194,6 +194,24 @@ if (!fs.existsSync(voice) || !fs.existsSync(voiceEn)) {
 fs.rmSync(recovery, { recursive: true, force: true });
 if (resuming) console.log(`Resuming: ${fs.readdirSync(doneDir).length} suites already done.`);
 
+// Suites that crash a plugin on purpose leave crash notes where Report a Problem looks. The run's own go to
+// .work/crash-notes at the end, so they aren't sent with a report of something else; one of Label itself is news.
+const notesFolder = path.join(path.dirname(recovery), "Crashes");
+const notesIn = () => (fs.existsSync(notesFolder) ? fs.readdirSync(notesFolder) : []);
+const notesBefore = new Set(notesIn());
+process.on("exit", () => {
+  const left = notesIn().filter((n) => !notesBefore.has(n));
+  if (left.length === 0) return;
+  const kept = path.join(work, "crash-notes");
+  fs.mkdirSync(kept, { recursive: true });
+  for (const n of left) {
+    fs.copyFileSync(path.join(notesFolder, n), path.join(kept, n));
+    fs.rmSync(path.join(notesFolder, n));
+  }
+  const own = left.filter((n) => /^\d/.test(n));
+  if (own.length > 0) console.log(`Label itself crashed during the run: ${own.map((n) => path.join(kept, n)).join(", ")}`);
+});
+
 const output = [];
 // LABEL_TEST_NO_MIC=1 (or --no-mic): skip the suites that open a microphone (recording, takes,
 // ASIO inputs), e.g. while the owner is using the mic in another app.
