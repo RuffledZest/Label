@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { movePlayhead } from "../state/playheadMotion";
 import { transport } from "../state/transport";
 
 type Props = {
@@ -11,45 +12,23 @@ type Props = {
 };
 
 /**
- * The playhead in the note editor: the same position as the arrangement's (moved every frame
- * from the transport store, not through React), paging the view along while playing.
+ * The playhead in the note editor: the same position as the arrangement's (moved from
+ * the transport store, not through React), paging the view along while playing.
  */
 export function EditorPlayhead({ xOf, height, scroller, insetLeft }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    let frame = 0;
-
-    const place = () => {
-      const x = xOf(transport.positionNow());
-      if (ref.current) ref.current.style.transform = `translateX(${x}px)`;
-
-      const s = scroller.current;
-      if (s && transport.get().playing) {
+  useEffect(
+    () =>
+      movePlayhead(ref.current!, transport, xOf, (x) => {
+        const s = scroller.current;
+        if (!s) return;
         const left = s.scrollLeft + insetLeft;
         const right = s.scrollLeft + s.clientWidth - 24;
         if (x > right || x < left) s.scrollLeft = Math.max(0, x - insetLeft - 24);
-      }
-    };
-
-    const loop = () => {
-      place();
-      frame = transport.get().playing ? requestAnimationFrame(loop) : 0;
-    };
-
-    place();
-    if (transport.get().playing) frame = requestAnimationFrame(loop);
-
-    const off = transport.subscribe((t) => {
-      if (t.playing && !frame) frame = requestAnimationFrame(loop);
-      if (!t.playing) place();
-    });
-
-    return () => {
-      off();
-      cancelAnimationFrame(frame);
-    };
-  }, [xOf, scroller, insetLeft]);
+      }),
+    [xOf, scroller, insetLeft],
+  );
 
   return <div ref={ref} className="pr-playhead" style={{ height }} aria-hidden="true" />;
 }

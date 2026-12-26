@@ -301,7 +301,7 @@ await sleep(1000);
 // Momentary loudness needs 0.4 s of sound, and a first run after a build can start playing late.
 for (let i = 0; i < 30 && !(await app.evaluate("window.__ticks.some((tk) => tk.loudness?.momentary != null)")); i++) await sleep(100);
 // The track's own meter in the track list: how far its cover is drawn back (1 = silent).
-const headerCover = () => app.evaluate(`(() => { const c = document.querySelector('.track-rows[data-track="${t.id}"] .channel-meter-cover'); return c ? new DOMMatrix(getComputedStyle(c).transform).d : null; })()`);
+const headerCover = () => app.evaluate(`(() => { const c = document.querySelector('.track-rows[data-track="${t.id}"] .channel-meter-cover'); return c ? parseFloat(getComputedStyle(c).backgroundSize.split(" ")[1]) / 100 : null; })()`);
 const coverPlaying = await headerCover();
 await app.send({ type: "transport.stop" });
 const ticks = await app.evaluate("window.__ticks");

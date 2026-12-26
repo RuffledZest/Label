@@ -26,6 +26,11 @@ export function ChannelMeter({ read }: { read: (t: TransportSnapshot) => [number
     let inSight = true;
 
     const draw = (now: number) => {
+      // Some 30 times a second, as often as levels arrive: a big song has many of these in sight.
+      if (now - lastFrame < 30) {
+        frame = requestAnimationFrame(draw);
+        return;
+      }
       const dt = lastFrame ? (now - lastFrame) / 1000 : 0;
       lastFrame = now;
       const t = transport.get();
