@@ -34,6 +34,10 @@
 - **Vocals render from where you are**: the phrases after the playhead are ready first, on every
   track, not the song's first ones. It helps most with AI singing voices, which take their time.
 - Fixed: two fingers on a touchscreen could enlarge the whole window like a web page.
+- Fixed: a MIDI keyboard that another program was using when Label started (a browser, another DAW) was
+  switched off for good. Label now says who has to let go of it, and uses it as soon as it's free. If yours
+  went silent, turn it back on in Settings → MIDI.
+- Label no longer holds the computer's MIDI outputs, which it doesn't use and other programs may need.
 - **Quitting on a very busy PC**: Label, or a music program with the Label Vocal plugin, could stay
   open without a window after closing a song with vocals.
 - **Smoother in big songs**: while a song of 60 tracks plays, the window now draws nearly every frame on time

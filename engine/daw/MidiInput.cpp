@@ -5,6 +5,9 @@
 // Asked for each key on the MIDI thread (patches/tracktion_engine/0011).
 namespace tracktion { inline namespace engine { extern std::atomic<float (*) (float)> physicalKeyVelocity; } }
 
+// Whether MIDI output ports are opened (patches/tracktion_engine/0015).
+namespace tracktion { inline namespace engine { extern bool opensMidiOutputs; } }
+
 namespace label::midiinput
 {
 
@@ -45,6 +48,8 @@ namespace
 
 void prepare (te::Engine& engine)
 {
+    te::opensMidiOutputs = false; // Label sends no MIDI: other programs can have the outputs
+
     auto* device = merged (engine);
 
     // Tracktion builds its MIDI device list on a rescan, which Label's start doesn't get (the
@@ -70,6 +75,48 @@ juce::StringArray deviceNames (te::Engine& engine)
         if (d != nullptr && d->getDeviceType() == te::InputDevice::physicalMidiDevice && d->isEnabled())
             names.add (d->getName());
     return names;
+}
+
+bool isWaiting (te::InputDevice& device)
+{
+    auto* keyboard = dynamic_cast<te::PhysicalMidiInputDevice*> (&device);
+    return keyboard != nullptr && keyboard->isEnabled() && ! keyboard->isOpen();
+}
+
+PortWatch::News PortWatch::retry (te::Engine& engine)
+{
+    std::map<juce::String, juce::String> waiting;
+    juce::StringArray usable;
+
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+        if (auto* keyboard = dynamic_cast<te::PhysicalMidiInputDevice*> (d.get()); keyboard != nullptr && keyboard->isEnabled())
+        {
+            if (! keyboard->isOpen())
+                keyboard->openDevice();
+
+            if (keyboard->isOpen())
+                usable.add (keyboard->getDeviceID());
+            else
+                waiting[keyboard->getDeviceID()] = keyboard->getName();
+        }
+
+    return update (waiting, usable);
+}
+
+PortWatch::News PortWatch::update (const std::map<juce::String, juce::String>& waiting, const juce::StringArray& usable)
+{
+    News news;
+
+    for (const auto& [id, name] : waiting)
+        if (known.count (id) == 0)
+            news.taken.add (name);
+
+    for (const auto& [id, name] : known)
+        if (usable.contains (id))
+            news.ready.add (name);
+
+    known = waiting;
+    return news;
 }
 
 bool takesMidi (te::AudioTrack& track)

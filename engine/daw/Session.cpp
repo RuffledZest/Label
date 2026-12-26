@@ -8473,7 +8473,20 @@ void Session::timerCallback()
         vocalEngine->setPlayhead (project->getEdit().getTransport().getPosition().inSeconds());
 
     if (++fileCheckTicks % 4 == 0)
+    {
         noticeFilesComingAndGoing();
+        noticeKeyboards();
+    }
+}
+
+void Session::noticeKeyboards()
+{
+    const auto news = midiPorts.retry (daw.getEngine());
+
+    for (const auto& name : news.taken)
+        emit ("app.notice", object ({ { "message", "Another program is using " + name + ". " LABEL_PRODUCT_NAME " will use it once that program lets go of it." } }));
+    for (const auto& name : news.ready)
+        emit ("app.notice", object ({ { "message", name + " is ready to play." } }));
 }
 
 void Session::noticeFilesComingAndGoing()
@@ -9255,7 +9268,10 @@ juce::var Session::describeMidiDevices()
 
         auto entry = object ({ { "id", d->getDeviceID() }, { "name", d->getName() }, { "enabled", d->isEnabled() } });
         if (d->getDeviceType() == te::InputDevice::physicalMidiDevice)
+        {
+            entry.getDynamicObject()->setProperty ("waiting", midiinput::isWaiting (*d));
             keyboards.add (entry);
+        }
 
         entry.getDynamicObject()->setProperty ("type", (int) d->getDeviceType());
         all.add (entry);

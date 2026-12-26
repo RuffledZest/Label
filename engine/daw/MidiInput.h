@@ -28,6 +28,26 @@ void prepare (te::Engine&);
 /** The MIDI keyboards and controllers connected now, by name (not the merged input itself). */
 juce::StringArray deviceNames (te::Engine&);
 
+/** Whether a keyboard that's on can't be used, as another program has it: Windows gives a port to one
+    program at a time (a browser, another DAW, the keyboard's own editor). */
+bool isWaiting (te::InputDevice&);
+
+/** Tries the waiting keyboards again (none waiting: it does nothing) and says what changed since the
+    last call. Message thread, now and then. */
+class PortWatch
+{
+public:
+    struct News { juce::StringArray taken, ready; };
+
+    News retry (te::Engine&);
+
+    /** What changed, given who waits now (id and name). One turned off or unplugged is no news. */
+    News update (const std::map<juce::String, juce::String>& waiting, const juce::StringArray& usable);
+
+private:
+    std::map<juce::String, juce::String> known;
+};
+
 /** Instrument and vocal tracks take MIDI (a vocal track plays a stand-in tone for live notes,
     vocal/core/LiveTone.h, and records them as notes to sing); audio tracks and buses don't. */
 bool takesMidi (te::AudioTrack&);

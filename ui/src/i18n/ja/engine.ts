@@ -14,6 +14,8 @@ export const engine: Readonly<Record<string, string>> = {
   "There's no voice at {path} any more.": "{path}に歌声はもうありません。",
   "There's no folder at {path}.": "{path}にフォルダーはありません。",
   "{path} isn't a folder.": "{path}はフォルダーではありません。",
+  "Another program is using {name}. Label will use it once that program lets go of it.": "{name}はほかのアプリが使用中です。空きしだいLabelで使えるようになります。",
+  "{name} is ready to play.": "{name}が使えるようになりました。",
   "{name} already exists.": "{name}はすでにあります。",
   "A template named {name} already exists.": "{name}という名前のテンプレートはすでにあります。",
   "Couldn't create {path}": "{path}を作成できませんでした",
