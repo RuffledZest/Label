@@ -37,7 +37,7 @@ export function ChannelMeter({ read }: { read: (t: TransportSnapshot) => [number
         if (!cover) return; // unmounted
         const target = Math.max(FLOOR_DB, peaks?.[ch] ?? FLOOR_DB);
         level[ch] = target >= level[ch] ? target : Math.max(target, level[ch] - RELEASE_DB_PER_S * dt);
-        cover.style.transform = `scaleY(${1 - toPosition(level[ch])})`;
+        cover.style.backgroundSize = `100% ${((1 - toPosition(level[ch])) * 100).toFixed(1)}%`;
         if (level[ch] > FLOOR_DB) resting = false;
       }
 

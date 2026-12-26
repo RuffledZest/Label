@@ -601,13 +601,12 @@ button.strip-output {
   background: linear-gradient(to top, var(--signal-ok) 0 80%, var(--signal-warn) 80% 95%, var(--signal-clip) 95%);
 }
 
+/* Its height is its background's size: that is only painted again. A transform on each of a big song's
+   meters made the browser sort the whole window into layers anew on every frame. */
 .channel-meter-cover {
   position: absolute;
   inset: 0;
-  background: var(--surface-0);
-  transform-origin: top center;
-  transform: scaleY(1);
-  will-change: transform;
+  background: linear-gradient(var(--surface-0) 0 0) top / 100% 100% no-repeat;
 }
 
 .strip-toggles {
