@@ -5,6 +5,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include "vocal/diffsinger/Voice.h"
+#include "crash/CrashNote.h"
 #include "voicehost/Onnx.h"
 #include "voicehost/Singer.h"
 #include "voicehost/Protocol.h"
@@ -25,24 +26,6 @@
 
 namespace
 {
-    /** Where the helper writes why it died: next to Label's own crash reports, or in the folder
-        LABEL_CRASH_FOLDER names (the unit tests crash helpers on purpose: not into the user's). */
-    void writeReport (const juce::String& what)
-    {
-        auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
-       #if JUCE_MAC
-        base = base.getChildFile ("Application Support"); // ~/Library on macOS (AppFolders.h)
-       #endif
-        auto folder = base.getChildFile ("Label").getChildFile ("Crashes");
-
-        if (const auto own = juce::SystemStats::getEnvironmentVariable ("LABEL_CRASH_FOLDER", {}); juce::File::isAbsolutePath (own))
-            folder = juce::File (own);
-
-        auto file = folder.getChildFile ("voice-helper-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".txt");
-        file.getParentDirectory().createDirectory();
-        file.replaceWithText (what + "\n\n" + juce::SystemStats::getStackBacktrace());
-    }
-
    #if JUCE_WINDOWS && JUCE_DEBUG
     /** The debug runtime's checks would open a dialog and freeze the helper: report and end instead. */
     int reportAndExit (int type, char* message, int*)
@@ -50,7 +33,7 @@ namespace
         if (type == _CRT_WARN)
             return FALSE;
 
-        writeReport ("Debug runtime: " + juce::String (message != nullptr ? message : ""));
+        label::crashnote::write (message != nullptr ? message : "the debug runtime's checks");
         TerminateProcess (GetCurrentProcess(), 3);
         return TRUE;
     }
@@ -381,7 +364,7 @@ int main (int argc, char* argv[])
     #endif
    #endif
 
-    juce::SystemStats::setApplicationCrashHandler ([] (void*) { writeReport ("Crashed."); });
+    label::crashnote::install (label::crashnote::folder ("Label"), "LabelVoiceHost", "voice-helper-");
 
     const juce::ScopedJuceInitialiser_GUI juceStatics; // JUCE's statics (the pipe doesn't use the message thread)
 

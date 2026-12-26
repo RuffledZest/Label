@@ -31,6 +31,8 @@
   in the Vocal Editor, and in red if the voice couldn't sing them.
 - **Label's Discord server**: Help → Join the Discord opens the invite, and Report a Problem can copy the
   report for a message there, for anyone without a GitHub account.
+- **Crash notes that say where**: a note now has the reason and the exact place, also from an installed
+  Label, and Report a Problem includes a plugin's or a voice's crash on Windows too.
 - **Vocals render from where you are**: the phrases after the playhead are ready first, on every
   track, not the song's first ones. It helps most with AI singing voices, which take their time.
 - Fixed: two fingers on a touchscreen could enlarge the whole window like a web page.

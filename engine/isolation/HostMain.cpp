@@ -5,6 +5,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "clap/ClapFormat.h"
+#include "crash/CrashNote.h"
 #include "isolation/Protocol.h"
 #include <array>
 #include "isolation/SharedMemory.h"
@@ -23,29 +24,6 @@
 
 namespace
 {
-    /** Where a helper writes why it died: next to Label's own crash reports, or in the folder
-        LABEL_CRASH_FOLDER names (the unit tests crash helpers on purpose: not into the user's). */
-    juce::File crashReport()
-    {
-        auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
-       #if JUCE_MAC
-        base = base.getChildFile ("Application Support"); // ~/Library on macOS (AppFolders.h)
-       #endif
-        auto folder = base.getChildFile ("Label").getChildFile ("Crashes");
-
-        if (const auto own = juce::SystemStats::getEnvironmentVariable ("LABEL_CRASH_FOLDER", {}); juce::File::isAbsolutePath (own))
-            folder = juce::File (own);
-
-        return folder.getChildFile ("plugin-helper-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".txt");
-    }
-
-    void writeReport (const juce::String& what)
-    {
-        auto file = crashReport();
-        file.getParentDirectory().createDirectory();
-        file.replaceWithText (what + "\n\n" + juce::SystemStats::getStackBacktrace());
-    }
-
    #if JUCE_WINDOWS && JUCE_DEBUG
     /** The debug runtime's checks (heap corruption, asserts) would open a dialog and freeze
         this helper. Write a report and end it instead: to Label that's a crash like any other. */
@@ -54,7 +32,7 @@ namespace
         if (type == _CRT_WARN)
             return FALSE;
 
-        writeReport ("Debug runtime: " + juce::String (message != nullptr ? message : ""));
+        label::crashnote::write (message != nullptr ? message : "the debug runtime's checks");
         TerminateProcess (GetCurrentProcess(), 3);
         return TRUE;
     }
@@ -636,8 +614,8 @@ public:
         #endif
        #endif
 
-        // A crash leaves a backtrace for whoever investigates (the plugin's maker, or us).
-        juce::SystemStats::setApplicationCrashHandler ([] (void*) { writeReport ("Crashed."); });
+        // A crash leaves a note for whoever investigates (the plugin's maker, or us), beside Label's own.
+        label::crashnote::install (label::crashnote::folder ("Label"), "LabelPluginHost", "plugin-helper-");
 
         host = std::make_unique<label::isolation::Host>();
 

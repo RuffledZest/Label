@@ -36,6 +36,12 @@ TEST_CASE ("problem reports: the last crash note, from where it happened, unless
     CHECK (problemreport::lastCrash (temp.dir, now, 1).text == "Label 0.9.0 crashed.\nLabel: juce::var::getObject + 0xf");
     CHECK (problemreport::lastCrash (temp.dir, now + juce::RelativeTime::days (30)).text.isEmpty());
 
+    // A note as crash/CrashNote writes it on Windows: the reason and every step.
+    newer.replaceWithText ("LabelPluginHost 0.9.0 (build 6948a1f2) crashed.\r\n\r\nReason: access violation (0xc0000005), writing 0x0\r\n"
+                           "0: Some Synth.vst3 + 0x1a2b\r\n1: LabelPluginHost.exe + 0x3c4d (main)\r\n");
+    CHECK (problemreport::lastCrash (temp.dir, now).text == "LabelPluginHost 0.9.0 (build 6948a1f2) crashed.\naccess violation (0xc0000005), writing 0x0\n"
+                                                             "Some Synth.vst3 + 0x1a2b\nLabelPluginHost.exe + 0x3c4d (main)");
+
     newer.deleteFile(); // another system's note has no such line: all of it
     CHECK (problemreport::lastCrash (temp.dir, now).text == "Label 0.9.0 crashed.\nLabel: older + 0x1");
 }

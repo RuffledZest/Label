@@ -336,6 +336,16 @@ TEST_CASE ("plugin crash isolation: a plugin runs in its own helper, and a crash
         CHECK (notes.isAChildOf (localDataFolder()));
         CHECK (waitFor ([&] { return notes.getNumberOfChildFiles (juce::File::findFiles, "plugin-helper-*.txt") > 0; }, 5000));
 
+       #if JUCE_WINDOWS
+        // What went wrong, and where: as program + place, which needs no symbols, from the crash itself.
+        const auto note = notes.findChildFiles (juce::File::findFiles, false, "plugin-helper-*.txt").getLast().loadFileAsString();
+        INFO (note);
+        CHECK (note.startsWith ("LabelPluginHost " LABEL_PRODUCT_VERSION " (build "));
+        CHECK (note.contains ("access violation (0xc0000005), writing 0x0"));
+        CHECK (note.contains ("\n0: LabelPluginHost.exe + 0x"));
+        CHECK (juce::StringArray::fromLines (note).size() > 10); // the steps that led there
+       #endif
+
         CHECK (renderPeak (song->getEdit(), temp.dir.getChildFile ("crashed.wav")) < 1.0e-6f);
 
         // Its settings are still there to save.
