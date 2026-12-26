@@ -111,6 +111,7 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
                                     { "name", LABEL_PRODUCT_NAME },
                                     { "version", LABEL_PRODUCT_VERSION },
                                     { "repository", LABEL_PRODUCT_REPOSITORY },
+                                    { "community", LABEL_PRODUCT_COMMUNITY },
                                     { "audio", daw.describeOutputDevice() },
                                     { "instrumentPresets", presets } }));
     }
@@ -123,13 +124,13 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
                                     { "crash", crash.text.isEmpty() ? juce::var() : makeObject ({ { "time", crash.time.toISO8601 (true) }, { "text", crash.text } }) } }));
     }
 
-    // About's links (the project, its privacy and licence pages) in the user's browser. Only the
-    // project's own pages: see links::isProjectPage.
+    // The Help menu's links (the project, its privacy and licence pages, its Discord server) in the
+    // user's browser, and no others: see bridge/Links.h.
     if (type == "app.openLink")
     {
         const auto url = command["url"].toString();
 
-        if (! links::isProjectPage (url, LABEL_PRODUCT_REPOSITORY))
+        if (! links::isProjectPage (url, LABEL_PRODUCT_REPOSITORY) && ! links::isCommunityPage (url, LABEL_PRODUCT_COMMUNITY))
             return reply (error ("Label only opens its own project pages."));
 
         return reply (juce::URL (url).launchInDefaultBrowser() ? makeObject ({ { "ok", true } })

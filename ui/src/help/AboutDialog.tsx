@@ -4,7 +4,7 @@ import { Mark } from "../components/Mark";
 import { t } from "../i18n/i18n";
 import "./help.css";
 
-export type AppIdentity = { name: string; version: string; repository: string };
+export type AppIdentity = { name: string; version: string; repository: string; community: string };
 
 /** Help → About: the version, the licence, what Label sends where (nothing, by itself), and links to
     the project's pages. The engine opens only the project's own pages (engine/bridge/Links.h). */

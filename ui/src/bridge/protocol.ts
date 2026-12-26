@@ -1281,7 +1281,7 @@ export type Replies = {
   /** note: the device took the settings but not exactly (a buffer size its driver rounded). */
   "audio.set": { note?: string };
   "app.problemDetails": { system: string; crash: { time: string; text: string } | null };
-  "app.info": { name: string; version: string; repository: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[]; effects: EffectType[] };
+  "app.info": { name: string; version: string; repository: string; community: string; audio: AudioDeviceInfo | null; instrumentPresets: InstrumentPreset[]; effects: EffectType[] };
   "audio.options": { options: AudioOptions };
   /** Since the last reset: blocks played, time per block (mean, longest) against how long a block
       lasts, the callback's smoothed CPU share (0..1), blocks slower than real time, the driver's

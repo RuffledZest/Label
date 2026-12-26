@@ -59,6 +59,9 @@ Each release on the [Releases page](https://github.com/RuffledZest/Label/release
 What Label keeps and sends: [PRIVACY.md](PRIVACY.md) (short version: Label itself sends nothing).
 What changed: [CHANGELOG.md](CHANGELOG.md).
 
+Questions, ideas and problems: Label's [Discord server](https://discord.gg/rwzRemBWDt), or an
+[issue](https://github.com/RuffledZest/Label/issues).
+
 ## Build
 
 Needs: Git, CMake 3.25+, Node.js LTS (24+), and a C++20 compiler.

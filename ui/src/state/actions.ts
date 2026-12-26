@@ -39,6 +39,7 @@ type Deps = {
   openVersions: () => void;
   openGuide: () => void;
   reportProblem: () => void;
+  joinDiscord: () => void;
   toggleMusicalTyping: () => void;
 };
 
@@ -98,6 +99,7 @@ export function useActions(deps: Deps) {
       unusedAudio: requestUnusedAudio,
       guide: () => d().openGuide(),
       reportProblem: () => d().reportProblem(),
+      joinDiscord: () => d().joinDiscord(),
       exportMidi: async () => {
         const reply = await send({ type: "project.exportMidi" });
         if (reply.ok && reply.path) d().report({ ok: true, warnings: [`Saved ${reply.path}`] });

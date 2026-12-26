@@ -127,6 +127,7 @@ export function TransportBar({ project, actions, keys, hasSelection, mixerOpen, 
             { label: t("Keyboard Shortcuts…"), shortcut: key("shortcuts"), onSelect: actions.shortcuts },
             { separator: true },
             { label: t("Report a Problem…"), onSelect: actions.reportProblem },
+            { label: t("Join the Discord"), onSelect: actions.joinDiscord },
             { label: t("About Label"), onSelect: actions.about },
           ]}
         />

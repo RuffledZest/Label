@@ -17,5 +17,6 @@ export const MENU_COMMANDS = [
   { action: "midiPanic", label: "MIDI Panic (All Notes Off)" },
   { action: "guide", label: "User Guide" },
   { action: "reportProblem", label: "Report a Problem…" },
+  { action: "joinDiscord", label: "Join the Discord" },
   { action: "about", label: "About Label" },
 ] as const satisfies readonly { action: keyof Actions; label: string }[];

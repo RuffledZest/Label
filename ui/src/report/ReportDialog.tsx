@@ -6,10 +6,10 @@ import { issueUrl, reportText } from "./report";
 import "./report.css";
 
 /** Help → Report a Problem…: what happened, in the user's words, with what a report always needs (the
-    version, the computer, its sound, where Label last crashed) filled in and shown. It opens the
-    project's page for a new issue: GitHub gets the text when that page opens, and it's public once the
-    user submits it. */
-export function ReportDialog({ repository, onClose, onNotice }: { repository: string; onClose: () => void; onNotice: (message: string) => void }) {
+    version, the computer, its sound, where Label last crashed) filled in and shown. It goes to
+    the project's page for a new issue (GitHub gets the text when that page opens, and it's public once
+    the user submits it), or is copied for its Discord server, where the user pastes it. */
+export function ReportDialog({ repository, community, onClose, onNotice }: { repository: string; community: string; onClose: () => void; onNotice: (message: string) => void }) {
   const [happened, setHappened] = useState("");
   const [details, setDetails] = useState<{ system: string; crash: { time: string; text: string } | null } | null>(null);
   const [withCrash, setWithCrash] = useState(true);
@@ -33,6 +33,14 @@ export function ReportDialog({ repository, onClose, onNotice }: { repository: st
     }
   };
 
+  const goToDiscord = async () => {
+    if (!(await copy())) return;
+    const r = await send({ type: "app.openLink", url: community });
+    if (!r.ok) return onNotice(r.error);
+    onNotice(t("The report is copied: paste it into a message on Discord (Ctrl+V)."));
+    onClose();
+  };
+
   const go = async () => {
     const { url, fits } = issueUrl(repository, report);
     if (!fits && !(await copy())) return;
@@ -49,6 +57,7 @@ export function ReportDialog({ repository, onClose, onNotice }: { repository: st
       actions={[
         { label: t("Cancel"), onClick: onClose },
         { label: copied ? t("Copied") : t("Copy"), onClick: () => void copy().then(setCopied), disabled: !details },
+        ...(community ? [{ label: t("Copy and Open Discord"), onClick: () => void goToDiscord(), disabled: !details }] : []),
         { label: t("Continue on GitHub"), kind: "primary", onClick: () => void go(), disabled: !details },
       ]}
       onCancel={onClose}
@@ -72,7 +81,7 @@ export function ReportDialog({ repository, onClose, onNotice }: { repository: st
           )}
         </>
       )}
-      <p className="report-note">{t("Continuing opens GitHub with this filled in. Anyone can read it once you submit it there.")}</p>
+      <p className="report-note">{t("GitHub opens with this filled in; on Discord, paste it into a message. Others can read it once you submit it there.")}</p>
     </Dialog>
   );
 }

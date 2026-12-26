@@ -117,6 +117,10 @@ export function App() {
   const openVersions = useCallback(() => setVersionsOpen(true), []);
   const openGuide = useCallback(() => setGuideOpen(true), []);
   const reportProblem = useCallback(() => setReportOpen(true), []);
+  const community = identity?.community;
+  const joinDiscord = useCallback(() => {
+    if (community) void send({ type: "app.openLink", url: community }).then((r) => !r.ok && setNotice(r.error));
+  }, [community]);
   /** Musical typing (Ctrl+K): the computer's keys play the current (or armed) instrument tracks. */
   const [musicalTyping, setMusicalTyping] = useState(false);
   const toggleMusicalTyping = useCallback(() => setMusicalTyping((m) => !m), []);
@@ -164,7 +168,7 @@ export function App() {
     setSettingsTab("midi");
     setSettingsOpen(true);
   }, []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openFinder, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, openNotes, openVersions, openGuide, reportProblem, toggleMusicalTyping });
+  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openFinder, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, openNotes, openVersions, openGuide, reportProblem, joinDiscord, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -173,7 +177,7 @@ export function App() {
     void send({ type: "ui.ready" });
     send({ type: "app.info" }).then((reply) => {
       if (!reply.ok) return;
-      setIdentity({ name: reply.name, version: reply.version, repository: reply.repository ?? "" });
+      setIdentity({ name: reply.name, version: reply.version, repository: reply.repository ?? "", community: reply.community ?? "" });
       setAudio(reply.audio);
       setPresets(reply.instrumentPresets);
       setEffectTypes(reply.effects);
@@ -462,7 +466,7 @@ export function App() {
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} deviceRate={audio?.sampleRate ?? null} range={project?.range ?? null} sections={project?.markers.length ?? 0} tracks={project?.tracks ?? []} />}
 
       {termsPath && <VoiceTermsDialog path={termsPath} onClose={closeTerms} onNotice={setNotice} />}
-      {reportOpen && identity?.repository && <ReportDialog repository={identity.repository} onClose={() => setReportOpen(false)} onNotice={setNotice} />}
+      {reportOpen && identity?.repository && <ReportDialog repository={identity.repository} community={identity.community} onClose={() => setReportOpen(false)} onNotice={setNotice} />}
       {guideOpen && <GuideDialog app={identity} place={guideOpen === true ? undefined : guideOpen} onClose={() => setGuideOpen(false)} onNotice={setNotice} />}
       {versionsOpen && (
         <VersionsDialog
