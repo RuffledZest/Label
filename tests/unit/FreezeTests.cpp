@@ -62,6 +62,14 @@ namespace
         return file;
     }
 
+    /** Waits until nothing reads this file any more. Tracktion keeps one it played open for a few
+        seconds, and Windows can't delete or move it until then (a Release build gets there first). */
+    bool letGo (const juce::File& file)
+    {
+        const auto moved = file.getSiblingFile ("moved " + file.getFileName());
+        return waitFor ([&] { return (moved.existsAsFile() || file.moveFileTo (moved)) && moved.moveFileTo (file); }, 15000);
+    }
+
     /** The largest difference between two renders over the longer one (the shorter counts as
         silence past its end), and where it is. */
     std::pair<float, int> differenceOf (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
@@ -231,6 +239,7 @@ TEST_CASE ("freeze: saved with the song, kept through Save As; unused freeze fil
 
     // Save As copies the freeze folder and points the track at the copy.
     const auto untitled = s.song->getBundle();
+    REQUIRE (letGo (second));
     REQUIRE (s.song->saveAs (s.temp.dir.getChildFile ("Frozen Song")).wasOk());
     const auto bundle = s.song->getBundle();
     CHECK_FALSE (untitled.exists()); // an untitled song moves
@@ -257,7 +266,9 @@ TEST_CASE ("freeze: saved with the song, kept through Save As; unused freeze fil
 
     // Without its file the song opens with the track live, and says so.
     reopened.reset();
-    REQUIRE (freeze::folderIn (bundle).getChildFile (second.getFileName()).deleteFile());
+    const auto played = freeze::folderIn (bundle).getChildFile (second.getFileName());
+    REQUIRE (letGo (played));
+    REQUIRE (played.deleteFile());
     warnings.clear();
     auto withoutFile = Project::open (engine(), bundle, error, warnings);
     REQUIRE (withoutFile != nullptr);
