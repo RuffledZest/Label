@@ -1,0 +1,97 @@
+// Writing whole files (daw/SafeWrite): a disk that fills up mid-write leaves the old file, and says so.
+#include "TestHelpers.h"
+#include "daw/Project.h"
+#include "daw/SafeWrite.h"
+
+#if ! JUCE_WINDOWS
+ #include <csignal>
+ #include <sys/resource.h>
+#endif
+
+using namespace label;
+using namespace label::test;
+
+namespace
+{
+   #if ! JUCE_WINDOWS
+    /** While it lives, no file this process writes gets longer than `bytes`: writes fail as on a full disk. */
+    struct FullDisk
+    {
+        explicit FullDisk (rlim_t bytes)
+        {
+            std::signal (SIGXFSZ, SIG_IGN);
+            getrlimit (RLIMIT_FSIZE, &before);
+            auto small = before;
+            small.rlim_cur = bytes;
+            setrlimit (RLIMIT_FSIZE, &small);
+        }
+
+        ~FullDisk()    { setrlimit (RLIMIT_FSIZE, &before); }
+
+        rlimit before {};
+    };
+   #endif
+}
+
+TEST_CASE ("safe write: text and data replace what was there")
+{
+    TempFolder temp;
+    const auto file = temp.dir.getChildFile ("a.txt");
+    REQUIRE (safewrite::text (file, "first"));
+    REQUIRE (safewrite::text (file, juce::String::fromUTF8 ("se\xc3\xa9\nline")));
+
+    // The same bytes as JUCE's own.
+    const auto juces = temp.dir.getChildFile ("b.txt");
+    REQUIRE (juces.replaceWithText (juce::String::fromUTF8 ("se\xc3\xa9\nline")));
+    CHECK (file.hasIdenticalContentTo (juces));
+
+    CHECK (safewrite::data (file, "xyz", 3));
+    CHECK (file.loadFileAsString() == "xyz");
+    CHECK (safewrite::text (file, {}));
+    CHECK (file.getSize() == 0);
+    CHECK (temp.dir.getNumberOfChildFiles (juce::File::findFiles) == 2); // no temporary file left
+
+    CHECK_FALSE (safewrite::text (temp.dir.getChildFile ("no such folder").getChildFile ("c.txt"), "x"));
+}
+
+#if ! JUCE_WINDOWS
+TEST_CASE ("safe write: a full disk leaves the old file and says so")
+{
+    TempFolder temp;
+    const auto file = temp.dir.getChildFile ("song.json");
+    REQUIRE (safewrite::text (file, "the good one"));
+    const auto big = juce::String::repeatedString ("0123456789", 20000);
+
+    {
+        const FullDisk full (50000);
+        CHECK_FALSE (safewrite::text (file, big));
+    }
+
+    CHECK (file.loadFileAsString() == "the good one");
+    CHECK (temp.dir.getNumberOfChildFiles (juce::File::findFiles) == 1);
+    CHECK (safewrite::text (file, big));
+}
+
+TEST_CASE ("safe write: a song saved to a full disk says so and keeps the last save")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    REQUIRE (song != nullptr);
+    REQUIRE (song->saveAs (temp.dir.getChildFile ("Full.label")).wasOk());
+    const auto json = song->getBundle().getChildFile ("project.json");
+    const auto before = json.loadFileAsString();
+
+    for (int i = 0; i < 40; ++i)
+        song->getEdit().insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (song->getEdit()), nullptr);
+
+    {
+        const FullDisk full ((rlim_t) before.getNumBytesAsUTF8() + 500);
+        CHECK (song->save().failed());
+    }
+
+    CHECK (json.loadFileAsString() == before);
+    CHECK (song->hasUnsavedChanges());
+    CHECK (song->save().wasOk());
+    CHECK (json.loadFileAsString() != before);
+}
+#endif

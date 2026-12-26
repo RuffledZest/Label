@@ -2,6 +2,7 @@
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
 #include "daw/PitchEdits.h"
+#include "daw/SafeWrite.h"
 #include "daw/TrackOrder.h"
 #include "daw/ProjectFormat.h"
 #include "daw/SongVersions.h"
@@ -258,8 +259,8 @@ juce::Result Project::writeProjectFile (const juce::File& bundleDir, const juce:
     const auto target = bundleDir.getChildFile (projectFileName);
     juce::TemporaryFile temp (target);
 
-    if (! temp.getFile().replaceWithText (juce::JSON::toString (json, false) + "\n"))
-        return juce::Result::fail ("Couldn't write " + target.getFullPathName());
+    if (! safewrite::all (temp.getFile(), juce::JSON::toString (json, false) + "\n"))
+        return juce::Result::fail ("Couldn't write " + target.getFullPathName() + ". Is the disk full?");
 
     // What this save replaces can be opened again (File → Earlier Versions…).
     songversions::keepCurrent (bundleDir, temp.getFile());

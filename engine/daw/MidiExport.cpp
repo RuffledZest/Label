@@ -3,6 +3,7 @@
 #include "daw/Controllers.h"
 #include "daw/Instruments.h"
 #include "daw/Markers.h"
+#include "daw/SafeWrite.h"
 #include "daw/Sends.h"
 #include "daw/Tempo.h"
 #include "daw/Vocals.h"
@@ -173,7 +174,7 @@ juce::Result write (te::Edit& edit, const juce::File& target)
     if (! midi->writeTo (data, 1))
         return juce::Result::fail ("Couldn't write the MIDI file.");
 
-    if (! target.replaceWithData (data.getData(), data.getDataSize()))
+    if (! safewrite::data (target, data.getData(), data.getDataSize()))
         return juce::Result::fail ("Couldn't write " + target.getFullPathName() + ".");
 
     return juce::Result::ok();

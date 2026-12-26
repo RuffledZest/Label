@@ -1,5 +1,6 @@
 #include "daw/Recording.h"
 #include "daw/Recovery.h"
+#include "daw/SafeWrite.h"
 #include "daw/PlainAudio.h"
 
 #include <optional>
@@ -198,7 +199,7 @@ juce::Result writeJournal (const std::vector<Take>& takes)
     // Written to a temporary file and moved into place, so a crash mid-write can't leave half a journal.
     const auto temp = journalFile().getSiblingFile ("Recording.json.tmp");
 
-    if (! temp.replaceWithText (juce::JSON::toString (juce::var (root))) || ! temp.moveFileTo (journalFile()))
+    if (! safewrite::all (temp, juce::JSON::toString (juce::var (root))) || ! temp.moveFileTo (journalFile()))
         return juce::Result::fail ("Couldn't write " + journalFile().getFullPathName());
 
     return juce::Result::ok();

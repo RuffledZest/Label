@@ -30,6 +30,7 @@ target_sources(LabelTests PRIVATE
     unit/SystemAudioTests.cpp
     unit/TakesTests.cpp
     unit/RecoveryAndPeaksTests.cpp
+    unit/SafeWriteTests.cpp
     unit/RenderTests.cpp
     unit/InstrumentTests.cpp
     unit/LabelVocalPluginTests.cpp

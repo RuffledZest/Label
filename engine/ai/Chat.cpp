@@ -1,3 +1,4 @@
+#include "daw/SafeWrite.h"
 #include "ai/Chat.h"
 
 namespace label::ai::chat
@@ -176,8 +177,7 @@ bool write (const juce::File& chatFile, const juce::File& songBundle, const juce
     if (! chatFile.getParentDirectory().createDirectory())
         return false;
 
-    juce::TemporaryFile temp (chatFile);
-    return temp.getFile().replaceWithText (juce::JSON::toString (juce::var (o), true)) && temp.overwriteTargetFileWithTemporary();
+    return safewrite::text (chatFile, juce::JSON::toString (juce::var (o), true));
 }
 
 } // namespace label::ai::chat
