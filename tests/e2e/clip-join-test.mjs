@@ -84,6 +84,7 @@ check("undo brings the mute back", (await clips())[0].muted === true, (await sta
 check("two clips are selected", await select(midi.id, audio.id));
 await key("0", "Digit0", 48);
 check("one muted of two: both are muted", await waitFor(async () => (await clips())[0].muted && (await clips(1))[0].muted));
+await waitFor(async () => (await shown(midi.id)) && (await shown(audio.id))); // the window knows it too: 0 goes by what it shows
 await key("0", "Digit0", 48);
 check("both muted: both play again", await waitFor(async () => !(await clips())[0].muted && !(await clips(1))[0].muted));
 
@@ -107,7 +108,8 @@ await sleep(200);
 check("the audio halves are selected", await select(audio.id, half.id));
 const at = await box(clipOf(audio.id));
 let items = await rightClick(at.left + at.width / 2, at.top + at.height / 2);
-check("the menu offers Join Clips and Mute", has(items, "Join Clips", "Mute") && !items.find((i) => i.text === "Join Clips").off);
+const joins = async () => ((items = await menu()), has(items, "Join Clips", "Mute") && !items.find((i) => i.text === "Join Clips").off);
+check("the menu offers Join Clips and Mute", await waitFor(joins, 3000), JSON.stringify(items));
 await choose("Join Clips");
 check("two pieces of one recording join", await waitFor(async () => (await clips(1)).length === 1));
 check("...to its full length", Math.abs((await clips(1))[0].length - audio.length) < 1e-6);
