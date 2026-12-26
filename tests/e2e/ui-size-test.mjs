@@ -102,7 +102,14 @@ await app.send({ type: "ui.setSize", percent: 100 });
 await sleep(400);
 // Two fingers on a touchscreen, over a part that takes no gestures of its own.
 await app.call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
-await app.call("Input.synthesizePinchGesture", { x: 300, y: 20, scaleFactor: 2, relativeSpeed: 800, gestureSourceType: "touch" });
+// (Touch by touch: Input.synthesizePinchGesture does nothing in this window, with or without the fix.)
+const fingers = (apart) => [{ x: 300 - apart, y: 20, id: 0 }, { x: 300 + apart, y: 20, id: 1 }];
+await app.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(20) });
+for (let apart = 30; apart <= 150; apart += 10) {
+  await app.call("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(apart) });
+  await sleep(16);
+}
+await app.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 await sleep(300);
 const pinched = await app.evaluate("window.visualViewport.scale");
 check("a pinch doesn't enlarge the page", pinched === 1, String(pinched));
