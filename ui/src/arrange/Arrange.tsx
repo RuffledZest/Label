@@ -40,6 +40,7 @@ import { LiveTake } from "./LiveTake";
 import { currentLanguage, t } from "../i18n/i18n";
 import { RangeBar, RangeShade } from "./Range";
 import { TrackHeader } from "./TrackHeader";
+import { rowsToDraw } from "./clipView";
 import { useSteady } from "./useSteady";
 import { dropTarget, visibleTracks, type Move, type TrackRows } from "./trackOrder";
 import { nudgeDelta } from "./nudge";
@@ -84,7 +85,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   const trackTemplates = useTrackTemplates();
   const [trackTemplatesOpen, setTrackTemplatesOpen] = useState(false);
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
-  const [view, setView] = useState({ left: 0, width: 800 });
+  const [view, setView] = useState({ left: 0, width: 800, top: 0, bottom: 1200 });
   // The drag in progress, per clip: one entry, or one per selected clip for a group move.
   const [previews, setPreviews] = useState<Record<string, ClipEdit>>({});
   const [marquee, setMarquee] = useState<Marquee | null>(null);
@@ -189,7 +190,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     scroller.current?.scrollTo(0, 0);
   }, [project.song]);
 
-  // Track the visible range, so only on-screen waveforms and ruler marks are drawn.
+  // Track the visible range, so only on-screen waveforms, notes and ruler marks are drawn.
   useEffect(() => {
     const el = scroller.current!;
     let frame = 0;
@@ -197,7 +198,8 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
       frame = 0;
       const left = el.scrollLeft, width = el.clientWidth - HEADER_WIDTH;
       // The scroll a zoom makes is already in `view` (zoomTo), to within the browser's rounding.
-      setView((v) => (v.width === width && Math.abs(v.left - left) < 1 ? v : { left, width }));
+      const { top, bottom } = rowsToDraw(el.scrollTop, el.clientHeight);
+      setView((v) => (v.width === width && Math.abs(v.left - left) < 1 && v.top === top && v.bottom === bottom ? v : { left, width, top, bottom }));
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);
@@ -906,6 +908,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                   preview={previews[clip.id] ?? null}
                   viewLeft={view.left}
                   viewWidth={view.width}
+                  rowInSight={!!previews[clip.id] || (rows.tops[trackIndex] < view.bottom && rows.tops[trackIndex] + TRACK_HEIGHT > view.top)}
                   language={currentLanguage()}
                   {...clipHandlers}
                 />

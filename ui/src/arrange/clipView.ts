@@ -11,9 +11,12 @@ type Drawn = {
   pxPerSecond: number;
   viewLeft: number;
   viewWidth: number;
+  /** Its row is in sight: else none of the clip's contents are drawn. */
+  rowInSight: boolean;
 };
 
-const sliceOf = ({ clip, preview, pxPerSecond, viewLeft, viewWidth }: Drawn) => {
+const sliceOf = ({ clip, preview, pxPerSecond, viewLeft, viewWidth, rowInSight }: Drawn) => {
+  if (!rowInSight) return { from: 0, to: 0 };
   const { start, length } = preview ?? clip;
   return visibleSlice(start * pxPerSecond, Math.max(2, length * pxPerSecond), viewLeft, viewWidth);
 };
@@ -25,4 +28,11 @@ export function sameClip<P extends Drawn>(before: P, after: P): boolean {
     if (key !== "viewLeft" && key !== "viewWidth" && !Object.is(before[key], after[key])) return false;
   const a = sliceOf(before), b = sliceOf(after);
   return (a.to <= a.from && b.to <= b.from) || (a.from === b.from && a.to === b.to);
+}
+
+/** The part of the lanes' height to draw for a view that shows `height` px from `top`: more than is in
+    sight, in steps, so scrolling draws rows a few at a time and before they show. */
+export function rowsToDraw(top: number, height: number) {
+  const step = 300;
+  return { top: Math.floor(top / step - 0.5) * step, bottom: Math.ceil((top + height) / step + 0.5) * step };
 }

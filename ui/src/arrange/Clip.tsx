@@ -52,6 +52,8 @@ type Props = {
   /** Visible content range in pixels; only that part of the waveform is drawn. */
   viewLeft: number;
   viewWidth: number;
+  /** Its row is in sight: else its waveform and notes aren't drawn. */
+  rowInSight: boolean;
   /** The language its texts are in: another one draws it again. */
   language: string;
   /** Snaps a moved clip's start: to the grid, or to a neighbouring clip's edge when close. */
@@ -132,7 +134,7 @@ function ClipBody(props: Props) {
   const loop = preview?.loop ?? clip.loop ?? null;
 
   const { from: visibleFrom, to: visibleTo } = visibleSlice(left, width, viewLeft, viewWidth);
-  const canvasWidth = Math.max(0, visibleTo - visibleFrom);
+  const canvasWidth = props.rowInSight ? Math.max(0, visibleTo - visibleFrom) : 0;
 
   const warpKey = audio ? JSON.stringify(audio.warp) : "";
   useEffect(() => {
