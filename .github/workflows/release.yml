@@ -72,7 +72,8 @@ jobs:
         run: cmake --preset windows -DLABEL_BUILD_PLUGIN=ON
 
       - name: Build
-        run: cmake --build --preset windows-release -- -m -v:m
+        # Quoted: PowerShell splits -v:m in two.
+        run: cmake --build --preset windows-release -- '-m' '-v:m'
 
       - name: Unit tests (Release)
         run: ctest --test-dir build/windows -C Release -j 4 --output-on-failure
