@@ -57,6 +57,12 @@ body,
   margin: 0;
 }
 
+/* Two fingers on a touchscreen scroll, but don't enlarge the page as a browser would (the size of the
+   window's contents is Settings' business). It counts for everything inside. */
+html {
+  touch-action: pan-x pan-y;
+}
+
 /* A desktop app, not a document: no accidental text selection while clicking controls. */
 body {
   user-select: none;

@@ -26,6 +26,7 @@
   in the Vocal Editor, and in red if the voice couldn't sing them.
 - **Vocals render from where you are**: the phrases after the playhead are ready first, on every
   track, not the song's first ones. It helps most with AI singing voices, which take their time.
+- Fixed: two fingers on a touchscreen could enlarge the whole window like a web page.
 - **Quitting on a very busy PC**: Label, or a music program with the Label Vocal plugin, could stay
   open without a window after closing a song with vocals.
 - **Editors that fit a small window**: with the browser and the assistant open, the piano roll's,
