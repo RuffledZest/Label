@@ -63,6 +63,7 @@ export const shortcuts: Readonly<Record<string, string>> = {
   "Join the selected clips into one": "選択したクリップを1つに結合",
   "Delete the selected clips": "選択したクリップを削除",
   "Show the whole song": "曲全体を表示",
+  "Follow the playhead again (after scrolling away)": "再生ヘッドを再び追う（スクロールで離れた後）",
   "Go to the previous marker": "前のマーカーへ移動",
   "Go to the next marker": "次のマーカーへ移動",
   "Click / Ctrl+click / Shift+click": "クリック / Ctrl+クリック / Shift+クリック",

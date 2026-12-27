@@ -44,6 +44,7 @@ export const keyCommands = [
   { id: "joinClips", group: "Timeline", label: "Join the selected clips into one", keys: ["Ctrl+J"], needsSelection: true, editsClips: true },
   { id: "deleteClip", group: "Timeline", label: "Delete the selected clips", keys: ["Delete", "Backspace"], needsSelection: true, editsClips: true, repeats: true },
   { id: "zoomToFit", group: "Timeline", label: "Show the whole song", keys: ["Z"] },
+  { id: "followPlayhead", group: "Timeline", label: "Follow the playhead again (after scrolling away)", keys: ["F"] },
   { id: "addMarker", group: "Timeline", label: "Add a marker at the playhead", keys: ["M"] },
   { id: "previousMarker", group: "Timeline", label: "Go to the previous marker", keys: [","] },
   { id: "nextMarker", group: "Timeline", label: "Go to the next marker", keys: ["."] },

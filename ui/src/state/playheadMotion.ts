@@ -47,11 +47,11 @@ type Transport = {
 
 /**
  * Keeps a playhead line where the song is, and calls `follow` with its x some 30 times a second while
- * playing. The browser's compositor moves the line between the engine's ticks: moving it from here on
+ * playing (`stopped`, while not). The browser's compositor moves the line between the engine's ticks: moving it from here on
  * every frame made the browser sort the whole window into layers anew each time. Returns the function
  * that stops it.
  */
-export function movePlayhead(line: HTMLElement, transport: Transport, xOf: (seconds: number) => number, follow: (x: number) => void) {
+export function movePlayhead(line: HTMLElement, transport: Transport, xOf: (seconds: number) => number, follow: (x: number) => void, stopped?: (x: number) => void) {
   let motion: Motion | null = null;
   let animation: Animation | null = null;
   const at = (x: number) => `translateX(${x}px)`;
@@ -68,6 +68,7 @@ export function movePlayhead(line: HTMLElement, transport: Transport, xOf: (seco
     if (!transport.get().playing) {
       line.style.transform = at(x);
       stop();
+      stopped?.(x);
       return;
     }
     const now = performance.now();

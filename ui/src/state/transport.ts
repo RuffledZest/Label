@@ -27,6 +27,7 @@ export type TransportSnapshot = {
 let current: TransportSnapshot = { playing: false, position: 0, at: 0, peakDb: [-100, -100], levels: {}, automation: {} };
 const frameListeners = new Set<(t: TransportSnapshot) => void>();
 const playingListeners = new Set<() => void>();
+const movedListeners = new Set<() => void>();
 
 function update(next: Omit<TransportSnapshot, "at">) {
   const wasPlaying = current.playing;
@@ -53,7 +54,23 @@ export const transport = {
 
   /** For seeks and stops the UI initiates: show the result before the engine's next tick. */
   setLocal(patch: Partial<Omit<TransportSnapshot, "at">>) {
+    if (patch.position !== undefined) movedListeners.forEach((fn) => fn());
     update({ ...current, ...patch });
+  },
+
+  /** Called when the user moves the playhead (not when the song loops), and when the song starts playing. */
+  subscribeToMoves(fn: () => void) {
+    let playing = current.playing;
+    const onPlaying = () => {
+      if (current.playing && !playing) fn();
+      playing = current.playing;
+    };
+    movedListeners.add(fn);
+    playingListeners.add(onPlaying);
+    return () => {
+      movedListeners.delete(fn);
+      playingListeners.delete(onPlaying);
+    };
   },
 };
 

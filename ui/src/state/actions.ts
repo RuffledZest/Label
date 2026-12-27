@@ -242,10 +242,8 @@ export function useActions(deps: Deps) {
         const project = d().project;
         if (project) run({ type: "metronome.set", on: !project.metronome });
       },
-      goToStart: () => {
-        transport.setLocal({ position: 0 });
-        send({ type: "transport.seek", time: 0 });
-      },
+      goToStart: () => goToTime(0),
+      goToTime,
       /** A marker at the playhead (on the nearest beat), its name field open. */
       addMarker: () => {
         const p = d().project;
@@ -259,11 +257,15 @@ export function useActions(deps: Deps) {
       nextMarker: () => jumpToMarker(1),
     };
 
+    /** The playhead goes there at once, and the timeline with it, also when the user had scrolled away. */
+    function goToTime(time: number) {
+      transport.setLocal({ position: time });
+      send({ type: "transport.seek", time });
+    }
+
     function jumpToMarker(direction: 1 | -1) {
       const marker = markerFrom(d().project?.markers ?? [], transport.positionNow(), direction);
-      if (!marker) return;
-      transport.setLocal({ position: marker.time });
-      send({ type: "transport.seek", time: marker.time });
+      if (marker) goToTime(marker.time);
     }
   }, []);
 }
