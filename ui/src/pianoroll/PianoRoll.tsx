@@ -1,3 +1,4 @@
+import { pressedTrack } from "../arrange/deleteTrack";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { send } from "../bridge/client";
@@ -10,7 +11,6 @@ import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
 import { SoundLane } from "../vocal/SoundLane";
 import { withoutSoundEdits } from "../vocal/sounds";
 import { VocalInspector } from "../vocal/VocalInspector";
-import { pressedTrack } from "../arrange/deleteTrack";
 import { rowHeights } from "./rowHeight";
 import { VocalLayer } from "../vocal/VocalLayer";
 import { LyricSheet, lyricSheetOpen, rememberLyricSheet } from "../vocal/LyricSheet";

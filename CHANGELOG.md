@@ -18,8 +18,6 @@
   window, unpacks a voice with its Japanese file names right and gives it to the track.
 - **Voice colours**: a DiffSinger voice with several (Soft, Power...) can sing in any of them, chosen in the
   voice's list for the track or for one clip. Until now Label always used the first.
-- **Delete a track with the Delete key**: click its header, then press Delete. A track with something on it
-  asks first, from its × and its menu too.
 - **Remove unused audio**: File → Remove Unused Audio… lists the recordings and sounds nothing in the song
   plays any more, with their size, and moves them to the computer's bin.
 - **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has
@@ -66,6 +64,8 @@
   save now stays, and Label says it couldn't write the new one.
 - **See what slows a song down**: click the audio load in the status bar for each instrument's and effect's
   share of the time, and the latency it adds. Click one to select its track.
+- **Delete a track with the Delete key**: click its header, then press Delete. A track with something on it
+  asks first, from its × and its menu too.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
 - **Harmonies and doubles for vocal tracks**: right-click one → Add Harmony… and tick a third, a fifth,
