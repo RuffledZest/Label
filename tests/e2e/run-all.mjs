@@ -64,6 +64,7 @@ const shared = [
   "note-tools-test.mjs",
   "menus-test.mjs",
   "clip-join-test.mjs",
+  "paste-songs-test.mjs",
   "repeat-test.mjs",
   "vocal-test.mjs",
   "harmony-test.mjs",

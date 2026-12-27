@@ -360,8 +360,16 @@ Session::~Session()
         project.reset();
     }
 
-    if (bundleToDeleteOnExit != juce::File())
-        bundleToDeleteOnExit.deleteRecursively();
+    for (const auto& bundle : bundlesToDeleteOnExit)
+        bundle.deleteRecursively();
+}
+
+void Session::deleteUntitled (const juce::File& bundle)
+{
+    if (clipboard.empty())
+        bundle.deleteRecursively();
+    else
+        bundlesToDeleteOnExit.push_back (bundle);
 }
 
 //==============================================================================
@@ -390,7 +398,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
             const auto oldBundle = project->getBundle();
             project.reset();
             chatFileOf (oldBundle).deleteFile();
-            oldBundle.deleteRecursively();
+            deleteUntitled (oldBundle);
         }
     }
 
@@ -2029,9 +2037,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         const auto before = project->getBundle();
         const auto wasUntitled = project->isUntitled();
-        if (auto result = project->saveAs (version ? Project::nextVersionOf (before) : juce::File (c["path"].toString())); result.failed())
+        if (auto result = project->saveAs (version ? Project::nextVersionOf (before) : juce::File (c["path"].toString()), ! clipboard.empty()); result.failed())
             return reply (fail (result.getErrorMessage()));
 
+        if (wasUntitled)
+            deleteUntitled (before);
         chatFollowsSaveAs (before, wasUntitled);
         rememberFolder (project->getBundle());
         clearRecovery();
@@ -4538,6 +4548,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
             if (auto* pasted = te::insertClipCopy (*track, item.copy->withNewItemID (edit)))
             {
+                project->followSaveAs(); // copied before the song was saved under another name
                 project->adoptClipAudio (*pasted);
                 pitchEditsChanged = true; // a clip with pitch edits plays its corrected copy (made here if need be)
                 clipmove::moveTo (*pasted, seconds (startOf (item)), item.size);
@@ -5639,9 +5650,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             activeGesture.clear();
     }
 
-    // Undo and redo can bring back a frozen track's path from before a Save As (daw/Freeze::adopt).
-    if (type == "edit.undo")   { undo().undo(); freeze::adopt (edit, project->getBundle()); return reply (ok()); }
-    if (type == "edit.redo")   { undo().redo(); freeze::adopt (edit, project->getBundle()); return reply (ok()); }
+    // Undo and redo can bring back paths from before a Save As.
+    if (type == "edit.undo")   { undo().undo(); project->followSaveAs(); return reply (ok()); }
+    if (type == "edit.redo")   { undo().redo(); project->followSaveAs(); return reply (ok()); }
 
     if (type == "edit.jump")
     {
@@ -5657,6 +5668,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (! (steps < 0 ? undo().undo() : undo().redo()))
                 break;
 
+        project->followSaveAs();
         return reply (ok());
     }
 
@@ -6024,9 +6036,11 @@ void Session::chooseAndSaveAs (Reply reply, std::function<void()> afterSave)
 
         const auto before = project->getBundle();
         const auto wasUntitled = project->isUntitled();
-        if (auto result = project->saveAs (target); result.failed())
+        if (auto result = project->saveAs (target, ! clipboard.empty()); result.failed())
             return reply (fail (result.getErrorMessage()));
 
+        if (wasUntitled)
+            deleteUntitled (before);
         chatFollowsSaveAs (before, wasUntitled);
         rememberFolder (project->getBundle());
         clearRecovery();
@@ -8164,7 +8178,7 @@ void Session::prepareToQuit (bool keepUnsavedChanges)
 
     // An untitled song the user chose not to keep: delete it once the Edit has let go of its files.
     if (project != nullptr && project->isUntitled())
-        bundleToDeleteOnExit = project->getBundle();
+        bundlesToDeleteOnExit.push_back (project->getBundle());
 }
 
 //==============================================================================

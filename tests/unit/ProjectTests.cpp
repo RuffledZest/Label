@@ -114,6 +114,25 @@ TEST_CASE ("Save As moves an untitled song to the chosen folder")
         CHECK_FALSE (reopened->hasUnsavedChanges());
     }
 
+    SUBCASE ("undo brings back a clip from before Save As with its audio, and redo works")
+    {
+        auto second = Project::createUntitled (engine());
+        second->importAudio ({ temp.dir.getChildFile ("Pad.wav") }, nullptr, {}, errors);
+        auto& edit = second->getEdit();
+        auto& um = edit.getUndoManager();
+        um.beginNewTransaction();
+        te::getAudioTracks (edit)[0]->getClips()[0]->removeFromParent();
+        REQUIRE (second->saveAs (temp.dir.getChildFile ("Second")).wasOk());
+
+        REQUIRE (um.undo());
+        second->followSaveAs();
+        const auto clips = te::getAudioTracks (edit)[0]->getClips();
+        REQUIRE (clips.size() == 1);
+        CHECK (dynamic_cast<te::WaveAudioClip*> (clips[0])->getSourceFileReference().getFile() == temp.dir.getChildFile ("Second.label/audio/Pad.wav"));
+        CHECK (um.redo());
+        CHECK (te::getAudioTracks (edit)[0]->getClips().isEmpty());
+    }
+
     SUBCASE ("Save As won't overwrite an existing song")
     {
         auto other = Project::createUntitled (engine());
