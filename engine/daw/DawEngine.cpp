@@ -258,6 +258,15 @@ DawEngine::DawEngine()
 
     followSystemDefaultOutput();
 
+    if (! followSystemOutput)
+    {
+        chosenOutput.driver = settings->getValue ("chosenOutputDriver");
+        chosenOutput.device = settings->getValue ("chosenOutput");
+        if (chosenOutput.device.isEmpty())
+            rememberChosenOutput(); // chosen before Label kept it
+        followChosenOutput();
+    }
+
     // A driver saved last time that opens but doesn't play (stuck, or taken by another app):
     // start on the system's default output instead of in silence, and say why once the window
     // is up. (devices::systemDriver: Windows Audio, Core Audio or ALSA.)
@@ -806,6 +815,10 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
         return revert (dm.getCurrentAudioDevice()->getName() + " opened but isn't playing any sound, so Label kept the previous output. "
                        "Another program may be using it, or its driver needs a restart (restarting the computer usually helps).");
 
+    // The user's choice of output (not an input opened to arm a track, or a buffer size).
+    if (change["device"].isString() || change["followSystem"].isBool() || change["driver"].isString())
+        rememberChosenOutput();
+
     // The master plays through the chosen pair: Tracktion's default output is a device per pair.
     routeMasterToOutputPair (outputPairOf (dm.getAudioDeviceSetup()));
 
@@ -854,6 +867,7 @@ void DawEngine::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     // Fires when devices appear/disappear, the system default changes, or settings change.
     followSystemDefaultOutput();
+    followChosenOutput();
     updateLoudnessTap();
 
     // Only tell the UI about real changes; the device manager broadcasts often.
@@ -866,6 +880,93 @@ void DawEngine::changeListenerCallback (juce::ChangeBroadcaster*)
 
         if (onOutputDeviceChanged)
             onOutputDeviceChanged();
+    }
+}
+
+void DawEngine::tell (const juce::String& message)
+{
+    logLine (message);
+
+    if (onNotice)
+        onNotice (message);
+    else
+        startupNotice = message; // the window isn't up yet
+}
+
+void DawEngine::rememberChosenOutput()
+{
+    auto& dm = getDeviceManager();
+    chosenOutput = {};
+
+    if (! followSystemOutput && dm.getCurrentAudioDevice() != nullptr && ! isSingleDeviceDriver (dm.getCurrentDeviceTypeObject()))
+    {
+        chosenOutput.driver = dm.getCurrentAudioDeviceType();
+        chosenOutput.device = dm.getAudioDeviceSetup().outputDeviceName;
+    }
+
+    settings->setValue ("chosenOutputDriver", chosenOutput.driver);
+    settings->setValue ("chosenOutput", chosenOutput.device);
+}
+
+void DawEngine::followChosenOutput()
+{
+    auto& dm = getDeviceManager();
+
+    if (followSystemOutput || chosenOutput.device.isEmpty())
+        return;
+
+    juce::AudioIODeviceType* type = nullptr;
+    for (auto* t : dm.getAvailableDeviceTypes())
+        if (t->getTypeName() == chosenOutput.driver)
+            type = t;
+
+    if (type == nullptr || isSingleDeviceDriver (type))
+        return;
+
+    type->scanForDevices();
+    auto setup = dm.getAudioDeviceSetup();
+    const auto plays = dm.getCurrentAudioDevice() != nullptr && dm.getCurrentAudioDeviceType() == chosenOutput.driver
+                       && setup.outputDeviceName == chosenOutput.device;
+
+    using Next = devices::ChosenOutput::Next;
+    switch (chosenOutput.next (type->getDeviceNames (false).contains (chosenOutput.device), plays))
+    {
+        case Next::nothing:
+            break;
+
+        case Next::sayGone:
+            tell (dm.getCurrentAudioDevice() != nullptr
+                      ? chosenOutput.device + " isn't connected any more. Label plays through " + dm.getCurrentAudioDevice()->getName() + " until it's back."
+                      : chosenOutput.device + " isn't connected any more, so there is no sound until it's back.");
+            break;
+
+        case Next::sayBack:
+            tell ("Label plays through " + chosenOutput.device + " again.");
+            break;
+
+        case Next::goBack:
+        {
+            const auto playing = playingTransports(); // the song plays on, as when the system's output changes
+
+            if (dm.getCurrentAudioDeviceType() != chosenOutput.driver)
+                dm.setCurrentAudioDeviceType (chosenOutput.driver, true);
+
+            const auto before = dm.getAudioDeviceSetup();
+            setup = before;
+            setup.outputDeviceName = chosenOutput.device;
+            setup.useDefaultOutputChannels = true;
+            fitToSoundServer (setup, chosenOutput.driver);
+
+            // Listed but not ready to play (Bluetooth, just connected): stay with the sound there is.
+            if (const auto error = dm.setAudioDeviceSetup (setup, true); error.isNotEmpty() || dm.getCurrentAudioDevice() == nullptr)
+            {
+                logLine ("couldn't go back to " + chosenOutput.device + ": " + error);
+                dm.setAudioDeviceSetup (before, true);
+            }
+
+            resumePlayback (playing);
+            break;
+        }
     }
 }
 

@@ -2,6 +2,7 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "daw/AudioDevices.h"
 #include "dsp/Loudness.h"
 
 namespace label
@@ -67,6 +68,9 @@ public:
     /** Called on the message thread whenever the output device or its settings change. */
     std::function<void()> onOutputDeviceChanged;
 
+    /** Something to tell the user about the audio device while Label runs. Message thread. */
+    std::function<void (const juce::String&)> onNotice;
+
     /** Something to tell the user about the audio device at launch (empty if all is well),
         e.g. the saved device didn't play and Label moved to the Windows default. Taken once. */
     juce::String takeStartupNotice()                    { return std::exchange (startupNotice, {}); }
@@ -98,6 +102,13 @@ private:
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void followSystemDefaultOutput();
+
+    /** The output chosen in Settings: says when it goes and goes back to it when it returns. Not for ASIO,
+        which lists its drivers whether their device is connected or not. */
+    void followChosenOutput();
+    void rememberChosenOutput();
+    void tell (const juce::String& message);
+    devices::ChosenOutput chosenOutput;
     void routeMasterToOutputPair (int pair);
 
     /** True once the open device has called back (waits up to startTimeoutMs). */
