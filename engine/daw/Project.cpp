@@ -335,7 +335,14 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
 
     // Bring the audio along; the cache can be rebuilt.
     if (! getAudioFolder().copyDirectoryTo (newBundle.getChildFile ("audio")))
-        return giveUp ("Couldn't copy the project's audio to " + newBundle.getFullPathName() + ".\n" + safewrite::likelyReason (newBundle));
+    {
+        juce::int64 size = 0;
+        for (const auto& file : getAudioFolder().findChildFiles (juce::File::findFiles, true))
+            size += file.getSize();
+
+        newBundle.deleteRecursively(); // first: what was copied is room again
+        return giveUp ("Couldn't copy the project's audio to " + newBundle.getFullPathName() + ".\n" + safewrite::likelyReason (newBundle, size));
+    }
 
     // And the frozen tracks' files, so they stay frozen.
     if (const auto frozen = freeze::folderIn (bundle); frozen.isDirectory() && ! frozen.copyDirectoryTo (freeze::folderIn (newBundle)))

@@ -9545,7 +9545,8 @@ juce::var Session::record()
     // Room for the take: none, and it doesn't start; not much, and it says how much.
     if (auto* device = daw.getDeviceManager().getCurrentAudioDevice(); device != nullptr && audioInputs > 0)
     {
-        const auto minutes = recording::minutesLeft (project->getAudioFolder().getBytesFreeOnVolume(), audioInputs, device->getCurrentSampleRate());
+        const auto left = safewrite::bytesFree (project->getAudioFolder());
+        const auto minutes = left.has_value() ? recording::minutesLeft (*left, audioInputs, device->getCurrentSampleRate()) : 1000.0;
         if (minutes < 1.0)
             return fail ("The disk is full: there is no room for a recording. Free some space first.", "diskFull");
         if (minutes < 30.0)

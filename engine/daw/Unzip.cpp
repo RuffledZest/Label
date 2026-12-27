@@ -48,9 +48,9 @@ juce::Result into (juce::ZipFile& zip, const std::vector<Item>& items, const juc
 
             to.deleteFile(); // twice in the ZIP: the last one counts
             juce::FileOutputStream out (to);
-            const auto couldnt = juce::Result::fail ("Couldn't write " + to.getFullPathName() + ".\n" + safewrite::likelyReason (to));
+            const auto couldnt = [&] { return juce::Result::fail ("Couldn't write " + to.getFullPathName() + ".\n" + safewrite::likelyReason (to)); };
             if (out.failedToOpen())
-                return couldnt;
+                return couldnt();
             for (juce::int64 left = zip.getEntry (item.entry)->uncompressedSize; left > 0;)
             {
                 if (stop != nullptr && stop())
@@ -59,12 +59,12 @@ juce::Result into (juce::ZipFile& zip, const std::vector<Item>& items, const juc
                 if (got <= 0)
                     return damaged;
                 if (! out.write (block, (size_t) got))
-                    return couldnt;
+                    return couldnt();
                 left -= got;
             }
             out.flush();
             if (out.getStatus().failed())
-                return couldnt;
+                return couldnt();
         }
         return juce::Result::ok();
     };

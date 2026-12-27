@@ -49,13 +49,21 @@ bool text (const juce::File& target, const juce::String& content)
     return data (target, bytes.getData(), bytes.getSize());
 }
 
-juce::String likelyReason (const juce::File& target)
+std::optional<juce::int64> bytesFree (const juce::File& target)
 {
     auto folder = target;
     while (! folder.isDirectory() && folder.getParentDirectory() != folder)
         folder = folder.getParentDirectory();
 
-    if (folder.isDirectory() && folder.getBytesFreeOnVolume() < 20 * 1024 * 1024)
+    if (! folder.isDirectory() || folder.getVolumeTotalSize() <= 0)
+        return {};
+
+    return folder.getBytesFreeOnVolume();
+}
+
+juce::String likelyReason (const juce::File& target, juce::int64 needed)
+{
+    if (const auto left = bytesFree (target); left.has_value() && *left < juce::jmax ((juce::int64) 20 * 1024 * 1024, needed))
         return "The disk is full.";
 
    #if JUCE_WINDOWS
