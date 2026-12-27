@@ -16,6 +16,7 @@
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom
   while the voices scroll.
+- Closing a song that was never saved says how many recordings Don't Save deletes with it.
 - **Voices show their picture**: the one a voice comes with is beside its name on the track and in the voice
   lists.
 - **Voices straight from their ZIP**: Install voice from ZIP… in a vocal track's voice list, or a drop on the

@@ -15,6 +15,8 @@ export const window: Readonly<Record<string, string>> = {
   "Cancel": "キャンセル",
   "Don't Save": "保存しない",
   "Save": "保存",
+  "This song was never saved. Don't Save deletes it, with the recording in it.": "この曲はまだ一度も保存されていません。「保存しない」を選ぶと、曲と中の録音が削除されます。",
+  "This song was never saved. Don't Save deletes it, with the {count} recordings in it.": "この曲はまだ一度も保存されていません。「保存しない」を選ぶと、曲と中の録音{count}件が削除されます。",
   "Your changes will be lost if you don't save them.": "保存しないと、変更は失われます。",
 
   "Label turned the sound off: it was dangerously loud.": "音が危険なほど大きくなったため、Labelが音を止めました。",

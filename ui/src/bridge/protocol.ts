@@ -58,6 +58,9 @@ export type Command =
    *  `versions` also what only earlier versions use, and those versions. */
   | { type: "project.unusedAudio" }
   | { type: "project.removeUnusedAudio"; versions?: boolean }
+  /** How many recordings the song plays (one being made included): Don't Save deletes those of a song
+   *  that was never saved. */
+  | { type: "project.recordings" }
   | { type: "project.openVersion"; id: string; discardChanges?: boolean }
   /** The songs last opened or saved, newest first (they may have been moved since). */
   | { type: "project.recent" }
@@ -1326,6 +1329,7 @@ export type Replies = {
   "project.unusedAudio": UnusedAudio;
   /** `kept`: files that couldn't be moved. */
   "project.removeUnusedAudio": { bytes: number; kept: number };
+  "project.recordings": { count: number };
   "project.versions": { versions: { id: string; savedAt: string }[] };
   "project.openVersion": { warnings?: string[] };
   "project.save": { cancelled?: boolean };

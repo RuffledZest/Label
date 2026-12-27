@@ -47,6 +47,20 @@ bool isUsed (const std::set<juce::String>& names, const juce::File& file)
     return names.count (file.getFileName().toLowerCase()) > 0;
 }
 
+int countRecordings (const juce::File& bundle, const juce::var& project)
+{
+    const auto names = namesIn (project);
+    int count = 0;
+    for (const auto& file : bundle.getChildFile ("audio").findChildFiles (juce::File::findFiles, false))
+    {
+        const auto name = file.getFileNameWithoutExtension();
+        const auto at = name.lastIndexOf (" Take ");
+        if (at >= 0 && juce::CharacterFunctions::isDigit (name[at + 6]) && isUsed (names, file))
+            ++count;
+    }
+    return count;
+}
+
 Found find (const juce::File& bundle, const juce::var& project)
 {
     Found found;

@@ -29,6 +29,15 @@ check("closing with unsaved work asks first", title === "Save changes to “Unti
   dialogs: [...document.querySelectorAll("dialog")].map((d) => (d.open ? "open: " : "") + (d.querySelector("h2")?.textContent ?? "?")),
   dirty: document.title })`));
 check("app is still open while asking", running());
+const body = () => app.evaluate("document.querySelector('dialog[open] p')?.textContent ?? ''");
+check("with nothing recorded, it just asks", (await body()).startsWith("Your changes will be lost"), await body());
+await app.evaluate("[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent === 'Cancel').click(), true");
+const take = path.join(scratch, "media", "Guitar Take 1.wav"); // named as a recording is
+fs.copyFileSync(path.join(scratch, "media", "Chord.wav"), take);
+await app.send({ type: "project.import", paths: [take], start: 0 });
+await sleep(800);
+closeWindow(); await sleep(1000);
+check("with a recording in it, it says that goes too", (await body()).includes("with the recording in it"), await body());
 await app.screenshot(path.join(scratch, "quit-dialog.png"));
 await app.evaluate("[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent === \"Don't Save\").click(), true");
 await sleep(2500);

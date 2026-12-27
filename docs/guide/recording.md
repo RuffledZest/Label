@@ -92,4 +92,5 @@ without them; for a song that was never saved, Discard also deletes its recordin
 without choosing keeps the copy until you choose one of the two.
 
 Closing Label, or opening another song, while you record asks first, also in a song with nothing
-else unsaved: **Save** ends the recording and keeps the take.
+else unsaved: **Save** ends the recording and keeps the take. For a song that was never saved, the question
+says how many recordings **Don't Save** deletes with it: they are nowhere else.

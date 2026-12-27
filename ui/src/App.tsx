@@ -6,6 +6,7 @@ import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin, TrackS
 import { Arrange } from "./arrange/Arrange";
 import { Browser } from "./browser/Browser";
 import { useBrowser } from "./browser/useBrowser";
+import { SaveChangesDialog, type SaveChoice } from "./song/SaveChangesDialog";
 import { UnusedAudioDialog } from "./song/UnusedAudioDialog";
 import { PanelEdge, usePanelSizes } from "./components/PanelEdge";
 import { sizeStyle } from "./state/panelSizes";
@@ -282,7 +283,7 @@ export function App() {
     ];
   };
 
-  const resolvePending = async (choice: "save" | "discard" | "cancel") => {
+  const resolvePending = async (choice: SaveChoice) => {
     const p = pending;
     setPending(null);
     if (!p || choice === "cancel") return;
@@ -424,19 +425,7 @@ export function App() {
         </Dialog>
       )}
 
-      {pending && (
-        <Dialog
-          title={t("Save changes to “{name}”?", { name: project.name })}
-          onCancel={() => resolvePending("cancel")}
-          actions={[
-            { label: t("Cancel"), onClick: () => resolvePending("cancel") },
-            { label: t("Don't Save"), kind: "danger", onClick: () => resolvePending("discard") },
-            { label: t("Save"), kind: "primary", onClick: () => resolvePending("save") },
-          ]}
-        >
-          <p>{t("Your changes will be lost if you don't save them.")}</p>
-        </Dialog>
-      )}
+      {pending && <SaveChangesDialog name={project.name} untitled={project.untitled} recording={project.recording} onChoose={resolvePending} />}
 
       {settingsOpen && (
         <AudioSettings initialTab={settingsTab} onClose={() => setSettingsOpen(false)} keys={keyBindings.overrides} onKeysChange={keyBindings.change} />
