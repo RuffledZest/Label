@@ -84,4 +84,8 @@ or replaces it, as **Over a clip** says.
 Label keeps a recovery copy of unsaved work as you go. If it closes before you saved, the next
 start asks **Restore unsaved work?**: **Restore** brings back your changes up to the time it shows,
 and an audio take that was being recorded is repaired and put back on its track. **Discard** starts
-without them; for a song that was never saved, Discard also deletes its recordings.
+without them; for a song that was never saved, Discard also deletes its recordings. Closing Label
+without choosing keeps the copy until you choose one of the two.
+
+Closing Label, or opening another song, while you record asks first, also in a song with nothing
+else unsaved: **Save** ends the recording and keeps the take.
