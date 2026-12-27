@@ -67,3 +67,66 @@ test("every undo step the engine names is translated", () => {
     for (const [, name] of call.matchAll(/"([A-Z][^"]*[a-z])"/g)) if (!(name in steps)) missing.add(name);
   assert.deepEqual([...missing], []);
 });
+
+// The other way: no translation is left over from a text the engine and the window no longer
+// write. A text with {slots} is built from pieces ("name + " isn't at " + path"), so each piece
+// between its slots must still be in a string literal of engine/ or ui/src (outside ui/src/i18n).
+// The interface's own texts (ja/index.ts) are checked the same way in i18n.test.ts.
+const product = JSON.parse(fs.readFileSync(path.join(root, "product.json"), "utf8")) as { name: string; projectExtension: string };
+const macros: Record<string, string> = { LABEL_PRODUCT_NAME: product.name, LABEL_PROJECT_EXTENSION: product.projectExtension };
+const sourceFiles = (dir: string, pattern: RegExp): string[] =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? sourceFiles(path.join(dir, e.name), pattern) : pattern.test(e.name) ? [path.join(dir, e.name)] : [],
+  );
+const unescape = (s: string) => s.replace(/\\(.)/g, (_, c: string) => (c === "n" ? "\n" : c === "t" ? "\t" : c));
+
+/** Every string literal of the engine (C++ literals side by side joined, the product macros put
+    in) and of the window, one per entry. */
+const literals: string[] = [];
+for (const file of sourceFiles(path.join(root, "engine"), /\.(cpp|h|mm)$/)) {
+  const code = fs.readFileSync(file, "utf8");
+  for (const [joined] of code.matchAll(/(?:(?:"(?:[^"\\\n]|\\.)*"|LABEL_PRODUCT_NAME|LABEL_PROJECT_EXTENSION)\s*)+/g))
+    literals.push([...joined.matchAll(/"((?:[^"\\\n]|\\.)*)"|(LABEL_\w+)/g)].map((m) => (m[2] ? macros[m[2]] : unescape(m[1]))).join(""));
+}
+for (const file of sourceFiles(path.join(root, "ui", "src"), /\.tsx?$/).filter((f) => !/[\\/]i18n[\\/]/.test(f))) {
+  const code = fs.readFileSync(file, "utf8");
+  for (const m of code.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) literals.push(unescape(m[1] ?? m[2] ?? m[3]));
+}
+const everyLiteral = literals.join("\u0000");
+const stillWritten = (text: string) => text.split(/\{\w+\}/).filter(Boolean).every((piece) => everyLiteral.includes(piece));
+
+/** Texts the engine builds in a way the pieces can't follow. */
+const builtOtherwise: Record<string, string> = {
+  "Unfreeze {tracks} first: this moves its clips, and a frozen sound can't follow.": "Session.cpp picks \"its\" or \"their\" between the literals",
+  "Unfreeze {tracks} first: this moves their clips, and a frozen sound can't follow.": "as above",
+};
+
+/** Texts nothing writes any more, kept until they are taken out (so this list should shrink). */
+const leftOver: Record<string, string> = {
+  "That input isn't available. Check Audio Settings.": "the engine says \"Check Settings.\" now",
+  "Label couldn't open a microphone or audio input. Check that one is connected and that Windows allows apps to use the microphone, then choose it in Audio Settings.":
+    "the engine says \"choose it in Settings.\" now",
+  "Change Volume": "a fader's undo step is \"Track Volume\", \"Folder Volume\" or \"Volume\"",
+  "Change Pan": "a pan knob's undo step is \"Pan\"",
+};
+
+test("the pieces of a text are found in the source, and a text that is gone isn't", () => {
+  assert.ok(literals.length > 5000, `only ${literals.length} string literals read`);
+  assert.ok(stillWritten("{name} isn't at {path} any more."));
+  assert.ok(stillWritten("{file} isn't a Label song. Choose a .label folder (or the project.json inside it)."), "the product macros weren't put in");
+  assert.ok(!stillWritten("{name} has gone somewhere nobody has written yet."));
+});
+
+for (const [name, list] of [["engine.ts", engine], ["steps.ts", steps]] as const) {
+  test(`${name}: no translation is left over from a text that is gone`, () => {
+    const gone = Object.keys(list).filter((text) => !stillWritten(text) && !(text in builtOtherwise) && !(text in leftOver));
+    assert.deepEqual(gone, []);
+  });
+}
+
+test("the texts known to be left over or built otherwise are still in the lists, and still not found", () => {
+  for (const text of [...Object.keys(builtOtherwise), ...Object.keys(leftOver)]) {
+    assert.ok(text in engine || text in steps, `${text}: no longer translated, take it off the list`);
+    assert.ok(!stillWritten(text), `${text}: found in the source now, take it off the list`);
+  }
+});
