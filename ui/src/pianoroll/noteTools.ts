@@ -44,19 +44,28 @@ export function chordPitches(chord: Chord, root: number, scale: Scale): number[]
 }
 
 /** Each selected note becomes the root of a chord as long and as loud as it. A chord note that is
-    there already isn't doubled. The chords are selected. Nothing when nothing was added. */
+    there already isn't doubled, nor is a root that moves onto one. The chords are selected. Nothing when nothing was added. */
 export function makeChords(notes: Note[], selected: Iterable<number>, chord: Chord, scale: Scale): Edited | null {
   const roots = chosen(notes, selected);
-  const out = [...notes], select = new Set(roots);
+  const out = [...notes], select = new Set(roots), merged = new Set<number>();
   for (const i of roots) {
     const [pitch, ...above] = chordPitches(chord, notes[i].pitch, scale);
-    const root = (out[i] = { ...notes[i], pitch });
+    const root = { ...notes[i], pitch };
+    const at = (pitch: number) => out.findIndex((n, j) => j !== i && !merged.has(j) && n.pitch === pitch && Math.abs(n.start - root.start) < TOGETHER);
+    const same = pitch === notes[i].pitch ? -1 : at(pitch);
+    if (same >= 0) {
+      merged.add(i);
+      select.delete(i);
+      select.add(same);
+    } else out[i] = root;
     for (const pitch of above) {
-      const there = out.findIndex((n) => n.pitch === pitch && Math.abs(n.start - root.start) < TOGETHER);
+      const there = at(pitch);
       select.add(there >= 0 ? there : out.push({ pitch, start: root.start, length: root.length, velocity: root.velocity }) - 1);
     }
   }
-  return out.some((n, i) => n.pitch !== notes[i]?.pitch) ? { notes: out, select: [...select] } : null;
+  if (!out.some((n, i) => n.pitch !== notes[i]?.pitch) && !merged.size) return null;
+  const left = out.map((_, i) => i).filter((i) => !merged.has(i));
+  return { notes: left.map((i) => out[i]), select: [...select].map((i) => left.indexOf(i)) };
 }
 
 // ---- Time ---------------------------------------------------------------------------------------

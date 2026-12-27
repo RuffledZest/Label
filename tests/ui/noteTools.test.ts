@@ -34,6 +34,14 @@ test("notes become chords as long and loud as they were; a note that is there is
   assert.equal(makeChords([note(60, 0), note(67, 0)], [0], chord("fifth"), none), null);
 });
 
+test("a root that moves onto a note of the key already there becomes that note", () => {
+  const made = makeChords([note(60, 0), note(61, 0), note(50, 4)], [0, 1], chord("key"), C)!;
+  assert.deepEqual(made.notes, [note(60, 0), note(50, 4), note(64, 0), note(67, 0)]);
+  assert.deepEqual(made.select.sort(), [0, 2, 3]);
+  const alone = makeChords([note(60, 0), note(61, 0)], [1], chord("key"), C)!; // only the C#: the C there is its root
+  assert.deepEqual(alone.notes, [note(60, 0), note(64, 0), note(67, 0)]);
+});
+
 test("legato: each note reaches the next, chords together, and the last keeps its length", () => {
   const notes = [note(60, 0, 0.5), note(64, 0, 3), note(62, 2, 0.25), note(50, 1, 1)];
   assert.deepEqual(legato(notes, [0, 1, 2])!.notes.map((n) => n.length), [2, 2, 0.25, 1]); // the fourth isn't selected
