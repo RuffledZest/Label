@@ -20,6 +20,10 @@
   voice's list for the track or for one clip. Until now Label always used the first.
 - **Remove unused audio**: File → Remove Unused Audio… lists the recordings and sounds nothing in the song
   plays any more, with their size, and moves them to the computer's bin.
+- Selecting notes: Ctrl-drag selects just the notes in the box, so part of a group you moved can be picked
+  again. Shift-drag adds to what is selected.
+- Fixed: a chord in the key, written on a note outside the key, kept that wrong note. It starts from the
+  key's note below now.
 - **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has
   cut, copy, duplicate, split, rename and delete, and an audio clip's tools too; empty space can
   paste, or add a clip or marker, right where you clicked. The ruler's plays from there, loops the

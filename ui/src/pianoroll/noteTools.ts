@@ -33,9 +33,11 @@ export const CHORDS: readonly Chord[] = [
   { id: "octave", steps: [12] },
 ];
 
-/** The chord's notes from its root up, those past the top of the keyboard left out. */
+/** The chord's notes from its root up, those past the top of the keyboard left out. A chord in the key
+    on a note outside it starts from the key's note below, as the Chords effect plays it. */
 export function chordPitches(chord: Chord, root: number, scale: Scale): number[] {
   if ("steps" in chord) return [root, ...chord.steps.map((s) => root + s)].filter((p) => p <= 127);
+  while (root > 0 && !inScale(scale, root)) root--;
   const above: number[] = [];
   for (let p = root + 1; p <= 127 && above.length < Math.max(...chord.inKey); p++) if (inScale(scale, p)) above.push(p);
   return [root, ...chord.inKey.flatMap((nth) => above[nth - 1] ?? [])];
@@ -47,13 +49,14 @@ export function makeChords(notes: Note[], selected: Iterable<number>, chord: Cho
   const roots = chosen(notes, selected);
   const out = [...notes], select = new Set(roots);
   for (const i of roots) {
-    const root = notes[i];
-    for (const pitch of chordPitches(chord, root.pitch, scale).slice(1)) {
+    const [pitch, ...above] = chordPitches(chord, notes[i].pitch, scale);
+    const root = (out[i] = { ...notes[i], pitch });
+    for (const pitch of above) {
       const there = out.findIndex((n) => n.pitch === pitch && Math.abs(n.start - root.start) < TOGETHER);
       select.add(there >= 0 ? there : out.push({ pitch, start: root.start, length: root.length, velocity: root.velocity }) - 1);
     }
   }
-  return out.length > notes.length ? { notes: out, select: [...select] } : null;
+  return out.some((n, i) => n.pitch !== notes[i]?.pitch) ? { notes: out, select: [...select] } : null;
 }
 
 // ---- Time ---------------------------------------------------------------------------------------

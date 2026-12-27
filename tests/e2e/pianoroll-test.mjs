@@ -187,6 +187,29 @@ await shot(app, "piano-key");
 // As they were: both are kept while Label runs.
 await press("Other notes");
 await press("Keep in key");
+// ---- Ctrl-drag selects what its box covers; Shift-drag adds ---------------------------------------------
+{
+  const at = (beat, pitch) => [g2.left + beat * px2, g2.top + (127 - pitch) * 14 + 7];
+  const box = async ([x1, y1], [x2, y2], modifiers) => {
+    await mouse("mousePressed", x1, y1, 1, 1, modifiers);
+    for (let i = 1; i <= 6; i++) await mouse("mouseMoved", x1 + ((x2 - x1) * i) / 6, y1 + ((y2 - y1) * i) / 6, 1, 1, modifiers);
+    await mouse("mouseReleased", x2, y2, 0, 1, modifiers);
+    await sleep(250);
+  };
+  const chosen = () => app.evaluate(`document.querySelectorAll('.pr-note[data-selected="true"]').length`);
+  await box(at(0.5, 68), at(2.5, 59), 2);
+  check("Ctrl-drag selects the notes in the box", (await chosen()) === 3, `${await chosen()}`);
+  await drag(...at(1.5, 60), ...at(1.5, 62));
+  check("they move together and stay selected", (await pitches()) === "62,66,69" && (await chosen()) === 3, await pitches());
+  await box(at(0.5, 70), at(2.5, 68), 2);
+  check("Ctrl-drag over one of them selects only that one", (await chosen()) === 1, `${await chosen()}`);
+  await drag(...at(1.5, 69), ...at(1.5, 71));
+  check("so it moves alone", (await pitches()) === "62,66,71", await pitches());
+  await box(at(0.5, 63), at(2.5, 61), 8);
+  check("Shift-drag adds to the selection", (await chosen()) === 2, `${await chosen()}`);
+  await box(at(3, 65), at(3, 65), 2);
+  check("Ctrl-click beside the notes selects none", (await chosen()) === 0, `${await chosen()}`);
+}
 // ---- Ctrl+Shift+scroll: taller rows ------------------------------------------------------------
 {
   const rowOf = () => app.evaluate(`parseFloat(getComputedStyle(document.querySelector(".pr-key")).height)`);

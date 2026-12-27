@@ -120,8 +120,9 @@ type Drag =
       none of them (null) until it moves: let go, it takes the hit out. */
   | { kind: "steps"; does: "fill" | "clear" | "loudness" | null; x0: number; y0: number; origin: Note[]; pitch: number; cell: number; hits: number[] }
   /** (On the step grid it starts anywhere: `hits` are those pressed, chosen or not by a plain click.)
-      Ctrl/Shift-drag on empty space: a box that selects the notes it touches. */
-  | { kind: "box"; beat0: number; pitch0: number; base: Set<number>; hits?: number[]; moved?: boolean };
+      Ctrl/Shift-drag on empty space: a box that selects the notes it touches. `base`: what stays
+      selected with them, `before`: what was when it began (a Ctrl/Shift-click on a hit adds to that). */
+  | { kind: "box"; beat0: number; pitch0: number; base: Set<number>; before: Set<number>; hits?: number[]; moved?: boolean };
 
 type Box = { beat0: number; pitch0: number; beat1: number; pitch1: number };
 
@@ -769,6 +770,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   });
 
   // ---- Notes: create, select, move, resize ---------------------------------
+  const boxFrom = (e: React.PointerEvent) => ({ base: new Set(e.shiftKey ? selected : []), before: selected });
   const onGridPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -780,7 +782,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       const cell = cellAt(beat, grid);
       const hits = hitsIn(notes, pitch, cell, grid);
       if (e.shiftKey || e.ctrlKey || e.metaKey) {
-        drag.current = { kind: "box", beat0: beat, pitch0: pitch, base: new Set(selected), hits };
+        drag.current = { kind: "box", beat0: beat, pitch0: pitch, ...boxFrom(e), hits };
         return;
       }
       // No drum on this row, or the piece of a step before the clip's start.
@@ -794,9 +796,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     }
 
     if (index < 0 && (e.shiftKey || e.ctrlKey || e.metaKey)) {
-      // Ctrl/Shift on empty space: drag a box to select notes (adding to the selection).
+      // Ctrl on empty space: drag a box to select the notes in it. With Shift they are added.
       const { beat, pitch } = pointToNote(e);
-      drag.current = { kind: "box", beat0: beat, pitch0: pitch, base: new Set(selected) };
+      drag.current = { kind: "box", beat0: beat, pitch0: pitch, ...boxFrom(e) };
       setBox({ beat0: beat, pitch0: pitch, beat1: beat, pitch1: pitch });
       return;
     }
@@ -932,10 +934,10 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     if (d?.kind === "box") {
       if (d.hits?.length && !d.moved) {
         // Ctrl/Shift-click on a hit: in or out of the selection.
-        const next = new Set(d.base), chosen = d.hits.every((i) => next.has(i));
+        const next = new Set(d.before), chosen = d.hits.every((i) => next.has(i));
         for (const i of d.hits) chosen ? next.delete(i) : next.add(i);
         setSelected(next);
-      }
+      } else if (!d.moved) setSelected(d.base); // a click beside the notes
       return setBox(null);
     }
     if (d?.kind === "steps") {
@@ -1131,8 +1133,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
               ? t("Drag to draw the pitch line · Alt-drag or right-drag to make it automatic again · N back to notes")
               : t("Double-click a note to type its lyric (Tab: next note) · Lyrics… for a whole line · click to add · drag to move · P pitch pen")
             : steps
-              ? t("Click a step on or off · drag along a row for several · drag a hit up or down for its loudness · Ctrl/Shift-drag to select")
-            : t("Click to add · drag to move · edge to resize · Ctrl/Shift-click or -drag to select · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip")}
+              ? t("Click a step on or off · drag along a row for several · drag a hit up or down for its loudness · Ctrl-drag to select (Shift: add)")
+            : t("Click to add · drag to move · edge to resize · Ctrl-drag to select (Shift: add) · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip")}
         </span>
         {steps ? (
           <Menu label={t("Step size")} buttonClassName="text-button" buttonContent={<>{t("Step {size}", { size: stepName })}<span aria-hidden="true"> ▾</span></>}
