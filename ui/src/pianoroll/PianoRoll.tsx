@@ -10,7 +10,8 @@ import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
 import { SoundLane } from "../vocal/SoundLane";
 import { withoutSoundEdits } from "../vocal/sounds";
 import { VocalInspector } from "../vocal/VocalInspector";
-import { rowHeights } from "./rowHeight";
+import { KEYBOARD, kitRows, kitShift } from "./kitRows";
+import { fitDrums, rowHeights } from "./rowHeight";
 import { VocalLayer } from "../vocal/VocalLayer";
 import { LyricSheet, lyricSheetOpen, rememberLyricSheet } from "../vocal/LyricSheet";
 import { missingNotes, onShowMissing } from "../vocal/findMissing";
@@ -110,7 +111,6 @@ const MIN_LENGTH = 1 / 16; // beats
 const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const isBlack = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
 const ROWS = Array.from({ length: 128 }, (_, p) => p);
-const BLACK_ROWS = ROWS.filter(isBlack);
 const noteName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 
 type Drag =
@@ -209,6 +209,10 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const padName = (pitch: number) => pads?.find((p) => p.note === pitch)?.name;
   const nameOf = (pitch: number) => padName(pitch) ?? noteName(pitch);
   const keysWidth = pads ? DRUMS_WIDTH : KEYS_WIDTH;
+  /** The rows shown (kitRows.ts): the song's notes, not those being dragged, so they don't move meanwhile. */
+  const [lowest, highest] = pads ? kitRows(pads, clip.notes) : KEYBOARD;
+  const rows = ROWS.slice(lowest, highest + 1);
+  const topOf = (pitch: number) => (highest - pitch) * row;
   // Its clips open on the step grid: click a drum's step on or off.
   const [stepping, setSteppingState] = useState(stepsChoice);
   const setStepping = (change: Partial<typeof stepsChoice>) => {
@@ -222,7 +226,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   const [endPreview, setEndPreview] = useState<number | null>(null);
   // Vocal clips: notes carry lyrics, typed into a note (double-click) or as a whole line.
   const vocal = track.kind === "vocal";
-  const [row, setRow] = useState(() => rowHeights.get(vocal));
+  const rowKind = pads ? "drums" : vocal ? "vocal" : "notes";
+  const [row, setRow] = useState(() => rowHeights.get(rowKind));
   const [editingLyric, setEditingLyric] = useState<number | null>(null);
   const bar = useRef<HTMLElement>(null);
   const fit = useFit(bar, 4);
@@ -304,20 +309,40 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     setSelected((s) => ([...s].some((i) => i >= clip.notes.length) ? new Set([...s].filter((i) => i < clip.notes.length)) : s));
   }, [clip.notes]);
 
+  // A drum kit opens on its pads: all of them where there's room, else the kick's end. Its rows get the
+  // height that fits first (set below), and are drawn, to be there to scroll to.
+  const toKick = () => {
+    const el = scroller.current!;
+    if (pads) el.scrollTop = RULER_HEIGHT + topOf(pads[0].note - 1) - el.clientHeight;
+  };
+  const kitOpening = useRef(false);
+  useLayoutEffect(() => {
+    if (kitOpening.current) toKick();
+    kitOpening.current = false;
+  }, [row]);
+
   // Open scrolled to the notes (or middle C), with the clip's start in view.
   useLayoutEffect(() => {
     const el = scroller.current!;
     const pitches = clip.notes.map((n) => n.pitch);
     const centre = pitches.length ? (Math.min(...pitches) + Math.max(...pitches)) / 2 : 60;
-    el.scrollTop = (127 - centre) * row - el.clientHeight / 2;
+    el.scrollTop = topOf(centre) - el.clientHeight / 2;
     if (pads) {
-      // A drum kit opens on its pads: all of them where there's room, else the kick's end.
-      const spare = el.clientHeight - RULER_HEIGHT - (pads[pads.length - 1].note - pads[0].note + 1) * row;
-      el.scrollTop = RULER_HEIGHT + (128 - pads[0].note) * row - el.clientHeight + Math.max(0, spare) / 2;
+      const fits = fitDrums(el.clientHeight - RULER_HEIGHT, pads.length);
+      setRow(fits);
+      kitOpening.current = fits !== row;
+      if (fits === row) toKick();
     }
     el.scrollLeft = Math.max(0, regionStart * pxPerBeat - 24);
     // Only when opening this clip.
   }, []);
+
+  // A row above the drums came or went (its last note moved to a drum): the drums stay where they are.
+  const shownHighest = useRef(highest);
+  useLayoutEffect(() => {
+    scroller.current!.scrollTop += (highest - shownHighest.current) * row;
+    shownHighest.current = highest;
+  }, [highest]);
 
   // When the editor grows or shrinks (expanding it, resizing the window), keep the same pitches
   // in the middle of the view, rather than pinning the top edge and pushing the notes out of sight.
@@ -453,9 +478,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const left = el.scrollLeft, right = left + el.clientWidth - keysWidth;
     if (first * pxPerBeat < left || last * pxPerBeat > right) el.scrollLeft = Math.max(0, first * pxPerBeat - 24);
     const pitches = indices.map((i) => notes[i].pitch);
-    const top = (127 - Math.max(...pitches)) * row, bottom = (128 - Math.min(...pitches)) * row;
+    const top = topOf(Math.max(...pitches)), bottom = topOf(Math.min(...pitches) - 1);
     if (top < el.scrollTop || bottom > el.scrollTop + el.clientHeight - RULER_HEIGHT)
-      el.scrollTop = (127 - (Math.min(...pitches) + Math.max(...pitches)) / 2) * row - el.clientHeight / 2;
+      el.scrollTop = topOf((Math.min(...pitches) + Math.max(...pitches)) / 2) - el.clientHeight / 2;
   };
 
   // "2 lyrics missing" was clicked: opening this clip, or with it open.
@@ -672,7 +697,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const rect = scroller.current!.getBoundingClientRect();
     const x = e.clientX - rect.left + scroller.current!.scrollLeft - keysWidth;
     const y = e.clientY - rect.top + scroller.current!.scrollTop - RULER_HEIGHT;
-    return { beat: x / pxPerBeat, pitch: Math.max(0, Math.min(127, 127 - Math.floor(y / row))) };
+    return { beat: x / pxPerBeat, pitch: Math.max(lowest, Math.min(highest, highest - Math.floor(y / row))) };
   };
 
   // ---- Keyboard: handled before the arrange view's shortcuts --------------
@@ -758,6 +783,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         handled();
         const by = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 12 : 1);
+        // In a kit: to the next drum, or not at all (an octave up is no drum in particular).
+        if (pads && kitShift(pads, sel.map((i) => notes[i].pitch), by) !== by) return;
         const moved = (pitch: number) => (inKey && !e.shiftKey ? stepInKey(scale, pitch, by) : Math.max(0, Math.min(127, pitch + by)));
         const next = notes.map((n, i) => (selected.has(i) ? { ...n, pitch: moved(n.pitch) } : n));
         audition(next[sel[0]].pitch, 100, next[sel[0]].lyric);
@@ -769,6 +796,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   });
 
   // ---- Notes: create, select, move, resize ---------------------------------
+  const noDrum = (pitch: number) => onNotice(t("The kit has no drum on {note}, so a note there would be silent. It wasn't added.", { note: noteName(pitch) }));
   const onGridPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -783,8 +811,9 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         drag.current = { kind: "box", beat0: beat, pitch0: pitch, base: new Set(selected), hits };
         return;
       }
-      // No drum on this row, or the piece of a step before the clip's start.
-      if (!hits.length && (padName(pitch) === undefined || cellStart(cell, grid) < 0)) return;
+      // No drum on this row, or the piece of a step before the clip's start: nothing to add.
+      if (!hits.length && padName(pitch) === undefined) return noDrum(pitch);
+      if (!hits.length && cellStart(cell, grid) < 0) return;
       drag.current = { kind: "steps", does: hits.length ? null : "fill", x0: e.clientX, y0: e.clientY, origin: notes, pitch, cell, hits };
       if (hits.length) return;
       setSelected(new Set());
@@ -804,6 +833,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     if (index < 0) {
       // Empty space: add a note (last used length), then dragging right sets its length.
       const { beat, pitch: row } = pointToNote(e);
+      if (pads && padName(row) === undefined) return noDrum(row);
       const pitch = inKey ? Math.max(0, Math.min(127, nearestInScale(scale, row))) : row;
       const start = e.altKey ? Math.max(0, beat) : Math.floor(beat / step) * step;
       const note: Note = { pitch, start, length: lastLength.current, velocity: 100, ...(vocal ? { lyric: "a" } : {}) };
@@ -847,7 +877,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     const free = e.altKey;
 
     if (d.kind === "move") {
-      const dPitch = -Math.round((e.clientY - d.y0) / row);
+      const rowsUp = -Math.round((e.clientY - d.y0) / row);
+      const dPitch = pads ? kitShift(pads, d.indices.map((i) => d.origin[i].pitch), rowsUp) : rowsUp;
       const lead = d.origin[d.indices[0]];
       const shift = snapBeat(lead.start + dBeats, free) - lead.start;
       // Along the key, each by as many of its notes: a chord stays one of the key's.
@@ -1011,7 +1042,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       if (e.shiftKey) {
         // Taller or lower rows; the note under the pointer stays under it.
         const screenY = Math.max(0, e.clientY - el.getBoundingClientRect().top - RULER_HEIGHT);
-        const next = rowHeights.zoom(vocal, e.deltaY || e.deltaX); // Shift turns the wheel sideways
+        const next = rowHeights.zoom(rowKind, e.deltaY || e.deltaX); // Shift turns the wheel sideways
         setRow((from) => {
           if (next !== from) rowAnchor.current ??= { rows: (el.scrollTop + screenY) / from, screenY };
           return next;
@@ -1046,7 +1077,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   }, [row]);
 
   const width = contentBeats * pxPerBeat;
-  const height = 128 * row;
+  const height = rows.length * row;
   const bars = plugin
     ? Array.from({ length: Math.ceil(contentBeats / beatsPerBar) }, (_, i) => ({ beat: i * beatsPerBar, bar: i + 1 }))
     : editorBars(song, firstBeat, contentBeats);
@@ -1259,7 +1290,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
 
           {/* Keyboard */}
           <div className="pr-keys" data-drums={!!pads} style={{ height }}>
-            {Array.from({ length: 128 }, (_, i) => 127 - i).map((pitch) => (
+            {[...rows].reverse().map((pitch) => (
               <button
                 key={pitch}
                 type="button"
@@ -1267,13 +1298,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 className="pr-key"
                 data-black={isBlack(pitch)}
                 data-pad={padName(pitch) !== undefined || undefined}
-                style={{ top: (127 - pitch) * row }}
+                style={{ top: topOf(pitch) }}
                 onPointerDown={(e) => e.button === 0 && audition(pitch)}
                 onContextMenu={(e) => (steps && padName(pitch) !== undefined ? openContextMenu(e, nameOf(pitch), rowMenu(pitch)) : e.preventDefault())}
                 aria-label={nameOf(pitch)}
-                title={pads ? `${nameOf(pitch)} (${noteName(pitch)})` : undefined}
+                title={!pads ? undefined : padName(pitch) ? `${nameOf(pitch)} (${noteName(pitch)})` : t("{note}: no drum", { note: noteName(pitch) })}
               >
-                {padName(pitch) ?? (pitch % 12 === 0 ? noteName(pitch) : "")}
+                {padName(pitch) ?? (pads || pitch % 12 === 0 ? noteName(pitch) : "")}
               </button>
             ))}
           </div>
@@ -1310,11 +1341,12 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
               setNotes(clip.notes);
             }}
           >
-            {/* With a key, the rows outside it are the dark ones, and its root's are tinted. */}
-            {(hasKey(scale) ? ROWS.filter((p) => !inScale(scale, p)) : BLACK_ROWS).map((pitch) => (
-              <div key={pitch} className="pr-black-row" style={{ top: (127 - pitch) * row }} />
+            {/* With a key, the rows outside it are the dark ones, and its root's are tinted. In a kit's clip,
+                those without a drum are. */}
+            {rows.filter((p) => (pads ? padName(p) === undefined : hasKey(scale) ? !inScale(scale, p) : isBlack(p))).map((pitch) => (
+              <div key={pitch} className="pr-black-row" data-no-drum={!!pads || undefined} style={{ top: topOf(pitch) }} />
             ))}
-            {hasKey(scale) && ROWS.filter((p) => p % 12 === scale.root).map((pitch) => <div key={pitch} className="pr-root-row" style={{ top: (127 - pitch) * row }} />)}
+            {hasKey(scale) && rows.filter((p) => p % 12 === scale.root).map((pitch) => <div key={pitch} className="pr-root-row" style={{ top: topOf(pitch) }} />)}
             {bars.map((b) => (
               <div key={b.bar} className="pr-bar-line" style={{ transform: `translateX(${b.beat * pxPerBeat}px)` }} />
             ))}
@@ -1335,7 +1367,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 style={{
                   left: Math.min(box.beat0, box.beat1) * pxPerBeat,
                   width: Math.abs(box.beat1 - box.beat0) * pxPerBeat,
-                  top: (127 - Math.max(box.pitch0, box.pitch1)) * row,
+                  top: topOf(Math.max(box.pitch0, box.pitch1)),
                   height: (Math.abs(box.pitch1 - box.pitch0) + 1) * row,
                 }}
               />
@@ -1367,12 +1399,13 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
                 data-note={i}
                 className="pr-note"
                 data-selected={selected.has(i)}
+                data-no-drum={(pads && padName(n.pitch) === undefined) || undefined}
                 style={{
-                  transform: `translate(${place.start * pxPerBeat}px, ${(127 - n.pitch) * row}px)`,
+                  transform: `translate(${place.start * pxPerBeat}px, ${topOf(n.pitch)}px)`,
                   width: Math.max(3, place.length * pxPerBeat - 1),
                   opacity: 0.45 + 0.55 * (n.velocity / 127),
                 }}
-                title={vocal ? t("{lyric} · {note} · double-click to edit the lyric", { lyric: n.lyric ?? "", note: noteName(n.pitch) }) : t("{note} · velocity {velocity}", { note: nameOf(n.pitch), velocity: n.velocity })}
+                title={pads && padName(n.pitch) === undefined ? t("{note}: the kit has no drum here, so this note is silent. Drag it to a drum, or delete it.", { note: noteName(n.pitch) }) : vocal ? t("{lyric} · {note} · double-click to edit the lyric", { lyric: n.lyric ?? "", note: noteName(n.pitch) }) : t("{note} · velocity {velocity}", { note: nameOf(n.pitch), velocity: n.velocity })}
               >
                 {phonemes?.[i] && (
                   // The sound this note starts: its consonant begins `lead` seconds before the note.
@@ -1410,7 +1443,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
             {vocal && notes.map((n, i) => (
               // Over the pitch line, which would otherwise run through the words.
               <span key={i} className="pr-lyric" data-selected={selected.has(i)} data-back={tool === "pitch" || undefined}
-                style={{ transform: `translate(${n.start * pxPerBeat}px, ${(127 - n.pitch) * row}px)`, maxWidth: Math.max(3, n.length * pxPerBeat - 1), "--loud": `${45 + 55 * (n.velocity / 127)}%` } as React.CSSProperties}>
+                style={{ transform: `translate(${n.start * pxPerBeat}px, ${topOf(n.pitch)}px)`, maxWidth: Math.max(3, n.length * pxPerBeat - 1), "--loud": `${45 + 55 * (n.velocity / 127)}%` } as React.CSSProperties}>
                 {n.lyric}
               </span>
             ))}

@@ -49,7 +49,16 @@ await sleep(300);
 /** The middle of a drum's step (64 px a beat as it opens). */
 const at = async (pitch, beat, size = 0.25) => {
   const grid = await box(`document.querySelector(".pr-grid")`);
-  return [grid.left + (beat + size / 2) * 64, grid.top + (127 - pitch) * 14 + 7];
+  const [top, height] = JSON.parse(await app.evaluate(`(() => {
+    const keys = document.querySelectorAll(".pr-key"), view = document.querySelector(".piano-roll-scroll");
+    const lowest = Math.min(36, ...${JSON.stringify((await notes()).map((n) => n.pitch))}); // the bottom row
+    const key = keys[keys.length - 1 - (${pitch} - lowest)];
+    const past = key.getBoundingClientRect().bottom - (view.getBoundingClientRect().top + view.clientHeight);
+    if (past > 0) view.scrollTop += past + 2; // a low window doesn't show them all
+    const r = key.getBoundingClientRect();
+    return JSON.stringify([r.top, r.height]);
+  })()`));
+  return [grid.left + (beat + size / 2) * 64, top + height / 2];
 };
 
 check("with the kick in view", await app.evaluate(`document.querySelector('.pr-key[aria-label="Kick"]').getBoundingClientRect().bottom <= document.querySelector(".piano-roll-scroll").getBoundingClientRect().bottom - 8`));
@@ -65,10 +74,28 @@ await drag(await at(42, 0.75), await at(42, 0.25));
 await becomes("dragging from a hit empties them", "42@0 42@1 42@1.25 42@1.5 42@1.75");
 await app.send({ type: "edit.undo" });
 await becomes("a drag is one undo step", "42@0 42@0.25 42@0.5 42@0.75 42@1 42@1.25 42@1.5 42@1.75");
-const row = await at(36, 2);
-await press([row[0], row[1] + 14 * 3]);
+const names = () => app.evaluate(`[...document.querySelectorAll(".pr-key")].map((k) => k.textContent).join()`);
+check("the rows are the kit's sixteen drums, and no others", (await names()).split(",").length === 16 && (await names()).startsWith("Ride,") && (await names()).endsWith(",Kick"), await names());
+
+// ---- A note the kit has no drum for (an imported file) ---------------------------------------------------
+const rows = await notes();
+await app.send({ type: "clip.setNotes", id: clip.id, notes: [...rows, { pitch: 54, start: 0, length: 0.25, velocity: 100 }] });
+check("a note without a drum keeps a row, up to its own", await waitFor(async () => (await names()).split(",").length === 19), await names());
+check("…drawn as an outline", await app.evaluate(`document.querySelectorAll(".pr-note[data-no-drum]").length === 1`));
+await app.evaluate(`document.querySelector(".piano-roll-scroll").scrollTop = 0; true`);
 await sleep(200);
-check("a row without a drum takes no hits", !(await hits()).includes("33@"), await hits());
+await shot(app, "no-drum");
+await press(await at(53, 2));
+check("a click there adds nothing, and says why", await waitFor(() => app.evaluate(`document.body.innerText.includes("no drum on F3")`)) && !(await hits()).includes("53@"), await hits());
+await click(byText(".pr-tools button", "Notes"));
+await press(await at(53, 3));
+await sleep(200);
+check("nor in the Notes tool", !(await hits()).includes("53@"), await hits());
+await drag(await at(54, 0), await at(51, 0));
+check("dragged to a drum, it plays, and its row goes", await waitFor(async () => (await hits()).includes("51@0") && (await names()).split(",").length === 16), await hits());
+await click(byText(".pr-tools button", "Steps"));
+await app.send({ type: "clip.setNotes", id: clip.id, notes: rows });
+await sleep(300);
 
 // ---- Loudness --------------------------------------------------------------------------------------
 const hat = await at(42, 1);

@@ -68,7 +68,9 @@ Notes are named as the piano roll names them, with their MIDI number.
 
 This is the General MIDI order. Importing a MIDI file puts its drums (channel 10) on a Drums track,
 and exporting MIDI puts a Drums track on channel 10, so the drums stay drums in other programs.
-Notes outside the table are silent.
+A drum clip shows only the kit's rows, as a note anywhere else is silent. If a clip has such notes already
+(an imported file with more percussion than the kit), their rows show too, hatched, with the notes as
+outlines: drag them to a drum, or delete them.
 
 ## Your own sounds
 
