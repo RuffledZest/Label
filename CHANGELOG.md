@@ -14,7 +14,6 @@
 - **Look ahead while the song plays**: scroll away and the timeline stays there. The Follow button, or F,
   goes back to the playhead.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
-- In Japanese, the undo steps of faders, pans, sends and written automation are in Japanese too.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom
   while the voices scroll.
 - **Voices show their picture**: the one a voice comes with is beside its name on the track and in the voice
@@ -31,6 +30,7 @@
   again. Shift-drag adds to what is selected.
 - Fixed: a chord in the key, written on a note outside the key, kept that wrong note. It starts from the
   key's note below now.
+- In Japanese, the undo steps of faders, pans, sends and written automation are in Japanese too.
 - **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has
   cut, copy, duplicate, split, rename and delete, and an audio clip's tools too; empty space can
   paste, or add a clip or marker, right where you clicked. The ruler's plays from there, loops the
