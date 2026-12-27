@@ -24,6 +24,8 @@
   voice's list for the track or for one clip. Until now Label always used the first.
 - **A drum clip shows just its drums**, in taller rows, not the whole keyboard: a note where the kit has no
   drum made no sound. Ones already there show as outlines.
+- Fixed: a recording deleted before a song's first save came back silent with Undo after it, and a clip copied
+  from a song that was never saved was silent in the next one.
 - **Remove unused audio**: File → Remove Unused Audio… lists the recordings and sounds nothing in the song
   plays any more, with their size, and moves them to the computer's bin.
 - Selecting notes: Ctrl-drag selects just the notes in the box, so part of a group you moved can be picked
