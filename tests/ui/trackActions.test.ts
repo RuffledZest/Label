@@ -39,6 +39,7 @@ const listeners = new Map<string, Listener[]>();
 
 const { send } = await import("../../ui/src/bridge/client.ts");
 const { trackActions } = await import("../../ui/src/arrange/trackActions.ts");
+const { deleteAsked, askToDelete } = await import("../../ui/src/arrange/deleteTrack.ts");
 const { harmonyAsked, askForHarmony } = await import("../../ui/src/vocal/harmony.ts");
 
 // The client holds every command until "ui.ready" is answered, as the window does at start.
@@ -123,11 +124,19 @@ test("a refused duplicate tells the user why and chooses nothing", async () => {
   assert.deepEqual(r.notices, ["No room"]);
 });
 
-test("delete sends track.delete, quietly when it works", async () => {
-  const r = await run(track("folder", { clips: [] }), "delete");
+test("delete sends track.delete for an empty track, quietly when it works", async () => {
+  const r = await run(track("audio", { clips: [] }), "delete");
   assert.deepEqual(r.sent, [{ type: "track.delete", id: "t1" }]);
   assert.deepEqual(r.notices, []);
-  assert.deepEqual((await run(track("bus", { clips: [] }), "delete", { ok: false, error: "Busy" })).notices, ["Busy"]);
+  assert.deepEqual((await run(track("audio", { clips: [] }), "delete", { ok: false, error: "Busy" })).notices, ["Busy"]);
+});
+
+test("a track with clips, a folder and a bus are asked about first", async () => {
+  for (const t of [track("vocal"), track("folder", { clips: [] }), track("bus", { clips: [] })]) {
+    assert.deepEqual((await run(t, "delete")).sent, [], t.kind);
+    assert.equal(deleteAsked.current(), "t1", t.kind);
+    askToDelete(null);
+  }
 });
 
 test("bounce says it's bouncing, then where the sound went", async () => {

@@ -64,6 +64,8 @@
   save now stays, and Label says it couldn't write the new one.
 - **See what slows a song down**: click the audio load in the status bar for each instrument's and effect's
   share of the time, and the latency it adds. Click one to select its track.
+- **Delete a track with the Delete key**: click its header, then press Delete. A track with something on it
+  asks first, from its × and its menu too.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
 - **Harmonies and doubles for vocal tracks**: right-click one → Add Harmony… and tick a third, a fifth,

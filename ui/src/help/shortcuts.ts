@@ -64,6 +64,7 @@ export const placeShortcuts: ShortcutGroup[] = [
       { keys: "Alt+← / Alt+→ on a marker", what: "Move its section before the previous one / after the next one" },
       { keys: "Drag a track's header", what: "Move the track (the mixer follows; Escape cancels)" },
       { keys: "Alt+↑ / Alt+↓ on a track's name", what: "Move the track up / down" },
+      { keys: "Delete on a track's header", what: "Delete the track (it asks first, unless the track is empty)" },
       { keys: "Click a track's colour bar", what: "Pick its colour, or move it" },
       { keys: "↑ / ↓", what: "Nudge the selected automation point (Shift: more)" },
       { keys: "Double-click a fader or knob", what: "Back to its default" },

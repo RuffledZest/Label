@@ -13,6 +13,9 @@ import { openContextMenu } from "../components/ContextMenu";
 import { Menu, type MenuItem } from "../components/Menu";
 import { RenameField } from "./RenameField";
 import { trackActions, type TrackAction } from "./trackActions";
+import { deleteTrack } from "./deleteTrack";
+import { keysFor } from "../keys/keymap";
+import { currentKeyOverrides } from "../keys/useKeyBindings";
 import { useMidiControl } from "../mixer/midiControl";
 import { TrackVoiceButton } from "../vocal/TrackVoiceButton";
 import { MissingLyrics, type FindNotes } from "../vocal/MissingLyrics";
@@ -97,7 +100,7 @@ export function TrackHeader({
           { separator: true },
           ...colourItems(),
           { separator: true },
-          ...actions("delete"),
+          ...actions("delete").map((a) => ({ ...a, shortcut: keysFor("deleteClip", currentKeyOverrides())[0] })),
         ]);
       }}
       onKeyDown={(e) => {
@@ -201,7 +204,7 @@ export function TrackHeader({
           className="track-delete"
           aria-label={t(isFolder ? "Delete folder {name} and its tracks" : "Delete track {name}", { name: track.name })}
           title={isFolder ? t("Delete the folder and its tracks (undo with Ctrl+Z; the colour bar's menu can unpack it instead)") : t("Delete track (undo with Ctrl+Z)")}
-          onClick={() => send({ type: "track.delete", id: track.id })}
+          onClick={() => void deleteTrack(track, onNotice)}
         >
           <svg viewBox="0 0 12 12" aria-hidden="true">
             <path d="M3 3l6 6M9 3l-6 6" />
