@@ -47,7 +47,7 @@ TEST_CASE ("only real outputs are offered as main output pairs")
 TEST_CASE ("the chosen output: said once when it goes, gone back to when it returns")
 {
     using Next = devices::ChosenOutput::Next;
-    devices::ChosenOutput output { "Windows Audio", "Headphones", false, false };
+    devices::ChosenOutput output { "Windows Audio", "Headphones", 0, false, false };
 
     CHECK (output.next (true, true) == Next::nothing);
 

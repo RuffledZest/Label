@@ -262,6 +262,7 @@ DawEngine::DawEngine()
     {
         chosenOutput.driver = settings->getValue ("chosenOutputDriver");
         chosenOutput.device = settings->getValue ("chosenOutput");
+        chosenOutput.pair = settings->getIntValue ("chosenOutputPair");
         if (chosenOutput.device.isEmpty())
             rememberChosenOutput(); // chosen before Label kept it
         followChosenOutput();
@@ -376,6 +377,10 @@ void DawEngine::checkOutputGuard()
 void DawEngine::checkForStall()
 {
     logDropouts();
+
+    if (goBackAfterRecording && ! isRecording())
+        followChosenOutput();
+
     const auto blocks = counter->blocks.load();
 
     if (blocks != lastBlocks || getDeviceManager().getCurrentAudioDevice() == nullptr)
@@ -815,8 +820,10 @@ juce::var DawEngine::applyDeviceSettings (const juce::var& change)
         return revert (dm.getCurrentAudioDevice()->getName() + " opened but isn't playing any sound, so Label kept the previous output. "
                        "Another program may be using it, or its driver needs a restart (restarting the computer usually helps).");
 
-    // The user's choice of output (not an input opened to arm a track, or a buffer size).
-    if (change["device"].isString() || change["followSystem"].isBool() || change["driver"].isString())
+    // The user's choice of output (not an input opened to arm a track, or a buffer size), and of its pair,
+    // unless that is another device's while the chosen one is away.
+    if (change["device"].isString() || change["followSystem"].isBool() || change["driver"].isString()
+        || (change.hasProperty ("outputPair") && setup.outputDeviceName == chosenOutput.device))
         rememberChosenOutput();
 
     // The master plays through the chosen pair: Tracktion's default output is a device per pair.
@@ -902,10 +909,53 @@ void DawEngine::rememberChosenOutput()
     {
         chosenOutput.driver = dm.getCurrentAudioDeviceType();
         chosenOutput.device = dm.getAudioDeviceSetup().outputDeviceName;
+        chosenOutput.pair = outputPairOf (dm.getAudioDeviceSetup());
     }
 
     settings->setValue ("chosenOutputDriver", chosenOutput.driver);
     settings->setValue ("chosenOutput", chosenOutput.device);
+    settings->setValue ("chosenOutputPair", chosenOutput.pair);
+}
+
+bool DawEngine::isRecording()
+{
+    for (auto* transport : te::TransportControl::getAllActiveTransports (engine))
+        if (transport->isRecording())
+            return true;
+
+    return false;
+}
+
+bool DawEngine::goBackTo (const devices::ChosenOutput& chosen)
+{
+    auto& dm = getDeviceManager();
+    const auto driverBefore = dm.getCurrentAudioDeviceType();
+    const auto before = dm.getAudioDeviceSetup();
+
+    if (driverBefore != chosen.driver)
+        dm.setCurrentAudioDeviceType (chosen.driver, true);
+
+    auto setup = dm.getAudioDeviceSetup();
+    setup.outputDeviceName = chosen.device;
+    setup.useDefaultOutputChannels = chosen.pair == 0;
+    if (chosen.pair > 0)
+    {
+        setup.outputChannels.clear();
+        setup.outputChannels.setRange (chosen.pair * 2, 2, true);
+    }
+    fitToSoundServer (setup, chosen.driver);
+
+    const auto opened = dm.setAudioDeviceSetup (setup, true).isEmpty() && deviceIsRunning();
+
+    if (! opened)
+    {
+        if (dm.getCurrentAudioDeviceType() != driverBefore)
+            dm.setCurrentAudioDeviceType (driverBefore, true);
+        dm.setAudioDeviceSetup (before, true);
+    }
+
+    routeMasterToOutputPair (outputPairOf (dm.getAudioDeviceSetup()));
+    return opened;
 }
 
 void DawEngine::followChosenOutput()
@@ -924,12 +974,17 @@ void DawEngine::followChosenOutput()
         return;
 
     type->scanForDevices();
-    auto setup = dm.getAudioDeviceSetup();
+    const auto isThere = type->getDeviceNames (false).contains (chosenOutput.device);
     const auto plays = dm.getCurrentAudioDevice() != nullptr && dm.getCurrentAudioDeviceType() == chosenOutput.driver
-                       && setup.outputDeviceName == chosenOutput.device;
+                       && dm.getAudioDeviceSetup().outputDeviceName == chosenOutput.device;
+
+    // Another device would end the take: after it, then (checkForStall).
+    goBackAfterRecording = isThere && ! plays && isRecording();
+    if (goBackAfterRecording)
+        return;
 
     using Next = devices::ChosenOutput::Next;
-    switch (chosenOutput.next (type->getDeviceNames (false).contains (chosenOutput.device), plays))
+    switch (chosenOutput.next (isThere, plays))
     {
         case Next::nothing:
             break;
@@ -948,21 +1003,9 @@ void DawEngine::followChosenOutput()
         {
             const auto playing = playingTransports(); // the song plays on, as when the system's output changes
 
-            if (dm.getCurrentAudioDeviceType() != chosenOutput.driver)
-                dm.setCurrentAudioDeviceType (chosenOutput.driver, true);
-
-            const auto before = dm.getAudioDeviceSetup();
-            setup = before;
-            setup.outputDeviceName = chosenOutput.device;
-            setup.useDefaultOutputChannels = true;
-            fitToSoundServer (setup, chosenOutput.driver);
-
-            // Listed but not ready to play (Bluetooth, just connected): stay with the sound there is.
-            if (const auto error = dm.setAudioDeviceSetup (setup, true); error.isNotEmpty() || dm.getCurrentAudioDevice() == nullptr)
-            {
-                logLine ("couldn't go back to " + chosenOutput.device + ": " + error);
-                dm.setAudioDeviceSetup (before, true);
-            }
+            // Listed but not ready to play (Bluetooth, just connected): it stays with the sound there was.
+            if (! goBackTo (chosenOutput))
+                logLine ("couldn't go back to " + chosenOutput.device);
 
             resumePlayback (playing);
             break;
