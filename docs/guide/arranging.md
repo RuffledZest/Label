@@ -88,6 +88,7 @@ Songs with folders need this version of Label to open.
   saved with the song.
 - **S** splits the selected clips at the playhead. With nothing selected it splits every clip there,
   on all tracks but frozen ones. It is one undo step either way.
+- **Shift+S** solos the track whose header you clicked last, **Shift+M** mutes it.
 - **←** and **→** nudge the selected clips a grid step (Alt: 10 ms).
 - **Ctrl+Alt+drag** a clip (not a take folder) to slide its content inside it without moving the
   clip.

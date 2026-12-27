@@ -166,7 +166,7 @@ export const dialogs: Readonly<Record<string, string>> = {
   "Dismiss": "閉じる",
   "velocity {value}": "ベロシティ {value}",
   "sustain": "サスティン",
-  "A–K play · Z/X octave · C/V velocity · Tab sustain": "A–K 演奏 · Z/X オクターブ · C/V ベロシティ · Tab サスティン",
+  "A–L and W–P play · Z/X octave · C/V velocity · Tab sustain": "A–L・W–P 演奏 · Z/X オクターブ · C/V ベロシティ · Tab サスティン",
   "select or arm an instrument or vocal track to hear it": "音を出すには、インストゥルメントかボーカルのトラックを選択するか録音待機にしてください",
   "Turn musical typing off (Ctrl+K)": "キーボードでの演奏をオフ (Ctrl+K)",
   "Turn off (Ctrl+K)": "オフにする (Ctrl+K)",

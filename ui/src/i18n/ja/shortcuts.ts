@@ -39,7 +39,7 @@ export const shortcuts: Readonly<Record<string, string>> = {
   "Metronome on or off": "メトロノームのオン/オフ",
   "Tap the tempo, in time with the music": "音楽に合わせてテンポをタップ",
   "Musical typing": "キーボードで演奏",
-  "While musical typing is on: octave, velocity, sustain (A–K play notes)": "キーボードで演奏中: オクターブ、ベロシティ、サスティン (A～Kで音を鳴らす)",
+  "While musical typing is on: octave, velocity, sustain (A–L and W–P play notes)": "キーボードで演奏中: オクターブ、ベロシティ、サスティン (A～LとW～Pで音を鳴らす)",
 
   // ---- Song
   "Song": "ソング",
@@ -59,6 +59,8 @@ export const shortcuts: Readonly<Record<string, string>> = {
   "Paste (at the playhead)": "貼り付け (再生位置に)",
   "Duplicate the selected clips": "選択したクリップを複製",
   "Repeat the selected clips, or stop": "選択したクリップを繰り返す／やめる",
+  "Mute or unmute the current track": "現在のトラックのミュートを切り替え",
+  "Solo the current track, or stop": "現在のトラックのソロを切り替え",
   "Mute or unmute the selected clips": "選択したクリップのミュートを切り替え",
   "Join the selected clips into one": "選択したクリップを1つに結合",
   "Delete the selected clips": "選択したクリップを削除",

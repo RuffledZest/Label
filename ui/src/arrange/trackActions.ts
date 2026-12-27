@@ -2,10 +2,11 @@ import { send } from "../bridge/client";
 import type { TrackState } from "../bridge/protocol";
 import { t } from "../i18n/i18n";
 import { askForHarmony } from "../vocal/harmony";
+import { voiceNotice } from "../vocal/voices";
 
 export type TrackAction = {
   /** Also what finds it in the command finder, in any language. */
-  id: "duplicate" | "harmony" | "bounce" | "freeze" | "unfreeze" | "delete";
+  id: "duplicate" | "harmony" | "voice" | "voiceZip" | "bounce" | "freeze" | "unfreeze" | "delete";
   label: string;
   disabled?: boolean;
   onSelect: () => void;
@@ -23,13 +24,23 @@ export function trackActions(track: TrackState, onNotice: (message: string) => v
   // A folder has no copy of its own yet, each bus has its own number in the song, and neither has clips.
   if (isFolder || track.kind === "bus") return [remove];
 
+  const chooseVoice = (zip: boolean) =>
+    void send({ type: "vocal.setVoice", trackId: track.id, ...(zip && { zip }) }).then((r) => {
+      const notice = voiceNotice(r);
+      if (notice) onNotice(notice);
+    });
+
   return [
     make("duplicate", t("Duplicate Track"), () =>
       void send({ type: "track.duplicate", id: track.id }).then((r) => {
         if (r.ok) onChoose?.(r.id);
         else onNotice(r.error);
       })),
-    ...(track.kind === "vocal" ? [make("harmony", t("Add Harmony…"), () => askForHarmony(track.id), track.clips.length === 0)] : []),
+    ...(track.kind === "vocal" ? [
+      make("harmony", t("Add Harmony…"), () => askForHarmony(track.id), track.clips.length === 0),
+      make("voice", t("Add a Voice from a Folder…"), () => chooseVoice(false)),
+      make("voiceZip", t("Install a Voice from ZIP…"), () => chooseVoice(true)),
+    ] : []),
     // Its sound on a new audio track below it (mixing step 8); this one is muted and kept.
     make("bounce", t("Bounce in Place"), () => {
       onNotice(t("Bouncing {name}…", { name }));

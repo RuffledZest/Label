@@ -363,6 +363,17 @@ export const window: Readonly<Record<string, string>> = {
   "Needs vocoder…": "ボコーダーが必要…",
   "Click to choose the folder your DiffSinger vocoders are in.": "クリックして、DiffSingerのボコーダーがあるフォルダーを選択します。",
   "Couldn't sing": "歌えませんでした",
+  "Preparing…": "準備中…",
+  "Add a Voice from a Folder…": "フォルダーから音源を追加…",
+  "Install a Voice from ZIP…": "ZIPから音源をインストール…",
+  "Recording a take each time round · Space stops": "1周ごとにテイクを録音中 · Spaceで停止",
+  "Recording only inside the range · Space stops": "範囲の中だけ録音中 · Spaceで停止",
+  "Recording past the End until you press Space": "Endを過ぎても録音を続けます · Spaceで停止",
+  "Recording past the End until you press Space · For takes, first drag a range along the top of the ruler": "Endを過ぎても録音を続けます · Spaceで停止 · テイクを重ねるには、先にルーラーの上端をドラッグして範囲を作ります",
+  "Keep tapping in time with the music · Stop, and the tempo is set": "曲に合わせてタップを続けてください · やめるとテンポが決まります",
+  "The pitch pen is in the Vocal Editor: double-click a vocal clip to open it.": "ピッチペンはボーカルエディターで使います。ボーカルクリップをダブルクリックして開いてください。",
+  "The notes tool is in the Vocal Editor: double-click a vocal clip to open it.": "ノートツールはボーカルエディターで使います。ボーカルクリップをダブルクリックして開いてください。",
+  "Click a track's header first.": "先にトラックのヘッダーをクリックしてください。",
   "Label tries that phrase again shortly.": "このフレーズは、まもなくもう一度合成します。",
 
   // ---- The browser

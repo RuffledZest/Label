@@ -224,6 +224,23 @@ await waitFor(async () => names(await state()) === "Drums Keys Bass");
 check("…with the same order", names(await state()) === "Drums Keys Bass", names(await state()));
 check("…and Bass still purple", (await colourOf("Bass")) === "#b07cf0", await colourOf("Bass"));
 
+// ---- Keys for the current track -------------------------------------------------------------------------
+{
+  const bass = async () => (await state()).tracks.find((t) => t.name === "Bass");
+  const r = await header(await idOf("Bass"));
+  await mouse("mousePressed", r.left + r.width / 2, r.top + r.height / 2, 1);
+  await mouse("mouseReleased", r.left + r.width / 2, r.top + r.height / 2, 0);
+  await sleep(250);
+  await key("S", "KeyS", 83, 8);
+  check("Shift+S solos the current track", (await bass()).solo === true);
+  await key("S", "KeyS", 83, 8);
+  await key("M", "KeyM", 77, 8);
+  check("...and again stops; Shift+M mutes it", (await bass()).solo === false && (await bass()).mute === true);
+  await key("M", "KeyM", 77, 8);
+  await key("p", "KeyP", 80);
+  check("P with no notes open says where the pitch pen is", (await notices()).includes("double-click a vocal clip"), await notices());
+}
+
 const stray = await notices();
 check("no error notices along the way", !/couldn't|error/i.test(stray), stray);
 

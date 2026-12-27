@@ -18,6 +18,8 @@ type Deps = {
   /** Selected clips, the most recently clicked last. */
   selection: string[];
   setSelection: (ids: string[]) => void;
+  /** The track the user is on (state/currentTrack.ts). */
+  currentTrack: string | null;
   report: (reply: { ok: boolean; error?: string; warnings?: string[] }) => void;
   /** New/Open go through the unsaved-changes check. */
   switchSong: (command: SwitchCommand) => Promise<void>;
@@ -237,6 +239,16 @@ export function useActions(deps: Deps) {
             .map((t) => ({ track: t.id, key: t.automation.volume }));
         }
         for (const o of toOpen) d().report(await send({ type: "automation.show", trackId: o.track, key: o.key, on: true }));
+      },
+      muteTrack: () => {
+        const track = d().project?.tracks.find((t) => t.id === d().currentTrack);
+        if (track) run({ type: "track.setMute", id: track.id, on: !track.mute });
+        else d().report({ ok: false, error: t("Click a track's header first.") });
+      },
+      soloTrack: () => {
+        const track = d().project?.tracks.find((t) => t.id === d().currentTrack);
+        if (track) run({ type: "track.setSolo", id: track.id, on: !track.solo });
+        else d().report({ ok: false, error: t("Click a track's header first.") });
       },
       toggleMetronome: () => {
         const project = d().project;

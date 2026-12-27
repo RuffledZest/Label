@@ -15,7 +15,7 @@ export const isGesture = (keys: string) => /[a-z]{3,}/.test(keys.replace(/Ctrl|S
 export const placeShortcuts: ShortcutGroup[] = [
   {
     title: "Playing and recording",
-    items: [{ keys: "Z / X / C / V / Tab", what: "While musical typing is on: octave, velocity, sustain (A–K play notes)" }],
+    items: [{ keys: "Z / X / C / V / Tab", what: "While musical typing is on: octave, velocity, sustain (A–L and W–P play notes)" }],
   },
   {
     title: "Timeline",

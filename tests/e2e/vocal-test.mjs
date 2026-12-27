@@ -177,6 +177,7 @@ const first = await app.evaluate(`document.querySelectorAll('.clip .silent-phras
 const silentAtFirst = vocalTrack(await state()).vocal.silent;
 check("phrases still being sung are hatched on their clip", filled.ok && first > 0, JSON.stringify({ first, reply: filled.error }));
 check("…each with its time, none failed", silentAtFirst.length % 3 === 0 && silentAtFirst.every((v, i) => (i % 3 === 0 ? v >= 60 : i % 3 === 1 ? v > silentAtFirst[i - 1] : v === 0)), JSON.stringify(silentAtFirst.slice(0, 6)));
+check("…and the first says it's being prepared", (await app.evaluate(`[...document.querySelectorAll('.clip .silent-phrase')].map((e) => e.textContent).filter(Boolean).join()`)) === "Preparing…");
 await shot(app, "unrendered");
 check("the hatching goes as they finish", await waitFor(async () => vocalTrack(await state()).vocal.silent.length === 0
   && (await app.evaluate(`document.querySelectorAll('.silent-phrase').length`)) === 0, 60000));

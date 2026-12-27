@@ -276,9 +276,24 @@ dd {
   flex: 1;
 }
 
-.status-hint {
+:is(.status-hint, .status-doing) {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.status-doing {
+  color: var(--text);
+}
+
+.status-doing[data-recording="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--signal-clip);
+  vertical-align: 1px;
 }
 
 :is(.status-shortcuts, .status-effects) {
@@ -375,7 +390,8 @@ dd {
   color: var(--text-muted);
 }
 
-.status-bar:has(.musical-typing) .status-hint {
+.status-bar:has(.musical-typing) .status-hint,
+.status-bar:has(.status-doing) .musical-typing-help {
   display: none;
 }
 
