@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { PluginLoad } from "../bridge/protocol";
 import { t } from "../i18n/i18n";
+import { HelpButton } from "../help/HelpButton";
 import { rankLoads, shownLatency, shownLoad } from "./loadFigures";
 
 /** The most plugins it lists: the ones below use next to nothing. */
@@ -36,7 +37,7 @@ export function LoadPanel({ left, onTrack, onSettings, onClose }: Props) {
     const press = (e: PointerEvent) => {
       const at = e.target as HTMLElement;
       // The button that opened it closes it by itself.
-      if (!ref.current?.contains(at) && !at.closest?.(".status-load")) close.current(false);
+      if (!ref.current?.contains(at) && !at.closest?.(".status-load, .help-card")) close.current(false);
     };
     window.addEventListener("pointerdown", press, true);
     return () => window.removeEventListener("pointerdown", press, true);
@@ -82,9 +83,12 @@ export function LoadPanel({ left, onTrack, onSettings, onClose }: Props) {
         ))}
       </ul>
       <p className="load-panel-note">{t("Freezing a track, or a larger buffer, gives the rest more room.")}</p>
-      <button type="button" className="text-button" onClick={onSettings}>
-        {t("Audio Settings…")}
-      </button>
+      <div className="load-panel-foot">
+        <button type="button" className="text-button" onClick={onSettings}>
+          {t("Audio Settings…")}
+        </button>
+        <HelpButton topic="load" />
+      </div>
     </div>
   );
 }

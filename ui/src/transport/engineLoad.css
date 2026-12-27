@@ -139,3 +139,9 @@
 .load-panel > .text-button {
   margin: 0.25rem 0.5rem;
 }
+
+.load-panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}

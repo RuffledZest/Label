@@ -126,6 +126,7 @@ const map = [
   [/ui\/src\/history/, ["history-test"]],
   [/engine\/daw\/Midi(Control|Capture)|ui\/src\/mixer\/midiControl/, ["midi-control-test"]],
   [/ui\/src\/keys|ui\/src\/help\/shortcuts/, ["keys-test", "ux-test"]],
+  [/ui\/src\/help\/(topics|HelpButton|helpButton|openGuide)|docs\/guide/, ["help-test"]],
   [/engine\/daw\/Templates|ui\/src\/templates|ui\/src\/arrange\/EmptySong/, ["templates-test"]],
   [/engine\/daw\/MidiTakes|ui\/src\/arrange\/(ClipTakes|midiTakes)/, ["midi-takes-test"]],
   [/ui\/src\/pianoroll|ui\/src\/arrange\/notes/, ["pianoroll-test", "note-tools-test", "steps-test", "midi-quantise-test", "notes-test", "controllers-test", "meters-test"]],

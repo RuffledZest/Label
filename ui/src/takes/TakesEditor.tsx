@@ -8,6 +8,7 @@ import { EditorPlayhead } from "../pianoroll/EditorPlayhead";
 import { transport } from "../state/transport";
 import { segmentAt, swipe } from "./comp";
 import "../pianoroll/pianoroll.css";
+import { HelpButton } from "../help/HelpButton";
 import "./takes.css";
 
 type Props = {
@@ -327,6 +328,7 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
         >
           {t("Flatten")}
         </button>
+        <HelpButton topic="takes" />
         <button
           type="button"
           className="icon-button"

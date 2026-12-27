@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
+import { HelpButton } from "../help/HelpButton";
 import { t } from "../i18n/i18n";
 import { onePerPlugin, pluginMenuName } from "../settings/pluginName";
 import type { AutomationMode, EffectType, Gesture, KnownPlugin, PluginState, ProjectState, SendState, TrackState } from "../bridge/protocol";
@@ -169,6 +170,7 @@ export function Mixer({ project, effects, plugins, onClose, onNotice }: Props) {
         <span className="mixer-hint">
           {t("Click an effect to edit it · drag to move it (Alt: copy) · Ctrl+click names to move faders together · double-click a fader or send for its default · X toggles the mixer")}
         </span>
+        <HelpButton topic="mixer" />
         <button type="button" className="icon-button" aria-label={t("Close mixer (X)")} title={t("Close (X)")} onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />

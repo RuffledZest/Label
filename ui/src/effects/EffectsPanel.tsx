@@ -3,6 +3,7 @@ import { send } from "../bridge/client";
 import type { EffectType, KnownPlugin, PluginState, ProjectState, TrackState } from "../bridge/protocol";
 import { BROWSER_DRAG, draggedItem, type BrowserItem } from "../browser/items";
 import { Menu } from "../components/Menu";
+import { HelpButton } from "../help/HelpButton";
 import { t } from "../i18n/i18n";
 import { EffectControls } from "../mixer/EffectControls";
 import { PresetBar } from "../mixer/PresetBar";
@@ -136,6 +137,7 @@ export function EffectsPanel({ project, track, effects, plugins, onDropItem, onC
         <span className="mixer-hint">
           {track?.frozen ? t("Frozen: unfreeze the track to change its effects") : slots.length > 0 && t("The sound passes from left to right · drag a title to reorder (Alt: copy)")}
         </span>
+        <HelpButton topic="effects" />
         <button type="button" className="icon-button" aria-label={t("Close the effects panel")} title={t("Close")} onClick={onClose}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" />

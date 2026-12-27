@@ -53,6 +53,7 @@ import { missingAudio, onMissingFilesRequest } from "./missing/missingFiles";
 import { onVoiceTermsRequest, requestVoiceTerms } from "./vocal/terms";
 import { ReportDialog } from "./report/ReportDialog";
 import { SongNotesDialog } from "./songnotes/SongNotesDialog";
+import { guideOpensWith } from "./help/openGuide";
 import { GuideDialog, type GuidePlace } from "./help/GuideDialog";
 import { VersionsDialog } from "./history/VersionsDialog";
 import { QuantizeAudioDialog } from "./arrange/QuantizeAudioDialog";
@@ -118,6 +119,9 @@ export function App() {
   const openNotes = useCallback(() => setSongNotesOpen(true), []);
   const openVersions = useCallback(() => setVersionsOpen(true), []);
   const openGuide = useCallback(() => setGuideOpen(true), []);
+  useEffect(() => {
+    return guideOpensWith(setGuideOpen);
+  }, []);
   const reportProblem = useCallback(() => setReportOpen(true), []);
   const community = identity?.community;
   const joinDiscord = useCallback(() => {
