@@ -46,10 +46,16 @@ const open = async (id) => {
 };
 /** A place in the grid (64 px a beat as it opens), its row scrolled into view. */
 const at = async (pitch, beat) => {
-  await app.evaluate(`(() => { const s = document.querySelector(".piano-roll-scroll"); s.scrollTop = ${(127 - pitch) * 14} - s.clientHeight / 2; return true; })()`);
+  // The whole keyboard, or a kit's sixteen drums.
+  const [top, row] = JSON.parse(await app.evaluate(`(() => {
+    const s = document.querySelector(".piano-roll-scroll"), keys = document.querySelectorAll(".pr-key");
+    const row = keys[0].getBoundingClientRect().height, top = ((keys.length === 128 ? 127 : 51) - ${pitch}) * row;
+    s.scrollTop = top - s.clientHeight / 2;
+    return JSON.stringify([top, row]);
+  })()`));
   await sleep(80);
   const grid = await box(`document.querySelector(".pr-grid")`);
-  return [grid.left + beat * 64, grid.top + (127 - pitch) * 14 + 7];
+  return [grid.left + beat * 64, grid.top + top + row / 2];
 };
 
 // ---- Notes on an instrument ------------------------------------------------------------------------
