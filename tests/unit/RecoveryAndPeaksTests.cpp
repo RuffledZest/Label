@@ -149,6 +149,22 @@ TEST_CASE ("waveform peaks")
         CHECK (lo == doctest::Approx (-0.5).epsilon (0.01));
     }
 
+    SUBCASE ("a file cut short is made again")
+    {
+        const auto file = peaks.fileFor (key, cache);
+        REQUIRE (file.replaceWithData (block.getData(), block.getSize() / 2));
+
+        PeakCache nextStart (formats); // as after a restart
+        juce::String again;
+        nextStart.onReady = [&] (const juce::String& k) { again = k; };
+        CHECK (nextStart.request (audio, cache, ready) == key);
+        CHECK_FALSE (ready);
+        REQUIRE (waitFor ([&] { return again == key; }));
+        nextStart.request (audio, cache, ready);
+        CHECK (ready);
+        CHECK (file.getSize() == (juce::int64) block.getSize());
+    }
+
     SUBCASE ("keys can't escape the cache folder")
     {
         CHECK (peaks.fileFor ("../../evil", cache) == juce::File());

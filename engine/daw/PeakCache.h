@@ -2,6 +2,7 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_events/juce_events.h>
+#include <set>
 
 namespace label
 {
@@ -39,11 +40,14 @@ public:
 
 private:
     static juce::String keyFor (const juce::File&);
+    /** Whether the file holds as many bins as it says (not one cut short: a full disk, an older version). */
+    bool isWhole (const juce::String& key, const juce::File&);
     void compute (juce::File audioFile, juce::File target, juce::String key);
 
     juce::AudioFormatManager& formats;
     juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("Peaks").withNumberOfThreads (2) };
     juce::StringArray inFlight;
+    std::set<juce::String> whole; // looked at already
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PeakCache)

@@ -1,4 +1,5 @@
 #include "daw/PeakCache.h"
+#include "daw/SafeWrite.h"
 
 namespace label
 {
@@ -34,7 +35,7 @@ juce::String PeakCache::request (const juce::File& audioFile, const juce::File& 
 {
     const auto key = keyFor (audioFile);
     const auto target = fileFor (key, cacheFolder);
-    ready = target.existsAsFile();
+    ready = target.existsAsFile() && isWhole (key, target);
 
     if (! ready && ! inFlight.contains (key) && audioFile.existsAsFile())
     {
@@ -43,6 +44,21 @@ juce::String PeakCache::request (const juce::File& audioFile, const juce::File& 
     }
 
     return key;
+}
+
+bool PeakCache::isWhole (const juce::String& key, const juce::File& file)
+{
+    if (whole.count (key) > 0)
+        return true;
+
+    float header[4] {};
+    juce::FileInputStream in (file);
+    if (in.failedToOpen() || in.read (header, sizeof (header)) != (int) sizeof (header)
+        || in.getTotalLength() != (juce::int64) sizeof (header) + (juce::int64) header[3] * 2 * (juce::int64) sizeof (float))
+        return false;
+
+    whole.insert (key);
+    return true;
 }
 
 void PeakCache::compute (juce::File audioFile, juce::File target, juce::String key)
@@ -84,10 +100,7 @@ void PeakCache::compute (juce::File audioFile, juce::File target, juce::String k
         }
 
         target.getParentDirectory().createDirectory();
-        juce::TemporaryFile temp (target);
-
-        if (temp.getFile().replaceWithData (data.data(), data.size() * sizeof (float)))
-            temp.overwriteTargetFileWithTemporary();
+        safewrite::data (target, data.data(), data.size() * sizeof (float));
     }
 
     juce::MessageManager::callAsync ([this, key, alive = alive]
