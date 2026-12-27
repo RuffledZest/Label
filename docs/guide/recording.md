@@ -28,6 +28,12 @@ words.
 - **Capture MIDI** (**Shift+R**): played something good without recording? It turns the notes, pedal and wheels you just
   played into a MIDI clip.
 - In **Settings… → MIDI**:
+  - **Keyboards**: every keyboard that's ticked plays the selected (or armed) tracks. Plugged one in
+    and it isn't listed? Press **Look again**.
+  - On Windows, one program at a time can use a keyboard. If another one has it (a browser, another
+    music program), it shows **In use by another program** and stays ticked: Label tells you, plays
+    it once that program lets go of it, and says when it's ready. A keyboard that an earlier version
+    of Label switched off for this reason stays off until you tick it again here.
   - **Key touch**: if your keyboard sounds too quiet or too loud, make its keys **Lighter** or
     **Heavier**, or play every note at one velocity with **Always the same**.
   - **Over a clip**: recording over a MIDI clip merges the new notes in (the default), or replaces
