@@ -79,6 +79,8 @@
   asks first, from its × and its menu too.
 - **Duplicate Track**: a copy right below the track, with its clips, takes, instrument, effects,
   sends and automation. It's in the track's right-click menu and the colour bar's.
+- **Layer your takes**: Copy to a New Track, beside each take in the Takes editor, puts it on a track of its own
+  to play along with the others.
 - **Harmonies and doubles for vocal tracks**: right-click one → Add Harmony… and tick a third, a fifth,
   a sixth, an octave or a double. Each part sings the words on its own track, in the song's key.
 - **Track commands by name**: Ctrl+Shift+P also duplicates, bounces, freezes or deletes the current

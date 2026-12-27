@@ -131,6 +131,7 @@ const shared = [
   "sections-test.mjs",
   "tracks-test.mjs",
   "folders-test.mjs",
+  "take-copy-test.mjs",
   "history-test.mjs",
   "templates-test.mjs",
   "keys-test.mjs",

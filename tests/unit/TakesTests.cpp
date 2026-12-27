@@ -233,6 +233,70 @@ TEST_CASE ("a folder on a track plays its comp as clips, saves, reopens and undo
     CHECK (wavesOn (track).empty());
 }
 
+TEST_CASE ("a take copied to a new track plays whole there, with the track's mix, and stays in its folder")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    edit.ensureNumberOfAudioTracks (1);
+    auto& track = *te::getAudioTracks (edit)[0];
+    track.setName ("Lead");
+    track.getVolumePlugin()->setVolumeDb (-6.0f);
+    const auto quiet = writeSine (song->getAudioFolder().getChildFile ("Quiet.wav"), 5.0, 440.0, 0.1f);
+    const auto loud = writeSine (song->getAudioFolder().getChildFile ("Loud.wav"), 5.0, 440.0, 0.6f);
+
+    // The first take is heard only from 3 on; the copy has all of it, from where it starts in its file.
+    takes::Folder f;
+    f.id = takes::newId (edit);
+    f.name = "Vocal";
+    (void) takes::addTakes (f, { { 0, {}, quiet, 1.0, 5.0, 0.5, -2 }, { 0, {}, loud, 1.0, 5.0, 0, 0 } });
+    takes::swipe (f, f.takes[0].id, 3.0, 5.0);
+    auto& um = edit.getUndoManager();
+    um.beginNewTransaction();
+    takes::store (track, f, &um);
+
+    um.beginNewTransaction();
+    juce::String error;
+    auto* copy = takes::copyToNewTrack (track, f, f.takes[0].id, error, &um);
+    REQUIRE (copy != nullptr);
+    CHECK (te::getAudioTracks (edit).indexOf (copy) == 1);
+    CHECK (copy->getName() == "Lead 2");
+    CHECK (copy->getVolumePlugin()->getVolumeDb() == doctest::Approx (-6.0).epsilon (0.01));
+    CHECK (takes::foldersOf (*copy).empty());
+    const auto waves = wavesOn (*copy);
+    REQUIRE (waves.size() == 1);
+    CHECK (takes::folderIdOf (*waves[0]).isEmpty());
+    CHECK (waves[0]->getSourceFileReference().getFile() == quiet);
+    CHECK (waves[0]->getPosition().getStart().inSeconds() == doctest::Approx (1.0));
+    CHECK (waves[0]->getPosition().getEnd().inSeconds() == doctest::Approx (5.0));
+    CHECK (waves[0]->getPosition().getOffset().inSeconds() == doctest::Approx (0.5));
+    CHECK (waves[0]->getGainDB() == doctest::Approx (-2.0));
+
+    // The folder is as it was, and one undo takes the new track away.
+    REQUIRE (takes::foldersOf (track).size() == 1);
+    CHECK (takes::foldersOf (track)[0].comp.size() == 2);
+    CHECK (takes::foldersOf (track)[0].takes.size() == 2);
+    CHECK (wavesOn (track).size() == 2);
+    um.undo();
+    CHECK (te::getAudioTracks (edit).size() == 1);
+    CHECK (wavesOn (track).size() == 2);
+
+    // A folder trimmed so that it no longer reaches the take: the copy still has the whole take.
+    auto trimmed = f;
+    trimmed.end = 3.0;
+    trimmed.comp = { { 1.0, 3.0, f.takes[1].id } };
+    trimmed.takes[0].start = 3.5;
+    um.beginNewTransaction();
+    auto* whole = takes::copyToNewTrack (track, trimmed, f.takes[0].id, error, &um);
+    REQUIRE (whole != nullptr);
+    REQUIRE (wavesOn (*whole).size() == 1);
+    CHECK (wavesOn (*whole)[0]->getPosition().getStart().inSeconds() == doctest::Approx (3.5));
+    CHECK (wavesOn (*whole)[0]->getPosition().getEnd().inSeconds() == doctest::Approx (5.0));
+    um.undo();
+
+    CHECK (takes::copyToNewTrack (track, f, 99, error, &um) == nullptr);
+    CHECK (te::getAudioTracks (edit).size() == 1);
+}
+
 TEST_CASE ("recording over a clip makes a folder; the old clip is kept as a take")
 {
     auto song = Project::createUntitled (engine());

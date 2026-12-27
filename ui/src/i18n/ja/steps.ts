@@ -24,7 +24,7 @@ export const steps: Readonly<Record<string, string>> = {
   "Choose Clip Voice Colour": "クリップの声色の選択",
   "Choose Voice": "歌声を選択", "Add Harmony": "ハーモニーを追加", "Choose Clip Voice": "クリップの歌声を選択", "Use Track's Voice": "トラックの歌声を使う",
   // Recording and takes
-  "Record": "録音", "Recover Recording": "録音を復元", "Capture MIDI": "演奏を取り込む", "Choose Take": "テイクを選択", "Comp Takes": "テイクをまとめる", "Keep Take": "テイクを残す", "Delete Take": "テイクを削除", "Flatten Takes": "テイクを1つのクリップにする",
+  "Record": "録音", "Recover Recording": "録音を復元", "Capture MIDI": "演奏を取り込む", "Choose Take": "テイクを選択", "Comp Takes": "テイクをまとめる", "Keep Take": "テイクを残す", "Delete Take": "テイクを削除", "Copy Take to New Track": "テイクを新しいトラックへコピー", "Flatten Takes": "テイクを1つのクリップにする",
   // Tempo, markers, sections and the song
   "Change Tempo": "テンポを変更", "Add Tempo Change": "テンポ変更を追加", "Move Tempo Change": "テンポ変更を移動", "Remove Tempo Change": "テンポ変更を取り除く", "Glide Between Tempos": "テンポをなめらかに変化", "Stop Tempo Glide": "テンポのなめらかな変化を解除", "Set Key": "キーを指定",
   "Change Time Signature": "拍子を変更", "Add Time Signature Change": "拍子変更を追加", "Move Time Signature Change": "拍子変更を移動", "Remove Time Signature Change": "拍子変更を取り除く",
