@@ -1,3 +1,4 @@
+import { forgetPressedTrack, pressedTrack } from "../arrange/deleteTrack";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { send } from "../bridge/client";
@@ -712,6 +713,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       if ((e.target as HTMLElement).closest(".pr-sounds") && e.key !== "Escape") return;
       const sel = [...selected];
       const handled = () => {
+        forgetPressedTrack(); // a key about the notes: Delete is about them again, too
         e.preventDefault();
         e.stopPropagation();
       };
@@ -754,6 +756,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         setTool(command === "toolPitch" ? "pitch" : "notes");
         return;
       }
+      // A track's header was pressed last: Delete is about the track (App.tsx asks).
+      if (command === "notesDelete" && pressedTrack()) return;
       // While editing notes, keys that act on notes must never fall through to the arrangement and
       // delete, cut, split or duplicate the clip being edited.
       if (!sel.length) {

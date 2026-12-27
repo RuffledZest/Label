@@ -224,6 +224,88 @@ await waitFor(async () => names(await state()) === "Drums Keys Bass");
 check("…with the same order", names(await state()) === "Drums Keys Bass", names(await state()));
 check("…and Bass still purple", (await colourOf("Bass")) === "#b07cf0", await colourOf("Bass"));
 
+// ---- The Delete key on a track --------------------------------------------------------------------------
+{
+  const press = async (id) => {
+    const r = await header(id);
+    await mouse("mousePressed", r.left + r.width / 2, r.top + r.height / 2, 1);
+    await mouse("mouseReleased", r.left + r.width / 2, r.top + r.height / 2, 0);
+    await sleep(250);
+  };
+  const question = () => app.evaluate(`document.querySelector("dialog.dialog")?.textContent ?? ""`);
+  const answer = async (label) => {
+    await app.evaluate(`[...document.querySelectorAll("dialog.dialog .dialog-actions button")].find((b) => b.textContent === ${JSON.stringify(label)})?.click(); true`);
+    await sleep(400);
+  };
+  const [keysId, bassId, drumsId] = [await idOf("Keys"), await idOf("Bass"), await idOf("Drums")];
+  const part = await app.send({ type: "clip.addMidi", trackId: keysId, start: 0, length: 4 });
+  const other = await app.send({ type: "clip.addMidi", trackId: drumsId, start: 0, length: 4 });
+  await waitFor(() => app.evaluate(`!!document.querySelector('[data-clip-id="${other.id}"]')`));
+  const clipAt = async (id) => {
+    const r = JSON.parse(await app.evaluate(`JSON.stringify(document.querySelector('[data-clip-id="${id}"]').getBoundingClientRect())`));
+    await mouse("mousePressed", r.left + 30, r.top + 30, 1);
+    await mouse("mouseReleased", r.left + 30, r.top + 30, 0);
+    await sleep(250);
+  };
+  await clipAt(other.id); // a clip on another track stays selected
+  await press(keysId);
+  await key("Delete", "Delete", 46);
+  check("Delete on a track with a clip asks first", (await question()).includes("Delete “Keys”?"), await question());
+  await shot(app, "delete-track");
+  await answer("Cancel");
+  check("Cancel keeps the track and the clip selected elsewhere", names(await state()) === "Drums Keys Bass" && (await state()).tracks[0].clips.length === 1, names(await state()));
+  await key("Delete", "Delete", 46);
+  await answer("Delete Track");
+  await waitFor(async () => names(await state()) === "Drums Bass");
+  check("Delete Track deletes it, and no clip elsewhere", names(await state()) === "Drums Bass" && (await state()).tracks[0].clips.length === 1, names(await state()));
+  await key("z", "KeyZ", 90, 2);
+  await waitFor(async () => names(await state()) === "Drums Keys Bass");
+  check("Ctrl+Z brings it back with its clip", (await state()).tracks[1]?.clips[0]?.id === part.id, names(await state()));
+  await press(bassId);
+  await key("Delete", "Delete", 46);
+  await waitFor(async () => names(await state()) === "Drums Keys");
+  check("an empty track goes without a question", names(await state()) === "Drums Keys" && (await question()) === "", names(await state()));
+
+  // Held a little long, or pressed twice, on an empty track, with a clip still selected elsewhere.
+  const clipsOnDrums = async () => (await state()).tracks[0].clips.length;
+  const down = (autoRepeat) => app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46, autoRepeat });
+  await app.send({ type: "track.add", kind: "instrument", name: "Spare" });
+  await waitFor(async () => (await state()).tracks.length === 3);
+  const spare = (await state()).tracks[2];
+  await waitFor(() => header(spare.id));
+  await clipAt(other.id);
+  await press(spare.id);
+  await down(false);
+  await waitFor(async () => (await state()).tracks.length === 2);
+  for (let i = 0; i < 5; i++) { await down(true); await sleep(60); }
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
+  await sleep(300);
+  check("Delete held on an empty track deletes no clip elsewhere", (await state()).tracks.length === 2 && (await clipsOnDrums()) === 1, `${names(await state())}, ${await clipsOnDrums()} clips`);
+  await key("Delete", "Delete", 46);
+  check("...nor does a second press", (await clipsOnDrums()) === 1);
+
+  // Notes chosen with the keyboard after a header was pressed: Delete is about the notes.
+  await app.send({ type: "clip.setNotes", id: part.id, notes: [{ pitch: 60, start: 0, length: 1, velocity: 100 }, { pitch: 64, start: 1, length: 1, velocity: 100 }] });
+  await sleep(300);
+  const at = JSON.parse(await app.evaluate(`JSON.stringify(document.querySelector('[data-clip-id="${part.id}"]').getBoundingClientRect())`));
+  for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"])
+    await app.call("Input.dispatchMouseEvent", { type, x: at.left + 40, y: at.top + 30, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount });
+  check("the clip's notes open", await waitFor(() => app.evaluate(`!!document.querySelector(".piano-roll")`)));
+  await press(keysId);
+  await key("a", "KeyA", 65, 2);
+  await key("Delete", "Delete", 46);
+  const left = (await state()).tracks.find((x) => x.id === keysId);
+  check("Ctrl+A in the notes, then Delete: the notes go, the track stays", left?.clips[0]?.notes.length === 0 && (await question()) === "", `${left?.clips[0]?.notes.length} notes, ${await question()}`);
+  await app.evaluate(`document.querySelector(".piano-roll")?.focus(); true`);
+  await key("Escape", "Escape", 27);
+  await key("Escape", "Escape", 27);
+
+  await clipAt(other.id);
+  await key("Delete", "Delete", 46);
+  await waitFor(async () => (await state()).tracks[0].clips.length === 0);
+  check("with a clip pressed last, Delete deletes the clip", names(await state()) === "Drums Keys" && (await state()).tracks[0].clips.length === 0 && (await question()) === "", names(await state()));
+}
+
 const stray = await notices();
 check("no error notices along the way", !/couldn't|error/i.test(stray), stray);
 

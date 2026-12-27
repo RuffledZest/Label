@@ -47,6 +47,8 @@ the ruler. The note, take and pitch editors do the same.
   MIDI Clip Here fills the bar you clicked in.
 - Right-click the ruler to play from there, loop the bar, add a marker or end the song there.
 - Right-click or double-click the empty space below the tracks to import audio or add a track.
+- **Delete**, with the track's header clicked last, deletes the track; so do its **×** and **Delete Track**
+  in its right-click menu. Label asks first unless the track is empty, and **Ctrl+Z** brings it back.
 - **Duplicate Track** (right-click the track, or its colour bar) adds a copy right below it, with
   its clips, takes, instrument, effects, sends and automation. A frozen track's copy isn't frozen,
   and you choose a recording input for it yourself. Folders and buses can't be duplicated yet.
