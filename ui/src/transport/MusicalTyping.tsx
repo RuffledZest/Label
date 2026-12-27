@@ -105,7 +105,7 @@ export function MusicalTyping({ on, onClose, anyArmed, kit }: { on: boolean; onC
       <span className="musical-typing-text">
         <strong>{t("Musical typing")}</strong> {octaveName(state)} · {t("velocity {value}", { value: state.velocity })}
         {sustain && <span className="musical-typing-sustain"> · {t("sustain")}</span>}
-        <span className="musical-typing-help"> · {t("A–K play · Z/X octave · C/V velocity · Tab sustain")}</span>
+        <span className="musical-typing-help"> · {t("A–L and W–P play · Z/X octave · C/V velocity · Tab sustain")}</span>
         {!anyArmed && <span className="musical-typing-warning"> · {t("select or arm an instrument or vocal track to hear it")}</span>}
       </span>
       <button type="button" className="notice-close musical-typing-close" aria-label={t("Turn musical typing off (Ctrl+K)")} title={t("Turn off (Ctrl+K)")} onClick={onClose}>

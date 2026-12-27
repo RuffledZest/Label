@@ -7,6 +7,26 @@
   background: repeating-linear-gradient(-45deg, var(--hatch) 0 2px, transparent 2px 8px);
   /* Only what takes a while: most phrases of a UTAU voice are ready before this. */
   animation: silent-phrase-in 200ms var(--ease-out) 500ms both;
+  container-type: inline-size;
+}
+
+.silent-phrase > span {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.55);
+  color: rgb(255 255 255 / 0.9);
+  font-size: 0.6875rem;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+@container (max-width: 84px) {
+  .silent-phrase > span {
+    display: none;
+  }
 }
 
 .silent-phrase[data-failed] {

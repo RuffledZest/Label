@@ -54,6 +54,11 @@ await app.evaluate(`document.activeElement?.blur()`);
 // Taps are timed in the page, so the time each takes to arrive doesn't matter: T's own events, 600 ms apart.
 const tapEvery = (ms, n) =>
   app.evaluate(`new Promise((done) => { const start = performance.now(); let i = 0; const next = () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "t", code: "KeyT", bubbles: true, cancelable: true })); if (++i === ${n}) return done(true); setTimeout(next, start + i * ${ms} - performance.now()); }; next(); })`);
+const hint = () => app.evaluate(`document.querySelector(".status-doing")?.textContent ?? ""`);
+await tapEvery(600, 1);
+check("after one tap it says to keep tapping", await waitFor(async () => (await hint()).startsWith("Keep tapping")), await hint());
+await shot(app, "tap-hint");
+check("...and lets go when no more come", await waitFor(async () => (await hint()) === ""), await hint());
 await tapEvery(600, 5);
 const while_ = Number(await shown());
 check("the tempo box shows the tempo being tapped", Math.abs(while_ - 100) <= 3, String(while_));

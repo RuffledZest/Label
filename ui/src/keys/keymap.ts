@@ -43,6 +43,8 @@ export const keyCommands = [
   { id: "repeatClips", group: "Timeline", label: "Repeat the selected clips, or stop", keys: ["Ctrl+L"], needsSelection: true, editsClips: true },
   { id: "joinClips", group: "Timeline", label: "Join the selected clips into one", keys: ["Ctrl+J"], needsSelection: true, editsClips: true },
   { id: "deleteClip", group: "Timeline", label: "Delete the selected clips", keys: ["Delete", "Backspace"], needsSelection: true, editsClips: true, repeats: true },
+  { id: "muteTrack", group: "Timeline", label: "Mute or unmute the current track", keys: ["Shift+M"] },
+  { id: "soloTrack", group: "Timeline", label: "Solo the current track, or stop", keys: ["Shift+S"] },
   { id: "zoomToFit", group: "Timeline", label: "Show the whole song", keys: ["Z"] },
   { id: "followPlayhead", group: "Timeline", label: "Follow the playhead again (after scrolling away)", keys: ["F"] },
   { id: "addMarker", group: "Timeline", label: "Add a marker at the playhead", keys: ["M"] },
@@ -114,6 +116,17 @@ export function keysFor(id: CommandId, overrides: KeyOverrides): Chord[] {
 export function resolve(chord: Chord, overrides: KeyOverrides, scope: Scope = "app"): CommandId | null {
   for (const c of keyCommands) if (scopeOf(c) === scope && keysFor(c.id, overrides).includes(chord)) return c.id;
   return null;
+}
+
+/** Which of the piano roll's commands a chord runs. Shift held with a key (S while Shift-clicking notes,
+    Ctrl+Shift+V) acts as the key without it, unless Shift+that key is a command here, or an app-wide
+    one that acts while the notes are open (Shift+S, solo). */
+export function resolveInNotes(chord: Chord, overrides: KeyOverrides): CommandId | null {
+  const own = resolve(chord, overrides, "pianoRoll");
+  if (own || !chord.includes("Shift+")) return own;
+  const app = resolve(chord, overrides);
+  const editsClips = app && (commandById(app) as KeyCommandSpec).editsClips;
+  return app && !editsClips ? null : resolve(chord.replace("Shift+", ""), overrides, "pianoRoll");
 }
 
 /** Can a and b act at the same moment (so a key can't be both's)? App-wide ones always can; the

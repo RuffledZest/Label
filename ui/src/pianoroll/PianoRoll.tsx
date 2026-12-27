@@ -25,7 +25,7 @@ import { SilentPhrases } from "../vocal/SilentPhrases";
 import { useVocalView } from "../vocal/view";
 import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
-import { chordOf, keysFor, resolve, type CommandId } from "../keys/keymap";
+import { chordOf, keysFor, resolveInNotes, type CommandId } from "../keys/keymap";
 import { currentKeyOverrides } from "../keys/useKeyBindings";
 import { barEndAfter, barStartAt, editorBars } from "./bars";
 import { ControllerLane } from "./ControllerLane";
@@ -727,13 +727,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       }
 
       // The piano roll's commands, on the user's keys (Settings → Shortcuts; keys/keymap.ts).
-      // Shift held with a key (S while Shift-clicking notes, Ctrl+Shift+V) acts as the key without
-      // it, unless Shift+that key is itself a command, as these keys always have.
       const chord = chordOf(e);
-      const overrides = currentKeyOverrides();
-      const command = chord
-        ? (resolve(chord, overrides, "pianoRoll") ?? (e.shiftKey ? resolve(chord.replace("Shift+", ""), overrides, "pianoRoll") : null))
-        : null;
+      const command = chord ? resolveInNotes(chord, currentKeyOverrides()) : null;
 
       if (command === "notesSelectAll") {
         handled();

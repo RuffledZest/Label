@@ -84,6 +84,10 @@
   to play along with the others.
 - **Harmonies and doubles for vocal tracks**: right-click one → Add Harmony… and tick a third, a fifth,
   a sixth, an octave or a double. Each part sings the words on its own track, in the song's key.
+- The status bar says what is going on: how to finish a recording (it goes on past the End) or get takes, and
+  to keep tapping while you tap the tempo. A phrase still being prepared by the voice says so on its hatching.
+- **Shift+S** and **Shift+M** solo and mute the current track. Adding a voice is in the track's right-click
+  menu too.
 - **Track commands by name**: Ctrl+Shift+P also duplicates, bounces, freezes or deletes the current
   track.
 - Fixed a crash: opening another song, or closing Label, while a song was being exported.

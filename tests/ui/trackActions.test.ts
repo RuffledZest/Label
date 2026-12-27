@@ -74,8 +74,8 @@ test("audio and instrument tracks: duplicate, bounce, freeze, delete", () => {
     assert.deepEqual(ids(track(kind)), ["duplicate", "bounce", "freeze", "delete"], kind);
 });
 
-test("vocal tracks also add a harmony, after duplicate", () => {
-  assert.deepEqual(ids(track("vocal")), ["duplicate", "harmony", "bounce", "freeze", "delete"]);
+test("vocal tracks also add a harmony and a voice, after duplicate", () => {
+  assert.deepEqual(ids(track("vocal")), ["duplicate", "harmony", "voice", "voiceZip", "bounce", "freeze", "delete"]);
 });
 
 test("a frozen track offers unfreeze in freeze's place", () => {

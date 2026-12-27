@@ -24,10 +24,12 @@ export function tapsPerMinute(taps: readonly number[]): number | null {
 
 let taps: number[] = [];
 let shown: number | null = null;
+let counting = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 const show = (bpm: number | null) => {
   shown = bpm;
+  counting = taps.length > 0;
   listeners.forEach((l) => l());
 };
 
@@ -42,7 +44,10 @@ export function tapTempo(perBeat: number, set: (bpm: number) => Promise<unknown>
   const bpm = rate === null ? null : Math.min(999, Math.max(20, Math.round(rate * perBeat)));
   show(bpm);
   clearTimeout(timer);
-  if (bpm === null) return;
+  if (bpm === null) {
+    timer = setTimeout(cancelTaps, PAUSE_MS); // one tap, and no more came
+    return;
+  }
   timer = setTimeout(async () => {
     taps = [];
     await set(bpm);
@@ -54,12 +59,15 @@ export function tapTempo(perBeat: number, set: (bpm: number) => Promise<unknown>
 export function cancelTaps() {
   clearTimeout(timer);
   taps = [];
-  if (shown !== null) show(null);
+  if (shown !== null || counting) show(null);
 }
 
 /** The tempo tapped so far, while tapping (state/useTappedBpm draws it; no React here, so the
     maths can be tested without it). */
 export const tappedBpm = () => shown;
+
+/** From the first tap until the tempo is set (or the tapping given up). */
+export const isTapping = () => counting;
 
 /** Calls back when that changes. Returns a function that stops it. */
 export function onTapped(listener: () => void) {

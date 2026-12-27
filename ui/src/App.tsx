@@ -58,6 +58,7 @@ import { guideOpensWith } from "./help/openGuide";
 import { GuideDialog, type GuidePlace } from "./help/GuideDialog";
 import { VersionsDialog } from "./history/VersionsDialog";
 import { QuantizeAudioDialog } from "./arrange/QuantizeAudioDialog";
+import { StatusHint } from "./transport/StatusHint";
 import { DeleteTrackDialog } from "./arrange/DeleteTrackDialog";
 import { deleteTrack, pressedTrack } from "./arrange/deleteTrack";
 import { HarmonyDialog } from "./vocal/HarmonyDialog";
@@ -177,7 +178,8 @@ export function App() {
     setSettingsTab("midi");
     setSettingsOpen(true);
   }, []);
-  const actions = useActions({ project, selection, setSelection, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openFinder, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, openNotes, openVersions, openGuide, reportProblem, joinDiscord, toggleMusicalTyping });
+  const [currentTrack, chooseTrack] = useCurrentTrack(project, selection);
+  const actions = useActions({ project, selection, setSelection, currentTrack, report, switchSong, openAudioSettings, openExport, toggleMixer, toggleBrowser: browser.toggle, browseInstruments: () => browser.change({ open: true, tab: "instruments" }), toggleEffects, openPlugins, openShortcuts, openFinder, openHistory, openTemplates, openSaveTemplate, openAbout, openCredits, openNotes, openVersions, openGuide, reportProblem, joinDiscord, toggleMusicalTyping });
 
   useEffect(() => {
     if (!connected) return;
@@ -212,7 +214,6 @@ export function App() {
   // state arrives: a paste selects its clips from the reply, before the state that contains them.
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
-  const [currentTrack, chooseTrack] = useCurrentTrack(project, selection);
   useEffect(() => {
     if (!project || !selectionRef.current.length) return;
     // Clips on tracks the arrange view shows (a collapsed folder hides its tracks' clips).
@@ -380,7 +381,7 @@ export function App() {
         <MusicalTyping on={musicalTyping} onClose={() => setMusicalTyping(false)} anyArmed={livePlayers.length > 0} kit={livePlayers.length > 0 && livePlayers.every((t) => trackSound(t) === "drums")} />
         {!termsPath && <VoiceTermsReminder voices={songVoices(project.tracks)} onOpen={requestVoiceTerms} />}
         <TempoOffer song={project.song} songBpm={project.bpm} clipIds={new Set(project.tracks.flatMap((t) => t.clips.map((c) => String(c.id))))} onNotice={setNotice} />
-        <span className="status-hint">{t("Space play · Ctrl/Shift-click or drag to select · S split · Ctrl+D duplicate · Z whole song · Alt free move")}</span>
+        <StatusHint project={project} />
         <button type="button" className="status-effects" aria-pressed={effectsOpen && !editorClipId} onClick={toggleEffects} title={t("The current track's effects, side by side ({key})", { key: keysFor("toggleEffects", keyBindings.overrides)[0] ?? "" })}>
           {t("Effects")}
         </button>
@@ -533,6 +534,12 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
 
       const chord = chordOf(e);
       const id = chord ? resolve(chord, ref.current.keys) : null;
+      // N and P choose the Vocal Editor's tools: with no notes open, say where they are.
+      if (!id && chord && !e.repeat && !notesOpen()) {
+        const tool = resolve(chord, ref.current.keys, "pianoRoll");
+        if (tool === "toolPitch") ref.current.onNotice(t("The pitch pen is in the Vocal Editor: double-click a vocal clip to open it."));
+        if (tool === "toolNotes") ref.current.onNotice(t("The notes tool is in the Vocal Editor: double-click a vocal clip to open it."));
+      }
       if (!id) return;
 
       const command = commandById(id);
@@ -577,6 +584,7 @@ function commandRuns(actions: Actions, deselect: () => void): Record<AppCommandI
     selectAll: actions.selectAll, deselect, split: actions.split, cut: actions.cut, copy: actions.copy,
     paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, repeatClips: actions.repeatClips, zoomToFit: () => requestZoom("fit"), followPlayhead: () => followPlayhead(true),
     addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
+    muteTrack: actions.muteTrack, soloTrack: actions.soloTrack,
     toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts, findCommand: actions.findCommand,
     uiLarger: () => void stepUiSize(1), uiSmaller: () => void stepUiSize(-1), uiNormal: () => void setUiSize(100),
   };

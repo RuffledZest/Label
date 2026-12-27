@@ -10,6 +10,8 @@ never bundles or downloads any.
 - Click **Choose voice…** on the track's header and pick the voice's folder: a UTAU voicebank
   (with `oto.ini`) or a DiffSinger voice (with `dsconfig.yaml`). Label remembers it: next time, the same
   button (and the voice's name, to change it) lists the voices you've used, the last one first.
+- **Add a Voice from a Folder…** is also in the track's right-click menu and the command finder
+  (**Ctrl+Shift+P**).
 - Moved your voices, or opened a song from another computer? The voice's name says **(not found)**. Click
   it and choose the voice where it is now, once: Label finds it for the song's other tracks and clips,
   and the voices that are still in the folder beside it.
