@@ -5,12 +5,12 @@
 - Fixed: a track panned to one side played twice as strong there (+6 dB). Panning now keeps the loudness
   even (3 dB louder at a side, the centre unchanged). Songs made before this that pan anything keep the
   old way, so they sound as they did.
+- Fixed: a waveform saved while the disk was full could stay cut off for good. It is drawn again.
 - **Ear protection**: if an effect goes wrong and the sound gets dangerously loud, Label turns it off
   and says which track is the loudest. Turn Sound On, or play again, brings it back. Exports aren't
   touched, and Settings → Audio switches it off.
 - Fixed: Label's window flashed white as it closed. While it starts it now shows Label's mark, not an empty
   window.
-- Fixed: a waveform saved while the disk was full could stay cut off for good. It is drawn again.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom
   while the voices scroll.
 - **Voices show their picture**: the one a voice comes with is beside its name on the track and in the voice
