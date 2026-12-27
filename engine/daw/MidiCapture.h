@@ -15,8 +15,8 @@
     stretch of playing:
     - played while the song played: the notes since it last started, at the song positions they
       were played at (a loop's later passes land on top of the earlier ones);
-    - played while stopped: the notes since it last stopped, placed from the playhead on, spaced as
-      they were played.
+    - played while stopped: the notes since it last stopped, or since the last pause of five seconds
+      with no note held (each try is a take), placed from the playhead on, spaced as they were played.
     Recording clears it (those notes are in the recording) and so does a capture. */
 namespace label::midicapture
 {
@@ -48,6 +48,9 @@ struct Note
     double length = 0;
     int velocity = 100;
 };
+
+/** Played while stopped, this long without a note begins a new take (seconds). */
+constexpr double pauseBetweenTakes = 5.0;
 
 /** The notes of the latest take (see above), in the order played. A note still held ends at
     nowWall. Plain function, so tests can drive it without devices. */
