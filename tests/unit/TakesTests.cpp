@@ -280,6 +280,19 @@ TEST_CASE ("a take copied to a new track plays whole there, with the track's mix
     CHECK (te::getAudioTracks (edit).size() == 1);
     CHECK (wavesOn (track).size() == 2);
 
+    // A folder trimmed so that it no longer reaches the take: the copy still has the whole take.
+    auto trimmed = f;
+    trimmed.end = 3.0;
+    trimmed.comp = { { 1.0, 3.0, f.takes[1].id } };
+    trimmed.takes[0].start = 3.5;
+    um.beginNewTransaction();
+    auto* whole = takes::copyToNewTrack (track, trimmed, f.takes[0].id, error, &um);
+    REQUIRE (whole != nullptr);
+    REQUIRE (wavesOn (*whole).size() == 1);
+    CHECK (wavesOn (*whole)[0]->getPosition().getStart().inSeconds() == doctest::Approx (3.5));
+    CHECK (wavesOn (*whole)[0]->getPosition().getEnd().inSeconds() == doctest::Approx (5.0));
+    um.undo();
+
     CHECK (takes::copyToNewTrack (track, f, 99, error, &um) == nullptr);
     CHECK (te::getAudioTracks (edit).size() == 1);
 }

@@ -555,8 +555,8 @@ te::AudioTrack* copyToNewTrack (te::AudioTrack& track, const Folder& folder, int
     alone.id = newId (track.edit);
     alone.name = folder.name + " " + take->name;
     alone.takes = { *take };
-    alone.start = std::max (folder.start, take->start);
-    alone.end = std::min (folder.end, take->end);
+    alone.start = take->start; // also where the folder was trimmed or split since
+    alone.end = take->end;
     alone.comp = { { alone.start, alone.end, take->id } };
     store (*copy, alone, um);
     flatten (track.edit, alone.id, um);
