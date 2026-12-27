@@ -12,7 +12,7 @@ import { buildHarbour } from "./pictures/song.mjs";
 
 const [voice, out = path.join(root, "docs", "images")] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
-const label = await startLabel({ voice });
+const label = await startLabel({ voice: voice || undefined });
 const { app, must, state, waitFor, key, press } = label;
 const picture = (name) => app.screenshot(path.join(out, `${name}.png`));
 /** The song playing (its meters moving), at a time. */
