@@ -57,6 +57,7 @@ inline bool hasOutputPairs (const juce::String& driver, const juce::String& devi
 struct ChosenOutput
 {
     juce::String driver, device; // empty: none chosen (the system's default is followed)
+    int pair = 0;                // which of its outputs the master plays through (0: 1-2)
     bool gone = false;           // said so already
     bool tried = false;          // going back was tried since it appeared (it may refuse to open)
 

@@ -108,7 +108,10 @@ private:
     void followChosenOutput();
     void rememberChosenOutput();
     void tell (const juce::String& message);
+    bool goBackTo (const devices::ChosenOutput&);
+    bool isRecording();
     devices::ChosenOutput chosenOutput;
+    bool goBackAfterRecording = false;
     void routeMasterToOutputPair (int pair);
 
     /** True once the open device has called back (waits up to startTimeoutMs). */
