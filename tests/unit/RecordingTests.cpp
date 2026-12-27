@@ -81,6 +81,15 @@ namespace
     };
 }
 
+TEST_CASE ("the room for a recording: per input, until 50 MB are left")
+{
+    constexpr juce::int64 mb = 1024 * 1024;
+    CHECK (recording::minutesLeft (50 * mb, 1, 48000.0) == 0.0);
+    CHECK (recording::minutesLeft (10 * mb, 1, 48000.0) == 0.0);
+    CHECK (recording::minutesLeft (50 * mb + 172800000, 1, 48000.0) == doctest::Approx (10.0)); // 17.28 MB a minute
+    CHECK (recording::minutesLeft (50 * mb + 172800000, 2, 48000.0) == doctest::Approx (5.0));
+}
+
 TEST_CASE ("a take cut off by a crash is repaired to hold all its audio")
 {
     TempFolder temp;

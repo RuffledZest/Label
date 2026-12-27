@@ -49,4 +49,21 @@ bool text (const juce::File& target, const juce::String& content)
     return data (target, bytes.getData(), bytes.getSize());
 }
 
+juce::String likelyReason (const juce::File& target)
+{
+    auto folder = target;
+    while (! folder.isDirectory() && folder.getParentDirectory() != folder)
+        folder = folder.getParentDirectory();
+
+    if (folder.isDirectory() && folder.getBytesFreeOnVolume() < 20 * 1024 * 1024)
+        return "The disk is full.";
+
+   #if JUCE_WINDOWS
+    return LABEL_PRODUCT_NAME " may not be allowed to write there: choose another folder, or allow " LABEL_PRODUCT_NAME
+           " in Windows Security (Controlled folder access).";
+   #else
+    return LABEL_PRODUCT_NAME " may not be allowed to write there: choose another folder.";
+   #endif
+}
+
 } // namespace label::safewrite

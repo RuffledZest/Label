@@ -52,6 +52,13 @@ juce::String takeFilePattern()
 }
 
 //==============================================================================
+double minutesLeft (juce::int64 bytesFree, int inputs, double sampleRate)
+{
+    constexpr double keptFree = 50.0 * 1024 * 1024;
+    const auto perMinute = 60.0 * sampleRate * 2 * 3 * juce::jmax (1, inputs);
+    return perMinute > 0 ? juce::jmax (0.0, ((double) bytesFree - keptFree) / perMinute) : 0.0;
+}
+
 bool hasOpenInput (te::Engine& engine)
 {
     auto* device = engine.getDeviceManager().deviceManager.getCurrentAudioDevice();

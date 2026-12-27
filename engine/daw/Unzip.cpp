@@ -1,4 +1,5 @@
 #include "daw/Unzip.h"
+#include "daw/SafeWrite.h"
 
 namespace label::unzip
 {
@@ -47,7 +48,7 @@ juce::Result into (juce::ZipFile& zip, const std::vector<Item>& items, const juc
 
             to.deleteFile(); // twice in the ZIP: the last one counts
             juce::FileOutputStream out (to);
-            const auto couldnt = juce::Result::fail ("Couldn't write " + to.getFullPathName() + ". Is the disk full?");
+            const auto couldnt = juce::Result::fail ("Couldn't write " + to.getFullPathName() + ".\n" + safewrite::likelyReason (to));
             if (out.failedToOpen())
                 return couldnt;
             for (juce::int64 left = zip.getEntry (item.entry)->uncompressedSize; left > 0;)

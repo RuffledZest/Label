@@ -22,4 +22,9 @@ bool text (const juce::File& target, const juce::String& content);
 bool all (const juce::File& file, const void* bytes, size_t size);
 bool all (const juce::File& file, const juce::String& content);
 
+/** Why a file couldn't be written there, as a sentence to end the message with: the disk is full, or
+    Label may not write there (Windows' Controlled folder access keeps programs it doesn't know out of
+    Documents, say). */
+juce::String likelyReason (const juce::File& target);
+
 } // namespace label::safewrite

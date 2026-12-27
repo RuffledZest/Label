@@ -95,3 +95,14 @@ TEST_CASE ("safe write: a song saved to a full disk says so and keeps the last s
     CHECK (json.loadFileAsString() != before);
 }
 #endif
+
+TEST_CASE ("a write that fails with room on the disk isn't blamed on a full disk")
+{
+    TempFolder temp;
+    const auto file = temp.dir.getChildFile ("a file");
+    REQUIRE (file.replaceWithText ("x"));
+
+    const auto inside = file.getChildFile ("song").getChildFile ("project.json"); // a file is no folder
+    CHECK_FALSE (safewrite::text (inside, "x"));
+    CHECK (safewrite::likelyReason (inside).contains ("allowed to write there"));
+}

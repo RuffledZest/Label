@@ -42,6 +42,25 @@ namespace
         void newClipCreated (te::Clip& clip, bool) override { instruments::newClipCreated (clip); }
     };
 
+    /** Tracktion's own warnings (a recording that couldn't start, a disk almost full) as Label's notices. Its
+        own way is a small bubble beside the mouse, which the window covers. */
+    struct LabelUIBehaviour final : te::UIBehaviour
+    {
+        explicit LabelUIBehaviour (std::function<void (const juce::String&)> t) : tell (std::move (t)) {}
+
+        void showWarningAlert (const juce::String&, const juce::String& message) override   { showWarningMessage (message); }
+        void showInfoMessage (const juce::String& message) override                         { showWarningMessage (message); }
+
+        void showWarningMessage (const juce::String& message) override
+        {
+            tell (message.contains ("disk space is getting dangerously low")
+                      ? juce::String ("The disk is almost full, so the recording was stopped. What was recorded until now is kept.")
+                      : message);
+        }
+
+        std::function<void (const juce::String&)> tell;
+    };
+
     std::unique_ptr<juce::PropertiesFile> openSettings()
     {
         juce::PropertiesFile::Options options;
@@ -235,7 +254,13 @@ static std::unique_ptr<juce::PropertiesFile> withRawOutput (std::unique_ptr<juce
 
 DawEngine::DawEngine()
     : settings (withRawOutput (openSettings())),
-      engine (std::make_unique<PropertyStorage>(), nullptr, std::make_unique<LabelEngineBehaviour>()),
+      engine (std::make_unique<PropertyStorage>(),
+              std::make_unique<LabelUIBehaviour> ([this, alive = alive] (const juce::String& message)
+              {
+                  // From whichever thread Tracktion says it on, and maybe before the engine is all there.
+                  juce::MessageManager::callAsync ([this, alive, message] { if (*alive) tell (message); });
+              }),
+              std::make_unique<LabelEngineBehaviour>()),
       counter (std::make_unique<CallbackCounter>())
 {
     followSystemOutput = settings->getBoolValue ("followSystemOutput", true);
@@ -513,6 +538,7 @@ void DawEngine::restartStalledDevice()
 
 DawEngine::~DawEngine()
 {
+    *alive = false;
     stallTimer.stopTimer();
     engine.getDeviceManager().setGlobalOutputAudioProcessor (nullptr);
     getDeviceManager().removeAudioCallback (counter.get());

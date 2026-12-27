@@ -33,6 +33,10 @@ namespace recording
     /** True if the audio device has an input open (a microphone or an interface's inputs). */
     bool hasOpenInput (te::Engine&);
 
+    /** How many minutes `inputs` stereo inputs can record at `sampleRate` (24 bits, as Label records) before
+        Tracktion stops them, which it does with less than 50 MB left on the disk. */
+    double minutesLeft (juce::int64 bytesFree, int inputs, double sampleRate);
+
     /** The audio inputs a track can record from: [{ id, name, channels }]. Empty while no input
         device is open: Tracktion lists placeholder inputs even then, and they record silence. */
     juce::var describeInputs (te::Edit&);
