@@ -37,8 +37,8 @@ A drum clip opens on the step grid: a row for each drum, by name, and a cell for
 
 - **Click** a step to add a hit, and a hit to take it out. **Drag** along the row to fill or empty
   several; drag back to change your mind before you let go.
-- **Drag a hit up or down** to make it louder or quieter. With several hits selected (Ctrl- or
-  Shift-drag a box), they all change together.
+- **Drag a hit up or down** to make it louder or quieter. With several hits selected (Ctrl-drag
+  a box; Shift adds to it), they all change together.
 - **Step 1/16** in the editor's bar sets the length of a step: 1/4 to 1/32, and triplets.
 - Steps past the clip's end make the clip longer. To repeat a bar, select its hits and press
   Ctrl+D: they come again in the next bar (or the next beat, when they fit in one).

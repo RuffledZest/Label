@@ -47,8 +47,8 @@ export const editors: Readonly<Record<string, string>> = {
   "Step size": "ステップの長さ",
   "Step {size}": "ステップ {size}",
   "{size} triplet": "{size} 三連",
-  "Click a step on or off · drag along a row for several · drag a hit up or down for its loudness · Ctrl/Shift-drag to select":
-    "クリックでステップをオン/オフ · 横にドラッグで続けて入力 · 音を上下にドラッグで強さ · Ctrl/Shift+ドラッグで選択",
+  "Click a step on or off · drag along a row for several · drag a hit up or down for its loudness · Ctrl-drag to select (Shift: add)":
+    "クリックでステップをオン/オフ · 横にドラッグで続けて入力 · 音を上下にドラッグで強さ · Ctrl+ドラッグで選択 (Shift: 追加)",
   "Notes": "音符",
   "Notes: add, move and resize notes": "音符: 追加、移動、長さの変更",
   "Pitch": "ピッチ",
@@ -57,8 +57,8 @@ export const editors: Readonly<Record<string, string>> = {
     "ドラッグでピッチの線を描く · Alt+ドラッグまたは右ドラッグで自動に戻す · Nで音符ツールへ",
   "Double-click a note to type its lyric (Tab: next note) · Lyrics… for a whole line · click to add · drag to move · P pitch pen":
     "音符をダブルクリックで歌詞を入力 (Tab: 次の音符) · 「歌詞…」でまとめて入力 · クリックで追加 · ドラッグで移動 · Pでピッチペン",
-  "Click to add · drag to move · edge to resize · Ctrl/Shift-click or -drag to select · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip":
-    "クリックで追加 · ドラッグで移動 · 端で長さを変更 · Ctrl/Shift+クリックまたはドラッグで選択 · ↑↓で移調 · Altでスナップなし · ルーラーの▸をドラッグでクリップを伸ばす",
+  "Click to add · drag to move · edge to resize · Ctrl-drag to select (Shift: add) · ↑↓ transpose · Alt free · drag the ▸ in the ruler to lengthen the clip":
+    "クリックで追加 · ドラッグで移動 · 端で長さを変更 · Ctrl+ドラッグで選択 (Shift: 追加) · ↑↓で移調 · Altでスナップなし · ルーラーの▸をドラッグでクリップを伸ばす",
   "Grid {grid}": "グリッド {grid}",
   "Snap grid (zoom with Ctrl+scroll to change it)": "スナップするグリッド (Ctrl+スクロールで拡大すると細かくなります)",
   "1 bar": "1小節",

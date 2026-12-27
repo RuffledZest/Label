@@ -20,12 +20,26 @@ test("a chord in the key takes the key's notes: C is major, D minor, B diminishe
   assert.deepEqual(chordPitches(chord("major"), 122, none), [122, 126]); // the keyboard ends at 127
 });
 
+test("a chord in the key is all in the key, on a note outside it too", () => {
+  assert.deepEqual(chordPitches(chord("key"), 63, C), [62, 65, 69]); // D sharp: D minor, not D sharp, F and A
+  assert.deepEqual(chordPitches(chord("key7"), 61, C), [60, 64, 67, 71]);
+  assert.deepEqual(makeChords([note(63, 0)], [0], chord("key"), C)!.notes, [note(62, 0), note(65, 0), note(69, 0)]);
+});
+
 test("notes become chords as long and loud as they were; a note that is there isn't doubled", () => {
   const notes = [note(60, 0, 2, 80), note(64, 0, 2), note(62, 2)];
   const made = makeChords(notes, [0], chord("major"), none)!;
   assert.deepEqual(made.notes, [...notes, note(67, 0, 2, 80)]);
   assert.deepEqual(made.select.sort(), [0, 1, 3]);
   assert.equal(makeChords([note(60, 0), note(67, 0)], [0], chord("fifth"), none), null);
+});
+
+test("a root that moves onto a note of the key already there becomes that note", () => {
+  const made = makeChords([note(60, 0), note(61, 0), note(50, 4)], [0, 1], chord("key"), C)!;
+  assert.deepEqual(made.notes, [note(60, 0), note(50, 4), note(64, 0), note(67, 0)]);
+  assert.deepEqual(made.select.sort(), [0, 2, 3]);
+  const alone = makeChords([note(60, 0), note(61, 0)], [1], chord("key"), C)!; // only the C#: the C there is its root
+  assert.deepEqual(alone.notes, [note(60, 0), note(64, 0), note(67, 0)]);
 });
 
 test("legato: each note reaches the next, chords together, and the last keeps its length", () => {
