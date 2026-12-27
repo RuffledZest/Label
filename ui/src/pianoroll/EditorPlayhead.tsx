@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useFollowing } from "../state/FollowButton";
 import { movePlayhead } from "../state/playheadMotion";
 import { transport } from "../state/transport";
 
@@ -17,18 +18,18 @@ type Props = {
  */
 export function EditorPlayhead({ xOf, height, scroller, insetLeft }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const { follow, stopped, button } = useFollowing(scroller, insetLeft);
 
   useEffect(
     () =>
-      movePlayhead(ref.current!, transport, xOf, (x) => {
-        const s = scroller.current;
-        if (!s) return;
-        const left = s.scrollLeft + insetLeft;
-        const right = s.scrollLeft + s.clientWidth - 24;
-        if (x > right || x < left) s.scrollLeft = Math.max(0, x - insetLeft - 24);
-      }),
-    [xOf, scroller, insetLeft],
+      movePlayhead(ref.current!, transport, xOf, (x) => follow(x - insetLeft), (x) => stopped(x - insetLeft)),
+    [xOf, insetLeft, follow, stopped],
   );
 
-  return <div ref={ref} className="pr-playhead" style={{ height }} aria-hidden="true" />;
+  return (
+    <>
+      <div ref={ref} className="pr-playhead" style={{ height }} aria-hidden="true" />
+      {button}
+    </>
+  );
 }

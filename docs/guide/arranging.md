@@ -30,6 +30,13 @@ Every track's clips (take folders too), automation, tempo and time-signature cha
 in the section go along. What follows moves to make room or close the gap, and **Ctrl+Z** undoes
 it in one step.
 
+## Look ahead while it plays
+
+The timeline moves along with the playhead. Scroll or zoom to another part of the song while it plays and
+the view stays there, so you can work on the chorus while the verse plays. **Follow**, the button that
+appears on the side the playhead went to, or **F**, goes back to it. So does playing again, or clicking
+the ruler. The note, take and pitch editors do the same.
+
 ## Track order and colour
 
 - Drag a track's header up or down to move it (a line shows where it lands; **Esc** cancels), or
