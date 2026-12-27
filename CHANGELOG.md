@@ -20,8 +20,6 @@
   voice's list for the track or for one clip. Until now Label always used the first.
 - **Remove unused audio**: File → Remove Unused Audio… lists the recordings and sounds nothing in the song
   plays any more, with their size, and moves them to the computer's bin.
-- **A "?" on each panel**: the mixer, effects, browser, piano roll, Vocal Editor, Takes editor and the audio
-  load window each explain themselves on a small card, with the way to the guide's page.
 - **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has
   cut, copy, duplicate, split, rename and delete, and an audio clip's tools too; empty space can
   paste, or add a clip or marker, right where you clicked. The ruler's plays from there, loops the
@@ -36,6 +34,8 @@
   in the Vocal Editor, and in red if the voice couldn't sing them.
 - **Label's Discord server**: Help → Join the Discord opens the invite, and Report a Problem can copy the
   report for a message there, for anyone without a GitHub account.
+- **A "?" on each panel**: the mixer, effects, browser, piano roll, Vocal Editor, Takes editor and the audio
+  load window each explain themselves on a small card, with the way to the guide's page.
 - **Crash notes that say where**: a note now has the reason and the exact place, also from an installed
   Label, and Report a Problem includes a plugin's or a voice's crash on Windows too.
 - **Vocals render from where you are**: the phrases after the playhead are ready first, on every
