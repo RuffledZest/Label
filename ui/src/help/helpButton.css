@@ -1,0 +1,73 @@
+.help-button {
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.help-card {
+  position: fixed;
+  inset: auto;
+  z-index: 110; /* over the load window it can be opened from */
+  width: min(27rem, calc(100vw - 16px));
+  margin: 0;
+  padding: 0.875rem 1rem 0.75rem;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+  color: var(--text);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  white-space: normal;
+  animation: help-card-in 140ms var(--ease-out);
+}
+
+.help-card:focus {
+  outline: none;
+}
+
+.help-card h2 {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.help-card p {
+  margin: 0;
+}
+
+.help-card dl {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.help-card dl > div {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.75rem;
+}
+
+.help-card dt {
+  font-weight: 600;
+}
+
+.help-card dd {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+@keyframes help-card-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes help-card-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

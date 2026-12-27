@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { on, send } from "../bridge/client";
+import { HelpButton } from "../help/HelpButton";
 import { t } from "../i18n/i18n";
 import type { BrowserListing, BrowserPlace, BrowserState, BrowserTab, EffectType, InstrumentPreset, KnownPlugin } from "../bridge/protocol";
 import { BROWSER_DRAG, effectRows, fileRows, formatLength, instrumentRows, matches, nextRow, parentOf, rowKey, setDragged, type BrowserItem, type Row } from "./items";
@@ -211,6 +212,7 @@ export function Browser({ places, onPlaces, state, onState, presets, effects, pl
               setSearch("");
             }
           }} />
+        <HelpButton topic="browser" />
       </div>
 
       <RowList ref={list} id={`${id}-list`} rows={rows} at={at} label={t(TABS.find((x) => x.id === tab)!.label)} playing={playing}

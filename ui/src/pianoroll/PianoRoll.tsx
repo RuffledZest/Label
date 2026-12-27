@@ -14,6 +14,7 @@ import { VocalInspector } from "../vocal/VocalInspector";
 import { KEYBOARD, kitRows, kitShift } from "./kitRows";
 import { fitDrums, rowHeights } from "./rowHeight";
 import { VocalLayer } from "../vocal/VocalLayer";
+import { HelpButton } from "../help/HelpButton";
 import { LyricSheet, lyricSheetOpen, rememberLyricSheet } from "../vocal/LyricSheet";
 import { missingNotes, onShowMissing } from "../vocal/findMissing";
 import { ClipVoiceMenu, clipVoiceItems } from "../vocal/ClipVoiceMenu";
@@ -1229,6 +1230,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         <Menu label={t("Quantize strength and swing")} items={quantizeMenu} buttonClassName="text-button pr-quantize-options"
           buttonContent={<span aria-hidden="true">▾</span>} />
         <MoreMenu items={more} />
+        <HelpButton topic={vocal ? "vocal" : steps ? "steps" : "notes"} />
         {!plugin && (<>
         <button
           type="button"
