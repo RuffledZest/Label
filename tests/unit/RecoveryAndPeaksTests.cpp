@@ -165,6 +165,28 @@ TEST_CASE ("waveform peaks")
         CHECK (file.getSize() == (juce::int64) block.getSize());
     }
 
+    SUBCASE ("peaks that can't be written aren't announced, and are tried again later")
+    {
+        const auto blocked = temp.dir.getChildFile ("blocked"); // a file where the cache folder should be
+        REQUIRE (blocked.replaceWithText ("x"));
+
+        PeakCache full (formats);
+        int announced = 0;
+        full.onReady = [&] (const juce::String&) { ++announced; };
+        full.request (audio, blocked, ready);
+        CHECK_FALSE (waitFor ([&] { return announced > 0; }, 1500));
+
+        // There is room again: not before the wait is over, then it works.
+        REQUIRE (blocked.deleteFile());
+        full.request (audio, blocked, ready);
+        CHECK_FALSE (waitFor ([&] { return announced > 0; }, 1500));
+        full.retryAfterMs = 0;
+        full.request (audio, blocked, ready);
+        REQUIRE (waitFor ([&] { return announced == 1; }));
+        full.request (audio, blocked, ready);
+        CHECK (ready);
+    }
+
     SUBCASE ("keys can't escape the cache folder")
     {
         CHECK (peaks.fileFor ("../../evil", cache) == juce::File());

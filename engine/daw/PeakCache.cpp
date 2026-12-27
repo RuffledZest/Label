@@ -37,7 +37,10 @@ juce::String PeakCache::request (const juce::File& audioFile, const juce::File& 
     const auto target = fileFor (key, cacheFolder);
     ready = target.existsAsFile() && isWhole (key, target);
 
-    if (! ready && ! inFlight.contains (key) && audioFile.existsAsFile())
+    const auto failed = failedAt.find (key);
+    const bool waits = failed != failedAt.end() && juce::Time::getMillisecondCounter() - failed->second < retryAfterMs;
+
+    if (! ready && ! waits && ! inFlight.contains (key) && audioFile.existsAsFile())
     {
         inFlight.add (key);
         pool.addJob ([this, audioFile, target, key] { compute (audioFile, target, key); });
@@ -65,6 +68,7 @@ void PeakCache::compute (juce::File audioFile, juce::File target, juce::String k
 {
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (audioFile));
     std::vector<float> data;
+    bool written = false;
 
     if (reader != nullptr && reader->lengthInSamples > 0)
     {
@@ -100,15 +104,25 @@ void PeakCache::compute (juce::File audioFile, juce::File target, juce::String k
         }
 
         target.getParentDirectory().createDirectory();
-        safewrite::data (target, data.data(), data.size() * sizeof (float));
+        written = safewrite::data (target, data.data(), data.size() * sizeof (float));
     }
 
-    juce::MessageManager::callAsync ([this, key, alive = alive]
+    juce::MessageManager::callAsync ([this, key, written, alive = alive]
     {
         if (! *alive)
             return;
 
         inFlight.removeString (key);
+
+        // Nothing to show, so nothing to tell: onReady sends the song's state again, which asks for
+        // the peaks again, and on a full disk that would go round without end.
+        if (! written)
+        {
+            failedAt[key] = juce::Time::getMillisecondCounter();
+            return;
+        }
+
+        failedAt.erase (key);
 
         if (onReady)
             onReady (key);
