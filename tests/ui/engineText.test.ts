@@ -62,7 +62,8 @@ test("every plain message of the engine is translated", () => {
 test("every undo step the engine names is translated", () => {
   const code = fs.readFileSync(path.join(root, "engine", "daw", "Session.cpp"), "utf8");
   const missing = new Set<string>();
-  for (const [, call] of code.matchAll(/beginEdit \(([^;]*);/g))
+  // A fader, knob or controller names its step where the drag starts.
+  for (const [, call] of code.matchAll(/(?:beginEdit|beginGesture|newUndoStep|setParameter) \(([^;]*);/g))
     // Whole names only: "Add " + name is one of the texts with a slot.
     for (const [, name] of call.matchAll(/"([A-Z][^"]*[a-z])"/g)) if (!(name in steps)) missing.add(name);
   assert.deepEqual([...missing], []);
@@ -106,8 +107,6 @@ const leftOver: Record<string, string> = {
   "That input isn't available. Check Audio Settings.": "the engine says \"Check Settings.\" now",
   "Label couldn't open a microphone or audio input. Check that one is connected and that Windows allows apps to use the microphone, then choose it in Audio Settings.":
     "the engine says \"choose it in Settings.\" now",
-  "Change Volume": "a fader's undo step is \"Track Volume\", \"Folder Volume\" or \"Volume\"",
-  "Change Pan": "a pan knob's undo step is \"Pan\"",
 };
 
 test("the pieces of a text are found in the source, and a text that is gone isn't", () => {

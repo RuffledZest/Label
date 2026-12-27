@@ -14,6 +14,7 @@
 - **Look ahead while the song plays**: scroll away and the timeline stays there. The Follow button, or F,
   goes back to the playhead.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
+- In Japanese, the undo steps of faders, pans, sends and written automation are in Japanese too.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom
   while the voices scroll.
 - **Voices show their picture**: the one a voice comes with is beside its name on the track and in the voice
