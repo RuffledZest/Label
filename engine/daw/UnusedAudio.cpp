@@ -28,12 +28,18 @@ namespace
                     return collect (inner, names);
 
             // A path, or a longer text with paths in it (a plugin's XML, its letters escaped). An apostrophe
-            // may end a path there, or be in a file's name ("Bob's Vox Take 1.wav"): both ways count.
-            const auto plain = text.replace ("&apos;", "'").replace ("&quot;", "\"").replace ("&lt;", "<").replace ("&gt;", ">").replace ("&amp;", "&");
-            for (const auto* ends : { "/\\\"<>|\r\n", "/\\\"'<>|\r\n" })
-                for (const auto& part : juce::StringArray::fromTokens (plain, ends, {}))
-                    if (part.containsChar ('.'))
-                        names.insert (part.trim().toLowerCase());
+            // may end a path there, or be in a file's name ("Bob's Vox Take 1.wav"), and an escaped quote
+            // may be either too: every reading counts.
+            const auto unescaped = [] (const juce::String& t)
+            {
+                return t.replace ("&apos;", "'").replace ("&quot;", "\"").replace ("&lt;", "<").replace ("&gt;", ">").replace ("&amp;", "&");
+            };
+
+            for (const auto& reading : { text, unescaped (text) })
+                for (const auto* ends : { "/\\\"<>|\r\n", "/\\\"'<>|\r\n" })
+                    for (const auto& part : juce::StringArray::fromTokens (reading, ends, {}))
+                        if (part.containsChar ('.'))
+                            names.insert (unescaped (part).trim().toLowerCase());
         }
     }
 }
