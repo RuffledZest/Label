@@ -669,6 +669,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
     if (!reply.ok) onNotice(reply.error);
   };
 
+  const boxFrom = (e: React.PointerEvent) => ({ base: new Set(e.shiftKey ? selected : []), before: selected });
+
   const pointToNote = (e: { clientX: number; clientY: number }) => {
     const rect = scroller.current!.getBoundingClientRect();
     const x = e.clientX - rect.left + scroller.current!.scrollLeft - keysWidth;
@@ -770,7 +772,6 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
   });
 
   // ---- Notes: create, select, move, resize ---------------------------------
-  const boxFrom = (e: React.PointerEvent) => ({ base: new Set(e.shiftKey ? selected : []), before: selected });
   const onGridPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
