@@ -18,6 +18,8 @@
   window, unpacks a voice with its Japanese file names right and gives it to the track.
 - **Voice colours**: a DiffSinger voice with several (Soft, Power...) can sing in any of them, chosen in the
   voice's list for the track or for one clip. Until now Label always used the first.
+- **Delete a track with the Delete key**: click its header, then press Delete. A track with something on it
+  asks first, from its × and its menu too.
 - **Remove unused audio**: File → Remove Unused Audio… lists the recordings and sounds nothing in the song
   plays any more, with their size, and moves them to the computer's bin.
 - **Right-click menus**: tracks, clips and the empty space on a track each have one. A clip's has

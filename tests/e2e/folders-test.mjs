@@ -242,6 +242,8 @@ await waitFor(async () => (await now()) === "Drums Folder 1[Keys Bass] Vox Rever
 check("undo puts the folder back around them", (await now()) === "Drums Folder 1[Keys Bass] Vox Reverb", await now());
 
 await app.evaluate(`document.querySelector('.track-rows[data-track="${folder}"] .track-delete')?.click(); true`);
+check("the folder's × asks first", await waitFor(() => app.evaluate(`document.querySelector("dialog.dialog")?.textContent.includes("the 2 tracks in it") ?? false`)));
+await app.evaluate(`document.querySelector("dialog.dialog .dialog-button-danger")?.click(); true`);
 await waitFor(async () => (await now()) === "Drums Vox Reverb");
 check("the folder's × deletes it with its tracks", (await now()) === "Drums Vox Reverb", await now());
 await app.send({ type: "edit.undo" });

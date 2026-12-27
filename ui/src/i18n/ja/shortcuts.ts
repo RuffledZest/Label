@@ -139,6 +139,8 @@ export const shortcuts: Readonly<Record<string, string>> = {
   "Move the track (the mixer follows; Escape cancels)": "トラックを移動 (ミキサーの順番も変わります。Escapeでキャンセル)",
   "Alt+↑ / Alt+↓ on a track's name": "トラック名でAlt+↑ / Alt+↓",
   "Move the track up / down": "トラックを上 / 下へ移動",
+  "Delete on a track's header": "トラックのヘッダーで Delete",
+  "Delete the track (it asks first, unless the track is empty)": "トラックを削除（空のトラック以外は確認します）",
   "Click a track's colour bar": "トラックのカラーバーをクリック",
   "Pick its colour, or move it": "色を選ぶ、またはトラックを移動",
   "Nudge the selected automation point (Shift: more)": "選択したオートメーションの点を少し動かす (Shift: 大きく)",

@@ -2,6 +2,7 @@ import { send } from "../bridge/client";
 import type { TrackState } from "../bridge/protocol";
 import { t } from "../i18n/i18n";
 import { askForHarmony } from "../vocal/harmony";
+import { deleteTrack } from "./deleteTrack";
 
 export type TrackAction = {
   /** Also what finds it in the command finder, in any language. */
@@ -17,8 +18,7 @@ export function trackActions(track: TrackState, onNotice: (message: string) => v
   const name = track.name;
   const make = (id: TrackAction["id"], label: string, onSelect: () => void, disabled = false): TrackAction => ({ id, label, disabled, onSelect });
 
-  const remove = make("delete", isFolder ? t("Delete Folder and Its Tracks") : t("Delete Track"), () =>
-    void send({ type: "track.delete", id: track.id }).then((r) => !r.ok && onNotice(r.error)));
+  const remove = make("delete", isFolder ? t("Delete Folder and Its Tracks") : t("Delete Track"), () => void deleteTrack(track, onNotice));
 
   // A folder has no copy of its own yet, each bus has its own number in the song, and neither has clips.
   if (isFolder || track.kind === "bus") return [remove];

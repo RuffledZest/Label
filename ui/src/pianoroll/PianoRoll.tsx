@@ -10,6 +10,7 @@ import { LANES, ParamLane, type LaneParam } from "../vocal/ParamLane";
 import { SoundLane } from "../vocal/SoundLane";
 import { withoutSoundEdits } from "../vocal/sounds";
 import { VocalInspector } from "../vocal/VocalInspector";
+import { pressedTrack } from "../arrange/deleteTrack";
 import { rowHeights } from "./rowHeight";
 import { VocalLayer } from "../vocal/VocalLayer";
 import { LyricSheet, lyricSheetOpen, rememberLyricSheet } from "../vocal/LyricSheet";
@@ -726,6 +727,8 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
         setTool(command === "toolPitch" ? "pitch" : "notes");
         return;
       }
+      // A track's header was pressed last: Delete is about the track (App.tsx asks).
+      if (command === "notesDelete" && pressedTrack()) return;
       // While editing notes, keys that act on notes must never fall through to the arrangement and
       // delete, cut, split or duplicate the clip being edited.
       if (!sel.length) {

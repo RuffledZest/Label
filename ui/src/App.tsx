@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
 import { t } from "./i18n/i18n";
 import { useLanguage } from "./i18n/useLanguage";
-import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin } from "./bridge/protocol";
+import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin, TrackState } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Browser } from "./browser/Browser";
 import { useBrowser } from "./browser/useBrowser";
@@ -56,6 +56,8 @@ import { SongNotesDialog } from "./songnotes/SongNotesDialog";
 import { GuideDialog, type GuidePlace } from "./help/GuideDialog";
 import { VersionsDialog } from "./history/VersionsDialog";
 import { QuantizeAudioDialog } from "./arrange/QuantizeAudioDialog";
+import { DeleteTrackDialog } from "./arrange/DeleteTrackDialog";
+import { deleteTrack, pressedTrack } from "./arrange/deleteTrack";
 import { HarmonyDialog } from "./vocal/HarmonyDialog";
 import { songVoices } from "./vocal/voices";
 import { trackActions } from "./arrange/trackActions";
@@ -199,7 +201,7 @@ export function App() {
   const midiLinks = useMemo(() => ({ controls: controls ?? [], learning }), [controls, learning]);
 
   const keyBindings = useKeyBindings(setNotice);
-  useShortcuts(actions, selection, setSelection, keyBindings.overrides);
+  useShortcuts(actions, selection, setSelection, keyBindings.overrides, project?.tracks ?? [], setNotice);
 
   // Selected clips that no longer exist (deleted, undone) drop out. Checked only when a new song
   // state arrives: a paste selects its clips from the reply, before the state that contains them.
@@ -484,6 +486,7 @@ export function App() {
         />
       )}
       <HarmonyDialog project={project} onNotice={setNotice} />
+      <DeleteTrackDialog tracks={project.tracks} selection={selection} onNotice={setNotice} />
       <QuantizeAudioDialog project={project} onNotice={setNotice} />
       {songNotesOpen && <SongNotesDialog notes={project.notes} onClose={() => setSongNotesOpen(false)} onError={setNotice} />}
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
@@ -505,9 +508,10 @@ function describeAudio(audio: AudioDeviceInfo | null) {
   return t("{device} · {rate} · {samples} samples · {ms} ms latency", { device, rate, samples: audio.bufferSize, ms: audio.outputLatencyMs.toFixed(1) });
 }
 
-function useShortcuts(actions: Actions, selection: string[], setSelection: (ids: string[]) => void, keys: KeyOverrides) {
-  const ref = useRef({ selection, setSelection, keys });
-  ref.current = { selection, setSelection, keys };
+function useShortcuts(actions: Actions, selection: string[], setSelection: (ids: string[]) => void, keys: KeyOverrides, tracks: TrackState[], onNotice: (message: string) => void) {
+  const now = { selection, setSelection, keys, tracks, onNotice };
+  const ref = useRef(now);
+  ref.current = now;
 
   useEffect(() => {
     const run = commandRuns(actions, () => ref.current.setSelection([]));
@@ -529,6 +533,13 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       // Holding undo/redo or Delete repeats them. Nothing else repeats: a held Ctrl+V used to
       // paste several copies onto one spot.
       if (e.repeat && !command.repeats) return e.preventDefault();
+      // Delete, with a track's header pressed last: the track, not the clips still selected elsewhere.
+      const track = id === "deleteClip" && ref.current.tracks.find((x) => x.id === pressedTrack());
+      if (track) {
+        e.preventDefault();
+        if (!e.repeat) void deleteTrack(track, ref.current.onNotice);
+        return;
+      }
       if (command.needsSelection && ref.current.selection.length === 0) return;
       if (command.editsClips && notesOpen()) return;
       e.preventDefault();
