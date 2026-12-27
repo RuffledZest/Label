@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { openContextMenu } from "../components/ContextMenu";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
 import type { CompSegment, ProjectState, TakesClipState, TakeState, TrackState } from "../bridge/protocol";
@@ -309,6 +310,16 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
 
   const playing = new Set(folder.comp.map((s) => s.take));
 
+  const remove = (take: TakeState) => send({ type: "takes.removeTake", id: folder.id, take: take.id }).then((r) => !r.ok && onNotice(r.error));
+  const toNewTrack = (take: TakeState) => send({ type: "takes.toNewTrack", id: folder.id, take: take.id }).then((r) => !r.ok && onNotice(r.error));
+  const takeMenu = (e: React.MouseEvent<HTMLElement>, take: TakeState) =>
+    openContextMenu(e, take.name, [
+      { label: t("Use all of {name}", { name: take.name }), onSelect: () => takeAll(take) },
+      { label: t("Copy to a New Track"), onSelect: () => void toNewTrack(take) },
+      { separator: true },
+      { label: t("Delete {name} from the folder", { name: take.name }), onSelect: () => void remove(take) },
+    ]);
+
   return (
     <section className="piano-roll takes-editor" aria-label={t("Takes of {name}", { name: folder.name })} style={{ "--track-colour": track.colour } as React.CSSProperties}>
       <header className="piano-roll-bar">
@@ -402,7 +413,7 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
           </div>
 
           {lanes.map((take, i) => (
-            <div key={take.id} className="takes-row" style={{ top: RULER_HEIGHT + COMP_HEIGHT + i * LANE_HEIGHT, height: LANE_HEIGHT }} data-take={take.id}>
+            <div key={take.id} className="takes-row" onContextMenu={(e) => takeMenu(e, take)} style={{ top: RULER_HEIGHT + COMP_HEIGHT + i * LANE_HEIGHT, height: LANE_HEIGHT }} data-take={take.id}>
               <div className="takes-name">
                 <button
                   type="button"
@@ -417,9 +428,20 @@ function Editor({ project, track, folder, onClose, onNotice, expanded, onToggleE
                 <button
                   type="button"
                   className="takes-remove"
+                  aria-label={t("Copy {name} to a new track, to play along with the others", { name: take.name })}
+                  title={t("Copy {name} to a new track, to play along with the others", { name: take.name })}
+                  onClick={() => toNewTrack(take)}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M3 4h10M3 8h5M11 7v7M7.5 10.5h7" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="takes-remove"
                   aria-label={t("Delete {name} from the folder", { name: take.name })}
                   title={t("Delete {name} from the folder (its recording stays in the song's audio folder)", { name: take.name })}
-                  onClick={() => send({ type: "takes.removeTake", id: folder.id, take: take.id }).then((r) => !r.ok && onNotice(r.error))}
+                  onClick={() => remove(take)}
                 >
                   <svg viewBox="0 0 16 16" aria-hidden="true">
                     <path d="M5 5l6 6M11 5l-6 6" />

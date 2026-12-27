@@ -184,6 +184,8 @@ export const timeline: Readonly<Record<string, string>> = {
   "Comp": "コンプ",
   "Comp: what plays. Drag a join between takes to move it.": "コンプ: 実際に再生される内容です。テイクのつなぎ目はドラッグで動かせます。",
   "Flatten": "クリップに変換",
+  "Copy to a New Track": "新しいトラックへコピー",
+  "Copy {name} to a new track, to play along with the others": "{name}を新しいトラックへコピーして、ほかのテイクと重ねて鳴らす",
   "Turn the comp into ordinary clips and drop the other takes (their recordings stay in the song's audio folder)":
     "コンプを通常のクリップに変換し、残りのテイクを外します (録音はソングのaudioフォルダーに残ります)",
   "Use all of {name}": "{name}の全体を使う",

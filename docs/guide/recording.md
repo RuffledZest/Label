@@ -60,6 +60,9 @@ newest first.
 - Drag across a take to use it there, or click a take to use it for that phrase.
 - Drag a join in the comp to move it; the joins between takes crossfade.
 - Click a take's name to use all of it.
+- **Copy to a New Track** (the button beside a take's name, or right-click the take) puts the whole take on a
+  copy of the track, with the same effects and mix, so takes play together: a doubled vocal, say. The
+  folder keeps its take.
 - Delete a take from the folder with its delete button; its recording stays in the song's `audio/`
   folder.
 - **Flatten** turns the comp into ordinary clips and drops the other takes (their recordings stay

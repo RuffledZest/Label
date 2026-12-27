@@ -130,6 +130,11 @@ bool isFolderState (const juce::ValueTree&);
     stay in the song's audio folder. */
 void flatten (te::Edit&, const juce::String& id, juce::UndoManager*);
 
+/** A copy of the folder's track right below it (its effects, mix and sends too: daw/TrackCopy) with one
+    whole take on it as an ordinary clip, and nothing else, so takes can play together. The folder keeps
+    its take. Null (with `error`) if the track can't be copied. */
+te::AudioTrack* copyToNewTrack (te::AudioTrack&, const Folder&, int takeId, juce::String& error, juce::UndoManager*);
+
 /** Points takes recorded inside `from` (a song folder) at the same files inside `to` (Save As
     copies the audio). Not undoable, like the clips' own sources. */
 void relocate (te::Edit&, const juce::File& from, const juce::File& to);

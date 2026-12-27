@@ -215,6 +215,20 @@ s = await state();
 check("reopened, the folders and their comps are back", r.ok && folders(s).length === 3 && folders(s).some((f) => f.takes.length === 2 && f.comp.length >= 3),
       r.error ?? (r.warnings ?? []).join("; "));
 
+// ---- A take on a track of its own -----------------------------------------------------------
+{
+  const from = folders(s).find((f) => f.takes.length === 2 && f.comp.length >= 3);
+  const before = s.tracks.length;
+  r = await app.send({ type: "takes.toNewTrack", id: from.id, take: from.takes[0].id });
+  s = await state();
+  const copy = s.tracks.find((t) => t.id === r.id);
+  check("a take goes to a new track below, whole", r.ok && s.tracks.length === before + 1 && s.tracks[1].id === r.id && copy.clips.length === 1 && copy.clips[0].kind === "audio" && near(copy.clips[0].start, from.takes[0].start), r.error ?? JSON.stringify(copy?.clips.map((c) => [c.kind, c.start, c.length])));
+  check("…and stays in its folder", folders(s).find((f) => f.id === from.id)?.takes.length === 2);
+  await app.send({ type: "edit.undo" });
+  s = await state();
+  check("…in one undo step", s.tracks.length === before && folders(s).length === 3);
+}
+
 // ---- Flatten --------------------------------------------------------------------------------
 const first = folders(s).find((f) => near(f.start, 0));
 await app.send({ type: "takes.flatten", id: first.id });

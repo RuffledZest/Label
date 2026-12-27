@@ -507,6 +507,8 @@ export type Command =
   | { type: "takes.removeTake"; id: Id; take: number }
   /** Turns the folder into ordinary clips playing its comp, and drops its takes. */
   | { type: "takes.flatten"; id: Id }
+  /** The whole take as a clip on a copy of the track, right below it; the folder keeps its take. */
+  | { type: "takes.toNewTrack"; id: Id; take: number }
   // Automation (lanes are named by parameter key, see AutomationLane)
   /** Replaces a lane's points (flat [seconds, value, curve, ...]); one undo step named by `action`. */
   /** The next knob or fader moved on a MIDI keyboard moves this parameter from then on (null: never mind). */
@@ -1377,6 +1379,7 @@ export type Replies = {
   "vocal.vocodersFolder": { folder: string };
   "clip.duplicate": { id: Id; ids: Id[] };
   "track.duplicate": { id: Id };
+  "takes.toNewTrack": { id: Id };
   /** The key they're in; `usesKey` is off when octaves and doubles are all that was added. */
   "track.addHarmony": { ids: Id[]; root: number; scale: string; guessed: boolean; usesKey: boolean };
   "clip.join": { id: Id };

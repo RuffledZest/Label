@@ -5024,6 +5024,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (ok());
         }
 
+        if (type == "takes.toNewTrack")
+        {
+            const auto take = (int) number (c["take"], -1.0);
+            if (folder->find (take) == nullptr)
+                return reply (fail ("That take no longer exists."));
+
+            beginEdit ("Copy Take to New Track");
+            juce::String error;
+            auto* copy = takes::copyToNewTrack (*owner, *folder, take, error, &undo());
+            return reply (copy != nullptr ? ok ({ { "id", idOf (*copy) } }) : fail (error));
+        }
+
         if (type == "takes.flatten")
         {
             beginEdit ("Flatten Takes");

@@ -3,6 +3,7 @@
 #include "daw/ClipStretch.h"
 #include "daw/ClipTempo.h"
 #include "daw/PlainAudio.h"
+#include "daw/TrackCopy.h"
 
 namespace label::takes
 {
@@ -529,6 +530,37 @@ void flatten (te::Edit& edit, const juce::String& id, juce::UndoManager* um)
                 clip->state.removeProperty (folderProperty, um);
 
     remove (edit, id, um);
+}
+
+te::AudioTrack* copyToNewTrack (te::AudioTrack& track, const Folder& folder, int takeId, juce::String& error, juce::UndoManager* um)
+{
+    const auto* take = folder.find (takeId);
+    if (take == nullptr)
+    {
+        error = "That take no longer exists.";
+        return nullptr;
+    }
+
+    auto* copy = trackcopy::duplicate (track, error);
+    if (copy == nullptr)
+        return nullptr;
+
+    for (const auto& f : foldersOf (*copy))
+        remove (track.edit, f.id, um);
+    for (int i = copy->getClips().size(); --i >= 0;)
+        copy->getClips()[i]->removeFromParent();
+
+    // A folder of just this take, playing all of it, then made an ordinary clip.
+    Folder alone;
+    alone.id = newId (track.edit);
+    alone.name = folder.name + " " + take->name;
+    alone.takes = { *take };
+    alone.start = std::max (folder.start, take->start);
+    alone.end = std::min (folder.end, take->end);
+    alone.comp = { { alone.start, alone.end, take->id } };
+    store (*copy, alone, um);
+    flatten (track.edit, alone.id, um);
+    return copy;
 }
 
 juce::String addRecording (te::AudioTrack& track, te::WaveAudioClip& recorded, juce::UndoManager* um)
