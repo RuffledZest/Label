@@ -1,7 +1,7 @@
 // The keyboard commands and the user's changes to their keys (ui/src/keys/keymap.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assign, chordOf, commandById, conflictOf, conflictsOf, keyCommands, keysFor, parseOverrides, reset, resolve } from "../../ui/src/keys/keymap.ts";
+import { assign, chordOf, commandById, conflictOf, conflictsOf, keyCommands, keysFor, parseOverrides, reset, resolve, resolveInNotes } from "../../ui/src/keys/keymap.ts";
 
 const press = (key: string, mods: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean } = {}) =>
   chordOf({ key, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, altKey: !!mods.alt, shiftKey: !!mods.shift });
@@ -22,6 +22,14 @@ test("key presses become chords", () => {
 
 test("no two commands that act in the same place share a default key", () => {
   for (const c of keyCommands) for (const k of c.keys) assert.equal(conflictOf(k, c.id, {}), null, `${k}: ${c.id} and ${conflictOf(k, c.id, {})}`);
+});
+
+test("Shift held in the piano roll acts as the key alone, unless the app has that chord", () => {
+  assert.equal(resolveInNotes("S", {}), "notesSplit");
+  assert.equal(resolveInNotes("Shift+S", {}), null); // the app's: solo
+  assert.equal(resolveInNotes("Shift+J", {}), "notesJoin");
+  assert.equal(resolveInNotes("Ctrl+Shift+V", {}), "notesPaste");
+  assert.equal(resolveInNotes("Shift+S", { soloTrack: [] }), "notesSplit");
 });
 
 test("the piano roll's keys: its own handler's, shared only with clip commands that wait while it's open", () => {

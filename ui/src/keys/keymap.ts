@@ -117,6 +117,17 @@ export function resolve(chord: Chord, overrides: KeyOverrides, scope: Scope = "a
   return null;
 }
 
+/** Which of the piano roll's commands a chord runs. Shift held with a key (S while Shift-clicking notes,
+    Ctrl+Shift+V) acts as the key without it, unless Shift+that key is a command here, or an app-wide
+    one that acts while the notes are open (Shift+S, solo). */
+export function resolveInNotes(chord: Chord, overrides: KeyOverrides): CommandId | null {
+  const own = resolve(chord, overrides, "pianoRoll");
+  if (own || !chord.includes("Shift+")) return own;
+  const app = resolve(chord, overrides);
+  const editsClips = app && (commandById(app) as KeyCommandSpec).editsClips;
+  return app && !editsClips ? null : resolve(chord.replace("Shift+", ""), overrides, "pianoRoll");
+}
+
 /** Can a and b act at the same moment (so a key can't be both's)? App-wide ones always can; the
     piano roll's with each other, and with app-wide ones that still act while it's open (play,
     undo, ...: not those that edit clips, which wait while it's open). */
