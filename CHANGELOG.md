@@ -5,6 +5,7 @@
 - Fixed: a track panned to one side played twice as strong there (+6 dB). Panning now keeps the loudness
   even (3 dB louder at a side, the centre unchanged). Songs made before this that pan anything keep the
   old way, so they sound as they did.
+- Fixed: a waveform saved while the disk was full could stay cut off for good. It is drawn again.
 - **Ear protection**: if an effect goes wrong and the sound gets dangerously loud, Label turns it off
   and says which track is the loudest. Turn Sound On, or play again, brings it back. Exports aren't
   touched, and Settings → Audio switches it off.

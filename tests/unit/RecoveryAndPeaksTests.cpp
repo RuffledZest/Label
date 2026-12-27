@@ -149,6 +149,44 @@ TEST_CASE ("waveform peaks")
         CHECK (lo == doctest::Approx (-0.5).epsilon (0.01));
     }
 
+    SUBCASE ("a file cut short is made again")
+    {
+        const auto file = peaks.fileFor (key, cache);
+        REQUIRE (file.replaceWithData (block.getData(), block.getSize() / 2));
+
+        PeakCache nextStart (formats); // as after a restart
+        juce::String again;
+        nextStart.onReady = [&] (const juce::String& k) { again = k; };
+        CHECK (nextStart.request (audio, cache, ready) == key);
+        CHECK_FALSE (ready);
+        REQUIRE (waitFor ([&] { return again == key; }));
+        nextStart.request (audio, cache, ready);
+        CHECK (ready);
+        CHECK (file.getSize() == (juce::int64) block.getSize());
+    }
+
+    SUBCASE ("peaks that can't be written aren't announced, and are tried again later")
+    {
+        const auto blocked = temp.dir.getChildFile ("blocked"); // a file where the cache folder should be
+        REQUIRE (blocked.replaceWithText ("x"));
+
+        PeakCache full (formats);
+        int announced = 0;
+        full.onReady = [&] (const juce::String&) { ++announced; };
+        full.request (audio, blocked, ready);
+        CHECK_FALSE (waitFor ([&] { return announced > 0; }, 1500));
+
+        // There is room again: not before the wait is over, then it works.
+        REQUIRE (blocked.deleteFile());
+        full.request (audio, blocked, ready);
+        CHECK_FALSE (waitFor ([&] { return announced > 0; }, 1500));
+        full.retryAfterMs = 0;
+        full.request (audio, blocked, ready);
+        REQUIRE (waitFor ([&] { return announced == 1; }));
+        full.request (audio, blocked, ready);
+        CHECK (ready);
+    }
+
     SUBCASE ("keys can't escape the cache folder")
     {
         CHECK (peaks.fileFor ("../../evil", cache) == juce::File());
