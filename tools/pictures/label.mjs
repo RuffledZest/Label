@@ -64,5 +64,5 @@ export async function startLabel({ app: exe, voice } = {}) {
     fs.rmSync(recoveryFolder, { recursive: true, force: true });
     fs.rmSync(work, { recursive: true, force: true });
   };
-  return { app, must, state, waitFor, key, boxOf, press, size, close, work, voiceFolder, plainVoice: voiceFolder === testVoice };
+  return { app, must, state, waitFor, key, boxOf, press, size, close, work, voiceFolder, plainVoice: path.basename(voiceFolder) === path.basename(testVoice) };
 }

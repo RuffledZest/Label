@@ -190,7 +190,7 @@ export const graphs = {
 
   /** Notes, and the line a voice really sings. */
   pitch() {
-    const n = (x, y, w, s) => box(x, y, w, 20, { fill: PALE, stroke: BLUE }) + text(x + 8, y + 14, s, { anchor: "start", colour: INK, weight: 650 });
+    const n = (x, y, w, s) => box(x, y, w, 20, { fill: PALE, stroke: BLUE }) + text(x + 2, y - 5, s, { anchor: "start", colour: INK, weight: 650 });
     const glide = "M24 86H128C146 86 148 52 166 52H286C306 52 306 30 326 30H400" + Array.from({ length: 6 }, (_, i) => `q9 ${i % 2 ? 10 : -10} 18 0`).join("");
     return svg(118, n(24, 76, 122, "sa") + n(156, 42, 150, "ku") + n(316, 20, 200, "ra") + path(glide, { stroke: AMBER, width: 2.5 })
       + text(150, 112, "slide between notes", { size: 11, colour: AMBER }) + text(456, 62, "vibrato: the pitch swings", { size: 11, colour: AMBER }), "Notes and the pitch line");

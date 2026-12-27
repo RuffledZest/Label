@@ -14,7 +14,7 @@ kbd { font: 600 0.84em "Segoe UI", sans-serif; border: 0.3mm solid #bdb6a8; bord
 ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
 li { margin-bottom: 1.2mm; }
 li::marker { color: #c77700; font-weight: 650; }
-.steps, .example, .tip, figure, tr { break-inside: avoid; }
+.steps, .example, .tip, figure, table, tr { break-inside: avoid; }
 .example { border: 0.3mm solid #e4c98f; background: #fdf6e8; border-radius: 2mm; padding: 3mm 4mm; margin: 3mm 0 4mm; }
 .example b:first-child { display: block; }
 .tip { border-top: 0.3mm solid #d9d4c9; border-bottom: 0.3mm solid #d9d4c9; padding: 2.5mm 0; margin: 4mm 0; color: #55514a; }
@@ -28,11 +28,14 @@ figcaption { font-size: 9pt; color: #55514a; margin-top: 1.5mm; }
 .shot { position: relative; width: fit-content; max-width: 100%; }
 .shot img { display: block; max-width: 100%; max-height: 150mm; border-radius: 1.5mm; }
 .dot { position: absolute; translate: -50% -50%; width: 5.4mm; height: 5.4mm; border-radius: 50%; background: #c77700; color: #fff; border: 0.4mm solid #fff; font: 700 8.6pt/4.5mm "Segoe UI", sans-serif; text-align: center; }
-.legend { columns: 2; column-gap: 8mm; list-style: none; padding: 0; margin: 2.5mm 0 0; font-size: 9.3pt; line-height: 1.38; }
-.legend li { break-inside: avoid; padding-left: 7mm; position: relative; }
+.shot.above { margin-top: 8mm; } .shot.below { margin-bottom: 8mm; } .shot.left { margin-left: 7mm; }
+.lead { position: absolute; border: 0 solid #c77700; border-left-width: 0.35mm; border-top-width: 0.35mm; }
+.new-page { break-before: page; margin-top: 0; }
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 8mm; list-style: none; padding: 0; margin: 2.5mm 0 0; font-size: 9.3pt; line-height: 1.38; }
+.legend li { margin: 0; padding-left: 7mm; position: relative; }
 .legend .dot { position: absolute; left: 2.3mm; top: 2.4mm; scale: 0.8; }
 .beside { display: flex; gap: 7mm; align-items: flex-start; }
-.beside .legend { columns: 1; flex: 1; margin-top: 0; }
+.beside .legend { grid-template-columns: 1fr; align-content: start; flex: 1; margin-top: 0; }
 .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; }
 .cover p { font-size: 13pt; color: #55514a; max-width: 120mm; }
 .cover img { width: 100%; border-radius: 2mm; }

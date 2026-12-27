@@ -11,13 +11,15 @@ const picture = (name, caption) => ({ kind: "picture", name, caption });
 const graph = (name, caption) => ({ kind: "graph", name, caption });
 const table = (head, ...rows) => ({ kind: "table", head, rows });
 const h = (words) => ({ kind: "heading", words });
+/** Starts a new page, where a chapter is best split. */
+const onNewPage = (part) => ({ ...part, page: true });
 
 export const chapters = [
   {
     title: "The window, part by part", intro: "Label has one window. The song is in the middle, its controls along the top, and the editors open at the bottom.",
     parts: [
       picture("window"),
-      h("The bar along the top"),
+      onNewPage(h("The bar along the top")),
       picture("transport"),
       p("Two things to remember: {key:findCommand} finds any command by a part of its name, and {key:undo} takes back anything you did. You can try everything."),
       table(["Word", "What it means here"],
@@ -34,8 +36,8 @@ export const chapters = [
     parts: [
       steps("1. A beat", "Click **+ Track → Instrument: Drums**.", "Double-click the track's empty lane. A clip of one bar appears.", "Double-click the clip. The step grid opens: a row for each drum.",
         "Click the steps in the picture below, then press {key:togglePlay}."),
-      graph("beat", "One bar in sixteen steps. This beat fits pop, house and most of what you hear on the radio."),
-      steps("2. Make it longer", "Press [[Esc]] to close the grid, and click the clip once.", "Press {key:duplicate} three times: the bar plays four times.", "Press {key:toggleLoop} so the song starts again at its end while you work."),
+      graph("beat", "One bar in sixteen steps. This beat fits pop and rock. More beats are in chapter 6."),
+      steps("2. Make it longer", "Press [[Esc]] to close the grid, and click the clip once.", "Press {key:duplicate} three times: the bar plays four times.", "Press {key:togglePlay}: the song starts again at its end while you work. That is Loop, the round arrow at the top; {key:toggleLoop} turns it off and on."),
       steps("3. A bass", "**+ Track → Instrument: Bass**, double-click its lane, double-click the clip.", "Click a low A (A1) at the start of the bar. Drag its right edge to make it half a bar long.", "Add an E or a G in the other half. Low notes sound best alone: one at a time."),
       steps("4. Chords", "**+ Track → Instrument: Electric Piano**, and a clip in the same way.", "Click A3, C4 and E4 at the same place: that is the chord A minor.", "Copy it to the next bars and move it up or down with the arrow keys."),
       steps("5. Balance and save", "Press {key:toggleMixer}. Pull every fader down a little, then bring up the drums first, the bass next, the chords last.", "Press {key:save}. Label also keeps a recovery copy as you go."),
@@ -74,7 +76,7 @@ export const chapters = [
     parts: [
       picture("pianoroll"),
       list("**Add** a note with a click, **delete** it with [[Delete]], **move** it by dragging. {key:notesSelectAll} selects them all.", "**Select a few**: [[Ctrl]]-drag a box around them. Add [[Shift]] to keep the ones you had.", "**↑** and **↓** move the selected notes by one key, with [[Shift]] by an octave (12 keys)."),
-      h("Which notes fit together?"),
+      onNewPage(h("Which notes fit together?")),
       graph("keys", "A key is a set of seven notes that fit. The first one feels like home."),
       p("Choose the song's key in the editor's bar (two lists: the first note, then Major or Minor). The rows outside it get darker: stay on the others and little sounds wrong. **Keep in key** does it for you: every note you add or move lands on a note of the key. With **Triad in key** in the bar's Chord list, each click writes a whole chord that fits."),
       h("Make it feel played"),
@@ -93,12 +95,12 @@ export const chapters = [
     ],
   },
   {
-    title: "The synth: making sounds", intro: "The Synth makes its sound from simple waves, a filter that takes some of it away, and envelopes that shape each note. Its panel is the first card when you press the effects key on a Synth track.",
+    title: "The synth: making sounds", intro: "The Synth makes its sound from simple waves, a filter that takes some of it away, and envelopes that shape each note. Choose a Synth track and press {key:toggleEffects}: it is the first card.",
     parts: [
       picture("synth"),
       h("1. The wave: the raw sound"), graph("waves"),
       p("Two saws a little out of tune with each other (**Voices** and **Detune**) make the wide sound of trance and pop. A sine an octave below makes a bass heavier."),
-      h("2. The filter: how bright"), graph("filter", "Resonance lifts the edge, for a sharper, more nasal sound."),
+      onNewPage(h("2. The filter: how bright")), graph("filter", "Resonance lifts the edge, for a sharper, more nasal sound."),
       h("3. The envelope: the shape of a note"), graph("adsr"), graph("shapes"),
       table(["Sound", "Wave", "Filter", "Envelope"], ["Deep bass", "sine or triangle", "low, about 300 Hz", "fast attack, full sustain, short release"], ["Pluck", "saw", "about 800 Hz, Envelope up", "fast attack, short decay, no sustain"], ["Warm pad", "two saws, detuned", "about 1.5 kHz", "attack 0.5 s, release 1 s, Reverb on"], ["Lead", "square, Mono", "open", "fast attack, a little Glide, Delay on"]),
       tip("Start from a finished sound: {key:toggleBrowser} → Instruments. Change one knob at a time, and listen to what it does."),
@@ -107,13 +109,13 @@ export const chapters = [
   {
     title: "Finding sounds", intro: "The browser has your files, Label's instruments and the effects, in one list beside the song.",
     parts: [picture("browser"), list("Choose an audio file to hear it. **↑** and **↓** go through the list.", "Drag it to where it should go, or press [[Enter]] to add it at the playhead.", "An instrument makes a new track. An effect goes to the current track."),
-      tip("Keep your sample folders in the browser with the folder button, and they are there in every song.")],
+      tip("**Add Folder…** at the bottom keeps a folder of your sounds in the list, for every song.")],
   },
   {
     title: "Recording and takes", intro: "You don't need one perfect try. Record several, and keep the best part of each.",
     parts: [
       steps("Record a voice or a guitar", "Wear headphones, so the microphone doesn't hear the song.", "Choose your microphone in **Settings… → Input**.", "Add an audio track and click its round arm button. Speak: its meter should move, and never reach the top.", "Press {key:record} to start, and {key:togglePlay} to stop."),
-      steps("Several tries in a row", "Drag a range along the ruler's top edge, around the part (at least 2 seconds).", "Turn on Loop ({key:toggleLoop}), then record. Each time round is a new take.", "Stop. Double-click the clip to open its takes."),
+      steps("Several tries in a row", "Drag a range along the ruler's top edge, around the part (at least 2 seconds).", "Check that Loop is on ({key:toggleLoop}), then record. Each time round is a new take.", "Stop. Double-click the clip to open its takes."),
       picture("takes"), graph("takes"),
       list("**You don't have to loop.** Recording again over an old recording makes takes too.", "**Hear two takes together**: right-click a take → **Copy to a New Track**. That is how doubled vocals and stacked guitars are made.", "**Punch** replaces only the range: set it around one bad word, turn Punch on, and record from a bar before."),
       h("Playing notes in"),
@@ -126,7 +128,7 @@ export const chapters = [
       steps("From an empty track to a voice", "**+ Track → Vocal Track**, then click **Choose voice…** on its header and pick the voice's folder. Or drop its ZIP on the track.", "Double-click the lane for a clip, and double-click the clip.", "Click in a few notes. Double-click the first one, type a syllable, and press [[Tab]] for the next.", "Press {key:togglePlay}. A striped part is still being prepared; red stripes mean the voice couldn't sing it, and the track says why."),
       picture("vocal"),
       list("**One syllable per note.** Japanese can be kana or romaji: さくら or sa ku ra.", "**+** holds the syllable before over another note.", "**Lyrics…** spreads a pasted line over the notes.", "English needs an English voice, and **English** as the language in the Track panel. One word per note, and **+** for its other syllables."),
-      h("From robot to singer"),
+      onNewPage(h("From robot to singer")),
       graph("pitch", "The blocks are what you write. The line is what the voice sings."),
       table(["Control", "What you hear", "Try it on"],
         ["Pitch pen ({key:toolPitch})", "The slide between notes and the swing on a note, as you draw them", "a scoop up into the first note of a line"],
@@ -142,17 +144,17 @@ export const chapters = [
     title: "The mixer", intro: "Every track has a strip. The sound comes in at the top, passes the effects, and leaves through the fader.",
     parts: [
       picture("mixer"), graph("route"),
-      steps("A simple mix, in this order", "Pull every fader down.", "Kick and snare first: loud, but with the master well below the top.", "Bass next, until you feel it more than you hear it.", "Then the voice: every word should be clear.", "Everything else fits around those. If it hides the voice, turn it down.", "Listen quietly. What disappears first is too quiet, what stands out is too loud."),
+      onNewPage(steps("A simple mix, in this order", "Pull every fader down.", "Kick and snare first: loud, but with the master well below the top.", "Bass next, until you feel it more than you hear it.", "Then the voice: every word should be clear.", "Everything else fits around those. If it hides the voice, turn it down.", "Listen quietly. What disappears first is too quiet, what stands out is too loud.")),
       graph("pan", "Keep the low and important sounds in the middle, and the others to the sides."),
       list("**dB**: 0 is the fader's normal place, −6 is about half the signal, +3 is clearly louder.", "**Red at the top** means too loud: the sound will crackle in the file. Turn the tracks down, not the master up.", "**A bus** plays several tracks together: send all the drums to one, and one fader and one compressor act on the kit."),
     ],
   },
   {
-    title: "Effects, and what they do to the sound", intro: "Add one with + Effect on a strip, or press the effects key for the track's effects side by side. Each has presets: start there.",
+    title: "Effects, and what they do to the sound", intro: "Add one with + Effect on a strip, or press {key:toggleEffects} for the track's effects side by side. Each has presets: start there.",
     parts: [
       h("EQ: turn parts of the sound up or down"), graph("frequencies", "Every sound is a mix of low and high. Two sounds in the same place hide each other."), graph("eqMoves"), picture("eq", "The same moves in Label's EQ. Drag a point; scroll over it to make it wider or narrower; double-click for 0 dB."),
       tip("Cut before you boost. If two sounds fight, turn one down where the other is important."),
-      h("Compressor: make loud and quiet closer"), graph("compressor"), graph("attackRelease"), picture("compressor", "Label's Compressor. The bar shows how far it turns the sound down while the song plays."),
+      onNewPage(h("Compressor: make loud and quiet closer")), graph("compressor"), graph("attackRelease"), picture("compressor", "Label's Compressor. The bar shows how far it turns the sound down while the song plays."),
       table(["On", "Threshold", "Ratio", "Attack", "Release"], ["Voice", "until it shows 3 to 6 dB", "3 : 1", "10 ms", "100 ms"], ["Bass", "until it shows 4 to 8 dB", "4 : 1", "20 ms", "120 ms"], ["Drum bus", "until it shows 2 to 4 dB", "4 : 1", "30 ms", "80 ms"]),
       example("The bass makes room for the kick", "Put a Compressor on the bass and choose the drums under **Key**. Now the drums push the bass down on each hit. This is called sidechain; with a pad instead of the bass, it is the pumping sound of dance music."),
       h("Delay and Reverb: put it in a place"), graph("space"),

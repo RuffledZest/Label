@@ -55,6 +55,20 @@ function helpers(label, ids) {
       },
       choose: (name) => label.press(`[...document.querySelectorAll(".track-header")].find((h) => h.textContent.includes(${JSON.stringify(name)}))?.querySelector(".track-name")`),
       must,
+      /** Drags the edge above the open panel up, for a taller one. */
+      taller: async (px) => {
+        const b = await label.boxOf(`document.querySelector('.panel-edge[data-side="false"]')`);
+        const x = b.x + 400, y = b.y + b.height / 2;
+        for (const [type, at, buttons] of [["mousePressed", y, 1], ["mouseMoved", y - px / 2, 1], ["mouseMoved", y - px, 1], ["mouseReleased", y - px, 0]])
+          await app.call("Input.dispatchMouseEvent", { type, x, y: at, button: "left", buttons, clickCount: 1 });
+        await sleep(400);
+      },
+      /** Chooses in a list by its row's name: the first choice whose text has these words. */
+      set: (row, words) => app.evaluate(`(() => {
+        const s = [...document.querySelectorAll(".settings-row")].find((r) => r.textContent.startsWith(${JSON.stringify(row)}))?.querySelector("select");
+        const o = [...(s?.options ?? [])].find((x) => x.textContent.startsWith(${JSON.stringify(words)}));
+        if (!o) throw new Error("No ${words} under ${row}");
+        s.value = o.value; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`),
     },
   };
 }
@@ -119,17 +133,19 @@ async function takePictures() {
           crop = [x, y, Math.max(...boxes.map((b) => b[0] + b[2])) - x, Math.max(...boxes.map((b) => b[1] + b[3])) - y];
         }
       }
+      if (shot.height) crop[3] = shot.height;
       const x = Math.max(0, crop[0]), y = Math.max(0, crop[1]);
       crop = [x, y, Math.min(width, crop[0] + crop[2]) - x, Math.min(height, crop[1] + crop[3]) - y];
-      const { data } = await label.app.call("Page.captureScreenshot", { format: "png", clip: { x: crop[0], y: crop[1], width: crop[2], height: crop[3], scale: 1 } });
+      const { result: { data } } = await label.app.call("Page.captureScreenshot", { format: "png", clip: { x: crop[0], y: crop[1], width: crop[2], height: crop[3], scale: 1 } });
       fs.writeFileSync(path.join(pictures, `${shot.name}.png`), Buffer.from(data, "base64"));
       const dots = [];
-      for (const [part, , , [fx, fy] = [0.5, 0.1]] of shot.callouts) {
+      for (const [part, , , where = [0.5, 0.1]] of shot.callouts) {
         const box = await at(part, true);
+        const [fx, fy] = { above: [0.5, 0], below: [0.5, 1], left: [0, 0.5] }[where] ?? where;
         if (box) dots.push([(box[0] + box[2] * fx - crop[0]) / crop[2], (box[1] + box[3] * fy - crop[1]) / crop[3]]);
       }
       places[shot.name] = { width: crop[2], height: crop[3], dots };
-      const outside = dots.findIndex(([dx, dy]) => dx < 0 || dx > 1 || dy < 0 || dy > 1);
+      const outside = dots.findIndex(([dx, dy]) => dx < -0.01 || dx > 1.01 || dy < -0.01 || dy > 1.01);
       if (outside >= 0) missing.push(`${shot.name}: "${shot.callouts[outside][1]}" is outside its picture`);
       await shot.after?.(tools);
     }
@@ -158,15 +174,24 @@ function pictureOf(name, caption, places) {
   if (!shot || !place) throw new Error(`No picture called ${name}.`);
   const dot = (n, style) => `<span class="dot"${style ? ` style="${style}"` : ""}>${n + 1}</span>`;
   const legend = shot.callouts.length ? `<ol class="legend">${shot.callouts.map(([, title, words], i) => `<li>${dot(i)}<b>${escape(title)}</b>${words ? `: ${inline(words)}` : ""}</li>`).join("")}</ol>` : "";
+  const wheres = shot.callouts.map((c) => c[3]), gutters = ["above", "below", "left"].filter((side) => wheres.includes(side));
+  /** A number on its part, or in the margin beside the picture with a line to its part, so it hides nothing. */
+  const mark = ([x, y], i) => {
+    const px = `${(x * 100).toFixed(2)}%`, py = `${(y * 100).toFixed(2)}%`;
+    if (wheres[i] === "above") return `<i class="lead" style="left:${px};top:-2mm;width:0;height:calc(${py} + 2mm)"></i>${dot(i, `left:${px};top:-3.4mm`)}`;
+    if (wheres[i] === "below") return `<i class="lead" style="left:${px};top:${py};width:0;height:calc(100% - ${py} + 2mm)"></i>${dot(i, `left:${px};top:calc(100% + 3.4mm)`)}`;
+    if (wheres[i] === "left") return `<i class="lead" style="left:-2mm;top:${py};height:0;width:calc(${px} + 2mm)"></i>${dot(i, `left:-3.4mm;top:${py}`)}`;
+    return dot(i, `left:${px};top:${py}`);
+  };
   const beside = place.width < 420; // a narrow one, with its words beside it
-  const width = beside ? Math.min(78, place.width * 0.24) : Math.min(178, place.width * 0.2);
-  return `<figure${beside ? ` class="beside"` : ""}><div class="shot" style="width:${width}mm"><img src="${image(name)}" style="max-height:none;width:100%" alt="">${place.dots.map(([x, y], i) => dot(i, `left:${x * 100}%;top:${y * 100}%`)).join("")}</div>${legend}${caption ? `<figcaption>${inline(caption)}</figcaption>` : ""}</figure>`;
+  const width = beside ? Math.min(78, place.width * 0.24) : Math.min(gutters.includes("left") ? 171 : 178, place.width * 0.2);
+  return `<figure${beside ? ` class="beside"` : ""}><div class="shot ${gutters.join(" ")}" style="width:${width}mm"><img src="${image(name)}" style="max-height:none;width:100%" alt="">${place.dots.map(mark).join("")}</div>${legend}${caption ? `<figcaption>${inline(caption)}</figcaption>` : ""}</figure>`;
 }
 
 const parts = {
   text: ({ words }) => words.map((w) => `<p>${inline(w)}</p>`).join(""),
-  heading: ({ words }) => `<h3>${inline(words)}</h3>`,
-  steps: ({ title, items }) => `<div class="steps"><h3>${inline(title)}</h3><ol>${items.map((i) => `<li>${inline(i)}</li>`).join("")}</ol></div>`,
+  heading: ({ words, page }) => `<h3${page ? ` class="new-page"` : ""}>${inline(words)}</h3>`,
+  steps: ({ title, items, page }) => `<div class="steps${page ? " new-page" : ""}"><h3>${inline(title)}</h3><ol>${items.map((i) => `<li>${inline(i)}</li>`).join("")}</ol></div>`,
   list: ({ items }) => `<ul>${items.map((i) => `<li>${inline(i)}</li>`).join("")}</ul>`,
   example: ({ title, words }) => `<div class="example"><b>Example: ${inline(title)}</b> ${inline(words)}</div>`,
   tip: ({ words }) => `<p class="tip">${inline(words)}</p>`,
@@ -176,13 +201,13 @@ const parts = {
 };
 
 function pages(places) {
-  const version = fs.readFileSync(path.join(root, "CMakeLists.txt"), "utf8").match(/VERSION\s+(\d+\.\d+\.\d+)/)?.[1] ?? "";
+  const { version } = JSON.parse(fs.readFileSync(path.join(root, "product.json"), "utf8"));
   const titles = [...chapters.map((c) => c.title), "Every key", "Words"];
   const sheet = shortcutGroups().map(({ title, items }) => `<h3>${escape(title)}</h3>${items.map(({ keys: k, what }) => `<div><span>${escape(what)}</span><span>${isGesture(k) || /[←→↑↓]/.test(k) ? escape(k) : k.split(" / ").map(keys).join(" / ")}</span></div>`).join("")}`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Label: the picture booklet</title><style>${fs.readFileSync(path.join(root, "tools", "booklet", "booklet.css"), "utf8")}</style></head><body>
 <div class="cover"><div><h1>Label</h1><p>The picture booklet: every part of the window, what it does to the sound, and things to try. No music theory needed.</p></div>
 <img src="${image("window")}" alt="Label's window">
-<div><ol class="contents">${titles.map((title, i) => `<li><a href="#c${i}">${i + 1}. ${escape(title)}</a></li>`).join("")}</ol><p style="font-size:9.5pt;margin-top:6mm">${version ? `Version ${version}. ` : ""}On a Mac, Ctrl is Cmd and Alt is Option.</p></div></div>
+<div><ol class="contents">${titles.map((title, i) => `<li><a href="#c${i}">${i + 1}. ${escape(title)}</a></li>`).join("")}</ol><p style="font-size:9.5pt;margin-top:6mm">Version ${version}. On a Mac, Ctrl is Cmd and Alt is Option.</p></div></div>
 ${chapters.map((c, i) => `<section id="c${i}"><h2>${i + 1}. ${escape(c.title)}</h2>${c.intro ? `<p class="intro">${inline(c.intro)}</p>` : ""}${c.parts.map((part) => parts[part.kind](part, places)).join("\n")}</section>`).join("\n")}
 <section id="c${chapters.length}"><h2>${chapters.length + 1}. Every key</h2><p class="intro">The same list is in Label: press ${keys("?")}. Change any of the commands' keys in Settings… → Shortcuts.</p><div class="keys">${sheet}</div></section>
 <section id="c${chapters.length + 1}"><h2>${chapters.length + 2}. Words</h2><div class="words">${glossary.map(([word, what]) => `<p><b>${escape(word)}</b>: ${escape(what)}</p>`).join("")}</div></section>
