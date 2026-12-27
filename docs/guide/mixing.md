@@ -175,6 +175,12 @@ their own name after the title.
 
 Both go in a new folder, and the report shows how loud each file came out.
 
+An export sings the song's vocals first: every phrase not sung yet, and a DiffSinger voice's quick,
+lower-quality phrases again at full quality. The window counts the phrases ("Singing the vocals
+first: 12 of 300 phrases."), and **Cancel** stops the export at once, before any file is written.
+A long song on a slow computer takes as long as it needs: the export gives up only if not one
+phrase is finished in ten minutes.
+
 ## Measure loudness
 
 The master strip shows the mix's loudness while you play: integrated loudness in LUFS (large),
