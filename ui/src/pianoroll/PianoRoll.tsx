@@ -1,4 +1,4 @@
-import { pressedTrack } from "../arrange/deleteTrack";
+import { forgetPressedTrack, pressedTrack } from "../arrange/deleteTrack";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { send } from "../bridge/client";
@@ -685,6 +685,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       if ((e.target as HTMLElement).closest(".pr-sounds") && e.key !== "Escape") return;
       const sel = [...selected];
       const handled = () => {
+        forgetPressedTrack(); // a key about the notes: Delete is about them again, too
         e.preventDefault();
         e.stopPropagation();
       };

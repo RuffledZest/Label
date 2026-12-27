@@ -516,6 +516,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
   useEffect(() => {
     const run = commandRuns(actions, () => ref.current.setSelection([]));
 
+    let deletingTrack = false; // what the Delete key held down now began with
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented && !onlyKeptFromBrowser(e)) return;
       const target = e.target as HTMLElement;
@@ -534,11 +535,18 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
       // paste several copies onto one spot.
       if (e.repeat && !command.repeats) return e.preventDefault();
       // Delete, with a track's header pressed last: the track, not the clips still selected elsewhere.
-      const track = id === "deleteClip" && ref.current.tracks.find((x) => x.id === pressedTrack());
-      if (track) {
-        e.preventDefault();
-        if (!e.repeat) void deleteTrack(track, ref.current.onNotice);
-        return;
+      // Held on, or pressed again once the track is gone, it doesn't go on to those clips either.
+      if (id === "deleteClip") {
+        const pressed = pressedTrack();
+        if (pressed || (e.repeat && deletingTrack)) {
+          e.preventDefault();
+          if (e.repeat) return;
+          deletingTrack = true;
+          const track = ref.current.tracks.find((x) => x.id === pressed);
+          if (track) void deleteTrack(track, ref.current.onNotice);
+          return;
+        }
+        deletingTrack = false;
       }
       if (command.needsSelection && ref.current.selection.length === 0) return;
       if (command.editsClips && notesOpen()) return;

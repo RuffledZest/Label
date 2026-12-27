@@ -265,6 +265,41 @@ check("…and Bass still purple", (await colourOf("Bass")) === "#b07cf0", await 
   await key("Delete", "Delete", 46);
   await waitFor(async () => names(await state()) === "Drums Keys");
   check("an empty track goes without a question", names(await state()) === "Drums Keys" && (await question()) === "", names(await state()));
+
+  // Held a little long, or pressed twice, on an empty track, with a clip still selected elsewhere.
+  const clipsOnDrums = async () => (await state()).tracks[0].clips.length;
+  const down = (autoRepeat) => app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46, autoRepeat });
+  await app.send({ type: "track.add", kind: "instrument", name: "Spare" });
+  await waitFor(async () => (await state()).tracks.length === 3);
+  const spare = (await state()).tracks[2];
+  await waitFor(() => header(spare.id));
+  await clipAt(other.id);
+  await press(spare.id);
+  await down(false);
+  await waitFor(async () => (await state()).tracks.length === 2);
+  for (let i = 0; i < 5; i++) { await down(true); await sleep(60); }
+  await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
+  await sleep(300);
+  check("Delete held on an empty track deletes no clip elsewhere", (await state()).tracks.length === 2 && (await clipsOnDrums()) === 1, `${names(await state())}, ${await clipsOnDrums()} clips`);
+  await key("Delete", "Delete", 46);
+  check("...nor does a second press", (await clipsOnDrums()) === 1);
+
+  // Notes chosen with the keyboard after a header was pressed: Delete is about the notes.
+  await app.send({ type: "clip.setNotes", id: part.id, notes: [{ pitch: 60, start: 0, length: 1, velocity: 100 }, { pitch: 64, start: 1, length: 1, velocity: 100 }] });
+  await sleep(300);
+  const at = JSON.parse(await app.evaluate(`JSON.stringify(document.querySelector('[data-clip-id="${part.id}"]').getBoundingClientRect())`));
+  for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"])
+    await app.call("Input.dispatchMouseEvent", { type, x: at.left + 40, y: at.top + 30, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount });
+  check("the clip's notes open", await waitFor(() => app.evaluate(`!!document.querySelector(".piano-roll")`)));
+  await press(keysId);
+  await key("a", "KeyA", 65, 2);
+  await key("Delete", "Delete", 46);
+  const left = (await state()).tracks.find((x) => x.id === keysId);
+  check("Ctrl+A in the notes, then Delete: the notes go, the track stays", left?.clips[0]?.notes.length === 0 && (await question()) === "", `${left?.clips[0]?.notes.length} notes, ${await question()}`);
+  await app.evaluate(`document.querySelector(".piano-roll")?.focus(); true`);
+  await key("Escape", "Escape", 27);
+  await key("Escape", "Escape", 27);
+
   await clipAt(other.id);
   await key("Delete", "Delete", 46);
   await waitFor(async () => (await state()).tracks[0].clips.length === 0);
