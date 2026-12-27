@@ -80,6 +80,8 @@
   a slow start isn't taken for a crash. Closing Label no longer waits for a voice that is still starting.
 - Fixed: with an arpeggiator before it, a drum kit lost its computer keys (a held key made no sound).
   Key to sound can be measured on a kit, and says that Bluetooth headphones add a delay of their own.
+- Capture MIDI takes only your latest try: with the song stopped, a pause of five seconds starts a new one.
+  It used to bring every earlier try along.
 - **Key touch**: if your MIDI keyboard sounds too quiet or too loud, Settings → MIDI makes its keys
   lighter or heavier, or plays every note equally loud.
 - **You hear what you export, on Windows**: Label's output skips the computer's own sound effects (Dolby

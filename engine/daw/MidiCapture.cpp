@@ -1,6 +1,7 @@
 #include "daw/MidiCapture.h"
 #include <algorithm>
 #include <map>
+#include <set>
 
 namespace label::midicapture
 {
@@ -33,11 +34,47 @@ namespace
                 if (e.pass == last->pass && e.rolling == rolling)
                     events.push_back (e);
 
+            // The song's place tells tries apart while it plays; while stopped, a pause does.
+            if (! rolling)
+                forgetBefore (lastPause());
+
             firstWall = std::find_if (events.begin(), events.end(), [] (const Event& e) { return e.velocity > 0; })->wall;
         }
 
         /** Where a moment of it is in the song: where the song was (rolling), or from the playhead on. */
         double timeOf (const Event& e) const    { return rolling ? e.songTime : playhead + (e.wall - firstWall); }
+
+        /** When the first note after the last long pause was played. */
+        double lastPause() const
+        {
+            std::set<int> held;
+            double quietSince = events.front().wall, from = quietSince;
+            for (const auto& e : events)
+            {
+                if (e.controller >= 0)
+                    continue;
+                if (e.velocity > 0)
+                {
+                    if (held.empty() && e.wall - quietSince > pauseBetweenTakes)
+                        from = e.wall;
+                    held.insert (e.note);
+                }
+                else
+                {
+                    held.erase (e.note);
+                }
+                quietSince = e.wall;
+            }
+            return from;
+        }
+
+        /** Drops the notes before it. The pedals and wheels stay: they say where each stood by then. */
+        void forgetBefore (double wall)
+        {
+            events.erase (std::remove_if (events.begin(), events.end(),
+                                          [wall] (const Event& e) { return e.controller < 0 && e.wall < wall; }),
+                          events.end());
+        }
 
         std::vector<Event> events;
         double playhead = 0, firstWall = 0;

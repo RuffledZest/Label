@@ -89,6 +89,27 @@ TEST_CASE ("Capture MIDI: the latest take is the last stretch of playing, not wh
     CHECK (notes[0].start == doctest::Approx (2.0));
 }
 
+TEST_CASE ("Capture MIDI: while stopped, a pause begins a new take, so an earlier try isn't captured")
+{
+    // Two tries, seven seconds of nothing between them; the rest inside the second is part of it.
+    const auto events = played ({ moved (64, 127, 9.0), on (60, 10.0), off (60, 11.0),
+                                  on (62, 18.0), off (62, 19.0), on (64, 22.0), off (64, 23.0) });
+    const auto notes = midicapture::latestTake (events, 4.0, 60.0);
+    REQUIRE (notes.size() == 2);
+    CHECK (notes[0].pitch == 62);
+    CHECK (notes[0].start == doctest::Approx (4.0)); // from the playhead, not seven seconds after it
+    CHECK (notes[1].start == doctest::Approx (8.0));
+    // The pedal pressed before the first try is still down.
+    CHECK (text (midicapture::latestControls (events, 4.0, 60.0)).startsWith ("64@4.00=127"));
+
+    // A long note isn't a pause.
+    CHECK (midicapture::latestTake (played ({ on (60, 10.0), on (64, 18.0), off (64, 19.0), off (60, 19.0) }), 0.0, 60.0).size() == 2);
+
+    // With the song playing, a long rest is music: the notes are where the song was.
+    CHECK (midicapture::latestTake (played ({ on (60, 10.0, true, 0.0), off (60, 11.0, true, 1.0),
+                                              on (62, 30.0, true, 20.0), off (62, 31.0, true, 21.0) }), 0.0, 60.0).size() == 2);
+}
+
 TEST_CASE ("Capture MIDI: a held note ends now, a repeated one ends where it's pressed again, stray note-offs are ignored")
 {
     const auto notes = midicapture::latestTake (played ({ off (59, 0.5), on (60, 1.0), on (60, 1.5), off (60, 1.75), on (67, 2.0) }),

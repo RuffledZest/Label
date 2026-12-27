@@ -26,7 +26,8 @@ notes as you play; the voice then sings the recorded notes on its default lyric 
 words.
 
 - **Capture MIDI** (**Shift+R**): played something good without recording? It turns the notes, pedal and wheels you just
-  played into a MIDI clip.
+  played into a MIDI clip. With the song stopped, that is what you played since your last pause of five
+  seconds, placed at the playhead: play it again until it's right, then press **Shift+R**.
 - In **Settings… → MIDI**:
   - **Key touch**: if your keyboard sounds too quiet or too loud, make its keys **Lighter** or
     **Heavier**, or play every note at one velocity with **Always the same**.
