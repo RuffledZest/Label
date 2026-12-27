@@ -24,6 +24,7 @@ import { TakesEditor } from "./takes/TakesEditor";
 import { Mixer } from "./mixer/Mixer";
 import { EffectsPanel } from "./effects/EffectsPanel";
 import { useActions, type Actions, type SwitchCommand } from "./state/actions";
+import { followPlayhead } from "./state/following";
 import { requestZoom } from "./arrange/zoom";
 import { ContextMenuHost } from "./components/ContextMenu";
 import { chordOf, commandById, keyCommands, keysFor, resolve, type AppCommandId, type KeyCommand, type KeyOverrides } from "./keys/keymap";
@@ -551,7 +552,7 @@ function commandRuns(actions: Actions, deselect: () => void): Record<AppCommandI
     newSong: actions.newSong, open: actions.open, save: actions.save, saveAs: actions.saveAs, saveVersion: actions.saveVersion, importAudio: actions.importAudio,
     exportSong: actions.exportSong, undo: actions.undo, redo: actions.redo, history: actions.history, audioSettings: actions.audioSettings,
     selectAll: actions.selectAll, deselect, split: actions.split, cut: actions.cut, copy: actions.copy,
-    paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, repeatClips: actions.repeatClips, zoomToFit: () => requestZoom("fit"),
+    paste: actions.paste, duplicate: actions.duplicate, deleteClip: actions.deleteClip, muteClips: actions.muteClips, joinClips: actions.joinClips, repeatClips: actions.repeatClips, zoomToFit: () => requestZoom("fit"), followPlayhead: () => followPlayhead(true),
     addMarker: actions.addMarker, previousMarker: actions.previousMarker, nextMarker: actions.nextMarker,
     toggleMixer: actions.toggleMixer, toggleBrowser: actions.toggleBrowser, toggleEffects: actions.toggleEffects, toggleAutomation: actions.toggleAutomation, shortcuts: actions.shortcuts, findCommand: actions.findCommand,
     uiLarger: () => void stepUiSize(1), uiSmaller: () => void stepUiSize(-1), uiNormal: () => void setUiSize(100),

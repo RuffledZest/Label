@@ -145,7 +145,7 @@ const map = [
   [/engine\/daw\/AudioDevices|ui\/src\/settings\/(AudioSettings|EditingSettings|system)/, ["settings-test"]],
   [/ui\/src\/components|ui\/src\/help/, ["dialog-test", "ux-test"]],
   [/ui\/src\/transport\/(TransportBar|MasterMeter)|ui\/src\/state\/transport/, ["engine-test", "ui-test", "ux-test"]],
-  [/ui\/src\/(state\/playheadMotion|arrange\/Playhead|pianoroll\/EditorPlayhead)/, ["repeat-test", "takes-test", "tempo-test"]],
+  [/ui\/src\/(state\/(playheadMotion|follow)|arrange\/(Playhead|SongEnd)|pianoroll\/EditorPlayhead)/i, ["follow-test", "repeat-test", "takes-test", "tempo-test"]],
   [/engine\/daw\/DawEngine|tools\/perf/, ["engine-test"]],
   [/engine\/(daw\/DawEngine|dsp\/(OutputGuard|Loudness))|ui\/src\/(components\/SoundOff|state\/loudest)/, ["sound-off-test"]],
 ];

@@ -123,6 +123,7 @@ const shared = [
   "ux-test.mjs",
   "layout-test.mjs",
   "song-end-test.mjs",
+  "follow-test.mjs",
   "panels-test.mjs",
   "tempo-test.mjs",
   "meters-test.mjs",

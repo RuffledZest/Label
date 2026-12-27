@@ -219,6 +219,8 @@ export const window: Readonly<Record<string, string>> = {
   "Zoom out (Ctrl+scroll)": "縮小 (Ctrl+スクロール)",
   "Fit": "全体",
   "Show the whole song (Z)": "曲全体を表示 (Z)",
+  "Follow": "追う",
+  "You scrolled away, so the view stays here. Follow the playhead again ({key})": "スクロールで離れたため、表示はここに留まります。再生ヘッドを再び追う ({key})",
   "Markers": "マーカー",
   "Add a marker at the playhead": "再生位置にマーカーを追加",
   "Add a marker at the playhead (M, or double-click the marker lane)": "再生位置にマーカーを追加 (M、またはマーカーレーンをダブルクリック)",
