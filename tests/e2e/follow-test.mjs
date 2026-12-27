@@ -63,6 +63,18 @@ await waitFor(async () => (await button()) === "left");
 await key("f", "KeyF", 70);
 check("so does F", await waitFor(inView));
 
+// A marker chosen in the command finder: the view goes there, wherever it was scrolled to.
+await app.send({ type: "marker.add", beat: 2, name: "Chorus" });
+await scrollTo(far);
+await waitFor(async () => (await button()) === "left");
+await app.call("Input.dispatchKeyEvent", { type: "keyDown", key: "P", code: "KeyP", windowsVirtualKeyCode: 80, modifiers: 10 });
+await app.call("Input.dispatchKeyEvent", { type: "keyUp", key: "P", code: "KeyP", windowsVirtualKeyCode: 80, modifiers: 10 });
+await waitFor(() => app.evaluate(`!!document.querySelector(".command-finder[open]")`));
+await app.call("Input.insertText", { text: "go to chorus" });
+await sleep(200);
+await key("Enter", "Enter", 13);
+check("going to a marker from the command finder brings the view there", await waitFor(inView), `scrolled ${await scrolled()}`);
+
 await scrollTo(far);
 await waitFor(async () => (await button()) === "left");
 await key(" ", "Space", 32);

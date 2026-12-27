@@ -256,7 +256,7 @@ export function App() {
           : [{ id: c.id, label: t(c.label), also: c.label, group: t(c.group), keys: keysFor(c.id, keyBindings.overrides)[0], run: run[c.id as AppCommandId] }],
       ),
       ...MENU_COMMANDS.map((c) => ({ id: c.action, label: t(c.label), also: c.label, group: song, run: () => void actions[c.action]() })),
-      ...project.markers.map((m) => ({ id: `marker:${m.id}`, label: t("Go to {name}", { name: m.name }), also: "Go to", group: t("Markers"), run: () => void send({ type: "transport.seek", time: m.time }) })),
+      ...project.markers.map((m) => ({ id: `marker:${m.id}`, label: t("Go to {name}", { name: m.name }), also: "Go to", group: t("Markers"), run: () => actions.goToTime(m.time) })),
       ...(track
         ? trackActions(track, setNotice, chooseTrack)
             .filter((a) => !a.disabled)
