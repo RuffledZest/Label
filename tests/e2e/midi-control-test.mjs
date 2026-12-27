@@ -142,7 +142,7 @@ for (let i = 0; i < 14; i++) {
   await sleep(450);
 }
 check("...and goes after a few seconds, edits or not", (await noticed()) === "", await noticed());
-if (openedMixer) await app.evaluate(`document.querySelector(".mixer .icon-button").click(); true`); // as it was
+if (openedMixer) await app.evaluate(`document.querySelector(".mixer .icon-button:not(.help-button)").click(); true`); // as it was
 
 await app.send({ type: "project.new", discardChanges: true });
 console.log(app.logs.filter((l) => /error|EXCEPTION/i.test(l)).join("\n") || "(no page errors)");

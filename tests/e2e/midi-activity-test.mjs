@@ -72,7 +72,7 @@ await sleep(200);
 check("Escape closes it, back to its button", !(await panelOpen()) && (await app.evaluate(`document.activeElement.classList.contains('status-load')`)));
 await app.evaluate(`document.querySelector('.status-load').click()`);
 await sleep(800);
-await app.evaluate(`document.querySelector('.load-panel > .text-button').click()`);
+await app.evaluate(`document.querySelector('.load-panel-foot > .text-button').click()`);
 await sleep(500);
 check("its button opens Settings on the Audio tab",
   (await app.evaluate(`document.querySelector('dialog[open] [role=tab][aria-selected=true]')?.textContent ?? null`)) === "Audio");

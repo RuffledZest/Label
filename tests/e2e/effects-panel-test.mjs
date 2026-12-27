@@ -222,7 +222,7 @@ check("…and the panel the mixer's", await waitFor(() => app.evaluate(`!${one("
 
 await app.send({ type: "track.delete", id: track.id });
 check("with no track the panel says what to do", await waitFor(async () => (await app.evaluate(`${one(".effects-empty")}?.textContent ?? ""`)).startsWith("Select a track")));
-await click(one(".effects-panel .icon-button"));
+await click(one(".effects-panel .icon-button:not(.help-button)"));
 check("× closes it", await waitFor(() => app.evaluate(`!${one(".effects-panel")}`)));
 const errors = app.logs.filter((l) => l.startsWith("EXCEPTION"));
 check("no page errors", errors.length === 0, errors.join("\n"));

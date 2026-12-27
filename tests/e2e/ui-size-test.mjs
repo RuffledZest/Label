@@ -64,7 +64,7 @@ await key("g", "KeyG", 71);
 await escape();
 await key("g", "KeyG", 71);
 check("a command moved to Ctrl+G runs", await waitFor(() => app.evaluate("!!document.querySelector('.mixer')")), JSON.stringify((await app.send({ type: "keys.get" })).bindings));
-await app.evaluate("document.querySelector('.mixer .icon-button')?.click(); true");
+await app.evaluate("document.querySelector('.mixer .icon-button:not(.help-button)')?.click(); true");
 await app.send({ type: "keys.set", bindings: keysBefore });
 
 // The page always keeps the room it needs.
@@ -93,7 +93,7 @@ for (const type of ["mousePressed", "mouseReleased"]) await app.call("Input.disp
 await sleep(400);
 check("a click lands on what it is over", !!(await app.evaluate("!!document.querySelector('.mixer')")), JSON.stringify([at, await app.evaluate("window.__at")]));
 await shot(app, "ui-size-80");
-await app.evaluate("document.querySelector('.mixer .icon-button')?.click(); true");
+await app.evaluate("document.querySelector('.mixer .icon-button:not(.help-button)')?.click(); true");
 
 const bad = await app.send({ type: "ui.setSize", percent: 1000 });
 check("a size out of range is refused", !bad.ok, bad.error);
