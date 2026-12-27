@@ -293,8 +293,7 @@ export function App() {
     }
 
     if (choice === "save") {
-      if (project?.recording) await send({ type: "transport.stop" }); // the take is part of what's saved
-      const saved = await send({ type: "project.save" });
+      const saved = await send({ type: "project.save", endRecording: true }); // the take is part of what's saved
       if (!saved.ok || saved.cancelled) return report(saved);
     }
     report(await send({ ...p.command, discardChanges: true }));

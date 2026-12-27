@@ -61,7 +61,8 @@ export type Command =
   | { type: "project.openVersion"; id: string; discardChanges?: boolean }
   /** The songs last opened or saved, newest first (they may have been moved since). */
   | { type: "project.recent" }
-  | { type: "project.save" }
+  /** `endRecording`: a take being recorded ends first and is saved too (the song is about to go). */
+  | { type: "project.save"; endRecording?: boolean }
   | { type: "project.saveAs"; path?: string }
   /** Saves the song as the next numbered version beside this one ("Song 2") and goes on in it. */
   | { type: "project.saveVersion" }
