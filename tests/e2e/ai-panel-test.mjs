@@ -31,8 +31,11 @@ async function clickAt(b) {
   await mouse("mouseReleased", b.left + b.width / 2, b.top + b.height / 2, 0);
   await sleep(250);
 }
-/** Clicks the button (or element) whose text is `label`, inside `within`. */
+/** Clicks the button (or element) whose text is `label`, inside `within`. Scrolled to first: with agents
+    let in, the settings are longer than the test's window and Save is below its edge. */
 async function clickText(label, within = "body") {
+  await app.evaluate(`[...document.querySelector(${q(within)})?.querySelectorAll("button") ?? []]
+    .find((e) => e.textContent.trim() === ${q(label)})?.scrollIntoView({ block: "nearest" })`);
   const b = await app.evaluate(`JSON.stringify([...document.querySelector(${q(within)})?.querySelectorAll("button") ?? []]
     .find((e) => e.textContent.trim() === ${q(label)})?.getBoundingClientRect() ?? null)`).then(JSON.parse);
   if (!b) throw new Error(`no "${label}" button`);
