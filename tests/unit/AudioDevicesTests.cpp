@@ -43,3 +43,37 @@ TEST_CASE ("only real outputs are offered as main output pairs")
         CHECK_FALSE (devices::hasOutputPairs ("ALSA", "HDA Intel PCH, ALC3246 Analog; Direct sample mixing device"));
     }
 }
+
+TEST_CASE ("the chosen output: said once when it goes, gone back to when it returns")
+{
+    using Next = devices::ChosenOutput::Next;
+    devices::ChosenOutput output { "Windows Audio", "Headphones", 0, false, false };
+
+    CHECK (output.next (true, true) == Next::nothing);
+
+    // Unplugged: the driver plays through another. Said once, however often devices change meanwhile.
+    CHECK (output.next (false, false) == Next::sayGone);
+    CHECK (output.next (false, false) == Next::nothing);
+
+    // Plugged in again: back to it, and said once it plays.
+    CHECK (output.next (true, false) == Next::goBack);
+    CHECK (output.next (true, true) == Next::sayBack);
+    CHECK (output.next (true, true) == Next::nothing);
+
+    SUBCASE ("one that is listed but won't open is tried once each time it appears")
+    {
+        CHECK (output.next (false, false) == Next::sayGone);
+        CHECK (output.next (true, false) == Next::goBack);
+        CHECK (output.next (true, false) == Next::nothing);
+        CHECK (output.next (true, false) == Next::nothing);
+        CHECK (output.next (false, false) == Next::nothing); // said already
+        CHECK (output.next (true, false) == Next::goBack);
+    }
+
+    SUBCASE ("following the system, there is none to go back to")
+    {
+        output = {};
+        CHECK (output.next (false, false) == Next::nothing);
+        CHECK (output.next (true, false) == Next::nothing);
+    }
+}

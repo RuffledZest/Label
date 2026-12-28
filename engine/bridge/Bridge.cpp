@@ -41,12 +41,14 @@ Bridge::Bridge (DawEngine& d)
     : daw (d)
 {
     daw.onOutputDeviceChanged = [this] { emit ("audio.device", daw.describeOutputDevice()); };
+    daw.onNotice = [this] (const juce::String& message) { emit ("app.notice", makeObject ({ { "message", message } })); };
     daw.onOutputGuard = [this] (bool off) { emit ("audio.guard", makeObject ({ { "off", off } })); };
 }
 
 Bridge::~Bridge()
 {
     daw.onOutputDeviceChanged = nullptr;
+    daw.onNotice = nullptr;
     daw.onOutputGuard = nullptr;
     stopTimer();
 }

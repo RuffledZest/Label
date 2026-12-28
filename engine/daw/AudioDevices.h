@@ -1,5 +1,6 @@
 #pragma once
 
+#include <utility>
 #include <juce_core/juce_core.h>
 
 /** What differs between Windows, macOS and Linux in how Label picks an audio device.
@@ -49,5 +50,38 @@ inline bool hasOutputPairs (const juce::String& driver, const juce::String& devi
     // JUCE names ALSA devices by their description, or by their id when there is none.
     return device.startsWith ("hw:") || device.contains ("Direct hardware device");
 }
+
+/** The output the user chose in Settings, when it isn't "follow the system": what to do as devices come
+    and go. While it is unplugged (or asleep) the driver plays through another; Label says so, and goes
+    back to it once it is there again. */
+struct ChosenOutput
+{
+    juce::String driver, device; // empty: none chosen (the system's default is followed)
+    int pair = 0;                // which of its outputs the master plays through (0: 1-2)
+    bool gone = false;           // said so already
+    bool tried = false;          // going back was tried since it appeared (it may refuse to open)
+
+    enum class Next { nothing, sayGone, goBack, sayBack };
+
+    Next next (bool isThere, bool playsThroughIt)
+    {
+        if (device.isEmpty())
+            return Next::nothing;
+
+        if (playsThroughIt)
+        {
+            tried = false;
+            return std::exchange (gone, false) ? Next::sayBack : Next::nothing;
+        }
+
+        if (! isThere)
+        {
+            tried = false;
+            return std::exchange (gone, true) ? Next::nothing : Next::sayGone;
+        }
+
+        return std::exchange (tried, true) ? Next::nothing : Next::goBack;
+    }
+};
 
 } // namespace label::devices
