@@ -27,6 +27,8 @@ import { transport } from "../state/transport";
 import { EditorPlayhead } from "./EditorPlayhead";
 import { chordOf, keysFor, resolveInNotes, type CommandId } from "../keys/keymap";
 import { currentKeyOverrides } from "../keys/useKeyBindings";
+import { actOnKey, noteKey } from "../keys/keyLog";
+import { keyWords } from "../keys/keyWords";
 import { barEndAfter, barStartAt, editorBars } from "./bars";
 import { ControllerLane } from "./ControllerLane";
 import { laneInfo, MAIN_LANES, MORE_CCS, toEvents, toFlat as eventsToFlat, type ControllerEvent, type ControllerKey } from "./controllers";
@@ -729,27 +731,28 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       // The piano roll's commands, on the user's keys (Settings → Shortcuts; keys/keymap.ts).
       const chord = chordOf(e);
       const command = chord ? resolveInNotes(chord, currentKeyOverrides()) : null;
+      const act = (run: () => unknown) => void (command && chord && actOnKey(command, chord, keyWords(command, null, null), run));
 
       if (command === "notesSelectAll") {
         handled();
-        setSelected(new Set(notes.map((_, i) => i)));
+        act(() => setSelected(new Set(notes.map((_, i) => i))));
         return;
       }
       if (command === "notesQuantize") {
         handled();
-        if (!e.repeat) quantize();
+        if (!e.repeat) act(quantize);
         return;
       }
       // Paste always pastes notes here (or says there are none), never a clip on the timeline.
       if (command === "notesPaste") {
         handled();
-        if (!e.repeat) paste();
+        if (!e.repeat) act(paste);
         return;
       }
       // Vocal Editor tools: notes, pitch pen.
       if (vocal && (command === "toolNotes" || command === "toolPitch")) {
         handled();
-        setTool(command === "toolPitch" ? "pitch" : "notes");
+        if (!e.repeat) act(() => setTool(command === "toolPitch" ? "pitch" : "notes"));
         return;
       }
       // A track's header was pressed last: Delete is about the track (App.tsx asks).
@@ -757,32 +760,34 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       // While editing notes, keys that act on notes must never fall through to the arrangement and
       // delete, cut, split or duplicate the clip being edited.
       if (!sel.length) {
-        if (command === "notesDelete" || command === "notesCopy" || command === "notesCut" || command === "notesDuplicate") handled();
-        else if (command === "notesSplit" || command === "notesJoin") {
+        if (command === "notesDelete" || command === "notesCopy" || command === "notesCut" || command === "notesDuplicate") {
           handled();
-          if (!e.repeat) onNotice(command === "notesSplit" ? t("Select the notes to split first.") : t("Select the notes to join first."));
+          if (!e.repeat && chord) noteKey(command, chord, t("No note is selected"));
+        } else if (command === "notesSplit" || command === "notesJoin") {
+          handled();
+          if (!e.repeat) act(() => onNotice(command === "notesSplit" ? t("Select the notes to split first.") : t("Select the notes to join first.")));
         }
         return;
       }
 
       if (command === "notesDelete") {
         handled();
-        remove(sel);
+        act(() => remove(sel));
       } else if (command === "notesCopy") {
         handled();
-        copySelection(sel);
+        act(() => copySelection(sel));
       } else if (command === "notesCut") {
         handled();
-        if (!e.repeat) remove(sel, true);
+        if (!e.repeat) act(() => remove(sel, true));
       } else if (command === "notesDuplicate") {
         handled();
-        if (!e.repeat) duplicate(sel);
+        if (!e.repeat) act(() => duplicate(sel));
       } else if (command === "notesSplit") {
         handled();
-        if (!e.repeat) split(sel);
+        if (!e.repeat) act(() => split(sel));
       } else if (command === "notesJoin") {
         handled();
-        if (!e.repeat) join(sel);
+        if (!e.repeat) act(() => join(sel));
       } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         handled();
         const by = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 12 : 1);

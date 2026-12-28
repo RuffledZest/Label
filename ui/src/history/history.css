@@ -57,3 +57,50 @@
   font-size: 0.75rem;
   color: color-mix(in oklab, var(--text) 60%, transparent);
 }
+
+.history-tabs {
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  margin-bottom: 0.5rem;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+}
+
+.history-tabs button {
+  height: 26px;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: calc(var(--radius-s) - 2px);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.history-tabs button[aria-selected="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.history-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.history-key {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.history-key kbd {
+  color: var(--text-muted);
+  font: inherit;
+  justify-self: start;
+}

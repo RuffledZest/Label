@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { send } from "../bridge/client";
+import { keyMessages } from "./keyLog";
 import { parseOverrides, type KeyOverrides } from "./keymap";
 
 // The changes in use now, for handlers that read keys as they're pressed (the piano roll's), so
@@ -14,7 +15,9 @@ export function useKeyBindings(onError: (message: string) => void) {
 
   useEffect(() => {
     void send({ type: "keys.get" }).then((r) => {
-      if (r.ok) setOverrides(parseOverrides(r.bindings));
+      if (!r.ok) return;
+      setOverrides(parseOverrides(r.bindings));
+      keyMessages.set(r.messages);
     });
   }, []);
 

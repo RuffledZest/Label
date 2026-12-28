@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isConnected, on, send } from "./bridge/client";
 import { t } from "./i18n/i18n";
 import { useLanguage } from "./i18n/useLanguage";
-import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin, TrackState } from "./bridge/protocol";
+import type { AudioDeviceInfo, EffectType, InstrumentPreset, KnownPlugin, ProjectState } from "./bridge/protocol";
 import { Arrange } from "./arrange/Arrange";
 import { Browser } from "./browser/Browser";
 import { useBrowser } from "./browser/useBrowser";
@@ -36,6 +36,9 @@ import { ShortcutsDialog } from "./help/ShortcutsDialog";
 import { HistoryDialog } from "./history/HistoryDialog";
 import { SaveTemplateDialog, TemplatesDialog } from "./templates/TemplatesDialog";
 import { AboutDialog, type AppIdentity } from "./help/AboutDialog";
+import { actOnKey, noteKey, noticed } from "./keys/keyLog";
+import { keyWords } from "./keys/keyWords";
+import { KeyMessage } from "./keys/KeyMessage";
 import { onlyKeptFromBrowser, useDesktopBehaviour } from "./state/useDesktopBehaviour";
 import { useProject } from "./state/useProject";
 import { TransportBar } from "./transport/TransportBar";
@@ -77,7 +80,11 @@ export function App() {
   const [audio, setAudio] = useState<AudioDeviceInfo | null>(null);
   const [presets, setPresets] = useState<InstrumentPreset[]>([]);
   const [selection, setSelection] = useState<string[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, showNotice] = useState<string | null>(null);
+  const setNotice = useCallback((message: string | null) => {
+    if (message) noticed(message);
+    showNotice(message);
+  }, []);
   const [pending, setPending] = useState<Pending | null>(null);
   const [recoveryHandled, setRecoveryHandled] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -209,7 +216,7 @@ export function App() {
   const midiLinks = useMemo(() => ({ controls: controls ?? [], learning }), [controls, learning]);
 
   const keyBindings = useKeyBindings(setNotice);
-  useShortcuts(actions, selection, setSelection, keyBindings.overrides, project?.tracks ?? [], setNotice);
+  useShortcuts(actions, selection, setSelection, keyBindings.overrides, project, currentTrack, setNotice);
 
   // Selected clips that no longer exist (deleted, undone) drop out. Checked only when a new song
   // state arrives: a paste selects its clips from the reply, before the state that contains them.
@@ -489,6 +496,7 @@ export function App() {
       <UnusedAudioDialog onNotice={setNotice} />
       <ContextMenuHost />
       {project && <SoundOff tracks={project.tracks} />}
+      <KeyMessage />
       {notice && <Notice message={notice} onDone={() => setNotice(null)} />}
     </div>
     </MidiControlProvider>
@@ -502,8 +510,8 @@ function describeAudio(audio: AudioDeviceInfo | null) {
   return t("{device} · {rate} · {samples} samples · {ms} ms latency", { device, rate, samples: audio.bufferSize, ms: audio.outputLatencyMs.toFixed(1) });
 }
 
-function useShortcuts(actions: Actions, selection: string[], setSelection: (ids: string[]) => void, keys: KeyOverrides, tracks: TrackState[], onNotice: (message: string) => void) {
-  const now = { selection, setSelection, keys, tracks, onNotice };
+function useShortcuts(actions: Actions, selection: string[], setSelection: (ids: string[]) => void, keys: KeyOverrides, project: ProjectState | null, currentTrack: string | null, onNotice: (message: string) => void) {
+  const now = { selection, setSelection, keys, project, currentTrack, onNotice };
   const ref = useRef(now);
   ref.current = now;
 
@@ -528,7 +536,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
         if (tool === "toolPitch") ref.current.onNotice(t("The pitch pen is in the Vocal Editor: double-click a vocal clip to open it."));
         if (tool === "toolNotes") ref.current.onNotice(t("The notes tool is in the Vocal Editor: double-click a vocal clip to open it."));
       }
-      if (!id) return;
+      if (!id || !chord) return;
 
       const command = commandById(id);
       // Holding undo/redo or Delete repeats them. Nothing else repeats: a held Ctrl+V used to
@@ -542,16 +550,21 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
           e.preventDefault();
           if (e.repeat) return;
           deletingTrack = true;
-          const track = ref.current.tracks.find((x) => x.id === pressed);
-          if (track) void deleteTrack(track, ref.current.onNotice);
+          const track = ref.current.project?.tracks.find((x) => x.id === pressed);
+          if (track) void actOnKey(id, chord, t("Delete {track}", { track: track.name }), () => deleteTrack(track, ref.current.onNotice));
           return;
         }
         deletingTrack = false;
       }
-      if (command.needsSelection && ref.current.selection.length === 0) return;
       if (command.editsClips && notesOpen()) return;
+      if (command.needsSelection && ref.current.selection.length === 0) {
+        // (Ctrl+C with text marked copies the text.)
+        if (!e.repeat && window.getSelection()?.isCollapsed !== false) noteKey(id, chord, t("No clip is selected"));
+        return;
+      }
       e.preventDefault();
-      run[id as AppCommandId](); // resolve() in the app's scope gives only these
+      const words = keyWords(id, ref.current.project, ref.current.currentTrack); // before it acts: "Loop on" or "Loop off"
+      void actOnKey(id, chord, words, run[id as AppCommandId], t("Cancelled")); // resolve() in the app's scope gives only these
     };
 
     window.addEventListener("keydown", onKey);
@@ -563,7 +576,7 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
 const notesOpen = () => document.querySelector(".piano-roll:not(.takes-editor):not(.pitch-view)") !== null;
 
 /** What each keyboard command does (the keys are in keys/keymap.ts, the user's changes on top). */
-function commandRuns(actions: Actions, deselect: () => void): Record<AppCommandId, () => void> {
+function commandRuns(actions: Actions, deselect: () => void): Record<AppCommandId, () => unknown> {
   return {
     togglePlay: actions.togglePlay, goToStart: actions.goToStart, record: actions.record, captureMidi: actions.captureMidi,
     toggleLoop: actions.toggleLoop, toggleMetronome: actions.toggleMetronome, musicalTyping: actions.musicalTyping, tapTempo: actions.tapTempo,

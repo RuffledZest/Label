@@ -58,7 +58,11 @@ export function useActions(deps: Deps) {
       return d().project?.tracks.find((t) => t.clips.some((c) => ids.has(c.id)))?.id;
     };
     const selected = () => (d().selection.length ? { ids: [...d().selection] } : null);
-    const run = async (command: Command) => d().report(await send(command));
+    const run = async (command: Command) => {
+      const reply = await send(command);
+      d().report(reply);
+      return reply;
+    };
 
     return {
       newSong: () => d().switchSong({ type: "project.new" }),
@@ -132,11 +136,11 @@ export function useActions(deps: Deps) {
 
       cut: () => {
         const ids = selected();
-        if (ids) run({ type: "clip.cut", ...ids });
+        if (ids) return run({ type: "clip.cut", ...ids });
       },
       copy: () => {
         const ids = selected();
-        if (ids) run({ type: "clip.copy", ...ids });
+        if (ids) return run({ type: "clip.copy", ...ids });
       },
       /** At the playhead, on the selected clips' top track (else where they were copied from). */
       paste: async () => {
@@ -156,7 +160,7 @@ export function useActions(deps: Deps) {
         const ids = selected();
         if (!ids) return;
         const clips = d().project?.tracks.flatMap((t) => t.clips).filter((c) => ids.ids.includes(c.id)) ?? [];
-        run({ type: "clip.setMuted", ...ids, on: !clips.every((c) => c.muted) });
+        return run({ type: "clip.setMuted", ...ids, on: !clips.every((c) => c.muted) });
       },
       joinClips: async () => {
         const ids = selected();
@@ -185,7 +189,7 @@ export function useActions(deps: Deps) {
       },
       deleteClip: () => {
         const ids = selected();
-        if (ids) run({ type: "clip.delete", ...ids });
+        if (ids) return run({ type: "clip.delete", ...ids });
       },
       /** Splits the selected clips under the playhead; with nothing selected, every clip there
           (but a frozen track's, which can't be edited). */
@@ -218,7 +222,7 @@ export function useActions(deps: Deps) {
       },
       toggleLoop: () => {
         const project = d().project;
-        if (project) run({ type: "transport.setLoop", on: !project.loop });
+        if (project) return run({ type: "transport.setLoop", on: !project.loop });
       },
       /** Like Logic's A: closes every open automation lane, or opens the lanes that have curves
           (else Volume on the selected clips' track, or on every track when nothing is selected). */
@@ -242,17 +246,17 @@ export function useActions(deps: Deps) {
       },
       muteTrack: () => {
         const track = d().project?.tracks.find((t) => t.id === d().currentTrack);
-        if (track) run({ type: "track.setMute", id: track.id, on: !track.mute });
+        if (track) return run({ type: "track.setMute", id: track.id, on: !track.mute });
         else d().report({ ok: false, error: t("Click a track's header first.") });
       },
       soloTrack: () => {
         const track = d().project?.tracks.find((t) => t.id === d().currentTrack);
-        if (track) run({ type: "track.setSolo", id: track.id, on: !track.solo });
+        if (track) return run({ type: "track.setSolo", id: track.id, on: !track.solo });
         else d().report({ ok: false, error: t("Click a track's header first.") });
       },
       toggleMetronome: () => {
         const project = d().project;
-        if (project) run({ type: "metronome.set", on: !project.metronome });
+        if (project) return run({ type: "metronome.set", on: !project.metronome });
       },
       goToStart: () => goToTime(0),
       goToTime,

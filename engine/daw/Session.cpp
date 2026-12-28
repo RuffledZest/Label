@@ -1806,15 +1806,22 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "keys.get")
     {
         auto bindings = juce::JSON::parse (daw.getSettings().getValue ("keyBindings", "{}"));
-        return reply (ok ({ { "bindings", bindings.isObject() ? bindings : juce::var (new juce::DynamicObject()) } }));
+        return reply (ok ({ { "bindings", bindings.isObject() ? bindings : juce::var (new juce::DynamicObject()) },
+                            { "messages", daw.getSettings().getBoolValue ("keyMessages", true) } }));
     }
 
     if (type == "keys.set")
     {
-        if (! c["bindings"].isObject())
+        // `bindings`, `messages` (whether a short message says what a key did), or both.
+        if (! c["bindings"].isObject() && ! c["messages"].isBool())
             return reply (fail ("Shortcuts are { command: [keys] }."));
 
-        daw.getSettings().setValue ("keyBindings", juce::JSON::toString (c["bindings"], true));
+        if (c["bindings"].isObject())
+            daw.getSettings().setValue ("keyBindings", juce::JSON::toString (c["bindings"], true));
+
+        if (c["messages"].isBool())
+            daw.getSettings().setValue ("keyMessages", (bool) c["messages"]);
+
         daw.getSettings().saveIfNeeded();
         return reply (ok());
     }

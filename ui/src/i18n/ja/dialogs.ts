@@ -142,6 +142,10 @@ export const dialogs: Readonly<Record<string, string>> = {
 
   // ---- Undo history
   "Undo History": "操作の履歴",
+  "Changes": "変更",
+  "Keys pressed": "押したキー",
+  "No shortcut key has been pressed yet.": "ショートカットキーはまだ押されていません。",
+  "The newest first. Label keeps this list only until it closes.": "新しい順です。この一覧はLabelを閉じるまで残ります。",
   "Song opened": "ソングを開いた状態",
   "Now": "現在",
   "1 earlier step not listed": "これより前の1件は表示されません",
