@@ -9549,11 +9549,26 @@ juce::var Session::record()
     }
 
     bool anyArmed = false;
+    int audioInputs = 0;
     for (auto* track : te::getAudioTracks (edit))
+    {
+        audioInputs += recording::isArmed (*track) ? 1 : 0;
         anyArmed = anyArmed || recording::isArmed (*track) || midiinput::isArmed (*track);
+    }
 
     if (! anyArmed)
         return fail ("Arm a track first: the round button on its header.", "nothingArmed");
+
+    // Room for the take: none, and it doesn't start; not much, and it says how much.
+    if (auto* device = daw.getDeviceManager().getCurrentAudioDevice(); device != nullptr && audioInputs > 0)
+    {
+        const auto left = safewrite::bytesFree (project->getAudioFolder());
+        const auto minutes = left.has_value() ? recording::minutesLeft (*left, audioInputs, device->getCurrentSampleRate()) : 1000.0;
+        if (minutes < 1.0)
+            return fail ("The disk is full: there is no room for a recording. Free some space first.", "diskFull");
+        if (minutes < 30.0)
+            emit ("app.notice", object ({ { "message", "The disk is almost full: there is room for about " + juce::String ((int) minutes) + " min of recording." } }));
+    }
 
     const auto range = songend::rangeOf (edit);
 

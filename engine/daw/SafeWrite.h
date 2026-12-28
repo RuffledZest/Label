@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <juce_core/juce_core.h>
 
 /** Writes a whole file, or leaves the one that was there.
@@ -21,5 +22,15 @@ bool text (const juce::File& target, const juce::String& content);
     that has something to do before the file takes the old one's place. */
 bool all (const juce::File& file, const void* bytes, size_t size);
 bool all (const juce::File& file, const juce::String& content);
+
+/** Why a file couldn't be written there, as a sentence to end the message with: the disk is full, or
+    Label may not write there (Windows' Controlled folder access keeps programs it doesn't know out of
+    Documents, say). Ask right after the write failed. `needed`: how large it is, if known: a large copy that
+    didn't fit leaves the disk with the room it had. */
+juce::String likelyReason (const juce::File& target, juce::int64 needed = 0);
+
+/** The room on the disk `target` is (or will be) on, in bytes; nothing when the system can't say (some
+    network drives), which JUCE gives as 0, like a full disk. */
+std::optional<juce::int64> bytesFree (const juce::File& target);
 
 } // namespace label::safewrite

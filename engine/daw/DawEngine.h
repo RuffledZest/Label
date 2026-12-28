@@ -151,6 +151,7 @@ private:
 
     struct CallbackCounter;
 
+    std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     std::unique_ptr<juce::PropertiesFile> settings;
     LoudnessMeter loudnessMeter; // before the engine: the tap the engine owns uses it until it goes
     OutputGuard outputGuard;     // likewise

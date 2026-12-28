@@ -260,7 +260,7 @@ juce::Result Project::writeProjectFile (const juce::File& bundleDir, const juce:
     juce::TemporaryFile temp (target);
 
     if (! safewrite::all (temp.getFile(), juce::JSON::toString (json, false) + "\n"))
-        return juce::Result::fail ("Couldn't write " + target.getFullPathName() + ". Is the disk full?");
+        return juce::Result::fail ("Couldn't write " + target.getFullPathName() + ".\n" + safewrite::likelyReason (target));
 
     // What this save replaces can be opened again (File → Earlier Versions…).
     songversions::keepCurrent (bundleDir, temp.getFile());
@@ -345,7 +345,7 @@ juce::Result Project::saveAs (const juce::File& requestedBundle, bool keepOldFol
         return juce::Result::fail (newBundle.getFileName() + " already exists.");
 
     if (! newBundle.createDirectory())
-        return juce::Result::fail ("Couldn't create " + newBundle.getFullPathName());
+        return juce::Result::fail ("Couldn't create " + newBundle.getFullPathName() + ".\n" + safewrite::likelyReason (newBundle));
 
     // A copy that fails (a full disk, a file in use) takes the half-made song with it, so that Save As
     // under the same name can be tried again.
@@ -357,7 +357,14 @@ juce::Result Project::saveAs (const juce::File& requestedBundle, bool keepOldFol
 
     // Bring the audio along; the cache can be rebuilt.
     if (! getAudioFolder().copyDirectoryTo (newBundle.getChildFile ("audio")))
-        return giveUp ("Couldn't copy the project's audio to " + newBundle.getFullPathName());
+    {
+        juce::int64 size = 0;
+        for (const auto& file : getAudioFolder().findChildFiles (juce::File::findFiles, true))
+            size += file.getSize();
+
+        newBundle.deleteRecursively(); // first: what was copied is room again
+        return giveUp ("Couldn't copy the project's audio to " + newBundle.getFullPathName() + ".\n" + safewrite::likelyReason (newBundle, size));
+    }
 
     // And the frozen tracks' files, so they stay frozen.
     if (const auto frozen = freeze::folderIn (bundle); frozen.isDirectory() && ! frozen.copyDirectoryTo (freeze::folderIn (newBundle)))

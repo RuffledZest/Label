@@ -16,6 +16,8 @@
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
 - **Headphones that come and go**: when the output chosen in Settings is unplugged, Label says what it plays
   through instead, and goes back to it when it is there again.
+- **A disk almost full**: recording says how many minutes there is room for, and why it stopped if the disk
+  fills up. A save that fails with room on the disk no longer blames the disk.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom
   while the voices scroll.
 - Fixed: Remove Unused Audio took a recording for unused when its name had an apostrophe ("Bob's Vox Take 1").
