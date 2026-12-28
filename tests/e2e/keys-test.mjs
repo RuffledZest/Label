@@ -144,7 +144,44 @@ check("…and brings every default back", (await rowKeys("toggleLoop")) === "L" 
 check("…with nothing left saved", JSON.stringify((await app.send({ type: "keys.get" })).bindings) === "{}");
 
 // The user's own shortcuts back in Label's settings (the app reads them when it next starts).
-await app.send({ type: "keys.set", bindings: user.bindings ?? {} });
+// What a key did: a message for a moment, the list under Undo History, and the switch in Settings.
+await app.send({ type: "keys.set", bindings: {}, messages: true });
+await app.call("Page.reload");
+await waitFor(() => app.evaluate(`!!document.querySelector(".key-message-place")`), 10000);
+await sleep(500);
+const message = () => app.evaluate(`document.querySelector(".key-message")?.textContent ?? ""`);
+const loops = (await state()).loop;
+await key("l", "KeyL", 76);
+check("L says where the loop went", await waitFor(async () => (await message()) === (loops ? "LLoop off" : "LLoop on")), await message());
+await shot(app, "keys-message");
+check("…and the message goes by itself", await waitFor(async () => (await message()) === "", 4000));
+await key("l", "KeyL", 76);
+await app.send({ type: "track.add", kind: "audio" });
+await sleep(300);
+await key("z", "KeyZ", 90, 2);
+check("Undo names the step", await waitFor(async () => (await message()).startsWith("Ctrl+ZUndid: ")), await message());
+await key("s", "KeyS", 83);
+await sleep(400);
+check("a key Label answers itself gets no second message", (await message()) === "" && (await app.evaluate(`!!document.querySelector(".notice:not(.sound-off)")`)));
+await key("z", "KeyZ", 90, 1 | 2);
+await waitFor(() => app.evaluate(`!!document.querySelector("#history-tab-keys")`));
+await app.evaluate(`document.querySelector("#history-tab-keys").click(); true`);
+await sleep(200);
+const pressed = JSON.parse(await app.evaluate(`JSON.stringify([...document.querySelectorAll(".history-key")].map((r) => [r.querySelector("kbd").textContent, r.querySelector(".history-name").textContent]))`));
+check("Keys pressed lists them, the newest first", pressed.some(([k, x]) => k === "S" && x.startsWith("Place the playhead")) && pressed.findIndex(([k]) => k === "S") < pressed.findIndex(([k]) => k === "L"), JSON.stringify(pressed));
+await shot(app, "keys-pressed-list");
+await key("Escape", "Escape", 27);
+await app.send({ type: "keys.set", messages: false });
+check("the switch is saved, and leaves the keys alone", await app.send({ type: "keys.get" }).then((r) => r.messages === false && JSON.stringify(r.bindings) === "{}"));
+await app.call("Page.reload");
+await waitFor(() => app.evaluate(`!!document.querySelector(".key-message-place")`), 10000);
+await sleep(500);
+await key("l", "KeyL", 76);
+await sleep(300);
+check("switched off, no message appears", (await message()) === "");
+await key("l", "KeyL", 76);
+
+await app.send({ type: "keys.set", bindings: user.bindings ?? {}, messages: user.messages !== false });
 await clickText(".dialog-actions button", "Done");
 await app.send({ type: "project.new", discardChanges: true });
 await sleep(300);

@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
 import type { UndoHistory } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { stepText } from "../i18n/engineText";
 import { t } from "../i18n/i18n";
 import { historyRows } from "./history";
+import { KeyList } from "./KeyList";
 import "./history.css";
 
 /**
@@ -13,6 +14,7 @@ import "./history.css";
  * Undone steps stay listed, dimmed, until a new edit replaces them, as Ctrl+Y would.
  */
 export function HistoryDialog({ history, onClose, onError }: { history: UndoHistory; onClose: () => void; onError: (message: string) => void }) {
+  const [tab, setTab] = useState<"changes" | "keys">("changes");
   const rows = historyRows(history);
   const currentRef = useRef<HTMLButtonElement>(null);
 
@@ -20,7 +22,7 @@ export function HistoryDialog({ history, onClose, onError }: { history: UndoHist
   const current = rows.findIndex((r) => r.state === "current");
   useEffect(() => {
     currentRef.current?.scrollIntoView({ block: "nearest" });
-  }, [current, rows.length]);
+  }, [current, rows.length, tab]);
 
   const jump = async (row: { steps: number; to: number }) => {
     if (row.steps === 0) return;
@@ -30,6 +32,22 @@ export function HistoryDialog({ history, onClose, onError }: { history: UndoHist
 
   return (
     <Dialog title={t("Undo History")} className="history-dialog" actions={[{ label: t("Close"), kind: "primary", onClick: onClose }]} onCancel={onClose}>
+      <div className="history-tabs" role="tablist" aria-label={t("Undo History")}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          const next = tab === "changes" ? "keys" : "changes";
+          setTab(next);
+          document.getElementById(`history-tab-${next}`)?.focus();
+        }}>
+        {(["changes", "keys"] as const).map((id) => (
+          <button key={id} type="button" role="tab" id={`history-tab-${id}`} aria-selected={tab === id} aria-controls="history-panel" tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>
+            {id === "changes" ? t("Changes") : t("Keys pressed")}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="history-panel" aria-labelledby={`history-tab-${tab}`}>
+      {tab === "keys" ? <KeyList /> : <>
       <ol className="history-list" aria-label={t("Undo history")}>
         {rows.map((row, i) => (
           <li key={i}>
@@ -53,6 +71,8 @@ export function HistoryDialog({ history, onClose, onError }: { history: UndoHist
         ))}
       </ol>
       <p className="history-hint">{t("Click a step to go back to just after it. Steps after it stay here, dimmed, until you make a new edit.")}</p>
+      </>}
+      </div>
     </Dialog>
   );
 }

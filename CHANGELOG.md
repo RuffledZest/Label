@@ -14,6 +14,9 @@
 - **Look ahead while the song plays**: scroll away and the timeline stays there. The Follow button, or F,
   goes back to the playhead.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
+- **What a key just did**: a short message at the bottom right names it ("Pitch pen", "Loop on", "Undid: Move
+  Clip"). Edit → Undo History… → Keys pressed lists every shortcut key since Label started, to find one pressed
+  by mistake. Settings → Shortcuts switches the messages off.
 - **Headphones that come and go**: when the output chosen in Settings is unplugged, Label says what it plays
   through instead, and goes back to it when it is there again.
 - **A disk almost full**: recording says how many minutes there is room for, and why it stopped if the disk

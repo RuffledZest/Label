@@ -5,6 +5,7 @@ import type { AudioOptions, Command } from "../bridge/protocol";
 import { Dialog } from "../components/Dialog";
 import { EditingSettings } from "./EditingSettings";
 import { MidiSettings } from "./MidiSettings";
+import { KeyMessagesSetting } from "../keys/KeyMessage";
 import { ShortcutEditor } from "../keys/ShortcutEditor";
 import type { KeyOverrides } from "../keys/keymap";
 import { LanguageSettings } from "./LanguageSettings";
@@ -106,6 +107,7 @@ export function AudioSettings({ onClose, initialTab = "audio", keys, onKeysChang
 
           {tab === "shortcuts" ? (
             <div className="settings-panel" role="tabpanel" id="settings-panel-shortcuts" aria-labelledby="settings-tab-shortcuts">
+              <KeyMessagesSetting onError={setError} />
               <ShortcutEditor overrides={keys} onChange={onKeysChange} />
             </div>
           ) : tab === "language" ? (

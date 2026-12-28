@@ -42,7 +42,7 @@ export type Command =
   /** Keyboard shortcuts: the user's changes to the default keys (keys/keymap.ts), kept in Label's
       settings; { commandId: ["Ctrl+K", ...] }. keys.set replaces them all. */
   | { type: "keys.get" }
-  | { type: "keys.set"; bindings: Record<string, string[]> }
+  | { type: "keys.set"; bindings?: Record<string, string[]>; /** Whether a short message says what a key did. */ messages?: boolean }
   /** Saves the song as it is now, audio included, as the user's template `name`. A name in use
       fails with code "exists" unless overwrite is set. The song itself is unchanged. */
   | { type: "template.save"; name: string; overwrite?: boolean }
@@ -1249,7 +1249,7 @@ export type PluginLoad = { id: Id; name: string; trackId: Id | null; track: stri
 export type Replies = {
   "template.list": { templates: SongTemplate[] };
   "trackTemplate.list": { templates: string[] };
-  "keys.get": { bindings: Record<string, string[]> };
+  "keys.get": { bindings: Record<string, string[]>; messages: boolean };
   "template.save": { id: string };
   "voice.terms": VoiceTerms;
   "voice.picture": { picture: string | null };
