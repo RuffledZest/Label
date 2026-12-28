@@ -43,7 +43,8 @@ convert them to WAV or MP3 first.
 maker. Plugins without a maker are under **Other**.
 
 Label's own instruments start with the few that every menu has, then its library by group: keys,
-basses, leads, pads, plucks and mallets, strings and winds, and bells. With one chosen, **New Track**
+basses, leads, pads, plucks and mallets, strings and winds, bells, drum kits and
+[Japanese instruments](synth.md#japanese-instruments). With one chosen, **New Track**
 adds a track that plays it. **Use on (track)** gives its sound to the current instrument track
 instead: the clips, effects and mix stay, and Undo brings the old sound back. **Change Sound…** in a
 track's menu opens this list.

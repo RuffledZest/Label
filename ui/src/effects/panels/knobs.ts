@@ -77,6 +77,9 @@ export const KNOBS: Record<string, KnobSpec[]> = {
   pitchShifter: [knob("semitones up", "Pitch", semitones, 0)],
   // The instruments' (the drum pads' whole kit, the sampler), under what else their panels have.
   labelDrums: [knob("level", "Level", quietDb, 0), knob("tune", "Tune", semitones, 0)],
+  // The Japanese ones: strings (koto, shamisen, biwa) and flutes (shakuhachi, shinobue).
+  labelPlucked: [knob("level", "Level", quietDb, 0), knob("buzz", "Buzz", share, 0.5), knob("ring", "Ring", share, 0.5), knob("room", "Room", share, 0.35)],
+  labelFlute: [knob("level", "Level", quietDb, 0), knob("breath", "Breath", share, 0.5), knob("vibrato", "Vibrato", share, 0.5), knob("room", "Room", share, 0.45)],
   labelSampler: [
     knob("level", "Level", quietDb, 0),
     knob("tune", "Tune", semitones, 0),

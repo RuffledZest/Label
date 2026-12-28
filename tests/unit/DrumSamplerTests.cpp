@@ -286,7 +286,7 @@ TEST_CASE ("drum player: kits changed from another thread while it plays")
 TEST_CASE ("drum sounds: every sound is there, at a sensible level, starts at once and ends in silence")
 {
     CHECK (drums::sounds().size() == 16);
-    CHECK (drums::kits().size() == 4);
+    CHECK (drums::kits().size() == 5);
     CHECK (drums::makeSound ("nothing") == nullptr);
     CHECK (drums::makeSound ("boom/nothing") == nullptr);
     CHECK (drums::makeSound ("lofi/nothing") == nullptr);

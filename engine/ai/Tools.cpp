@@ -60,7 +60,8 @@ namespace
     {
         return oneOf (description, { "keys", "bass", "lead", "pad", "drums", "electric-piano", "organ", "clav", "sub-bass", "acid-bass", "wide-bass",
                                      "square-lead", "soft-lead", "supersaw", "warm-pad", "glass-pad", "air-pad", "pluck", "harp", "marimba",
-                                     "strings", "brass", "flute", "bell", "music-box", "kit-boom", "kit-dance", "kit-lofi" });
+                                     "strings", "brass", "flute", "bell", "music-box", "kit-boom", "kit-dance", "kit-lofi",
+                                     "koto", "shamisen", "biwa", "shakuhachi", "shinobue", "kit-taiko" });
     }
 
     juce::var noteSchema()

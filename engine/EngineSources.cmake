@@ -94,10 +94,13 @@ set(LABEL_ENGINE_SOURCES
     dsp/DrumSounds.cpp
     dsp/Dynamics.cpp
     dsp/Filter.cpp
+    dsp/Flutes.cpp
+    dsp/JapaneseInstruments.cpp
     dsp/Limiter.cpp
     dsp/Modulation.cpp
     dsp/Loudness.cpp
     dsp/OutputGuard.cpp
+    dsp/PluckedStrings.cpp
     dsp/SamplePlayer.cpp
     dsp/Sampler.cpp
     isolation/IsolatedPlugin.cpp
