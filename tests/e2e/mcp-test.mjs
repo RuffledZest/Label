@@ -3,11 +3,13 @@
 // Label's tools even when agents aren't allowed; its calls are refused (with how to allow them)
 // until the user turns agents on; then they change the song, as one undo step named for the
 // agent, pauses between calls included, split where the user edits in between; deleting the user's own track is refused; turning agents off closes the door again.
+// An agent that is killed doesn't keep the next one out, and agents choose among the user's voices.
 // The user's own "agents" setting is put back at the end.
 // Usage: node mcp-test.mjs   (app running with the DevTools port; run-all.mjs does it)
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { connect, sleep } from "./cdp.mjs";
 import { defaultApp, windows } from "./platform.mjs";
 
@@ -47,7 +49,8 @@ function startHelper() {
   });
   const notify = (method, params) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n");
   const call = async (name, args = {}) => (await request("tools/call", { name, arguments: args })).result;
-  return { request, notify, call, close: () => { child.stdin.end(); return new Promise((r) => child.on("exit", r)); } };
+  return { request, notify, call, kill: () => { child.kill("SIGKILL"); return new Promise((r) => child.on("exit", r)); },
+    close: () => { child.stdin.end(); return new Promise((r) => child.on("exit", r)); } };
 }
 const textOf = (result) => result?.content?.[0]?.text ?? "";
 
@@ -55,7 +58,7 @@ try {
   await app.send({ type: "project.new", discardChanges: true });
   await app.send({ type: "ai.setAgents", on: false });
 
-  const mcp = startHelper();
+  let mcp = startHelper();
   const init = await mcp.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test-agent", version: "1" } });
   check("the helper answers MCP's initialize", init.result?.serverInfo?.name === "label" && init.result?.capabilities?.tools && init.result?.protocolVersion === "2025-06-18",
     JSON.stringify(init.result?.serverInfo));
@@ -129,11 +132,43 @@ try {
   s = await state();
   check("and the next one the agent's calls before it", Math.abs(s.bpm - 120) < 1e-6, `${s.bpm} BPM`);
 
+  // An agent that is killed in the middle of a turn doesn't keep the next one out.
+  const doomed = startHelper();
+  await mcp.close();
+  await doomed.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "doomed-agent", version: "1" } });
+  const d1 = await doomed.call("set_tempo", { bpm: 105 });
+  await doomed.kill();
+  mcp = startHelper();
+  await mcp.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test-agent", version: "1" } });
+  const next = await mcp.call("set_tempo", { bpm: 106 });
+  check("an agent gets in at once after one that was killed", !d1?.isError && next && !next.isError, `${textOf(d1)} | ${textOf(next)}`);
+  await app.send({ type: "edit.undo" });
+  check("and what each did is its own step", Math.abs((await state()).bpm - 105) < 1e-6, `${(await state()).bpm} BPM`);
+
+  // Voices: only by name, only the user's.
+  const sung = JSON.parse(textOf(await mcp.call("add_track", { kind: "vocal", name: "Agent Vocal" })) || "{}").track_id;
+  const nobody = await mcp.call("set_voice", { track_id: sung, voice: "No Such Voice" });
+  check("a voice the user doesn't have is refused", nobody?.isError, textOf(nobody));
+  // The test voice under a name of its own: the other suites' copies share theirs.
+  const work = path.join(path.dirname(fileURLToPath(import.meta.url)), ".work");
+  const folder = path.join(work, "mcp", "Agent Voice");
+  fs.cpSync(path.join(work, "voice", "Label Test Voice"), folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "character.txt"), "name=Agent Voice\n");
+  const other = await app.send({ type: "track.add", kind: "vocal" });
+  await app.send({ type: "vocal.setVoice", trackId: other.id, path: folder });
+  const listedVoices = textOf(await mcp.call("list_voices"));
+  const testVoice = JSON.parse(listedVoices || "{}").voices?.find((v) => v.name === "Agent Voice");
+  check("the user's voices are listed by name, without their folders", !!testVoice && !/[\\/]/.test(listedVoices), listedVoices.slice(0, 200));
+  const chose = await mcp.call("set_voice", { track_id: sung, voice: testVoice?.name, kind: testVoice?.kind });
+  const singer = (await state()).tracks.find((t) => t.id === sung);
+  check("an agent chooses a track's voice", !chose?.isError && singer?.vocal?.voice?.name === "Agent Voice", `${textOf(chose)} ${singer?.vocal?.voice?.name}`);
+  const atEnd = (await state()).bpm;
+
   // The user turns agents off: the door closes.
   await app.send({ type: "ai.setAgents", on: false });
   await sleep(300);
   const again = await mcp.call("set_tempo", { bpm: 99 });
-  check("turning agents off closes the door again", again?.isError && Math.abs((await state()).bpm - 120) < 1e-6, textOf(again));
+  check("turning agents off closes the door again", again?.isError && Math.abs((await state()).bpm - atEnd) < 1e-6, textOf(again));
 
   await mcp.close();
   check("the helper ends when its agent closes it", true);

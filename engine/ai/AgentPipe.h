@@ -106,6 +106,13 @@ private:
 
         if (type == "agents.hello")
         {
+            // An agent says hello before each turn it begins, so a turn still open is another's, which
+            // was killed before it could end it. Nothing else tells Label: on Windows, JUCE's pipe waits
+            // for the next agent by itself when one goes, without calling connectionLost.
+            // (Session keeps the chat panel's own turn: ai.endTurn is refused while it works.)
+            if (handle != nullptr)
+                handle ("ai.endTurn", juce::var (new juce::DynamicObject()), [] (juce::var) {});
+
             agentName = command["name"].toString();
             auto* o = new juce::DynamicObject();
             o->setProperty ("ok", true);

@@ -107,7 +107,7 @@ namespace
               arguments ({ { "numerator", integer ("Beats per bar, 1-32.") }, { "denominator", integer ("The beat's note value: 2, 4, 8 or 16.") } },
                          { "numerator", "denominator" }) },
             { "add_track",
-              "Adds a track. An instrument track plays MIDI clips with a built-in sound; a vocal track sings MIDI clips with lyrics in the voice the user last chose; a bus takes sends from other tracks. Returns its id.",
+              "Adds a track. An instrument track plays MIDI clips with a built-in sound; a vocal track sings MIDI clips with lyrics in the voice the user last chose (set_voice changes it); a bus takes sends from other tracks. Returns its id.",
               arguments ({ { "kind", oneOf ("What the track is.", { "instrument", "vocal", "bus" }) },
                            { "preset", sound ("Instrument tracks: the sound. drums and the kit- ones are drum kits, one drum per note.") },
                            { "name", text ("A name for the track.") } },
@@ -147,6 +147,12 @@ namespace
               "Sings a lyric line on a vocal clip: one syllable per note in time order (Japanese is split into kana, English into words). With create_notes, missing notes are added after the last one.",
               arguments ({ { "clip_id", text (clipId) }, { "text", text ("The lyric line.") }, { "create_notes", flag ("Add notes for syllables beyond the last note.") } },
                          { "clip_id", "text" }) },
+            { "list_voices", "Lists the voices the user has added to Label, by name, for set_voice. kind is utau (recordings) or diffsinger (neural).",
+              arguments ({}, {}) },
+            { "set_voice", "Chooses the voice a vocal track sings with, from list_voices. Only voices the user has added: Label's users bring their own.",
+              arguments ({ { "track_id", text (trackId) }, { "voice", text ("The voice's name, from list_voices.") },
+                           { "kind", oneOf ("Optional: which, when a UTAU and a DiffSinger voice have the same name.", { "utau", "diffsinger" }) } },
+                         { "track_id", "voice" }) },
             { "set_language", "Sets the language a vocal track sings in.",
               arguments ({ { "track_id", text (trackId) }, { "language", oneOf ("Japanese or English.", { "ja", "en" }) } }, { "track_id", "language" }) },
             { "move_clip", "Moves a clip to another time, and optionally to another track. With ripple on (get_song's ripple), the clips after it on its track move by as much: re-read get_song before the next move.",
@@ -971,6 +977,47 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         const auto reply = call (object ({ { "type", "clip.setLyrics" }, { "id", clip["id"] }, { "text", needText (args, "text") },
                                            { "from", 0 }, { "create", args["create_notes"].isBool() && (bool) args["create_notes"] } }));
         return ok ({ { "assigned", reply["assigned"] }, { "unused", reply["unused"] }, { "created", reply["created"] } });
+    }
+
+    if (tool == "list_voices")
+    {
+        // Names only: where a voice is on the user's disk is not the agent's business.
+        juce::Array<juce::var> voices;
+        const auto known = call (object ({ { "type", "vocal.voices" } }))["voices"];
+        for (int i = 0; i < known.size(); ++i)
+            voices.add (object ({ { "name", known[i]["name"] }, { "kind", known[i]["kind"] } }));
+        return ok ({ { "voices", voices } });
+    }
+
+    if (tool == "set_voice")
+    {
+        const auto track = findTrack (state(), needText (args, "track_id"));
+        if (track["kind"].toString() != "vocal")
+            fail ("\"" + track["name"].toString() + "\" isn't a vocal track: only those sing.");
+
+        const auto name = needText (args, "voice").trim();
+        const auto kind = args["kind"].toString();
+        const auto known = call (object ({ { "type", "vocal.voices" } }))["voices"];
+        juce::Array<juce::var> found;
+        juce::StringArray names;
+
+        for (int i = 0; i < known.size(); ++i)
+        {
+            names.add (known[i]["name"].toString());
+            if (known[i]["name"].toString().trim().equalsIgnoreCase (name) && (kind.isEmpty() || known[i]["kind"].toString() == kind))
+                found.add (known[i]);
+        }
+
+        if (names.isEmpty())
+            fail ("The user has added no voices yet. Ask them to choose one on the vocal track (Choose voice...).");
+        if (found.isEmpty())
+            fail ("There's no voice called \"" + name + "\"" + (kind.isNotEmpty() ? " of kind " + kind : juce::String())
+                  + ". The user's voices: " + names.joinIntoString (", ") + ".");
+        if (found.size() > 1)
+            fail ("The user has " + juce::String (found.size()) + " voices called \"" + name + "\". Say which with kind, or ask the user to choose it in Label.");
+
+        call (object ({ { "type", "vocal.setVoice" }, { "trackId", track["id"] }, { "path", found[0]["path"] } }));
+        return ok ({ { "voice", found[0]["name"] }, { "kind", found[0]["kind"] } });
     }
 
     if (tool == "set_language")

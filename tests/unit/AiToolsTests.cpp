@@ -36,6 +36,7 @@ namespace
                                         { "pitch": 71, "start": 1, "length": 1, "velocity": 100, "lyric": "く" } ] } ] } ] })");
 
         std::vector<juce::var> sent;   // every command but project.state
+        juce::String voices = "[]";    // what "vocal.voices" lists
         juce::String refuse;           // a command type that fails, as Session would
         int nextId = 10;
 
@@ -46,6 +47,9 @@ namespace
                 return json (("{ \"ok\": true, \"state\": " + juce::JSON::toString (song, true) + " }").toRawUTF8());
 
             sent.push_back (command);
+
+            if (type == "vocal.voices")
+                return json (("{ \"ok\": true, \"voices\": " + voices + " }").toRawUTF8());
 
             if (type == refuse)
                 return json (R"({ "ok": false, "error": "That track no longer exists." })");
@@ -225,6 +229,42 @@ TEST_CASE ("AI tools: bad arguments are refused with a reason, and nothing is se
     const auto refused = runner.run ("set_mute", json (R"({ "track_id": "t1", "on": true })"));
     CHECK_FALSE ((bool) refused["ok"]);
     CHECK (refused["error"].toString() == "That track no longer exists.");
+}
+
+TEST_CASE ("AI tools: list_voices names the user's voices, and set_voice chooses only from them")
+{
+    FakeSession session;
+    ai::ToolRunner runner (session);
+
+    const auto none = runner.run ("set_voice", json (R"({ "track_id": "t2", "voice": "Teto" })"));
+    CHECK_FALSE ((bool) none["ok"]);
+    CHECK (none["error"].toString().contains ("no voices yet"));
+
+    session.voices = R"([ { "path": "C:/Voices/Teto", "name": "Teto", "kind": "utau" },
+                          { "path": "C:/Voices/Teto DS", "name": "Teto", "kind": "diffsinger" },
+                          { "path": "C:/Voices/Rei", "name": "Adachi Rei", "kind": "diffsinger" } ])";
+
+    const auto listed = runner.run ("list_voices", json ("{}"));
+    REQUIRE (listed["voices"].size() == 3);
+    CHECK (listed["voices"][2]["name"].toString() == "Adachi Rei");
+    CHECK_FALSE (juce::JSON::toString (listed).contains ("C:/")); // no folders of the user's
+
+    CHECK ((bool) runner.run ("set_voice", json (R"({ "track_id": "t2", "voice": "adachi rei" })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "vocal.setVoice");
+    CHECK (session.last()["trackId"].toString() == "t2");
+    CHECK (session.last()["path"].toString() == "C:/Voices/Rei");
+
+    CHECK ((bool) runner.run ("set_voice", json (R"({ "track_id": "t2", "voice": "Teto", "kind": "diffsinger" })"))["ok"]);
+    CHECK (session.last()["path"].toString() == "C:/Voices/Teto DS");
+
+    for (const auto* bad : { R"({ "track_id": "t2", "voice": "Teto" })",        // two of that name
+                             R"({ "track_id": "t2", "voice": "C:/Voices/Rei" })", // a folder isn't a name
+                             R"({ "track_id": "t1", "voice": "Adachi Rei" })" })  // a piano doesn't sing
+    {
+        CAPTURE (bad);
+        CHECK_FALSE ((bool) runner.run ("set_voice", json (bad))["ok"]);
+        CHECK (session.last()["path"].toString() != "C:/Voices/Rei");
+    }
 }
 
 TEST_CASE ("AI tools: deleting the user's own track or clip needs their OK; the AI's own work doesn't")
