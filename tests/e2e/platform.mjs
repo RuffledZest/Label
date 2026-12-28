@@ -37,6 +37,8 @@ export const unitTestsFor = (app) => {
 export const dataFolder = windows
   ? path.join(process.env.LOCALAPPDATA, product)
   : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), product);
+/** Where Label's settings files are: beside its data, except on Windows (roaming app data). */
+export const settingsFolder = windows ? path.join(process.env.APPDATA, product) : dataFolder;
 export const recoveryFolder = path.join(dataFolder, "Recovery");
 export const untitledFolder = path.join(dataFolder, "Untitled");
 

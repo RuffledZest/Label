@@ -3,7 +3,7 @@
 //   node tests/e2e/run-all.mjs [path/to/the/app]   (Windows, or Linux with an X display: see platform.mjs)
 //
 // They close any running Label and clear its recovery file, so don't run them
-// while you have unsaved work open. Generated audio and saved songs go in tests/e2e/.work.
+// while you have unsaved work open. Your settings are put back afterwards (keepSettings.mjs). Generated audio and saved songs go in tests/e2e/.work.
 //
 // --state <folder>: a run that can stop and pick up again (tools/wsl/linux-e2e.ps1 uses it to
 // pause when the PC runs low on memory). Each finished suite's output is kept in the folder; a
@@ -14,7 +14,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, debugEnv, port, refreshCheckFile, useHook, hookPort } from "./cdp.mjs";
-import { defaultApp, isRunning, kill as killApp, recoveryFolder, unitTestsFor } from "./platform.mjs";
+import { keepSettings } from "./keepSettings.mjs";
+import { defaultApp, isRunning, kill as killApp, recoveryFolder, settingsFolder, unitTestsFor } from "./platform.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..", "..");
@@ -53,6 +54,15 @@ try {
   console.error(`Port ${port} is in use by another program. Close it or set LABEL_CDP_PORT to a free port.`);
   process.exit(2);
 } catch {}
+
+// The user's settings, put back when the run ends: finished, paused, failed or stopped with Ctrl+C.
+// Label goes first, so it can't write its own over them.
+const putSettingsBack = keepSettings(settingsFolder);
+process.on("exit", () => {
+  if (isRunning()) kill();
+  putSettingsBack();
+});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(130));
 
 // Suites that share one running app, then suites that launch and kill the app themselves.
 // One to a line, so branches that each add a suite merge.
