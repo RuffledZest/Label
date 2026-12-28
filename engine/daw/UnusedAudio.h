@@ -25,4 +25,8 @@ Found find (const juce::File& bundle, const juce::var& project);
 
 /** The song's audio that `project` plays, for sending it along (SongPackage). */
 bool isUsed (const std::set<juce::String>& names, const juce::File&);
+
+/** How many files in the song's audio/ folder are recordings (named "Vocal Take 2", as Label names them)
+    that `project` plays. */
+int countRecordings (const juce::File& bundle, const juce::var& project);
 }

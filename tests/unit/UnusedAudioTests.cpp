@@ -53,3 +53,32 @@ TEST_CASE ("unused audio: what the song, its saved file and its earlier versions
     CHECK_FALSE (sent.contains ("audio/gone.wav"));
     CHECK_FALSE (sent.contains ("audio/saved.wav"));
 }
+
+TEST_CASE ("a file whose name has an apostrophe or an ampersand isn't taken for unused")
+{
+    TempFolder temp;
+    const auto song = temp.dir.getChildFile ("Song.label");
+    REQUIRE (song.getChildFile ("audio").createDirectory());
+    for (const auto* name : { "Bob's Vox Take 1.wav", "Rock & Roll's.wav", "It's gone.wav" })
+        REQUIRE (song.getChildFile ("audio").getChildFile (name).replaceWithText ("x"));
+
+    const auto project = juce::JSON::parse (R"({ "tracks": [ { "source": "audio/Bob's Vox Take 1.wav" } ],
+                                                "state": "<SOUND file='C:/Song.label/audio/Rock &amp; Roll&apos;s.wav'/>" })");
+    CHECK (namesOf (unusedaudio::find (song, project).unused) == juce::StringArray { "It's gone.wav" });
+    CHECK (unusedaudio::countRecordings (song, project) == 1);
+}
+
+TEST_CASE ("the recordings a song plays are counted, by the names Label gives them")
+{
+    TempFolder temp;
+    const auto song = temp.dir.getChildFile ("Song.label");
+    REQUIRE (song.getChildFile ("audio").createDirectory());
+    for (const auto* name : { "Vocal Take 1.wav", "Vocal Take 2.wav", "Take 5.wav", "2 Drums.wav", "Vocal Take 3.wav" })
+        REQUIRE (song.getChildFile ("audio").getChildFile (name).replaceWithText ("x"));
+
+    // Take 3 was deleted from the song; the other two files were brought in.
+    const auto project = juce::JSON::parse (R"({ "tracks": [ { "source": "audio/Vocal Take 1.wav", "takes": [ { "source": "audio/Vocal Take 2.wav" } ] },
+                                                             { "source": "audio/Take 5.wav" }, { "source": "audio/2 Drums.wav" } ] })");
+    CHECK (unusedaudio::countRecordings (song, project) == 2);
+    CHECK (unusedaudio::countRecordings (temp.dir.getChildFile ("None.label"), project) == 0);
+}

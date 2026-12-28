@@ -1699,6 +1699,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "project.recent")     return reply (ok ({ { "songs", recentsongs::list (daw.getSettings()) } }));
     if (type == "project.recover")    return reply (recover ((bool) c["restore"]));
 
+    if (type == "project.recordings")
+        return reply (ok ({ { "count", unusedaudio::countRecordings (project->getBundle(), project->toJson()) + (int) recordingTakes.size() } }));
+
     // Audio nothing in the song plays any more (daw/UnusedAudio): what there is, and to the bin with it.
     if (type == "project.unusedAudio" || type == "project.removeUnusedAudio")
     {

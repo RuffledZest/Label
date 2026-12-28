@@ -27,10 +27,19 @@ namespace
                 if (const auto inner = juce::JSON::parse (text); inner.isObject() || inner.isArray())
                     return collect (inner, names);
 
-            // A path, or a longer text with paths in it (a plugin's XML).
-            for (const auto& part : juce::StringArray::fromTokens (text, "/\\\"'<>|\r\n", {}))
-                if (part.containsChar ('.'))
-                    names.insert (part.trim().toLowerCase());
+            // A path, or a longer text with paths in it (a plugin's XML, its letters escaped). An apostrophe
+            // may end a path there, or be in a file's name ("Bob's Vox Take 1.wav"), and an escaped quote
+            // may be either too: every reading counts.
+            const auto unescaped = [] (const juce::String& t)
+            {
+                return t.replace ("&apos;", "'").replace ("&quot;", "\"").replace ("&lt;", "<").replace ("&gt;", ">").replace ("&amp;", "&");
+            };
+
+            for (const auto& reading : { text, unescaped (text) })
+                for (const auto* ends : { "/\\\"<>|\r\n", "/\\\"'<>|\r\n" })
+                    for (const auto& part : juce::StringArray::fromTokens (reading, ends, {}))
+                        if (part.containsChar ('.'))
+                            names.insert (unescaped (part).trim().toLowerCase());
         }
     }
 }
@@ -45,6 +54,20 @@ std::set<juce::String> namesIn (const juce::var& project)
 bool isUsed (const std::set<juce::String>& names, const juce::File& file)
 {
     return names.count (file.getFileName().toLowerCase()) > 0;
+}
+
+int countRecordings (const juce::File& bundle, const juce::var& project)
+{
+    const auto names = namesIn (project);
+    int count = 0;
+    for (const auto& file : bundle.getChildFile ("audio").findChildFiles (juce::File::findFiles, false))
+    {
+        const auto name = file.getFileNameWithoutExtension();
+        const auto at = name.lastIndexOf (" Take ");
+        if (at >= 0 && juce::CharacterFunctions::isDigit (name[at + 6]) && isUsed (names, file))
+            ++count;
+    }
+    return count;
 }
 
 Found find (const juce::File& bundle, const juce::var& project)
