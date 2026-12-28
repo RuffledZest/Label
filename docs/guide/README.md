@@ -26,6 +26,11 @@ Can't find something? Press **Ctrl+Shift+P** (**Help → Find a Command…**) an
 command, an effect or instrument to add, or a marker to go to. Sections of this guide about it are listed
 below the commands.
 
+Not sure what a panel is for? Press the **?** on its bar. The mixer, effects, browser, piano roll, step
+grid, Vocal Editor, Takes editor and audio load window each have one. A small card says what the panel
+does and what to try first, and **More in the guide** opens the part of this guide about it. **Esc**, or
+a click anywhere else, closes the card; the song keeps playing.
+
 Something not working? **Help → Report a Problem…** asks what happened, adds your version, computer and
 audio device, and shows you all of it before it opens the page to send it from. **Copy and Open Discord**
 copies it for a message on Label's Discord server instead (no GitHub account needed). **Help → Join the
