@@ -56,6 +56,8 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
       return `Wrote ${notes} note${notes === 1 ? "" : "s"}`;
     }
     case "set_lyrics": return `Set the lyrics ${quoted(args.text)}`;
+    case "list_voices": return "Looked at your voices";
+    case "set_voice": return `Chose the voice ${quoted(args.voice)}`;
     case "set_language": return `Made a vocal sing in ${str(args.language) === "en" ? "English" : "Japanese"}`;
     case "move_clip": return num(args.start_beat) !== null ? `Moved a clip to ${barOf(num(args.start_beat)!, beatsPerBar)}` : "Moved a clip";
     case "delete_clip": return "Deleted a clip";
@@ -96,4 +98,4 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
 }
 
 /** Reading tools don't change the song: the activity list leaves them out. */
-export const readsOnly = (name: string) => name === "get_song" || name === "get_notes" || name === "get_effect";
+export const readsOnly = (name: string) => name === "get_song" || name === "get_notes" || name === "get_effect" || name === "list_voices";

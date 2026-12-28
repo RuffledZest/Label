@@ -26,6 +26,9 @@
 #if JUCE_WINDOWS
  #include <fcntl.h>
  #include <io.h>
+ #include <process.h>
+#else
+ #include <unistd.h>
 #endif
 
 namespace
@@ -38,6 +41,16 @@ namespace
         for (const auto& [name, value] : fields)
             o->setProperty (name, value);
         return var (o);
+    }
+
+    /** This helper's process id: how Label tells whose turn is open (AgentPipe). */
+    int currentPid()
+    {
+       #if JUCE_WINDOWS
+        return _getpid();
+       #else
+        return (int) getpid();
+       #endif
     }
 
     std::mutex outLock;
@@ -237,7 +250,7 @@ namespace
 
             const auto begin = [this]() -> juce::String
             {
-                label.send (object ({ { "type", "agents.hello" }, { "name", agent } }), 5000);
+                label.send (object ({ { "type", "agents.hello" }, { "name", agent }, { "pid", currentPid() } }), 5000);
                 const auto begun = label.send (object ({ { "type", "ai.beginTurn" }, { "turn", agent.isNotEmpty() ? agent : juce::String ("an agent") } }), 5000);
                 if (! (bool) begun["ok"])
                     return begun.isVoid() ? notOpen : "Label is busy (" + begun["error"].toString() + "). Try again in a moment.";

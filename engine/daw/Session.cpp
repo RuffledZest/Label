@@ -3357,7 +3357,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "folder", daw.getSettings().getValue ("vocodersFolder") } }));
 
     if (type == "vocal.voices")
-        return reply (ok ({ { "voices", listVoices() } }));
+    {
+        auto voices = listVoices();
+        // Only those whose folder is still there (the page shows the others too, to find them again).
+        if ((bool) c["usable"])
+            voices.getArray()->removeIf ([] (const juce::var& v) { return ! juce::File (v["path"].toString()).isDirectory(); });
+        return reply (ok ({ { "voices", voices } }));
+    }
 
     if (type == "vocal.setVoice")
     {

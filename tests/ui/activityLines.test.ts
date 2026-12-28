@@ -47,6 +47,11 @@ test("notes and lyrics: one note in the singular, and the singing language", () 
   assert.equal(describeTool("set_language", { language: "ja" }), "Made a vocal sing in Japanese");
 });
 
+test("voices: looking at them, and choosing one", () => {
+  assert.equal(describeTool("list_voices", {}), "Looked at your voices");
+  assert.equal(describeTool("set_voice", { track_id: "2", voice: "Teto" }), "Chose the voice “Teto”");
+});
+
 test("controller lanes by name, any other CC by number", () => {
   assert.equal(describeTool("set_lane", { lane: "cc1" }), "Drew a clip's mod wheel lane");
   assert.equal(describeTool("set_lane", { lane: "cc11" }), "Drew a clip's expression lane");
