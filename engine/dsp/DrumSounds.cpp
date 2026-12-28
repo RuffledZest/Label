@@ -352,6 +352,67 @@ namespace
         return nullptr;
     }
 
+    // ---- The Taiko kit: Japanese drums, on the standard kit's notes -------------------------------
+
+    /** A drum with a skin on both ends: a round skin's own tones, dropping as the hit fades, and the stick. */
+    std::shared_ptr<const Sample> taikoDrum (double hz, double seconds, float peak, juce::uint32 seed, double stick = 0.7)
+    {
+        return make (seconds, peak, [=, tones = std::array<Tone, 6>(), noise = Noise (seed), skin = lowPass (1800.0)] (double t) mutable
+        {
+            constexpr std::array<double, 6> ratio { 1, 1.594, 2.136, 2.296, 2.65, 3.16 }, level { 1, 0.55, 0.35, 0.25, 0.2, 0.12 }, lasts { 1, 0.55, 0.4, 0.35, 0.3, 0.2 };
+            double sum = 0;
+            for (size_t i = 0; i < 6; ++i)
+                sum += level[i] * tones[i].next (hz * ratio[i] * (1.0 + 0.16 * fall (t, 0.035))) * fall (t, seconds * 0.22 * lasts[i]);
+            return std::tanh (1.5 * sum) + stick * 1.7 * skin (noise.next()) * fall (t, 0.012);
+        });
+    }
+
+    /** The shime-daiko: small, its skins roped tight, so it is high and dry. */
+    std::shared_ptr<const Sample> shime (double hz, double seconds, juce::uint32 seed)
+    {
+        return make (seconds, 0.7f, [=, low = Tone(), high = Tone(), noise = Noise (seed), hp = highPass (1500.0), top = bandPass (4200.0, 0.6)] (double t) mutable
+        {
+            const auto bend = 1.0 + 0.10 * fall (t, 0.012);
+            const auto n = noise.next();
+            return std::tanh (0.8 * low.next (hz * bend) * fall (t, seconds * 0.16) + 0.45 * high.next (hz * 1.594 * bend) * fall (t, seconds * 0.10)
+                              + 1.2 * (0.55 * hp (n) + 0.9 * top (n)) * (0.5 * fall (t, seconds * 0.12) + 0.5 * fall (t, 0.008)));
+        });
+    }
+
+    /** Wood on wood: the rim of a drum (ka), and the hyoshigi, two blocks clapped together. */
+    std::shared_ptr<const Sample> wood (std::array<double, 4> hz, double ring, float peak, juce::uint32 seed)
+    {
+        return make (ring * 9.0, peak, [=, tones = std::array<Tone, 4>(), noise = Noise (seed), hp = highPass (1200.0)] (double t) mutable
+        {
+            constexpr std::array<double, 4> level { 1, 0.8, 0.6, 0.3 };
+            double sum = 0;
+            for (size_t i = 0; i < 4; ++i)
+                sum += level[i] * tones[i].next (hz[i]) * fall (t, ring / (1.0 + 0.3 * (double) i));
+            return sum + 1.3 * hp (noise.next()) * fall (t, 0.006);
+        });
+    }
+
+    std::shared_ptr<const Sample> taiko (const juce::String& id)
+    {
+        if (id == "kick")        return taikoDrum (62.0, 2.2, 0.9f, 71);                              // o-daiko
+        if (id == "rim")         return wood ({ 880, 1430, 2350, 3700 }, 0.022, 0.6f, 72);            // its rim: "ka"
+        if (id == "snare")       return shime (345.0, 0.55, 73);
+        if (id == "clap")        return wood ({ 1950, 2780, 3900, 5600 }, 0.030, 0.6f, 74);           // hyoshigi
+        if (id == "snare-tight") return shime (430.0, 0.4, 75);
+        if (id == "tom-1")       return taikoDrum (78.0, 1.7, 0.85f, 76);                             // nagado-daiko, low to high
+        if (id == "tom-2")       return taikoDrum (98.0, 1.4, 0.8f, 77);
+        if (id == "tom-3")       return taikoDrum (118.0, 1.2, 0.8f, 78);
+        if (id == "tom-4")       return taikoDrum (140.0, 1.0, 0.8f, 79);
+        if (id == "tom-5")       return taikoDrum (165.0, 0.8, 0.8f, 80);
+        if (id == "tom-6")       return taikoDrum (200.0, 0.7, 0.8f, 81);
+        if (id == "hat-closed")  return hat (0.25, 0.045, 0.4f, 82);                                  // chappa, small cymbals: choked,
+        if (id == "hat-pedal")   return hat (0.18, 0.026, 0.3f, 83);                                  // pressed together,
+        if (id == "hat-open")    return hat (1.4, 0.36, 0.4f, 84);                                    // and ringing
+        if (id == "crash")       return metalCymbal (3.0, 0.8, 0.45, 0.8, 0.6f, 85);                  // dora, a gong
+        if (id == "ride")        return metalCymbal (0.9, 0.16, 0.9, 1.6, 0.45f, 87);                 // atarigane, a hand gong
+        return nullptr;
+    }
+
     // ---- The Lo-Fi kit: the standard one through an old sampler ----------------------------------
 
     std::shared_ptr<const Sample> calculate (const juce::String& id);
@@ -390,6 +451,7 @@ namespace
     {
         if (id.startsWith ("boom/"))  return boom (id.fromFirstOccurrenceOf ("/", false, false));
         if (id.startsWith ("dance/")) return dance (id.fromFirstOccurrenceOf ("/", false, false));
+        if (id.startsWith ("taiko/")) return taiko (id.fromFirstOccurrenceOf ("/", false, false));
         if (id.startsWith ("lofi/"))  return lofi (id.fromFirstOccurrenceOf ("/", false, false));
 
         if (id == "kick")       return kick();
@@ -437,7 +499,8 @@ const std::vector<Sound>& sounds()
 
 const std::vector<KitInfo>& kits()
 {
-    static const std::vector<KitInfo> list { { "", "Standard Kit" }, { "boom", "Boom Kit" }, { "dance", "Dance Kit" }, { "lofi", "Lo-Fi Kit" } };
+    static const std::vector<KitInfo> list { { "", "Standard Kit" }, { "boom", "Boom Kit" }, { "dance", "Dance Kit" }, { "lofi", "Lo-Fi Kit" },
+                                             { "taiko", "Taiko" } };
     return list;
 }
 

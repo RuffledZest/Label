@@ -7,6 +7,7 @@
 #include "dsp/ChannelInput.h"
 #include "dsp/Chords.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/JapaneseInstruments.h"
 #include "dsp/Sampler.h"
 
 namespace label::instruments
@@ -195,6 +196,8 @@ const std::vector<Preset>& presets()
         { "strings", "Strings", "Strings and winds" }, { "brass", "Synth Brass", "Strings and winds" }, { "flute", "Flute", "Strings and winds" },
         { "bell", "Bell", "Bells" }, { "music-box", "Music Box", "Bells" },
         { "kit-boom", "Boom Kit", "Drum kits" }, { "kit-dance", "Dance Kit", "Drum kits" }, { "kit-lofi", "Lo-Fi Kit", "Drum kits" },
+        { "koto", "Koto", "Japanese instruments" }, { "shamisen", "Shamisen", "Japanese instruments" }, { "biwa", "Biwa", "Japanese instruments" },
+        { "shakuhachi", "Shakuhachi", "Japanese instruments" }, { "shinobue", "Shinobue", "Japanese instruments" }, { "kit-taiko", "Taiko", "Japanese instruments" },
     };
     return list;
 }
@@ -212,6 +215,18 @@ te::Plugin::Ptr create (te::Edit& edit, const juce::String& presetId)
     }
     if (presetId == "sampler")
         return edit.getPluginCache().createNewPlugin (Sampler::xmlTypeName, {}); // silent until it has a file
+
+    // Modelled ones (dsp/JapaneseInstruments).
+    const auto plucked = presetId == "koto" || presetId == "shamisen" || presetId == "biwa";
+    if (plucked || presetId == "shakuhachi" || presetId == "shinobue")
+    {
+        auto made = edit.getPluginCache().createNewPlugin (plucked ? PluckedInstrument::xmlTypeName : FluteInstrument::xmlTypeName, {});
+        if (auto* instrument = dynamic_cast<ModelledInstrument*> (made.get()))
+            instrument->setInstrument (presetId, nullptr);
+        if (auto* strings = dynamic_cast<PluckedInstrument*> (made.get()); strings != nullptr && presetId == "koto")
+            strings->buzz->setParameter (0.0f, juce::sendNotificationSync); // a koto's bridges let the string ring clean
+        return made;
+    }
 
     auto plugin = edit.getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
 

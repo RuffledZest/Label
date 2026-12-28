@@ -47,3 +47,22 @@ chord in a clip, one after another in time with the song.
 - **Order**: up, down, up and down, as played, random, or the whole chord on each step.
 - **Octaves** repeats the notes one to four octaves up. **Length** makes them short or joined.
 - **Hold** keeps the chord going after you let go, until you play another.
+
+## Japanese instruments
+
+The browser's Instruments, and **Change Sound…**, have a koto, a shamisen, a biwa, a shakuhachi, a
+shinobue and [taiko drums](drums.md). Label calculates their sound; they aren't recordings. Their knobs
+are on the instrument's card (D), and each can be automated:
+
+- **Breath** (shakuhachi, shinobue): the air in the sound. At 0% there is only the tone; 50% is a player's
+  normal; 100% is very airy.
+- **Vibrato** (shakuhachi, shinobue): comes in by itself on long notes. A keyboard's mod wheel adds more.
+- **Buzz** (koto, shamisen, biwa): the string rattling against the bridge or the neck, which the biwa and
+  the shamisen are known for. The koto starts without it.
+- **Ring** (koto, shamisen, biwa): how long the strings sound.
+- **Room**: the space it plays in. At 0% it is dry, for effects of your own.
+- **Level**: how loud it is.
+
+The flutes play one note at a time, as real ones do. Notes that touch are played in one breath, sliding
+from one to the next; leave a small gap for a new breath. For two parts, use two tracks. All of them follow
+pitch bend, two semitones each way.
