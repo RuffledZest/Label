@@ -115,6 +115,9 @@ Right-click a vocal track → **Add Harmony…** and tick the parts you want: a 
 fifth above, a sixth below, an octave either way, or a double. Each becomes a track of its own
 below, singing the same words.
 
+- The number counts notes along the key, starting from the one you sing: in C major, a third above C is
+  E, and a fifth above is G. An **octave** is the same tune, much higher or lower.
+- For a first try, tick **Third above**. Add **Third below** or a **double** for a fuller chorus.
 - The parts stay in the song's key, chosen in the same window. With no key chosen Label goes by the
   song's notes, and says which key it took.
 - They are ordinary notes. Where a part clashes with a chord, open it and move that note.

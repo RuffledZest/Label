@@ -21,13 +21,13 @@ export function HarmonyDialog({ project, onNotice }: Props) {
 /** What each part is called, and what it's for. */
 function words(part: HarmonyPart): [string, string] {
   switch (part) {
-    case "thirdAbove": return [t("Third above"), t("The usual high harmony")];
-    case "thirdBelow": return [t("Third below"), t("The usual low harmony")];
-    case "fifthAbove": return [t("Fifth above"), t("Open and wide")];
-    case "sixthBelow": return [t("Sixth below"), t("Low, and warmer than a third")];
-    case "octaveAbove": return [t("Octave above"), t("Bright, for a lift")];
-    case "octaveBelow": return [t("Octave below"), t("Adds weight")];
-    case "double": return [t("A double"), t("The same notes, sung a little differently")];
+    case "thirdAbove": return [t("Third above"), t("A little higher than the tune: the usual first choice")];
+    case "thirdBelow": return [t("Third below"), t("A little lower than the tune")];
+    case "fifthAbove": return [t("Fifth above"), t("Clearly higher, open and a little hollow")];
+    case "sixthBelow": return [t("Sixth below"), t("Well below the tune, and warm")];
+    case "octaveAbove": return [t("Octave above"), t("The same tune, much higher: bright, for a big chorus")];
+    case "octaveBelow": return [t("Octave below"), t("The same tune, much lower: adds weight")];
+    case "double": return [t("A double"), t("The same notes again, as if by a second singer: a thicker voice")];
   }
 }
 
@@ -61,7 +61,8 @@ function Parts({ track, project, onNotice }: Props & { track: TrackState }) {
         { label: t("Add"), kind: "primary", disabled: adding || chosen.length === 0, onClick: () => void add() },
       ]}
     >
-      <p>{t("Each part is a copy of this track, a little quieter, with its notes moved within the key.")}</p>
+      <p>{t("A harmony is another voice singing the same words on other notes. Each one you tick becomes a quieter track of its own below this one.")}</p>
+      <p>{t("The number counts notes along the key, starting from yours: in C major, a third above C is E.")}</p>
       <ul className="harmony-parts">
         {HARMONY_PARTS.map((part) => {
           const [name, hint] = words(part);

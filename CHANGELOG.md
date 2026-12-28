@@ -14,6 +14,7 @@
 - **Japanese instruments**: koto, shamisen, biwa, shakuhachi, shinobue and taiko drums, in the browser and in
   Change Sound. The flutes play joined notes in one breath, and their Breath knob goes from none at all to very
   airy. The strings have Buzz and Ring.
+- **Add Harmony… explains itself**: what a harmony is, what "third above" counts, and how each part sounds.
 - **Look ahead while the song plays**: scroll away and the timeline stays there. The Follow button, or F,
   goes back to the playhead.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
