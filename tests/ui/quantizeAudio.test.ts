@@ -38,13 +38,14 @@ const song = {
   tracks: [
     { clips: [{ id: "a1", kind: "audio" }, { id: "m1", kind: "midi" }] },
     { clips: [] },
-    { clips: [{ id: "a2", kind: "audio" }, { id: "v1", kind: "vocal" }] },
+    { clips: [{ id: "a2", kind: "audio" }, { id: "t1", kind: "takes" }] },
   ],
 } as unknown as Pick<ProjectState, "tracks">;
 
+// A take folder ("takes") is left out too: the engine asks for it to be flattened first.
 test("it is for the asked clips that are audio and still in the song", () => {
   assert.deepEqual(audioClips(song, ["a2", "a1"]).map((c) => c.id), ["a1", "a2"]); // in the song's order
-  assert.deepEqual(audioClips(song, ["m1", "v1"]), []);
+  assert.deepEqual(audioClips(song, ["m1", "t1"]), []);
   assert.deepEqual(audioClips(song, ["a1", "gone"]).map((c) => c.id), ["a1"]);
   assert.deepEqual(audioClips(song, []), []);
 });
