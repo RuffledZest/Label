@@ -73,6 +73,8 @@
   time, until you restore or discard it, also when Label was started by opening a song.
 - Fixed: closing Label, or opening another song, while recording into a saved song threw the take away without
   asking. It now asks, and Save keeps the take.
+- Fixed: opening another song while recording from a MIDI keyboard, and choosing Save, sometimes saved the song
+  without that take. The Record button shows at once now that it records.
 - Fixed: Save As while big files were still being copied into a song left them out of it. Label now says to wait.
 - Fixed: a Save As that failed partway (a full disk, a file in use) left a folder behind, and trying the same
   name again said it already exists.

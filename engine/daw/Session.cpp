@@ -2015,6 +2015,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "project.save")
     {
+        // Before the song goes: what is being recorded is part of it, whatever the window knows of it.
+        if ((bool) c["endRecording"])
+            landRecording();
+
         if (project->isUntitled())
             return chooseAndSaveAs (std::move (reply));
 
@@ -9605,6 +9609,7 @@ juce::var Session::record()
 
     daw.getOutputGuard().turnOn(); // as Play does
     transport.record (false);
+    triggerAsyncUpdate(); // the window shows it: a MIDI take changes nothing else in the song yet
     return ok ({ { "recording", transport.isRecording() } });
 }
 

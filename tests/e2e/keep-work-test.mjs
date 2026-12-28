@@ -24,8 +24,10 @@ const track = (await app.send({ type: "track.add", kind: "instrument", preset: "
 await app.send({ type: "track.setArm", id: track, on: true });
 const saved = await app.send({ type: "project.saveAs", path: song });
 check("the song is saved", saved.ok, saved.error);
+await sleep(1000); // no update of the window is on its way that would tell it by chance
 const started = await app.send({ type: "transport.record" });
 check("a MIDI recording starts", started.ok && started.recording, JSON.stringify(started));
+check("...and the window shows it", await waitFor(() => app.evaluate(`document.querySelector(".status-doing")?.dataset.recording === "true"`), 2000));
 await sleep(500);
 await app.send({ type: "midi.note", note: 64, velocity: 0.8 });
 await sleep(300);
