@@ -602,7 +602,10 @@ private:
     te::MPESourceID auditionSource = te::createUniqueMPESourceID();
     juce::SharedResourcePointer<vocal::VocalEngine> vocalEngine; // render threads + voice caches
     std::map<juce::String, std::map<juce::String, juce::String>> voiceErrors; // track id -> voice path -> why it can't sing
-    juce::File bundleToDeleteOnExit;
+    std::vector<juce::File> bundlesToDeleteOnExit;
+    /** An untitled song's folder that nothing needs any more. Clips copied from it still do: it then goes
+        when Label closes (or at the next start). */
+    void deleteUntitled (const juce::File& bundle);
 
     juce::String lastRecoveryText;
 

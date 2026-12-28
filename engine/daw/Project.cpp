@@ -312,7 +312,29 @@ juce::File Project::nextVersionOf (const juce::File& bundle)
     return next;
 }
 
-juce::Result Project::saveAs (const juce::File& requestedBundle)
+void Project::pointAtBundle (const juce::File& oldBundle, const juce::File& newBundle)
+{
+    for (auto* track : te::getAudioTracks (*edit))
+        for (auto* clip : track->getClips())
+            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
+                if (const auto source = wave->getSourceFileReference().getFile(); source.isAChildOf (oldBundle))
+                    wave->state.setProperty (te::IDs::source, newBundle.getChildFile (source.getRelativePathFrom (oldBundle)).getFullPathName(),
+                                             nullptr); // where a file is isn't an edit to undo
+
+    takes::relocate (*edit, oldBundle, newBundle);
+    freeze::relocate (*edit, oldBundle, newBundle);
+    pitchedits::relocate (*edit, oldBundle, newBundle);
+}
+
+void Project::followSaveAs()
+{
+    for (const auto& former : formerBundles)
+        pointAtBundle (former, bundle);
+
+    freeze::adopt (*edit, bundle);
+}
+
+juce::Result Project::saveAs (const juce::File& requestedBundle, bool keepOldFolder)
 {
     const auto newBundle = requestedBundle.withFileExtension (LABEL_PROJECT_EXTENSION);
 
@@ -349,16 +371,8 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
     const auto wasUntitled = untitled;
 
     // Repoint clips at the copied audio before writing, so the saved paths are relative to the new bundle.
-    for (auto* track : te::getAudioTracks (*edit))
-        for (auto* clip : track->getClips())
-            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip))
-                if (const auto source = wave->getSourceFileReference().getFile(); source.isAChildOf (oldBundle))
-                    wave->getSourceFileReference().setToFile (newBundle.getChildFile (source.getRelativePathFrom (oldBundle)),
-                                                              te::SourceFileReference::PathStyle::alwaysAbsolute, false);
-
-    takes::relocate (*edit, oldBundle, newBundle);
-    freeze::relocate (*edit, oldBundle, newBundle);
-    pitchedits::relocate (*edit, oldBundle, newBundle);
+    pointAtBundle (oldBundle, newBundle);
+    formerBundles.push_back (oldBundle);
 
     bundle = newBundle;
     *bundleLocation = newBundle;
@@ -378,7 +392,7 @@ juce::Result Project::saveAs (const juce::File& requestedBundle)
     savedJson = toText (json);
     ++savedCount;
 
-    if (wasUntitled)
+    if (wasUntitled && ! keepOldFolder)
         oldBundle.deleteRecursively();
 
     return juce::Result::ok();

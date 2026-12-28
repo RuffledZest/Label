@@ -61,7 +61,12 @@ public:
     bool hasUnsavedChanges();
 
     juce::Result save();
-    juce::Result saveAs (const juce::File& newBundle);
+    /** An untitled song's old folder goes, unless keepOldFolder (something else still plays from it). */
+    juce::Result saveAs (const juce::File& newBundle, bool keepOldFolder = false);
+
+    /** After an undo, a redo or a paste: what they bring back can name its audio in the folder the song
+        had before a Save As (an untitled song's is gone by then). Points it at the song's folder now. */
+    void followSaveAs();
 
     /** Where a new version of a saved song goes: beside it, numbered after it ("Song" -> "Song 2",
         "Song 2" -> "Song 3"), past the numbers that are taken. */
@@ -110,10 +115,12 @@ private:
     Project (std::unique_ptr<te::Edit>, std::shared_ptr<juce::File> bundleLocation, bool untitled);
     static std::unique_ptr<te::Edit> createEmptyEdit (te::Engine&, std::shared_ptr<juce::File> bundleLocation);
     juce::Result writeProjectFile (const juce::File& bundleDir, const juce::var& json);
+    void pointAtBundle (const juce::File& oldBundle, const juce::File& newBundle);
 
     std::unique_ptr<te::Edit> edit;
     std::shared_ptr<juce::File> bundleLocation; // shared with the Edit's file lookup
     juce::File bundle;
+    std::vector<juce::File> formerBundles; // where it was before each Save As
     bool untitled;
     juce::String savedJson; // project.json content at the last save/open, for change detection
     int savedCount = 0;     // goes up each time savedJson does (getSavedCount)
