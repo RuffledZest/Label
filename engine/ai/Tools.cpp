@@ -150,8 +150,7 @@ namespace
             { "list_voices", "Lists the voices the user has added to Label, by name, for set_voice. kind is utau (recordings) or diffsinger (neural).",
               arguments ({}, {}) },
             { "set_voice", "Chooses the voice a vocal track sings with, from list_voices. Only voices the user has added: Label's users bring their own.",
-              arguments ({ { "track_id", text (trackId) }, { "voice", text ("The voice's name, from list_voices.") },
-                           { "kind", oneOf ("Optional: which, when a UTAU and a DiffSinger voice have the same name.", { "utau", "diffsinger" }) } },
+              arguments ({ { "track_id", text (trackId) }, { "voice", text ("The voice's name, as list_voices gives it.") } },
                          { "track_id", "voice" }) },
             { "set_language", "Sets the language a vocal track sings in.",
               arguments ({ { "track_id", text (trackId) }, { "language", oneOf ("Japanese or English.", { "ja", "en" }) } }, { "track_id", "language" }) },
@@ -597,6 +596,32 @@ juce::var ToolRunner::call (const juce::var& command)
     return reply;
 }
 
+std::vector<ToolRunner::Voice> ToolRunner::usableVoices()
+{
+    const auto known = call (object ({ { "type", "vocal.voices" }, { "usable", true } }))["voices"];
+    std::vector<Voice> voices;
+    for (int i = 0; i < known.size(); ++i)
+        voices.push_back ({ known[i]["name"].toString().trim(), known[i]["kind"].toString(), known[i]["path"].toString() });
+
+    // Two of the same name: "Teto" and "Teto (2)", by folder, since Label's order changes with use.
+    std::sort (voices.begin(), voices.end(), [] (const Voice& a, const Voice& b)
+    {
+        const auto byName = a.name.compareIgnoreCase (b.name);
+        return byName != 0 ? byName < 0 : a.path < b.path;
+    });
+
+    juce::String before;
+    int count = 0;
+    for (auto& voice : voices)
+    {
+        count = voice.name.equalsIgnoreCase (before) ? count + 1 : 1;
+        before = voice.name;
+        if (count > 1)
+            voice.name << " (" << count << ")";
+    }
+    return voices;
+}
+
 juce::var ToolRunner::state()
 {
     return call (object ({ { "type", "project.state" } }))["state"];
@@ -983,9 +1008,8 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     {
         // Names only: where a voice is on the user's disk is not the agent's business.
         juce::Array<juce::var> voices;
-        const auto known = call (object ({ { "type", "vocal.voices" } }))["voices"];
-        for (int i = 0; i < known.size(); ++i)
-            voices.add (object ({ { "name", known[i]["name"] }, { "kind", known[i]["kind"] } }));
+        for (const auto& voice : usableVoices())
+            voices.add (object ({ { "name", voice.name }, { "kind", voice.kind } }));
         return ok ({ { "voices", voices } });
     }
 
@@ -996,28 +1020,25 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
             fail ("\"" + track["name"].toString() + "\" isn't a vocal track: only those sing.");
 
         const auto name = needText (args, "voice").trim();
-        const auto kind = args["kind"].toString();
-        const auto known = call (object ({ { "type", "vocal.voices" } }))["voices"];
-        juce::Array<juce::var> found;
-        juce::StringArray names;
+        const auto voices = usableVoices();
+        if (voices.empty())
+            fail ("The user has no voices in Label yet. Ask them to choose one on the vocal track (Choose voice...).");
 
-        for (int i = 0; i < known.size(); ++i)
+        juce::StringArray names;
+        for (const auto& voice : voices)
         {
-            names.add (known[i]["name"].toString());
-            if (known[i]["name"].toString().trim().equalsIgnoreCase (name) && (kind.isEmpty() || known[i]["kind"].toString() == kind))
-                found.add (known[i]);
+            names.add (voice.name);
+            if (! voice.name.equalsIgnoreCase (name))
+                continue;
+
+            // Not Label's own words when it fails: they name the folder.
+            const auto reply = commands.send (object ({ { "type", "vocal.setVoice" }, { "trackId", track["id"] }, { "path", voice.path } }));
+            if (! (bool) reply["ok"])
+                fail ("Label couldn't load the voice \"" + voice.name + "\". Ask the user to choose it on the track, where Label says why.");
+            return ok ({ { "voice", voice.name }, { "kind", voice.kind } });
         }
 
-        if (names.isEmpty())
-            fail ("The user has added no voices yet. Ask them to choose one on the vocal track (Choose voice...).");
-        if (found.isEmpty())
-            fail ("There's no voice called \"" + name + "\"" + (kind.isNotEmpty() ? " of kind " + kind : juce::String())
-                  + ". The user's voices: " + names.joinIntoString (", ") + ".");
-        if (found.size() > 1)
-            fail ("The user has " + juce::String (found.size()) + " voices called \"" + name + "\". Say which with kind, or ask the user to choose it in Label.");
-
-        call (object ({ { "type", "vocal.setVoice" }, { "trackId", track["id"] }, { "path", found[0]["path"] } }));
-        return ok ({ { "voice", found[0]["name"] }, { "kind", found[0]["kind"] } });
+        fail ("There's no voice called \"" + name + "\". The user's voices: " + names.joinIntoString (", ") + ".");
     }
 
     if (tool == "set_language")

@@ -69,6 +69,10 @@ private:
     juce::StringArray madeIds;
 
     juce::var state();
+
+    /** The user's voices whose folders are there, each under a name of its own. */
+    struct Voice { juce::String name, kind, path; };
+    std::vector<Voice> usableVoices();
     juce::var call (const juce::var& command);
     juce::var runChecked (const juce::String& tool, const juce::var& args);
     juce::var transform (const juce::var& args);

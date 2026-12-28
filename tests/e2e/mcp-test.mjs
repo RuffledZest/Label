@@ -159,7 +159,7 @@ try {
   const listedVoices = textOf(await mcp.call("list_voices"));
   const testVoice = JSON.parse(listedVoices || "{}").voices?.find((v) => v.name === "Agent Voice");
   check("the user's voices are listed by name, without their folders", !!testVoice && !/[\\/]/.test(listedVoices), listedVoices.slice(0, 200));
-  const chose = await mcp.call("set_voice", { track_id: sung, voice: testVoice?.name, kind: testVoice?.kind });
+  const chose = await mcp.call("set_voice", { track_id: sung, voice: testVoice?.name });
   const singer = (await state()).tracks.find((t) => t.id === sung);
   check("an agent chooses a track's voice", !chose?.isError && singer?.vocal?.voice?.name === "Agent Voice", `${textOf(chose)} ${singer?.vocal?.voice?.name}`);
   const atEnd = (await state()).bpm;

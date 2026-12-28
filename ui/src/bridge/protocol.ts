@@ -257,7 +257,7 @@ export type Command =
       it the user picks a folder, or with `zip` a ZIP. */
   | { type: "vocal.setVoice"; trackId: Id; path?: string; zip?: boolean; folder?: string }
   /** The voices to offer: those chosen before on this computer (the last first), then others in the song. */
-  | { type: "vocal.voices" }
+  | { type: "vocal.voices"; usable?: boolean }
   /** A vocal clip's own voice (a duet on one track): the folder at path, or (without path) one the
       user picks; trackVoice: back to the track's voice. */
   | { type: "clip.setVoice"; id: Id; path?: string; zip?: boolean; trackVoice?: boolean }
