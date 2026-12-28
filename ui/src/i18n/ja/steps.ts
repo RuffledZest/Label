@@ -5,7 +5,8 @@ export const steps: Readonly<Record<string, string>> = {
   "Add Track": "トラックを追加", "Add Instrument Track": "音源トラックを追加", "Add Vocal Track": "ボーカルトラックを追加", "Add Bus": "バスを追加", "Add Send": "センドを追加", "Change Track Output": "トラックの出力先を変更", "Remove Send": "センドを取り除く",
   "Delete Track": "トラックを削除", "Duplicate Track": "トラックを複製", "Move Track": "トラックを移動", "Rename Track": "トラックの名前を変更", "Change Track Colour": "トラックの色を変更",
   "Add Folder": "フォルダーを追加", "Delete Folder": "フォルダーを削除", "Unpack Folder": "フォルダーを解除", "Move Folder": "フォルダーを移動", "Rename Folder": "フォルダーの名前を変更", "Change Folder Colour": "フォルダーの色を変更",
-  "Make Folder a VCA": "フォルダーをVCAにする", "Make Folder Sum Its Tracks": "フォルダーで音をまとめる", "Change Volume": "音量を変更", "Change Pan": "パンを変更", "Mute": "ミュート", "Solo": "ソロ",
+  "Make Folder a VCA": "フォルダーをVCAにする", "Make Folder Sum Its Tracks": "フォルダーで音をまとめる", "Track Volume": "トラックの音量", "Folder Volume": "フォルダーの音量", "VCA Volume": "VCAの音量", "Master Volume": "マスターの音量", "Volume": "音量", "Pan": "パン", "Send Level": "センドの量",
+  "Move Faders": "フェーダーをまとめて動かす", "Write Automation": "オートメーションを書き込む", "MIDI Control": "MIDIコントロール", "Edit Song Notes": "曲のメモを編集", "Change Auto Pitch": "自動ピッチを変更", "Mute": "ミュート", "Solo": "ソロ",
   "Invert Phase": "位相を反転", "Phase Back to Normal": "位相を元に戻す", "Track Trim": "トラックのトリム", "Add Trim Lane": "トリムのレーンを追加", "Pre-Fader Send": "プリフェーダーセンド", "Post-Fader Send": "ポストフェーダーセンド",
   "Choose Input": "入力を選択", "Bounce in Place": "その場でバウンス", "Freeze {name}": "{name}をフリーズ", "Unfreeze {name}": "{name}のフリーズを解除",
   // Clips
