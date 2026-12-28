@@ -34,6 +34,7 @@ target_sources(LabelTests PRIVATE
     unit/SafeWriteTests.cpp
     unit/RenderTests.cpp
     unit/InstrumentTests.cpp
+    unit/JapaneseInstrumentTests.cpp
     unit/LabelVocalPluginTests.cpp
     unit/ExportTests.cpp
     unit/DemoSongTests.cpp

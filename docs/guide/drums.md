@@ -28,8 +28,12 @@ keep it.
 - **Boom Kit**: electronic, with a long low kick, ringing hi-hats and round toms.
 - **Dance Kit**: a hard kick, bright hi-hats and a wide clap.
 - **Lo-Fi Kit**: the standard one, lower, duller and grainy, as an early sampler played it.
+- **Taiko**: Japanese drums. The kick is the big o-daiko, the toms are nagado-daiko from low to high, the
+  snares the high, dry shime-daiko, the rim and the clap wood on wood, the hi-hats small hand cymbals,
+  the crash a gong and the ride a hand gong.
 
-The browser's Instruments has each as an instrument of its own too, under Drum kits.
+The browser's Instruments has each as an instrument of its own too, under Drum kits (Taiko under
+Japanese instruments).
 
 ## Put in a beat
 

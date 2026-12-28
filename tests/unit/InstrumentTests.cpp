@@ -4,6 +4,7 @@
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/JapaneseInstruments.h"
 #include "dsp/Sampler.h"
 
 #include <tracktion_engine/testing/tracktion_EnginePlayer.h>
@@ -33,7 +34,7 @@ namespace
     }
 }
 
-TEST_CASE ("every built-in preset creates its instrument: 4OSC, the drum sampler or the sampler")
+TEST_CASE ("every built-in preset creates its instrument: 4OSC, the drum sampler, the sampler or a modelled one")
 {
     auto song = Project::createUntitled (engine());
 
@@ -47,6 +48,11 @@ TEST_CASE ("every built-in preset creates its instrument: 4OSC, the drum sampler
             CHECK (dynamic_cast<DrumSampler*> (plugin.get()) != nullptr);
         else if (juce::String (preset.id) == "sampler")
             CHECK (dynamic_cast<Sampler*> (plugin.get()) != nullptr);
+        else if (juce::String (preset.group) == "Japanese instruments" && juce::String (preset.id) != "kit-taiko")
+        {
+            CHECK (dynamic_cast<ModelledInstrument*> (plugin.get()) != nullptr);
+            CHECK (effects::nameOf (*plugin) == preset.name);
+        }
         else
         {
             CHECK (dynamic_cast<te::FourOscPlugin*> (plugin.get()) != nullptr);

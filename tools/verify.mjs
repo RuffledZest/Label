@@ -110,6 +110,7 @@ const map = [
   [/engine\/dsp\/(Arpeggiator|Chords)|ui\/src\/(arp|chords)/, ["effects-panel-test"]],
   [/engine\/daw\/SynthSound|ui\/src\/synth/, ["effects-panel-test", "sounds-test"]],
   [/engine\/daw\/(Sends|Effects|Sidechain)|engine\/dsp\/(Dynamics|Modulation)|ui\/src\/(mixer|effects)/, ["mixer-test", "sends-test", "effects-panel-test"]],
+  [/JapaneseInstruments|PluckedStrings|Flutes|ModelParts|engine\/daw\/Instruments|effects\/panels\/knobs/, ["japanese-instruments-test"]],
   [/engine\/daw\/Instruments|engine\/dsp/, ["sounds-test", "m2-beat-test"]],
   [/engine\/daw\/Instruments|engine\/daw\/DrumFiles|engine\/dsp\/Drum|ui\/src\/drums/, ["drums-test", "pads-test", "steps-test"]],
   [/engine\/daw\/(Melody|DrumHits|ClipContent|AudioPitch)/, ["melody-test", "slice-test"]],

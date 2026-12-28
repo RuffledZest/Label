@@ -9,6 +9,7 @@
 #include "dsp/Filter.h"
 #include "dsp/Limiter.h"
 #include "dsp/DrumSampler.h"
+#include "dsp/JapaneseInstruments.h"
 #include "dsp/DrumSounds.h"
 #include "dsp/Sampler.h"
 #include "dsp/Dynamics.h"
@@ -79,6 +80,8 @@ void registerBuiltIns (te::Engine& engine)
     engine.getPluginManager().createBuiltInType<ArpeggiatorPlugin>();  // on notes, before an instrument (isMidi)
     engine.getPluginManager().createBuiltInType<DrumSampler>();        // an instrument (daw/Instruments)
     engine.getPluginManager().createBuiltInType<Sampler>();            // another
+    engine.getPluginManager().createBuiltInType<PluckedInstrument>();  // koto, shamisen, biwa
+    engine.getPluginManager().createBuiltInType<FluteInstrument>();    // shakuhachi, shinobue
     engine.getPluginManager().createBuiltInType<ChannelInputPlugin>(); // trim and phase invert (daw/Channel)
     engine.getPluginManager().createBuiltInType<VocalPlugin>(); // a Vocal track's voice (Vocals.h)
 }

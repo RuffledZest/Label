@@ -11,6 +11,9 @@
   touched, and Settings → Audio switches it off.
 - Fixed: Label's window flashed white as it closed. While it starts it now shows Label's mark, not an empty
   window.
+- **Japanese instruments**: koto, shamisen, biwa, shakuhachi, shinobue and taiko drums, in the browser and in
+  Change Sound. The flutes play joined notes in one breath, and their Breath knob goes from none at all to very
+  airy. The strings have Buzz and Ring.
 - **Add Harmony… explains itself**: what a harmony is, what "third above" counts, and how each part sounds.
 - **Look ahead while the song plays**: scroll away and the timeline stays there. The Follow button, or F,
   goes back to the playhead.

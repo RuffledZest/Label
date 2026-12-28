@@ -74,6 +74,8 @@ export const window: Readonly<Record<string, string>> = {
   "Strings and winds": "弦楽器・管楽器",
   "Bells": "ベル",
   "Drum kits": "ドラムキット",
+  "Japanese instruments": "和楽器",
+  "Buzz": "さわり", "Ring": "余韻", "Room": "ルーム",
   "Save New Version": "新しいバージョンを保存",
   "Save as Template…": "テンプレートとして保存…",
   "Import…": "読み込み…",
