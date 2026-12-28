@@ -25,7 +25,7 @@ function topicsShown(source: string): string[] {
 const panels = () =>
   sources(ui).flatMap((file) => {
     const shown = topicsShown(readFileSync(file, "utf8"));
-    return shown.length ? [{ file: relative(ui, file), shown }] : [];
+    return shown.length ? [{ file: relative(ui, file).replaceAll("\\", "/"), shown }] : [];
   });
 
 test("the reader finds a plain topic and the topics of an expression", () => {
