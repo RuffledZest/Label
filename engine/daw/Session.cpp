@@ -9345,7 +9345,7 @@ juce::var Session::captureMidi()
         return fail ("You're recording: what you play is in the recording already.");
 
     const auto played = midiCapture.events();
-    const auto playhead = transport.getPosition().inSeconds(), now = midicapture::Recorder::now();
+    const auto playhead = transport.getPosition().inSeconds(), now = midiCapture.now();
     const auto notes = midicapture::latestTake (played, playhead, now);
     if (notes.empty())
         return fail ("Nothing to capture yet: play something on a MIDI keyboard or with musical typing (Ctrl+K), then Capture MIDI.", "nothingPlayed");
