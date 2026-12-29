@@ -3507,7 +3507,15 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         }
         else
         {
-            track->setName ("Audio " + juce::String (te::getAudioTracks (edit).size()));
+            // The first number no audio track has: a name used twice would name two tracks' takes and stems alike.
+            juce::StringArray taken;
+            for (auto* other : te::getAudioTracks (edit))
+                taken.add (other->getName().trim());
+
+            int number = 1;
+            while (taken.contains ("Audio " + juce::String (number), true))
+                ++number;
+            track->setName ("Audio " + juce::String (number));
         }
 
         return reply (ok ({ { "id", idOf (*track) } }));
