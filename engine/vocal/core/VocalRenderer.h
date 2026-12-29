@@ -3,6 +3,7 @@
 #include "vocal/utau/Synthesizer.h"
 #include "vocal/core/PhraseSinger.h"
 #include "vocal/core/RenderQueue.h"
+#include "vocal/core/SungStore.h"
 #include "vocal/diffsinger/Voice.h"
 #include "voicehost/VoiceHost.h"
 #include <juce_events/juce_events.h>
@@ -79,6 +80,10 @@ public:
     void keepAudition (const std::string& key, std::shared_ptr<const juce::AudioBuffer<float>>);
     static constexpr size_t maxKeptAuditions = 128;
 
+    /** Where slow voices' phrases are kept between runs; none until it is set. Any thread. */
+    void setSungStore (std::shared_ptr<SungStore>);
+    std::shared_ptr<SungStore> getSungStore() const;
+
     /** The render threads' priority, read when the engine is made: low, so audio, the window and a
         busy host go first. The unit tests raise it: with every core taken (CI runs four test
         programs at once), Windows hardly runs low-priority threads, and tests that wait for a
@@ -104,6 +109,7 @@ private:
     voicehost::VoiceHost voiceHost;
     mutable std::mutex settingsLock;
     juce::File vocodersFolder;
+    std::shared_ptr<SungStore> sungStore;
     std::atomic<RenderQuality> quality { RenderQuality::draft };
 
     std::mutex auditionsLock;

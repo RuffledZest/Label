@@ -4,6 +4,7 @@
 #include "voicehost/Protocol.h"
 
 #include <cmath>
+#include <mutex>
 
 namespace label::vocal
 {
@@ -28,6 +29,24 @@ namespace
         AnalysisCache& analysis;
     };
 
+    /** The files a voice or a vocoder sings with (not its samples and pictures): name, size and date. */
+    juce::String filesIn (const juce::File& shared)
+    {
+        // A copy of its own: other threads read the shared one (see privateCopy in utau/Synthesizer.cpp).
+        const juce::File folder (juce::String::fromUTF8 (shared.getFullPathName().toRawUTF8()));
+        juce::StringArray list;
+
+        for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findFiles, juce::File::FollowSymlinks::noCycles))
+        {
+            const auto file = entry.getFile();
+            if (! file.hasFileExtension ("wav;flac;mp3;ogg;png;jpg;jpeg;bmp;gif;webp"))
+                list.add (file.getRelativePathFrom (folder) + ":" + juce::String (entry.getFileSize()) + ":" + juce::String (entry.getModificationTime().toMilliseconds()));
+        }
+
+        list.sort (false);
+        return list.joinIntoString ("|") + "\n";
+    }
+
     /** Asks the voice helper to sing, and turns its answer into what the render cache keeps. */
     class DiffSingerSinger final : public PhraseSinger
     {
@@ -41,6 +60,18 @@ namespace
         }
 
         bool singsQuickly() const override    { return false; }
+
+        juce::String madeFrom() const override
+        {
+            // Once for a singer (each change to the song makes new ones), by whichever phrase asks first.
+            std::call_once (listed, [this]
+            {
+                files = filesIn (settings.voice);
+                if (settings.vocoder != juce::File() && ! settings.vocoder.isAChildOf (settings.voice))
+                    files << filesIn (settings.vocoder);
+            });
+            return files;
+        }
 
         RenderedPhrase sing (const Phrase& phrase, const Expression& expression, RenderQuality quality, juce::StringArray& missing,
                              juce::String& error, const std::atomic<bool>* cancel) const override
@@ -187,6 +218,8 @@ namespace
     private:
         VocalEngine& engine;
         DiffSingerSettings settings;
+        mutable std::once_flag listed;
+        mutable juce::String files;
     };
 }
 
@@ -221,7 +254,7 @@ std::shared_ptr<const PhraseSinger> singerFor (VocalEngine& engine, const juce::
                 return nullptr;
             }
 
-            return singDiffSinger (engine, { folder, language, vocoders, speaker });
+            return singDiffSinger (engine, { folder, language, vocoders, speaker, vocoder.folder });
         }
         catch (const std::exception& e)
         {

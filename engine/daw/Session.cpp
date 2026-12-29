@@ -14,6 +14,7 @@
 #include "daw/Slices.h"
 #include "daw/SongPackage.h"
 #include "daw/SongEnd.h"
+#include "daw/SungPhrases.h"
 #include "daw/SongKey.h"
 #include "daw/SynthSound.h"
 #include "daw/MidiControl.h"
@@ -288,6 +289,10 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     // Where DiffSinger voices find their vocoders (vocal.setVocodersFolder).
     if (const juce::File vocoders (daw.getSettings().getValue ("vocodersFolder")); juce::File::isAbsolutePath (vocoders.getFullPathName()))
         vocalEngine->setVocodersFolder (vocoders);
+
+    // What DiffSinger voices sang is kept, so a song opens with it.
+    if (daw.getSettings().getBoolValue ("keepSung", true))
+        keepSungPhrases (true);
 
     // Takes cut off by a crash are repaired first, whatever happens to the song: an unrepaired
     // take can crash anything that opens it (see Recording.h).
@@ -2316,6 +2321,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (c.hasProperty ("offerTempo"))    settings.setValue ("offerDetectedTempo", (bool) c["offerTempo"]);
             if (c.hasProperty ("edgeFades"))     settings.setValue ("edgeFades", (bool) c["edgeFades"]);
 
+            if (c.hasProperty ("keepSung"))
+            {
+                settings.setValue ("keepSung", (bool) c["keepSung"]);
+                keepSungPhrases ((bool) c["keepSung"]);
+            }
+
             settings.saveIfNeeded();
             syncClipEdits();
             triggerAsyncUpdate();
@@ -2323,7 +2334,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         const auto behaviour = clipBehaviour();
         return reply (ok ({ { "autoCrossfade", behaviour.autoCrossfade }, { "edgeFades", behaviour.edgeFades },
-                            { "normalizeDb", normalizeTargetDb() }, { "offerTempo", offerDetectedTempo() } }));
+                            { "normalizeDb", normalizeTargetDb() }, { "offerTempo", offerDetectedTempo() },
+                            { "keepSung", sungPhrases != nullptr }, { "sungBytes", sungPhrases != nullptr ? sungPhrases->size() : (juce::int64) 0 } }));
     }
 
     if (type == "midi.settings" || type == "midi.set")
@@ -9674,6 +9686,17 @@ void Session::recordingFinished (te::InputDeviceInstance&, te::EditItemID target
     writeTakesJournal();
     songend::sync (project->getEdit());
     triggerAsyncUpdate();
+}
+
+void Session::keepSungPhrases (bool keep)
+{
+    if (keep == (sungPhrases != nullptr))
+        return;
+
+    if (! keep)
+        sungPhrases->discard();
+    sungPhrases = keep ? std::make_shared<SungPhrases> (localDataFolder().getChildFile ("Sung")) : nullptr;
+    vocalEngine->setSungStore (sungPhrases);
 }
 
 void Session::stopTransport()

@@ -314,6 +314,18 @@ void VocalEngine::setVocodersFolder (const juce::File& folder)
     vocodersFolder = folder;
 }
 
+void VocalEngine::setSungStore (std::shared_ptr<SungStore> store)
+{
+    const std::scoped_lock sl (settingsLock);
+    sungStore = std::move (store);
+}
+
+std::shared_ptr<SungStore> VocalEngine::getSungStore() const
+{
+    const std::scoped_lock sl (settingsLock);
+    return sungStore;
+}
+
 juce::File VocalEngine::getVocodersFolder() const
 {
     const std::scoped_lock sl (settingsLock);
@@ -484,14 +496,42 @@ void TrackRenderer::setScore (std::vector<Part> parts, const Expression& express
             job.slow = ! w.singer->singsQuickly();
             job.cancelled = cancel;
             job.render = [shared = core, key = w.key, phrase = w.phrase, expression = w.expression, singer = w.singer, cancel,
-                                       quality = w.quality]
+                                       quality = w.quality, store = engine->getSungStore()]
             {
                 if (cancel->load())
                     return;
 
                 auto result = std::make_shared<PhraseAudio>();
                 result->quality = quality;
-                auto rendered = singer->sing (phrase, expression, quality, result->missing, result->error, cancel.get());
+                const auto origin = phrase.front().start;
+                RenderedPhrase rendered;
+
+                // One sung before (in an earlier run, or before an edit that was undone) isn't sung again.
+                const auto madeFrom = store != nullptr ? singer->madeFrom() : juce::String();
+                const auto keptAs = key + "\n" + madeFrom.toStdString();
+
+                if (auto kept = madeFrom.isNotEmpty() ? store->find (keptAs, quality) : std::nullopt)
+                {
+                    rendered = std::move (kept->phrase);
+                    rendered.start += origin;
+                    for (auto& p : rendered.phonemes)
+                        p.begin += origin;
+                    result->missing = std::move (kept->missing);
+                    result->quality = kept->quality;
+                }
+                else
+                {
+                    rendered = singer->sing (phrase, expression, quality, result->missing, result->error, cancel.get());
+
+                    if (madeFrom.isNotEmpty() && result->error.isEmpty() && ! cancel->load())
+                    {
+                        SungStore::Sung sung { rendered, result->missing, quality };
+                        sung.phrase.start -= origin;
+                        for (auto& p : sung.phrase.phonemes)
+                            p.begin -= origin;
+                        store->keep (keptAs, sung);
+                    }
+                }
 
                 if (cancel->load())
                     return;
@@ -499,7 +539,6 @@ void TrackRenderer::setScore (std::vector<Part> parts, const Expression& express
                 if (result->error.isNotEmpty())
                     result->failedAt = juce::Time::getMillisecondCounterHiRes();
 
-                const auto origin = phrase.front().start;
                 result->offset = rendered.start - origin;
                 result->audio = std::move (rendered.audio);
                 result->basePitch = std::move (rendered.basePitch);

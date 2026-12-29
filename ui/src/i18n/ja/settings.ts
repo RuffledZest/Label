@@ -121,6 +121,11 @@ export const settings: Readonly<Record<string, string>> = {
   "{db} dB peak": "ピーク {db} dB",
   "Normalize (in an audio clip's menu) sets the clip's gain so its loudest moment reaches this level.":
     "ノーマライズ (オーディオクリップのメニュー) は、最も大きい部分がこのレベルになるようにクリップのゲインを合わせます。",
+  "DiffSinger voices": "DiffSingerの歌声",
+  "Keep what they sang on this computer": "歌ったものをこのパソコンに残す",
+  "Songs open already sung. Uses {size} MB of up to 1 GB; turn this off to free it.":
+    "ソングを開くと、すでに歌い終わった状態になります。最大1 GBのうち{size} MBを使用中です。オフにすると削除されます。",
+  "They sing a song again each time you open it.": "ソングを開くたびに歌い直します。",
   "Offer an imported file's tempo": "読み込んだファイルのテンポを提案",
   "When the first audio file goes into an empty song, Label listens for its tempo and offers to set the song to it.":
     "空のソングに最初のオーディオファイルを入れると、Labelがテンポを検出し、ソングのテンポを合わせるか確認します。",

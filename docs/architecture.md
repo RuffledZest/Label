@@ -89,7 +89,8 @@ A folder bundle `MySong.label/` holding:
 
 - `project.json` — tracks, clips, notes, lyrics, curves, mixer; human-readable and diff-friendly; carries a format version so later releases can migrate old projects.
 - `audio/` — recorded and imported files.
-- `cache/` — rendered vocals; safe to delete, rebuilt on demand.
+- `cache/` — waveforms and other derived data; safe to delete, rebuilt on demand. (Sung DiffSinger phrases are
+  kept in Label's own data folder, shared by all songs: `engine/daw/SungPhrases`.)
 - Autosave writes to a separate recovery file on a timer and after edits; on launch after a crash, Label offers to restore it.
 
 ## Threading rule

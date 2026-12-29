@@ -137,7 +137,7 @@ const map = [
   [/ui\/src\/components\/(Range|Knob|rangeFill|controls)/, ["mixer-test", "pads-test", "sends-test", "midi-control-test", "effects-panel-test"]],
   [/engine\/daw\/Vocals|engine\/vocal\/(?!diffsinger)|engine\/voicehost|ui\/src\/vocal/, ["vocal-test", "m4-editor-test", "vocal-pro-test", "lyrics-sheet-test", "clip-voice-test", "english-test", "voice-terms-test"]],
   [/engine\/daw\/(Harmony|TrackCopy)|ui\/src\/vocal\/[hH]armony/, ["harmony-test"]],
-  [/diffsinger|engine\/voicehost|engine\/vocal\/onnx/i, ["diffsinger-voice-test"]],
+  [/diffsinger|SungPhrases|SungStore|engine\/voicehost|engine\/vocal\/onnx/i, ["diffsinger-voice-test"]],
   [/engine\/ai|ui\/src\/assistant/, aiSuites],
   [/engine\/mcp/, ["mcp-test"]],
   [/engine\/app\/(Main|MainComponent|DarkWebView|NativeWindow)\./, ["close-flash-test", "ui-test"]],
