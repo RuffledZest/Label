@@ -669,3 +669,103 @@ TEST_CASE ("exported files carry the title, artist and album, FLAC too")
     CHECK (second["TRACKNUMBER"] == "2");
     CHECK (second["ARTIST"] == "The Band");
 }
+
+namespace
+{
+    /** A mono 32-bit float file of a tone at a rate of its own. */
+    juce::File writeToneAt (const juce::File& file, double rate, double hz, double seconds)
+    {
+        juce::AudioBuffer<float> buffer (1, (int) std::lround (seconds * rate));
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+            buffer.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / rate));
+
+        std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
+        auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (32));
+        REQUIRE (writer != nullptr);
+        REQUIRE (writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples()));
+        return file;
+    }
+
+    /** How far the audio over [from, from + 1 s) is from that same tone, started at 0 s (dB, from its level). */
+    double errorFromTone (const juce::AudioBuffer<float>& audio, double rate, double hz, double from)
+    {
+        double sum = 0;
+        const auto first = (int) std::lround (from * rate), count = (int) rate;
+        REQUIRE (audio.getNumSamples() >= first + count);
+        for (int i = first; i < first + count; ++i)
+            sum += juce::square (audio.getSample (0, i) - 0.5 * std::sin (juce::MathConstants<double>::twoPi * hz * i / rate));
+        return juce::Decibels::gainToDecibels (std::sqrt (2.0 * sum / count) / 0.5, -200.0);
+    }
+}
+
+TEST_CASE ("a file at another sample rate than the export is as clean as one at the same")
+{
+    const auto exported = [] (double fileRate, double hz, double exportRate)
+    {
+        TempFolder temp;
+        auto song = Project::createUntitled (engine());
+        juce::StringArray errors;
+        REQUIRE (song->importAudio ({ writeToneAt (temp.dir.getChildFile ("Tone.wav"), fileRate, hz, 3.0) },
+                                    nullptr, tracktion::TimePosition(), errors).size() == 1);
+        Exporter exporter;
+        Exporter::Settings s;
+        s.bitDepth = 32;
+        s.sampleRate = exportRate;
+        return readAudio (exportAndWait (exporter, song->getEdit(), s, temp.dir.getChildFile ("out.wav")));
+    };
+
+    // Up and down, from the start of the song: the same tone at the same moment, not a sample late.
+    struct Case { double fileRate, hz, exportRate; };
+    for (const auto& c : { Case { 44100, 1000, 48000 }, Case { 44100, 10000, 48000 }, Case { 44100, 18000, 48000 },
+                           Case { 48000, 10000, 44100 }, Case { 96000, 10000, 48000 }, Case { 44100, 10000, 96000 } })
+    {
+        CAPTURE (c.fileRate);
+        CAPTURE (c.hz);
+        CAPTURE (c.exportRate);
+        CHECK (errorFromTone (exported (c.fileRate, c.hz, c.exportRate), c.exportRate, c.hz, 1.0) < -80.0);
+    }
+
+    // What the export's rate can't hold is left out: it would come back as a lower tone (30 kHz as 18).
+    const auto above = exported (96000, 30000, 48000);
+    CHECK (juce::Decibels::gainToDecibels (above.getMagnitude (0, 48000, 48000)) < -80.0f);
+}
+
+TEST_CASE ("a file at another sample rate loops without a seam")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    juce::StringArray errors;
+    // Half a second holds whole waves, so the loop goes on where it ends.
+    REQUIRE (song->importAudio ({ writeToneAt (temp.dir.getChildFile ("Loop.wav"), 44100, 1000, 0.5) },
+                                nullptr, tracktion::TimePosition(), errors).size() == 1);
+    auto* clip = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (edit)[0]->getClips()[0]);
+    REQUIRE (clip != nullptr);
+    clip->setLoopRange ({ tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (0.5) });
+    clip->setEnd (tracktion::TimePosition::fromSeconds (3.0), true);
+
+    Exporter exporter;
+    Exporter::Settings s;
+    s.bitDepth = 32;
+    const auto audio = readAudio (exportAndWait (exporter, edit, s, temp.dir.getChildFile ("out.wav")));
+    CHECK (errorFromTone (audio, 48000, 1000, 0.75) < -80.0);
+}
+
+TEST_CASE ("a clip played faster keeps a clean sound, at its higher pitch")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeToneAt (temp.dir.getChildFile ("Tone.wav"), 48000, 4000, 4.0) },
+                                nullptr, tracktion::TimePosition(), errors).size() == 1);
+    auto* clip = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (edit)[0]->getClips()[0]);
+    REQUIRE (clip != nullptr);
+    clip->setSpeedRatio (1.25);
+
+    Exporter exporter;
+    Exporter::Settings s;
+    s.bitDepth = 32;
+    const auto audio = readAudio (exportAndWait (exporter, edit, s, temp.dir.getChildFile ("out.wav")));
+    CHECK (errorFromTone (audio, 48000, 5000, 1.0) < -80.0);
+}

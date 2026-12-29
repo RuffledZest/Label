@@ -1,0 +1,259 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+@@ -1703,6 +1703,123 @@ struct WaveNode::PerChannelState
+     bool resamplerNeedsPriming = true;
+ };
+ 
++//==============================================================================
++/** Windowed-sinc interpolation, for a file at another rate or speed than the output. It works from
++    the exact file position of each output sample, so it has no state, and what it gives doesn't
++    depend on the block size. Above the lower of the two Nyquist frequencies it filters.
++*/
++struct WaveNode::SincTable
++{
++    static constexpr int numPhases = 512;
++
++    /** The table for a step (file samples per output sample), shared by the nodes that need the same.
++        Allocates and locks: not for the audio thread. */
++    static std::shared_ptr<const SincTable> get (double step)
++    {
++        static std::mutex mutex;
++        static std::map<double, std::weak_ptr<const SincTable>> tables;
++
++        const auto cutoff = 1.0 / std::max (1.0, step);
++        const std::scoped_lock lock (mutex);
++        std::erase_if (tables, [] (const auto& t) { return t.second.expired(); });
++
++        if (auto existing = tables[cutoff].lock())
++            return existing;
++
++        auto table = std::make_shared<const SincTable> (cutoff);
++        tables[cutoff] = table;
++        return table;
++    }
++
++    explicit SincTable (double cutoff)
++        : tapsPerSide (std::min (256, (int) std::ceil (32.0 / cutoff))),
++          coefficients ((size_t) ((numPhases + 1) * getNumTaps()))
++    {
++        const auto besselI0 = [] (double x)
++        {
++            double sum = 1.0, term = 1.0;
++
++            for (int k = 1; k < 50; ++k)
++            {
++                term *= (x / (2.0 * k)) * (x / (2.0 * k));
++                sum += term;
++            }
++
++            return sum;
++        };
++
++        constexpr double beta = 9.0; // about 90 dB
++        const auto windowScale = 1.0 / besselI0 (beta);
++
++        for (int phase = 0; phase <= numPhases; ++phase)
++        {
++            auto* row = coefficients.data() + phase * getNumTaps();
++            double sum = 0.0;
++
++            for (int tap = 0; tap < getNumTaps(); ++tap)
++            {
++                const auto distance = (tap - (tapsPerSide - 1)) - phase / (double) numPhases;
++                const auto x = juce::MathConstants<double>::pi * cutoff * distance;
++                const auto w = distance / tapsPerSide;
++                const auto value = (std::abs (x) < 1.0e-9 ? 1.0 : std::sin (x) / x)
++                                    * besselI0 (beta * std::sqrt (std::max (0.0, 1.0 - w * w))) * windowScale;
++                row[tap] = (float) value;
++                sum += value;
++            }
++
++            for (int tap = 0; tap < getNumTaps(); ++tap)
++                row[tap] = (float) (row[tap] / sum); // the same level at every phase
++        }
++    }
++
++    int getNumTaps() const noexcept      { return 2 * tapsPerSide; }
++
++    /** source[0] is the file sample (tapsPerSide - 1) before the one at or before the position, which is
++        fraction (0 to 1) of a sample on from that. */
++    float interpolate (const float* source, double fraction) const noexcept
++    {
++        const auto position = fraction * numPhases;
++        const auto phase = std::min (numPhases - 1, (int) position);
++        const auto between = (float) (position - phase);
++        const auto numTaps = getNumTaps();
++        const auto* a = coefficients.data() + phase * numTaps;
++        const auto* b = a + numTaps;
++
++        float sumA[8] = {}, sumB[8] = {}; // in lanes, for the compiler to vectorise
++        int tap = 0;
++
++        for (; tap + 8 <= numTaps; tap += 8)
++        {
++            for (int i = 0; i < 8; ++i)
++                sumA[i] += source[tap + i] * a[tap + i];
++
++            for (int i = 0; i < 8; ++i)
++                sumB[i] += source[tap + i] * b[tap + i];
++        }
++
++        for (; tap < numTaps; ++tap)
++        {
++            sumA[0] += source[tap] * a[tap];
++            sumB[0] += source[tap] * b[tap];
++        }
++
++        float totalA = 0.0f, totalB = 0.0f;
++
++        for (int i = 0; i < 8; ++i)
++        {
++            totalA += sumA[i];
++            totalB += sumB[i];
++        }
++
++        return totalA + between * (totalB - totalA);
++    }
++
++    const int tapsPerSide;
++
++private:
++    std::vector<float> coefficients;    // a row of taps per phase
++};
++
+ 
+ //==============================================================================
+ WaveNode::WaveNode (const AudioFile& af,
+@@ -1762,6 +1879,8 @@ void WaveNode::prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo
+             for (int i = numChannelsToUse; --i >= 0;)
+                 channelState->add (new PerChannelState());
+     }
++
++    updateSincTable();
+ }
+ 
+ bool WaveNode::isReadyToProcess()
+@@ -1783,8 +1902,13 @@ bool WaveNode::isReadyToProcess()
+             return false;
+     }
+ 
+-    if (audioFileSampleRate == 0.0 && ! updateFileSampleRate())
+-        return false;
++    if (audioFileSampleRate == 0.0)
++    {
++        if (! updateFileSampleRate())
++            return false;
++
++        updateSincTable();
++    }
+ 
+     return true;
+ }
+@@ -1805,12 +1929,28 @@ int64_t WaveNode::editPositionToFileSample (int64_t timelinePosition) const noex
+     return editTimeToFileSample (TimePosition::fromSamples (timelinePosition, outputSampleRate));
+ }
+ 
++double WaveNode::getFileSamplesPerOutputSample() const noexcept
++{
++    return originalSpeedRatio * audioFileSampleRate / outputSampleRate;
++}
++
++void WaveNode::updateSincTable()
++{
++    const auto step = getFileSamplesPerOutputSample();
++    sincTable = step > 0.0 && std::abs (step - 1.0) > 1.0e-9 ? SincTable::get (step) : nullptr;
++}
++
++double WaveNode::editTimeToExactFileSample (TimePosition editTime) const noexcept
++{
++    return (editTime - toDuration (editPosition.getStart() - offset)).inSeconds()
++            * originalSpeedRatio * audioFileSampleRate;
++}
++
+ int64_t WaveNode::editTimeToFileSample (TimePosition editTime) const noexcept
+ {
+     // N.B. floor rather than truncate so times before the clip start (which happen when a
+     // block straddles it) round to the nearest sample like all the others
+-    return (int64_t) std::floor ((editTime - toDuration (editPosition.getStart() - offset)).inSeconds()
+-                                  * originalSpeedRatio * audioFileSampleRate + 0.5);
++    return (int64_t) std::floor (editTimeToExactFileSample (editTime) + 0.5);
+ }
+ 
+ bool WaveNode::updateFileSampleRate()
+@@ -1885,18 +2025,25 @@ void WaveNode::processSection (ProcessContext& pc, juce::Range<int64_t> timeline
+         playhead->setPosition (fileTime);
+     }
+ 
+-    reader->setReadPosition (fileStart);
+-
+     auto destBuffer = pc.buffers.audio;
+     auto numFrames = destBuffer.getNumFrames();
+     auto numChannels = (choc::buffer::ChannelCount) destChannels.size();
+     assert (pc.buffers.audio.getNumChannels() == numChannels);
+ 
++    // With a sinc table, the file samples around the exact position of each output sample
++    const auto sinc = sincTable.get();
++    const auto sincStep = getFileSamplesPerOutputSample();
++    const auto sincStart = editTimeToExactFileSample (sectionEditTime.getStart());
++    const auto sincFirstSample = sinc != nullptr ? (int64_t) std::floor (sincStart) - (sinc->tapsPerSide - 1) : 0;
++
++    reader->setReadPosition (sinc != nullptr ? sincFirstSample : fileStart);
++
+     // The resampler's output lags its input by its base latency, so read that many extra
+     // frames and feed the resampler from that far in. After a reset, the skipped frames
+     // prime its history so the first output frame lines up with fileStart
+     constexpr int resamplerLatency = static_cast<int> (juce::LagrangeInterpolator::getBaseLatency());
+-    const auto numFileSamplesToRead = numFileSamples + resamplerLatency + 2;
++    const auto numFileSamplesToRead = sinc != nullptr ? (int) ((int64_t) std::floor (sincStart + (numFrames - 1) * sincStep) - sincFirstSample) + sinc->tapsPerSide + 1
++                                                      : numFileSamples + resamplerLatency + 2;
+ 
+     AudioScratchBuffer fileData ((int) numChannels, numFileSamplesToRead);
+ 
+@@ -1980,13 +2127,26 @@ void WaveNode::processSection (ProcessContext& pc, juce::Range<int64_t> timeline
+ 
+             auto& state = *channelState->getUnchecked ((int) channel);
+ 
+-            if (std::exchange (state.resamplerNeedsPriming, false))
++            if (sinc != nullptr)
+             {
+-                float discarded[resamplerLatency];
+-                state.resampler.process (1.0, src, discarded, resamplerLatency);
++                for (choc::buffer::FrameCount i = 0; i < numFrames; ++i)
++                {
++                    const auto position = sincStart + i * sincStep;
++                    const auto whole = std::floor (position);
++                    const auto first = (int) ((int64_t) whole - sincFirstSample) - (sinc->tapsPerSide - 1);
++                    dest[i] += gains[channel & 1] * sinc->interpolate (src + first, position - whole);
++                }
+             }
++            else
++            {
++                if (std::exchange (state.resamplerNeedsPriming, false))
++                {
++                    float discarded[resamplerLatency];
++                    state.resampler.process (1.0, src, discarded, resamplerLatency);
++                }
+ 
+-            state.resampler.processAdding (ratio, src + resamplerLatency, dest, (int) numFrames, gains[channel & 1]);
++                state.resampler.processAdding (ratio, src + resamplerLatency, dest, (int) numFrames, gains[channel & 1]);
++            }
+ 
+             if (lastSampleFadeLength > 0)
+             {
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.h b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.h
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.h
+@@ -81,6 +81,12 @@ private:
+     struct PerChannelState;
+     std::shared_ptr<juce::OwnedArray<PerChannelState>> channelState;
+ 
++    struct SincTable;
++    std::shared_ptr<const SincTable> sincTable;     // null when a file sample is an output sample
++
++    double getFileSamplesPerOutputSample() const noexcept;
++    void updateSincTable();
++    double editTimeToExactFileSample (TimePosition) const noexcept;
+     int64_t editPositionToFileSample (int64_t) const noexcept;
+     int64_t editTimeToFileSample (TimePosition) const noexcept;
+     bool updateFileSampleRate();

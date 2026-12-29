@@ -25,6 +25,9 @@
 - Fixed: an exported range left out the reverb and echo still sounding from before it. It is now that part of
   the song as you hear it.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
+- **Cleaner samples**: audio files at another sample rate than the output (a 44.1 kHz loop in a 48 kHz export) lost
+  treble and gained distortion on the way. They come out clean now, and so do clips played faster or slower
+  without stretching.
 - **What a key just did**: a short message at the bottom right names it ("Pitch pen", "Loop on", "Undid: Move
   Clip"). Edit → Undo History… → Keys pressed lists every shortcut key since Label started, to find one pressed
   by mistake. Settings → Shortcuts switches the messages off.
