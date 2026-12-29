@@ -16,6 +16,9 @@ Recordings go into the song's `audio/` folder, so the song stays in one place.
   is armed. It's on by default; turn it off if you listen through your interface.
 - **Count-in**, in the transport bar, plays a bar of clicks before recording starts. **K** turns the
   metronome on or off.
+- **Room on the disk**: with less than a minute of room for the armed inputs, recording doesn't start.
+  With less than 30 minutes, a message says about how many minutes there are. If the disk fills up
+  during a take, Label stops it and keeps what was recorded until then.
 
 ## Record MIDI
 
