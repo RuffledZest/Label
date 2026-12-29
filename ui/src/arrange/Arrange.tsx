@@ -1,3 +1,4 @@
+import { askWhatCauses } from "../mixer/causes";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { send, sendDroppedFiles } from "../bridge/client";
@@ -563,6 +564,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
             { label: t("Remove Range"), onSelect: run({ type: "transport.setRange" }) },
           ]
         : []),
+      { label: t("What's Causing This?…"), onSelect: () => askWhatCauses() },
       { separator: true },
       { label: t("End the Song Here"), disabled: time <= 0, onSelect: run({ type: "song.setEnd", time }) },
       ...(project.endAuto ? [] : [{ label: t("End After the Last Clip"), onSelect: run({ type: "song.setEnd", time: null }) }]),

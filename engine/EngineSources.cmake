@@ -86,6 +86,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Vocals.cpp
     daw/WarpMarkers.cpp
     dsp/Arpeggiator.cpp
+    dsp/Causes.cpp
     dsp/Chords.cpp
     dsp/ChannelInput.cpp
     dsp/Compressor.cpp

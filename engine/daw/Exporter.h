@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dsp/Causes.h"
+
 #include <tracktion_engine/tracktion_engine.h>
 #include <atomic>
 #include <map>
@@ -73,6 +75,8 @@ public:
         Tags tags;
         /** Measure more than loudness: tone and stereo too (Written::analysis), for the assistant. */
         bool fullAnalysis = false;
+        /** Stems only, and instead of measuring each: what each does to them all together (whatCauses). */
+        bool causes = false;
     };
 
     /** The song's sections as parts: from each marker to the next. What comes before the first marker
@@ -110,6 +114,9 @@ public:
     void start (te::Edit&, const Settings&, const juce::File& destination,
                 std::function<void (float progress)> onProgress,
                 std::function<void (juce::Result, juce::File)> onDone);
+
+    /** After an export with Settings::causes: its sources are files(), in that order. */
+    const std::optional<causes::Report>& whatCauses() const noexcept    { return causesFound; }
 
     void cancel();
     /** Before the song goes: ends a render or measurement at once and waits for it, so nothing uses
@@ -154,6 +161,7 @@ private:
     std::vector<te::Plugin::Ptr> bypassed;
     void restoreBypassed();
     std::vector<Written> written;
+    std::optional<causes::Report> causesFound;
 
     /** Files Label writes itself from a rendered mix: sections cut from the whole song, and mono
         files (Tracktion's own mono keeps the left side only). */

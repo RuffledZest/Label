@@ -74,6 +74,8 @@
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
 
+#include <numeric>
+
 namespace label
 {
 
@@ -6241,6 +6243,7 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
                         // The background render freed the live playback graph without
                         // rebuilding it; bring playback (and the meters) back.
                         project->getEdit().getTransport().ensureContextAllocated();
+                        refreshAllTracks = true;
 
                         // Edits from now on sing as drafts again (what was sung in full stays).
                         singDraftsAgain(); // (and refresh: the tracks stems muted for a while play again)
@@ -6281,14 +6284,15 @@ void Session::measureSound (const juce::var& c, Reply reply)
     auto& edit = project->getEdit();
 
     if (edit.getTransport().isRecording())
-        return reply (fail ("The user is recording: measure when they have stopped."));
+        return reply (fail ("Label is recording. Stop first, then measure."));
     if (isExporting() || bouncing)
-        return reply (fail ("An export or a bounce is running: measure when it has finished."));
+        return reply (fail ("An export or a bounce is running. Measure when it has finished."));
 
     Exporter::Settings settings;
     settings.bitDepth = 32; // float: peaks over 0 dB are measured rather than cut off
-    settings.fullAnalysis = true;
-    settings.stems = c["what"].toString() == "tracks";
+    settings.causes = c["what"].toString() == "causes";
+    settings.fullAnalysis = ! settings.causes;
+    settings.stems = settings.causes || c["what"].toString() == "tracks";
     settings.endSeconds = songend::manualEnd (edit);
 
     const auto end = settings.endSeconds.value_or (edit.getLength().inSeconds());
@@ -6321,7 +6325,8 @@ void Session::measureSound (const juce::var& c, Reply reply)
     const auto target = juce::File::getSpecialLocation (juce::File::tempDirectory)
                             .getChildFile ("Label measure " + juce::Uuid().toString() + (settings.stems ? "" : ".wav"));
     measuring = true;
-    startExport (settings, target, [this, reply, target] (const juce::var& result)
+    const auto startsAt = settings.range.has_value() ? settings.range->getStart() : 0.0;
+    startExport (settings, target, [this, reply, target, startsAt, causes = settings.causes] (const juce::var& result)
     {
         measuring = false;
         target.deleteRecursively();
@@ -6329,12 +6334,44 @@ void Session::measureSound (const juce::var& c, Reply reply)
         if (! (bool) result["ok"])
             return reply (result);
 
+        if (causes)
+            return reply (causesFound (startsAt));
+
         juce::Array<juce::var> sounds;
         if (const auto* files = result["files"].getArray())
             for (const auto& f : *files)
                 sounds.add (object ({ { "name", f["name"] }, { "trackId", f["trackId"] }, { "analysis", f["analysis"] } }));
         reply (ok ({ { "sounds", sounds } }));
     });
+}
+
+juce::var Session::causesFound (double startsAt) const
+{
+    const auto& report = exporter.whatCauses();
+    if (! report.has_value())
+        return fail ("The tracks couldn't be measured.");
+
+    // Most to do with it first.
+    const auto tracksOf = [this] (const causes::Finding& finding)
+    {
+        std::vector<size_t> order (finding.without.size());
+        std::iota (order.begin(), order.end(), (size_t) 0);
+        std::stable_sort (order.begin(), order.end(), [&] (size_t a, size_t b) { return finding.without[a] > finding.without[b]; });
+
+        juce::Array<juce::var> tracks;
+        for (const auto i : order)
+            if (i < exporter.files().size())
+                tracks.add (object ({ { "trackId", exporter.files()[i].track.toString() }, { "name", exporter.files()[i].name },
+                                      { "without", std::round (finding.without[i] * 10.0) / 10.0 } }));
+        return tracks;
+    };
+
+    juce::Array<juce::var> findings { object ({ { "id", "peak" }, { "db", report->peak.db }, { "at", startsAt + report->peakSeconds },
+                                                { "tracks", tracksOf (report->peak) } }) };
+    for (size_t i = 0; i < report->ranges.size(); ++i)
+        findings.add (object ({ { "id", causes::ranges()[i].id }, { "lowHz", causes::ranges()[i].low }, { "highHz", causes::ranges()[i].high },
+                                { "db", report->ranges[i].db }, { "tracks", tracksOf (report->ranges[i]) } }));
+    return ok ({ { "causes", findings } });
 }
 
 juce::StringArray Session::addedFolders() const
@@ -8459,7 +8496,9 @@ void Session::noteTouched (const juce::ValueTree& where, const juce::Identifier&
 
 std::optional<std::map<juce::String, juce::var>> Session::takeRefreshScope()
 {
-    const auto all = std::exchange (refreshAllTracks, false);
+    // A render takes the live playback apart and mutes tracks for a while: any track can differ from what
+    // was sent, without an edit to say so.
+    const auto all = std::exchange (refreshAllTracks, false) || exporter.isBusy();
     const auto touched = std::exchange (touchedTracks, {});
     const auto played = std::exchange (playedTracks, {});
     ++refreshCounts.refreshes;

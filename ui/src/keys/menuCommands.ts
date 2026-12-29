@@ -12,6 +12,7 @@ export const MENU_COMMANDS = [
   { action: "versions", label: "Earlier Versions…" },
   { action: "unusedAudio", label: "Remove Unused Audio…" },
   { action: "songNotes", label: "Song Notes…" },
+  { action: "whatCauses", label: "What's Causing This?…" },
   { action: "credits", label: "Song Credits…" },
   { action: "plugins", label: "Plugins…" },
   { action: "midiPanic", label: "MIDI Panic (All Notes Off)" },

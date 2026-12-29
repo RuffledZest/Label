@@ -644,6 +644,8 @@ private:
     /** project.measure: renders the song, or each track of it, to files nobody keeps and answers with
         what they measure (the assistant's measure_sound). */
     void measureSound (const juce::var& command, Reply);
+    /** The answer to "What's causing this?" (project.measure "causes"), from the render that just ended. */
+    juce::var causesFound (double startsAt) const;
     bool measuring = false;
 
     // The AI's open turn (ai.beginTurn ... ai.endTurn): its runner, and when it last did

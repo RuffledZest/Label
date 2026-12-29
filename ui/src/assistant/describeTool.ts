@@ -115,7 +115,7 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
     case "remove_effect": return "Removed an effect";
     case "set_output": return str(args.bus_id) === "master" ? "Made a track play into the master" : str(args.bus_id) ? "Made a track play into a bus" : "Made a track play into a new bus";
     case "add_send": return str(args.bus_id) ? "Sent a track to a bus" : "Sent a track to a new bus";
-    case "measure_sound": return str(args.what) === "tracks" ? "Measured how loud each track is" : "Measured how the mix sounds";
+    case "measure_sound": return str(args.what) === "causes" ? "Looked for the tracks behind a problem" : str(args.what) === "tracks" ? "Measured how loud each track is" : "Measured how the mix sounds";
     case "play": return "Started playback";
     case "stop": return "Stopped playback";
     default: return `Used ${name.replace(/_/g, " ")}`;

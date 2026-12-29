@@ -119,6 +119,21 @@ instruments and effects use the most, and the latency each adds; click one to se
 freeze that track (below), or choose a larger buffer size with **Audio Settings…** there. A plugin in its own process works
 beside Label, so the rows can add up to more than the percentage in the status bar.
 
+## Find out what's causing it
+
+When a part sounds too loud, boomy, muddy, nasal, harsh or sharp and you can't tell which track does it:
+
+1. Drag along the top of the ruler over the part. Without a range, Label looks at the whole song.
+2. Choose **Edit → What's Causing This?…**, or right-click the ruler. Playback stops while Label renders each track.
+3. Choose what sounds wrong. Label names the tracks behind it, the most important first.
+
+The figure beside a track is how the mix would change without it: **−4.2 dB** under Muddy means 4.2 dB less mud. A
+**+** and a striped bar mean the mix gets louder without it, because the track cancels part of another. **Mute** and
+**Play** let you hear whether it's right; the mute stays until you take it off.
+
+- The master's effects aren't counted. A track's reverb on a bus is in the bus's own row.
+- Differences under 1 dB are greyed: some synths vary that much from one render to the next.
+
 ## Mix several tracks as one
 
 At the bottom of each strip in the mixer, below its sends, an arrow says where the track plays: **Master**
