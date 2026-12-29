@@ -17,6 +17,26 @@ test("song settings: the time signature, with a ? for a missing number", () => {
   assert.equal(describeTool("set_time_signature", {}), "Set the time signature to ?/?");
 });
 
+test("tempo changes, sections and copied bars say where", () => {
+  assert.equal(describeTool("set_tempo", { bpm: 90, from_bar: 9 }), "Set the tempo to 90 BPM from bar 9");
+  assert.equal(describeTool("set_tempo", { bpm: 90, from_bar: 1 }), "Set the tempo to 90 BPM");
+  assert.equal(describeTool("remove_tempo_change", { at_bar: 9 }), "Removed the tempo change at bar 9");
+  assert.equal(describeTool("set_marker", { name: "Chorus", at_bar: 9 }), "Marked bar 9 as “Chorus”");
+  assert.equal(describeTool("set_marker", {}), "Marked a bar");
+  assert.equal(describeTool("edit_section", { marker: "Verse", action: "duplicate" }), "Duplicated the section “Verse”");
+  assert.equal(describeTool("edit_section", { marker: "Verse", action: "delete" }), "Deleted the section “Verse”");
+  assert.equal(describeTool("edit_section", { marker: "Verse", action: "move", before: "Outro" }), "Moved the section “Verse” before “Outro”");
+  assert.equal(describeTool("edit_section", { marker: "Verse", action: "move" }), "Moved the section “Verse” to the end");
+  assert.equal(describeTool("duplicate_bars", { from_bar: 1, to_bar: 4, to: 9 }), "Copied bars 1 to 4 to bar 9");
+  assert.equal(describeTool("duplicate_bars", { from_bar: 3, to_bar: 3, to: 9 }), "Copied bar 3 to bar 9");
+});
+
+test("edited notes: what was added, changed and removed", () => {
+  assert.equal(describeTool("edit_notes", { add: [{}, {}], remove: [4] }), "Edited a clip's notes (2 added, 1 removed)");
+  assert.equal(describeTool("edit_notes", {}), "Edited a clip's notes");
+  assert.equal(describeTool("transform_notes", { legato: true }), "Reworked notes (pitch, timing or loudness)");
+});
+
 test("tracks: adding a bus or a preset, renaming, deleting and colouring", () => {
   assert.equal(describeTool("add_track", { kind: "bus", name: "Verb" }), "Added a bus “Verb”");
   assert.equal(describeTool("add_track", { kind: "instrument", preset: "pad", name: "Wash" }), "Added a pad track “Wash”");
