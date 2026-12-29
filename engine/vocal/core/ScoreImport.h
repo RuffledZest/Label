@@ -43,7 +43,7 @@ struct ImportedPart
     /** A MIDI file's controller lanes (instrument parts only), by Label's lane key ("cc1",
         "cc64", "pitchBend"): (quarter-note beat from the song's start, value in MIDI's units:
         0-127 for a CC, -8192..8191 for pitch bend), in file order, from the part's own channel
-        (the one with most notes). Left out: channel-mode messages (CC 120-127: all notes off,
+        (the one with most notes; a file with its whole song on one track has a part for each). Left out: channel-mode messages (CC 120-127: all notes off,
         reset controllers, ...), bank select (0, 32) and the RPN/NRPN set-up (6, 38, 96-101). */
     std::map<juce::String, std::vector<std::pair<double, int>>> controllers;
 };
@@ -75,6 +75,13 @@ struct ImportedSong
     /** The quarter-note beat at a time in seconds, on `tempos`. */
     double beatAt (double seconds) const;
 };
+
+/** The file's time-signature changes for a song that begins in numerator/denominator and keeps that beat
+    note throughout, as Label's do: one with another beat becomes the same length of bar on the song's (6/8
+    is 3/4 in 4/4). One that can't be, or that then falls inside a bar, goes to `leftOut`; those after it
+    stay where they are in the music, whatever bar number that makes them. */
+std::vector<ImportedSong::Meter> metersOnBeat (const ImportedSong&, int numerator, int denominator, int maxNumerator,
+                                               std::vector<ImportedSong::Meter>& leftOut);
 
 /** Is this a file importSong reads (by extension: .mid, .midi, .ust, .ustx)? */
 bool isSongFile (const juce::File&);

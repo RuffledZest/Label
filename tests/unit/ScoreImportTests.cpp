@@ -360,6 +360,126 @@ TEST_CASE ("Song import: a MIDI file's tracks: with lyrics a vocal part, without
     CHECK (song.parts[4].notes[0].pitch == 38);
 }
 
+TEST_CASE ("Song import: a MIDI file with its whole song on one track gives each channel a part")
+{
+    const auto play = [] (juce::MidiMessageSequence& s, int channel, int pitch, double at)
+    {
+        s.addEvent (juce::MidiMessage::noteOn (channel, pitch, (juce::uint8) 100), at);
+        s.addEvent (juce::MidiMessage::noteOff (channel, pitch), at + 90);
+    };
+    const auto read = [] (const juce::MidiMessageSequence& s)
+    {
+        juce::MidiFile file;
+        file.setTicksPerQuarterNote (96);
+        file.addTrack (s);
+        juce::String error;
+        auto song = vocal::readMidiSong (file, error);
+        CHECK (error.isEmpty());
+        return song;
+    };
+
+    juce::MidiMessageSequence all;
+    play (all, 1, 60, 0);
+    play (all, 1, 64, 96);
+    play (all, 3, 40, 0);
+    play (all, 10, 36, 0);
+    all.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);
+    all.addEvent (juce::MidiMessage::controllerEvent (3, 1, 50), 0);
+    all.addEvent (juce::MidiMessage::pitchWheel (3, 12288), 48);
+
+    auto song = read (all);
+    REQUIRE (song.parts.size() == 3);
+    CHECK (song.parts[0].name == "Channel 1");
+    CHECK (song.parts[0].notes.size() == 2);
+    CHECK (song.parts[0].controllers.size() == 1);
+    CHECK (song.parts[0].controllers.count ("cc64") == 1);
+    CHECK (song.parts[1].name == "Channel 3");
+    REQUIRE (song.parts[1].notes.size() == 1);
+    CHECK (song.parts[1].notes[0].pitch == 40);
+    CHECK (song.parts[1].controllers.count ("cc1") == 1);
+    CHECK (song.parts[1].controllers.count ("pitchBend") == 1); // its own, not only the busiest channel's
+    CHECK (song.parts[2].drums);
+    CHECK (song.warnings.isEmpty());
+
+    // One instrument over several channels (MPE) stays one part.
+    auto mpe = all;
+    for (const auto& [cc, value] : { std::pair { 101, 0 }, std::pair { 100, 6 }, std::pair { 6, 15 } })
+        mpe.addEvent (juce::MidiMessage::controllerEvent (1, cc, value), 0);
+    song = read (mpe);
+    REQUIRE (song.parts.size() == 2);
+    CHECK (song.parts[0].notes.size() == 3);
+
+    // A karaoke file's drums aren't sung.
+    auto karaoke = all;
+    karaoke.addEvent (juce::MidiMessage::textMetaEvent (5, "la"), 0);
+    song = read (karaoke);
+    REQUIRE (song.parts.size() == 2);
+    CHECK (song.parts[0].vocal);
+    CHECK (song.parts[0].notes.size() == 3);
+    CHECK (song.parts[1].drums);
+}
+
+TEST_CASE ("Song import: a MIDI file is at 120 in 4/4 until it says otherwise")
+{
+    const auto read = [] (double tempoAt, double signatureAt)
+    {
+        juce::MidiMessageSequence s;
+        s.addEvent (juce::MidiMessage::tempoMetaEvent (1000000), tempoAt); // 60 BPM
+        s.addEvent (juce::MidiMessage::timeSignatureMetaEvent (3, 4), signatureAt);
+        s.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+        s.addEvent (juce::MidiMessage::noteOff (1, 60), 90);
+        juce::MidiFile file;
+        file.setTicksPerQuarterNote (480);
+        file.addTrack (s);
+        juce::String error;
+        return vocal::readMidiSong (file, error);
+    };
+
+    const auto later = read (4 * 480, 8 * 480);
+    CHECK (later.tempos == std::vector<std::pair<double, double>> { { 0.0, 120.0 }, { 4.0, 60.0 } });
+    CHECK (later.numerator == 4);
+    REQUIRE (later.meters.size() == 1);
+    CHECK (later.meters[0].bar == 3);
+
+    const auto atStart = read (1, 0); // a tick late is still the start
+    CHECK (atStart.tempos == std::vector<std::pair<double, double>> { { 0.0, 60.0 } });
+    CHECK (atStart.numerator == 3);
+    CHECK (atStart.meters.empty());
+}
+
+TEST_CASE ("Song import: time-signature changes stay where they are in the music when one can't be kept")
+{
+    using Meter = vocal::ImportedSong::Meter;
+    const auto onBeat = [] (std::vector<Meter> meters, std::vector<Meter>& leftOut)
+    {
+        vocal::ImportedSong song; // 4/4
+        song.meters = std::move (meters);
+        return vocal::metersOnBeat (song, 4, 4, 16, leftOut);
+    };
+
+    // 6/8 at bar 3 is as long as 3/4; 3/4 at bar 5 comes two of those later.
+    std::vector<Meter> leftOut;
+    auto kept = onBeat ({ { 3, 6, 8 }, { 5, 4, 4 } }, leftOut);
+    CHECK (leftOut.empty());
+    REQUIRE (kept.size() == 2);
+    CHECK ((kept[0].bar == 3 && kept[0].numerator == 3 && kept[0].denominator == 4));
+    CHECK ((kept[1].bar == 5 && kept[1].numerator == 4));
+
+    // 7/8 can't be, for 8 bars from bar 3: 28 quarter notes, 7 bars of 4/4. The 3/4 after it was at bar 11.
+    kept = onBeat ({ { 3, 7, 8 }, { 11, 3, 4 } }, leftOut);
+    REQUIRE (leftOut.size() == 1);
+    CHECK (leftOut[0].numerator == 7);
+    REQUIRE (kept.size() == 1);
+    CHECK (kept[0].bar == 10);
+    CHECK (kept[0].numerator == 3);
+
+    // One bar of 7/8: what follows falls inside a bar.
+    leftOut.clear();
+    kept = onBeat ({ { 3, 7, 8 }, { 4, 3, 4 } }, leftOut);
+    CHECK (kept.empty());
+    CHECK (leftOut.size() == 2);
+}
+
 TEST_CASE ("Song import: files by extension, and what isn't one")
 {
     TempFolder temp;

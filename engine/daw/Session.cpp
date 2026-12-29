@@ -7133,16 +7133,14 @@ juce::var Session::importSongFile (const juce::File& file)
 
         // Changes along the song, at their bars. Label keeps one beat note per song (daw/Tempo.h).
         juce::StringArray otherBeat;
-        for (const auto& m : song.meters)
-        {
-            if (m.denominator != song.denominator)
-                otherBeat.add (juce::String (m.numerator) + "/" + juce::String (m.denominator) + " at bar " + juce::String (m.bar));
-            else
-                call (object ({ { "type", "timeSignature.add" }, { "bar", m.bar }, { "numerator", m.numerator } }));
-        }
+        std::vector<vocal::ImportedSong::Meter> leftOut;
+        for (const auto& m : vocal::metersOnBeat (song, tempo::metersOf (edit).front().numerator, tempo::denominatorOf (edit), tempo::maxNumerator, leftOut))
+            call (object ({ { "type", "timeSignature.add" }, { "bar", m.bar }, { "numerator", m.numerator } }));
+        for (const auto& m : leftOut)
+            otherBeat.add (juce::String (m.numerator) + "/" + juce::String (m.denominator) + " at bar " + juce::String (m.bar));
 
         if (! otherBeat.isEmpty())
-            warnings.add ("Left out (Label keeps the song's beat note, " + juce::String (song.denominator) + ", throughout): "
+            warnings.add ("Left out (Label keeps the song's beat note, " + juce::String (tempo::denominatorOf (edit)) + ", throughout): "
                           + otherBeat.joinIntoString (", ") + ".");
 
         const auto denominator = edit.tempoSequence.getTimeSig (0)->denominator.get();
