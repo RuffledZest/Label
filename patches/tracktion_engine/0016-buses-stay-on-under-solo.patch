@@ -1,0 +1,61 @@
+diff --git a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+--- a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+@@ -510,6 +510,12 @@
+ {
+     if (areAnyTracksSolo && isInputTrackSolo (*this))
+         return true;
++
++    // Label: a track that returns an aux bus stays on while others are soloed. The tracks a solo silences
++    // send nothing (EngineBehaviour::shouldProcessAuxSendWhenTrackIsMuted), so what comes back is the
++    // soloed tracks' own reverb or delay.
++    if (areAnyTracksSolo && pluginList.findFirstPluginOfType<AuxReturnPlugin>() != nullptr)
++        return ! isMuted (true);
+ 
+     return Track::isTrackAudible (areAnyTracksSolo);
+ }
+@@ -1329,6 +1335,24 @@
+     return false;
+ }
+ 
++// Label: true if this track plays into an aux bus whose track is soloed. It is worked out then, for the
++// bus, while the solo keeps the track itself silent.
++bool AudioTrack::sendsToSoloedTrack() const
++{
++    if (! edit.areAnyTracksSolo() || isMuted (true))
++        return false;
++
++    for (auto p : pluginList)
++        if (auto send = dynamic_cast<AuxSendPlugin*> (p); send != nullptr && send->isEnabled())
++            for (auto t : getAudioTracks (edit))
++                if (t != this && t->isSolo (true))
++                    for (auto r : t->pluginList.getPluginsOfType<AuxReturnPlugin>())
++                        if (r->busNumber == send->busNumber)
++                            return true;
++
++    return false;
++}
++
+ juce::Array<Track*> AudioTrack::findSidechainSourceTracks() const
+ {
+     juce::Array<Track*> srcTracks;
+diff --git a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.h b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.h
+--- a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.h
++++ b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.h
+@@ -44,7 +44,7 @@
+     juce::String getNameAsTrackNumberWithDescription() const;
+ 
+     bool canContainPlugin (Plugin*) const override;
+-    bool processAudioNodesWhileMuted() const override       { return edit.engine.getEngineBehaviour().shouldProcessMutedTracks() || isSidechainSource(); }
++    bool processAudioNodesWhileMuted() const override       { return edit.engine.getEngineBehaviour().shouldProcessMutedTracks() || isSidechainSource() || sendsToSoloedTrack(); }
+ 
+     /** Determines if the track's arrange clips or clip slots should be audible. */
+     juce::CachedValue<AtomicWrapper<bool>> playSlotClips;
+@@ -267,6 +267,7 @@
+ 
+     void updateTracksToGhost();
+     bool isSidechainSource() const;
++    bool sendsToSoloedTrack() const;
+ 
+     void updateMidiNoteMapCache();
+ 

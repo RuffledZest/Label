@@ -568,7 +568,7 @@ std::optional<juce::var> Session::folderCommand (const juce::String& type, const
         return ok();
     }
     if (type == "track.setMute")  { beginEdit ("Mute"); folder->setMute ((bool) c["on"]); return ok(); }
-    if (type == "track.setSolo")  { beginEdit ("Solo"); folder->setSolo ((bool) c["on"]); return ok(); }
+    if (type == "track.setSolo")  { beginEdit ("Solo"); sends::setSolo (*folder, (bool) c["on"]); return ok(); }
 
     if (type == "folder.setVca")
     {
@@ -4272,7 +4272,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             return reply (ok());
         }
 
-        if (type == "track.setSolo")     { beginEdit ("Solo"); track->setSolo ((bool) c["on"]); return reply (ok()); }
+        if (type == "track.setSolo")     { beginEdit ("Solo"); sends::setSolo (*track, (bool) c["on"]); return reply (ok()); }
 
         if (type == "track.setVolume")
         {

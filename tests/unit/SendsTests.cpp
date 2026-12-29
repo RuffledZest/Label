@@ -51,6 +51,27 @@ namespace
             const auto audio = readAudio (out);
             return audio.getMagnitude (0, audio.getNumSamples());
         }
+
+        float loudestStem()
+        {
+            Exporter exporter;
+            Exporter::Settings settings;
+            settings.bitDepth = 32;
+            settings.stems = true;
+            bool done = false;
+            exporter.start (song->getEdit(), settings, temp.dir.getNonexistentChildFile ("stems", ""), [] (float) {}, [&] (juce::Result r, juce::File)
+            {
+                CHECK_MESSAGE (r.wasOk(), r.getErrorMessage());
+                done = true;
+            });
+            REQUIRE (waitFor ([&] { return done; }, 60000));
+
+            float loudest = 0;
+            for (const auto& f : exporter.files())
+                if (const auto audio = readAudio (f.file); audio.getNumSamples() > 0)
+                    loudest = std::max (loudest, audio.getMagnitude (0, audio.getNumSamples()));
+            return loudest;
+        }
     };
 }
 
@@ -93,6 +114,46 @@ TEST_CASE ("a send feeds the bus after the fader, and a muted track sends nothin
 
     s.source->setMute (true);
     CHECK (s.renderPeak() < 0.001f);
+}
+
+TEST_CASE ("a soloed track is heard with the buses it sends to, and nobody else is")
+{
+    BusSong s;
+    auto& edit = s.song->getEdit();
+    auto quiet = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr); // empty: only its solo counts
+    REQUIRE (sends::addSend (*s.source, 0, 0.0f) != nullptr);
+    const auto withSend = s.renderPeak();
+    REQUIRE (withSend > 0.4f);
+
+    // Its own sound and what comes back from the bus, as without the solo.
+    s.source->setSolo (true);
+    CHECK (s.renderPeak() == doctest::Approx (withSend).epsilon (0.03));
+
+    // Through a second bus the first one sends to.
+    auto second = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    sends::makeBus (*second, 1);
+    REQUIRE (sends::addSend (*s.bus, 1, 0.0f) != nullptr);
+    CHECK (s.renderPeak() > withSend * 1.4f);
+    second->setMute (true);
+
+    // A muted bus stays silent.
+    s.bus->setMute (true);
+    CHECK (s.renderPeak() == doctest::Approx (0.25f).epsilon (0.05));
+    s.bus->setMute (false);
+
+    // The bus's own solo: what the tracks send it, without the tracks themselves.
+    s.source->setSolo (false);
+    sends::setSolo (*s.bus, true);
+    CHECK (s.renderPeak() == doctest::Approx (withSend - 0.25f).epsilon (0.05));
+    s.source->setMute (true); // a muted one sends nothing there either
+    CHECK (s.renderPeak() < 0.001f);
+    s.source->setMute (false);
+    sends::setSolo (*s.bus, false);
+
+    // Another track's solo: this one is silent, in the bus too, and in the bus's stem.
+    quiet->setSolo (true);
+    CHECK (s.renderPeak() < 0.001f);
+    CHECK (s.loudestStem() < 0.001f);
 }
 
 TEST_CASE ("an effect on the bus processes what the tracks send")

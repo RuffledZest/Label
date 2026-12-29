@@ -309,9 +309,21 @@ std::vector<Exporter::Settings::Part> Exporter::sectionsOf (te::Edit& edit, cons
 
 bool Exporter::sendsWhileMuted (te::AuxSendPlugin& send)
 {
-    auto* track = send.getOwnerTrack();
+    auto* track = dynamic_cast<te::AudioTrack*> (send.getOwnerTrack());
+    if (track == nullptr)
+        return false;
+
+    // One that another track's solo silences stays out of the bus's stem too, as in the mix: unless it
+    // is the bus that is soloed.
+    if (track->edit.areAnyTracksSolo() && ! track->isSolo (true) && ! sends::isBus (*track))
+    {
+        const auto feeders = track->getInputTracks();
+        if (std::none_of (feeders.begin(), feeders.end(), [] (te::Track* t) { return t->isSolo (true); }))
+            return sends::feedsSoloedBus (send);
+    }
+
     const std::scoped_lock lock (stemMutesLock);
-    return track != nullptr && tracksMutedForStems.count (track->itemID) > 0;
+    return tracksMutedForStems.count (track->itemID) > 0;
 }
 
 std::optional<bool> Exporter::userMute (const te::Track& track) const
