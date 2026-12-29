@@ -32,7 +32,7 @@ namespace
         bool shouldOpenAudioInputByDefault() override { return false; }
 
         // Takes go into the song's audio/ folder.
-        juce::String getDefaultAudioRecordingFilePattern() override { return recording::takeFilePattern(); }
+        juce::File getFileForNewAudioRecording (te::Track& track, const juce::String& extension) override { return recording::fileForTake (track, extension); }
 
         // A muted track is silent everywhere, including the buses it sends to (except while a
         // stem render mutes it to hear only what it sends).

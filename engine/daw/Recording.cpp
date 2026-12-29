@@ -46,9 +46,26 @@ namespace
     }
 }
 
-juce::String takeFilePattern()
+juce::File fileForTake (te::Track& track, const juce::String& extension)
 {
-    return "%projectdir%/../audio/%track% Take %take%";
+    // The edit's "file" is cache/engine.edit in the song's folder (Project::createEmptyEdit).
+    auto& edit = track.edit;
+    const auto editFile = edit.editFileRetriever ? edit.editFileRetriever() : juce::File();
+    if (editFile == juce::File())
+        return {}; // no song folder: Tracktion chooses
+
+    const auto audio = editFile.getParentDirectory().getSiblingFile ("audio");
+
+    // Only the track's name is made a file name: slashes would be folders, and Windows takes no dot or
+    // space at a name's start or end. (Cut short, so the whole path stays one Windows can open.)
+    auto name = juce::File::createLegalFileName (track.getName().replaceCharacters ("/\\", "  ")).substring (0, 80).trim();
+    name = name.trimCharactersAtStart (". ");
+    if (name.isEmpty())
+        name = "Recording";
+
+    for (int take = 1;; ++take)
+        if (const auto file = audio.getChildFile (name + " Take " + juce::String (take) + extension); ! file.exists())
+            return file;
 }
 
 //==============================================================================

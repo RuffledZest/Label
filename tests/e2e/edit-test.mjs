@@ -90,6 +90,18 @@ if (process.platform === "win32") {
   console.log("SKIP  dropping a .label folder opens the song (no way to drop a file from another app on Linux)");
 }
 
+// Audio tracks are numbered among themselves, and a number comes back once its track is gone.
+await app.send({ type: "project.new", discardChanges: true });
+for (const kind of ["instrument", "instrument"]) await app.send({ type: "track.add", kind });
+const names = async () => (await state()).tracks.map((t) => t.name).filter((n) => /^Audio /.test(n)).join(", ");
+const firstAudio = await app.send({ type: "track.add", kind: "audio" });
+await app.send({ type: "track.add", kind: "audio" });
+check("audio tracks are Audio 1 and 2 after two instruments", (await names()) === "Audio 1, Audio 2", await names());
+await app.send({ type: "track.delete", id: firstAudio.id });
+await app.send({ type: "track.add", kind: "audio" });
+check("no two audio tracks have one name after a delete", (await names()).split(", ").sort().join() === "Audio 1,Audio 2", await names());
+await app.send({ type: "project.new", discardChanges: true });
+
 // Second launch with a song path: the running app opens it (Label is single-instance).
 await app.send({ type: "project.new" });
 spawn(exe, [bundle], { detached: true, stdio: "ignore" }).unref();
