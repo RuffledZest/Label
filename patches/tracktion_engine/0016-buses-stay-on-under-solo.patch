@@ -1,0 +1,16 @@
+diff --git a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+--- a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+@@ -511,6 +511,12 @@ bool AudioTrack::isTrackAudible (bool areAnyTracksSolo) const
+     if (areAnyTracksSolo && isInputTrackSolo (*this))
+         return true;
+ 
++    // Label: a track that returns an aux bus stays on while others are soloed. The tracks a solo silences
++    // send nothing (EngineBehaviour::shouldProcessAuxSendWhenTrackIsMuted), so what comes back is the
++    // soloed tracks' own reverb or delay.
++    if (areAnyTracksSolo && pluginList.findFirstPluginOfType<AuxReturnPlugin>() != nullptr)
++        return ! isMuted (true);
++
+     return Track::isTrackAudible (areAnyTracksSolo);
+ }
+ 
