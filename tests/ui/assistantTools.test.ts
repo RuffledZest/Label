@@ -1,0 +1,58 @@
+// The assistant's tools (makeTools in engine/ai/Tools.cpp) against the lines the chat panel shows
+// for them (describeTool and readsOnly in ui/src/assistant/describeTool.ts). A tool added to the
+// engine with no line of its own still shows, but as "Used <its name>", and a reading tool left out
+// of readsOnly shows as if it had changed the song. The engine's side is read as text: each tool is
+// an entry of makeTools that starts a line with `{ "name", "Description…"`, a sentence starting with
+// a capital letter (an argument's entry takes a value, and a schema's own "description" key is never
+// first on its line). Run: node --test tests/ui
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describeTool, readsOnly } from "../../ui/src/assistant/describeTool.ts";
+
+const read = (path: string) => readFileSync(join(import.meta.dirname, "../..", path), "utf8");
+
+/** The body of makeTools(), up to the static list built from it. */
+function makeToolsBody(): string {
+  const source = read("engine/ai/Tools.cpp");
+  const start = source.indexOf("std::vector<Tool> makeTools()");
+  const end = source.indexOf("static const std::vector<Tool> all", start);
+  assert.ok(start >= 0 && end > start, "makeTools() not found in engine/ai/Tools.cpp");
+  return source.slice(start, end);
+}
+
+const body = makeToolsBody();
+
+/** Each tool's name and the first words of its description. */
+const tools = new Map([...body.matchAll(/^\s*\{ "([a-z_]+)",\s*"([A-Z][^"]*)/gm)].map((m) => [m[1], m[2]]));
+
+/** The tools describeTool has a case of its own for. */
+const described = new Set([...read("ui/src/assistant/describeTool.ts").matchAll(/case "([a-z_]+)":/g)].map((m) => m[1]));
+
+/** Tools that have no line of their own yet, so the panel shows "Used <name>". Take one off this
+    list when describeTool gets a case for it. */
+const NOT_DESCRIBED_YET = ["analyze_clip", "duplicate_bars", "edit_notes", "edit_section", "remove_tempo_change", "set_marker", "transform_notes"];
+
+test("both sides were read", () => {
+  assert.ok(tools.size >= 40, `only ${tools.size} tools found in makeTools()`);
+  assert.ok(described.size >= 30, `only ${described.size} cases found in describeTool`);
+  for (const known of ["get_song", "set_notes", "add_effect", "set_voice"]) assert.ok(tools.has(known), known);
+});
+
+test("every line describeTool has is for a tool the engine offers", () => {
+  assert.deepEqual([...described].filter((name) => !tools.has(name)), []);
+});
+
+test("every tool the engine offers has a line of its own, apart from the known ones", () => {
+  const missing = [...tools.keys()].filter((name) => !described.has(name) && !NOT_DESCRIBED_YET.includes(name));
+  assert.deepEqual(missing, [], "add a case to describeTool for each, or put it in NOT_DESCRIBED_YET with the reason");
+});
+
+test("the known ones are still tools, still without a line, and read as 'Used …'", () => {
+  for (const name of NOT_DESCRIBED_YET) {
+    assert.ok(tools.has(name), `${name} is no longer a tool: take it off the list`);
+    assert.ok(!described.has(name), `${name} has a line now: take it off the list`);
+    assert.equal(describeTool(name, {}), `Used ${name.replace(/_/g, " ")}`);
+  }
+});
