@@ -12,6 +12,10 @@ How to record audio and MIDI, try a part several times, and build the best versi
 
 Recordings go into the song's `audio/` folder, so the song stays in one place.
 
+If saving the song fails, the message says why: the disk is full, or Label may not be allowed to write
+in that folder. On Windows that can be Controlled folder access in Windows Security: choose another
+folder, or allow Label there.
+
 - **Monitoring**: the button beside an audio track's input lets you hear the input while the track
   is armed. It's on by default; turn it off if you listen through your interface.
 - **Count-in**, in the transport bar, plays a bar of clicks before recording starts. **K** turns the
