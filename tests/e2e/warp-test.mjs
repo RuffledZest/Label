@@ -206,9 +206,11 @@ try {
   await click(r.x + 0.25 * pps, r.y + r.height * 0.4); // selects it
   const offerSel = `.clip[data-clip-id="${id}"] .clip-warp-offer-handle`;
   const offers = () => app.evaluate(`JSON.stringify([...document.querySelectorAll(${JSON.stringify(offerSel)})].map(e => { const b = e.getBoundingClientRect(); return b.x + b.width / 2; }))`).then(JSON.parse);
-  await waitFor(async () => (await offers()).length > 0, 8000);
+  // They are drawn where the cleared markers had them until the window has the clip as it is now.
+  const onTheClicks = (all) => all.length === 7 && all.every((x, i) => near(x, r.x + (i + 1) * 0.5 * pps, 2));
+  await waitFor(async () => onTheClicks(await offers()), 8000);
   let xs = await offers();
-  check("a selected clip that follows the tempo offers its 7 clicks inside the file as markers", xs.length === 7 && xs.every((x, i) => near(x, r.x + (i + 1) * 0.5 * pps, 2)),
+  check("a selected clip that follows the tempo offers its 7 clicks inside the file as markers", onTheClicks(xs),
     JSON.stringify({ xs: xs.map((x) => Math.round(x - r.x)), pps }));
   await shot(app, "warp-offers");
   const before = await clipOf(id);
