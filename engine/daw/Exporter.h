@@ -34,7 +34,8 @@ public:
         /** The end marker, when the user placed one: the export stops exactly there (no tail).
             Otherwise it runs to the last clip's end plus the tail. */
         std::optional<double> endSeconds;
-        /** Only this part of the song (seconds), exactly (no tail): e.g. the ruler range. */
+        /** Only this part of the song (seconds), exactly (no tail), with what still sounds from before
+            it: e.g. the ruler range. (Stems and a track start at it afresh.) */
         std::optional<juce::Range<double>> range;
         /** Normalise to this integrated loudness (LUFS). The gain is held back so the true peak
             stays at or below truePeakCeilingDb, so a dynamic song can land quieter. */

@@ -17,7 +17,8 @@ export const dialogs: Readonly<Record<string, string>> = {
   "Channels": "チャンネル",
   "Stereo": "ステレオ",
   "Mono (left and right together)": "モノラル（左右をまとめる）",
-  "Exactly the range on the ruler.": "ルーラーの範囲だけを書き出します。",
+  "Exactly the range on the ruler, with what still sounds from before it.":
+    "ルーラーの範囲だけを書き出します。範囲の前から続く残響や音も含まれます。",
   "Each track's own sound (not its sends) and each bus, without the master's effects. Played together they make the song. They go in a new folder.":
     "各トラックの音 (センドを除く) と各バスを、マスターのエフェクトなしで書き出します。すべてを同時に再生すると曲になります。新しいフォルダーに保存します。",
   "Each folder's tracks together, through the folder's fader; each track outside a folder and each bus on its own. Without the master's effects. Played together they make the song. They go in a new folder.":

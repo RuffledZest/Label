@@ -334,6 +334,56 @@ TEST_CASE ("exporting a range writes exactly that part of the song")
     CHECK (Exporter::validate (s).isNotEmpty());
 }
 
+TEST_CASE ("exporting a range has what still sounds from before it, as in the song")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    juce::StringArray errors;
+
+    // A tone that ends before the range, with a delay that goes on into it.
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 0.9, 220.0, 0.5f) },
+                                nullptr, tracktion::TimePosition(), errors).size() == 1);
+    auto* tone = te::getAudioTracks (edit)[0];
+    instruments::appendUserPlugin (*tone, effects::create (edit, "delay"));
+
+    Exporter exporter;
+    Exporter::Settings s;
+    s.bitDepth = 32;
+    double rate = 0;
+    const auto whole = readAudio (exportAndWait (exporter, edit, s, temp.dir.getChildFile ("whole.wav")), &rate);
+    s.range = juce::Range<double> (1.0, 2.0);
+
+    for (const bool mono : { false, true })
+    {
+        CAPTURE (mono);
+        s.mono = mono;
+        const auto part = readAudio (exportAndWait (exporter, edit, s, temp.dir.getChildFile (mono ? "mono.wav" : "range.wav")));
+        REQUIRE (part.getNumChannels() == (mono ? 1 : 2));
+        REQUIRE (part.getNumSamples() == doctest::Approx (rate).epsilon (0.001));
+        REQUIRE (part.getMagnitude (0, part.getNumSamples()) > 0.1f);
+
+        float worst = 0;
+        for (int i = 0; i < part.getNumSamples(); ++i)
+        {
+            const auto left = whole.getSample (0, i + (int) rate), right = whole.getSample (1, i + (int) rate);
+            worst = juce::jmax (worst, std::abs (part.getSample (0, i) - (mono ? 0.5f * (left + right) : left)));
+        }
+        CHECK (worst < 0.001f);
+    }
+
+    // A note held over the range's start (0.5 to 1.75 s). By its level: the organ's waves start anywhere.
+    tone->setMute (true);
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    instruments::setKind (*track, "instrument");
+    instruments::appendUserPlugin (*track, instruments::create (edit, "organ"));
+    auto clip = track->insertMIDIClip ({ tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (2.0) }, nullptr);
+    clip->getSequence().addNote (60, tracktion::BeatPosition::fromBeats (1.0), tracktion::BeatDuration::fromBeats (2.5), 100, 0, nullptr);
+    s.mono = false;
+    const auto held = readAudio (exportAndWait (exporter, edit, s, temp.dir.getChildFile ("held.wav")));
+    CHECK (held.getMagnitude (0, (int) (0.05 * rate)) > 0.02f);
+}
+
 TEST_CASE ("exports are measured, and can be normalised to a loudness under a peak ceiling")
 {
     TempFolder temp;

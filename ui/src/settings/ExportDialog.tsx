@@ -151,7 +151,7 @@ export function ExportDialog({ onClose, deviceRate, range, sections, tracks }: {
         </label>
         <p className="settings-note">
           {what === "song" && t("Up to the end marker if you placed one, or past the last clip by the time below, so reverbs and note releases finish.")}
-          {what === "range" && t("Exactly the range on the ruler.")}
+          {what === "range" && t("Exactly the range on the ruler, with what still sounds from before it.")}
           {what === "sections" && t("The full mix, cut exactly at the markers and numbered in order. The last one runs to the end of the song. They go in a new folder.")}
           {what === "stems" &&
             t("Each track's own sound (not its sends) and each bus, without the master's effects. Played together they make the song. They go in a new folder.")}

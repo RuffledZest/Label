@@ -22,6 +22,8 @@
 - Fixed: a mono effect with a sidechain input took the track's right side as its sidechain.
 - **Look ahead while the song plays**: scroll away and the timeline stays there. The Follow button, or F,
   goes back to the playhead.
+- Fixed: an exported range left out the reverb and echo still sounding from before it. It is now that part of
+  the song as you hear it.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
 - **What a key just did**: a short message at the bottom right names it ("Pitch pen", "Loop on", "Undid: Move
   Clip"). Edit → Undo History… → Keys pressed lists every shortcut key since Label started, to find one pressed
