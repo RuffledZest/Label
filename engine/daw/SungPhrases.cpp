@@ -121,7 +121,7 @@ void SungPhrases::keep (const std::string& key, const Sung& sung)
 {
     const auto file = fileFor (whole (key));
 
-    if (sung.phrase.audio.getNumChannels() < 1 || ! file.getParentDirectory().createDirectory())
+    if (discarded || sung.phrase.audio.getNumChannels() < 1 || ! file.getParentDirectory().createDirectory())
         return;
     if (const auto room = safewrite::bytesFree (file); room.has_value() && *room < leftFree)
         return;
@@ -153,6 +153,31 @@ void SungPhrases::keep (const std::string& key, const Sung& sung)
     const auto before = file.getSize();
     if (safewrite::data (file, out.getData(), out.getDataSize()))
         makeRoom ((juce::int64) out.getDataSize() - before);
+    if (discarded) // meanwhile
+        file.deleteFile();
+}
+
+std::vector<juce::File> SungPhrases::files() const
+{
+    std::vector<juce::File> all;
+    for (const auto& entry : juce::RangedDirectoryIterator (juce::File (juce::String::fromUTF8 (folder.c_str())), false, pattern, juce::File::findFiles))
+        all.push_back (entry.getFile());
+    return all;
+}
+
+juce::int64 SungPhrases::size() const
+{
+    juce::int64 bytes = 0;
+    for (const auto& file : files())
+        bytes += file.getSize();
+    return bytes;
+}
+
+void SungPhrases::discard()
+{
+    discarded = true;
+    for (const auto& file : files())
+        file.deleteFile();
 }
 
 void SungPhrases::makeRoom (juce::int64 added)

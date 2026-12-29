@@ -34,6 +34,7 @@ namespace label
 
 class DrumSampler;
 class Sampler;
+class SungPhrases;
 
 /** The app's working state: the open project, its transport, autosave and
     recovery, and every command the UI can send. All on the message thread.
@@ -600,6 +601,8 @@ private:
     void adoptFolderAudio (takes::Folder&);
 
     te::MPESourceID auditionSource = te::createUniqueMPESourceID();
+    std::shared_ptr<SungPhrases> sungPhrases;   // null when the user has them not kept
+    void keepSungPhrases (bool);
     juce::SharedResourcePointer<vocal::VocalEngine> vocalEngine; // render threads + voice caches
     std::map<juce::String, std::map<juce::String, juce::String>> voiceErrors; // track id -> voice path -> why it can't sing
     std::vector<juce::File> bundlesToDeleteOnExit;

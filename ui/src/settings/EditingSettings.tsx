@@ -5,7 +5,7 @@ import type { EditingSettings as Settings } from "../bridge/protocol";
 
 const TARGETS = [0, -0.1, -0.3, -1, -3, -6];
 
-/** Settings → Editing: how audio clips behave when arranged (kept with the app, not the song). */
+/** Settings → Editing: how audio clips behave when arranged, and what voices keep (kept with the app, not the song). */
 export function EditingSettings({ onError }: { onError: (message: string) => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
 
@@ -75,6 +75,19 @@ export function EditingSettings({ onError }: { onError: (message: string) => voi
         {settings.offerTempo
           ? t("When the first audio file goes into an empty song, Label listens for its tempo and offers to set the song to it.")
           : t("Importing never offers a tempo. Clip Tempo… (in an audio clip's menu) still shows what a file sounds like.")}
+      </p>
+
+      <label className="settings-row settings-check">
+        <span>{t("DiffSinger voices")}</span>
+        <span>
+          <input type="checkbox" checked={settings.keepSung} onChange={(e) => change({ keepSung: e.target.checked })} />
+          {t("Keep what they sang on this computer")}
+        </span>
+      </label>
+      <p className="settings-note">
+        {settings.keepSung
+          ? t("Songs open already sung. Uses {size} MB of up to 1 GB; turn this off to free it.", { size: Math.ceil(settings.sungBytes / 1e6) })
+          : t("They sing a song again each time you open it.")}
       </p>
     </>
   );

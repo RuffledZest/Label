@@ -164,6 +164,21 @@ TEST_CASE ("sung phrases on disk: past the limit, those not used for longest go"
     CHECK (store.find ("phrase 15", RenderQuality::draft).has_value());
 }
 
+TEST_CASE ("sung phrases on disk: discarded, they go and none come after")
+{
+    TempFolder temp;
+    SungPhrases store (temp.dir);
+    store.keep ("one", sungAt (0.3f));
+    store.keep ("two", sungAt (0.3f));
+    CHECK (store.size() > 0);
+
+    store.discard();
+    CHECK (filesIn (temp.dir).isEmpty());
+    store.keep ("three", sungAt (0.3f)); // one that was still being sung
+    CHECK (store.size() == 0);
+    CHECK_FALSE (store.find ("one", RenderQuality::draft).has_value());
+}
+
 TEST_CASE ("sung phrases on disk: a song opens with what its voice sang before, until the voice changes")
 {
     TempFolder temp;

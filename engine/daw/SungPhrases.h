@@ -2,7 +2,9 @@
 
 #include "vocal/core/SungStore.h"
 
+#include <atomic>
 #include <mutex>
+#include <vector>
 
 namespace label
 {
@@ -25,13 +27,21 @@ public:
     std::optional<Sung> find (const std::string& key, vocal::RenderQuality) override;
     void keep (const std::string& key, const Sung&) override;
 
+    /** Bytes in the folder. */
+    juce::int64 size() const;
+
+    /** Deletes everything kept, and keeps nothing more: a phrase still being sung isn't written after it. */
+    void discard();
+
 private:
+    std::vector<juce::File> files() const;
     juce::File fileFor (const std::string& key) const;
     void makeRoom (juce::int64 added);
 
     const std::string folder; // not a juce::File: several threads use it, and each makes its own
     const juce::int64 limit;
     std::mutex lock;
+    std::atomic<bool> discarded { false };
     juce::int64 total = -1;   // bytes in the folder; -1 until it is first counted
 };
 

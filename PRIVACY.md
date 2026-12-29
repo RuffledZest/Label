@@ -18,7 +18,7 @@ update checks. The parts below that can send data are Microsoft's (on Windows) o
   if you paste and send it.
 - **Sung phrases** of DiffSinger voices, so a song opens with its vocals already sung: `%LOCALAPPDATA%\Label\Sung`
   on Windows, `~/.config/Label/Sung` on Linux. At most 1 GB; the ones not used for longest go first. They hold
-  the lyrics and the singing, are never uploaded, and can be deleted while Label is closed.
+  the lyrics and the singing, are never uploaded, and Settings → Editing turns this off and deletes them.
 - **Settings**: audio device, plugin list, voices you used, AI provider settings.
 - **AI assistant chats**, one per song, in the same app-data folder (never inside the song).
 

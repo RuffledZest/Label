@@ -137,7 +137,7 @@ export type Command =
   | { type: "midi.setCurrentTrack"; id: Id | null }
   | { type: "midi.settings" }
   | { type: "editing.settings" }
-  | ({ type: "editing.set" } & Partial<EditingSettings>)
+  | ({ type: "editing.set" } & Partial<Omit<EditingSettings, "sungBytes">>)
   /** Capture MIDI: the latest take played on the MIDI inputs (recording or not) as a MIDI clip on
       each track that plays MIDI. Fails with code "nothingPlayed" or "noTrack". */
   | { type: "midi.capture" }
@@ -715,6 +715,10 @@ export type EditingSettings = {
   normalizeDb: number;
   /** Offer the tempo detected in the first audio file put into an empty song. */
   offerTempo: boolean;
+  /** Keep what DiffSinger voices sang between runs; off also deletes what is kept. */
+  keepSung: boolean;
+  /** How much that is now, in bytes (told, not set). */
+  sungBytes: number;
 };
 
 /** A note. Times are in beats from the clip's content start (before offset).
