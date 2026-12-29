@@ -3,7 +3,7 @@
 //
 // Usage: node tools/perf/session-perf.mjs [path/to/Label.exe] [--tracks 200] [--seconds 30]
 //                                         [--helpers 10] [--running] [--out file.json]
-//                                         [--save song.label]
+//                                         [--rate 48000] [--save song.label]
 //
 // It launches Label (the Release build if there is one, else Debug) with the test port open, and
 // closes it at the end. Label must not be running already: the song it builds replaces whatever is
@@ -16,6 +16,7 @@
 // (needs the tests built: build/<preset>/tests/fixtures). Figures: while stopped, then while
 // playing: time per block against how long a block lasts, the callback's CPU share, blocks slower
 // than real time, the driver's dropouts (WASAPI doesn't count any) and helper blocks not ready.
+// --rate is the sample rate of the audio file: one other than the device's shows what converting costs.
 // --save keeps the song (Save As to that path), e.g. for tools/perf/edit-latency.mjs.
 import fs from "node:fs";
 import os from "node:os";
@@ -29,18 +30,19 @@ const option = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : fallback;
 };
-const flagged = new Set(["--tracks", "--seconds", "--helpers", "--out", "--save"]);
+const flagged = new Set(["--tracks", "--seconds", "--helpers", "--out", "--save", "--rate"]);
 const positional = args.filter((a, i) => !a.startsWith("--") && !flagged.has(args[i - 1]));
 const totalTracks = Number(option("tracks", 200));
 const seconds = Number(option("seconds", 30));
 const helperCount = Number(option("helpers", 10));
+const fileRate = Number(option("rate", 48000));
 const useRunning = args.includes("--running");
 const releaseApp = path.join(buildDir, "engine", "LabelApp_artefacts", "Release", appName);
 const exe = path.resolve(positional[0] ?? (fs.existsSync(releaseApp) ? releaseApp : defaultApp));
 const buses = 4;
 
-if (!(totalTracks > buses) || !(seconds > 0) || !(helperCount >= 0)) {
-  console.error("--tracks must be more than 4, --seconds more than 0, --helpers 0 or more.");
+if (!(totalTracks > buses) || !(seconds > 0) || !(helperCount >= 0) || !(fileRate >= 8000)) {
+  console.error("--tracks must be more than 4, --seconds more than 0, --helpers 0 or more, --rate 8000 or more.");
   process.exit(2);
 }
 
@@ -91,7 +93,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), "label-perf-"));
 const clipSeconds = seconds + 10;
 const wav = path.join(work, "Loop.wav");
 {
-  const rate = 48000, n = Math.round(clipSeconds * rate), ch = 2;
+  const rate = fileRate, n = Math.round(clipSeconds * rate), ch = 2;
   const buf = Buffer.alloc(44 + n * ch * 2);
   buf.write("RIFF", 0); buf.writeUInt32LE(36 + n * ch * 2, 4); buf.write("WAVE", 8);
   buf.write("fmt ", 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(ch, 22);
