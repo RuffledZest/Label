@@ -34,6 +34,14 @@ const described = new Set([...read("ui/src/assistant/describeTool.ts").matchAll(
     list when describeTool gets a case for it. */
 const NOT_DESCRIBED_YET = ["analyze_clip", "duplicate_bars", "edit_notes", "edit_section", "remove_tempo_change", "set_marker", "transform_notes"];
 
+/** The effects add_effect takes, from its oneOf list. */
+const addEffectChoices = (): string[] => {
+  const at = body.indexOf('{ "add_effect",');
+  const list = body.slice(at).match(/oneOf \("The effect\.", \{([^}]*)\}/);
+  assert.ok(at >= 0 && list, "add_effect's effects not found");
+  return [...list[1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+};
+
 test("both sides were read", () => {
   assert.ok(tools.size >= 40, `only ${tools.size} tools found in makeTools()`);
   assert.ok(described.size >= 30, `only ${described.size} cases found in describeTool`);
@@ -68,4 +76,14 @@ test("a tool that changes the song is never left out of the activity list", () =
   const changing = [...tools].filter(([, description]) => /^(Adds|Sets|Deletes|Removes|Moves|Renames|Replaces|Changes) /.test(description));
   assert.ok(changing.length >= 15, `only ${changing.length} changing tools found`);
   for (const [name] of changing) assert.ok(!readsOnly(name), name);
+});
+
+test("every effect the assistant can add is named as Label names it", () => {
+  const choices = addEffectChoices();
+  assert.ok(choices.length >= 10, `only ${choices.length} effects found`);
+  for (const effect of choices) {
+    const line = describeTool("add_effect", { effect, track_id: "t1" });
+    assert.notEqual(line, "Added an effect", `${effect} has no name in describeTool's effectNames`);
+    assert.match(line, /^Added [A-Z]/, effect);
+  }
 });
