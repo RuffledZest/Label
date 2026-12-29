@@ -120,6 +120,8 @@
   near the top.
 - **AI singing voices on a busy computer**: their helper gets 30 seconds to start and to answer, not 10, so
   a slow start isn't taken for a crash. Closing Label no longer waits for a voice that is still starting.
+- Fixed: stopping in the middle of a drawn pitch bend and playing from before it, or looping, left the notes bent. The same
+  for mod wheel, expression and pedal lanes.
 - Fixed: with an arpeggiator before it, a drum kit lost its computer keys (a held key made no sound).
   Key to sound can be measured on a kit, and says that Bluetooth headphones add a delay of their own.
 - Capture MIDI takes only your latest try: with the song stopped, a pause of five seconds starts a new one.

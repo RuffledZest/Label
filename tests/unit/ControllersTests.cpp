@@ -1,5 +1,7 @@
 #include "TestHelpers.h"
 #include "daw/Controllers.h"
+#include "daw/Exporter.h"
+#include "daw/Instruments.h"
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
 
@@ -149,4 +151,51 @@ TEST_CASE ("controller lanes: saved and opened; songs without any write none")
     midiClip (*plain);
     const auto plainJson = format::write (plain->getEdit(), temp.dir);
     CHECK_FALSE (plainJson["tracks"][0]["clips"][0].hasProperty ("controllers"));
+}
+
+TEST_CASE ("controller lanes: a lane that begins later starts at rest, not where the last one left off")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit(); // 120 BPM: a beat is half a second
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    instruments::appendUserPlugin (*track, instruments::create (edit, "organ"));
+
+    const auto addClip = [&] (double start)
+    {
+        auto clip = track->insertMIDIClip ({ tracktion::TimePosition::fromSeconds (start), tracktion::TimePosition::fromSeconds (start + 2.0) }, nullptr);
+        REQUIRE (clip != nullptr);
+        clip->getSequence().addNote (69, tracktion::BeatPosition(), tracktion::BeatDuration::fromBeats (3.0), 100, 0, nullptr);
+        return clip;
+    };
+    REQUIRE (controllers::setLane (*addClip (0.0), "pitchBend", flat ({ 0, 8191 }), nullptr).isEmpty());  // bent all through
+    REQUIRE (controllers::setLane (*addClip (2.0), "pitchBend", flat ({ 3.5, 100 }), nullptr).isEmpty()); // only bends at its end
+
+    Exporter exporter;
+    Exporter::Settings settings;
+    settings.bitDepth = 32;
+    settings.tailSeconds = 0.0;
+    juce::File written;
+    bool done = false;
+    exporter.start (edit, settings, temp.dir.getChildFile ("out.wav"), [] (float) {},
+                    [&] (juce::Result r, juce::File f) { CHECK_MESSAGE (r.wasOk(), r.getErrorMessage()); written = f; done = true; });
+    REQUIRE (waitFor ([&] { return done; }, 30000));
+    const auto audio = readAudio (written);
+
+    // How strong a tone is in a second of each note: A4, or a whole tone above it.
+    const auto strength = [&] (double from, double hz)
+    {
+        const auto rate = audio.getNumSamples() / 4.0;
+        double re = 0, im = 0;
+        for (int i = 0; i < (int) rate; ++i)
+        {
+            const auto x = (double) audio.getSample (0, (int) (from * rate) + i);
+            re += x * std::cos (juce::MathConstants<double>::twoPi * hz * i / rate);
+            im += x * std::sin (juce::MathConstants<double>::twoPi * hz * i / rate);
+        }
+        return std::hypot (re, im);
+    };
+    const auto bent = 440.0 * std::pow (2.0, 2.0 / 12.0);
+    CHECK (strength (0.25, bent) > 10.0 * strength (0.25, 440.0));
+    CHECK (strength (2.25, 440.0) > 10.0 * strength (2.25, bent));
 }

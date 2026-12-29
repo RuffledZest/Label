@@ -1,0 +1,26 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_LoopingMidiNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_LoopingMidiNode.cpp
+--- a/modules/tracktion_engine/playback/graph/tracktion_LoopingMidiNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_LoopingMidiNode.cpp
+@@ -160,6 +160,22 @@
+         ControllerValues controllerValues;
+         PitchWheel pitchWheel;
+         ParameterNumberState parameterNumberState;
++
++        // One that only moves later starts at rest (as "reset all controllers" has it), not wherever
++        // playback last left it: stopped in a bend and started again before it, the notes stayed bent
++        for (const auto& event : sequence)
++        {
++            const auto& mm = event.message;
++
++            if (! mm.isShortMessage() || mm.getChannel1to16() != channel || event.timeStamp <= time)
++                continue;
++
++            if (mm.isPitchWheel())
++                pitchWheel.update (0x2000);
++            else if (mm.isController())
++                if (const auto num = mm.getControllerNumber(); num == 1 || num == 11 || (num >= 64 && num <= 67))
++                    controllerValues.update (num, num == 11 ? 127 : 0);
++        }
+ 
+         for (const auto& event : sequence)
+         {
