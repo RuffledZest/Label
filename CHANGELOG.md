@@ -17,6 +17,9 @@
 - **Add Harmony… explains itself**: what a harmony is, what "third above" counts, and how each part sounds.
 - Fixed: soloing a track took away its reverb and delay (the buses it sends to). They are heard with it now, with only
   its sound in them. Soloing a bus plays what the tracks send it.
+- Fixed: a drum or sampler plugin set to send a sound to its second output or later was silent there. All its outputs
+  play on its track now.
+- Fixed: a mono effect with a sidechain input took the track's right side as its sidechain.
 - **Look ahead while the song plays**: scroll away and the timeline stays there. The Follow button, or F,
   goes back to the playhead.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.

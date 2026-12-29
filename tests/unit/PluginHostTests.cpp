@@ -137,6 +137,57 @@ TEST_CASE ("a VST3 instrument plays MIDI notes")
     CHECK (audio.getMagnitude ((int) (0.55 * rate), (int) (0.3 * rate)) == doctest::Approx (0.25).epsilon (0.05)); // the synth's sine
 }
 
+TEST_CASE ("an instrument's further outputs are heard on its track, in a helper and inside Label")
+{
+    const juce::ScopeGuard helpersAgain { [] { setRunsInside (nullptr); } };
+    for (const bool inHelper : { true, false })
+    {
+        CAPTURE (inHelper);
+        setRunsInside ([inHelper] (const juce::PluginDescription&) { return ! inHelper; });
+        TempFolder temp;
+        auto song = Project::createUntitled (engine());
+        auto& edit = song->getEdit();
+        auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+        instruments::setKind (*track, "instrument");
+
+        juce::String error;
+        auto drums = scannedLibrary().create (edit, idOf ("Label Test Drums"), error);
+        REQUIRE_MESSAGE (drums != nullptr, error);
+        instruments::appendUserPlugin (*track, drums);
+
+        auto clip = track->insertMIDIClip ({ tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (2.0) }, nullptr);
+        const int notes[] = { 36, 38, 37 }; // the main output, the snare's and the rim's, a beat (0.5 s) each
+        for (int i = 0; i < 3; ++i)
+            clip->getSequence().addNote (notes[i], tracktion::BeatPosition::fromBeats (i), tracktion::BeatDuration::fromBeats (0.9), 100, 0, nullptr);
+
+        const auto out = temp.dir.getChildFile ("drums.wav");
+        REQUIRE (te::Renderer::renderToFile (edit, out, false));
+        double rate = 0;
+        const auto audio = readAudio (out, &rate);
+        for (int i = 0; i < 3; ++i)
+        {
+            CAPTURE (notes[i]);
+            for (int ch = 0; ch < juce::jmin (2, audio.getNumChannels()); ++ch)
+                CHECK (audio.getMagnitude (ch, (int) ((0.5 * i + 0.1) * rate), (int) (0.3 * rate)) == doctest::Approx (0.25).epsilon (0.05));
+        }
+    }
+}
+
+TEST_CASE ("a mono effect with a sidechain input gets both sides of the track, and nothing in its sidechain")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    juce::StringArray errors;
+    REQUIRE (song->importAudio ({ writeSine (temp.dir.getChildFile ("Tone.wav"), 1.0, 220.0, 0.5f) }, nullptr, {}, errors).size() == 1);
+    auto* track = te::getAudioTracks (song->getEdit())[0];
+
+    juce::String error;
+    auto effect = scannedLibrary().create (song->getEdit(), idOf ("Label Test Key"), error);
+    REQUIRE_MESSAGE (effect != nullptr, error);
+    instruments::appendUserPlugin (*track, effect);
+    CHECK (renderPeak (song->getEdit(), temp.dir.getChildFile ("key.wav")) == doctest::Approx (0.5).epsilon (0.03));
+}
+
 TEST_CASE ("MIDI a protected plugin sends out reaches the next plugin on the track")
 {
     TempFolder temp;
