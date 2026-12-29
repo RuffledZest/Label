@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <tracktion_engine/tracktion_engine.h>
@@ -28,7 +29,7 @@ struct Event
 {
     int note = 0;
     int velocity = 0;      // 1..127 for a note on, 0 for a note off
-    double wall = 0;       // seconds on the computer's clock (when it was played)
+    double wall = 0;       // when it was played, in seconds (see Recorder::now)
     double songTime = 0;   // where the song was then (meaningful only while rolling)
     bool rolling = false;  // the song was playing
     int pass = 0;          // increases each time the song starts or stops
@@ -114,8 +115,14 @@ public:
     /** Called by tests: an event as if it came in now. */
     void add (Event);
 
-    /** The computer's clock as events use it (seconds). */
-    static double now();
+    /** Now, on the clock the events are written down with (seconds). Tracktion stamps what comes in with
+        the audio device's time, which can be far from the computer's: a note still held would end at the
+        wrong moment by that much. */
+    double now() const;
+
+    /** What a message stamped `stamp` (0: not stamped) says about the two clocks. Called for each message
+        by its own thread; returns when it was played, on the events' clock. */
+    double heardAt (double stamp);
 
 private:
     void handleIncomingMidiMessage (const juce::MidiMessage&, te::MPESourceID) override;
@@ -129,6 +136,7 @@ private:
     std::vector<Controller> moved;
     int pass = 0;
     bool lastRolling = false;
+    std::atomic<double> ahead { 0 }; // the stamps' clock, minus the computer's
 };
 
 } // namespace label::midicapture

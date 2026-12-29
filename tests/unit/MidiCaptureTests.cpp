@@ -175,6 +175,28 @@ TEST_CASE ("Capture MIDI: the pedals and wheels come along; other knobs don't")
     CHECK (played ({ moved (64, 127, 1.000), moved (64, 0, 1.002) }).size() == 2);
 }
 
+TEST_CASE ("Capture MIDI: a note still held ends now, whichever clock its press was stamped with")
+{
+    for (const auto apart : { 5000.0, -3.0, 0.0 }) // the audio device's clock, against the computer's
+    {
+        midicapture::Recorder recorder;
+        const auto stamp = juce::Time::getMillisecondCounterHiRes() * 0.001 + apart;
+        CHECK (recorder.heardAt (stamp) == stamp);
+        recorder.add (on (60, stamp));
+        juce::Thread::sleep (120);
+
+        const auto notes = midicapture::latestTake (recorder.events(), 0.0, recorder.now());
+        REQUIRE (notes.size() == 1);
+        CHECK (notes[0].length > 0.1);
+        CHECK (notes[0].length < 5.0); // a busy PC sleeps longer
+    }
+
+    // One without a stamp is played as it comes in, on the same clock as the others.
+    midicapture::Recorder recorder;
+    recorder.heardAt (juce::Time::getMillisecondCounterHiRes() * 0.001 + 5000.0);
+    CHECK (std::abs (recorder.heardAt (0.0) - recorder.now()) < 1.0);
+}
+
 TEST_CASE ("Capture MIDI: over a clip, a take goes into it or replaces it, as a recording does")
 {
     auto song = Project::createUntitled (test::engine());

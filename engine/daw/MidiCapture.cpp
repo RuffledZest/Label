@@ -245,9 +245,24 @@ Recorder::~Recorder()
     detach();
 }
 
-double Recorder::now()
+namespace
 {
-    return juce::Time::getMillisecondCounterHiRes() * 0.001;
+    double computersClock()     { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+}
+
+double Recorder::now() const
+{
+    return computersClock() + ahead.load();
+}
+
+double Recorder::heardAt (double stamp)
+{
+    if (stamp <= 0)
+        return now();
+
+    // A message comes in a moment after it was played, so this is a hair less than the real difference.
+    ahead = stamp - computersClock();
+    return stamp;
 }
 
 void Recorder::attach (te::Edit& e)
@@ -377,7 +392,7 @@ void Recorder::handleIncomingMidiMessage (const juce::MidiMessage& m, te::MPESou
 
     if (from == nullptr)
         return;
-    e.wall = m.getTimeStamp() > 0 ? m.getTimeStamp() : now();
+    e.wall = heardAt (m.getTimeStamp());
     e.rolling = from->context.isPlaying();
     e.songTime = e.rolling ? from->context.globalStreamTimeToEditTime (e.wall).inSeconds() : 0.0;
     add (e);
