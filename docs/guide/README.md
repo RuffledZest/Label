@@ -17,6 +17,8 @@ Space. It's a minute of music made with Label's own sounds, to look into and cha
   turn them into arpeggios.
 - [Drums](drums.md): add a drum kit, and which note plays which drum.
 - [The sampler](sampler.md): play any recording from the keyboard.
+- [Plugins](plugins.md): find your VST3 and CLAP plugins, add them, and what happens when one crashes or
+  is missing.
 - [Arranging](arranging.md): markers and sections, track order and folders, templates, and
   editing clips on the timeline.
 - [The browser](browser.md): find files, instruments and effects, listen to audio files, and
