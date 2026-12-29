@@ -7,6 +7,7 @@ import type { AutomationMode, EffectType, Gesture, KnownPlugin, PluginState, Pro
 import { faderToDb } from "../automation/curve";
 import { automatedLane, useAutomatedValue } from "../automation/useAutomatedValue";
 import { AutomationToggle, masterOwner } from "../automation/AutomationLane";
+import { atOnce } from "../components/gesture";
 import { Knob } from "../components/Knob";
 import { Menu } from "../components/Menu";
 import { Range } from "../components/Range";
@@ -668,7 +669,7 @@ function SendRow({ send: s, track, busName, trackName }: { send: SendState; trac
             set(Number((e.target as HTMLInputElement).value), "end");
             setDragging(null);
           }}
-          onDoubleClick={() => set(SEND_DEFAULT_DB, "start")}
+          onDoubleClick={() => atOnce((g) => set(SEND_DEFAULT_DB, g))}
         />
         <span className="send-value">{formatDb(shown)}</span>
       </div>
@@ -730,7 +731,7 @@ function FaderWithMeter(props: {
             send(Number((e.target as HTMLInputElement).value), "end");
             setDragging(null);
           }}
-          onDoubleClick={() => send(0, "start")}
+          onDoubleClick={() => atOnce((g) => send(0, g))}
         />
         <ChannelMeter read={props.read} />
       </div>

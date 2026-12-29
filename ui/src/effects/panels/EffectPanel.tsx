@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../../bridge/client";
 import type { Gesture, PluginParam, PluginState } from "../../bridge/protocol";
+import { atOnce } from "../../components/gesture";
 import { Knob } from "../../components/Knob";
 import { t } from "../../i18n/i18n";
 import { useMidiControl } from "../../mixer/midiControl";
@@ -176,7 +177,7 @@ function EqPanel({ plugin, params, onSet }: { plugin: PluginState; params: Param
                 setChosen(i);
                 onSet(values, "start");
               }}
-              onDoubleClick={() => onSet([{ param: b.own.gain.id, value: 0 }], "start")}>
+              onDoubleClick={() => atOnce((g) => onSet([{ param: b.own.gain.id, value: 0 }], g))}>
               <title>{`${t(b.name)}: ${hz(b.now.freq)}, ${db(b.now.gain)}\n${t("Drag to move it, scroll to make it wider or narrower, double-click for 0 dB")}`}</title>
               <circle className="own-point-area" cx={x} cy={y} r="13" />
               <circle className="own-point-dot" cx={x} cy={y} r="7.5" />

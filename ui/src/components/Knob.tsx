@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { Gesture } from "../bridge/protocol";
+import { atOnce } from "./gesture";
 import { angleAt, arcPath, fillOf, turned } from "./rangeFill";
 import "./controls.css";
 
@@ -62,7 +63,7 @@ export function Knob({ label, value, min, max, reset, origin = reset, step, form
         }}
         onPointerUp={finish}
         onPointerCancel={finish}
-        onDoubleClick={() => onChange(reset, "start")}
+        onDoubleClick={() => atOnce((g) => onChange(reset, g))}
       >
         <svg viewBox="0 0 32 32" aria-hidden="true">
           <path className="knob-track" d={arcPath(0, 1, 13)} />
