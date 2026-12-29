@@ -23,7 +23,7 @@ Add an effect with **+ Effect** on a strip, and click an effect to open its edit
 - **Move an effect** by dragging its slot to another place in the strip, or onto another track's
   or bus's strip. A line shows where it will go; **Esc** cancels. Hold **Alt** when you let go to
   put a copy there instead (its settings, not its automation). With an effect focused,
-  **Alt+Up** and **Alt+Down** move it.
+  **Alt+↑** and **Alt+↓** move it.
 - An instrument stays first in its strip, and effects stay before the fader. The master's
   effects don't move.
 - **Presets**: the bar at the top of an effect's editor has **Presets ▾** to load one and
@@ -69,7 +69,7 @@ choose, and takes the mixer's place while it's open.
 
 - Each card has the effect's controls, presets and A/B. A plugin's card opens the plugin's own
   window.
-- Drag a card's title to reorder (Alt: copy), or press Alt+Left/Right on it. The instrument stays
+- Drag a card's title to reorder (Alt: copy), or press **Alt+←** or **Alt+→** on it. The instrument stays
   first.
 - Click a title to fold its card; the dot bypasses the effect.
 - **+ Effect** adds one at the end, and so does dragging one in from the browser (B).
