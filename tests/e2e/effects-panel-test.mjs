@@ -87,6 +87,10 @@ check("dragging a point of the EQ's curve lowers its frequency and raises its ga
 }), `${before} -> ${await eqPoint()}`);
 check("…and chooses its band's knobs", await app.evaluate(`${card("EQ", ' .eq-bands [aria-checked="true"]')}.textContent === "Band 1"`));
 await shot(app, "eq-point");
+for (const name of ["EQ", "Compressor"]) {
+  const room = JSON.parse(await app.evaluate(`JSON.stringify((({ scrollHeight, clientHeight, scrollWidth, clientWidth }) => ({ scrollHeight, clientHeight, scrollWidth, clientWidth }))(${card(name, " .effect-card-body")}))`));
+  check(`the ${name}'s knobs are all in sight`, room.scrollHeight <= room.clientHeight + 1 && room.scrollWidth <= room.clientWidth + 1, JSON.stringify(room));
+}
 await app.send({ type: "edit.undo" });
 check("…and one undo takes both back", await waitFor(async () => (await eqPoint()).every((v, i) => Math.abs(v - before[i]) < 1e-3)), String(await eqPoint()));
 const point = await box(card("EQ", ' .own-point[data-band="1"] .own-point-dot'));
