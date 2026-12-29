@@ -313,12 +313,13 @@ bool Exporter::sendsWhileMuted (te::AuxSendPlugin& send)
     if (track == nullptr)
         return false;
 
-    // One that another track's solo silences stays out of the bus's stem too, as in the mix.
+    // One that another track's solo silences stays out of the bus's stem too, as in the mix: unless it
+    // is the bus that is soloed.
     if (track->edit.areAnyTracksSolo() && ! track->isSolo (true) && ! sends::isBus (*track))
     {
         const auto feeders = track->getInputTracks();
         if (std::none_of (feeders.begin(), feeders.end(), [] (te::Track* t) { return t->isSolo (true); }))
-            return false;
+            return sends::feedsSoloedBus (send);
     }
 
     const std::scoped_lock lock (stemMutesLock);

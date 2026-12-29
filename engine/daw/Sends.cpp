@@ -112,4 +112,29 @@ void removeSendsTo (te::Edit& edit, int busNumber)
                 send->deleteFromParent();
 }
 
+bool feedsSoloedBus (te::AuxSendPlugin& send)
+{
+    auto* track = send.getOwnerTrack();
+    auto* bus = findBus (send.edit, send.busNumber);
+    return track != nullptr && bus != nullptr && bus != track && bus->isSolo (true) && ! track->isMuted (true);
+}
+
+void setSolo (te::Track& track, bool on)
+{
+    auto& edit = track.edit;
+    const auto soloed = [&]
+    {
+        std::vector<te::EditItemID> buses;
+        for (auto* t : te::getAudioTracks (edit))
+            if (isBus (*t) && t->isSolo (true))
+                buses.push_back (t->itemID);
+        return buses;
+    };
+
+    const auto before = soloed();
+    track.setSolo (on);
+    if (soloed() != before)
+        edit.restartPlayback();
+}
+
 } // namespace label::sends

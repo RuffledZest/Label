@@ -41,6 +41,14 @@ te::AuxSendPlugin* findSend (te::AudioTrack&, int busNumber);
 /** Adds a post-fader send to busNumber. */
 te::AuxSendPlugin* addSend (te::AudioTrack&, int busNumber, float levelDb);
 
+/** Whether a track silenced by a solo still plays into this send: the bus it feeds is what is soloed, and
+    the track isn't muted itself. (The bus is then heard alone, with what the tracks send it.) */
+bool feedsSoloedBus (te::AuxSendPlugin&);
+
+/** Turns a track's or folder's solo on or off. Which tracks play into a soloed bus is settled when
+    playback starts, so a change to a bus's solo starts it again. */
+void setSolo (te::Track&, bool on);
+
 /** Removes every send in the edit that feeds busNumber (used when a bus is deleted). */
 void removeSendsTo (te::Edit&, int busNumber);
 

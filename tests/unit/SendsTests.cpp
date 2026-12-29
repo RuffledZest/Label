@@ -141,8 +141,16 @@ TEST_CASE ("a soloed track is heard with the buses it sends to, and nobody else 
     CHECK (s.renderPeak() == doctest::Approx (0.25f).epsilon (0.05));
     s.bus->setMute (false);
 
-    // Another track's solo: this one is silent, in the bus too, and in the bus's stem.
+    // The bus's own solo: what the tracks send it, without the tracks themselves.
     s.source->setSolo (false);
+    sends::setSolo (*s.bus, true);
+    CHECK (s.renderPeak() == doctest::Approx (withSend - 0.25f).epsilon (0.05));
+    s.source->setMute (true); // a muted one sends nothing there either
+    CHECK (s.renderPeak() < 0.001f);
+    s.source->setMute (false);
+    sends::setSolo (*s.bus, false);
+
+    // Another track's solo: this one is silent, in the bus too, and in the bus's stem.
     quiet->setSolo (true);
     CHECK (s.renderPeak() < 0.001f);
     CHECK (s.loudestStem() < 0.001f);
