@@ -1,4 +1,5 @@
 #include "daw/Tempo.h"
+#include "daw/SongEnd.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,45 @@ namespace
 
         return {};
     }
+
+    /** Keeps the loop range and a placed end marker on their beats through a change of tempo, as the clips
+        are (they are stored in seconds). In the same undo step. */
+    struct KeepsBeats
+    {
+        explicit KeepsBeats (te::Edit& e) : edit (e)
+        {
+            const auto beatOf = [this] (double seconds) { return edit.tempoSequence.toBeats (tracktion::TimePosition::fromSeconds (seconds)); };
+
+            if (const auto range = songend::rangeOf (edit))
+                rangeBeats = { beatOf (range->getStart()), beatOf (range->getEnd()) };
+            if (const auto end = songend::manualEnd (edit))
+                endBeat = beatOf (*end);
+        }
+
+        ~KeepsBeats()
+        {
+            const auto timeOf = [this] (tracktion::BeatPosition beat) { return edit.tempoSequence.toTime (beat).inSeconds(); };
+            const auto moved = [] (double from, double to) { return std::abs (from - to) > 1.0e-6; };
+            auto* um = &edit.getUndoManager();
+
+            if (rangeBeats.has_value())
+            {
+                const auto was = songend::rangeOf (edit);
+                const auto start = timeOf (rangeBeats->first), end = std::max (start + songend::minimumRange + 1.0e-6, timeOf (rangeBeats->second));
+                if (! was.has_value() || moved (was->getStart(), start) || moved (was->getEnd(), end))
+                    songend::setRange (edit, juce::Range<double> (start, end), um);
+            }
+            if (endBeat.has_value())
+                if (const auto end = timeOf (*endBeat); moved (songend::manualEnd (edit).value_or (0.0), end))
+                    songend::setManualEnd (edit, end, um);
+
+            songend::sync (edit);
+        }
+
+        te::Edit& edit;
+        std::optional<std::pair<tracktion::BeatPosition, tracktion::BeatPosition>> rangeBeats;
+        std::optional<tracktion::BeatPosition> endBeat;
+    };
 }
 
 std::vector<Change> changesOf (const te::Edit& edit)
@@ -154,6 +194,7 @@ juce::String setBpm (te::Edit& edit, int index, double bpm)
     if (t == nullptr || index >= edit.tempoSequence.getNumTempos())
         return "That tempo change no longer exists.";
 
+    const KeepsBeats keep (edit);
     t->setBpm (bpm); // keeps what follows on its beats
     return {};
 }
@@ -178,6 +219,7 @@ juce::String add (te::Edit& edit, double beat, double bpm)
             ramp = c.ramp;
     }
 
+    const KeepsBeats keep (edit);
     te::EditTimecodeRemapperSnapshot snap; // the song is kept on its beats
     snap.savePreChangeState (edit);
 
@@ -202,6 +244,7 @@ juce::String move (te::Edit& edit, int index, double beat)
         return "A tempo change stays between the ones before and after it.";
 
     auto* t = edit.tempoSequence.getTempo (index);
+    const KeepsBeats keep (edit);
     t->set (beats (beat), t->getBpm(), t->getCurve(), true);
     return {};
 }
@@ -211,6 +254,7 @@ juce::String remove (te::Edit& edit, int index)
     if (index <= 0 || index >= edit.tempoSequence.getNumTempos())
         return index == 0 ? juce::String ("The song's first tempo can't be removed.") : juce::String ("That tempo change no longer exists.");
 
+    const KeepsBeats keep (edit);
     te::EditTimecodeRemapperSnapshot snap;
     snap.savePreChangeState (edit);
 
@@ -235,6 +279,7 @@ juce::String setRamp (te::Edit& edit, int index, bool ramp)
         return "There's no tempo change after this one to glide to. Add one first.";
 
     auto* t = edit.tempoSequence.getTempo (index);
+    const KeepsBeats keep (edit);
     t->set (t->getStartBeat(), t->getBpm(), curveOf (ramp), true);
     return {};
 }

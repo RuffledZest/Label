@@ -31,6 +31,7 @@
   a vocal track sings with. An agent that crashes no longer keeps the next one waiting for minutes.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom
   while the voices scroll.
+- Fixed: changing the tempo left the loop range and a placed end marker behind; they stay on their bars now.
 - Fixed: Remove Unused Audio took a recording for unused when its name had an apostrophe ("Bob's Vox Take 1").
 - Closing a song that was never saved says how many recordings Don't Save deletes with it.
 - **Voices show their picture**: the one a voice comes with is beside its name on the track and in the voice

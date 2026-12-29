@@ -16,7 +16,7 @@
     Beats are Tracktion's (quarter notes at the song's time signature; see the UI's time maths).
 
     Editing keeps the song in time with its bars: clips and automation after a change keep
-    their beat positions (Tracktion remaps them), as tempo.set always did. */
+    their beat positions (Tracktion remaps them), and so do the loop range and a placed end marker. */
 namespace label::tempo
 {
 
