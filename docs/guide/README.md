@@ -21,6 +21,8 @@ Space. It's a minute of music made with Label's own sounds, to look into and cha
   editing clips on the timeline.
 - [The browser](browser.md): find files, instruments and effects, listen to audio files, and
   add them to the song.
+- [The assistant](assistant.md): ask an AI with your own key to write, arrange and mix, and let your
+  own agent work on a song.
 
 Can't find something? Press **Ctrl+Shift+P** (**Help → Find a Command…**) and type part of its name: a
 command, an effect or instrument to add, or a marker to go to. Sections of this guide about it are listed
