@@ -1,0 +1,25 @@
+diff --git a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+@@ -1449,6 +1449,21 @@ void ExternalPlugin::applyToBuffer (const PluginRenderContext& fc)
+ 
+             processPluginBlock (*pi, fc2, processedBypass);
+ 
++            // An instrument's further outputs (a drum plugin's snare on its own output) play with its
++            // main one: a track has only that, and they'd be silent
++            if (const auto numMain = pi->getMainBusNumOutputChannels(); isSynth() && numMain > 0)
++            {
++                for (int b = 1; b < pi->getBusCount (false); ++b)
++                {
++                    const auto numInBus = pi->getChannelCountOfBus (false, b);
++
++                    for (int i = 0; i < (numInBus == 1 ? numMain : numInBus); ++i) // a mono one on every side
++                        buffer.addFrom (i % numMain, 0, buffer,
++                                        pi->getChannelIndexInProcessBlockBuffer (false, b, numInBus == 1 ? 0 : i),
++                                        0, fc.bufferNumSamples);
++                }
++            }
++
+             // Copy sample data back clearing unprocessed channels
+             for (int i = 0; i < destNumChans; ++i)
+             {

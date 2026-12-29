@@ -6,7 +6,10 @@
 //                       out an octave higher (a plugin that sends MIDI out)
 //   Label Test Delay - an effect that holds its sound back by delaySamples and reports that as
 //                      its latency (latency compensation must line it up again)
-// Which one is built is chosen by LABEL_TEST_SYNTH, LABEL_TEST_OCTAVE and LABEL_TEST_DELAY (0 or 1); see
+//   Label Test Drums - an instrument with three outputs: note 38 (snare) plays on the second one and
+//                      note 37 (rim) on the third, which is mono; the others on the first
+//   Label Test Key   - a mono effect that adds what its sidechain input gets
+// Which one is built is chosen by LABEL_TEST_SYNTH, _OCTAVE, _DELAY and _BUSES (0 or 1); see
 // tests/fixtures/misbehaving for ones that crash or hang (LABEL_TEST_MISBEHAVE).
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -18,11 +21,21 @@ class TestPlugin final : public juce::AudioProcessor
 {
 public:
     TestPlugin()
+       #if LABEL_TEST_BUSES && LABEL_TEST_SYNTH
+        : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)
+                                           .withOutput ("Snare", juce::AudioChannelSet::stereo(), false)
+                                           .withOutput ("Rim", juce::AudioChannelSet::mono(), false))
+       #elif LABEL_TEST_BUSES
+        : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::mono(), true)
+                                           .withInput ("Input", juce::AudioChannelSet::mono(), true)
+                                           .withInput ("Sidechain", juce::AudioChannelSet::mono(), false))
+       #else
         : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                                           #if ! LABEL_TEST_SYNTH
                                            .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                           #endif
                           )
+       #endif
     {
         addParameter (gain = new juce::AudioParameterFloat ({ "gain", 1 }, "Gain", -24.0f, 12.0f, 0.0f));
     }
@@ -105,6 +118,11 @@ public:
 
             delayAt = (delayAt + 1) % delaySamples;
         }
+       #elif LABEL_TEST_BUSES
+        juce::ignoreUnused (midi);
+        if (buffer.getNumChannels() > 1)
+            buffer.addFrom (0, 0, buffer, 1, 0, buffer.getNumSamples());
+        buffer.applyGain (g);
        #else
         juce::ignoreUnused (midi);
         buffer.applyGain (g);
@@ -135,8 +153,14 @@ private:
             const auto s = (float) std::sin (phase) * 0.25f * g;
             phase += delta;
 
+           #if LABEL_TEST_BUSES
+            const int first = activeNote == 38 ? 2 : activeNote == 37 ? 4 : 0;
+            for (int ch = first; ch < juce::jmin (first == 4 ? 5 : first + 2, buffer.getNumChannels()); ++ch)
+                buffer.setSample (ch, i, s);
+           #else
             for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
                 buffer.setSample (ch, i, s);
+           #endif
         }
     }
 

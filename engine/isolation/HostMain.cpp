@@ -339,14 +339,15 @@ private:
         plugin->setPlayHead (&playHead);
         plugin->addListener (this);
         sendsMidi = plugin->producesMidi();
+        isInstrument = plugin->getPluginDescription().isInstrument;
 
         const auto& params = plugin->getParameters();
         shared->numParameters = juce::jmin (params.size(), maxParameters);
 
         juce::ValueTree answer (ids::reply);
         answer.setProperty (ids::name, plugin->getName(), nullptr);
-        answer.setProperty (ids::inputs, juce::jmin (maxChannels, plugin->getTotalNumInputChannels()), nullptr);
-        answer.setProperty (ids::outputs, juce::jmin (maxChannels, plugin->getTotalNumOutputChannels()), nullptr);
+        answer.setProperty (ids::inputs, juce::jmin (maxChannels, plugin->getMainBusNumInputChannels()), nullptr);
+        answer.setProperty (ids::outputs, juce::jmin (maxChannels, plugin->getMainBusNumOutputChannels()), nullptr);
         answer.setProperty (ids::acceptsMidi, plugin->acceptsMidi(), nullptr);
         answer.setProperty (ids::producesMidi, plugin->producesMidi(), nullptr);
         answer.setProperty (ids::hasEditor, plugin->hasEditor(), nullptr);
@@ -463,8 +464,9 @@ private:
         if (written - done > blockRing)
             done = written - blockRing / 2;
 
-        const auto numIn = juce::jmin (maxChannels, plugin->getTotalNumInputChannels());
-        const auto numOut = juce::jmin (maxChannels, plugin->getTotalNumOutputChannels());
+        // The main buses, which come first in the plugin's buffer. A sidechain input gets silence.
+        const auto numIn = juce::jmin (maxChannels, plugin->getMainBusNumInputChannels());
+        const auto numOut = juce::jmin (maxChannels, plugin->getMainBusNumOutputChannels());
 
         while (done < written && ! threadShouldExit())
         {
@@ -539,6 +541,9 @@ private:
                         plugin->processBlock (buffer, midi);
                 }
 
+                if (isInstrument)
+                    mixFurtherOutputs (n);
+
                 for (int ch = 0; ch < numOut; ++ch)
                 {
                     const auto* src = ch < buffer.getNumChannels() ? buffer.getReadPointer (ch) : nullptr;
@@ -582,6 +587,24 @@ private:
         }
     }
 
+    /** Adds an instrument's further outputs (a drum plugin's snare on its own output) to its main one:
+        its track has only that, and they'd be silent. patches/tracktion_engine/0018 does the same for
+        a plugin inside Label. */
+    void mixFurtherOutputs (int numSamples)
+    {
+        const auto main = plugin->getMainBusNumOutputChannels();
+
+        for (int b = 1; main > 0 && b < plugin->getBusCount (false); ++b)
+        {
+            const auto channels = plugin->getChannelCountOfBus (false, b);
+
+            for (int ch = 0; ch < (channels == 1 ? main : channels); ++ch)   // a mono one on every side
+                if (const auto from = plugin->getChannelIndexInProcessBlockBuffer (false, b, channels == 1 ? 0 : ch);
+                    from < buffer.getNumChannels())
+                    buffer.addFrom (ch % main, 0, buffer, from, 0, numSamples);
+        }
+    }
+
     juce::AudioPluginFormatManager formats;
     std::unique_ptr<juce::AudioPluginInstance> plugin;
     std::unique_ptr<SharedMemory> memory;
@@ -596,7 +619,7 @@ private:
     std::int64_t done = 0, lastEnd = 0;
     std::int64_t paramsApplied = 0;   // parameter changes taken from the ring so far (Label's count)
     std::array<GestureGate, maxParameters> gestures;  // gestures open per parameter (stray ends dropped)
-    bool prepared = false, sendsMidi = false;
+    bool prepared = false, sendsMidi = false, isInstrument = false;
 };
 
 } // namespace label::isolation
