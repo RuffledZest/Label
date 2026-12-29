@@ -12,6 +12,7 @@
 #include "dsp/JapaneseInstruments.h"
 #include "dsp/DrumSounds.h"
 #include "dsp/Sampler.h"
+#include "dsp/Spectrum.h"
 #include "dsp/Dynamics.h"
 #include "dsp/Modulation.h"
 #include "isolation/IsolatedPlugin.h"
@@ -67,6 +68,7 @@ namespace
 
 void registerBuiltIns (te::Engine& engine)
 {
+    engine.getPluginManager().createBuiltInType<EqEffect>();           // in place of Tracktion's (patch 0020)
     engine.getPluginManager().createBuiltInType<LimiterPlugin>();
     engine.getPluginManager().createBuiltInType<ChorusEffect>();
     engine.getPluginManager().createBuiltInType<PhaserEffect>();

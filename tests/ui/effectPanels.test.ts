@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Band, bandDb, compressedDb, EQ, eqFreq, eqGain, eqPath, eqX, eqY, filterDb, levelPath, ownCompressedDb } from "../../ui/src/effects/panels/curves.ts";
+import { type Band, bandDb, compressedDb, EQ, eqFreq, eqGain, eqPath, eqX, eqY, filterDb, levelPath, ownCompressedDb, settle, spectrumPath } from "../../ui/src/effects/panels/curves.ts";
 import { KNOBS } from "../../ui/src/effects/panels/knobs.ts";
 import { db, gainDb, hz, ms, plain, ratio, ratios, reversed, signedShare } from "../../ui/src/effects/panels/scales.ts";
 
@@ -78,4 +78,22 @@ test("values read in their units", () => {
   assert.deepEqual([0.5, 0.05, 0].map(ratio), ["2.0 : 1", "20 : 1", "∞ : 1"]);
   assert.deepEqual([0, 0.4, -0.95].map(signedShare), ["0%", "+40%", "−95%".replace("−", "-")]);
   for (const knobs of Object.values(KNOBS)) for (const k of knobs) assert.ok(k.format(k.normal).length <= 9, `${k.id}: ${k.format(k.normal)}`);
+});
+
+test("the spectrum stands on the bottom edge, and a loud band reaches up where its frequency is", () => {
+  assert.equal(spectrumPath([]), "");
+  const quiet = Array(96).fill(-120);
+  const points = (path: string) => path.slice(1, -1).split("L").map((p) => p.split(" ").map(Number));
+  assert.ok(points(spectrumPath(quiet)).every(([, y]) => y === EQ.height));
+  const at = Math.floor((eqX(1000) / EQ.width) * 96);
+  const drawn = points(spectrumPath(quiet.map((q, i) => (i === at ? -6 : q))));
+  const [x, y] = drawn.reduce((top, p) => (p[1] < top[1] ? p : top));
+  near(x, eqX(1000), 5);
+  near(y, (EQ.height * 6) / 84, 1);
+});
+
+test("the spectrum rises at once and falls steadily, also when nothing comes any more", () => {
+  assert.deepEqual(settle([], [-10, -20], 0.1), [-10, -20]);
+  assert.deepEqual(settle([-10, -50], [-60, -20], 0.5), [-30, -20]);
+  assert.deepEqual(settle([-10], [], 1), [-50]);
 });

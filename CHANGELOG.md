@@ -153,6 +153,8 @@
   pads and in the sampler too; the file itself isn't changed.
 - **Voices that moved**: choose a missing voice where it is now, once, and Label finds it for the whole song,
   with the voices still beside it.
+- **See the sound in the EQ**: while the song plays, the EQ draws which frequencies the track is made of behind its
+  curve, after the EQ, so a boomy or harsh spot can be found by eye.
 - **Presets for every effect**: the Presets menu of Label's own effects starts with some for common
   jobs: an even vocal, punchy drums, a hall on a bus, dub echoes, a phone line, notes that repeat.
 - Fixed: a panel under the song could show a sliver of the one before it along its top edge, and the

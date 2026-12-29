@@ -136,6 +136,11 @@
   stroke: var(--border-strong);
 }
 
+.own-spectrum {
+  fill: color-mix(in srgb, var(--text-muted) 32%, transparent);
+  pointer-events: none;
+}
+
 .own-fill {
   fill: color-mix(in srgb, var(--own-colour) 14%, transparent);
 }
