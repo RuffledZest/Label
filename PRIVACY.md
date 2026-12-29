@@ -16,6 +16,9 @@ update checks. The parts below that can send data are Microsoft's (on Windows) o
   Label shows all of it first, and GitHub gets it only when you continue there. **Copy and Open Discord**
   puts the same text on the clipboard and opens the invite to Label's Discord server; Discord gets it only
   if you paste and send it.
+- **Sung phrases** of DiffSinger voices, so a song opens with its vocals already sung: `%LOCALAPPDATA%\Label\Sung`
+  on Windows, `~/.config/Label/Sung` on Linux. At most 1 GB; the ones not used for longest go first. They hold
+  the lyrics and the singing, are never uploaded, and can be deleted while Label is closed.
 - **Settings**: audio device, plugin list, voices you used, AI provider settings.
 - **AI assistant chats**, one per song, in the same app-data folder (never inside the song).
 

@@ -36,6 +36,10 @@ public:
         voice helper, maybe busy with a phrase): its auditions are cached and stand in a soft tone
         while they render (TrackRenderer::audition). */
     virtual bool singsQuickly() const    { return true; }
+
+    /** Worker thread. For a voice whose phrases are worth keeping on disk (SungStore): what its sound
+        comes from besides identity(), the files with their sizes and dates. Empty: not kept. */
+    virtual juce::String madeFrom() const    { return {}; }
 };
 
 /** A UTAU voicebank: Label's own renderer (vocal/utau/Synthesizer). */
@@ -48,6 +52,7 @@ struct DiffSingerSettings
     juce::String language = "ja";
     juce::File vocoders;            // the user's vocoders folder (a voice may bundle its own)
     juce::String speaker;           // the voice colour, for a voice with several (empty: the first)
+    juce::File vocoder;             // the vocoder's folder it sings through, for madeFrom
 };
 
 /** Diffusion steps (acoustic, pitch and variance models) for each quality. */

@@ -61,6 +61,7 @@ set(LABEL_ENGINE_SOURCES
     daw/Sidechain.cpp
     daw/SynthSound.cpp
     daw/Slices.cpp
+    daw/SungPhrases.cpp
     daw/DrumHits.cpp
     daw/Melody.cpp
     daw/SongEnd.cpp

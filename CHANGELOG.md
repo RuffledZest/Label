@@ -43,6 +43,8 @@
   from a song that was never saved was silent in the next one.
 - **Remove unused audio**: File → Remove Unused Audio… lists the recordings and sounds nothing in the song
   plays any more, with their size, and moves them to the computer's bin.
+- **DiffSinger songs open already sung**: what a voice sang is kept on the disk, so opening a song, undoing an edit or
+  exporting again doesn't sing it all over. Only what changed is sung. (At most 1 GB, in Label's own folder.)
 - Selecting notes: Ctrl-drag selects just the notes in the box, so part of a group you moved can be picked
   again. Shift-drag adds to what is selected.
 - Fixed: a chord in the key, written on a note outside the key, kept that wrong note. It starts from the

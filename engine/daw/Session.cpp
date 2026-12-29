@@ -14,6 +14,7 @@
 #include "daw/Slices.h"
 #include "daw/SongPackage.h"
 #include "daw/SongEnd.h"
+#include "daw/SungPhrases.h"
 #include "daw/SongKey.h"
 #include "daw/SynthSound.h"
 #include "daw/MidiControl.h"
@@ -288,6 +289,9 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     // Where DiffSinger voices find their vocoders (vocal.setVocodersFolder).
     if (const juce::File vocoders (daw.getSettings().getValue ("vocodersFolder")); juce::File::isAbsolutePath (vocoders.getFullPathName()))
         vocalEngine->setVocodersFolder (vocoders);
+
+    // What DiffSinger voices sang is kept, so a song opens with it.
+    vocalEngine->setSungStore (std::make_shared<SungPhrases> (localDataFolder().getChildFile ("Sung")));
 
     // Takes cut off by a crash are repaired first, whatever happens to the song: an unrepaired
     // take can crash anything that opens it (see Recording.h).
