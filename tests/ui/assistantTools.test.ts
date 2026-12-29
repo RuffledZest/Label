@@ -32,7 +32,7 @@ const described = new Set([...read("ui/src/assistant/describeTool.ts").matchAll(
 
 /** Tools that have no line of their own yet, so the panel shows "Used <name>". Take one off this
     list when describeTool gets a case for it. */
-const NOT_DESCRIBED_YET = ["analyze_clip", "duplicate_bars", "edit_notes", "edit_section", "remove_tempo_change", "set_marker", "transform_notes"];
+const NOT_DESCRIBED_YET: string[] = [];
 
 /** The effects add_effect takes, from its oneOf list. */
 const addEffectChoices = (): string[] => {

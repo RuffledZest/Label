@@ -28,7 +28,19 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
     case "get_song": return "Looked at the song";
     case "get_notes": return "Read a clip's notes";
     case "get_effect": return "Looked at an effect";
-    case "set_tempo": return num(args.bpm) !== null ? `Set the tempo to ${num(args.bpm)} BPM` : "Set the tempo";
+    case "analyze_clip": return "Looked at a clip's key, chords and timing";
+    case "set_tempo": {
+      const from = num(args.from_bar) ?? 1;
+      return `Set the tempo${num(args.bpm) !== null ? ` to ${num(args.bpm)} BPM` : ""}${from > 1 ? ` from bar ${from}` : ""}`;
+    }
+    case "remove_tempo_change": return `Removed the tempo change${num(args.at_bar) !== null ? ` at bar ${num(args.at_bar)}` : ""}`;
+    case "set_marker": return `Marked ${num(args.at_bar) !== null ? `bar ${num(args.at_bar)}` : "a bar"}${quoted(args.name) ? ` as ${quoted(args.name)}` : ""}`;
+    case "edit_section": {
+      const section = quoted(args.marker) ? `the section ${quoted(args.marker)}` : "a section";
+      if (str(args.action) === "duplicate") return `Duplicated ${section}`;
+      if (str(args.action) === "delete") return `Deleted ${section}`;
+      return `Moved ${section} ${quoted(args.before) ? `before ${quoted(args.before)}` : "to the end"}`;
+    }
     case "set_time_signature": return `Set the time signature to ${num(args.numerator) ?? "?"}/${num(args.denominator) ?? "?"}`;
     case "add_track": {
       const kind = str(args.kind) === "vocal" ? "vocal track" : str(args.kind) === "bus" ? "bus" : `${soundName(str(args.preset)) || "instrument"} track`;
@@ -54,6 +66,18 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
     case "set_notes": {
       const notes = Array.isArray(args.notes) ? args.notes.length : 0;
       return `Wrote ${notes} note${notes === 1 ? "" : "s"}`;
+    }
+    case "edit_notes": {
+      const count = (list: unknown) => (Array.isArray(list) ? list.length : 0);
+      const parts = [[count(args.add), "added"], [count(args.change), "changed"], [count(args.remove), "removed"]] as const;
+      const said = parts.filter(([n]) => n > 0).map(([n, did]) => `${n} ${did}`);
+      return `Edited a clip's notes${said.length ? ` (${said.join(", ")})` : ""}`;
+    }
+    case "transform_notes": return "Reworked notes (pitch, timing or loudness)";
+    case "duplicate_bars": {
+      const from = num(args.from_bar), last = num(args.to_bar), to = num(args.to);
+      if (from === null || last === null || to === null) return "Copied some bars";
+      return `Copied ${from === last ? `bar ${from}` : `bars ${from} to ${last}`} to bar ${to}`;
     }
     case "set_lyrics": return `Set the lyrics ${quoted(args.text)}`;
     case "list_voices": return "Looked at your voices";
@@ -98,4 +122,4 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
 }
 
 /** Reading tools don't change the song: the activity list leaves them out. */
-export const readsOnly = (name: string) => name === "get_song" || name === "get_notes" || name === "get_effect" || name === "list_voices";
+export const readsOnly = (name: string) => name === "get_song" || name === "get_notes" || name === "get_effect" || name === "list_voices" || name === "analyze_clip";
