@@ -28,6 +28,9 @@ public:
         in helpers say so themselves (isolation::setEditListener). */
     std::function<void()> onEdit;
 
+    /** A key pressed in such a window that the plugin left alone (isolation::setKeyListener for helpers'). */
+    std::function<void (const juce::KeyPress&)> onKey;
+
 private:
     struct Window;
     std::vector<std::unique_ptr<Window>> windows;

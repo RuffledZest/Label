@@ -138,6 +138,10 @@ function sharePlace(a: KeyCommandSpec, b: KeyCommandSpec): boolean {
   return !app.editsClips;
 }
 
+/** The commands that also act from a plugin's own window, for keys the plugin leaves alone. Not those
+    that change clips or tracks, which aren't what one is looking at there. */
+export const fromPluginWindows: readonly CommandId[] = ["togglePlay", "goToStart", "save", "saveVersion", "undo", "redo"];
+
 const named: Record<string, string> = {
   " ": "Space", Delete: "Delete", Backspace: "Backspace", Home: "Home", End: "End", Enter: "Enter", Escape: "Escape",
   Tab: "Tab", Insert: "Insert", PageUp: "PageUp", PageDown: "PageDown",

@@ -94,6 +94,8 @@
   **More** menu (…), the master strip stays in sight, and the mixer shows its faders at any size.
 - Fixed: saving to a full disk could replace a good song file with half of one and say it was saved. The last
   save now stays, and Label says it couldn't write the new one.
+- **Plugin windows behave**: they stay above Label only, not above your browser and everything else, and hide with it.
+  Space, Home, Save, Undo and Redo work from them too, when the plugin has no use for the key.
 - **See what slows a song down**: click the audio load in the status bar for each instrument's and effect's
   share of the time, and the latency it adds. Click one to select its track.
 - **Delete a track with the Delete key**: click its header, then press Delete. A track with something on it

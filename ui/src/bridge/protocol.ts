@@ -1436,6 +1436,8 @@ export type Events = {
   "app.quitRequested": Record<string, never>;
   /** Something worth telling the user that isn't a reply to a command (e.g. a drop that failed). */
   "app.notice": { message: string };
+  /** A key pressed in a plugin's own window that the plugin left alone, named as a KeyboardEvent's. */
+  "plugin.key": { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean };
   /** A file played from the browser came to its end (or recording started; not when it was stopped). */
   "browser.previewEnded": { path: string };
   /** The first audio file put into an empty song sounds like `bpm` (the song is at `songBpm`). */

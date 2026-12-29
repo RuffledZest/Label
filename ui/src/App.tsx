@@ -28,7 +28,7 @@ import { useActions, type Actions, type SwitchCommand } from "./state/actions";
 import { followPlayhead } from "./state/following";
 import { requestZoom } from "./arrange/zoom";
 import { ContextMenuHost } from "./components/ContextMenu";
-import { chordOf, commandById, keyCommands, keysFor, resolve, type AppCommandId, type KeyCommand, type KeyOverrides } from "./keys/keymap";
+import { chordOf, commandById, fromPluginWindows, keyCommands, keysFor, resolve, type AppCommandId, type KeyCommand, type KeyOverrides } from "./keys/keymap";
 import { CommandFinder } from "./keys/CommandFinder";
 import type { Findable } from "./keys/commandSearch";
 import { MENU_COMMANDS } from "./keys/menuCommands";
@@ -568,7 +568,16 @@ function useShortcuts(actions: Actions, selection: string[], setSelection: (ids:
     };
 
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const offPlugins = on("plugin.key", (key) => {
+      const chord = chordOf(key);
+      const id = chord ? resolve(chord, ref.current.keys) : null;
+      if (!id || !chord || !fromPluginWindows.includes(id) || document.querySelector("dialog[open]")) return;
+      void actOnKey(id, chord, keyWords(id, ref.current.project, ref.current.currentTrack), run[id as AppCommandId], t("Cancelled"));
+    });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      offPlugins();
+    };
   }, [actions]);
 }
 

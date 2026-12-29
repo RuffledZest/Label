@@ -1,25 +1,20 @@
 #include "daw/PluginWindows.h"
 #include "daw/Freeze.h"
 #include "isolation/IsolatedPlugin.h"
+#include "isolation/PluginWindow.h"
 
 namespace label
 {
 
-struct PluginWindows::Window final : juce::DocumentWindow,
+struct PluginWindows::Window final : isolation::PluginWindow,
                                     private te::SelectableListener,
                                     private juce::AudioProcessorListener,
                                     private juce::AsyncUpdater
 {
     Window (te::ExternalPlugin& p, juce::AudioProcessorEditor* editor, std::function<void (Window*)> onClose, std::function<void()> onEdit)
-        : DocumentWindow (p.getName(), juce::Colour (0xff141417), DocumentWindow::closeButton),
+        : PluginWindow (p.getName(), editor, isolation::mainWindow()),
           plugin (&p), closeCallback (std::move (onClose)), editCallback (std::move (onEdit))
     {
-        setUsingNativeTitleBar (true);
-        setContentOwned (editor, true);
-        setResizable (editor->isResizable(), false);
-        centreWithSize (getWidth(), getHeight());
-        setAlwaysOnTop (true); // stays above the main window, like plugin windows in other DAWs
-        setVisible (true);
         p.addSelectableListener (this);
         if (auto* instance = p.getAudioPluginInstance())
             instance->addListener (this);
@@ -99,7 +94,7 @@ bool PluginWindows::open (te::Plugin& plugin)
     {
         if (w->plugin.get() == &plugin)
         {
-            w->toFront (true);
+            w->bringUp();
             return true;
         }
     }
@@ -113,6 +108,7 @@ bool PluginWindows::open (te::Plugin& plugin)
     {
         std::erase_if (windows, [closing] (const auto& w) { return w.get() == closing; });
     }, [this] { if (onEdit != nullptr) onEdit(); }));
+    windows.back()->onKey = [this] (const juce::KeyPress& key) { if (onKey != nullptr) onKey (key); };
     return true;
 }
 
