@@ -1,6 +1,7 @@
 // UTAU voicebanks, Japanese lyrics, the phonemizer and the WORLD renderer.
 #include "TestHelpers.h"
 #include "TestVoice.h"
+#include "vocal/core/SincResampler.h"
 #include "vocal/utau/Kana.h"
 #include "vocal/utau/Phonemizer.h"
 #include "vocal/utau/Synthesizer.h"
@@ -932,6 +933,79 @@ TEST_CASE ("a rendered phrase reports which sound each note starts, and where")
     CHECK (r.phonemes[1].begin < 1.5); // the consonant starts before the note
     CHECK (r.pitch.size() == r.basePitch.size());
     CHECK ((double) r.pitch.size() == doctest::Approx (r.audio.getNumSamples() / (voiceSampleRate * framePeriodMs / 1000.0)).epsilon (0.01));
+}
+
+TEST_CASE ("converting a sound to another rate: the same tone at the same moment, and nothing else")
+{
+    const auto errorOf = [] (double fromRate, double toRate, double hz, bool heard)
+    {
+        std::vector<float> in ((size_t) fromRate);
+        for (size_t i = 0; i < in.size(); ++i)
+            in[i] = (float) std::sin (juce::MathConstants<double>::twoPi * hz * (double) i / fromRate);
+
+        const auto out = SincResampler::convert (in.data(), (int) in.size(), fromRate, toRate);
+        CHECK (std::abs ((double) out.size() - toRate) <= 1.0);
+
+        double sum = 0;
+        const auto first = out.size() / 4, last = out.size() * 3 / 4;
+        for (auto i = first; i < last; ++i)
+            sum += juce::square (out[i] - (heard ? std::sin (juce::MathConstants<double>::twoPi * hz * (double) i / toRate) : 0.0));
+        return juce::Decibels::gainToDecibels (std::sqrt (2.0 * sum / (double) (last - first)), -200.0);
+    };
+
+    CHECK (errorOf (44100, 48000, 1000, true) < -80.0);
+    CHECK (errorOf (44100, 48000, 15000, true) < -80.0);
+    CHECK (errorOf (48000, 44100, 15000, true) < -80.0);
+    CHECK (errorOf (96000, 44100, 10000, true) < -80.0);
+    CHECK (errorOf (96000, 44100, 30000, false) < -80.0); // more than 44.1 kHz holds: not heard as 14.1 kHz
+}
+
+TEST_CASE ("a voicebank sound recorded at 48 or 96 kHz is read at the same moment as one at 44.1 kHz")
+{
+    // A voice that swells and fades around 300 ms, written exactly at each rate. Where its analysis
+    // puts it: the middle of the energy of its frames.
+    const auto middleMs = [] (double rate)
+    {
+        TempFolder temp;
+        OtoEntry sound;
+        sound.file = temp.dir.getChildFile ("a.wav");
+        juce::AudioBuffer<float> audio (1, (int) (0.6 * rate));
+
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+        {
+            const auto t = i / rate;
+            double v = 0;
+            for (int harmonic = 1; harmonic <= 12; ++harmonic)
+                v += std::sin (juce::MathConstants<double>::twoPi * 220.0 * harmonic * t) / harmonic;
+            audio.setSample (0, i, (float) (0.3 * v * std::exp (-0.5 * juce::square ((t - 0.3) / 0.04))));
+        }
+
+        {
+            std::unique_ptr<juce::OutputStream> stream (sound.file.createOutputStream().release());
+            auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (1).withBitsPerSample (24));
+            REQUIRE (writer != nullptr);
+            REQUIRE (writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()));
+        }
+
+        const auto analysis = AnalysisCache::analyse (sound);
+        REQUIRE (analysis != nullptr);
+        double energy = 0, moment = 0;
+
+        for (int frame = 0; frame < analysis->frames; ++frame)
+        {
+            double e = 0;
+            for (int bin = 0; bin < analysis->bins; ++bin)
+                e += std::exp ((double) analysis->logSpectrum[(size_t) (frame * analysis->bins + bin)]);
+            energy += e;
+            moment += e * frame * framePeriodMs;
+        }
+
+        return moment / energy;
+    };
+
+    const auto at44 = middleMs (44100.0);
+    CHECK (std::abs (middleMs (48000.0) - at44) < 0.3);
+    CHECK (std::abs (middleMs (96000.0) - at44) < 0.3);
 }
 
 } // namespace label::test

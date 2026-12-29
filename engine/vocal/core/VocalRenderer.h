@@ -3,6 +3,7 @@
 #include "vocal/utau/Synthesizer.h"
 #include "vocal/core/PhraseSinger.h"
 #include "vocal/core/RenderQueue.h"
+#include "vocal/core/SincResampler.h"
 #include "vocal/core/SungStore.h"
 #include "vocal/diffsinger/Voice.h"
 #include "voicehost/VoiceHost.h"
@@ -323,6 +324,7 @@ private:
     std::vector<std::unique_ptr<const AuditionClip>> auditionClips;
     int auditionLiveId = 0;          // message thread: the audition whose clip (voice or tone) was handed over last
     int auditionPlayingId = 0;       // audio thread only
+    const SincResampler& resampler;  // the voice rate to the device's
     double auditionPosition = 0;     // audio thread only: samples into the clip (voice rate)
 
     mutable std::mutex statusLock;

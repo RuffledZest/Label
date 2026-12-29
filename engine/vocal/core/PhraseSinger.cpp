@@ -1,4 +1,5 @@
 #include "vocal/core/PhraseSinger.h"
+#include "vocal/core/SincResampler.h"
 #include "vocal/core/VocalRenderer.h"
 #include "vocal/english/Arpasing.h"
 #include "voicehost/Protocol.h"
@@ -169,11 +170,9 @@ namespace
             else
             {
                 // A vocoder at another rate: to Label's voice rate.
-                const auto ratio = rate / voiceSampleRate;
-                const auto outCount = (int) std::floor (count / ratio);
-                out.audio.setSize (1, juce::jmax (0, outCount));
-                juce::LagrangeInterpolator resampler;
-                resampler.process (ratio, samples, out.audio.getWritePointer (0), outCount, count, 0);
+                const auto converted = SincResampler::convert (samples, count, rate, voiceSampleRate);
+                out.audio.setSize (1, (int) converted.size());
+                out.audio.copyFrom (0, 0, converted.data(), (int) converted.size());
             }
 
             const auto length = out.audio.getNumSamples() / voiceSampleRate;

@@ -144,6 +144,9 @@
 - **You hear what you export, on Windows**: Label's output skips the computer's own sound effects (Dolby
   and the like), which boosted and squashed songs until loud parts broke up, and added delay.
   Settings → Audio → Sound effects turns them back on.
+- **Clearer vocals**: consonants and breaths lost a little treble and gained some roughness on the way to the
+  output, most at 48 kHz. Voices play as they were sung now. Voicebanks recorded at 48 or 96 kHz are read at the
+  right moment (it was up to 2 ms late).
 - **Breaths for vocals**: right-click notes in the Vocal Editor → Breathe Before This Note, or Breathe
   Between Phrases. The lyric `br` is a breath in every voice that has one.
 - **Move a line's words along its notes**: right-click a note in the Vocal Editor → Lyrics One Note
