@@ -56,3 +56,16 @@ test("the known ones are still tools, still without a line, and read as 'Used â€
     assert.equal(describeTool(name, {}), `Used ${name.replace(/_/g, " ")}`);
   }
 });
+
+test("the tools that only read are left out of the activity list, and they are real tools", () => {
+  const reading = [...tools].filter(([, description]) => /^(Reads|Lists) /.test(description)).map(([name]) => name);
+  assert.ok(reading.length >= 4, `only ${reading.length} reading tools found`);
+  for (const name of reading) assert.ok(readsOnly(name), `${name} only reads, but the activity list would show it`);
+  for (const name of ["get_song", "get_notes", "get_effect", "list_voices"]) assert.ok(tools.has(name), name);
+});
+
+test("a tool that changes the song is never left out of the activity list", () => {
+  const changing = [...tools].filter(([, description]) => /^(Adds|Sets|Deletes|Removes|Moves|Renames|Replaces|Changes) /.test(description));
+  assert.ok(changing.length >= 15, `only ${changing.length} changing tools found`);
+  for (const [name] of changing) assert.ok(!readsOnly(name), name);
+});
