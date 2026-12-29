@@ -62,6 +62,8 @@
   keyboard's menu key opens them too.
 - Fixed: a fader or slider moved quickly could jump back when let go: the level went back towards where
   the drag began, and the strip stopped following undo and automation.
+- **MIDI files with everything on one track** open as one track per instrument, each with its own pedal and bends. Tempo
+  and time-signature changes after the start land where the file has them.
 - **Your keyboard's knobs and faders move Label's**: right-click a fader, pan, send or effect
   slider → Learn MIDI Control…, then move a knob. Saved with the song; the moves are undoable, and
   record as automation in Touch, Latch and Write.

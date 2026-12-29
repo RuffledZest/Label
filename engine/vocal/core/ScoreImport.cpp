@@ -346,6 +346,73 @@ namespace
 }
 
 //==============================================================================
+namespace
+{
+    /** Whether a file has its whole song on one track, a channel for each instrument, as a type 0 file does.
+        Not one that plays a single instrument on many channels (MPE, which says so with RPN 6). */
+    bool isOneTrackSong (const juce::MidiFile& file)
+    {
+        int tracksWithNotes = 0;
+
+        for (int t = 0; t < file.getNumTracks(); ++t)
+        {
+            bool notes = false;
+            int rpnMsb = 127, rpnLsb = 127;
+
+            for (const auto* e : *file.getTrack (t))
+            {
+                const auto& m = e->message;
+                notes = notes || m.isNoteOn();
+                if (! m.isController())
+                    continue;
+                if (m.getControllerNumber() == 101) rpnMsb = m.getControllerValue();
+                else if (m.getControllerNumber() == 100) rpnLsb = m.getControllerValue();
+                else if (m.getControllerNumber() == 6 && rpnMsb == 0 && rpnLsb == 6 && m.getControllerValue() > 0) return false;
+            }
+
+            tracksWithNotes += notes ? 1 : 0;
+        }
+
+        return tracksWithNotes == 1;
+    }
+}
+
+std::vector<ImportedSong::Meter> metersOnBeat (const ImportedSong& song, int numerator, int denominator, int maxNumerator,
+                                               std::vector<ImportedSong::Meter>& leftOut)
+{
+    std::vector<ImportedSong::Meter> out;
+    int fileBar = 1, fileN = song.numerator, fileD = song.denominator;
+    double at = 0;                                      // quarter notes: where the file's change is
+    int bar = 1, n = numerator;
+    double barStart = 0;                                // where Label's latest change is
+
+    for (const auto& m : song.meters)
+    {
+        at += (m.bar - fileBar) * fileN * 4.0 / fileD;
+        fileBar = m.bar;
+        fileN = m.numerator;
+        fileD = m.denominator;
+
+        // A bar of the same length on the song's beat: 6/8 is 3/4 in a song in 4.
+        const auto beats = m.numerator * (double) denominator / m.denominator;
+        const auto bars = (at - barStart) / (n * 4.0 / denominator);
+        const auto whole = [] (double v) { return std::abs (v - std::round (v)) < 1.0e-6; };
+
+        if (! whole (beats) || beats > maxNumerator || ! whole (bars))
+        {
+            leftOut.push_back (m);
+            continue;
+        }
+
+        bar += (int) std::lround (bars);
+        barStart = at;
+        n = (int) std::lround (beats);
+        out.push_back ({ bar, n, denominator });
+    }
+
+    return out;
+}
+
 ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
 {
     ImportedSong song;
@@ -362,6 +429,67 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
     struct Signature { double quarters; int numerator, denominator; };
     std::vector<Signature> signatures;
     int unheardDrums = 0;
+    const auto oneTrack = isOneTrackSong (file);
+
+    // An instrument part with its notes and lanes.
+    const auto addInstrument = [&] (const juce::MidiMessageSequence& events, const juce::String& name, const std::map<int, int>& notesByChannel)
+    {
+        ImportedPart part;
+        part.name = name;
+        part.vocal = false;
+        part.notes = readMidiTrack (events, ticksPerBeat).notes;
+
+        // Mod wheel, expression, sustain and the rest, and pitch bend: the clip's lanes. Only
+        // the part's own channel (the one with most notes, not drums): a track that plays on
+        // several channels (a type 0 file) would otherwise bend and sustain every part at once.
+        int channel = 0, most = 0;
+        for (const auto& [ch, count] : notesByChannel)
+            if (ch != 10 && count > most)
+                std::tie (channel, most) = std::make_pair (ch, count);
+
+        // Left out: bank select (0, 32; no program change comes in), and the RPN/NRPN set-up
+        // (6, 38, 96-101), which only works as messages in order, not as lanes. RPN 0 (the
+        // pitch-bend range) is worth telling the user about.
+        const auto isSetUp = [] (int cc) { return cc == 0 || cc == 32 || cc == 6 || cc == 38 || (cc >= 96 && cc <= 101); };
+        int rpnMsb = 127, rpnLsb = 127;
+        std::optional<int> bendRange;
+        bool otherChannels = false;
+
+        for (const auto* e : events)
+        {
+            const auto& m = e->message;
+            const auto beat = m.getTimeStamp() / ticksPerBeat;
+
+            if ((m.isController() || m.isPitchWheel()) && m.getChannel() != channel)
+            {
+                otherChannels = otherChannels || m.getChannel() != 10;
+                continue;
+            }
+
+            if (m.isController())
+            {
+                const auto cc = m.getControllerNumber();
+                if (cc == 101) rpnMsb = m.getControllerValue();
+                else if (cc == 100) rpnLsb = m.getControllerValue();
+                else if (cc == 6 && rpnMsb == 0 && rpnLsb == 0) bendRange = m.getControllerValue();
+
+                if (cc < 120 && ! isSetUp (cc))
+                    part.controllers["cc" + juce::String (cc)].emplace_back (beat, m.getControllerValue());
+            }
+            else if (m.isPitchWheel())
+                part.controllers["pitchBend"].emplace_back (beat, m.getPitchWheelValue() - 8192);
+        }
+
+        if (otherChannels)
+            song.warnings.add (part.name + ": it plays on several MIDI channels; only channel " + juce::String (channel)
+                               + "'s controllers and pitch bend came in.");
+        if (bendRange.has_value() && *bendRange != 2 && part.controllers.count ("pitchBend") > 0)
+            song.warnings.add (part.name + ": the file sets a pitch-bend range of " + juce::String (*bendRange)
+                               + " semitones; its bends play with the instrument's own range.");
+
+        if (! part.notes.empty())
+            song.parts.push_back (std::move (part));
+    };
 
     for (int t = 0; t < file.getNumTracks(); ++t)
     {
@@ -398,7 +526,7 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
         // channels share the file's track (a type 0 file has only one).
         std::optional<ImportedPart> drums;
         juce::MidiMessageSequence pitched;
-        if (! lyrics && notesByChannel.count (10) > 0)
+        if ((! lyrics || notesByChannel.size() > 1) && notesByChannel.count (10) > 0)
         {
             drums = readDrums (track, ticksPerBeat, unheardDrums);
             drums->name = name.isNotEmpty() && notesByChannel.size() == 1 ? name : juce::String ("Drums");
@@ -414,69 +542,53 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
             if (! drums.has_value() || ! e->message.isNoteOnOrOff() || e->message.getChannel() != 10)
                 pitched.addEvent (e->message);
 
-        ImportedPart part;
-        part.name = name.isNotEmpty() ? name : (lyrics ? juce::String ("Vocal") : "Track " + juce::String (t + 1));
-        part.vocal = lyrics;
-        part.notes = readMidiTrack (pitched, ticksPerBeat).notes;
-        if (lyrics)
-            part.language = guessLanguage (part.notes);
-        else
+        // A song on one track: a part for each channel, with its own notes, controllers and bend.
+        const auto pitchedChannels = notesByChannel.size() - (drums.has_value() ? 1u : 0u);
+        if (oneTrack && ! lyrics && pitchedChannels > 1)
         {
-            // Mod wheel, expression, sustain and the rest, and pitch bend: the clip's lanes. Only
-            // the part's own channel (the one with most notes, not drums): a track that plays on
-            // several channels (a type 0 file) would otherwise bend and sustain every part at once.
-            int channel = 0, most = 0;
             for (const auto& [ch, count] : notesByChannel)
-                if (ch != 10 && count > most)
-                    std::tie (channel, most) = std::make_pair (ch, count);
-
-            // Left out: bank select (0, 32; no program change comes in), and the RPN/NRPN set-up
-            // (6, 38, 96-101), which only works as messages in order, not as lanes. RPN 0 (the
-            // pitch-bend range) is worth telling the user about.
-            const auto isSetUp = [] (int cc) { return cc == 0 || cc == 32 || cc == 6 || cc == 38 || (cc >= 96 && cc <= 101); };
-            int rpnMsb = 127, rpnLsb = 127;
-            std::optional<int> bendRange;
-            bool otherChannels = false;
-
-            for (const auto* e : track)
             {
-                const auto& m = e->message;
-                const auto beat = m.getTimeStamp() / ticksPerBeat;
-
-                if ((m.isController() || m.isPitchWheel()) && m.getChannel() != channel)
-                {
-                    otherChannels = otherChannels || m.getChannel() != 10;
+                if (ch == 10)
                     continue;
-                }
 
-                if (m.isController())
-                {
-                    const auto cc = m.getControllerNumber();
-                    if (cc == 101) rpnMsb = m.getControllerValue();
-                    else if (cc == 100) rpnLsb = m.getControllerValue();
-                    else if (cc == 6 && rpnMsb == 0 && rpnLsb == 0) bendRange = m.getControllerValue();
+                juce::MidiMessageSequence own;
+                for (const auto* e : pitched)
+                    if (e->message.getChannel() == ch)
+                        own.addEvent (e->message);
 
-                    if (cc < 120 && ! isSetUp (cc))
-                        part.controllers["cc" + juce::String (cc)].emplace_back (beat, m.getControllerValue());
-                }
-                else if (m.isPitchWheel())
-                    part.controllers["pitchBend"].emplace_back (beat, m.getPitchWheelValue() - 8192);
+                const auto number = juce::String (ch);
+                addInstrument (own, name.isNotEmpty() ? name + " (channel " + number + ")" : "Channel " + number, { { ch, count } });
             }
-
-            if (otherChannels)
-                song.warnings.add (part.name + ": it plays on several MIDI channels; only channel " + juce::String (channel)
-                                   + "'s controllers and pitch bend came in.");
-            if (bendRange.has_value() && *bendRange != 2 && part.controllers.count ("pitchBend") > 0)
-                song.warnings.add (part.name + ": the file sets a pitch-bend range of " + juce::String (*bendRange)
-                                   + " semitones; its bends play with the instrument's own range.");
+            if (drums.has_value())
+                song.parts.push_back (std::move (*drums));
+            continue;
         }
+
+        if (! lyrics)
+        {
+            addInstrument (pitched, name.isNotEmpty() ? name : "Track " + juce::String (t + 1), notesByChannel);
+            if (drums.has_value())
+                song.parts.push_back (std::move (*drums));
+            continue;
+        }
+
+        ImportedPart part;
+        part.name = name.isNotEmpty() ? name : juce::String ("Vocal");
+        part.vocal = true;
+        part.notes = readMidiTrack (pitched, ticksPerBeat).notes;
+        part.language = guessLanguage (part.notes);
         if (! part.notes.empty())
             song.parts.push_back (std::move (part));
         if (drums.has_value())
             song.parts.push_back (std::move (*drums));
     }
 
-    song.tempos = tidyTempos (tempos, tempos.empty() ? 120.0 : tempos.front().second);
+    // Until a file's first tempo it plays at MIDI's own, 120. (One set a hair after the start is the start's.)
+    std::stable_sort (tempos.begin(), tempos.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
+    for (auto& [beat, bpm] : tempos)
+        if (beat < 1.0 / 16.0)
+            beat = 0;
+    song.tempos = tidyTempos (tempos, 120.0);
 
     // Time signatures, by quarter-note position: the first is the song's, later ones become
     // changes at the bar they start (one that isn't on a bar line is left out).
@@ -491,11 +603,12 @@ ImportedSong readMidiSong (const juce::MidiFile& file, juce::String& error)
         if (! valid (sig.numerator, sig.denominator))
             continue;
 
-        if (! song.hasTimeSignature || sig.quarters <= 1.0e-6)
+        // (With none at the start the song begins in MIDI's own, 4/4.)
+        song.hasTimeSignature = true;
+        if (sig.quarters <= 1.0e-6)
         {
             song.numerator = n = sig.numerator;
             song.denominator = d = sig.denominator;
-            song.hasTimeSignature = true;
             continue;
         }
 
