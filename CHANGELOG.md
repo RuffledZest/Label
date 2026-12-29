@@ -35,6 +35,9 @@
   through instead, and goes back to it when it is there again.
 - **A disk almost full**: recording says how many minutes there is room for, and why it stopped if the disk
   fills up. A save that fails with room on the disk no longer blames the disk.
+- **The assistant can measure your song**: ask it how loud the mix is, which track is too loud, or where two parts
+  crowd each other. Label renders the song and gives it the figures: loudness, peaks, tone from sub to air, and stereo.
+  It can measure again after a change to see whether it helped. Agents such as Claude Code can too.
 - **Agents choose voices**: the assistant, and agents such as Claude Code, can list your voices and choose which one
   a vocal track sings with. An agent that crashes no longer keeps the next one waiting for minutes.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom

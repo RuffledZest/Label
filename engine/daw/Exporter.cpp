@@ -347,6 +347,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     doneCallback = std::move (onDone);
     written.clear();
     jobNames.clear();
+    jobTracks.clear();
     mutesBefore.clear();
     cuts.clear();
     jobTags.clear();
@@ -547,6 +548,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
             if (auto job = te::createRenderJob (e, spec))
             {
                 jobNames.push_back (stemName);
+                jobTracks.push_back (track->itemID);
                 jobs.push_back (std::move (*job));
             }
             else
@@ -713,7 +715,8 @@ void Exporter::finishRendering()
         switch (job->getState())
         {
             case te::RenderQueue::Job::State::completed:
-                written.push_back ({ i < jobNames.size() ? jobNames[i] : job->getName(), job->getFile(), {}, {}, {}, {}, i < jobTags.size() ? jobTags[i] : juce::StringPairArray() });
+                written.push_back ({ i < jobNames.size() ? jobNames[i] : job->getName(), job->getFile(), {}, {}, {}, {}, i < jobTags.size() ? jobTags[i] : juce::StringPairArray(),
+                                    i < jobTracks.size() ? jobTracks[i] : te::EditItemID(), {} });
                 break;
             case te::RenderQueue::Job::State::cancelled:
                 cancelled = true;
@@ -777,7 +780,7 @@ void Exporter::analyse()
                     mix.reset (te::AudioFileUtils::createReaderFor (engine, open->getFile()));
                 }
 
-                files.push_back ({ cut.name, cut.file, {}, {}, {}, {}, settings.format == "flac" ? cut.tags : juce::StringPairArray() });
+                files.push_back ({ cut.name, cut.file, {}, {}, {}, {}, settings.format == "flac" ? cut.tags : juce::StringPairArray(), {}, {} });
                 if (mix == nullptr || ! cutPart (engine, *mix, cut.range, cut.file, cut.tags, settings, finalSpec, abortAnalysis))
                 {
                     failed = cut.name;
@@ -795,7 +798,8 @@ void Exporter::analyse()
         }
 
         te::AudioAnalysisOptions options;
-        options.spectrum = options.envelope = options.stereo = options.spectrogram = false;
+        options.envelope = false;
+        options.spectrum = options.stereo = options.spectrogram = settings.fullAnalysis;
         options.shouldAbort = [this] { return abortAnalysis.load(); };
 
         for (auto& f : files)
@@ -813,6 +817,8 @@ void Exporter::analyse()
                 f.truePeakDb = levels["truePeakDb"];
                 f.loudnessRangeLu = levels["loudnessRangeLu"];
                 f.maxShortTermLufs = levels["maxShortTermLufs"];
+                if (settings.fullAnalysis)
+                    f.analysis = *result;
             }
         }
 

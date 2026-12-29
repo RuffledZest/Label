@@ -247,6 +247,7 @@ private:
     te::LambdaTimer exportWaitTimer { [this] { waitToExport(); } };
     static constexpr juce::uint32 exportStallMs = 600000; // one phrase, at full quality, on a slow PC
     void waitToExport();
+    void cancelExport();
     bool vocalsReady();
     std::pair<int, int> phrasesSung() const;
     /** Edits from now on sing as drafts again (what was sung in full stays). */
@@ -640,6 +641,10 @@ private:
     /** Starts an undo step called `name`, or in an AI turn joins the turn's one step. */
     void newUndoStep (const juce::String& name);
     void runTools (const juce::var& command, Reply);
+    /** project.measure: renders the song, or each track of it, to files nobody keeps and answers with
+        what they measure (the assistant's measure_sound). */
+    void measureSound (const juce::var& command, Reply);
+    bool measuring = false;
 
     // The AI's open turn (ai.beginTurn ... ai.endTurn): its runner, and when it last did
     // something (a turn left open by a client that went away ends itself after a minute).

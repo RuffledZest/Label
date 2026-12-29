@@ -32,6 +32,10 @@ With Anthropic you can also choose the **Effort** (how hard the model thinks bef
 - It can make tracks and clips, write notes, lyrics and drum parts, set the tempo and time signature,
   change sounds and effects, mix (volume, pan, mute, solo, sends), repeat sections, and choose a vocal
   track's voice.
+- It can measure how the song sounds. Ask "is the mix too loud?", "which track is loudest in the chorus?" or
+  "do the bass and the kick get in each other's way?". Label renders the song without playing it and gives the
+  assistant its loudness, peaks, tone (sub to air) and stereo, for the mix or for each track. Playback stops
+  meanwhile, and a long song takes a minute or more. It reads figures; it doesn't hear the song.
 
 ## Undo and deleting
 

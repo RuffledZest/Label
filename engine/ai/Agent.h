@@ -45,7 +45,10 @@ public:
         std::function<juce::String (const juce::String& asked, const juce::var& focus)> beginTurn;   // {} or why not
         /** The song and what the user is looking at, for the AI (ai/Harness describeContext). */
         std::function<juce::String (const juce::var& focus)> context;
-        std::function<juce::var (const juce::String& tool, const juce::var& args, bool confirmed)> runTool;
+        /** Gives the tool's result to `done`, at once or, for one that renders the song, when it is ready. */
+        std::function<void (const juce::String& tool, const juce::var& args, bool confirmed, std::function<void (juce::var)> done)> runTool;
+        /** The user stopped the assistant while such a tool was at work. */
+        std::function<void()> stopTool;
         std::function<void()> endTurn;
         std::function<void (const juce::Identifier& event, const juce::var& payload)> emit;
     };
@@ -109,6 +112,8 @@ private:
     juce::String restartFromSummary (const juce::String& why);
     /** Runs `f` on the message thread and waits for it (false: stopped, or Label is closing). */
     bool onMessageThread (std::function<void()> f);
+    /** Runs one tool on the message thread and waits for its result, or for Stop. */
+    juce::var runTool (const juce::String& tool, const juce::var& args, bool confirmed);
     void emit (const juce::Identifier&, juce::var payload);
     /** action: the yes button's label ("Delete", "Unpack"). */
     bool askUser (const juce::String& question, const juce::String& action);

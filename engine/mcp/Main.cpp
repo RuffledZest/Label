@@ -262,7 +262,9 @@ namespace
                 if (const auto problem = begin(); problem.isNotEmpty())
                     return result (problem, true);
 
-            const auto send = [&] { return label.send (object ({ { "type", "ai.call" }, { "name", tool }, { "args", args.isObject() ? args : object ({}) } })); };
+            // One that renders the song can take minutes: a long song, vocals still to be sung.
+            const auto timeoutMs = label::ai::ToolRunner::isSlow (tool) ? 1800000 : 60000;
+            const auto send = [&] { return label.send (object ({ { "type", "ai.call" }, { "name", tool }, { "args", args.isObject() ? args : object ({}) } }), timeoutMs); };
             lastCall = juce::Time::getMillisecondCounter();
             auto reply = send();
 

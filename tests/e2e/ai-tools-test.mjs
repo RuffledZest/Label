@@ -172,5 +172,42 @@ check("…and with the user's OK the folder goes and its tracks stay", unpacked.
 check("…in the order they had, where the folder was", JSON.stringify(s.tracks.map((t) => t.id)) === JSON.stringify(beforeUnpack),
   JSON.stringify(s.tracks.map((t) => t.name)));
 
+
+// Measuring: Label renders the song and the AI gets figures it can mix by. Drums and koto, whose
+// renders are the same every time (the synth starts its waves anywhere: up to about 1 dB either way).
+await app.send({ type: "project.new", discardChanges: true });
+await app.send({ type: "ai.beginTurn", turn: "two parts" });
+const low = await call("add_track", { kind: "instrument", preset: "drums", name: "Low" });
+const high = await call("add_track", { kind: "instrument", preset: "koto", name: "High" });
+for (const [track, pitch] of [[low, 36], [high, 84]]) {
+  const clip = await call("add_midi_clip", { track_id: track.track_id, start_beat: 0, length_beats: 16 });
+  await call("set_notes", { clip_id: clip.clip_id, notes: [0, 2, 4, 6, 8, 10, 12, 14].map((start) => ({ pitch, start, length: 1.8 })) });
+}
+await call("add_send", { track_id: high.track_id });
+await app.send({ type: "ai.endTurn" });
+const undoWas = (await state()).undoName;
+
+await app.send({ type: "ai.beginTurn", turn: "how does it sound" });
+const mixed = await call("measure_sound");
+check("measure_sound gives the mix's loudness, tone and stereo", mixed?.ok && mixed.mix.lufs < 0 && mixed.mix.lufs > -60 && mixed.mix.true_peak_db < 12
+  && Object.keys(mixed.mix.tone_db).length === 8 && typeof mixed.mix.stereo.width === "number", JSON.stringify(mixed));
+const each = await call("measure_sound", { what: "tracks" });
+const lowOne = each?.tracks?.find((t) => t.track_id === low.track_id), highOne = each?.tracks?.find((t) => t.track_id === high.track_id);
+check("…or each track and bus by itself", each?.ok && each.tracks.length === 3 && !!lowOne && !!highOne, JSON.stringify(each?.tracks?.map((t) => [t.name, t.lufs])));
+const lows = (t) => Math.max(t.tone_db.sub_20_60hz, t.tone_db.bass_60_150hz);
+check("…with the kick low and the koto high", lowOne && highOne && lows(lowOne) > -3 && lows(highOne) < -20, JSON.stringify([lowOne?.tone_db, highOne?.tone_db]));
+const only = await call("measure_sound", { what: "tracks", track_ids: [high.track_id], from_bar: 2, to_bar: 3 });
+check("…or some tracks, for some bars", only?.ok && only.tracks.length === 1 && Math.abs(only.tracks[0].seconds - 4) < 0.05, JSON.stringify(only?.tracks?.map((t) => [t.name, t.seconds])));
+s = await state();
+check("measuring changes nothing: no mutes left, no undo step", s.tracks.every((t) => !t.mute) && s.undoName === undoWas, JSON.stringify([s.undoName, undoWas, s.tracks.map((t) => t.mute)]));
+await call("set_volume", { track_id: "master", db: -6 });
+const quieter = await call("measure_sound");
+check("the master 6 dB down measures 6 dB down", Math.abs(mixed.mix.lufs - quieter.mix.lufs - 6) < 0.15, `${mixed.mix.lufs} -> ${quieter.mix.lufs}`);
+const past = await call("measure_sound", { from_bar: 90 });
+check("bars after the end are refused with a reason", past?.ok === false && /ends before/.test(past.error), past?.error);
+await app.send({ type: "ai.endTurn" });
+const together = await app.send({ type: "ai.run", turn: "both", calls: [{ name: "measure_sound", args: {} }] });
+check("it can't be one of several calls in one go", together.results?.[0]?.ok === false && /by itself/.test(together.results[0].error), JSON.stringify(together.results));
+
 await app.send({ type: "project.new", discardChanges: true });
 app.close();
