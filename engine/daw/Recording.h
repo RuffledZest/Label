@@ -25,9 +25,10 @@ namespace te = tracktion::engine;
 */
 namespace recording
 {
-    /** The file name pattern for takes (Tracktion's pattern syntax): the song's audio/ folder.
-        %projectdir% is the bundle's cache/ folder, where the edit's file lookup points. */
-    juce::String takeFilePattern();
+    /** The file a new take on this track goes into: "<track> Take <n>" in the song's audio/ folder, the
+        first number that is free. (Tracktion's own way, a pattern, also takes the characters a file name
+        can't have out of the folders above it: a song called "Demo #3" recorded into a "Demo 3" beside it.) */
+    juce::File fileForTake (te::Track&, const juce::String& extension);
 
     //==============================================================================
     /** True if the audio device has an input open (a microphone or an interface's inputs). */

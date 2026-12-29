@@ -81,6 +81,35 @@ namespace
     };
 }
 
+TEST_CASE ("a take goes into the song's own folder, whatever the song, the folders above it and the track are called")
+{
+    TempFolder temp;
+    const auto folder = temp.dir.getChildFile ("Music, me@home #1");
+    REQUIRE (folder.createDirectory());
+    auto song = Project::createUntitled (engine());
+    REQUIRE (song->saveAs (folder.getChildFile ("Demo #3, final." LABEL_PROJECT_EXTENSION)).wasOk());
+    auto& edit = song->getEdit();
+    edit.ensureNumberOfAudioTracks (1);
+    auto& track = *te::getAudioTracks (edit)[0];
+
+    const auto nameFor = [&] (const juce::String& trackName)
+    {
+        track.setName (trackName);
+        const auto file = recording::fileForTake (track, ".wav");
+        CHECK (file.getParentDirectory() == song->getAudioFolder()); // a slash is no folder either
+        return file.getFileName();
+    };
+
+    CHECK (nameFor ("Vocal") == "Vocal Take 1.wav");
+    CHECK (nameFor ("Lead/Harmony: \"high\"?").endsWith (" Take 1.wav"));
+    CHECK (nameFor ("..") == "Recording Take 1.wav");
+    CHECK (nameFor (juce::String::fromUTF8 ("\xe6\xad\x8c")) == juce::String::fromUTF8 ("\xe6\xad\x8c Take 1.wav"));
+    CHECK (nameFor (juce::String::repeatedString ("long ", 60)).length() < 100);
+
+    REQUIRE (song->getAudioFolder().getChildFile ("Vocal Take 1.wav").replaceWithText ("x"));
+    CHECK (nameFor ("Vocal") == "Vocal Take 2.wav");
+}
+
 TEST_CASE ("the room for a recording: per input, until 50 MB are left")
 {
     constexpr juce::int64 mb = 1024 * 1024;
