@@ -638,10 +638,17 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
         auto spec = base;
         spec.destination = destination;
 
-        if (s.mono)
+        // A range is cut from the song played from its start, as a section is: rendered on its own, a
+        // reverb or an echo from before it would be missing.
+        const auto fromStart = s.range.has_value() && s.range->getStart() > 0.0;
+
+        if (s.mono || fromStart)
         {
-            cuts.push_back ({ destination.getFileNameWithoutExtension(), all, destination, tagsFor (s), std::make_shared<juce::TemporaryFile> (".wav") });
+            cuts.push_back ({ destination.getFileNameWithoutExtension(), fromStart ? *s.range : all, destination, tagsFor (s), std::make_shared<juce::TemporaryFile> (".wav") });
             spec = asMix (base, cuts.back().mix->getFile());
+
+            if (fromStart)
+                spec.time = timesOf ({ 0.0, s.range->getEnd() });
         }
         else
         {
