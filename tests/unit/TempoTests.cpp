@@ -5,6 +5,7 @@
 #include "daw/Instruments.h"
 #include "daw/Project.h"
 #include "daw/ProjectFormat.h"
+#include "daw/SongEnd.h"
 #include "daw/Tempo.h"
 #include "daw/Vocals.h"
 #include "vocal/utau/Synthesizer.h"
@@ -119,6 +120,58 @@ TEST_CASE ("tempo map: clips and vocal notes keep their beats when the tempo cha
     REQUIRE (notes.size() == 1);
     CHECK (notes[0].start == doctest::Approx (1.5));
     CHECK (notes[0].end == doctest::Approx (3.0));
+}
+
+TEST_CASE ("tempo map: the loop range and a placed end stay on their bars when the tempo changes")
+{
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto& um = edit.getUndoManager();
+    const auto beats = [&] (double seconds) { return edit.tempoSequence.toBeats (tracktion::TimePosition::fromSeconds (seconds)).inBeats(); };
+    const auto check = [&]
+    {
+        const auto range = songend::rangeOf (edit);
+        REQUIRE (range.has_value());
+        CHECK (beats (range->getStart()) == doctest::Approx (32.0));
+        CHECK (beats (range->getEnd()) == doctest::Approx (64.0));
+        CHECK (beats (songend::manualEnd (edit).value_or (0.0)) == doctest::Approx (80.0));
+        CHECK (edit.getTransport().getLoopRange().getStart().inSeconds() == doctest::Approx (range->getStart()));
+    };
+
+    // Bars 9 to 17 at 120 bpm, the end at bar 21.
+    songend::setLooping (edit, true);
+    songend::setRange (edit, juce::Range<double> (16.0, 32.0));
+    songend::setManualEnd (edit, 40.0, nullptr);
+    songend::sync (edit);
+    um.clearUndoHistory();
+    um.beginNewTransaction();
+
+    REQUIRE (tempo::setBpm (edit, 0, 100.0).isEmpty());
+    CHECK (songend::rangeOf (edit)->getStart() == doctest::Approx (19.2));
+    check();
+
+    // One undo takes the tempo and the range back together.
+    REQUIRE (um.undo());
+    songend::sync (edit);
+    CHECK (songend::rangeOf (edit)->getStart() == doctest::Approx (16.0));
+    CHECK (songend::manualEnd (edit).value_or (0.0) == doctest::Approx (40.0));
+    check();
+
+    REQUIRE (tempo::add (edit, 8.0, 60.0).isEmpty());
+    check();
+    REQUIRE (tempo::move (edit, 1, 40.0).isEmpty()); // inside the range
+    check();
+    REQUIRE (tempo::setRamp (edit, 0, true).isEmpty());
+    check();
+    REQUIRE (tempo::remove (edit, 1).isEmpty());
+    check();
+
+    // No range and an end that follows the clips: neither appears.
+    songend::setRange (edit, std::nullopt);
+    songend::setManualEnd (edit, std::nullopt, nullptr);
+    REQUIRE (tempo::setBpm (edit, 0, 90.0).isEmpty());
+    CHECK_FALSE (songend::rangeOf (edit).has_value());
+    CHECK_FALSE (songend::manualEnd (edit).has_value());
 }
 
 TEST_CASE ("tempo map: saved and opened; a version 7 song's one tempo becomes the map")
