@@ -191,6 +191,34 @@ namespace
 
     juce::File chatFileOf (const juce::File& bundle)    { return ai::chat::fileFor (chatsFolder(), bundle); }
 
+    /** A key as the page's KeyboardEvent names it. */
+    juce::var describeKey (const juce::KeyPress& pressed)
+    {
+        const auto code = pressed.getKeyCode();
+        const auto mods = pressed.getModifiers();
+        juce::String key;
+
+        for (const auto& [named, name] : { std::pair { juce::KeyPress::homeKey, "Home" }, std::pair { juce::KeyPress::endKey, "End" },
+                                           std::pair { juce::KeyPress::returnKey, "Enter" }, std::pair { juce::KeyPress::deleteKey, "Delete" },
+                                           std::pair { juce::KeyPress::backspaceKey, "Backspace" }, std::pair { juce::KeyPress::insertKey, "Insert" },
+                                           std::pair { juce::KeyPress::pageUpKey, "PageUp" }, std::pair { juce::KeyPress::pageDownKey, "PageDown" },
+                                           std::pair { juce::KeyPress::escapeKey, "Escape" }, std::pair { juce::KeyPress::tabKey, "Tab" } })
+            if (code == named)
+                key = name;
+
+        for (int f = 0; f < 12; ++f)
+            if (code == juce::KeyPress::F1Key + f)
+                key = "F" + juce::String (f + 1);
+
+        // With Ctrl held the character is a control code: the key's own letter then.
+        const auto character = pressed.getTextCharacter();
+        if (key.isEmpty())
+            key = juce::String::charToString (character > 32 ? character : (juce::juce_wchar) code).toLowerCase();
+
+        return object ({ { "key", key }, { "ctrlKey", mods.isCtrlDown() }, { "metaKey", mods.isCommandDown() && ! mods.isCtrlDown() },
+                         { "altKey", mods.isAltDown() }, { "shiftKey", mods.isShiftDown() } });
+    }
+
     void cleanUpUntitledBundles (const std::optional<recovery::Snapshot>& keep)
     {
         // An untitled song's name comes round again: its chat goes with it.
@@ -326,6 +354,11 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     isolation::setEditListener ([this] (isolation::IsolatedPlugin&) { pluginEdited(); });
     pluginWindows.onEdit = [this] { pluginEdited(); };
 
+    // Keys a plugin had no use for: the page acts on the few that make sense from its window.
+    const auto keyPressed = [this] (const juce::KeyPress& key) { emit ("plugin.key", describeKey (key)); };
+    isolation::setKeyListener (keyPressed);
+    pluginWindows.onKey = keyPressed;
+
     openProject (Project::createUntitled (daw.getEngine()));
     startTimer (500);
 }
@@ -336,6 +369,7 @@ Session::~Session()
     isolation::setCrashListener (nullptr);
     isolation::setTouchListener (nullptr);
     isolation::setEditListener (nullptr);
+    isolation::setKeyListener (nullptr);
     daw.getEngine().getDeviceManager().removeChangeListener (this);
     if (auto* meter = midiActivityMeter.get())
         meter->removeClient (midiActivity);

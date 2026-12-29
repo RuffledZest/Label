@@ -1053,6 +1053,18 @@ TEST_CASE ("an edit in a plugin's own window is told once it is kept, so the son
     wait (2);
     CHECK (told == 2);
 
+    // A key pressed in its window that the plugin has no use for comes to Label.
+    juce::Array<juce::KeyPress> keys;
+    isolation::setKeyListener ([&] (const juce::KeyPress& key) { keys.add (key); });
+    isolated->keyForTesting (juce::KeyPress (juce::KeyPress::spaceKey));
+    isolated->keyForTesting (juce::KeyPress ('S', juce::ModifierKeys::commandModifier, 0));
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+    isolation::setKeyListener (nullptr);
+    REQUIRE (keys.size() == 2);
+    CHECK (keys[0] == juce::KeyPress (juce::KeyPress::spaceKey));
+    CHECK (keys[1].getKeyCode() == 'S');
+    CHECK (keys[1].getModifiers().isCommandDown());
+
     // Values Label sets (automation, the mixer) aren't edits in the window.
     isolated->getParameters()[0]->setValue (0.7f);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (2500);

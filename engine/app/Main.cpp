@@ -7,6 +7,7 @@
 #include "crash/CrashNote.h"
 #include "daw/AppFolders.h"
 #include "daw/Log.h"
+#include "isolation/IsolatedPlugin.h"
 
 #if JUCE_LINUX || JUCE_BSD
  #include <csignal>
@@ -44,6 +45,7 @@ public:
         // Create the native window hidden, colour its title bar, then show it,
         // so it never appears with the default light title bar.
         addToDesktop();
+        isolation::setMainWindow (getWindowHandle()); // plugins' windows stay above it
         native::setTitleBarColours (*this, theme::surface1, theme::text);
         setVisible (true);
     }

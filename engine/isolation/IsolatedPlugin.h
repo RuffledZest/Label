@@ -47,6 +47,9 @@ public:
     /** Opens the plugin's own window (in the helper's process). */
     bool showEditor();
 
+    /** Tests only: a key pressed in the plugin's window that the plugin has no use for. */
+    void keyForTesting (const juce::KeyPress&);
+
     /** Blocks the helper didn't finish in time (each one was played as silence). */
     int lateBlocks() const noexcept     { return late.load(); }
     void resetLateBlocks() noexcept     { late.store (0); }
@@ -178,6 +181,14 @@ void setTouchListener (std::function<void (IsolatedPlugin&)>);
 /** Called on the message thread once an edit made in an isolated plugin's own window is kept
     (within a couple of seconds): there is something new to save. Not for automation playing. */
 void setEditListener (std::function<void (IsolatedPlugin&)>);
+
+/** Called on the message thread for a key pressed in an isolated plugin's own window that the plugin
+    left alone (Space in most of them). */
+void setKeyListener (std::function<void (const juce::KeyPress&)>);
+
+/** Label's window (its native handle), which plugins' windows stay above. */
+void setMainWindow (void* handle);
+std::int64_t mainWindow();
 
 /** Where the helper program is (next to the app), or a non-existent file. */
 juce::File helperExecutable();

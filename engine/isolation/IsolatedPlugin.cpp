@@ -22,6 +22,14 @@ namespace
         return listener;
     }
 
+    std::function<void (const juce::KeyPress&)>& keyListener()
+    {
+        static std::function<void (const juce::KeyPress&)> listener;
+        return listener;
+    }
+
+    std::int64_t mainWindowHandle = 0; // message thread
+
     std::function<void (IsolatedPlugin&)>& crashListener()
     {
         static std::function<void (IsolatedPlugin&)> listener;
@@ -266,6 +274,18 @@ private:
     void handleMessageFromWorker (const juce::MemoryBlock& data) override
     {
         const auto message = decode (data);
+
+        if (message.hasType (ids::key))
+        {
+            const juce::KeyPress pressed ((int) message[ids::code], juce::ModifierKeys ((int) message[ids::modifiers]),
+                                          (juce::juce_wchar) (int) message[ids::character]);
+            juce::MessageManager::callAsync ([pressed]
+            {
+                if (auto& listener = keyListener())
+                    listener (pressed);
+            });
+            return;
+        }
 
         if (! message.hasType (ids::reply))
             return;
@@ -862,8 +882,18 @@ bool IsolatedPlugin::showEditor()
 
     juce::ValueTree r (ids::request);
     r.setProperty (ids::type, ids::showEditor.toString(), nullptr);
+    r.setProperty (ids::mainWindow, (juce::int64) mainWindowHandle, nullptr);
     const auto reply = helper->request (r);
     return reply.isValid() && ! reply.hasProperty (ids::error);
+}
+
+void IsolatedPlugin::keyForTesting (const juce::KeyPress& pressed)
+{
+    juce::ValueTree r (ids::request);
+    r.setProperty (ids::type, ids::keyForTesting.toString(), nullptr);
+    r.setProperty (ids::code, pressed.getKeyCode(), nullptr);
+    r.setProperty (ids::modifiers, pressed.getModifiers().getRawFlags(), nullptr);
+    helper->request (r);
 }
 
 int IsolatedPlugin::helperProcessId() const
@@ -1087,6 +1117,21 @@ void setTouchListener (std::function<void (IsolatedPlugin&)> listener)
 void setEditListener (std::function<void (IsolatedPlugin&)> listener)
 {
     editListener() = std::move (listener);
+}
+
+void setKeyListener (std::function<void (const juce::KeyPress&)> listener)
+{
+    keyListener() = std::move (listener);
+}
+
+void setMainWindow (void* handle)
+{
+    mainWindowHandle = (std::int64_t) (std::intptr_t) handle;
+}
+
+std::int64_t mainWindow()
+{
+    return mainWindowHandle;
 }
 
 void setCrashListener (std::function<void (IsolatedPlugin&)> listener)

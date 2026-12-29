@@ -6,6 +6,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "clap/ClapFormat.h"
 #include "crash/CrashNote.h"
+#include "isolation/PluginWindow.h"
 #include "isolation/Protocol.h"
 #include <array>
 #include "isolation/SharedMemory.h"
@@ -68,21 +69,11 @@ namespace
         }
     };
 
-    class EditorWindow final : public juce::DocumentWindow
+    class EditorWindow final : public PluginWindow
     {
     public:
-        EditorWindow (const juce::String& name, juce::AudioProcessorEditor* editor)
-            : DocumentWindow (name, juce::Colour (0xff141417), DocumentWindow::closeButton)
-        {
-            setUsingNativeTitleBar (true);
-            setContentOwned (editor, true);
-            setResizable (editor->isResizable(), false);
-            centreWithSize (getWidth(), getHeight());
-            setAlwaysOnTop (true); // above Label's window, as plugin windows are in other DAWs
-            setVisible (true);
-        }
-
-        void closeButtonPressed() override  { setVisible (false); }
+        using PluginWindow::PluginWindow;
+        void closeButtonPressed() override  { putAway(); }
     };
 }
 
@@ -233,11 +224,11 @@ private:
                 if (editor == nullptr)
                     return replyError (request, plugin->getName() + " has no window of its own.");
 
-                window = std::make_unique<EditorWindow> (plugin->getName(), editor);
+                window = std::make_unique<EditorWindow> (plugin->getName(), editor, (std::int64_t) (juce::int64) request[ids::mainWindow]);
+                window->onKey = [this] (const juce::KeyPress& key) { sendKey (key); };
             }
 
-            window->setVisible (true);
-            window->toFront (true);
+            window->bringUp();
         }
         else if (type == ids::setOffline.toString())
         {
@@ -250,6 +241,10 @@ private:
             // As a buggy plugin would.
             volatile int* nowhere = nullptr;
             *nowhere = 1;
+        }
+        else if (type == ids::keyForTesting.toString())
+        {
+            sendKey (juce::KeyPress ((int) request[ids::code], juce::ModifierKeys ((int) request[ids::modifiers]), 0));
         }
         else if (type == ids::editForTesting.toString())
         {
@@ -265,6 +260,17 @@ private:
         }
 
         reply (request, answer);
+    }
+
+    /** A key the plugin left alone, pressed in its window: Label's to act on. (Message thread, as
+        every reply: the pipe takes one message at a time.) */
+    void sendKey (const juce::KeyPress& pressed)
+    {
+        juce::ValueTree message (ids::key);
+        message.setProperty (ids::code, pressed.getKeyCode(), nullptr);
+        message.setProperty (ids::modifiers, pressed.getModifiers().getRawFlags(), nullptr);
+        message.setProperty (ids::character, (int) pressed.getTextCharacter(), nullptr);
+        sendMessageToCoordinator (encode (message));
     }
 
     void addFormats()

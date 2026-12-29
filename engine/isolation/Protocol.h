@@ -27,7 +27,7 @@ namespace label::isolation
 {
 
 constexpr juce::uint32 magic = 0x4c61624c;  // "LabL"
-constexpr int version = 6;  // 2: MIDI out; 3: setOffline; 4: parameter changes per block; 5: settings changed; 6: load
+constexpr int version = 7;  // 2: MIDI out; 3: setOffline; 4: parameter changes per block; 5: settings changed; 6: load; 7: keys
 
 constexpr int maxChannels = 16;
 constexpr int ringSamples = 1 << 15;         // per channel; far more than one block behind needs
@@ -179,6 +179,7 @@ namespace ids
     #define LABEL_ISOLATION_ID(name) inline const juce::Identifier name { #name };
     LABEL_ISOLATION_ID (request)    // Label -> helper; property "id"
     LABEL_ISOLATION_ID (reply)      // helper -> Label; same "id", "error" if it failed
+    LABEL_ISOLATION_ID (key)        // helper -> Label, unasked: a key pressed in the plugin's window (code, modifiers, character)
     LABEL_ISOLATION_ID (id)
     LABEL_ISOLATION_ID (type)
     LABEL_ISOLATION_ID (error)
@@ -190,7 +191,8 @@ namespace ids
     LABEL_ISOLATION_ID (setState)   // state
     LABEL_ISOLATION_ID (parameterText)     // index, value -> text
     LABEL_ISOLATION_ID (parameterValue)    // index, text -> value
-    LABEL_ISOLATION_ID (showEditor)
+    LABEL_ISOLATION_ID (showEditor) // mainWindow: Label's, for its own to stay above
+    LABEL_ISOLATION_ID (keyForTesting)     // code, modifiers: as if pressed in the plugin's window (tests only)
     LABEL_ISOLATION_ID (setOffline) // offline: the plugin renders offline (a bounce) or live (setNonRealtime)
     LABEL_ISOLATION_ID (crashForTesting)   // makes the helper crash (tests only)
     LABEL_ISOLATION_ID (editForTesting)    // index, value: as if moved in the plugin's window (tests only)
@@ -199,6 +201,10 @@ namespace ids
     LABEL_ISOLATION_ID (pid)
     // fields
     LABEL_ISOLATION_ID (description)
+    LABEL_ISOLATION_ID (mainWindow)
+    LABEL_ISOLATION_ID (code)
+    LABEL_ISOLATION_ID (modifiers)
+    LABEL_ISOLATION_ID (character)
     LABEL_ISOLATION_ID (memory)
     LABEL_ISOLATION_ID (wake)
     LABEL_ISOLATION_ID (sampleRate)
