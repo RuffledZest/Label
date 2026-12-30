@@ -70,6 +70,7 @@
 #include "daw/YourVoices.h"
 #include "daw/RecentSongs.h"
 #include "daw/UiLanguage.h"
+#include "daw/ValueSearch.h"
 #include "daw/UiSize.h"
 #include "vocal/english/English.h"
 #include "vocal/utau/Kana.h"
@@ -698,7 +699,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
         "clip.delete", "clip.duplicate", "clip.setMuted", "clip.slice", "clip.toNotes", "clip.join", "clip.loop", "clip.unloop",
         "takes.comp", "takes.removeTake", "takes.flatten",
         "plugin.add", "plugin.openEditor", "plugin.setInside", "plugin.remove", "plugin.setKey", "plugin.move",
-        "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam", "plugin.setParams",
+        "plugin.loadPreset", "plugin.compare", "plugin.setEnabled", "plugin.setParam", "plugin.setParams", "plugin.setShown",
         "plugin.setKit", "plugin.setPad", "plugin.loadPads", "plugin.resetPad", "plugin.setSound", "plugin.loadSound", "plugin.setSynth",
     };
 
@@ -1392,6 +1393,75 @@ juce::var Session::describePlugin (te::Plugin& plugin)
     }
 
     return d;
+}
+
+namespace
+{
+    /** How long a third-party plugin may take over its parameters' texts, each a round trip to its
+        helper: one that hangs must not hold Label up. */
+    constexpr juce::uint32 slowPluginMs = 2000;
+
+    /** What a control reads at a value, with its unit (some plugins keep that apart). */
+    juce::String shownAt (te::AutomatableParameter& param, float value)
+    {
+        const auto shown = param.valueToString (value).trim(), unit = param.getLabel().trim();
+        return unit.isEmpty() || shown.endsWithIgnoreCase (unit) ? shown : shown + " " + unit;
+    }
+
+    /** How many values a third-party plugin's control has; 0 for a smooth one, or a built-in effect's. */
+    int stepsOf (te::Plugin& plugin, te::AutomatableParameter& param)
+    {
+        auto* external = dynamic_cast<te::ExternalPlugin*> (&plugin);
+        auto* instance = external != nullptr ? external->getAudioPluginInstance() : nullptr;
+        if (instance == nullptr)
+            return 0;
+
+        const auto index = param.paramID.getIntValue();
+        const auto& all = instance->getParameters();
+        if (param.paramID != juce::String (index) || ! juce::isPositiveAndBelow (index, all.size()))
+            return 0;
+        return all[index]->isBoolean() ? 2 : all[index]->isDiscrete() ? all[index]->getNumSteps() : 0;
+    }
+}
+
+juce::var Session::parametersOf (te::Plugin& plugin, const juce::var& c)
+{
+    if (auto* external = dynamic_cast<te::ExternalPlugin*> (&plugin); external != nullptr && external->getAudioPluginInstance() == nullptr)
+        return fail ("That plugin isn't on this computer.");
+
+    juce::StringArray words;
+    words.addTokens (c["find"].toString().toLowerCase(), " ", {});
+    words.removeEmptyStrings();
+    const auto first = juce::jmax (0, (int) number (c["first"], 0.0));
+    const auto most = juce::jlimit (1, 200, (int) number (c["most"], 40.0));
+
+    juce::Array<juce::var> params;
+    int matching = 0;
+    const auto started = juce::Time::getMillisecondCounter();
+
+    for (auto* p : plugin.getAutomatableParameters())
+    {
+        const auto name = p->getParameterName().toLowerCase();
+        if (std::any_of (words.begin(), words.end(), [&] (const juce::String& w) { return ! name.contains (w); }))
+            continue;
+
+        const auto place = matching++;
+        if (place < first || params.size() >= most)
+            continue; // still counted
+
+        const auto range = p->getValueRange();
+        const auto value = p->getCurrentValue();
+        const auto late = juce::Time::getMillisecondCounter() - started > slowPluginMs;
+        params.add (object ({ { "id", p->paramID },
+                              { "name", p->getParameterName() },
+                              { "value", value },
+                              { "min", range.getStart() },
+                              { "max", range.getEnd() },
+                              { "text", late ? juce::String() : shownAt (*p, value) },
+                              { "automated", automation::isAutomated (*p) } }));
+    }
+
+    return ok ({ { "params", params }, { "matching", matching } });
 }
 
 void Session::changeSettings (te::Plugin& plugin, const juce::ValueTree& settings, const juce::String& undoName,
@@ -3938,6 +4008,28 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         if (type == "plugin.setParams")
             return reply (setParameters (*plugin, c, "Change " + name));
+
+        if (type == "plugin.params")
+            return reply (parametersOf (*plugin, c));
+
+        if (type == "plugin.setShown")
+        {
+            auto param = plugin->getAutomatableParameterByID (c["param"].toString());
+            if (param == nullptr)
+                return reply (fail ("Unknown parameter: " + c["param"].toString()));
+
+            const auto range = param->getValueRange();
+            const auto toValue = [range] (float along) { return range.getStart() + along * range.getLength(); };
+            const auto started = juce::Time::getMillisecondCounter();
+            const auto found = valuesearch::find ([&] (float along) { return shownAt (*param, toValue (along)); }, c["shown"].toString(),
+                                                  stepsOf (*plugin, *param),
+                                                  [started] { return juce::Time::getMillisecondCounter() - started > slowPluginMs; });
+            if (! found.ok)
+                return reply (fail (found.error));
+
+            setParameter (*param, toValue (found.value), plugin->itemID.toString() + "/" + param->paramID, {}, "Change " + name);
+            return reply (ok ({ { "value", toValue (found.value) }, { "shown", found.shown }, { "automated", automation::isAutomated (*param) } }));
+        }
     }
 
     if (type == "master.setVolume")

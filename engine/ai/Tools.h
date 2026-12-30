@@ -74,6 +74,8 @@ private:
     struct Voice { juce::String name, kind, path; };
     std::vector<Voice> usableVoices();
     juce::var call (const juce::var& command);
+    /** One of the user's plugins by its id, an instrument or an effect as asked; throws if there is none. */
+    juce::var findPlugin (const juce::String& id, bool instrument);
     juce::var runChecked (const juce::String& tool, const juce::var& args);
     juce::var transform (const juce::var& args);
 };

@@ -28,6 +28,7 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
     case "get_song": return "Looked at the song";
     case "get_notes": return "Read a clip's notes";
     case "get_effect": return "Looked at an effect";
+    case "list_plugins": return "Looked at your plugins";
     case "analyze_clip": return "Looked at a clip's key, chords and timing";
     case "set_tempo": {
       const from = num(args.from_bar) ?? 1;
@@ -47,7 +48,7 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
       const article = /^[aeiou]/i.test(kind) ? "an" : "a";
       return `Added ${article} ${kind}${quoted(args.name) ? " " + quoted(args.name) : ""}`;
     }
-    case "set_sound": return `Changed a track's sound to ${soundName(str(args.sound))}`;
+    case "set_sound": return args.plugin_id ? "Changed a track's sound to one of your instruments" : `Changed a track's sound to ${soundName(str(args.sound))}`;
     case "rename_track": return `Renamed a track to ${quoted(args.name)}`;
     case "delete_track": return "Deleted a track";
     case "add_folder": {
@@ -110,8 +111,8 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
     }
     case "set_mute": return args.on ? "Muted a track" : "Unmuted a track";
     case "set_solo": return args.on ? "Soloed a track" : "Unsoloed a track";
-    case "add_effect": return `Added ${effectNames[str(args.effect)] ?? "an effect"}${str(args.track_id) === "master" ? " to the master" : ""}`;
-    case "set_effect_param": return "Adjusted an effect";
+    case "add_effect": return args.plugin_id ? "Added one of your plugins" : `Added ${effectNames[str(args.effect)] ?? "an effect"}${str(args.track_id) === "master" ? " to the master" : ""}`;
+    case "set_effect_param": return str(args.shown) ? `Set an effect's control to ${str(args.shown)}` : "Adjusted an effect";
     case "remove_effect": return "Removed an effect";
     case "set_output": return str(args.bus_id) === "master" ? "Made a track play into the master" : str(args.bus_id) ? "Made a track play into a bus" : "Made a track play into a new bus";
     case "add_send": return str(args.bus_id) ? "Sent a track to a bus" : "Sent a track to a new bus";
@@ -122,4 +123,4 @@ export function describeTool(name: string, args: Args, beatsPerBar = 4): string 
 }
 
 /** Reading tools don't change the song: the activity list leaves them out. */
-export const readsOnly = (name: string) => name === "get_song" || name === "get_notes" || name === "get_effect" || name === "list_voices" || name === "analyze_clip";
+export const readsOnly = (name: string) => name === "get_song" || name === "get_notes" || name === "get_effect" || name === "list_plugins" || name === "list_voices" || name === "analyze_clip";

@@ -87,6 +87,7 @@ target_sources(LabelTests PRIVATE
     unit/DiffSingerVoiceTests.cpp
     unit/VoiceHostTests.cpp
     unit/AiToolsTests.cpp
+    unit/ValueSearchTests.cpp
     unit/AiChatTests.cpp
     unit/AiProviderTests.cpp
     unit/AiMusicTests.cpp

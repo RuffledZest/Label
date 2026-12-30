@@ -39,6 +39,7 @@ namespace
         juce::String voices = "[]";    // what "vocal.voices" lists
         juce::String refusal = "That track no longer exists.";
         juce::String refuse;           // a command type that fails, as Session would
+        std::map<juce::String, const char*> replies { { "plugin.params", R"({ "ok": true, "matching": 1, "params": [ { "id": "wet", "name": "Wet", "value": 0.3, "min": 0, "max": 1, "text": "30%" } ] })" } };
         int nextId = 10;
 
         juce::var send (const juce::var& command) override
@@ -54,6 +55,9 @@ namespace
 
             if (type == refuse)
                 return json (("{ \"ok\": false, \"error\": \"" + refusal + "\" }").toRawUTF8());
+
+            if (replies.count (type) > 0)
+                return json (replies[type]);
 
             auto reply = json (R"({ "ok": true })");
             if (type == "track.add" || type == "clip.addMidi" || type == "plugin.add" || type == "send.add")
@@ -435,6 +439,52 @@ TEST_CASE ("AI tools: folders and track order: add_folder, move_track, unpack_fo
     CHECK ((bool) runner.run ("set_track_colour", json (R"({ "track_id": "t1", "colour": "#e0457b" })"))["ok"]);
     CHECK (session.last()["type"].toString() == "track.setColour");
     CHECK (session.last()["colour"].toString() == "#e0457b");
+}
+
+TEST_CASE ("AI tools: the user's own plugins can be listed, added and set by what a control should read")
+{
+    FakeSession session;
+    session.replies["plugins.list"] = R"({ "ok": true, "plugins": [
+        { "id": "V-comp", "name": "Big Squeeze", "vendor": "Acme", "instrument": false },
+        { "id": "V-synth", "name": "Wobble", "vendor": "Acme", "instrument": true } ] })";
+    session.replies["plugin.setShown"] = R"({ "ok": true, "value": 0.41, "shown": "-12.0 dB", "automated": true })";
+    session.song["tracks"][0]["plugins"].getArray()->add (json (R"({ "id": "p2", "name": "Big Squeeze", "enabled": true, "external": true, "params": [] })"));
+    session.song["tracks"][0]["plugins"].getArray()->add (json (R"({ "id": "p3", "name": "Gone", "enabled": true, "external": true, "absent": true, "params": [] })"));
+    session.song["tracks"][0]["plugins"].getArray()->add (json (R"({ "id": "p4", "name": "Shaky", "enabled": true, "external": true, "crashed": true, "params": [] })"));
+    ai::ToolRunner runner (session);
+
+    const auto listed = runner.run ("list_plugins", json (R"({ "find": "acme w" })"));
+    CHECK ((int) listed["matching"] == 1);
+    CHECK (listed["plugins"][0]["plugin_id"].toString() == "V-synth");
+    CHECK (listed["plugins"][0]["kind"].toString() == "instrument");
+
+    CHECK ((bool) runner.run ("add_effect", json (R"({ "track_id": "t1", "plugin_id": "V-comp" })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "plugin.add");
+    CHECK (session.last()["plugin"].toString() == "V-comp");
+    CHECK ((bool) runner.run ("set_sound", json (R"({ "track_id": "t1", "plugin_id": "V-synth" })"))["ok"]);
+    CHECK (session.last()["plugin"].toString() == "V-synth");
+
+    // An instrument isn't an effect, nor the other way round, and made-up ids go nowhere.
+    CHECK (runner.run ("add_effect", json (R"({ "track_id": "t1", "plugin_id": "V-synth" })"))["error"].toString().contains ("set_sound"));
+    CHECK (runner.run ("set_sound", json (R"({ "track_id": "t1", "plugin_id": "V-comp" })"))["error"].toString().contains ("add_effect"));
+    CHECK (runner.run ("add_effect", json (R"({ "track_id": "t1", "plugin_id": "nope" })"))["error"].toString().contains ("list_plugins"));
+
+    CHECK ((bool) runner.run ("get_effect", json (R"({ "effect_id": "p2", "find": "thresh", "first": 40 })"))["ok"]);
+    CHECK (session.last()["find"].toString() == "thresh");
+    CHECK ((int) session.last()["first"] == 40);
+
+    const auto set = runner.run ("set_effect_param", json (R"({ "effect_id": "p2", "param": "7", "shown": "-12 dB" })"));
+    CHECK (session.last()["type"].toString() == "plugin.setShown");
+    CHECK (set["shown"].toString() == "-12.0 dB");
+    CHECK (set["note"].toString().contains ("automation"));
+
+    // By value: 0 to 1, whatever the parameter.
+    CHECK ((bool) runner.run ("set_effect_param", json (R"({ "effect_id": "p2", "param": "7", "value": 0.4 })"))["ok"]);
+    CHECK (session.last()["type"].toString() == "plugin.setParam");
+    CHECK_FALSE ((bool) runner.run ("set_effect_param", json (R"({ "effect_id": "p2", "param": "7", "value": 12 })"))["ok"]);
+
+    CHECK (runner.run ("get_effect", json (R"({ "effect_id": "p3" })"))["error"].toString().contains ("isn't on this computer"));
+    CHECK (runner.run ("set_effect_param", json (R"({ "effect_id": "p4", "param": "1", "shown": "5" })"))["error"].toString().contains ("crashed"));
 }
 
 TEST_CASE ("AI tools: mixing, effects, sends and playback become Label's commands")

@@ -32,6 +32,8 @@ With Anthropic you can also choose the **Effort** (how hard the model thinks bef
 - It can make tracks and clips, write notes, lyrics and drum parts, set the tempo and time signature,
   change sounds and effects, mix (volume, pan, mute, solo, sends), repeat sections, and choose a vocal
   track's voice.
+- It can use your own plugins too: "put my compressor on the vocal and set its threshold to -18 dB". It finds
+  a control by its name and sets it to what it should read. Scan for your plugins once first, in **File → Plugins…**.
 
 ## Undo and deleting
 
