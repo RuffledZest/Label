@@ -626,6 +626,22 @@ TEST_CASE ("AI tools: analyze_clip and duplicate_bars")
     CHECK (a["grid"].toString() == "quarter notes");
     CHECK (a["lyrics"].toString() == juce::String::fromUTF8 ("さ く"));
     CHECK (a["bars"].toString() == "bar 1");
+    CHECK (a["key"].isString());
+    CHECK (a["drums"].isVoid());
+
+    // On a drum track the pitches are drums: no key, chords or range made of them.
+    {
+        FakeSession beat;
+        beat.song["tracks"][0]["plugins"].getArray()->add (json (R"({ "id": "p2", "name": "Drums", "type": "labelDrums", "enabled": true, "params": [] })"));
+        ai::ToolRunner onDrums (beat);
+        const auto d = onDrums.run ("analyze_clip", json (R"({ "clip_id": "c1" })"));
+        REQUIRE ((bool) d["ok"]);
+        CHECK ((bool) d["drums"]);
+        CHECK (d["key"].isVoid());
+        CHECK (d["range"].isVoid());
+        CHECK (d["chords_by_bar"].isVoid());
+        CHECK ((int) d["notes"] == 1);
+    }
 
     // Bar 1 (the vocal's two notes) copied to bar 3, a new clip with the same notes and lyrics.
     const auto d = runner.run ("duplicate_bars", json (R"({ "from_bar": 1, "to_bar": 1, "to": 3, "track_ids": ["t2"] })"));

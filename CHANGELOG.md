@@ -25,10 +25,13 @@
 - Fixed: a drum or sampler plugin set to send a sound to its second output or later was silent there. All its outputs
   play on its track now.
 - Fixed: a mono effect with a sidechain input took the track's right side as its sidechain.
+- Fixed: Label's synth sounded a little different each time a song was played or exported. The same notes now come out the same
+  every time, and layered sounds no longer get louder or softer from note to note.
 - **Look ahead while the song plays**: scroll away and the timeline stays there. The Follow button, or F,
   goes back to the playhead.
 - Fixed: an exported range left out the reverb and echo still sounding from before it. It is now that part of
   the song as you hear it.
+- Fixed: moving a send's level, or automating it, while the song played could click. It glides now.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
 - **What's causing this?**: when a part sounds too loud, boomy, muddy, nasal, harsh or sharp, Edit → What's Causing
   This?… (or a right-click on the ruler) names the tracks behind it. It works out how the mix would measure without each

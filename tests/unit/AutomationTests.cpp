@@ -153,6 +153,40 @@ TEST_CASE ("a volume curve shapes what plays, and undo takes it back")
     CHECK (peakBetween (restored, 0.1, 0.4) == doctest::Approx (0.25f).epsilon (0.05));
 }
 
+TEST_CASE ("a send that changes while it plays glides to its new level")
+{
+    ToneSong s;
+    auto& edit = s.song->getEdit();
+    auto bus = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    sends::makeBus (*bus, 0);
+    auto* send = sends::addSend (*s.track, 0, 0.0f);
+    REQUIRE (send != nullptr);
+
+    // On and off a dozen times, each within a millisecond: some fall where the wave is high.
+    juce::Array<juce::var> points;
+    for (int i = 0; i < 12; ++i)
+    {
+        const auto at = 0.3 + i * 0.1137;
+        const auto before = i % 2 == 0 ? unity : 0.0f, after = i % 2 == 0 ? 0.0f : unity;
+        for (auto v : { at, (double) before, 0.0, at + 0.001, (double) after, 0.0 })
+            points.add (v);
+    }
+    REQUIRE (automation::setPoints (*send->gain, points, nullptr));
+
+    const auto audio = s.render();
+    CHECK (peakBetween (audio, 0.1, 0.25) == doctest::Approx (0.5f).epsilon (0.05)); // with the send
+    CHECK (peakBetween (audio, 0.33, 0.39) == doctest::Approx (0.25f).epsilon (0.05)); // without
+
+    float step = 0;
+    const auto* samples = audio.getReadPointer (0);
+    for (int i = (int) (0.1 * 48000); i < (int) (1.9 * 48000); ++i)
+        step = std::max (step, std::abs (samples[i] - samples[i - 1]));
+
+    // The wave itself moves 0.0145 at most from one sample to the next; a jump of the send, up to 0.25.
+    MESSAGE ("largest step " << step);
+    CHECK (step < 0.025f);
+}
+
 TEST_CASE ("automation, lanes and modes are saved and reopened")
 {
     ToneSong s;
