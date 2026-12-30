@@ -113,6 +113,7 @@ export const engine: Readonly<Record<string, string>> = {
   "Couldn't create a track to paste into.": "貼り付け先のトラックを作成できませんでした。",
   "Couldn't create the instrument.": "音源を作成できませんでした。",
   "That track no longer exists.": "そのトラックはもうありません。",
+  "That plugin isn't on this computer.": "そのプラグインはこのパソコンにありません。",
   "That track isn't in this song.": "そのトラックはこの曲にありません。",
   "That bus no longer exists.": "そのバスはもうありません。",
   "That send no longer exists.": "そのセンドはもうありません。",

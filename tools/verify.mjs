@@ -70,7 +70,7 @@ const e2eFiles = changed.filter((f) => f.startsWith("tests/e2e/"));
 // ---- Which end-to-end suites cover which files -------------------------------------------------
 // Keep this next to the code: a new feature's suite gets a line here in the same PR.
 
-const aiSuites = ["ai-tools-test", "ai-panel-test", "ai-assistant-test", "ai-chat-test"];
+const aiSuites = ["ai-tools-test", "ai-plugins-test", "ai-panel-test", "ai-assistant-test", "ai-chat-test"];
 const map = [
   [/engine\/daw\/RecentSongs|ui\/src\/state\/(tapTempo|recentSongs)|ui\/src\/transport\/TransportBar/, ["tap-recent-test"]],
   [/engine\/daw\/(Markers|Sections)|ui\/src\/arrange\/(MarkerLane|markers)/, ["markers-test", "sections-test", "arrange-done-test"]],

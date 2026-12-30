@@ -112,6 +112,8 @@ test("effects by their names in Label, and sends to a bus", () => {
   assert.equal(describeTool("add_effect", { track_id: "2", effect: "chorus" }), "Added Chorus");
   assert.equal(describeTool("add_effect", { track_id: "2", effect: "something new" }), "Added an effect");
   assert.equal(describeTool("set_effect_param", { param: "mix", value: 0.3 }), "Adjusted an effect");
+  assert.equal(describeTool("set_effect_param", { param: "12", shown: "-12 dB" }), "Set an effect's control to -12 dB");
+  assert.equal(describeTool("add_effect", { track_id: "2", plugin_id: "VST3-x" }), "Added one of your plugins");
   assert.equal(describeTool("remove_effect", {}), "Removed an effect");
   assert.equal(describeTool("add_send", { track_id: "2", bus_id: "9" }), "Sent a track to a bus");
   assert.equal(describeTool("set_output", { track_id: "2", bus_id: "9" }), "Made a track play into a bus");

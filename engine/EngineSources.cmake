@@ -28,6 +28,7 @@ set(LABEL_ENGINE_SOURCES
     daw/DemoSong.cpp
     daw/Effects.cpp
     daw/Exporter.cpp
+    daw/ValueSearch.cpp
     daw/FilePreview.cpp
     daw/FlacTags.cpp
     daw/DawProject.cpp

@@ -427,6 +427,11 @@ export type Command =
   /** Several parameters as one undo step: a point of the EQ's curve is a frequency and a gain. */
   | { type: "plugin.setParams"; id: Id; values: { param: string; value: number }[]; gesture?: Gesture }
   /** The sounds of the pads that have none of their own: a kit's id, "" for the standard one. */
+  /** The assistant's view of any plugin's controls, a third-party one's included: those whose names have
+      every word of `find`, from the `first` match on, at most `most` (40). Each text asks the plugin. */
+  | { type: "plugin.params"; id: Id; find?: string; first?: number; most?: number }
+  /** Sets a control to what it should read ("-12 dB", "1.2 kHz", "Low Pass"): the nearest it can get. */
+  | { type: "plugin.setShown"; id: Id; param: string; shown: string }
   | { type: "plugin.setKit"; id: Id; kit: string }
   /** Changes how one of the drum sampler's pads plays (what is named; the rest stays), or its name. */
   | ({ type: "plugin.setPad"; id: Id; note: number; gesture?: Gesture } & Partial<Pick<DrumPad, "name" | "start" | "end" | "gain" | "pan" | "tune" | "decay" | "choke" | "held">>)
@@ -1382,6 +1387,8 @@ export type Replies = {
   "plugin.loadPads": { cancelled?: boolean; warnings?: string[] };
   "plugin.loadSound": { cancelled?: boolean; warnings?: string[] };
   "plugin.compare": { compare: "A" | "B" };
+  "plugin.params": { params: { id: string; name: string; value: number; min: number; max: number; text: string; automated: boolean }[]; matching: number };
+  "plugin.setShown": { value: number; shown: string; automated: boolean };
   "ui.setSize": { percent: number; shown: number };
   "ui.getSize": { percent: number; shown: number };
   "ui.getPanels": { sizes: unknown };

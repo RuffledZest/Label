@@ -377,6 +377,8 @@ private:
                          std::optional<Compare> compareAfter = std::nullopt);
     /** effects::describe, plus the effect's A/B side. */
     juce::var describePlugin (te::Plugin&);
+    /** A plugin's parameters with what each reads now (plugin.params): those whose names have every word of "find". */
+    juce::var parametersOf (te::Plugin&, const juce::var& command);
     /** plugin.setKit, setPad, loadPads and resetPad: the drum sampler's pads. False for any other command. */
     bool padCommand (DrumSampler&, const juce::String& type, const juce::var& command, Reply);
     /** Copies files into the song and puts them on the pads from `note` up (one undo step). */

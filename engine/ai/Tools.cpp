@@ -113,8 +113,9 @@ namespace
                            { "preset", sound ("Instrument tracks: the sound. drums and the kit- ones are drum kits, one drum per note.") },
                            { "name", text ("A name for the track.") } },
                          { "kind" }) },
-            { "set_sound", "Gives an instrument track another built-in sound, in place of the one it has. Its clips, effects and mix stay.",
-              arguments ({ { "track_id", text (trackId) }, { "sound", sound ("The sound. drums and the kit- ones are drum kits, one drum per note.") } }, { "track_id", "sound" }) },
+            { "set_sound", "Gives an instrument track another sound, in place of the one it has: a built-in one, or one of the user's own instrument plugins (give sound or plugin_id). Its clips, effects and mix stay.",
+              arguments ({ { "track_id", text (trackId) }, { "sound", sound ("The sound. drums and the kit- ones are drum kits, one drum per note.") },
+                           { "plugin_id", text ("Instead of sound: an instrument plugin's id, from list_plugins.") } }, { "track_id" }) },
             { "rename_track", "Renames a track.",
               arguments ({ { "track_id", text (trackId) }, { "name", text ("The new name.") } }, { "track_id", "name" }) },
             { "delete_track", "Deletes a track and its clips. Deleting a track the user made asks the user first.",
@@ -169,16 +170,22 @@ namespace
               arguments ({ { "track_id", text (trackId) }, { "on", flag ("true mutes.") } }, { "track_id", "on" }) },
             { "set_solo", "Solos or unsolos a track.",
               arguments ({ { "track_id", text (trackId) }, { "on", flag ("true solos.") } }, { "track_id", "on" }) },
-            { "add_effect", "Adds one of Label's built-in effects to a track (or \"master\"). arpeggiator plays held chords one note at a time, and chords plays a whole chord of the song's key for each note; both on instrument tracks only. Returns its id.",
+            { "list_plugins", "Lists the user's own third-party plugins (VST3, CLAP, Audio Units) that Label has found, with their ids: effects for add_effect, instruments for set_sound. Use one when the user names it or asks for their plugins; otherwise Label's own effects do.",
+              arguments ({ { "find", text ("Optional: part of a plugin's or its maker's name.") } }, {}) },
+            { "add_effect", "Adds an effect to a track (or \"master\"): one of Label's built-in ones, or one of the user's plugins. Give effect or plugin_id, not both. arpeggiator plays held chords one note at a time, and chords plays a whole chord of the song's key for each note; both on instrument tracks only. Returns its id.",
               arguments ({ { "track_id", text ("A track's id, or \"master\".") },
-                           { "effect", oneOf ("The effect.", { "eq", "compressor", "limiter", "reverb", "delay", "filter", "pitch", "chorus", "phaser", "gate", "deesser", "saturation", "arpeggiator", "chords" }) } },
-                         { "track_id", "effect" }) },
-            { "get_effect", "Reads an effect's parameters (id, name, value, range, the value as shown).",
-              arguments ({ { "effect_id", text ("The effect's id, from get_song.") } }, { "effect_id" }) },
-            { "set_effect_param", "Sets one parameter of an effect.",
+                           { "effect", oneOf ("The effect.", { "eq", "compressor", "limiter", "reverb", "delay", "filter", "pitch", "chorus", "phaser", "gate", "deesser", "saturation", "arpeggiator", "chords" }) },
+                           { "plugin_id", text ("Instead of effect: a plugin's id, from list_plugins.") } },
+                         { "track_id" }) },
+            { "get_effect", "Reads an effect's parameters (id, name, value, range, the value as shown), a third-party plugin's or instrument's too. Those can have hundreds: 40 come at a time and matching says how many there are, so use find. automated ones follow a curve, which overrides what you set.",
+              arguments ({ { "effect_id", text ("The effect's id, from get_song.") },
+                           { "find", text ("Optional: words in the parameter's name, such as \"attack\" or \"band 2 gain\".") },
+                           { "first", integer ("Optional: skip this many matches, for the next ones.") } }, { "effect_id" }) },
+            { "set_effect_param", "Sets one parameter of an effect. Give shown, what it should read, whenever you know it: Label finds the value for it. A third-party plugin's own values run from 0 to 1 and don't say what they mean, so don't guess them. Returns what it reads now.",
               arguments ({ { "effect_id", text ("The effect's id.") }, { "param", text ("The parameter's id, from get_effect.") },
-                           { "value", number ("Within the parameter's range, from get_effect.") } },
-                         { "effect_id", "param", "value" }) },
+                           { "shown", text ("What it should read, with its unit as get_effect shows it: \"-12 dB\", \"1.2 kHz\", \"30 %\", \"Low Pass\".") },
+                           { "value", number ("Instead of shown: a value within the parameter's range, from get_effect.") } },
+                         { "effect_id", "param" }) },
             { "remove_effect", "Removes an effect.",
               arguments ({ { "effect_id", text ("The effect's id.") } }, { "effect_id" }) },
             { "add_send", "Sends a track to a bus (a new one when bus_id is left out). Returns the send's and the bus's ids.",
@@ -345,6 +352,16 @@ namespace
                     return found;
 
         fail ("There is no effect \"" + id + "\". Call get_song for the ids.");
+    }
+
+    /** A third-party plugin that isn't running has no controls to read or set. */
+    void needWorking (const juce::var& effect)
+    {
+        const auto name = effect["name"].toString();
+        if ((bool) effect["absent"])
+            fail (name + " isn't on this computer, so its settings can't be reached.");
+        if ((bool) effect["crashed"])
+            fail (name + " has crashed. The user can reload it on its card in the mixer.");
     }
 
     double round3 (double v)    { return std::round (v * 1000.0) / 1000.0; }
@@ -636,6 +653,21 @@ std::vector<ToolRunner::Voice> ToolRunner::usableVoices()
 juce::var ToolRunner::state()
 {
     return call (object ({ { "type", "project.state" } }))["state"];
+}
+
+juce::var ToolRunner::findPlugin (const juce::String& id, bool instrument)
+{
+    const auto known = call (object ({ { "type", "plugins.list" } }))["plugins"];
+    if (auto* all = known.getArray())
+        for (const auto& p : *all)
+            if (p["id"].toString() == id)
+            {
+                if ((bool) p["instrument"] == instrument)
+                    return p;
+                fail (p["name"].toString() + (instrument ? " is an effect: use add_effect." : " is an instrument: use set_sound on an instrument track."));
+            }
+
+    fail ("There is no plugin \"" + id + "\". Call list_plugins for the ids.");
 }
 
 juce::var ToolRunner::run (const juce::String& tool, const juce::var& args)
@@ -930,7 +962,10 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     if (tool == "set_sound")
     {
         const auto id = findTrack (state(), needText (args, "track_id"))["id"];
-        call (object ({ { "type", "track.setInstrument" }, { "id", id }, { "preset", needText (args, "sound") } }));
+        if (args["plugin_id"].isString())
+            call (object ({ { "type", "track.setInstrument" }, { "id", id }, { "plugin", findPlugin (args["plugin_id"].toString(), true)["id"] } }));
+        else
+            call (object ({ { "type", "track.setInstrument" }, { "id", id }, { "preset", needText (args, "sound") } }));
         return ok();
     }
 
@@ -1253,30 +1288,84 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
         return ok();
     }
 
+    if (tool == "list_plugins")
+    {
+        const auto wanted = args["find"].toString().trim();
+        juce::Array<juce::var> plugins;
+        int matching = 0;
+        const auto known = call (object ({ { "type", "plugins.list" } }))["plugins"];
+        if (auto* all = known.getArray())
+            for (const auto& p : *all)
+                if (wanted.isEmpty() || (p["vendor"].toString() + " " + p["name"].toString()).containsIgnoreCase (wanted))
+                    if (++matching <= 100)
+                        plugins.add (object ({ { "plugin_id", p["id"] }, { "name", p["name"] }, { "maker", p["vendor"] },
+                                               { "kind", (bool) p["instrument"] ? "instrument" : "effect" } }));
+        if (matching == 0 && wanted.isEmpty())
+            fail ("Label hasn't found any plugins yet. The user can scan for them in File > Plugins.");
+        return ok ({ { "matching", matching }, { "plugins", plugins } });
+    }
+
     if (tool == "add_effect")
     {
         const auto target = needText (args, "track_id");
         const auto targetId = target == "master" ? juce::var ("master") : findTrack (state(), target)["id"];
-        const auto id = call (object ({ { "type", "plugin.add" }, { "target", targetId }, { "effect", needText (args, "effect") } }))["id"];
+        auto command = object ({ { "type", "plugin.add" }, { "target", targetId } });
+        if (args["plugin_id"].isString())
+            command.getDynamicObject()->setProperty ("plugin", findPlugin (args["plugin_id"].toString(), false)["id"]);
+        else
+            command.getDynamicObject()->setProperty ("effect", needText (args, "effect"));
+        const auto id = call (command)["id"];
         return ok ({ { "effect_id", id } });
     }
 
     if (tool == "get_effect")
     {
         const auto effect = findEffect (state(), needText (args, "effect_id"));
+        needWorking (effect);
+        auto command = object ({ { "type", "plugin.params" }, { "id", effect["id"] } });
+        if (args["find"].toString().trim().isNotEmpty())
+            command.getDynamicObject()->setProperty ("find", args["find"].toString().trim());
+        if (args.hasProperty ("first"))
+            command.getDynamicObject()->setProperty ("first", needNumber (args, "first"));
+        const auto reply = call (command);
+
         juce::Array<juce::var> params;
-        if (auto* ps = effect["params"].getArray())
+        if (auto* ps = reply["params"].getArray())
             for (const auto& p : *ps)
-                params.add (object ({ { "id", p["id"] }, { "name", p["name"] }, { "value", p["value"] },
-                                      { "min", p["min"] }, { "max", p["max"] }, { "shown", p["text"] } }));
-        return ok ({ { "effect_id", effect["id"] }, { "name", effect["name"] }, { "enabled", effect["enabled"] }, { "params", params } });
+            {
+                auto param = object ({ { "id", p["id"] }, { "name", p["name"] }, { "value", round3 ((double) p["value"]) },
+                                       { "min", p["min"] }, { "max", p["max"] }, { "shown", p["text"] } });
+                if ((bool) p["automated"])
+                    param.getDynamicObject()->setProperty ("automated", true);
+                params.add (param);
+            }
+        return ok ({ { "effect_id", effect["id"] }, { "name", effect["name"] }, { "enabled", effect["enabled"] },
+                     { "matching", reply["matching"] }, { "params", params } });
     }
 
     if (tool == "set_effect_param")
     {
         const auto effect = findEffect (state(), needText (args, "effect_id"));
         const auto param = needText (args, "param");
+        needWorking (effect);
+
+        if (args["shown"].toString().trim().isNotEmpty())
+        {
+            const auto reply = call (object ({ { "type", "plugin.setShown" }, { "id", effect["id"] }, { "param", param }, { "shown", args["shown"].toString().trim() } }));
+            auto done = ok ({ { "shown", reply["shown"] } });
+            if ((bool) reply["automated"])
+                done.getDynamicObject()->setProperty ("note", "This parameter follows an automation curve, which overrides it while the song plays.");
+            return done;
+        }
+
         const auto value = needNumber (args, "value");
+
+        // A third-party plugin's parameters aren't in the song's state (it can have hundreds).
+        if ((bool) effect["external"])
+        {
+            call (object ({ { "type", "plugin.setParam" }, { "id", effect["id"] }, { "param", param }, { "value", inRange (value, 0, 1, "value") } }));
+            return ok();
+        }
 
         auto known = false;
         if (auto* ps = effect["params"].getArray())
