@@ -29,11 +29,11 @@ With Anthropic you can also choose the **Effort** (how hard the model thinks bef
 - **Stop** ends a request part way. What it changed so far stays, and can be undone.
 - It is told what you have selected and which clip is open in an editor, so you can select notes or clips
   first and say "make these louder" or "move this up an octave".
+- It can use your own plugins too: "put my compressor on the vocal and set its threshold to -18 dB". It finds
+  a control by its name and sets it to what it should read. Scan for your plugins once first, in **File → Plugins…**.
 - It can make tracks and clips, write notes, lyrics and drum parts, set the tempo and time signature,
   change sounds and effects, mix (volume, pan, mute, solo, sends), repeat sections, and choose a vocal
   track's voice.
-- It can use your own plugins too: "put my compressor on the vocal and set its threshold to -18 dB". It finds
-  a control by its name and sets it to what it should read. Scan for your plugins once first, in **File → Plugins…**.
 
 ## Undo and deleting
 
