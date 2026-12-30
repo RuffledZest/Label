@@ -1,5 +1,6 @@
 #include "ai/Tools.h"
 #include "ai/Music.h"
+#include "ai/SoundReport.h"
 #include "ai/SongTime.h"
 
 #include <algorithm>
@@ -243,6 +244,13 @@ namespace
                            { "to", integer ("The bar the copy starts at.") },
                            { "track_ids", object ({ { "type", "array" }, { "items", text (trackId) }, { "description", "Only these tracks." } }) } },
                          { "from_bar", "to_bar", "to" }) },
+            { "measure_sound",
+              "Measures how the song sounds: Label renders it, as an export would, and reads the figures (the user hears nothing; playback stops, and a long song takes a minute or more). Use it to judge a mix by numbers rather than by its fader values: before and after changing levels, EQ, compression or the master, and for any question about loudness. what \"mix\" is the whole song through the master; \"tracks\" gives each track and bus on its own, as loud as it is in the mix, to compare them. lufs is loudness over the whole length (streaming services play songs at about -14; a master there or louder needs true_peak_db at -1 or lower). tone_db is how much of the sound each frequency range holds, in dB below all of it: compare tracks to find two that crowd the same range, or a mix before and after. In stereo, width is 0 (mono) to 1, correlation below 0 means the sides cancel, balance is -1 (left) to 1 (right). check lists likely faults. The same song can measure up to 1 dB differently from one render to the next (synths start their waves anywhere): make nothing of a smaller difference.",
+              arguments ({ { "what", oneOf ("The whole mix (default), or each track and bus alone.", { "mix", "tracks" }) },
+                           { "track_ids", object ({ { "type", "array" }, { "items", text (trackId) }, { "description", "With what \"tracks\": only these (it is quicker)." } }) },
+                           { "from_bar", integer ("Optional: the first bar to measure (bars count from 1), such as the chorus's.") },
+                           { "to_bar", integer ("Optional: the last bar to measure (itself included).") } },
+                         {}) },
             { "play", "Starts playback, from a beat if given.",
               arguments ({ { "from_beat", number ("Where to start, in beats from the start of the song (optional).") } }, {}) },
             { "stop", "Stops playback.", arguments ({}, {}) },
@@ -567,6 +575,9 @@ juce::String guidance()
         "roughly C3-C5 for most voices.\n"
         "- You can't open links or hear audio: if the user shares one, say so instead of guessing what's "
         "in it, and ask them to describe it (key, tempo, feel) or play it into a track.\n"
+        "- For how the song itself sounds, measure_sound gives you figures: use it before you mix or master, act on "
+        "what it shows, and measure again to see that the change did what you meant. Say what the figures "
+        "mean in plain words, and don't claim to have heard the song.\n"
         "- Don't write out copyrighted songs' melodies or lyrics, even when asked or sent a link; offer "
         "something original in that style instead. Traditional and public-domain songs (folk songs, "
         "nursery rhymes, classical pieces) are fine.\n"
@@ -647,8 +658,89 @@ juce::var ToolRunner::run (const juce::String& tool, const juce::var& args)
     }
 }
 
+bool ToolRunner::isSlow (const juce::String& tool)    { return tool == "measure_sound"; }
+
+void ToolRunner::start (const juce::String& tool, const juce::var& args, std::function<void (juce::var)> done)
+{
+    if (! isSlow (tool))
+        return done (run (tool, args));
+
+    juce::var command;
+    try
+    {
+        command = measureCommand (args.isObject() ? args : object ({}));
+    }
+    catch (const Failure& f)
+    {
+        return done (object ({ { "ok", false }, { "error", f.message } }));
+    }
+
+    commands.sendSlow (command, [done = std::move (done), mix = command["what"].toString() == "mix"] (juce::var reply)
+    {
+        if (! (bool) reply["ok"])
+            return done (object ({ { "ok", false }, { "error", reply["error"] } }));
+
+        juce::Array<juce::var> sounds;
+        if (const auto* files = reply["sounds"].getArray())
+        {
+            for (const auto& f : *files)
+            {
+                auto report = soundReport (f["analysis"], mix);
+                if (! mix)
+                {
+                    report.getDynamicObject()->setProperty ("track_id", f["trackId"]);
+                    report.getDynamicObject()->setProperty ("name", f["name"]);
+                }
+                sounds.add (report);
+            }
+        }
+
+        if (mix)
+            return done (object ({ { "ok", true }, { "mix", sounds.isEmpty() ? juce::var() : sounds[0] } }));
+        done (object ({ { "ok", true }, { "tracks", sounds } }));
+    });
+}
+
+juce::var ToolRunner::measureCommand (const juce::var& args)
+{
+    const auto song = state();
+    const auto what = args.hasProperty ("what") ? needText (args, "what") : juce::String ("mix");
+    if (what != "mix" && what != "tracks")
+        fail ("\"what\" must be \"mix\" or \"tracks\".");
+
+    auto command = object ({ { "type", "project.measure" }, { "what", what } });
+    auto* out = command.getDynamicObject();
+
+    if (const auto* ids = args["track_ids"].getArray(); ids != nullptr && ! ids->isEmpty())
+    {
+        if (what == "mix")
+            fail ("\"track_ids\" goes with what \"tracks\".");
+        for (const auto& id : *ids)
+            findTrack (song, id.toString());
+        out->setProperty ("trackIds", args["track_ids"]);
+    }
+
+    if (args.hasProperty ("from_bar") || args.hasProperty ("to_bar"))
+    {
+        const SongTime time (song);
+        const auto from = (int) inRange (optionalNumber (args, "from_bar", 1), 1, 100000, "from_bar");
+        out->setProperty ("from", time.secondsAt (time.beatOfBar (from)));
+        if (args.hasProperty ("to_bar"))
+        {
+            const auto to = (int) inRange (needNumber (args, "to_bar"), 1, 100000, "to_bar");
+            if (to < from)
+                fail ("\"to_bar\" must not be before \"from_bar\".");
+            out->setProperty ("to", time.secondsAt (time.beatOfBar (to + 1)));
+        }
+    }
+    return command;
+}
+
 juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& args)
 {
+    if (isSlow (tool))
+        fail ("\"" + tool + "\" takes a while, so it can't be one of several calls sent together. Call it by itself.");
+
     const auto ok = [] (std::initializer_list<Field> fields = {}) { return object (fields); };
     // The user's own work (not made this turn) changes only with their OK. verb: what the
     // question asks ("delete", or "unpack" for a folder whose tracks stay).

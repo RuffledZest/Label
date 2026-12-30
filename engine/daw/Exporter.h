@@ -71,6 +71,8 @@ public:
             juce::String title, artist, album;
         };
         Tags tags;
+        /** Measure more than loudness: tone and stereo too (Written::analysis), for the assistant. */
+        bool fullAnalysis = false;
     };
 
     /** The song's sections as parts: from each marker to the next. What comes before the first marker
@@ -87,6 +89,8 @@ public:
         juce::File file;
         juce::var integratedLufs, truePeakDb, loudnessRangeLu, maxShortTermLufs;
         juce::StringPairArray tags;     // a FLAC file's, still to be written into it
+        te::EditItemID track;           // a track's or bus's own stem: which one
+        juce::var analysis;             // all of te::analyseAudioFile's figures (Settings::fullAnalysis)
     };
 
     ~Exporter() override;
@@ -141,6 +145,7 @@ private:
     std::unique_ptr<te::RenderQueue> queue;
     std::vector<juce::String> jobNames;
     std::vector<juce::StringPairArray> jobTags;
+    std::vector<te::EditItemID> jobTracks; // stems: whose each is, in jobNames' order
     juce::File destination;
     std::function<void (float)> progressCallback;
     std::function<void (juce::Result, juce::File)> doneCallback;

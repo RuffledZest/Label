@@ -130,7 +130,7 @@ juce_add_console_app(LabelMCP
     VERSION "${LABEL_PRODUCT_version}"
     COMPANY_NAME "${LABEL_PRODUCT_company}")
 
-target_sources(LabelMCP PRIVATE mcp/Main.cpp ai/Tools.cpp ai/Music.cpp ai/Harness.cpp)
+target_sources(LabelMCP PRIVATE mcp/Main.cpp ai/Tools.cpp ai/Music.cpp ai/Harness.cpp ai/SoundReport.cpp)
 target_include_directories(LabelMCP PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(LabelMCP PRIVATE
     JUCE_WEB_BROWSER=0

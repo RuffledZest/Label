@@ -44,6 +44,10 @@ struct Commands
     /** Runs one command, shaped as the UI sends it ({ type, ... }), and returns its reply
         ({ ok: true, ... } or { ok: false, error }). */
     virtual juce::var send (const juce::var& command) = 0;
+
+    /** The same for a command that takes a while (a render): `reply` gets its answer when it has one,
+        on the message thread, maybe long after this returns, or never if Label closes first. */
+    virtual void sendSlow (const juce::var& command, std::function<void (juce::var)> reply)    { reply (send (command)); }
 };
 
 class ToolRunner
@@ -57,6 +61,13 @@ public:
 
     /** Runs one tool call. Returns { ok: true, ... } or { ok: false, error }, never throws. */
     juce::var run (const juce::String& tool, const juce::var& args);
+
+    /** Whether a tool takes too long to wait for on the message thread (it renders the song). run()
+        refuses it: start() is for those, and does any other tool too, at once. */
+    static bool isSlow (const juce::String& tool);
+    /** Runs one tool call and gives its result to `done`, at once or when it has one: this runner may
+        be gone by then (the turn was ended meanwhile). */
+    void start (const juce::String& tool, const juce::var& args, std::function<void (juce::var)> done);
 
     /** What the user is looking at (the chat panel sends it): transform_notes "selection". */
     Focus focus;
@@ -76,6 +87,8 @@ private:
     juce::var call (const juce::var& command);
     juce::var runChecked (const juce::String& tool, const juce::var& args);
     juce::var transform (const juce::var& args);
+    /** measure_sound's command, in seconds and track ids. Throws what is wrong with the arguments. */
+    juce::var measureCommand (const juce::var& args);
 };
 
 } // namespace label::ai

@@ -6,6 +6,7 @@
 #include "ai/Tools.h"
 #include "ai/Harness.h"
 #include "ai/SongTime.h"
+#include "ai/SoundReport.h"
 #include "daw/Effects.h"
 #include "daw/Instruments.h"
 
@@ -986,4 +987,97 @@ TEST_CASE ("AI tools: the key the user chose for the song is in get_song and the
     CHECK ((bool) r["ok"]);
     CHECK (r["key"].toString().startsWith ("D major pentatonic"));
     CHECK ((int) session.last()["notes"][0]["pitch"] == 59);
+}
+
+TEST_CASE ("AI tools: measure_sound asks for the right part of the song, and answers when the render is over")
+{
+    struct SlowSession final : ai::Commands
+    {
+        FakeSession fake;
+        juce::var asked;
+        std::function<void (juce::var)> answer;
+
+        juce::var send (const juce::var& command) override    { return fake.send (command); }
+        void sendSlow (const juce::var& command, std::function<void (juce::var)> reply) override
+        {
+            asked = command;
+            answer = std::move (reply);
+        }
+    } session;
+
+    juce::var result;
+    const auto done = [&result] (juce::var r) { result = std::move (r); };
+    {
+        ai::ToolRunner runner (session);
+        runner.start ("measure_sound", json (R"({ "from_bar": 2, "to_bar": 3 })"), done);
+        CHECK (session.asked["type"].toString() == "project.measure");
+        CHECK (session.asked["what"].toString() == "mix");
+        CHECK ((double) session.asked["from"] == doctest::Approx (2.0));   // 120 BPM: a bar is two seconds
+        CHECK ((double) session.asked["to"] == doctest::Approx (6.0));
+        CHECK (result.isVoid());
+    }
+
+    // The turn (and its runner) can be over before the render is.
+    session.answer (json (R"({ "ok": true, "sounds": [ { "name": "x", "analysis": { "seconds": 4, "peakDb": -3, "truePeakDb": -2.5, "integratedLufs": -15.2 } } ] })"));
+    CHECK ((bool) result["ok"]);
+    CHECK ((double) result["mix"]["lufs"] == doctest::Approx (-15.2));
+
+    ai::ToolRunner runner (session);
+    runner.start ("measure_sound", json (R"({ "what": "tracks", "track_ids": ["t2"] })"), done);
+    CHECK (session.asked["trackIds"][0].toString() == "t2");
+    CHECK_FALSE (session.asked.hasProperty ("from"));
+    session.answer (json (R"({ "ok": true, "sounds": [ { "name": "Vocal", "trackId": "t2", "analysis": { "seconds": 4, "peakDb": -100 } } ] })"));
+    CHECK (result["tracks"][0]["track_id"].toString() == "t2");
+    CHECK ((bool) result["tracks"][0]["silent"]);
+
+    // A render that fails says why; wrong arguments never start one.
+    runner.start ("measure_sound", {}, done);
+    session.answer (json (R"({ "ok": false, "error": "The export was cancelled." })"));
+    CHECK (result["error"].toString() == "The export was cancelled.");
+
+    session.asked = juce::var();
+    for (const auto* wrong : { R"({ "what": "drums" })", R"({ "track_ids": ["t1"] })", R"({ "what": "tracks", "track_ids": ["nope"] })", R"({ "from_bar": 3, "to_bar": 2 })", R"({ "from_bar": 0 })" })
+    {
+        runner.start ("measure_sound", json (wrong), done);
+        CHECK_FALSE ((bool) result["ok"]);
+        CHECK (result["error"].toString().isNotEmpty());
+    }
+    CHECK (session.asked.isVoid());
+
+    // Not one of several sent together; any other tool goes through start() at once.
+    CHECK (runner.run ("measure_sound", {})["error"].toString().contains ("by itself"));
+    runner.start ("get_song", {}, done);
+    CHECK ((bool) result["ok"]);
+}
+
+TEST_CASE ("AI: a sound's report has its loudness and tone, and names what is usually a fault")
+{
+    // Half the time only bass, half the time silence; the mids 10 dB below it.
+    const auto analysis = json (R"({ "seconds": 10, "peakDb": 0.4, "truePeakDb": 0.9, "integratedLufs": -9.1, "maxShortTermLufs": -8, "loudnessRangeLu": 3,
+        "dynamics": { "crestFactorDb": 8.5 }, "spectrum": { "balance": { "lowPct": 90 } },
+        "stereo": { "width": 0.5, "correlation": 0.3, "balance": -0.4, "monoLossDb": 1.2, "lowBand": { "correlation": -0.5 } },
+        "spectrogram": { "bands": [ { "name": "bass", "lowHz": 60, "highHz": 150, "levelsDb": [0, -100] },
+                                    { "name": "mid", "lowHz": 400, "highHz": 1000, "levelsDb": [-10, -100] } ] } })");
+
+    const auto mix = ai::soundReport (analysis, true);
+    CHECK ((double) mix["lufs"] == doctest::Approx (-9.1));
+    CHECK ((double) mix["true_peak_db"] == doctest::Approx (0.9));
+    // Shares of the whole: a pause takes nothing from either (averaging decibels would).
+    CHECK ((double) mix["tone_db"]["bass_60_150hz"] == doctest::Approx (-0.4));
+    CHECK ((double) mix["tone_db"]["mid_400_1000hz"] == doctest::Approx (-10.4));
+    CHECK ((double) mix["stereo"]["balance"] == doctest::Approx (-0.4));
+    REQUIRE (mix["check"].size() == 3);
+    CHECK (mix["check"][0].toString().contains ("over 0 dB"));
+    CHECK (mix["check"][1].toString().contains ("lows"));
+    CHECK (mix["check"][2].toString().contains ("left"));
+
+    // One track may peak over 0 dB or sit to one side: only what it does to a mono speaker is a fault.
+    CHECK (ai::soundReport (analysis, false)["check"].size() == 1);
+
+    // Nothing to report without sound, and nothing made up from missing figures.
+    CHECK (ai::soundReport (json (R"({ "seconds": 3 })"), true)["silent"].equals (true));
+    const auto plain = ai::soundReport (json (R"({ "seconds": 1, "peakDb": -6, "truePeakDb": -6, "integratedLufs": null })"), true);
+    CHECK_FALSE (plain.hasProperty ("lufs"));
+    CHECK_FALSE (plain.hasProperty ("check"));
+    CHECK_FALSE (plain.hasProperty ("tone_db"));
 }

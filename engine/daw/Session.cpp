@@ -285,20 +285,20 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
                 d->setProperty ("position", project->getEdit().getTransport().getPosition().inSeconds());
             return ai::describeContext (song, ai::focusFrom (focus));
         },
-        [this] (const juce::String& tool, const juce::var& args, bool confirmed)
+        [this] (const juce::String& tool, const juce::var& args, bool confirmed, std::function<void (juce::var)> done)
         {
             if (aiRunner == nullptr)
-                return fail ("No AI turn is open.");
+                return done (fail ("No AI turn is open."));
 
             lastAiCall = juce::Time::getMillisecondCounter();
             // The user said yes in the chat panel to this one call.
             if (confirmed)
                 aiRunner->confirmDelete = [] (const juce::String&) { return true; };
             const juce::ScopedValueSetter<bool> calling (inAiCall, true);
-            auto result = aiRunner->run (tool, args);
+            aiRunner->start (tool, args, std::move (done));
             aiRunner->confirmDelete = nullptr;
-            return result;
         },
+        [this] { if (measuring) cancelExport(); },
         [this] { endAiTurn(); },
         [this] (const juce::Identifier& event, const juce::var& payload)
         {
@@ -1043,6 +1043,11 @@ namespace
                 return **box;
 
             return makeFailure ("That needs the user (a dialog), so the AI can't do it.");
+        }
+
+        void sendSlow (const juce::var& command, std::function<void (juce::var)> reply) override
+        {
+            session.handle (command["type"].toString(), command, std::move (reply));
         }
 
         static juce::var makeFailure (const juce::String& message)
@@ -2251,11 +2256,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return;
     }
 
+    if (type == "project.measure")
+        return measureSound (c, std::move (reply));
+
     if (type == "project.cancelExport")
     {
-        if (exportWait != nullptr)
-            exportWait->cancelled = true; // still waiting for the vocals (waitToExport)
-        exporter.cancel();
+        cancelExport();
         return reply (ok());
     }
 
@@ -5714,8 +5720,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         lastAiCall = juce::Time::getMillisecondCounter();
         const juce::ScopedValueSetter<bool> calling (inAiCall, true);
-        auto result = aiRunner->run (c["name"].toString(), c["args"]);
-        return reply (ok ({ { "result", result } }));
+        return aiRunner->start (c["name"].toString(), c["args"], [this, reply] (juce::var result)
+        {
+            lastAiCall = juce::Time::getMillisecondCounter();
+            reply (ok ({ { "result", std::move (result) } }));
+        });
     }
 
     if (type == "ai.endTurn")
@@ -6242,7 +6251,7 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
     dirtyBeforeStems = hasUnsavedChanges();
     exporter.start (project->getEdit(), settings, target,
                     [this] (float progress) { emit ("export.progress", object ({ { "progress", progress } })); },
-                    [this, reply] (juce::Result result, juce::File file)
+                    [this, reply, settings] (juce::Result result, juce::File file)
                     {
                         // The background render freed the live playback graph without
                         // rebuilding it; bring playback (and the meters) back.
@@ -6261,8 +6270,86 @@ void Session::startExport (const Exporter::Settings& settings, const juce::File&
                                                  { "lufs", w.integratedLufs }, { "truePeak", w.truePeakDb },
                                                  { "range", w.loudnessRangeLu }, { "shortTermMax", w.maxShortTermLufs } }));
 
+                        if (settings.fullAnalysis)
+                            for (int i = 0; i < files.size(); ++i)
+                            {
+                                const auto& w = exporter.files()[(size_t) i];
+                                auto* f = files.getReference (i).getDynamicObject();
+                                f->setProperty ("analysis", w.analysis);
+                                if (w.track.isValid())
+                                    f->setProperty ("trackId", w.track.toString());
+                            }
+
                         reply (ok ({ { "path", file.getFullPathName() }, { "files", files } }));
                     });
+}
+
+void Session::cancelExport()
+{
+    if (exportWait != nullptr)
+        exportWait->cancelled = true; // still waiting for the vocals (waitToExport)
+    exporter.cancel();
+}
+
+void Session::measureSound (const juce::var& c, Reply reply)
+{
+    auto& edit = project->getEdit();
+
+    if (edit.getTransport().isRecording())
+        return reply (fail ("The user is recording: measure when they have stopped."));
+    if (isExporting() || bouncing)
+        return reply (fail ("An export or a bounce is running: measure when it has finished."));
+
+    Exporter::Settings settings;
+    settings.bitDepth = 32; // float: peaks over 0 dB are measured rather than cut off
+    settings.fullAnalysis = true;
+    settings.stems = c["what"].toString() == "tracks";
+    settings.endSeconds = songend::manualEnd (edit);
+
+    const auto end = settings.endSeconds.value_or (edit.getLength().inSeconds());
+    if (te::getAudioTracks (edit).isEmpty() || end <= 0)
+        return reply (fail ("There's nothing to measure yet."));
+
+    if (c.hasProperty ("from") || c.hasProperty ("to"))
+    {
+        const juce::Range<double> range (number (c["from"], 0.0), std::min (end, number (c["to"], end)));
+        if (number (c["from"], 0.0) >= end)
+            return reply (fail ("The song ends before that bar."));
+        settings.range = range;
+    }
+
+    if (settings.stems)
+    {
+        const auto* ids = c["trackIds"].getArray();
+        for (auto* track : Exporter::stemTracks (edit))
+            if (ids != nullptr && ids->contains (idOf (*track)))
+                settings.onlyTracks.insert (track->itemID);
+
+        if (Exporter::stemTracks (edit).isEmpty() || (ids != nullptr && settings.onlyTracks.empty()))
+            return reply (fail ("There's nothing to measure: those tracks have no clips, or are muted."));
+    }
+
+    if (const auto problem = Exporter::validate (settings); problem.isNotEmpty())
+        return reply (fail (problem));
+
+    // One file, or a folder of them, gone again as soon as it is measured.
+    const auto target = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                            .getChildFile ("Label measure " + juce::Uuid().toString() + (settings.stems ? "" : ".wav"));
+    measuring = true;
+    startExport (settings, target, [this, reply, target] (const juce::var& result)
+    {
+        measuring = false;
+        target.deleteRecursively();
+
+        if (! (bool) result["ok"])
+            return reply (result);
+
+        juce::Array<juce::var> sounds;
+        if (const auto* files = result["files"].getArray())
+            for (const auto& f : *files)
+                sounds.add (object ({ { "name", f["name"] }, { "trackId", f["trackId"] }, { "analysis", f["analysis"] } }));
+        reply (ok ({ { "sounds", sounds } }));
+    });
 }
 
 juce::StringArray Session::addedFolders() const
@@ -8655,6 +8742,9 @@ void Session::checkDirtyLater()
 
 void Session::timerCallback()
 {
+    if (measuring)
+        lastAiCall = juce::Time::getMillisecondCounter(); // its client is waiting for the figures
+
     // An AI turn whose client went away mustn't keep folding the user's own edits into it.
     if (aiRunner != nullptr && ! (agent != nullptr && agent->isBusy()) && juce::Time::getMillisecondCounter() - lastAiCall > aiTurnIdleMs)
         endAiTurn();

@@ -123,6 +123,32 @@ try {
   const stopped = await waitForDone(10000);
   check("Stop ends a request that is still waiting for the AI", stopped?.stopped === true && Date.now() - stopAt < 5000, `${Date.now() - stopAt} ms ${JSON.stringify(stopped)}`);
 
+  // ---- A tool that renders the song -------------------------------------------------------------
+  // Its result comes when the render is over, and Stop doesn't wait for it.
+  await app.send({ type: "ai.newChat" });
+  const part = await app.send({ type: "track.add", kind: "instrument", preset: "bass" });
+  const bar = await app.send({ type: "clip.addMidi", trackId: part.id, start: 0, length: 2 });
+  await app.send({ type: "clip.setNotes", id: bar.id, notes: [{ pitch: 40, start: 0, length: 3, velocity: 100 }] });
+  let measured = null;
+  ai.script((req) => { const got = lastResults(req); if (got.length) { measured = got[0]; return { text: "Measured." }; } return { text: "", calls: [{ name: "measure_sound", args: {} }] }; });
+  await clearEvents();
+  await app.send({ type: "ai.ask", text: "how loud is it?" });
+  const heard = await waitForDone();
+  check("the assistant waits for a measurement and gets its figures", !!heard && !heard.error && measured?.ok && typeof measured.mix?.lufs === "number", JSON.stringify([heard, measured]));
+
+  const longNote = await app.send({ type: "clip.addMidi", trackId: part.id, start: 2, length: 3000 });
+  await app.send({ type: "clip.setNotes", id: longNote.id, notes: [{ pitch: 40, start: 0, length: 5900, velocity: 100 }] });
+  await clearEvents();
+  await app.send({ type: "ai.ask", text: "and now?" });
+  await sleep(1500);
+  const halfway = Date.now();
+  await app.send({ type: "ai.stop" });
+  const cut = await waitForDone(10000);
+  check("Stop ends a measurement halfway", cut?.stopped === true && Date.now() - halfway < 5000, `${Date.now() - halfway} ms ${JSON.stringify(cut)}`);
+  let free = null;
+  for (let i = 0; i < 50 && !free?.ok; i++) { free = await app.send({ type: "project.measure", what: "mix", from: 0, to: 2 }); if (!free.ok) await sleep(200); }
+  check("…and the song can be rendered again at once", free?.ok, free?.error ?? "");
+
   // ---- A refused key --------------------------------------------------------------------------------
   ai.script(() => ({ status: 401, body: { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } } }));
   await clearEvents();

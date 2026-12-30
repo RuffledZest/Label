@@ -9,6 +9,7 @@ set(LABEL_ENGINE_SOURCES
     ai/Keys.cpp
     ai/Music.cpp
     ai/Provider.cpp
+    ai/SoundReport.cpp
     ai/Tools.cpp
     clap/ClapFormat.cpp
     daw/AudioPitch.cpp

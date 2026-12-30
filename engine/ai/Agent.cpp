@@ -71,6 +71,42 @@ bool Agent::onMessageThread (std::function<void()> f)
     return alive->load();
 }
 
+juce::var Agent::runTool (const juce::String& tool, const juce::var& args, bool confirmed)
+{
+    struct Answer
+    {
+        juce::WaitableEvent ready;
+        juce::var result;
+    };
+    // Shared: a slow tool can answer after this thread has stopped waiting for it.
+    const auto answer = std::make_shared<Answer>();
+    const auto stopped = [] (const char* why) { return object ({ { "ok", false }, { "error", why } }); };
+
+    if (! onMessageThread ([this, answer, tool, args, confirmed]
+        {
+            host.runTool (tool, args, confirmed, [answer] (juce::var result)
+            {
+                answer->result = std::move (result);
+                answer->ready.signal();
+            });
+        }))
+        return stopped ("Stopped.");
+
+    while (! answer->ready.wait (50))
+    {
+        if (! alive->load())
+            return stopped ("Stopped.");
+
+        if (cancel.load())
+        {
+            onMessageThread ([this] { if (host.stopTool != nullptr) host.stopTool(); });
+            return stopped ("The user stopped the assistant.");
+        }
+    }
+
+    return answer->result;
+}
+
 juce::String Agent::ask (const juce::String& text, const ProviderSettings& chosen, const juce::String& key, const juce::var& focus,
                          std::shared_ptr<Http> through)
 {
@@ -361,8 +397,7 @@ void Agent::run (juce::String text, juce::var focus)
                 auto confirmed = false;
                 for (int attempt = 0; attempt < 2; ++attempt)
                 {
-                    if (! onMessageThread ([&] { result = host.runTool (call.name, call.args, confirmed); }))
-                        result = object ({ { "ok", false }, { "error", "Stopped." } });
+                    result = runTool (call.name, call.args, confirmed);
 
                     if (attempt == 0 && (bool) result["needsConfirmation"])
                     {

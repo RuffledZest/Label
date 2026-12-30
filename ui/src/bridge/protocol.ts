@@ -96,6 +96,9 @@ export type Command =
       /** Only measures how loud the song or range comes out as mixed (files, without a path): nothing
           is written, and the format, bit depth and loudness don't count. */
       measure?: boolean }
+  /** Renders the song (or each track and bus) and answers with what it measures, keeping no file: the
+      assistant's measure_sound. from and to in seconds. */
+  | { type: "project.measure"; what: "mix" | "tracks"; trackIds?: Id[]; from?: number; to?: number }
   | { type: "project.cancelExport" }
   /** What the Export window fills in: the song's name, and the last export's artist and options. */
   | { type: "project.exportTags" }
