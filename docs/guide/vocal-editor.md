@@ -143,6 +143,21 @@ and a warning says when the file's tempo was different. The voice the file names
 names it. A UST's pitch bends come in as the pitch line, with the track's Auto pitch set to 0% so
 they sing as drawn (turn it back up in the Track panel).
 
+What becomes of a MIDI file:
+
+- A file with the whole song on one track, a channel for each instrument (a type 0 file), comes in as a track
+  per channel, named after the channel, each with its own pedal and bends. An instrument that plays on many
+  channels at once (MPE, when the file says so) stays one track.
+- Drums on channel 10 go to a Drums track (see [Drums](drums.md)), also in a file with lyrics, where they
+  aren't sung.
+- In a song with no clips yet, the file plays at 120 BPM in 4/4 until it sets its own tempo and time
+  signature, as MIDI does. A tempo set within a sixteenth of a beat after the start counts as the start's.
+- A song keeps one beat note throughout (the 4 of 4/4), taken from the file's first time signature. A later
+  change on another beat note comes in as a bar of the same length on the song's beat: 6/8 in a song in 4 is
+  3/4, with the bars in the right place but the beats grouped in threes, not in two halves. A change that has
+  no such bar, such as 7/8 in a song in 4, is left out, and a warning names it; the changes after it stay
+  where they are in the music.
+
 DAWproject files from other DAWs come in the same way: see
 [Bring in a song from another program](mixing.md#bring-in-a-song-from-another-program).
 
@@ -154,3 +169,19 @@ them later. For a DiffSinger voice, its vocoder's files are shown too, and a voc
 says non-commercial is pointed out.
 **File → Song Credits…** lists every voice the song sings with, from the voices' own credits
 files, to copy or save next to a release.
+
+## Where DiffSinger singing is kept
+
+What a DiffSinger voice has sung is kept on this computer, so a song opens with its vocals already sung
+and doesn't sing them all again. Each phrase is used again only while its notes, lyrics, curves, voice and
+vocoder files and Label's version are the same; change any of them and that phrase is sung again. A new
+version of Label sings everything once more. UTAU voices, and the Label Vocal plugin, sing again each time.
+
+- **Where**: `%LOCALAPPDATA%\Label\Sung` on Windows, `~/.config/Label/Sung` on Linux. The files hold the
+  lyrics and the singing and are never uploaded (see [PRIVACY.md](../../PRIVACY.md)).
+- **How much**: at most 1 GB, shared by all songs; the phrases not used for longest go first. Nothing is kept
+  on a disk with less than 2 GB free.
+- **Turning it off**: **Settings → Editing → DiffSinger voices** shows how much room they take. Untick **Keep
+  what they sang on this computer** to delete them and keep no more. It is on at first.
+- Everything in the folder can be sung again, so you can also delete the folder yourself while Label is
+  closed. A damaged file is sung again too.
