@@ -1,5 +1,5 @@
 diff --git a/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp b/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp
-index f770cc9..2fa6a53 100644
+index f770cc9..ba5ee8a 100644
 --- a/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp
 +++ b/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp
 @@ -337,8 +337,10 @@ public:
@@ -14,6 +14,20 @@ index f770cc9..2fa6a53 100644
  
              filterFrequencySmoother.snapToValue();
  
+@@ -1434,8 +1436,13 @@ void FourOscPlugin::initialise (const PluginInitialisationInfo& info)
+     delay->reset();
+     chorus->reset();
+ 
++    // Each control starts at its value: gliding there from zero the first time only, the chorus
++    // swept from a different place than on later runs.
+     for (auto& itr : smoothers)
++    {
+         itr.second.reset (info.sampleRate, 0.01f);
++        itr.second.setValueUnsmoothed (itr.first->getCurrentNormalisedValue());
++    }
+ }
+ 
+ void FourOscPlugin::deinitialise()
 diff --git a/modules/tracktion_engine/utilities/tracktion_Oscillators.cpp b/modules/tracktion_engine/utilities/tracktion_Oscillators.cpp
 index 061f5a2..96cb5a7 100644
 --- a/modules/tracktion_engine/utilities/tracktion_Oscillators.cpp
