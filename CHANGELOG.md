@@ -31,6 +31,7 @@
   goes back to the playhead.
 - Fixed: an exported range left out the reverb and echo still sounding from before it. It is now that part of
   the song as you hear it.
+- Fixed: moving a send's level, or automating it, while the song played could click. It glides now.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
 - **What's causing this?**: when a part sounds too loud, boomy, muddy, nasal, harsh or sharp, Edit → What's Causing
   This?… (or a right-click on the ruler) names the tracks behind it. It works out how the mix would measure without each

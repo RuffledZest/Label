@@ -1,0 +1,14 @@
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h b/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
+index e315025..3cdbfeb 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
+@@ -440,8 +440,8 @@ public:
+         else
+         {
+             juce::SmoothedValue<float> smoother (lastGain);
++            smoother.reset ((int) pc.buffers.audio.getNumFrames()); // before the target: it jumps to it
+             smoother.setTargetValue (gain);
+-            smoother.reset ((int) pc.buffers.audio.getNumFrames());
+             applyGainPerFrame (pc.buffers.audio, [&] { return smoother.getNextValue(); });
+         }
+ 
