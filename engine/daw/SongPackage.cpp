@@ -10,7 +10,7 @@ namespace label::songpackage
 namespace
 {
     constexpr auto projectFile = "project.json";
-    const char* const folders[] { "audio", "freeze", "pitch" };
+    const char* const folders[] { "audio", "freeze", "kept", "pitch" };
 
     juce::File ownCopy (const juce::File& f)    { return juce::File (juce::String::fromUTF8 (f.getFullPathName().toRawUTF8())); }
 

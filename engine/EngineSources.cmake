@@ -45,6 +45,7 @@ set(LABEL_ENGINE_SOURCES
     daw/MidiExport.cpp
     daw/MidiInput.cpp
     daw/MissingFiles.cpp
+    daw/KeptSound.cpp
     daw/PeakCache.cpp
     daw/PitchEdits.cpp
     daw/PitchRender.cpp

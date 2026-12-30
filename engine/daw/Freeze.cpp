@@ -82,10 +82,14 @@ void unfreeze (te::AudioTrack& track, juce::UndoManager* um)
 
     track.state.removeProperty (startId, um);
     track.state.removeProperty (fileId, um);
+    track.state.removeProperty (standInMark, um);
 }
 
 juce::String lockedMessage (const te::AudioTrack& track)
 {
+    if ((bool) track.state.getProperty (standInMark, false))
+        return track.getName() + " plays its kept sound, as a plugin is missing: unfreeze it to change its clips or effects.";
+
     return track.getName() + " is frozen: unfreeze it to change its clips or effects.";
 }
 
@@ -110,7 +114,8 @@ void adopt (te::Edit& edit, const juce::File& bundle)
         if (! isFrozen (*track) || file.isAChildOf (bundle))
             continue;
 
-        if (const auto copy = folderIn (bundle).getChildFile (file.getFileName()); copy.existsAsFile())
+        // (kept/ for a track playing its kept sound, freeze/ for a frozen one.)
+        if (const auto copy = bundle.getChildFile (file.getParentDirectory().getFileName()).getChildFile (file.getFileName()); copy.existsAsFile())
             track->state.setProperty (fileId, copy.getFullPathName(), nullptr);
     }
 }
@@ -119,6 +124,7 @@ void stripFrom (juce::ValueTree state)
 {
     state.removeProperty (fileId, nullptr);
     state.removeProperty (startId, nullptr);
+    state.removeProperty (standInMark, nullptr);
 
     for (auto child : state)
         if (child.hasType (te::IDs::PLUGIN))

@@ -266,6 +266,11 @@ export const engine: Readonly<Record<string, string>> = {
   "{name} has no settings of its own to compare.": "{name}には比較できる設定がありません。",
   "{name} works on an instrument's notes. Add it to an instrument track.": "{name}は音源のノートに働きます。音源トラックに追加してください。",
   "{name} isn't available, so {track} plays without it.": "{name}が使えないため、{track}は{name}なしで再生されます。",
+  "{name} isn't available, so {track} plays the sound kept from when it was.": "{name}が使えないため、{track}は使えたときに残した音で再生されます。",
+  "{name} isn't available, so {track} plays the sound kept from when it was. The track was changed after that.":
+    "{name}が使えないため、{track}は使えたときに残した音で再生されます。トラックはその後に変更されています。",
+  "{track} plays its kept sound, as a plugin is missing: unfreeze it to change its clips or effects.":
+    "プラグインがないため、{track}は残した音で再生されています。クリップやエフェクトを変更するには、フリーズを解除してください。",
   "{name} isn't available, so the master plays without it.": "{name}が使えないため、マスターは{name}なしで再生されます。",
   "A MIDI control can't move that.": "それはMIDIコントローラーでは動かせません。",
   "Compare is off while Label exports, bounces or freezes.": "書き出し、バウンス、フリーズの間は比較できません。",

@@ -159,6 +159,7 @@ const shared = [
   "ai-plugins-test.mjs",
   "ai-assistant-test.mjs",
   "causes-test.mjs",
+  "kept-sound-test.mjs",
   "ai-panel-test.mjs",
   "ai-chat-test.mjs",
   "mcp-test.mjs",

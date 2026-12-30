@@ -126,6 +126,11 @@ export const settings: Readonly<Record<string, string>> = {
   "Songs open already sung. Uses {size} MB of up to 1 GB; turn this off to free it.":
     "ソングを開くと、すでに歌い終わった状態になります。最大1 GBのうち{size} MBを使用中です。オフにすると削除されます。",
   "They sing a song again each time you open it.": "ソングを開くたびに歌い直します。",
+  "Your plugins": "追加したプラグイン",
+  "Keep the sound of tracks that use them": "使っているトラックの音を残す",
+  "If a plugin is missing when a song opens, its track plays as it did. Made after a save, while Label is idle; up to 1 GB in the song's folder.":
+    "ソングを開いたときにプラグインがなくても、トラックは元の音で再生されます。保存後、Labelを操作していない間に作成され、ソングのフォルダーに最大1 GBまで保存されます。",
+  "If a plugin is missing when a song opens, its track plays without it.": "ソングを開いたときにプラグインがないと、トラックはそのプラグインなしで再生されます。",
   "Offer an imported file's tempo": "読み込んだファイルのテンポを提案",
   "When the first audio file goes into an empty song, Label listens for its tempo and offers to set the song to it.":
     "空のソングに最初のオーディオファイルを入れると、Labelがテンポを検出し、ソングのテンポを合わせるか確認します。",

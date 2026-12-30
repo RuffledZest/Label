@@ -1,6 +1,7 @@
 #include "daw/Project.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
+#include "daw/KeptSound.h"
 #include "daw/PitchEdits.h"
 #include "daw/SafeWrite.h"
 #include "daw/TrackOrder.h"
@@ -369,6 +370,10 @@ juce::Result Project::saveAs (const juce::File& requestedBundle, bool keepOldFol
     // And the frozen tracks' files, so they stay frozen.
     if (const auto frozen = freeze::folderIn (bundle); frozen.isDirectory() && ! frozen.copyDirectoryTo (freeze::folderIn (newBundle)))
         return giveUp ("Couldn't copy the project's freeze files to " + newBundle.getFullPathName());
+
+    // And the sounds kept for when a plugin is missing. The song is whole without them.
+    if (const auto kept = keptsound::folderIn (bundle); kept.isDirectory() && ! kept.copyDirectoryTo (keptsound::folderIn (newBundle)))
+        keptsound::folderIn (newBundle).deleteRecursively();
 
     // And the pitch-corrected copies the clips play (they could be made again, but not at once).
     if (const auto pitch = pitchedits::folderIn (bundle); pitch.isDirectory() && ! pitch.copyDirectoryTo (pitchedits::folderIn (newBundle)))

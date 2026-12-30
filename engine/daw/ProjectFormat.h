@@ -87,6 +87,8 @@
          The track plays the file in place of its clips, instrument, input stage and effects,
          which are kept as they were. Older builds open it and play the track live: the same
          sound, unless one of its plugins is missing.
+         (A track playing its kept sound because a plugin is missing, daw/KeptSound, isn't saved as
+         frozen: that is only so on this computer.)
      12  Audio clips that follow the song's tempo (time and pitch, step 2; daw/ClipTempo):
          "followTempo": true and "bpm", the clip's own tempo (the one its file was played at).
          Absent = plays as recorded. "length" and "offset" stay the clip's seconds on the

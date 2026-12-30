@@ -8,6 +8,7 @@
 #include "daw/Controllers.h"
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
+#include "daw/KeptSound.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
 #include "daw/Ripple.h"
@@ -629,7 +630,8 @@ namespace
         writeControls (t, track.edit, automation::parametersOf (track), instruments::userPlugins (track));
 
         // Frozen (optional since 11; absent = plays live): the file it plays and where.
-        if (freeze::isFrozen (track))
+        // A track playing its kept sound while a plugin is missing is saved as the live one it is.
+        if (freeze::isFrozen (track) && ! keptsound::isStandingIn (track))
         {
             auto f = object();
             set (f, "file", sourcePathFor (freeze::fileOf (track), bundleDir));
@@ -1238,6 +1240,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 }
             }
 
+            juce::StringArray missingPlugins;
             std::vector<te::Plugin*> loadedPlugins; // by index in "plugins", nullptr where one failed
 
             if (auto* plugins = t["plugins"].getArray())
@@ -1262,7 +1265,10 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                         loadedPlugins.back() = plugin.get();
 
                         if (isPlaceholder (*plugin))
+                        {
+                            missingPlugins.addIfNotAlreadyThere (p["name"].toString());
                             warnings.add (notHere (p["name"].toString(), t["name"].toString()));
+                        }
 
                         if (auto* drums = dynamic_cast<DrumSampler*> (plugin.get()))
                             for (const auto& pad : drums->pads())
@@ -1544,6 +1550,18 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
                 else
                     warnings.add (t["name"].toString() + " was frozen, but its freeze file is missing: it plays live.");
             }
+
+            // A plugin it needs isn't here: it plays the sound kept from when it was (daw/KeptSound).
+            if (! missingPlugins.isEmpty() && ! freeze::isFrozen (*track))
+                if (const auto kept = keptsound::find (bundleDir, project, t))
+                {
+                    keptsound::standIn (*track, *kept);
+                    for (const auto& name : missingPlugins)
+                        if (const auto i = warnings.indexOf (notHere (name, t["name"].toString())); i >= 0)
+                            warnings.set (i, name + " isn't available, so " + t["name"].toString()
+                                                 + (kept->current ? " plays the sound kept from when it was."
+                                                                  : " plays the sound kept from when it was. The track was changed after that."));
+                }
         }
 
         // Once every bus is there. A file that sends buses round in a circle would never stop playing.

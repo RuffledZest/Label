@@ -22,6 +22,7 @@ target_sources(LabelTests PRIVATE
     unit/BounceTests.cpp
     unit/BrowserTests.cpp
     unit/FreezeTests.cpp
+    unit/KeptSoundTests.cpp
     unit/ProjectFormatTests.cpp
     unit/RecentSongsTests.cpp
     unit/YourVoicesTests.cpp
