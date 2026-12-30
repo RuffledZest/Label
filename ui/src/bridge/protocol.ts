@@ -368,6 +368,9 @@ export type Command =
   /** How large the panels were dragged (state/panelSizes.ts), kept with the app's settings. */
   | { type: "ui.setPanels"; sizes: Record<string, number> }
   | { type: "ui.getPanels" }
+  /** How tall the arrange view's tracks are, kept with the app ("" until the user chose). */
+  | { type: "ui.setTrackHeight"; size: "small" | "medium" | "large" }
+  | { type: "ui.getTrackHeight" }
   // The browser panel: files to listen to and add (instruments and effects come from app.info and plugins.list)
   /** The folders it starts from, and the panel as it was left. */
   | { type: "browser.get" }
@@ -1362,6 +1365,7 @@ export type Replies = {
   "ui.setSize": { percent: number; shown: number };
   "ui.getSize": { percent: number; shown: number };
   "ui.getPanels": { sizes: unknown };
+  "ui.getTrackHeight": { size: string };
   "browser.get": { places: BrowserPlace[]; state: Partial<BrowserState> };
   "browser.list": BrowserListing;
   "browser.lengths": { seconds: number[] };

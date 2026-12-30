@@ -7,7 +7,11 @@ export const MARKER_LANE_HEIGHT = 22;
 export const TEMPO_LANE_HEIGHT = 22;
 export const METER_LANE_HEIGHT = 20;
 export const TEMPO_HEIGHT = MARKER_LANE_HEIGHT + TEMPO_LANE_HEIGHT + METER_LANE_HEIGHT;
-export const TRACK_HEIGHT = 76;
+/** A track's row, by the size the user chose (trackHeight.ts). Small is one line of controls. */
+export const TRACK_HEIGHTS = { small: 34, medium: 56, large: 76 } as const;
+export type TrackSize = keyof typeof TRACK_HEIGHTS;
+export const DEFAULT_TRACK_SIZE: TrackSize = "medium";
+export const TRACK_HEIGHT = TRACK_HEIGHTS[DEFAULT_TRACK_SIZE];
 
 export const MIN_PX_PER_SECOND = 8;
 export const MAX_PX_PER_SECOND = 1200;
@@ -21,12 +25,12 @@ export const AUTOMATION_HEIGHT = 64;
 
 /** Where each track's row starts (px from the top of the lanes) once automation lanes open
     under some of them, and the total height. */
-export function trackRows(tracks: { automation?: { lanes: { shown: boolean }[] } }[]) {
+export function trackRows(tracks: { automation?: { lanes: { shown: boolean }[] } }[], trackHeight: number = TRACK_HEIGHT) {
   const tops: number[] = [];
   let y = 0;
   for (const t of tracks) {
     tops.push(y);
-    y += TRACK_HEIGHT + (t.automation?.lanes.filter((l) => l.shown).length ?? 0) * AUTOMATION_HEIGHT;
+    y += trackHeight + (t.automation?.lanes.filter((l) => l.shown).length ?? 0) * AUTOMATION_HEIGHT;
   }
   return { tops, total: y };
 }

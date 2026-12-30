@@ -28,6 +28,7 @@ export const placeShortcuts: ShortcutGroup[] = [
       { keys: "Ctrl+drag an audio clip's edge", what: "Stretch it (same pitch; add Alt while dragging: no snapping)" },
       { keys: "Double-click a track", what: "Add a clip (instrument and vocal tracks)" },
       { keys: "Ctrl+scroll", what: "Zoom" },
+      { keys: "Ctrl+Shift+scroll", what: "Taller or lower tracks" },
     ],
   },
   {

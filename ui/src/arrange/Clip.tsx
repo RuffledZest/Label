@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { AudioClipState, ClipLoop, ClipState } from "../bridge/protocol";
-import { MIN_CLIP_LENGTH, TRACK_HEIGHT, trackIndexAt } from "./layout";
+import { inkOn } from "./ink";
+import { MIN_CLIP_LENGTH, trackIndexAt } from "./layout";
 import { drawNotes } from "./notes";
 import { canRepeat, passesIn, phaseIn, repeatedNotes } from "./repeats";
 import { clipBeats, type Grid } from "./time";
@@ -18,6 +19,9 @@ import { t } from "../i18n/i18n";
 import type { MenuItem } from "../components/Menu";
 import { openContextMenu } from "../components/ContextMenu";
 import { RenameField } from "./RenameField";
+
+/** A waveform on its clip's colour. */
+const WAVE = "rgb(255 255 255 / 0.8)";
 
 /** What a drag would do if released now. */
 export type ClipEdit = {
@@ -37,6 +41,8 @@ type Props = {
   trackIndex: number;
   /** Where each track's row starts (rows grow when automation lanes open under them). */
   trackTops: number[];
+  /** A row's height without its lanes. Its pictures are drawn to it, so Arrange makes the clip anew when it changes. */
+  trackHeight: number;
   colour: string;
   pxPerSecond: number;
   /** The song's tempo map, for placing MIDI notes (stored in beats). */
@@ -161,12 +167,12 @@ function ClipBody(props: Props) {
         for (const at of passesIn(loop.length, phase + visibleFrom / pxPerSecond, phase + visibleTo / pxPerSecond)) {
           const a = Math.max(0, at - phase), b = Math.min(shown.length, at - phase + loop.length);
           const s0 = (loop.start + phase + a - at) * speed, s1 = (loop.start + phase + b - at) * speed;
-          const tone = at === 0 ? "rgb(255 255 255 / 0.62)" : "rgb(255 255 255 / 0.4)";
+          const tone = at === 0 ? WAVE : "rgb(255 255 255 / 0.5)";
           if (audio.reversed) drawPeaksSpan(g, peaks, audio.sourceLength - s1, audio.sourceLength - s0, g.canvas.width - x(b), g.canvas.width - x(a), tone, scale);
           else drawPeaksSpan(g, peaks, s0, s1, x(a), x(b), tone, scale);
         }
-      } else if (audio.reversed) drawPeaks(canvasRef.current, peaks, audio.sourceLength - to, audio.sourceLength - from, "rgb(255 255 255 / 0.62)", scale);
-      else if (audio.warp.length === 0) drawPeaks(canvasRef.current, peaks, from, to, "rgb(255 255 255 / 0.62)", scale);
+      } else if (audio.reversed) drawPeaks(canvasRef.current, peaks, audio.sourceLength - to, audio.sourceLength - from, WAVE, scale);
+      else if (audio.warp.length === 0) drawPeaks(canvasRef.current, peaks, from, to, WAVE, scale);
       else {
         // Warped: each stretch between markers drawn over where it plays (`from`/`to` are then
         // the clip's own time, which the markers map to the file).
@@ -176,7 +182,7 @@ function ClipBody(props: Props) {
         const points = warpDrag ? movedPoints(warpPoints(audio), warpDrag.index, warpDrag.at) : warpPoints(audio);
         const x = (own: number) => ((own - from) / speed) * pxPerSecond * dpr;
         for (const span of warpSpans(points, from, to))
-          drawPeaksSpan(g, peaks, span.sourceFrom, span.sourceTo, x(span.atFrom), x(span.atTo), "rgb(255 255 255 / 0.62)", scale);
+          drawPeaksSpan(g, peaks, span.sourceFrom, span.sourceTo, x(span.atFrom), x(span.atTo), WAVE, scale);
       }
     });
     return () => {
@@ -205,7 +211,7 @@ function ClipBody(props: Props) {
         const peaks = all[i];
         if (!take || !peaks) continue;
         const speed = take.speed ?? 1; // a stretched clip folded into takes plays its file faster or slower
-        drawPeaksSpan(g, peaks, (take.offset + (s.start - take.start)) * speed, (take.offset + (s.end - take.start)) * speed, x(s.start), x(s.end), "rgb(255 255 255 / 0.62)");
+        drawPeaksSpan(g, peaks, (take.offset + (s.start - take.start)) * speed, (take.offset + (s.end - take.start)) * speed, x(s.start), x(s.end), WAVE);
         g.fillStyle = "rgb(255 255 255 / 0.35)";
         if (s.start > clip.start + 1e-6) g.fillRect(x(s.start), 0, dpr, g.canvas.height);
       }
@@ -234,7 +240,7 @@ function ClipBody(props: Props) {
     const from = clip.start + visibleFrom / pxPerSecond;
     const to = clip.start + visibleTo / pxPerSecond;
     const framePx = Math.max(dpr, FRAME_SECONDS * pxPerSecond * dpr);
-    ctx.fillStyle = "rgb(255 255 255 / 0.16)";
+    ctx.fillStyle = "rgb(255 255 255 / 0.22)";
     for (const p of view) {
       for (let k = 0; k < p.frames; k++) {
         const t = p.start + k * FRAME_SECONDS;
@@ -289,7 +295,7 @@ function ClipBody(props: Props) {
       // Moving by the pointer's delta keeps the grab point under the pointer; the start snaps.
       // The track whose row the clip's middle is over (automation lanes count as their track's).
       const tops = props.trackTops;
-      const middle = tops[trackIndex] + TRACK_HEIGHT / 2 + (e.clientY - d.pointerY);
+      const middle = tops[trackIndex] + props.trackHeight / 2 + (e.clientY - d.pointerY);
       const trackIndexNow = Math.min(tops.length - 1, trackIndexAt(tops, Infinity, Math.max(0, middle)));
       const start = Math.max(0, props.snapMove(clip.id, clip.start + dx, clip.length, trackIndexNow, free));
       return { clipId: clip.id, trackIndex: trackIndexNow, start, length: clip.length, offset: clip.offset };
@@ -366,7 +372,7 @@ function ClipBody(props: Props) {
       data-narrow={width <= EDGE_PX * 4}
       data-reversed={audio?.reversed ?? false}
       data-repeats={!!loop}
-      style={{ transform: `translate(${left}px, ${laneShift}px)`, width, "--clip-colour": colour } as React.CSSProperties}
+      style={{ transform: `translate(${left}px, ${laneShift}px)`, width, "--clip-colour": colour, "--clip-ink": inkOn(colour) } as React.CSSProperties}
       aria-label={label}
       onContextMenu={(e) => {
         // On the clip itself: its dialogs and menus are portals, but React passes their events up.
@@ -495,7 +501,7 @@ function ClipBody(props: Props) {
         <canvas ref={canvasRef} className="clip-wave" style={{ left: visibleFrom, width: canvasWidth }} aria-hidden="true" />
       )}
       {audio && width > EDGE_PX * 4 && (
-        <ClipAudioTools clip={audio} toolsRef={tools} width={width} height={TRACK_HEIGHT - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} onEditPitch={props.onOpen} />
+        <ClipAudioTools clip={audio} toolsRef={tools} width={width} height={props.trackHeight - 7} pxPerSecond={pxPerSecond} onNotice={props.onNotice} onEditPitch={props.onOpen} />
       )}
       {/* The hits in a selected clip's audio, offered as markers (not while one is dragged). */}
       {audio && selected && audio.followTempo && !loop && !audio.reversed && !audio.missing && !warpDrag && width > EDGE_PX * 4 && (

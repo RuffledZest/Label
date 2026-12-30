@@ -76,6 +76,7 @@ const shared = [
   "clip-join-test.mjs",
   "paste-songs-test.mjs",
   "repeat-test.mjs",
+  "track-height-test.mjs",
   "vocal-test.mjs",
   "harmony-test.mjs",
   "keep-work-test.mjs",

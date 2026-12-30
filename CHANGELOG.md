@@ -14,6 +14,9 @@
 - **Japanese instruments**: koto, shamisen, biwa, shakuhachi, shinobue and taiko drums, in the browser and in
   Change Sound. The flutes play joined notes in one breath, and their Breath knob goes from none at all to very
   airy. The strings have Buzz and Ring.
+- **Stronger track colours and three track heights**: clips are filled with their track's colour, and the track list is
+  tinted with it. Small, Medium and Large tracks are beside the zoom buttons (or Ctrl+Shift+scroll). Medium is the new
+  usual height, a quarter lower than before; Large is the old one.
 - **Add Harmony… explains itself**: what a harmony is, what "third above" counts, and how each part sounds.
 - Fixed: soloing a track took away its reverb and delay (the buses it sends to). They are heard with it now, with only
   its sound in them. Soloing a bus plays what the tracks send it.

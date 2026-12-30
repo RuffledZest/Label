@@ -30,6 +30,14 @@ Every track's clips (take folders too), automation, tempo and time-signature cha
 in the section go along. What follows moves to make room or close the gap, and **Ctrl+Z** undoes
 it in one step.
 
+## Fit more tracks on the screen
+
+The button left of the zoom buttons sets how tall the tracks are, and so does **Ctrl+Shift+scroll** over them.
+
+- **Small** is one line for each track: its name, record, mute and solo. Volume is in the mixer (**X**).
+- **Medium** is the usual size.
+- **Large** gives the notes and waveforms the most room.
+
 ## Look ahead while it plays
 
 The timeline moves along with the playhead. Scroll or zoom to another part of the song while it plays and
