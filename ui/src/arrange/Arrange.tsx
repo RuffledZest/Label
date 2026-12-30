@@ -1,4 +1,3 @@
-import { setTrackSize, stepTrackSize, useTrackSize } from "./trackHeight";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { send, sendDroppedFiles } from "../bridge/client";
@@ -25,6 +24,7 @@ import {
   trackIndexAt,
   trackRows,
 } from "./layout";
+import { setTrackSize, stepTrackSize, useTrackSize } from "./trackHeight";
 import { AutomationHeader, AutomationLane, masterOwner } from "../automation/AutomationLane";
 import { EmptySong } from "./EmptySong";
 import { BROWSER_DRAG, draggedItem, type BrowserItem } from "../browser/items";
