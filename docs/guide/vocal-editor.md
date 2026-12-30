@@ -154,3 +154,19 @@ them later. For a DiffSinger voice, its vocoder's files are shown too, and a voc
 says non-commercial is pointed out.
 **File → Song Credits…** lists every voice the song sings with, from the voices' own credits
 files, to copy or save next to a release.
+
+## Where DiffSinger singing is kept
+
+What a DiffSinger voice has sung is kept on this computer, so a song opens with its vocals already sung
+and doesn't sing them all again. Each phrase is used again only while its notes, lyrics, curves, voice and
+vocoder files and Label's version are the same; change any of them and that phrase is sung again. A new
+version of Label sings everything once more. UTAU voices, and the Label Vocal plugin, sing again each time.
+
+- **Where**: `%LOCALAPPDATA%\Label\Sung` on Windows, `~/.config/Label/Sung` on Linux. The files hold the
+  lyrics and the singing and are never uploaded (see [PRIVACY.md](../../PRIVACY.md)).
+- **How much**: at most 1 GB, shared by all songs; the phrases not used for longest go first. Nothing is kept
+  on a disk with less than 2 GB free.
+- **Turning it off**: **Settings → Editing → DiffSinger voices** shows how much room they take. Untick **Keep
+  what they sang on this computer** to delete them and keep no more. It is on at first.
+- Everything in the folder can be sung again, so you can also delete the folder yourself while Label is
+  closed. A damaged file is sung again too.
