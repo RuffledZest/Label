@@ -20,6 +20,11 @@ To speed up or slow down gradually, right-click the flag the change starts from 
 the Next Tempo**. A wedge joins the two flags and the tempo box follows it as the song plays. Choose it
 again to go back to a sudden change. MIDI and DAWproject exports carry the glide too.
 
+The range on the ruler (see [Arranging](arranging.md#the-range)) and an end you placed with **End the
+Song Here** stay on their bars when you change the tempo, by any of these ways or by tapping: a range
+over bars 9 to 17 still covers bars 9 to 17 at the new tempo, so it gets longer or shorter in seconds.
+They move in the same undo step as the tempo.
+
 ## Make a clip follow the song's tempo
 
 1. Open the clip's menu and choose **Follow Tempo**.
