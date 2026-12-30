@@ -4,6 +4,7 @@
 // goes away. No window: a console program Label starts hidden.
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
+#include "app/FullSpeed.h"
 #include "vocal/diffsinger/Voice.h"
 #include "crash/CrashNote.h"
 #include "voicehost/Onnx.h"
@@ -352,6 +353,8 @@ private:
 
 int main (int argc, char* argv[])
 {
+    label::fullspeed::ask();
+
     // ONNX Runtime's telemetry off before anything could load it (Label sets it too; see Onnx.h).
     label::voicehost::onnx::disableTelemetryBeforeLoading();
 

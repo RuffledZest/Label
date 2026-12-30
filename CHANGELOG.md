@@ -25,6 +25,7 @@
 - Fixed: a drum or sampler plugin set to send a sound to its second output or later was silent there. All its outputs
   play on its track now.
 - Fixed: a mono effect with a sidechain input took the track's right side as its sidechain.
+- Fixed: Windows could slow Label and its plugin helpers down as background work, even while a song played.
 - Fixed: Label's synth sounded a little different each time a song was played or exported. The same notes now come out the same
   every time, and layered sounds no longer get louder or softer from note to note.
 - **Look ahead while the song plays**: scroll away and the timeline stays there. The Follow button, or F,

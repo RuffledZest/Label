@@ -1,5 +1,6 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include "app/FullSpeed.h"
 #include "app/MainComponent.h"
 #include "app/NativeWindow.h"
 #include "app/SingleInstance.h"
@@ -73,6 +74,8 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+        fullspeed::ask();
+
        #if JUCE_LINUX
         // Started from an AppImage the process is called "AppRun"; name it so ps, pkill and
         // system monitors find it.
