@@ -123,15 +123,24 @@ TEST_CASE ("JSON text: how values are written")
 TEST_CASE ("JSON text of a big song is quicker than JUCE's")
 {
     const auto song = songLike (400); // ~2 MB, like a 200-track song's state
-    auto timed = [] (auto&& f)
+
+    // The best of a few turns each: on a busy machine (CI's Macs) a single one can be held up.
+    double juceMs = 1.0e9, ourMs = 1.0e9;
+    int juceLength = 0, ourLength = 0;
+    const auto timed = [] (double& best, int& length, auto&& f)
     {
         const auto started = juce::Time::getMillisecondCounterHiRes();
         const auto text = f();
-        return std::pair { juce::Time::getMillisecondCounterHiRes() - started, text.length() };
+        best = std::min (best, juce::Time::getMillisecondCounterHiRes() - started);
+        length = text.length();
     };
 
-    const auto [juceMs, juceLength] = timed ([&] { return juce::JSON::toString (song, true); });
-    const auto [ourMs, ourLength] = timed ([&] { return label::json::toText (song); });
+    for (int turn = 0; turn < 5; ++turn)
+    {
+        timed (juceMs, juceLength, [&] { return juce::JSON::toString (song, true); });
+        timed (ourMs, ourLength, [&] { return label::json::toText (song); });
+    }
+
     MESSAGE ("JUCE " << juceMs << " ms, ours " << ourMs << " ms (" << ourLength << " characters, JUCE's " << juceLength << ")");
     REQUIRE (ourLength > 1'000'000);
     CHECK (ourMs < juceMs);
