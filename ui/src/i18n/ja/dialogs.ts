@@ -181,6 +181,8 @@ export const dialogs: Readonly<Record<string, string>> = {
   "Latency": "レイテンシー",
   "No instruments or effects are on.": "オンの音源やエフェクトはありません。",
   "Select its track": "このトラックを選択",
+  "Playing their kept sound to save time: {names}. Edit or play one and it plays live again.":
+    "負荷を減らすため、残した音で再生中：{names}。編集や演奏をすると元の再生に戻ります。",
   "Freezing a track, or a larger buffer, gives the rest more room.": "トラックをフリーズするか、バッファを大きくすると余裕ができます。",
   "Audio Settings…": "オーディオ設定…",
   "Audio load": "オーディオ負荷",

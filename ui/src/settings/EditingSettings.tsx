@@ -99,7 +99,7 @@ export function EditingSettings({ onError }: { onError: (message: string) => voi
       </label>
       <p className="settings-note">
         {settings.keepTracks
-          ? t("If a plugin is missing when a song opens, its track plays as it did. Made after a save, while Label is idle; up to 1 GB in the song's folder.")
+          ? t("If a plugin is missing when a song opens, its track plays as it did. Tracks with heavy plugins also play their kept sound until you edit them. Made after a save, while Label is idle; up to 1 GB in the song's folder.")
           : t("If a plugin is missing when a song opens, its track plays without it.")}
       </p>
     </>

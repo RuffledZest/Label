@@ -694,7 +694,13 @@ te::Plugin* Session::findPlugin (const juce::var& id) const
     return plugin != nullptr && plugin->state.getParent().isValid() ? plugin.get() : nullptr;
 }
 
-te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::var& c) const
+bool Session::isLocked (te::AudioTrack& track)
+{
+    wake (track); // it only rested: what comes next is heard live
+    return freeze::isFrozen (track) || (freezing.has_value() && track.itemID == *freezing);
+}
+
+te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::var& c)
 {
     // Commands that change a track's clips, notes, voice, input stage or effects. Not listed:
     // its fader, pan, sends, mute, solo, name, colour and lanes (unless the lane's parameter is
@@ -714,7 +720,7 @@ te::AudioTrack* Session::frozenTargetOf (const juce::String& type, const juce::v
 
     const auto frozen = [this] (te::AudioTrack* t)
     {
-        return t != nullptr && (freeze::isFrozen (*t) || (freezing.has_value() && t->itemID == *freezing)) ? t : nullptr;
+        return t != nullptr && isLocked (*t) ? t : nullptr;
     };
     // A clip's track, or a take folder's (comps are moved, trimmed and deleted by their folder's id).
     const auto trackOfClip = [this] (const juce::var& id) -> te::AudioTrack*
@@ -1506,6 +1512,7 @@ void Session::setParameter (te::AutomatableParameter& param, float value, const 
 {
     const auto range = param.getValueRange();
     value = juce::jlimit (range.getStart(), range.getEnd(), value);
+    wakeFor (param);
 
     // Playing, on a track that writes automation: the move goes into the curve (Tracktion
     // records it; undo takes back the written stretch), not into an undoable value change.
@@ -1588,7 +1595,7 @@ void Session::moveByMidi (te::AutomatableParameter& param, float value)
 
     // A frozen track's effects are in the file it plays.
     if (auto* plugin = param.getPlugin(); track != nullptr && plugin != nullptr)
-        if ((freeze::isFrozen (*track) || (freezing.has_value() && track->itemID == *freezing)) && freeze::pluginsCovered (*track).contains (plugin))
+        if (freeze::pluginsCovered (*track).contains (plugin) && isLocked (*track))
             return;
 
     auto move = std::find_if (midiMoves.begin(), midiMoves.end(), [&] (const MidiMove& m) { return m.param.get() == &param; });
@@ -1910,7 +1917,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         juce::StringArray frozenNames;
         for (auto* t : te::getAudioTracks (edit))
-            if (freeze::isFrozen (*t) || (freezing.has_value() && t->itemID == *freezing))
+            if (isLocked (*t))
                 frozenNames.add (t->getName());
 
         if (! frozenNames.isEmpty())
@@ -2467,7 +2474,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             {
                 settings.setValue ("keepTrackSounds", (bool) c["keepTracks"]);
                 if (! (bool) c["keepTracks"])
+                {
                     stopKeepingSounds();
+                    wakeAll();
+                }
+            }
+
+            // How much of a block's time a track's plugins take before it may rest, in percent.
+            if (c.hasProperty ("restAbove"))
+            {
+                settings.setValue ("restTracksAbove", juce::jlimit (0.0, 100.0, number (c["restAbove"], defaultRestAbove)));
+                heavyTracks.clear();
             }
 
             settings.saveIfNeeded();
@@ -2479,6 +2496,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "autoCrossfade", behaviour.autoCrossfade }, { "edgeFades", behaviour.edgeFades },
                             { "normalizeDb", normalizeTargetDb() }, { "offerTempo", offerDetectedTempo() },
                             { "keepTracks", daw.getSettings().getBoolValue ("keepTrackSounds", true) },
+                            { "restAbove", daw.getSettings().getDoubleValue ("restTracksAbove", defaultRestAbove) },
                             { "keepSung", sungPhrases != nullptr }, { "sungBytes", sungPhrases != nullptr ? sungPhrases->size() : (juce::int64) 0 } }));
     }
 
@@ -2820,7 +2838,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         juce::Array<juce::var> levels;
 
-        if (auto* shows = dynamic_cast<ShowsSpectrum*> (findPlugin (c["id"])))
+        auto* seen = findPlugin (c["id"]);
+        if (auto* owner = seen != nullptr ? dynamic_cast<te::AudioTrack*> (seen->getOwnerTrack()) : nullptr)
+            wake (*owner); // it is being watched, and at rest there is nothing to see
+
+        if (auto* shows = dynamic_cast<ShowsSpectrum*> (seen))
             if (const auto bands = shows->spectrum.take (edit.engine.getDeviceManager().getSampleRate()))
                 for (const auto db : *bands)
                     levels.add (std::round (db * 10.0f) / 10.0f);
@@ -2888,7 +2910,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         for (auto* p : te::getAllPlugins (edit, false))
         {
             // Not Label's own workings: faders, meters, sends, a folder's level, a vocal track's voice.
-            if (! p->isEnabled() || ! p->shouldMeasureCpuUsage() || p->isFrozen()
+            if (! p->isEnabled() || ! p->shouldMeasureCpuUsage() || p->isFrozen() || freeze::isFrozen (*p)
                 || dynamic_cast<te::AuxSendPlugin*> (p) != nullptr || dynamic_cast<te::AuxReturnPlugin*> (p) != nullptr
                 || dynamic_cast<te::VCAPlugin*> (p) != nullptr)
                 continue;
@@ -2911,7 +2933,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                                 { "load", load },
                                 { "latencyMs", p->getLatencySeconds() * 1000.0 } }));
         }
-        return reply (ok ({ { "plugins", list } }));
+        juce::Array<juce::var> resting;
+        for (auto* t : te::getAudioTracks (edit))
+            if (keptsound::isResting (*t))
+                resting.add (object ({ { "trackId", idOf (*t) }, { "track", t->getName() } }));
+        return reply (ok ({ { "plugins", list }, { "resting", resting } }));
     }
 
     if (type == "transport.toggle")
@@ -4555,6 +4581,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         // The render runs in the background; freezing is one undo step, and so is unfreezing.
         if (type == "track.freeze")
         {
+            wake (*track);
             if (const auto problem = freeze::problemWith (*track); problem.isNotEmpty())
                 return reply (fail (problem));
 
@@ -4723,7 +4750,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         // A group's lower clips land on the tracks below the target: none may be frozen.
         for (const auto& item : clipboard)
-            if (auto* track = trackFor (item); track != nullptr && freeze::isFrozen (*track))
+            if (auto* track = trackFor (item); track != nullptr && isLocked (*track))
                 return reply (fail (freeze::lockedMessage (*track)));
 
         // Where each goes: the group keeps its beats.
@@ -5874,8 +5901,8 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     }
 
     // Undo and redo can bring back paths from before a Save As.
-    if (type == "edit.undo")   { undo().undo(); project->followSaveAs(); return reply (ok()); }
-    if (type == "edit.redo")   { undo().redo(); project->followSaveAs(); return reply (ok()); }
+    if (type == "edit.undo")   { wakeWhereControlsMove ([this] { undo().undo(); }); project->followSaveAs(); return reply (ok()); }
+    if (type == "edit.redo")   { wakeWhereControlsMove ([this] { undo().redo(); }); project->followSaveAs(); return reply (ok()); }
 
     if (type == "edit.jump")
     {
@@ -5887,9 +5914,12 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (steps != 0 && endsAgentTurn())
             endAiTurn();
 
-        for (int i = 0; i < std::abs (steps); ++i)
-            if (! (steps < 0 ? undo().undo() : undo().redo()))
-                break;
+        wakeWhereControlsMove ([this, steps]
+        {
+            for (int i = 0; i < std::abs (steps); ++i)
+                if (! (steps < 0 ? undo().undo() : undo().redo()))
+                    break;
+        });
 
         project->followSaveAs();
         return reply (ok());
@@ -6349,6 +6379,7 @@ void Session::waitToExport()
 void Session::startExport (const Exporter::Settings& settings, const juce::File& target, Reply reply)
 {
     emit ("export.progress", object ({ { "progress", 0.0 } }));
+    wakeAll(); // what is exported comes from the plugins themselves
     syncClipEdits(); // a fade set just now plays in the export
 
     // Compare is for listening: what's rendered has the pitch edits. It ends here (the clips
@@ -6659,7 +6690,7 @@ void Session::chooseAndImport (te::AudioTrack* track, tracktion::TimePosition st
 void Session::importFiles (const juce::Array<juce::File>& filesIn, te::AudioTrack* track, tracktion::TimePosition start, Reply reply)
 {
     // Not onto a frozen track (daw/Freeze): its clips are locked.
-    if (track != nullptr && freeze::isFrozen (*track))
+    if (track != nullptr && isLocked (*track))
         return reply (fail (freeze::lockedMessage (*track)));
 
     // A song from another DAW (its audio takes a while to unpack), then the rest.
@@ -8336,7 +8367,10 @@ juce::var Session::describeTrack (te::Track& listed)
         description.getDynamicObject()->setProperty ("outputId", idOf (*bus));
 
     // Frozen (daw/Freeze): its sound is locked; "freezing" while its freeze renders.
-    if (freeze::isFrozen (*track))
+    // One that only rests can be worked on as ever: it then plays live.
+    if (keptsound::isResting (*track))
+        description.getDynamicObject()->setProperty ("resting", true);
+    else if (freeze::isFrozen (*track))
         description.getDynamicObject()->setProperty ("frozen", true);
     else if (freezing.has_value() && *freezing == track->itemID)
         description.getDynamicObject()->setProperty ("freezing", true);
@@ -8541,6 +8575,7 @@ void Session::valueTreeChildOrderChanged (juce::ValueTree& parent, int, int newI
     if (project != nullptr && parent.getChild (newIndex).hasType (te::IDs::PLUGIN))
         project->getEdit().restartPlayback();
 
+    noteChangeAtRest (parent, parent.getChild (newIndex));
     noteTouched (parent);
     valueTreeChanged();
 }
@@ -8552,6 +8587,14 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
     {
         pitchEditsChanged = true;
         ++*pitchGeneration; // renders for edits from before this stop (any still wanted start again)
+    }
+
+    // A track put to rest or woken: the same song, but its header shows it.
+    if (changingRest)
+    {
+        noteTouched (tree, property);
+        juce::AsyncUpdater::triggerAsyncUpdate();
+        return;
     }
 
     // The transport updates its state constantly while playing; that isn't a song change.
@@ -8578,8 +8621,52 @@ void Session::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ident
     if (property == te::IDs::lastSignificantChange && tree.hasType (te::IDs::EDIT))
         return;
 
+    // (What a plugin says its settings are is only read from it to be saved.)
+    if (property != te::IDs::state)
+        noteChangeAtRest (tree);
     noteTouched (tree, property);
     valueTreeChanged();
+}
+
+void Session::noteChangeAtRest (const juce::ValueTree& where, const juce::ValueTree& child)
+{
+    if (project == nullptr || changingRest)
+        return;
+
+    // What comes after a track's kept sound: its fader, pan, sends, meter and where it plays into.
+    const auto isAfter = [] (const juce::ValueTree& t)
+    {
+        if (t.hasType (te::IDs::OUTPUTDEVICES))
+            return true;
+        const auto type = t.hasType (te::IDs::PLUGIN) ? t[te::IDs::type].toString() : juce::String();
+        return type == te::VolumeAndPanPlugin::xmlTypeName || type == te::AuxSendPlugin::xmlTypeName
+            || type == te::AuxReturnPlugin::xmlTypeName || type == te::LevelMeterPlugin::xmlTypeName;
+    };
+
+    if (child.isValid() && (isAfter (child) || child.hasType (te::IDs::TRACK) || child.hasType (te::IDs::FOLDERTRACK)))
+        return;
+
+    for (auto t = where; t.isValid(); t = t.getParent())
+    {
+        if (isAfter (t))
+            return;
+
+        if (t.hasType (te::IDs::TEMPOSEQUENCE))
+        {
+            for (auto* track : te::getAudioTracks (project->getEdit()))
+                if (keptsound::isResting (*track))
+                    toWake.insert (idOf (*track));
+            return;
+        }
+
+        if (t.hasType (te::IDs::TRACK))
+        {
+            // Of the track itself (its name, colour, mute, solo), nothing changes its sound before the fader.
+            if ((t != where || child.isValid()) && t.hasProperty (freeze::restingMark))
+                toWake.insert (te::EditItemID::fromID (t).toString());
+            return;
+        }
+    }
 }
 
 void Session::noteTouched (const juce::ValueTree& where, const juce::Identifier& property, const juce::ValueTree& child)
@@ -8732,6 +8819,11 @@ void Session::checkRefresh (const juce::var& state, const std::map<juce::String,
 
 void Session::handleAsyncUpdate()
 {
+    if (project != nullptr)
+        for (const auto& id : std::exchange (toWake, {}))
+            if (auto* track = findTrack (id))
+                wake (*track);
+
     if (std::exchange (pitchEditsChanged, false) && project != nullptr)
         syncPitchEdits();
 
@@ -8922,7 +9014,9 @@ void Session::timerCallback()
     if (project != nullptr)
         vocalEngine->setPlayhead (project->getEdit().getTransport().getPosition().inSeconds());
 
+    noteTrackLoads();
     keepTrackSounds();
+    restHeavyTracks();
 
     if (++fileCheckTicks % 4 == 0)
     {
@@ -9761,6 +9855,9 @@ void Session::syncMidiInput (bool evenWhileRecording)
             continue;
 
         // A frozen track's instrument doesn't play, and it can't record (daw/Freeze).
+        const auto asked = midiArmed.contains (track->itemID) || (follows && track->itemID == midiCurrent);
+        if (asked)
+            wake (*track); // to be played
         const auto wanted = ! freeze::isFrozen (*track) && (midiArmed.contains (track->itemID) || (follows && track->itemID == midiCurrent));
         if (wanted != midiinput::isArmed (*track))
             (void) midiinput::setArmed (*track, wanted);
@@ -10039,8 +10136,170 @@ void Session::keepTrackSounds()
 
     keptAtSave = project->getSavedCount();
     const auto song = juce::JSON::parse (project->getBundle().getChildFile ("project.json"));
-    if (song.isObject())
-        keeper.start (project->getBundle(), song, daw.getEngine().getDeviceManager().getSampleRate());
+    if (! song.isObject())
+        return;
+
+    // A sound no track of the saved song has any more is about to go: whoever rests on it plays live first.
+    std::set<juce::String> upToDate;
+    if (const auto* saved = song["tracks"].getArray())
+        for (const auto& t : *saved)
+            if (const auto kept = keptsound::find (project->getBundle(), song, t); kept.has_value() && kept->current)
+                upToDate.insert (kept->file.getFullPathName());
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+        if (keptsound::isResting (*track) && upToDate.count (freeze::fileOf (*track).getFullPathName()) == 0)
+            wake (*track);
+
+    // The saved song's tracks are in the open one's order, unless it was changed since the save.
+    std::set<int> heavy;
+    const auto tracks = folders::tracksInOrder (project->getEdit());
+    if (knownDirty == false)
+        for (int i = 0; i < tracks.size(); ++i)
+            if (heavyTracks.count (idOf (*tracks[i])) > 0)
+                heavy.insert (i);
+
+    keeper.start (project->getBundle(), song, daw.getEngine().getDeviceManager().getSampleRate(), heavy);
+}
+
+void Session::noteTrackLoads()
+{
+    if (project == nullptr)
+        return;
+
+    if (std::exchange (loadsOfSong, songSerial) != songSerial)
+    {
+        trackLoads.clear();
+        heavyTracks.clear();
+        toWake.clear();
+    }
+
+    const auto& transport = project->getEdit().getTransport();
+    if (! transport.isPlaying() || isExporting() || bouncing)
+        return;
+
+    lastPlayedTime = juce::Time::getMillisecondCounter();
+    const auto limit = (float) (daw.getSettings().getDoubleValue ("restTracksAbove", defaultRestAbove) / 100.0);
+
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+    {
+        if (freeze::isFrozen (*track))
+            continue;
+
+        float load = 0;
+        for (auto* plugin : freeze::pluginsCovered (*track))
+            if (plugin->isEnabled() && plugin->shouldMeasureCpuUsage())
+            {
+                load += (float) plugin->getCpuUsage();
+                if (auto* isolated = automation::isolatedOf (*plugin))
+                    load += isolated->load(); // Tracktion sees only the hand-over to its helper
+            }
+
+        // Over a few seconds: one slow moment (a sample loading) isn't a heavy track.
+        const auto id = idOf (*track);
+        auto& known = trackLoads[id];
+        known += 0.2f * (load - known);
+        if (known > limit && heavyTracks.insert (id).second)
+            keptAtSave = -1; // its kept sound is still to be compared with a second render
+    }
+}
+
+void Session::restHeavyTracks()
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    if (project == nullptr || heavyTracks.empty() || project->isUntitled() || keeper.isBusy() || isExporting() || bouncing
+        || project->getEdit().getTransport().isPlaying() || project->getEdit().getTransport().isRecording()
+        || now - lastPlayedTime < 3000 || now - lastChangeTime < 1000 // its last echoes ring out
+        || ! daw.getSettings().getBoolValue ("keepTrackSounds", true))
+        return;
+
+    juce::Array<te::Track*> tracks = folders::tracksInOrder (project->getEdit());
+    const auto follows = midiFollowsSelection();
+    const auto mayRest = [&] (te::Track* t) -> te::AudioTrack*
+    {
+        auto* track = dynamic_cast<te::AudioTrack*> (t);
+        if (track == nullptr || heavyTracks.count (idOf (*track)) == 0 || freeze::isFrozen (*track)
+            || automation::modeOf (*track) != te::AutomationMode::read || pluginWindows.anyOpenOn (*track))
+            return nullptr;
+
+        // One that can be played or recorded onto stays live.
+        if (midiinput::takesMidi (*track) ? midiArmed.contains (track->itemID) || (follows && track->itemID == midiCurrent)
+                                          : recording::isArmed (*track))
+            return nullptr;
+
+        for (auto* plugin : track->pluginList)
+            if (auto* isolated = automation::isolatedOf (*plugin); isolated != nullptr && isolated->hasCrashed())
+                return nullptr;
+        return track;
+    };
+
+    if (std::none_of (tracks.begin(), tracks.end(), [&] (auto* t) { return mayRest (t) != nullptr; }))
+        return;
+
+    // The kept sounds are the saved song's: only while the open one is the same.
+    if (songChangesChecked != songChanges || knownDirtySaves != project->getSavedCount())
+        checkDirtyLater();
+    if (knownDirty != false)
+        return;
+
+    if (restSaved != project->getSavedCount() || restSong != songSerial)
+    {
+        restSaved = project->getSavedCount();
+        restSong = songSerial;
+        savedSong = juce::JSON::parse (project->getBundle().getChildFile ("project.json"));
+    }
+
+    const auto* saved = savedSong["tracks"].getArray();
+    if (saved == nullptr || saved->size() != tracks.size())
+        return;
+
+    for (int i = 0; i < tracks.size(); ++i)
+        if (auto* track = mayRest (tracks[i]))
+            if (const auto kept = keptsound::find (project->getBundle(), savedSong, saved->getReference (i)); kept.has_value() && kept->current && kept->steady)
+            {
+                const juce::ScopedValueSetter<bool> changing (changingRest, true);
+                keptsound::rest (*track, *kept);
+            }
+}
+
+void Session::wake (te::AudioTrack& track)
+{
+    if (! keptsound::isResting (track))
+        return;
+
+    const juce::ScopedValueSetter<bool> changing (changingRest, true);
+    keptsound::wake (track);
+    lastPlayedTime = juce::Time::getMillisecondCounter(); // it isn't put back at once
+}
+
+void Session::wakeAll()
+{
+    if (project != nullptr)
+        for (auto* track : te::getAudioTracks (project->getEdit()))
+            wake (*track);
+}
+
+void Session::wakeFor (te::AutomatableParameter& param)
+{
+    auto* plugin = param.getPlugin();
+    auto* track = plugin != nullptr ? dynamic_cast<te::AudioTrack*> (plugin->getOwnerTrack()) : nullptr;
+    if (track != nullptr && keptsound::isResting (*track) && freeze::pluginsCovered (*track).contains (plugin))
+        wake (*track);
+}
+
+void Session::wakeWhereControlsMove (const std::function<void()>& change)
+{
+    struct Control { te::AutomatableParameter::Ptr param; float value; };
+    std::vector<Control> before;
+    for (auto* track : te::getAudioTracks (project->getEdit()))
+        if (keptsound::isResting (*track))
+            for (auto* plugin : freeze::pluginsCovered (*track))
+                for (auto* param : plugin->getAutomatableParameters())
+                    before.push_back ({ param, param->getCurrentExplicitValue() });
+
+    change();
+
+    for (const auto& c : before)
+        if (! juce::exactlyEqual (c.param->getCurrentExplicitValue(), c.value))
+            wakeFor (*c.param);
 }
 
 void Session::stopTransport()

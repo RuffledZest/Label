@@ -15,12 +15,15 @@ type Props = { left: number; onTrack: (id: string) => void; onSettings: () => vo
 export function LoadPanel({ left, onTrack, onSettings, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [plugins, setPlugins] = useState<PluginLoad[] | null>(null);
+  const [resting, setResting] = useState<string[]>([]);
 
   useEffect(() => {
     let live = true;
     const ask = async () => {
       const reply = await send({ type: "audio.plugins" });
-      if (live && reply.ok) setPlugins((before) => rankLoads(before ?? [], reply.plugins));
+      if (!live || !reply.ok) return;
+      setPlugins((before) => rankLoads(before ?? [], reply.plugins));
+      setResting(reply.resting.map((r) => r.track));
     };
     void ask();
     const timer = setInterval(() => void ask(), 1000);
@@ -82,6 +85,9 @@ export function LoadPanel({ left, onTrack, onSettings, onClose }: Props) {
           </li>
         ))}
       </ul>
+      {resting.length > 0 && (
+        <p className="load-panel-note load-panel-resting">{t("Playing their kept sound to save time: {names}. Edit or play one and it plays live again.", { names: resting.join(", ") })}</p>
+      )}
       <p className="load-panel-note">{t("Freezing a track, or a larger buffer, gives the rest more room.")}</p>
       <div className="load-panel-foot">
         <button type="button" className="text-button" onClick={onSettings}>

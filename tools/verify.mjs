@@ -121,7 +121,7 @@ const map = [
   [/engine\/daw\/DrumFiles|engine\/dsp\/(Sample|Handover)|ui\/src\/(sampler|mixer\/(EffectControls|skew))/, ["sampler-test", "pads-test"]],
   [/engine\/daw\/(PluginLibrary|PluginWindows)|engine\/(isolation|clap)|ui\/src\/settings\/(PluginsDialog|pluginName)/, ["vst3-test", "plugin-editor-test"]],
   [/engine\/plugin|ui\/src\/plugin/, ["plugin-editor-test"]],
-  [/engine\/daw\/(KeptSound|Freeze)/, ["kept-sound-test"]],
+  [/engine\/daw\/(KeptSound|Freeze)/, ["kept-sound-test", "resting-test"]],
   [/engine\/dsp\/Causes|ui\/src\/mixer\/(causes|CausesDialog)/, ["causes-test"]],
   [/engine\/daw\/(Exporter|MidiExport|Bounce|Freeze)|ui\/src\/settings\/(ExportDialog|loudness)/, ["export-test", "export-vocals-test"]],
   [/engine\/daw\/(MidiInput|MidiCapture)|ui\/src\/transport\/(MusicalTyping|MidiActivity|typingKeys)|ui\/src\/settings\/MidiSettings/,

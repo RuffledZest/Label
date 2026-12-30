@@ -83,6 +83,7 @@ void unfreeze (te::AudioTrack& track, juce::UndoManager* um)
     track.state.removeProperty (startId, um);
     track.state.removeProperty (fileId, um);
     track.state.removeProperty (standInMark, um);
+    track.state.removeProperty (restingMark, um);
 }
 
 juce::String lockedMessage (const te::AudioTrack& track)
@@ -125,6 +126,7 @@ void stripFrom (juce::ValueTree state)
     state.removeProperty (fileId, nullptr);
     state.removeProperty (startId, nullptr);
     state.removeProperty (standInMark, nullptr);
+    state.removeProperty (restingMark, nullptr);
 
     for (auto child : state)
         if (child.hasType (te::IDs::PLUGIN))

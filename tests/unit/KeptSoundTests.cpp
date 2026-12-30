@@ -263,3 +263,85 @@ TEST_CASE ("kept sound: goes with the song in Save As, and which tracks get one"
     index.replaceWithText (index.loadFileAsString().replace (s.files()[0].getFileName(), "../project.json"));
     CHECK_FALSE (keptsound::find (s.song->getBundle(), s.saved(), s.saved()["tracks"][0]).has_value());
 }
+
+TEST_CASE ("kept sound: two renders are the same if they are as loud throughout")
+{
+    TempFolder temp;
+    const auto write = [&] (const char* name, double seconds, auto sample)
+    {
+        const auto file = temp.dir.getChildFile (name);
+        juce::AudioBuffer<float> audio (2, (int) (seconds * 48000.0));
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                audio.setSample (ch, i, (float) sample (i / 48000.0));
+        juce::WavAudioFormat wav;
+        auto stream = file.createOutputStream();
+        REQUIRE (stream != nullptr);
+        std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (stream.release(), 48000.0, 2, 32, {}, 0));
+        REQUIRE (writer != nullptr);
+        REQUIRE (writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()));
+        writer.reset();
+        return file;
+    };
+    const auto tone = [] (double level, double phase) { return [=] (double t) { return level * std::sin (t * 2764.6 + phase); }; };
+
+    const std::atomic<bool> go { false }, cancelled { true };
+    const auto a = write ("a.wav", 10.0, tone (0.3, 0.0));
+    CHECK (keptsound::soundTheSame (a, write ("phase.wav", 10.0, tone (0.3, 1.9)), go)); // waves may start anywhere
+    CHECK_FALSE (keptsound::soundTheSame (a, write ("louder.wav", 10.0, tone (0.36, 0.0)), go));
+    CHECK_FALSE (keptsound::soundTheSame (a, write ("shorter.wav", 9.0, tone (0.3, 0.0)), go));
+    // As loud on the whole, but not at the same moments.
+    CHECK_FALSE (keptsound::soundTheSame (write ("first.wav", 12.0, [] (double t) { return t < 6.0 ? 0.3 * std::sin (t * 2764.6) : 0.0; }),
+                                          write ("then.wav", 12.0, [] (double t) { return t < 6.0 ? 0.0 : 0.3 * std::sin (t * 2764.6); }), go));
+    CHECK_FALSE (keptsound::soundTheSame (a, a, cancelled));
+    CHECK_FALSE (keptsound::soundTheSame (a, temp.dir.getChildFile ("none.wav"), go));
+}
+
+TEST_CASE ("kept sound: a heavy track rests on it and wakes, saved as the live track throughout")
+{
+    SynthSong s;
+    const auto live = mixOf (s.song->getEdit(), s.temp.dir.getChildFile ("live.wav"));
+    const auto kept = [&] { return keptsound::find (s.song->getBundle(), s.saved(), s.saved()["tracks"][0]); };
+
+    s.keep (s.saved());
+    REQUIRE (kept().has_value());
+    CHECK_FALSE (kept()->steady); // nobody has compared it
+
+    s.keeper.start (s.song->getBundle(), s.saved(), 48000.0, { 0 });
+    REQUIRE (waitFor ([&] { return ! s.keeper.isBusy(); }, 60000));
+    REQUIRE (kept().has_value());
+    CHECK (kept()->steady);
+    CHECK (s.files().size() == 1); // the second render is gone
+
+    // Known now: nothing more to render.
+    s.keeper.start (s.song->getBundle(), s.saved(), 48000.0, { 0 });
+    CHECK_FALSE (s.keeper.isBusy());
+
+    auto* track = te::getAudioTracks (s.song->getEdit())[0];
+    const auto before = juce::JSON::toString (s.song->toJson());
+    const auto steps = s.song->getEdit().getUndoManager().getUndoDescriptions().size();
+    keptsound::rest (*track, *kept());
+    CHECK (s.song->getEdit().getUndoManager().getUndoDescriptions().size() == steps);
+    CHECK (keptsound::isResting (*track));
+    CHECK (juce::JSON::toString (s.song->toJson()) == before);
+    CHECK_FALSE (s.song->hasUnsavedChanges());
+
+    const auto rested = mixOf (s.song->getEdit(), s.temp.dir.getChildFile ("rested.wav"));
+    REQUIRE (rested.getNumSamples() == live.getNumSamples());
+    float largest = 0;
+    for (int i = 0; i < live.getNumSamples(); ++i)
+        largest = std::max (largest, std::abs (live.getSample (0, i) - rested.getSample (0, i)));
+    CHECK (largest < 0.0004f);
+
+    keptsound::wake (*track);
+    CHECK_FALSE (keptsound::isResting (*track));
+    CHECK_FALSE (freeze::isFrozen (*track));
+    for (auto* plugin : track->pluginList)
+        CHECK_FALSE (freeze::isFrozen (*plugin));
+    CHECK (juce::JSON::toString (s.song->toJson()) == before);
+
+    // One the user froze isn't woken by it.
+    freeze::freeze (*track, kept()->file, kept()->start, nullptr);
+    keptsound::wake (*track);
+    CHECK (freeze::isFrozen (*track));
+}
