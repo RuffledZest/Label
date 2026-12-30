@@ -55,6 +55,19 @@ public:
         juce::JUCEApplication::getInstance()->systemRequestedQuit();
     }
 
+    /** Switched to with Alt+Tab or the taskbar: Windows gives the keyboard to this window, not to the page
+        in it, so Space and every other key did nothing until a click in the page. */
+    void focusGained (FocusChangeType) override
+    {
+        // Once Windows is done bringing the window forward: a change of focus on the way can be lost.
+        juce::MessageManager::callAsync ([window = SafePointer<MainWindow> (this)]
+        {
+            if (window != nullptr && window->hasKeyboardFocus (false))
+                if (auto* content = dynamic_cast<MainComponent*> (window->getContentComponent()))
+                    content->focusPage();
+        });
+    }
+
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainWindow)
 };

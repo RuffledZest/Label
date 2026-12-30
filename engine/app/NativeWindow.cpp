@@ -49,7 +49,14 @@ void setTitleBarColours (juce::Component& window, juce::Colour background, juce:
     const auto captionText = toColorRef (text);
     DwmSetWindowAttribute (hwnd, textColour, &captionText, sizeof (captionText));
 }
+
+bool isInFront (juce::Component& window)
+{
+    auto* peer = window.getPeer();
+    return peer != nullptr && GetForegroundWindow() == (HWND) peer->getNativeHandle();
+}
 #else
+bool isInFront (juce::Component&) { return true; }
 void setWebViewStartupBackground (juce::Colour) {}
 void setTitleBarColours (juce::Component&, juce::Colour, juce::Colour) {}
 #endif

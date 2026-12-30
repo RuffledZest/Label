@@ -2,6 +2,8 @@
 
 ## Next release (not yet released)
 
+- Fixed: after switching back to Label from another program (Alt+Tab, the taskbar), Space and the other
+  shortcuts did nothing until a click in its window. They work at once now, and right after opening it.
 - Fixed: a track panned to one side played twice as strong there (+6 dB). Panning now keeps the loudness
   even (3 dB louder at a side, the centre unchanged). Songs made before this that pan anything keep the
   old way, so they sound as they did.
