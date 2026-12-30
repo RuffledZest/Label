@@ -35,6 +35,8 @@ TEST_CASE ("AI music: note names, middle C is C4")
     CHECK (noteName (60) == "C4");
     CHECK (noteName (69) == "A4");
     CHECK (noteName (61) == "C#4");
+    CHECK (noteName (63) == "D#4"); // as the piano roll says it, not Eb4
+    CHECK (noteName (70) == "A#4");
     CHECK (noteName (59) == "B3");
     CHECK (noteName (21) == "A0");
 }

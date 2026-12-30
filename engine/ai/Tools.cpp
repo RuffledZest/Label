@@ -145,7 +145,7 @@ namespace
                            { "notes", object ({ { "type", "array" }, { "items", noteSchema() }, { "description", "The clip's notes, all of them." } }) } },
                          { "clip_id", "notes" }) },
             { "set_lyrics",
-              "Sings a lyric line on a vocal clip: one syllable per note in time order (Japanese is split into kana, English into words). With create_notes, missing notes are added after the last one.",
+              "Sings a lyric line on a vocal clip: one syllable per note in time order. Japanese is split into kana. An English word goes on its first syllable's note and holds \"+\" on one more note for each further syllable, so \"amazing grace\" needs four notes: count syllables, not words. With create_notes, missing notes are added after the last one.",
               arguments ({ { "clip_id", text (clipId) }, { "text", text ("The lyric line.") }, { "create_notes", flag ("Add notes for syllables beyond the last note.") } },
                          { "clip_id", "text" }) },
             { "list_voices", "Lists the voices the user has added to Label, by name, for set_voice. kind is utau (recordings) or diffsinger (neural).",
@@ -323,6 +323,18 @@ namespace
                         if (c["id"].toString() == id)
                             return c;
         fail ("There is no clip \"" + id + "\". Call get_song for the ids.");
+    }
+
+    /** The track a clip is on (void if there is none). */
+    juce::var trackOfClip (const juce::var& song, const juce::String& id)
+    {
+        if (auto* tracks = song["tracks"].getArray())
+            for (const auto& t : *tracks)
+                if (auto* clips = t["clips"].getArray())
+                    for (const auto& c : *clips)
+                        if (c["id"].toString() == id)
+                            return t;
+        return {};
     }
 
     juce::var findEffect (const juce::var& song, const juce::String& id)
@@ -571,7 +583,8 @@ juce::String guidance()
         "short notes (0.25 beats) do. Accent with velocity. Keep each other part in its register: bass lines E1-G3 "
         "(MIDI 28-55, roots mostly E1-C3, octave jumps included), keys and pads C3-C6, leads C4-C6.\n"
         "- Vocal tracks sing their notes' lyrics: one syllable per note (Japanese in kana or romaji, "
-        "English as words; \"+\" holds the previous sound). Keep sung melodies in a singable range, "
+        "English as words, a word of several syllables on its first note with \"+\" on one note for each "
+        "further syllable; \"+\" also holds the previous sound). Keep sung melodies in a singable range, "
         "roughly C3-C5 for most voices.\n"
         "- You can't open links or hear audio: if the user shares one, say so instead of guessing what's "
         "in it, and ask them to describe it (key, tempo, feel) or play it into a track.\n"
@@ -1456,12 +1469,15 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
             }
         }
 
+        // On a drum track each pitch is a drum: it has no key, chords or range to report.
+        const auto drums = playsDrums (trackOfClip (song, clip["id"].toString()));
         const auto key = music::detectKey (mine);
         return ok ({ { "clip_id", clip["id"] }, { "notes", notes.size() }, { "bars", barsLabel (clipStart, clipBeats, time) },
-                     { "range", music::noteName (low) + "-" + music::noteName (high) },
-                     { "key", key.name() + (key.confidence < 0.2 ? " (unsure)" : "") },
+                     { "drums", drums ? juce::var (true) : juce::var() },
+                     { "range", drums ? juce::var() : juce::var (music::noteName (low) + "-" + music::noteName (high)) },
+                     { "key", drums ? juce::var() : juce::var (key.name() + (key.confidence < 0.2 ? " (unsure)" : "")) },
                      { "song_key", music::detectKey (songNotes (song, true)).name() },
-                     { "chords_by_bar", chords }, { "notes_per_bar", density },
+                     { "chords_by_bar", drums ? juce::var() : juce::var (chords) }, { "notes_per_bar", density },
                      { "grid", grid }, { "average_off_grid_ms", round3 (offMs) },
                      { "velocity", object ({ { "min", vmin }, { "max", vmax }, { "average", round3 (vsum / notes.size()) } }) },
                      { "lyrics", lyrics.isEmpty() ? juce::var() : juce::var (lyrics.joinIntoString (" ")) } });
