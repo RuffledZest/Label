@@ -1,0 +1,15 @@
+diff --git a/modules/tracktion_engine/plugins/tracktion_PluginManager.cpp b/modules/tracktion_engine/plugins/tracktion_PluginManager.cpp
+--- a/modules/tracktion_engine/plugins/tracktion_PluginManager.cpp
++++ b/modules/tracktion_engine/plugins/tracktion_PluginManager.cpp
+@@ -456,7 +456,11 @@ void PluginManager::registerBuiltInType (std::unique_ptr<BuiltInType> t)
+ {
+     for (auto builtIn : builtInTypes)
+         if (builtIn->type == t->type)
++        {
++            // An app's own version of a built-in type takes its place
++            builtInTypes.set (builtInTypes.indexOf (builtIn), t.release());
+             return;
++        }
+ 
+     builtInTypes.add (t.release());
+ }

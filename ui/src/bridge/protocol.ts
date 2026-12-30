@@ -416,6 +416,8 @@ export type Command =
   /** A/B compare: the first switch makes B a copy of A, then each swaps them (one undo step each). */
   | { type: "plugin.compare"; id: Id }
   | { type: "plugin.setParam"; id: Id; param: string; value: number; gesture?: Gesture }
+  /** What the EQ puts out now, by frequency; asked many times a second while its panel shows it. */
+  | { type: "plugin.spectrum"; id: Id }
   /** Several parameters as one undo step: a point of the EQ's curve is a frequency and a gain. */
   | { type: "plugin.setParams"; id: Id; values: { param: string; value: number }[]; gesture?: Gesture }
   /** The sounds of the pads that have none of their own: a kit's id, "" for the standard one. */
@@ -1323,6 +1325,8 @@ export type Replies = {
     helperLateBlocks: number; lateHelpers: { track: string; plugin: string; lateBlocks: number }[];
   };
   "audio.plugins": { plugins: PluginLoad[] };
+  /** dB per band, evenly by octaves from 20 Hz to 20 kHz (a full-scale sine is 0); empty: nothing played. */
+  "plugin.spectrum": { levels: number[] };
   "project.state": { state: ProjectState };
   "project.resend": {};
   "project.recent": { songs: string[] };

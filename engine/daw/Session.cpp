@@ -48,6 +48,7 @@
 #include "daw/DrumFiles.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
+#include "dsp/Spectrum.h"
 #include "dsp/DrumSounds.h"
 #include "daw/Ripple.h"
 #include "daw/Sections.h"
@@ -2703,6 +2704,20 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "transport.play")     { play(); return reply (ok()); }
     if (type == "transport.stop")     { stopTransport(); return reply (ok()); }
     if (type == "loudness.reset")     { daw.getLoudnessMeter().reset(); return reply (ok()); }
+
+    // What an effect puts out now, by frequency (the drawing behind the EQ's curve): polled while its
+    // panel is open and the song plays. Empty when nothing has played since the last time.
+    if (type == "plugin.spectrum")
+    {
+        juce::Array<juce::var> levels;
+
+        if (auto* shows = dynamic_cast<ShowsSpectrum*> (findPlugin (c["id"])))
+            if (const auto bands = shows->spectrum.take (edit.engine.getDeviceManager().getSampleRate()))
+                for (const auto db : *bands)
+                    levels.add (std::round (db * 10.0f) / 10.0f);
+
+        return reply (ok ({ { "levels", levels } }));
+    }
 
     // How hard the audio works, since the last { reset: true } (mixing step 9: the figures of a
     // big session, tools/perf). Plugins in helpers count the blocks they didn't finish in time.

@@ -5,6 +5,7 @@
 #include "daw/Instruments.h"
 #include "daw/Project.h"
 #include "daw/Sends.h"
+#include "dsp/Spectrum.h"
 
 using namespace label;
 using namespace label::test;
@@ -343,4 +344,69 @@ TEST_CASE ("inserts: a lane open for a moved effect shows on the track it goes t
     // A copy has its own parameters: nothing of the original's opens for it.
     REQUIRE (instruments::placeUserPlugin (*s.reverb, *s.other, 0, true) != nullptr);
     CHECK (automation::shownLanes (*s.other).size() == 1);
+}
+
+namespace
+{
+    /** Plays a sine through a plugin in blocks of 480, as playback would. */
+    void playSineThrough (te::Plugin& plugin, double hz, float level, int blocks)
+    {
+        juce::AudioBuffer<float> buffer (2, 480);
+        te::MidiMessageArray midi;
+
+        for (int block = 0; block < blocks; ++block)
+        {
+            for (int i = 0; i < 480; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    buffer.setSample (ch, i, level * (float) std::sin (juce::MathConstants<double>::twoPi * hz * (block * 480 + i) / 48000.0));
+
+            const auto at = tracktion::TimePosition::fromSeconds (block * 0.01);
+            plugin.applyToBuffer ({ &buffer, 0, 480, &midi, 0.0, { at, tracktion::TimeDuration::fromSeconds (0.01) }, true, false, false, false });
+        }
+    }
+}
+
+TEST_CASE ("the EQ is Label's own, saved as Tracktion's, and shows the spectrum of what leaves it")
+{
+    auto song = Project::createUntitled (engine());
+    auto eq = effects::create (song->getEdit(), "eq");
+    REQUIRE (eq != nullptr);
+    CHECK (eq->getPluginType() == te::EqualiserPlugin::xmlTypeName);
+    auto* shows = dynamic_cast<ShowsSpectrum*> (eq.get());
+    REQUIRE (shows != nullptr);
+    eq->baseClassInitialise ({ tracktion::TimePosition(), 48000.0, 480 });
+
+    // Nobody looks: nothing is kept. The first look starts the listening.
+    playSineThrough (*eq, 1000.0, 0.5f, 20);
+    CHECK_FALSE (shows->spectrum.take (48000.0).has_value());
+
+    const auto loudest = [&] (double hz)
+    {
+        playSineThrough (*eq, hz, 0.5f, 40);
+        const auto bands = shows->spectrum.take (48000.0);
+        REQUIRE (bands.has_value());
+        REQUIRE ((int) bands->size() == SpectrumTap::numBands);
+        const auto top = std::max_element (bands->begin(), bands->end());
+        return std::pair<double, float> (SpectrumTap::bandHz ((int) (top - bands->begin())), *top);
+    };
+
+    // A band is a tenth of an octave wide; half of full scale is -6 dB (the bins read up to 1.5 dB less).
+    for (const auto hz : { 60.0, 1000.0, 9000.0 })
+    {
+        CAPTURE (hz);
+        const auto found = loudest (hz);
+        CHECK (std::abs (std::log2 (found.first / hz)) < 0.2);
+        CHECK (found.second > -8.0f);
+        CHECK (found.second < -5.5f);
+    }
+
+    CHECK_FALSE (shows->spectrum.take (48000.0).has_value()); // nothing played since
+
+    // It's what leaves the EQ: 12 dB up at 1 kHz shows.
+    auto& bands = dynamic_cast<te::EqualiserPlugin&> (*eq);
+    bands.setMidFreq1 (1000.0f);
+    bands.setMidGain1 (12.0f);
+    CHECK (loudest (1000.0).second > 3.0f);
+
+    eq->baseClassDeinitialise();
 }

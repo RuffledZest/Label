@@ -98,6 +98,7 @@ set(LABEL_ENGINE_SOURCES
     dsp/Flutes.cpp
     dsp/JapaneseInstruments.cpp
     dsp/Limiter.cpp
+    dsp/Spectrum.cpp
     dsp/Modulation.cpp
     dsp/Loudness.cpp
     dsp/OutputGuard.cpp

@@ -34,6 +34,27 @@ export const eqFreq = (x: number) => EQ.min * (EQ.max / EQ.min) ** (x / EQ.width
 export const eqY = (gain: number) => (EQ.height / 2) * (1 - gain / EQ.db);
 export const eqGain = (y: number) => EQ.db * (1 - (2 * y) / EQ.height);
 
+/** The spectrum behind the EQ's curve, from the bottom (this many dB down) to the top (0). Tilted 3 dB an
+    octave around 1 kHz, so music, whose highs are quieter than they sound, doesn't look like only bass. */
+export const SPECTRUM = { range: 84, tilt: 3 };
+
+/** The outline of the spectrum's bands, closed along the bottom; "" when there are none. */
+export function spectrumPath(levels: number[]): string {
+  if (!levels.length) return "";
+  const points = levels.map((level, i) => {
+    const x = (EQ.width * (i + 0.5)) / levels.length;
+    const db = level + SPECTRUM.tilt * Math.log2(eqFreq(x) / 1000);
+    return `${x.toFixed(1)} ${Math.min(EQ.height, Math.max(0, (EQ.height * -db) / SPECTRUM.range)).toFixed(1)}`;
+  });
+  return `M0 ${EQ.height}L${points.join("L")}L${EQ.width} ${EQ.height}Z`;
+}
+
+/** What shows after `seconds`: up at once, down no faster than `fall` dB a second. No new levels: it falls. */
+export function settle(shown: number[], now: number[], seconds: number, fall = 40): number[] {
+  if (!shown.length) return now;
+  return shown.map((level, i) => Math.max(now[i] ?? -120, level - fall * seconds));
+}
+
 export function eqPath(bands: Band[], sampleRate: number): string {
   const points: string[] = [];
   for (let x = 0; x <= EQ.width; x += 2) {

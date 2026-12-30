@@ -10,6 +10,7 @@ import { DELAY_NOTES, EQ_BANDS, FILTER_KINDS, type KnobSpec, KNOBS, REDUCES } fr
 import { db, hz, plain, ratios, toDb } from "./scales";
 import { Envelope } from "../../synth/EnvelopeShape";
 import { ReductionMeter } from "./ReductionMeter";
+import { Spectrum } from "./Spectrum";
 import "./panels.css";
 
 type Values = { param: string; value: number }[];
@@ -161,6 +162,7 @@ function EqPanel({ plugin, params, onSet }: { plugin: PluginState; params: Param
           <text x="3" y={eqY(12) - 3}>+12</text>
           <text x="3" y={eqY(-12) - 3}>−12</text>
         </g>
+        <Spectrum id={plugin.id} />
         <path className="own-fill" d={`${path}L${EQ.width} ${EQ.height / 2}L0 ${EQ.height / 2}Z`} />
         <path className="own-line" d={path} />
         {bands.map((b, i) => {

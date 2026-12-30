@@ -93,6 +93,26 @@ const point = await box(card("EQ", ' .own-point[data-band="1"] .own-point-dot'))
 await app.call("Input.dispatchMouseEvent", { type: "mouseWheel", x: point.left + point.width / 2, y: point.top + point.height / 2, deltaX: 0, deltaY: -100 });
 check("scrolling over a point makes its band narrower", await waitFor(async () => (await paramOf("EQ", "Mid Q 1")) > 0.55), String(await paramOf("EQ", "Mid Q 1")));
 
+// The spectrum behind the curve: there while the song plays, highest near the note, gone after.
+const drawn = () => app.evaluate(`${card("EQ", " .own-spectrum")}?.getAttribute("d") ?? "missing"`);
+check("the EQ draws no spectrum while nothing plays", (await drawn()) === "", await drawn());
+const tune = await app.send({ type: "clip.addMidi", trackId: track.id, start: 0, length: 8 });
+await app.send({ type: "clip.setNotes", id: tune.id, notes: [{ pitch: 69, start: 0, length: 16, velocity: 110 }] });
+await app.send({ type: "transport.seek", time: 0 });
+await app.send({ type: "transport.play" });
+const peak = async () => {
+  const points = (await drawn()).slice(1, -1).split("L").map((p) => p.split(" ").map(Number)).filter(([, y]) => y < 149);
+  if (!points.length) return null;
+  const [x, y] = points.reduce((top, p) => (p[1] < top[1] ? p : top));
+  return { hz: 20 * 1000 ** (x / 400), y };
+};
+const heard = await waitFor(async () => { const p = await peak(); return p && p.y < 100 && p.hz > 380 && p.hz < 1500; });
+check("while it plays, the sound's spectrum shows, highest at the note or its first harmonics", heard, JSON.stringify(await peak()));
+await shot(app, "eq-spectrum");
+await app.send({ type: "transport.stop" });
+check("…and falls away when it stops", await waitFor(async () => (await drawn()) === "", 8000));
+await app.send({ type: "clip.delete", id: tune.id });
+
 const threshold = await paramOf("Compressor", "threshold");
 await dragBy(card("Compressor", " .levels-point .own-point-dot"), -30, 0);
 check("the compressor's threshold is dragged on its curve", await waitFor(async () => (await paramOf("Compressor", "threshold")) < threshold - 5), `${threshold} -> ${await paramOf("Compressor", "threshold")}`);
