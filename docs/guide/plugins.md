@@ -47,6 +47,18 @@ Opening a song that uses a plugin not installed on this computer says which ones
 plugin shows **· missing** in the mixer, and its settings and automation are kept with the song, so
 everything is there again on a computer that has it. Its **⋯** menu then has only **Remove**.
 
+The track itself goes on playing as it did. When a song has been saved and you leave Label alone for a few
+seconds, it renders each audio or instrument track that uses your plugins, and keeps the sound in the song's
+folder. Without the plugin, the track plays that sound: it shows the snowflake of a frozen track, its fader,
+pan and sends work, and its notes and effects are locked. Click the snowflake to play it live without the
+plugin instead. Where the plugin is installed, the song opens as usual.
+
+- A message says when the track was changed after its sound was kept, so what you hear is a little older.
+- Vocal tracks, buses, the master and tracks with a sidechain aren't kept yet.
+- The files go with the song when you copy its folder, use Save As or make a ZIP. They take about 23 MB per
+  minute for each track, 1 GB per song at most.
+- **Settings → Editing → Your plugins** switches it off. Files made before that stay in the song.
+
 ## Good to know
 
 - Plugins don't go into a song's ZIP: a note in it lists the ones the song needs (see

@@ -241,7 +241,8 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
       emit (std::move (e)),
       emitJson (std::move (j)),
       peaks (d.getEngine().getAudioFileFormatManager().readFormatManager),
-      preview (d.getDeviceManager(), d.getEngine().getAudioFileFormatManager().readFormatManager)
+      preview (d.getDeviceManager(), d.getEngine().getAudioFileFormatManager().readFormatManager),
+      keeper (d.getEngine())
 {
     preview.onEnded = [this] { emit ("browser.previewEnded", object ({ { "path", previewPath } })); };
 
@@ -344,6 +345,9 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     // A third-party plugin crashed in its helper: Label carries on, the plugin is silent.
     isolation::setCrashListener ([this] (isolation::IsolatedPlugin& crashed)
     {
+        if (keeper.owns (crashed))
+            return logLine (crashed.getName() + " crashed while its track's sound was being kept");
+
         // In the log too (#66): a tester's log then says what went silent, and when.
         logLine (crashed.getName() + " crashed in its plugin helper; it is silent until reloaded");
         emit ("app.notice", object ({ { "message", crashed.getName() + " crashed. Label kept going; the plugin is silent until "
@@ -352,10 +356,10 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     });
 
     // A control moved in a plugin's own window: its lane can be added (mixing step 7).
-    isolation::setTouchListener ([this] (isolation::IsolatedPlugin&) { triggerAsyncUpdate(); });
+    isolation::setTouchListener ([this] (isolation::IsolatedPlugin& p) { if (! keeper.owns (p)) triggerAsyncUpdate(); });
 
     // Edits made there change nothing in the song's tree until it is next written.
-    isolation::setEditListener ([this] (isolation::IsolatedPlugin&) { pluginEdited(); });
+    isolation::setEditListener ([this] (isolation::IsolatedPlugin& p) { if (! keeper.owns (p)) pluginEdited(); });
     pluginWindows.onEdit = [this] { pluginEdited(); };
 
     // Keys a plugin had no use for: the page acts on the few that make sense from its window.
@@ -390,6 +394,7 @@ Session::~Session()
     stopTimer();
     cancelPendingUpdate();
 
+    keeper.stop();
     exporter.stop(); // an export, bounce or freeze reads the song from a thread of its own
     if (project != nullptr)
     {
@@ -422,6 +427,7 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     endAiTurn();            // an AI turn belongs to the song it started in
     passKeeper.reset();
     exporter.stop(); // (the commands refuse while one runs)
+    stopKeepingSounds();
 
     if (project != nullptr)
     {
@@ -1843,6 +1849,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok ({ { "versions", versions } }));
     }
 
+    // Saving, or packing the song into a ZIP, mustn't meet a kept sound half written.
+    if (type.startsWith ("project.save") || type == "project.exportZip")
+        stopKeepingSounds();
+
     if (type == "project.new" || type == "project.open" || type == "project.openVersion")
     {
         // A bounce renders this song in the background, and its new track goes into it.
@@ -2453,6 +2463,13 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 keepSungPhrases ((bool) c["keepSung"]);
             }
 
+            if (c.hasProperty ("keepTracks"))
+            {
+                settings.setValue ("keepTrackSounds", (bool) c["keepTracks"]);
+                if (! (bool) c["keepTracks"])
+                    stopKeepingSounds();
+            }
+
             settings.saveIfNeeded();
             syncClipEdits();
             triggerAsyncUpdate();
@@ -2461,6 +2478,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         const auto behaviour = clipBehaviour();
         return reply (ok ({ { "autoCrossfade", behaviour.autoCrossfade }, { "edgeFades", behaviour.edgeFades },
                             { "normalizeDb", normalizeTargetDb() }, { "offerTempo", offerDetectedTempo() },
+                            { "keepTracks", daw.getSettings().getBoolValue ("keepTrackSounds", true) },
                             { "keepSung", sungPhrases != nullptr }, { "sungBytes", sungPhrases != nullptr ? sungPhrases->size() : (juce::int64) 0 } }));
     }
 
@@ -8904,6 +8922,8 @@ void Session::timerCallback()
     if (project != nullptr)
         vocalEngine->setPlayhead (project->getEdit().getTransport().getPosition().inSeconds());
 
+    keepTrackSounds();
+
     if (++fileCheckTicks % 4 == 0)
     {
         noticeFilesComingAndGoing();
@@ -9986,6 +10006,41 @@ void Session::keepSungPhrases (bool keep)
         sungPhrases->discard();
     sungPhrases = keep ? std::make_shared<SungPhrases> (localDataFolder().getChildFile ("Sung")) : nullptr;
     vocalEngine->setSungStore (sungPhrases);
+}
+
+void Session::stopKeepingSounds()
+{
+    keeper.stop();
+    keptAtSave = -1; // it goes over the song again at the next quiet moment
+    lastBusyTime = juce::Time::getMillisecondCounter();
+}
+
+void Session::keepTrackSounds()
+{
+    if (project == nullptr)
+        return;
+
+    // It works on a copy, but on the same processor: never beside playback, recording or a render.
+    const auto now = juce::Time::getMillisecondCounter();
+    const auto& transport = project->getEdit().getTransport();
+    if (transport.isPlaying() || transport.isRecording() || isExporting() || bouncing)
+    {
+        if (keeper.isBusy())
+            stopKeepingSounds();
+        lastBusyTime = now;
+        return;
+    }
+
+    constexpr juce::uint32 quietMs = 10000;
+    if (keeper.isBusy() || keptAtSave == project->getSavedCount() || project->isUntitled()
+        || now - lastBusyTime < quietMs || now - lastChangeTime < quietMs
+        || ! daw.getSettings().getBoolValue ("keepTrackSounds", true))
+        return;
+
+    keptAtSave = project->getSavedCount();
+    const auto song = juce::JSON::parse (project->getBundle().getChildFile ("project.json"));
+    if (song.isObject())
+        keeper.start (project->getBundle(), song, daw.getEngine().getDeviceManager().getSampleRate());
 }
 
 void Session::stopTransport()

@@ -43,6 +43,10 @@ juce::Array<te::Plugin*> pluginsCovered (te::AudioTrack&);
 bool isFrozen (const te::Plugin&);
 inline const juce::Identifier pluginMark { "appFrozen" };
 
+/** On a track Label froze by itself, to play its kept sound while a plugin is missing (daw/KeptSound):
+    not saved as frozen. */
+inline const juce::Identifier standInMark { "labelStandIn" };
+
 /** Freezes the track: it plays `file` from startSeconds, and pluginsCovered are left out. In
     whatever undo step is open (um: the edit's). */
 void freeze (te::AudioTrack&, const juce::File& file, double startSeconds, juce::UndoManager*);

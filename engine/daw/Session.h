@@ -10,6 +10,7 @@
 #include "daw/DawEngine.h"
 #include "daw/Effects.h"
 #include "daw/Exporter.h"
+#include "daw/KeptSound.h"
 #include "daw/FilePreview.h"
 #include "daw/PluginLibrary.h"
 #include "daw/PluginWindows.h"
@@ -606,6 +607,12 @@ private:
     te::MPESourceID auditionSource = te::createUniqueMPESourceID();
     std::shared_ptr<SungPhrases> sungPhrases;   // null when the user has them not kept
     void keepSungPhrases (bool);
+    /** Keeps the sound of tracks with third-party plugins once a saved song is left alone a while. */
+    keptsound::Keeper keeper;
+    int keptAtSave = -1;                         // the save (Project::getSavedCount) it last went over
+    juce::uint32 lastBusyTime = 0;               // when it last had to wait
+    void keepTrackSounds();
+    void stopKeepingSounds();
     juce::SharedResourcePointer<vocal::VocalEngine> vocalEngine; // render threads + voice caches
     std::map<juce::String, std::map<juce::String, juce::String>> voiceErrors; // track id -> voice path -> why it can't sing
     std::vector<juce::File> bundlesToDeleteOnExit;

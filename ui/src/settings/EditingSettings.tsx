@@ -89,6 +89,19 @@ export function EditingSettings({ onError }: { onError: (message: string) => voi
           ? t("Songs open already sung. Uses {size} MB of up to 1 GB; turn this off to free it.", { size: Math.ceil(settings.sungBytes / 1e6) })
           : t("They sing a song again each time you open it.")}
       </p>
+
+      <label className="settings-row settings-check">
+        <span>{t("Your plugins")}</span>
+        <span>
+          <input type="checkbox" checked={settings.keepTracks} onChange={(e) => change({ keepTracks: e.target.checked })} />
+          {t("Keep the sound of tracks that use them")}
+        </span>
+      </label>
+      <p className="settings-note">
+        {settings.keepTracks
+          ? t("If a plugin is missing when a song opens, its track plays as it did. Made after a save, while Label is idle; up to 1 GB in the song's folder.")
+          : t("If a plugin is missing when a song opens, its track plays without it.")}
+      </p>
     </>
   );
 }

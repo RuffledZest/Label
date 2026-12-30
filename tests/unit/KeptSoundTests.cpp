@@ -1,0 +1,265 @@
+// Kept sound (engine/daw/KeptSound): a track with third-party plugins is rendered from the saved song
+// while Label is idle, and plays that render where one of the plugins is missing.
+#include "TestHelpers.h"
+#include "daw/Exporter.h"
+#include "daw/Freeze.h"
+#include "daw/Instruments.h"
+#include "daw/KeptSound.h"
+#include "daw/PluginLibrary.h"
+#include "daw/Project.h"
+
+using namespace label;
+using namespace label::test;
+
+namespace
+{
+    juce::String idOf (PluginLibrary& library, const char* name)
+    {
+        const auto all = library.describeAll();
+        for (const auto& p : *all.getArray())
+            if (p["name"].toString() == name)
+                return p["id"].toString();
+        return {};
+    }
+
+    PluginLibrary& scanned()
+    {
+        static PluginLibrary library (engine());
+        static bool ready = false;
+        if (! ready)
+        {
+            bool done = false;
+            library.scan (juce::FileSearchPath (LABEL_TEST_PLUGIN_DIR), {}, [&] (int, const auto&) { done = true; });
+            REQUIRE (waitFor ([&] { return done; }, 60000));
+            ready = true;
+        }
+        return library;
+    }
+
+    juce::AudioBuffer<float> mixOf (te::Edit& edit, const juce::File& out)
+    {
+        Exporter exporter;
+        Exporter::Settings settings;
+        settings.bitDepth = 32;
+        bool done = false;
+        exporter.start (edit, settings, out, [] (float) {}, [&] (juce::Result r, juce::File)
+        {
+            CHECK_MESSAGE (r.wasOk(), r.getErrorMessage());
+            done = true;
+        });
+        REQUIRE (waitFor ([&] { return done; }, 60000));
+        return readAudio (out);
+    }
+
+    /** The song with its test synth gone from this computer: another id, and a file that isn't there. */
+    juce::var withoutSynth (const juce::var& song)
+    {
+        auto copy = juce::JSON::parse (juce::JSON::toString (song));
+        auto* p = copy["tracks"][0]["plugins"][0].getDynamicObject();
+        auto state = juce::parseXML (p->getProperty ("state").toString());
+        REQUIRE (state != nullptr);
+        for (const auto* id : { "uid", "uniqueId" })
+            if (const auto now = state->getStringAttribute (id).getHexValue32(); now != 0)
+                state->setAttribute (id, juce::String::toHexString (now ^ 0x5a5a5a5a));
+        p->setProperty ("state", state->toString (juce::XmlElement::TextFormat().singleLine()).replace (".vst3", "-gone.vst3").replace ("Label Test Synth", "Gone Synth"));
+        p->setProperty ("name", "Gone Synth");
+        return copy;
+    }
+
+    /** A saved song: the test synth playing a note from 0.5 s, its fader at -6 dB. */
+    struct SynthSong
+    {
+        TempFolder temp;
+        std::unique_ptr<Project> song = Project::createUntitled (engine());
+        keptsound::Keeper keeper { engine() };
+
+        SynthSong()
+        {
+            auto& edit = song->getEdit();
+            auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+            track->setName ("Lead");
+            instruments::setKind (*track, "instrument");
+            juce::String error;
+            auto synth = scanned().create (edit, idOf (scanned(), "Label Test Synth"), error);
+            REQUIRE_MESSAGE (synth != nullptr, error);
+            instruments::appendUserPlugin (*track, synth);
+            auto clip = track->insertMIDIClip ({ tracktion::TimePosition::fromSeconds (0.5), tracktion::TimePosition::fromSeconds (1.5) }, nullptr);
+            clip->getSequence().addNote (69, tracktion::BeatPosition(), tracktion::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+            track->getVolumePlugin()->setVolumeDb (-6.0f);
+            REQUIRE (song->saveAs (temp.dir.getChildFile ("Song.label")).wasOk());
+        }
+
+        juce::var saved() const    { return juce::JSON::parse (song->getBundle().getChildFile ("project.json")); }
+
+        void keep (const juce::var& json)
+        {
+            keeper.start (song->getBundle(), json, 48000.0);
+            REQUIRE (waitFor ([&] { return ! keeper.isBusy(); }, 60000));
+        }
+
+        juce::Array<juce::File> files() const
+        {
+            return keptsound::folderIn (song->getBundle()).findChildFiles (juce::File::findFiles, false, "*.wav");
+        }
+
+        /** The song opened where its synth is missing. */
+        std::unique_ptr<Project> openWithoutSynth (juce::StringArray& warnings, const juce::var& json)
+        {
+            const auto gone = withoutSynth (json);
+            // The render was made under the real plugin's name: say it is this one's, as it would be
+            // had the plugin gone after it.
+            auto index = keptsound::folderIn (song->getBundle()).getChildFile ("kept.json");
+            const auto before = keptsound::fingerprint (json, json["tracks"][0]), now = keptsound::fingerprint (gone, gone["tracks"][0]);
+            index.replaceWithText (index.loadFileAsString().replace (before, now));
+            juce::String error;
+            auto opened = Project::open (engine(), song->getBundle(), error, warnings, &gone);
+            REQUIRE_MESSAGE (opened != nullptr, error);
+            return opened;
+        }
+    };
+}
+
+TEST_CASE ("kept sound: a track whose plugin is gone plays as it did")
+{
+    SynthSong s;
+    const auto live = mixOf (s.song->getEdit(), s.temp.dir.getChildFile ("live.wav"));
+    s.keep (s.saved());
+    REQUIRE (s.files().size() == 1);
+
+    juce::StringArray warnings;
+    auto opened = s.openWithoutSynth (warnings, s.saved());
+    auto* track = te::getAudioTracks (opened->getEdit())[0];
+    CHECK (keptsound::isStandingIn (*track));
+    CHECK (warnings.joinIntoString ("\n") == "Gone Synth isn't available, so Lead plays the sound kept from when it was.");
+
+    const auto stood = mixOf (opened->getEdit(), s.temp.dir.getChildFile ("stood.wav"));
+    REQUIRE (live.getMagnitude (0, live.getNumSamples()) > 0.05f);
+    float largest = 0;
+    for (int i = 0; i < std::max (live.getNumSamples(), stood.getNumSamples()); ++i)
+        largest = std::max (largest, std::abs ((i < live.getNumSamples() ? live.getSample (0, i) : 0.0f) - (i < stood.getNumSamples() ? stood.getSample (0, i) : 0.0f)));
+    MESSAGE ("largest difference " << largest);
+    CHECK (largest < 0.0004f); // -68 dB, its fader still at -6 dB
+
+    // Saved as the live track it stands in for, and nothing to save.
+    CHECK (opened->toJson()["tracks"][0]["freeze"].isVoid());
+    CHECK (freeze::lockedMessage (*track).contains ("a plugin is missing"));
+
+    // Unfrozen, it is live again.
+    freeze::unfreeze (*track, nullptr);
+    CHECK_FALSE (keptsound::isStandingIn (*track));
+    CHECK_FALSE (freeze::isFrozen (*track));
+}
+
+TEST_CASE ("kept sound: made once per change, and never without its plugin")
+{
+    SynthSong s;
+    s.keep (s.saved());
+    REQUIRE (s.files().size() == 1);
+    const auto first = s.files()[0];
+
+    // Nothing that shapes its sound changed: the same file stays.
+    auto* track = te::getAudioTracks (s.song->getEdit())[0];
+    track->getVolumePlugin()->setVolumeDb (-3.0f);
+    track->setName ("Lead 2");
+    REQUIRE (s.song->save().wasOk());
+    s.keep (s.saved());
+    REQUIRE (s.files().size() == 1);
+    CHECK (s.files()[0] == first);
+
+    // On a computer without the synth, a changed track isn't rendered: that would keep silence.
+    auto changed = withoutSynth (s.saved());
+    changed["tracks"][0].getDynamicObject()->setProperty ("trimDb", 3.0);
+    s.keep (changed);
+    REQUIRE (s.files().size() == 1);
+    CHECK (s.files()[0] == first);
+
+    // ... and it plays the last one, saying that it was changed since.
+    juce::StringArray warnings;
+    juce::String error;
+    auto opened = Project::open (engine(), s.song->getBundle(), error, warnings, &changed);
+    REQUIRE (opened != nullptr);
+    CHECK (keptsound::isStandingIn (*te::getAudioTracks (opened->getEdit())[0]));
+    CHECK (warnings.joinIntoString ("\n").contains ("The track was changed after that."));
+    opened.reset();
+
+    // Changed with the synth there: a new file takes its place.
+    auto* clip = dynamic_cast<te::MidiClip*> (track->getClips()[0]);
+    clip->getSequence().addNote (72, tracktion::BeatPosition::fromBeats (1.0), tracktion::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+    REQUIRE (s.song->save().wasOk());
+    s.keep (s.saved());
+    REQUIRE (s.files().size() == 1);
+    CHECK (s.files()[0] != first);
+
+    // The track deleted: its file goes.
+    s.song->getEdit().deleteTrack (track);
+    REQUIRE (s.song->save().wasOk());
+    s.keep (s.saved());
+    CHECK (s.files().isEmpty());
+}
+
+TEST_CASE ("kept sound: the open song goes on playing while it is made, and stopping leaves nothing half made")
+{
+    SynthSong s;
+    auto& edit = s.song->getEdit();
+    const auto before = juce::JSON::toString (s.song->toJson());
+    auto& transport = edit.getTransport();
+    transport.ensureContextAllocated();
+    const auto* context = transport.getCurrentPlaybackContext();
+    REQUIRE (context != nullptr);
+    transport.play (false);
+    REQUIRE (transport.isPlaying());
+
+    s.keeper.start (s.song->getBundle(), s.saved(), 48000.0);
+    REQUIRE (s.keeper.isBusy());
+    bool played = true, same = true;
+    REQUIRE (waitFor ([&]
+    {
+        played = played && transport.isPlaying();
+        same = same && transport.getCurrentPlaybackContext() == context;
+        return ! s.keeper.isBusy();
+    }, 60000));
+    CHECK (played);
+    CHECK (same);
+    CHECK (s.files().size() == 1);
+    transport.stop (false, false);
+    CHECK (juce::JSON::toString (s.song->toJson()) == before);
+
+    REQUIRE (keptsound::folderIn (s.song->getBundle()).deleteRecursively());
+    s.keeper.start (s.song->getBundle(), s.saved(), 48000.0);
+    s.keeper.stop();
+    CHECK_FALSE (s.keeper.isBusy());
+    CHECK (s.files().isEmpty());
+}
+
+TEST_CASE ("kept sound: goes with the song in Save As, and which tracks get one")
+{
+    SynthSong s;
+    s.keep (s.saved());
+    REQUIRE (s.song->saveAs (s.temp.dir.getChildFile ("Copy.label")).wasOk());
+    CHECK (s.files().size() == 1);
+    CHECK (keptsound::find (s.song->getBundle(), s.saved(), s.saved()["tracks"][0]).has_value());
+
+    const auto track = [&] { return juce::JSON::parse (juce::JSON::toString (s.saved()["tracks"][0])); };
+    CHECK (keptsound::isWanted (track()));
+
+    auto keyed = track();
+    keyed["plugins"][0].getDynamicObject()->setProperty ("key", 1);
+    CHECK_FALSE (keptsound::isWanted (keyed));
+
+    auto off = track();
+    off["plugins"][0].getDynamicObject()->setProperty ("enabled", false);
+    CHECK_FALSE (keptsound::isWanted (off));
+
+    auto builtIn = track();
+    builtIn["plugins"][0].getDynamicObject()->setProperty ("type", "4osc");
+    CHECK_FALSE (keptsound::isWanted (builtIn));
+
+    auto empty = track();
+    empty.getDynamicObject()->setProperty ("clips", juce::Array<juce::var>());
+    CHECK_FALSE (keptsound::isWanted (empty));
+
+    // An index that names a file elsewhere is not followed.
+    auto index = keptsound::folderIn (s.song->getBundle()).getChildFile ("kept.json");
+    index.replaceWithText (index.loadFileAsString().replace (s.files()[0].getFileName(), "../project.json"));
+    CHECK_FALSE (keptsound::find (s.song->getBundle(), s.saved(), s.saved()["tracks"][0]).has_value());
+}

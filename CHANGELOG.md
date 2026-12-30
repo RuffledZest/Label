@@ -48,6 +48,8 @@
   It can measure again after a change to see whether it helped. Agents such as Claude Code can too.
 - **Agents choose voices**: the assistant, and agents such as Claude Code, can list your voices and choose which one
   a vocal track sings with. An agent that crashes no longer keeps the next one waiting for minutes.
+- **Songs outlive their plugins**: Label keeps the sound of tracks that use your own plugins. If one is missing when a
+  song opens, its track still plays as it did. Settings → Editing switches it off.
 - **Long voice lists**: Choose voice folder…, Install voice from ZIP… and Terms… stay in sight at the bottom
   while the voices scroll.
 - Fixed: changing the tempo left the loop range and a placed end marker behind; they stay on their bars now.

@@ -740,6 +740,8 @@ export type EditingSettings = {
   normalizeDb: number;
   /** Offer the tempo detected in the first audio file put into an empty song. */
   offerTempo: boolean;
+  /** Keep the sound of tracks with third-party plugins, to play it where one is missing. */
+  keepTracks: boolean;
   /** Keep what DiffSinger voices sang between runs; off also deletes what is kept. */
   keepSung: boolean;
   /** How much that is now, in bytes (told, not set). */
