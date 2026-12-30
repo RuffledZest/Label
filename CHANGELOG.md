@@ -156,6 +156,7 @@
   Between Phrases. The lyric `br` is a breath in every voice that has one.
 - **Move a line's words along its notes**: right-click a note in the Vocal Editor → Lyrics One Note
   Later, or Earlier, to hold a syllable you forgot or take out one too many, in the whole phrase.
+- Fixed: the EQ's and the compressor's lower knobs were cut off in the effects panel.
 - **Damaged WAV files import**: a recording cut off by a crash in another program could crash Label,
   and one with a wrong length in it became a clip hours long. The song now gets a repaired copy, on
   pads and in the sampler too; the file itself isn't changed.

@@ -351,7 +351,8 @@
 
 /* ── Where it is ─────────────────────────────────────── */
 
-.effect-card.effect-card:has(.own-effect):not(:has(.drum-kit, .sampler)) {
+/* :where, so the exception adds no weight: this is the usual width, and the ones below replace it. */
+.effect-card.effect-card:has(.own-effect):not(:where(:has(.drum-kit, .sampler))) {
   width: 21rem;
 }
 
