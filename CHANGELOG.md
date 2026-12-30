@@ -2,13 +2,13 @@
 
 ## Next release (not yet released)
 
-- **Rest Now**, in a track's right-click menu, has it play a recording of itself at once to save processor time, with
-  no waiting. Click the moon by its name to have it play live again.
 - Fixed: a track panned to one side played twice as strong there (+6 dB). Panning now keeps the loudness
   even (3 dB louder at a side, the centre unchanged). Songs made before this that pan anything keep the
   old way, so they sound as they did.
 - **The assistant works with your own plugins**: it can find the VST3, CLAP and Audio Unit plugins you have, add them,
   read their controls and set them to what they should read ("threshold to -18 dB"), each as one undo step.
+- **Rest Now**, in a track's right-click menu, has it play a recording of itself at once to save processor time, with
+  no waiting. Click the moon by its name to have it play live again.
 - Fixed: a waveform saved while the disk was full could stay cut off for good. It is drawn again.
 - **Ear protection**: if an effect goes wrong and the sound gets dangerously loud, Label turns it off
   and says which track is the loudest. Turn Sound On, or play again, brings it back. Exports aren't
