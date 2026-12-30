@@ -26,6 +26,9 @@ Focus focusFrom (const juce::var& json);   // { selection: [ids], editorClip: id
 /** Every MIDI note of the song in song beats (clip start + note start), for keys and chords. */
 std::vector<music::Note> songNotes (const juce::var& song, bool includeVocals);
 
+/** Whether a track (of the song's state) plays drums: each pitch is a drum, not a note. */
+bool playsDrums (const juce::var& track);
+
 /** The song, compact: tempo, time signature, the key Label hears (and how sure), chords by bar,
     each track with its clips by bar (note count, range, lyrics), the master, the playhead, the
     loop range; then what the user has selected or open. A few hundred words for a typical song. */

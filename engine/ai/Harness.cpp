@@ -53,6 +53,14 @@ juce::String barOf (double beat, const SongTime& time)
     return rest > 1.0e-6 ? "bar " + juce::String (bar) + ", beat " + number (rest + 1) : "bar " + juce::String (bar);
 }
 
+bool playsDrums (const juce::var& track)
+{
+    // (Any of its plugins, not the first: an arpeggiator sits before the instrument.)
+    const auto* plugins = track["plugins"].getArray();
+    return plugins != nullptr
+           && std::any_of (plugins->begin(), plugins->end(), [] (const juce::var& p) { return p["type"].toString() == "labelDrums"; });
+}
+
 std::vector<music::Note> songNotes (const juce::var& song, bool includeVocals)
 {
     std::vector<music::Note> out;
@@ -65,10 +73,8 @@ std::vector<music::Note> songNotes (const juce::var& song, bool includeVocals)
                 continue;
             if ((bool) t["mute"])
                 continue;
-            // (Any of them, not the first: an arpeggiator sits before the instrument.)
-            if (const auto* plugins = t["plugins"].getArray(); plugins != nullptr
-                && std::any_of (plugins->begin(), plugins->end(), [] (const juce::var& p) { return p["type"].toString() == "labelDrums"; }))
-                continue; // each pitch is a drum, not a note of the harmony
+            if (playsDrums (t))
+                continue;
             if (auto* clips = t["clips"].getArray())
                 for (const auto& c : *clips)
                     if (auto* notes = c["notes"].getArray(); notes != nullptr && ! (bool) c["muted"])

@@ -10,7 +10,11 @@ namespace label::ai::music
 namespace
 {
     // Plain ASCII ("Bb", not "B♭"): every model reads it, and nothing is lost to text encodings.
-    const char* const sharpNames[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+    const char* const keyNames[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+
+    // Single notes are named as the piano roll and the Vocal Editor name them, so the assistant
+    // and the user mean the same key. (Keys and chords keep the names musicians use: "Eb major".)
+    const char* const noteNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
     // Krumhansl–Kessler key profiles (major, minor), from the tonic.
     constexpr std::array<double, 12> majorProfile { 6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88 };
@@ -54,19 +58,19 @@ namespace
 
 juce::String noteName (int pitch)
 {
-    return juce::String (sharpNames[pc (pitch)]) + juce::String (pitch / 12 - 1);
+    return juce::String (noteNames[pc (pitch)]) + juce::String (pitch / 12 - 1);
 }
 
 juce::String songKeyName (int root, const juce::String& scale)
 {
-    return juce::String (sharpNames[pc (root)]) + " " + scale.toLowerCase();
+    return juce::String (keyNames[pc (root)]) + " " + scale.toLowerCase();
 }
 
 juce::String Key::name() const
 {
     if (kind.isNotEmpty())
-        return juce::String (sharpNames[tonic]) + " " + kind;
-    return juce::String (sharpNames[tonic]) + (minor ? " minor" : " major");
+        return juce::String (keyNames[tonic]) + " " + kind;
+    return juce::String (keyNames[tonic]) + (minor ? " minor" : " major");
 }
 
 std::vector<int> Key::scale() const
@@ -226,7 +230,7 @@ juce::String chordIn (const std::vector<Note>& notes, double from, double to)
             if (score > best)
             {
                 best = score;
-                name = juce::String (sharpNames[root]) + shape.suffix;
+                name = juce::String (keyNames[root]) + shape.suffix;
             }
         }
 
