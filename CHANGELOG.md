@@ -27,6 +27,7 @@
   goes back to the playhead.
 - Fixed: an exported range left out the reverb and echo still sounding from before it. It is now that part of
   the song as you hear it.
+- Fixed: moving a send's level, or automating it, while the song played could click. It glides now.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
 - **Cleaner samples**: audio files at another sample rate than the output (a 44.1 kHz loop in a 48 kHz export) lost
   treble and gained distortion on the way. They come out clean now, and so do clips played faster or slower
