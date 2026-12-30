@@ -338,6 +338,12 @@ export type Command =
       done; one undo step. Unfreeze puts it back to playing live (one undo step). */
   | { type: "track.freeze"; id: Id }
   | { type: "track.unfreeze"; id: Id }
+  /** Rest Now: the track plays its kept sound (TrackState.resting) as soon as that is made and the song
+      is stopped, however light its plugins are. Refused with the reason if it can't. `playing`: it waits
+      for the song to stop. */
+  | { type: "track.rest"; id: Id }
+  /** Has a resting track play live, and stay so until track.rest or the song is opened again. */
+  | { type: "track.wake"; id: Id }
   /** Input trim (-24..24 dB), before the inserts; it can have a lane like the fader. */
   | { type: "track.setTrim"; id: Id; db: number; gesture?: Gesture }
   /** Phase (polarity) invert at the start of the track's chain. One undo step. */

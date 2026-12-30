@@ -2398,7 +2398,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     {
         // The track the user is on (its header or one of its clips clicked): it plays the MIDI
         // inputs if the setting is on. Not an edit, nothing to undo.
-        midiCurrent = te::EditItemID::fromVar (c["id"]);
+        if (const auto chosen = te::EditItemID::fromVar (c["id"]); chosen != midiCurrent)
+        {
+            midiCurrent = chosen;
+            restAsked.erase (chosen.toString()); // gone to, it is to be played
+        }
         syncMidiInput();
         triggerAsyncUpdate();
         return reply (ok());
@@ -4647,6 +4651,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
                 syncMidiInput (false);
                 reply (ok ({ { "path", target.getFullPathName() } }));
             });
+        }
+
+        if (type == "track.rest")
+            return reply (restNow (*track));
+
+        // The moon clicked: live, and it stays so.
+        if (type == "track.wake")
+        {
+            wake (*track);
+            keptLive.insert (idOf (*track));
+            return reply (ok());
         }
 
         if (type == "track.unfreeze")
@@ -9856,7 +9871,7 @@ void Session::syncMidiInput (bool evenWhileRecording)
 
         // A frozen track's instrument doesn't play, and it can't record (daw/Freeze).
         const auto asked = midiArmed.contains (track->itemID) || (follows && track->itemID == midiCurrent);
-        if (asked)
+        if (asked && restAsked.count (idOf (*track)) == 0)
             wake (*track); // to be played
         const auto wanted = ! freeze::isFrozen (*track) && (midiArmed.contains (track->itemID) || (follows && track->itemID == midiCurrent));
         if (wanted != midiinput::isArmed (*track))
@@ -10128,7 +10143,7 @@ void Session::keepTrackSounds()
         return;
     }
 
-    constexpr juce::uint32 quietMs = 10000;
+    const juce::uint32 quietMs = restAsked.empty() ? 10000 : 500; // somebody waits for it
     if (keeper.isBusy() || keptAtSave == project->getSavedCount() || project->isUntitled()
         || now - lastBusyTime < quietMs || now - lastChangeTime < quietMs
         || ! daw.getSettings().getBoolValue ("keepTrackSounds", true))
@@ -10169,6 +10184,8 @@ void Session::noteTrackLoads()
     {
         trackLoads.clear();
         heavyTracks.clear();
+        restAsked.clear();
+        keptLive.clear();
         toWake.clear();
     }
 
@@ -10205,9 +10222,9 @@ void Session::noteTrackLoads()
 void Session::restHeavyTracks()
 {
     const auto now = juce::Time::getMillisecondCounter();
-    if (project == nullptr || heavyTracks.empty() || project->isUntitled() || keeper.isBusy() || isExporting() || bouncing
+    if (project == nullptr || (heavyTracks.empty() && restAsked.empty()) || project->isUntitled() || keeper.isBusy() || isExporting() || bouncing
         || project->getEdit().getTransport().isPlaying() || project->getEdit().getTransport().isRecording()
-        || now - lastPlayedTime < 3000 || now - lastChangeTime < 1000 // its last echoes ring out
+        || (restAsked.empty() && now - lastPlayedTime < 3000) || now - lastChangeTime < 1000 // its last echoes ring out
         || ! daw.getSettings().getBoolValue ("keepTrackSounds", true))
         return;
 
@@ -10216,12 +10233,14 @@ void Session::restHeavyTracks()
     const auto mayRest = [&] (te::Track* t) -> te::AudioTrack*
     {
         auto* track = dynamic_cast<te::AudioTrack*> (t);
-        if (track == nullptr || heavyTracks.count (idOf (*track)) == 0 || freeze::isFrozen (*track)
+        const auto wasAsked = track != nullptr && restAsked.count (idOf (*track)) > 0;
+        if (track == nullptr || (! wasAsked && (heavyTracks.count (idOf (*track)) == 0 || keptLive.count (idOf (*track)) > 0
+                                                || now - lastPlayedTime < 3000)) || freeze::isFrozen (*track)
             || automation::modeOf (*track) != te::AutomationMode::read || pluginWindows.anyOpenOn (*track))
             return nullptr;
 
-        // One that can be played or recorded onto stays live.
-        if (midiinput::takesMidi (*track) ? midiArmed.contains (track->itemID) || (follows && track->itemID == midiCurrent)
+        // One that can be played or recorded onto stays live; one only selected rests if it was asked to.
+        if (midiinput::takesMidi (*track) ? midiArmed.contains (track->itemID) || (follows && ! wasAsked && track->itemID == midiCurrent)
                                           : recording::isArmed (*track))
             return nullptr;
 
@@ -10253,15 +10272,54 @@ void Session::restHeavyTracks()
 
     for (int i = 0; i < tracks.size(); ++i)
         if (auto* track = mayRest (tracks[i]))
-            if (const auto kept = keptsound::find (project->getBundle(), savedSong, saved->getReference (i)); kept.has_value() && kept->current && kept->steady)
+            if (const auto kept = keptsound::find (project->getBundle(), savedSong, saved->getReference (i)); kept.has_value() && kept->current
+                && (kept->steady || restAsked.count (idOf (*track)) > 0))
             {
                 const juce::ScopedValueSetter<bool> changing (changingRest, true);
                 keptsound::rest (*track, *kept);
+                if (midiinput::takesMidi (*track) && midiinput::isArmed (*track))
+                    (void) midiinput::setArmed (*track, false); // its instrument doesn't play now
             }
 }
 
-void Session::wake (te::AudioTrack& track)
+/** Rest Now, on a track's menu: it rests as soon as its sound is kept, however light it is. */
+juce::var Session::restNow (te::AudioTrack& track)
 {
+    if (keptsound::isResting (track))
+        return ok();
+    if (const auto problem = freeze::problemWith (track); problem.isNotEmpty())
+        return fail (problem);
+    if (! daw.getSettings().getBoolValue ("keepTrackSounds", true))
+        return fail ("Kept sounds are switched off in Settings (Editing).");
+    if (midiinput::takesMidi (track) ? midiArmed.contains (track.itemID) : recording::isArmed (track))
+        return fail ("That track is armed for recording. Disarm it first.");
+    if (automation::modeOf (track) != te::AutomationMode::read)
+        return fail ("That track is set to write automation. Set it to Read first.");
+    if (pluginWindows.anyOpenOn (track))
+        return fail ("Close that track's plugin windows first.");
+
+    // What it rests on is made from the song on the disk.
+    checkDirtyLater();
+    if (project->isUntitled() || knownDirty != false)
+        return fail ("Save the song first: a track rests on the sound of the saved song.");
+
+    const auto song = juce::JSON::parse (project->getBundle().getChildFile ("project.json"));
+    const auto tracks = folders::tracksInOrder (project->getEdit());
+    const auto place = tracks.indexOf (&track);
+    if (const auto* saved = song["tracks"].getArray(); saved == nullptr || ! juce::isPositiveAndBelow (place, saved->size())
+                                                       || ! keptsound::isWanted (saved->getReference (place)))
+        return fail ("Only a track with clips and a plugin of your own can rest, and not one with a sidechain.");
+
+    keptLive.erase (idOf (track));
+    restAsked.insert (idOf (track));
+    keptAtSave = -1; // looked over again now
+    return ok ({ { "playing", project->getEdit().getTransport().isPlaying() } });
+}
+
+void Session::wake (te::AudioTrack& track, bool forNow)
+{
+    if (! forNow)
+        restAsked.erase (idOf (track));
     if (! keptsound::isResting (track))
         return;
 
@@ -10274,7 +10332,7 @@ void Session::wakeAll()
 {
     if (project != nullptr)
         for (auto* track : te::getAudioTracks (project->getEdit()))
-            wake (*track);
+            wake (*track, true);
 }
 
 void Session::wakeFor (te::AutomatableParameter& param)

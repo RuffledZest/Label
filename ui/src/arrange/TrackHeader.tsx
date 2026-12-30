@@ -187,16 +187,17 @@ export function TrackHeader({
           </button>
         )}
         {track.resting && (
-          <span
+          <button
+            type="button"
             className="track-resting"
-            role="img"
-            aria-label={t("Playing its kept sound")}
-            title={t("Playing its kept sound, as its plugins need a lot of processor time. Edit or play the track and it plays live again.")}
+            aria-label={t("{name} is resting. Play live", { name: track.name })}
+            title={t("Resting: it plays a recording of itself to save processor time. Edit the track, or click here, and it plays live again.")}
+            onClick={() => trackActions(track, onNotice).find((a) => a.id === "wake")?.onSelect()}
           >
             <svg viewBox="0 0 12 12" aria-hidden="true">
               <path d="M9.8 7.4A4.3 4.3 0 0 1 4.6 2.2a4.3 4.3 0 1 0 5.2 5.2z" />
             </svg>
-          </span>
+          </button>
         )}
         {isFolder && (
           <span
@@ -409,7 +410,7 @@ export function TrackHeader({
         : [
             { separator: true as const },
             { label: t("Save as Track Template…"), onSelect: () => setSavingTemplate(true) },
-            ...actions("bounce", "freeze", "unfreeze"),
+            ...actions("bounce", "freeze", "unfreeze", "rest", "wake"),
           ]),
     ];
   }

@@ -694,9 +694,14 @@
   stroke-linejoin: round;
 }
 
-/* A heavy track playing its kept sound until it is touched: nothing to click, so quieter. */
+/* A track playing its kept sound until it is touched, or this is clicked. Nothing is locked, so quieter. */
 .track-resting {
   flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  cursor: pointer;
   display: grid;
   place-items: center;
   width: 16px;
@@ -721,6 +726,11 @@
 @media (hover: hover) {
   .track-frozen:not(:disabled):hover {
     background: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+
+  .track-resting:hover {
+    color: var(--text);
+    background: var(--surface-3);
   }
 }
 

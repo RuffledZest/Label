@@ -2,6 +2,8 @@
 
 ## Next release (not yet released)
 
+- **Rest Now**, in a track's right-click menu, has it play a recording of itself at once to save processor time, with
+  no waiting. Click the moon by its name to have it play live again.
 - Fixed: a track panned to one side played twice as strong there (+6 dB). Panning now keeps the loudness
   even (3 dB louder at a side, the centre unchanged). Songs made before this that pan anything keep the
   old way, so they sound as they did.

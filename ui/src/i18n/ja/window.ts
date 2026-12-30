@@ -322,9 +322,13 @@ export const window: Readonly<Record<string, string>> = {
   "Freezing {name}…": "{name}をフリーズしています…",
   "{name} is frozen: it plays its rendered sound, and its clips and effects are locked.": "{name}をフリーズしました。書き出した音を再生し、クリップとエフェクトはロックされます。",
   "{name} plays live again.": "{name}のフリーズを解除しました。",
-  "Playing its kept sound": "残した音で再生中",
-  "Playing its kept sound, as its plugins need a lot of processor time. Edit or play the track and it plays live again.":
-    "プラグインの負荷が高いため、残した音で再生しています。編集や演奏をすると元の再生に戻ります。",
+  "{name} is resting. Play live": "{name}は休止中です。元の再生に戻す",
+  "Resting: it plays a recording of itself to save processor time. Edit the track, or click here, and it plays live again.":
+    "休止中: 処理の負荷を減らすため、録音した音で再生しています。編集するか、ここをクリックすると元の再生に戻ります。",
+  "Rest Now": "今すぐ休止",
+  "Play Live": "元の再生に戻す",
+  "{name} rests once you stop the song.": "{name}は、曲を停止すると休止します。",
+  "{name} is about to rest: a moon shows by its name.": "{name}はまもなく休止します。名前の横に月が表示されます。",
   "{name} is frozen. Unfreeze": "{name}はフリーズ中です。解除",
   "Freezing: its sound is being rendered": "フリーズ中: 音を書き出しています",
   "Frozen: it plays a rendered file of its sound, and its clips and effects are locked. Click to unfreeze.":

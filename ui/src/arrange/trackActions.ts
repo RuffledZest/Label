@@ -7,7 +7,7 @@ import { deleteTrack } from "./deleteTrack";
 
 export type TrackAction = {
   /** Also what finds it in the command finder, in any language. */
-  id: "duplicate" | "harmony" | "voice" | "voiceZip" | "bounce" | "freeze" | "unfreeze" | "delete";
+  id: "duplicate" | "harmony" | "voice" | "voiceZip" | "bounce" | "freeze" | "unfreeze" | "rest" | "wake" | "delete";
   label: string;
   disabled?: boolean;
   onSelect: () => void;
@@ -55,6 +55,15 @@ export function trackActions(track: TrackState, onNotice: (message: string) => v
           void send({ type: "track.freeze", id: track.id }).then((r) =>
             onNotice(r.ok ? t("{name} is frozen: it plays its rendered sound, and its clips and effects are locked.", { name }) : r.error));
         }, track.clips.length === 0 || !!track.freezing),
+    // Its finished sound in place of its plugins, but nothing is locked: any edit has it play live.
+    ...(track.resting
+      ? [make("wake", t("Play Live"), () => void send({ type: "track.wake", id: track.id }).then((r) => { if (!r.ok) onNotice(r.error); }))]
+      : !track.frozen && (track.kind === "audio" || track.kind === "instrument") && track.plugins?.some((p) => p.external)
+        ? [make("rest", t("Rest Now"), () =>
+            void send({ type: "track.rest", id: track.id }).then((r) =>
+              onNotice(!r.ok ? r.error : r.playing ? t("{name} rests once you stop the song.", { name }) : t("{name} is about to rest: a moon shows by its name.", { name }))),
+            track.clips.length === 0 || !!track.freezing)]
+        : []),
     remove,
   ];
 }

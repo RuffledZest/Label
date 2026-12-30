@@ -122,6 +122,23 @@ try {
 
   check("and it rests when another is selected", await toRest());
 
+  // By hand: the moon clicked keeps it live; Rest Now has even a light, selected track rest.
+  await app.evaluate(`document.querySelector(".track-resting").click()`);
+  check("clicking the moon has it play live, and it stays so", !(await until(async () => (await track(lead)).resting === true, 6000)));
+  await app.send({ type: "editing.set", restAbove: 100 });
+  await app.send({ type: "midi.setCurrentTrack", id: lead });
+  const asked = await app.send({ type: "track.rest", id: lead });
+  check("Rest Now: light and selected, it rests within 5 s", asked.ok && (await until(async () => (await track(lead)).resting === true, 5000)), JSON.stringify(asked));
+  await app.send({ type: "midi.setCurrentTrack", id: other });
+  await app.send({ type: "midi.setCurrentTrack", id: lead });
+  await sleep(300);
+  check("selected again, it is ready to play", !(await track(lead)).resting);
+  await app.send({ type: "midi.setCurrentTrack", id: other });
+  await app.send({ type: "track.setVolume", id: lead, db: -7 });
+  const unsaved = await app.send({ type: "track.rest", id: lead });
+  check("with unsaved changes, it says to save first", !unsaved.ok && /Save the song/.test(unsaved.error), JSON.stringify(unsaved));
+  await app.send({ type: "editing.set", restAbove: 0 });
+
   // Too heavy for the PC: played live its blocks come late (gaps in the sound); at rest none do.
   await app.send({ type: "clip.setNotes", id: clip, notes: [{ pitch: 0, start: 0, length: 12, velocity: 100 }] });
   const late = async () => {
