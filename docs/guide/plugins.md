@@ -31,6 +31,17 @@ in the mixer or on its card in the effects panel. In the mixer that menu also ha
 (see [Mixing](mixing.md)). Changes you make in the plugin's window count as edits: they are saved with
 the song and kept by crash recovery.
 
+On Windows the window stays above Label, not above every program: another program in front covers it along
+with Label, and it hides while Label is minimised. On macOS and Linux it stays on top of everything. Closing
+it gives the keyboard back to Label.
+
+Keys the plugin has no use for still reach Label while its window is in front. Six commands act from there:
+play or stop (Space), go to the start (Home or Enter), **Save** (Ctrl+S), **Save New Version** (Ctrl+Alt+S),
+**Undo** (Ctrl+Z) and **Redo** (Ctrl+Shift+Z or Ctrl+Y), on the keys you gave them in **Settings → Shortcuts**
+if you changed them. They don't act while a dialog is open in Label, and keys that change clips or tracks
+don't act from a plugin's window. Some plugins keep every key for themselves, web-page windows such as
+Label Vocal's among them: click Label's window first.
+
 ## If a plugin crashes
 
 Each plugin runs in its own helper program, so a crash silences that plugin and nothing else. The song
