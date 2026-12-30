@@ -24,6 +24,9 @@ public:
 
     void closeAll();
 
+    /** Whether a plugin of this track has its window open. */
+    bool anyOpenOn (const te::Track&) const;
+
     /** An edit was made in the window of a plugin that runs inside Label (message thread). Those
         in helpers say so themselves (isolation::setEditListener). */
     std::function<void()> onEdit;

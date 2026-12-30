@@ -742,6 +742,8 @@ export type EditingSettings = {
   offerTempo: boolean;
   /** Keep the sound of tracks with third-party plugins, to play it where one is missing. */
   keepTracks: boolean;
+  /** How much of a block's time a track's plugins take, in percent, before it may rest (TrackState.resting). */
+  restAbove: number;
   /** Keep what DiffSinger voices sang between runs; off also deletes what is kept. */
   keepSung: boolean;
   /** How much that is now, in bytes (told, not set). */
@@ -1027,6 +1029,9 @@ export type TrackState = {
       the freeze renders (locked too). Absent = live. */
   frozen?: boolean;
   freezing?: boolean;
+  /** Its plugins need a lot of time, so while nobody works on it it plays its kept sound. Nothing is
+      locked: any edit has it play live again. */
+  resting?: boolean;
   clips: ClipState[];
   /** Audio tracks only: the input it records from (an id from ProjectState.inputs, or null),
       whether it is armed, and whether the input is heard while armed. */
@@ -1349,7 +1354,7 @@ export type Replies = {
     cpu: number; slowBlocks: number; driverDropouts: number | null; tracks: number; helpers: number;
     helperLateBlocks: number; lateHelpers: { track: string; plugin: string; lateBlocks: number }[];
   };
-  "audio.plugins": { plugins: PluginLoad[] };
+  "audio.plugins": { plugins: PluginLoad[]; resting: { trackId: Id; track: string }[] };
   /** dB per band, evenly by octaves from 20 Hz to 20 kHz (a full-scale sine is 0); empty: nothing played. */
   "plugin.spectrum": { levels: number[] };
   "project.state": { state: ProjectState };

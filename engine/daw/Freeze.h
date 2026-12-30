@@ -47,6 +47,10 @@ inline const juce::Identifier pluginMark { "appFrozen" };
     not saved as frozen. */
 inline const juce::Identifier standInMark { "labelStandIn" };
 
+/** On a track that rests: Label plays its kept sound to save work, until it is touched (as well as
+    standInMark; daw/KeptSound). Never locked, and not shown as frozen. */
+inline const juce::Identifier restingMark { "labelResting" };
+
 /** Freezes the track: it plays `file` from startSeconds, and pluginsCovered are left out. In
     whatever undo step is open (um: the edit's). */
 void freeze (te::AudioTrack&, const juce::File& file, double startSeconds, juce::UndoManager*);

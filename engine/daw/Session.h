@@ -269,7 +269,10 @@ private:
     te::Plugin* findPlugin (const juce::var& id) const;
     /** A frozen track (daw/Freeze) whose sound the command would change, or null. Such commands
         are refused: its clips, instrument, voice, input stage and effects are locked. */
-    te::AudioTrack* frozenTargetOf (const juce::String& type, const juce::var& c) const;
+    te::AudioTrack* frozenTargetOf (const juce::String& type, const juce::var& c);
+    /** Whether the track's sound can't be changed: frozen, or being frozen. One that only rests plays
+        live from here on (wake), and isn't locked. */
+    bool isLocked (te::AudioTrack&);
 
     /** A track that can hold clips (not a bus), or nullptr. */
     te::AudioTrack* findClipTrack (const juce::var& id) const;
@@ -414,10 +417,11 @@ private:
         // A clip or track come back (undo, redo) plays what its pitch edits say (pasted ones too).
         if (child.hasType (te::IDs::AUDIOCLIP) || child.hasType (te::IDs::TRACK) || child.hasType (te::IDs::FOLDERTRACK))
             pitchEditsChanged = true;
+        noteChangeAtRest (parent, child);
         noteTouched (parent, {}, child);
         valueTreeChanged();
     }
-    void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree& child, int) override { noteTouched (parent, {}, child); valueTreeChanged(); }
+    void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree& child, int) override { noteChangeAtRest (parent, child); noteTouched (parent, {}, child); valueTreeChanged(); }
     void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override;
     void handleAsyncUpdate() override;
 
@@ -612,6 +616,27 @@ private:
     int keptAtSave = -1;                         // the save (Project::getSavedCount) it last went over
     juce::uint32 lastBusyTime = 0;               // when it last had to wait
     void keepTrackSounds();
+
+    /** Resting (daw/KeptSound): a track whose plugins take a large share of the time a block has plays
+        its kept sound while the song is stopped and saved, until something touches it. */
+    std::map<juce::String, float> trackLoads;    // by track id: its plugins' share, smoothed, while it played live
+    std::set<juce::String> heavyTracks;
+    int loadsOfSong = -1;                        // the song (songSerial) they are about
+    juce::uint32 lastPlayedTime = 0;
+    juce::var savedSong;                         // project.json as saved, for the save (restSaved) of the song (restSong)
+    int restSaved = -1, restSong = -1;
+    static constexpr double defaultRestAbove = 10.0;
+    bool changingRest = false;                   // a track is put to rest or woken: not a change to the song
+    std::set<juce::String> toWake;               // changed; woken in the next update
+    void noteTrackLoads();
+    void restHeavyTracks();
+    void wake (te::AudioTrack&);
+    void wakeAll();
+    void wakeFor (te::AutomatableParameter&);
+    void noteChangeAtRest (const juce::ValueTree& where, const juce::ValueTree& child = {});
+    /** Undo and redo set plugins' controls with no change to the song's tree: wakes the resting tracks
+        whose controls `change` moved. */
+    void wakeWhereControlsMove (const std::function<void()>& change);
     void stopKeepingSounds();
     juce::SharedResourcePointer<vocal::VocalEngine> vocalEngine; // render threads + voice caches
     std::map<juce::String, std::map<juce::String, juce::String>> voiceErrors; // track id -> voice path -> why it can't sing

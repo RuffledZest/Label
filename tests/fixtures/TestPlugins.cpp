@@ -1,7 +1,8 @@
 // Two tiny VST3 plugins used only by the tests, so plugin hosting can be tested on any
 // machine (and CI) without third-party plugins:
 //   Label Test Gain  - an effect with one "Gain" parameter (dB)
-//   Label Test Synth - an instrument that plays a sine for each MIDI note
+//   Label Test Synth - an instrument that plays a sine for each MIDI note; the lowest one (note 0, too low
+//                      to hear) takes it longer to play than it lasts, as a plugin too heavy for the PC does
 //   Label Test Octave - an effect that passes audio through and sends every MIDI note it gets
 //                       out an octave higher (a plugin that sends MIDI out)
 //   Label Test Delay - an effect that holds its sound back by delaySamples and reports that as
@@ -72,6 +73,7 @@ public:
         const auto g = juce::Decibels::decibelsToGain (gain->get());
 
        #if LABEL_TEST_SYNTH
+        const auto started = juce::Time::getMillisecondCounterHiRes();
         buffer.clear();
         int position = 0;
 
@@ -83,11 +85,14 @@ public:
 
             if (m.isNoteOn())
                 activeNote = m.getNoteNumber();
-            else if (m.isNoteOff() && m.getNoteNumber() == activeNote)
+            else if ((m.isNoteOff() && m.getNoteNumber() == activeNote) || (activeNote == 0 && (m.isAllNotesOff() || m.isAllSoundOff())))
                 activeNote = -1;
         }
 
         render (buffer, position, buffer.getNumSamples(), g);
+
+        if (activeNote == 0)
+            while (juce::Time::getMillisecondCounterHiRes() - started < 1300.0 * buffer.getNumSamples() / sampleRate) {}
        #elif LABEL_TEST_OCTAVE
         juce::MidiBuffer up;
 

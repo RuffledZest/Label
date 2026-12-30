@@ -7,8 +7,6 @@
 #include "daw/SafeWrite.h"
 #include "isolation/IsolatedPlugin.h"
 
-#include <set>
-
 namespace label::keptsound
 {
 
@@ -144,7 +142,7 @@ std::optional<Kept> find (const juce::File& bundle, const juce::var& song, const
     const auto file = fileOf (bundle, entries[index]);
     if (! file.existsAsFile())
         return {};
-    return Kept { file, std::max (0.0, (double) entries[index]["start"]), current };
+    return Kept { file, std::max (0.0, (double) entries[index]["start"]), current, (bool) entries[index]["steady"] };
 }
 
 void standIn (te::AudioTrack& track, const Kept& kept)
@@ -158,8 +156,68 @@ bool isStandingIn (const te::AudioTrack& track)
     return freeze::isFrozen (track) && (bool) track.state.getProperty (freeze::standInMark, false);
 }
 
+void rest (te::AudioTrack& track, const Kept& kept)
+{
+    track.state.setProperty (freeze::restingMark, true, nullptr);
+    standIn (track, kept);
+}
+
+bool isResting (const te::AudioTrack& track)
+{
+    return isStandingIn (track) && (bool) track.state.getProperty (freeze::restingMark, false);
+}
+
+void wake (te::AudioTrack& track)
+{
+    if (isResting (track))
+        freeze::unfreeze (track, nullptr);
+}
+
+bool soundTheSame (const juce::File& a, const juce::File& b, const std::atomic<bool>& cancelled)
+{
+    juce::WavAudioFormat wav;
+    const auto open = [&wav] (const juce::File& f)
+    {
+        auto stream = f.createInputStream();
+        return std::unique_ptr<juce::AudioFormatReader> (stream != nullptr ? wav.createReaderFor (stream.release(), true) : nullptr);
+    };
+    const auto first = open (a), second = open (b);
+    if (first == nullptr || second == nullptr || first->sampleRate != second->sampleRate
+        || first->numChannels != second->numChannels || first->lengthInSamples != second->lengthInSamples)
+        return false;
+
+    constexpr int block = 32768;
+    juce::AudioBuffer<float> audio ((int) first->numChannels, block);
+    const auto window = (juce::int64) (first->sampleRate * 3.0);
+
+    const auto loudness = [&] (juce::AudioFormatReader& reader, juce::int64 from, juce::int64 to)
+    {
+        double sum = 0;
+        for (auto at = from; at < to; at += block)
+        {
+            const auto n = (int) std::min ((juce::int64) block, to - at);
+            reader.read (&audio, 0, n, at, true, true);
+            for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+                sum += juce::square ((double) audio.getRMSLevel (ch, 0, n)) * n;
+        }
+        return juce::Decibels::gainToDecibels (std::sqrt (sum / (double) ((to - from) * audio.getNumChannels())), -100.0);
+    };
+
+    for (juce::int64 at = 0; at < first->lengthInSamples; at += window)
+    {
+        if (cancelled)
+            return false;
+
+        const auto to = std::min (at + window, first->lengthInSamples);
+        const auto x = loudness (*first, at, to), y = loudness (*second, at, to);
+        if (std::max (x, y) > -60.0 && std::abs (x - y) > 1.0)
+            return false;
+    }
+    return true;
+}
+
 //==============================================================================
-void Keeper::start (const juce::File& b, const juce::var& s, double rate)
+void Keeper::start (const juce::File& b, const juce::var& s, double rate, const std::set<int>& heavy)
 {
     stop();
     bundle = b;
@@ -171,9 +229,19 @@ void Keeper::start (const juce::File& b, const juce::var& s, double rate)
         return;
 
     auto entries = readIndex (bundle);
+
+    // Half-made files from a run that was cut off.
+    std::set<juce::String> named;
+    for (const auto& e : entries)
+        named.insert (e["file"].toString());
+    for (const auto& f : folderIn (bundle).findChildFiles (juce::File::findFiles, false, "*.wav"))
+        if (named.count (f.getFileName()) == 0)
+            f.deleteFile();
+
     bool renamed = false;
-    for (const auto& t : *tracks)
+    for (int place = 0; place < tracks->size(); ++place)
     {
+        const auto& t = tracks->getReference (place);
         if (! isWanted (t))
             continue;
 
@@ -181,9 +249,16 @@ void Keeper::start (const juce::File& b, const juce::var& s, double rate)
         const auto i = entryFor (entries, song, t, upToDate);
         if (i < 0 || ! upToDate || ! fileOf (bundle, entries[i]).existsAsFile())
         {
-            waiting.push_back (t);
+            waiting.push_back ({ t, false });
+            if (heavy.count (place) > 0)
+                waiting.push_back ({ t, true });
+            continue;
         }
-        else if (entries[i]["name"] != t["name"])
+
+        if (heavy.count (place) > 0 && ! entries[i].hasProperty ("steady"))
+            waiting.push_back ({ t, true });
+
+        if (entries[i]["name"] != t["name"])
         {
             entries[i].getDynamicObject()->setProperty ("name", t["name"]); // found by it once the track changes
             renamed = true;
@@ -232,12 +307,16 @@ void Keeper::stop()
     *alive = false;
     alive = std::make_shared<bool> (true);
     exporter.stop();
+    *cancelled = true;
+    if (comparing.valid())
+        comparing.wait(); // it stops at its next three seconds
+    cancelled = std::make_shared<std::atomic<bool>> (false);
     copy.reset();
     if (rendering != juce::File())
         rendering.deleteFile();
     rendering = juce::File();
     waiting.clear();
-    current = juce::var();
+    current = {};
     busy = false;
 }
 
@@ -251,6 +330,10 @@ void Keeper::next()
         current = waiting.front();
         waiting.erase (waiting.begin());
 
+        // Nothing to compare with: it couldn't be kept.
+        if (const auto k = find (bundle, song, current.track); current.again && ! (k.has_value() && k->current))
+            continue;
+
         juce::int64 kept = 0;
         for (const auto& f : folderIn (bundle).findChildFiles (juce::File::findFiles, false))
             kept += f.getSize();
@@ -262,7 +345,7 @@ void Keeper::next()
 
         juce::String error;
         juce::StringArray warnings;
-        const auto alone = aloneSong (song, current);
+        const auto alone = aloneSong (song, current.track);
         copy = Project::open (engine, bundle, error, warnings, &alone);
         auto* track = copy != nullptr ? te::getAudioTracks (copy->getEdit())[0] : nullptr;
 
@@ -277,7 +360,7 @@ void Keeper::next()
         auto folder = folderIn (bundle);
         folder.createDirectory();
         // A new name each time: Tracktion keeps a file's audio by its path.
-        const auto name = juce::File::createLegalFileName (current["name"].toString()).trim();
+        const auto name = juce::File::createLegalFileName (current.track["name"].toString()).trim();
         rendering = folder.getNonexistentChildFile (name.isNotEmpty() ? name : "Track", ".wav", false);
         startSeconds = range.getStart();
 
@@ -300,7 +383,7 @@ void Keeper::next()
     }
 
     waiting.clear();
-    current = juce::var();
+    current = {};
     busy = false;
     tidy();
 }
@@ -315,20 +398,38 @@ void Keeper::finished (juce::Result result, const juce::File& file)
                 if (auto* isolated = automation::isolatedOf (*plugin); isolated != nullptr && isolated->hasCrashed())
                     whole = false;
 
-    if (whole)
+    if (whole && current.again)
+    {
+        if (const auto kept = find (bundle, song, current.track); kept.has_value() && kept->current)
+        {
+            exporter.stop();
+            copy.reset();
+            // Reading two long files takes a moment: not on this thread. (Paths as text of its own:
+            // a juce::File's text isn't safe to share between threads.)
+            comparing = std::async (std::launch::async, [this, alive = alive, cancelled = cancelled,
+                                                         a = kept->file.getFullPathName().toStdString(), b = file.getFullPathName().toStdString()]
+            {
+                const auto same = soundTheSame (juce::File (juce::String::fromUTF8 (a.c_str())), juce::File (juce::String::fromUTF8 (b.c_str())), *cancelled);
+                juce::MessageManager::callAsync ([this, alive, same] { if (*alive) compared (same); });
+            });
+            return;
+        }
+        file.deleteFile();
+    }
+    else if (whole)
     {
         auto entries = readIndex (bundle);
         bool same = false;
         juce::File old;
-        if (const auto i = entryFor (entries, song, current, same); i >= 0)
+        if (const auto i = entryFor (entries, song, current.track, same); i >= 0)
         {
             old = fileOf (bundle, entries[i]);
             entries.remove (i);
         }
 
         auto* entry = new juce::DynamicObject();
-        entry->setProperty ("name", current["name"]);
-        entry->setProperty ("of", fingerprint (song, current));
+        entry->setProperty ("name", current.track["name"]);
+        entry->setProperty ("of", fingerprint (song, current.track));
         entry->setProperty ("file", file.getFileName());
         entry->setProperty ("start", startSeconds);
         entries.add (juce::var (entry));
@@ -346,11 +447,26 @@ void Keeper::finished (juce::Result result, const juce::File& file)
     }
     else
     {
-        logLine ("kept sound: couldn't render " + current["name"].toString() + (result.failed() ? ": " + result.getErrorMessage() : juce::String (": a plugin crashed")));
+        logLine ("kept sound: couldn't render " + current.track["name"].toString() + (result.failed() ? ": " + result.getErrorMessage() : juce::String (": a plugin crashed")));
         file.deleteFile();
     }
 
     exporter.stop();
+    next();
+}
+
+void Keeper::compared (bool same)
+{
+    rendering.deleteFile();
+
+    auto entries = readIndex (bundle);
+    bool upToDate = false;
+    if (const auto i = entryFor (entries, song, current.track, upToDate); i >= 0 && upToDate)
+    {
+        entries[i].getDynamicObject()->setProperty ("steady", same);
+        writeIndex (bundle, entries);
+    }
+
     next();
 }
 

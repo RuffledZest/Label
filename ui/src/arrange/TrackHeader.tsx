@@ -186,6 +186,18 @@ export function TrackHeader({
             </svg>
           </button>
         )}
+        {track.resting && (
+          <span
+            className="track-resting"
+            role="img"
+            aria-label={t("Playing its kept sound")}
+            title={t("Playing its kept sound, as its plugins need a lot of processor time. Edit or play the track and it plays live again.")}
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M9.8 7.4A4.3 4.3 0 0 1 4.6 2.2a4.3 4.3 0 1 0 5.2 5.2z" />
+            </svg>
+          </span>
+        )}
         {isFolder && (
           <span
             className="folder-count"

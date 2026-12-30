@@ -124,6 +124,15 @@ void PluginWindows::closeOrphans()
     });
 }
 
+bool PluginWindows::anyOpenOn (const te::Track& track) const
+{
+    return std::any_of (windows.begin(), windows.end(), [&track] (const auto& w)
+    {
+        auto* p = dynamic_cast<te::Plugin*> (w->plugin.get());
+        return p != nullptr && p->getOwnerTrack() == &track;
+    });
+}
+
 void PluginWindows::closeAll()
 {
     windows.clear();

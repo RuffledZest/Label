@@ -238,6 +238,23 @@ live. A snowflake by the track's name shows it's frozen.
 - Freezing and unfreezing are one undo step each. A frozen track stays frozen when you save and
   reopen the song.
 
+### Heavy tracks rest by themselves
+
+A track whose own plugins (VST3, CLAP or Audio Unit) take more than a tenth of the time Label has plays a
+finished recording of itself while you work on other tracks. A small moon by its name shows it. Unlike
+freezing, nothing is locked: edit it, select its instrument to play it, or open one of its plugins, and it
+plays live again.
+
+- Label measures while the song plays. Then save, stop, and leave Label alone for a little while: it renders
+  the track twice, and only uses the recording if both are equally loud throughout. A plugin that plays
+  differently each time stays live.
+- Changing a resting track's sound means the next save, and another quiet moment, before it rests again.
+- An instrument track you have selected or armed stays live, so you can play it. So do vocal tracks, buses,
+  the master, tracks with a sidechain, and tracks writing automation.
+- Exports, bounces and freezes always use the plugins themselves.
+- **Settings → Editing → Your plugins** switches it off, together with the kept sounds it uses
+  ([Your plugins](plugins.md#a-song-with-a-plugin-you-dont-have)).
+
 ## Use your keyboard's knobs and faders
 
 Right-click a fader, pan, send or effect slider → **Learn MIDI Control…**, then move a knob, fader
