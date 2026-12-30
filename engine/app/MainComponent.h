@@ -20,6 +20,9 @@ public:
 
     void resized() override;
 
+    /** Gives the page the keyboard, where it had it before: the element last used in it keeps it. */
+    void focusPage();
+
     /** Returns true if the app can quit now. Otherwise the UI is asking the user
         about unsaved work and will confirm the quit itself. */
     bool requestQuit();

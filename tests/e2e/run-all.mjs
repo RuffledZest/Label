@@ -148,6 +148,7 @@ const shared = [
   "history-test.mjs",
   "templates-test.mjs",
   "keys-test.mjs",
+  "focus-test.mjs",
   "help-test.mjs",
   "ripple-test.mjs",
   "notes-test.mjs",

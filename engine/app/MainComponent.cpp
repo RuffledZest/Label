@@ -115,6 +115,7 @@ MainComponent::MainComponent()
         logLine ("window loaded");
         revealWebView();
     };
+    webView->setWantsKeyboardFocus (true); // JUCE leaves this off, and focusPage would do nothing
     addChildComponent (*webView); // hidden; JUCE still creates and loads the browser
     addAndMakeVisible (startupCover);
 
@@ -186,6 +187,13 @@ bool MainComponent::requestQuit()
     return false;
 }
 
+void MainComponent::focusPage()
+{
+    // Hidden until the page has loaded: it can't take the keyboard yet.
+    if (webView->isShowing())
+        webView->grabKeyboardFocus();
+}
+
 void MainComponent::resized()
 {
     webView->setBounds (getLocalBounds());
@@ -210,6 +218,10 @@ void MainComponent::revealWebView()
 
     webView->setVisible (true);
     startupCover.setVisible (false);
+
+    // The window had the keyboard before the page could take it.
+    if (auto* window = getTopLevelComponent(); window->hasKeyboardFocus (true) && native::isInFront (*window))
+        focusPage();
 }
 
 MainComponent::StartupCover::StartupCover()
