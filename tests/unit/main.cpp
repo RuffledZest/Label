@@ -7,6 +7,7 @@
 #include "isolation/IsolatedPlugin.h"
 #include "TestVoice.h"
 #include "vocal/core/VocalRenderer.h" // after doctest: macOS headers have a struct called label
+#include "app/FullSpeed.h"
 #include "daw/AppFolders.h"
 #include "daw/PropertyStorage.h"
 #include "daw/Effects.h"
@@ -181,6 +182,9 @@ void BusyBackgroundThreads::release()
 
 int main (int argc, char** argv)
 {
+    // Else Windows slows the tests down while nobody uses the PC, enough for some to fail.
+    label::fullspeed::ask();
+
    #if JUCE_WINDOWS && JUCE_DEBUG
     // A debug-runtime error (heap corruption, a failed CRT check) prints and fails the run instead
     // of opening a dialog that waits for a click, which would hang CI and scripted runs.

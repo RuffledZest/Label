@@ -110,6 +110,7 @@ set(LABEL_ENGINE_SOURCES
     dsp/Sampler.cpp
     isolation/IsolatedPlugin.cpp
     isolation/SharedMemory.cpp
+    app/FullSpeed.cpp
     vocal/core/LiveTone.cpp
     vocal/core/PhraseSinger.cpp
     vocal/core/RenderQueue.cpp

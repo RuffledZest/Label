@@ -4,6 +4,7 @@
 // parameters), and it quits as soon as Label goes away.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "app/FullSpeed.h"
 #include "clap/ClapFormat.h"
 #include "crash/CrashNote.h"
 #include "isolation/PluginWindow.h"
@@ -634,6 +635,8 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+        label::fullspeed::ask();
+
        #if JUCE_WINDOWS
         // A crashing plugin ends this process quietly: Label tells the user, not Windows.
         SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);

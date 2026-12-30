@@ -17,6 +17,7 @@ target_sources(LabelTests PRIVATE
     unit/CausesTests.cpp
     unit/OutputGuardTests.cpp
     unit/main.cpp
+    unit/FullSpeedTests.cpp
     unit/AudioDevicesTests.cpp
     unit/AutomationTests.cpp
     unit/BounceTests.cpp

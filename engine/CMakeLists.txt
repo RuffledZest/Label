@@ -18,7 +18,7 @@ juce_add_gui_app(LabelPluginHost
     BUNDLE_ID "${LABEL_PRODUCT_bundleId}.pluginhost"
     PLIST_TO_MERGE "<plist><dict><key>LSUIElement</key><true/></dict></plist>")
 
-target_sources(LabelPluginHost PRIVATE isolation/HostMain.cpp isolation/SharedMemory.cpp clap/ClapFormat.cpp crash/CrashNote.cpp)
+target_sources(LabelPluginHost PRIVATE isolation/HostMain.cpp app/FullSpeed.cpp isolation/SharedMemory.cpp clap/ClapFormat.cpp crash/CrashNote.cpp)
 label_write_map(LabelPluginHost)
 if(APPLE)
     target_sources(LabelPluginHost PRIVATE clap/ClapHostView.mm)
@@ -92,7 +92,7 @@ juce_add_console_app(LabelVoiceHost
     VERSION "${LABEL_PRODUCT_version}"
     COMPANY_NAME "${LABEL_PRODUCT_company}")
 
-target_sources(LabelVoiceHost PRIVATE voicehost/HostMain.cpp crash/CrashNote.cpp voicehost/Onnx.cpp voicehost/Singer.cpp vocal/core/VocalNotes.cpp vocal/diffsinger/Inputs.cpp vocal/diffsinger/Voice.cpp
+target_sources(LabelVoiceHost PRIVATE voicehost/HostMain.cpp app/FullSpeed.cpp crash/CrashNote.cpp voicehost/Onnx.cpp voicehost/Singer.cpp vocal/core/VocalNotes.cpp vocal/diffsinger/Inputs.cpp vocal/diffsinger/Voice.cpp
     vocal/english/Pronounce.cpp # English words a voice's dictionary lacks: CMU (LabelEnglishData)
     vocal/utau/Kana.cpp) # which lyrics are a breath
 label_write_map(LabelVoiceHost)
