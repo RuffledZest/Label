@@ -1918,6 +1918,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         return reply (ok());
     }
 
+    if (type == "ui.getTrackHeight")
+        return reply (ok ({ { "size", forgetsPanels() ? juce::String() : daw.getSettings().getValue ("trackHeight") } }));
+
+    if (type == "ui.setTrackHeight")
+    {
+        if (! forgetsPanels())
+        {
+            daw.getSettings().setValue ("trackHeight", c["size"].toString());
+            daw.getSettings().saveIfNeeded();
+        }
+        return reply (ok());
+    }
+
     if (type == "browser.get")
     {
         // The e2e tests set LABEL_FORGET_PANELS: they start with the panel closed, and leave how

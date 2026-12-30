@@ -39,7 +39,7 @@ export function drawNotes(
   const rowHeight = height / rows;
   const barHeight = Math.max(dpr, Math.min(rowHeight - dpr, 4 * dpr));
 
-  ctx.fillStyle = "rgb(255 255 255 / 0.8)";
+  ctx.fillStyle = "rgb(255 255 255 / 0.92)";
   ctx.font = `${10 * dpr}px system-ui, sans-serif`;
   ctx.textBaseline = "bottom";
   for (const n of notes) {
@@ -48,7 +48,7 @@ export function drawNotes(
     const x = from * o.pxPerSecond * dpr - o.fromPx * dpr;
     const w = Math.max(dpr, (o.toSeconds(n.start + n.length) - from) * o.pxPerSecond * dpr - dpr);
     if (x + w < 0 || x > width) continue;
-    if (o.fadeFrom !== undefined) ctx.fillStyle = `rgb(255 255 255 / ${n.start < o.fadeFrom - 1e-6 ? 0.8 : 0.45})`;
+    if (o.fadeFrom !== undefined) ctx.fillStyle = `rgb(255 255 255 / ${n.start < o.fadeFrom - 1e-6 ? 0.92 : 0.5})`;
     const y = (hi - n.pitch) * rowHeight + (rowHeight - barHeight) / 2;
     ctx.fillRect(x, y, w, barHeight);
     if (o.lyrics && n.lyric && w > 10 * dpr) {

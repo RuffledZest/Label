@@ -20,10 +20,11 @@ import {
   MARKER_LANE_HEIGHT,
   METER_LANE_HEIGHT,
   AUTOMATION_HEIGHT,
-  TRACK_HEIGHT,
+  TRACK_HEIGHTS,
   trackIndexAt,
   trackRows,
 } from "./layout";
+import { setTrackSize, stepTrackSize, useTrackSize } from "./trackHeight";
 import { AutomationHeader, AutomationLane, masterOwner } from "../automation/AutomationLane";
 import { EmptySong } from "./EmptySong";
 import { BROWSER_DRAG, draggedItem, type BrowserItem } from "../browser/items";
@@ -176,7 +177,9 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     window.addEventListener("keydown", onKey, true);
   };
   // Rows: each track, then the automation lanes open under it.
-  const rows = useMemo(() => trackRows(tracks), [tracks]);
+  const trackSize = useTrackSize();
+  const trackHeight = TRACK_HEIGHTS[trackSize];
+  const rows = useMemo(() => trackRows(tracks, trackHeight), [tracks, trackHeight]);
   const busNames = new Map(tracks.filter((t) => t.kind === "bus").map((t) => [t.id, t.name]));
   const contentWidth = Math.max(view.width + 1, (Math.max(project.length, project.end) + 60) * pxPerSecond);
 
@@ -256,7 +259,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
   // sends several steps per frame; they are added up and drawn once.
   useEffect(() => {
     const el = scroller.current!;
-    let frame = 0, delta = 0, clientX = 0;
+    let frame = 0, delta = 0, clientX = 0, taller = 0;
     const apply = () => {
       const pps = zoomRef.current.pxPerSecond;
       const screenX = clientX - el.getBoundingClientRect().left - HEADER_WIDTH;
@@ -267,6 +270,15 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
+      if (e.shiftKey) {
+        // Taller or lower tracks, as Ctrl+Shift+scroll does for the note editors' rows. Shift turns the
+        // wheel sideways; a touchpad's small steps add up to one.
+        taller -= e.deltaY || e.deltaX;
+        if (Math.abs(taller) < 60) return;
+        stepTrackSize(taller > 0 ? 1 : -1);
+        taller = 0;
+        return;
+      }
       delta += e.deltaY;
       clientX = e.clientX;
       if (!frame) frame = requestAnimationFrame(apply);
@@ -590,7 +602,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     const [top, bottom] = [Math.min(m.y0, m.y1), Math.max(m.y0, m.y1)];
     const ids: string[] = [];
     tracks.forEach((t, i) => {
-      if (rows.tops[i] + TRACK_HEIGHT <= top || rows.tops[i] >= bottom) return;
+      if (rows.tops[i] + trackHeight <= top || rows.tops[i] >= bottom) return;
       for (const c of t.clips) if (c.start < right && c.start + c.length > left) ids.push(c.id);
     });
     return ids;
@@ -695,14 +707,15 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
     >
       <div
         className="arrange-grid"
+        data-track-size={trackSize}
         style={
           {
             width: HEADER_WIDTH + contentWidth,
             gridTemplateColumns: `${HEADER_WIDTH}px ${contentWidth}px`,
-            gridTemplateRows: `${RULER_HEIGHT}px ${TEMPO_HEIGHT}px ${lanesHeight}px minmax(${TRACK_HEIGHT * 2}px, 1fr)`,
+            gridTemplateRows: `${RULER_HEIGHT}px ${TEMPO_HEIGHT}px ${lanesHeight}px minmax(${trackHeight * 2}px, 1fr)`,
             // A beat's width at the song's first tempo (tests read it; the lines come from the mask).
             "--beat-px": `${beatSeconds(grid) * pxPerSecond}px`,
-            "--track-height": `${TRACK_HEIGHT}px`,
+            "--track-height": `${trackHeight}px`,
             "--header-width": `${HEADER_WIDTH}px`,
             "--ruler-height": `${RULER_HEIGHT}px`,
             "--tempo-lane-height": `${TEMPO_LANE_HEIGHT}px`,
@@ -730,6 +743,21 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
             items={addTrackItems()}
           />
           {trackTemplatesOpen && <TrackTemplatesDialog onClose={() => setTrackTemplatesOpen(false)} onNotice={onNotice} />}
+          <Menu
+            label={t("Track height")}
+            title={t("Track height (Ctrl+Shift+scroll)")}
+            buttonClassName="zoom-button track-height-button"
+            buttonContent={
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2 2h8M2 10h8M6 4v4M4.6 5.2L6 3.8l1.4 1.4M4.6 6.8L6 8.2l1.4-1.4" />
+              </svg>
+            }
+            items={[
+              { label: t("Small Tracks"), checked: trackSize === "small", onSelect: () => setTrackSize("small") },
+              { label: t("Medium Tracks"), checked: trackSize === "medium", onSelect: () => setTrackSize("medium") },
+              { label: t("Large Tracks"), checked: trackSize === "large", onSelect: () => setTrackSize("large") },
+            ]}
+          />
           <div className="zoom-buttons" role="group" aria-label={t("Zoom")}>
             <button type="button" className="zoom-button" title={t("Zoom out (Ctrl+scroll)")} aria-label={t("Zoom out")} disabled={pxPerSecond <= MIN_PX_PER_SECOND} onClick={() => zoom("out")}>
               <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -897,8 +925,9 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
               )}
               {track.clips.map((clip) => (
                 <Clip
-                  key={clip.id}
+                  key={`${clip.id} ${trackHeight}`}
                   clip={clip}
+                  trackHeight={trackHeight}
                   trackIndex={trackIndex}
                   trackTops={rows.tops}
                   colour={track.colour}
@@ -911,7 +940,7 @@ export function Arrange({ project, selection, onSelect, currentTrack, onChooseTr
                   preview={previews[clip.id] ?? null}
                   viewLeft={view.left}
                   viewWidth={view.width}
-                  rowInSight={!!previews[clip.id] || (rows.tops[trackIndex] < view.bottom && rows.tops[trackIndex] + TRACK_HEIGHT > view.top)}
+                  rowInSight={!!previews[clip.id] || (rows.tops[trackIndex] < view.bottom && rows.tops[trackIndex] + trackHeight > view.top)}
                   language={currentLanguage()}
                   {...clipHandlers}
                 />

@@ -193,14 +193,15 @@
   height: calc(var(--track-height) - 7px);
   border-radius: 4px;
   overflow: hidden;
-  background: color-mix(in oklab, var(--clip-colour) 34%, var(--surface-1));
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--clip-colour) 70%, transparent);
+  background: color-mix(in oklab, var(--clip-colour) 52%, var(--surface-0));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--clip-colour) 85%, transparent);
   cursor: grab;
   touch-action: none;
   contain: layout paint;
 }
 
 .clip[data-selected="true"] {
+  background: color-mix(in oklab, var(--clip-colour) 64%, var(--surface-0));
   box-shadow:
     inset 0 0 0 1px var(--text),
     0 0 0 1px var(--text);
@@ -302,6 +303,11 @@
   background: color-mix(in oklab, var(--clip-colour) 9%, var(--surface-1));
 }
 
+.clip[data-muted="true"] > .clip-name {
+  background: color-mix(in oklab, var(--clip-colour) 30%, var(--surface-1));
+  color: var(--text);
+}
+
 .clip[data-missing="true"] {
   background: repeating-linear-gradient(-45deg, var(--surface-2) 0 6px, var(--surface-1) 6px 12px);
 }
@@ -377,11 +383,11 @@
   font-size: 0.6875rem;
   font-weight: 550;
   line-height: 1.3;
-  color: var(--text);
+  color: var(--clip-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: color-mix(in oklab, var(--clip-colour) 55%, var(--surface-1));
+  background: var(--clip-colour);
   pointer-events: none;
 }
 
@@ -391,6 +397,20 @@
   bottom: 2px;
   height: calc(100% - 20px);
   pointer-events: none;
+}
+
+/* Small tracks (Track height): the notes and waveform take the whole clip, its name on a patch over them. */
+[data-track-size="small"] .clip > .clip-name {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 0 0 4px 0;
+  background: color-mix(in oklab, var(--clip-colour) 34%, rgb(12 12 14 / 0.8));
+  color: #fff;
+}
+
+[data-track-size="small"] .clip-wave {
+  top: 2px;
+  height: calc(100% - 4px);
 }
 
 /* ── Playhead ────────────────────────────────────────── */
@@ -425,11 +445,66 @@
   height: var(--track-height);
   padding: 0 1rem 0 1rem;
   border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--track-colour) 9%, var(--surface-1));
 }
 
-/* The current track (state/currentTrack.ts): a quiet tint, as a selected row. */
+/* The current track (state/currentTrack.ts): more of its own colour, as a selected row. */
 .track-header[data-current="true"] {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  background: color-mix(in oklab, var(--track-colour) 24%, var(--surface-1));
+}
+
+/* Medium: a vocal's voice or an armed track's input sits beside the name instead of under it. */
+[data-track-size="medium"] .track-header:has(> :is(.track-voice, .track-input)) {
+  grid-template: auto auto / minmax(0, 1fr) fit-content(50%);
+  gap: 4px 6px;
+}
+
+[data-track-size="medium"] .track-header > .track-controls {
+  grid-column: 1 / -1;
+}
+
+[data-track-size="medium"] .track-header > :is(.track-voice, .track-input) {
+  grid-area: 1 / 2;
+  align-self: center;
+}
+
+[data-track-size="medium"] .track-header > .track-voice {
+  justify-content: flex-end;
+}
+
+[data-track-size="medium"] .track-header > .track-voice > :is(.track-voice-name, .track-voice-choose) {
+  max-width: 100%;
+  margin-left: 0;
+}
+
+/* The two share a line, so the delete button lies over the name's end instead of keeping room for itself. */
+[data-track-size="medium"] .track-header:has(> :is(.track-voice, .track-input)) .track-title {
+  position: relative;
+}
+
+[data-track-size="medium"] .track-header:has(> :is(.track-voice, .track-input)) .track-delete {
+  position: absolute;
+  right: 0;
+  background: var(--surface-3);
+}
+
+[data-track-size="medium"] .track-header:has(> :is(.track-voice, .track-input)):not(:hover) .track-delete:not(:focus-visible) {
+  pointer-events: none;
+}
+
+/* Small: one line, the name with arm, mute and solo. The rest is in the mixer, or a size up. */
+.arrange-grid[data-track-size="small"] .track-header {
+  grid-template: auto / minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+[data-track-size="small"] .track-header :is(.track-volume, .toggle-automation, .track-voice, .track-input, .track-delete) {
+  display: none;
+}
+
+[data-track-size="small"] .track-header > .channel-meter {
+  top: 3px;
+  bottom: 3px;
 }
 
 /* The colour bar down the header's left edge; a press opens the colour and order menu. Wider than
@@ -464,7 +539,7 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 4px;
+  width: 5px;
   background: var(--track-colour);
   transition: width 120ms var(--ease-out);
 }
@@ -1451,6 +1526,10 @@ button.track-voice-status[data-warning="true"] {
   cursor: default;
 }
 
+.arrange-corner > .menu:has(.track-height-button) {
+  margin-left: auto;
+}
+
 .zoom-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -1966,8 +2045,8 @@ button.track-voice-status[data-warning="true"] {
   left: 10px;
 }
 
-.track-header[data-kind="folder"] {
-  background: color-mix(in oklab, var(--track-colour) 7%, var(--surface-1));
+.track-header[data-kind="folder"]:not([data-current="true"]) {
+  background: color-mix(in oklab, var(--track-colour) 16%, var(--surface-1));
 }
 
 .track-header[data-kind="folder"] .track-name {

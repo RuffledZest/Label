@@ -156,8 +156,10 @@ export function MenuList({ id, label, items, anchorOf, gap = 4, host, isTrigger,
  * A menu button with a dropdown list. Keyboard: Enter/Space/↓ opens (see MenuList for the rest),
  * Escape closes and returns focus to the button.
  */
-export function Menu({ label, items, buttonClassName = "menu-button", buttonContent }: {
+export function Menu({ label, title, items, buttonClassName = "menu-button", buttonContent }: {
   label: string;
+  /** The button's tooltip, for one that shows only a picture. */
+  title?: string;
   items: MenuItem[];
   /** Style the trigger like another button (e.g. the "+ Track" button). */
   buttonClassName?: string;
@@ -173,6 +175,8 @@ export function Menu({ label, items, buttonClassName = "menu-button", buttonCont
         ref={buttonRef}
         type="button"
         className={buttonClassName}
+        title={title}
+        aria-label={title && label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
