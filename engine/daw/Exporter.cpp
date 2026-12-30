@@ -13,6 +13,35 @@ namespace label
 
 namespace
 {
+    /** What each of these files does to all of them together. */
+    std::optional<causes::Report> causesAmong (te::Engine& engine, const std::vector<Exporter::Written>& files, const std::function<bool()>& shouldStop)
+    {
+        std::vector<std::shared_ptr<juce::AudioFormatReader>> readers;
+        std::vector<causes::Source> sources;
+        juce::int64 length = 0;
+
+        for (const auto& f : files)
+        {
+            const std::shared_ptr<juce::AudioFormatReader> reader (te::AudioFileUtils::createReaderFor (engine, f.file));
+            if (reader == nullptr)
+                return {};
+            readers.push_back (reader);
+            length = std::max (length, reader->lengthInSamples);
+            sources.push_back ([reader] (juce::AudioBuffer<float>& out, juce::int64 start)
+            {
+                if (const auto count = (int) std::min ((juce::int64) out.getNumSamples(), reader->lengthInSamples - start); count > 0)
+                    reader->read (&out, 0, count, start, true, true);
+            });
+        }
+
+        if (readers.empty())
+            return {};
+        return causes::find (sources, length, readers.front()->sampleRate, shouldStop);
+    }
+}
+
+namespace
+{
     /** When the last drum hit or sampler note has rung out, in seconds. */
     double hitsRingUntil (te::Edit& edit)
     {
@@ -348,6 +377,7 @@ void Exporter::start (te::Edit& e, const Settings& s, const juce::File& dest,
     written.clear();
     jobNames.clear();
     jobTracks.clear();
+    causesFound.reset();
     mutesBefore.clear();
     cuts.clear();
     jobTags.clear();
@@ -802,7 +832,10 @@ void Exporter::analyse()
         options.spectrum = options.stereo = options.spectrogram = settings.fullAnalysis;
         options.shouldAbort = [this] { return abortAnalysis.load(); };
 
-        for (auto& f : files)
+        std::optional<causes::Report> found;
+        if (settings.causes)
+            found = causesAmong (engine, files, options.shouldAbort);
+        else for (auto& f : files)
         {
             if (abortAnalysis)
                 break;
@@ -822,7 +855,7 @@ void Exporter::analyse()
             }
         }
 
-        juce::MessageManager::callAsync ([this, files, failed, alive]
+        juce::MessageManager::callAsync ([this, files, failed, alive, found]
         {
             if (! *alive)
                 return;
@@ -834,6 +867,7 @@ void Exporter::analyse()
             cuts.clear(); // and the mixes they were written from
             const auto cancelled = abortAnalysis.load();
             written = cancelled ? std::vector<Written>() : files;
+            causesFound = found;
 
             if (failed.isNotEmpty() && ! cancelled)
                 return doneCallback (juce::Result::fail ("Couldn't write " + failed + "."), {});

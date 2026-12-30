@@ -1,3 +1,4 @@
+import { askWhatCauses } from "../mixer/causes";
 import { useMemo, useRef } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
@@ -101,6 +102,7 @@ export function useActions(deps: Deps) {
       about: () => d().openAbout(),
       credits: () => d().openCredits(),
       songNotes: () => d().openNotes(),
+      whatCauses: () => askWhatCauses(),
       versions: () => d().openVersions(),
       unusedAudio: requestUnusedAudio,
       guide: () => d().openGuide(),

@@ -1030,6 +1030,11 @@ TEST_CASE ("AI tools: measure_sound asks for the right part of the song, and ans
     CHECK (result["tracks"][0]["track_id"].toString() == "t2");
     CHECK ((bool) result["tracks"][0]["silent"]);
 
+    runner.start ("measure_sound", json (R"({ "what": "causes", "from_bar": 1, "to_bar": 1 })"), done);
+    CHECK (session.asked["what"].toString() == "causes");
+    session.answer (json (R"({ "ok": true, "causes": [ { "id": "mud", "db": -20, "tracks": [ { "trackId": "t2", "name": "Vocal", "without": 4.5 } ] } ] })"));
+    CHECK ((double) result["causes"][0]["tracks"][0]["without"] == doctest::Approx (4.5));
+
     // A render that fails says why; wrong arguments never start one.
     runner.start ("measure_sound", {}, done);
     session.answer (json (R"({ "ok": false, "error": "The export was cancelled." })"));

@@ -65,6 +65,7 @@ import { QuantizeAudioDialog } from "./arrange/QuantizeAudioDialog";
 import { StatusHint } from "./transport/StatusHint";
 import { DeleteTrackDialog } from "./arrange/DeleteTrackDialog";
 import { deleteTrack, pressedTrack } from "./arrange/deleteTrack";
+import { CausesDialog } from "./mixer/CausesDialog";
 import { HarmonyDialog } from "./vocal/HarmonyDialog";
 import { songVoices } from "./vocal/voices";
 import { trackActions } from "./arrange/trackActions";
@@ -489,6 +490,7 @@ export function App() {
       <HarmonyDialog project={project} onNotice={setNotice} />
       <DeleteTrackDialog tracks={project.tracks} selection={selection} onNotice={setNotice} />
       <QuantizeAudioDialog project={project} onNotice={setNotice} />
+      <CausesDialog project={project} />
       {songNotesOpen && <SongNotesDialog notes={project.notes} onClose={() => setSongNotesOpen(false)} onError={setNotice} />}
       {creditsOpen && <SongCreditsDialog songName={project.name} onClose={() => setCreditsOpen(false)} onNotice={setNotice} />}
 

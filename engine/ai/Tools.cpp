@@ -245,8 +245,8 @@ namespace
                            { "track_ids", object ({ { "type", "array" }, { "items", text (trackId) }, { "description", "Only these tracks." } }) } },
                          { "from_bar", "to_bar", "to" }) },
             { "measure_sound",
-              "Measures how the song sounds: Label renders it, as an export would, and reads the figures (the user hears nothing; playback stops, and a long song takes a minute or more). Use it to judge a mix by numbers rather than by its fader values: before and after changing levels, EQ, compression or the master, and for any question about loudness. what \"mix\" is the whole song through the master; \"tracks\" gives each track and bus on its own, as loud as it is in the mix, to compare them. lufs is loudness over the whole length (streaming services play songs at about -14; a master there or louder needs true_peak_db at -1 or lower). tone_db is how much of the sound each frequency range holds, in dB below all of it: compare tracks to find two that crowd the same range, or a mix before and after. In stereo, width is 0 (mono) to 1, correlation below 0 means the sides cancel, balance is -1 (left) to 1 (right). check lists likely faults. The same song can measure up to 1 dB differently from one render to the next (synths start their waves anywhere): make nothing of a smaller difference.",
-              arguments ({ { "what", oneOf ("The whole mix (default), or each track and bus alone.", { "mix", "tracks" }) },
+              "Measures how the song sounds: Label renders it, as an export would, and reads the figures (the user hears nothing; playback stops, and a long song takes a minute or more). Use it to judge a mix by numbers rather than by its fader values: before and after changing levels, EQ, compression or the master, and for any question about loudness. what \"mix\" is the whole song through the master; \"tracks\" gives each track and bus on its own, as loud as it is in the mix, to compare them; \"causes\" finds which tracks make it too loud (peak), boomy, muddy, nasal (honk), harsh or sharp: without is how many dB lower the mix is there without that track, negative when it gets louder because the track cancels others. lufs is loudness over the whole length (streaming services play songs at about -14; a master there or louder needs true_peak_db at -1 or lower). tone_db is how much of the sound each frequency range holds, in dB below all of it: compare tracks to find two that crowd the same range, or a mix before and after. In stereo, width is 0 (mono) to 1, correlation below 0 means the sides cancel, balance is -1 (left) to 1 (right). check lists likely faults. The same song can measure up to 1 dB differently from one render to the next (synths start their waves anywhere): make nothing of a smaller difference.",
+              arguments ({ { "what", oneOf ("The whole mix (default), each track and bus alone, or which tracks cause a problem.", { "mix", "tracks", "causes" }) },
                            { "track_ids", object ({ { "type", "array" }, { "items", text (trackId) }, { "description", "With what \"tracks\": only these (it is quicker)." } }) },
                            { "from_bar", integer ("Optional: the first bar to measure (bars count from 1), such as the chorus's.") },
                            { "to_bar", integer ("Optional: the last bar to measure (itself included).") } },
@@ -675,10 +675,13 @@ void ToolRunner::start (const juce::String& tool, const juce::var& args, std::fu
         return done (object ({ { "ok", false }, { "error", f.message } }));
     }
 
-    commands.sendSlow (command, [done = std::move (done), mix = command["what"].toString() == "mix"] (juce::var reply)
+    commands.sendSlow (command, [done = std::move (done), mix = command["what"].toString() == "mix", causes = command["what"].toString() == "causes"] (juce::var reply)
     {
         if (! (bool) reply["ok"])
             return done (object ({ { "ok", false }, { "error", reply["error"] } }));
+
+        if (causes)
+            return done (object ({ { "ok", true }, { "causes", reply["causes"] } }));
 
         juce::Array<juce::var> sounds;
         if (const auto* files = reply["sounds"].getArray())
@@ -705,15 +708,15 @@ juce::var ToolRunner::measureCommand (const juce::var& args)
 {
     const auto song = state();
     const auto what = args.hasProperty ("what") ? needText (args, "what") : juce::String ("mix");
-    if (what != "mix" && what != "tracks")
-        fail ("\"what\" must be \"mix\" or \"tracks\".");
+    if (what != "mix" && what != "tracks" && what != "causes")
+        fail ("\"what\" must be \"mix\", \"tracks\" or \"causes\".");
 
     auto command = object ({ { "type", "project.measure" }, { "what", what } });
     auto* out = command.getDynamicObject();
 
     if (const auto* ids = args["track_ids"].getArray(); ids != nullptr && ! ids->isEmpty())
     {
-        if (what == "mix")
+        if (what != "tracks")
             fail ("\"track_ids\" goes with what \"tracks\".");
         for (const auto& id : *ids)
             findTrack (song, id.toString());

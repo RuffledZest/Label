@@ -97,8 +97,8 @@ export type Command =
           is written, and the format, bit depth and loudness don't count. */
       measure?: boolean }
   /** Renders the song (or each track and bus) and answers with what it measures, keeping no file: the
-      assistant's measure_sound. from and to in seconds. */
-  | { type: "project.measure"; what: "mix" | "tracks"; trackIds?: Id[]; from?: number; to?: number }
+      assistant's measure_sound (mix, tracks), and "What's Causing This?" (causes). from and to in seconds. */
+  | { type: "project.measure"; what: "mix" | "tracks" | "causes"; trackIds?: Id[]; from?: number; to?: number }
   | { type: "project.cancelExport" }
   /** What the Export window fills in: the song's name, and the last export's artist and options. */
   | { type: "project.exportTags" }
@@ -591,6 +591,18 @@ export type AiSettings = {
   agents: boolean;
   agentHelper: string;
   defaults: Record<AiProtocol, { protocol: AiProtocol; baseUrl: string; model: string; effort: string }>;
+};
+
+/** The highest peak, or one part of the hearing range: its level, and how many dB lower the mix is
+    without each track (negative: louder), the most first. */
+export type CauseFinding = {
+  id: "peak" | "boom" | "mud" | "honk" | "harsh" | "sharp";
+  db: number;
+  /** The peak: where it is (seconds). */
+  at?: number;
+  lowHz?: number;
+  highHz?: number;
+  tracks: { trackId: Id; name: string; without: number }[];
 };
 
 export type ExportedFile = { name: string; path: string; lufs: number | null; truePeak: number | null; range: number | null; shortTermMax: number | null };
@@ -1356,6 +1368,7 @@ export type Replies = {
       (null when silent): integrated loudness (LUFS), true peak (dBTP), loudness range (LU) and the
       loudest 3 seconds (LUFS). */
   "project.exportTags": { title: string; artist: string; last?: unknown };
+  "project.measure": { causes?: CauseFinding[] };
   "project.export": { path?: string; cancelled?: boolean; files?: ExportedFile[] };
   "transport.toggle": { playing: boolean };
   "transport.record": { recording: boolean };
