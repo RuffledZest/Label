@@ -1,0 +1,86 @@
+diff --git a/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp b/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp
+index f770cc9..2fa6a53 100644
+--- a/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp
++++ b/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp
+@@ -337,8 +337,10 @@ public:
+             filterL2.reset();
+             filterR2.reset();
+ 
++            int oscillatorIndex = 0;
++
+             for (auto& o : oscillators)
+-                o.start();
++                o.start (oscillatorIndex++);
+ 
+             filterFrequencySmoother.snapToValue();
+ 
+diff --git a/modules/tracktion_engine/utilities/tracktion_Oscillators.cpp b/modules/tracktion_engine/utilities/tracktion_Oscillators.cpp
+index 061f5a2..96cb5a7 100644
+--- a/modules/tracktion_engine/utilities/tracktion_Oscillators.cpp
++++ b/modules/tracktion_engine/utilities/tracktion_Oscillators.cpp
+@@ -63,6 +63,13 @@ void Oscillator::start()
+     phase = random.nextFloat();
+ }
+ 
++void Oscillator::start (float p, uint32_t noiseSeed)
++{
++    phase = p;
++    generator.seed (noiseSeed);
++    normalDistribution.reset();
++}
++
+ void Oscillator::setSampleRate (double sr)
+ {
+     sampleRate = sr;
+@@ -210,6 +217,24 @@ void MultiVoiceOscillator::start()
+     }
+ }
+ 
++void MultiVoiceOscillator::start (int seed)
++{
++    const auto noteSeed = (uint32_t) (seed * 128 + juce::roundToInt (note));
++
++    for (int i = 0; i < oscillators.size(); i += 2)
++    {
++        // Steps of the golden ratio: spread evenly however many voices there are.
++        const auto spreadPhase = std::fmod (noteSeed * 0.41421356 + (i / 2) * 0.61803399, 1.0);
++        const auto phase = voices > 1 ? (float) spreadPhase : 0.0f;
++
++        // Scattered, as seeds close together give noise that starts alike.
++        const auto noiseSeed = (noteSeed * 16u + (uint32_t) (i / 2) + 1u) * 2654435761u;
++
++        oscillators[i + 0]->start (phase, noiseSeed);
++        oscillators[i + 1]->start (phase, noiseSeed);
++    }
++}
++
+ void MultiVoiceOscillator::setSampleRate (double sr)
+ {
+     for (auto o : oscillators)
+diff --git a/modules/tracktion_engine/utilities/tracktion_Oscillators.h b/modules/tracktion_engine/utilities/tracktion_Oscillators.h
+index 6b952d4..f29b136 100644
+--- a/modules/tracktion_engine/utilities/tracktion_Oscillators.h
++++ b/modules/tracktion_engine/utilities/tracktion_Oscillators.h
+@@ -53,6 +53,9 @@ public:
+     void start();
+     void start (float p)            { phase = p;        }
+ 
++    /** Starts at this phase, with the noise that belongs to this seed: the same every time. */
++    void start (float p, uint32_t noiseSeed);
++
+     void setSampleRate (double sr);
+     void setWave (Waves w)          { wave  = w;        }
+     void setNote (float n)          { note = n;         }
+@@ -89,6 +92,12 @@ public:
+     MultiVoiceOscillator (int maxVoices = 8);
+ 
+     void start();
++
++    /** Starts the same way every time for the same seed and note, so a note played again (or
++        rendered again) sounds the same. One voice starts at the beginning of its wave; more are
++        spread evenly over it. Call after setNote and setNumVoices. */
++    void start (int seed);
++
+     void setSampleRate (double sr);
+     void setWave (Oscillator::Waves w);
+     void setNote (float n);

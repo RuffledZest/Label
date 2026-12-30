@@ -210,6 +210,31 @@ TEST_CASE ("every preset plays a chord at a healthy level (audible, with headroo
     }
 }
 
+TEST_CASE ("every preset sounds the same each time a song is rendered")
+{
+    for (const auto& preset : instruments::presets())
+    {
+        if (juce::String (preset.id) == "sampler")
+            continue; // silent until it has a file
+
+        TempFolder temp;
+        auto song = makeInstrumentSong (preset.id);
+        const auto first = temp.dir.getChildFile ("first.wav"), second = temp.dir.getChildFile ("second.wav");
+        REQUIRE (te::Renderer::renderToFile (song->getEdit(), first, false));
+        REQUIRE (te::Renderer::renderToFile (song->getEdit(), second, false));
+
+        const auto a = readAudio (first), b = readAudio (second);
+        REQUIRE (a.getNumSamples() > 0);
+        REQUIRE (a.getNumSamples() == b.getNumSamples());
+        float difference = 0;
+        for (int ch = 0; ch < a.getNumChannels(); ++ch)
+            for (int i = 0; i < a.getNumSamples(); ++i)
+                difference = std::max (difference, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
+
+        CHECK_MESSAGE (difference < 1.0e-4f, juce::String (preset.id).toStdString() << " differs by " << difference);
+    }
+}
+
 TEST_CASE ("an instrument track makes sound where its notes are")
 {
     TempFolder temp;
