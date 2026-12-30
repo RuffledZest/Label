@@ -82,6 +82,18 @@ test("a frozen track offers unfreeze in freeze's place", () => {
   assert.deepEqual(ids(track("audio", { frozen: true })), ["duplicate", "bounce", "unfreeze", "delete"]);
 });
 
+test("a track with a plugin of the user's own can rest, and a resting one play live", async () => {
+  const plugins = [{ id: "p1", external: true }] as unknown as TrackState["plugins"];
+  assert.deepEqual(ids(track("instrument", { plugins })), ["duplicate", "bounce", "freeze", "rest", "delete"]);
+  assert.deepEqual(ids(track("instrument", { plugins, resting: true })), ["duplicate", "bounce", "freeze", "wake", "delete"]);
+  const now = await run(track("audio", { plugins }), "rest", { ok: true, playing: false });
+  assert.deepEqual(now.sent, [{ type: "track.rest", id: "t1" }]);
+  assert.match(now.notices[0], /about to rest/);
+  assert.match((await run(track("audio", { plugins }), "rest", { ok: true, playing: true })).notices[0], /once you stop/);
+  assert.deepEqual((await run(track("audio", { plugins }), "rest", { ok: false, error: "Save the song first" })).notices, ["Save the song first"]);
+  assert.deepEqual((await run(track("audio", { plugins, resting: true }), "wake")).sent, [{ type: "track.wake", id: "t1" }]);
+});
+
 test("folders and buses can only be deleted, a folder with its tracks", () => {
   const folder = trackActions(track("folder", { clips: [] }), () => {});
   const bus = trackActions(track("bus", { clips: [] }), () => {});

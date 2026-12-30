@@ -248,6 +248,10 @@ plays live again.
 - Label measures while the song plays. Then save, stop, and leave Label alone for a little while: it renders
   the track twice, and only uses the recording if both are equally loud throughout. A plugin that plays
   differently each time stays live.
+- **Rest Now**, in a track's right-click menu, does it without the measuring, for any saved track that uses your
+  own plugins, even a light one or one that plays differently each time. Click the moon (or **Play Live** in the
+  menu) and the track plays live, and stays so until you choose **Rest Now** or open the song again.
+- A track goes to rest only while the song is stopped. One at rest stays so while it plays.
 - Changing a resting track's sound means the next save, and another quiet moment, before it rests again.
 - An instrument track you have selected or armed stays live, so you can play it. So do vocal tracks, buses,
   the master, tracks with a sidechain, and tracks writing automation.

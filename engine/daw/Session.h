@@ -621,6 +621,9 @@ private:
         its kept sound while the song is stopped and saved, until something touches it. */
     std::map<juce::String, float> trackLoads;    // by track id: its plugins' share, smoothed, while it played live
     std::set<juce::String> heavyTracks;
+    std::set<juce::String> restAsked;            // Rest Now: heavy or not, steady or not, until something wakes it
+    std::set<juce::String> keptLive;             // the user woke it: not put to rest again until they ask
+    juce::var restNow (te::AudioTrack&);
     int loadsOfSong = -1;                        // the song (songSerial) they are about
     juce::uint32 lastPlayedTime = 0;
     juce::var savedSong;                         // project.json as saved, for the save (restSaved) of the song (restSong)
@@ -630,7 +633,7 @@ private:
     std::set<juce::String> toWake;               // changed; woken in the next update
     void noteTrackLoads();
     void restHeavyTracks();
-    void wake (te::AudioTrack&);
+    void wake (te::AudioTrack&, bool forNow = false); // forNow: one the user had rest does so again after
     void wakeAll();
     void wakeFor (te::AutomatableParameter&);
     void noteChangeAtRest (const juce::ValueTree& where, const juce::ValueTree& child = {});
