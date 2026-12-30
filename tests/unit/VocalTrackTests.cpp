@@ -434,7 +434,7 @@ namespace
             vocal::RenderedPhrase r;
             r.audio.setSize (1, (int) (0.6 * vocal::voiceSampleRate));
             for (int i = 0; i < r.audio.getNumSamples(); ++i)
-                r.audio.setSample (0, i, 0.5f);
+                r.audio.setSample (0, i, 0.5f * juce::jmin (1.0f, (float) i / 220.0f, (float) (r.audio.getNumSamples() - i) / 220.0f)); // fades in and out over 5 ms, as sung phrases do
             return r;
         }
 
@@ -528,4 +528,56 @@ TEST_CASE ("a quick voice's audition plays the voice, never a tone, and isn't ke
     renderer.audition (singer, note);
     listen (renderer, 800);
     CHECK (singer->calls->load() == 2); // sung again: UTAU renders are quick, nothing kept
+}
+
+namespace
+{
+    /** Sings a pure tone, whatever the notes: what playback adds to it can be measured. */
+    class ToneSinger final : public vocal::PhraseSinger
+    {
+    public:
+        explicit ToneSinger (double frequency) : hz (frequency) {}
+
+        juce::String identity() const override    { return "tone " + juce::String (hz); }
+
+        vocal::RenderedPhrase sing (const vocal::Phrase& phrase, const vocal::Expression&, vocal::RenderQuality,
+                                    juce::StringArray&, juce::String&, const std::atomic<bool>*) const override
+        {
+            vocal::RenderedPhrase out;
+            out.start = phrase.front().start;
+            const auto samples = (int) ((phrase.back().end - out.start) * vocal::voiceSampleRate);
+            out.audio.setSize (1, samples);
+            for (int i = 0; i < samples; ++i)
+                out.audio.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / vocal::voiceSampleRate));
+            return out;
+        }
+
+    private:
+        const double hz;
+    };
+}
+
+TEST_CASE ("a voice plays as clean at the device's rate as it was sung")
+{
+    for (const auto rate : { 44100.0, 48000.0, 96000.0 })
+        for (const auto hz : { 1000.0, 10000.0, 15000.0 })
+        {
+            CAPTURE (rate);
+            CAPTURE (hz);
+            vocal::TrackRenderer renderer;
+            const auto start = 0.50001; // between two samples
+            renderer.setScore ({ { std::make_shared<ToneSinger> (hz), { { start, start + 2.0, 60, "a", 1.0f } } } });
+            REQUIRE (waitFor ([&] { return renderer.getStatus().isReady(); }, 10000));
+
+            // In blocks, as a device asks for it.
+            juce::AudioBuffer<float> audio (1, (int) rate);
+            audio.clear();
+            for (int at = 0; at < audio.getNumSamples(); at += 441)
+                renderer.render (1.0 + at / rate, rate, audio, at, juce::jmin (441, audio.getNumSamples() - at));
+
+            double sum = 0;
+            for (int i = 0; i < audio.getNumSamples(); ++i)
+                sum += juce::square (audio.getSample (0, i) - 0.5 * std::sin (juce::MathConstants<double>::twoPi * hz * (1.0 + i / rate - start)));
+            CHECK (juce::Decibels::gainToDecibels (std::sqrt (2.0 * sum / audio.getNumSamples()) / 0.5, -200.0) < -80.0);
+        }
 }

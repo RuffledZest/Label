@@ -1,4 +1,5 @@
 #include "vocal/utau/Synthesizer.h"
+#include "vocal/core/SincResampler.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <world/cheaptrick.h>
@@ -49,12 +50,7 @@ namespace
         if (std::abs (rate - voiceSampleRate) > 0.5)
         {
             // Resample to the render rate (a few banks are recorded at 48 or 96 kHz).
-            const auto ratio = rate / voiceSampleRate;
-            const auto outCount = (int) std::floor (count / ratio);
-            std::vector<float> resampled ((size_t) juce::jmax (0, outCount));
-            juce::Interpolators::WindowedSinc interpolator;
-            interpolator.process (ratio, mono.data(), resampled.data(), outCount);
-            mono = std::move (resampled);
+            mono = SincResampler::convert (mono.data(), count, rate, voiceSampleRate);
         }
 
         return { mono.begin(), mono.end() };

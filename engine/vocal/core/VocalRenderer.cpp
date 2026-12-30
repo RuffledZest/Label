@@ -12,33 +12,31 @@ namespace
     double phraseRenderStart (const Phrase& phrase)  { return phrase.front().start - 1.0; }
     double phraseRenderEnd (const Phrase& phrase)    { return phrase.back().end + 0.1; }
 
+    /** For playing sung audio at the device's rate. Its table is made with the first TrackRenderer,
+        off the audio thread. A device below the voice's 44.1 kHz isn't filtered for. */
+    const SincResampler& voiceResampler()
+    {
+        static const SincResampler resampler (1.0);
+        return resampler;
+    }
+
     /** Adds `in` (mono, voice rate) into every channel of `buffer`, reading from `position`
-        (samples into `in`) and stepping `step` samples per output sample: 4-point (cubic
-        Hermite) interpolation from the voice's 44.1 kHz to the device rate. Returns the
-        position after the last output sample. */
-    double addResampled (const float* in, int length, double position, double step,
+        (samples into `in`) and stepping `step` samples per output sample. Returns the position
+        after the last output sample. */
+    double addResampled (const SincResampler& resampler, const float* in, int length, double position, double step,
                          juce::AudioBuffer<float>& buffer, int startSample, int numSamples) noexcept
     {
         const auto channels = buffer.getNumChannels();
 
         for (int i = 0; i < numSamples; ++i, position += step)
         {
-            const auto index = (int) std::floor (position);
-
-            if (index < 1 || index >= length - 2)
-            {
-                if (index >= length - 2)
-                    return position + (numSamples - i) * step;
-
+            if (position < 0.0)
                 continue;
-            }
 
-            const auto t = (float) (position - index);
-            const auto y0 = in[index - 1], y1 = in[index], y2 = in[index + 1], y3 = in[index + 2];
-            const auto c1 = 0.5f * (y2 - y0);
-            const auto c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
-            const auto c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
-            const auto v = ((c3 * t + c2) * t + c1) * t + y1;
+            if (position >= length)
+                return position + (numSamples - i) * step;
+
+            const auto v = resampler.at (in, length, position);
 
             for (int ch = 0; ch < channels; ++ch)
                 buffer.addSample (ch, startSample + i, v);
@@ -285,6 +283,7 @@ std::shared_ptr<const diffsinger::Voice> VocalEngine::getDiffSingerVoice (const 
 
 //==============================================================================
 TrackRenderer::TrackRenderer()
+    : resampler (voiceResampler())
 {
     core->owner = this;
 }
@@ -947,7 +946,7 @@ void TrackRenderer::renderAudition (double sampleRate, juce::AudioBuffer<float>&
         const auto length = clip->audio.getNumSamples();
 
         if (auditionPosition < length - 2)
-            auditionPosition = addResampled (clip->audio.getReadPointer (0), length, auditionPosition, voiceSampleRate / sampleRate,
+            auditionPosition = addResampled (resampler, clip->audio.getReadPointer (0), length, auditionPosition, voiceSampleRate / sampleRate,
                                              buffer, startSample, numSamples);
     }
 
@@ -982,7 +981,7 @@ void TrackRenderer::render (double startSeconds, double sampleRate, juce::AudioB
                 continue;
 
             // Each output sample reads the phrase at its own time.
-            addResampled (audio.getReadPointer (0), length, (startSeconds - segment.start) * voiceSampleRate,
+            addResampled (resampler, audio.getReadPointer (0), length, (startSeconds - segment.start) * voiceSampleRate,
                           voiceSampleRate / sampleRate, buffer, startSample, numSamples);
         }
     }
