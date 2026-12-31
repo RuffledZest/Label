@@ -23,13 +23,9 @@ void VersionSound::render (const juce::File& bundle, const juce::var& song, doub
         return done (juce::Result::fail (error), {});
 
     auto& edit = copy->getEdit();
-    double end = songend::manualEnd (edit).value_or (0.0);
-    if (end <= 0.0)
-        for (auto* track : te::getAudioTracks (edit))
-            for (auto* clip : track->getClips())
-                end = std::max (end, clip->getPosition().getEnd().inSeconds());
-
-    if (end < 0.1)
+    const auto length = edit.getLength().inSeconds();
+    const auto end = songend::manualEnd (edit).value_or (length);
+    if (length < 0.1)
     {
         copy.reset();
         return done (juce::Result::fail ("There is nothing to hear in that version."), {});
