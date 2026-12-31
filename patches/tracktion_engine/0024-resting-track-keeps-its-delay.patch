@@ -6,24 +6,27 @@ track to rest or waking it while the song played moved every other track, which 
 
 --- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
 +++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
-@@ -1145,6 +1145,20 @@
-                                                      track.itemID,
-                                                      params.forRendering);
- 
-+    // A track the app has rest may do so while the song plays: it keeps the delay of the plugins it
-+    // does without, or every other track's delay would change with it, and be heard to jump.
-+    if (! params.forRendering && (bool) track.state.getProperty ("labelResting", false))
+@@ -1574,6 +1574,23 @@
+                                                                   tracktion::graph::PlayHeadState& playHeadState,
+                                                                   const CreateNodeParams& params)
+ {
++    // A track the app has rest (it plays a file, see appFreezeFileOf) may do so while the song plays: it
++    // keeps the delay of the plugins it does without, or every other track's delay would change with it.
++    if (params.includePlugins && ! params.forRendering && (bool) t.state.getProperty ("labelResting", false))
 +    {
-+        int held = 0;
++        if (auto at = dynamic_cast<AudioTrack*> (&t); at != nullptr && appFreezeFileOf (*at).isValid())
++        {
++            int held = 0;
 +
-+        for (auto p : track.pluginList)
-+            if (p->isEnabled() && (bool) p->state.getProperty ("appFrozen", false))
-+                held += juce::roundToInt (p->getLatencySeconds() * params.sampleRate);
++            for (auto p : t.pluginList)
++                if (p->isEnabled() && (bool) p->state.getProperty ("appFrozen", false))
++                    held += juce::roundToInt (p->getLatencySeconds() * params.sampleRate);
 +
-+        if (held > 0)
-+            node = makeNode<LatencyNode> (std::move (node), held);
++            if (held > 0)
++                node = makeNode<LatencyNode> (std::move (node), held);
++        }
 +    }
 +
-     if (params.includePlugins)
-         node = createPluginNodeForTrack (track, *trackMuteState, std::move (node), playHeadState, params);
+     node = createModifierNodeForList (t.getModifierList(), Modifier::ProcessingPosition::preFX,
+                                       &trackMuteState, std::move (node), playHeadState, params);
  
