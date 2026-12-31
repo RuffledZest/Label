@@ -103,6 +103,7 @@ const map = [
   [/engine\/daw\/UiLanguage|ui\/src\/(i18n|main\.tsx)|ui\/src\/settings\/LanguageSettings/, ["i18n-test", "ux-test"]],
   [/engine\/daw\/Ripple|ui\/src\/arrange\/(Clip|nudge|Arrange)|ui\/src\/transport\/TransportBar/, ["ripple-test"]],
   [/ui\/src\/arrange\/EmptySong/, ["empty-track-test"]],
+  [/engine\/daw\/SoundDelay|ui\/src\/transport\/(Delay|soundDelay|delayPanel)|ui\/src\/state\/(heard|transport|playheadMotion)/, ["sound-delay-test", "follow-test"]],
   [/ui\/src\/arrange\/(TempoSteps|tempoMultiples)/, ["tempo-detect-test"]],
   [/engine\/daw\/Takes|ui\/src\/takes|ui\/src\/state\/takes/, ["takes-test", "take-copy-test"]],
   [/engine\/daw\/Recording|ui\/src\/arrange\/LiveTake/, ["record-test", "takes-test"]],

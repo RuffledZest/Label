@@ -42,6 +42,8 @@ export function mustRestart({ from, at, path }: Motion, position: number, x: num
 type Transport = {
   get(): { playing: boolean };
   positionNow(): number;
+  /** Playing, but nothing heard yet: the line waits where it is. */
+  waiting?(): boolean;
   subscribe(fn: () => void): () => void;
 };
 
@@ -70,6 +72,11 @@ export function movePlayhead(line: HTMLElement, transport: Transport, xOf: (seco
       stop();
       stopped?.(x);
       return;
+    }
+    if (transport.waiting?.()) {
+      line.style.transform = at(x);
+      stop();
+      return follow(x);
     }
     const now = performance.now();
     if (!motion || mustRestart(motion, position, x, now)) {

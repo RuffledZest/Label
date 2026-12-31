@@ -28,6 +28,20 @@ folder, or allow Label there.
   during a recording it waits until the take ends. With **Windows default** (or your system's default)
   chosen, Label follows the system as before. Interfaces on ASIO aren't covered.
 
+## When the sound is late
+
+The **Delay** in the status bar is how long the sound takes from Label to your ears. Your speakers or
+interface report it, but Bluetooth headphones add much more (often a fifth to half a second) that the
+system doesn't know of: the figure then has a **+**, and the playhead runs ahead of what you hear.
+
+1. Click the delay, then **Calibrate**. The song stops; a click plays, and a box flashes.
+2. Move the slider until the flash and the click come together.
+3. Press **Use This Delay**. The playhead now waits for the sound, and when you stop it stays at what
+   you heard last. Label remembers the delay for that output; **Forget** takes it away again.
+
+This moves the picture, not the sound: notes you play live are still heard that late, and the meters
+move ahead of the sound. To play or record, use speakers or wired headphones.
+
 ## Record MIDI
 
 The selected instrument or vocal track plays your MIDI keyboard, or the computer's keys with musical

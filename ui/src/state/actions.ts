@@ -207,7 +207,7 @@ export function useActions(deps: Deps) {
       },
       selectAll: () => d().setSelection(d().project?.tracks.flatMap((t) => t.clips.map((c) => c.id)) ?? []),
 
-      togglePlay: () => run({ type: "transport.toggle" }),
+      togglePlay: () => run({ type: "transport.toggle", heard: transport.heard() }),
       /** Records into every armed track; pressed again (or Space), stops and keeps the takes. */
       record: () => run({ type: "transport.record" }),
       toggleCountIn: () => {

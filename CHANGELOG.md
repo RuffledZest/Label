@@ -37,6 +37,8 @@
 - Fixed: an exported range left out the reverb and echo still sounding from before it. It is now that part of
   the song as you hear it.
 - Fixed: moving a send's level, or automating it, while the song played could click. It glides now.
+- **Sound delay**: the bottom bar shows how late the sound reaches your ears. For Bluetooth headphones, click it and
+  line up a click with a flash: the playhead then waits for the sound. Remembered for each output.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
 - **What's causing this?**: when a part sounds too loud, boomy, muddy, nasal, harsh or sharp, Edit → What's Causing
   This?… (or a right-click on the ruler) names the tracks behind it. It works out how the mix would measure without each

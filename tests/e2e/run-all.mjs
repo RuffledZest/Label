@@ -119,6 +119,7 @@ const shared = [
   "midi-quantise-test.mjs",
   "midi-latency-test.mjs",
   "midi-activity-test.mjs",
+  "sound-delay-test.mjs",
   "midi-sustain-test.mjs",
   "midi-control-test.mjs",
   "english-test.mjs",
