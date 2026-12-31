@@ -155,7 +155,7 @@ namespace
               arguments ({ { "track_id", text (trackId) }, { "voice", text ("The voice's name, as list_voices gives it.") } },
                          { "track_id", "voice" }) },
             { "set_language", "Sets the language a vocal track sings in.",
-              arguments ({ { "track_id", text (trackId) }, { "language", oneOf ("Japanese or English.", { "ja", "en" }) } }, { "track_id", "language" }) },
+              arguments ({ { "track_id", text (trackId) }, { "language", text ("ja, en, or another language its voice names, as list in get_song (vocal.voice.languages).") } }, { "track_id", "language" }) },
             { "move_clip", "Moves a clip to another time, and optionally to another track. With ripple on (get_song's ripple), the clips after it on its track move by as much: re-read get_song before the next move.",
               arguments ({ { "clip_id", text (clipId) }, { "start_beat", number ("The new start, in beats from the start of the song.") },
                            { "track_id", text ("The track to move it to (optional).") } },
@@ -252,7 +252,7 @@ namespace
                            { "track_ids", object ({ { "type", "array" }, { "items", text (trackId) }, { "description", "Only these tracks." } }) } },
                          { "from_bar", "to_bar", "to" }) },
             { "measure_sound",
-              "Measures how the song sounds: Label renders it, as an export would, and reads the figures (the user hears nothing; playback stops, and a long song takes a minute or more). Use it to judge a mix by numbers rather than by its fader values: before and after changing levels, EQ, compression or the master, and for any question about loudness. what \"mix\" is the whole song through the master; \"tracks\" gives each track and bus on its own, as loud as it is in the mix, to compare them; \"causes\" finds which tracks make it too loud (peak), boomy, muddy, nasal (honk), harsh or sharp: without is how many dB lower the mix is there without that track, negative when it gets louder because the track cancels others. lufs is loudness over the whole length (streaming services play songs at about -14; a master there or louder needs true_peak_db at -1 or lower). tone_db is how much of the sound each frequency range holds, in dB below all of it: compare tracks to find two that crowd the same range, or a mix before and after. In stereo, width is 0 (mono) to 1, correlation below 0 means the sides cancel, balance is -1 (left) to 1 (right). check lists likely faults. The same song can measure up to 1 dB differently from one render to the next (synths start their waves anywhere): make nothing of a smaller difference.",
+              "Measures how the song sounds: Label renders it, as an export would, and reads the figures (the user hears nothing; playback stops, and a long song takes a minute or more). Use it to judge a mix by numbers rather than by its fader values: before and after changing levels, EQ, compression or the master, and for any question about loudness. what \"mix\" is the whole song through the master; \"tracks\" gives each track and bus on its own, as loud as it is in the mix, to compare them; \"causes\" finds which tracks make it too loud (peak), boomy, muddy, nasal (honk), harsh or sharp: without is how many dB lower the mix is there without that track, negative when it gets louder because the track cancels others. lufs is loudness over the whole length (streaming services play songs at about -14; a master there or louder needs true_peak_db at -1 or lower). tone_db is how much of the sound each frequency range holds, in dB below all of it: compare tracks to find two that crowd the same range, or a mix before and after. In stereo, width is 0 (mono) to 1, correlation below 0 means the sides cancel, balance is -1 (left) to 1 (right). check lists likely faults. The same song can measure up to 1 dB differently from one render to the next (an effect or plugin with random movement): make nothing of a smaller difference.",
               arguments ({ { "what", oneOf ("The whole mix (default), each track and bus alone, or which tracks cause a problem.", { "mix", "tracks", "causes" }) },
                            { "track_ids", object ({ { "type", "array" }, { "items", text (trackId) }, { "description", "With what \"tracks\": only these (it is quicker)." } }) },
                            { "from_bar", integer ("Optional: the first bar to measure (bars count from 1), such as the chorus's.") },
@@ -1187,9 +1187,12 @@ juce::var ToolRunner::runChecked (const juce::String& tool, const juce::var& arg
     if (tool == "set_language")
     {
         const auto language = needText (args, "language");
-        if (language != "ja" && language != "en")
-            fail ("\"language\" must be ja or en.");
-        const auto id = findTrack (state(), needText (args, "track_id"))["id"];
+        const auto song = state();
+        const auto track = findTrack (song, needText (args, "track_id"));
+        const auto* named = track["vocal"]["voice"]["languages"].getArray();
+        if (language != "ja" && language != "en" && (named == nullptr || ! named->contains (language)))
+            fail ("\"language\" must be ja, en or one the track's voice names" + (named != nullptr && ! named->isEmpty() ? ": " + juce::JSON::toString (*named, true) : juce::String()) + ".");
+        const auto id = track["id"];
         call (object ({ { "type", "vocal.setLanguage" }, { "trackId", id }, { "language", language } }));
         return ok();
     }

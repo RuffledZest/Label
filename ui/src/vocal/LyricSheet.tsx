@@ -23,7 +23,7 @@ type Props = {
   /** Bars of one length (the Label Vocal plugin, in the host's quarter notes); without it, the
       song's bars on `timing`, time-signature changes included. */
   beatsPerBar?: number;
-  language: "ja" | "en";
+  language: string;
   /** A line was chosen. `clicked`: by pointer (move the playhead there too). */
   onJump: (line: LyricLine, clicked: boolean) => void;
   /** The line is in another clip: open that one in the editor. */
@@ -91,7 +91,7 @@ export function LyricSheet(props: Props) {
       ) : (
         <>
           <p className="lyric-sheet-hint">
-            {props.language === "en"
+            {props.language !== "ja"
               ? t("Edit a line to change its notes' words. Enter: next line.")
               : t("Edit a line to change its notes' lyrics (kana or romaji; ー holds). Enter: next line.")}
           </p>

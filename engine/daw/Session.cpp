@@ -3434,8 +3434,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
         std::stable_sort (targets.begin(), targets.end(), [] (const auto& a, const auto& b) { return a.time < b.time; });
 
-        const auto syllables = vocal->getLanguage() == "en" ? vocal::english::splitLyrics (c["text"].toString())
-                                                            : vocal::kana::splitLyrics (c["text"].toString());
+        const auto syllables = vocal::splitLyrics (c["text"].toString(), vocal->getLanguage());
 
         if (syllables.isEmpty())
             return reply (fail ("Type some lyrics first."));
@@ -3500,9 +3499,9 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         if (vocal == nullptr)
             return reply (fail ("That vocal track no longer exists."));
 
-        const auto english = c["language"].toString() == "en";
-        beginEdit (english ? "Sing in English" : "Sing in Japanese");
-        vocal->setLanguage (english ? "en" : "ja", &undo());
+        const auto language = vocal::languageCode (c["language"].toString());
+        beginEdit (language == "en" ? "Sing in English" : language == "ja" ? "Sing in Japanese" : "Sing in Another Language");
+        vocal->setLanguage (language, &undo());
         return reply (ok());
     }
 
@@ -5465,12 +5464,10 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (midi == nullptr)
                 return reply (fail ("Only vocal clips have lyrics."));
 
-            // Japanese lines split by mora; English ones by word (a "+" per further syllable).
+            // Japanese lines split by mora; English ones by word (a "+" per further syllable); others by word.
             auto* lyricTrack = dynamic_cast<te::AudioTrack*> (midi->getTrack());
             auto* lyricVoice = lyricTrack != nullptr ? vocals::pluginOf (*lyricTrack) : nullptr;
-            const auto syllables = lyricVoice != nullptr && lyricVoice->getLanguage() == "en"
-                                     ? vocal::english::splitLyrics (c["text"].toString())
-                                     : vocal::kana::splitLyrics (c["text"].toString());
+            const auto syllables = vocal::splitLyrics (c["text"].toString(), lyricVoice != nullptr ? lyricVoice->getLanguage() : juce::String ("ja"));
 
             if (syllables.isEmpty())
                 return reply (fail ("Type some lyrics first."));
@@ -7839,6 +7836,7 @@ juce::var Session::describeVoice (const juce::File& folder, const juce::String& 
                          { "notice", ds != nullptr && notice.isNotEmpty() ? juce::var (notice) : juce::var() },
                          { "vocoder", ds != nullptr ? describeVocoder (*ds) : juce::var() },
                          { "lanes", ds != nullptr ? lanesOf (*ds) : juce::var() },
+                         { "languages", vocal::describeLanguages (ds.get()) },
                          { "colours", colours.list },
                          { "colour", colours.sung } });
     }

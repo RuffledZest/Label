@@ -1253,7 +1253,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
       </header>
 
       {vocal && lyricsOpen && (
-        <LyricsPanel selectedCount={selected.size} noteCount={notes.length} english={track.vocal?.language === "en"} onApply={applyLyrics} onClose={() => setLyricsOpen(false)} />
+        <LyricsPanel selectedCount={selected.size} noteCount={notes.length} language={track.vocal?.language ?? "ja"} onApply={applyLyrics} onClose={() => setLyricsOpen(false)} />
       )}
 
       <div className="pr-body">
@@ -1604,7 +1604,7 @@ export function PartEditor({ track, clip, bpm, timeSignature, tempos, meters, on
           currentClipId={clip.id}
           timing={song}
           beatsPerBar={plugin ? beatsPerBar : undefined}
-          language={track.vocal?.language === "en" ? "en" : "ja"}
+          language={track.vocal?.language ?? "ja"}
           onJump={jumpToLine}
           onOpenClip={onOpenClip}
           onNotice={onNotice}
@@ -1672,7 +1672,7 @@ function LyricField({ note, pxPerBeat, row, onDone }: { note: Note; pxPerBeat: n
 }
 
 /** A lyric line for many notes at once ("さくら さくら", "sakura sakura", "ka ra o ke"). */
-function LyricsPanel(props: { selectedCount: number; noteCount: number; english: boolean; onApply: (text: string, create: boolean) => void; onClose: () => void }) {
+function LyricsPanel(props: { selectedCount: number; noteCount: number; language: string; onApply: (text: string, create: boolean) => void; onClose: () => void }) {
   const [text, setText] = useState("");
   const [create, setCreate] = useState(true);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -1692,7 +1692,9 @@ function LyricsPanel(props: { selectedCount: number; noteCount: number; english:
         rows={2}
         value={text}
         placeholder={
-          props.english
+          props.language !== "en" && props.language !== "ja"
+            ? t("Type or paste lyrics with a space between syllables. One per note; + holds a note.")
+            : props.language === "en"
             ? t("Type or paste English lyrics: one word per note, and a note for each further syllable (amazing = 3 notes).")
             : t("Type or paste lyrics: kana (さくら) or romaji (sakura). One syllable per note; + holds a note.")
         }

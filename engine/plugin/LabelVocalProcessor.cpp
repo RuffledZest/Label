@@ -20,7 +20,7 @@ namespace
 
     juce::String languageOf (const juce::var& v)
     {
-        return v.toString() == "en" ? "en" : "ja";
+        return vocal::languageCode (v.toString());
     }
 
     juce::File folderOf (const juce::var& v)

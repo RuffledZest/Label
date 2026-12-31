@@ -20,7 +20,7 @@ export const steps: Readonly<Record<string, string>> = {
   // Notes, lyrics and voices
   "Edit Notes": "ノートを編集", "Shift Lyrics": "歌詞をずらす", "Add Breath": "息継ぎを追加", "Add Note": "ノートを追加", "Add Chord": "和音を追加", "Move Note": "ノートを移動", "Move Notes": "ノートを移動", "Resize Note": "ノートの長さを変更", "Delete Note": "ノートを削除", "Delete Notes": "ノートを削除",
   "Cut Note": "ノートを切り取り", "Cut Notes": "ノートを切り取り", "Change Velocity": "ベロシティを変更", "Add Step": "ステップを追加", "Add Steps": "ステップを追加", "Remove Step": "ステップを取り除く", "Remove Steps": "ステップを取り除く",
-  "Edit Controller": "コントローラーを編集", "Draw Curve": "カーブを描く", "Edit Lyric": "歌詞を編集", "Edit Lyrics Line": "歌詞の行を編集", "Enter Lyrics": "歌詞を入力", "Sing in English": "英語で歌う", "Sing in Japanese": "日本語で歌う",
+  "Edit Controller": "コントローラーを編集", "Draw Curve": "カーブを描く", "Edit Lyric": "歌詞を編集", "Edit Lyrics Line": "歌詞の行を編集", "Enter Lyrics": "歌詞を入力", "Sing in English": "英語で歌う", "Sing in Japanese": "日本語で歌う", "Sing in Another Language": "別の言語で歌う",
   "Choose Voice Colour": "声色の選択",
   "Choose Clip Voice Colour": "クリップの声色の選択",
   "Choose Voice": "歌声を選択", "Add Harmony": "ハーモニーを追加", "Choose Clip Voice": "クリップの歌声を選択", "Use Track's Voice": "トラックの歌声を使う",

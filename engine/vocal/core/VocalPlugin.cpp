@@ -1,4 +1,5 @@
 #include "vocal/core/VocalPlugin.h"
+#include "vocal/core/VocalScore.h"
 
 namespace label
 {
@@ -105,12 +106,12 @@ void VocalPlugin::setSpeaker (const juce::String& speaker, juce::UndoManager* um
 
 juce::String VocalPlugin::getLanguage() const
 {
-    return state.getProperty (languageProperty).toString() == "en" ? "en" : "ja";
+    return vocal::languageCode (state.getProperty (languageProperty).toString());
 }
 
 void VocalPlugin::setLanguage (const juce::String& language, juce::UndoManager* um)
 {
-    state.setProperty (languageProperty, language == "en" ? "en" : "ja", um);
+    state.setProperty (languageProperty, vocal::languageCode (language), um);
 }
 
 float VocalPlugin::getExpressionStrength() const

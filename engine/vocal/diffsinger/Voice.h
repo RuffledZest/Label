@@ -104,6 +104,9 @@ struct Voice
     ModelFolder acoustic;
     std::optional<ModelFolder> duration, pitch, variance;
     std::vector<Subbank> subbanks;
+    /** The languages it names, by its own codes ("en", "ja", "zh"), sorted: those of a multi-language model,
+        else those it has a dictionary for (dsdict-<language>.yaml). Empty when it names none. */
+    std::vector<std::string> languages;
 
     /** The folder whose dictionary spells lyrics: the duration predictor's if there is one. */
     const ModelFolder& phonemizer() const    { return duration ? *duration : acoustic; }

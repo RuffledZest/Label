@@ -407,9 +407,43 @@ Score readMidiTrack (const juce::MidiMessageSequence& track, double ticksPerBeat
     return score;
 }
 
+juce::String languageCode (const juce::String& language)
+{
+    const auto code = language.trim();
+    const auto letter = juce::CharacterFunctions::isLetter (code[0]) && code[0] < 128;
+    const auto valid = letter && code.length() <= 16
+                       && code.containsOnly ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_");
+    return valid ? code : juce::String ("ja");
+}
+
 juce::StringArray splitLyrics (const juce::String& text, const juce::String& language)
 {
-    return language == "en" ? english::splitLyrics (text) : kana::splitLyrics (text);
+    if (language == "en")
+        return english::splitLyrics (text);
+    if (language == "ja")
+        return kana::splitLyrics (text);
+
+    juce::StringArray syllables;
+    for (const auto& word : juce::StringArray::fromTokens (text, juce::String::fromUTF8 (" \t\r\n\xe3\x80\x80"), {}))
+    {
+        juce::String typed;
+        for (auto p = word.getCharPointer(); ! p.isEmpty(); ++p)
+        {
+            if (*p >= 0x4e00 && *p <= 0x9fff)
+            {
+                if (typed.isNotEmpty())
+                    syllables.add (std::exchange (typed, {}));
+                syllables.add (juce::String::charToString (*p));
+            }
+            else
+            {
+                typed += juce::String::charToString (*p);
+            }
+        }
+        if (typed.isNotEmpty())
+            syllables.add (typed);
+    }
+    return syllables;
 }
 
 LyricResult applyLyrics (Score& score, const juce::StringArray& syllables, const LyricTarget& target)

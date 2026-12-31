@@ -63,6 +63,8 @@ The editor has two tools in its bar: **Notes** (**N**) and the **Pitch** pen (**
   note, and give each further syllable its own `+` note ("amazing" is 3 notes). An English UTAU
   voicebank recorded in ARPAsing, or an English DiffSinger voice, sings with its own English
   sounds; a Japanese voicebank sings English with its Japanese sounds.
+- A DiffSinger voice that knows other languages too (Chinese, Korean) lists them there. Type one
+  syllable per note with spaces between ("ni hao"), or Chinese characters, as the voice spells them.
 
 You can also play notes in from a MIDI keyboard or with musical typing (**Ctrl+K**): a selected or
 armed vocal track plays a soft tone for what you play, and Record or **Capture MIDI** (Shift+R)

@@ -277,8 +277,8 @@ export type Command =
   /** The folder DiffSinger voices find their vocoders in: path, or (without) one the user picks. */
   | { type: "vocal.setVocodersFolder"; path?: string }
   | { type: "vocal.vocodersFolder" }
-  /** The lyrics' language: Japanese, or English (an English voice's own sounds, else the voicebank's Japanese ones). */
-  | { type: "vocal.setLanguage"; trackId: Id; language: "ja" | "en" }
+  /** The lyrics' language: "ja", "en" (an English voice's own sounds, else the voicebank's Japanese ones), or another the voice names ("zh"). */
+  | { type: "vocal.setLanguage"; trackId: Id; language: string }
   /** The track's voice's sounds, for the Vocal Editor's sound picker (the plugin ignores trackId);
       with clipId, the voice that clip sings with. */
   | { type: "vocal.sounds"; trackId: Id; clipId?: Id }
@@ -1121,6 +1121,8 @@ export type DiffSingerVoice = {
   /** The colours it can sing in, its first one first (absent or empty: only one), and the one it does. */
   colours?: VoiceColour[];
   colour?: string | null;
+  /** The languages it names, by its own codes ("en", "ja", "zh"); absent or empty: none. */
+  languages?: string[];
 };
 
 /** One of a DiffSinger voice's colours ("Soft", "Power"). */
@@ -1141,7 +1143,7 @@ export type VocalState = {
   /** Auto-pitch strength, 0..2 (1 = default). */
   expression: number;
   /** "en": lyrics are English words (one per note, "+" for each further syllable). */
-  language: "ja" | "en";
+  language: string;
   /** Key of the rendered pitch lines and waveform (ui/src/vocal/view.ts); changes when they do. */
   view: string;
   /** Per clip id, per note index: the voicebank sound the note starts and how many seconds

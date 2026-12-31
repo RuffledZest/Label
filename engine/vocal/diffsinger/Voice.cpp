@@ -1,6 +1,7 @@
 #include "vocal/diffsinger/Voice.h"
 #include "vocal/diffsinger/Yaml.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
@@ -422,6 +423,24 @@ Config readConfig (const std::string& yamlText)
 
 namespace
 {
+    std::vector<std::string> languagesIn (const ModelFolder& phonemizer)
+    {
+        std::vector<std::string> codes;
+
+        for (const auto& [code, id] : phonemizer.languages)
+            codes.push_back (code);
+
+        if (codes.empty())
+            for (const auto& file : phonemizer.path.findChildFiles (juce::File::findFiles, false, "dsdict-*.yaml"))
+                codes.push_back (file.getFileNameWithoutExtension().fromFirstOccurrenceOf ("-", false, false).toStdString());
+
+        std::sort (codes.begin(), codes.end());
+        return codes;
+    }
+}
+
+namespace
+{
     std::string fileOf (const std::string& speaker)
     {
         const auto slash = speaker.find_last_of ("/\\");
@@ -537,6 +556,8 @@ Voice loadVoice (const juce::File& folder, const std::string& language)
     // Lyrics are spelled with the phonemizer folder's dictionary: without one, nothing can be sung.
     if (v.phonemizer().dictionary.symbols.empty())
         fail ("The voice has no pronunciation dictionary (dsdict.yaml) in " + v.phonemizer().path.getFullPathName());
+
+    v.languages = languagesIn (v.phonemizer());
 
     // The acoustic model's curves come from the variance model: check it predicts each one now,
     // not halfway through a render.

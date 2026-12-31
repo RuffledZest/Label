@@ -292,3 +292,23 @@ TEST_CASE ("score: a Lyric sheet line onto a phrase (planLyricLine)")
     CHECK (plan.lyrics == juce::StringArray { "a", "ma" });
     CHECK (plan.split == juce::StringArray { "zi", "ng" });
 }
+
+TEST_CASE ("lyrics in a language that is neither Japanese nor English: one note per word or Chinese character")
+{
+    const auto zh = [] (const char* text) { return vocal::splitLyrics (juce::String::fromUTF8 (text), "zh"); };
+    CHECK (zh ("ni hao  ma\n+ R") == juce::StringArray { "ni", "hao", "ma", "+", "R" });
+    CHECK (zh ("\xe4\xbd\xa0\xe5\xa5\xbd ma") == juce::StringArray { juce::String::fromUTF8 ("\xe4\xbd\xa0"), juce::String::fromUTF8 ("\xe5\xa5\xbd"), "ma" });
+    CHECK (vocal::splitLyrics ("nihao", "ja") != juce::StringArray { "nihao" }); // romaji, by mora
+}
+
+TEST_CASE ("a lyrics language is a short code: anything else is Japanese")
+{
+    for (const auto* code : { "ja", "en", "zh", "yue", "zh-CN" })
+        CHECK (vocal::languageCode (code) == code);
+
+    for (const auto* wrong : { "", " ", "../en", "en/aa", "1", "a language with a long name" })
+    {
+        CAPTURE (wrong);
+        CHECK (vocal::languageCode (wrong) == "ja");
+    }
+}

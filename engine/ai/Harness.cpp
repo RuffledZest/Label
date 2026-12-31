@@ -178,7 +178,7 @@ juce::String describeContext (const juce::var& song, const Focus& focus)
             if (const auto& vocal = t["vocal"]; vocal.isObject())
             {
                 const auto voice = vocal["voice"].isObject() ? vocal["voice"]["name"].toString() : vocal["voice"].toString();
-                line << ", voice " << (voice.isNotEmpty() ? voice : juce::String ("none chosen")) << ", sings " << (vocal["language"].toString() == "en" ? "English" : "Japanese");
+                line << ", voice " << (voice.isNotEmpty() ? voice : juce::String ("none chosen")) << ", sings " << (vocal["language"].toString() == "en" ? juce::String ("English") : vocal["language"].toString() == "ja" ? juce::String ("Japanese") : vocal["language"].toString());
             }
             line << ", " << number ((double) t["volumeDb"]) << " dB";
             if (std::abs ((double) t["pan"]) > 0.005)

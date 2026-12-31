@@ -245,9 +245,23 @@ TEST_CASE ("DiffSinger voice: a language picks its own dictionary and phoneme pr
     const auto voice = loadVoice (folder, "en");
     REQUIRE (voice.duration.has_value());
     CHECK (voice.duration->languages.at ("ja") == 2);
+    CHECK (voice.languages == std::vector<std::string> { "en", "ja" }); // what a track can be set to
     CHECK (voice.duration->dictionary.language == "en");
     CHECK (voice.duration->dictionary.spell ("ah") == std::optional<std::string> ("en/ah"));
     CHECK (voice.duration->dictionary.words.at ("a") == std::vector<std::string> { "en/ah" });
+}
+
+TEST_CASE ("DiffSinger voice: one without language numbers has the languages of its dictionaries")
+{
+    TempFolder temp;
+    const auto folder = makeVoice (temp.dir);
+    CHECK (loadVoice (folder).languages.empty());
+
+    // The lyrics are spelled with the duration model's dictionaries.
+    const auto dictionary = "symbols:\n  - {symbol: a, type: vowel}\nentries:\n  - {grapheme: a, phonemes: [a]}\n";
+    write (folder.getChildFile ("dsdur/dsdict-zh.yaml"), dictionary);
+    write (folder.getChildFile ("dsdur/dsdict-en.yaml"), dictionary);
+    CHECK (loadVoice (folder).languages == std::vector<std::string> { "en", "zh" });
 }
 
 TEST_CASE ("DiffSinger voice: names that point outside the folder are refused")
