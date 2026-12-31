@@ -61,6 +61,19 @@ std::optional<juce::int64> bytesFree (const juce::File& target)
     return folder.getBytesFreeOnVolume();
 }
 
+juce::String roomProblem (const juce::File& target, double seconds, double sampleRate)
+{
+    constexpr double leftForSaving = 100.0 * 1024 * 1024;
+    const auto needed = juce::jmax (0.0, seconds) * sampleRate * 2.0 * sizeof (float) + leftForSaving;
+    const auto left = bytesFree (target);
+
+    if (! left.has_value() || (double) *left >= needed)
+        return {};
+
+    const auto megabytes = [] (double bytes) { return juce::String (juce::roundToInt (juce::jmin (bytes / (1024.0 * 1024.0), 1.0e9))) + " MB"; };
+    return "There isn't enough room on the disk: this needs " + megabytes (needed) + ", and " + megabytes ((double) *left) + " are free.";
+}
+
 juce::String likelyReason (const juce::File& target, juce::int64 needed)
 {
     if (const auto left = bytesFree (target); left.has_value() && *left < juce::jmax ((juce::int64) 20 * 1024 * 1024, needed))

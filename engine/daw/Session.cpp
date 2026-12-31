@@ -4542,18 +4542,22 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (isExporting() || bouncing)
                 return reply (fail ("An export or a bounce is already running."));
 
+            const auto range = bounce::rangeOf (*track);
+            const auto sampleRate = juce::jlimit (44100.0, 192000.0, edit.engine.getDeviceManager().getSampleRate());
+            auto folder = project->getAudioFolder();
+            if (const auto problem = safewrite::roomProblem (folder, range.getLength(), sampleRate); problem.isNotEmpty())
+                return reply (fail (problem));
+
             stopTransport();
             bouncing = true;
 
-            const auto range = bounce::rangeOf (*track);
-            auto folder = project->getAudioFolder();
             folder.createDirectory();
             const auto target = folder.getNonexistentChildFile (juce::File::createLegalFileName (track->getName() + " Bounce"), ".wav", false);
 
             Exporter::Settings settings;
             settings.bitDepth = 32;
             settings.tailSeconds = 0.0;
-            settings.sampleRate = juce::jlimit (44100.0, 192000.0, edit.engine.getDeviceManager().getSampleRate());
+            settings.sampleRate = sampleRate;
             settings.range = range;
             settings.track = track->itemID;
 
@@ -4604,13 +4608,17 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             if (isExporting() || bouncing)
                 return reply (fail ("An export, bounce or freeze is already running."));
 
+            const auto range = bounce::rangeOf (*track);
+            const auto sampleRate = juce::jlimit (44100.0, 192000.0, edit.engine.getDeviceManager().getSampleRate());
+            auto folder = freeze::folderIn (project->getBundle());
+            if (const auto problem = safewrite::roomProblem (folder, range.getLength(), sampleRate); problem.isNotEmpty())
+                return reply (fail (problem));
+
             stopTransport();
             bouncing = true;
             freezing = track->itemID;
             refreshTrack (track->itemID); // "freezing" shows (it isn't in the edit's tree)
 
-            const auto range = bounce::rangeOf (*track);
-            auto folder = freeze::folderIn (project->getBundle());
             folder.createDirectory();
             // A new name each time: Tracktion keeps a file's audio by its path.
             const auto target = folder.getNonexistentChildFile (juce::File::createLegalFileName (track->getName() + " Freeze"), ".wav", false);
@@ -4618,7 +4626,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
             Exporter::Settings settings;
             settings.bitDepth = 32;
             settings.tailSeconds = 0.0;
-            settings.sampleRate = juce::jlimit (44100.0, 192000.0, edit.engine.getDeviceManager().getSampleRate());
+            settings.sampleRate = sampleRate;
             settings.range = range;
             settings.track = track->itemID;
 

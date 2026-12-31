@@ -111,3 +111,19 @@ TEST_CASE ("a write that fails with room on the disk isn't blamed on a full disk
     CHECK (safewrite::likelyReason (inside, std::numeric_limits<juce::int64>::max()) == "The disk is full.");
     CHECK (safewrite::bytesFree (inside).has_value());
 }
+
+TEST_CASE ("a render that won't fit on the disk is refused, saying how much room it needs")
+{
+    TempFolder temp;
+    const auto target = temp.dir.getChildFile ("not made yet").getChildFile ("Track Freeze.wav");
+    REQUIRE (safewrite::bytesFree (target).has_value());
+
+    CHECK (safewrite::roomProblem (target, 0.0, 48000.0).isEmpty());
+
+    // As long as fills the disk and more.
+    const auto tooLong = (double) *safewrite::bytesFree (target) / (48000.0 * 8.0) * 1.5;
+    const auto problem = safewrite::roomProblem (target, tooLong, 48000.0);
+    CHECK (problem.contains ("enough room on the disk"));
+    CHECK (problem.contains (" MB are free"));
+    CHECK_FALSE (target.getParentDirectory().exists()); // asking makes no folders
+}

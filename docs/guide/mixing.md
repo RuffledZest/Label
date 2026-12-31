@@ -235,6 +235,7 @@ live. A snowflake by the track's name shows it's frozen.
   refused while any track is frozen.
 - Click the snowflake, or choose **Unfreeze Track** in the menu, to play it live again, exactly as
   it was.
+- With too little room on the disk for the recording, Label says so and doesn't start.
 - Freezing and unfreezing are one undo step each. A frozen track stays frozen when you save and
   reopen the song.
 

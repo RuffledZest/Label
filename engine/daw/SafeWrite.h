@@ -33,4 +33,8 @@ juce::String likelyReason (const juce::File& target, juce::int64 needed = 0);
     network drives), which JUCE gives as 0, like a full disk. */
 std::optional<juce::int64> bytesFree (const juce::File& target);
 
+/** Why a sound of this length, written as Label renders a track (stereo, 32-bit float), won't fit on the disk
+    `target` is on; empty if it does, or if the system can't say. It leaves room for the song to be saved. */
+juce::String roomProblem (const juce::File& target, double seconds, double sampleRate);
+
 } // namespace label::safewrite
