@@ -317,6 +317,84 @@ TEST_CASE ("a note removed while it sounds stops: MIDI clips stop notes an edit 
     transport.stop (false, false);
 }
 
+TEST_CASE ("a sustain pedal still down where a clip ends comes up there")
+{
+    // The note is let go inside the clip, so at its end only the pedal holds the sound.
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit(); // 120 BPM: two beats a second
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    instruments::setKind (*track, "instrument");
+    instruments::appendUserPlugin (*track, instruments::create (edit, "organ"));
+
+    const auto clipAt = [&] (double start, double end)
+    {
+        auto clip = track->insertMIDIClip ("Pedal", { tracktion::TimePosition::fromSeconds (start), tracktion::TimePosition::fromSeconds (end) }, nullptr);
+        REQUIRE (clip != nullptr);
+        clip->getSequence().addNote (60, tracktion::BeatPosition::fromBeats (0.5), tracktion::BeatDuration::fromBeats (0.5), 110, 0, nullptr);
+        return clip;
+    };
+
+    constexpr int sustain = 64;
+    clipAt (0.0, 2.0)->getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (0.0), sustain, 127 << 7, nullptr);
+    clipAt (6.0, 8.0); // no pedal of its own
+
+    const auto out = temp.dir.getChildFile ("pedal.wav");
+    REQUIRE (te::Renderer::renderToFile (edit, out, false));
+    double rate = 0;
+    const auto audio = readAudio (out, &rate);
+    REQUIRE (audio.getNumSamples() >= (int) (7.9 * rate));
+    const auto level = [&] (double from, double to) { return audio.getMagnitude ((int) (from * rate), (int) ((to - from) * rate)); };
+
+    CHECK (level (1.0, 1.9) > 0.01f);    // the pedal holds it inside the clip
+    CHECK (level (4.0, 5.9) < 1.0e-3f);  // and not after it
+    CHECK (level (6.3, 6.45) > 0.01f);
+    CHECK (level (7.5, 7.9) < 1.0e-3f);  // nor in the next clip
+}
+
+TEST_CASE ("stopping the song lifts a sustain pedal that is down")
+{
+    te::test_utilities::EnginePlayer player (engine(), { .sampleRate = 44100.0, .blockSize = 512, .inputChannels = 0, .outputChannels = 2,
+                                                         .inputNames = {}, .outputNames = {} });
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    instruments::setKind (*track, "instrument");
+    instruments::appendUserPlugin (*track, instruments::create (edit, "organ"));
+
+    auto clip = track->insertMIDIClip ("Pedal", { tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (30.0) }, nullptr);
+    REQUIRE (clip != nullptr);
+    clip->getSequence().addNote (60, tracktion::BeatPosition::fromBeats (0.25), tracktion::BeatDuration::fromBeats (0.25), 110, 0, nullptr);
+    clip->getSequence().addControllerEvent (tracktion::BeatPosition::fromBeats (0.0), 64, 127 << 7, nullptr);
+
+    auto& transport = edit.getTransport();
+    transport.ensureContextAllocated();
+    edit.dispatchPendingUpdatesSynchronously();
+
+    const auto loudest = [&] (double seconds)
+    {
+        float peak = 0.0f;
+        for (int i = 0; i < (int) (seconds * 20); ++i)
+        {
+            const auto out = player.process (2205);
+            peak = juce::jmax (peak, out.getMagnitude (0, out.getNumSamples()));
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (2);
+        }
+        return peak;
+    };
+
+    transport.play (false);
+    REQUIRE (waitFor ([&] { player.process (441); return transport.getCurrentPlaybackContext() != nullptr
+                                                          && transport.getCurrentPlaybackContext()->getPosition().inSeconds() > 1.0; }));
+    CHECK (loudest (0.5) > 0.01f); // the note was let go at a quarter of a second: the pedal holds it
+
+    transport.stop (false, false);
+    loudest (2.0);
+    CHECK (loudest (0.5) < 1.0e-3f);
+}
+
 TEST_CASE ("another sound for a track: in the old one's place, with its clips and effects, undone in one step")
 {
     auto song = makeInstrumentSong ("bass");
