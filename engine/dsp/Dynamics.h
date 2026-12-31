@@ -97,8 +97,9 @@ private:
 /** Saturation: drives the sound into a soft curve (tanh), adding warmth and harmonics, as tape or
     a driven valve does. Drive is how hard; Output sets the level after. Quiet sound keeps its
     level whatever the Drive (the curve is scaled back by it), so Drive changes the tone and
-    squashes the peaks rather than turning everything up. Worked at twice the sample rate, so the
-    new harmonics don't fold back as harsh tones; that adds a short delay, reported as latency. */
+    squashes the peaks rather than turning everything up. Worked at four times the sample rate, and
+    with the curve's mean between two samples rather than its value at one, so the new harmonics
+    don't fold back as harsh tones; that adds a short delay, reported as latency. */
 class SaturationEffect final : public ModulationPlugin
 {
 public:
@@ -116,6 +117,7 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
     /** Drive and Output glide (20 ms) so automating them doesn't step at each block. */
     juce::SmoothedValue<float> drive, output;
+    std::array<double, 2> last {}; // each channel's sample before
 
     void prepareProcessor (const juce::dsp::ProcessSpec&) override;
     void resetProcessor() override;
