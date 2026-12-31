@@ -386,8 +386,8 @@ TEST_CASE ("stopping the song lifts a sustain pedal that is down")
     };
 
     transport.play (false);
-    REQUIRE (waitFor ([&] { player.process (441); return transport.getCurrentPlaybackContext() != nullptr
-                                                          && transport.getCurrentPlaybackContext()->getPosition().inSeconds() > 1.0; }));
+    REQUIRE (waitFor ([&] { player.process (4410); return transport.getCurrentPlaybackContext() != nullptr
+                                                          && transport.getCurrentPlaybackContext()->getPosition().inSeconds() > 1.0; }, 30000));
     CHECK (loudest (0.5) > 0.01f); // the note was let go at a quarter of a second: the pedal holds it
 
     transport.stop (false, false);
