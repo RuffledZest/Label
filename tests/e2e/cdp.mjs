@@ -134,7 +134,10 @@ async function connectCdp(atPort, avoid, loaded) {
     if (i === 59) throw new Error(`The page on port ${atPort} never answered a command (its window stayed hidden?).`);
   }
   const screenshot = async (path) => {
-    const s = await call("Page.captureScreenshot", { format: "png" });
+    // A window that isn't being drawn (minimised, the screen locked) never answers.
+    let limit;
+    const late = new Promise((_, reject) => { limit = setTimeout(() => reject(new Error("no answer for 20 s; is the window hidden?")), 20000); });
+    const s = await Promise.race([call("Page.captureScreenshot", { format: "png" }), late]).finally(() => clearTimeout(limit));
     (await import("node:fs")).writeFileSync(path, Buffer.from(s.result.data, "base64"));
   };
   return { evaluate, send, call, screenshot, logs, close: () => ws.close(), url: page.url, id: page.id };
