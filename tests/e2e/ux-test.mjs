@@ -131,9 +131,9 @@ const lookalike = await app.send({ type: "app.openLink", url: `${info.repository
 const otherInvite = await app.send({ type: "app.openLink", url: `${info.community}x` });
 check("Label won't open other addresses", refused.ok === false && lookalike.ok === false && otherInvite.ok === false, JSON.stringify([refused, lookalike, otherInvite]));
 
-// ---- Status bar: the figure is called latency --------------------------------------------------
-const status = await app.evaluate(`document.querySelector(".status-device")?.textContent ?? ""`);
-check("the status bar says the ms figure is latency", / ms latency$/.test(status.trim()), status);
+// ---- Status bar: the figure says what it is ----------------------------------------------------
+const status = await app.evaluate(`document.querySelector(".status-delay")?.textContent ?? ""`);
+check("the status bar says the ms figure is the delay", /^Delay \d+\+? ms$/.test(status.trim()), status);
 
 // ---- Mixer: faders in line, even when one strip has more in it ---------------------------------
 await app.send({ type: "plugin.add", target: keys.id, effect: "eq" });

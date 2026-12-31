@@ -231,7 +231,7 @@ dd {
   background: var(--signal-ok);
 }
 
-.status-midi {
+:is(.status-midi, .status-delay) {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
@@ -246,13 +246,13 @@ dd {
 }
 
 @media (hover: hover) {
-  .status-midi:hover {
+  :is(.status-midi, .status-delay):hover {
     background: var(--surface-3);
     color: var(--text-muted);
   }
 }
 
-.status-midi:focus-visible {
+:is(.status-midi, .status-delay):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
 }

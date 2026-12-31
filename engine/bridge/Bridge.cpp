@@ -43,6 +43,7 @@ Bridge::Bridge (DawEngine& d)
     daw.onOutputDeviceChanged = [this] { emit ("audio.device", daw.describeOutputDevice()); };
     daw.onNotice = [this] (const juce::String& message) { emit ("app.notice", makeObject ({ { "message", message } })); };
     daw.onOutputGuard = [this] (bool off) { emit ("audio.guard", makeObject ({ { "off", off } })); };
+    daw.onDelayClick = [this] (int number, double agoMs) { emit ("audio.delayClicked", makeObject ({ { "number", number }, { "agoMs", agoMs }, { "periodMs", sounddelay::Click::periodMs } })); };
 }
 
 Bridge::~Bridge()
@@ -50,6 +51,8 @@ Bridge::~Bridge()
     daw.onOutputDeviceChanged = nullptr;
     daw.onNotice = nullptr;
     daw.onOutputGuard = nullptr;
+    daw.onDelayClick = nullptr;
+    daw.setDelayClick (false);
     stopTimer();
 }
 
@@ -153,6 +156,21 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
         return reply (makeObject ({ { "ok", true } }));
     }
 
+    if (type == "audio.setDelay")
+    {
+        daw.setSoundDelay (command["ms"].isVoid() ? std::optional<double>() : std::optional<double> ((double) command["ms"]));
+        return reply (makeObject ({ { "ok", true } }));
+    }
+
+    if (type == "audio.delayClick")
+    {
+        if ((bool) command["on"] && daw.getDeviceManager().getCurrentAudioDevice() == nullptr)
+            return reply (error ("There is no sound output to measure."));
+
+        daw.setDelayClick ((bool) command["on"]);
+        return reply (makeObject ({ { "ok", true } }));
+    }
+
     if (type == "audio.showPanel")
         return reply (daw.showControlPanel() ? makeObject ({ { "ok", true } })
                                              : error ("This driver has no settings window of its own."));
@@ -160,6 +178,7 @@ void Bridge::handle (const juce::var& command, std::function<void (juce::var)> r
     if (type == "ui.ready")
     {
         uiReady = true;
+        daw.setDelayClick (false); // a page that loads again isn't calibrating
 
         if (onUiReady)
             onUiReady();

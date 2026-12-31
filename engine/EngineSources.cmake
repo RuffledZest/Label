@@ -67,6 +67,7 @@ set(LABEL_ENGINE_SOURCES
     daw/SungPhrases.cpp
     daw/DrumHits.cpp
     daw/Melody.cpp
+    daw/SoundDelay.cpp
     daw/SongEnd.cpp
     daw/SongKey.cpp
     daw/SongNotes.cpp

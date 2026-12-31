@@ -3,6 +3,7 @@
 #include <tracktion_engine/tracktion_engine.h>
 
 #include "daw/AudioDevices.h"
+#include "daw/SoundDelay.h"
 #include "dsp/Loudness.h"
 
 namespace label
@@ -56,6 +57,15 @@ public:
         An input set with { automatic: true } (arming a track) isn't remembered for the next launch.
         Returns { ok } or { ok: false, error }. Settings persist across launches. */
     juce::var applyDeviceSettings (const juce::var& change);
+
+    /** Keeps the delay the user measured for the output that is open, or forgets it (daw/SoundDelay). */
+    void setSoundDelay (std::optional<double> ms);
+
+    /** Plays the calibration click through the open output, until turned off. */
+    void setDelayClick (bool on);
+
+    /** Called on the message thread for each click, with how long ago it was handed to the device. */
+    std::function<void (int number, double agoMs)> onDelayClick;
 
     /** Opens the driver's own settings window (ASIO drivers have one: buffer size, clock, routing).
         False if the device has none. */
@@ -157,6 +167,12 @@ private:
     OutputGuard outputGuard;     // likewise
     te::Engine engine;
     std::unique_ptr<CallbackCounter> counter;
+    std::unique_ptr<sounddelay::Click> delayClick; // while calibrating
+    std::uint32_t lastDelayClick = 0;
+    void checkDelayClick();
+    te::LambdaTimer delayClickTimer { [this] { checkDelayClick(); } };
+    juce::String bluetoothAsked; // the output isBluetooth was last asked about: asking takes a while
+    bool bluetoothAnswer = false;
     juce::String startupNotice;
     bool followSystemOutput = true;
     juce::String lastDescribedDevice;

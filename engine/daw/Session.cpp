@@ -2947,9 +2947,18 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type == "transport.toggle")
     {
         if (transport.isPlaying())
+        {
+            // `heard`: where the song was for the ear, behind where it is on an output with a
+            // measured delay. The playhead stays there, not where the sound hadn't come yet.
+            const auto recording = transport.isRecording();
             stopTransport();
+            if (! c["heard"].isVoid() && ! recording)
+                transport.setPosition (seconds (c["heard"]));
+        }
         else
+        {
             play();
+        }
 
         return reply (ok ({ { "playing", transport.isPlaying() } }));
     }

@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { on } from "../bridge/client";
 import type { Loudness } from "../bridge/protocol";
+import { heardAt, isWaiting, remember, type Moment } from "./heard";
 
 export type TransportSnapshot = {
   playing: boolean;
@@ -29,9 +30,15 @@ const frameListeners = new Set<(t: TransportSnapshot) => void>();
 const playingListeners = new Set<() => void>();
 const movedListeners = new Set<() => void>();
 
-function update(next: Omit<TransportSnapshot, "at">) {
+/** How long the sound takes to the ear on this output, as measured (Calibrate, transport/DelayPanel). While
+    the song plays, the playhead is that far behind the engine. */
+let delayMs = 0;
+let past: Moment[] = [current];
+
+function update(next: Omit<TransportSnapshot, "at">, moved = false) {
   const wasPlaying = current.playing;
   current = { ...next, at: performance.now() };
+  past = remember(past, current, delayMs, moved || !wasPlaying || !current.playing);
   frameListeners.forEach((fn) => fn(current));
   if (wasPlaying !== current.playing) playingListeners.forEach((fn) => fn());
 }
@@ -41,10 +48,21 @@ on("transport.tick", (t) => update({ ...t, levels: t.levels ?? {}, automation: t
 export const transport = {
   get: () => current,
 
-  /** Estimated playhead now: last tick plus elapsed time while playing. */
+  /** Estimated playhead now: last tick plus elapsed time while playing, less the output's measured delay. */
   positionNow(): number {
-    return current.playing ? current.position + (performance.now() - current.at) / 1000 : current.position;
+    return current.playing ? heardAt(past, delayMs, performance.now()) : current.position;
   },
+
+  /** The song has started and its first sound is still on its way to the ear. */
+  waiting: () => current.playing && isWaiting(past, delayMs, performance.now()),
+
+  setDelay(ms: number) {
+    delayMs = ms;
+    past = [current];
+  },
+
+  /** For stopping: where the song is for the ear, when that isn't where the engine is. */
+  heard: (): number | undefined => (current.playing && delayMs > 0 ? transport.positionNow() : undefined),
 
   /** Called on every tick. */
   subscribe(fn: (t: TransportSnapshot) => void) {
@@ -55,7 +73,7 @@ export const transport = {
   /** For seeks and stops the UI initiates: show the result before the engine's next tick. */
   setLocal(patch: Partial<Omit<TransportSnapshot, "at">>) {
     if (patch.position !== undefined) movedListeners.forEach((fn) => fn());
-    update({ ...current, ...patch });
+    update({ ...current, ...patch }, patch.position !== undefined);
   },
 
   /** Called when the user moves the playhead (not when the song loops), and when the song starts playing. */

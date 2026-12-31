@@ -546,6 +546,7 @@ DawEngine::~DawEngine()
     *alive = false;
     stallTimer.stopTimer();
     engine.getDeviceManager().setGlobalOutputAudioProcessor (nullptr);
+    setDelayClick (false);
     getDeviceManager().removeAudioCallback (counter.get());
     getDeviceManager().removeChangeListener (this);
     engine.getDeviceManager().saveSettings();
@@ -574,16 +575,59 @@ juce::var DawEngine::describeOutputDevice()
     for (int i = 0; i + 1 < std::min (outputs.size(), pairLimit); i += 2)
         pairs.add (juce::String (i + 1) + "-" + juce::String (i + 2) + " (" + outputs[i] + " / " + outputs[i + 1] + ")");
 
+    if (std::exchange (bluetoothAsked, device->getName()) != device->getName())
+        bluetoothAnswer = sounddelay::isBluetooth (device->getName());
+
+    const auto measured = sounddelay::get (*settings, device->getTypeName(), device->getName());
+
     return makeObject ({ { "driver", device->getTypeName() },
                          { "device", device->getName() },
                          { "input", inputOpen ? juce::var (setup.inputDeviceName) : juce::var() },
                          { "sampleRate", sampleRate },
                          { "bufferSize", bufferSize },
                          { "outputLatencyMs", sampleRate > 0 ? 1000.0 * latencySamples / sampleRate : 0.0 },
+                         { "measuredDelayMs", measured.has_value() ? juce::var (*measured) : juce::var() },
+                         { "bluetooth", bluetoothAnswer },
                          { "followsSystem", followSystemOutput && ! singleDevice },
                          { "outputPairs", pairs },
                          { "outputPair", outputPairOf (setup) },
                          { "hasControlPanel", device->hasControlPanel() } });
+}
+
+void DawEngine::setSoundDelay (std::optional<double> ms)
+{
+    if (auto* device = getDeviceManager().getCurrentAudioDevice())
+        sounddelay::set (*settings, device->getTypeName(), device->getName(), ms);
+
+    if (onOutputDeviceChanged)
+        onOutputDeviceChanged();
+}
+
+void DawEngine::setDelayClick (bool on)
+{
+    if (on == (delayClick != nullptr))
+        return;
+
+    if (on)
+    {
+        delayClick = std::make_unique<sounddelay::Click>();
+        lastDelayClick = 0;
+        getDeviceManager().addAudioCallback (delayClick.get());
+        delayClickTimer.startTimer (5);
+        return;
+    }
+
+    delayClickTimer.stopTimer();
+    getDeviceManager().removeAudioCallback (delayClick.get()); // returns once the audio thread is done with it
+    delayClick = nullptr;
+}
+
+void DawEngine::checkDelayClick()
+{
+    const auto played = delayClick->newest();
+
+    if (std::exchange (lastDelayClick, played.number) != played.number && onDelayClick)
+        onDelayClick ((int) played.number, juce::Time::getMillisecondCounterHiRes() - played.atMs);
 }
 
 juce::var DawEngine::describeDeviceOptions()

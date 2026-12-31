@@ -172,7 +172,13 @@ export type Command =
   | { type: "project.findMissingFiles"; folder?: string }
   /** One of them, by its path, from a file the user points to (asked for without `file`). */
   | { type: "project.replaceMissingFile"; path: string; file?: string }
-  | { type: "transport.toggle" }
+  /** heard: where the song is for the ear, when an output with a measured delay puts it behind the
+      engine: stopping leaves the playhead there. */
+  | { type: "transport.toggle"; heard?: number }
+  /** The delay measured for the open output (null: forget it), kept with the app's settings. */
+  | { type: "audio.setDelay"; ms: number | null }
+  /** The calibration click, on or off ("audio.delayClicked" says when each one left). */
+  | { type: "audio.delayClick"; on: boolean }
   | { type: "transport.seek"; time: number }
   /** The tempo at a change of the tempo map ("index" 0, the default, is the song's first tempo). */
   | { type: "tempo.set"; bpm: number; index?: number }
@@ -627,6 +633,10 @@ export type AudioDeviceInfo = {
   sampleRate: number;
   bufferSize: number;
   outputLatencyMs: number;
+  /** How long the sound takes to the ear, as the user measured it for this output, or null. */
+  measuredDelayMs: number | null;
+  /** The system says it's a Bluetooth output: outputLatencyMs leaves out what the headphones add. */
+  bluetooth: boolean;
   /** True when Label follows the system's default output instead of a chosen device. */
   followsSystem: boolean;
   /** The input device open for recording, or null. */
@@ -1473,6 +1483,8 @@ export type Events = {
   "audio.device": AudioDeviceInfo | null;
   /** The sound got dangerously loud and Label turned it off, or it is on again. */
   "audio.guard": { off: boolean };
+  /** A calibration click was handed to the output `agoMs` ago. */
+  "audio.delayClicked": { number: number; agoMs: number; periodMs: number };
   /** A song was dropped or opened from outside while there are unsaved changes; the UI asks first. */
   "app.openRequested": { path: string };
   /** Plugin scan progress: the file being scanned and 0..1. */

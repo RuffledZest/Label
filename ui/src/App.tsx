@@ -48,6 +48,7 @@ import { trackSound } from "./components/KindIcon";
 import { setLivePlay } from "./transport/livePlay";
 import { MusicalTyping } from "./transport/MusicalTyping";
 import { MidiActivity } from "./transport/MidiActivity";
+import { DelayMeter } from "./transport/DelayMeter";
 import { EngineLoad } from "./transport/EngineLoad";
 import { MidiControlProvider, MidiLearnStatus } from "./mixer/midiControl";
 import { useCurrentTrack } from "./state/useCurrentTrack";
@@ -377,6 +378,7 @@ export function App() {
           <span className="status-dot" data-ok={audio !== null} aria-hidden="true" />
           {describeAudio(audio)}
         </button>
+        {audio && <DelayMeter audio={audio} onError={setNotice} />}
         <MidiActivity onOpen={openMidiSettings} />
         <EngineLoad onSettings={openAudioSettings} onTrack={chooseTrack} />
         <span className="status-spacer" />
@@ -509,7 +511,7 @@ function describeAudio(audio: AudioDeviceInfo | null) {
   if (!audio) return t("No audio output");
   const rate = `${(audio.sampleRate / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kHz`;
   const device = audio.followsSystem ? `${audio.device} (${t(system.defaultDevice)})` : audio.device;
-  return t("{device} · {rate} · {samples} samples · {ms} ms latency", { device, rate, samples: audio.bufferSize, ms: audio.outputLatencyMs.toFixed(1) });
+  return t("{device} · {rate} · {samples} samples", { device, rate, samples: audio.bufferSize });
 }
 
 function useShortcuts(actions: Actions, selection: string[], setSelection: (ids: string[]) => void, keys: KeyOverrides, project: ProjectState | null, currentTrack: string | null, onNotice: (message: string) => void) {

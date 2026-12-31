@@ -105,6 +105,7 @@ target_sources(LabelTests PRIVATE
     unit/VocalTests.cpp
     unit/RenderQueueTests.cpp
     unit/VocalTrackTests.cpp
+    unit/SoundDelayTests.cpp
     unit/SoundEditTests.cpp
     unit/ClipVoiceTests.cpp
     unit/TempoMapTests.cpp
