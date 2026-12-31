@@ -71,6 +71,10 @@ bool isStandingIn (const te::AudioTrack&);
 /** Has the track rest: as standIn, but to save work, with its plugins there. Not in the undo history. */
 void rest (te::AudioTrack&, const Kept&);
 bool isResting (const te::AudioTrack&);
+/** Whether a kept sound is silent from one place in the song to another (seconds): there a track can go to
+    rest while it plays, unheard. False if it can't be read. */
+bool isSilent (const Kept&, double from, double to);
+
 /** Has a resting track play live again. Not in the undo history. */
 void wake (te::AudioTrack&);
 

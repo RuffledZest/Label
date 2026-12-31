@@ -625,7 +625,7 @@ private:
     std::set<juce::String> keptLive;             // the user woke it: not put to rest again until they ask
     juce::var restNow (te::AudioTrack&);
     int loadsOfSong = -1;                        // the song (songSerial) they are about
-    juce::uint32 lastPlayedTime = 0;
+    juce::uint32 lastPlayedTime = 0, lastWokenTime = 0;
     juce::var savedSong;                         // project.json as saved, for the save (restSaved) of the song (restSong)
     int restSaved = -1, restSong = -1;
     static constexpr double defaultRestAbove = 10.0;
@@ -636,6 +636,9 @@ private:
     /** What on the track itself keeps it from resting now ("armed", "selected", "automation", "window",
         "crashed"), or empty. asked: the user had it rest, so being selected doesn't count. */
     juce::String inUse (te::AudioTrack&, bool asked);
+    /** Whether a track that plays can change to its kept sound now without that being heard: neither has
+        made or will make a sound for a moment. */
+    bool canRestUnheard (te::AudioTrack&, const keptsound::Kept&);
     /** Why a heavy track plays live (AwakeReason in protocol.ts), for the load panel. */
     juce::String whyAwake (te::AudioTrack&);
     void wake (te::AudioTrack&, bool forNow = false); // forNow: one the user had rest does so again after
@@ -732,6 +735,7 @@ private:
     {
         te::LevelMeasurer::Client client;
         juce::WeakReference<te::LevelMeasurer> measurer;
+        juce::uint32 lastHeard = 0; // when it last made a sound
         ~TrackMeter()   { if (auto* m = measurer.get()) m->removeClient (client); }
     };
     std::map<juce::String, std::unique_ptr<TrackMeter>> trackMeters;

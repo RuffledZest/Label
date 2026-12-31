@@ -196,6 +196,7 @@ export const dialogs: Readonly<Record<string, string>> = {
   "Rests once the song is saved": "曲を保存すると休止します",
   "It sounds different each time. Rest Now has it rest anyway": "再生のたびに音が変わります。「今すぐ休止」なら休止します",
   "Rests once the song is stopped": "再生を止めると休止します",
+  "Rests at its next silent moment": "次に音が途切れたときに休止します",
   "About to rest": "まもなく休止します",
   "Freezing a track, or a larger buffer, gives the rest more room.": "トラックをフリーズするか、バッファを大きくすると余裕ができます。",
   "Audio Settings…": "オーディオ設定…",

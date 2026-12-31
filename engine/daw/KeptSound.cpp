@@ -192,6 +192,22 @@ void wake (te::AudioTrack& track)
         freeze::unfreeze (track, nullptr);
 }
 
+bool isSilent (const Kept& kept, double from, double to)
+{
+    auto stream = kept.file.createInputStream();
+    juce::WavAudioFormat wav;
+    const std::unique_ptr<juce::AudioFormatReader> reader (stream != nullptr ? wav.createReaderFor (stream.release(), true) : nullptr);
+    if (reader == nullptr)
+        return false;
+
+    // Before its start and after its end there is nothing.
+    const auto first = juce::jlimit ((juce::int64) 0, reader->lengthInSamples, (juce::int64) ((from - kept.start) * reader->sampleRate));
+    const auto last = juce::jlimit (first, reader->lengthInSamples, (juce::int64) std::ceil ((to - kept.start) * reader->sampleRate));
+    juce::AudioBuffer<float> audio ((int) reader->numChannels, (int) (last - first));
+    return last == first || (reader->read (&audio, 0, audio.getNumSamples(), first, true, true)
+                             && audio.getMagnitude (0, audio.getNumSamples()) < 1.0e-4f); // -80 dB
+}
+
 bool soundTheSame (const juce::File& a, const juce::File& b, const std::atomic<bool>& cancelled)
 {
     juce::WavAudioFormat wav;

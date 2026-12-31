@@ -165,6 +165,18 @@ try {
   const restLate = await late();
   check("live its blocks came late, at rest none do", liveLate > 20 && restLate === 0, JSON.stringify([liveLate, restLate]));
 
+  // While the song plays: not in the middle of its sound, but where it is silent.
+  await app.send({ type: "clip.setNotes", id: clip, notes: [{ pitch: 69, start: 0, length: 12, velocity: 100 }] });
+  await app.send({ type: "project.save" });
+  check("changed and saved, it rests", await toRest());
+  await app.send({ type: "midi.setCurrentTrack", id: lead });
+  await play(300);
+  await app.send({ type: "midi.setCurrentTrack", id: other });
+  await sleep(4500); // past the three seconds a track stays live once woken
+  check("in the middle of its sound it doesn't rest", !(await track(lead)).resting && (await why()) === "sounding", await why());
+  check("where it is silent it does, with the song playing", (await until(async () => (await track(lead)).resting === true, 3200)) && (await state()).playing !== false);
+  await stop();
+
   await app.send({ type: "editing.set", keepTracks: false });
   await sleep(300);
   check("switched off in Settings, everything plays live", !(await track(lead)).resting);
