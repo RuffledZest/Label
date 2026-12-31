@@ -142,12 +142,39 @@ await fileMenu();
 await choose("Earlier Versions…");
 check("Earlier Versions lists the save before", await waitFor(() => app.evaluate(`document.querySelectorAll(".history-dialog[open] section .history-step").length === 1`)));
 await shot(app, "earlier-versions");
+const empty = await app.send({ type: "project.hearVersion", id: "now", from: 0 });
+check("a version with nothing in it can't be heard, and says so", !empty.ok && /nothing to hear/.test(empty.error), JSON.stringify(empty));
 await app.evaluate(`document.querySelector(".history-dialog[open] section .history-step").click()`);
 check("...and opens it, as unsaved work", await waitFor(async () => (await state()).tracks.length === 0 && (await state()).dirty && (await state()).name === "Ebb"), JSON.stringify([(await state()).tracks.length, (await state()).dirty]));
 check("...with the saved song as it was", savedText() === twoSaves);
 const refused = await app.send({ type: "project.openVersion", id: "gone.json", discardChanges: true });
 check("...and one that isn't there says so", !refused.ok && /no longer/.test(refused.error), refused.error);
 await app.send({ type: "project.save" });
+
+// Hearing versions without opening them: the same part, 12 dB quieter now than as saved before.
+const keys = await app.send({ type: "track.add", kind: "instrument", preset: "keys" });
+const part = await app.send({ type: "clip.addMidi", trackId: keys.id, start: 0, length: 12 });
+await app.send({ type: "clip.setNotes", id: part.id, notes: Array.from({ length: 24 }, (_, i) => ({ pitch: 60 + (i % 3) * 4, start: i, length: 0.9, velocity: 100 })) });
+await app.send({ type: "project.save" });
+await app.send({ type: "track.setVolume", id: keys.id, db: -12 });
+await app.send({ type: "project.save" });
+await fileMenu();
+await choose("Earlier Versions…");
+const listens = () => app.evaluate(`JSON.stringify([...document.querySelectorAll(".history-dialog[open] .versions-listen")].map((b) => b.textContent))`).then(JSON.parse);
+const listen = (i) => app.evaluate(`document.querySelectorAll(".history-dialog[open] .versions-listen")[${i}].click()`);
+check("now and each version can be listened to", await waitFor(async () => (await listens()).length >= 2), (await listens()).join(" | "));
+await listen(1);
+check("Listen says it is preparing the version", (await listens())[1] === "Preparing…", (await listens()).join(" | "));
+check("...then plays it, and can stop it", await waitFor(async () => (await listens())[1] === "Stop", 30000), (await listens()).join(" | "));
+await shot(app, "version-heard");
+await listen(0);
+check("Listen on another plays that one instead", await waitFor(async () => (await listens())[0] === "Stop" && (await listens())[1] === "Listen", 30000), (await listens()).join(" | "));
+await listen(1);
+check("...and going back to one heard before is at once", await waitFor(async () => (await listens())[1] === "Stop", 1000), (await listens()).join(" | "));
+check("the open song is as it was: saved, and not playing", !(await state()).dirty && (await state()).tracks[0].volumeDb === -12);
+await listen(1);
+check("Stop stops it", (await listens()).every((text) => text === "Listen"), (await listens()).join(" | "));
+await key("Escape", "Escape", 27);
 
 // A new version: the next number, with the one before as it was saved.
 await save("Tide");

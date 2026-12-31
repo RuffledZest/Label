@@ -12,6 +12,7 @@
 #include "daw/Exporter.h"
 #include "daw/KeptSound.h"
 #include "daw/FilePreview.h"
+#include "daw/VersionSound.h"
 #include "daw/PluginLibrary.h"
 #include "daw/PluginWindows.h"
 #include "daw/PeakCache.h"
@@ -157,6 +158,13 @@ private:
     juce::ThreadPool browserThread { juce::ThreadPoolOptions().withThreadName ("Label browser").withNumberOfThreads (2) };
     /** Plays a file from the browser before it's in the song. */
     FilePreview preview;
+    /** Earlier versions heard without opening them (daw/VersionSound): rendered once each, until the list
+        of them closes. By version id; "now" is the song as it is. */
+    VersionSound versionSound;
+    std::map<juce::String, VersionSound::Sound> versionSounds;
+    juce::File versionSoundFolder;
+    void hearVersion (const juce::String& id, double from, Reply);
+    void forgetVersionSounds();
     juce::String previewPath;
     void stopPreview();
 

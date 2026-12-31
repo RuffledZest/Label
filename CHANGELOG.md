@@ -36,6 +36,8 @@
   goes back to the playhead.
 - Fixed: an exported range left out the reverb and echo still sounding from before it. It is now that part of
   the song as you hear it.
+- **Hear earlier versions**: File → Earlier Versions… has a Listen button for each version, and for the song as it is now. It plays 20
+  seconds from the playhead without opening anything. Change between them and it goes on from the same place, all equally loud.
 - Fixed: moving a send's level, or automating it, while the song played could click. It glides now.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
 - **What's causing this?**: when a part sounds too loud, boomy, muddy, nasal, harsh or sharp, Edit → What's Causing

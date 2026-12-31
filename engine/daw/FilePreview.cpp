@@ -84,7 +84,7 @@ bool FilePreview::Voice::render (float* const* outputs, int numOutputs, int numF
         if (fadeOutLeft == 0)
             return false;
 
-        auto gain = juce::jmin (1.0f, (float) (position + 1) / (float) fade);
+        auto gain = juce::jmin (1.0f, (float) (position - start + 1) / (float) fade);
 
         if (fadeOutLeft > 0)
             gain *= (float) fadeOutLeft-- / (float) fade;
@@ -114,7 +114,7 @@ FilePreview::~FilePreview()
     reader.removeAllJobs (true, -1); // a read stops at its next block; never killed part-way
 }
 
-void FilePreview::play (const juce::File& file, std::function<void (juce::Result, double)> started)
+void FilePreview::play (const juce::File& file, std::function<void (juce::Result, double)> started, double fromSeconds)
 {
     stop();
 
@@ -128,7 +128,7 @@ void FilePreview::play (const juce::File& file, std::function<void (juce::Result
     const auto rate = device->getCurrentSampleRate();
     const auto mine = generation->load();
 
-    reader.addJob ([this, path, rate, mine, generation = generation, started]
+    reader.addJob ([this, path, rate, mine, generation = generation, started, fromSeconds]
     {
         const auto stale = [generation, mine] { return generation->load() != mine; };
 
@@ -156,35 +156,44 @@ void FilePreview::play (const juce::File& file, std::function<void (juce::Result
         if (source == nullptr || ! prepare (*sound, *source, rate))
             return tell (juce::Result::fail ("Couldn't play " + f.getFileName() + "."), 0);
 
+        const auto from = juce::jlimit (0, sound->samples.getNumSamples() - 1, (int) (fromSeconds * rate));
         bool begun = false;
         const auto beginOnce = [&]
         {
             if (std::exchange (begun, true))
                 return;
 
-            juce::MessageManager::callAsync ([this, stale, sound, started]
+            juce::MessageManager::callAsync ([this, stale, sound, started, from]
             {
                 if (stale())
                     return;
-                begin (sound);
+                begin (sound, from);
                 started (juce::Result::ok(), sound->fileSeconds);
             });
         };
 
-        read (*sound, *source, stale, [&] { if (sound->ready.load() >= leadSeconds * rate) beginOnce(); });
+        read (*sound, *source, stale, [&] { if (sound->ready.load() >= from + leadSeconds * rate) beginOnce(); });
         beginOnce(); // shorter than the lead
     });
 }
 
-void FilePreview::begin (std::shared_ptr<Sound> sound)
+void FilePreview::begin (std::shared_ptr<Sound> sound, int fromFrame)
 {
     halt(); // what a stop was still fading out (5 ms, long over by now)
-    voice = { std::move (sound), 0, -1 };
+    voice = { std::move (sound), fromFrame, -1, fromFrame };
+    played = fromFrame;
     stopping = false;
     over = false;
     attached = true;
     devices.addAudioCallback (this);
     startTimer (30);
+}
+
+std::optional<double> FilePreview::position() const
+{
+    if (! attached || stopping.load() || voice.sound == nullptr)
+        return {};
+    return played.load (std::memory_order_relaxed) / voice.sound->rate;
 }
 
 void FilePreview::stop()
@@ -232,6 +241,7 @@ void FilePreview::audioDeviceIOCallbackWithContext (const float* const*, int, fl
 
     if (! over.load (std::memory_order_relaxed) && ! voice.render (outputs, numOutputs, numSamples, stopping.load (std::memory_order_relaxed)))
         over = true;
+    played.store (voice.position, std::memory_order_relaxed);
 }
 
 } // namespace label

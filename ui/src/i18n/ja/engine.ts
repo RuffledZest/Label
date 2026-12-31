@@ -87,6 +87,7 @@ export const engine: Readonly<Record<string, string>> = {
   "Save the song first.": "先に曲を保存してください。",
   "Audio is still being copied into the song. Try again once it's there.": "オーディオを曲にコピーしています。終わってからもう一度お試しください。",
   "Stop recording first.": "先に録音を止めてください。",
+  "There is nothing to hear in that version.": "そのバージョンには聴けるものがありません。",
   "{file} has no Label song in it.": "{file}にLabelの曲は入っていません。",
   "{file} can't be unpacked. It may be damaged: get it again.": "{file}を展開できません。壊れている可能性があります。もう一度入手してください。",
   "{name} was installed in {folder}.": "{name}を{folder}にインストールしました。",

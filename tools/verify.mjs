@@ -129,6 +129,7 @@ const map = [
   [/engine\/daw\/LatencyProbe/, ["midi-latency-test"]],
   [/ui\/src\/(state\/panelSizes|components\/PanelEdge)/, ["panels-test"]],
   [/ui\/src\/history/, ["history-test"]],
+  [/ui\/src\/history\/[Vv]ersions|engine\/daw\/(SongVersions|VersionSound)/, ["tap-recent-test"]],
   [/engine\/daw\/Midi(Control|Capture)|ui\/src\/mixer\/midiControl/, ["midi-control-test"]],
   [/ui\/src\/keys|ui\/src\/help\/shortcuts/, ["keys-test", "ux-test"]],
   [/ui\/src\/help\/(topics|HelpButton|helpButton|openGuide)|docs\/guide/, ["help-test"]],

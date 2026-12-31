@@ -19,3 +19,39 @@ section:first-child > .versions-day {
 .history-step:focus-visible .versions-open {
   opacity: 1;
 }
+
+.versions-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.versions-now {
+  cursor: default;
+}
+
+.versions-now:hover {
+  background: none;
+}
+
+.versions-listen {
+  flex-shrink: 0;
+  min-width: 5.5rem;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--text);
+  background: var(--surface-3);
+  cursor: pointer;
+}
+
+.versions-listen[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--accent) 28%, var(--surface-3));
+}
+
+.versions-listen:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

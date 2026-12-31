@@ -54,6 +54,13 @@ export type Command =
   /** The song as earlier saves left it (engine/daw/SongVersions), and opening one of those: as unsaved
       work, so the saved song stays as it is until the next save. */
   | { type: "project.versions" }
+  /** Plays an earlier version without opening it, or with id "now" the song as it is: 20 seconds from `from`
+      (seconds into the song), all at the same loudness. Asked for while another plays, it goes on from the same
+      place. "browser.previewEnded" says when it is over, with path "version:<id>". A later one asked for first
+      leaves this without a reply. */
+  | { type: "project.hearVersion"; id: string; from: number }
+  /** Stops it, and lets go of what was rendered. */
+  | { type: "project.stopVersions" }
   /** Audio in the song's folder that nothing plays any more; and moving it to the computer's bin, with
    *  `versions` also what only earlier versions use, and those versions. */
   | { type: "project.unusedAudio" }
@@ -1375,6 +1382,7 @@ export type Replies = {
   /** `kept`: files that couldn't be moved. */
   "project.removeUnusedAudio": { bytes: number; kept: number };
   "project.recordings": { count: number };
+  "project.hearVersion": { start: number; seconds: number };
   "project.versions": { versions: { id: string; savedAt: string }[] };
   "project.openVersion": { warnings?: string[] };
   "project.save": { cancelled?: boolean };
