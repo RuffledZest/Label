@@ -42,6 +42,14 @@ const addEffectChoices = (): string[] => {
   return [...list[1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
 };
 
+/** What measure_sound can measure, from its oneOf list. */
+const measureChoices = (): string[] => {
+  const at = body.indexOf('{ "measure_sound",');
+  const list = body.slice(at).match(/\{ "what", oneOf \("[^"]*", \{([^}]*)\}/);
+  assert.ok(at >= 0 && list, "measure_sound's choices not found");
+  return [...list[1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+};
+
 test("both sides were read", () => {
   assert.ok(tools.size >= 40, `only ${tools.size} tools found in makeTools()`);
   assert.ok(described.size >= 30, `only ${described.size} cases found in describeTool`);
@@ -86,4 +94,13 @@ test("every effect the assistant can add is named as Label names it", () => {
     assert.notEqual(line, "Added an effect", `${effect} has no name in describeTool's effectNames`);
     assert.match(line, /^Added [A-Z]/, effect);
   }
+});
+
+test("each thing measure_sound can measure reads as its own line", () => {
+  const choices = measureChoices();
+  assert.ok(choices.length >= 3, `only ${choices.length} choices found`);
+  const lines = choices.map((what) => describeTool("measure_sound", { what }));
+  for (const [i, line] of lines.entries()) assert.doesNotMatch(line, /^Used /, choices[i]);
+  assert.equal(new Set(lines).size, choices.length, `two choices share a line: ${lines.join(" / ")}`);
+  assert.equal(describeTool("measure_sound", {}), describeTool("measure_sound", { what: choices[0] }), "no choice reads as the first (the default)");
 });
