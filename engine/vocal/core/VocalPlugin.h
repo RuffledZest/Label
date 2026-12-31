@@ -57,7 +57,7 @@ public:
     juce::String getSpeaker() const;
     void setSpeaker (const juce::String&, juce::UndoManager*);
 
-    /** The language its lyrics are in: "ja" (Japanese, the default) or "en" (English, sung
+    /** The language its lyrics are in: "ja" (Japanese, the default), another its voice names ("zh"), or "en" (English, sung
         with the voicebank's Japanese sounds, see vocal/english/English.h). */
     juce::String getLanguage() const;
     void setLanguage (const juce::String&, juce::UndoManager*);

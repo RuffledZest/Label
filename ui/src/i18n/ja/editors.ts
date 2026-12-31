@@ -137,6 +137,8 @@ export const editors: Readonly<Record<string, string>> = {
   "The song's words, one line per phrase: edit a line to change its notes": "ソングの歌詞をフレーズごとに1行で表示。行を編集すると音符の歌詞が変わります",
   "Type or paste English lyrics: one word per note, and a note for each further syllable (amazing = 3 notes).":
     "英語の歌詞を入力または貼り付け: 音符1つに1単語、2音節目からは次の音符に入ります (amazing = 音符3つ)。",
+  "Type or paste lyrics with a space between syllables. One per note; + holds a note.":
+    "音節の間にスペースを入れて歌詞を入力または貼り付けます。音符1つに1つ、+ で伸ばします。",
   "Type or paste lyrics: kana (さくら) or romaji (sakura). One syllable per note; + holds a note.":
     "歌詞を入力または貼り付け: かな (さくら) またはローマ字 (sakura)。音符1つに1音、+ で前の音を伸ばします。",
   "Fills the selected note": "選択した音符に入ります",

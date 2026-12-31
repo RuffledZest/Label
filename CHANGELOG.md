@@ -7,6 +7,8 @@
 - Fixed: a track panned to one side played twice as strong there (+6 dB). Panning now keeps the loudness
   even (3 dB louder at a side, the centre unchanged). Songs made before this that pan anything keep the
   old way, so they sound as they did.
+- **AI voices sing all their languages**: a DiffSinger voice that knows more than Japanese and English (Chinese, Korean)
+  has them under Lyrics in the Vocal Editor. Type one syllable per note, with spaces between, or Chinese characters.
 - **The assistant works with your own plugins**: it can find the VST3, CLAP and Audio Unit plugins you have, add them,
   read their controls and set them to what they should read ("threshold to -18 dB"), each as one undo step.
 - **Rest Now**, in a track's right-click menu, has it play a recording of itself at once to save processor time, with

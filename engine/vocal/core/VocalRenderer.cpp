@@ -1,4 +1,5 @@
 #include "vocal/core/VocalRenderer.h"
+#include "vocal/core/VocalScore.h"
 #include <algorithm>
 
 namespace label::vocal
@@ -142,6 +143,18 @@ ColourList describeColours (const diffsinger::Voice* voice, const juce::String& 
         colours.sung = colours.list[(int) diffsinger::speakerNamed (voice->acoustic, speaker.toStdString())]["speaker"];
 
     return colours;
+}
+
+juce::Array<juce::var> describeLanguages (const diffsinger::Voice* voice)
+{
+    juce::Array<juce::var> codes;
+
+    if (voice != nullptr)
+        for (const auto& language : voice->languages)
+            if (const auto code = juce::String::fromUTF8 (language.c_str()); languageCode (code) == code)
+                codes.add (code);
+
+    return codes;
 }
 
 juce::String VocalEngine::chooseColour (const juce::File& folder, const juce::String& language, const juce::String& asked, juce::String& speaker)

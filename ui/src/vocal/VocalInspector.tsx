@@ -6,6 +6,7 @@ import type { Note } from "../bridge/protocol";
 import type { EditorTrack } from "../pianoroll/PianoRoll";
 import { VoiceRow } from "../arrange/TrackHeader";
 import type { FindNotes } from "./MissingLyrics";
+import { languageChoices, languageName } from "./languages";
 
 type Props = {
   track: EditorTrack;
@@ -72,6 +73,7 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
       return next;
     });
 
+  const languages = languageChoices(track.vocal?.voice?.kind === "diffsinger" ? track.vocal.voice.languages : undefined, track.vocal?.language ?? "ja");
   const anySet = indices.some((i) => FIELDS.some(({ field }) => notes[i][field] !== undefined));
 
   return (
@@ -86,19 +88,33 @@ export function VocalInspector({ track, notes, selected, secondsPerBeat, onPrevi
         )}
         <div className="pr-language">
           <span className="pr-slider-label">{t("Lyrics")}</span>
-          <div className="pr-segmented" role="radiogroup" aria-label={t("Lyrics language")}>
-            {(["ja", "en"] as const).map((language) => (
-              <button
-                key={language}
-                type="button"
-                role="radio"
-                aria-checked={(track.vocal?.language ?? "ja") === language}
-                onClick={() => send({ type: "vocal.setLanguage", trackId: track.id, language })}
-              >
-                {language === "ja" ? t("Japanese") : t("English")}
-              </button>
-            ))}
-          </div>
+          {languages.length > 2 ? (
+            <select
+              aria-label={t("Lyrics language")}
+              value={track.vocal?.language ?? "ja"}
+              onChange={(e) => send({ type: "vocal.setLanguage", trackId: track.id, language: e.currentTarget.value })}
+            >
+              {languages.map((language) => (
+                <option key={language} value={language}>
+                  {languageName(language)}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="pr-segmented" role="radiogroup" aria-label={t("Lyrics language")}>
+              {languages.map((language) => (
+                <button
+                  key={language}
+                  type="button"
+                  role="radio"
+                  aria-checked={(track.vocal?.language ?? "ja") === language}
+                  onClick={() => send({ type: "vocal.setLanguage", trackId: track.id, language })}
+                >
+                  {languageName(language)}
+                </button>
+              ))}
+            </div>
+          )}
           {track.vocal?.language === "en" && (
             <span className="pr-slider-hint">{t("One word per note; “+” notes carry its further syllables. An English voice (an ARPAsing UTAU voicebank or an English DiffSinger voice) sings its own English sounds; a Japanese voicebank uses its Japanese ones.")}</span>
           )}

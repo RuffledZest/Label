@@ -19,6 +19,9 @@ namespace label::vocal
 struct ColourList { juce::Array<juce::var> list; juce::var sung; };
 ColourList describeColours (const diffsinger::Voice*, const juce::String& speaker);
 
+/** The languages a voice names, for the UI ("en", "ja", "zh"): only those a track can be set to. */
+juce::Array<juce::var> describeLanguages (const diffsinger::Voice*);
+
 /** What all vocal tracks share: the render threads, the voice analysis cache and the
     loaded voicebanks. One per app, held through juce::SharedResourcePointer. */
 class VocalEngine

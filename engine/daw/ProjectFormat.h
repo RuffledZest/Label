@@ -123,6 +123,8 @@
      19  How panning changes loudness: "panLaw", absent = as loud in the centre and 3 dB louder on
          a side (equal power). "linear" = 6 dB louder on a side, what every song before 19 has:
          older songs that pan anything keep it, so they sound the same.
+         Optional since 19: a vocal track's "language" may be any its voice names ("zh"), not only
+         "ja" and "en". Builds that know only those two sing it as Japanese.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump

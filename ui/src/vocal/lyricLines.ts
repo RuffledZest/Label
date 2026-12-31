@@ -29,11 +29,11 @@ const isRest = (lyric: string) => {
  * The song's words, one line per phrase, in time order across a track's clips. A line ends at a
  * rest note, a breath or a gap of at least `breakBeats`; only notes inside a clip's visible range count.
  * `timing` is the song's tempo map, or one tempo as seconds per beat.
- * Japanese lines join their syllables ("さくら", a held syllable as "ー"); English ones join words
+ * Japanese lines join their syllables ("さくら", a held syllable as "ー"); the others join words
  * with spaces and leave out the "+" of a word's further syllables (the line is split the same way
  * when it is applied: Session's track.setLyricLine).
  */
-export function lyricLines(clips: LyricClip[], timing: Grid | number, language: "ja" | "en", breakBeats = 1): LyricLine[] {
+export function lyricLines(clips: LyricClip[], timing: Grid | number, language: string, breakBeats = 1): LyricLine[] {
   // One tempo in seconds per beat is a grid of 60 / secondsPerBeat quarter notes per minute.
   const grid: Grid = typeof timing === "number" ? { bpm: 60 / timing, timeSignature: [4, 4] } : timing;
   const notes = clips.flatMap((clip) => {
@@ -77,8 +77,8 @@ export function lyricLines(clips: LyricClip[], timing: Grid | number, language: 
 }
 
 /** A phrase's lyrics as one line of text (see lyricLines). */
-export function lineText(lyrics: string[], language: "ja" | "en"): string {
-  if (language === "en") return lyrics.filter((l) => !isHold(l)).join(" ");
+export function lineText(lyrics: string[], language: string): string {
+  if (language !== "ja") return lyrics.filter((l) => !isHold(l)).join(" ");
   // Romaji or other words between kana get spaces, so they don't run into each other.
   let text = "";
   for (const l of lyrics) {

@@ -91,8 +91,13 @@ Score readMidiFile (const juce::MidiFile&, juce::String& error);
     beats (quarter notes) from the file's start. */
 Score readMidiTrack (const juce::MidiMessageSequence&, double ticksPerBeat);
 
+/** A lyrics language as Label keeps it: a code a voice names its languages with ("ja", "en", "zh", ...).
+    Anything that can't be one is Japanese, the default. (It becomes part of a file's name: dsdict-zh.yaml.) */
+juce::String languageCode (const juce::String&);
+
 /** A typed lyric line as syllables, one per note: Japanese ("ja": kana or romaji, by mora,
-    kana::splitLyrics) or English ("en": by word, a "+" per further syllable, english::splitLyrics). */
+    kana::splitLyrics), English ("en": by word, a "+" per further syllable, english::splitLyrics), or
+    another language: by word as typed, and each Chinese character by itself. */
 juce::StringArray splitLyrics (const juce::String& text, const juce::String& language);
 
 /** Which notes a lyric line goes onto, and what to do with syllables left over. */

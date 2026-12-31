@@ -184,6 +184,7 @@ juce::var PluginBridge::describeVoice() const
                          { "notice", ds != nullptr && problem.isNotEmpty() ? juce::var (problem) : juce::var() },
                          { "vocoder", ds != nullptr ? describeVocoder (*ds, vocal.getVocodersFolder()) : juce::var() },
                          { "lanes", ds != nullptr ? lanesOf (*ds) : juce::var() },
+                         { "languages", vocal::describeLanguages (ds.get()) },
                          { "colours", colours.list },
                          { "colour", colours.sung } });
     }
@@ -423,9 +424,9 @@ void PluginBridge::handle (const juce::var& c, std::function<void (juce::var)> r
     if (type == "vocal.setLanguage")
     {
         auto part = vocal.getPart();
-        const auto english = c["language"].toString() == "en";
-        part.language = english ? "en" : "ja";
-        vocal.edit (english ? "Sing in English" : "Sing in Japanese", std::move (part));
+        part.language = vocal::languageCode (c["language"].toString());
+        const auto name = part.language == "en" ? "Sing in English" : part.language == "ja" ? "Sing in Japanese" : "Sing in Another Language";
+        vocal.edit (name, std::move (part));
         return reply (ok());
     }
 
