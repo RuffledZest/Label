@@ -1276,6 +1276,12 @@ export type MidiGrid = "off" | "1/4" | "1/8" | "1/8t" | "1/16" | "1/32";
 
 export type MidiSettings = { followSelection: boolean; recording: MidiRecordingMode; loopTakes: boolean; quantise: MidiGrid; touch: MidiTouch; fixedVelocity: number };
 /** As played, loud with less force, soft for longer, or every note alike. */
+/** Why a heavy track isn't resting: kept sounds are off; it can't have one (no plugin of the user's, a sidechain,
+    a bus or a vocal track); the user had it play live; it is armed, selected to be played, writing automation, has a
+    plugin window open or a crashed plugin; the song has unsaved changes; two renders of it differed; the song is
+    playing; or it is about to. */
+export type AwakeReason = "off" | "never" | "live" | "armed" | "selected" | "automation" | "window" | "crashed" | "unsaved" | "uneven" | "playing" | "soon";
+
 export type MidiTouch = "played" | "light" | "heavy" | "fixed";
 
 /** devices: the names of the keyboards that are on; keyboards: every keyboard or controller
@@ -1360,7 +1366,8 @@ export type Replies = {
     cpu: number; slowBlocks: number; driverDropouts: number | null; tracks: number; helpers: number;
     helperLateBlocks: number; lateHelpers: { track: string; plugin: string; lateBlocks: number }[];
   };
-  "audio.plugins": { plugins: PluginLoad[]; resting: { trackId: Id; track: string }[] };
+  /** awake: the heavy tracks that play live, and why each does. */
+  "audio.plugins": { plugins: PluginLoad[]; resting: { trackId: Id; track: string }[]; awake: { trackId: Id; track: string; why: AwakeReason }[] };
   /** dB per band, evenly by octaves from 20 Hz to 20 kHz (a full-scale sine is 0); empty: nothing played. */
   "plugin.spectrum": { levels: number[] };
   "project.state": { state: ProjectState };

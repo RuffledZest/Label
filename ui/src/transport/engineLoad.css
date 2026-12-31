@@ -136,6 +136,15 @@
   color: var(--text-muted);
 }
 
+.load-panel-awake ul {
+  max-height: 9rem;
+}
+
+.load-panel-awake li {
+  margin-top: 0.25rem;
+  color: var(--text);
+}
+
 .load-panel > .text-button {
   margin: 0.25rem 0.5rem;
 }

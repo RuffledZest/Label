@@ -5,6 +5,9 @@
 #include "daw/Freeze.h"
 #include "daw/Log.h"
 #include "daw/SafeWrite.h"
+#include "daw/Sends.h"
+#include "daw/Takes.h"
+#include "daw/Vocals.h"
 #include "isolation/IsolatedPlugin.h"
 
 namespace label::keptsound
@@ -106,6 +109,21 @@ bool isWanted (const juce::var& track)
     return any;
 }
 
+bool canBeKept (te::AudioTrack& track)
+{
+    if (sends::isBus (track) || vocals::pluginOf (track) != nullptr || (track.getClips().isEmpty() && takes::foldersOf (track).empty()))
+        return false;
+
+    bool any = false;
+    for (auto* plugin : track.pluginList)
+    {
+        if (plugin->getSidechainSourceID().isValid())
+            return false;
+        any = any || (dynamic_cast<te::ExternalPlugin*> (plugin) != nullptr && plugin->isEnabled());
+    }
+    return any;
+}
+
 juce::String fingerprint (const juce::var& song, const juce::var& track)
 {
     const auto sound = without (track, { "name", "colour", "mute", "solo", "volumeDb", "pan", "sends", "output", "folder", "freeze", "midiControls" });
@@ -142,7 +160,8 @@ std::optional<Kept> find (const juce::File& bundle, const juce::var& song, const
     const auto file = fileOf (bundle, entries[index]);
     if (! file.existsAsFile())
         return {};
-    return Kept { file, std::max (0.0, (double) entries[index]["start"]), current, (bool) entries[index]["steady"] };
+    return Kept { file, std::max (0.0, (double) entries[index]["start"]), current, (bool) entries[index]["steady"],
+                  entries[index].hasProperty ("steady") };
 }
 
 void standIn (te::AudioTrack& track, const Kept& kept)

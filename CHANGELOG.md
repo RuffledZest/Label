@@ -15,6 +15,8 @@
 - **Ear protection**: if an effect goes wrong and the sound gets dangerously loud, Label turns it off
   and says which track is the loudest. Turn Sound On, or play again, brings it back. Exports aren't
   touched, and Settings → Audio switches it off.
+- The audio load panel says why a heavy track plays live instead of resting: the song isn't saved, the track is selected, its
+  sound differs each time, and so on.
 - Fixed: Label's window flashed white as it closed. While it starts it now shows Label's mark, not an empty
   window.
 - **Japanese instruments**: koto, shamisen, biwa, shakuhachi, shinobue and taiko drums, in the browser and in
