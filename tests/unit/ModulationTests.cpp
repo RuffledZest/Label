@@ -253,6 +253,28 @@ TEST_CASE ("saturation: adds harmonics, rounds peaks off, keeps quiet sound at i
     checkGolden (out, "saturation");
 }
 
+TEST_CASE ("saturation: bright sound driven hard gets harmonics, not false tones")
+{
+    // 7 kHz's harmonics above 24 kHz fold back in between the real ones if the curve makes them at too low a
+    // rate: its 5th (35 kHz) to 13 kHz, its 7th (49 kHz) to 1 kHz.
+    EffectSong s ("saturation", tones (1.0, { { 0.0, 1.0, 7000.0, 0.9f } }));
+    s.set ("drive", 24.0f);
+    s.set ("output", 0.0f);
+    const auto out = s.render();
+    const auto real = toneDb (out, 7000.0, 0.2, 0.9);
+
+    // Harmonics 3 to 41 (tanh makes odd ones), where each lands at 48 kHz.
+    double worst = -200.0;
+    for (int h = 3; h <= 41; h += 2)
+    {
+        const auto at = std::abs (std::remainder (7000.0 * h, 48000.0));
+        if (at > 20.0 && at < 20000.0 && std::fmod (at, 7000.0) > 1.0)
+            worst = std::max (worst, toneDb (out, at, 0.2, 0.9) - real);
+    }
+    MESSAGE ("saturation: the loudest false tone is " << worst << " dB against the real one");
+    CHECK (worst < -50.0);
+}
+
 namespace
 {
     /** The largest jump between two samples of channel 0. */
