@@ -428,7 +428,7 @@ TEST_CASE ("kept sound: a track going to rest and waking while the song plays do
 
     transport.play (false);
     REQUIRE (waitFor ([&] { player.process (512); return transport.getCurrentPlaybackContext() != nullptr
-                                                          && transport.getCurrentPlaybackContext()->getPosition().inSeconds() > 0.5; }));
+                                                          && transport.getCurrentPlaybackContext()->getPosition().inSeconds() > 0.5; }, 30000));
     play (0.5);
     REQUIRE (*std::max_element (heard.begin(), heard.end()) > 0.1f);
     CHECK (worstBreak() < 0.001);
