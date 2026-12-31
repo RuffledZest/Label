@@ -177,18 +177,23 @@ In the Export window (Ctrl+E):
 - **Channels**: Mono mixes left and right into one channel.
 - The window starts with the choices of your last export.
 
+- **The range** saves exactly the stretch set on the ruler (see [Arranging](arranging.md#the-range)),
+  with what still sounds from before it, such as a reverb or an echo. Label plays the song from its
+  start to get it, so a range late in a long song takes longer.
 - **Sections** saves the full mix as one file per section, from each marker to the next, numbered in
   order. They are cut exactly at the markers, so played one after the other they are the song
   (with Loudness on **As mixed**; a target sets each section to that level on its own). What
   comes before the first marker is a file of its own if anything starts there.
 - **Stems** saves a file per track and bus. Open **Every track** under it to untick those you don't
   need.
+- **Stems by folder** saves a file per folder, its tracks together through the folder's fader, and
+  one for each track outside a folder and each bus.
 
 **Title and artist**, near the bottom, are written into the files for music players to show, in every
 format. The title starts as the song's name, and the artist is remembered. Sections and stems get
 their own name after the title.
 
-Both go in a new folder, and the report shows how loud each file came out.
+Sections and stems go in a new folder, and the report shows how loud each file came out.
 
 An export sings the song's vocals first: every phrase not sung yet, and a DiffSinger voice's quick,
 lower-quality phrases again at full quality. The window counts the phrases ("Singing the vocals
