@@ -10146,7 +10146,7 @@ void Session::keepTrackSounds()
     const juce::uint32 quietMs = restAsked.empty() ? 10000 : 500; // somebody waits for it
     if (keeper.isBusy() || keptAtSave == project->getSavedCount() || project->isUntitled()
         || now - lastBusyTime < quietMs || now - lastChangeTime < quietMs
-        || ! daw.getSettings().getBoolValue ("keepTrackSounds", true))
+        || ! daw.getSettings().getBoolValue ("keepTrackSounds", true) || ! pitchCopiesReady())
         return;
 
     keptAtSave = project->getSavedCount();
