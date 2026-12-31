@@ -5,6 +5,7 @@
 #include "daw/Freeze.h"
 #include "daw/Instruments.h"
 #include "daw/KeptSound.h"
+#include "daw/PitchEdits.h"
 #include "daw/PluginLibrary.h"
 #include "daw/Project.h"
 
@@ -229,6 +230,47 @@ TEST_CASE ("kept sound: the open song goes on playing while it is made, and stop
     s.keeper.stop();
     CHECK_FALSE (s.keeper.isBusy());
     CHECK (s.files().isEmpty());
+}
+
+TEST_CASE ("kept sound: a recording with pitch edits is kept as corrected, not as recorded")
+{
+    TempFolder temp;
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    juce::String error;
+    auto effect = scanned().create (edit, idOf (scanned(), "Label Test Gain"), error);
+    REQUIRE_MESSAGE (effect != nullptr, error);
+    instruments::appendUserPlugin (*track, effect);
+    REQUIRE (song->saveAs (temp.dir.getChildFile ("Song.label")).wasOk());
+    const auto bundle = song->getBundle();
+    auto clip = track->insertWaveClip ("Sung", writeSine (song->getAudioFolder().getChildFile ("sung.wav"), 2.0, 220.0, 0.3f),
+                                       { { tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (2.0) } }, false);
+    REQUIRE (clip != nullptr);
+    pitchedits::setEdits (*clip, { { 0.0, 2.0, 12.0 } }, nullptr); // an octave up
+    REQUIRE (song->save().wasOk());
+
+    keptsound::Keeper keeper { engine() };
+    const auto kept = [&]
+    {
+        keeper.start (bundle, juce::JSON::parse (bundle.getChildFile ("project.json")), 48000.0);
+        REQUIRE (waitFor ([&] { return ! keeper.isBusy(); }, 60000));
+        return keptsound::folderIn (bundle).findChildFiles (juce::File::findFiles, false, "*.wav");
+    };
+    CHECK (kept().isEmpty()); // its corrected copy isn't made yet
+
+    const auto needed = pitchedits::sync (*clip, bundle);
+    REQUIRE (pitchedits::renderTo (pitchedits::originalOf (*clip), pitchedits::editsOf (*clip), needed, engine().getAudioFileFormatManager().readFormatManager));
+    const auto files = kept();
+    REQUIRE (files.size() == 1);
+
+    // One second from its middle: 440 cycles, not the 220 that were recorded.
+    const auto audio = readAudio (files[0]);
+    REQUIRE (audio.getNumSamples() > 72000);
+    int cycles = 0;
+    for (int i = 24000; i < 72000; ++i)
+        cycles += audio.getSample (0, i - 1) < 0.0f && audio.getSample (0, i) >= 0.0f ? 1 : 0;
+    CHECK (std::abs (cycles - 440) <= 4);
 }
 
 TEST_CASE ("kept sound: goes with the song in Save As, and which tracks get one")
