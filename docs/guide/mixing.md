@@ -119,6 +119,18 @@ instruments and effects use the most, and the latency each adds; click one to se
 freeze that track (below), or choose a larger buffer size with **Audio Settings…** there. A plugin in its own process works
 beside Label, so the rows can add up to more than the percentage in the status bar.
 
+## If the sound gets dangerously loud
+
+An effect that goes wrong, or a feedback loop, can grow louder without end, and headphones play
+whatever they get. If what goes to your speakers stays far over full scale (eight times, or 18 dB)
+for a few milliseconds, Label fades it out at once and keeps it off. A message says so and names
+the loudest track if that track is far too loud itself.
+
+- Turn that track down, or take its effect off, then press **Turn Sound On** in the message, or play
+  or record again. If the sound is still far too loud, it goes off again.
+- A loud mix or a single spike doesn't set it off. Exports are never touched.
+- **Settings… → Audio → Safety** switches it off.
+
 ## Find out what's causing it
 
 When a part sounds too loud, boomy, muddy, nasal, harsh or sharp and you can't tell which track does it:
