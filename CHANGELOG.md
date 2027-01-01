@@ -22,6 +22,8 @@
   touched, and Settings → Audio switches it off.
 - The audio load panel says why a heavy track plays live instead of resting: the song isn't saved, the track is selected, its
   sound differs each time, and so on.
+- **Heavy tracks go back to rest while the song plays**, at a moment when they are silent. Going to rest, or playing live again,
+  no longer makes the other tracks jump.
 - Fixed: Label's window flashed white as it closed. While it starts it now shows Label's mark, not an empty
   window.
 - **Japanese instruments**: koto, shamisen, biwa, shakuhachi, shinobue and taiko drums, in the browser and in

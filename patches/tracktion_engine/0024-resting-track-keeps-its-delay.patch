@@ -1,0 +1,32 @@
+A track Label has rest keeps the delay of the plugins it does without.
+
+A resting track plays a file in place of its plugins (patch 0005). Plugins that run in a helper add a
+block of delay each, and others their own. Without them the whole song needed less delay, so putting a
+track to rest or waking it while the song played moved every other track, which was heard as a jump.
+
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -1574,6 +1574,23 @@
+                                                                   tracktion::graph::PlayHeadState& playHeadState,
+                                                                   const CreateNodeParams& params)
+ {
++    // A track the app has rest (it plays a file, see appFreezeFileOf) may do so while the song plays: it
++    // keeps the delay of the plugins it does without, or every other track's delay would change with it.
++    if (params.includePlugins && ! params.forRendering && (bool) t.state.getProperty ("labelResting", false))
++    {
++        if (auto at = dynamic_cast<AudioTrack*> (&t); at != nullptr && appFreezeFileOf (*at).isValid())
++        {
++            int held = 0;
++
++            for (auto p : t.pluginList)
++                if (p->isEnabled() && (bool) p->state.getProperty ("appFrozen", false))
++                    held += juce::roundToInt (p->getLatencySeconds() * params.sampleRate);
++
++            if (held > 0)
++                node = makeNode<LatencyNode> (std::move (node), held);
++        }
++    }
++
+     node = createModifierNodeForList (t.getModifierList(), Modifier::ProcessingPosition::preFX,
+                                       &trackMuteState, std::move (node), playHeadState, params);
+ 

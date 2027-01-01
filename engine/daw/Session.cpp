@@ -10258,6 +10258,21 @@ juce::String Session::inUse (te::AudioTrack& track, bool asked)
     return {};
 }
 
+bool Session::canRestUnheard (te::AudioTrack& track, const keptsound::Kept& kept)
+{
+    const auto meter = trackMeters.find (idOf (track));
+    if (meter == trackMeters.end() || meter->second == nullptr || juce::Time::getMillisecondCounter() - meter->second->lastHeard < 300)
+        return false;
+
+    // Until playback has been built again. Across a loop's end the sound to come is elsewhere.
+    constexpr double before = 0.2, ahead = 0.8;
+    const auto& transport = project->getEdit().getTransport();
+    const auto position = transport.getPosition().inSeconds();
+    if (transport.looping && position + ahead > transport.getLoopRange().getEnd().inSeconds())
+        return false;
+    return keptsound::isSilent (kept, position - before, position + ahead);
+}
+
 juce::String Session::whyAwake (te::AudioTrack& track)
 {
     if (! daw.getSettings().getBoolValue ("keepTrackSounds", true))
@@ -10279,8 +10294,13 @@ juce::String Session::whyAwake (te::AudioTrack& track)
         const auto place = folders::tracksInOrder (project->getEdit()).indexOf (&track);
         if (const auto* saved = savedSong["tracks"].getArray(); saved != nullptr && juce::isPositiveAndBelow (place, saved->size()))
             if (const auto kept = keptsound::find (project->getBundle(), savedSong, saved->getReference (place));
-                kept.has_value() && kept->current && kept->compared && ! kept->steady)
-                return "uneven";
+                kept.has_value() && kept->current)
+            {
+                if (kept->compared && ! kept->steady)
+                    return "uneven";
+                if (kept->steady && project->getEdit().getTransport().isPlaying())
+                    return "sounding";
+            }
     }
 
     return project->getEdit().getTransport().isPlaying() ? "playing" : "soon";
@@ -10289,9 +10309,10 @@ juce::String Session::whyAwake (te::AudioTrack& track)
 void Session::restHeavyTracks()
 {
     const auto now = juce::Time::getMillisecondCounter();
+    const auto playing = project != nullptr && project->getEdit().getTransport().isPlaying();
     if (project == nullptr || (heavyTracks.empty() && restAsked.empty()) || project->isUntitled() || keeper.isBusy() || isExporting() || bouncing
-        || project->getEdit().getTransport().isPlaying() || project->getEdit().getTransport().isRecording()
-        || (restAsked.empty() && now - lastPlayedTime < 3000) || now - lastChangeTime < 1000 // its last echoes ring out
+        || project->getEdit().getTransport().isRecording()
+        || (! playing && restAsked.empty() && now - lastPlayedTime < 3000) || now - lastChangeTime < 1000 // its last echoes ring out
         || ! daw.getSettings().getBoolValue ("keepTrackSounds", true))
         return;
 
@@ -10301,7 +10322,7 @@ void Session::restHeavyTracks()
         auto* track = dynamic_cast<te::AudioTrack*> (t);
         const auto wasAsked = track != nullptr && restAsked.count (idOf (*track)) > 0;
         if (track == nullptr || (! wasAsked && (heavyTracks.count (idOf (*track)) == 0 || keptLive.count (idOf (*track)) > 0
-                                                || now - lastPlayedTime < 3000)) || freeze::isFrozen (*track)
+                                                || now - (playing ? lastWokenTime : lastPlayedTime) < 3000)) || freeze::isFrozen (*track)
             || inUse (*track, wasAsked).isNotEmpty())
             return nullptr;
         return track;
@@ -10330,7 +10351,7 @@ void Session::restHeavyTracks()
     for (int i = 0; i < tracks.size(); ++i)
         if (auto* track = mayRest (tracks[i]))
             if (const auto kept = keptsound::find (project->getBundle(), savedSong, saved->getReference (i)); kept.has_value() && kept->current
-                && (kept->steady || restAsked.count (idOf (*track)) > 0))
+                && (kept->steady || restAsked.count (idOf (*track)) > 0) && (! playing || canRestUnheard (*track, *kept)))
             {
                 const juce::ScopedValueSetter<bool> changing (changingRest, true);
                 keptsound::rest (*track, *kept);
@@ -10382,7 +10403,7 @@ void Session::wake (te::AudioTrack& track, bool forNow)
 
     const juce::ScopedValueSetter<bool> changing (changingRest, true);
     keptsound::wake (track);
-    lastPlayedTime = juce::Time::getMillisecondCounter(); // it isn't put back at once
+    lastPlayedTime = lastWokenTime = juce::Time::getMillisecondCounter(); // it isn't put back at once
 }
 
 void Session::wakeAll()
@@ -10581,6 +10602,8 @@ juce::var Session::trackLevels()
         const auto left = meter->client.getAndClearAudioLevel (0).dB;
         const auto right = meter->client.getNumChannelsUsed() > 1 ? meter->client.getAndClearAudioLevel (1).dB : left;
         levels->setProperty (id, juce::Array<juce::var> { juce::jmax (meterFloorDb, left), juce::jmax (meterFloorDb, right) });
+        if (left > -80.0f || right > -80.0f)
+            meter->lastHeard = juce::Time::getMillisecondCounter();
         live[id] = std::move (meter);
     }
 

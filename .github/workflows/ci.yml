@@ -102,6 +102,10 @@ jobs:
           CMAKE_C_COMPILER_LAUNCHER: ${{ runner.os == 'Windows' && 'sccache' || 'ccache' }}
           CMAKE_CXX_COMPILER_LAUNCHER: ${{ runner.os == 'Windows' && 'sccache' || 'ccache' }}
 
+      # A patch that changes lines an earlier one added keeps that one from being recognised next time.
+      - name: Configure again (dependency patches are recognised)
+        run: cmake --preset ${{ matrix.preset }}
+
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }} --parallel
 

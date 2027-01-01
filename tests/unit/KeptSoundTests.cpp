@@ -8,6 +8,8 @@
 #include "daw/PluginLibrary.h"
 #include "daw/Project.h"
 
+#include <tracktion_engine/testing/tracktion_EnginePlayer.h>
+
 using namespace label;
 using namespace label::test;
 
@@ -344,4 +346,102 @@ TEST_CASE ("kept sound: a heavy track rests on it and wakes, saved as the live t
     freeze::freeze (*track, kept()->file, kept()->start, nullptr);
     keptsound::wake (*track);
     CHECK (freeze::isFrozen (*track));
+}
+
+namespace
+{
+    juce::File writeTone (const juce::File& file, double seconds, double from, double to)
+    {
+        juce::AudioBuffer<float> audio (2, (int) (seconds * 44100.0));
+        audio.clear();
+        for (int i = (int) (from * 44100.0); i < (int) (to * 44100.0); ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                audio.setSample (ch, i, 0.3f * (float) std::sin (juce::MathConstants<double>::twoPi * 441.0 * i / 44100.0));
+
+        juce::WavAudioFormat wav;
+        auto stream = file.createOutputStream();
+        REQUIRE (stream != nullptr);
+        std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (stream.release(), 44100.0, 2, 32, {}, 0));
+        REQUIRE (writer != nullptr);
+        REQUIRE (writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()));
+        return file;
+    }
+}
+
+TEST_CASE ("kept sound: where it is silent, and where it isn't")
+{
+    TempFolder temp;
+    const keptsound::Kept kept { writeTone (temp.dir.getChildFile ("kept.wav"), 4.0, 1.0, 2.0), 10.0 }; // sounds from 11 to 12 s
+    CHECK (keptsound::isSilent (kept, 10.0, 10.9));
+    CHECK_FALSE (keptsound::isSilent (kept, 10.5, 11.1));
+    CHECK_FALSE (keptsound::isSilent (kept, 11.9, 12.5));
+    CHECK (keptsound::isSilent (kept, 12.1, 13.0));
+    CHECK (keptsound::isSilent (kept, 2.0, 3.0));       // before it starts
+    CHECK (keptsound::isSilent (kept, 13.5, 20.0));     // and after it ends
+    CHECK_FALSE (keptsound::isSilent ({ temp.dir.getChildFile ("none.wav"), 0.0 }, 0.0, 1.0));
+}
+
+TEST_CASE ("kept sound: a track going to rest and waking while the song plays doesn't move the others")
+{
+    TempFolder temp;
+    te::test_utilities::EnginePlayer player (engine(), { .sampleRate = 44100.0, .blockSize = 512, .inputChannels = 0, .outputChannels = 2,
+                                                         .inputNames = {}, .outputNames = {} });
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+
+    // A steady tone, and a silent track whose plugin holds its sound back.
+    auto tone = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (tone->insertWaveClip ("Tone", writeTone (temp.dir.getChildFile ("tone.wav"), 30.0, 0.0, 30.0),
+                                   { { tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (30.0) } }, false) != nullptr);
+    auto heavy = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    juce::String error;
+    auto plugin = scanned().create (edit, idOf (scanned(), "Label Test Delay"), error);
+    REQUIRE_MESSAGE (plugin != nullptr, error);
+    instruments::appendUserPlugin (*heavy, plugin);
+    const auto silent = writeTone (temp.dir.getChildFile ("silent.wav"), 30.0, 0.0, 0.0);
+    heavy->insertWaveClip ("Silent", silent, { { tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (30.0) } }, false);
+
+    auto& transport = edit.getTransport();
+    transport.ensureContextAllocated();
+    edit.dispatchPendingUpdatesSynchronously();
+
+    std::vector<float> heard;
+    const auto play = [&] (double seconds)
+    {
+        for (int i = 0; i < (int) (seconds * 44100.0 / 512.0); ++i)
+        {
+            const auto out = player.process (512);
+            for (int n = 0; n < out.getNumSamples(); ++n)
+                heard.push_back (out.getSample (0, n));
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (2);
+        }
+    };
+    // A sine is known from its last two samples: how far it is from that where it breaks.
+    const auto worstBreak = [&]
+    {
+        const auto k = 2.0 * std::cos (juce::MathConstants<double>::twoPi * 441.0 / 44100.0);
+        double worst = 0;
+        for (size_t i = 2; i < heard.size(); ++i)
+            worst = std::max (worst, std::abs (heard[i] - (k * heard[i - 1] - heard[i - 2])));
+        return worst;
+    };
+
+    // The device the player brought in can stop the song a moment after it starts: play it again.
+    REQUIRE (waitFor ([&] { if (! transport.isPlaying()) transport.play (false); player.process (512); return transport.getCurrentPlaybackContext() != nullptr
+                                                          && transport.getCurrentPlaybackContext()->getPosition().inSeconds() > 0.5; }, 30000));
+    play (0.5);
+    REQUIRE (*std::max_element (heard.begin(), heard.end()) > 0.1f);
+    CHECK (worstBreak() < 0.001);
+    REQUIRE (plugin->getLatencySeconds() > 0.0);
+
+    keptsound::rest (*heavy, { silent, 0.0 });
+    play (1.0);
+    CHECK (keptsound::isResting (*heavy));
+    CHECK (worstBreak() < 0.001);
+
+    heard.clear();
+    keptsound::wake (*heavy);
+    play (1.0);
+    CHECK (worstBreak() < 0.001);
+    transport.stop (false, false);
 }

@@ -26,6 +26,8 @@ export function awakeWords(why: AwakeReason): string {
       return t("It sounds different each time. Rest Now has it rest anyway");
     case "playing":
       return t("Rests once the song is stopped");
+    case "sounding":
+      return t("Rests at its next silent moment");
     case "soon":
       return t("About to rest");
   }

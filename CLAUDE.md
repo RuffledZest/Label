@@ -120,6 +120,7 @@ fits (a type, a lint, a test, a script) and move the rule here.
 | Every C++ test file is compiled into LabelTests | `tests/ui/unitTestList.test.ts` |
 | Vocal renders don't change silently | golden audio in tests/golden (unit tests) |
 | Dependency patches still apply | the root CMakeLists stops naming the patch |
+| A dependency patch leaves the lines of earlier patches alone (else a second configure fails) | CI configures twice |
 | The unit-test engine behaves as the app's | shared functions (`Exporter::sendsWhileMuted`, `instruments::newClipCreated`); otherwise prose |
 | Audio thread: no allocation, locks, file I/O or UI calls | prose |
 | A feature's e2e suite is mapped in tools/verify.mjs | prose (verify falls back to smoke suites) |

@@ -1291,8 +1291,8 @@ export type MidiSettings = { followSelection: boolean; recording: MidiRecordingM
 /** Why a heavy track isn't resting: kept sounds are off; it can't have one (no plugin of the user's, a sidechain,
     a bus or a vocal track); the user had it play live; it is armed, selected to be played, writing automation, has a
     plugin window open or a crashed plugin; the song has unsaved changes; two renders of it differed; the song is
-    playing; or it is about to. */
-export type AwakeReason = "off" | "never" | "live" | "armed" | "selected" | "automation" | "window" | "crashed" | "unsaved" | "uneven" | "playing" | "soon";
+    playing and its sound isn't kept yet, or it is and waits for a silent moment; or it is about to. */
+export type AwakeReason = "off" | "never" | "live" | "armed" | "selected" | "automation" | "window" | "crashed" | "unsaved" | "uneven" | "playing" | "sounding" | "soon";
 
 export type MidiTouch = "played" | "light" | "heavy" | "fixed";
 
