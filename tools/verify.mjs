@@ -150,7 +150,7 @@ const map = [
   [/engine\/(vocal\/core\/ScoreImport|daw\/(MidiExport|DawProject|StoredZip))/, ["song-import-test"]],
   // The session leans on everything: the smoke suites (below), and "Edited" in a big song.
   [/engine\/daw\/Session/, ["engine-test", "ui-test", "edit-test", "ux-test", "markers-test", "dirty-test"]],
-  [/engine\/daw\/AudioDevices|ui\/src\/settings\/(AudioSettings|EditingSettings|system)/, ["settings-test"]],
+  [/engine\/daw\/AudioDevices|ui\/src\/settings\/(AudioSettings|EditingSettings|keptSize|system)/, ["settings-test"]],
   [/ui\/src\/components|ui\/src\/help/, ["dialog-test", "ux-test"]],
   [/ui\/src\/transport\/(TransportBar|MasterMeter)|ui\/src\/state\/transport/, ["engine-test", "ui-test", "ux-test"]],
   [/ui\/src\/(state\/(playheadMotion|follow)|arrange\/(Playhead|SongEnd)|pianoroll\/EditorPlayhead)/i, ["follow-test", "repeat-test", "takes-test", "tempo-test"]],

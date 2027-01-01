@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { send } from "../bridge/client";
 import { t } from "../i18n/i18n";
 import type { EditingSettings as Settings } from "../bridge/protocol";
+import { keptMegabytes } from "./keptSize";
 
 const TARGETS = [0, -0.1, -0.3, -1, -3, -6];
 
@@ -86,7 +87,7 @@ export function EditingSettings({ onError }: { onError: (message: string) => voi
       </label>
       <p className="settings-note">
         {settings.keepSung
-          ? t("Songs open already sung. Uses {size} MB of up to 1 GB; turn this off to free it.", { size: Math.ceil(settings.sungBytes / 1e6) })
+          ? t("Songs open already sung. Uses {size} MB of up to 1 GB; turn this off to free it.", { size: keptMegabytes(settings.sungBytes) })
           : t("They sing a song again each time you open it.")}
       </p>
 
