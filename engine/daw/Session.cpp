@@ -242,6 +242,7 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
       emitJson (std::move (j)),
       peaks (d.getEngine().getAudioFileFormatManager().readFormatManager),
       preview (d.getDeviceManager(), d.getEngine().getAudioFileFormatManager().readFormatManager),
+      versionSound (d.getEngine()),
       keeper (d.getEngine())
 {
     preview.onEnded = [this] { emit ("browser.previewEnded", object ({ { "path", previewPath } })); };
@@ -345,6 +346,8 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     // A third-party plugin crashed in its helper: Label carries on, the plugin is silent.
     isolation::setCrashListener ([this] (isolation::IsolatedPlugin& crashed)
     {
+        if (versionSound.owns (crashed))
+            return logLine (crashed.getName() + " crashed while an earlier version was being rendered");
         if (keeper.owns (crashed))
             return logLine (crashed.getName() + " crashed while its track's sound was being kept");
 
@@ -356,10 +359,10 @@ Session::Session (DawEngine& d, Emit e, EmitJson j)
     });
 
     // A control moved in a plugin's own window: its lane can be added (mixing step 7).
-    isolation::setTouchListener ([this] (isolation::IsolatedPlugin& p) { if (! keeper.owns (p)) triggerAsyncUpdate(); });
+    isolation::setTouchListener ([this] (isolation::IsolatedPlugin& p) { if (! keeper.owns (p) && ! versionSound.owns (p)) triggerAsyncUpdate(); });
 
     // Edits made there change nothing in the song's tree until it is next written.
-    isolation::setEditListener ([this] (isolation::IsolatedPlugin& p) { if (! keeper.owns (p)) pluginEdited(); });
+    isolation::setEditListener ([this] (isolation::IsolatedPlugin& p) { if (! keeper.owns (p) && ! versionSound.owns (p)) pluginEdited(); });
     pluginWindows.onEdit = [this] { pluginEdited(); };
 
     // Keys a plugin had no use for: the page acts on the few that make sense from its window.
@@ -394,6 +397,7 @@ Session::~Session()
     stopTimer();
     cancelPendingUpdate();
 
+    forgetVersionSounds();
     keeper.stop();
     exporter.stop(); // an export, bounce or freeze reads the song from a thread of its own
     if (project != nullptr)
@@ -1860,6 +1864,19 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
     if (type.startsWith ("project.save") || type == "project.exportZip")
         stopKeepingSounds();
 
+    // Hearing an earlier version, or ("now") the song as it is, without opening it (daw/VersionSound).
+    if (type == "project.hearVersion")
+        return hearVersion (c["id"].toString(), number (c["from"], 0.0), std::move (reply));
+
+    if (type == "project.stopVersions")
+    {
+        forgetVersionSounds();
+        return reply (ok());
+    }
+
+    if (type == "project.new" || type == "project.open" || type == "project.openVersion")
+        forgetVersionSounds();
+
     if (type == "project.new" || type == "project.open" || type == "project.openVersion")
     {
         // A bounce renders this song in the background, and its new track goes into it.
@@ -2118,6 +2135,7 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
 
     if (type == "browser.stopPreview")
     {
+        versionSound.stop(); // one still being rendered won't play either
         preview.stop();
         return reply (ok());
     }
@@ -10139,6 +10157,68 @@ void Session::keepSungPhrases (bool keep)
     vocalEngine->setSungStore (sungPhrases);
 }
 
+void Session::hearVersion (const juce::String& id, double from, Reply reply)
+{
+    if (project->getEdit().getTransport().isRecording())
+        return reply (fail ("Stop recording first."));
+    if (bouncing || isExporting())
+        return reply (fail ("Another file is still being written. Try again once it's done."));
+
+    stopKeepingSounds(); // one copy of the song at a time
+    stopTransport();
+
+    const auto play = [this, id, reply] (const VersionSound::Sound& sound)
+    {
+        // Changed over from another version: on from the same place in the song.
+        double at = 0;
+        if (const auto other = versionSounds.find (previewPath.fromFirstOccurrenceOf ("version:", false, false)); other != versionSounds.end())
+            if (const auto position = preview.position(); position.has_value())
+                at = std::max (0.0, other->second.start + *position - sound.start);
+
+        previewPath = "version:" + id;
+        preview.play (sound.file, [reply, start = sound.start] (juce::Result result, double length)
+        {
+            reply (result.wasOk() ? ok ({ { "start", start }, { "seconds", length } }) : fail (result.getErrorMessage()));
+        }, at);
+    };
+
+    if (const auto known = versionSounds.find (id); known != versionSounds.end())
+        return play (known->second);
+
+    juce::var song;
+    if (id == "now")
+        song = project->toJson();
+    else if (const auto result = songversions::read (project->getBundle(), id, song); result.failed())
+        return reply (fail (result.getErrorMessage()));
+
+    if (versionSoundFolder == juce::File())
+        versionSoundFolder = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile (LABEL_PRODUCT_NAME " versions", {}, false);
+    versionSoundFolder.createDirectory();
+
+    versionSound.render (project->getBundle(), song, from, daw.getEngine().getDeviceManager().getSampleRate(),
+                         versionSoundFolder.getNonexistentChildFile ("version", ".wav", false),
+                         [this, id, reply, play] (juce::Result result, VersionSound::Sound sound)
+    {
+        if (result.failed())
+            return reply (fail (result.getErrorMessage()));
+        versionSounds[id] = sound;
+        play (sound);
+    });
+}
+
+void Session::forgetVersionSounds()
+{
+    versionSound.stop();
+    if (previewPath.startsWith ("version:"))
+    {
+        preview.stop();
+        previewPath.clear();
+    }
+    versionSounds.clear();
+    if (versionSoundFolder != juce::File())
+        std::exchange (versionSoundFolder, juce::File()).deleteRecursively();
+}
+
 void Session::stopKeepingSounds()
 {
     keeper.stop();
@@ -10163,7 +10243,7 @@ void Session::keepTrackSounds()
     }
 
     const juce::uint32 quietMs = restAsked.empty() ? 10000 : 500; // somebody waits for it
-    if (keeper.isBusy() || keptAtSave == project->getSavedCount() || project->isUntitled()
+    if (keeper.isBusy() || versionSound.isBusy() || keptAtSave == project->getSavedCount() || project->isUntitled()
         || now - lastBusyTime < quietMs || now - lastChangeTime < quietMs
         || ! daw.getSettings().getBoolValue ("keepTrackSounds", true) || ! pitchCopiesReady())
         return;

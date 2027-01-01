@@ -108,7 +108,9 @@ export const window: Readonly<Record<string, string>> = {
   "Earlier Versions": "以前のバージョン",
   "Save the song first. From then on, each save keeps the one before it here.": "まずソングを保存してください。以後、保存するたびに前の状態がここに残ります。",
   "None yet. Each save keeps the one before it here.": "まだありません。保存するたびに前の状態がここに残ります。",
-  "The song as it was saved at that time. Your saved song stays as it is until you save.": "その時に保存されたソングを開きます。保存するまで、今の保存済みソングは変わりません。",
+  "Listen plays 20 seconds from the playhead, each version as loud as the others. Open brings one back; your saved song stays as it is until you save.":
+    "「試聴」は再生位置から20秒間、どのバージョンも同じ音量で再生します。「開く」でそのバージョンに戻せます。保存するまで、今の保存済みソングはそのままです。",
+  "Listen": "試聴", "Listen to {name}": "{name} を試聴", "Stop {name}": "{name} を停止",
   "Song Notes…": "ソングのメモ…",
   "Song Notes": "ソングのメモ",
   "Ideas, chords, what's left to mix… saved with the song.": "アイデア、コード、ミックスで残っている作業など。ソングと一緒に保存されます。",

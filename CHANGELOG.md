@@ -47,6 +47,8 @@
   goes back to the playhead.
 - Fixed: an exported range left out the reverb and echo still sounding from before it. It is now that part of
   the song as you hear it.
+- **Hear earlier versions**: File → Earlier Versions… has a Listen button for each version, and for the song as it is now. It plays 20
+  seconds from the playhead without opening anything. Change between them and it goes on from the same place, all equally loud.
 - Fixed: moving a send's level, or automating it, while the song played could click. It glides now.
 - **Sound delay**: the bottom bar shows how late the sound reaches your ears. For Bluetooth headphones, click it and
   line up a click with a flash: the playhead then waits for the sound. Remembered for each output.

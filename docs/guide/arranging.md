@@ -181,6 +181,10 @@ Each is one undo step. A choice that would change nothing is greyed out.
 Each save keeps the one before it. **File → Earlier Versions…** lists them by day and time: click one to
 open the song as it was then. The saved song stays as it is until you save.
 
+**Listen** plays a version without opening it: 20 seconds from the playhead. **Now** is the song as it is. Press
+Listen on another one while it plays and it goes on from the same place. All are made equally loud, so
+you compare the music and not the volume.
+
 To keep a version under its own name and go on in a new one, choose **File → Save New Version**.
 
 ## Keep notes on the song

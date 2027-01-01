@@ -7,6 +7,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace label
 {
@@ -44,6 +45,7 @@ public:
         std::shared_ptr<Sound> sound;
         int position = 0;
         int fadeOutLeft = -1; // frames left of the fade a stop asks for (-1: none)
+        int start = 0;        // where in the sound it began: it fades in from there
 
         /** Adds the next `numFrames` to the first two outputs (one: both sides on it). False once over. */
         bool render (float* const* outputs, int numOutputs, int numFrames, bool stopping);
@@ -54,14 +56,17 @@ public:
 
     /** Plays `file` instead of what was playing. `started` is told how long the file is, or why it
         can't play; not at all if another play or stop comes first. Message thread. */
-    void play (const juce::File&, std::function<void (juce::Result, double seconds)> started);
+    void play (const juce::File&, std::function<void (juce::Result, double seconds)> started, double fromSeconds = 0);
+
+    /** How far into its file the sound is, in seconds; nothing when none plays. */
+    std::optional<double> position() const;
     void stop();
 
     /** The sound ended by itself (not by stop or another play). Message thread. */
     std::function<void()> onEnded;
 
 private:
-    void begin (std::shared_ptr<Sound>);
+    void begin (std::shared_ptr<Sound>, int fromFrame);
     void halt();
     void timerCallback() override;
 
@@ -76,6 +81,7 @@ private:
     Voice voice;
     bool attached = false;
     std::atomic<bool> stopping { false }, over { false };
+    std::atomic<int> played { 0 }; // the voice's position, for the message thread
 
     /** Counts plays and stops: a file still being read for an earlier one gives up. */
     std::shared_ptr<std::atomic<int>> generation = std::make_shared<std::atomic<int>> (0);
